@@ -333,8 +333,8 @@ const own = (value, key) => { const descriptor = value && Object.getOwnPropertyD
 // Public input locations contain only schema vocabulary, never caller record
 // keys, enum values, descriptions or Zod's potentially value-bearing messages.
 const schemaFieldNames = new Set(('action ambience angle appearance appliedGuidance assessment audioVae authority autoRelease beatId beats bible binding brightness camera castId categories category cause cfg changes characterId characterIds characters checks chosenAction connection connectionReviewId contentDigest continuity cueId cues cumulativeRenderId cumulativeSourceRevision defectId delegationId delivery description dialogue dialogueIndex direction discoveries duration effects elements embedWorkflow enabled end endIds endState ending endingPrompt environmentId evidence evidenceId executionChecks expectedRevision fadeIn fadeOut findings focusEntityId folder format fps frameCast frames gainDb generateAudio genre groupId guidanceVersion guideSourceId height id imagePrompt input inputMode instruction intendedStates kind label language lastSourceId locationId locations loras mappings materialId materialIds materialInventory materialStates materials maximum memoryMode modalities mode models mood movement music muted name native negativePrompt nextDirection noRepeatedSubjectsReason objects observed occurrence operationId options original originalRequest output overlapIntent partIndices phase place plan planPatch presentationId primary productionUpdate projectId projection prompt purpose quote random range reason recipeId recipeRules recipeVersion refImageSize referenceChecks referenceId referenceIds referencePolicy referenceReason referenceSourceIds references registryId repairDecisions requestId requestInterpretation required requirementIds requirements result reviewId role roles route rulesDigest samplingProfileId scene schemaVersion scope script secondary seed shotId shotIds shotSize shots sound soundPlan sourceId sourceIds sourceIn sourceRequestId sourceRevision spokenLanguage stableTraits start startIds startState stateId states steps story storyProgression strengthClip strengthModel synopsis targetSeconds text textEncoder timeOfDay timelineStart title topic topics transition transitions unit userInstruction vae verification videoSettings voice weight width').split(' '));
-schemaFieldNames.add('groups');
-const inputReasons = new Set(['missing-field', 'invalid-type', 'invalid-choice', 'unknown-fields', 'invalid-format', 'invalid-structure', 'constraint']);
+for (const field of ['groups', 'executionInput', 'guidanceOnly', 'settings', 'context', 'fingerprint', 'candidateId', 'todoId', 'expectedPolicyVersion', 'maxNewCandidates', 'toolName', 'registryRevision', 'waitMs']) schemaFieldNames.add(field);
+const inputReasons = new Set(['missing-field', 'invalid-type', 'invalid-choice', 'unknown-fields', 'invalid-format', 'invalid-structure', 'branch-selection-required', 'constraint']);
 const inputTypes = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object', 'null']);
 function safeInputField(value) {
   if (typeof value !== 'string' || value.length > 180 || !/^[A-Za-z][A-Za-z0-9]*(?:\[(?:[0-9]{1,4}|\*)\])*(?:\.[A-Za-z][A-Za-z0-9]*(?:\[(?:[0-9]{1,4}|\*)\])*)*$/.test(value)) return undefined;
@@ -369,26 +369,77 @@ function knownInputPath(document, path) {
   const expected = nodes.map(node => own(node, 'type')).find(type => inputTypes.has(type));
   return { field: safeInputField(field) || 'input', ...(expected ? { expectedType: expected } : {}) };
 }
+function schemaNodesAtPath(node, path, root) {
+  let nodes = schemaVariants(node, root);
+  for (const segment of path.slice(0, 12)) nodes = nodes.flatMap(value => {
+    const next = Number.isSafeInteger(segment) ? own(value, 'items')
+      : own(own(value, 'properties'), segment) || own(value, 'additionalProperties');
+    return schemaVariants(next, root);
+  }).slice(0, 64);
+  return nodes;
+}
+function unionInputBranch(node, path, input, branchCount, root) {
+  const unions = schemaNodesAtPath(node, path, root).flatMap(value => ['anyOf', 'oneOf'].flatMap(key => {
+    const branches = own(value, key); return Array.isArray(branches) && branches.length === branchCount ? [branches] : [];
+  }));
+  if (unions.length !== 1) return {};
+  const branches = unions[0];
+  // Only explicit, differing literal properties can select a branch. A missing
+  // or malformed discriminator never licenses guessing the caller's intent.
+  const properties = branches.map(branch => {
+    const candidates = schemaVariants(branch, root).map(value => own(value, 'properties')).filter(value => value && typeof value === 'object');
+    return candidates.length === 1 ? candidates[0] : undefined;
+  });
+  const keys = Object.keys(properties[0] || {}).filter(key => schemaFieldNames.has(key)
+    && properties.every(value => Object.hasOwn(own(value, key) || {}, 'const'))
+    && new Set(properties.map(value => own(own(value, key), 'const'))).size > 1);
+  const supplied = keys.filter(key => own(input, key) !== undefined);
+  const matching = branches.map((_branch, index) => index).filter(index => supplied.length > 0
+    && supplied.every(key => own(input, key) === own(own(properties[index], key), 'const')));
+  return { ...(matching.length === 1 ? { index: matching[0], branch: branches[matching[0]] } : {}),
+    ...(keys.length === 1 ? { discriminator: keys[0] } : {}) };
+}
 /** The schema document and issues originate in the registered parser. This
  * derives bounded locations only; it never reflects input values or messages. */
 export function directorMcpSchemaDiagnostics(document, input, issues) {
   const rows = [], seen = new Set(), all = Array.isArray(issues) ? issues : [];
-  for (const issue of all.slice(0, 128)) {
-    const location = knownInputPath(document, own(issue, 'path'));
-    const code = own(issue, 'code');
-    let value = input;
-    for (const key of (Array.isArray(own(issue, 'path')) ? own(issue, 'path') : []).slice(0, 12)) value = own(value, key);
-    const reason = code === 'invalid_type' ? value === undefined ? 'missing-field' : 'invalid-type'
-      : code === 'unrecognized_keys' ? 'unknown-fields' : code === 'invalid_value' ? 'invalid-choice'
-        : code === 'invalid_format' ? 'invalid-format' : code === 'invalid_union' ? 'invalid-structure' : 'constraint';
-    const expected = own(issue, 'expected');
-    const row = { ...location, reason, ...(inputTypes.has(expected) ? { expectedType: expected } : {}) };
-    const keys = own(issue, 'keys');
-    if (reason === 'unknown-fields' && Array.isArray(keys)) row.unknownFieldCount = Math.min(keys.length, 1000);
-    const key = JSON.stringify(row); if (!seen.has(key)) { seen.add(key); rows.push(row); }
-  }
-  return { inputIssues: rows.slice(0, 24), issueCount: Math.min(all.length, 10000),
-    ...(rows.length > 24 || all.length > 128 ? { detailsTruncated: true } : {}) };
+  let visited = 0, issueCount = 0, truncated = all.length > 128;
+  const visit = (list, prefix = [], node = document, depth = 0) => {
+    if (depth > 12) { truncated = true; return; }
+    for (const issue of list.slice(0, 128)) {
+      if (++visited > 128) { truncated = true; break; }
+      const relativePath = Array.isArray(own(issue, 'path')) ? own(issue, 'path').slice(0, 12) : [];
+      const path = [...prefix, ...relativePath];
+      const code = own(issue, 'code');
+      let value = input;
+      for (const key of path.slice(0, 12)) value = own(value, key);
+      const alternatives = own(issue, 'errors');
+      if (code === 'invalid_union' && Array.isArray(alternatives) && alternatives.length > 32) truncated = true;
+      let branchSelection;
+      if (code === 'invalid_union' && Array.isArray(alternatives) && alternatives.length > 0 && alternatives.length <= 32) {
+        const selected = unionInputBranch(node, relativePath, value, alternatives.length, document);
+        if (selected.branch && Array.isArray(alternatives[selected.index])) {
+          visit(alternatives[selected.index], path, selected.branch, depth + 1); continue;
+        }
+        branchSelection = selected.discriminator ? [...path, selected.discriminator] : path;
+      }
+      const location = knownInputPath(document, branchSelection || path);
+      const reason = code === 'invalid_type' ? value === undefined ? 'missing-field' : 'invalid-type'
+        : code === 'unrecognized_keys' ? 'unknown-fields' : code === 'invalid_value' ? 'invalid-choice'
+          : code === 'invalid_format' ? 'invalid-format' : branchSelection ? 'branch-selection-required'
+            : code === 'invalid_union' ? 'invalid-structure' : 'constraint';
+      const expected = own(issue, 'expected');
+      const row = { ...location, reason, ...(inputTypes.has(expected) ? { expectedType: expected } : {}) };
+      const keys = own(issue, 'keys');
+      if (reason === 'unknown-fields' && Array.isArray(keys)) row.unknownFieldCount = Math.min(keys.length, 1000);
+      const key = JSON.stringify(row); if (!seen.has(key)) { seen.add(key); rows.push(row); }
+      issueCount++;
+    }
+    if (list.length > 128) truncated = true;
+  };
+  visit(all);
+  return { inputIssues: rows.slice(0, 24), issueCount: Math.min(Math.max(all.length, issueCount), 10000),
+    ...(rows.length > 24 || truncated ? { detailsTruncated: true } : {}) };
 }
 // Only exact application-owned normalizer messages map to public diagnostics.
 // No exception prose, caller value, arbitrary key or ID is reflected.
@@ -556,6 +607,8 @@ export function directorMcpPublicError(value, { path, status } = {}) {
       const count = own(value, 'issueCount');
       if (Number.isSafeInteger(count) && count >= (result.inputIssues?.length || 0) && count <= 10000) result.issueCount = count;
       if (own(value, 'detailsTruncated') === true || Array.isArray(issues) && issues.length > (result.inputIssues?.length || 0)) result.detailsTruncated = true;
+      if (code === 'director_mcp_schema_invalid' && result.inputIssues?.some(issue => issue.reason === 'branch-selection-required'))
+        result.recovery = 'Read awiw_app_describe for this exact registered tool and choose one supported input alternative, including its explicit discriminator when present. Then supply the required fields for that alternative only. The server has not inferred which operation you intended; do not add fields from a different alternative or repeat an unknown write.';
       if (code === 'director_mcp_domain_invalid' && result.inputIssues?.some(issue => issue.field === 'story.continuity.groups' && issue.reason === 'complete-continuity-groups-required'))
         result.recovery = 'Supply story.continuity.groups as an array of 1 to 32 distinct groups. Each group needs id, locationId, layout, axis, cameraSide and props (0 to 8). Each prop needs id, description and initialState:{exists,location,ownerId,visibility}; ownerId is empty or a known story character. Match every beat groupId with its known group and the same locationId. Preserve the authored objective and story; do not invent generated scene content or a passing review.';
     }

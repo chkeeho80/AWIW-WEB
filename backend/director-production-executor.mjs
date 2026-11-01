@@ -1,5 +1,6 @@
 import { createAppDirectorTools } from '../mcp/app-director-tools.mjs';
-import { directorMcpPublicError } from './director-mcp-errors.mjs';
+import * as z from 'zod/v4';
+import { directorMcpPublicError, directorMcpSchemaDiagnostics } from './director-mcp-errors.mjs';
 import { parseDirectorMcp } from './director-mcp-authoring.mjs';
 import { createDirectorComposerTools } from './director-composer-tools.mjs';
 import { createAppToolGateway, APP_GATEWAY_NAMES } from '../mcp/app-tool-gateway.mjs';
@@ -24,6 +25,16 @@ export const DIRECTOR_EXECUTOR_PRODUCTION_WRITE_TOOLS = Object.freeze([
 function refusal(statusCode, code, message, nextAction = 'read-current-work') {
   return Object.assign(new Error(message), { statusCode, code,
     [ownedRefusal]: true, director: { code, message, nextAction, automaticRetry: false } });
+}
+function parseRegisteredInput(schema, input) {
+  const parsed = schema.safeParse(input);
+  if (parsed.success) return parsed.data;
+  let document;
+  try { document = z.toJSONSchema(schema, { unrepresentable: 'any' }); } catch { /* Unknown locations remain opaque. */ }
+  throw Object.assign(new Error('Correct the reported known fields using the current Director tool schema.'), {
+    statusCode: 400, code: 'director_mcp_schema_invalid',
+    ...directorMcpSchemaDiagnostics(document, input, parsed.error.issues),
+  });
 }
 function scopedErrorReferences(value, projectId) {
   if (!value || typeof value !== 'object') return value;
@@ -109,7 +120,7 @@ export function createDirectorProductionExecutor({ projectId, mode = 'read-only'
     const tool = original.get(name);
     return { ...tool, async execute(input, context = {}) {
       try {
-        const parsed = name === prefix + 'plan_save' ? parseDirectorMcp(tool.inputSchema, input) : tool.inputSchema.parse(input);
+        const parsed = name === prefix + 'plan_save' ? parseDirectorMcp(tool.inputSchema, input) : parseRegisteredInput(tool.inputSchema, input);
         if (!['capabilities', 'request_get', 'operation_get'].some(suffix => name === prefix + suffix) && parsed.projectId !== projectId)
           throw refusal(403, 'DIRECTOR_EXECUTOR_WORK_SCOPE', 'Use only the exact bound Film.');
         await current(context.signal);
@@ -117,7 +128,15 @@ export function createDirectorProductionExecutor({ projectId, mode = 'read-only'
       } catch (error) { throw safeFailure(error, { input, toolName: name, projectId }); }
     } };
   });
-  if (mode === 'production' && sharedRequest) tools.push(...createDirectorComposerTools({ projectId, sharedRequest, getProject, current, actor: fixedActor }));
+  if (mode === 'production' && sharedRequest) tools.push(...createDirectorComposerTools({ projectId, sharedRequest, getProject, current, actor: fixedActor }).map(tool => ({
+    ...tool, async execute(input, context = {}) {
+      // Keep each shared owner's execution/recovery policy intact. Only schema
+      // rejection is projected here, before that owner's generic parser runs.
+      try { parseRegisteredInput(tool.inputSchema, input); }
+      catch (error) { throw safeFailure(error, { input, toolName: tool.name, projectId }); }
+      return tool.execute(input, context);
+    },
+  })));
   if (mode === 'production') {
     const describable = new Set(tools.map(tool => tool.name));
     const describe = createAppToolGateway({ entries: tools, executionConfirmation: 'client',
@@ -129,7 +148,7 @@ export function createDirectorProductionExecutor({ projectId, mode = 'read-only'
       async execute(input, context = {}) {
         try {
           await current(context.signal);
-          const parsed = describe.inputSchema.parse(input);
+          const parsed = parseRegisteredInput(describe.inputSchema, input);
           if (!describable.has(parsed.toolName)) throw refusal(403, 'DIRECTOR_EXECUTOR_TOOL_SCOPE', 'Only this work conversation’s registered production tools can be described.');
           const result = await describe.execute(parsed, context), data = result.structuredContent.data;
           const tool = Object.fromEntries(Object.entries(data.tool).filter(([key]) => key !== 'mode'));
