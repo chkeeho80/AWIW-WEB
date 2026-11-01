@@ -2,7 +2,7 @@ import {registerMessages} from '../i18n.js';
 
 registerMessages('directorFilmChat', {
   en: {
-    title:'Director chat', about:'About this chat', preview:'Film workspace', scope:'Plan, create and review this film with your director AI. Shared Composers handle media production. Messages sent during a response wait in this film’s queue; existing permissions and approvals still apply.',
+    title:'Director chat', about:'About this chat', resizeChat:'Resize director chat', resizeChatHint:'Drag to resize the chat · Double-click to reset', preview:'Film workspace', scope:'Plan, create and review this film with your director AI. Shared Composers handle media production. Messages sent during a response wait in this film’s queue; existing permissions and approvals still apply.',
     provider:'Director AI', connect:'Connect', connecting:'Connecting…', connected:'Connected to {provider}', noConnection:'Choose an installed, signed-in AI to connect this film.',
     unavailable:'Setup or sign-in needed', unsupported:'Not supported in this preview', unsupportedProvider:'{provider} is not supported in this Director preview yet.', login:'Sign in to this AI in SYNAVIQUE before connecting.', missing:'Install and sign in to a supported AI in SYNAVIQUE first.',
     loading:'Loading this film’s conversation…', empty:'Your conversation with the director will appear here.', prompt:'Talk to your director', placeholder:'Ask about this film, request a change or continue production…',
@@ -22,7 +22,7 @@ registerMessages('directorFilmChat', {
     queueMessage:'Add to queue', queuedNotice:'Your message was saved to this film’s queue.', queueTitle:'Message queue', queue_accepted:'Queued', queue_queued:'Queued', queue_reviewing:'Working', queue_reviewed:'Handled', queue_needs_review:'Needs review', queue_paused:'Paused', queue_dismissed:'Dismissed', queue_error:'Request failed', resumeQueue:'Resume request', resumeSelected:'Review selected material', dismissQueue:'Dismiss', queueLimit:'The message queue is full. Resume or dismiss a waiting message first.', queueTarget:'Saved target: {title}'
   },
   ko: {
-    title:'감독과 대화', about:'대화 도움말', preview:'작품 제작 공간', scope:'감독 AI와 이 작품을 기획·제작하고 확인하세요. 미디어 제작에는 공통 컴포저를 사용해요. 응답 중 보낸 메시지는 이 작품의 대기열에 저장되며 기존 권한과 실행 승인은 그대로 적용돼요.',
+    title:'감독과 대화', about:'대화 도움말', resizeChat:'감독 대화 너비 조절', resizeChatHint:'드래그로 대화 너비 조절 · 두 번 눌러 기본 너비로', preview:'작품 제작 공간', scope:'감독 AI와 이 작품을 기획·제작하고 확인하세요. 미디어 제작에는 공통 컴포저를 사용해요. 응답 중 보낸 메시지는 이 작품의 대기열에 저장되며 기존 권한과 실행 승인은 그대로 적용돼요.',
     provider:'감독 AI', connect:'연결', connecting:'연결 중…', connected:'{provider} 연결됨', noConnection:'설치와 로그인이 끝난 AI를 선택해 이 작품에 연결하세요.',
     unavailable:'설치·로그인 필요', unsupported:'이번 미리보기에서 미지원', unsupportedProvider:'이번 감독 연결 미리보기에서는 아직 {provider}를 지원하지 않아요.', login:'연결하기 전에 시나비크에서 해당 AI에 로그인해 주세요.', missing:'시나비크에서 지원 AI를 설치하고 로그인해 주세요.',
     loading:'이 작품의 대화를 읽고 있어요…', empty:'감독과 나눈 대화가 여기에 표시돼요.', prompt:'감독에게 이야기하기', placeholder:'작품에 대해 묻거나 수정·제작 이어가기를 요청하세요…',
