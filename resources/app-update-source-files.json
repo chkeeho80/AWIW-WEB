@@ -9,8 +9,8 @@
     },
     {
       "path": ".gitignore",
-      "sha256": "b211eb8afccef8152277241ca9c90d5e66692a30c650d4934740ba35338e9909",
-      "size": 4785,
+      "sha256": "271891c743c36dc93186abb2907fe119b36c3b6675bcc60ee3b313d52e87ed65",
+      "size": 6820,
       "text": true
     },
     {
@@ -3044,9 +3044,15 @@
       "text": true
     },
     {
-      "path": "docs/app-server-controls-2026-10-03.md",
-      "sha256": "532e5700dc35693fdb2f8cc7b3035567814f7ec023f5176ed8c1a51b05a61c07",
-      "size": 8043,
+      "path": "docs/api.en.md",
+      "sha256": "814985ff72ee0d8afd5386c0ecac4b47ec6989853fb281291100014099f3ba17",
+      "size": 1897,
+      "text": true
+    },
+    {
+      "path": "docs/api.md",
+      "sha256": "3b19c0667734db555352ab3d5a22ceb2a17c4361e434e4b290549bc62dfe3995",
+      "size": 2007,
       "text": true
     },
     {
@@ -3062,93 +3068,15 @@
       "text": true
     },
     {
-      "path": "docs/archive/README.md",
-      "sha256": "29a71b61efa8d322dff56a8546864ea285c9127b1dc5d82e21f4905400700003",
-      "size": 2657,
+      "path": "docs/assets.en.md",
+      "sha256": "1fd36912fa88c10d7a4f9822a1545171f25a3410934b11334d7e4d81a4047a34",
+      "size": 4366,
       "text": true
     },
     {
-      "path": "docs/asset-deletion-2026-09-25.md",
-      "sha256": "8889b6cf61df17aceed170aac15bf21f634f980d8cad1d98988621e342c4583f",
-      "size": 4566,
-      "text": true
-    },
-    {
-      "path": "docs/asset-detail-workspace.md",
-      "sha256": "e949ec3ab7c84cdf4ef41c7d41dc216e173f5aeac7cb782431a35a4824bddb41",
-      "size": 5078,
-      "text": true
-    },
-    {
-      "path": "docs/asset-library-scroll.md",
-      "sha256": "d90b261654cceb9c200188e1d561d18c2f412af62a8ec66d4bb55c5bcf70ee7e",
-      "size": 1797,
-      "text": true
-    },
-    {
-      "path": "docs/asset-operations-2026-09-27.md",
-      "sha256": "f2cb585b920dda9b88464a9a286d3881186c6ae6051e85a379ff9237d6fe449b",
-      "size": 3029,
-      "text": true
-    },
-    {
-      "path": "docs/asset-operations-ui-2026-09-27.md",
-      "sha256": "7f0f4b72984ddae1d0bc82cce23d2fab8e155ace8e6cf6997e5e13515bb0b2db",
-      "size": 4584,
-      "text": true
-    },
-    {
-      "path": "docs/asset-provenance-2026-09-27.md",
-      "sha256": "0569c56be1a417148f3b14966e0b18f5ca161820aec4e5ce9485d8e46f219973",
-      "size": 7194,
-      "text": true
-    },
-    {
-      "path": "docs/assets-folder-handoff-2026-10-05.md",
-      "sha256": "afcc8d1ce3a6dc33b94604a7eaf383c677e0bb98323d1a11c44639b09d767a40",
-      "size": 2764,
-      "text": true
-    },
-    {
-      "path": "docs/assets-folder-sort-2026-10-05.md",
-      "sha256": "6d96020768ff479373feec994446c1b676a1d75896dadc7939dfac11f4ad55c9",
-      "size": 2353,
-      "text": true
-    },
-    {
-      "path": "docs/assets-media-prompts-2026-09-28.md",
-      "sha256": "cb7e47720e112f9b7380d0e13bb0f22ce1b69b1e172e36dbcf32774e4a02f4de",
-      "size": 3201,
-      "text": true
-    },
-    {
-      "path": "docs/assets-regions-2026-10-04.md",
-      "sha256": "5e721c96222df5dcdb8fb2823c5bcc8ad091e79922ecf0d4726782b2bfc1df5c",
-      "size": 9135,
-      "text": true
-    },
-    {
-      "path": "docs/automatic-civitai-sync.md",
-      "sha256": "d745243cc1f76f9489d0d764ffa3c40cad1dc021d2d240ddad17c452b12677c8",
-      "size": 8799,
-      "text": true
-    },
-    {
-      "path": "docs/automatic-folder-monitoring.md",
-      "sha256": "c2b1da20dec5165697824c77527308586449cfa031e3653837a4ffab5553c319",
-      "size": 3748,
-      "text": true
-    },
-    {
-      "path": "docs/background-assets.md",
-      "sha256": "605adfcd604e4aa788120b5c0e6222e6a7af4580606e1d588bc5f0ea21de19fb",
-      "size": 10803,
-      "text": true
-    },
-    {
-      "path": "docs/basic-workflow-templates-2026-09-25.md",
-      "sha256": "fea189cc404b6372ff8362980bdedf55cd6e7c6bd07d195da2834a80f20a04ae",
-      "size": 4685,
+      "path": "docs/assets.md",
+      "sha256": "01f4d52083d640d2cfb03e344d3896e08ba81d68bb556d13e22f56d2091f1f11",
+      "size": 5122,
       "text": true
     },
     {
@@ -3158,783 +3086,93 @@
       "text": false
     },
     {
-      "path": "docs/bundled-comfy-nodes-2026-09-25.md",
-      "sha256": "f9739ce3be947f2a173a55c4c43020a7ab9f0e7f5c2d3dad1bdd6977a6b2bcfd",
-      "size": 5720,
+      "path": "docs/civitai.en.md",
+      "sha256": "a7644a75ec16f291ec875ff426c4f6a93b6a40b916f85ac4772281b4f9833620",
+      "size": 3936,
       "text": true
     },
     {
-      "path": "docs/civitai-collections-feasibility-2026-09-24.md",
-      "sha256": "2c6f4ee1e598dfb9f9cd3d1f2c8fdc41c0dbbb415e25bebc496fc901dcd5037b",
-      "size": 4391,
+      "path": "docs/civitai.md",
+      "sha256": "7bc1f3ecca49eea4b9f594f1bc6e1dd2ac7791fcb7dada66d020cffba584063f",
+      "size": 4701,
       "text": true
     },
     {
-      "path": "docs/civitai-content-ratings-2026-09-24.md",
-      "sha256": "6d70e8209e8db9fe9e342cad054114b5f86203731134cbe2e3a0db34246104f0",
-      "size": 4872,
+      "path": "docs/comfy.en.md",
+      "sha256": "52cea90c556f991ccb9c62f460f451bb376d6483dcd1165742a3cfe2da75a0b9",
+      "size": 3889,
       "text": true
     },
     {
-      "path": "docs/civitai-creator-actions-2026-09-24.md",
-      "sha256": "c2c0b05effc7388d13157ca3664fb60c38611f62520a97fe4aedccbc606a4c7c",
-      "size": 2869,
+      "path": "docs/comfy.md",
+      "sha256": "2556ced048351cf9e01a0857d6f642f6d49e948f373a04f72389bfe12d0e4cef",
+      "size": 4534,
       "text": true
     },
     {
-      "path": "docs/civitai-curate-library-2026-09-24.md",
-      "sha256": "e3edb179a3af1b4fceeaaac335608eaa263b8197e3d169a593af5a606dab4df9",
-      "size": 7544,
+      "path": "docs/composers.en.md",
+      "sha256": "5da7b91e9f766d1616e993cc82a9023c4e1d6a66214278d4be3cf4688d35f809",
+      "size": 5726,
       "text": true
     },
     {
-      "path": "docs/civitai-curate-port.md",
-      "sha256": "c7cec42fa9ad5f23166a8ffd6c1dac4894d9840b5fb399686af52dd1982b1256",
-      "size": 7093,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-curate-query-optimization-2026-09-24.md",
-      "sha256": "386b23ca170256ea2d7aa3bbb5bc2f07103634738439b863d80c43919888e847",
-      "size": 5609,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-curate-rework.md",
-      "sha256": "56efb416be14dbd07418edf10360b4555cc19f9106030e05971c6f0250bd0a96",
-      "size": 7603,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-hub-api-research-2026-09-24.md",
-      "sha256": "d28237ede77d6d2bfc8c0ab012cc1eacce5edb3b6f7c628288d7105b1820b14c",
-      "size": 8195,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-model-identity-2026-10-03.md",
-      "sha256": "5def82fda9e34da8d48ca17c36b33b06b991f4aaa9186ff0661171e03ac91f13",
-      "size": 5673,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-no-match-fix-2026-09-27.md",
-      "sha256": "0f00faedac27743d2a1c5158fe9624c708fc527f17a71f301b558a7b1e1e85bf",
-      "size": 2764,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-rework-2026-09-24.md",
-      "sha256": "cd60ab79dcefdf9ef9615a2384745f52269157c816ec66b23eab290784ee7e42",
-      "size": 6338,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-studio-autosave-2026-09-24.md",
-      "sha256": "2b185e01319ada420746269b0957768414f2b0568787db5f886d313eac9ab55b",
-      "size": 3155,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-studio-port.md",
-      "sha256": "54d6eb088f0a621ec8ab9519e4f8da23389f7c1b2b73ac0517376d11a617c633",
-      "size": 9785,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-studio-review-2026-09-24.md",
-      "sha256": "71f1dcbd2e656566cd3e2e55ec19741c0274ba1f21750ad771135beabb5751b4",
-      "size": 5407,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-translation-feasibility.md",
-      "sha256": "3de42f21b3bc10303317b54fe19dbafcba1c85cc9b98ccc91399e28299a67938",
-      "size": 6488,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-updates-2026-09-24.md",
-      "sha256": "00726a91d4eafb0438ddf2cd33238c4cecaea023bc64c2bbf8de30e9127b4367",
-      "size": 4470,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-updates-port.md",
-      "sha256": "b4795af6ee279350998323d021eda3d767acbeb1b32932d8ede8e8793c91e372",
-      "size": 8226,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-updates-rework.md",
-      "sha256": "2f4604497e2599588b1b768df29d816848fb897e0311e8d4bf51977a3ca73d3c",
-      "size": 3625,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-updates-translation-removal.md",
-      "sha256": "f4365f9ba6887c070a7bb58bea8916355420fa171c57a09012277f7f6367ef52",
-      "size": 1049,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-usability-followup-2026-09-24.md",
-      "sha256": "37cefbd7b3f406406ff5faeda062ef76aab4c69f15b193fd30022508c44912fe",
-      "size": 4339,
-      "text": true
-    },
-    {
-      "path": "docs/civitai-visit-domain-2026-10-20.md",
-      "sha256": "82e1247340087cfbc3acb16a986901033ec7b53626cfae93e0ad559549800bb7",
-      "size": 1677,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-api-mcp-integration-audit-2026-10-01.md",
-      "sha256": "b17af5e652a3d1b75746ad4b6087580b406bdd6b9693c8cf793f9b7f63ff58c8",
-      "size": 12627,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-canvas-reload-2026-09-25.md",
-      "sha256": "3f3b6b9c8e7c2aac4c7307b321bf2043a08197b011751f681c8242b6d5772b97",
-      "size": 2113,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-canvas-reload-recovery-2026-10-02.md",
-      "sha256": "b8675242fc21741ebd93cb8a79fa3d651a69830f3c013cc61756f2244b94de88",
-      "size": 3923,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-console-layout.md",
-      "sha256": "9f5982d93950dae3ce32421e3b95dabbe2e972ca7b5a6af06077c655e9f1481b",
-      "size": 3519,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-console-unicode.md",
-      "sha256": "ccdb0a9a4e21b29febf11bb503d7de5c87e41007239d88731025a4fe8f2be1e3",
-      "size": 3813,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-custom-node-status-history.md",
-      "sha256": "cf8987ceeee4ec1f6d12db0f55b03e2c02ea2333cb3957f4023aece7756627d9",
-      "size": 2417,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-dependency-comparison.md",
-      "sha256": "7f44b7306e4657ef8bcc25735ecaa5b79e7def2aeb2d28bf5b5116bb5629d745",
-      "size": 4742,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-execution-monitor-2026-09-25.md",
-      "sha256": "d149360f70d20b83a43823436934f56413689fc85b984ed25b5a93b89ee856b9",
-      "size": 7836,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-feature-comparison.md",
-      "sha256": "5e90e8fb1a54daa8f3608fe2d3caab7475534ff7900d74c9490e43cfcd553c52",
-      "size": 8312,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-functional-verification.md",
-      "sha256": "e5689a1d505a5dcd66b5423b0f277946eebd02272ae4cc3a9b0e231f789efb83",
-      "size": 9355,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-launcher-layout-and-folders.md",
-      "sha256": "220cefe66911f0c38053a5debc56ed8575dd9bd119a9266fd426fb4ba76e795c",
-      "size": 3349,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-launcher-setup.md",
-      "sha256": "15c9a945b2e167704ca8872de7bfd4ad51877b8812878bbb69dc7e408d238058",
-      "size": 5261,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-log-encoding-and-colors.md",
-      "sha256": "c2b436ce8255252310649cf198dbc4aeb49417d85e411644cc845cb8b60e4ec7",
-      "size": 3463,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-lora-transfer-2026-09-25.md",
-      "sha256": "a3c47d125c89d97f59ebc9370796752c4705a98b16451c78a4e42f6a3cb52eeb",
-      "size": 4395,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-managed-install-2026-10-06.md",
-      "sha256": "fc8a5b4e801b866de178cbd703ac11b0ec22351e666b2d889fde1a0c55ad035b",
-      "size": 11622,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-model-hub-2026-09-27.md",
-      "sha256": "d427b5c1abca377650aee809875fc8c21daab45b31ad3bd0e30c3e02052562fc",
-      "size": 7068,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-model-hub-ui-2026-09-27.md",
-      "sha256": "f6cf36db1c505c739b078985af6b3038a76296c29420dbb00d98366ebe1c7f1d",
-      "size": 3954,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-model-path-folders-2026-09-25.md",
-      "sha256": "e09450d1fff5da4a8cbe3fdec41a46181ad01512472d876124a393c1dc14d4d4",
-      "size": 3164,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-node-guide-ui-2026-09-27.md",
-      "sha256": "fd5b986809948380320aa8f16d15978019faf77253444ff2f09b3639ec8031ec",
-      "size": 2290,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-node-install-destination.md",
-      "sha256": "956988bf227e45196257b346768f3abab19673e5058d712feea2c0b2a31ca52e",
-      "size": 3010,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-node-pack-update-ui-2026-09-27.md",
-      "sha256": "5eab61a74786e8a6d8db2f9f63701646ac56547093713f59268aee02eea261f9",
-      "size": 2667,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-polish-2026-10-04.md",
-      "sha256": "c4f945dcbce040e1ea1dcaaf09c21a3ef23b59231ac3531ca1c5c58a5bb78c7e",
-      "size": 3343,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-port.md",
-      "sha256": "a9b03f4773bbc7046115195ba0963dfcd6543bcf8b75695a0f1dd9d8f14d3479",
-      "size": 10810,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-preset-version-display.md",
-      "sha256": "0c6c52b774dfb06c8b02dca0c0060028bd66b099fd7080b0fb391a697145c223",
-      "size": 2878,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-regions-2026-10-04.md",
-      "sha256": "d0d3e8a7bdcaad002752a2150eecf3c72301f89ef0414388223038f8e6829ab4",
-      "size": 3525,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-registry-search.md",
-      "sha256": "8234fc5d1dcba5fa42f3b69e9bc20490e6d59f4f27e955ea988e6e8394eaebf3",
-      "size": 3416,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-updates-flow.md",
-      "sha256": "7f15266c039ef863b5a5df93f04afde1247e408a0d4639991e074efed37934e2",
-      "size": 6268,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-workflow-inspection-operations-2026-10-01.md",
-      "sha256": "380ea37394882a53f14fe88c261bc53450de37991c5fd7e375d8524fbc3c0230",
-      "size": 9391,
-      "text": true
-    },
-    {
-      "path": "docs/comfy-workspace-resources.md",
-      "sha256": "b9d9f0516f1c762f3d9956719eaf0bd32d921003158235e8f9601db26a64e5a7",
-      "size": 4917,
-      "text": true
-    },
-    {
-      "path": "docs/components-library-2026-09-27.md",
-      "sha256": "adf13b1b66d37de9368a49e9c4daad4ba6ee17bce04f0c22077a78f09e93d1a3",
-      "size": 9490,
-      "text": true
-    },
-    {
-      "path": "docs/components-model-patch-sync-2026-10-05.md",
-      "sha256": "c25ef7b6c070c8f39b00185df33c9bef5402019103d713e10d3be1691482d660",
-      "size": 2938,
-      "text": true
-    },
-    {
-      "path": "docs/composer-footer-2026-10-04.md",
-      "sha256": "e369423d331aa9e7ead0a5e52403d0ad0171677c2a5f0d7fac61106eda21582c",
-      "size": 2567,
-      "text": true
-    },
-    {
-      "path": "docs/composer-image-2026-09-27.md",
-      "sha256": "2f895f2b15306b3c386b261b68dab59d9a482818f490cc5510a7d5bf156902fc",
-      "size": 8080,
-      "text": true
-    },
-    {
-      "path": "docs/composer-image-presets-2026-09-27.md",
-      "sha256": "191f76741abc2d1020d86dec19313f88577a44a30b9f31b629f8b6f1567e0032",
-      "size": 6660,
-      "text": true
-    },
-    {
-      "path": "docs/composer-image-prompt-tools-2026-09-27.md",
-      "sha256": "ec98a3aa1440f8d1019149619664ac14bfd1c6915e19a9a9ba69c6449a75206d",
-      "size": 3033,
-      "text": true
-    },
-    {
-      "path": "docs/composer-inline-lora-2026-10-05.md",
-      "sha256": "5d986bdada157d489d05ad262fe93804e365f69f9af30f792bc36335470787de",
-      "size": 4151,
-      "text": true
-    },
-    {
-      "path": "docs/composer-music-2026-09-28.md",
-      "sha256": "23f6d954120709b1bd077640d497beb216e381ff45a608c6cb3567eff2fe90a0",
-      "size": 17069,
-      "text": true
-    },
-    {
-      "path": "docs/composer-radio-2026-09-30.md",
-      "sha256": "ad44318b398ae9c94971f07cccc4d265bfc25b072731f9146aacd9ac60e407b3",
-      "size": 12900,
-      "text": true
-    },
-    {
-      "path": "docs/composer-routes-fixed-layout-2026-09-27.md",
-      "sha256": "e412d3b6bd79a241e544c8a6a6d545118aa1f27a5ca04f4dcd3517b62bbfcd23",
-      "size": 1611,
-      "text": true
-    },
-    {
-      "path": "docs/composer-saved-work-picker-2026-10-05.md",
-      "sha256": "49f6db10c164293a80f67aa5abd81c88fab31f1ce3406b94458552eb33eb7f7c",
-      "size": 2687,
-      "text": true
-    },
-    {
-      "path": "docs/composer-start-pages-2026-10-05.md",
-      "sha256": "e7fbdefd29530defc287aef5c2ef4b6b8a929b87c5617dfece237a817240e349",
-      "size": 4751,
-      "text": true
-    },
-    {
-      "path": "docs/composer-video-2026-09-27.md",
-      "sha256": "69799358aa30cfd67a3bd107da62b525f73f2f4ac82676d8d90851d861c16d29",
-      "size": 9788,
-      "text": true
-    },
-    {
-      "path": "docs/composer-video-h3-2026-10-05.md",
-      "sha256": "1de14d4535d555869b1f7f096baaeaed619045b0fe99277d48785f3b24b603a4",
-      "size": 6983,
-      "text": true
-    },
-    {
-      "path": "docs/composer-video-model-start-2026-10-05.md",
-      "sha256": "d058f9c94bf52edd62d7f43ab0e594598c11e1c291b2a8fa060161ec028aabb1",
-      "size": 4689,
-      "text": true
-    },
-    {
-      "path": "docs/composer-video-timeline-2026-09-27.md",
-      "sha256": "10c8e33cff45bf76142be87f12fc8c62dcd69eb07f04204d7a9f556ec0f7fd16",
-      "size": 24860,
-      "text": true
-    },
-    {
-      "path": "docs/composer-work-tabs-2026-10-04.md",
-      "sha256": "c57dde8a3090485922f2eebd45b43cb4839d5e39e38a892d33da391ab4cfb703",
-      "size": 3170,
+      "path": "docs/composers.md",
+      "sha256": "c60f7a0cecc0ddeca44594978d9479870534f0c15f75ae03f335304c17d9957c",
+      "size": 6729,
       "text": true
     },
     {
       "path": "docs/current-support.en.md",
-      "sha256": "cdec8b80c130a86066def0ef5e76ef7ac53bdeb2edc5d1081e48db65c890c013",
-      "size": 13395,
+      "sha256": "123cb825c870ea4f717dd9b064c9443326251f10844f234abacb203b75165e77",
+      "size": 11529,
       "text": true
     },
     {
       "path": "docs/current-support.md",
-      "sha256": "fc0820c5a10681355e4ed10bef76ad2881bc7f495496a8d151bd79364868add7",
-      "size": 16858,
-      "text": true
-    },
-    {
-      "path": "docs/dark-theme-verification.md",
-      "sha256": "e9757035ee3d7db88cdc113e8d65efc7f50d2039d2037f83407e554437cc51ba",
-      "size": 3205,
-      "text": true
-    },
-    {
-      "path": "docs/database-storage-review.md",
-      "sha256": "e93c37f123debd449df77e4ad7e4bebd627a12ccda393294de1555e77cbcba09",
-      "size": 9845,
-      "text": true
-    },
-    {
-      "path": "docs/development.en.md",
-      "sha256": "7754dfe8f3ff829d7c5656fc92848d2244b42ef1977091e9059eb7d24346fa55",
-      "size": 4311,
-      "text": true
-    },
-    {
-      "path": "docs/development.md",
-      "sha256": "b2cc2d8802b572e3e59f3702ddefcddd4a94c7ea8be2e1ddded1a223f2378f6f",
-      "size": 4553,
+      "sha256": "54e00b0f0d61b565bfad0cdb8858dd4b47abd6b6398748f29163cc40886869ca",
+      "size": 14350,
       "text": true
     },
     {
       "path": "docs/director-film-audio.md",
-      "sha256": "bc1b19adc1b47a390040203a3cf85e8f3af22561cad0ab86b48b2c8ba386cdde",
-      "size": 15855,
+      "sha256": "8b987f4ad2e722b9b13d1d4d56ec0a9ab1c2a7a7a0347baebf6b75f1ef2bc6c7",
+      "size": 15472,
       "text": true
     },
     {
       "path": "docs/director-mcp-authoring.md",
-      "sha256": "1df8e4e8f128a02ff6a26b561630e0c302488baa82c9be4f32de3d96527723df",
-      "size": 21387,
+      "sha256": "50de63f88dda69cd7989094be2b3b7115223343285313bf80f0ae98484e0b952",
+      "size": 18927,
       "text": true
     },
     {
       "path": "docs/director-mcp-film.md",
-      "sha256": "f017a044e286d481e655132c9ae3e1e9d1c1f3b52732326083e54d0b32e1ff5b",
-      "size": 35145,
+      "sha256": "694286f8dc84289fb51a850832b776d9c68934bce616a22a0e5fa9714fe96f5c",
+      "size": 34042,
       "text": true
     },
     {
       "path": "docs/director-mcp-shot-execution.md",
-      "sha256": "d88d974070ecffd3bb7f30b15180a5aaf6d604394e8ac8e28d5af41e75cc2f33",
-      "size": 14571,
-      "text": true
-    },
-    {
-      "path": "docs/director-mcp-stage-a.md",
-      "sha256": "99491a60ff537e63d844dec337ded7104679c4eef1bddb4fea54e1a38d3b0c15",
-      "size": 20277,
-      "text": true
-    },
-    {
-      "path": "docs/download-folders-implementation.md",
-      "sha256": "d473ac0e3c6c43110bb9cc78fe03c090d57034aad91a5c8d6021113e59ec7184",
-      "size": 6315,
-      "text": true
-    },
-    {
-      "path": "docs/download-transfer-resume-2026-10-03.md",
-      "sha256": "ace0b5c695ec4d2b4f6a29d33103a622644154ec372d2a5bb14f618818451642",
-      "size": 5134,
-      "text": true
-    },
-    {
-      "path": "docs/feature-map.md",
-      "sha256": "4b7ce200c71c05bac0f09bf7883123d0839d5dd63d67b91de07137991697f24c",
-      "size": 36205,
+      "sha256": "4169c00ef2bf9e0a3eb59f5d257904ea2cb3473f3f1384bd00953009fbca86bb",
+      "size": 14067,
       "text": true
     },
     {
       "path": "docs/first-run.en.md",
-      "sha256": "98efa3cc9064f96d4848d5b6456e764a4d3b0bb09fe16607f21d2e04f0b57c5d",
-      "size": 15147,
+      "sha256": "e5afec66a62fc4039660d46a87ae022114743ca6139c6d2aa4ce3b0dba3bd433",
+      "size": 15139,
       "text": true
     },
     {
       "path": "docs/first-run.md",
-      "sha256": "ed721aa5935f6a4e2233945294c7feacf9cb2ef5c1b3c3a395590704305951e8",
-      "size": 17541,
+      "sha256": "763fc2e79ac94c9e98d08aa7488234183965c46f232d2859e15c7728795b01a3",
+      "size": 17503,
       "text": true
-    },
-    {
-      "path": "docs/frontend-structure.md",
-      "sha256": "62b88a6189df72b1577101534541039c74ccececb991f03bdbd13157ed91105a",
-      "size": 6395,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-archive-model-dedup-2026-09-25.md",
-      "sha256": "0f8b9e4ca27fba947bb1e6025862c8b4f1e996d03d8eb78cce925c5620a903a5",
-      "size": 3167,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-civitai-filename-lookup.md",
-      "sha256": "488904b6c4fba6acfa1eec16c2d97df5e8ec93547f1382387fc5f4fb0fd454db",
-      "size": 5116,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-completion-results.md",
-      "sha256": "c7f9918099507025f334d6789ab62d9143d7608864e9cee0dbdd07724144be58",
-      "size": 3095,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-detail-and-default-view.md",
-      "sha256": "7f2d843ef9b712f239d073dd43ae0000cb99703c627d0096f300894d67e457e8",
-      "size": 3586,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-detail-performance.md",
-      "sha256": "1895fcf44a86951ccd11a4dbf3bbda6507eacdd1a9ab6f02e4b74aa9fe5c2c9e",
-      "size": 6165,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-detail-toolbar.md",
-      "sha256": "562738e1511a6719e94e020633f2ecd28db562170f412e1ad8917ea8a4bd81ff",
-      "size": 1452,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-filename-matching.md",
-      "sha256": "2f578751709ae7f3d27aea84a9b43ce1855666fa6cacda648e329fcd31f8136b",
-      "size": 3667,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-folder-manager.md",
-      "sha256": "ffdd933c53eb1bcb9bc2d0e8c65a33b9bd72b18a1436d450bf156ac739a488d7",
-      "size": 3516,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-folder-tree.md",
-      "sha256": "34416676a075559096460edfd1dc2aa161d1a9a47b3155c5d4932dd1f5e13fdb",
-      "size": 2238,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-image-comparison.md",
-      "sha256": "7bad665b01acfb1efdddee687e0927a24db166cdd84aaaadfb44f97e2a43944b",
-      "size": 1679,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-library-controls.md",
-      "sha256": "ebcbc64b9d6640cbd4f3996a5d1afe8a7d6c87f2f0a29347008377219484d700",
-      "size": 3874,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-local-videos.md",
-      "sha256": "45df919a9456c631c9c5a28b791b388aff193292243eae4e26eda9775525fc85",
-      "size": 8859,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-media-progress-2026-09-30.md",
-      "sha256": "0a9172527485fef2f703155195d5f08616a442dba90cf12c1ef1a8d265104170",
-      "size": 3227,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-model-linking.md",
-      "sha256": "ac1bf7a5c7e61c7309c9530054874303ea90ead8205f6d9902912397b4e98622",
-      "size": 4825,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-port.md",
-      "sha256": "7e9bd085bd1fac4c29767afa6968744fcb036a89cefeafd8209387a04b302985",
-      "size": 12763,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-presence-filters-2026-09-25.md",
-      "sha256": "17bfaef6a4b97da59a2e417a748c03cc50a11e58d0d94c3617e560e4df9d282b",
-      "size": 2290,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-relations-and-large-images.md",
-      "sha256": "13260bba0cdeca3851adf2035ef16ee499128f52d393f8b63db833dd6de0a114",
-      "size": 5321,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-search-index.md",
-      "sha256": "7ce3f0697456c20833f5954590fb5cfd1aa9993264df9ed93daf0fd7cd628f51",
-      "size": 10879,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-sync-performance.md",
-      "sha256": "f1371329260d80149affece06bba13986c87460402db5861c1f5e9a73decc166",
-      "size": 3581,
-      "text": true
-    },
-    {
-      "path": "docs/gallery-workflow-open-2026-09-25.md",
-      "sha256": "1d0919d94217d2b8c20fcc539f1b2a17671cb915f60387a6fe7400e6eca731f7",
-      "size": 5603,
-      "text": true
-    },
-    {
-      "path": "docs/general-image-edit-2026-10-03.md",
-      "sha256": "e17bd8d7b6db634e89ab127dcd45dfdfa5eb35dae8d351b50282a67f413cc1c2",
-      "size": 8069,
-      "text": true
-    },
-    {
-      "path": "docs/generation-archive-output-2026-09-25.md",
-      "sha256": "744bcd41786dcf6dcb43b5c5ad436835293f49239fa9c3c7bcc9553efbcd8785",
-      "size": 2598,
-      "text": true
-    },
-    {
-      "path": "docs/generation-archive-provenance-2026-10-03.md",
-      "sha256": "8fad8bdd4293884a345b57ebf7ff1907723dfe329781a5a9558f2409ebecb72e",
-      "size": 4509,
-      "text": true
-    },
-    {
-      "path": "docs/h3-license-notice-2026-10-05.md",
-      "sha256": "dce81b9227478e71affbb1b0b99eb122374b32164edc2e7bd928344b32316f80",
-      "size": 4619,
-      "text": true
-    },
-    {
-      "path": "docs/h3-model-hub-profile-refresh-2026-10-17.md",
-      "sha256": "85347e280e714e9800b95ffc5351a266011e7e331b0ebad3318c0c78479849e9",
-      "size": 3720,
-      "text": true
-    },
-    {
-      "path": "docs/h3-official-audio-settings-review-2026-10-17.md",
-      "sha256": "194feb2020fbb2ee3799d8336972f8451934f4e2b09becb53fe4ad9329694a7a",
-      "size": 17355,
-      "text": true
-    },
-    {
-      "path": "docs/h3-sampling-profiles-2026-10-17.md",
-      "sha256": "14cd805d564173898fe0cac958a1ae14babfa22a733aea08a53480f2b2c4b57f",
-      "size": 13497,
-      "text": true
-    },
-    {
-      "path": "docs/h3-single-reference-composer-2026-10-17.md",
-      "sha256": "79969fb0ecc0eb359db63b6a1d4db07e7d6cd03ac506f7ded75716083ad33ca1",
-      "size": 5855,
-      "text": true
-    },
-    {
-      "path": "docs/h3-v12-composer-integration-2026-10-17.md",
-      "sha256": "e6c884ed5a3da75373db69fc3e8e76f93de005f4f4e8bed7bf31ee96feb1f928",
-      "size": 4799,
-      "text": true
-    },
-    {
-      "path": "docs/icons-and-sidebar-status-2026-10-04.md",
-      "sha256": "55083d8ce0bf0608fd2685beceadf84402d0979903a0449e7e2977234775537c",
-      "size": 3274,
-      "text": true
-    },
-    {
-      "path": "docs/idle-video-preparation.md",
-      "sha256": "6891cd2bd20da4afbf8cc0aeb46f4486b650b002fa8ba4400b71f2e4e8205ae4",
-      "size": 4865,
-      "text": true
-    },
-    {
-      "path": "docs/image-edit-entry-2026-10-03.md",
-      "sha256": "e6ed975e370a07741d9384c7f3145595a2ca4a9351cae5d0472f5084ef13d3a0",
-      "size": 4425,
-      "text": true
-    },
-    {
-      "path": "docs/image-edit-guidance-2026-10-05.md",
-      "sha256": "e3780304c5ad6458f6e86783c6013f0fd90ebeee777af56dec952be81cfe4905",
-      "size": 4612,
-      "text": true
-    },
-    {
-      "path": "docs/image-edit-language-memory-2026-10-03.md",
-      "sha256": "f9ba5b718453f7033b5e19740db7cc431425fe8dcfc87a596a294018b8523aea",
-      "size": 7762,
-      "text": true
-    },
-    {
-      "path": "docs/image-edit-removal-fix-2026-10-05.md",
-      "sha256": "e1fe647547a2c09e7949e2453116c6773ed2715d25889ad22122bafd2fa40359",
-      "size": 3219,
-      "text": true
-    },
-    {
-      "path": "docs/image-edit-union-guides-2026-10-06.md",
-      "sha256": "f8b3ad42b6f9fc4d45d298c87373784a925008d278dbb4e0575e3d530c73bda7",
-      "size": 7364,
-      "text": true
-    },
-    {
-      "path": "docs/image-edit-union-structure-2026-10-05.md",
-      "sha256": "0081a05618f906cfd43c1a5ae8a6865e22bd79526d92dd4b4cb46c09356d83de",
-      "size": 6258,
-      "text": true
-    },
-    {
-      "path": "docs/image-editor-2026-09-27.md",
-      "sha256": "86d03bc3fb3c36182dfa2141b51283f664d31d6b873dc3f1c80af4e17eca90e6",
-      "size": 7883,
-      "text": true
-    },
-    {
-      "path": "docs/image-editor-layout-2026-10-03.md",
-      "sha256": "3e52f865eb42e597ef6a2938ae450c15db7115052df4320ae51325856796cb7c",
-      "size": 5543,
-      "text": true
-    },
-    {
-      "path": "docs/image-generation-stages-2026-10-04.md",
-      "sha256": "0338141526470d0645e5c32c37bfc290187a7754565c4e3325cd87da785fc393",
-      "size": 1995,
-      "text": true
-    },
-    {
-      "path": "docs/image-live-preview-2026-10-04.md",
-      "sha256": "c9e1f7e05bfe1581f74c3a2928ebf5d8d18811abdd0d54204452c023c13bee56",
-      "size": 2538,
-      "text": true
-    },
-    {
-      "path": "docs/image-remix-2026-10-05.md",
-      "sha256": "ea547e389a8212d4c74312c7c56deab8a20719617352a64a0b486d9f980a210d",
-      "size": 6523,
-      "text": true
-    },
-    {
-      "path": "docs/images/composer-image.png",
-      "sha256": "fcf858ae1fa52540407e4c85043c2100f45d099512b10c018a8957a3ff992820",
-      "size": 121371,
-      "text": false
-    },
-    {
-      "path": "docs/images/composer-video.png",
-      "sha256": "dd8881680d75c5338a806424a9298a9bb90a90105530c6a6f4d90269f99c594e",
-      "size": 88225,
-      "text": false
     },
     {
       "path": "docs/images/README.md",
-      "sha256": "f967e312e4b36b10175165ae006d8a776ac75c4237dbb71b14d4fee9e130d54e",
-      "size": 15286,
+      "sha256": "49fd19a8facce9a990d75404c0786efe97c0b1b2f94c66676536aae59846ca23",
+      "size": 4453,
       "text": true
     },
     {
@@ -4058,189 +3296,21 @@
       "text": false
     },
     {
-      "path": "docs/improvement-rollout-2026-09-27.md",
-      "sha256": "9ff550da5c610deff374f90e6d25b0fcb5987c01d93382dca4cc665501ce59e1",
-      "size": 9886,
-      "text": true
-    },
-    {
-      "path": "docs/javascript-checks.md",
-      "sha256": "11a8e1dac3edf54e5a7fb0b52077506d5f3cac5f66c6981cf0fa42e83a6ccc27",
-      "size": 2803,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-civitai-2026-10-01.md",
-      "sha256": "9eb36a07ac2fd6fea16c5f260a9cab30409c0679fd20bade5d420211fc4c6fb3",
-      "size": 9792,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-collections-2026-10-02.md",
-      "sha256": "3790c37fc0cf7ef6511ebec49014891e2b5c1b1d7b997a5d76eb9d2afc794f83",
-      "size": 9041,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-comfy-diagnostics-2026-10-02.md",
-      "sha256": "f73c923ef9a9706a8b24e1b205cc54fc74cb34ac9bb51468017e99fbc08fdc3d",
-      "size": 8599,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-comfy-maintenance-2026-10-02.md",
-      "sha256": "e44583e1444e8c111c95e833924ac1c683d900e296c59b013b36068446595eff",
-      "size": 10035,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-comfy-management-2026-10-02.md",
-      "sha256": "dec02ffd58e2957f941aaf2d9c4b993a30e227902b4e3649c101426dd31e84bb",
-      "size": 8021,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-console-records-2026-10-02.md",
-      "sha256": "94deeeb84b1989d83d1ab667cfa45271871a1a178ae3eecfda9dd4a484a1a886",
-      "size": 8819,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-curate-2026-10-01.md",
-      "sha256": "dbaa89c395d4ed3eb94c8a658097fe25cc4d853cbf48bf5e75efe0c0ec63b508",
-      "size": 8865,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-curate-queries-2026-10-02.md",
-      "sha256": "33e1461d7ca029d0e7e8a3ee67758530aa89a49fadebf837edad08fbdd01b5ed",
-      "size": 10227,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-environments-setup-2026-10-02.md",
-      "sha256": "b614c56f6c5acaa15435da0fa850d3382eee11aef668bbbecf9839abede4aeea",
-      "size": 12201,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-execution-2026-10-01.md",
-      "sha256": "372d95789f33a6c5b27cffed56c41daf79bcf286cb6efd40f7a71092e7f52a6e",
-      "size": 12075,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-launcher-2026-10-01.md",
-      "sha256": "e699fc3d0f83e292bcdcf12490c52d9654398516d7888558369286dfb7288b51",
-      "size": 9155,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-launcher-presets-2026-10-02.md",
-      "sha256": "ab9544932f01e9f729406866e60a6b8082153912efec8ea12b46c76e27293cba",
-      "size": 11793,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-model-hub-2026-10-01.md",
-      "sha256": "b848bd63a77a1171958e788371e21aeadb33749270da26fc0edb9d1fff1ac696",
-      "size": 8877,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-node-pack-2026-10-02.md",
-      "sha256": "c73410ee58e92295028188ebc21314362e988e80d5b278515b281a523202769b",
-      "size": 6370,
-      "text": true
-    },
-    {
       "path": "docs/local-mcp-partner-2026-10-19.md",
-      "sha256": "16df579002ac7ce853ce4316e7279ac3b10f5e4c9914755beed6d07e3e29eb69",
-      "size": 34967,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-readonly-2026-10-01.md",
-      "sha256": "d35a494f206d0800b17dc8c5d7fc7fbc9fa21db8c328f91937f5051f24e3d916",
-      "size": 10316,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-settings-2026-10-01.md",
-      "sha256": "07fc3d48f14ba26924bca413e00f662555dae6c9f7e3eb02fe98f0448d6a2d4e",
-      "size": 9917,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-studio-2026-10-02.md",
-      "sha256": "a2174686a08aba830a816b1eff1561f407724f9b2ea7269d27328e14e534b805",
-      "size": 10934,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-studio-editing-2026-10-02.md",
-      "sha256": "70f09907ec534dba8bac8adbf0805a26224f67e6e58170ef00632817930b75af",
-      "size": 8509,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-studio-resources-2026-10-02.md",
-      "sha256": "f61e3c2dabf470813f29939190f2377797cfd4fd65cad7446632e60bf6904d93",
-      "size": 9860,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-studio-submission-2026-10-02.md",
-      "sha256": "4aadc9429e919f801c3bc771c125c374bdffccd592a8e0128c812e2a43b4479a",
-      "size": 11501,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-tasks-2026-10-01.md",
-      "sha256": "957569271d2043d89e1af1bd9cf260f52d8638ba701b42b4a5196287c5d0f5c4",
-      "size": 8513,
-      "text": true
-    },
-    {
-      "path": "docs/local-mcp-updates-source-sync-2026-10-02.md",
-      "sha256": "ba993f1ac052bc5c40fb77bc8fc07f56448726f75f2748d686d1b03de3f4bd96",
-      "size": 11751,
+      "sha256": "627f87f08a85020ab27bbd8675f322e4c43cb5c11075e87bfd94da0d9a1fd7de",
+      "size": 20064,
       "text": true
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "44ccc951d41bb70f803ec684fb34aab29a3e5d69f8aee4f9b6a22aa4c7639cb4",
-      "size": 11834,
+      "sha256": "f5fdc2277b428f81210751f8a4fb1f2192499b30bafc3707283041f13d0bfd21",
+      "size": 11754,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "9349c4c3eb42f0a4bf176de0d7c3a8423755e614461433e3d44e7816556a7271",
-      "size": 64045,
-      "text": true
-    },
-    {
-      "path": "docs/mcp-chat-confirmation-2026-10-20.md",
-      "sha256": "086e77e6e7f328626051979df3e90002f40fbd02acb6c3039019c2b2086b3c78",
-      "size": 6520,
-      "text": true
-    },
-    {
-      "path": "docs/mcp-civitai-live-2026-10-20.md",
-      "sha256": "e89f1fce0f15196889ecaaed2122cb93e1a45c0ae57b82216baec47078608276",
-      "size": 4510,
-      "text": true
-    },
-    {
-      "path": "docs/mcp-civitai-preview-2026-10-20.md",
-      "sha256": "6ab0ff4749b829635b47060ce09fc531d327980b57a2877cf56467fb2df6cf26",
-      "size": 4665,
-      "text": true
-    },
-    {
-      "path": "docs/mcp-coverage-checklist-2026-10-02.md",
-      "sha256": "e0915e95533a96a17d9ba18f35162a03cb9832a3a0becd232fb4ab09591433ea",
-      "size": 9433,
+      "sha256": "a405e5d37a67cf45b120ffc3d6ad88e92c1d701ac378fd9ac566d7f715ef699e",
+      "size": 52096,
       "text": true
     },
     {
@@ -4251,134 +3321,20 @@
     },
     {
       "path": "docs/mcp-execution-history.md",
-      "sha256": "665ccbfa7f5683a8f33238e13079b7231fc14717c074b2e0ce7ca981c63b6eed",
-      "size": 5811,
+      "sha256": "f7a182e2aed9c3ba667f12e15c384d57bf97a342e74f0ad28cf228fc5f916273",
+      "size": 4865,
       "text": true
     },
     {
-      "path": "docs/mcp-result-presentation-2026-10-20.md",
-      "sha256": "de2b0b35d431095268a322e810f7c87148097b551d0808e7d252a10112c2925a",
-      "size": 4517,
-      "text": true
-    },
-    {
-      "path": "docs/metadata-workflow-2026-09-25.md",
-      "sha256": "45fe5f153fa7a5f7b847740e1c852415aec4bc08298854eff5ab24ba868278c5",
-      "size": 4065,
-      "text": true
-    },
-    {
-      "path": "docs/missing-model-record-removal.md",
-      "sha256": "61667f8277e4d51fb987a56cb7c11a235a3ea37f493055392621cee6caafb6f9",
-      "size": 2662,
-      "text": true
-    },
-    {
-      "path": "docs/model-actions-port.md",
-      "sha256": "dec3816f2528ebdf5fe3b3d762441f0ea071588cd6e23c833236218003e7b6f3",
-      "size": 7916,
-      "text": true
-    },
-    {
-      "path": "docs/model-folder-manager.md",
-      "sha256": "13c5051a9ba4d2a25ad50b29af6d296b26ff275b9b66839e310606ea5930c66e",
-      "size": 2487,
-      "text": true
-    },
-    {
-      "path": "docs/model-hub-inventory-identity-2026-09-27.md",
-      "sha256": "59de9db9c5b2912989c7557f96a7f0e9db20cc7d5552ddeb8286cf81fbb29423",
-      "size": 5118,
-      "text": true
-    },
-    {
-      "path": "docs/model-hub-source-verification-2026-09-27.md",
-      "sha256": "ec7d27590b18ffc8ab83e9bee73742fb2120a5325c53e76416ba984b01dff09f",
-      "size": 4404,
-      "text": true
-    },
-    {
-      "path": "docs/model-library.md",
-      "sha256": "6df639dabfe6d4fc3fcf53f2bc7d2681e41dfcb61793e13b7294274439c6d281",
-      "size": 13728,
-      "text": true
-    },
-    {
-      "path": "docs/model-other-classification.md",
-      "sha256": "be900f49a4d755f16b3ca82058c4fca36cfe227cde5f8f29fd46567df1b91b15",
-      "size": 2698,
-      "text": true
-    },
-    {
-      "path": "docs/model-studio-comfy-038-loading-2026-10-02.md",
-      "sha256": "9f382e3c89a0adb8cedd621fa6236e0c3771d8e3ecea098979679db6f4a00a92",
-      "size": 5805,
-      "text": true
-    },
-    {
-      "path": "docs/model-sync-feedback.md",
-      "sha256": "b2efc5d63d3214fe4543e294a21d8a20c44cd26995054dfc9c41aeebd2c24cea",
-      "size": 5479,
-      "text": true
-    },
-    {
-      "path": "docs/model-video-previews.md",
-      "sha256": "55c38979ef44675b2828381cd181fa250b7de3511abb42da8562c9663f14039e",
-      "size": 6571,
-      "text": true
-    },
-    {
-      "path": "docs/models-browsing.md",
-      "sha256": "b975500cb369510f6f049e40fcfdfbbf782c0bfe2576c21b680fbe665a6b7d05",
-      "size": 3745,
-      "text": true
-    },
-    {
-      "path": "docs/models-folder-tree-2026-10-05.md",
-      "sha256": "94843ae2835a4e9676457d767b10bcaf144e95b624b9c2353b6a4793f2fb26af",
-      "size": 2449,
-      "text": true
-    },
-    {
-      "path": "docs/models-query-optimization-2026-09-30.md",
-      "sha256": "1c1d64dff7717ed64b65a9628ac12d731f5f57a9a1efdf3e1526be799ca758d6",
-      "size": 6868,
-      "text": true
-    },
-    {
-      "path": "docs/models-refinement.md",
-      "sha256": "e61439a386476b5d60961893020eedf9a2256b178cf0280cba54d87883bde026",
-      "size": 8622,
+      "path": "docs/mcp-media-results.md",
+      "sha256": "eaa38a48c0938300afb49c044dcf1d99b54a166affadcdff0639093770d36a50",
+      "size": 4421,
       "text": true
     },
     {
       "path": "docs/moss-image.md",
-      "sha256": "2a9c14e219cadd67fd5c48a8e66c513763c7ec23066da7b81f5e6982d87175a1",
-      "size": 9372,
-      "text": true
-    },
-    {
-      "path": "docs/multi-folder-registration.md",
-      "sha256": "8e4c3cb2c83885d0fa6264c7cba7d45e0540f9d87cc563305d3bb36a13efcb7e",
-      "size": 4381,
-      "text": true
-    },
-    {
-      "path": "docs/music-ace-step-1.5-2026-10-02.md",
-      "sha256": "223ee1cfccab7fe8cc089489d7c9d8ea6bd24d754b07ca8f48a2b0d551e26c42",
-      "size": 4532,
-      "text": true
-    },
-    {
-      "path": "docs/music-composer-simple-flow-2026-10-03.md",
-      "sha256": "b752c66647aad088fef5c6a809578b328cad134051bfb08e43e0b9f4dc813660",
-      "size": 3480,
-      "text": true
-    },
-    {
-      "path": "docs/music-duration-2026-09-30.md",
-      "sha256": "33819333cd39c1754e2e4b1ef063c5bba2b14f1e6a26219be7ecbb6288a2be26",
-      "size": 3467,
+      "sha256": "6da48203f918c1fcd74a2f0ef45975a6af2baab8e29e6a2587b763bd571c2e46",
+      "size": 5417,
       "text": true
     },
     {
@@ -4388,249 +3344,21 @@
       "text": true
     },
     {
-      "path": "docs/music-voice-controls-2026-09-30.md",
-      "sha256": "8c16d33d5012a706853705187e176fe41a3497860ee102ae67387dd509b94217",
-      "size": 3011,
-      "text": true
-    },
-    {
-      "path": "docs/node-guide-wireless-2026-09-27.md",
-      "sha256": "f722b92306af0fb96e10a28acd2c314379c1d08bf3ffb07b184bacd5182437eb",
-      "size": 6564,
-      "text": true
-    },
-    {
-      "path": "docs/node-only-pack-2026-09-25.md",
-      "sha256": "3fabf2717e6b7b3ce424b68e767a741668e174b27d9d93ed1b0036715b1adf4b",
-      "size": 6278,
-      "text": true
-    },
-    {
-      "path": "docs/node-optimization-2026-09-25.md",
-      "sha256": "8932a4be3b53fb64d882295c591a3a6cb956d1f443449b017cfb0ade8d0d8580",
-      "size": 6778,
-      "text": true
-    },
-    {
-      "path": "docs/prompt-ai-local.md",
-      "sha256": "d310143938e8bdb82515937be071a75087aa628410d5a8eb247eff93816f0854",
-      "size": 9528,
-      "text": true
-    },
-    {
-      "path": "docs/prompt-ai-service-boundary-2026-09-27.md",
-      "sha256": "06d6e7152141034b3ac75cbeb090a9357278d8dd0ae6ad49c163763a1c073068",
-      "size": 4809,
-      "text": true
-    },
-    {
-      "path": "docs/prompt-compose-redesign.md",
-      "sha256": "c30a4a637255ed936f3bd30c0a46e3e21dc5d03b1336640771768cdd92af2c09",
-      "size": 6408,
-      "text": true
-    },
-    {
-      "path": "docs/prompt-composer-simple-flow-2026-10-03.md",
-      "sha256": "412a419ce725fffe63031801a76187f4edc41c55e76e06304d8b4a5b1d3b427f",
-      "size": 4721,
-      "text": true
-    },
-    {
-      "path": "docs/prompt-composition-workspace.md",
-      "sha256": "b3a7a93865f718f016f8dfc7cc4a0a66e38d624013461196db8e6d4d2fd9cf9d",
-      "size": 7132,
-      "text": true
-    },
-    {
-      "path": "docs/prompt-generator-comfy-038-2026-10-02.md",
-      "sha256": "6d9030fc3458b22d930f5232ab21f8f10c6491cfc748bec2ba772182ba26d3bd",
-      "size": 4248,
-      "text": true
-    },
-    {
-      "path": "docs/prompt-materials-2026-09-27.md",
-      "sha256": "40a9f173af552830212250c4acae02a43350015fef10b1d62c3be09b405f7c97",
-      "size": 2570,
-      "text": true
-    },
-    {
-      "path": "docs/prompt-source-remix-2026-09-27.md",
-      "sha256": "36bac8e37dd10b6db48738bb57a1d9ee7b4cc21db2cac4ce3db36125f3c7e192",
-      "size": 4828,
-      "text": true
-    },
-    {
-      "path": "docs/prompt-subject-remix-2026-09-27.md",
-      "sha256": "07d56183d726f1ba1593037a37e37ec78840fd76768e0708a0584647449c2361",
-      "size": 3529,
-      "text": true
-    },
-    {
-      "path": "docs/prompt-to-comfy-2026-09-25.md",
-      "sha256": "34811ac9f98f38e457e30a9b7357072b8f2a1f4fa798db442ad8a0199ef9ba94",
-      "size": 3278,
-      "text": true
-    },
-    {
-      "path": "docs/prompts-port.md",
-      "sha256": "282f1c560000bfb28a59ba6e0c1d05567af6fdbbaa7ee4ea36e87a529ab4bfcf",
-      "size": 8184,
-      "text": true
-    },
-    {
-      "path": "docs/qwen-image-edit-quality-2026-10-03.md",
-      "sha256": "28d01a6dbc2729a8bb82a5077225f2e29f1d6c1ea7db918665f65cb1d9269a39",
-      "size": 6300,
-      "text": true
-    },
-    {
-      "path": "docs/qwen-image21-2026-09-27.md",
-      "sha256": "3426b36e8a50673bf606d89b9f397199d19548e117841e36c78b80125966dafa",
-      "size": 3616,
-      "text": true
-    },
-    {
-      "path": "docs/qwen21-auto-discovery-fix-2026-09-27.md",
-      "sha256": "af9709ee53f5434f1a4df555d3ac1dcba6979d3b00334bdc8b998515390416fa",
-      "size": 3652,
-      "text": true
-    },
-    {
-      "path": "docs/radio-composer-simple-flow-2026-10-03.md",
-      "sha256": "5b32f8724f05786b75bee235024884fde57afb57626d25f77f46f9ddec2bff8b",
-      "size": 6027,
-      "text": true
-    },
-    {
-      "path": "docs/radio-dialogue-speech-separation-2026-10-03.md",
-      "sha256": "5d47dd56e1620acd692de8723f2c7dccdc24799ef81572465052d0e644e9837a",
-      "size": 8016,
-      "text": true
-    },
-    {
       "path": "docs/README.en.md",
-      "sha256": "c78df51fdd1b1fb25e64e0eea0da1d3e3b479204e1843046fb8bb0f1aebfc06d",
-      "size": 3126,
+      "sha256": "46ddb13b132555790e9648a91b0428a45173e903c60606d6a571d93637dfa64d",
+      "size": 2386,
       "text": true
     },
     {
       "path": "docs/README.md",
-      "sha256": "889e6674075c1c031eaf942d348efd41c8882ed1237e44e9614d77aecf033b69",
-      "size": 9477,
-      "text": true
-    },
-    {
-      "path": "docs/reference-analysis-2026-09-27.md",
-      "sha256": "71d4e434bc0e10d37886307339265c52dd80b0eb9ef8d79f578da762a5573079",
-      "size": 2538,
-      "text": true
-    },
-    {
-      "path": "docs/related-asset-cards.md",
-      "sha256": "956d109dd65e2a0fd380c1759ea47a9490ee036eeea24f1b7fd634248b73be3f",
-      "size": 2631,
-      "text": true
-    },
-    {
-      "path": "docs/related-panel-density-review.md",
-      "sha256": "c355b2b4a18ca0c371bb6d9d7343034b1e3eeee98c6fe48d5409ccb31ba80293",
-      "size": 5544,
+      "sha256": "b3e17ce9bc148feb97756e26d6f497971f8bbc8b920dea8fb32ccbb3218c4202",
+      "size": 2476,
       "text": true
     },
     {
       "path": "docs/release-packaging.md",
-      "sha256": "4bcb6932333c303658701b4a3598bee125ed5d184296462d09a3250a507aa01c",
-      "size": 22189,
-      "text": true
-    },
-    {
-      "path": "docs/runtime-ownership-and-rollout.md",
-      "sha256": "3f787a82bb17e69d481571afb6f508366ac05aa5907ddb64d03aa27fd6bab063",
-      "size": 27025,
-      "text": true
-    },
-    {
-      "path": "docs/sampler-seed-composer-upscale-2026-10-02.md",
-      "sha256": "02cfc7200e1673b13125fd6a8e4111655aeb7d37a4676bbab0d032cde233696a",
-      "size": 4605,
-      "text": true
-    },
-    {
-      "path": "docs/second-pass-comfy-curate.md",
-      "sha256": "c89fb1ed606ef8090bc43bdb688f08b94872967a9199268c310bffc942b2e21f",
-      "size": 8359,
-      "text": true
-    },
-    {
-      "path": "docs/second-pass-gallery-studio.md",
-      "sha256": "1ab91d9dc5c14ecb04340c30954a1fac0a3b35f327c956effe97e70a4a5dc506",
-      "size": 7379,
-      "text": true
-    },
-    {
-      "path": "docs/second-pass-prompts.md",
-      "sha256": "7ab8d5c1799d86a5ef1c83a657e7dd5738b76ad387f6f13b5ceb4506a43d7422",
-      "size": 11721,
-      "text": true
-    },
-    {
-      "path": "docs/settings-reference-review.md",
-      "sha256": "9d4efb2f7d44e068c064a47240b11a05d00a5e0450deb3fae641100477313a9c",
-      "size": 4156,
-      "text": true
-    },
-    {
-      "path": "docs/sha-first-background-hashes.md",
-      "sha256": "73c133e23cd50e642a5ba9088e3654bbef45bb3db32a18811edb9faa49fb728f",
-      "size": 5462,
-      "text": true
-    },
-    {
-      "path": "docs/sidebar-implementation-2026-09-24.md",
-      "sha256": "efdb4e6eac978dac1b211620c9854eccd2870ae6a24bb46ef58bcd6ff545f2f5",
-      "size": 1830,
-      "text": true
-    },
-    {
-      "path": "docs/sidebar-resources-2026-09-27.md",
-      "sha256": "6f3b1c72157fcd2b8e4f494b909958d79bcbb170ef3694f29c5249ff0b5fe8b8",
-      "size": 3088,
-      "text": true
-    },
-    {
-      "path": "docs/sidebar-review-2026-09-24.md",
-      "sha256": "76b1127a2d8cb678db67457145810604b666eccde2fc395f889ac5d680be135b",
-      "size": 1475,
-      "text": true
-    },
-    {
-      "path": "docs/studio-article-images-2026-09-24.md",
-      "sha256": "a0d7dcd9e379061113eaaf5f4d93d359af8925bde13614bf753f0280356962ac",
-      "size": 5805,
-      "text": true
-    },
-    {
-      "path": "docs/studio-authoring-improvements-2026-09-24.md",
-      "sha256": "d776ddc49e480a67eabd4cebc3009e991790856dab860c33cd98a6f406b59d53",
-      "size": 5041,
-      "text": true
-    },
-    {
-      "path": "docs/studio-categories-templates-2026-09-24.md",
-      "sha256": "367eb9d231ab6e6b0d36467c641da8d3d6108755ca68c590b2edfee35b254e4a",
-      "size": 3339,
-      "text": true
-    },
-    {
-      "path": "docs/studio-layout-2026-09-24.md",
-      "sha256": "52261f4af93d65f663e213e9ae5cea24dc53380d5baa150bf6799186aac17d8b",
-      "size": 4481,
-      "text": true
-    },
-    {
-      "path": "docs/studio-rich-editor-2026-09-24.md",
-      "sha256": "b61fdd82c6514472c7a745528b31ab2c3188b9a03ab16dc809f66cbe52e82829",
-      "size": 3683,
+      "sha256": "60ee7c01367123dbd8f7f3dddf7727f6ffee0f7734623a8acb701ef55020d7d7",
+      "size": 6435,
       "text": true
     },
     {
@@ -4641,26 +3369,8 @@
     },
     {
       "path": "docs/synavique.md",
-      "sha256": "31faa6fb702f4e92a9db107e8a1692a6f36155af062903b4f22b9bba53e46fae",
-      "size": 63485,
-      "text": true
-    },
-    {
-      "path": "docs/tasks-activity-review.md",
-      "sha256": "130da787fd350f4cab69e89cbba828baa13b7b42f4685c6f7bbcb53f7665c1ae",
-      "size": 4990,
-      "text": true
-    },
-    {
-      "path": "docs/tasks-activity-verification.md",
-      "sha256": "5ba6ec71ab41559fb8f7b85426c3e07b87a5bdd8d500992d4f6d198bb01170b5",
-      "size": 10004,
-      "text": true
-    },
-    {
-      "path": "docs/upscale-comfy-038-native-vae-2026-10-02.md",
-      "sha256": "c8205188607a9c9bef6ec0850ba14ac60f7683a9be5db17474480e2482ef2a68",
-      "size": 5786,
+      "sha256": "d36f191382e00189702f82543681e64b24ad6ae1c98067a843310ee19bba0ee3",
+      "size": 48796,
       "text": true
     },
     {
@@ -4671,188 +3381,14 @@
     },
     {
       "path": "docs/user-data-backup.md",
-      "sha256": "adedee5e0a1cc7faa38be89684fc9ec51e61cac8fad8f539fb29d0d126523b48",
-      "size": 9186,
-      "text": true
-    },
-    {
-      "path": "docs/verification-jobs-2026-09-27.md",
-      "sha256": "05d31f60c3d68306de7fa0565fa1040898e8488148561652d004e39a72c5219b",
-      "size": 5590,
-      "text": true
-    },
-    {
-      "path": "docs/verification.md",
-      "sha256": "afc1270cac89dac22e9f2cc6bd932a67a973337412da1de4c6ad9be71a9fb372",
-      "size": 34535,
-      "text": true
-    },
-    {
-      "path": "docs/video-ai-assistant-2026-10-05.md",
-      "sha256": "c85026c649310de5fb00a69a977b6ab4fb7972dc9a43d34aca6b5c838799cbf2",
-      "size": 10507,
-      "text": true
-    },
-    {
-      "path": "docs/video-ai-model-selection-2026-10-05.md",
-      "sha256": "3599360feda416eaf2b52abba409bc80a101139a853b5c82a584c47d7a4abbcd",
-      "size": 2059,
-      "text": true
-    },
-    {
-      "path": "docs/video-ai-text-encoders-2026-10-05.md",
-      "sha256": "9c6e99a0af47fa63b2ee3190a069ec56bcc31ae95042e351798f2cb2c05c5e0d",
-      "size": 4672,
-      "text": true
-    },
-    {
-      "path": "docs/video-composer-audit-upscale-2026-10-03.md",
-      "sha256": "cb6f6ac47898dff91f18ef4df32eda1e450256ee9bdca94ad792f15a0652ecd2",
-      "size": 10339,
-      "text": true
-    },
-    {
-      "path": "docs/video-composer-simple-flow-2026-10-03.md",
-      "sha256": "8ca5ba7faea71b22424ee520e2b129117e3596132a058ef6edd68ac032d15725",
-      "size": 5434,
-      "text": true
-    },
-    {
-      "path": "docs/video-composer-soundtrack-2026-10-03.md",
-      "sha256": "a5640445fcbf1ca13bc548cd50e774ab8c005e93a0bde04f5d0ab67491654365",
-      "size": 6733,
-      "text": true
-    },
-    {
-      "path": "docs/video-decoding-comparison-2026-10-05.md",
-      "sha256": "1fae3410a34c3d3f639cd08e8ddecb6799bd25ed4cfcc1d441b772be750713c4",
-      "size": 3147,
-      "text": true
-    },
-    {
-      "path": "docs/video-duration-guidance-2026-10-17.md",
-      "sha256": "46d2cbf9c261dc6239246359adf886e7d552d0aa8bab8d9c3534bfe3c3e24406",
-      "size": 15868,
-      "text": true
-    },
-    {
-      "path": "docs/video-export-playback-optimization-2026-10-02.md",
-      "sha256": "e5787df6798e0e61b54ce025231c939ab9164d0c6bfa3399697277bdb115ec4a",
-      "size": 4209,
-      "text": true
-    },
-    {
-      "path": "docs/video-ideas-2026-10-03.md",
-      "sha256": "2c1dd1f4e45418d0a5a1e2923d960097543640ef5250438886dff7b24387498d",
-      "size": 7421,
-      "text": true
-    },
-    {
-      "path": "docs/video-ltx-prompt-assist-2026-10-02.md",
-      "sha256": "ec2db9e5897139a8c8e47f345c6beac0f1d3f92fb8b39b52fecc7b96d99be8dd",
-      "size": 5170,
-      "text": true
-    },
-    {
-      "path": "docs/video-plan-recovery-2026-10-05.md",
-      "sha256": "ccf04a28c9410587c486ec163733af8751116c8ac1a33950afe407676dc737ac",
-      "size": 3317,
-      "text": true
-    },
-    {
-      "path": "docs/video-playback-audit-2026-10-05.md",
-      "sha256": "0a534579bf42740a458d426b7b97b785f7e0446ec867cb199b95961027040ecf",
-      "size": 5202,
-      "text": true
-    },
-    {
-      "path": "docs/video-saved-work-browser-scope-2026-10-17.md",
-      "sha256": "20670082c0a172391172c5d9969c07a7416c3e76808583a200727270acfc1fff",
-      "size": 4243,
-      "text": true
-    },
-    {
-      "path": "docs/video-single-workflow.md",
-      "sha256": "f1a8fd3705c48417e1208c0846c74fb6479aec12843b148968663c619d407d1d",
-      "size": 4879,
-      "text": true
-    },
-    {
-      "path": "docs/video-workbench-design-2026-10-03.md",
-      "sha256": "8851405fc0ce60d632557caf379f57c76017cbe1963416a7aefdd9c7de1d0c92",
-      "size": 4590,
-      "text": true
-    },
-    {
-      "path": "docs/voice-default-presets-2026-10-19.md",
-      "sha256": "635f7b364183987d395bd2e4c0505e2b4107191c285ee473466e372514b34d9a",
-      "size": 2192,
-      "text": true
-    },
-    {
-      "path": "docs/voice-microphone-2026-10-19.md",
-      "sha256": "e801a86d1e7573180a208cc389e2181736044e688145ae93f6c6affd628d6f8e",
-      "size": 4473,
+      "sha256": "2d0acbdc72cfbeebdedc96303b3f25365f96b625a4f2e9a1fa753b4b70584309",
+      "size": 6446,
       "text": true
     },
     {
       "path": "docs/voice-transcription-timing.md",
       "sha256": "e0b65a69f5c27a7698f4f55e08e08b546ed6410d145b916009ba07f144852c03",
       "size": 999,
-      "text": true
-    },
-    {
-      "path": "docs/voice-utilization-2026-10-19.md",
-      "sha256": "bb1f2c9cb8270a9047fc54b4f26cffd4c3efee4ec3fe4cdc36404d3f80ad7d8f",
-      "size": 6033,
-      "text": true
-    },
-    {
-      "path": "docs/web-implementation.md",
-      "sha256": "aa3ba0a64b9fb12afda2458d648c91613bc3c0d37448a1120911830f1ba310ed",
-      "size": 15594,
-      "text": true
-    },
-    {
-      "path": "docs/workflow-creation-settings-2026-09-25.md",
-      "sha256": "15938d11cd4319f04dfb80bf86f214ae38f365b3d9cfe427a472a1f1b3b9cd9b",
-      "size": 3200,
-      "text": true
-    },
-    {
-      "path": "docs/workflow-flow-seed-layout-2026-09-25.md",
-      "sha256": "f9e759d4f4bfb9e8a3fe139099eb206fd323424efa5c83c5992104d47e7c97c8",
-      "size": 1699,
-      "text": true
-    },
-    {
-      "path": "docs/workflow-options-prompt-targets-2026-09-25.md",
-      "sha256": "f748ea29f6d46ef9ed894c9f7eb41e9460255b8639b48f8091c84c9aa5e8f7dc",
-      "size": 2599,
-      "text": true
-    },
-    {
-      "path": "docs/workflow-preview-lora-layout-2026-09-25.md",
-      "sha256": "bfb1860f302df25752982855273cc989f397a94f20de81bf1360c685d13d86e1",
-      "size": 2807,
-      "text": true
-    },
-    {
-      "path": "docs/workflow-readiness-2026-09-25.md",
-      "sha256": "e7fe9700f7dd9c65f63b3a5a638d7c430bf712b377a10161de6ad7d05c34cb2a",
-      "size": 2659,
-      "text": true
-    },
-    {
-      "path": "docs/workspace-structure-audit-2026-10-04.md",
-      "sha256": "8bebc1bbe4c6686d772199e6e457265a15e605ad75515e63ca74731f84bc4f9b",
-      "size": 9855,
-      "text": true
-    },
-    {
-      "path": "docs/yue2-model-source-verification-2026-09-28.md",
-      "sha256": "ccb011eb20d53134d1c8adb56f855cfbe4561fca7c6c0592579ccd8408918725",
-      "size": 4111,
       "text": true
     },
     {

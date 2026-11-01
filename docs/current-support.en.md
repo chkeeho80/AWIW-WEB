@@ -2,11 +2,7 @@
 
 [AWIW](../README.md) · [English guides](README.en.md) · [한국어](current-support.md)
 
-This guide describes the available paths and their limits. It is based on the
-current source, existing verification records, and the Director Film v5 contract.
-First-run guidance was updated on October 28, 2026. MOSS execution checks and source-preservation limits are
-distinguished below. This update is not a new test of every model, GPU, or
-installation and does not change historical test outcomes.
+This guide describes the available features, required environments and their limits. Start with [First-run preparation](first-run.en.md) on a new PC.
 
 > [!IMPORTANT]
 > An implemented feature, a successful generation, and an acceptable creative
@@ -134,50 +130,13 @@ transcription and real-time translation are paused.
 
 ### Director and experimental production
 
-> [!WARNING]
-> Director is experimental. Do not treat it as a finished service for automatic
-> long films, full-song music videos, or long radio dramas.
+Director is experimental. The older local automatic Film, Music Video and Radio Drama paths are paused. Music Video and Radio Drama show an on-hold page; existing saved media remain accessible.
 
-Development of the older local Film, Music Video, and Radio Drama automation
-paths is paused; saved work and media are preserved. Music Video and Radio Drama
-now show an on-hold page instead of a production screen. Their production entry
-actions in Assets and Music Composer are disconnected. Their old addresses lead
-to the same on-hold page without loading, recovering or generating work. Saved
-media remain accessible in Assets; existing server functions and records are
-not deleted. Preserved radio server functions require separate radio nodes and
-TTS models, which are not included automatically in a fresh built-in installation;
-this does not mean radio generation or voice preview is available in the app UI.
+Film production uses a connected director AI through MCP, including the app's work-specific chat. The Film workspace shows the conversation, production map, progress, previews, results and feedback. Opening an existing work does not rewrite its plan or authoring format.
 
-New Film projects start only in a connected AI chat through MCP. The Film page
-shows saved works, progress, previews, results and feedback; it does not offer
-local project creation or local writing/generation settings. Existing works and
-their media remain available, and opening them does not change their plan or
-convert them to the external-authoring format.
+The [Film contract](director-mcp-film.md) connects story and shot planning, material preparation, generation, scene/connection review, editing and delivery. The director AI must inspect actual material to judge the next action. Automatic continuation, visual continuity and audio quality are not guaranteed.
 
-The [external-AI Film path](director-mcp-film.md) connects authoring, shot
-execution, scene and connection review, selection, assembly, and feedback.
-Actual tool capabilities and the client's review abilities determine what is
-available. The v5 contract checks actual scene evidence and connections during
-production, and reuses evidence only when its exact source, version, range, and
-criteria remain valid.
-
-Ordinary production completion does not require the user to listen or submit
-separate final acceptance. Optional artwork acceptance remains tied to the exact
-result version through the existing protected path. It does not turn unverified
-sound, acting, music, or audiovisual observations into a pass. If supported
-investigation, technical work, and repairs are finished but required observations
-remain unavailable, the saved file can be presented with a precise explanation
-of the limits, while `reviewComplete` and `completed` remain `false`.
-
-File, stream, duration, source/revision, and ownership errors, unresolved actual
-defects, and pending revision requests remain blockers. `completed:true`
-describes the current file and required observation scope; it is not a guarantee
-of request fulfillment or creative quality. Frame-image inspection records do
-not establish native continuous-video, audio, or audiovisual consumption.
-Playback, measurements, transcripts, and optional acceptance do not prove
-listening. The server cannot independently verify a person's chat text, clicks,
-full viewing, or listening. Stage C and later development, and resumption of the
-older local automatic writing, Music Video, and Radio paths, remain on hold.
+Ordinary completion does not require mandatory user listening or separate final acceptance. Optional acceptance is tied to the exact result version through the existing protected path. A reference, playback, measurement or transcript does not prove listening. Actual file, ownership and source/version errors, unresolved defects and pending revision requests remain distinct from unsupported observations. A completion flag does not guarantee artistic quality or fulfillment of every creative intent.
 
 ## Saved work, assets, and browser state
 

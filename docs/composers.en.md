@@ -1,0 +1,60 @@
+# Creating with Composer
+
+[AWIW](../README.md) · [User guides](README.en.md) · [한국어](composers.md)
+
+Composer keeps writing, generation settings, previews, and saved work together. You can start directly or send an existing asset into the relevant composer.
+
+## Prepare what you need
+
+Manual prompt writing does not require a generation engine. Image, Video, and Music generation need a ready ComfyUI environment and compatible model components. Follow **Comfy → Launcher** for engine preparation and **Model Hub** for missing models. A workflow may need an encoder, VAE, audio VAE, or a specific LoRA as well as its main model.
+
+Voice and local writing/image-analysis assistance have their own preparation controls. Voice initially reuses installed local ComfyUI Python to prepare its isolated runtime; ComfyUI need not remain running for speech work. Image analysis requires a vision-capable model and its matching projector.
+
+Check [Support and requirements](current-support.en.md) for the available models and limits. A listed or downloaded file does not guarantee compatibility with every operation.
+
+## Prompt
+
+Write a source prompt manually, request AI candidates, or analyze a reference image. AI results remain proposals until you apply one. Existing drafts and original source information are kept separately.
+
+Open Materials to select a style and refinements such as lighting, composition, or environment. Locks affect later random choices. Draft remains editable; **Use as Final** or applying an inspected remix prepares a separate Final. Later Draft changes do not silently rewrite the existing Final.
+
+Review the active version before copying, saving, or sending it to Image or ComfyUI. A handoff does not start generation. AI descriptions and semantic edits can miss details; inspect them before applying.
+
+## Image
+
+1. Choose a supported recipe and its compatible model files.
+2. Write a prompt, add any appropriate LoRAs, and review dimensions, sampling, and output settings.
+3. Generate and inspect the result. Optional finishing such as upscaling requires its own ready components.
+4. Save the work or reuse the result's recorded settings for another image.
+
+Existing images can open the Edit workspace. Available basic tools, masks, structural guides, and natural-language editing depend on the chosen method. Compare the output before saving it as a separate result. [MOSS editing](moss-image.md) redraws a whole image and does not guarantee preservation of identity or unrequested details.
+
+## Video
+
+Choose a model and a supported input mode, then supply starting/ending images or references where available. Describe the scene's action and set its duration, dimensions, and FPS. The displayed frame count follows that model's frame grid. Technical input limits and recorded successful runs are different from quality or memory guarantees.
+
+The optional **Video AI assistant** proposes scene plans and revisions. Review and apply a plan explicitly; this only changes the scene prompt. The helper's writing/vision model is separate from the video generation model. Native text-encoder trials marked unverified are deliberate choices, not guaranteed compatible defaults.
+
+Generate, inspect and play the output, then save, reuse its settings, trim or export the supported single-video result. If a connection is lost, check the submitted job before generating again. New multi-clip arrangement is not provided. Older multi-clip work remains available read-only for its saved playback and export.
+
+## Music
+
+Choose YuE2 or ACE-Step 1.5 Turbo, prepare the matching model, and enter a musical style and lyrics. ACE supports empty lyrics for an instrumental. Select voice/style controls and review the effective style used for generation. AI writing suggestions need explicit application.
+
+YuE's duration is a maximum; ACE's is a target. Lyric-based estimates are writing aids, not a guarantee that all lyrics or a natural ending will be produced. Play the output before saving it as a music asset. Saved work and reused assets retain their recorded engine and settings.
+
+Compatible ACE setups also offer [Repaint](music-repaint.md) to revise a region or extend a track, with the original preserved and a separate output.
+
+## Voice
+
+For speech, choose a prepared TTS model, language, and voice, then write the spoken text. Reference-based modes need a valid recording and reference text; supported packaged voices can avoid making your own recording. Preview the WAV and save a separate audio asset with its settings.
+
+For transcription, choose a file or audio asset, or use **Record**. Microphone permission is requested when recording begins. Stop recording before transcribing; the microphone path is a single recording of up to 120 seconds, not live streaming. Edit and save the transcript as Voice work, or use it as speech input. It does not become a Prompt asset.
+
+[Transcription timing](voice-transcription-timing.md) currently covers the whole input duration, not word or segment timestamps. Transcription, measurements and playback readiness do not establish natural acting, music quality, or audiovisual synchronization.
+
+## Save, reopen, and recover
+
+**Save / Open saved work** stores and reopens authoring settings; a generated result is a separate media file. Assets can expose generation-setting reuse for supported outputs. Review the restored engine, models, inputs, and settings before running again.
+
+Keep a page open if it reports an unsaved or browser-storage error, and follow the displayed retry/recovery action. A server-shared saved work and an unsent browser-only recovery draft are different things. Before moving the app, follow [Data and backups](user-data-backup.en.md).

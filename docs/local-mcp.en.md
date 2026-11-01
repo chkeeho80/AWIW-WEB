@@ -119,9 +119,9 @@ Keep the original lowercase UUID `requestId`. For single-image creation, read `a
 | Generation fails | The model, runtime, or Comfy environment is not ready. Check **Comfy → Launcher** and **Model Hub**. |
 | A key stopped working | Keys and their expiry are managed by the provider. Replace it there. |
 
-## What is and isn't confirmed
+## Client capability limits
 
-Real calls have been confirmed for specific cases, mostly on this project's own test machine: ChatGPT read tools, single-image generation and saving through ChatGPT and Claude, and media previews in ChatGPT. Reconnecting after a PC reboot with the new auto-connect option, Director features, and every client's media display are **not** confirmed.
+Available tools and media presentation depend on the selected client, permissions and prepared runtime. Confirm the current connection with a small call before a longer task. Successful discovery, accepted execution and creative result quality are separate observations.
 
 ---
 

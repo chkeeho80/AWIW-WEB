@@ -48,7 +48,7 @@ In **Assets → Images, Videos, or Music**, choose **Add folders** and register 
 
 Large folders can take time to index and prepare previews and metadata. **Registration continues while the AWIW server runs, even when you change screens or close the browser tab.** Browse assets already registered, use other screens, or check Composer preparation while the rest continues. Use **View progress in Tasks** to see the current work.
 
-Changing screens is different from closing the app. Stopping the local AWIW server also stops background preparation. Starting it again resumes the saved remaining work; folders you paused yourself need to be resumed. Files, previews, and metadata become available progressively, so an empty search result does not by itself prove that the original is missing. See [Background asset preparation](background-assets.md) for details.
+Changing screens is different from closing the app. Stopping the local AWIW server also stops background preparation. Starting it again resumes the saved remaining work; folders you paused yourself need to be resumed. Files, previews, and metadata become available progressively, so an empty search result does not by itself prove that the original is missing. See [Background asset preparation](assets.en.md) for details.
 
 ### Civitai synchronization for model information
 
