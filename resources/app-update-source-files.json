@@ -7965,14 +7965,14 @@
     },
     {
       "path": "src/comfy-model-hub.css",
-      "sha256": "206453aaafa0fcb6bb2461b6aca15ff638ce82c0871bbcf4d24ae3343647d401",
-      "size": 15069,
+      "sha256": "f4d1248ae8a933fb0326d72b15df6ff4641d128456482b7bdab676d9b0e79a0c",
+      "size": 16471,
       "text": true
     },
     {
       "path": "src/comfy-model-hub.js",
-      "sha256": "b07431154ae6fa9a0fbdd0440da293968bc90e180412bbb9316a743216d7ebea",
-      "size": 34318,
+      "sha256": "7048ba97b8853c0884ad08572fb56ecc7d915a0bcbdc0a5682740cb5a119a049",
+      "size": 34603,
       "text": true
     },
     {
@@ -9591,8 +9591,8 @@
     },
     {
       "path": "src/studio-comfy-model-hub.css",
-      "sha256": "9cdf9be067461d8e4371482c2cf4500c912af492050f1a87247cba824ba4f406",
-      "size": 20124,
+      "sha256": "f0e2fa29780a9d49e80f9e376c92253d195a7cff86d0da35d59974e922a52131",
+      "size": 20461,
       "text": true
     },
     {
