@@ -213,8 +213,8 @@
     },
     {
       "path": "backend/civitai-curate-http.mjs",
-      "sha256": "41182c4138e4cbf6274d5136efa0b5996439958730561be1d8bd1c5b6b99e37f",
-      "size": 3647,
+      "sha256": "ef829a0946cb8efe5cc3cd216d6c79122cb28c4409408706bf2b25e2553226d9",
+      "size": 3849,
       "text": true
     },
     {
@@ -315,8 +315,8 @@
     },
     {
       "path": "backend/civitai-curate.mjs",
-      "sha256": "d7b6509a3f4983e54cbd707e155e50189ab2a08725817a3d697cf7a9e331814b",
-      "size": 11766,
+      "sha256": "25d044646ab6618d29bce979d7aaf4211550eea4061e28e1ec72df9b43c79a56",
+      "size": 12225,
       "text": true
     },
     {
@@ -338,21 +338,27 @@
       "text": true
     },
     {
+      "path": "backend/civitai-featured-details.mjs",
+      "sha256": "4379dbec0c8f8456b060894485f8beb21dc51427390ceb011583084d9ecf84ba",
+      "size": 8155,
+      "text": true
+    },
+    {
       "path": "backend/civitai-featured-mcp-http.mjs",
-      "sha256": "ef56916b2ded3df199914330bde19529cab89f4b4b60be4e3d3a2991c7bbeb95",
-      "size": 4829,
+      "sha256": "74cd89cd4ff38732fb62af0ddc13c9eb696a6234da34df03fe353b7d66d8c0ea",
+      "size": 5229,
       "text": true
     },
     {
       "path": "backend/civitai-featured-mcp-projections.mjs",
-      "sha256": "ff3983300bfc53971b1a3889b3454df091830fe8a92b7184628032a47f695a1a",
-      "size": 1751,
+      "sha256": "dadb91801e4e0bf8c8965421739c93eedcee779e8e2680a20276b97babf202a3",
+      "size": 2776,
       "text": true
     },
     {
       "path": "backend/civitai-featured.mjs",
-      "sha256": "1951957cf13c5bffc346b67b19d6d48f66e1447386b7e2b151cad229466998a8",
-      "size": 14551,
+      "sha256": "90157c9e208d2841ab12e7a19c707762213e8045eee80fe08ee2686aa3668574",
+      "size": 24977,
       "text": true
     },
     {
@@ -3357,8 +3363,8 @@
     },
     {
       "path": "docs/mcp-media-results.md",
-      "sha256": "c315513a169a896a149b2bab8312598dff8b23cab23f484d12e3288f13e9c612",
-      "size": 5738,
+      "sha256": "436669b2e6aca38f353cbb37d8ec9723b3a01e9326082ebcdcee7bffef539c48",
+      "size": 6482,
       "text": true
     },
     {
@@ -3699,14 +3705,14 @@
     },
     {
       "path": "mcp/featured-projections.mjs",
-      "sha256": "e9e1579663529f8fec819bc463cc07377097d06c34f58e53ca2aee4d202d2d2c",
-      "size": 1856,
+      "sha256": "bd9e849e2eb3b567f8811e8ea953fc450bdada3f3df0a4a45e3675174e491792",
+      "size": 3133,
       "text": true
     },
     {
       "path": "mcp/featured-tools.mjs",
-      "sha256": "7f06af5e7af885f6a46da1f7f0715d097cc1ca166a21c7ea685a4a8cfabb94ec",
-      "size": 4048,
+      "sha256": "31a0c3a39a8249b92a3d08bdf1212bf5b93ccb4275d1fd7a89d785b70c315627",
+      "size": 5532,
       "text": true
     },
     {
@@ -7617,8 +7623,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "09569e51ce785dab417b8ec529e8de81786760cd378b5ef206ae8e77d2b5c0ea",
-      "size": 66557,
+      "sha256": "eb32dfad2a5a4bb45ebf0f11557d41eb60a77f6c371966c8a0d1601a0268867a",
+      "size": 66593,
       "text": true
     },
     {
@@ -7845,14 +7851,14 @@
     },
     {
       "path": "src/civitai-curate.css",
-      "sha256": "38c38c8ab766e79025953ce2b01a38768c149a855c9f8f3a134d4767d956e6e6",
-      "size": 20942,
+      "sha256": "f74a4164a2d77a88689fad8b7231e4950e8d512532ad5315d25420a5d8d72085",
+      "size": 20987,
       "text": true
     },
     {
       "path": "src/civitai-curate.js",
-      "sha256": "68370b5a3bfa7de4a2c7326d2cf1ab941385f563d839ba1f46d9a8ed387c2be9",
-      "size": 87417,
+      "sha256": "74f53cb625e62d855d94347e6cfaeb0e1c901929c0c133862cbee3f122104fda",
+      "size": 93954,
       "text": true
     },
     {
@@ -9597,8 +9603,8 @@
     },
     {
       "path": "src/studio-civitai-curate.css",
-      "sha256": "d080514a5e65da9402a120b8f216f89a1c9361966d47c1af8fd793f19bbe8dd9",
-      "size": 31104,
+      "sha256": "8f20f3cf68ef36b6d3a79568451d79923694c3180bc026cbe4617c7794e74729",
+      "size": 31211,
       "text": true
     },
     {

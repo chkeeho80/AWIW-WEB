@@ -38,7 +38,8 @@ export function createFeaturedMcpHttpHandler(operations) {
     if (path !== ROOT && !path.startsWith(ROOT + '/')) return null;
     try {
       const image = new RegExp('^' + ROOT + '/images/([1-9][0-9]*)$').exec(path);
-      const values = queryFields(query, ['view', ...(method === 'GET' && path === ROOT + '/cache' ? ['limit', 'includePrompts'] : method === 'GET' && image ? ['includePrompts'] : [])]);
+      const sync = new RegExp('^' + ROOT + '/sync/(featured_sync_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$').exec(path);
+      const values = queryFields(query, ['view', ...(method === 'GET' && path === ROOT + '/cache' ? ['limit', 'includePrompts'] : method === 'GET' && (image || sync) ? ['includePrompts'] : [])]);
       const options = {signal};
       if (method === 'GET') bodyFields(body, []);
       if (method === 'POST' && path === ROOT + '/query') {
@@ -59,6 +60,10 @@ export function createFeaturedMcpHttpHandler(operations) {
         const result = await operations.getFeaturedImage({imageId}, options);
         if (result?.image?.id !== imageId) throw fail(502, message(502));
         return {data: featuredImageSummary(result, {includePrompts})};
+      }
+      if (method === 'GET' && sync) {
+        const includePrompts = queryBool(values.includePrompts);
+        return {data: featuredQuerySummary(await operations.readFeaturedSync({syncId: sync[1]}, options), {limit: 50, includePrompts})};
       }
       throw fail(405, message(405));
     } catch (error) {throw fail(error.statusCode || 500, message(error.statusCode || 500));}

@@ -34,6 +34,8 @@ export function createCurateHttpHandler(operations, options = {}) {
     if (path === ROOT + '/featured/cache' && get) return call('readFeaturedCache', {});
     const featuredImage = /^\/api\/civitai\/curate\/featured\/images\/([1-9]\d*)$/.exec(path);
     if (featuredImage && get) return call('getFeaturedImage', { imageId: Number(featuredImage[1]) });
+    const featuredSync = /^\/api\/civitai\/curate\/featured\/sync\/(featured_sync_[a-f0-9-]{36})$/.exec(path);
+    if (featuredSync && get) return call('readFeaturedSync', { syncId: featuredSync[1] });
     if (path === ROOT + '/collections' && get) return call('listCollections', {});
     if (path === ROOT + '/collections/register' && method === 'POST') return call('registerCollection');
     if (path === ROOT + '/collections/search' && method === 'POST') return call('searchCollections');

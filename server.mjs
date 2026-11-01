@@ -373,7 +373,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const assetProvenance=await start('assetProvenance',createAssetProvenanceService,{...provenanceOptions,dataDir:resolve(dataDir),library,civitai,onActivity});
   library.attachProvenanceMetadata();
   const updates=await start('updates',createCivitaiUpdatesService,{dataDir:resolve(dataDir),getContentRatings:()=>civitai.contentRatings()});
-  const curate=defer('curate','civitai-curate','/api/civitai/curate',featureFactory('curate','./backend/civitai-curate.mjs','createCivitaiCurate',()=>({dataDir:resolve(dataDir),client:civitai.client,mediaURL:civitai.mediaURL,resolveResources:civitai.resolveResources,getContentRatings:()=>civitai.contentRatings(),legacyFeeds:async()=>(await civitai.handle({method:'GET',path:'/api/civitai/curates'})).data.items})),{objects:['operations','queryOperations','resourceOperations']});
+  const curate=defer('curate','civitai-curate','/api/civitai/curate',featureFactory('curate','./backend/civitai-curate.mjs','createCivitaiCurate',()=>({dataDir:resolve(dataDir),client:civitai.client,tokenProvider:civitai.tokenProvider,mediaURL:civitai.mediaURL,resolveResources:civitai.resolveResources,getContentRatings:()=>civitai.contentRatings(),legacyFeeds:async()=>(await civitai.handle({method:'GET',path:'/api/civitai/curates'})).data.items})),{objects:['operations','queryOperations','resourceOperations']});
   const curateImagePreview=await start('curateImagePreview',createCurateImagePreview,{client:civitai.client,mediaURL:civitai.mediaURL,
     readMedia:async(path,{signal})=>(await civitai.handle({method:'GET',path,signal})).file,
     getContentRatings:()=>civitai.contentRatings(),getMediaEnabled:()=>civitai.settings().mediaEnabled});

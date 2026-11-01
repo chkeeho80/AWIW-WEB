@@ -1,6 +1,8 @@
 import { fail, parseIdentity } from './civitai-client.mjs';
 import { createCivitaiCollections } from './civitai-collections.mjs';
 import { createCivitaiFeatured } from './civitai-featured.mjs';
+import { createFeaturedDetailsCache } from './civitai-featured-details.mjs';
+import { createHash } from 'node:crypto';
 import { createCurateQueries } from './civitai-curate-queries.mjs';
 import { createCurateLibrary } from './civitai-curate-library.mjs';
 import { createCurateHttpHandler } from './civitai-curate-http.mjs';
@@ -16,7 +18,7 @@ export { CURATE_SORTS, CURATE_PERIODS, normalizeCurateRules, compileCurateStream
 export { curateImageMetadata, curateImageMetadataStatus, curateImageReferences } from './civitai-curate-images.mjs';
 
 const assertActive = signal => { if (signal?.aborted) throw fail(499, 'The operation was cancelled.'); };
-export async function createCivitaiCurate({ dataDir, client, mediaURL = () => null, resolveResources, legacyFeeds = () => [], getContentRatings }) {
+export async function createCivitaiCurate({ dataDir, client, mediaURL = () => null, resolveResources, legacyFeeds = () => [], getContentRatings, tokenProvider = () => '' }) {
   let queries, collections, featured, closing = false, closePromise, cacheResetRequired = false;
   const active = new Set(), lifecycle = new AbortController();
   const library = await createCurateLibrary({ dataDir, legacyFeeds, normalizeRules: normalizeCurateRules, validateText: text, onFeedChanged: feedId => queries?.invalidateFeed(feedId) });
@@ -26,7 +28,9 @@ export async function createCivitaiCurate({ dataDir, client, mediaURL = () => nu
       getFeed: library.getFeed, getCache: library.readFeedCache, saveCache: library.saveFeedCache, getContentRatings });
     collections = await createCivitaiCollections({ dataDir, client, mediaURL, getContentRatings,
       normalizeImage: raw => image(raw, normalizeCurateRules({ sort: 'Most Reactions' }), {}) });
-    featured = createCivitaiFeatured({ client, getContentRatings,
+    const detailsCache = await createFeaturedDetailsCache({ dataDir });
+    featured = createCivitaiFeatured({ client, getContentRatings, detailsCache,
+      getCacheIdentity: () => createHash('sha256').update(tokenProvider() || '').digest('hex'),
       normalizeImage: raw => image(raw, normalizeCurateRules({}), {}) });
   } catch (error) {
     await Promise.allSettled([queries?.close(), collections?.close(), featured?.close(), library.close()]);
@@ -126,6 +130,7 @@ export async function createCivitaiCurate({ dataDir, client, mediaURL = () => nu
     queryFeatured: operation((input, options) => { requireFeedCacheReady(); return featured.operations.query(input, options); }),
     readFeaturedCache: operation((input, options) => { requireFeedCacheReady(); return featured.operations.readCache(input, options); }),
     getFeaturedImage: operation((input, options) => { requireFeedCacheReady(); return featured.operations.image(input, options); }),
+    readFeaturedSync: operation((input, options) => { requireFeedCacheReady(); return featured.operations.sync(input, options); }),
     listCollections: operation((input, options) => collections.operations.list(input, options)),
     getCollection: operation((input, options) => collections.operations.get(input, options)),
     registerCollection: operation((input, options) => collections.operations.register(input, options)),

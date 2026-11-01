@@ -22,12 +22,14 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     if (state.mode === 'feed' && state.feed.id === feed.id && !state.dirty) void task(() => loadPage(false, false, true));
   } });
   let contentRatings = { configured: false, mask: 0, revision: 0 }, ratingsReload = false;
-  const relations = new Map(), featuredDetails = new Map();
+  const relations = new Map();
   state.view = 'large';
   try { if (globalThis.localStorage?.getItem('awiw.curate.view') === 'small') state.view = 'small'; } catch {}
   const snapshots = new Map();
   Object.assign(state, { mode: 'featured', draftCreated: false, collectionOrderDraft: null, collectionOrderBase: null, collectionOrderError: '', collections: [], collection: null, collectionsError: '', collectionsAuth: false, libraryOpen: false, libraryLoading: false, libraryError: '', collectionDialog: false, collectionIdentity: '', collectionQuery: '', collectionSort: 'Most Followers', collectionResults: [], collectionCursor: null, collectionSearched: false, collectionBusy: false, collectionError: '', collectionAuth: false, errorAuth: false });
-  let dialogEpoch = 0, activeQuery = null;
+  let dialogEpoch = 0, activeQuery = null, featuredSync = null;
+  state.featuredSyncError = '';
+  state.featuredPages = [];
   state.queryProgress = null; state.queryInterrupted = false;
   let host, controller, requests, epoch = 0, detailEpoch = 0, feedScroll = 0, returnImage = 0;
   const sidebarScroll = { library: 0, rules: 0 };
@@ -43,16 +45,16 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   function rememberView() {
     const scroll = state.image ? feedScroll : host?.querySelector('[data-curate-scroll="feed"]')?.scrollTop || feedScroll;
     while (snapshots.size >= 24) snapshots.delete(snapshots.keys().next().value);
-    snapshots.set(viewKey(), { images: state.images, result: state.result, cursor: state.cursor, applied: state.applied, scroll, incomplete: Boolean(activeQuery) || state.queryInterrupted });
+    snapshots.set(viewKey(), { images: state.images, result: state.result, cursor: state.cursor, applied: state.applied, scroll, featuredPages: state.mode === 'featured' ? state.featuredPages : [], incomplete: Boolean(activeQuery) || state.queryInterrupted });
   }
-  function clearView() { state.queryInterrupted = false; detailEpoch++; state.image = null; state.imageBusy = false; state.imageError = ''; state.original = false; state.relations = []; state.images = []; state.result = null; state.cursor = null; state.applied = null; state.error = ''; state.errorAuth = false; feedScroll = 0; }
+  function clearView() { state.queryInterrupted = false; state.featuredSyncError = ''; state.featuredPages = []; detailEpoch++; state.image = null; state.imageBusy = false; state.imageError = ''; state.original = false; state.relations = []; state.images = []; state.result = null; state.cursor = null; state.applied = null; state.error = ''; state.errorAuth = false; feedScroll = 0; }
   function restoreView() {
     const saved = snapshots.get(viewKey()); if (!saved) return false;
     if (state.mode === 'feed' && !state.dirty && state.feed.id && saved.applied?.revision !== state.feed.revision) { snapshots.delete(viewKey()); return false; }
-    Object.assign(state, { images: saved.images, result: saved.result, cursor: saved.cursor, applied: saved.applied, queryInterrupted: Boolean(saved.incomplete) }); feedScroll = saved.scroll;
+    Object.assign(state, { images: saved.images, result: saved.result, cursor: saved.cursor, applied: saved.applied, featuredPages: saved.featuredPages || [], queryInterrupted: Boolean(saved.incomplete) }); feedScroll = saved.scroll;
     return Boolean(saved.result && !saved.result.partial && !saved.incomplete);
   }
-  function resetRequests() { cancelQuery(); epoch++; requests?.abort(); requests = new AbortController(); state.busy = false; state.libraryLoading = false; }
+  function resetRequests() { cancelQuery(); stopFeaturedSync(); epoch++; requests?.abort(); requests = new AbortController(); state.busy = false; state.libraryLoading = false; }
   const queryEditActions = new Set(['load', 'restore', 'editor', 'remove-creator', 'add-creator', 'remove-resource', 'remove-base', 'add-model', 'add-version', 'find-filter']);
   const actionBusy = action => state.busy && !(activeQuery && queryEditActions.has(action));
   const canRestore = () => Boolean(state.feed.id && (state.dirty || state.applied?.request?.rules));
@@ -104,9 +106,9 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     const useful = value => typeof value === 'string' ? Boolean(value.trim()) : typeof value === 'boolean' || typeof value === 'number' && Number.isFinite(value);
     const hasValues = useful(image.prompt) || useful(image.negativePrompt) || Object.entries(image.meta || {}).some(([key, value]) => !['id', 'meta', 'resources', 'civitairesources', 'modelversionids', 'modelids', 'modelid', 'modelversionid', 'versionid'].includes(key.toLowerCase()) && useful(value));
     const status = ['present', 'none', 'unknown'].includes(image.metadataStatus) ? image.metadataStatus : hasValues ? 'present' : 'unknown';
-    const notChecked = state.mode === 'featured' && !featuredDetails.has(image.id);
-    const label = status === 'present' ? tr('Metadata', '메타데이터') : status === 'none' ? tr('No public metadata', '공개 메타데이터 없음') : notChecked ? tr('Details not checked', '상세정보 조회 전') : tr('Metadata unconfirmed', '메타데이터 미확인');
-    const help = status === 'present' ? tr('Public prompt or generation settings are available.', '공개된 프롬프트 또는 생성 설정이 있습니다.') : status === 'none' ? tr('Civitai returned no public prompt or generation settings for this image. The original file may still contain metadata.', 'Civitai에서 공개된 프롬프트나 생성 설정을 제공하지 않았습니다. 원본 파일의 메타데이터 유무를 뜻하지 않습니다.') : notChecked ? tr('Open the image to check its public prompt and generation settings.', '이미지를 열면 공개된 프롬프트와 생성 설정을 확인합니다.') : tr('Metadata availability was not supplied in this response or older cache.', '이 응답이나 이전 캐시에 메타데이터 유무 정보가 없습니다.');
+    const pending = state.mode === 'featured' && image.enrichmentStatus === 'pending', failed = image.enrichmentStatus === 'failed';
+    const label = status === 'present' ? tr('Metadata', '메타데이터') : status === 'none' ? tr('No public metadata', '공개 메타데이터 없음') : pending ? tr('Checking metadata…', '메타데이터 확인 중…') : failed ? tr('Metadata unavailable', '메타데이터 조회 실패') : tr('Metadata unconfirmed', '메타데이터 미확인');
+    const help = status === 'present' ? tr('Public prompt or generation settings are available.', '공개된 프롬프트 또는 생성 설정이 있습니다.') : status === 'none' ? tr('Civitai returned no public prompt or generation settings for this image. The original file may still contain metadata.', 'Civitai에서 공개된 프롬프트나 생성 설정을 제공하지 않았습니다. 원본 파일의 메타데이터 유무를 뜻하지 않습니다.') : pending ? tr('Public image information is being checked automatically.', '공개 이미지 정보를 자동으로 확인하고 있습니다.') : failed ? tr('Image information could not be checked. Refresh this page to retry.', '이미지 정보를 확인하지 못했습니다. 목록을 새로고침하면 다시 조회합니다.') : tr('Metadata availability was not supplied in this response or older cache.', '이 응답이나 이전 캐시에 메타데이터 유무 정보가 없습니다.');
     return `<span id="curate-metadata-${image.id}" class="curate-metadata-badge ${status}" title="${esc(help)}">${label}</span>`;
   }
   function imageCard(image) {
@@ -191,7 +193,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     }catch(error){if(token===detailEpoch&&error.name!=='AbortError')state.relationError=error.message;}
     finally{if(token===detailEpoch){state.relationBusy=false;paintRelations();}}
   }
-  function showImage(id){const image=state.images.find(item=>item.id===Number(id));if(!image)return;if(!state.image){feedScroll=host?.querySelector('[data-curate-scroll="feed"]')?.scrollTop||0;returnImage=image.id;}state.image=image;state.imageBusy=false;state.imageError='';state.relations=relations.get(image.id)?.items||[];state.relationBusy=false;state.relationError='';state.original=false;paint();host?.querySelector('[data-curate="close-image"]')?.focus?.();if(state.mode==='featured')void loadFeaturedImage(image);else void loadRelations();}
+  function showImage(id){const image=state.images.find(item=>item.id===Number(id));if(!image)return;if(!state.image){feedScroll=host?.querySelector('[data-curate-scroll="feed"]')?.scrollTop||0;returnImage=image.id;}state.image=image;state.imageBusy=false;state.imageError='';state.relations=relations.get(image.id)?.items||[];state.relationBusy=false;state.relationError='';state.original=false;paint();host?.querySelector('[data-curate="close-image"]')?.focus?.();if(state.mode==='featured'&&image.enrichmentStatus!=='complete')void loadFeaturedImage(image);else void loadRelations();}
   function paintImageDetails() {
     const focused = globalThis.document?.activeElement;
     const action = host?.contains?.(focused) ? focused?.dataset?.curate : null, value = focused?.dataset?.value;
@@ -202,15 +204,14 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     const token = ++detailEpoch;
     state.imageBusy = true; state.imageError = ''; paintImageDetails();
     try {
-      const data = featuredDetails.get(image.id) || await api(`featured/images/${image.id}`);
+      const data = await api(`featured/images/${image.id}`);
       if (token !== detailEpoch || state.image?.id !== image.id || state.mode !== 'featured') return;
       if (data.image?.id !== image.id) throw new Error(tr('The image details did not match this image.', '상세정보의 이미지가 일치하지 않습니다.'));
-      while (featuredDetails.size >= 100) featuredDetails.delete(featuredDetails.keys().next().value);
       // Detail reads enrich metadata; keep the same homepage image delivery
       // route instead of replacing a working thumbnail with an original file.
       const enriched={...data.image,previewUrl:image.previewUrl||data.image.previewUrl,
         width:data.image.width||image.width,height:data.image.height||image.height};
-      featuredDetails.set(image.id, {...data,image:enriched}); Object.assign(image, enriched);
+      Object.assign(image, enriched, {enrichmentStatus: data.image.enrichmentStatus || 'complete'});
     } catch (error) {
       if (token !== detailEpoch || error.name === 'AbortError') return;
       state.imageError = error.message;
@@ -224,6 +225,81 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     if (!id) return;
     // Cancellation must survive aborting this view's normal request controller.
     void fetch(`/api/civitai/curate/queries/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'X-AWIW-Request': '1' }, signal: AbortSignal.timeout(5000), keepalive: true }).catch(() => {});
+  }
+  function stopFeaturedSync() {
+    const sync = featuredSync; if (!sync) return;
+    featuredSync = null; sync.request.abort(); clearTimeout(sync.timer); sync.wake?.();
+  }
+  function featuredProgress() {
+    if (!state.result) return;
+    const completed = state.images.filter(image => image.enrichmentStatus === 'complete').length;
+    const failed = state.images.filter(image => image.enrichmentStatus === 'failed').length;
+    const pending = state.images.filter(image => image.enrichmentStatus === 'pending').length;
+    state.result = { ...state.result, enrichment: { ...state.result.enrichment, total: state.images.length, completed, failed, pending,
+      status: pending ? 'running' : failed ? 'partial' : 'complete', cacheError: state.featuredPages.find(page => page.result.enrichment?.cacheError)?.result.enrichment.cacheError || null } };
+  }
+  function failFeaturedPage(page) {
+    page.stopped = true;
+    const ids = new Set((page.result.items || []).map(image => image.id));
+    for (const image of state.images) if (ids.has(image.id) && image.enrichmentStatus === 'pending') image.enrichmentStatus = 'failed';
+    state.featuredSyncError = tr('Image information could not be refreshed. Refresh the list to retry.', '이미지 정보를 갱신하지 못했습니다. 목록을 새로고침하면 다시 조회합니다.');
+  }
+  function watchFeaturedPage(page, more = false) {
+    stopFeaturedSync();
+    if (page) {
+      if (!more) state.featuredPages = [];
+      if (page.syncId) {
+        state.featuredPages = state.featuredPages.filter(saved => saved.id !== page.syncId);
+        // Featured contains at most 100 images, delivered in pages of 24.
+        state.featuredPages = [...state.featuredPages, { id: page.syncId, result: page, signature: JSON.stringify(page), polls: 0, expires: Date.now() + 10 * 60_000 }].slice(-5);
+      }
+    }
+    if (state.mode !== 'featured') return;
+    const pendingPages = () => state.featuredPages.filter(saved => !saved.stopped && saved.result.enrichment?.pending);
+    for (const saved of pendingPages()) if (saved.result.enrichment.status === 'idle') failFeaturedPage(saved);
+    featuredProgress();
+    if (!pendingPages().length) return;
+    const sync = { generation: epoch, request: new AbortController(), timer: null, wake: null };
+    featuredSync = sync;
+    const current = () => featuredSync === sync && sync.generation === epoch && state.mode === 'featured' && Boolean(host);
+    // The server shares bounded image work across clients. Leaving this view
+    // stops its status reads without cancelling another client's preparation.
+    void (async () => {
+      try {
+        while (current() && pendingPages().length) {
+          // Poll exact loaded pages serially. A later page must not abandon
+          // earlier cards or replace the newest page's pagination cursor.
+          for (const saved of pendingPages()) {
+            if (!current()) return;
+            if (saved.polls >= 600 || Date.now() >= saved.expires) { failFeaturedPage(saved); featuredProgress(); paintQueryView(true); rememberView(); continue; }
+            await waitForQuery(sync, 1000);
+            if (!current()) return;
+            try {
+              saved.polls++;
+              const result = await api(`featured/sync/${encodeURIComponent(saved.id)}`, undefined, 'GET', sync.request.signal);
+              if (!current()) return;
+              if (result.syncId !== saved.id) throw new Error('The image information page changed.');
+              const signature = JSON.stringify(result);
+              saved.result = result;
+              if (signature === saved.signature) continue;
+              saved.signature = signature;
+              const fresh = new Map((result.items || []).map(image => [image.id, image]));
+              state.images = state.images.map(image => {
+                const next = fresh.get(image.id); if (!next) return image;
+                Object.assign(image, next, {previewUrl: image.previewUrl || next.previewUrl}); return image;
+              });
+              if (result.enrichment?.pending && result.enrichment.status === 'idle') failFeaturedPage(saved);
+              featuredProgress(); paintQueryView(true); rememberView();
+            } catch (error) {
+              if (!current() || error.name === 'AbortError') return;
+              failFeaturedPage(saved); featuredProgress(); paintQueryView(true); rememberView();
+            }
+          }
+        }
+      } catch (error) {
+        if (current() && error.name !== 'AbortError') { state.featuredSyncError = tr('Image information could not be refreshed. Refresh the list to retry.', '이미지 정보를 갱신하지 못했습니다. 목록을 새로고침하면 다시 조회합니다.'); paintQueryView(); }
+      } finally { if (featuredSync === sync) featuredSync = null; }
+    })();
   }
   function cancelQuery() {
     const query = activeQuery; if (!query) return;
@@ -245,6 +321,13 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   }
   function queryStatus() {
     const progress = state.queryProgress;
+    if (!progress && state.mode === 'featured') {
+      if (state.featuredSyncError) return `<p class="notice warning small" role="status">${esc(state.featuredSyncError)}</p>`;
+      const info = state.result?.enrichment;
+      if (info?.cacheError) return `<p class="notice warning small" role="status">${tr('Image information could not be saved for reuse. Refresh the list to retry.', '이미지 정보를 재사용할 수 있도록 저장하지 못했습니다. 목록을 새로고침하면 다시 시도합니다.')}</p>`;
+      if (info?.pending) return `<p class="muted small" role="status">${tr(`Checking image information… ${info.completed} / ${info.total}`, `이미지 정보 확인 중… ${info.completed} / ${info.total}`)}</p>`;
+      if (info?.failed) return `<p class="muted small" role="status">${tr('Some image information is unavailable. Refresh the list to retry.', '일부 이미지 정보를 확인하지 못했습니다. 목록을 새로고침하면 다시 조회합니다.')}</p>`;
+    }
     if (!progress) return state.busy ? `<p class="muted small" role="status">${state.images.length ? tr('Refreshing in the background…', '기존 결과를 표시하며 갱신 중…') : tr('Loading images…', '이미지 불러오는 중…')}</p>` : '';
     const copy = queryProgressCopy(progress);
     return `<div class="curate-query-progress" role="status"><div><strong data-curate-query-title>${copy.title}</strong><span class="small muted" data-curate-query-description>${copy.detail}</span></div><progress max="${progress.total || 1}" value="${Math.min(progress.completed, progress.total)}" ${progress.total ? '' : 'hidden'} aria-label="${tr('Image source progress', '이미지 소스 진행률')}"></progress>${detailButton(tr('Stop', '중지'), 'cancel-query')}</div>`;
@@ -318,8 +401,9 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     if (!contentRatings.configured || more && !state.cursor) return;
     ratingsReload = false;
     if (state.mode === 'featured') {
+      if (!more) stopFeaturedSync(); state.featuredSyncError = '';
       const result = await api('featured/query', { limit: 24, ...(more ? { cursor: state.cursor } : {}), ...(refresh ? { refresh: true } : {}) });
-      putPage(result, more, null, preserveScroll); rememberView(); return;
+      putPage(result, more, null, preserveScroll); watchFeaturedPage(result, more); rememberView(); return;
     }
     if (state.mode === 'collection') {
       const result = await api(`collections/${state.collection.id}/query`, { limit: 24, ...(more ? { cursor: state.cursor } : {}), ...(refresh ? { refresh: true } : {}) });
@@ -401,6 +485,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     if (state.mode === 'featured') return;
     rememberView(); resetRequests(); clearView(); state.mode = 'featured'; state.collection = null; state.libraryOpen = false;
     persistSelection(); const cached = restoreView(); paint(); restoreFeedScroll();
+    if (cached) { watchFeaturedPage(); paintQueryView(); }
     if (!cached) await task(async () => { await cachedPage(); await loadPage(false, false, true); });
   }
   async function selectCollection(id) {
@@ -493,12 +578,13 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       paint(); await task(async () => { await cachedPage(); await loadPage(false, false, true); }); return;
     }
     paint(); restoreFeedScroll();
+    if (state.mode === 'featured' && !ratingsReload) { watchFeaturedPage(); paintQueryView(); }
     if (ratingsReload || state.mode === 'feed' && (state.queryInterrupted || state.result?.partial) && (!state.applied || JSON.stringify(state.feed.rules) === JSON.stringify(state.applied.rules))) await task(() => loadPage(false, false, true));
   }
   function setContentRatings(prefs) {
     const next = { configured: prefs?.configured === true, mask: Number(prefs?.mask) || 0, revision: Number(prefs?.revision) || 0 };
     if (JSON.stringify(next) === JSON.stringify(contentRatings)) return Promise.resolve();
-    contentRatings = next; resetRequests(); clearView(); snapshots.clear(); relations.clear(); featuredDetails.clear(); creatorPicker.close();
+    contentRatings = next; resetRequests(); clearView(); snapshots.clear(); relations.clear(); creatorPicker.close();
     dialogEpoch++; state.collectionDialog = false; state.collectionBusy = false;
     state.collectionResults = []; state.collectionCursor = null; state.collectionSearchApplied = null; state.collectionSearched = false;
     state.collections = state.collections.map(item => ({ ...item, previewUrl: null }));
@@ -511,7 +597,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     if (!state.loaded) return load().catch(error => { if (error.name !== 'AbortError') { state.error = error.message; paint(); } });
     return task(async () => { await reloadCollections(); await loadPage(false, false, true); });
   }
-  function unmount() { state.collectionOrderDraft = null; state.collectionOrderBase = null; state.collectionOrderError = ''; cancelQuery(); creatorPicker.destroy(); if (host) rememberView(); epoch++; detailEpoch++; dialogEpoch++; state.collectionDialog = false; state.collectionBusy = false; state.libraryLoading = false; controller?.abort(); requests?.abort(); region.dispose(); const dialog = host?.querySelector('dialog'); dialog?.close(); host = null; state.image = null; state.original=false; state.busy = false; globalThis.document?.body?.classList?.remove('civitai-curate-page', 'civitai-workbench-page'); }
+  function unmount() { state.collectionOrderDraft = null; state.collectionOrderBase = null; state.collectionOrderError = ''; cancelQuery(); stopFeaturedSync(); creatorPicker.destroy(); if (host) rememberView(); epoch++; detailEpoch++; dialogEpoch++; state.collectionDialog = false; state.collectionBusy = false; state.libraryLoading = false; controller?.abort(); requests?.abort(); region.dispose(); const dialog = host?.querySelector('dialog'); dialog?.close(); host = null; state.image = null; state.original=false; state.busy = false; globalThis.document?.body?.classList?.remove('civitai-curate-page', 'civitai-workbench-page'); }
   function mount(element) {
     unmount(); host = element; controller = new AbortController(); requests = new AbortController(); globalThis.document?.body?.classList?.add('civitai-curate-page', 'civitai-workbench-page'); region.mount(host, { signal: controller.signal }); const options = { signal: controller.signal };
     host.addEventListener('input', event => {

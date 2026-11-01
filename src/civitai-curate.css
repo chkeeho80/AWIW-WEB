@@ -106,7 +106,7 @@
 .curate-results{display:flex;flex-direction:column;flex:1 1 0;min-width:0;min-height:0;overflow:hidden}
 .curate-results>.curate-results-toolbar{flex:0 0 auto;flex-wrap:wrap;gap:8px;min-height:40px;padding:4px 12px;margin:0;border-bottom:1px solid var(--line)}
 .curate-results-toolbar h2{font-size:13px;line-height:1.4;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.curate-results>p,.curate-results>[data-curate-result-notes]>p{flex:0 0 auto;padding:0 12px;margin:6px 0;font-size:11px}
+.curate-results>p,.curate-results>[data-curate-result-notes]>p,.curate-results>[data-curate-query-status]>p{flex:0 0 auto;padding:0 12px;margin:6px 0;font-size:11px}
 .curate-results>.notice,.curate-results>.curate-query-progress,.curate-results>[data-curate-result-notes]>.notice,.curate-results>[data-curate-query-status]>.curate-query-progress{margin:8px 12px}
 .curate-results>[data-curate-query-status],.curate-results>[data-curate-result-notes]{flex:0 0 auto}
 [data-curate-query-status]:empty,[data-curate-result-notes]:empty,[data-curate-result-tail]:empty{display:none}
