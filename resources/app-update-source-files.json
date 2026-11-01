@@ -195,8 +195,8 @@
     },
     {
       "path": "backend/civitai-collections.mjs",
-      "sha256": "dc1fb89a0b67f6fb8f232ccec8f5e0792159278e894c1ef418cf286e41c05154",
-      "size": 25784,
+      "sha256": "109a48d3c01342b2e9b2e0859b7e7de1c232dc95c840db9edcdd9889c24952d6",
+      "size": 28807,
       "text": true
     },
     {
@@ -213,8 +213,8 @@
     },
     {
       "path": "backend/civitai-curate-http.mjs",
-      "sha256": "46bbd15a25f894b10e49d251f63be07bcf550ab65b81ed610b7579fcfd7a8305",
-      "size": 3066,
+      "sha256": "41182c4138e4cbf6274d5136efa0b5996439958730561be1d8bd1c5b6b99e37f",
+      "size": 3647,
       "text": true
     },
     {
@@ -315,8 +315,8 @@
     },
     {
       "path": "backend/civitai-curate.mjs",
-      "sha256": "c9f637ce4e315e51e42b1e246298643958c9b87921700248dcf427928284714a",
-      "size": 10884,
+      "sha256": "d7b6509a3f4983e54cbd707e155e50189ab2a08725817a3d697cf7a9e331814b",
+      "size": 11766,
       "text": true
     },
     {
@@ -335,6 +335,12 @@
       "path": "backend/civitai-download.mjs",
       "sha256": "c19fd289645408bc98c269ce06d1396bd8de170e80a7985e5171142a969d5d2b",
       "size": 3726,
+      "text": true
+    },
+    {
+      "path": "backend/civitai-featured.mjs",
+      "sha256": "4dc9c81a39e1d1a9b247cdcb56a09a37ce42959b00222d934a410d6efeeecc8a",
+      "size": 14250,
       "text": true
     },
     {
@@ -3093,14 +3099,14 @@
     },
     {
       "path": "docs/civitai.en.md",
-      "sha256": "9a7df0c739191e6390dc4c5494e031136130a9b6c6d3d746ede553f9548b3e9b",
-      "size": 4394,
+      "sha256": "90df3bc5517db09bea89e0b96d0159f3d9c18c39c7e088a382376f028ec5e037",
+      "size": 4873,
       "text": true
     },
     {
       "path": "docs/civitai.md",
-      "sha256": "aecb9728146c1c4acdf73d4c3876da467807aea719833a352214aeb93b421e6d",
-      "size": 5280,
+      "sha256": "abbfb7b69cce1bb4ad730813b59cc09fdc786e4c27c4f6b445ae8fbe88f487b6",
+      "size": 5909,
       "text": true
     },
     {
@@ -7809,14 +7815,14 @@
     },
     {
       "path": "src/civitai-curate.css",
-      "sha256": "422111a955d6d77190d5c1481702c1592f26be4f9b126d16528ed42b70fab16a",
-      "size": 18761,
+      "sha256": "d7407e5cdd35d9f73a7e8be55a087721005442e6ac70a7f1a3e37d816a846d52",
+      "size": 19952,
       "text": true
     },
     {
       "path": "src/civitai-curate.js",
-      "sha256": "ce9dfeba930983bcd9e3d0499cfbda8eba34ed24d957bc3c19083d3caf76cc3b",
-      "size": 71124,
+      "sha256": "59b450bf59187e297ec6342f026d4b8bdec103cd2cf4d56674c307ba97cb6e64",
+      "size": 79188,
       "text": true
     },
     {
@@ -9561,8 +9567,8 @@
     },
     {
       "path": "src/studio-civitai-curate.css",
-      "sha256": "c70a4f5e186a6e2a4db602c6adc76fdbd14f3d9635928fef141ce0bf3c8de412",
-      "size": 29638,
+      "sha256": "14140be6b2960b413da0202db8dffea363fab6468c731b393f431b233c383e53",
+      "size": 30634,
       "text": true
     },
     {

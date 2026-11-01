@@ -14,7 +14,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   const creatorPicker = createCreatorFeedPicker({ toast, onSaved(feed) {
     state.feeds = state.feeds.some(item => item.id === feed.id) ? state.feeds.map(item => item.id === feed.id ? feed : item) : [...state.feeds, feed];
     snapshots.delete(`feed:${feed.id}`);
-    if (state.feed.id === feed.id && !state.dirty) { state.feed = structuredClone(feed); state.cursor = null; }
+    if (state.feed.id === feed.id && !state.dirty) { state.feed = structuredClone(feed); if (state.mode === 'feed') state.cursor = null; }
     // A dirty editor keeps its original revision. The normal save conflict guard
     // prevents it from overwriting a creator added to the saved feed.
     paint();
@@ -22,25 +22,30 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     if (state.mode === 'feed' && state.feed.id === feed.id && !state.dirty) void task(() => loadPage(false, false, true));
   } });
   let contentRatings = { configured: false, mask: 0, revision: 0 }, ratingsReload = false;
-  const relations = new Map();
+  const relations = new Map(), featuredDetails = new Map();
   state.view = 'large';
   try { if (globalThis.localStorage?.getItem('awiw.curate.view') === 'small') state.view = 'small'; } catch {}
   const snapshots = new Map();
-  Object.assign(state, { mode: 'feed', collections: [], collection: null, collectionsError: '', collectionsAuth: false, libraryOpen: false, libraryLoading: false, libraryError: '', collectionDialog: false, collectionIdentity: '', collectionQuery: '', collectionSort: 'Most Followers', collectionResults: [], collectionCursor: null, collectionSearched: false, collectionBusy: false, collectionError: '', collectionAuth: false, errorAuth: false });
+  Object.assign(state, { mode: 'featured', draftCreated: false, collectionOrderDraft: null, collectionOrderBase: null, collectionOrderError: '', collections: [], collection: null, collectionsError: '', collectionsAuth: false, libraryOpen: false, libraryLoading: false, libraryError: '', collectionDialog: false, collectionIdentity: '', collectionQuery: '', collectionSort: 'Most Followers', collectionResults: [], collectionCursor: null, collectionSearched: false, collectionBusy: false, collectionError: '', collectionAuth: false, errorAuth: false });
   let dialogEpoch = 0, activeQuery = null;
   state.queryProgress = null; state.queryInterrupted = false;
   let host, controller, requests, epoch = 0, detailEpoch = 0, feedScroll = 0, returnImage = 0;
   const sidebarScroll = { library: 0, rules: 0 };
   const api = async (path, body, method = body ? 'POST' : 'GET', signal = requests?.signal) => { const generation = epoch; const response = await fetch('/api/civitai/curate/' + path, { method, signal, headers: body ? { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' } : {}, ...(body ? { body: JSON.stringify(body) } : {}) }); const data = await response.json(); if (generation !== epoch) { if (path === 'query' && data.jobId) cancelRemoteQuery(data.jobId); throw new DOMException('Navigation changed.', 'AbortError'); } if (!response.ok) { const error = new Error(data.error?.message || 'The feed request failed.'); error.statusCode = response.status; throw error; } return data; };
   const needsKey = error => [401, 403].includes(Number(error?.statusCode || error?.errorStatus));
-  const viewKey = () => state.mode === 'collection' ? `collection:${state.collection?.id}` : `feed:${state.feed.id || 'draft'}`;
-  function persistSelection() { try { globalThis.localStorage?.setItem('awiw.curate.collection-selection', state.mode === 'collection' ? String(state.collection.id) : ''); } catch {} }
+  const viewKey = () => state.mode === 'featured' ? 'featured' : state.mode === 'collection' ? `collection:${state.collection?.id}` : `feed:${state.feed.id || 'draft'}`;
+  function persistSelection() {
+    try {
+      globalThis.localStorage?.setItem('awiw.curate.selection', state.mode === 'collection' ? `collection:${state.collection.id}` : state.mode === 'feed' ? `feed:${state.feed.id || 'draft'}` : 'featured');
+      globalThis.localStorage?.setItem('awiw.curate.collection-selection', state.mode === 'collection' ? String(state.collection.id) : '');
+    } catch {}
+  }
   function rememberView() {
     const scroll = state.image ? feedScroll : host?.querySelector('[data-curate-scroll="feed"]')?.scrollTop || feedScroll;
     while (snapshots.size >= 24) snapshots.delete(snapshots.keys().next().value);
     snapshots.set(viewKey(), { images: state.images, result: state.result, cursor: state.cursor, applied: state.applied, scroll, incomplete: Boolean(activeQuery) || state.queryInterrupted });
   }
-  function clearView() { state.queryInterrupted = false; detailEpoch++; state.image = null; state.original = false; state.relations = []; state.images = []; state.result = null; state.cursor = null; state.applied = null; state.error = ''; state.errorAuth = false; feedScroll = 0; }
+  function clearView() { state.queryInterrupted = false; detailEpoch++; state.image = null; state.imageBusy = false; state.imageError = ''; state.original = false; state.relations = []; state.images = []; state.result = null; state.cursor = null; state.applied = null; state.error = ''; state.errorAuth = false; feedScroll = 0; }
   function restoreView() {
     const saved = snapshots.get(viewKey()); if (!saved) return false;
     if (state.mode === 'feed' && !state.dirty && state.feed.id && saved.applied?.revision !== state.feed.revision) { snapshots.delete(viewKey()); return false; }
@@ -48,7 +53,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     return Boolean(saved.result && !saved.result.partial && !saved.incomplete);
   }
   function resetRequests() { cancelQuery(); epoch++; requests?.abort(); requests = new AbortController(); state.busy = false; state.libraryLoading = false; }
-  const canRestore = () => Boolean(state.feed.id && (state.dirty || state.applied?.request.rules));
+  const canRestore = () => Boolean(state.feed.id && (state.dirty || state.applied?.request?.rules));
   function draftNotice() { return state.dirty ? tr('Changes are not saved.', '아직 저장하지 않은 변경사항입니다.') : ''; }
   const button = (label, action, value = '', disabled = false, primary = false) => `<button type="button" class="button ${primary ? 'primary' : ''}" data-curate="${action}" data-value="${esc(value)}" ${state.busy || disabled ? 'disabled' : ''}>${label}</button>`;
   const iconButton = (label, action, glyph, value = '', disabled = false) => `<button type="button" class="button curate-icon-button" data-curate="${action}" data-value="${esc(value)}" aria-label="${esc(label)}" title="${esc(label)}" ${state.busy || disabled ? 'disabled' : ''}>${icon(glyph) || `<img src="/public/icons/${glyph}.svg" alt="" aria-hidden="true">`}</button>`;
@@ -105,9 +110,9 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     return `<button type="button" class="curate-image-card" data-curate="image" data-value="${image.id}" aria-label="${esc(tr('Inspect image', '이미지 상세') + ' ' + image.id)}" aria-describedby="curate-metadata-${image.id}"><span class="curate-card-media">${image.previewUrl ? `<img src="${esc(image.previewUrl)}" alt="" loading="lazy" width="${image.width || 400}" height="${image.height || 500}">` : `<span class="curate-no-preview">${tr('Preview unavailable', '미리보기 없음')}</span>`}${metadataBadge(image)}</span><span class="curate-card-caption"><strong>${esc(image.username || 'Civitai')}</strong><small>${esc((image.createdAt || '').slice(0, 10))}</small></span></button>`;
   }
   function resultsView() {
-    const result = state.result, collection = state.mode === 'collection';
-    const title = collection ? state.collection?.name : state.applied?.name || state.feed.name || tr('Image feed', '이미지 피드');
-    return `<section class="curate-results"><div class="toolbar curate-results-toolbar"><h2>${esc(title)}</h2>${!collection && state.applied?.request.rules ? `<span class="status-pill">${tr('Unsaved preview', '저장 전 미리보기')}</span>` : ''}<span class="status-pill">${state.images.length} ${tr('images', '이미지')}</span><div class="curate-results-actions">${collection ? iconButton(tr('Remove registration', '등록 해제'), 'remove-collection', 'x') : ''}${iconButton(tr('Refresh images', '이미지 새로고침'), 'load', 'rotate-ccw')}</div>${renderAssetViewSwitch({ options: [{ value: 'small', glyph: 'grid-2x2', label: tr('Small', '작게') }, { value: 'large', glyph: 'image', label: tr('Large', '크게') }], value: state.view, dataAttribute: 'data-value', actionAttributes: 'data-curate="view"', label: tr('Thumbnail size', '썸네일 크기'), icon, escapeHtml: esc })}</div>${collection ? `<p class="small muted">${esc(state.collection.creator || 'Civitai')} · ${tr('Image collection', '이미지 컬렉션')}${state.collection.itemCount != null ? ' · ' + esc(state.collection.itemCount) : ''}</p>` : ''}${state.error ? `<div class="notice warning" role="alert">${esc(state.error)} <div class="toolbar">${button(tr('Retry', '다시 시도'), 'load')}${state.errorAuth ? detailButton(tr('Civitai key settings', 'Civitai 키 설정'), 'key-settings') : ''}</div></div>` : ''}${!collection ? `<div class="curate-filter-summary" data-curate-filter-summary>${filterSummary()}</div>` : ''}${queryStatus()}${result && !collection ? `<p class="small muted">${tr(`${result.streamCount} sources · ${result.scannedCount} images checked in the last request`, `소스 ${result.streamCount}개 · 마지막 요청에서 이미지 ${result.scannedCount}개 확인`)}${result.filteredLocally ? ' · ' + tr('Prompt terms are checked on fetched metadata.', '가져온 메타데이터에 프롬프트 조건을 적용합니다.') : ''}</p>${result.ordering === 'balanced' ? `<p class="small muted">${tr('Balanced mix of provider-ranked sources; this is not a single global popularity ranking.', '제공자가 정렬한 각 소스를 균형 있게 섞습니다. 전체 인기 순위는 아닙니다.')}</p>` : ''}` : ''}${result?.stale ? `<div class="notice warning small">${tr('Showing cached images. The latest request did not succeed.', '최근 요청을 완료하지 못해 캐시된 이미지를 표시합니다.')} ${esc(result.error || '')}${needsKey(result) ? detailButton(tr('Civitai key settings', 'Civitai 키 설정'), 'key-settings') : ''}</div>` : ''}<div class="curate-feed-scroll" data-curate-scroll="feed"><div class="curate-image-grid ${state.view}">${state.images.map(imageCard).join('')}</div>${!state.images.length && !state.busy ? `<p class="curate-empty muted">${result ? result.nextCursor ? tr('No images in this batch. More pages are available.', '이번 결과에는 이미지가 없습니다. 다음 페이지를 확인할 수 있습니다.') : tr('No matching images in this source.', '이 소스에서 표시할 이미지가 없습니다.') : collection ? tr('Load this collection to browse its images.', '이 컬렉션의 이미지를 불러오세요.') : tr('Choose filters to combine creators and models, or browse images without filters.', '필터에서 제작자와 모델을 조합하거나 조건 없이 이미지를 둘러보세요.')}</p>${!result ? `<div class="curate-empty-actions">${button(tr('Browse images', '이미지 둘러보기'), 'load', '', false, true)}${!collection && !state.editor ? button(tr('Choose filters', '필터 선택'), 'show-filters') : ''}</div>` : ''}` : ''}${state.cursor && !state.queryProgress && !state.result?.partial ? button(tr('Load more', '더 보기'), 'more') : ''}</div></section>`;
+    const result = state.result, collection = state.mode === 'collection', featured = state.mode === 'featured';
+    const title = featured ? tr('Featured Images', '추천 이미지') : collection ? state.collection?.name : state.applied?.name || state.feed.name || tr('Image feed', '이미지 피드');
+    return `<section class="curate-results"><div class="toolbar curate-results-toolbar"><h2>${esc(title)}</h2>${state.mode === 'feed' && state.applied?.request?.rules ? `<span class="status-pill">${tr('Unsaved preview', '저장 전 미리보기')}</span>` : ''}<span class="status-pill">${state.images.length} ${tr('images', '이미지')}</span><div class="curate-results-actions">${collection ? iconButton(tr('Remove registration', '등록 해제'), 'remove-collection', 'x') : ''}${iconButton(tr('Refresh images', '이미지 새로고침'), 'load', 'rotate-ccw')}</div>${renderAssetViewSwitch({ options: [{ value: 'small', glyph: 'grid-2x2', label: tr('Small', '작게') }, { value: 'large', glyph: 'image', label: tr('Large', '크게') }], value: state.view, dataAttribute: 'data-value', actionAttributes: 'data-curate="view"', label: tr('Thumbnail size', '썸네일 크기'), icon, escapeHtml: esc })}</div>${collection ? `<p class="small muted">${esc(state.collection.creator || 'Civitai')} · ${tr('Image collection', '이미지 컬렉션')}${state.collection.itemCount != null ? ' · ' + esc(state.collection.itemCount) : ''}</p>` : ''}${state.error ? `<div class="notice warning" role="alert">${esc(state.error)} <div class="toolbar">${button(tr('Retry', '다시 시도'), 'load')}${state.errorAuth ? detailButton(tr('Civitai key settings', 'Civitai 키 설정'), 'key-settings') : ''}</div></div>` : ''}${state.mode === 'feed' ? `<div class="curate-filter-summary" data-curate-filter-summary>${filterSummary()}</div>` : ''}${featured ? `<p class="small muted">${tr('Featured images from the Civitai homepage.', 'Civitai 홈페이지에서 추천하는 이미지입니다.')}</p>` : ''}${queryStatus()}${result && state.mode === 'feed' ? `<p class="small muted">${tr(`${result.streamCount} sources · ${result.scannedCount} images checked in the last request`, `소스 ${result.streamCount}개 · 마지막 요청에서 이미지 ${result.scannedCount}개 확인`)}${result.filteredLocally ? ' · ' + tr('Prompt terms are checked on fetched metadata.', '가져온 메타데이터에 프롬프트 조건을 적용합니다.') : ''}</p>${result.ordering === 'balanced' ? `<p class="small muted">${tr('Balanced mix of provider-ranked sources; this is not a single global popularity ranking.', '제공자가 정렬한 각 소스를 균형 있게 섞습니다. 전체 인기 순위는 아닙니다.')}</p>` : ''}` : ''}${result?.stale ? `<div class="notice warning small">${tr('Showing cached images. The latest request did not succeed.', '최근 요청을 완료하지 못해 캐시된 이미지를 표시합니다.')} ${esc(result.error || '')}${needsKey(result) ? detailButton(tr('Civitai key settings', 'Civitai 키 설정'), 'key-settings') : ''}</div>` : ''}<div class="curate-feed-scroll" data-curate-scroll="feed"><div class="curate-image-grid ${state.view}">${state.images.map(imageCard).join('')}</div>${!state.images.length && !state.busy ? `<p class="curate-empty muted">${result ? result.nextCursor ? tr('No images in this batch. More pages are available.', '이번 결과에는 이미지가 없습니다. 다음 페이지를 확인할 수 있습니다.') : tr('No matching images in this source.', '이 소스에서 표시할 이미지가 없습니다.') : featured ? tr('Load featured images from Civitai.', 'Civitai 추천 이미지를 불러오세요.') : collection ? tr('Load this collection to browse its images.', '이 컬렉션의 이미지를 불러오세요.') : tr('Choose filters to combine creators and models, or browse images without filters.', '필터에서 제작자와 모델을 조합하거나 조건 없이 이미지를 둘러보세요.')}</p>${!result ? `<div class="curate-empty-actions">${button(tr('Browse images', '이미지 둘러보기'), 'load', '', false, true)}${state.mode === 'feed' && !state.editor ? button(tr('Choose filters', '필터 선택'), 'show-filters') : ''}</div>` : ''}` : ''}${state.cursor && !state.queryProgress && !state.result?.partial ? button(tr('Load more', '더 보기'), 'more') : ''}</div></section>`;
   }
   const resourceIdentity = resource => resource?.versionId ? `version:${resource.versionId}` : resource?.modelId ? `model:${resource.modelId}` : resource?.hash ? (resource.algorithm ? `hash:${resource.algorithm}:${resource.hash}` : resource.hash) : '';
   const detailButton = (label, action, value = '', disabled = false) => `<button type="button" class="button" data-curate="${action}" data-value="${esc(value)}" ${disabled?'disabled':''}>${label}</button>`;
@@ -120,12 +125,14 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   }
   function detailView() {
     const image=state.image,index=state.images.findIndex(item=>item.id===image.id);
-    return `<section class="curate-detail" aria-label="${tr('Curated image details','큐레이팅 이미지 상세')}"><header class="curate-detail-header">${detailButton('← '+(state.mode === 'collection' ? tr('Back to collection','컬렉션으로 돌아가기') : tr('Back to feed','피드로 돌아가기')),'close-image')}<span class="muted small">${index+1} / ${state.images.length}</span><div class="toolbar">${detailButton('‹ '+tr('Previous','이전'),'previous-image','',index<=0)}${detailButton(tr('Next','다음')+' ›','next-image','',index+1>=state.images.length)}${detailButton(tr('Copy prompt','프롬프트 복사'),'copy-prompt','',!image.prompt)}${detailButton(tr('Use in Prompt','프롬프트에서 사용'),'prompt','',!image.prompt)}</div></header><div class="curate-detail-source">${renderCivitaiCreatorActions({ username: image.username, imageId: image.id, creatorLabel: tr('Image creator', '이미지 제작자'), actionAttribute: 'data-curate="creator-feed"' })}</div><div class="curate-detail-grid" data-curate-scroll="detail"><div class="curate-detail-visual">${image.previewUrl?`<button class="curate-hero" data-curate="original" aria-label="${tr('Enlarge image','이미지 확대')}"><img src="${esc(image.previewUrl)}" alt="${esc(image.username)}"></button>`:''}<div class="curate-image-caption"><span>${image.width||0} × ${image.height||0}</span><span>${esc((image.createdAt||'').slice(0,10))}</span></div></div><div class="curate-detail-info" data-curate-scroll="info" tabindex="0"><h2>${tr('Prompt','프롬프트')}</h2><p class="curate-prompt">${esc(image.prompt||tr('No public prompt metadata','공개된 프롬프트 정보 없음'))}</p>${image.promptTruncated?`<p class="muted small">${tr('The displayed prompt is truncated.','표시된 프롬프트는 일부 생략되었습니다.')}</p>`:''}${image.negativePrompt?`<details><summary>${tr('Negative prompt','네거티브 프롬프트')}</summary><p class="curate-prompt">${esc(image.negativePrompt)}</p></details>`:''}<h3>${tr('Generation settings','생성 설정')}</h3><dl class="curate-facts">${Object.entries(image.meta||{}).map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')||`<p class="muted small">${tr('Not recorded','기록 없음')}</p>`}</dl><h3>${tr('Why this image matched','선택된 이유')}</h3><div class="curate-reasons">${(image.reasons||[]).map(reason=>`<span class="status-pill">${esc(reason.label)}</span>`).join('')}</div></div><aside class="curate-detail-related" data-curate-scroll="related" data-curate-relations tabindex="0">${relationsView()}</aside></div></section>${state.original?`<dialog class="curate-original" aria-label="${tr('Enlarged image','확대 이미지')}">${detailButton(tr('Close','닫기'),'close-original')}<img src="${esc(image.previewUrl)}" alt="${esc(image.username)}"></dialog>`:''}`;
+    return `<section class="curate-detail" aria-label="${tr('Curated image details','큐레이팅 이미지 상세')}"><header class="curate-detail-header">${detailButton('← '+(state.mode === 'featured' ? tr('Back to Featured','추천 이미지로 돌아가기') : state.mode === 'collection' ? tr('Back to collection','컬렉션으로 돌아가기') : tr('Back to feed','피드로 돌아가기')),'close-image')}<span class="muted small">${index+1} / ${state.images.length}</span><div class="toolbar">${detailButton('‹ '+tr('Previous','이전'),'previous-image','',index<=0)}${detailButton(tr('Next','다음')+' ›','next-image','',index+1>=state.images.length)}${detailButton(tr('Copy prompt','프롬프트 복사'),'copy-prompt','',!image.prompt)}${detailButton(tr('Use in Prompt','프롬프트에서 사용'),'prompt','',!image.prompt)}</div></header><div class="curate-detail-source">${renderCivitaiCreatorActions({ username: image.username, imageId: image.id, creatorLabel: tr('Image creator', '이미지 제작자'), actionAttribute: 'data-curate="creator-feed"' })}</div><div class="curate-detail-grid" data-curate-scroll="detail"><div class="curate-detail-visual">${image.previewUrl?`<button class="curate-hero" data-curate="original" aria-label="${tr('Enlarge image','이미지 확대')}"><img src="${esc(image.previewUrl)}" alt="${esc(image.username)}"></button>`:''}<div class="curate-image-caption"><span>${image.width||0} × ${image.height||0}</span><span>${esc((image.createdAt||'').slice(0,10))}</span></div></div><div class="curate-detail-info" data-curate-scroll="info" tabindex="0"><h2>${tr('Prompt','프롬프트')}</h2>${state.imageBusy ? `<p class="small muted" role="status">${tr('Loading image details…','이미지 상세정보 불러오는 중…')}</p>` : ''}${state.imageError ? `<div class="notice warning small" role="alert">${esc(state.imageError)} ${detailButton(tr('Retry details','상세정보 다시 불러오기'),'retry-image')}</div>` : ''}<p class="curate-prompt">${esc(image.prompt||(image.metadataStatus === 'unknown' ? tr('Prompt metadata has not been confirmed.','프롬프트 메타데이터를 아직 확인하지 못했습니다.') : tr('No public prompt metadata','공개된 프롬프트 정보 없음')))}</p>${image.promptTruncated?`<p class="muted small">${tr('The displayed prompt is truncated.','표시된 프롬프트는 일부 생략되었습니다.')}</p>`:''}${image.negativePrompt?`<details><summary>${tr('Negative prompt','네거티브 프롬프트')}</summary><p class="curate-prompt">${esc(image.negativePrompt)}</p></details>`:''}<h3>${tr('Generation settings','생성 설정')}</h3><dl class="curate-facts">${Object.entries(image.meta||{}).map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')||`<p class="muted small">${image.metadataStatus === 'unknown' ? tr('Generation settings have not been confirmed.','생성 설정을 아직 확인하지 못했습니다.') : tr('Not recorded','기록 없음')}</p>`}</dl><h3>${tr('Why this image matched','선택된 이유')}</h3><div class="curate-reasons">${(image.reasons||[]).map(reason=>`<span class="status-pill">${esc(reason.label)}</span>`).join('')}</div></div><aside class="curate-detail-related" data-curate-scroll="related" data-curate-relations tabindex="0">${relationsView()}</aside></div></section>${state.original?`<dialog class="curate-original" aria-label="${tr('Enlarged image','확대 이미지')}">${detailButton(tr('Close','닫기'),'close-original')}<img src="${esc(image.previewUrl)}" alt="${esc(image.username)}"></dialog>`:''}`;
   }
   const previewNotice = status => status === 'filtered' ? tr('Hidden by content ratings', '콘텐츠 등급 설정으로 숨김') : status === 'unrated' ? tr('Content rating unavailable', '콘텐츠 등급 정보 없음') : '';
   function libraryView() {
     const feedRow = feed => `<div class="curate-library-row ${state.mode === 'feed' && state.feed.id === feed.id ? 'selected' : ''}"><button type="button" data-curate="select-feed" data-value="${esc(feed.id)}" ${state.mode === 'feed' && state.feed.id === feed.id ? 'aria-current="true"' : ''}><span>${esc(feed.name)}</span></button><button type="button" class="curate-star ${feed.favorite ? 'favorite' : ''}" data-curate="favorite" data-value="${esc(feed.id)}" aria-pressed="${Boolean(feed.favorite)}" aria-label="${esc((feed.favorite ? tr('Remove favorite: ', '즐겨찾기 해제: ') : tr('Favorite: ', '즐겨찾기: ')) + feed.name)}" ${state.busy ? 'disabled' : ''}>${feed.favorite ? '★' : '☆'}</button></div>`;
-    return `<aside class="curate-library" id="curate-library" ${state.mode === 'feed' && state.editor && !state.image ? 'hidden' : ''} aria-label="${tr('Curate library', '큐레이팅 라이브러리')}"><div class="curate-library-scroll" data-curate-scroll="library"><button type="button" class="curate-draft-link ${state.mode === 'feed' && !state.feed.id ? 'selected' : ''}" data-curate="select-feed" data-value="">${tr('Current draft', '작성 중인 피드')}${state.dirty && !state.feed.id ? ' ·' : ''}</button><section><div class="curate-library-section"><h3>${tr('Favorites', '즐겨찾기')}</h3><span>${state.feeds.filter(feed => feed.favorite).length}</span></div>${state.feeds.filter(feed => feed.favorite).map(feedRow).join('') || `<p>${tr('Star a saved feed to pin it here.', '저장한 피드의 별을 눌러 여기에 고정하세요.')}</p>`}</section><section><div class="curate-library-section"><h3>${tr('Saved feeds', '저장된 피드')}</h3>${iconButton(tr('New feed', '새 피드'), 'new', 'plus')}</div>${state.feeds.filter(feed => !feed.favorite).map(feedRow).join('') || `<p>${state.feeds.length ? tr('All saved feeds are in Favorites.', '저장된 피드가 모두 즐겨찾기에 있습니다.') : tr('Apply filters, then save your feed.', '필터를 조합한 뒤 피드를 저장하세요.')}</p>`}</section><section><div class="curate-library-section"><h3>${tr('Image collections', '이미지 컬렉션')}</h3>${iconButton(tr('Add collection', '컬렉션 등록'), 'add-collection', 'plus')}</div>${state.collectionsError ? `<p class="notice warning small">${esc(state.collectionsError)}</p>${detailButton(tr('Retry', '다시 시도'), 'reload-collections')}${state.collectionsAuth ? detailButton(tr('Key settings', '키 설정'), 'key-settings') : ''}` : ''}${state.collections.map(item => `<button type="button" class="curate-collection-link ${state.mode === 'collection' && state.collection?.id === item.id ? 'selected' : ''}" data-curate="select-collection" data-value="${item.id}" ${state.mode === 'collection' && state.collection?.id === item.id ? 'aria-current="true"' : ''}>${item.previewUrl ? `<img src="${esc(item.previewUrl)}" alt="" loading="lazy">` : `<span class="curate-collection-symbol" title="${esc(previewNotice(item.previewStatus))}" aria-hidden="true">▧</span>`}<span><strong>${esc(item.name)}</strong><small>${esc(item.creator || 'Civitai')}${item.itemCount != null ? ' · ' + esc(item.itemCount) : ''}</small>${previewNotice(item.previewStatus) ? `<small>${previewNotice(item.previewStatus)}</small>` : ''}</span></button>`).join('')}${!state.collections.length && !state.collectionsError ? `<p>${tr('Register a Civitai image collection by URL or ID.', 'Civitai 이미지 컬렉션의 주소나 ID로 등록하세요.')}</p>` : ''}</section></div></aside>`;
+    const displayedCollections = state.collectionOrderDraft ? state.collectionOrderDraft.map(id => state.collections.find(item => item.id === id)).filter(Boolean) : state.collections;
+    const collectionRow = (item, index) => `<div class="curate-collection-row ${state.mode === 'collection' && state.collection?.id === item.id ? 'selected' : ''}"><button type="button" class="curate-collection-link" data-curate="select-collection" data-value="${item.id}" ${state.mode === 'collection' && state.collection?.id === item.id ? 'aria-current="true"' : ''}>${item.previewUrl ? `<img src="${esc(item.previewUrl)}" alt="" loading="lazy">` : `<span class="curate-collection-symbol" title="${esc(previewNotice(item.previewStatus))}" aria-hidden="true">▧</span>`}<span><strong>${esc(item.name)}</strong><small>${esc(item.creator || 'Civitai')}${item.itemCount != null ? ' · ' + esc(item.itemCount) : ''}</small>${previewNotice(item.previewStatus) ? `<small>${previewNotice(item.previewStatus)}</small>` : ''}</span></button>${state.collectionOrderDraft ? `<div class="curate-collection-order">${iconButton(tr('Move up: ', '위로 이동: ') + item.name, 'move-collection-up', 'chevron-up', item.id, index === 0)}${iconButton(tr('Move down: ', '아래로 이동: ') + item.name, 'move-collection-down', 'chevron-down', item.id, index === displayedCollections.length - 1)}</div>` : ''}</div>`;
+    return `<aside class="curate-library" id="curate-library" ${state.mode === 'feed' && state.editor && !state.image ? 'hidden' : ''} aria-label="${tr('Curate library', '큐레이팅 라이브러리')}"><div class="curate-library-scroll" data-curate-scroll="library"><button type="button" class="curate-draft-link curate-featured-link ${state.mode === 'featured' ? 'selected' : ''}" data-curate="featured" ${state.mode === 'featured' ? 'aria-current="true"' : ''}><span aria-hidden="true">${icon('sparkles')}</span>${tr('Featured Images', '추천 이미지')}</button>${state.draftCreated && !state.feed.id ? `<button type="button" class="curate-draft-link ${state.mode === 'feed' ? 'selected' : ''}" data-curate="select-feed" data-value="">${tr('Unsaved feed', '저장 전 피드')}${state.dirty ? ' ·' : ''}</button>` : ''}<section><div class="curate-library-section"><h3>${tr('Favorites', '즐겨찾기')}</h3><span>${state.feeds.filter(feed => feed.favorite).length}</span></div>${state.feeds.filter(feed => feed.favorite).map(feedRow).join('') || `<p>${tr('Star a saved feed to pin it here.', '저장한 피드의 별을 눌러 여기에 고정하세요.')}</p>`}</section><section><div class="curate-library-section"><h3>${tr('Saved feeds', '저장된 피드')}</h3>${iconButton(tr('New feed', '새 피드'), 'new', 'plus')}</div>${state.feeds.filter(feed => !feed.favorite).map(feedRow).join('') || `<p>${tr('Create a feed to save your own filters.', '새 피드를 만들어 나만의 필터를 저장하세요.')}</p>`}</section><section><div class="curate-library-section"><h3>${tr('Image collections', '이미지 컬렉션')}</h3><div class="curate-collection-actions">${!state.collectionOrderDraft ? button(tr('Reorder', '순서 수정'), 'edit-collection-order', '', state.collections.length < 2) + iconButton(tr('Add collection', '컬렉션 등록'), 'add-collection', 'plus') : ''}</div></div>${state.collectionOrderDraft ? `<div class="curate-collection-order-toolbar">${button(tr('Save order', '순서 저장'), 'save-collection-order', '', false, true)}${button(tr('Cancel', '취소'), 'cancel-collection-order')}</div>` : ''}${state.collectionOrderError ? `<p class="notice warning small" role="alert">${esc(state.collectionOrderError)}</p>` : ''}${state.collectionsError ? `<p class="notice warning small">${esc(state.collectionsError)}</p>${detailButton(tr('Retry', '다시 시도'), 'reload-collections')}${state.collectionsAuth ? detailButton(tr('Key settings', '키 설정'), 'key-settings') : ''}` : ''}${displayedCollections.map(collectionRow).join('')}${!state.collections.length && !state.collectionsError ? `<p>${tr('Register a Civitai image collection by URL or ID.', 'Civitai 이미지 컬렉션의 주소나 ID로 등록하세요.')}</p>` : ''}</section></div></aside>`;
   }
   function collectionDialogView() {
     if (!state.collectionDialog) return '';
@@ -134,9 +141,9 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   function render() {
     const heading = `<header class="studio-heading civitai-studio-heading"><div><span class="studio-kicker">CIVITAI / ${tr('CURATE', '큐레이션')}</span><h1>${tr('Curate', '큐레이션')}</h1></div><p>${tr('Build feeds around what inspires you.', '영감을 주는 이미지로 나만의 피드를 구성하세요.')}</p></header>`;
     if (!contentRatings.configured) return `<div class="curate-live">${heading}<section class="curate-empty curate-ratings-gate panel"><span class="curate-gate-icon" aria-hidden="true">${icon('sliders-horizontal')}</span><h2>${tr('Choose content ratings to browse Civitai', 'Civitai를 탐색할 콘텐츠 등급을 선택하세요')}</h2><p class="muted">${tr('Your selection applies to Search, Curate, and image collections.', '선택한 등급은 검색, 큐레이션, 이미지 컬렉션에 함께 적용됩니다.')}</p>${detailButton(tr('Choose content ratings', '콘텐츠 등급 선택'), 'content-ratings')}</section></div>`;
-    const collection = state.mode === 'collection';
-    const editing = !collection && state.editor && !state.image;
-    const tabs = `<div class="segmented curate-region-tabs" role="group" aria-label="${tr('Library and filters', '라이브러리와 필터')}"><button type="button" data-curate="library" aria-pressed="${!editing}">${tr('Library', '라이브러리')}</button><button type="button" data-curate="editor" aria-pressed="${editing}" ${collection ? `title="${tr('Filters apply to feeds. Collections follow their Civitai contents.', '필터는 피드에 적용됩니다. 컬렉션은 Civitai에 등록된 내용을 표시합니다.')}"` : ''} ${state.busy || collection ? 'disabled' : ''}>${tr('Filters', '필터')}<span data-curate-filter-count${collection ? ' hidden' : ''}>${filterCount()}</span></button></div>`;
+    const browsing = state.mode !== 'feed';
+    const editing = !browsing && state.editor && !state.image;
+    const tabs = `<div class="segmented curate-region-tabs" role="group" aria-label="${tr('Library and filters', '라이브러리와 필터')}"><button type="button" data-curate="library" aria-pressed="${!editing}">${tr('Library', '라이브러리')}</button><button type="button" data-curate="editor" aria-pressed="${editing}" ${browsing ? `title="${tr('Create or select a feed to use filters.', '필터를 사용하려면 피드를 만들거나 선택하세요.')}"` : ''} ${state.busy || browsing ? 'disabled' : ''}>${tr('Filters', '필터')}<span data-curate-filter-count${browsing ? ' hidden' : ''}>${filterCount()}</span></button></div>`;
     const library = `${state.libraryError ? `<div class="notice warning small" role="alert">${tr('The saved feed library could not be loaded.', '저장된 피드 목록을 불러오지 못했습니다.')} ${esc(state.libraryError)} ${button(tr('Retry library', '목록 다시 불러오기'), 'retry-library', '', state.libraryLoading)}</div>` : ''}${libraryView()}${editing ? rulesView() : ''}`;
     return `<div class="curate-live">${heading}<div class="curate-shell" ${region.layoutAttributes()}>${region.render({id: 'curate-sidebar', className: 'curate-sidebar', headerContent: tabs, content: library})}<main class="curate-main"><div data-curate-query-detail>${state.image ? queryStatus() : ''}</div>${state.image ? detailView() : `<div class="curate-layout ${editing ? 'editing' : ''}">${resultsView()}</div>`}</main></div>${collectionDialogView()}</div>`;
   }
@@ -166,7 +173,29 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     }catch(error){if(token===detailEpoch&&error.name!=='AbortError')state.relationError=error.message;}
     finally{if(token===detailEpoch){state.relationBusy=false;paintRelations();}}
   }
-  function showImage(id){const image=state.images.find(item=>item.id===Number(id));if(!image)return;if(!state.image){feedScroll=host?.querySelector('[data-curate-scroll="feed"]')?.scrollTop||0;returnImage=image.id;}state.image=image;state.relations=relations.get(image.id)?.items||[];state.relationBusy=false;state.relationError='';state.original=false;paint();host?.querySelector('[data-curate="close-image"]')?.focus?.();void loadRelations();}
+  function showImage(id){const image=state.images.find(item=>item.id===Number(id));if(!image)return;if(!state.image){feedScroll=host?.querySelector('[data-curate-scroll="feed"]')?.scrollTop||0;returnImage=image.id;}state.image=image;state.imageBusy=false;state.imageError='';state.relations=relations.get(image.id)?.items||[];state.relationBusy=false;state.relationError='';state.original=false;paint();host?.querySelector('[data-curate="close-image"]')?.focus?.();if(state.mode==='featured')void loadFeaturedImage(image);else void loadRelations();}
+  function paintImageDetails() {
+    const focused = globalThis.document?.activeElement;
+    const action = host?.contains?.(focused) ? focused?.dataset?.curate : null, value = focused?.dataset?.value;
+    paint();
+    if (action) [...(host?.querySelectorAll?.('[data-curate]') || [])].find(node => node.dataset.curate === action && node.dataset.value === value)?.focus?.({ preventScroll: true });
+  }
+  async function loadFeaturedImage(image) {
+    const token = ++detailEpoch;
+    state.imageBusy = true; state.imageError = ''; paintImageDetails();
+    try {
+      const data = featuredDetails.get(image.id) || await api(`featured/images/${image.id}`);
+      if (token !== detailEpoch || state.image?.id !== image.id || state.mode !== 'featured') return;
+      if (data.image?.id !== image.id) throw new Error(tr('The image details did not match this image.', '상세정보의 이미지가 일치하지 않습니다.'));
+      while (featuredDetails.size >= 100) featuredDetails.delete(featuredDetails.keys().next().value);
+      featuredDetails.set(image.id, data); Object.assign(image, data.image);
+    } catch (error) {
+      if (token !== detailEpoch || error.name === 'AbortError') return;
+      state.imageError = error.message;
+    } finally {
+      if (token === detailEpoch && state.image?.id === image.id) { state.imageBusy = false; paintImageDetails(); if (!state.imageError) void loadRelations(); }
+    }
+  }
   function closeImage(){detailEpoch++;state.image=null;state.original=false;paint();const list=host?.querySelector('[data-curate-scroll="feed"]');if(list)list.scrollTop=feedScroll;host?.querySelector(`[data-curate="image"][data-value="${returnImage}"]`)?.focus?.({preventScroll:true});}
   function dirty() { state.dirty = true; state.cursor = null; const summary = host?.querySelector('[data-curate-filter-summary]'); if (summary) summary.innerHTML = filterSummary(); const count = host?.querySelector('[data-curate-filter-count]'); if (count) count.textContent = filterCount(); const notice = host?.querySelector('[data-curate-draft]'); if (notice) notice.textContent = draftNotice(); const restore = host?.querySelector('[data-curate="restore"]'); if (restore) restore.disabled = !canRestore(); host?.querySelector('[data-curate="more"]')?.remove(); }
   function cancelRemoteQuery(id) {
@@ -215,6 +244,10 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   async function loadPage(more = false, refresh = false, preserveScroll = false) {
     if (!contentRatings.configured || more && !state.cursor) return;
     ratingsReload = false;
+    if (state.mode === 'featured') {
+      const result = await api('featured/query', { limit: 24, ...(more ? { cursor: state.cursor } : {}), ...(refresh ? { refresh: true } : {}) });
+      putPage(result, more, null, preserveScroll); rememberView(); return;
+    }
     if (state.mode === 'collection') {
       const result = await api(`collections/${state.collection.id}/query`, { limit: 24, ...(more ? { cursor: state.cursor } : {}), ...(refresh ? { refresh: true } : {}) });
       putPage(result, more, null, preserveScroll); rememberView(); return;
@@ -264,11 +297,11 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     }
   }
   async function cachedPage() {
-    const path = state.mode === 'collection' ? `collections/${state.collection.id}/cache` : state.feed.id ? `feeds/${encodeURIComponent(state.feed.id)}/cache` : '';
+    const path = state.mode === 'featured' ? 'featured/cache' : state.mode === 'collection' ? `collections/${state.collection.id}/cache` : state.feed.id ? `feeds/${encodeURIComponent(state.feed.id)}/cache` : '';
     if (!path) return false;
     try {
       const data = await api(path); if (!data.result) return false;
-      const applied = state.mode === 'collection' ? null : { ...structuredClone(state.feed), request: { feedId: state.feed.id } };
+      const applied = state.mode !== 'feed' ? null : { ...structuredClone(state.feed), request: { feedId: state.feed.id } };
       putPage(data.result, false, applied, true); paint(); return true;
     } catch (error) { if (error.name === 'AbortError') throw error; return false; }
   }
@@ -281,10 +314,17 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     if (discardDraft) snapshots.delete(`feed:${state.feed.id || 'draft'}`);
     resetRequests(); clearView(); state.mode = 'feed'; state.collection = null; state.libraryOpen = false;
     if (!sameFeed) { state.feed = structuredClone(state.feeds.find(feed => feed.id === id) || blank()); state.dirty = false; state.resources = []; state.resourceQuery = ''; }
+    if (!id) state.draftCreated = true;
     persistSelection(); const cached = restoreView(); paint(); restoreFeedScroll();
     await task(async () => { await api('selection', { id: state.feed.id || null }); if (state.feed.id && !state.dirty && !cached) { await cachedPage(); await loadPage(false, false, true); } });
   }
   function restoreFeedScroll() { const scroll = host?.querySelector('[data-curate-scroll="feed"]'); if (scroll) scroll.scrollTop = feedScroll; }
+  async function selectFeatured() {
+    if (state.mode === 'featured') return;
+    rememberView(); resetRequests(); clearView(); state.mode = 'featured'; state.collection = null; state.libraryOpen = false;
+    persistSelection(); const cached = restoreView(); paint(); restoreFeedScroll();
+    if (!cached) await task(async () => { await cachedPage(); await loadPage(false, false, true); });
+  }
   async function selectCollection(id) {
     const selected = state.collections.find(item => item.id === Number(id)); if (!selected) return;
     if (state.mode === 'collection' && state.collection?.id === selected.id) { state.libraryOpen = false; paint(); return; }
@@ -306,7 +346,8 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       const item = await api('collections/register', { identity });
       if (item.type !== 'Image') throw new Error(tr('Only image collections can be registered here.', '여기에는 이미지 컬렉션만 등록할 수 있습니다.'));
       snapshots.delete(`collection:${item.id}`);
-      state.collections = [item, ...state.collections.filter(saved => saved.id !== item.id)];
+      await reloadCollections();
+      if (state.collectionsError) throw new Error(state.collectionsError);
       if (token !== dialogEpoch) return;
       state.collectionDialog = false; state.collectionBusy = false; dialogEpoch++; await selectCollection(item.id);
     });
@@ -362,14 +403,16 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     state.feeds = feeds.items;
     if (state.loaded && changed && !state.dirty) { state.feed = structuredClone(latest); state.cursor = null; if (state.mode === 'feed') { paint(); await task(() => loadPage(false, false, true)); return; } }
     if (!state.loaded) {
-      const selected = feeds.items.find(feed => feed.id === feeds.selectedId);
-      const desktop = globalThis.matchMedia?.('(min-width: 1000px)').matches ?? true;
-      state.editor = filterPreference ?? (!selected && desktop);
-      if (selected && !state.dirty) state.feed = structuredClone(selected);
+      let selection = '';
+      try { selection = globalThis.localStorage?.getItem('awiw.curate.selection') || ''; } catch {}
+      const selected = selection.startsWith('feed:') ? feeds.items.find(feed => feed.id === selection.slice(5)) : null;
+      const workingDraft = state.draftCreated && !state.feed.id;
+      if (!workingDraft) state.editor = selected ? filterPreference === true : false;
+      if (!workingDraft && selected && !state.dirty) { state.feed = structuredClone(selected); state.mode = 'feed'; }
       state.loaded = true;
-      let collectionId; try { collectionId = Number(globalThis.localStorage?.getItem('awiw.curate.collection-selection')); } catch {}
-      if (collectionId && state.collections.some(item => item.id === collectionId)) { paint(); await selectCollection(collectionId); return; }
-      paint(); if (selected || state.dirty || ratingsReload) await task(async () => { if (!state.dirty) await cachedPage(); await loadPage(false, false, true); }); return;
+      const collectionId = selection.startsWith('collection:') ? Number(selection.slice(11)) : 0;
+      if (!workingDraft && collectionId && state.collections.some(item => item.id === collectionId)) { paint(); await selectCollection(collectionId); return; }
+      paint(); await task(async () => { await cachedPage(); await loadPage(false, false, true); }); return;
     }
     paint(); restoreFeedScroll();
     if (ratingsReload || state.mode === 'feed' && (state.queryInterrupted || state.result?.partial)) await task(() => loadPage(false, false, true));
@@ -377,7 +420,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   function setContentRatings(prefs) {
     const next = { configured: prefs?.configured === true, mask: Number(prefs?.mask) || 0, revision: Number(prefs?.revision) || 0 };
     if (JSON.stringify(next) === JSON.stringify(contentRatings)) return Promise.resolve();
-    contentRatings = next; resetRequests(); clearView(); snapshots.clear(); relations.clear(); creatorPicker.close();
+    contentRatings = next; resetRequests(); clearView(); snapshots.clear(); relations.clear(); featuredDetails.clear(); creatorPicker.close();
     dialogEpoch++; state.collectionDialog = false; state.collectionBusy = false;
     state.collectionResults = []; state.collectionCursor = null; state.collectionSearchApplied = null; state.collectionSearched = false;
     state.collections = state.collections.map(item => ({ ...item, previewUrl: null }));
@@ -390,7 +433,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     if (!state.loaded) return load().catch(error => { if (error.name !== 'AbortError') { state.error = error.message; paint(); } });
     return task(async () => { await reloadCollections(); await loadPage(false, false, true); });
   }
-  function unmount() { cancelQuery(); creatorPicker.destroy(); if (host) rememberView(); epoch++; detailEpoch++; dialogEpoch++; state.collectionDialog = false; state.collectionBusy = false; state.libraryLoading = false; controller?.abort(); requests?.abort(); region.dispose(); const dialog = host?.querySelector('dialog'); dialog?.close(); host = null; state.image = null; state.original=false; state.busy = false; globalThis.document?.body?.classList?.remove('civitai-curate-page', 'civitai-workbench-page'); }
+  function unmount() { state.collectionOrderDraft = null; state.collectionOrderBase = null; state.collectionOrderError = ''; cancelQuery(); creatorPicker.destroy(); if (host) rememberView(); epoch++; detailEpoch++; dialogEpoch++; state.collectionDialog = false; state.collectionBusy = false; state.libraryLoading = false; controller?.abort(); requests?.abort(); region.dispose(); const dialog = host?.querySelector('dialog'); dialog?.close(); host = null; state.image = null; state.original=false; state.busy = false; globalThis.document?.body?.classList?.remove('civitai-curate-page', 'civitai-workbench-page'); }
   function mount(element) {
     unmount(); host = element; controller = new AbortController(); requests = new AbortController(); globalThis.document?.body?.classList?.add('civitai-curate-page', 'civitai-workbench-page'); region.mount(host, { signal: controller.signal }); const options = { signal: controller.signal };
     host.addEventListener('input', event => {
@@ -441,6 +484,25 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       if (action === 'creator-feed') { creatorPicker.open(state.image?.username, target); return; }
       if (action === 'view' && ['large', 'small'].includes(value)) { state.view = value; try { globalThis.localStorage?.setItem('awiw.curate.view', value); } catch {} paint(); return; }
       if (action === 'library') { setFiltersVisible(false); region.setCollapsed(false); state.libraryOpen = false; paint(); return; }
+      if (action === 'edit-collection-order') {
+        if (state.busy || state.collections.length < 2) return;
+        state.collectionOrderBase = state.collections.map(item => item.id); state.collectionOrderDraft = [...state.collectionOrderBase]; state.collectionOrderError = ''; paint();
+        host?.querySelector('[data-curate="save-collection-order"]')?.focus?.({ preventScroll: true }); return;
+      }
+      if (action === 'cancel-collection-order') {
+        if (state.busy) return;
+        state.collectionOrderDraft = null; state.collectionOrderBase = null; state.collectionOrderError = ''; paint();
+        host?.querySelector('[data-curate="edit-collection-order"]')?.focus?.({ preventScroll: true }); return;
+      }
+      if (action === 'move-collection-up' || action === 'move-collection-down') {
+        if (state.busy || !state.collectionOrderDraft) return;
+        const order = state.collectionOrderDraft, index = order.indexOf(Number(value)), next = index + (action === 'move-collection-up' ? -1 : 1);
+        if (index < 0 || next < 0 || next >= order.length) return;
+        [order[index], order[next]] = [order[next], order[index]]; paint();
+        const control = host?.querySelector(`[data-curate="${action}"][data-value="${Number(value)}"]`);
+        (control?.disabled ? host?.querySelector(`[data-curate="select-collection"][data-value="${Number(value)}"]`) : control)?.focus?.({ preventScroll: true }); return;
+      }
+      if (action === 'featured') { void selectFeatured(); return; }
       if (action === 'select-feed') { void selectFeed(value); return; }
       if (action === 'select-collection') { void selectCollection(value); return; }
       if (action === 'key-settings') { state.collectionDialog = false; navigate('settings', 'civitai'); return; }
@@ -448,8 +510,9 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       if (action === 'close-collection-dialog') { state.collectionDialog = false; dialogEpoch++; state.collectionBusy = false; paint(); return; }
       if (action === 'register-collection') { void registerCollection(value); return; }
       if (action === 'collection-search-more') { void searchCollections(true); return; }
-      if(action==='editor'||action==='show-filters'){if(state.mode==='collection')return;const visible=action==='show-filters'||Boolean(state.image)||!state.editor;if(state.image)closeImage();setFiltersVisible(visible);region.setCollapsed(false);paint();host?.querySelector('[data-curate="editor"]')?.focus?.({preventScroll:true});return;}
+      if(action==='editor'||action==='show-filters'){if(state.mode!=='feed')return;const visible=action==='show-filters'||Boolean(state.image)||!state.editor;if(state.image)closeImage();setFiltersVisible(visible);region.setCollapsed(false);paint();host?.querySelector('[data-curate="editor"]')?.focus?.({preventScroll:true});return;}
       if(action==='image'){showImage(value);return;}
+      if(action==='retry-image'){if(state.mode==='featured'&&state.image)void loadFeaturedImage(state.image);return;}
       if(action==='retry-resources'){void loadRelations(true);return;}
       if(action==='previous-image'||action==='next-image'){const index=state.images.findIndex(image=>image.id===state.image?.id)+(action==='previous-image'?-1:1);if(state.images[index])showImage(state.images[index].id);return;}
       if(action==='original'||action==='close-original'){state.original=action==='original';paint();return;}
@@ -460,18 +523,28 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       if (action === 'resource-search') { const query=resourceIdentity(state.image.resources[Number(value)]);if(query)openSearch(query); return; }
       const actionEpoch = epoch;
       task(async () => {
-        if (action === 'new') { if(state.dirty&&!confirm(tr('Discard unsaved changes?','저장하지 않은 변경사항을 버릴까요?')))return;if(state.dirty)snapshots.delete(`feed:${state.feed.id || 'draft'}`);snapshots.delete('feed:draft');state.mode='feed';state.collection=null;state.libraryOpen=false;state.feed = blank();persistSelection();state.images = []; state.result = null; state.cursor = null; state.applied = null; state.resources = []; state.resourceQuery = ''; state.creators=[];state.creatorQuery='';state.image=null;setFiltersVisible(true);state.dirty = false;await api('selection',{id:null}); }
+        if (action === 'new') { if(state.dirty&&!confirm(tr('Discard unsaved changes?','저장하지 않은 변경사항을 버릴까요?')))return;if(state.dirty)snapshots.delete(`feed:${state.feed.id || 'draft'}`);snapshots.delete('feed:draft');state.mode='feed';state.draftCreated=true;state.collection=null;state.libraryOpen=false;state.feed = blank();persistSelection();state.images = []; state.result = null; state.cursor = null; state.applied = null; state.resources = []; state.resourceQuery = ''; state.creators=[];state.creatorQuery='';state.image=null;setFiltersVisible(true);state.dirty = false;await api('selection',{id:null}); }
         else if (action === 'restore') { const saved = state.feeds.find(feed => feed.id === state.feed.id); if (saved) { state.feed = structuredClone(saved); state.dirty = false; state.cursor = null; await loadPage(); } }
         else if (action === 'load' || action === 'more') { if(state.image)closeImage();await loadPage(action === 'more', action === 'load'); }
         else if (action === 'save') { const previousId = state.feed.id, saved = await api('feeds', state.feed); if (!host || actionEpoch !== epoch) return; state.feed = saved; if(previousId !== state.feed.id)snapshots.delete(`feed:${previousId || 'draft'}`); persistSelection(); state.feeds = (await api('feeds')).items; state.dirty = false; state.cursor = null;await api('selection',{id:state.feed.id});await loadPage(); if (host && actionEpoch === epoch) toast(tr('Feed saved.', '피드를 저장했습니다.'), { kind: 'success' }); }
-        else if (action === 'delete' && confirm(tr('Delete this saved feed?', '이 저장된 피드를 삭제할까요?'))) { await api('feeds/' + state.feed.id, {}, 'DELETE'); snapshots.delete(`feed:${state.feed.id}`); clearView(); state.feed = blank(); state.dirty = false; state.feeds = (await api('feeds')).items; }
+        else if (action === 'delete' && confirm(tr('Delete this saved feed?', '이 저장된 피드를 삭제할까요?'))) { await api('feeds/' + state.feed.id, {}, 'DELETE'); snapshots.delete(`feed:${state.feed.id}`); clearView(); state.feed = blank(); state.dirty = false; state.draftCreated = false; state.mode = 'featured'; state.editor = false; persistSelection(); state.feeds = (await api('feeds')).items; if (!restoreView()) await loadPage(); }
         else if (action === 'favorite') { const feed = state.feeds.find(item => item.id === value); if (!feed) return; const updated = await api(`feeds/${encodeURIComponent(value)}/favorite`, { favorite: !feed.favorite }); state.feeds = state.feeds.map(item => item.id === value ? updated : item); if (state.feed.id === value) state.feed.favorite = updated.favorite; }
+        else if (action === 'save-collection-order' && state.collectionOrderDraft) {
+          state.collectionOrderError = '';
+          try {
+            const result = await api('collections/order', { collectionIds: [...state.collectionOrderDraft], expectedOrder: [...state.collectionOrderBase] });
+            state.collections = result.items; state.collectionOrderDraft = null; state.collectionOrderBase = null;
+          } catch (error) { if (error.name !== 'AbortError') state.collectionOrderError = error.message; }
+        }
         else if (action === 'reload-collections') { await reloadCollections(); }
-        else if (action === 'remove-collection' && state.collection && confirm(tr('Remove this registration? The Civitai collection and its images will stay unchanged.', '등록을 해제할까요? Civitai 컬렉션과 이미지 원본은 그대로 유지됩니다.'))) { const id = state.collection.id; await api(`collections/${id}`, {}, 'DELETE'); state.collections = state.collections.filter(item => item.id !== id); snapshots.delete(`collection:${id}`); clearView(); state.mode = 'feed'; state.collection = null; persistSelection(); restoreView(); }
+        else if (action === 'remove-collection' && state.collection && confirm(tr('Remove this registration? The Civitai collection and its images will stay unchanged.', '등록을 해제할까요? Civitai 컬렉션과 이미지 원본은 그대로 유지됩니다.'))) { const id = state.collection.id; await api(`collections/${id}`, {}, 'DELETE'); state.collections = state.collections.filter(item => item.id !== id); snapshots.delete(`collection:${id}`); clearView(); state.mode = 'featured'; state.collection = null; persistSelection(); if (!restoreView()) await loadPage(); }
         else if (action === 'remove-resource') { state.feed.rules.resources.splice(Number(value), 1); dirty(); }
         else if (action === 'remove-base') { state.feed.rules.baseModels.splice(Number(value), 1); dirty(); }
         else if (action === 'add-model' || action === 'add-version') { const [mi, vi] = value.split(':').map(Number), model = state.resources[mi], version = action === 'add-version' ? model.versions[vi] : null; const resource = { kind: version ? 'version' : 'model', modelId: model.modelId, modelVersionId: version?.modelVersionId || 0, name: model.name || '', versionName: version?.versionName || '', type: model.type || '', creator: model.creator || '' }; if (!state.feed.rules.resources.some(item => item.kind === resource.kind && (version ? item.modelVersionId === resource.modelVersionId : item.modelId === resource.modelId))) state.feed.rules.resources.push(resource); dirty(); }
-      }, { notifyFailure: action === 'save' });
+      }, { notifyFailure: action === 'save' }).then(() => {
+        if (!host || actionEpoch !== epoch || action !== 'save-collection-order') return;
+        host.querySelector(`[data-curate="${state.collectionOrderDraft ? 'save-collection-order' : 'edit-collection-order'}"]`)?.focus?.({ preventScroll: true });
+      });
     }, options);
     host.addEventListener('keydown',event=>{if(event.defaultPrevented||event.target?.closest?.('[data-civitai-region-resize]')||state.collectionDialog||creatorPicker.isOpen())return;if(state.libraryOpen&&event.key==='Escape'){event.preventDefault();state.libraryOpen=false;paint();return;}if(!state.image||event.target?.matches?.('input,textarea,select,[contenteditable]'))return;if(event.key==='Escape'){event.preventDefault();if(state.original){state.original=false;paint();}else closeImage();}if(event.key==='ArrowLeft'||event.key==='ArrowRight'){const index=state.images.findIndex(image=>image.id===state.image.id)+(event.key==='ArrowLeft'?-1:1);if(state.images[index]){event.preventDefault();showImage(state.images[index].id);}}},options);
     const mountedEpoch = epoch; load().catch(error => { if (mountedEpoch === epoch && error.name !== 'AbortError') { state.error = error.message; paint(); } });

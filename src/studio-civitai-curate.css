@@ -228,3 +228,11 @@
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-card-caption { padding:8px; flex-wrap:wrap; gap:4px; }
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-metadata-badge { top:6px; right:6px; font-size:9px; }
 }
+
+/* Collection ordering remains a compact secondary action in the shared frame. */
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library .curate-collection-row.selected { background:var(--studio-selection-fill); color:var(--studio-selection-ink); }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-live .curate-collection-order>.button { width:24px; min-width:24px; height:24px; min-height:24px; padding:4px; border:0; background:transparent; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-collection-row>.curate-collection-link { padding-right:4px; }
+
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-live .curate-collection-actions>.button{min-width:0;min-height:25px;height:25px;padding:4px 6px;font-size:10px;background:transparent;border:0}
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-live .curate-collection-order-toolbar>.button{min-height:28px;padding:5px 8px;font-size:11px}

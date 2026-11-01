@@ -284,6 +284,46 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
     if (!positiveId(input.collectionId)) throw fail(400, 'Choose an exact collection ID.');
     return Number(input.collectionId);
   };
+  async function move(input, { signal }) {
+    if (Object.keys(input).some(key => !['collectionId', 'direction'].includes(key)) || !['up', 'down'].includes(input.direction)) throw fail(400, 'Choose a collection and move it up or down.');
+    const id = collectionId(input);
+    let moved = false;
+    await commit(draft => {
+      const index = draft.items.findIndex(item => item.id === id);
+      if (index < 0) throw fail(404, 'Register this image collection first.');
+      const target = index + (input.direction === 'up' ? -1 : 1);
+      if (target < 0 || target >= draft.items.length) return;
+      // Compute against the latest serialized library, rather than accepting a
+      // stale client-side list which could drop a concurrent registration.
+      [draft.items[index], draft.items[target]] = [draft.items[target], draft.items[index]];
+      moved = true;
+    }, { signal });
+    // Ordering changes neither registration revisions nor the identity guards
+    // used by in-flight image reads, caches and continuation sessions.
+    return { items: state.items.map(item => projectCollection(item)), collectionId: id, moved };
+  }
+  async function reorder(input, { signal }) {
+    const validOrder = values => Array.isArray(values) && values.length <= MAX_REGISTERED
+      && Array.from(values).every(value => Number.isSafeInteger(value) && positiveId(value)) && new Set(values).size === values.length;
+    if (Object.keys(input).some(key => !['collectionIds', 'expectedOrder'].includes(key))
+      || !validOrder(input.collectionIds) || !validOrder(input.expectedOrder)) throw fail(400, 'Provide unique collection IDs and their original order.');
+    let moved = false;
+    await commit(draft => {
+      const current = draft.items.map(item => item.id);
+      if (current.length !== input.expectedOrder.length || current.some((id, index) => id !== input.expectedOrder[index])) {
+        throw fail(409, 'The registered collection order changed. Reload the collection list before saving its order.');
+      }
+      const items = new Map(draft.items.map(item => [item.id, item]));
+      if (input.collectionIds.length !== current.length || input.collectionIds.some(id => !items.has(id))) {
+        throw fail(400, 'The new order must contain every registered collection exactly once.');
+      }
+      moved = current.some((id, index) => id !== input.collectionIds[index]);
+      // Save one complete order against its original version. Local edit/cancel
+      // remains a UI concern; this operation cannot drop concurrent changes.
+      draft.items = input.collectionIds.map(id => items.get(id));
+    }, { signal });
+    return { items: state.items.map(item => projectCollection(item)), moved };
+  }
   async function unregister(input, { signal }) {
     const id = collectionId(input);
     if (input.expectedRevision !== undefined && (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision <= 0)) throw fail(400, 'Use a positive collection revision.');
@@ -299,6 +339,8 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
     list: operation(() => ({ items: state.items.map(item => projectCollection({...item, revision: itemRevision(item)})) })),
     get: operation(input => {const item = getItem(collectionId(input)); return projectCollection({...item, revision: itemRevision(item)});}),
     register: operation(register),
+    move: operation(move),
+    reorder: operation(reorder),
     search: operation(search),
     query: operation(async (input, options) => {
       const id = collectionId(input), result = await queryCollection(id, input, options);
@@ -318,11 +360,13 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
     if (path === ROOT && get) return { data: await operations.list({}, { signal }) };
     if (path === ROOT + '/register' && method === 'POST') return { data: await operations.register(body, { signal }) };
     if (path === ROOT + '/search' && method === 'POST') return { data: await operations.search(body, { signal }) };
-    const match = path.slice(ROOT.length).match(/^\/([1-9]\d*)(?:\/(query|cache))?$/);
+    if (path === ROOT + '/order' && method === 'POST') return { data: await operations.reorder(body, { signal }) };
+    const match = path.slice(ROOT.length).match(/^\/([1-9]\d*)(?:\/(query|cache|move))?$/);
     if (!match || !positiveId(match[1])) return null;
     const id = Number(match[1]);
     if (get && match[2] === 'cache') return { data: await operations.readCache({ collectionId: id, mature: (parameters?.get?.('mature') ?? parameters?.mature) === 'true' }, { signal }) };
     if (method === 'POST' && match[2] === 'query') return { data: await operations.query({ ...body, collectionId: id }, { signal }) };
+    if (method === 'POST' && match[2] === 'move') return { data: await operations.move({ ...body, collectionId: id }, { signal }) };
     if (method === 'DELETE' && !match[2]) return { data: await operations.unregister({ collectionId: id }, { signal }) };
     return null;
   }

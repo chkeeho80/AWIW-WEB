@@ -30,14 +30,20 @@ export function createCurateHttpHandler(operations, options = {}) {
     if (path === ROOT + '/creators' && method === 'POST') return call('searchCreators');
     if (path === ROOT + '/resource' && method === 'POST') return call('findResources');
     if (path === ROOT + '/resources' && method === 'POST') return call('resolveImageResources');
+    if (path === ROOT + '/featured/query' && method === 'POST') return call('queryFeatured');
+    if (path === ROOT + '/featured/cache' && get) return call('readFeaturedCache', {});
+    const featuredImage = /^\/api\/civitai\/curate\/featured\/images\/([1-9]\d*)$/.exec(path);
+    if (featuredImage && get) return call('getFeaturedImage', { imageId: Number(featuredImage[1]) });
     if (path === ROOT + '/collections' && get) return call('listCollections', {});
     if (path === ROOT + '/collections/register' && method === 'POST') return call('registerCollection');
     if (path === ROOT + '/collections/search' && method === 'POST') return call('searchCollections');
-    const collection = /^\/api\/civitai\/curate\/collections\/([1-9]\d*)(?:\/(query|cache))?$/.exec(path);
+    if (path === ROOT + '/collections/order' && method === 'POST') return call('reorderCollections');
+    const collection = /^\/api\/civitai\/curate\/collections\/([1-9]\d*)(?:\/(query|cache|move))?$/.exec(path);
     if (collection) {
       const input = { ...body, collectionId: Number(collection[1]) };
       if (get && collection[2] === 'cache') return call('readCollectionCache', { ...input, mature: (query.get?.('mature') ?? query.mature) === 'true' });
       if (method === 'POST' && collection[2] === 'query') return call('queryCollection', input);
+      if (method === 'POST' && collection[2] === 'move') return call('moveCollection', input);
       if (method === 'DELETE' && !collection[2]) return call('unregisterCollection', input);
     }
     throw fail(405, 'This Curate action is not supported.');

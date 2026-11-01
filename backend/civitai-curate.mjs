@@ -1,5 +1,6 @@
 import { fail, parseIdentity } from './civitai-client.mjs';
 import { createCivitaiCollections } from './civitai-collections.mjs';
+import { createCivitaiFeatured } from './civitai-featured.mjs';
 import { createCurateQueries } from './civitai-curate-queries.mjs';
 import { createCurateLibrary } from './civitai-curate-library.mjs';
 import { createCurateHttpHandler } from './civitai-curate-http.mjs';
@@ -16,7 +17,7 @@ export { curateImageMetadata, curateImageMetadataStatus, curateImageReferences }
 
 const assertActive = signal => { if (signal?.aborted) throw fail(499, 'The operation was cancelled.'); };
 export async function createCivitaiCurate({ dataDir, client, mediaURL = () => null, resolveResources, legacyFeeds = () => [], getContentRatings }) {
-  let queries, collections, closing = false, closePromise, cacheResetRequired = false;
+  let queries, collections, featured, closing = false, closePromise, cacheResetRequired = false;
   const active = new Set(), lifecycle = new AbortController();
   const library = await createCurateLibrary({ dataDir, legacyFeeds, normalizeRules: normalizeCurateRules, validateText: text, onFeedChanged: feedId => queries?.invalidateFeed(feedId) });
   const image = createCurateImageNormalizer({ mediaURL, getContentRatings });
@@ -25,8 +26,10 @@ export async function createCivitaiCurate({ dataDir, client, mediaURL = () => nu
       getFeed: library.getFeed, getCache: library.readFeedCache, saveCache: library.saveFeedCache, getContentRatings });
     collections = await createCivitaiCollections({ dataDir, client, mediaURL, getContentRatings,
       normalizeImage: raw => image(raw, normalizeCurateRules({ sort: 'Most Reactions' }), {}) });
+    featured = createCivitaiFeatured({ client, getContentRatings,
+      normalizeImage: raw => image(raw, normalizeCurateRules({}), {}) });
   } catch (error) {
-    await Promise.allSettled([queries?.close(), collections?.close(), library.close()]);
+    await Promise.allSettled([queries?.close(), collections?.close(), featured?.close(), library.close()]);
     throw error;
   }
   const resources = createCurateResourceLookup({ client, mediaURL, resolveResources, getContentRatings });
@@ -120,6 +123,9 @@ export async function createCivitaiCurate({ dataDir, client, mediaURL = () => nu
       return { items };
     }),
     resolveImageResources: operation((input, options) => resources.resolve(input, options)),
+    queryFeatured: operation((input, options) => { requireFeedCacheReady(); return featured.operations.query(input, options); }),
+    readFeaturedCache: operation((input, options) => { requireFeedCacheReady(); return featured.operations.readCache(input, options); }),
+    getFeaturedImage: operation((input, options) => { requireFeedCacheReady(); return featured.operations.image(input, options); }),
     listCollections: operation((input, options) => collections.operations.list(input, options)),
     getCollection: operation((input, options) => collections.operations.get(input, options)),
     registerCollection: operation((input, options) => collections.operations.register(input, options)),
@@ -128,6 +134,8 @@ export async function createCivitaiCurate({ dataDir, client, mediaURL = () => nu
     querySummaryCollection: operation((input, options) => collections.operations.query(input, {...options, strictPageLimit: true})),
     readCollectionCache: operation((input, options) => collections.operations.readCache(input, options)),
     unregisterCollection: operation((input, options) => collections.operations.unregister(input, options)),
+    moveCollection: operation((input, options) => collections.operations.move(input, options)),
+    reorderCollections: operation((input, options) => collections.operations.reorder(input, options)),
   });
   const queryOperations = createCurateQueryOperations({ queries, operation, requireFeedCacheReady });
   const resourceOperations = createCurateResourceActions({ lookup: resources, operation, requireFeedCacheReady });
@@ -135,14 +143,14 @@ export async function createCivitaiCurate({ dataDir, client, mediaURL = () => nu
   const resetProviderCache = operation(async () => {
     cacheResetRequired = true;
     resources.clear();
-    await Promise.all([queries.resetProviderCache(library.clearCache), collections.resetProviderCache()]);
+    await Promise.all([queries.resetProviderCache(library.clearCache), collections.resetProviderCache(), featured.resetProviderCache()]);
     cacheResetRequired = false;
   });
   function close() {
     if (!closePromise) {
       closing = true; lifecycle.abort(); resources.clear();
       closePromise = (async () => {
-        const results = await Promise.allSettled([queries.close(), collections.close()]);
+        const results = await Promise.allSettled([queries.close(), collections.close(), featured.close()]);
         await Promise.allSettled([...active]);
         results.push(...await Promise.allSettled([library.close()]));
         const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);

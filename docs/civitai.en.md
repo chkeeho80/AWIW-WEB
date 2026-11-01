@@ -16,6 +16,8 @@ Download lists separate model files from components and show purpose, precision,
 
 ## Curate feeds and collections
 
+Start with **Featured Images** at the top of Curate to browse the actual Civitai homepage selection. This is separate from a general popularity feed; homepage account preferences and display order may differ. Source failures show an error and a retry action. Choose **New feed** to build and save custom filters. Choose **Reorder** beside image collections, adjust their order, then **Save order**. Cancel keeps the original order; movement controls stay hidden while browsing.
+
 In **Curate**, combine creators, models, base models and prompt rules to browse an image feed. Apply edited filters to inspect results and save the feed when you want to return to it. Creator actions in image details can add the identified creator to a saved local feed. These feeds belong to AWIW; they do not change who you follow on Civitai.
 
 The library also accepts public **image collections** by URL or ID, or through collection search. Opening a registered collection shows its images, available prompts and related model information. Removing a registration removes it from AWIW's list, not from Civitai. Unsupported collection types and access failures are reported rather than replaced with unrelated images.
