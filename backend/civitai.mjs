@@ -231,6 +231,30 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     if(!references.length)return [];
     const models=context?.models||allModels().filter(m=>m.availability==='available').map(m=>({...m,values:modelHashes(m)}));
     const versions=context?.versions||resourceVersions(),output=[],providers=context?.providers||new Map(),mediaEnabled=readSetting('mediaEnabled',true);
+    const selectedPreviewVersions=new Map();
+    function resourcePreview(version){
+      if(context){
+        // Background gallery indexing reuses the compact evidence snapshot;
+        // do not decode or persist full preview galleries for every asset.
+        const image=mediaEnabled?version.images?.find(image=>image.type==='image'):null;
+        return {previewUrl:image?adaptImage(image).previewUrl||null:null,contentRating:normalizeMediaRating(image)};
+      }
+      if(!mediaEnabled)return {images:[],previewUrl:null,contentRating:normalizeMediaRating(null)};
+      // The relation index stays compact. Decode examples only for this exact
+      // selected version, so a later permitted sample or static video poster
+      // can be chosen without registering the whole cached model catalogue.
+      if(!selectedPreviewVersions.has(version.id))selectedPreviewVersions.set(version.id,getCachedVersion(version.id));
+      const cached=selectedPreviewVersions.get(version.id);
+      const examples=cached?.id===version.id&&cached.modelId===version.modelId&&Array.isArray(cached.images)?cached.images:[];
+      const images=examples.filter(image=>image&&typeof image.url==='string'&&(!image.type||['image','video'].includes(image.type))).slice(0,50).map(image=>{
+        const variants=previewVariants(image.url,image.type==='video'?'video':'image');
+        return {id:image.id,type:image.type,url:image.url,width:image.width,height:image.height,contentRating:normalizeMediaRating(image),
+          posterSourceUrl:variants.poster,posterFallbackSourceUrl:variants.fallback,previewUrl:null,posterUrl:null};
+      });
+      const cover=images.find(image=>image.posterSourceUrl);
+      if(cover){const variants=previewVariants(cover.url,cover.type==='video'?'video':'image');cover.previewUrl=cover.posterUrl=mediaURL(variants.poster,{fallback:variants.fallback});}
+      return {images,previewUrl:cover?.previewUrl||null,contentRating:normalizeMediaRating(cover)};
+    }
     function providerMatch(model){
       if(!providers.has(model.id)){
         const row=db.prepare('SELECT revision,data FROM matches WHERE asset_id=?').get(model.id);
@@ -254,17 +278,19 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       const wanted=Number(explicit?.fileId||ref.fileId)||null;
       let scopedHashMatch=null;
       const originalHashes=referenceHashes(ref,[]),unknownHashes=originalHashes.filter(hash=>!hash.algorithm),scopedUnknown=!!pinnedVersions&&unknownHashes.length>0;
-      if(scopedUnknown){
-        // These pins come only from the selected image's verified provider
-        // associations. Digest length and a similarly named model are not proof.
-        hashes=originalHashes;const matches=[];
+      let boundUnknown=scopedUnknown;
+      if(unknownHashes.length){
+        // Short unknown hashes require verified image-version pins. Outside
+        // that scope only an exact stored cryptographic hash can identify its
+        // algorithm; digest length and a similarly named model are not proof.
+        const matches=[];
         if(!invalidIdentity)for(const version of versions){
-          if(!pinnedVersions.has(version.id)||!versionFits(version))continue;
+          if(pinnedVersions&&!pinnedVersions.has(version.id)||!versionFits(version))continue;
           for(const file of version.files){
             if(wanted&&wanted!==file.id||explicit?.format&&!sameFormat(file.format,explicit.format))continue;
             const stored=[...new Map(Object.entries(file.hashes||{}).map(([algorithm,digest])=>referenceHash(algorithm,digest)).filter(Boolean).map(hash=>[hash.algorithm+':'+hash.digest,hash])).values()];
             if(originalHashes.some(hash=>hash.algorithm&&!stored.some(value=>value.algorithm===hash.algorithm&&value.digest===hash.digest)))continue;
-            const algorithms=unknownHashes.map(hash=>stored.filter(value=>value.digest===hash.digest));
+            const eligible=pinnedVersions?stored:stored.filter(strongHash),algorithms=unknownHashes.map(hash=>eligible.filter(value=>value.digest===hash.digest));
             if(algorithms.some(values=>!values.length))continue;
             if(algorithms.some(values=>values.length!==1)){matches.push(null,null);break;}
             let index=0;matches.push({versionId:version.id,modelId:version.modelId,fileId:file.id,hashes:originalHashes.map(hash=>hash.algorithm?hash:algorithms[index++][0])});
@@ -272,17 +298,20 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
           }
           if(matches.length>1)break;
         }
-        if(matches.length===1&&matches[0]){scopedHashMatch=matches[0];hashes=scopedHashMatch.hashes;}
+        if(scopedUnknown||matches.length){
+          boundUnknown=true;hashes=originalHashes;
+          if(matches.length===1&&matches[0]){scopedHashMatch=matches[0];hashes=scopedHashMatch.hashes;}
+        }
       }
       const fileFits=file=>(!wanted||wanted===file.id)&&(!scopedHashMatch||scopedHashMatch.fileId===file.id)&&(!explicit?.format||sameFormat(file.format,explicit.format))&&(!hasHash||hashMatch(hashes,file.hashes));
-      let scopedVersion=scopedHashMatch?getCachedVersion(scopedHashMatch.versionId):null;
+      let scopedVersion=scopedHashMatch?(context?versions.find(version=>version.id===scopedHashMatch.versionId):getCachedVersion(scopedHashMatch.versionId)):null;
       if(scopedVersion&&(scopedVersion.id!==scopedHashMatch.versionId||scopedVersion.modelId!==scopedHashMatch.modelId||!versionFits(scopedVersion)
         ||!scopedVersion.files?.some(file=>file.id===scopedHashMatch.fileId&&fileFits(file)&&hashes.every(hash=>hash.algorithm&&file.hashes?.[hash.algorithm]===hash.digest))))scopedVersion=null;
       if(scopedVersion)scopedVersion={...scopedVersion,images:(scopedVersion.images||[]).filter(image=>image.type==='image').slice(0,50)};
-      let possible=scopedUnknown?(scopedVersion?[scopedVersion]:[]):versions.filter(v=>versionFits(v)&&(explicit?.versionId||hash&&v.files.some(f=>hashMatch(hashes,f.hashes))));
-      if(identity&&remote&&!error&&!scopedUnknown){try{const resolved=await client.resolve(identity,{signal});if(signal?.aborted)throw fail(499,'The operation was cancelled.');const result=cacheResult(resolved);possible=(result.versions||[]).filter(versionFits);}catch(e){if(signal?.aborted)throw fail(499,'The operation was cancelled.');error=e.message;}}
+      let possible=boundUnknown?(scopedVersion?[scopedVersion]:[]):versions.filter(v=>versionFits(v)&&(explicit?.versionId||hash&&v.files.some(f=>hashMatch(hashes,f.hashes))));
+      if(identity&&remote&&!error&&!boundUnknown){try{const resolved=await client.resolve(identity,{signal});if(signal?.aborted)throw fail(499,'The operation was cancelled.');const result=cacheResult(resolved);possible=(result.versions||[]).filter(versionFits);}catch(e){if(signal?.aborted)throw fail(499,'The operation was cancelled.');error=e.message;}}
       if(!invalidIdentity&&possible.length===1){const v=possible[0],files=v.files.filter(fileFits);
-        if((!hasHash&&!wanted&&!explicit?.format)||files.length===1){const file=files.length===1?files[0]:null,image=mediaEnabled?v.images.find(image=>image.type==='image'):null;found={modelId:v.modelId,versionId:v.id,fileId:file?.id||null,name:v.modelName,version:v.name,air:v.air,type:v.type,baseModel:v.baseModel,creator:v.creator,triggerWords:[...(v.triggerWords||[])],previewUrl:image?adaptImage(image).previewUrl||null:null,contentRating:normalizeMediaRating(image),checkedAt:v.checkedAt||null,confidence:file&&strongHash(matchedHash(hashes,file.hashes))?'exact':'resource',...(scopedHashMatch?{images:mediaEnabled?v.images:[]}:{}),...(v.metadataOnly===true?{metadataOnly:true,metadataSource:v.metadataSource,description:v.description,images:mediaEnabled?v.images:[]}:{} )};}
+        if((!hasHash&&!wanted&&!explicit?.format)||files.length===1){const file=files.length===1?files[0]:null;found={modelId:v.modelId,versionId:v.id,fileId:file?.id||null,name:v.modelName,version:v.name,air:v.air,type:v.type,baseModel:v.baseModel,creator:v.creator,triggerWords:[...(v.triggerWords||[])],...resourcePreview(v),checkedAt:v.checkedAt||null,confidence:file&&strongHash(matchedHash(hashes,file.hashes))?'exact':'resource',...(v.metadataOnly===true?{metadataOnly:true,metadataSource:v.metadataSource,description:v.description}:{} )};}
       }
       const candidates=invalidIdentity?[]:localModels.flatMap(model=>{
         // Cheap evidence checks exclude unrelated models before reading their
@@ -310,20 +339,18 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
         const basis=providerOwned?evidence.algorithm+' + Civitai SHA256':evidence?.algorithm||(resource?'Civitai version/file':'filename');
         return [{id:model.id,name:model.name,confidence,basis,provider:provider?{modelId:provider.version.modelId,versionId:provider.version.id,fileId:provider.fileId}:undefined}];
       });
-      if(!error&&!found&&!scopedUnknown){
+      if(!error&&!found&&!boundUnknown){
         const confirmed=candidates.filter(candidate=>['exact','resource'].includes(candidate.confidence));
         if(confirmed.length===1&&confirmed[0].provider){
           const candidate=confirmed[0],provider=candidate.provider,local=localModels.find(model=>model.id===candidate.id),current=currentModel(candidate.id);
-          const v=getCachedVersion(provider.versionId),sha=current?.id===candidate.id&&current.availability==='available'?modelHashes(current).SHA256:null;
+          const v=context?versions.find(version=>version.id===provider.versionId):getCachedVersion(provider.versionId),sha=current?.id===candidate.id&&current.availability==='available'?modelHashes(current).SHA256:null;
           const file=v?.id===provider.versionId&&v.modelId===provider.modelId&&versionFits(v)?v.files?.find(file=>file.id===provider.fileId&&fileFits(file)):null;
           // A filename-only image reference can identify one already verified
           // owned model. Reuse only that exact cached version/file's examples;
           // neither a display name nor a different version supplies this cover.
           if(local&&sha&&file?.hashes?.SHA256===sha){
-            const images=mediaEnabled?(v.images||[]).filter(image=>image.type==='image').slice(0,50):[],image=images[0];
             found={modelId:v.modelId,versionId:v.id,fileId:file.id,name:v.modelName,version:v.name,air:v.air,type:v.type,baseModel:v.baseModel,creator:v.creator,
-              triggerWords:[...(v.triggerWords||[])],description:v.description||'',previewUrl:image?adaptImage(image).previewUrl||null:null,contentRating:normalizeMediaRating(image),
-              images,checkedAt:v.checkedAt||null,confidence:'resource'};
+              triggerWords:[...(v.triggerWords||[])],description:v.description||'',...resourcePreview(v),checkedAt:v.checkedAt||null,confidence:'resource'};
           }
         }
       }
@@ -331,13 +358,13 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       // detail request. Opening cached metadata or preparing 40k relations only
       // inspects shared cache; neither path silently starts remote searches.
       let filenameState=null;
-      if(!error&&!found&&canLinkGalleryReference(ref)&&!candidates.some(candidate=>['exact','resource'].includes(candidate.confidence))){
-        filenameState=filenameLookup?.inspect(ref)||null;
+      const filenameReference=ref.kind||!ref.type?ref:{...ref,kind:ref.type};
+      if(!error&&!found&&canLinkGalleryReference(filenameReference)&&!candidates.some(candidate=>['exact','resource'].includes(candidate.confidence))){
+        filenameState=filenameLookup?.inspect(filenameReference)||null;
         if(filenameState?.status==='matched'){
-          const v=versions.find(version=>version.id===filenameState.versionId)||getCachedVersion(filenameState.versionId),file=v?.files.find(file=>file.id===filenameState.fileId);
+          const v=versions.find(version=>version.id===filenameState.versionId)||(context?null:getCachedVersion(filenameState.versionId)),file=v?.files.find(file=>file.id===filenameState.fileId);
           if(v&&file){
-            const image=mediaEnabled?v.images.find(image=>image.type==='image'):null;
-            found={modelId:v.modelId,versionId:v.id,fileId:file.id,name:v.modelName,version:v.name,air:v.air,type:v.type,baseModel:v.baseModel,creator:v.creator,triggerWords:[...(v.triggerWords||[])],previewUrl:image?adaptImage(image).previewUrl||null:null,contentRating:normalizeMediaRating(image),checkedAt:v.checkedAt||null,confidence:'resource',basis:'filename'};
+            found={modelId:v.modelId,versionId:v.id,fileId:file.id,name:v.modelName,version:v.name,air:v.air,type:v.type,baseModel:v.baseModel,creator:v.creator,triggerWords:[...(v.triggerWords||[])],...resourcePreview(v),checkedAt:v.checkedAt||null,confidence:'resource',basis:'filename'};
             // The remote filename identified a resource, not the image's bytes.
             // Its full hash can nevertheless identify an owned renamed copy.
             for(const model of localModels){
