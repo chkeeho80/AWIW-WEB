@@ -115,7 +115,7 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
   }
   function render() {
     return `<section class="settings-workspace settings-downloads-workspace download-settings" aria-label="${tr('Downloads', '다운로드')}" aria-busy="${loading || busy}">
-      <header class="studio-heading settings-studio-heading"><div><span class="studio-kicker">${tr('Settings / Downloads','설정 / 다운로드')}</span><h1>${tr('Download settings','다운로드 설정')}</h1></div><p>${tr('Set the transfer engine and where new models are saved.','다운로드 엔진과 새 모델을 저장할 위치를 설정합니다.')}</p></header>
+      <header class="studio-heading settings-studio-heading"><div><span class="studio-kicker">${tr('Settings / Downloads','설정 / 다운로드')}</span><h1>${tr('Download settings','다운로드 설정')}</h1></div><div class="settings-heading-tools"><p>${tr('Set the transfer engine and where new models are saved.','다운로드 엔진과 새 모델을 저장할 위치를 설정합니다.')}</p><div class="settings-heading-actions download-save-row"><span class="settings-form-status muted small" role="status" data-d-status>${statusText()}</span>${!loading && !loaded ? `<button type="button" class="button" data-d-action="reload">${tr('Retry', '다시 시도')}</button>` : ''}<button type="button" class="button primary" data-d-action="save" ${busy || !loaded || !dirty() ? 'disabled' : ''}>${busy ? tr('Saving…', '저장 중…') : tr('Save settings', '설정 저장')}</button></div></div></header>
       <div class="settings-downloads-regions" data-d-scroll="workspace">
         <section class="settings-region settings-download-engine" aria-labelledby="download-engine-title">
           <header class="settings-region-header"><div class="settings-region-heading"><h2 id="download-engine-title">${tr('Download engine', '다운로드 엔진')}</h2><p>${tr('Transfer and resume options','파일 전송 및 이어받기 설정')}</p></div></header>
@@ -132,7 +132,6 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
           </div>
         </section>
       </div>
-      <footer class="settings-form-actions download-save-row"><span class="settings-form-status muted small" role="status" data-d-status>${statusText()}</span>${!loading && !loaded ? `<button type="button" class="button" data-d-action="reload">${tr('Retry', '다시 시도')}</button>` : ''}<button type="button" class="button primary" data-d-action="save" ${busy || !loaded || !dirty() ? 'disabled' : ''}>${busy ? tr('Saving…', '저장 중…') : tr('Save settings', '설정 저장')}</button></footer>
       ${browserMarkup()}
     </section>`;
   }

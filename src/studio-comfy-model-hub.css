@@ -129,47 +129,25 @@
 :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-files-heading > span {
   flex:none; font-size:11px; color:var(--muted);
 }
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-components {
-  gap:14px;
-}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component {
-  padding:17px 18px; border:1px solid var(--line); border-radius:10px; background:var(--studio-preview);
-}
-:root[data-ui=studio][data-theme=light][data-studio-page=comfy-model-hub] .mh-component:has(.mh-component-title input:checked) {
-  background:var(--studio-selection-fill); color:var(--studio-selection-ink);
-}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component > header {
-  min-height:56px; gap:9px;
-}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-title { align-items:flex-start; gap:10px; }
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-title input {
-  margin-top:3px; width:14px; height:14px; flex:none;
-}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-title strong {
-  display:block; font-size:14px; line-height:1.4; font-weight:600;
-}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-title small {
-  display:block; margin:4px 0 0; font-size:10px;
-}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-fields {
-  grid-template-columns:minmax(110px,150px) minmax(0,1fr); gap:13px; margin-top:15px;
-}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-file { padding-top:0; }
-:root[data-ui=studio][data-studio-page=comfy-model-hub] :is(.mh-file,.mh-single-variant) > strong { display:flex; align-items:center; min-height:36px; font-size:12px; line-height:1.5; }
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-file > small { font-size:10px; margin-top:0; }
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-destination { margin-top:12px; gap:6px; }
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component > footer {
-  margin-top:auto; padding-top:13px; font-size:11px; gap:8px 12px;
-}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component > footer > .mh-source-status { margin-top:0; }
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-matches { gap:7px; margin-top:12px; }
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-matches > li {
-  background:var(--studio-card-alt); padding:10px 11px; border:0; border-radius:7px;
-}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-matches > li[data-match=sha256] {
-  background:color-mix(in srgb,var(--success-bg) 70%,var(--studio-card-alt));
-}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-matches > li[data-match=mismatch] { background:var(--warning-bg); }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-components { gap:10px; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component { padding:0; border:1px solid var(--line); border-radius:9px; background:var(--studio-preview); }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component > header { min-height:48px; padding:8px 14px; gap:10px; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-toggle { background:transparent; color:var(--ink); border:0; border-radius:5px; box-shadow:none; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-toggle:hover { background:var(--studio-hover); }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-title strong { font-size:13px; line-height:1.45; font-weight:600; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-title small { font-size:10px; margin:0; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-body { padding:12px 14px; gap:14px; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-fields { grid-template-columns:minmax(110px,150px) minmax(0,1fr); gap:12px; margin:0; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] :is(.mh-file,.mh-single-variant) > strong { min-height:36px; font-size:12px; line-height:1.5; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-file > strong { display:block; line-height:36px; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-file > small { font-size:10px; margin:0; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-destination { margin:0; gap:5px; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-routing { margin-top:8px; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-destination > .mh-routing:first-child { margin-top:0; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component > footer { padding:7px 14px; margin:0; font-size:11px; gap:7px 16px; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-matches { gap:7px; margin:0; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-matches > li { background:transparent; padding:0; border:0; border-radius:0; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-matches > li[data-match=mismatch] { border-left:2px solid var(--warning); padding-left:9px; }
 :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-badge {
   padding:5px 8px; border-radius:5px; font-size:10px; font-weight:500; line-height:1.4;
   background:var(--studio-button); color:var(--muted);
@@ -227,6 +205,9 @@
 :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-review > footer { padding:16px 24px; gap:10px; }
 :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-review-body > p.mh-verified-notice { background:var(--success-bg); color:var(--ink); border:0; padding:12px; }
 
+/* Compact row cards keep file identity available without nested status panels. */
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component :is(.mh-matches details,footer > details) { padding:0; border:0; border-radius:0; background:transparent; margin-top:5px; }
+:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component footer > details { margin-top:0; }
 /* Expanded paths and verification evidence have the same inset as their cards. */
 :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-locations { background:var(--studio-card-alt); border:1px solid var(--line); border-radius:9px; }
 :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-locations>summary { padding:12px 14px; color:var(--ink); line-height:1.65; }
@@ -236,7 +217,7 @@
 :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-locations-body dl>div { padding-block:10px; border-bottom:1px solid var(--line); gap:8px 16px; }
 :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-locations-body dl>div:last-child { border-bottom:0; }
 :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-locations-body code { font:11px/1.75 "Cascadia Code",Consolas,monospace; }
-:root[data-ui=studio][data-studio-page=comfy-model-hub] :is(.mh-matches,.mh-review-body,.mh-source-status) details,
+:root[data-ui=studio][data-studio-page=comfy-model-hub] :is(.mh-review-body,.mh-source-status) details,
 :root[data-ui=studio][data-studio-page=comfy-model-hub] details.mh-source-status { padding:10px 12px; margin-top:10px; border:1px solid var(--line); border-radius:7px; background:var(--studio-input); min-width:0; }
 :root[data-ui=studio][data-studio-page=comfy-model-hub] :is(.mh-matches,.mh-review-body,.mh-source-status) summary { color:var(--ink); font-size:11px; line-height:1.65; cursor:pointer; }
 :root[data-ui=studio][data-studio-page=comfy-model-hub] :is(.mh-matches,.mh-review-body,.mh-source-status) details[open]>summary,
@@ -257,7 +238,7 @@
   :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-detail-actions { align-items:flex-start; }
   :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-detail-actions .button { align-self:flex-end; }
 }
-@container hub-file (max-width:360px) {
+@container hub-file (max-width:420px) {
   :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component-fields { grid-template-columns:minmax(0,1fr); gap:8px; }
 }
 @media(max-width:760px) {
@@ -288,7 +269,7 @@
   :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-detail-body { padding:14px 16px 16px; }
   :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-overview { padding:14px; gap:14px; }
   :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-discovery { padding:13px 14px; margin-bottom:16px; }
-  :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component { padding:15px 14px; }
+  :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-component { padding:0; }
   :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-detail-actions { min-height:0; padding:12px 16px; gap:10px; }
   :root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-detail-actions p { max-width:none; }
 }

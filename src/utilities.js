@@ -38,7 +38,6 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
             </section>
             ${componentPreferences?`<div data-u-component-settings>${componentSettings.render()}</div>`:''}
           </div>
-          <footer class="settings-form-actions settings-browser-note"><span>${tr('Appearance changes apply immediately in this browser.','화면 설정은 이 브라우저에 바로 적용됩니다.')}</span></footer>
         </section>
         <div data-u-server-controls>${serverControls.render()}</div>
       </div>

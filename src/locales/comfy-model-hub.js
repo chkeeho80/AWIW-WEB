@@ -1,6 +1,11 @@
 import {registerMessages} from '../i18n.js';
 
 registerMessages('comfyModelHub',{
+  en:{collapseComponent:'Collapse {name}',expandComponent:'Expand {name}',fileNotes:'File notes'},
+  ko:{collapseComponent:'{name} 접기',expandComponent:'{name} 펼치기',fileNotes:'파일 안내'},
+});
+
+registerMessages('comfyModelHub',{
   en:{
     'voice-ready':'Ready in Voice','voice-runtime-missing':'Voice runtime needed','voice-model-missing':'Voice model needed','voice-unknown':'Voice check unavailable',
     voiceReadyTitle:'Ready to use in Voice',voiceRuntimeNeeded:'Model installed · prepare the Voice runtime',voiceModelNeeded:'Install the model for Voice',voiceInspectTitle:'Voice availability could not be checked',

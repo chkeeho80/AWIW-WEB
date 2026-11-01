@@ -31,6 +31,7 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
       <div class="settings-connections-regions" data-u-scroll="connections">
         <section class="settings-region settings-connection-key" aria-labelledby="settings-civitai-title">
           <header class="settings-region-header"><div class="settings-region-heading"><h2 id="settings-civitai-title">Civitai</h2><p>${tr('Your personal access key','개인 접근 키')}</p></div>${loaded ? `<span class="settings-state ${s.configured ? 'is-ready' : ''}">${s.configured ? tr('API key saved', 'API 키 저장됨') : tr('No API key', 'API 키 없음')}</span>` : ''}</header>
+          ${keySaved ? `<div class="settings-region-feedback"><p data-u-key-saved role="status">${returnTo ? tr('API key saved. Access is not verified yet. Return to model folders and retry Civitai synchronization.', 'API 키를 저장했습니다. 접근 권한은 아직 확인하지 않았습니다. 모델 폴더로 돌아가 Civitai 동기화를 다시 시도하세요.') : tr('API key saved. Saving a key is separate from verifying access.', 'API 키를 저장했습니다. 키 저장과 접근 권한 확인은 별개입니다.')}</p></div>` : ''}
           <div class="settings-region-body" data-u-scroll="key">
             <div class="settings-section">
               <label class="field">${tr('Personal API key', '개인 API 키')}<input id="u-api-key" type="password" autocomplete="new-password" placeholder="${s.configured ? tr('Enter a replacement key', '교체할 키 입력') : tr('Enter API key', 'API 키 입력')}" ${busy || !loaded ? 'disabled' : ''}></label>
@@ -45,10 +46,14 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
             </div>
             ${returnTo ? `<div class="settings-section"><h3>${tr('Continue in model folders', '모델 폴더에서 계속')}</h3><p class="settings-field-note muted">${tr('Saving a key does not start synchronization or verify access. Return to your model folders and retry Civitai synchronization yourself.', '키 저장만으로 동기화가 시작되거나 접근 권한이 확인되지는 않습니다. 모델 폴더로 돌아가 Civitai 동기화를 다시 시도하세요.')}</p><a class="button" data-u-civitai-return href="${returnTo}">${tr('Return to model folders', '모델 폴더로 돌아가기')}</a></div>` : ''}
           </div>
+          <footer class="settings-form-actions">
+            <div class="settings-action-status">${busy ? `<span role="status">${tr('Saving or checking…', '저장 또는 확인 중…')}</span>` : ''}</div>
+            <div class="settings-action-buttons">${s.configured ? button(tr('Remove saved key', '저장된 키 제거'), 'remove-key') : ''}${button(tr('Save key', '키 저장'), 'save-key', 'primary')}</div>
+          </footer>
         </section>
         <section class="settings-region settings-connection-status" aria-labelledby="settings-connection-title">
           <header class="settings-region-header"><div class="settings-region-heading"><h2 id="settings-connection-title">${tr('Connection & previews', '연결 및 미리보기')}</h2><p>${tr('Catalog access and remote media','카탈로그 접근 및 원격 미디어')}</p></div></header>
-          ${error || loading || keySaved ? `<div class="settings-region-feedback">${error ? `<p class="notice warning" role="alert">${e(error)}</p>` : ''}${loading ? `<p class="muted" role="status">${tr('Loading connection settings…', '연결 설정 불러오는 중…')}</p>` : ''}${keySaved ? `<p data-u-key-saved role="status">${returnTo ? tr('API key saved. Access is not verified yet. Return to model folders and retry Civitai synchronization.', 'API 키를 저장했습니다. 접근 권한은 아직 확인하지 않았습니다. 모델 폴더로 돌아가 Civitai 동기화를 다시 시도하세요.') : tr('API key saved. Saving a key is separate from verifying access.', 'API 키를 저장했습니다. 키 저장과 접근 권한 확인은 별개입니다.')}</p>` : ''}</div>` : ''}
+          ${error || loading ? `<div class="settings-region-feedback">${error ? `<p class="notice warning" role="alert">${e(error)}</p>` : ''}${loading ? `<p class="muted" role="status">${tr('Loading connection settings…', '연결 설정 불러오는 중…')}</p>` : ''}</div>` : ''}
           <div class="settings-region-body" data-u-scroll="status">
             <div class="settings-section">
               <label class="settings-row"><span>${tr('Civitai website', 'Civitai 방문 주소')}</span><select id="u-civitai-domain" ${busy || !loaded ? 'disabled' : ''}><option value="civitai.com" ${s.preferredDomain !== 'civitai.red' ? 'selected' : ''}>civitai.com</option><option value="civitai.red" ${s.preferredDomain === 'civitai.red' ? 'selected' : ''}>civitai.red</option></select></label>
@@ -64,12 +69,9 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
               <p class="settings-field-note muted">${tr('Saving a key is separate from verifying access. Individual resources may require additional permission.', '키 저장과 접근 권한 확인은 별개입니다. 개별 리소스에는 추가 권한이 필요할 수 있습니다.')}</p>
             </div>
           </div>
+          <footer class="settings-form-actions"><div class="settings-action-status">${!loading && !loaded ? `<button type="button" class="button" data-u-action="reload">${tr('Retry', '다시 시도')}</button>` : ''}</div><div class="settings-action-buttons">${button(tr('Check connection', '연결 확인'), 'check')}</div></footer>
         </section>
       </div>
-      <footer class="settings-form-actions">
-        <div class="settings-action-status">${busy ? `<span role="status">${tr('Saving or checking…', '저장 또는 확인 중…')}</span>` : ''}${!loading && !loaded ? `<button type="button" class="button" data-u-action="reload">${tr('Retry', '다시 시도')}</button>` : ''}</div>
-        <div class="settings-action-buttons">${s.configured ? button(tr('Remove saved key', '저장된 키 제거'), 'remove-key') : ''}${button(tr('Check connection', '연결 확인'), 'check')}${button(tr('Save key', '키 저장'), 'save-key', 'primary')}</div>
-      </footer>
     </section>`;
   }
   function refresh() {

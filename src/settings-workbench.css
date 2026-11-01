@@ -34,10 +34,15 @@ body.settings-page .settings-row input[type=checkbox] { flex:0 0 16px; width:16p
 body.settings-page .settings-row select { flex:0 1 230px; width:230px; }
 body.settings-page :is(.settings-region,.settings-form-actions) .button { min-height:32px; padding:6px 10px; border-radius:5px; font-size:12px; line-height:18px; }
 body.settings-page .settings-region .field { display:grid; gap:7px; margin:0; font-size:12px; }
-body.settings-page .settings-region :is(.field input,.field select,.settings-row select) { min-height:32px; padding:6px 9px; border:1px solid var(--line); border-radius:5px; background:var(--surface-2,var(--background)); color:var(--ink); font:inherit; font-size:12px; }
+body.settings-page .settings-region :is(.field input,.field select,.settings-row select,.ai-web-provider-selector select) { min-height:32px; padding:6px 9px; border:1px solid var(--line); border-radius:5px; background:var(--surface-2,var(--background)); color:var(--ink); font:inherit; font-size:12px; }
 body.settings-page .settings-form-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex:0 0 auto; min-height:48px; margin:0; padding:8px 16px; border-top:1px solid var(--line); background:var(--surface-2,var(--background)); font-size:11px; color:var(--muted); }
 body.settings-page :is(.settings-action-status,.settings-action-buttons) { display:flex; align-items:center; gap:8px; min-width:0; }
 body.settings-page .settings-action-buttons { flex-shrink:0; margin-left:auto; }
+body.settings-page .settings-heading-tools { display:flex; flex-direction:column; align-items:flex-end; gap:6px; min-width:0; }
+body.settings-page .settings-heading-tools > p { margin:0; text-align:right; }
+body.settings-page .settings-heading-actions { display:flex; align-items:center; justify-content:flex-end; gap:10px; min-width:0; }
+body.settings-page .settings-heading-actions > .settings-form-status { max-width:38ch; text-align:right; overflow-wrap:anywhere; }
+body.settings-page .settings-heading-actions > .button { flex:none; }
 body.settings-page .settings-state { display:inline-flex; align-items:center; gap:6px; font-size:11px; line-height:18px; color:var(--muted); }
 body.settings-page .settings-state.is-ready { color:var(--success,var(--accent)); }
 body.settings-page .settings-state.is-error,
@@ -96,7 +101,12 @@ body.settings-page .server-active-tasks { max-width:680px; margin:14px 0 0; bord
 }
 
 /* External AI controls share Settings regions; status updates keep their DOM. */
-body.settings-page .settings-ai-connections-workspace .ai-web-provider-selector { flex:none; padding:12px 16px; border-bottom:1px solid var(--line); }
+body.settings-page .settings-ai-connections-workspace .ai-web-provider-selector { flex:none; }
+body.settings-page .settings-ai-connections-workspace .ai-web-provider-selector > select { flex:0 1 190px; width:190px; }
+body.settings-page .settings-provider-status { display:flex; flex:none; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); }
+body.settings-page .settings-provider-status > div { display:grid; gap:3px; min-width:0; }
+body.settings-page .settings-provider-status strong { font-size:12px; font-weight:600; line-height:18px; }
+body.settings-page .settings-provider-status p { margin:0; color:var(--muted); font-size:11px; line-height:1.5; }
 body.settings-page .settings-ai-connections-workspace .ai-web-provider-panel { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; overflow:hidden; }
 body.settings-page .settings-ai-connections-workspace .ai-web-provider-panel[hidden] { display:none; }
 body.settings-page .settings-ai-connections-workspace .ai-remote-url-label { margin-top:14px; }
