@@ -293,8 +293,16 @@
 .synavique-quick-panel .synavique-settings-buttons { margin-top: 7px; }
 .synavique-quick-panel .synavique-settings-buttons button { min-height: 30px; font-size: 10px; }
 .synavique-targets { display: flex; align-items: center; flex: 1; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding: 3px; margin: -3px; }
-.synavique-target { flex-shrink: 0; font-size: 10px; padding: 4px 8px; height: 28px; min-height: 28px; background: var(--surface-2, #f7f9f7); color: var(--muted, #718278); border-radius: 5px; white-space: nowrap; }
-.synavique-target[aria-pressed=true] { border-color: var(--accent, #326c59); color: var(--accent-ink, #326c59); background: var(--accent-soft, #edf5f0); }
+.synavique-target { flex-shrink: 0; font-size: 10px; padding: 4px 8px; height: 28px; min-height: 28px; border-radius: 5px; white-space: nowrap; }
+.synavique-target[data-target=codex] { --syn-target-ink: #21634e; --syn-target-rest: #eef7f2; --syn-target-fill: #21634e; --syn-target-selected-ink: #fff; }
+.synavique-target[data-target=claude] { --syn-target-ink: #974523; --syn-target-rest: #fcf0e9; --syn-target-fill: #974523; --syn-target-selected-ink: #fff; }
+.synavique-target[data-target=both] { --syn-target-ink: #485880; --syn-target-rest: #eff1f9; --syn-target-fill: #485880; --syn-target-selected-ink: #fff; }
+:root[data-theme=dark] .synavique-target[data-target=codex] { --syn-target-ink: #a7dfc5; --syn-target-rest: #20382f; --syn-target-fill: #a7dfc5; --syn-target-selected-ink: #173c2d; }
+:root[data-theme=dark] .synavique-target[data-target=claude] { --syn-target-ink: #efbf9d; --syn-target-rest: #3b2c24; --syn-target-fill: #efbf9d; --syn-target-selected-ink: #472713; }
+:root[data-theme=dark] .synavique-target[data-target=both] { --syn-target-ink: #bcccf2; --syn-target-rest: #2b3247; --syn-target-fill: #bcccf2; --syn-target-selected-ink: #283654; }
+.synavique .synavique-target[data-target] { background: var(--syn-target-rest); color: var(--syn-target-ink); border-color: color-mix(in srgb, var(--syn-target-ink) 35%, var(--line, #dce2dc)); font-weight: 600; }
+.synavique .synavique-target[data-target]:hover:not(:disabled) { color: var(--syn-target-ink); background: color-mix(in srgb, var(--syn-target-ink) 13%, var(--syn-target-rest)); border-color: var(--syn-target-ink); }
+.synavique .synavique-target[data-target][aria-pressed=true], .synavique .synavique-target[data-target][aria-pressed=true]:hover:not(:disabled) { border-color: var(--syn-target-fill); color: var(--syn-target-selected-ink); background: var(--syn-target-fill); }
 .synavique-check { display: flex; align-items: center; gap: 7px; cursor: pointer; line-height: 1.5; }
 .synavique-check input { width: 14px; height: 14px; margin: 0; flex-shrink: 0; }
 .synavique-review-controls { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; flex-shrink: 1; margin-right: 6px; }
