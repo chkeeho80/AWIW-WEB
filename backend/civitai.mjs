@@ -197,10 +197,11 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       if(!cached||cached.updatedAt!==row.updated_at){
         const version=parse(db.prepare('SELECT data FROM versions WHERE id=?').get(row.id)?.data);
         if(!version)continue;
-        const {id,modelId,modelName,name,air,type,baseModel,creator,triggerWords,files,images}=version;
+        const {id,modelId,modelName,name,air,type,baseModel,creator,triggerWords,files,images,metadataOnly,metadataSource,description}=version;
         cached={updatedAt:row.updated_at,value:{id,modelId,modelName,name,air,type,baseModel,creator,triggerWords,
+          ...(metadataOnly===true?{metadataOnly:true,metadataSource,description}:{}),
           files:(files||[]).map(({id,name,type,format,hashes})=>({id,name,type,format,hashes})),
-          images:(images||[]).filter(image=>image.type==='image').slice(0,1).map(image=>({type:image.type,url:image.url,contentRating:normalizeMediaRating(image)})),checkedAt:row.updated_at}};
+          images:(images||[]).filter(image=>image.type==='image').slice(0,metadataOnly===true?50:1).map(image=>({type:image.type,url:image.url,contentRating:normalizeMediaRating(image)})),checkedAt:row.updated_at}};
         resourceVersionCache.set(row.id,cached);
       }
       versions.push(cached.value);
@@ -253,7 +254,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       let possible=versions.filter(v=>versionFits(v)&&(explicit?.versionId||hash&&v.files.some(f=>hashMatch(hashes,f.hashes))));
       if(identity&&remote&&!error){try{const resolved=await client.resolve(identity,{signal});if(signal?.aborted)throw fail(499,'The operation was cancelled.');const result=cacheResult(resolved);possible=(result.versions||[]).filter(versionFits);}catch(e){if(signal?.aborted)throw fail(499,'The operation was cancelled.');error=e.message;}}
       if(!invalidIdentity&&possible.length===1){const v=possible[0],files=v.files.filter(fileFits);
-        if((!hasHash&&!wanted&&!explicit?.format)||files.length===1){const file=files.length===1?files[0]:null,image=mediaEnabled?v.images.find(image=>image.type==='image'):null;found={modelId:v.modelId,versionId:v.id,fileId:file?.id||null,name:v.modelName,version:v.name,air:v.air,type:v.type,baseModel:v.baseModel,creator:v.creator,triggerWords:[...(v.triggerWords||[])],previewUrl:image?adaptImage(image).previewUrl||null:null,contentRating:normalizeMediaRating(image),checkedAt:v.checkedAt||null,confidence:file&&strongHash(matchedHash(hashes,file.hashes))?'exact':'resource'};}
+        if((!hasHash&&!wanted&&!explicit?.format)||files.length===1){const file=files.length===1?files[0]:null,image=mediaEnabled?v.images.find(image=>image.type==='image'):null;found={modelId:v.modelId,versionId:v.id,fileId:file?.id||null,name:v.modelName,version:v.name,air:v.air,type:v.type,baseModel:v.baseModel,creator:v.creator,triggerWords:[...(v.triggerWords||[])],previewUrl:image?adaptImage(image).previewUrl||null:null,contentRating:normalizeMediaRating(image),checkedAt:v.checkedAt||null,confidence:file&&strongHash(matchedHash(hashes,file.hashes))?'exact':'resource',...(v.metadataOnly===true?{metadataOnly:true,metadataSource:v.metadataSource,description:v.description,images:mediaEnabled?v.images:[]}:{} )};}
       }
       const candidates=invalidIdentity?[]:localModels.flatMap(model=>{
         // Cheap evidence checks exclude unrelated models before reading their

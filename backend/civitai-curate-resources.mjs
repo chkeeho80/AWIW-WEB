@@ -87,7 +87,7 @@ export function createCurateResourceLookup({ client, mediaURL, resolveResources,
     }
     if (prefs) for (const item of items) if (item.remote) {
       const remote = item.remote;
-      if (Array.isArray(remote.images)) { const filtered = filterVersionForBrowsing(remote, prefs), cover = filtered.images.find(image => !image.type || image.type === 'image'); item.remote = { ...filtered, previewUrl: cover?.previewUrl || (cover?.url ? mediaURL(cover.url) : null), videoUrl: null }; }
+      if (Array.isArray(remote.images)) { const filtered = filterVersionForBrowsing(remote, prefs), cover = filtered.images.find(image => !image.type || image.type === 'image'); item.remote = { ...filtered, previewUrl: cover?.previewUrl || (cover?.url ? mediaURL(cover.url) : null), contentRating: normalizeMediaRating(cover), videoUrl: null }; }
       else if (!mediaAllowed(remote, prefs.mask)) item.remote = { ...remote, previewUrl: null, videoUrl: null, previewStatus: normalizeMediaRating(remote).known ? 'filtered' : 'unrated' };
     }
     if (body.remote === true && (!warnings.length || sourceChecked)) { while (resourceCache.size >= 100) resourceCache.delete(resourceCache.keys().next().value); resourceCache.set(cacheKey, structuredClone({ references, items, attributions, sourceChecked, expires: Date.now() + 600000 })); }

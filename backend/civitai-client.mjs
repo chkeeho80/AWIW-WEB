@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { parse as parseDevalue } from 'devalue';
 import { normalizeMediaRating } from './civitai-content-ratings.mjs';
+import { readCivitaiWebsiteVersion } from './civitai-website-version.mjs';
 
 export const fail = (statusCode, message) => Object.assign(new Error(message), {statusCode});
 export function networkFailure(error){
@@ -179,7 +180,12 @@ export function createCivitaiClient({fetchImpl=fetch,tokenProvider=()=>'',baseUr
     const data=await responseBytes(response,limit,signal,requestSignal);try{return JSON.parse(data.toString('utf8'));}catch{throw fail(502,'Civitai returned an invalid JSON response.');}
   }
   async function version(id,options={}) {
-    const raw=await request('/api/v1/model-versions/'+Number(id),options);
+    let raw;
+    try { raw=await request('/api/v1/model-versions/'+Number(id),options); }
+    catch(error){
+      if(error.statusCode!==404)throw error;
+      return readCivitaiWebsiteVersion(Number(id),{request:(path,readOptions)=>request(path,{...options,...readOptions}),normalizeVersion,allowedMedia,signal:options.signal});
+    }
     if(raw.id!==Number(id))throw fail(502,'Civitai returned a different version.');
     let model={};try{model=await request('/api/v1/models/'+raw.modelId,options);}catch(error){if([429,499,503,504].includes(error.statusCode))throw error;}
     return normalizeVersion(raw,model);

@@ -24,7 +24,7 @@ The library also accepts public **image collections** by URL or ID, or through c
 
 Saved first-page results can appear before a refresh completes. Use the shown refresh/error state to distinguish cached content from current results. Popularity results from multiple sources are not a single complete global ranking, and missing public metadata is different from missing local file metadata.
 
-Linked models are supplemented from Civitai image resource records. Confirmed model and version names and their Civitai links remain available even when additional model-page details or downloadable files cannot be read. Attribution alone does not establish download or local execution availability.
+Linked models are supplemented from Civitai image resource records. If the public API cannot find a version, AWIW can read the website details and examples for that exact model/version. Existing content ratings apply to examples; images from another version are not substituted. Website metadata alone does not verify download files. Confirmed model and version names and their Civitai links remain available even when additional model-page details or downloadable files cannot be read. Attribution alone does not establish download or local execution availability.
 
 ## Prepare Images and Article drafts
 

@@ -36,7 +36,7 @@ export function curateImageResourceSummary(result, imageId) {
         localCandidateCount: candidates.length, localCandidatesTruncated: candidates.length > 8,
         remote: item.remote ? {modelId: positive(item.remote.modelId), modelVersionId: positive(item.remote.versionId ?? item.remote.id),
           name: label(item.remote.name ?? item.remote.modelName), versionName: label(item.remote.version ?? item.remote.versionName),
-          type: label(item.remote.type, 64), creator: label(item.remote.creator, 96)} : null};
+          type: label(item.remote.type, 64), creator: label(item.remote.creator, 96), ...(item.remote.metadataOnly===true ? {metadataOnly:true,metadataSource:item.remote.metadataSource==='civitai-website'?'civitai-website':'unconfirmed'} : {})} : null};
     }), total: items.length, hasMore: items.length > 40,
     warnings: [...new Set(array(result.warnings).map(value => warningCodes.get(value) || 'resource_details_unavailable'))].slice(0, 4)};
 }
