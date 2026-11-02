@@ -11,6 +11,7 @@ import { classifyComponent, COMPONENT_KINDS } from './component-kinds.mjs';
 import { initializeLibrarySchema } from './library-schema.mjs';
 import { createLibraryQueries } from './library-queries.mjs';
 import { classifyVoiceModelFile, VOICE_MODEL_DEFINITIONS } from './voice-model-catalog.mjs';
+import { validModelRoleEvidence } from './model-role-evidence.mjs';
 
 const PREVIEWS = [['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp']];
 const keyPath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
@@ -63,6 +64,10 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     if(row.hash_profile_version>=HASH_PROFILE_VERSION)return{status:'complete'};
     const current=hashEnrichments.get(row.id);return current?.signature===row.signature?Object.fromEntries(Object.entries(current).filter(([key])=>key!=='signature')):{status:'pending'};
   };
+  const readRoleEvidence = db.prepare(`SELECT data FROM (SELECT data FROM model_role_evidence WHERE sha256=? AND json_extract(data,'$.role')='creative' ORDER BY verified_at DESC,evidence_key LIMIT 12)
+    UNION ALL SELECT data FROM (SELECT data FROM model_role_evidence WHERE sha256=? AND json_extract(data,'$.role')='auxiliary' ORDER BY verified_at DESC,evidence_key LIMIT 12)`);
+  const roleEvidenceDto = row => row.availability === 'available' && row.hash_status === 'ready'
+    ? validModelRoleEvidence(readRoleEvidence.all(row.hash,row.hash).map(item => safeJson(item.data, null)), { sha256: row.hash }) : [];
   const modelDto = row => ({ id: row.id, sourceId: row.source_id, name: row.name, file: row.file,
     fileRevision: createHash('sha256').update([row.id, row.source_path, row.relative_path, row.signature].join('|')).digest('hex'),
     path: path.join(row.source_path, row.relative_path), folder: row.folder, extension: row.extension,
@@ -73,6 +78,8 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     refreshState: row.source_status === 'scanning' ? 'refreshing' : row.source_status === 'ready' ? 'current' : 'stale',
     baseSource:'unknown', baseConfidence:'unknown', baseEvidence:'', metadataSummary:{}, metadataSources:[], declaredHashes:[],
     ...safeJson(row.metadata_details, {}),
+    roleEvidence: roleEvidenceDto(row),
+    roleSignals: [],
     ...effectiveModelFamily({group:row.group_id, family:row.family, familySource:safeJson(row.metadata_details, {}).familySource || 'unknown', familyEvidence:safeJson(row.metadata_details, {}).familyEvidence || ''}, row.civitai_family_base),
     hash: row.hash, hashStatus: row.hash_status, hashError: row.hash_error,
     hashes: row.hashes !== '[]' ? safeJson(row.hashes, []) : row.hash ? [{algorithm:'SHA256', digest:row.hash.toUpperCase(), status:'ready', error:'', source:'computed'}] : [],
@@ -473,9 +480,20 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     await validateRoot(source);const stat=await checkedPath(source,proof.path);await validateRoot(source);
     if(signature(stat)!==proof.signature||sourceWork.has(source.id))return false;
     const current=rawModel(row.id);if(!current||current.signature!==proof.signature)return false;
-    if(current.hash_status==='ready'&&current.hash===proof.sha256.toLowerCase())return true;
+    const roleEvidence=validModelRoleEvidence(proof.roleEvidence,{sha256:proof.sha256});
+    const unchanged=current.hash_status==='ready'&&current.hash===proof.sha256.toLowerCase();
+    if(unchanged&&!roleEvidence.length)return true;
     const hashes=[{algorithm:'SHA256',digest:proof.sha256.toUpperCase(),status:'ready',source:'verified-cache',error:''}];
-    db.prepare("UPDATE models SET hash=?,hashes=?,hash_profile_version=?,hash_status='ready',hash_error='' WHERE id=? AND signature=?").run(proof.sha256.toLowerCase(),JSON.stringify(hashes),SHA256_PROFILE_VERSION,row.id,proof.signature);
+    db.exec('BEGIN');
+    try {
+      if(!unchanged)db.prepare("UPDATE models SET hash=?,hashes=?,hash_profile_version=?,hash_status='ready',hash_error='' WHERE id=? AND signature=?").run(proof.sha256.toLowerCase(),JSON.stringify(hashes),SHA256_PROFILE_VERSION,row.id,proof.signature);
+      const saveRole=db.prepare('INSERT INTO model_role_evidence(sha256,evidence_key,data,verified_signature,verified_at) VALUES(?,?,?,?,?) ON CONFLICT(sha256,evidence_key) DO UPDATE SET data=excluded.data,verified_signature=excluded.verified_signature,verified_at=excluded.verified_at');
+      for(const evidence of roleEvidence){
+        const key=createHash('sha256').update(JSON.stringify([evidence.bundleId,evidence.componentId,evidence.variantId,evidence.role,evidence.usage])).digest('hex');
+        saveRole.run(evidence.sha256,key,JSON.stringify(evidence),proof.signature,new Date().toISOString());
+      }
+      db.exec('COMMIT');
+    } catch(cause){db.exec('ROLLBACK');throw cause;}
     emit('hash-finished',source.id,{modelId:row.id,priority:'background'});return true;
   }
   async function waitForScan(id){await tasks.get('scan:'+id);return sourceDto(requireSource(id));}

@@ -17,7 +17,7 @@ const facet = (choices, counts) => choices.map(([id,label]) => ({ id, label, cou
 // Type remains the inspected loader/file type even when its family is unknown.
 // Purpose, type and family are independent dimensions in the unified browser.
 const category = item => item.browseGroup || 'other';
-const hideFromAll = item => ['auxiliary','other'].includes(category(item));
+const hideFromAll = item => ['auxiliary','other'].includes(category(item)) && !(item.entryType === 'file' && item.modelRole?.role === 'creative' && item.modelRole?.source === 'user');
 const fileCapabilities = Object.freeze({ fileActions: true, selectable: true, metadata: true, hash: true });
 const packageCapabilities = Object.freeze({ fileActions: false, selectable: false, metadata: false, hash: false });
 
@@ -56,15 +56,16 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     return query;
   }
   function rolePreference(item) {
-    if (item.entryType === 'package' || !roleOverrides) return { mode:'auto', revision:'', editable:false };
+    if (item.entryType === 'package' || !roleOverrides) return { mode:'auto', selectedPurposes:[], revision:'', editable:false };
     try { return { ...roleOverrides.get(item), editable:true }; }
-    catch (error) { if (error.statusCode === 409) return { mode:'auto', revision:'', editable:false }; throw error; }
+    catch (error) { if (error.statusCode === 409) return { mode:'auto', selectedPurposes:[], revision:'', editable:false }; throw error; }
   }
   function withRole(item) {
     const preference = rolePreference(item), automatic = roles.classify(item);
     const modelRole = preference.mode === 'auto' ? automatic : { role:preference.mode, source:'user', reason:'user-choice', evidence:[] };
     const browseGroup = modelRole.role === 'auxiliary' ? 'auxiliary' : modelRole.role === 'creative' && item.entryType !== 'package' && primaryGroups.has(item.group) ? item.group : 'other';
-    return { ...item, modelRole, browseGroup };
+    const selectedPurposes = preference.selectedPurposes || [];
+    return { ...item, ...(preference.mode !== 'auto' && selectedPurposes.length ? { purposes:[...selectedPurposes], purposeEvidence:[{ source:'user', purposes:[...selectedPurposes] }] } : {}), modelRole, browseGroup };
   }
   function fileEntry(item) { return withRole({ ...item, entryType:'file', ...purposes.classify(item), capabilities:{ ...fileCapabilities } }); }
   function packageEntry(item, owner, sources, rawByPath, rawById) {
@@ -112,14 +113,16 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
         if (!page.items.length || offset >= page.total) break;
       }
       const sources = [...library.listSources(),...array(local?.sources)].filter((item,index,all) => item?.id && all.findIndex(other => other.id === item.id) === index);
-      const rawById = new Map(raw.map(item => [item.id,item])), rawByPath = new Map(raw.filter(item => item.path).map(item => [key(item.path),item]));
+      const roleRows = [];
+      for (let offset=0;offset<raw.length;offset+=500) roleRows.push(...(modelQueries.decorateRoleSummaries ? await modelQueries.decorateRoleSummaries(raw.slice(offset,offset+500)) : raw.slice(offset,offset+500)));
+      const rawById = new Map(roleRows.map(item => [item.id,item])), rawByPath = new Map(roleRows.filter(item => item.path).map(item => [key(item.path),item]));
       const packages = [...array(voice?.items).map(item => packageEntry(item,'voice',sources,rawByPath,rawById)),...array(local?.items).map(item => packageEntry(item,'local-ai',sources,rawByPath,rawById))];
       const byId = new Map(packages.map(item => [item.id,item])), aliases = new Map(), memberPaths = new Map();
       for (const item of packages) for (const file of [...item.package.files,...item.package.locations.flatMap(location => location.files)]) {
         if (file.assetId) aliases.set(file.assetId,item.id);
         if (file.absolutePath) memberPaths.set(key(file.absolutePath),item.id);
       }
-      for (const row of raw) {
+      for (const row of roleRows) {
         const packageId = aliases.get(row.id) || memberPaths.get(key(row.path)) || (row.voicePackage?.modelId && byId.has(`package:voice:${row.voicePackage.modelId}`) ? `package:voice:${row.voicePackage.modelId}` : '');
         if (packageId) { aliases.set(row.id,packageId); continue; }
         byId.set(row.id,fileEntry(row));
@@ -217,7 +220,7 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
   }
   async function classification(id) {
     const item = await read(id);
-    return { id:item.id, ...rolePreference(item), modelRole:structuredClone(item.modelRole), browseGroup:item.browseGroup };
+    return { id:item.id, ...rolePreference(item), purposes:[...item.purposes], modelRole:structuredClone(item.modelRole), browseGroup:item.browseGroup };
   }
   async function setClassification(id, input, options) {
     if (!roleOverrides) throw fail(503, 'Local model classification preferences are unavailable.');

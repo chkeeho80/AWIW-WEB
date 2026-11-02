@@ -5,6 +5,9 @@ import { createAtomicStateStore } from './atomic-state-store.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const modes = new Set(['auto', 'creative', 'auxiliary', 'unknown']);
+const purposeOrder = ['image', 'video', 'music', 'voice', 'local-ai'];
+const validPurposes = value => Array.isArray(value) && value.length <= purposeOrder.length && new Set(value).size === value.length && value.every(item => purposeOrder.includes(item));
+const orderedPurposes = value => purposeOrder.filter(item => value.includes(item));
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const bounded = (value, limit) => typeof value === 'string' && value.length <= limit ? value : '';
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -48,6 +51,7 @@ export async function createModelRoleOverrides({ dataDir } = {}) {
   if (!object(state) || state.version !== 1 || !Array.isArray(state.items) || state.items.length > maxEntries) throw fail(500, 'Saved model classifications could not be read.');
   for (const item of state.items) {
     if (!object(item) || !bounded(item.id, 256) || seen.has(item.id) || !modes.has(item.mode) || item.mode === 'auto'
+      || item.purposes !== undefined && !validPurposes(item.purposes)
       || !validBinding(item.binding) || typeof item.updatedAt !== 'string' || !Number.isFinite(Date.parse(item.updatedAt))) throw fail(500, 'Saved model classifications could not be read.');
     seen.add(item.id);
   }
@@ -57,20 +61,27 @@ export async function createModelRoleOverrides({ dataDir } = {}) {
   const listeners = new Set();
   function get(item) {
     const current = binding(item), saved = byId.get(item.id);
-    return { mode: saved && matches(saved.binding, current) ? saved.mode : 'auto', revision: editRevision(current) };
+    const preference = saved && matches(saved.binding, current) ? saved : null;
+    return { mode: preference?.mode || 'auto', selectedPurposes: orderedPurposes(preference?.purposes || []), revision: editRevision(current) };
   }
   function set(item, input = {}, { signal } = {}) {
     if (closed) return Promise.reject(fail(503, 'Model classifications are stopping.'));
-    if (!object(input) || Object.keys(input).some(key => !['mode', 'revision'].includes(key)) || !modes.has(input.mode)
+    if (!object(input) || Object.keys(input).some(key => !['mode', 'purposes', 'revision'].includes(key)) || !modes.has(input.mode)
+      || input.purposes !== undefined && !validPurposes(input.purposes)
+      || input.mode === 'auto' && input.purposes?.length
       || input.revision !== undefined && !sha256(input.revision)) return Promise.reject(fail(400, 'Choose automatic, creative, auxiliary or unknown classification.'));
     const current = binding(item), revision = editRevision(current), id = item.id, mode = input.mode;
+    const requestedPurposes = input.purposes === undefined ? undefined : [...input.purposes];
     if (input.revision !== undefined && input.revision !== revision) return Promise.reject(fail(409, 'This model file changed. Read its classification again before saving.'));
     const result = tail.then(async () => {
       if (signal?.aborted) throw fail(499, 'The model classification save was cancelled.');
       const draft = structuredClone(state), index = draft.items.findIndex(record => record.id === id);
+      const previous = index >= 0 && matches(draft.items[index].binding, current) ? draft.items[index] : null;
+      const selectedPurposes = orderedPurposes(requestedPurposes === undefined ? previous?.purposes || [] : requestedPurposes);
+      if (mode === 'creative' && !selectedPurposes.length) throw fail(400, 'Choose at least one generation purpose for this creative model.');
       if (mode === 'auto') { if (index >= 0) draft.items.splice(index, 1); }
       else {
-        const value = { id, mode, binding: current, updatedAt: new Date().toISOString() };
+        const value = { id, mode, purposes: selectedPurposes, binding: current, updatedAt: new Date().toISOString() };
         if (index >= 0) draft.items[index] = value; else draft.items.push(value);
       }
       if (draft.items.length > maxEntries || Buffer.byteLength(JSON.stringify(draft, null, 2)) > maxFileBytes) throw fail(413, 'The local classification preference limit has been reached.');
@@ -78,7 +89,7 @@ export async function createModelRoleOverrides({ dataDir } = {}) {
       // disconnects. A later read can then observe its committed result.
       await store.save(draft); state = draft; byId = new Map(state.items.map(item => [item.id, item]));
       for (const listener of listeners) { try { listener(id); } catch { /* Preference observers cannot undo a committed save. */ } }
-      return { mode, revision };
+      return { mode, selectedPurposes: mode === 'auto' ? [] : selectedPurposes, revision };
     });
     tail = result.then(() => {}, () => {}); return result;
   }

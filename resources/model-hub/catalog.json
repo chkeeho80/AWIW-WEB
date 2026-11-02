@@ -96,7 +96,9 @@
               "presetCompatible": true,
               "note": "Native ComfyUI INT8 ConvRot format. Actual image quality and memory use are unverified. Pinned ComfyUI-format file. File size is download size, not total VRAM; execution and memory fit need a separate local trial."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "textEncoder",
@@ -131,7 +133,9 @@
               "presetCompatible": true,
               "note": "Use CLIPLoader type moss_image. This 9B encoder is additional to the 5B diffusion backbone. INT8/GPTQ encoder variants are not part of the initial AWIW contract."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -166,7 +170,9 @@
               "presetCompatible": true,
               "note": "Use the exact small VAE distributed in the Apache-2.0-declared Comfy-Org MOSS repository. Do not substitute a similarly named full VAE or infer license terms from the basename."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -279,7 +285,9 @@
               "presetCompatible": true,
               "note": "Native ComfyUI INT8 ConvRot format. Actual image quality and memory use are unverified. Pinned ComfyUI-format file. File size is download size, not total VRAM; execution and memory fit need a separate local trial."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "textEncoder",
@@ -314,7 +322,9 @@
               "presetCompatible": true,
               "note": "Use CLIPLoader type moss_image. This 9B encoder is additional to the 5B diffusion backbone. INT8/GPTQ encoder variants are not part of the initial AWIW contract."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -349,7 +359,9 @@
               "presetCompatible": true,
               "note": "Use the exact small VAE distributed in the Apache-2.0-declared Comfy-Org MOSS repository. Do not substitute a similarly named full VAE or infer license terms from the basename."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         },
         {
           "id": "editLora",
@@ -385,7 +397,9 @@
               "presetCompatible": true,
               "note": "Original chinoll adapter; native ComfyUI #17296 supports its key format. Select moss-image-edit/adapter_model.safetensors in LoraLoaderModelOnly. The pinned model card has no weight-license field or LICENSE file; its GPLv3 statement names project code, not an explicit weight grant. Review the publisher before use or redistribution. No custom plugin or adapter_config.json is needed by the native loader."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "edit-adapter"
         }
       ]
     },
@@ -483,7 +497,9 @@
               "presetCompatible": true,
               "note": "Native ComfyUI INT8 ConvRot format. Actual image quality and memory use are unverified. Pinned ComfyUI-format file. File size is download size, not total VRAM; execution and memory fit need a separate local trial."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "textEncoder",
@@ -518,7 +534,9 @@
               "presetCompatible": true,
               "note": "Use CLIPLoader type moss_image. This 9B encoder is additional to the 5B diffusion backbone. INT8/GPTQ encoder variants are not part of the initial AWIW contract."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -553,7 +571,9 @@
               "presetCompatible": true,
               "note": "Use the exact small VAE distributed in the Apache-2.0-declared Comfy-Org MOSS repository. Do not substitute a similarly named full VAE or infer license terms from the basename."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -645,7 +665,9 @@
               "presetCompatible": true,
               "note": "Native ComfyUI INT8 ConvRot format. Actual image quality and memory use are unverified. Pinned ComfyUI-format file. File size is download size, not total VRAM; execution and memory fit need a separate local trial."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "textEncoder",
@@ -680,7 +702,9 @@
               "presetCompatible": true,
               "note": "Use CLIPLoader type moss_image. This 9B encoder is additional to the 5B diffusion backbone. INT8/GPTQ encoder variants are not part of the initial AWIW contract."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -715,7 +739,9 @@
               "presetCompatible": true,
               "note": "Use the exact small VAE distributed in the Apache-2.0-declared Comfy-Org MOSS repository. Do not substitute a similarly named full VAE or infer license terms from the basename."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         },
         {
           "id": "accelerationLora",
@@ -750,7 +776,9 @@
               "presetCompatible": true,
               "note": "Use the explicit Kromoss DMD recipe: strength 1, 8 steps, CFG 1, Euler/simple. Do not stack DMD2 or add it automatically to plain generation. Actual local execution and quality require a separate trial."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "sampling-acceleration"
         }
       ]
     },
@@ -842,7 +870,9 @@
               "presetCompatible": true,
               "note": "Native ComfyUI INT8 ConvRot format. Actual image quality and memory use are unverified. Pinned ComfyUI-format file. File size is download size, not total VRAM; execution and memory fit need a separate local trial."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "textEncoder",
@@ -877,7 +907,9 @@
               "presetCompatible": true,
               "note": "Use CLIPLoader type moss_image. This 9B encoder is additional to the 5B diffusion backbone. INT8/GPTQ encoder variants are not part of the initial AWIW contract."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -912,7 +944,9 @@
               "presetCompatible": true,
               "note": "Use the exact small VAE distributed in the Apache-2.0-declared Comfy-Org MOSS repository. Do not substitute a similarly named full VAE or infer license terms from the basename."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         },
         {
           "id": "accelerationLora",
@@ -947,7 +981,9 @@
               "presetCompatible": true,
               "note": "Use only with the explicit Kromoss DMD2 recipe: strength 1, 8 steps, CFG 1, Euler/simple. Do not add the DMD LoRA as well. Actual local behavior remains unverified."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "sampling-acceleration"
         }
       ]
     },
@@ -1039,7 +1075,9 @@
               "presetCompatible": true,
               "note": "Native ComfyUI INT8 ConvRot format. Actual image quality and memory use are unverified. Pinned ComfyUI-format file. File size is download size, not total VRAM; execution and memory fit need a separate local trial."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "textEncoder",
@@ -1074,7 +1112,9 @@
               "presetCompatible": true,
               "note": "Use CLIPLoader type moss_image. This 9B encoder is additional to the 5B diffusion backbone. INT8/GPTQ encoder variants are not part of the initial AWIW contract."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -1109,7 +1149,9 @@
               "presetCompatible": true,
               "note": "Use the exact small VAE distributed in the Apache-2.0-declared Comfy-Org MOSS repository. Do not substitute a similarly named full VAE or infer license terms from the basename."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         },
         {
           "id": "accelerationLora",
@@ -1165,7 +1207,9 @@
               "presetCompatible": true,
               "note": "Use the explicit Kromoss DMD recipe: strength 1, 8 steps, CFG 1, Euler/simple. Do not stack DMD2 or add it automatically to plain generation. Actual local execution and quality require a separate trial."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "sampling-acceleration"
         }
       ]
     },
@@ -1232,7 +1276,9 @@
               "license": "qwen-research",
               "note": "Auxiliary branch, not a replacement base model. Uses the Qwen research license linked by the publisher. Requires native ComfyUI Qwen Image 2.1 Fun Union support."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "model-patch"
         }
       ]
     },
@@ -1351,7 +1397,9 @@
               "presetCompatible": true,
               "note": "Same distilled 16-step profile with higher memory use. Requires access on the official Hugging Face page. AWIW cannot accept its conditions or authenticate a download for you."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "textEncoder",
@@ -1428,7 +1476,9 @@
               "presetCompatible": true,
               "note": "Existing Krea Qwen3-VL 4B file can be checked for reuse. Its hash differs from the BFL repack; it is not treated as identical. Runtime FLUX.3 loader compatibility still needs verification."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -1463,7 +1513,9 @@
               "presetCompatible": true,
               "note": "Reuses an existing byte-identical Flux.2 VAE after SHA256 verification. A different file with the same name is not overwritten. Requires access on the official Hugging Face page. AWIW cannot accept its conditions or authenticate a download for you."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -1567,7 +1619,9 @@
               "presetCompatible": false,
               "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "encoder",
@@ -1619,7 +1673,9 @@
               "license": "other",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -1652,7 +1708,9 @@
               "license": "other",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -1741,7 +1799,9 @@
               "presetCompatible": true,
               "note": "Supported by the automatic Qwen Image 2.1 preset. BF16 uses more memory than INT8 ConvRot."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "encoder",
@@ -1795,7 +1855,9 @@
               "presetCompatible": true,
               "note": "Supported by the automatic Qwen Image 2.1 preset. BF16 uses more memory than INT8 ConvRot."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -1828,7 +1890,9 @@
               "license": "other",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -1898,7 +1962,9 @@
               "license": "other",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "clip-l",
@@ -1931,7 +1997,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "t5xxl",
@@ -1985,7 +2053,9 @@
               "presetCompatible": false,
               "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -2018,7 +2088,9 @@
               "license": "other",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -2074,7 +2146,9 @@
               "presetCompatible": false,
               "note": "Choose this file in Checkpoint mode in Model Studio. The split-file FLUX automatic preset does not load this complete checkpoint."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         }
       ]
     },
@@ -2131,7 +2205,9 @@
               "license": "other",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "encoder",
@@ -2164,7 +2240,9 @@
               "license": "other",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -2197,7 +2275,9 @@
               "license": "other",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -2274,7 +2354,9 @@
               "presetCompatible": false,
               "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "encoder",
@@ -2328,7 +2410,9 @@
               "presetCompatible": false,
               "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -2361,7 +2445,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -2438,7 +2524,9 @@
               "presetCompatible": false,
               "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "encoder",
@@ -2492,7 +2580,9 @@
               "presetCompatible": false,
               "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -2525,7 +2615,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -2608,7 +2700,9 @@
               "presetCompatible": false,
               "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "encoder",
@@ -2662,7 +2756,9 @@
               "presetCompatible": false,
               "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -2695,7 +2791,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -2780,7 +2878,9 @@
               "presetCompatible": false,
               "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "unconditional",
@@ -2834,7 +2934,9 @@
               "presetCompatible": false,
               "note": "Choose this file manually in Model Studio; the current automatic preset expects the default variant."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "encoder",
@@ -2867,7 +2969,9 @@
               "license": "other",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -2900,7 +3004,9 @@
               "license": "other",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -3029,7 +3135,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "upscale"
         },
         {
           "id": "vae",
@@ -3062,7 +3170,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -3116,7 +3226,9 @@
               "license": "creativeml-openrail-m",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         }
       ]
     },
@@ -3170,7 +3282,9 @@
               "license": "openrail++",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         }
       ]
     },
@@ -3271,7 +3385,9 @@
               "presetCompatible": true,
               "note": "Optional base FL2VA weights for the native H3 profile. Install into ComfyUI/models/diffusion_models after obtaining the applicable license."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "textEncoder",
@@ -3306,7 +3422,9 @@
               "presetCompatible": true,
               "note": "Qwen3-VL encoder is identified as Apache-2.0 in the upstream H3 license. Install into ComfyUI/models/text_encoders; H3 model use remains subject to the H3 license."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -3341,7 +3459,9 @@
               "presetCompatible": true,
               "note": "Matching H3 video VAE. Install into ComfyUI/models/vae after obtaining the applicable license."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         },
         {
           "id": "videoDecoder",
@@ -3377,7 +3497,9 @@
               "presetCompatible": true,
               "note": "Optional decoder used only when Fast decoding is selected in Video composer. Requires ComfyUI 0.41.0 or later. Reduces video decoding cost with possible detail or motion quality loss. Does not replace the default video VAE or audio VAE; image and reference encoding continue to use the original H3 video VAE."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         },
         {
           "id": "audioVae",
@@ -3412,7 +3534,9 @@
               "presetCompatible": true,
               "note": "Required when generating audio. Install into ComfyUI/models/vae after obtaining the applicable license."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -3492,7 +3616,9 @@
               "presetCompatible": true,
               "note": "Select LightX2V FL2VA v1.2 4 steps in Video composer: model weight 1, text weight 0, Euler/simple, video/audio shifts 6/3. Up to 768p is producer guidance, not a verified range for every GPU. Ref2VA requires its dedicated adapter."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "sampling-acceleration"
         }
       ]
     },
@@ -3593,7 +3719,9 @@
               "presetCompatible": true,
               "note": "Reference-to-video base weights. Reuses the H3 text encoder and VAEs; does not replace FL2VA weights."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "textEncoder",
@@ -3628,7 +3756,9 @@
               "presetCompatible": true,
               "note": "Qwen3-VL encoder is identified as Apache-2.0 in the upstream H3 license. Install into ComfyUI/models/text_encoders; H3 model use remains subject to the H3 license."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -3663,7 +3793,9 @@
               "presetCompatible": true,
               "note": "Matching H3 video VAE. Install into ComfyUI/models/vae after obtaining the applicable license."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         },
         {
           "id": "videoDecoder",
@@ -3699,7 +3831,9 @@
               "presetCompatible": true,
               "note": "Optional decoder used only when Fast decoding is selected in Video composer. Requires ComfyUI 0.41.0 or later. Reduces video decoding cost with possible detail or motion quality loss. Does not replace the default video VAE or audio VAE; image and reference encoding continue to use the original H3 video VAE."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         },
         {
           "id": "audioVae",
@@ -3734,7 +3868,9 @@
               "presetCompatible": true,
               "note": "Required when generating audio. Install into ComfyUI/models/vae after obtaining the applicable license."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         },
         {
           "id": "turbo",
@@ -3769,7 +3905,9 @@
                 }
               }
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "sampling-acceleration"
         }
       ]
     },
@@ -3841,7 +3979,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "secondary",
@@ -3874,7 +4014,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "textEncoder",
@@ -3907,7 +4049,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -3940,7 +4084,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -4020,7 +4166,9 @@
               "presetCompatible": true,
               "note": "This upstream checkpoint contains more than diffusion weights. Video Composer loads its diffusion weights from diffusion_models and uses the separate encoder, projection and VAEs below."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "textEncoder",
@@ -4053,7 +4201,9 @@
               "license": "ltx-2-community-license-agreement",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "projection",
@@ -4088,7 +4238,9 @@
               "presetCompatible": true,
               "note": "Community conversion distributed by Kijai, not an official Lightricks or Comfy-Org file. Required by the current split-loader video profile."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
         },
         {
           "id": "vae",
@@ -4123,7 +4275,9 @@
               "presetCompatible": true,
               "note": "Community conversion distributed by Kijai, not an official Lightricks or Comfy-Org file. Required by the current split-loader video profile."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         },
         {
           "id": "audioVae",
@@ -4158,7 +4312,9 @@
               "presetCompatible": true,
               "note": "Community conversion distributed by Kijai, not an official Lightricks or Comfy-Org file. Required when Generate audio is enabled; it is not loaded for silent video."
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
         }
       ]
     },
@@ -4238,7 +4394,9 @@
               "presetCompatible": true,
               "note": "Complete Turbo checkpoint used by the official ComfyUI AIO workflow. Split diffusion weights and separate encoders or VAE are not required for this preset. Apache-2.0."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         }
       ]
     },
@@ -4339,7 +4497,9 @@
               "presetCompatible": true,
               "note": "Alternative complete checkpoint with higher storage and memory requirements than INT8 ConvRot. CC BY-NC 4.0 (non-commercial)."
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         }
       ]
     },
@@ -4408,7 +4568,9 @@
               "license": "sam-license",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "selection"
         }
       ]
     },
@@ -4474,7 +4636,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-1",
@@ -4509,7 +4673,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-2",
@@ -4544,7 +4710,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-3",
@@ -4578,7 +4746,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "file-4",
@@ -4613,7 +4783,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-5",
@@ -4648,7 +4820,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-6",
@@ -4683,7 +4857,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-7",
@@ -4718,7 +4894,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-8",
@@ -4753,7 +4931,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-9",
@@ -4787,7 +4967,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-10",
@@ -4822,7 +5004,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         }
       ]
     },
@@ -4888,7 +5072,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-1",
@@ -4923,7 +5109,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-2",
@@ -4958,7 +5146,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-3",
@@ -4992,7 +5182,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "file-4",
@@ -5027,7 +5219,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-5",
@@ -5062,7 +5256,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-6",
@@ -5097,7 +5293,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-7",
@@ -5131,7 +5329,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-8",
@@ -5166,7 +5366,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-9",
@@ -5201,7 +5403,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-10",
@@ -5236,7 +5440,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         }
       ]
     },
@@ -5302,7 +5508,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-1",
@@ -5337,7 +5545,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-2",
@@ -5372,7 +5582,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-3",
@@ -5406,7 +5618,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "file-4",
@@ -5441,7 +5655,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-5",
@@ -5476,7 +5692,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-6",
@@ -5510,7 +5728,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-7",
@@ -5545,7 +5765,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-8",
@@ -5580,7 +5802,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-9",
@@ -5615,7 +5839,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-10",
@@ -5649,7 +5875,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-11",
@@ -5683,7 +5911,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-12",
@@ -5717,7 +5947,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-13",
@@ -5751,7 +5983,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         }
       ]
     },
@@ -5817,7 +6051,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-1",
@@ -5852,7 +6088,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-2",
@@ -5887,7 +6125,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-3",
@@ -5922,7 +6162,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-4",
@@ -5957,7 +6199,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "file-5",
@@ -5992,7 +6236,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-6",
@@ -6027,7 +6273,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-7",
@@ -6062,7 +6310,9 @@
               "license": "apache-2.0",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         }
       ]
     },
@@ -6128,7 +6378,9 @@
               "license": "mit",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-1",
@@ -6163,7 +6415,9 @@
               "license": "mit",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-2",
@@ -6198,7 +6452,9 @@
               "license": "mit",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-3",
@@ -6233,7 +6489,9 @@
               "license": "mit",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-4",
@@ -6268,7 +6526,9 @@
               "license": "mit",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
         },
         {
           "id": "file-5",
@@ -6303,7 +6563,9 @@
               "license": "mit",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-6",
@@ -6338,7 +6600,9 @@
               "license": "mit",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-7",
@@ -6373,7 +6637,9 @@
               "license": "mit",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-8",
@@ -6408,7 +6674,9 @@
               "license": "mit",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-9",
@@ -6443,7 +6711,9 @@
               "license": "mit",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         },
         {
           "id": "file-10",
@@ -6478,7 +6748,9 @@
               "license": "mit",
               "presetCompatible": true
             }
-          ]
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
         }
       ]
     }

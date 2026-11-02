@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "sha256": "c8168ebc17bbacc4296103dda2fec1ba85b24392fa08cf2bfbcef0cff0dc3cc8",
+      "role": "auxiliary",
+      "usage": "sampling-acceleration",
+      "purposes": ["video"],
+      "sourceUrl": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/blob/2f015e66b37c585cea9dc4ae6f1850ea8788e742/minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_bf16.safetensors",
+      "documentationUrl": "https://github.com/ModelTC/Minimax-H3-Turbo",
+      "ruleVersion": 1
+    },
+    {
+      "sha256": "2339acdf19bfe123f46b971ea35d367a84adb85de43627e1eceafa5a5b2b111e",
+      "role": "auxiliary",
+      "usage": "sampling-acceleration",
+      "purposes": ["video"],
+      "sourceUrl": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/blob/main/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+      "documentationUrl": "https://github.com/ModelTC/Minimax-H3-Turbo",
+      "ruleVersion": 1
+    }
+  ]
+}

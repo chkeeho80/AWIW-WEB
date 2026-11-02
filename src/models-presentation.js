@@ -5,6 +5,8 @@ import { FAMILY_DESCRIPTIONS } from "./model-families.js";
 registerMessages("models", modelsMessages);
 
 // Identity, status and preview rules are shared by the list and full detail views.
+export const MODEL_CLASSIFICATION_PURPOSES = Object.freeze(['image', 'video', 'music', 'voice', 'local-ai']);
+
 export function createModelsPresentation({ state, icon, escapeHtml }) {
   const esc = (value) => escapeHtml ? escapeHtml(String(value ?? "")) : String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const tr = (key, values) => t(`models.${Number(values?.count) === 1 && modelsMessages.en[`${key}One`] ? `${key}One` : key}`, values);
@@ -81,29 +83,44 @@ export function createModelsPresentation({ state, icon, escapeHtml }) {
   const familyBadgeLabel = item => !item?.family || /^(?:other|unknown)$/i.test(item.family) ? tr('familyUnconfirmed') : familyLabel(item);
   function roleSourceLabel(item) {
     return tr(({ 'catalog-sha256': 'roleSourceCatalog', 'model-structure': 'roleSourceStructure', 'model-family': 'roleSourceFamily',
-      'managed-package': 'roleSourcePackage', 'component-kind': 'roleSourceComponent', user: 'roleSourceUser' })[modelRole(item).source] || 'roleSourceNone');
+      'managed-package': 'roleSourcePackage', 'component-kind': 'roleSourceComponent', 'verified-download': 'roleSourceDownload',
+      'role-history': 'roleSourceHistory', 'linked-source': 'roleSourcePublisher', conflict: 'roleSourceConflict', user: 'roleSourceUser' })[modelRole(item).source] || 'roleSourceNone');
   }
   function roleReason(item) {
     return tr(({ 'catalog-generation': 'roleReasonCatalogCreative', 'catalog-shared-generation': 'roleReasonCatalogShared',
       'catalog-support': 'roleReasonCatalogAuxiliary', 'catalog-role-unresolved': 'roleReasonCatalogUnknown',
       'validated-processing-role': 'roleReasonStructure', 'trusted-creative-family': 'roleReasonFamily',
       'managed-creative-package': 'roleReasonPackage', 'declared-support-component': 'roleReasonComponent',
+      'persisted-role': 'roleReasonDownload', 'verified-role-history': 'roleReasonHistory',
+      'publisher-role-tags': 'roleReasonPublisher', 'role-evidence-conflict': 'roleReasonConflict',
       'user-choice': 'roleReasonUser' })[modelRole(item).reason] || 'roleReasonUnknown');
   }
   function roleEvidence(item) {
     const usages = { 'text-encoder': ct('Text encoder', '텍스트 인코더'), vae: 'VAE', 'clip-vision': 'CLIP Vision', controlnet: 'ControlNet',
       'model-patch': ct('Model patch', '모델 패치'), upscaler: ct('Upscaler', '업스케일러'), embedding: ct('Embedding', '임베딩'),
       adapter: ct('Adapter', '어댑터'), 'edit-adapter': ct('Editing adapter', '편집 어댑터'), 'sampling-adapter': ct('Sampling adapter', '샘플링 어댑터'),
+      'sampling-acceleration': ct('Sampling acceleration', '샘플링 가속'), 'creative-modifier': ct('Style or content modifier', '스타일·소재 변경'),
+      'runtime-component': ct('Runtime component', '실행 구성 요소'),
       selection: ct('Region selection', '영역 선택'), upscale: ct('Upscale', '확대'), 'image-processing': ct('Image processing', '이미지 처리'),
       'generation-model': tr('roleCreative') };
+    const bounded = value => typeof value === 'string' ? value.slice(0, 160) : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+    const sourceLabel = value => { try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) ? (url.hostname + url.pathname).slice(0, 160) : ''; } catch { return ''; } };
     return (Array.isArray(modelRole(item).evidence) ? modelRole(item).evidence : []).slice(0, 24).flatMap(proof => {
       if (!proof || typeof proof !== 'object' || Array.isArray(proof)) return [];
-      if (proof.bundleId) return [[proof.bundleId, proof.componentId, proof.variantId, usages[proof.usage] || usages[proof.componentRole]].filter(Boolean).join(' · ')];
-      if (proof.architecture) return [[proof.architecture, usages[proof.usage], Number.isSafeInteger(proof.tensorCount) ? tr('roleTensorEvidence', { count: proof.tensorCount }) : ''].filter(Boolean).join(' · ')];
+      if (proof.bundleId) return [[bounded(proof.bundleId), bounded(proof.componentId), bounded(proof.variantId), usages[proof.usage] || usages[proof.componentRole]].filter(Boolean).join(' · ')];
+      if (proof.architecture) return [[bounded(proof.architecture), usages[proof.usage], Number.isSafeInteger(proof.tensorCount) ? tr('roleTensorEvidence', { count: proof.tensorCount }) : ''].filter(Boolean).join(' · ')];
       if (proof.componentKind) return [usages[proof.componentKind] || ct('Support component', '보조 구성 요소')];
-      if (proof.family) return [[groupLabel(proof.group), familyName(proof.family), proof.kind].filter(Boolean).join(' · ')];
-      if (proof.modelId) return [[purposeLabel(proof.owner), proof.modelId].filter(Boolean).join(' · ')];
-      return [];
+      if (proof.family) return [[bounded(groupLabel(proof.group)), bounded(familyName(proof.family)), bounded(proof.kind)].filter(Boolean).join(' · ')];
+      if (proof.owner && proof.modelId) return [[purposeLabel(proof.owner), bounded(proof.modelId)].filter(Boolean).join(' · ')];
+      const role = { creative: tr('roleCreative'), auxiliary: tr('roleAuxiliary'), unknown: tr('roleUnknown') }[proof.role];
+      const details = [bounded(proof.provider), role, usages[proof.usage], proof.type ? tr('roleDeclaredType', { type: bounded(proof.type) }) : ''];
+      if (proof.modelId) details.push(tr('roleModelEvidence', { id: bounded(proof.modelId) }));
+      if (proof.versionId) details.push(tr('roleVersionEvidence', { id: bounded(proof.versionId) }));
+      const tags = (Array.isArray(proof.tags) ? proof.tags : []).filter(value => typeof value === 'string').slice(0, 8).map(value => value.slice(0, 40));
+      if (tags.length) details.push(tr('roleDeclaredTags', { tags: tags.join(', ') }));
+      if (typeof proof.sha256 === 'string' && /^[a-f\d]{64}$/i.test(proof.sha256)) details.push(tr('roleHashEvidence', { hash: proof.sha256.slice(0, 12) }));
+      details.push(sourceLabel(proof.url || proof.sourceUrl), sourceLabel(proof.documentationUrl));
+      return details.some(Boolean) ? [details.filter(Boolean).join(' · ')] : [];
     });
   }
   function cardSubtitle(item) {

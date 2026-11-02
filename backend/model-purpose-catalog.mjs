@@ -1,5 +1,6 @@
 import { MODEL_HUB_CATALOG } from './comfy-model-hub-catalog.mjs';
 import { validModelStructure } from './model-structure.mjs';
+import { validModelRoleEvidence } from './model-role-evidence.mjs';
 
 // Purpose describes what a model is used for. It is independent of its storage
 // format, loader role (VAE/LoRA/etc.) and family. New catalog purposes need data,
@@ -52,6 +53,8 @@ export function createModelPurposeCatalog({ catalog = MODEL_HUB_CATALOG } = {}) 
     const sha256 = file.hashStatus === 'ready' ? digest(file.hash) : '';
     const evidence = sha256 ? (hashes.get(sha256) || []) : [];
     if (evidence.length) return { purposes: unique(evidence.flatMap(item => item.purposes)), purposeEvidence: evidence.map(({ purposes: _, ...item }) => item) };
+    const retained = sha256 ? validModelRoleEvidence(file.roleEvidence, {sha256}).filter(proof=>proof.purposes.length) : [];
+    if (retained.length) return { purposes:unique(retained.flatMap(proof=>proof.purposes)), purposeEvidence:retained };
     const structure = validModelStructure(file.modelStructure);
     if (structure) return { purposes: structure.purposes, modelUsage: structure.role,
       purposeEvidence: [{ source: 'model-structure', architecture: structure.architecture, role: structure.role, evidence: structure.evidence }] };

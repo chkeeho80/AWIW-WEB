@@ -3,6 +3,7 @@ import {promises as fs} from 'node:fs';
 import path from 'node:path';
 import {inventoryHubFiles,hubComponentDirectory} from './comfy-model-hub-paths.mjs';
 import {containsPath,inspectDownloadDirectory,assertDownloadDirectory,pathKey,validateDownloadPath} from './download-routing.mjs';
+import {validModelRoleEvidence} from './model-role-evidence.mjs';
 
 const signature=stat=>[stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].map(String).join(':');
 const fail=(message)=>Object.assign(new Error(message),{statusCode:409,code:'inventory-unavailable'});
@@ -10,7 +11,7 @@ const validHash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/i.test(value);
 
 // A SHA cached by Assets or the Hub is usable only for the same unchanged file.
 // Names and sizes narrow candidates but never establish model identity.
-export function createHubInventory({db,getLocalModels=async()=>[],onVerified=async()=>{},clock=()=>Date.now()}){
+export function createHubInventory({db,getLocalModels=async()=>[],onVerified=async()=>{},roleEvidenceForHash=()=>[],clock=()=>Date.now()}){
   db.exec('CREATE TABLE IF NOT EXISTS local_files(path TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS inventory_folders(environment_id TEXT NOT NULL,path TEXT NOT NULL,PRIMARY KEY(environment_id,path));');
   const manualFolders=id=>db.prepare('SELECT path FROM inventory_folders WHERE environment_id=? ORDER BY rowid').all(id);
   async function verifiedHash(file){
@@ -18,11 +19,15 @@ export function createHubInventory({db,getLocalModels=async()=>[],onVerified=asy
     const cached=JSON.parse(row.data);if(!validHash(cached.sha256))return null;
     await inspectDownloadDirectory(path.dirname(file));
     const stat=await fs.lstat(file,{bigint:true});if(!stat.isFile()||stat.isSymbolicLink()||signature(stat)!==cached.signature)return null;
-    return {path:file,signature:cached.signature,sha256:cached.sha256,sizeBytes:Number(stat.size)};
+    const roleEvidence=validModelRoleEvidence([...validModelRoleEvidence(cached.roleEvidence,{sha256:cached.sha256}),...validModelRoleEvidence(roleEvidenceForHash(cached.sha256),{sha256:cached.sha256})],{sha256:cached.sha256});
+    return {path:file,signature:cached.signature,sha256:cached.sha256,sizeBytes:Number(stat.size),roleEvidence};
   }
   async function remember(file,sha256){
-    db.prepare('INSERT INTO local_files VALUES(?,?) ON CONFLICT(path) DO UPDATE SET data=excluded.data').run(pathKey(file.path),JSON.stringify({signature:file.signature,sha256,checkedAt:new Date(clock()).toISOString()}));
-    await onVerified({...file,sha256});return sha256;
+    const row=db.prepare('SELECT data FROM local_files WHERE path=?').get(pathKey(file.path)),cached=row?JSON.parse(row.data):null;
+    const previous=cached?.signature===file.signature&&cached.sha256===sha256?validModelRoleEvidence(cached.roleEvidence,{sha256}):[];
+    const roleEvidence=validModelRoleEvidence([...validModelRoleEvidence(file.roleEvidence,{sha256}),...validModelRoleEvidence(roleEvidenceForHash(sha256),{sha256}),...previous],{sha256});
+    db.prepare('INSERT INTO local_files VALUES(?,?) ON CONFLICT(path) DO UPDATE SET data=excluded.data').run(pathKey(file.path),JSON.stringify({signature:file.signature,sha256,roleEvidence,checkedAt:new Date(clock()).toISOString()}));
+    await onVerified({...file,sha256,roleEvidence});return sha256;
   }
   async function addFolder(id,folder,signal){
     signal?.throwIfAborted();

@@ -1,4 +1,5 @@
 import { validModelStructure } from './model-structure.mjs';
+import { validModelRoleEvidence } from './model-role-evidence.mjs';
 
 // A browsing record keeps file identity and card state. Large inspection data
 // belongs to the unchanged full record returned by the model detail operation.
@@ -9,7 +10,7 @@ const fields = [
   'familyEvidence', 'metadataError', 'availability', 'refreshState', 'sourceStatus',
   'hash', 'hashStatus', 'hashError', 'hashes', 'hashProfileVersion', 'hashEnrichment',
   'previewRevision', 'hasCachedPreview', 'hasPreview', 'remoteOnly', 'remotePreview',
-  'remotePreviewSource', 'triggerWords', 'domain', 'voicePackage',
+  'remotePreviewSource', 'triggerWords', 'domain', 'voicePackage', 'roleSignals',
 ];
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]));
 
@@ -18,6 +19,9 @@ export function modelSummary(item) {
     metadataSummary: Object.fromEntries(Object.entries(pick(item.metadataSummary, ['title', 'version', 'creator', 'baseModel', 'modelType', 'source'])).filter(([, value]) => value !== null)) };
   const structure = validModelStructure(item.modelStructure);
   if (structure) result.modelStructure = structure;
+  const roleEvidence = item.hashStatus === 'ready' ? validModelRoleEvidence(item.roleEvidence, { sha256: item.hash }) : [];
+  if (roleEvidence.length) result.roleEvidence = roleEvidence;
+  if (Array.isArray(item.metadataSummary?.tags)) result.metadataSummary.tags = item.metadataSummary.tags.filter(value => typeof value === 'string').slice(0, 24).map(value => value.slice(0, 160));
   if (item.remoteMedia !== undefined) result.remoteMedia = item.remoteMedia && pick(item.remoteMedia, ['type', 'posterUrl', 'previewUrl', 'videoUrl', 'width', 'height', 'source']);
   if (item.civitai) {
     result.civitai = pick(item.civitai, ['status', 'checkedAt', 'refreshStatus', 'error', 'refreshError', 'reasonCode', 'unavailableAt', 'modelId', 'versionId', 'fileId', 'algorithm', 'digest']);
@@ -49,4 +53,5 @@ export const modelSummaryColumns = [
       'creator',json_extract(${metadataDetails},'$.metadataSummary.creator'),
       'baseModel',json_extract(${metadataDetails},'$.metadataSummary.baseModel'),
       'modelType',json_extract(${metadataDetails},'$.metadataSummary.modelType'),
+      'tags',CASE WHEN json_type(${metadataDetails},'$.metadataSummary.tags')='array' THEN json((SELECT json_group_array(value) FROM (SELECT value FROM json_each(${metadataDetails},'$.metadataSummary.tags') WHERE type='text' LIMIT 24))) ELSE NULL END,
       'source',json_extract(${metadataDetails},'$.metadataSummary.source'))) AS metadata_details`;

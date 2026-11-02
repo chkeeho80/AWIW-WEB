@@ -176,6 +176,7 @@ export function initializeLibrarySchema(db) {
     CREATE TABLE IF NOT EXISTS model_action_commits(operation_id TEXT PRIMARY KEY, model_id TEXT NOT NULL, action TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS model_action_snapshots(model_id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS model_deletion_receipts(operation_id TEXT PRIMARY KEY, model_id TEXT NOT NULL, delete_metadata INTEGER NOT NULL, result TEXT NOT NULL, signature TEXT NOT NULL DEFAULT '');
+    CREATE TABLE IF NOT EXISTS model_role_evidence(sha256 TEXT NOT NULL,evidence_key TEXT NOT NULL,data TEXT NOT NULL,verified_signature TEXT NOT NULL,verified_at TEXT NOT NULL,PRIMARY KEY(sha256,evidence_key));
     UPDATE sources SET status = 'paused', error = 'The previous scan was interrupted. It will continue in the background.', scan = NULL WHERE status = 'scanning';
     UPDATE sources SET status = 'error', error = 'A previous file hash was interrupted. Scan this folder again.', scan = NULL
       WHERE id IN (SELECT source_id FROM models WHERE hash_status = 'hashing');
@@ -191,7 +192,7 @@ export function initializeLibrarySchema(db) {
     migrateVoiceModelPackages(db, columns);
     db.exec("UPDATE models SET hash_profile_version=1 WHERE hash_status='ready' AND hash<>'' AND hash_profile_version=0");
     db.exec("UPDATE models SET hashes='[]', hash_profile_version=0 WHERE hash_status='error' AND hash_error='The previous hash was interrupted.'");
-    db.exec('PRAGMA user_version=4');
+    db.exec('PRAGMA user_version=5');
     db.exec('COMMIT');
   } catch (cause) {
     db.exec('ROLLBACK');

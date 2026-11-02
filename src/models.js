@@ -15,7 +15,7 @@ import { createAssetVideos } from './asset-video.js';
 import { renderFolderBrowserEntry } from './folder-browser.js';
 import { handleRelatedPreviewError } from './related-assets.js';
 import { isMotionReduced } from './motion.js';
-import { createModelsPresentation } from './models-presentation.js';
+import { createModelsPresentation, MODEL_CLASSIFICATION_PURPOSES } from './models-presentation.js';
 import { createModelsListView } from './models-list-view.js';
 import { createAssetNavigationPanel } from './asset-navigation-panel.js';
 import { createAssetFolderSort } from './asset-folder-sort.js';
@@ -29,7 +29,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     items: [], total: 0, facets: { total: null, purposes: [], groups: [], bases: [], statuses: [], familyGroups: [], folders: [] }, listLoading: false, listError: '', listRetry: 'refresh',
     query: '', purpose: 'all', group: 'all', sourceId: 'all', folder: '', expandedModelFolders: new Set(), collapsedDrives: new Set(), status: 'all', metadata: 'all', base: 'all', sort: 'recent', rangeLimit: 60, limit: 60, scope: 'classification', view: 'large', collapsedGroups: new Set(['checkpoints', 'diffusion', 'loras', 'other']), detailTab: 'overview',
     selected: '', detail: null, detailLoading: false, detailError: '', previewOpen: false, syncJob: null, selectionMode:false, selectedIds:new Set(),
-    classification: null, classificationDraft: '', classificationLoading: false, classificationSaving: false, classificationError: '', classificationStale: false,
+    classification: null, classificationDraft: '', classificationPurposeDraft: null, classificationLoading: false, classificationSaving: false, classificationError: '', classificationStale: false,
     removeRecord: '', recordBusy: false, recordError: '',
     related: null, relatedLoading: false, relatedError: '', previewChoice: null, openingPreview: null,
     manageOpen: false, folderPath: '', selectedFolders: [], folderResults: [], registerAutoSync: true, sourceBusy: false, sourceActionError: '', removeSource: '', expandedSources: new Set(),
@@ -491,44 +491,62 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   }
   function resetClassification() {
     ++classificationSequence;
-    Object.assign(state, { classification: null, classificationDraft: '', classificationLoading: false, classificationSaving: false, classificationError: '', classificationStale: false });
+    Object.assign(state, { classification: null, classificationDraft: '', classificationPurposeDraft: null, classificationLoading: false, classificationSaving: false, classificationError: '', classificationStale: false });
   }
+  const classificationPurposes = values => MODEL_CLASSIFICATION_PURPOSES.filter(value => Array.isArray(values) && values.includes(value));
+  const sameClassificationPurposes = (left, right) => JSON.stringify(classificationPurposes(left)) === JSON.stringify(classificationPurposes(right));
   function validClassification(data, id) {
     return data?.id === id && ['auto', 'creative', 'auxiliary', 'unknown'].includes(data.mode)
       && typeof data.revision === 'string' && data.revision.length > 0 && data.revision.length <= 256
       && ['creative', 'auxiliary', 'unknown'].includes(data.modelRole?.role)
-      && ['checkpoints', 'diffusion', 'loras', 'auxiliary', 'other'].includes(data.browseGroup);
+      && ['checkpoints', 'diffusion', 'loras', 'auxiliary', 'other'].includes(data.browseGroup)
+      && Array.isArray(data.purposes) && Array.isArray(data.selectedPurposes)
+      && data.selectedPurposes.length === classificationPurposes(data.selectedPurposes).length;
   }
   async function loadClassification(id, { preserveDraft = false } = {}) {
     if (!id || id !== state.selected || state.detail?.remoteOnly || isModelPackage(state.detail)
       || id.startsWith('civitai:') || id.startsWith('package:') || state.classificationLoading || state.classificationSaving) return;
-    const token = epoch, sequence = ++classificationSequence, draft = state.classificationDraft;
+    const token = epoch, sequence = ++classificationSequence, draft = state.classificationDraft, purposeDraft = state.classificationPurposeDraft;
     state.classificationLoading = true; state.classificationError = ''; refresh();
     try {
       const data = await api('/api/model-assets/' + idPath(id) + '/classification');
       if (!active(token) || sequence !== classificationSequence || state.selected !== id) return;
       if (!validClassification(data, id)) throw new Error(tr('classificationInvalid'));
-      state.classification = data; state.classificationDraft = preserveDraft && draft ? draft : data.mode; state.classificationStale = false;
-      if (state.detail?.id === id) state.detail = { ...state.detail, modelRole: data.modelRole, browseGroup: data.browseGroup };
+      state.classification = data; state.classificationDraft = preserveDraft && draft ? draft : data.mode;
+      state.classificationPurposeDraft = preserveDraft && purposeDraft !== null ? classificationPurposes(purposeDraft) : classificationPurposes(data.selectedPurposes.length ? data.selectedPurposes : data.purposes);
+      state.classificationStale = false;
+      if (state.detail?.id === id) state.detail = { ...state.detail, modelRole: data.modelRole, browseGroup: data.browseGroup, purposes: data.purposes };
     } catch (error) {
       if (active(token) && sequence === classificationSequence && state.selected === id && !isAbort(error)) state.classificationError = error.message;
     } finally {
       if (active(token) && sequence === classificationSequence && state.selected === id) { state.classificationLoading = false; refresh(); }
     }
   }
+  function useAsGenerationModel(id) {
+    if (!id || id !== state.selected || state.detail?.remoteOnly || isModelPackage(state.detail) || state.classificationSaving || state.classificationLoading) return;
+    state.classificationDraft = 'creative';
+    state.classificationPurposeDraft ??= classificationPurposes(state.classification?.selectedPurposes?.length ? state.classification.selectedPurposes : state.detail?.purposes);
+    refresh();
+    const editor = root?.querySelector('[data-m-classification]');
+    if (editor) editor.open = true;
+    if (state.classification?.id !== id) void loadClassification(id, { preserveDraft: true });
+    else root?.querySelector('[data-m-classification-purpose]')?.focus({ preventScroll: true });
+  }
   async function saveClassification() {
-    const id = state.selected, current = state.classification, mode = state.classificationDraft;
+    const id = state.selected, current = state.classification, mode = state.classificationDraft, purposes = classificationPurposes(state.classificationPurposeDraft);
     if (!id || state.classificationLoading || state.classificationSaving || state.classificationStale
       || current?.id !== id || current.editable === false || isModelPackage(state.detail) || state.detail?.remoteOnly
-      || !['auto', 'creative', 'auxiliary', 'unknown'].includes(mode) || current.mode === mode) return;
+      || !['auto', 'creative', 'auxiliary', 'unknown'].includes(mode)
+      || mode === 'creative' && !purposes.length
+      || current.mode === mode && (mode !== 'creative' || sameClassificationPurposes(purposes, current.selectedPurposes))) return;
     const token = epoch, sequence = classificationSequence;
     state.classificationSaving = true; state.classificationError = ''; refresh();
     try {
-      const data = await api('/api/model-assets/' + idPath(id) + '/classification', { method: 'PUT', body: { mode, revision: current.revision } });
+      const data = await api('/api/model-assets/' + idPath(id) + '/classification', { method: 'PUT', body: { mode, ...(mode === 'creative' ? { purposes } : {}), revision: current.revision } });
       if (!active(token) || sequence !== classificationSequence || state.selected !== id) return;
-      if (!validClassification(data, id) || data.mode !== mode) throw new Error(tr('classificationInvalid'));
-      state.classification = data; state.classificationDraft = data.mode;
-      if (state.detail?.id === id) state.detail = { ...state.detail, modelRole: data.modelRole, browseGroup: data.browseGroup };
+      if (!validClassification(data, id) || data.mode !== mode || mode === 'creative' && !sameClassificationPurposes(data.selectedPurposes, purposes)) throw new Error(tr('classificationInvalid'));
+      state.classification = data; state.classificationDraft = data.mode; state.classificationPurposeDraft = classificationPurposes(data.selectedPurposes.length ? data.selectedPurposes : data.purposes);
+      if (state.detail?.id === id) state.detail = { ...state.detail, modelRole: data.modelRole, browseGroup: data.browseGroup, purposes: data.purposes };
       await Promise.all([loadModels({ quiet: true }), loadDetail(id, { quiet: true })]);
       if (active(token) && sequence === classificationSequence && state.selected === id) toast(tr('classificationSaved'), { kind: 'success' });
     } catch (error) {
@@ -793,6 +811,16 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     root.addEventListener('compositionstart', event => { if (event.target.dataset.mField === 'query') { composingQuery = true; clearTimeout(queryTimer); queryTimer = null; } }, { signal });
     root.addEventListener('compositionend', event => { if (event.target.dataset.mField === 'query') { composingQuery = false; state.query = event.target.value; resetModelRange(); clearTimeout(queryTimer); queryTimer = setTimeout(() => { queryTimer = null; loadModels(); }, 300); } }, { signal });
     root.addEventListener('change', event => {
+      if (event.target.hasAttribute?.('data-m-classification-purpose')) {
+        const purpose = event.target.dataset.mClassificationPurpose;
+        if (!state.classificationLoading && !state.classificationSaving && state.classificationDraft === 'creative' && MODEL_CLASSIFICATION_PURPOSES.includes(purpose)) {
+          const chosen = new Set(state.classificationPurposeDraft || []);
+          if (event.target.checked) chosen.add(purpose); else chosen.delete(purpose);
+          state.classificationPurposeDraft = classificationPurposes([...chosen]); refresh();
+          root.querySelector(`[data-m-classification-purpose="${purpose}"]`)?.focus({ preventScroll: true });
+        }
+        return;
+      }
       if (event.target.hasAttribute?.('data-m-classification-mode')) {
         if (!state.classificationLoading && !state.classificationSaving && ['auto', 'creative', 'auxiliary', 'unknown'].includes(event.target.value)) { state.classificationDraft = event.target.value; refresh(); }
         return;
@@ -841,6 +869,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       if (d.mScope) { state.scope = d.mScope; state.group = 'all'; state.sourceId = 'all'; state.folder = ''; state.base = 'all'; resetModelRange(); clearTimeout(queryTimer); queryTimer = null; loadModels(); return; }
       if (d.mView) { state.view = d.mView; refresh(); return; }
       switch (d.mAction) {
+        case 'use-generation-model': useAsGenerationModel(d.value); break;
         case 'save-classification': void saveClassification(); break;
         case 'reload-classification': void loadClassification(state.selected, { preserveDraft: true }); break;
         case 'selection-mode': state.selectionMode=!state.selectionMode;if(!state.selectionMode)state.selectedIds.clear();refresh();break;

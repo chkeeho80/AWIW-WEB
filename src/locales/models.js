@@ -284,3 +284,37 @@ Object.assign(modelsMessages.ko, { rolePrimaryUnconfirmed: '창작용 역할이�
 
 Object.assign(modelsMessages.en, { noCreativeModels: 'No creative models in this view', noCreativeModelsHint: 'Open Auxiliary models or Other to browse the available models.' });
 Object.assign(modelsMessages.ko, { noCreativeModels: '이 목록에 창작 모델이 없습니다', noCreativeModelsHint: '보조 모델이나 기타를 열면 등록된 모델을 확인할 수 있습니다.' });
+
+Object.assign(modelsMessages.en, {
+  classificationUseGeneration: 'Use as a generation model', classificationPurposes: 'Show in',
+  classificationPurposesHelp: 'Choose one or more categories, then save. This changes library placement; it does not add support to a composer.',
+  classificationPurposeRequired: 'Select at least one category before saving.',
+  rolePrimaryUnconfirmed: 'Its original file type is unconfirmed. Your generation-model choice controls where it appears in the library.',
+});
+Object.assign(modelsMessages.ko, {
+  classificationUseGeneration: '생성 모델로 사용', classificationPurposes: '표시할 카테고리',
+  classificationPurposesHelp: '하나 이상의 카테고리를 선택한 뒤 저장하세요. 자산 목록의 표시 위치를 바꾸며, 컴포저의 지원 모델을 추가하지는 않습니다.',
+  classificationPurposeRequired: '저장하기 전에 카테고리를 하나 이상 선택하세요.',
+  rolePrimaryUnconfirmed: '원래 파일 종류는 아직 확인되지 않았습니다. 직접 선택한 생성 모델 분류에 따라 자산 목록에 표시합니다.',
+});
+
+Object.assign(modelsMessages.en, {
+  roleSourceDownload: 'Verified download record', roleSourceHistory: 'Verified file role history',
+  roleSourcePublisher: 'Linked publisher declaration', roleSourceConflict: 'Conflicting role evidence',
+  roleReasonDownload: 'The verified download record preserves the declared role of this exact file.',
+  roleReasonHistory: 'A retained role record matches this exact file, including a previously supported version.',
+  roleReasonPublisher: 'The linked publisher describes this role in its model tags. This is a publisher declaration, not independent verification.',
+  roleReasonConflict: 'The available sources disagree about this file’s role. Auto keeps it in Other until the conflict is resolved.',
+  roleDeclaredType: 'Declared type: {type}', roleDeclaredTags: 'Declared tags: {tags}',
+  roleModelEvidence: 'Model {id}', roleVersionEvidence: 'Version {id}', roleHashEvidence: 'SHA-256 {hash}…',
+});
+Object.assign(modelsMessages.ko, {
+  roleSourceDownload: '검증된 다운로드 기록', roleSourceHistory: '확인된 파일 역할 이력',
+  roleSourcePublisher: '연결된 게시자 선언', roleSourceConflict: '서로 다른 역할 근거',
+  roleReasonDownload: '검증된 다운로드 기록에 이 파일의 용도가 함께 저장되어 있습니다.',
+  roleReasonHistory: '이 파일과 일치하는 역할 기록을 사용합니다. 이전에 지원했던 버전의 기록도 포함됩니다.',
+  roleReasonPublisher: '연결된 게시자가 모델 태그에 명시한 용도를 사용합니다. 게시자의 선언이며 별도로 검증한 결과는 아닙니다.',
+  roleReasonConflict: '출처마다 이 파일의 역할이 다릅니다. 근거가 정리되기 전까지 자동 분류에서는 기타에 표시합니다.',
+  roleDeclaredType: '명시된 종류: {type}', roleDeclaredTags: '명시된 태그: {tags}',
+  roleModelEvidence: '모델 {id}', roleVersionEvidence: '버전 {id}', roleHashEvidence: 'SHA-256 {hash}…',
+});

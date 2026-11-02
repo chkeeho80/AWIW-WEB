@@ -15,6 +15,7 @@ import {selectDownloadTransfer,downloadVerifiedAria2,recoverAria2Resume} from '.
 import {publishDownload} from './download-publication.mjs';
 import {classifyVoiceModelFile} from './voice-model-catalog.mjs';
 import {createModelPurposeCatalog} from './model-purpose-catalog.mjs';
+import {createVerifiedDownloadRoleEvidence,createVerifiedDownloadRolesForHash} from './model-role-evidence.mjs';
 import {attachVoiceHubAvailability,isVoiceHubBundle} from './comfy-model-hub-voice.mjs';
 import {bindHubRouting,hubDestinations,hubOneTimeDestination} from './comfy-model-hub-routing.mjs';
 
@@ -45,7 +46,7 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
   if(!dataDir||typeof getEnvironment!=='function')throw new Error('Model Hub needs storage and a selected Comfy environment.');
   const directory=path.resolve(dataDir,'comfy-model-hub');await fs.mkdir(directory,{recursive:true});await inspectDownloadDirectory(directory);
   const db=new DatabaseSync(path.join(directory,'hub.sqlite3'));db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS metadata(id TEXT PRIMARY KEY,data TEXT NOT NULL);');
-  const owned=createHubInventory({db,getLocalModels,onVerified,clock});
+  const owned=createHubInventory({db,getLocalModels,onVerified,clock,roleEvidenceForHash:sha256=>createVerifiedDownloadRolesForHash({catalog,sha256})});
   const bundles=catalog.bundles||catalog,catalogId=digest(JSON.stringify(bundles)),purposeCatalog=createModelPurposeCatalog({catalog}),reviews=new Map(),controllers=new Map(),pending=new Set(),targets=new Map();let closed=false,working=false,closing;
   const now=()=>new Date(clock()).toISOString();
   const bundle=id=>{const value=bundles.find(b=>b.id===id);if(!value)throw fail(404,'Choose an available model bundle.');return value;};
@@ -157,7 +158,8 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
     signal?.throwIfAborted();const published=await fs.lstat(target,{bigint:true});
     if(published.isSymbolicLink()||!published.isFile()||!assertIdentity(published))throw fail(409,'The published model changed before its verified hash could be shared.');
     const voicePackage=classifyVoiceModelFile(target);
-    const proof={path:target,root,role:file.role,loaderRoot:file.loaderRoot||root,configured:file.configured!==false,family:file.family,sha256:file.sha256,signature:statSignature(published),sizeBytes:Number(published.size),bundleId,componentId:file.componentId,variantId:file.variantId,...purposeCatalog.classify({hashStatus:'ready',hash:file.sha256}),...(voicePackage?{domain:'voice',modelId:voicePackage.modelId,packagePath:voicePackage.packagePath,relativePath:voicePackage.relativePath,fileRole:voicePackage.role}:{})};
+    const roleEvidence=createVerifiedDownloadRoleEvidence({catalog,bundleId,componentId:file.componentId,variantId:file.variantId,sha256:file.sha256});
+    const proof={path:target,root,role:file.role,loaderRoot:file.loaderRoot||root,configured:file.configured!==false,family:file.family,sha256:file.sha256,signature:statSignature(published),sizeBytes:Number(published.size),bundleId,componentId:file.componentId,variantId:file.variantId,...purposeCatalog.classify({hashStatus:'ready',hash:file.sha256}),roleEvidence,...(voicePackage?{domain:'voice',modelId:voicePackage.modelId,packagePath:voicePackage.packagePath,relativePath:voicePackage.relativePath,fileRole:voicePackage.role}:{})};
     await owned.verify(proof,signal);
     const result=await onFilesPublished({environmentId,files:[proof]});return typeof result==='string'?result:Array.isArray(result?.warnings)?result.warnings.join('\n'):result?.warning;
   }

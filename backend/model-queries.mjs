@@ -7,6 +7,10 @@ const fail = (statusCode, message) => Object.assign(new Error(message), { status
 export function createModelQueries({ library, civitai, hashEnrichment, assetProvenance }) {
   const decorate = item => assetProvenance.decorate(civitai.decorate(hashEnrichment.decorateModel(item)));
   const decorateSummaries = items => civitai.decorateSummaries(items.map(item => hashEnrichment.decorateModel(item))).map(item => modelSummary(assetProvenance.decorate(item)));
+  const decorateRoleSummaries = items => {
+    const cached = typeof civitai.decorateRoleSummaries === 'function' ? civitai.decorateRoleSummaries(items) : items;
+    return typeof assetProvenance.decorateRoleSummaries === 'function' ? assetProvenance.decorateRoleSummaries(cached) : cached;
+  };
   function list(input = {}) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw fail(400, 'Model filters must be an object.');
     const view = input.view ?? 'full';
@@ -31,5 +35,5 @@ export function createModelQueries({ library, civitai, hashEnrichment, assetProv
     if (!item) throw fail(404, 'The model could not be found.');
     return decorate(item);
   }
-  return { list, read, decorateSummaries, ...(civitai.subscribeRelations ? { subscribeMetadata: listener => civitai.subscribeRelations(listener) } : {}) };
+  return { list, read, decorateSummaries, decorateRoleSummaries, ...(civitai.subscribeRelations ? { subscribeMetadata: listener => civitai.subscribeRelations(listener) } : {}) };
 }

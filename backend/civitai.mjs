@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { civitaiModelRoleSignal } from './model-role-source-signals.mjs';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -103,9 +104,28 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   }
   function getMatch(id){return adaptMatch(parse(db.prepare('SELECT data FROM matches WHERE asset_id=?').get(id)?.data));}
   function writeMatch(id,rev,data){const item=currentModel(id);if(!item)throw fail(404,'The model no longer exists.');if(item.availability!=='available'||revision(item)!==rev)throw fail(409,'The local file changed during synchronization.');db.prepare('INSERT INTO matches VALUES(?,?,?) ON CONFLICT(asset_id) DO UPDATE SET revision=excluded.revision,data=excluded.data').run(id,rev,JSON.stringify(data));notifyRelations();videoPrefetch?.wake();return data;}
-  function decorate(item){if(!item)return item;const row=db.prepare('SELECT * FROM matches WHERE asset_id=?').get(item.id);if(!row)return {...item,civitai:{status:'not-checked'}};const match=adaptMatch(parse(row.data,{}));if(row.revision!==revision(item)||item.availability!=='available')return {...item,civitai:{...match,status:'stale'}};const v=match.version,remoteMedia=settings().mediaEnabled?versionCover(v):null;return {...item,civitai:match,...(v&&['matched','unavailable'].includes(match.status)?{displayName:v.modelName||item.name,metadataSummary:{...item.metadataSummary,title:v.modelName,version:v.name,creator:v.creator,description:v.description,baseModel:v.baseModel,triggerWords:v.triggerWords,tags:v.tags,source:'civitai'},triggerWords:v.triggerWords}:{}),remoteMedia,remotePreview:remoteMedia?.posterUrl||null};}
+  function decorate(item){if(!item)return item;const row=db.prepare('SELECT * FROM matches WHERE asset_id=?').get(item.id);if(!row)return {...item,civitai:{status:'not-checked'},roleSignals:[]};const match=adaptMatch(parse(row.data,{}));if(row.revision!==revision(item)||item.availability!=='available')return {...item,civitai:{...match,status:'stale'},roleSignals:[]};const v=match.version,remoteMedia=settings().mediaEnabled?versionCover(v):null,signal=civitaiModelRoleSignal(item,match);return {...item,civitai:match,roleSignals:signal?[signal]:[],...(v&&['matched','unavailable'].includes(match.status)?{displayName:v.modelName||item.name,metadataSummary:{...item.metadataSummary,title:v.modelName,version:v.name,creator:v.creator,description:v.description,baseModel:v.baseModel,triggerWords:v.triggerWords,tags:v.tags,source:'civitai'},triggerWords:v.triggerWords}:{}),remoteMedia,remotePreview:remoteMedia?.posterUrl||null};}
+  // Role filtering reads cached identity and a bounded tag projection before
+  // pagination. It neither fetches providers nor constructs image previews.
+  function decorateRoleSummaries(items) {
+    if (!items.length) return [];
+    const paths = ['$.status','$.algorithm','$.digest','$.version.id','$.version.modelId','$.version.type','$.version.tags'];
+    const rows = db.prepare(`WITH requested(asset_id,sha256) AS (VALUES ${items.map(()=>'(?,?)').join(',')}) SELECT matches.asset_id,revision,
+      json_extract(CASE WHEN json_valid(data) THEN data ELSE '{}' END,${paths.map(value=>"'"+value+"'").join(',')}) AS evidence,
+      (SELECT json_extract(file.value,'$.hashes.SHA256') FROM json_each(CASE WHEN json_valid(data) THEN data ELSE '{}' END,'$.version.files') AS file
+        WHERE lower(json_extract(file.value,'$.hashes.SHA256'))=requested.sha256 LIMIT 1) AS exact_file_hash
+      FROM matches JOIN requested ON matches.asset_id=requested.asset_id`).all(...items.flatMap(item=>[item.id,String(item.hash||'').toLowerCase()]));
+    const matches = new Map(rows.map(row=>[row.asset_id,row]));
+    return items.map(item=>{
+      const row=matches.get(item.id);
+      if (!row || row.revision!==revision(item) || item.availability!=='available') return { ...item, roleSignals:[] };
+      const [status,algorithm,digest,id,modelId,type,tags]=parse(row.evidence,[]);
+      const signal=civitaiModelRoleSignal(item,{status,algorithm,digest,version:{id,modelId,type,tags,files:row.exact_file_hash?[{hashes:{SHA256:row.exact_file_hash}}]:[]}});
+      return { ...item, roleSignals:signal?[signal]:[] };
+    });
+  }
   const matchSummaryFields = ['status','checkedAt','refreshStatus','error','refreshError','reasonCode','unavailableAt','modelId','versionId','fileId','algorithm','digest'];
-  const versionSummaryFields = ['id','modelId','modelName','name','baseModel','type','creator','triggerWords'];
+  const versionSummaryFields = ['id','modelId','modelName','name','baseModel','type','creator','triggerWords','tags'];
   const coverSummaryFields = ['type','url','posterUrl','previewUrl','videoUrl','width','height'];
   const summaryPaths = [
     ...matchSummaryFields.map(key => '$.' + key),
@@ -114,6 +134,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   ];
   function decorateSummaries(items) {
     if (!items.length) return [];
+    const roleById = new Map(decorateRoleSummaries(items).map(item=>[item.id,item.roleSignals]));
     // Project cached matches in one page query. Neither raw provider payloads,
     // example metadata nor every image/file in a version enter the Node heap.
     const rows = db.prepare(`SELECT asset_id,revision,
@@ -125,21 +146,21 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     const mediaEnabled = readSetting('mediaEnabled', true);
     return items.map(item => {
       const row = matches.get(item.id);
-      if (!row) return { ...item, civitai: { status: 'not-checked' } };
+      if (!row) return { ...item, civitai: { status: 'not-checked' }, roleSignals:[] };
       const values = parse(row.summary, []);
       let position = 0;
       const take = fields => Object.fromEntries(fields.map(key => [key, values[position++]]).filter(([, value]) => value !== null && value !== undefined));
       const match = take(matchSummaryFields), version = take(versionSummaryFields), cover = take(coverSummaryFields);
       if (row.version_type === 'object') match.version = version;
-      if (row.revision !== revision(item) || item.availability !== 'available') return { ...item, civitai: { ...match, status: 'stale' } };
+      if (row.revision !== revision(item) || item.availability !== 'available') return { ...item, civitai: { ...match, status: 'stale' }, roleSignals:[] };
       // Normalize just the displayed cover through the same URL validation as
       // full details, including older video caches with only a preview URL.
       const image = mediaEnabled && row.cover_type === 'object' ? adaptImage(cover) : null;
       const remoteMedia = image ? versionCover({ images: [image] }) : null;
       const known = match.version && ['matched','unavailable'].includes(match.status);
-      return { ...item, civitai: match, ...(known ? {
+      return { ...item, civitai: match, roleSignals:roleById.get(item.id)||[], ...(known ? {
         displayName: version.modelName || item.name,
-        metadataSummary: { ...item.metadataSummary, title: version.modelName, version: version.name, creator: version.creator, baseModel: version.baseModel, source: 'civitai' },
+        metadataSummary: { ...item.metadataSummary, title: version.modelName, version: version.name, creator: version.creator, baseModel: version.baseModel, tags:version.tags, source: 'civitai' },
         triggerWords: version.triggerWords,
       } : {}), remoteMedia, remotePreview: remoteMedia?.posterUrl || null };
     });
@@ -671,5 +692,5 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       db.close();
     })();return closePromise;
   }
-  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
+  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
 }

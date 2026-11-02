@@ -2,6 +2,7 @@ import {promises as fs} from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
+import {createModelRoleSourceSignal} from './model-role-source-signals.mjs';
 import {hashIdentity,parseIdentity,plainText} from './civitai-client.mjs';
 import {fetchCivArchiveHashPage} from './civarchive-public.mjs';
 import {createProvenanceMedia} from './asset-provenance-media.mjs';
@@ -80,6 +81,28 @@ export async function createAssetProvenanceService({dataDir,library,civitai,fetc
    return{asset:{id,sha256:hash,hashRequired:!hash,primarySourceId:primary?.id||null,primarySelection:preferred?'manual':'automatic',localInstances:hash?library.findModelsBySha256(hash):[{id:m.id,file:m.file,path:m.path,availability:m.availability}]},sources,relatedReferences:relatedReferences(sources,hash),capabilities,archiveLookupUrl:hash?'https://civarchive.com/sha256/'+hash:null};
  }
  function selectPrimary(sources,preferred){return sources.find(s=>s.id===preferred&&s.primaryEligible)||sources.find(s=>s.provider==='huggingface'&&s.official&&s.primaryEligible)||sources.find(s=>s.provider==='civitai'&&s.primaryEligible&&s.status==='available')||sources.find(s=>s.provider==='civarchive'&&s.primaryEligible)||sources.find(s=>s.provider==='civitai'&&s.primaryEligible)||sources.find(s=>s.primaryEligible)||null;}
+ function decorateRoleSummaries(items){
+   const cache=new Map();
+   return items.map(item=>{
+     const hash=digest(item);if(!hash)return item;
+     let sources=cache.get(hash);
+     if(!sources){
+       // Exclude descriptions and media: role browsing consumes cached exact
+       // identities and small explicit publisher tags only.
+       sources=db.prepare("SELECT provider,url,json_extract(data,'$.verified','$.matchBasis','$.status','$.metadata.type','$.metadata.tags','$.metadata.modelId','$.metadata.versionId','$.metadata.repoId','$.metadata.commit') AS facts FROM sources WHERE sha256=? AND hidden=0").all(hash);cache.set(hash,sources);
+     }
+     const signals=[...(item.roleSignals||[])];
+     for(const source of sources){
+       const [verified,basis,status,type,tags,modelId,versionId,repoId,commit]=parse(source.facts)||[];
+       if(!verified||basis!=='full-sha256'||!['available','not-found','error'].includes(status))continue;
+       const signal=createModelRoleSourceSignal({item,provider:source.provider,sha256:hash,type,tags,modelId,versionId,repoId,commit,url:source.url});
+       if(signal)signals.push(signal);
+     }
+     const distinct=new Map(signals.map(signal=>[JSON.stringify([signal.provider,signal.sha256,signal.modelId,signal.versionId,signal.repoId,signal.commit,signal.type,[...(signal.tags||[])].sort()]),signal]));
+     return {...item,roleSignals:[...distinct.values()].slice(0,24)};
+   });
+ }
+ function decorateWithRoles(item){return item?decorateRoleSummaries([decorate(item)])[0]:item;}
  function decorate(item){
    if(!item)return item;const hash=digest(item);if(!hash)return item;const sources=rows(hash).map(expose),preferred=db.prepare('SELECT primary_source_id FROM assets WHERE sha256=?').get(hash)?.primary_source_id;
    const primary=selectPrimary(sources,preferred);if(!primary)return item;
@@ -159,5 +182,5 @@ export async function createAssetProvenanceService({dataDir,library,civitai,fetc
  });}
  function primary(id,{sourceId:chosen}){if(busy(id))throw fail(409,'Wait for the source check to finish.');const data=read(id),hash=data.asset.sha256;if(!hash)throw fail(409,'Compute the full SHA256 before choosing a representative source.');if(chosen!==null){const source=data.sources.find(s=>s.id===chosen);if(!source?.primaryEligible)throw fail(409,'Choose a source with verified file identity and saved metadata.');}db.prepare('INSERT INTO assets VALUES(?,?) ON CONFLICT(sha256) DO UPDATE SET primary_source_id=excluded.primary_source_id').run(hash,chosen);const result=read(id);emit('selected',result);return result;}
  function remove(id,sourceId){if(busy(id))throw fail(409,'Wait for the source check to finish.');const data=read(id),hash=data.asset.sha256;if(!hash)throw fail(404,'There are no linked sources.');get(hash,sourceId);db.prepare('UPDATE sources SET hidden=1 WHERE id=? AND sha256=?').run(sourceId,hash);db.prepare('UPDATE assets SET primary_source_id=NULL WHERE sha256=? AND primary_source_id=?').run(hash,sourceId);media.unregister(sourceId);const result=read(id);emit('unlinked',result);return result;}
- return{read,decorate,add,sync,primary,remove,async handle({method,path:route,body={}}){const thumbnail=route.match(/^\/api\/asset-provenance\/media\/([a-f0-9]{40})$/);if(thumbnail){if(!['GET','HEAD'].includes(method))throw fail(405,'Method not allowed.');return{file:await media.open(thumbnail[1])};}const match=route.match(/^\/api\/asset-provenance\/models\/([^/]+)(?:\/(sources|sync|primary)(?:\/([^/]+))?)?$/);if(!match)return null;const id=decodeURIComponent(match[1]);if(method==='GET'&&!match[2])return{data:read(id)};if(method==='POST'&&match[2]==='sources'&&!match[3])return{data:await add(id,body)};if(method==='POST'&&match[2]==='sync')return{data:await sync(id,body)};if(method==='POST'&&match[2]==='primary')return{data:primary(id,body)};if(method==='DELETE'&&match[2]==='sources'&&match[3])return{data:remove(id,decodeURIComponent(match[3]))};throw fail(405,'Method not allowed.');},async close(){closed=true;for(const c of controllers)c.abort();await Promise.allSettled([...active.values()]);await media.close();db.close();}};
+ return{read,decorate:decorateWithRoles,decorateRoleSummaries,add,sync,primary,remove,async handle({method,path:route,body={}}){const thumbnail=route.match(/^\/api\/asset-provenance\/media\/([a-f0-9]{40})$/);if(thumbnail){if(!['GET','HEAD'].includes(method))throw fail(405,'Method not allowed.');return{file:await media.open(thumbnail[1])};}const match=route.match(/^\/api\/asset-provenance\/models\/([^/]+)(?:\/(sources|sync|primary)(?:\/([^/]+))?)?$/);if(!match)return null;const id=decodeURIComponent(match[1]);if(method==='GET'&&!match[2])return{data:read(id)};if(method==='POST'&&match[2]==='sources'&&!match[3])return{data:await add(id,body)};if(method==='POST'&&match[2]==='sync')return{data:await sync(id,body)};if(method==='POST'&&match[2]==='primary')return{data:primary(id,body)};if(method==='DELETE'&&match[2]==='sources'&&match[3])return{data:remove(id,decodeURIComponent(match[3]))};throw fail(405,'Method not allowed.');},async close(){closed=true;for(const c of controllers)c.abort();await Promise.allSettled([...active.values()]);await media.close();db.close();}};
 }

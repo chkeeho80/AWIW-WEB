@@ -3,6 +3,7 @@ import { readModelMetadata } from "./model-metadata.js";
 import { renderAssetDetail } from "./asset-detail.js";
 import { isModelPackage, canManageModelFile, renderModelPackageDetail } from './model-package-view.js';
 import { relatedPreviewUrl } from "./related-assets.js";
+import { MODEL_CLASSIFICATION_PURPOSES } from './models-presentation.js';
 
 // Full metadata, file evidence, examples and related assets belong to this view.
 export function createModelsDetailView({ state, presentation, icon, provenance, openGallery }) {
@@ -61,16 +62,21 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
     const current = state.classification?.id === item.id ? state.classification : null;
     const mode = state.classificationDraft || current?.mode || (modelRole(item).source === 'user' ? modelRole(item).role : 'auto');
     const busy = state.classificationLoading || state.classificationSaving;
+    const purposes = MODEL_CLASSIFICATION_PURPOSES.filter(value => (state.classificationPurposeDraft || []).includes(value));
+    const unchanged = mode === current?.mode && (mode !== 'creative' || JSON.stringify(purposes) === JSON.stringify(MODEL_CLASSIFICATION_PURPOSES.filter(value => current?.selectedPurposes?.includes(value))));
+    const disabled = busy || !current || current.editable === false;
     const evidence = roleEvidence(item);
     const options = [['auto', 'roleAuto'], ['creative', 'roleCreative'], ['auxiliary', 'roleAuxiliary'], ['unknown', 'roleUnknown']]
       .map(([value, label]) => `<option value="${value}"${value === mode ? ' selected' : ''}>${text(label)}</option>`).join('');
     return `<div class="model-role-summary" data-model-role="${esc(modelRole(item).role)}"><strong>${esc(roleLabel(item))}</strong><span>${esc(roleSourceLabel(item))}</span></div>`
       + `<p class="model-section-note">${esc(roleReason(item))}</p>`
+      + (['auxiliary', 'other'].includes(item.browseGroup) || ['auxiliary', 'unknown'].includes(modelRole(item).role) ? button(text('classificationUseGeneration'), 'use-generation-model', item.id, 'small-button model-role-shortcut', busy || current?.editable === false) : '')
       + (modelRole(item).role === 'creative' && item.browseGroup === 'other' ? `<p class="model-section-note">${text('rolePrimaryUnconfirmed')}</p>` : '')
       + (evidence.length ? `<details class="model-metadata-item model-role-evidence"><summary>${text('classificationEvidence')}</summary><ul>${evidence.map(value => `<li>${esc(value)}</li>`).join('')}</ul></details>` : '')
       + `<details class="model-metadata-item model-role-editor" data-m-classification="${esc(item.id)}"><summary>${text('classificationChange')}</summary>`
-      + `<p class="model-section-note">${text('classificationHelp')}</p><div class="model-role-controls"><label><span>${text('classificationMode')}</span><select data-m-field="classificationMode" data-m-classification-mode${busy || !current || current.editable === false ? ' disabled' : ''}>${options}</select></label>`
-      + button(text(state.classificationSaving ? 'classificationSaving' : 'classificationSave'), 'save-classification', item.id, 'small-button', busy || !current?.revision || current.editable === false || state.classificationStale || mode === current.mode)
+      + `<p class="model-section-note">${text('classificationHelp')}</p><div class="model-role-controls"><label><span>${text('classificationMode')}</span><select data-m-field="classificationMode" data-m-classification-mode${disabled ? ' disabled' : ''}>${options}</select></label>`
+      + (mode === 'creative' ? `<fieldset class="model-role-purposes"${disabled ? ' disabled' : ''}><legend>${text('classificationPurposes')}</legend><div>${MODEL_CLASSIFICATION_PURPOSES.map(value => `<label><input type="checkbox" data-m-classification-purpose="${value}"${purposes.includes(value) ? ' checked' : ''}><span>${esc(purposeLabel(value))}</span></label>`).join('')}</div><p class="model-section-note">${text(purposes.length ? 'classificationPurposesHelp' : 'classificationPurposeRequired')}</p></fieldset>` : '')
+      + button(text(state.classificationSaving ? 'classificationSaving' : 'classificationSave'), 'save-classification', item.id, 'small-button', busy || !current?.revision || current.editable === false || state.classificationStale || unchanged || mode === 'creative' && !purposes.length)
       + '</div>' + (state.classificationLoading ? `<p class="model-section-note" role="status">${text('classificationLoading')}</p>` : '')
       + alert(state.classificationError) + (state.classificationError ? button(text('classificationReload'), 'reload-classification', item.id, 'small-button', busy) : '') + '</details>';
   }
