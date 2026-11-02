@@ -31,6 +31,7 @@ import { validateDownloadPath, routeDownload, pathKey, inspectDownloadDirectory,
 const now=()=>new Date().toISOString();
 const parse=(s,f=null)=>{try{return JSON.parse(s);}catch{return f;}};
 const revision=m=>[m.id,m.path,m.sizeBytes,m.modifiedAt,m.hash].join('|');
+const statSignature=info=>[info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].map(String).join(':');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const jobJson=field=>`json_extract(CASE WHEN json_valid(data) THEN data ELSE '{}' END,'$.${field}')`;
 export async function createCivitaiService({dataDir,library,fetchImpl=fetch,baseUrl='https://civitai.com',galleryProvider=()=>null,sourceSyncOptions={},videoPrefetchOptions={},filenameLookupOptions={},isForegroundBusy=()=>false,onActivity=()=>{},downloadReviewClock=Date.now,aria2Options={}}={}) {
@@ -504,6 +505,22 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     try{return await library.addSource(registration.path,{autoSync:true});}
     catch(error){registration=downloadRegistrationRoot(plan,library.listSources());if(registration.source)return registration.source;throw error;}
   }
+  async function linkDownloadedModel({sourceId,target,published,version,file,snapshot,signal}){
+    // This exact download was requested explicitly. Reuse its verified bytes and
+    // provider identity without changing the folder's automatic-sync preference.
+    if(!library.acceptVerifiedHash||!library.findModelIdentityCandidates)return;
+    await library.waitForScan(sourceId);signal.throwIfAborted();
+    await assertDownloadDirectory(snapshot);
+    const current=await fs.lstat(target,{bigint:true}),signature=statSignature(published);
+    if(!current.isFile()||current.isSymbolicLink()||statSignature(current)!==signature)throw fail(409,'The downloaded file changed before its Civitai information could be linked.');
+    const candidates=library.findModelIdentityCandidates({sizeBytes:[Number(current.size)]}).filter(item=>pathKey(item.path)===pathKey(target));
+    if(candidates.length!==1||candidates[0].signature!==signature)throw fail(409,'The downloaded model is not ready in the library. Scan its folder again.');
+    const id=candidates[0].id;
+    if(!await library.acceptVerifiedHash({path:target,signature,sha256:file.hashes.SHA256}))throw fail(409,'The downloaded model changed or its folder is busy. Retry its Civitai sync.');
+    signal.throwIfAborted();const item=currentModel(id);
+    if(!item||item.hashStatus!=='ready'||item.hash.toUpperCase()!==file.hashes.SHA256)throw fail(409,'The downloaded model hash could not be confirmed.');
+    writeMatch(id,revision(item),{status:'matched',refreshStatus:'complete',version,fileId:file.id,algorithm:'SHA256',digest:file.hashes.SHA256,fileRevision:sourceAssetRevision(item),checkedAt:now(),error:''});
+  }
   function download(payload,{review,resumeFrom}={}){
     const request=downloadRequest(payload),{versionId,fileId}=request;
     if(jobs().some(job=>job.kind==='download'&&running.has(job.id)&&job.payload.versionId===versionId&&job.payload.fileId===fileId&&(job.payload.sourceId||'')===(request.sourceId||'')&&(job.payload.destinationPath?pathKey(job.payload.destinationPath):'')===(request.destinationPath?pathKey(request.destinationPath):'')))throw fail(409,'This file is already being downloaded to that folder.');
@@ -570,7 +587,12 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
         downloadSignal.throwIfAborted();job.stage='publishing';job.verifiedDigest=file.hashes.SHA256;saveJob(job);
         await publishDownload(temporary,target,{identity:verifiedStat,rootIdentity:job.staging.rootIdentity,signal:downloadSignal,assertDirectory:()=>assertDownloadDirectory(snapshot)});job.committed=true;job.result={path:target,versionId,fileId,sha256:file.hashes.SHA256,sourceId};saveJob(job);
         await syncDirectory(root);await recoverDownloadStage(job);job.stage='indexing';saveJob(job);
-        try{await library.scanSource(sourceId,{paths:[target]});}catch(error){job.warning=[job.warning,'The model was downloaded and verified, but its folder needs another scan: '+error.message].filter(Boolean).join('\n');}
+        try{
+          const published=await fs.lstat(target,{bigint:true});
+          if(!published.isFile()||published.isSymbolicLink()||['dev','ino','size','mtimeNs'].some(key=>published[key]!==verifiedStat[key]))throw fail(409,'The published model changed after download verification.');
+          await library.scanSource(sourceId,{paths:[target]});
+          await linkDownloadedModel({sourceId,target,published,version,file,snapshot,signal});
+        }catch(error){job.warning=[job.warning,'The model was downloaded and verified, but its library information needs another scan or Civitai sync: '+error.message].filter(Boolean).join('\n');}
         job.stage='complete';
       }finally{
         clearTimeout(idleTimer);downloadSignal.removeEventListener('abort',abortReader);await reader?.cancel().catch(()=>{});if(!reader)await response?.body?.cancel().catch(()=>{});await handle?.close().catch(()=>{});const recovery=await recoverDownloadStage(job);job.resumeAvailable=!!recovery.retained;if(!recovery.retained)job.staging=null;downloadTargets.delete(targetKey);
