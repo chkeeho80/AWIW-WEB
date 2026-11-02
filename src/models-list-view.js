@@ -12,7 +12,7 @@ export function createModelsListView({
   const {
     esc, tr, text, locale, ct, button, option, alert, formatBytes, formatDate,
     itemStatus, remotePreviewLabel, coverMedia, preview, modelTitle,
-    familyLabel, familyName, cardSubtitle, itemWarning, groupLabel, purposeLabel,
+    familyLabel, familyName, familyBadgeLabel, browseGroup, cardSubtitle, itemWarning, groupLabel, purposeLabel,
   } = presentation;
 
   function selectionBar() {
@@ -66,7 +66,7 @@ export function createModelsListView({
       <button type="button" data-m-scope="classification" aria-pressed="${state.scope === 'classification'}">${text('classification')}</button>
       <button type="button" data-m-scope="folders" aria-pressed="${state.scope === 'folders'}">${text('folders')}</button>
     </div>${state.scope === 'folders' ? folderSort.render({ escapeHtml: esc }) : ''}<div class="scope-options model-scope-options">${rows}</div>
-    <p class="rail-footnote">${text(state.scope === 'classification' && state.group === 'other' ? 'otherCategoryHint' : 'libraryHint')}</p>`;
+    <p class="rail-footnote">${text(state.scope === 'classification' && state.group === 'other' ? 'otherCategoryHint' : state.scope === 'classification' && state.group === 'auxiliary' ? 'auxiliaryCategoryHint' : 'libraryHint')}</p>`;
   }
 
   function folderBranch(node, depth = 0) {
@@ -98,8 +98,8 @@ export function createModelsListView({
     const provider = item.remotePreview && !item.hasPreview
       ? `<span class="model-badge model-civitai-badge">${esc(remotePreviewLabel(item))}</span>` : '';
     return `<div class="model-overlay-top">
-      <span class="model-badge model-kind-badge">${esc((item.kind || 'OTHER').toUpperCase())}</span>
-      <span class="model-badge model-base-badge" title="${esc(familyName(familyLabel(item)))}">${esc(familyLabel(item))}</span>
+      <span class="model-badge model-kind-badge${browseGroup(item) === 'auxiliary' ? ' model-auxiliary-badge' : ''}">${esc(groupLabel(browseGroup(item)))}</span>
+      <span class="model-badge model-base-badge" title="${esc(familyBadgeLabel(item) === familyLabel(item) ? familyName(familyLabel(item)) : familyBadgeLabel(item))}">${esc(familyBadgeLabel(item))}</span>
     </div>${warning}${provider}`;
   }
 
@@ -123,7 +123,7 @@ export function createModelsListView({
       <div class="asset-card-details">
         <button type="button" class="asset-name" data-m-select="${esc(item.id)}" title="${esc(title)}">${esc(title)}</button>
         <div class="model-card-subtitle" title="${esc(subtitle)}">${esc(subtitle)}</div>
-        <div class="model-list-classification" title="${esc(item.file || item.path)}">${isModelPackage(item) ? esc((item.purposes || []).map(value => purposeLabel(value)).join(' · ')) : `${esc(item.kind)} · ${esc(familyLabel(item))} · ${esc(item.file)}`}</div>
+        <div class="model-list-classification" title="${esc(item.file || item.path)}">${isModelPackage(item) ? esc((item.purposes || []).map(value => purposeLabel(value)).join(' · ')) : `${esc(item.kind)} · ${esc(familyBadgeLabel(item))} · ${esc(item.file)}`}</div>
         ${listWarning}
       </div>${listFacts}</article>`;
   }
@@ -140,6 +140,13 @@ export function createModelsListView({
         <p>${esc(state.listError || state.sourceError)}</p>${button(tr('retry'), 'refresh')}</div>`;
     }
     if (!state.items.length) {
+      const hiddenGroups = ['auxiliary', 'other'].flatMap(id => {
+        const group = state.facets.groups.find(value => value.id === id && Number(value.count) > 0);
+        return group ? [group] : [];
+      });
+      const creativeOnlyEmpty = state.scope === 'classification' && state.group === 'all' && hiddenGroups.length
+        && !state.query && state.status === 'all' && state.metadata === 'all' && state.base === 'all' && state.sourceId === 'all' && !state.folder;
+      if (creativeOnlyEmpty) return `<div class="empty-state">${icon('box')}<h2>${text('noCreativeModels')}</h2><p>${text('noCreativeModelsHint')}</p><div class="model-empty-actions">${hiddenGroups.map(group => `<button type="button" class="button" data-m-group="${esc(group.id)}">${esc(groupLabel(group.id, group.label))}</button>`).join('')}</div></div>`;
       const filtered = viewFiltered();
       const scanning = state.sources.some(isSourceRunning);
       return `<div class="empty-state">${icon(scanning ? 'rotate-ccw' : 'search')}

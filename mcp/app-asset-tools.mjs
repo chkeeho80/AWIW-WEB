@@ -78,8 +78,8 @@ export function createAppAssetTools(http) {
   const write = (domain, action, summary, required = false) => effect(domain, action, required ? 'required' : 'none', summary);
   const page = { offset, limit };
 
-  add('models_search', 'Search the unified local model asset catalog. Includes purpose/type/family and file-versus-package capabilities; does not hash, download, scan or infer readiness from filenames.',
-    { query: text(500).optional(), group: z.enum(['all', 'checkpoints', 'diffusion', 'loras', 'other']).optional(), sourceId: id.optional(), folder: relative.optional(),
+  add('models_search', 'Search the unified local model asset catalog, including the Auxiliary models group. Includes purpose/type/family, browseGroup, modelRole with its evidence and file-versus-package capabilities; does not hash, download, scan or infer readiness from filenames.',
+    { query: text(500).optional(), group: z.enum(['all', 'checkpoints', 'diffusion', 'loras', 'auxiliary', 'other']).optional(), sourceId: id.optional(), folder: relative.optional(),
       status: z.enum(['all', 'available', 'missing', 'unverified']).optional(), base: text(100).optional(), family: text(100).optional(), metadata: z.enum(['all', 'synced', 'missing']).optional(),
       sort: z.enum(['recent', 'oldest', 'name', 'name-desc']).optional(), scope: z.enum(['all', 'models', 'components']).optional(), purpose: text(100).optional(), componentKind: z.enum(['all', ...COMPONENT_KINDS.map(([kind]) => kind)]).optional(), ...page },
     input => ({ path: '/api/model-assets', query: { ...selectedFields(input, ['group', 'sourceId', 'folder', 'status', 'base', 'family', 'metadata', 'sort', 'scope', 'purpose', 'componentKind', 'offset', 'limit']), q: input.query || '', view: 'summary' } }),

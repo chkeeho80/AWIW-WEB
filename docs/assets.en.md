@@ -14,6 +14,14 @@ Large libraries can take time to prepare. Ready items remain usable while backgr
 
 Removing a folder registration removes its catalog scope; it does not delete that folder's originals. If you move originals outside AWIW, update the registration and scan state rather than assuming catalog entries are restored files.
 
+## Model roles and auxiliary models
+
+Under model types, **Auxiliary models** contains files with a confirmed acceleration, editing, processing or upscaling role. **Other** contains files without a confirmed creative type or role, plus managed model packages. The default **All models** list omits Auxiliary and Other while keeping the full library count. Select the corresponding type or use folder browsing to inspect these files.
+
+Automatic classification uses verified Model Hub file hashes, inspected structures and established model information. A filename or the presence of Civitai metadata alone does not establish a support role. Ordinary style and character LoRAs and confirmed generation backbones remain creative models.
+
+Open an individual file's **Details → Overview → Model identity** to see its role and evidence. Expand **Change classification**, choose Auto, Creative model, Auxiliary model or Unclassified, and save. **Auto** restores the available evidence. The original file type and location remain intact; choices are stored in a separate local preference inside the data folder. A replacement file does not automatically inherit the old file's choice.
+
 ## Civitai information
 
 To use authenticated Civitai synchronization, save your API key in **Settings → Civitai**. The settings page links to key creation. After saving, return to the folder and retry synchronization. You can register local assets without a key.

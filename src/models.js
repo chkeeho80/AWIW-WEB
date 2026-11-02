@@ -29,6 +29,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     items: [], total: 0, facets: { total: null, purposes: [], groups: [], bases: [], statuses: [], familyGroups: [], folders: [] }, listLoading: false, listError: '', listRetry: 'refresh',
     query: '', purpose: 'all', group: 'all', sourceId: 'all', folder: '', expandedModelFolders: new Set(), collapsedDrives: new Set(), status: 'all', metadata: 'all', base: 'all', sort: 'recent', rangeLimit: 60, limit: 60, scope: 'classification', view: 'large', collapsedGroups: new Set(['checkpoints', 'diffusion', 'loras', 'other']), detailTab: 'overview',
     selected: '', detail: null, detailLoading: false, detailError: '', previewOpen: false, syncJob: null, selectionMode:false, selectedIds:new Set(),
+    classification: null, classificationDraft: '', classificationLoading: false, classificationSaving: false, classificationError: '', classificationStale: false,
     removeRecord: '', recordBusy: false, recordError: '',
     related: null, relatedLoading: false, relatedError: '', previewChoice: null, openingPreview: null,
     manageOpen: false, folderPath: '', selectedFolders: [], folderResults: [], registerAutoSync: true, sourceBusy: false, sourceActionError: '', removeSource: '', expandedSources: new Set(),
@@ -48,6 +49,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   let listRequest = null;
   let appendRequest = null;
   let detailSequence = 0;
+  let classificationSequence = 0;
   let relatedSequence = 0;
   let relatedRequest = null;
   let relatedTimer = null;
@@ -105,7 +107,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
       });
       const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(serverMessage(data?.error?.message) || tr('requestFailed', { status: response.status }));
+      if (!response.ok) throw Object.assign(new Error(serverMessage(data?.error?.message) || tr('requestFailed', { status: response.status })), { statusCode: response.status });
       if (data === null && response.status !== 204) throw new Error(tr('unreadableResponse'));
       return data;
     } finally { requests.delete(controller); }
@@ -403,7 +405,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     } finally { if (active(token) && sequence === sourceSequence) state.sourceLoading = false; }
   }
   function modelQuery() {
-    const excludeOther = state.scope === 'classification' && state.purpose === 'all' && state.group === 'all';
+    const excludeOther = state.scope === 'classification' && state.group === 'all';
     return new URLSearchParams({ q: state.query, group: state.group, sourceId: state.sourceId, ...(state.folder ? { folder: state.folder } : {}), status: state.status, metadata: state.metadata, family: state.base, sort: state.sort, view: 'summary', scope: getLibraryScope() === 'models' ? 'models' : 'all', purpose:state.purpose, ...(excludeOther ? { excludeOther: 'true' } : {}) });
   }
   function resetModelRange() {
@@ -486,6 +488,57 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       if (['ready', 'error'].includes(data.hashStatus)) state.hashPending.delete(id);
     } catch (error) { if (active(token) && sequence === detailSequence && state.selected === id && !isAbort(error)) { state.detailError = error.message; state.hashPending.delete(id); } }
     finally { if (active(token) && sequence === detailSequence&&state.selected===id) { state.detailLoading = false; refresh(); schedulePoll(); } }
+  }
+  function resetClassification() {
+    ++classificationSequence;
+    Object.assign(state, { classification: null, classificationDraft: '', classificationLoading: false, classificationSaving: false, classificationError: '', classificationStale: false });
+  }
+  function validClassification(data, id) {
+    return data?.id === id && ['auto', 'creative', 'auxiliary', 'unknown'].includes(data.mode)
+      && typeof data.revision === 'string' && data.revision.length > 0 && data.revision.length <= 256
+      && ['creative', 'auxiliary', 'unknown'].includes(data.modelRole?.role)
+      && ['checkpoints', 'diffusion', 'loras', 'auxiliary', 'other'].includes(data.browseGroup);
+  }
+  async function loadClassification(id, { preserveDraft = false } = {}) {
+    if (!id || id !== state.selected || state.detail?.remoteOnly || isModelPackage(state.detail)
+      || id.startsWith('civitai:') || id.startsWith('package:') || state.classificationLoading || state.classificationSaving) return;
+    const token = epoch, sequence = ++classificationSequence, draft = state.classificationDraft;
+    state.classificationLoading = true; state.classificationError = ''; refresh();
+    try {
+      const data = await api('/api/model-assets/' + idPath(id) + '/classification');
+      if (!active(token) || sequence !== classificationSequence || state.selected !== id) return;
+      if (!validClassification(data, id)) throw new Error(tr('classificationInvalid'));
+      state.classification = data; state.classificationDraft = preserveDraft && draft ? draft : data.mode; state.classificationStale = false;
+      if (state.detail?.id === id) state.detail = { ...state.detail, modelRole: data.modelRole, browseGroup: data.browseGroup };
+    } catch (error) {
+      if (active(token) && sequence === classificationSequence && state.selected === id && !isAbort(error)) state.classificationError = error.message;
+    } finally {
+      if (active(token) && sequence === classificationSequence && state.selected === id) { state.classificationLoading = false; refresh(); }
+    }
+  }
+  async function saveClassification() {
+    const id = state.selected, current = state.classification, mode = state.classificationDraft;
+    if (!id || state.classificationLoading || state.classificationSaving || state.classificationStale
+      || current?.id !== id || current.editable === false || isModelPackage(state.detail) || state.detail?.remoteOnly
+      || !['auto', 'creative', 'auxiliary', 'unknown'].includes(mode) || current.mode === mode) return;
+    const token = epoch, sequence = classificationSequence;
+    state.classificationSaving = true; state.classificationError = ''; refresh();
+    try {
+      const data = await api('/api/model-assets/' + idPath(id) + '/classification', { method: 'PUT', body: { mode, revision: current.revision } });
+      if (!active(token) || sequence !== classificationSequence || state.selected !== id) return;
+      if (!validClassification(data, id) || data.mode !== mode) throw new Error(tr('classificationInvalid'));
+      state.classification = data; state.classificationDraft = data.mode;
+      if (state.detail?.id === id) state.detail = { ...state.detail, modelRole: data.modelRole, browseGroup: data.browseGroup };
+      await Promise.all([loadModels({ quiet: true }), loadDetail(id, { quiet: true })]);
+      if (active(token) && sequence === classificationSequence && state.selected === id) toast(tr('classificationSaved'), { kind: 'success' });
+    } catch (error) {
+      if (active(token) && sequence === classificationSequence && state.selected === id && !isAbort(error)) {
+        state.classificationStale = error.statusCode === 409;
+        state.classificationError = state.classificationStale ? tr('classificationChanged') : error.message;
+      }
+    } finally {
+      if (active(token) && sequence === classificationSequence && state.selected === id) { state.classificationSaving = false; refresh(); }
+    }
   }
   function scheduleRelated(){
     clearTimeout(relatedTimer);relatedTimer=null;
@@ -678,7 +731,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   function selectModel(id,options={}) {
     if(!id||typeof id!=='string')return Promise.resolve();
     if(id.startsWith('civitai:')&&!/^civitai:[1-9]\d*$/.test(id)){toast(tr('invalidDetail'));return Promise.resolve();}
-    modelDownloads.close();
+    modelDownloads.close(); resetClassification();
     ++closeSequence;++detailSequence;++relatedSequence;
     clearTimeout(relatedTimer);relatedTimer=null;
     videos.pauseAll();
@@ -702,7 +755,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     videos.pauseAll();
     const closing=++closeSequence,id=state.selected;++detailSequence;++relatedSequence;
     clearTimeout(relatedTimer);relatedTimer=null;
-    const clear=()=>{if(closeSequence!==closing||state.selected!==id)return;state.previewOpen=false;state.previewChoice=null;state.openingPreview=null;state.selected='';state.detail=null;state.detailError='';state.detailLoading=false;state.related=null;state.relatedLoading=false;state.relatedError='';refresh();schedulePoll();restoreListPosition();};
+    const clear=()=>{if(closeSequence!==closing||state.selected!==id)return;resetClassification();state.previewOpen=false;state.previewChoice=null;state.openingPreview=null;state.selected='';state.detail=null;state.detailError='';state.detailLoading=false;state.related=null;state.relatedLoading=false;state.relatedError='';refresh();schedulePoll();restoreListPosition();};
     if(root)await motion.leave(clear);else clear();
     if(closeSequence===closing&&!state.selected&&options.history!==false)onDetailChange(null,options);
   }
@@ -726,6 +779,10 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     window.addEventListener?.('awiw:gallery-prepared',()=>{if(state.selected&&!state.selected.startsWith('civitai:'))loadRelated(state.selected,{quiet:true});},{signal});
     window.addEventListener?.('resize',updateExampleNavigation,{signal});
     root.addEventListener('scroll',event=>{if(event.target.hasAttribute?.('data-m-example-strip'))updateExampleNavigation();},{signal,capture:true});
+    root.addEventListener('toggle', event => {
+      const id = event.target.dataset?.mClassification;
+      if (id && event.target.open && id === state.selected && state.classification?.id !== id && !state.classificationError) void loadClassification(id);
+    }, { signal, capture: true });
 
     root.addEventListener('input', event => {
       const field = event.target.dataset.mField; if (!field) return;
@@ -736,6 +793,10 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     root.addEventListener('compositionstart', event => { if (event.target.dataset.mField === 'query') { composingQuery = true; clearTimeout(queryTimer); queryTimer = null; } }, { signal });
     root.addEventListener('compositionend', event => { if (event.target.dataset.mField === 'query') { composingQuery = false; state.query = event.target.value; resetModelRange(); clearTimeout(queryTimer); queryTimer = setTimeout(() => { queryTimer = null; loadModels(); }, 300); } }, { signal });
     root.addEventListener('change', event => {
+      if (event.target.hasAttribute?.('data-m-classification-mode')) {
+        if (!state.classificationLoading && !state.classificationSaving && ['auto', 'creative', 'auxiliary', 'unknown'].includes(event.target.value)) { state.classificationDraft = event.target.value; refresh(); }
+        return;
+      }
       if (event.target.dataset.assetFolderSort === 'models') { folderSort.set(event.target.value); refresh(); return; }
       if(event.target.dataset.mSelectItem){const id=event.target.dataset.mSelectItem;toggleSelected(id);root.querySelector('[data-m-select-item='+JSON.stringify(id)+']')?.focus();return;}
       if (event.target.hasAttribute?.('data-m-auto-sync') || event.target.dataset.mAutoSync !== undefined) {
@@ -780,6 +841,8 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       if (d.mScope) { state.scope = d.mScope; state.group = 'all'; state.sourceId = 'all'; state.folder = ''; state.base = 'all'; resetModelRange(); clearTimeout(queryTimer); queryTimer = null; loadModels(); return; }
       if (d.mView) { state.view = d.mView; refresh(); return; }
       switch (d.mAction) {
+        case 'save-classification': void saveClassification(); break;
+        case 'reload-classification': void loadClassification(state.selected, { preserveDraft: true }); break;
         case 'selection-mode': state.selectionMode=!state.selectionMode;if(!state.selectionMode)state.selectedIds.clear();refresh();break;
         case 'select-loaded': for(const item of state.items)if(canSelectModelFile(item)&&state.selectedIds.size<500)state.selectedIds.add(item.id);refresh();break;
         case 'clear-selection': state.selectedIds.clear();refresh();break;
@@ -868,6 +931,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     reload().then(restoreMountedList).finally(()=>{for(const name of ['wheel','touchstart','pointerdown','keydown'])window.removeEventListener?.(name,interruptRestore);});
   }
   function unmount() {
+    resetClassification();
     if(root&&!state.selected)listPosition=captureListPosition();
     videos.dispose();
     modelDownloads.close();

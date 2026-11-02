@@ -2703,8 +2703,8 @@
     },
     {
       "path": "backend/model-asset-catalog.mjs",
-      "sha256": "57e3a9a44c5661f922b63e4e5bc7951c85d534d4842cac33db8baf5f80e09b9b",
-      "size": 19926,
+      "sha256": "d12242e38f23ba1c57e212765f5feb5d7b419c497310c8d53d22a5baccb7c0ce",
+      "size": 21596,
       "text": true
     },
     {
@@ -2723,6 +2723,18 @@
       "path": "backend/model-queries.mjs",
       "sha256": "1d21e39abef4895a961d655f29fb2ded739994fc359eff3d7930c118d983e682",
       "size": 2209,
+      "text": true
+    },
+    {
+      "path": "backend/model-role-classifier.mjs",
+      "sha256": "2a940bc31efca3563ce2d0fba6e6cc26ba9c0e785d2c210e924c4a32787da22e",
+      "size": 6741,
+      "text": true
+    },
+    {
+      "path": "backend/model-role-overrides.mjs",
+      "sha256": "2197c319eb9027f112960609aa638cfac236c503fa6fb7bc91546b2f4a40dba9",
+      "size": 6347,
       "text": true
     },
     {
@@ -3141,14 +3153,14 @@
     },
     {
       "path": "docs/assets.en.md",
-      "sha256": "1fd36912fa88c10d7a4f9822a1545171f25a3410934b11334d7e4d81a4047a34",
-      "size": 4366,
+      "sha256": "3cad38640defb41bcff0e1afcb324c52e7b165e9ad83637ddd5ef263c7a272f0",
+      "size": 5547,
       "text": true
     },
     {
       "path": "docs/assets.md",
-      "sha256": "01f4d52083d640d2cfb03e344d3896e08ba81d68bb556d13e22f56d2091f1f11",
-      "size": 5122,
+      "sha256": "7ab3005129334800804342adbf58ba3c7d51090987b5bddf41e30e22bfdde4b0",
+      "size": 6460,
       "text": true
     },
     {
@@ -3483,8 +3495,8 @@
     },
     {
       "path": "mcp/app-asset-tools.mjs",
-      "sha256": "d6e545d7b049ccca6b0705d95c35423464a32eb843f087b6c7d418967d002cbf",
-      "size": 50787,
+      "sha256": "501b205284b0d7248a41850aacf66110d2c477613b18e94f4823b59b935b9188",
+      "size": 50880,
       "text": true
     },
     {
@@ -7671,8 +7683,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "0699b42c4304a3fdc6b662ade45c15c4ab12f230f27368d291853833389b90a8",
-      "size": 67827,
+      "sha256": "72ee0f358322618a2986ef1b459e1cc141cd3938aa70136528d8f3d4ecd6dd13",
+      "size": 68724,
       "text": true
     },
     {
@@ -9237,8 +9249,8 @@
     },
     {
       "path": "src/locales/models.js",
-      "sha256": "0bb14a43a44463e2bed53733974a14b7c87fb726460a466c026b9c9154a9409d",
-      "size": 42721,
+      "sha256": "ff9f37b4088f6cf31da48662d1df172753ae7d8eedba5eeb90c4c86a7307997a",
+      "size": 48897,
       "text": true
     },
     {
@@ -9333,8 +9345,8 @@
     },
     {
       "path": "src/models-detail-view.js",
-      "sha256": "4b81bef64dfbf09016ac5698ab9b756d041e42487478840ca3c753ad336a4f01",
-      "size": 27550,
+      "sha256": "e16eb10544fc0a36d355a4d457c83672b2949fdc7bbd8d499d2d321d96f4186d",
+      "size": 30060,
       "text": true
     },
     {
@@ -9345,26 +9357,26 @@
     },
     {
       "path": "src/models-list-view.js",
-      "sha256": "c96c51b08545056832eeb6c9f844b1bcc401ce49afda224a38baccb0e7d0bfd8",
-      "size": 21378,
+      "sha256": "05e50403a92075ea616b621315ccfa666ebbf7213aa0da85ab7f280a99ba3919",
+      "size": 22477,
       "text": true
     },
     {
       "path": "src/models-presentation.js",
-      "sha256": "e029525d2fb26b37b253359c0bd240b54e9231281d7bb81d1a0d87886be51eb2",
-      "size": 8359,
+      "sha256": "bf30918d3471020a3a07596863b92cec752fbba5c444d8d80e70877d2e8e3311",
+      "size": 11682,
       "text": true
     },
     {
       "path": "src/models.css",
-      "sha256": "ec3c6547d97d663c42827dfaa642a5fbd055fd7e217b18c5f6cdb40def415541",
-      "size": 38470,
+      "sha256": "242d5a09de784c84fd6852c996c9c8954a131db1a526a7172f8e298749b63b23",
+      "size": 39451,
       "text": true
     },
     {
       "path": "src/models.js",
-      "sha256": "d731513ed827fedc8492893199fa17ce49a70afa10c3319f842d3eb026a4e24a",
-      "size": 89018,
+      "sha256": "c29345a223e85bf182171458affe143db3143a38b267627d89532458d7236359",
+      "size": 94024,
       "text": true
     },
     {

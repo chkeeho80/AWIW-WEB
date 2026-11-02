@@ -291,3 +291,10 @@
 
 .real-models .model-type-classification { display: grid; gap: 4px; grid-column: 1 / -1; min-width: 0; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .real-models .rail-section-title { margin: 0 10px 6px; font-size: 11px; font-weight: 600; color: var(--muted); }
+
+.model-auxiliary-badge{background:var(--info-bg,#e9f1fa);border-color:var(--info-border,#b9cbe1);color:var(--info-ink,#33546f)}
+.model-role-summary{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;margin:16px 0 8px;font-size:12px}
+.model-role-summary>strong{color:var(--ink);font-weight:600}.model-role-summary>span{font-size:11px;color:var(--muted)}
+.model-role-controls{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin:12px 0}.model-role-controls>label{display:grid;gap:6px;flex:1 1 170px;min-width:0;font-size:11px;color:var(--muted)}
+.model-role-controls select{width:100%;min-height:34px;box-sizing:border-box;padding:6px 9px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);font:inherit}
+.model-role-controls>.button{min-height:34px;flex:0 0 auto}.model-role-editor>.model-notice{margin:10px 0}.model-role-evidence ul{padding-left:18px;margin:10px 0;font-size:11px;line-height:1.65;overflow-wrap:anywhere}

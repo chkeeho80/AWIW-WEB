@@ -74,8 +74,40 @@ export function createModelsPresentation({ state, icon, escapeHtml }) {
   function familyName(code) {
     return code === "OTHER" ? tr("other") : FAMILY_DESCRIPTIONS[code] || code;
   }
+  const browseGroup = item => ['checkpoints', 'diffusion', 'loras', 'auxiliary', 'other'].includes(item?.browseGroup) ? item.browseGroup : 'other';
+  const modelRole = item => ['creative', 'auxiliary', 'unknown'].includes(item?.modelRole?.role)
+    ? item.modelRole : { role: 'unknown', source: 'none', reason: 'insufficient-evidence', evidence: [] };
+  const roleLabel = item => tr({ creative: 'roleCreative', auxiliary: 'roleAuxiliary', unknown: 'roleUnknown' }[modelRole(item).role]);
+  const familyBadgeLabel = item => !item?.family || /^(?:other|unknown)$/i.test(item.family) ? tr('familyUnconfirmed') : familyLabel(item);
+  function roleSourceLabel(item) {
+    return tr(({ 'catalog-sha256': 'roleSourceCatalog', 'model-structure': 'roleSourceStructure', 'model-family': 'roleSourceFamily',
+      'managed-package': 'roleSourcePackage', 'component-kind': 'roleSourceComponent', user: 'roleSourceUser' })[modelRole(item).source] || 'roleSourceNone');
+  }
+  function roleReason(item) {
+    return tr(({ 'catalog-generation': 'roleReasonCatalogCreative', 'catalog-shared-generation': 'roleReasonCatalogShared',
+      'catalog-support': 'roleReasonCatalogAuxiliary', 'catalog-role-unresolved': 'roleReasonCatalogUnknown',
+      'validated-processing-role': 'roleReasonStructure', 'trusted-creative-family': 'roleReasonFamily',
+      'managed-creative-package': 'roleReasonPackage', 'declared-support-component': 'roleReasonComponent',
+      'user-choice': 'roleReasonUser' })[modelRole(item).reason] || 'roleReasonUnknown');
+  }
+  function roleEvidence(item) {
+    const usages = { 'text-encoder': ct('Text encoder', '텍스트 인코더'), vae: 'VAE', 'clip-vision': 'CLIP Vision', controlnet: 'ControlNet',
+      'model-patch': ct('Model patch', '모델 패치'), upscaler: ct('Upscaler', '업스케일러'), embedding: ct('Embedding', '임베딩'),
+      adapter: ct('Adapter', '어댑터'), 'edit-adapter': ct('Editing adapter', '편집 어댑터'), 'sampling-adapter': ct('Sampling adapter', '샘플링 어댑터'),
+      selection: ct('Region selection', '영역 선택'), upscale: ct('Upscale', '확대'), 'image-processing': ct('Image processing', '이미지 처리'),
+      'generation-model': tr('roleCreative') };
+    return (Array.isArray(modelRole(item).evidence) ? modelRole(item).evidence : []).slice(0, 24).flatMap(proof => {
+      if (!proof || typeof proof !== 'object' || Array.isArray(proof)) return [];
+      if (proof.bundleId) return [[proof.bundleId, proof.componentId, proof.variantId, usages[proof.usage] || usages[proof.componentRole]].filter(Boolean).join(' · ')];
+      if (proof.architecture) return [[proof.architecture, usages[proof.usage], Number.isSafeInteger(proof.tensorCount) ? tr('roleTensorEvidence', { count: proof.tensorCount }) : ''].filter(Boolean).join(' · ')];
+      if (proof.componentKind) return [usages[proof.componentKind] || ct('Support component', '보조 구성 요소')];
+      if (proof.family) return [[groupLabel(proof.group), familyName(proof.family), proof.kind].filter(Boolean).join(' · ')];
+      if (proof.modelId) return [[purposeLabel(proof.owner), proof.modelId].filter(Boolean).join(' · ')];
+      return [];
+    });
+  }
   function cardSubtitle(item) {
-    return item.metadataSummary?.version || (item.base && item.base !== "Unknown" ? item.base : familyLabel(item));
+    return item.metadataSummary?.version || (item.base && !/^(?:other|unknown)$/i.test(item.base) ? item.base : familyBadgeLabel(item));
   }
   function itemWarning(item) {
     return item.availability !== "available" || sourceFor(item)?.status === "error" || ["refreshing", "stale"].includes(item.refreshState);
@@ -93,7 +125,7 @@ export function createModelsPresentation({ state, icon, escapeHtml }) {
     return item.baseConfidence === "inferred" ? tr("inferredBase", { source, evidence: item.baseEvidence || item.base }) : tr("declaredBase", { source });
   }
   function groupLabel(id, fallback) {
-    return ["all", "checkpoints", "diffusion", "loras", "other"].includes(id) ? tr(id === "all" ? "allModels" : id) : fallback || id;
+    return ["all", "checkpoints", "diffusion", "loras", "auxiliary", "other"].includes(id) ? tr(id === "all" ? "allModels" : id) : fallback || id;
   }
-  return { esc, tr, text, locale, ct, button, option, alert, formatBytes, formatDate, facts, idPath, sourceFor, folderFor, itemStatus, previewKey, remotePreviewLabel, isVideo, coverMedia, videoPreview, preview, modelTitle, familyLabel, familyName, cardSubtitle, itemWarning, compactFacts, baseLabel, baseHint, groupLabel, purposeLabel };
+  return { esc, tr, text, locale, ct, button, option, alert, formatBytes, formatDate, facts, idPath, sourceFor, folderFor, itemStatus, previewKey, remotePreviewLabel, isVideo, coverMedia, videoPreview, preview, modelTitle, familyLabel, familyName, familyBadgeLabel, browseGroup, modelRole, roleLabel, roleSourceLabel, roleReason, roleEvidence, cardSubtitle, itemWarning, compactFacts, baseLabel, baseHint, groupLabel, purposeLabel };
 }

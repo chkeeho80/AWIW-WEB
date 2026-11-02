@@ -2,9 +2,11 @@ import path from 'node:path';
 import { modelSummary } from './model-summary.mjs';
 import { COMPONENT_KINDS } from './component-kinds.mjs';
 import { createModelPurposeCatalog } from './model-purpose-catalog.mjs';
+import { createModelRoleClassifier } from './model-role-classifier.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
-const groups = [['checkpoints','Checkpoints'],['diffusion','Diffusion'],['loras','LoRAs'],['other','Other']];
+const groups = [['checkpoints','Checkpoints'],['diffusion','Diffusion'],['loras','LoRAs'],['auxiliary','Auxiliary models'],['other','Other']];
+const primaryGroups = new Set(['checkpoints','diffusion','loras']);
 const statuses = [['available','Available'],['missing','Missing local file'],['unverified','Unverified']];
 const key = value => { const resolved = path.resolve(value || '.'); return process.platform === 'win32' ? resolved.toLowerCase() : resolved; };
 const inside = (root, file) => { const relative = path.relative(key(root), key(file)); return relative === '' || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)); };
@@ -14,26 +16,25 @@ const count = (rows, pick) => { const result = new Map(); for (const row of rows
 const facet = (choices, counts) => choices.map(([id,label]) => ({ id, label, count: counts.get(id) || 0 }));
 // Type remains the inspected loader/file type even when its family is unknown.
 // Purpose, type and family are independent dimensions in the unified browser.
-const category = item => item.entryType === 'package' || !groups.some(([id])=>id===item.group) ? 'other' : item.group;
-const otherBadge = value => typeof value !== 'string' || !value.trim() || value.trim().toUpperCase() === 'OTHER';
-// Only the opt-in right-side All models results omit these cards. Navigation
-// statistics, categories and original model DTOs retain their existing meaning.
-const hideFromAll = item => category(item) === 'other' || otherBadge(item.family) || otherBadge(item.kind);
+const category = item => item.browseGroup || 'other';
+const hideFromAll = item => ['auxiliary','other'].includes(category(item));
 const fileCapabilities = Object.freeze({ fileActions: true, selectable: true, metadata: true, hash: true });
 const packageCapabilities = Object.freeze({ fileActions: false, selectable: false, metadata: false, hash: false });
 
 // This is a bounded metadata projection over existing owners. Files keep their
 // original IDs and actions; packages do not acquire file or directory mutation
 // privileges merely because they appear in the same asset browser.
-export function createModelAssetCatalog({ library, modelQueries, getVoicePackages = async () => ({ items: [] }), getLocalAiPackages = async () => ({ items: [], sources: [] }), catalog, cacheMs = 1500, clock = () => Date.now() } = {}) {
+export function createModelAssetCatalog({ library, modelQueries, getVoicePackages = async () => ({ items: [] }), getLocalAiPackages = async () => ({ items: [], sources: [] }), catalog, roleOverrides, cacheMs = 1500, clock = () => Date.now() } = {}) {
   if (!library || !modelQueries) throw new Error('Model assets require the existing model library and queries.');
   const purposes = createModelPurposeCatalog(catalog === undefined ? {} : { catalog });
+  const roles = createModelRoleClassifier(catalog === undefined ? {} : { catalog });
   let cached = null, pending = null, revision = 0;
   const invalidate = () => { revision++; cached = null; };
   const unsubscribe = library.subscribe?.(invalidate);
   // Civitai's semantic notifications exclude preview registration/job writes in
   // its shared cache DB. Those writes must not rebuild every browsing title.
   const unsubscribeMetadata = modelQueries.subscribeMetadata?.(invalidate);
+  const unsubscribeRoles = roleOverrides?.subscribe(invalidate);
   const metadataRevision = () => library.getModelMetadataRevision?.({ includeCivitai: !modelQueries.subscribeMetadata }) ?? '';
   const current = state => state.revision === revision && state.metadataRevision === metadataRevision();
   function normalizeQuery(input = {}) {
@@ -54,7 +55,18 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     }
     return query;
   }
-  function fileEntry(item) { return { ...item, entryType:'file', ...purposes.classify(item), capabilities:{ ...fileCapabilities } }; }
+  function rolePreference(item) {
+    if (item.entryType === 'package' || !roleOverrides) return { mode:'auto', revision:'', editable:false };
+    try { return { ...roleOverrides.get(item), editable:true }; }
+    catch (error) { if (error.statusCode === 409) return { mode:'auto', revision:'', editable:false }; throw error; }
+  }
+  function withRole(item) {
+    const preference = rolePreference(item), automatic = roles.classify(item);
+    const modelRole = preference.mode === 'auto' ? automatic : { role:preference.mode, source:'user', reason:'user-choice', evidence:[] };
+    const browseGroup = modelRole.role === 'auxiliary' ? 'auxiliary' : modelRole.role === 'creative' && item.entryType !== 'package' && primaryGroups.has(item.group) ? item.group : 'other';
+    return { ...item, modelRole, browseGroup };
+  }
+  function fileEntry(item) { return withRole({ ...item, entryType:'file', ...purposes.classify(item), capabilities:{ ...fileCapabilities } }); }
   function packageEntry(item, owner, sources, rawByPath, rawById) {
     const modelId = item.modelId || item.id, id = `package:${owner}:${modelId}`;
     const bundle = purposes.bundle(item.bundleId);
@@ -72,7 +84,7 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     const present = Number.isFinite(item.presentCount) ? item.presentCount : files.filter(file => file.present).length;
     const sizeBytes = Number.isFinite(item.sizeBytes) ? item.sizeBytes : files.reduce((sum,file) => sum + (file.present ? Number(file.sizeBytes) || 0 : 0),0);
     const availability = item.availability || (present || item.modelReady === true ? 'available' : 'missing');
-    return {
+    return withRole({
       id, entryType:'package', name:item.label || item.name || modelId, displayName:item.label || item.name || modelId,
       file:'', path:item.path || '', sourceId, folder:item.folder || (source?.path && item.path ? path.relative(source.path,item.path) : ''),
       extension:'', group:'other', kind:item.role?.toUpperCase() || (owner === 'local-ai' ? 'LOCAL AI' : 'MODEL'), componentKind:'',
@@ -82,7 +94,7 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
       purposes:packagePurposes, purposeEvidence:[{ source:owner === 'local-ai' ? 'runtime-receipt' : 'package-layout', modelId, ...(item.bundleId ? { bundleId:item.bundleId } : {}) }],
       capabilities:{ ...packageCapabilities },
       package:{ modelId, bundleId:item.bundleId || '', modelReady:item.modelReady === true, runtimeReady:item.runtimeReady === true, ready:item.ready === true, files, locations, requiredCount:item.requiredCount ?? files.length, presentCount:present, reason:item.reason || '', manageRoute:item.manageRoute || (owner === 'voice' ? '#composer/voice' : '#composer/prompt') },
-    };
+    });
   }
   async function snapshot() {
     const providerRevision = metadataRevision();
@@ -156,14 +168,16 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     const navigationRows = scope.filter(item => query.purpose === 'all' || item.purposes.includes(query.purpose));
     const familyGroups = new Map(), baseGroups = new Map();
     for (const item of chosen) {
-      const familyKey = `${item.group}\0${item.family}`, baseKey = `${item.group}\0${item.base}`;
-      const family = familyGroups.get(familyKey) || { group:item.group, family:item.family, count:0 }; family.count++; familyGroups.set(familyKey,family);
-      const base = baseGroups.get(baseKey) || { group:item.group, base:item.base, count:0 }; base.count++; baseGroups.set(baseKey,base);
+      const group = category(item), familyKey = `${group}\0${item.family}`, baseKey = `${group}\0${item.base}`;
+      const family = familyGroups.get(familyKey) || { group, family:item.family, count:0 }; family.count++; familyGroups.set(familyKey,family);
+      const base = baseGroups.get(baseKey) || { group, base:item.base, count:0 }; base.count++; baseGroups.set(baseKey,base);
     }
-    // The main Models view may omit Other without removing those entries from
-    // explicit type/purpose navigation, folder counts or direct asset reads.
-    const excludeOther = query.excludeOther === 'true' && query.scope !== 'components' && query.purpose === 'all' && query.group === 'all';
-    const matches = chosen.filter(item => (!excludeOther || !hideFromAll(item)) && (query.group === 'all' || category(item) === query.group) && (query.family.toUpperCase() === 'ALL' || item.family.toUpperCase() === query.family.toUpperCase()) && (query.base === 'all' || item.base === query.base) && (query.status === 'all' || item.availability === query.status) && (query.componentKind === 'all' || item.componentKind === query.componentKind));
+    // Classification lists omit helpers/uncertain files. A specific creative
+    // purpose can still show its owner-issued package without inventing a raw
+    // checkpoint type. Folder, explicit category and default MCP reads opt out.
+    const excludeOther = query.excludeOther === 'true' && query.scope !== 'components' && query.group === 'all';
+    const visible = item => !excludeOther || (query.purpose === 'all' ? !hideFromAll(item) : item.modelRole.role === 'creative');
+    const matches = chosen.filter(item => visible(item) && (query.group === 'all' || category(item) === query.group) && (query.family.toUpperCase() === 'ALL' || item.family.toUpperCase() === query.family.toUpperCase()) && (query.base === 'all' || item.base === query.base) && (query.status === 'all' || item.availability === query.status) && (query.componentKind === 'all' || item.componentKind === query.componentKind));
     const displayName = item => query.scope === 'components' ? item.name : item.displayName || item.name || item.label || item.file || '';
     matches.sort((a,b) => query.sort === 'name' || query.sort === 'name-desc' ? (query.sort === 'name-desc' ? -1 : 1) * displayName(a).localeCompare(displayName(b),undefined,{numeric:true,sensitivity:'base'}) || a.id.localeCompare(b.id) : (query.sort === 'oldest' ? 1 : -1) * String(a.modifiedAt || '').localeCompare(String(b.modifiedAt || '')) || a.id.localeCompare(b.id));
     const page = matches.slice(query.offset,query.offset+query.limit);
@@ -201,5 +215,16 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     if (id.startsWith('package:')) throw fail(404, 'The model package could not be found.');
     return fileEntry(await modelQueries.read(id));
   }
-  return { list, sources, read, invalidate, close() { unsubscribe?.(); unsubscribeMetadata?.(); invalidate(); } };
+  async function classification(id) {
+    const item = await read(id);
+    return { id:item.id, ...rolePreference(item), modelRole:structuredClone(item.modelRole), browseGroup:item.browseGroup };
+  }
+  async function setClassification(id, input, options) {
+    if (!roleOverrides) throw fail(503, 'Local model classification preferences are unavailable.');
+    const item = await read(id);
+    if (item.entryType === 'package' || item.capabilities?.fileActions !== true) throw fail(409, 'Managed packages keep their owner classification and cannot be edited here.');
+    await roleOverrides.set(item, input, options);
+    return classification(id);
+  }
+  return { list, sources, read, classification, setClassification, invalidate, close() { unsubscribe?.(); unsubscribeMetadata?.(); unsubscribeRoles?.(); invalidate(); } };
 }

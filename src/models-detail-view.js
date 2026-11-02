@@ -6,7 +6,7 @@ import { relatedPreviewUrl } from "./related-assets.js";
 
 // Full metadata, file evidence, examples and related assets belong to this view.
 export function createModelsDetailView({ state, presentation, icon, provenance, openGallery }) {
-  const { esc, tr, text, locale, ct, button, alert, formatBytes, formatDate, facts, idPath, folderFor, itemStatus, previewKey, isVideo, coverMedia, videoPreview, preview, modelTitle, familyLabel, familyName, itemWarning, compactFacts, baseLabel, baseHint, purposeLabel } = presentation;
+  const { esc, tr, text, locale, ct, button, alert, formatBytes, formatDate, facts, idPath, folderFor, itemStatus, previewKey, isVideo, coverMedia, videoPreview, preview, modelTitle, familyLabel, familyName, modelRole, roleLabel, roleSourceLabel, roleReason, roleEvidence, itemWarning, compactFacts, baseLabel, baseHint, purposeLabel } = presentation;
   function structureFacts(item) {
     const structure = item.modelStructure;
     if (!structure || typeof structure !== 'object' || Array.isArray(structure)
@@ -56,6 +56,24 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
     const confirming = state.removeRecord === item.id;
     return `<section class="model-missing-record" aria-label="${text("missingRecordTitle")}"><h3>${text(confirming ? "removeRecordQuestion" : "missingRecordTitle")}</h3><p>${text(confirming ? "removeRecordHint" : "missingRecordHint")}</p>${confirming ? `<p class="model-path folder-source-path">${esc(item.path || item.file)}</p><p class="small muted">${text("removeRecordReturnHint")}</p>` : ""}${alert(state.recordError)}<div class="toolbar">${confirming ? button(text("cancel"), "cancel-remove-record", item.id, "subtle", state.recordBusy) + button(text(state.recordBusy ? "removingRecord" : "confirmRemoveRecord"), "confirm-remove-record", item.id, "", state.recordBusy) : button(text("removeLibraryRecord"), "request-remove-record", item.id)}</div></section>`;
   }
+  function classificationDetails(item) {
+    if (item.remoteOnly || isModelPackage(item)) return '';
+    const current = state.classification?.id === item.id ? state.classification : null;
+    const mode = state.classificationDraft || current?.mode || (modelRole(item).source === 'user' ? modelRole(item).role : 'auto');
+    const busy = state.classificationLoading || state.classificationSaving;
+    const evidence = roleEvidence(item);
+    const options = [['auto', 'roleAuto'], ['creative', 'roleCreative'], ['auxiliary', 'roleAuxiliary'], ['unknown', 'roleUnknown']]
+      .map(([value, label]) => `<option value="${value}"${value === mode ? ' selected' : ''}>${text(label)}</option>`).join('');
+    return `<div class="model-role-summary" data-model-role="${esc(modelRole(item).role)}"><strong>${esc(roleLabel(item))}</strong><span>${esc(roleSourceLabel(item))}</span></div>`
+      + `<p class="model-section-note">${esc(roleReason(item))}</p>`
+      + (modelRole(item).role === 'creative' && item.browseGroup === 'other' ? `<p class="model-section-note">${text('rolePrimaryUnconfirmed')}</p>` : '')
+      + (evidence.length ? `<details class="model-metadata-item model-role-evidence"><summary>${text('classificationEvidence')}</summary><ul>${evidence.map(value => `<li>${esc(value)}</li>`).join('')}</ul></details>` : '')
+      + `<details class="model-metadata-item model-role-editor" data-m-classification="${esc(item.id)}"><summary>${text('classificationChange')}</summary>`
+      + `<p class="model-section-note">${text('classificationHelp')}</p><div class="model-role-controls"><label><span>${text('classificationMode')}</span><select data-m-field="classificationMode" data-m-classification-mode${busy || !current || current.editable === false ? ' disabled' : ''}>${options}</select></label>`
+      + button(text(state.classificationSaving ? 'classificationSaving' : 'classificationSave'), 'save-classification', item.id, 'small-button', busy || !current?.revision || current.editable === false || state.classificationStale || mode === current.mode)
+      + '</div>' + (state.classificationLoading ? `<p class="model-section-note" role="status">${text('classificationLoading')}</p>` : '')
+      + alert(state.classificationError) + (state.classificationError ? button(text('classificationReload'), 'reload-classification', item.id, 'small-button', busy) : '') + '</details>';
+  }
   function overview(item) {
     const summary = item.metadataSummary || {};
     const remote = item.civitai || {}, version = remote.version;
@@ -99,10 +117,10 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
       remoteFacts, remote.error ? `<p class="small muted">${esc(remote.error)}</p>` : '',
       synchronize, synchronizationNote, '</section>',
       `<section class="model-info-section"><h3>${text('modelIdentity')}</h3>`,
-      compactFacts([[tr('baseModel'), version?.baseModel || baseLabel(item)],
+      compactFacts([[tr('type'), item.kind], [tr('baseModel'), version?.baseModel || baseLabel(item)],
         [tr('format'), item.format], [tr('version'), summary.version], [tr('creator'), summary.creator],
         ...structureFacts(item)]),
-      '</section>',
+      classificationDetails(item), '</section>',
       words.length ? `<section class="model-info-section"><div class="panel-title"><h3>${text('triggerWords')}</h3>`
         + button(icon('feather') + text('usePrompt'), 'triggers', '', 'small-button')
         + `</div><div class="model-word-list">${words.map(word => `<span>${esc(word)}</span>`).join('')}</div></section>` : '',

@@ -227,3 +227,60 @@ Object.assign(modelsMessages.ko, {
   folderSyncOff: '자동 동기화 꺼짐', folderSyncRunning: '동기화 중', folderSyncQueued: '대기열', folderSyncWaiting: '대기 중', folderSyncRetry: '재시도 대기', folderSyncPaused: '일시 정지', folderSyncComplete: '완료', folderSyncIssues: '결과 확인',
   folderMatched: '{count}개 일치', folderNoMatch: '{count}개 결과 없음', folderFailed: '{count}개 실패',
 });
+
+
+Object.assign(modelsMessages.en, {
+  auxiliary: 'Auxiliary models', familyUnconfirmed: 'Family unconfirmed',
+  roleCreative: 'Creative model', roleAuxiliary: 'Auxiliary model', roleUnknown: 'Unclassified', roleAuto: 'Auto (use evidence)',
+  modelRole: 'Model role', roleSource: 'Classification source', classificationChange: 'Change classification', classificationMode: 'Model classification',
+  classificationHelp: 'Changes how AWIW lists this file. Its recorded model type, files and generation settings stay unchanged.',
+  classificationSave: 'Save classification', classificationSaving: 'Saving…', classificationLoading: 'Reading classification…',
+  classificationReload: 'Reload classification', classificationSaved: 'Model classification saved.',
+  classificationChanged: 'This file changed. Reload its classification, review the updated evidence, then save again.',
+  classificationInvalid: 'The model classification could not be read.', classificationEvidence: 'Classification evidence',
+  roleSourceCatalog: 'Verified model catalog (SHA-256)', roleSourceStructure: 'Inspected model structure', roleSourceFamily: 'Known model family',
+  roleSourcePackage: 'Managed model package', roleSourceComponent: 'Declared support component', roleSourceUser: 'Your choice', roleSourceNone: 'Role not established',
+  roleReasonCatalogCreative: 'The verified file is a main generation model in the model catalog.',
+  roleReasonCatalogShared: 'The verified file generates content and is also used by other model bundles.',
+  roleReasonCatalogAuxiliary: 'The verified file supports generation, editing or processing in the model catalog.',
+  roleReasonCatalogUnknown: 'The file matches the catalog, but its creative or auxiliary role has not been established.',
+  roleReasonStructure: 'Its inspected structure identifies an image processing or selection model.',
+  roleReasonFamily: 'Its recorded model type and known family identify a creative model.',
+  roleReasonPackage: 'The installed package provides a managed creation model.',
+  roleReasonComponent: 'Its declared component type identifies a supporting model.',
+  roleReasonUser: 'This file uses your chosen classification. Select Auto to use the available evidence again.',
+  roleReasonUnknown: 'There is not enough verified evidence to establish its role. Auto keeps it in Other.',
+  roleTensorEvidence: '{count} inspected tensors',
+});
+Object.assign(modelsMessages.ko, {
+  auxiliary: '보조 모델', familyUnconfirmed: '계열 미확인',
+  roleCreative: '창작 모델', roleAuxiliary: '보조 모델', roleUnknown: '미분류', roleAuto: '자동 (근거 사용)',
+  modelRole: '모델 역할', roleSource: '분류 근거', classificationChange: '분류 변경', classificationMode: '모델 분류',
+  classificationHelp: 'AWIW 목록에 표시하는 분류만 변경합니다. 기록된 모델 종류, 파일과 생성 설정은 그대로 유지됩니다.',
+  classificationSave: '분류 저장', classificationSaving: '저장 중…', classificationLoading: '분류 읽는 중…',
+  classificationReload: '분류 다시 읽기', classificationSaved: '모델 분류를 저장했습니다.',
+  classificationChanged: '파일이 변경되었습니다. 분류를 다시 읽고 변경된 근거를 확인한 뒤 저장해 주세요.',
+  classificationInvalid: '모델 분류를 읽을 수 없습니다.', classificationEvidence: '분류 확인 근거',
+  roleSourceCatalog: '공식 모델 목록과 SHA-256 일치', roleSourceStructure: '확인한 모델 내부 구성', roleSourceFamily: '확인된 모델 계열',
+  roleSourcePackage: '관리되는 모델 패키지', roleSourceComponent: '기록된 보조 구성 요소', roleSourceUser: '직접 선택', roleSourceNone: '역할 미확인',
+  roleReasonCatalogCreative: '확인된 파일이 모델 목록에서 주 생성 모델로 사용됩니다.',
+  roleReasonCatalogShared: '확인된 파일은 콘텐츠를 생성하며 다른 모델 묶음에서도 함께 사용됩니다.',
+  roleReasonCatalogAuxiliary: '확인된 파일이 모델 목록에서 생성, 편집 또는 처리를 보조합니다.',
+  roleReasonCatalogUnknown: '모델 목록의 파일과 일치하지만 창작용인지 보조용인지는 아직 확인되지 않았습니다.',
+  roleReasonStructure: '확인한 내부 구성이 이미지 처리 또는 영역 선택 모델을 나타냅니다.',
+  roleReasonFamily: '기록된 모델 종류와 확인된 계열이 창작 모델을 나타냅니다.',
+  roleReasonPackage: '설치된 패키지에서 관리하는 창작 모델입니다.',
+  roleReasonComponent: '기록된 구성 요소 종류가 보조 모델을 나타냅니다.',
+  roleReasonUser: '직접 선택한 분류를 사용합니다. 자동을 선택하면 확인 가능한 근거로 다시 분류합니다.',
+  roleReasonUnknown: '역할을 확인할 근거가 충분하지 않습니다. 자동 분류에서는 기타에 표시합니다.',
+  roleTensorEvidence: '확인한 텐서 {count}개',
+});
+
+Object.assign(modelsMessages.en, { auxiliaryCategoryHint: 'Models used to support generation, editing or processing.', otherCategoryHint: 'Models whose role or primary model type has not been established.' });
+Object.assign(modelsMessages.ko, { auxiliaryCategoryHint: '생성, 편집 또는 처리를 보조하는 모델을 모아봅니다.', otherCategoryHint: '역할이나 기본 모델 종류가 아직 확인되지 않은 모델을 모아봅니다.' });
+
+Object.assign(modelsMessages.en, { rolePrimaryUnconfirmed: 'Its role is creative, but its primary model type is unconfirmed, so it remains listed in Other.' });
+Object.assign(modelsMessages.ko, { rolePrimaryUnconfirmed: '창작용 역할이지만 기본 모델 종류가 확인되지 않아 기타 목록에 표시합니다.' });
+
+Object.assign(modelsMessages.en, { noCreativeModels: 'No creative models in this view', noCreativeModelsHint: 'Open Auxiliary models or Other to browse the available models.' });
+Object.assign(modelsMessages.ko, { noCreativeModels: '이 목록에 창작 모델이 없습니다', noCreativeModelsHint: '보조 모델이나 기타를 열면 등록된 모델을 확인할 수 있습니다.' });

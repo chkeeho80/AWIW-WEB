@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { createLibrary } from './backend/library.mjs';
 import { createModelQueries } from './backend/model-queries.mjs';
 import { createModelAssetCatalog } from './backend/model-asset-catalog.mjs';
+import { createModelRoleOverrides } from './backend/model-role-overrides.mjs';
 import { browseDirectories } from './backend/directories.mjs';
 import { createNativeFolderPicker } from './backend/native-folder-picker.mjs';
 import { registerSourceBatch } from './backend/source-registration.mjs';
@@ -185,7 +186,7 @@ async function serveHandle(request,response,file){
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
 const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','directorChat','directorWorkspace','synavique','mcpAudit','activityObserver','settings',
-  'environmentMigration','modelAssetCatalog','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance','mcpComposers','mcpImageEditSave','mcpAssets',
+  'environmentMigration','modelAssetCatalog','modelRoleOverrides','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance','mcpComposers','mcpImageEditSave','mcpAssets',
   'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','imageEditPromptAssist','imageEditGuidance','imageRemix','musicVideo','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'promptReferences','radioAi','musicAi','promptAi','prompts','composerWorks','library','activity'];
 
@@ -459,7 +460,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     isSourcePaused:id=>civitai.sourceSync.list().some(source=>source.id===id&&source.civitaiSync.status==='paused'),
   });
   const modelQueries=createModelQueries({library,civitai,hashEnrichment,assetProvenance});
-  const modelAssetCatalog=await start('modelAssetCatalog',createModelAssetCatalog,{library,modelQueries,getVoicePackages:()=>voiceModelAssets.list(),getLocalAiPackages:()=>promptAi.runtime.assetInventory?.()||{items:[],sources:[]}});
+  const modelRoleOverrides=await start('modelRoleOverrides',createModelRoleOverrides,{dataDir:resolve(dataDir)});
+  const modelAssetCatalog=await start('modelAssetCatalog',createModelAssetCatalog,{library,modelQueries,roleOverrides:modelRoleOverrides,getVoicePackages:()=>voiceModelAssets.list(),getLocalAiPackages:()=>promptAi.runtime.assetInventory?.()||{items:[],sources:[]}});
   const server=createServer((request,response)=>httpLifecycle.track(request,response,async signal=>{
     // Presentation preference travels beside canonical API payloads so MCP
     // validators and remote submission identities keep their original URLs.
@@ -610,6 +612,14 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           if(method!=='GET')throw failure(405,'Method not allowed');
           const query=Object.fromEntries(['q','group','sourceId','folder','status','base','family','metadata','sort','scope','componentKind','purpose','view','excludeOther','offset','limit'].map(key=>[key,url.searchParams.get(key)??undefined]).filter(([,v])=>v!==undefined));
           send(request,response,200,await modelAssetCatalog.list(query));return;
+        }
+        const modelClassification=pathname.match(/^\/api\/model-assets\/([^/]+)\/classification$/);
+        if(modelClassification){
+          if(!['GET','PUT'].includes(method))throw failure(405,'Method not allowed');
+          let id;try{id=decodeURIComponent(modelClassification[1]);}catch{throw failure(400,'Invalid model asset ID.');}
+          if(url.searchParams.size)throw failure(400,'Model classification does not accept query fields.');
+          const value=method==='GET'?await modelAssetCatalog.classification(id):await modelAssetCatalog.setClassification(id,body,{signal});
+          send(request,response,200,value);return;
         }
         const modelAsset=pathname.match(/^\/api\/model-assets\/([^/]+)$/);
         if(modelAsset){
