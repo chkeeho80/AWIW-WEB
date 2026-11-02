@@ -60,4 +60,6 @@ for(const [key,pair] of Object.entries({eyeColor:['Eye color','눈동자 색'],b
 for(const [field,entries] of Object.entries(choices))for(const [value,pair] of Object.entries(entries)){en[`option.${field}.${value}`]=pair[0];ko[`option.${field}.${value}`]=pair[1];}
 for(const age of [20,22,25,30,40,50]){en['option.age.'+age]=age+' years';ko['option.age.'+age]=age+'세';}
 for(const height of [160,165,170,175,180,185,190]){en['option.height.'+height]=height+' cm';ko['option.height.'+height]=height+' cm';}
+en.startInfluencer='Make a video in AI Influencer';
+ko.startInfluencer='AI 인플루언서에서 영상 만들기';
 registerMessages('characterStudio',{en,ko});
