@@ -13,6 +13,7 @@ import { modelHashes, referenceHash, referenceHashes, hashMatch, matchedHash, st
 import { createCivitaiSourceSync,sourceAssetRevision } from './civitai-source-sync.mjs';
 import { createSourceSyncHttpHandler } from './civitai-source-sync-http.mjs';
 import { previewVariants, verifyMedia, IMAGE_RESPONSE_BYTES, VIDEO_RESPONSE_BYTES } from './civitai-media.mjs';
+import { createCivitaiMediaThumbnails } from './civitai-media-thumbnails.mjs';
 import { createVideoPrefetch } from './video-prefetch.mjs';
 import { createCivitaiFilenameLookup } from './civitai-filename-lookup.mjs';
 import { createCivitaiCatalog } from './civitai-catalog.mjs';
@@ -55,7 +56,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   if(!mediaColumns.has('expected_type'))db.exec("ALTER TABLE media ADD COLUMN expected_type TEXT NOT NULL DEFAULT 'image'");
   if(!mediaColumns.has('fallback_url'))db.exec('ALTER TABLE media ADD COLUMN fallback_url TEXT');
   library.attachCivitaiMetadata?.();
-  const running=new Map(),mediaRequests=new Map(),registeredMedia=new Map(),modelSyncs=new Map(),resourceVersionCache=new Map();let closing=false,sourceSync=null,videoPrefetch=null,filenameLookup=null,syncTail=Promise.resolve(),resourceDataVersion=null;
+  const running=new Map(),mediaRequests=new Map(),registeredMedia=new Map(),modelSyncs=new Map(),resourceVersionCache=new Map();let closing=false,sourceSync=null,videoPrefetch=null,filenameLookup=null,mediaThumbnails=null,syncTail=Promise.resolve(),resourceDataVersion=null;
   const activeCalls=new Set(),lifecycleController=new AbortController();let closePromise;
   function admittedCall(run,externalSignal){
     if(closing)return Promise.reject(fail(503,'The Civitai service is stopping.'));
@@ -82,7 +83,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   let settingsService;
   try{settingsService=await createCivitaiSettings({db,dataDir,library,
     checkCatalog:options=>client.request('/api/v1/models?limit=1',options),
-    onSaved:({mediaEnabled})=>{if(mediaEnabled===false)for(const request of mediaRequests.values())request.controller.abort();videoPrefetch?.wake({changed:false,busy:mediaEnabled===false});},
+    onSaved:({mediaEnabled})=>{if(mediaEnabled===false){for(const request of mediaRequests.values())request.controller.abort();mediaThumbnails?.invalidate();}videoPrefetch?.wake({changed:false,busy:mediaEnabled===false});},
   });}catch(error){db.close();throw error;}
   const {settings,contentRatings,checkContentRatings,routingSettings,readSetting,downloadFallbackPath,tokenProvider:token,setSettingsEffects}=settingsService;
   const client=createCivitaiClient({fetchImpl,baseUrl,tokenProvider:token});
@@ -418,7 +419,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     if(response?.status!==200){const header=response?.headers.get('retry-after'),retry=header?(Number.isFinite(Number(header))?Number(header)*1000:Date.parse(header)-Date.now()):0;await response?.body?.cancel();throw Object.assign(fail(response?.status===429?429:502,response?.status===429?'Civitai is rate limiting previews. Retry later.':'The preview could not be downloaded.'),{retryAfterMs:Number.isFinite(retry)?Math.max(0,Math.min(retry,24*60*60*1000)):0});}
     const declared=response.headers.get('content-type')||'',contentType=declared.split(';')[0].trim().toLowerCase();
     if((expected==='video'&&!['video/mp4','video/webm'].includes(contentType))||(expected==='image'&&contentType&&!['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(contentType))){await response.body?.cancel();throw fail(502,`The provider did not return a supported ${expected} with a matching media type.`);}
-    let bytes;try{bytes=await readBounded(response,expected==='video'?VIDEO_RESPONSE_BYTES:IMAGE_RESPONSE_BYTES);}catch(error){if(signal?.aborted||error.statusCode)throw error;throw fail(503,'The Civitai preview download was interrupted.');}
+    let bytes;try{bytes=await readBounded(response,expected==='video'?VIDEO_RESPONSE_BYTES:IMAGE_RESPONSE_BYTES,{signal});}catch(error){if(signal?.aborted||error.statusCode)throw error;throw fail(503,'The Civitai preview download was interrupted.');}
     const mime=verifyMedia(bytes,expected,declared);return {bytes,mime};
   }
   async function cacheMedia(id,{signal}={}){
@@ -429,6 +430,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     const {bytes,mime}=result,temporary=path.join(cacheDir,id+'.'+randomUUID()+'.tmp');
     try{signal?.throwIfAborted();if(!settings().mediaEnabled)throw fail(403,'Online previews are disabled.');await checkCache();await fs.writeFile(temporary,bytes,{flag:'wx'});signal?.throwIfAborted();await checkCache();await fs.rename(temporary,path.join(cacheDir,id));db.prepare('UPDATE media SET path=?,mime=? WHERE id=?').run(id,mime,id);return mime;}finally{await fs.rm(temporary,{force:true});}
   }
+  mediaThumbnails=createCivitaiMediaThumbnails({source:id=>{const row=db.prepare('SELECT url,path,expected_type FROM media WHERE id=?').get(id);return row?{url:row.url,cached:!!row.path,type:row.expected_type}:null;},readCached:media,fetchImage:(url,options)=>fetchPreview(url,'image',options),isEnabled:()=>!closing&&settings().mediaEnabled});
   const record=(id,kind)=>{const row=db.prepare('SELECT * FROM records WHERE id=? AND kind=?').get(id,kind);if(!row)throw fail(404,'The saved item was not found.');return parse(row.data);};
   function saveRecord(kind,value){if(!['curate','draft'].includes(kind)||!value||typeof value!=='object'||Array.isArray(value))throw fail(400,'Invalid saved item.');if(JSON.stringify(value).length>4*1024*1024)throw fail(413,'This saved item is too large.');const id=value.id||kind+'_'+randomUUID();if(!new RegExp('^'+kind+'_[a-f0-9-]{36}$').test(id))throw fail(400,'The saved item ID is invalid.');const item={...value,id,updatedAt:now()};if(kind==='draft'){item.kind=value.kind==='article'?'article':'images';item.title=String(value.title||'').slice(0,4096);item.content=String(value.content||'').slice(0,1000000);item.images=Array.isArray(value.images)?value.images.slice(0,20):[];const previous=db.prepare('SELECT data FROM records WHERE id=?').get(id);const old=parse(previous?.data);item.remote=old?.remote||null;item.submission=old?.submission||null;}
     db.prepare('INSERT INTO records VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at').run(id,kind,JSON.stringify(item),item.updatedAt);return item;}
@@ -439,6 +441,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     if(p==='/api/civitai/video-prefetch'&&get)return{data:videoPrefetch.getStatus()};
     if(p==='/api/civitai/resources'&&method==='POST')return {data:{items:await resolveResources(body.references,{remote:body.remote===true})}};
     if(p==='/api/civitai/sync'&&method==='POST')return {status:202,data:syncModels(body.ids)};
+    const thumbnailPath=p.match(/^\/api\/civitai\/media\/([a-f\d]{64})\/thumbnail$/);if(thumbnailPath&&get)return mediaThumbnails.get(thumbnailPath[1],{signal});
     const mediaPath=p.match(/^\/api\/civitai\/media\/([a-f\d]{64})$/);if(mediaPath&&get)return {file:await media(mediaPath[1],{signal})};
     if(p==='/api/civitai/images'&&get){const prefs=query.get('scope')==='civitai'?requireContentRatings(contentRatings()):null,filters=Object.fromEntries(query);if(prefs){delete filters.nsfw;filters.browsingLevel=prefs.mask;}const data=await client.images(filters);if(prefs)checkContentRatings(prefs);return {data:{items:(data.items||[]).filter(i=>!prefs||mediaAllowed(i,prefs.mask)).map(i=>({...adaptImage(i),contentRating:normalizeMediaRating(i),url:undefined})),nextCursor:data.metadata?.nextCursor||null,...(prefs?{contentRatingsRevision:prefs.revision}:{})}};}
     if(p==='/api/civitai/updates'&&get){const data=await client.articles(Object.fromEntries(query));return {data:{items:(data.items||[]).map(i=>({id:i.id,title:plainText(i.title,1000),content:plainText(i.content||i.body||i.description),author:plainText(i.user?.username||i.username,200),createdAt:i.createdAt,tags:i.tags||[],url:'https://civitai.com/articles/'+i.id})),nextCursor:data.metadata?.nextCursor||null}};}
@@ -662,7 +665,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     closePromise=(async()=>{
       // Stop background producers and drain admitted callers before releasing
       // their shared database, including requests cancelled during fetch/body.
-      await Promise.allSettled([...activeCalls,filenameLookup.close(),videoPrefetch.close(),sourceSync.close(),settingsService.close()]);
+      await Promise.allSettled([...activeCalls,filenameLookup.close(),videoPrefetch.close(),sourceSync.close(),settingsService.close(),mediaThumbnails.close()]);
       await Promise.allSettled([...running.values()].map(run=>run.promise));
       await Promise.allSettled([...mediaRequests.values()].map(request=>request.promise));
       db.close();

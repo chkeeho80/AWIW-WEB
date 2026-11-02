@@ -112,7 +112,20 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     return `<span id="curate-metadata-${image.id}" class="curate-metadata-badge ${status}" title="${esc(help)}">${label}</span>`;
   }
   function imageCard(image) {
-    return `<button type="button" class="curate-image-card" data-curate="image" data-value="${image.id}" aria-label="${esc(tr('Inspect image', '이미지 상세') + ' ' + image.id)}" aria-describedby="curate-metadata-${image.id}"><span class="curate-card-media">${image.previewUrl ? `<img src="${esc(image.previewUrl)}" alt="" loading="lazy" width="${image.width || 400}" height="${image.height || 500}">` : `<span class="curate-no-preview">${tr('Preview unavailable', '미리보기 없음')}</span>`}${metadataBadge(image)}</span><span class="curate-card-caption"><strong>${esc(image.username || 'Civitai')}</strong><small>${esc((image.createdAt || '').slice(0, 10))}</small></span></button>`;
+    // Derive the small, static rendition from its registered media identity.
+    // This also upgrades saved feed pages whose cached preview points at an
+    // original file, without changing their detail/original image URL.
+    const thumbnail = image.previewUrl?.replace(/^\/api\/civitai\/media\/[a-f0-9]{64}$/i, '$&/thumbnail');
+    return `<button type="button" class="curate-image-card" data-curate="image" data-value="${image.id}" aria-label="${esc(tr('Inspect image', '이미지 상세') + ' ' + image.id)}" aria-describedby="curate-metadata-${image.id}"><span class="curate-card-media">${thumbnail ? `<img src="${esc(thumbnail)}" alt="" loading="lazy" decoding="async" width="${image.width || 400}" height="${image.height || 500}">` : `<span class="curate-no-preview">${tr('Preview unavailable', '미리보기 없음')}</span>`}${metadataBadge(image)}</span><span class="curate-card-caption"><strong>${esc(image.username || 'Civitai')}</strong><small>${esc((image.createdAt || '').slice(0, 10))}</small></span></button>`;
+  }
+  function retainImageCard(previous, next) {
+    if (!previous || previous.dataset.value !== next.dataset.value) return next;
+    if (previous.outerHTML === next.outerHTML) return previous;
+    // Metadata and captions may change while the same thumbnail is displayed.
+    // Keep its decoded image rather than restarting it for a badge update.
+    const oldImage = previous.querySelector('img'), newImage = next.querySelector('img');
+    if (oldImage && newImage && oldImage.outerHTML === newImage.outerHTML) newImage.replaceWith(oldImage);
+    return next;
   }
   function resultsView() {
     const result = state.result, collection = state.mode === 'collection', featured = state.mode === 'featured';
@@ -174,7 +187,17 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       if(name in sidebarScroll){if(panel&&!panel.closest?.('[hidden]'))sidebarScroll[name]=panel.scrollTop;return[name,sidebarScroll[name]];}
       return[name,panel?.scrollTop];
     });
-    host.innerHTML=render();
+    if (host.ownerDocument?.createElement && host.replaceChildren) {
+      const cards = new Map([...host.querySelectorAll('.curate-image-card')].map(card => [card.dataset.value, card]));
+      const template = host.ownerDocument.createElement('template'); template.innerHTML = render();
+      for (const next of template.content.querySelectorAll('.curate-image-card')) {
+        const card = retainImageCard(cards.get(next.dataset.value), next);
+        if (card !== next) next.replaceWith(card);
+      }
+      // Build off-document so replacement image elements do not begin loading
+      // before matching, already decoded thumbnails have been reused.
+      host.replaceChildren(template.content);
+    } else host.innerHTML=render();
     region.restore(host);
     for(const [name,top] of scrolls){const panel=host.querySelector(`[data-curate-scroll="${name}"]`);if(panel&&top!=null)panel.scrollTop=top;}
     if(state.original||state.collectionDialog){const dialog=host.querySelector('dialog');dialog?.showModal();dialog?.addEventListener('cancel',event=>{event.preventDefault();if(state.collectionDialog){state.collectionDialog=false;dialogEpoch++;state.collectionBusy=false;}else state.original=false;paint();},{once:true});}
@@ -370,7 +393,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     const ids = new Set(nextCards.map(card => card.dataset.value));
     for (const [id, card] of cards) if (!ids.has(id)) card.remove();
     for (const [index, next] of nextCards.entries()) {
-      const existing = cards.get(next.dataset.value), card = existing?.outerHTML === next.outerHTML ? existing : next;
+      const existing = cards.get(next.dataset.value), card = retainImageCard(existing, next);
       if (existing && card !== existing) existing.replaceWith(card);
       if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] || null);
     }

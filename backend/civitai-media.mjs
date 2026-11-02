@@ -3,6 +3,19 @@ import { allowedMedia, fail } from './civitai-client.mjs';
 export const IMAGE_RESPONSE_BYTES = 32 * 1024 * 1024;
 export const VIDEO_RESPONSE_BYTES = 64 * 1024 * 1024;
 
+// Grid thumbnails are separate from full previews. Only the known edge URL
+// family can be resized remotely; every result is still bounded locally.
+export function thumbnailVariant(value) {
+  const url = allowedMedia(value);
+  if (!url) return null;
+  const parsed = new URL(url), parts = parsed.pathname.slice(1).split('/');
+  if (!['image.civitai.com', 'images.civitai.com'].includes(parsed.hostname) || parsed.search || parsed.hash || parts.length < 4 || parts.some(p => !p || p === '.' || p === '..')) return null;
+  const mediaId = parts.at(-3), transform = parts.at(-2), filename = parts.at(-1);
+  if (!/^[a-z\d_-]{8,160}$/i.test(mediaId) || !/\.(?:jpe?g|png|webp|gif|avif)$/i.test(filename) || !transform.split(',').every(token => /^[a-z\d-]+=[^/]+$/i.test(token))) return null;
+  const prefix = parsed.origin + '/' + parts.slice(0, -2).join('/');
+  return `${prefix}/transcode=true,anim=false,width=768/${mediaId}.jpeg`;
+}
+
 // Only Civitai's known edge URL family supports these provider transformations.
 // A managed blob or an unfamiliar path is never rewritten into guessed URLs.
 export function previewVariants(value, type = 'image') {
