@@ -41,10 +41,10 @@ export function createModelsListView({
         title="${esc(familyName(base.family))}" aria-pressed="${state.group === group.id && state.base === base.family}"
         ${base.count ? '' : 'disabled'}><strong>${esc(base.family)}</strong><span>${Number(base.count)}</span></button>`).join('')}
     </div>` : '';
-    return `<section class="model-scope-group"><div class="model-scope-type">
-      <button type="button" class="model-scope-disclosure" data-m-action="toggle-group" data-value="${esc(group.id)}" aria-expanded="${expanded}"
-        aria-label="${text(expanded ? 'collapseGroup' : 'expandGroup', { name: groupLabel(group.id, group.label) })}"
-        ${bases.length ? '' : 'disabled'}>${icon(expanded ? 'chevron-down' : 'chevron-right')}</button>
+    const disclosure = bases.length ? `<button type="button" class="model-scope-disclosure" data-m-action="toggle-group" data-value="${esc(group.id)}" aria-expanded="${expanded}"
+        aria-label="${text(expanded ? 'collapseGroup' : 'expandGroup', { name: groupLabel(group.id, group.label) })}">${icon(expanded ? 'chevron-down' : 'chevron-right')}</button>`
+      : '<span class="model-scope-disclosure-spacer" aria-hidden="true"></span>';
+    return `<section class="model-scope-group"><div class="model-scope-type">${disclosure}
       <button type="button" data-asset-navigation-item data-m-group="${esc(group.id)}" aria-pressed="${state.group === group.id && state.base === 'all'}"><strong>${esc(groupLabel(group.id, group.label))}</strong><span>${Number(group.count || 0)}</span>
       </button></div>${children}</section>`;
   }
@@ -56,8 +56,11 @@ export function createModelsListView({
     const allCount = Number.isInteger(state.facets.total)
       ? state.facets.total : facetGroups.reduce((count, group) => count + Number(group.count || 0), 0);
     const purposes = state.facets.purposes || [];
-    const purposeRows = purposes.filter(purpose => purpose.id !== 'all').map(purpose => `<button type="button" data-asset-navigation-item data-m-purpose="${esc(purpose.id)}" aria-pressed="${state.purpose === purpose.id}"><strong>${esc(purposeLabel(purpose.id, purpose.label))}</strong><span>${Number(purpose.count || 0)}</span></button>`).join('');
-    const typeRows = `<section class="model-type-classification" aria-label="${ct('Model type', '모델 종류')}"><h3 class="rail-section-title">${ct('Model type', '모델 종류')}</h3><button type="button" data-asset-navigation-item data-m-group="all" aria-pressed="${state.group === 'all' && state.base === 'all'}"><strong>${ct('All types', '모든 종류')}</strong><span>${allCount}</span></button>${state.facets.groups.filter(group => group.id !== 'all').map(classificationGroup).join('')}</section>`;
+    const purposeButton = purpose => `<button type="button" data-asset-navigation-item data-m-purpose="${esc(purpose.id)}" aria-pressed="${state.purpose === purpose.id}"><strong>${esc(purposeLabel(purpose.id, purpose.label))}</strong><span>${Number(purpose.count || 0)}</span></button>`;
+    const purposeRows = purposes.filter(purpose => !['all', 'local-ai', 'unknown'].includes(purpose.id)).map(purposeButton).join('');
+    const localAi = purposes.find(purpose => purpose.id === 'local-ai');
+    const localAiRow = localAi ? `<div class="model-local-ai-navigation"><div class="model-scope-type"><span class="model-scope-disclosure-spacer" aria-hidden="true"></span>${purposeButton(localAi)}</div></div>` : '';
+    const typeRows = `<section class="model-type-classification" aria-label="${ct('Model type', '모델 종류')}"><h3 class="rail-section-title">${ct('Model type', '모델 종류')}</h3><button type="button" data-asset-navigation-item data-m-group="all" aria-pressed="${state.group === 'all' && state.base === 'all' && state.purpose !== 'local-ai'}"><strong>${ct('All types', '모든 종류')}</strong><span>${allCount}</span></button>${state.facets.groups.filter(group => group.id !== 'all').map(classificationGroup).join('')}${localAiRow}</section>`;
     const libraryCount = Number.isInteger(state.facets.libraryTotal) ? state.facets.libraryTotal : allCount;
     const rows = state.scope === 'classification'
       ? `<button type="button" class="model-all-scope" data-asset-navigation-item data-m-purpose="all" aria-pressed="${(!state.purpose || state.purpose === 'all') && state.group === 'all' && state.base === 'all'}"><strong>${text('allModels')}</strong><span>${libraryCount}</span></button>${purposeRows}${typeRows}`

@@ -862,8 +862,8 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       if (d.mSelect) { if(state.selectionMode&&canSelectModelFile(state.items.find(item=>item.id===d.mSelect)))toggleSelected(d.mSelect);else selectModel(d.mSelect,{origin:target.closest('.model-library-card')?.querySelector('.asset-cover')||target}); return; }
       if (d.mBrowse !== undefined) { browse(d.mBrowse); return; }
       if (d.mPurpose) { state.group='all';state.base='all';state.sourceId='all';state.folder='';changeFilter('purpose',d.mPurpose);void loadSources({quiet:true});return; }
-      if (d.mGroup) { state.base = 'all'; changeFilter('group', d.mGroup); return; }
-      if (d.mBase !== undefined) { state.group = d.mBaseGroup; changeFilter('base', d.mBase); return; }
+      if (d.mGroup) { if (state.purpose === 'local-ai') state.purpose = 'all'; state.base = 'all'; changeFilter('group', d.mGroup); return; }
+      if (d.mBase !== undefined) { if (state.purpose === 'local-ai') state.purpose = 'all'; state.group = d.mBaseGroup; changeFilter('base', d.mBase); return; }
       if (d.mSource) { state.folder = ''; const source = state.sources.find(item => item.id === d.mSource); if (source) modelFolderAncestorKeys(source).forEach(key => state.expandedModelFolders.add(key)); changeFilter('sourceId', d.mSource); return; }
       if (d.mFolderSelect) { const [sourceId, folder] = JSON.parse(d.mFolderSelect), source = state.sources.find(item => item.id === sourceId); if (source) { state.sourceId = sourceId; modelFolderAncestorKeys(source, folder).forEach(key => state.expandedModelFolders.add(key)); changeFilter('folder', folder); } return; }
       if (d.mScope) { state.scope = d.mScope; state.group = 'all'; state.sourceId = 'all'; state.folder = ''; state.base = 'all'; resetModelRange(); clearTimeout(queryTimer); queryTimer = null; loadModels(); return; }

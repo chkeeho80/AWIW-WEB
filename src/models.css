@@ -105,6 +105,7 @@
 .model-scope-type { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .real-models .model-scope-type > button:not(.model-scope-disclosure) { flex: 1; min-width: 0; padding-left: 7px; }
 .real-models .model-scope-type > .model-scope-disclosure { width: 22px; flex: 0 0 22px; padding: 5px 1px; justify-content: center; }
+.model-scope-disclosure-spacer { width: 22px; flex: 0 0 22px; }
 .model-scope-disclosure .icon { width: 13px; height: 13px; }
 .model-scope-disclosure:disabled { opacity: .25; }
 .model-folder-drives,.model-folder-tree,.model-folder-tree ul { list-style:none; margin:0; padding:0; min-width:0; }
@@ -276,6 +277,7 @@
 .model-provenance-related{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}.model-provenance-related>h4{font-size:13px;margin:0}.model-provenance-reference{padding:12px;border:1px solid var(--line);border-radius:8px;margin-top:10px;min-width:0}.model-provenance-reference>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.model-provenance-reference strong{font-size:12px;overflow-wrap:anywhere}.model-provenance-evidence{font-size:11px;color:var(--muted);margin:12px 0;min-width:0}.model-provenance-evidence summary{cursor:pointer;line-height:1.7;overflow-wrap:anywhere}.model-provenance-evidence dl{display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr);gap:6px 12px;margin:10px 0;line-height:1.65}.model-provenance-evidence dd{margin:0;overflow-wrap:anywhere;color:var(--ink)}.model-provenance-evidence code{font-size:10px;overflow-wrap:anywhere}@media(max-width:640px){.model-provenance-evidence dl{grid-template-columns:minmax(0,1fr);gap:3px}.model-provenance-evidence dd{margin-bottom:7px}}
 
 .real-models .model-type-classification { display: grid; gap: 4px; grid-column: 1 / -1; min-width: 0; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.model-local-ai-navigation { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .real-models .rail-section-title { margin: 0 10px 6px; font-size: 11px; font-weight: 600; color: var(--muted); }
 
 .model-auxiliary-badge{background:var(--info-bg,#e9f1fa);border-color:var(--info-border,#b9cbe1);color:var(--info-ink,#33546f)}

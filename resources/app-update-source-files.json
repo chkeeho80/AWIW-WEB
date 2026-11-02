@@ -9375,8 +9375,8 @@
     },
     {
       "path": "src/models-list-view.js",
-      "sha256": "adaf904cf2a28147748d1ca85d46b1c388103b15c2524ee499a6b8296fcb9257",
-      "size": 21635,
+      "sha256": "99cdbb80971cdcd729a45d194f14ed2105c2385422deca4c7455d05f860d17b9",
+      "size": 22131,
       "text": true
     },
     {
@@ -9387,14 +9387,14 @@
     },
     {
       "path": "src/models.css",
-      "sha256": "f01cd649ee3065b0a9aaea3ec31b7a77b9a8f7260dcdb1cc4111da5e061fc8e6",
-      "size": 38685,
+      "sha256": "ad762cb99bb976251ea0778c67b7e2535ae7ed634a514e985bb29ed39d66b55c",
+      "size": 38850,
       "text": true
     },
     {
       "path": "src/models.js",
-      "sha256": "cf99838e6e09d26ec3b1af9e834c6a1376b40eb3ed5de3a9a22618cedd430032",
-      "size": 96940,
+      "sha256": "25dc2f00266d94e5164d4471fb301d56e29c5c57a03da01e33bab5240ab16768",
+      "size": 97054,
       "text": true
     },
     {
