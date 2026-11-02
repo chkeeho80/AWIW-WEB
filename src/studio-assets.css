@@ -289,16 +289,8 @@
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-library-card[data-studio-kind=checkpoint] .model-kind-badge { color:var(--asset-active-ink); border-color:#6d8dac4d; background:var(--asset-blue-chip); }
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-library-card[data-studio-kind=diffusion] .model-kind-badge { color:var(--asset-active-ink); border-color:#8e74544d; background:var(--asset-amber-chip); }
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-library-card[data-studio-kind=lora] .model-kind-badge { color:var(--asset-active-ink); border-color:#8a72a74d; background:var(--asset-violet-chip); }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models :is(.asset-card.batch-selected,.model-view-list .asset-card.batch-selected) { border-color:transparent; border-radius:4px; background:var(--asset-selected-fill); box-shadow:none; }
+:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-card.batch-selected { border-color:transparent; border-radius:4px; background:var(--asset-selected-fill); box-shadow:none; }
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-select-box { accent-color:var(--studio-blue,#8bbce8); }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-view-list { gap:8px; }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-view-list .asset-card {
-  min-height:80px; padding:11px 15px; gap:15px; border-radius:9px; background:var(--library-list);
-}
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-view-list .asset-cover { width:54px; height:54px; border-radius:7px; flex:0 0 54px; }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-view-list .asset-card-details { padding:0 8px 0 0; }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-list-classification { font-size:11px; color:var(--muted); margin-top:3px; }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models :is(.model-list-folder,.model-list-size,.model-list-date) { font-size:12px; color:var(--muted); }
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-list-footer {
   min-height:46px; padding:8px 17px; background:var(--library-chrome); border-color:var(--library-line); color:var(--muted); font-size:11px;
 }

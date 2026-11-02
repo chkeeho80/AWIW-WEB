@@ -867,7 +867,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       if (d.mSource) { state.folder = ''; const source = state.sources.find(item => item.id === d.mSource); if (source) modelFolderAncestorKeys(source).forEach(key => state.expandedModelFolders.add(key)); changeFilter('sourceId', d.mSource); return; }
       if (d.mFolderSelect) { const [sourceId, folder] = JSON.parse(d.mFolderSelect), source = state.sources.find(item => item.id === sourceId); if (source) { state.sourceId = sourceId; modelFolderAncestorKeys(source, folder).forEach(key => state.expandedModelFolders.add(key)); changeFilter('folder', folder); } return; }
       if (d.mScope) { state.scope = d.mScope; state.group = 'all'; state.sourceId = 'all'; state.folder = ''; state.base = 'all'; resetModelRange(); clearTimeout(queryTimer); queryTimer = null; loadModels(); return; }
-      if (d.mView) { state.view = d.mView; refresh(); return; }
+      if (d.mView) { state.view = d.mView === 'small' ? 'small' : 'large'; refresh(); return; }
       switch (d.mAction) {
         case 'use-generation-model': useAsGenerationModel(d.value); break;
         case 'save-classification': void saveClassification(); break;

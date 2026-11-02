@@ -10,7 +10,7 @@ export function createModelsListView({
   state, presentation, icon, selectionAvailable, selectionMissing=()=>false, failureButton, localSummary, syncSummary, navigation, folderSort,
 }) {
   const {
-    esc, tr, text, locale, ct, button, option, alert, formatBytes, formatDate,
+    esc, tr, text, locale, ct, button, option, alert, formatBytes,
     itemStatus, remotePreviewLabel, coverMedia, preview, modelTitle,
     familyLabel, familyName, familyBadgeLabel, browseGroup, cardSubtitle, itemWarning, groupLabel, purposeLabel,
   } = presentation;
@@ -109,12 +109,6 @@ export function createModelsListView({
     const selection = state.selectionMode && canSelectModelFile(item) ? `<label class="model-select-box">
       <input type="checkbox" data-m-select-item="${esc(item.id)}" aria-label="${ct('Select', '선택')} ${esc(title)}" ${selected ? 'checked' : ''}>
     </label>` : '';
-    const listWarning = state.view === 'list' && itemWarning(item)
-      ? `<span class="model-list-warning">${esc(itemStatus(item))}</span>` : '';
-    const listFacts = state.view === 'list' ? `
-      <div class="model-list-folder" title="${esc(item.folder)}">${esc(item.folder || '—')}</div>
-      <div class="model-list-size">${formatBytes(item.sizeBytes)}</div>
-      <div class="model-list-date">${esc(formatDate(item.modifiedAt))}</div>` : '';
     return `<article class="asset-card model-library-card ${selected ? 'batch-selected' : ''}"
       draggable="${canManageModelFile(item) && item.availability === 'available'}" data-model-card="${esc(item.id)}" data-studio-kind="${esc(String(item.kind || 'other').trim().toLowerCase())}"${isModelPackage(item) ? ' data-model-package' : ''}>
       ${selection}<button type="button" class="asset-cover" data-video-hover data-m-select="${esc(item.id)}"
@@ -123,9 +117,7 @@ export function createModelsListView({
       <div class="asset-card-details">
         <button type="button" class="asset-name" data-m-select="${esc(item.id)}" title="${esc(title)}">${esc(title)}</button>
         <div class="model-card-subtitle" title="${esc(subtitle)}">${esc(subtitle)}</div>
-        <div class="model-list-classification" title="${esc(item.file || item.path)}">${isModelPackage(item) ? esc((item.purposes || []).map(value => purposeLabel(value)).join(' · ')) : `${esc(item.kind)} · ${esc(familyBadgeLabel(item))} · ${esc(item.file)}`}</div>
-        ${listWarning}
-      </div>${listFacts}</article>`;
+      </div></article>`;
   }
 
   const viewFiltered = () => Boolean(state.query || state.purpose !== 'all' || state.group !== 'all'
@@ -210,7 +202,7 @@ export function createModelsListView({
 
   function listToolbar() {
     const views = renderAssetViewSwitch({
-      options: [['small', 'grid-2x2', 'smallView'], ['large', 'image', 'largeView'], ['list', 'list', 'listView']]
+      options: [['small', 'grid-2x2', 'smallView'], ['large', 'image', 'largeView']]
         .map(([value, glyph, label]) => ({ value, glyph, label: tr(label) })),
       value: state.view, dataAttribute: 'data-m-view', label: ct('View options', '보기 방식'),
       icon, escapeHtml: esc, className: 'view-switch model-view-switch',
@@ -252,7 +244,7 @@ export function createModelsListView({
           <div class="asset-browse-controls">${listToolbar()}${filters()}</div>${selectionBar()}
           <div class="model-list-error">${state.items.length ? alert(state.listError) : ''}</div>
           <div class="asset-library-scroll" tabindex="0" role="region" aria-label="${text('modelsList')}">
-            <div class="asset-grid model-view-${state.view} ${state.view === 'list' ? 'list-view' : ''}">${contents}</div>
+            <div class="asset-grid model-view-${state.view}">${contents}</div>
           </div>
           <footer class="asset-list-footer"><div class="results-meta" title="${esc(scope)}${state.base !== 'all' ? ' / ' + esc(state.base) : ''}"><span>${esc(scope)}${state.base !== 'all' ? ' / ' + esc(state.base) : ''}</span></div>${pagination()}</footer>
         </section>`;
