@@ -891,6 +891,6 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   }
   function openRemote(versionId,options={}){return open('civitai:'+versionId,options);}
   return { render, mount, unmount, open, openRemote, closeDetail, openSyncFailures:openFailures, openSyncStatus, hasDetail:()=>!!state.selected,
-    async refreshLibraryScope() { resetModelRange(); if(root) { await loadSources({quiet:true}); if(root) await loadModels(); } } };
+    async refreshLibraryScope() { resetModelRange(); if(root) await reload(); } };
 
 }
