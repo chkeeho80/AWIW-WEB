@@ -145,6 +145,14 @@
 .character-studio .cs-result-actions { display:flex; flex:0 0 auto; justify-content:center; flex-wrap:wrap; gap:8px; }
 .character-studio .cs-reference-intro { flex:none; }
 .character-studio .cs-reference-intro h3 { margin:0 0 5px; font-size:13px; font-weight:500; }
+.character-studio .cs-reference-progress {display:block;margin-top:8px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;}
+.character-studio .cs-reference-section {flex:none;border-top:1px solid var(--line);padding-top:14px;}
+.character-studio .cs-reference-section>summary {cursor:pointer;color:var(--ink);font-size:12px;line-height:1.6;}
+.character-studio .cs-reference-section>p {margin:9px 0 12px;color:var(--muted);font-size:11px;line-height:1.65;}
+.character-studio .cs-history-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px;max-height:62dvh;overflow:auto;}
+.character-studio .cs-history-grid article {display:flex;flex-direction:column;min-width:0;padding:8px;gap:8px;border:1px solid var(--line);}
+.character-studio .cs-history-grid img {display:block;width:100%;height:180px;object-fit:contain;background:var(--studio-preview,var(--background));}
+.character-studio .cs-history-grid p {margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--muted);}
 .character-studio :is(.cs-reference-intro,.cs-reference-footer) p, .character-studio .cs-muted { margin:0; color:var(--muted); font-size:11px; line-height:1.65; overflow-wrap:anywhere; }
 .character-studio .cs-reference-grid { display:grid; flex:1 0 auto; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; min-width:0; }
 .character-studio .cs-reference-card { display:flex; flex-direction:column; min-width:0; border:1px solid var(--line); background:var(--surface); }
@@ -198,6 +206,7 @@
   .character-studio .cs-summary { max-width:42%; }
 }
 @media (max-width:540px) {
+  .character-studio .cs-history-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
   .character-studio.creation-workbench > .composer-workbench-toolbar.composer-workbar[data-composer-workbar] { gap:4px; padding-inline:10px; }
   .character-studio .composer-workbar-tools { gap:4px; }
   .character-studio .composer-workbar-tools .button { width:30px; min-height:30px; padding:0; }

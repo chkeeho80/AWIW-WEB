@@ -70,3 +70,19 @@
 .ai-influencer .aii-status>span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 @media(max-width:1000px){.ai-influencer .aii-workspace{grid-template-columns:360px minmax(0,1fr);}.ai-influencer .aii-reference-selector{align-items:flex-start;flex-direction:column;}.ai-influencer .aii-pane-heading{align-items:flex-start;flex-wrap:wrap;}}
 @media(max-width:800px){.ai-influencer .aii-workspace{display:flex;flex-direction:column;overflow:auto;}.ai-influencer :is(.aii-setup,.aii-preview){min-height:0;flex:none;overflow:visible;}.ai-influencer :is(.aii-form-scroll,.aii-preview-scroll){flex:none;overflow:visible;}.ai-influencer .aii-portrait{flex:none;height:550px;}.ai-influencer .aii-heading>p{display:none;}.ai-influencer .aii-status>span:last-child{display:none;}}
+
+/* All selected references share one ordered handoff; preview focus does not filter it. */
+.ai-influencer .aii-body-toggle {display:flex;align-items:flex-start;gap:9px;padding:12px 0;border-top:1px solid var(--line);cursor:pointer;}
+.ai-influencer .aii-body-toggle input[type=checkbox] {flex:0 0 16px;width:16px;height:16px;margin:2px 0 0;padding:0;accent-color:var(--accent);}
+.ai-influencer .aii-body-toggle>span {display:grid;min-width:0;gap:5px;}
+.ai-influencer .aii-body-toggle strong {font-size:12px;line-height:1.5;font-weight:500;}
+.ai-influencer .aii-body-toggle small {color:var(--muted);font-size:11px;line-height:1.6;}
+.ai-influencer [data-ai-body-empty] {padding:0 0 8px;}
+.ai-influencer .aii-reference-selector {flex-direction:column;align-items:stretch;}
+.ai-influencer .aii-reference-selector p {max-width:none;}
+.ai-influencer .aii-reference-selector [data-ai-reference-list] {display:flex;flex-wrap:wrap;gap:8px;min-width:0;}
+.ai-influencer .aii-reference-selector [data-ai-reference-list] button {flex:0 0 72px;width:72px;}
+.ai-influencer .aii-reference-selector [data-ai-reference-list] img {width:64px;height:72px;}
+.ai-influencer .aii-reference-selector button>span {max-width:100%;line-height:1.4;overflow-wrap:anywhere;}
+.ai-influencer .aii-picture-label {font-variant-numeric:tabular-nums;color:var(--ink);}
+.ai-influencer [data-ai-reference-count] {margin-left:6px;color:var(--muted);font-size:10px;font-weight:400;}

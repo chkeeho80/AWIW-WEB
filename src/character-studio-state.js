@@ -33,7 +33,12 @@ export const APPEARANCE_GROUPS = [
 ];
 
 export const CHARACTER_RECIPE_IDS = ['z-image-turbo', 'moss-image-sft', 'krea2-turbo', 'flux3-image-klein'];
-export const CHARACTER_REFERENCE_ROLES = ['front', 'left', 'right', 'fullbody'];
+export const CHARACTER_BASE_REFERENCE_ROLES = Object.freeze(['portrait', 'front', 'back', 'fullbody', 'fullbodyBack', 'profileLeft', 'profileRight']);
+export const CHARACTER_BODY_REFERENCE_ROLES = Object.freeze(['bodyFront', 'bodyBack']);
+export const CHARACTER_PRIMARY_REFERENCE_ROLES = Object.freeze([...CHARACTER_BASE_REFERENCE_ROLES, ...CHARACTER_BODY_REFERENCE_ROLES]);
+export const CHARACTER_LEGACY_REFERENCE_ROLES = Object.freeze(['left', 'right']);
+export const CHARACTER_REFERENCE_ROLES = Object.freeze([...CHARACTER_PRIMARY_REFERENCE_ROLES, ...CHARACTER_LEGACY_REFERENCE_ROLES]);
+export const CHARACTER_REFERENCE_HISTORY_LIMIT = 12;
 const defaults = { gender: 'male', age: '22', heritage: 'korean', height: '180', bodyType: 'athletic', skinTone: 'light', skinDetails: 'natural', faceShape: 'oval', eyes: 'almond', eyeColor: 'darkBrown', brows: 'straight', nose: 'balanced', lips: 'natural', hairStyle: 'shortTextured', hairColor: 'black', facialHair: 'cleanShaven', outfit: 'charcoalSports', style: 'photoreal' };
 const fields = APPEARANCE_GROUPS.flatMap(group => group.fields);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -83,7 +88,7 @@ function record(value) {
 
 /** A local character draft keeps asset IDs and exact request receipts, never image bytes. */
 export function createCharacterDraft(overrides = {}) {
-  return normalizeCharacterDraft({ version: 1, id: id(), name: '', appearance: { ...defaults }, environmentId: '', candidateRecipeId: 'z-image-turbo', candidates: [], canonicalId: '', references: {}, jobs: [], updatedAt: now(), ...overrides });
+  return normalizeCharacterDraft({ version: 1, id: id(), name: '', appearance: { ...defaults }, environmentId: '', candidateRecipeId: 'z-image-turbo', candidates: [], canonicalId: '', references: {}, referenceHistory: {}, jobs: [], updatedAt: now(), ...overrides });
 }
 
 export function normalizeCharacterDraft(value = {}) {
@@ -97,7 +102,7 @@ export function normalizeCharacterDraft(value = {}) {
       if (key === 'candidates' && !identifier(result.assetId)) throw fail('A candidate needs its saved asset ID.');
       if (key === 'jobs' && (!['candidate', 'reference'].includes(result.kind) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(result.requestId || '')
         || !identifier(result.environmentId) || !['pending', 'submitting', 'queued', 'running', 'saving', 'uncertain', 'unknown', 'complete', 'failed', 'canceled'].includes(result.status)
-        || result.kind === 'reference' && (!['left', 'right', 'fullbody'].includes(result.role) || !identifier(result.canonicalId)))) throw fail('Invalid retained generation request.');
+        || result.kind === 'reference' && (!CHARACTER_REFERENCE_ROLES.includes(result.role) || !identifier(result.canonicalId)))) throw fail('Invalid retained generation request.');
       return result;
     });
   };
@@ -108,13 +113,25 @@ export function normalizeCharacterDraft(value = {}) {
   if (value.candidateRecipeId !== undefined && !CHARACTER_RECIPE_IDS.includes(value.candidateRecipeId)) throw fail('Unsupported candidate recipe.');
   if (value.references !== undefined && !plain(value.references)) throw fail('Invalid reference set.');
   if (Object.keys(value.references || {}).some(role => !CHARACTER_REFERENCE_ROLES.includes(role))) throw fail('Unknown reference role.');
+  if (value.referenceHistory !== undefined && !plain(value.referenceHistory)) throw fail('Invalid reference history.');
+  if (Object.keys(value.referenceHistory || {}).some(role => !CHARACTER_REFERENCE_ROLES.includes(role))) throw fail('Unknown reference history role.');
   if (value.updatedAt !== undefined && (typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)))) throw fail('Invalid update date.');
   const candidates = list('candidates'), references = Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, value.references?.[role] ? record(value.references[role]) : null]));
   if (new Set(candidates.map(row => row.assetId)).size !== candidates.length) throw fail('Duplicate candidate assets.');
   if (value.canonicalId && !candidates.some(row => row.assetId === value.canonicalId)) throw fail('The selected face must belong to the saved candidates.');
-  for (const [role, row] of Object.entries(references)) if (row && (!identifier(row.assetId) || !value.canonicalId || role === 'front' && row.assetId !== value.canonicalId || row.canonicalId && row.canonicalId !== value.canonicalId)) throw fail('A reference does not belong to the selected face.');
+  function validateReference(role, row) {
+    if (!identifier(row.assetId) || !value.canonicalId || row.canonicalId && row.canonicalId !== value.canonicalId
+      || role === 'front' && row.assetId !== value.canonicalId && row.canonicalId !== value.canonicalId) throw fail('A reference does not belong to the selected face.');
+    return row;
+  }
+  for (const [role, row] of Object.entries(references)) if (row) validateReference(role, row);
+  const referenceHistory = Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => {
+    const rows = Object.hasOwn(value.referenceHistory || {}, role) ? value.referenceHistory[role] : [];
+    if (!Array.isArray(rows) || rows.length > CHARACTER_REFERENCE_HISTORY_LIMIT) throw fail('Keep at most 12 saved references per role in history.');
+    return [role, rows.map(row => validateReference(role, record(row)))];
+  }));
   return { version: 1, id: value.id || id(), name: value.name || '', appearance: appearance(value.appearance), environmentId: value.environmentId || '', candidateRecipeId: value.candidateRecipeId || 'z-image-turbo',
-    candidates, canonicalId: value.canonicalId || '', references, jobs: list('jobs'), updatedAt: value.updatedAt || now() };
+    candidates, canonicalId: value.canonicalId || '', references, referenceHistory, jobs: list('jobs'), updatedAt: value.updatedAt || now() };
 }
 
 function selectedPrompts(value) {
@@ -132,11 +149,28 @@ export function buildCandidatePrompt(value) {
 export function buildReferencePrompt(role, value, { sourceOnly = false } = {}) {
   if (!CHARACTER_REFERENCE_ROLES.includes(role)) throw fail('Unknown reference role.');
   const p = selectedPrompts(value);
-  const views = { front: 'front-facing waist-up portrait, looking straight at the camera', left: 'waist-up three-quarter portrait, turning the head and shoulders toward the left side of the image, both eyes visible', right: 'waist-up three-quarter portrait, turning the head and shoulders toward the right side of the image, both eyes visible', fullbody: `full-body ${sourceOnly ? 'view' : 'photograph'}, standing naturally facing the camera, the complete head and both feet visible with space around them, arms relaxed at the sides` };
-  const preservation = sourceOnly
-    ? 'Preserve the apparent stature, body proportions and build shown in the source image. Preserve the source clothing, accessories, colors and materials. Preserve the visual medium and rendering style of the source image.'
-    : `Preserve the same body proportions and build; ${p.height}, ${p.bodyType}. Keep the same clothing as the source: ${p.outfit}. ${p.style}.`;
-  return `Create one ${views[role]} of the exact same person in the source image. Preserve the source person's facial identity, apparent age, face shape, eye shape and color, eyebrows, nose, lips, jaw, skin tone and distinctive skin details, hairline, hairstyle, hair color and facial hair. ${preservation} Relaxed neutral expression, closed mouth, soft even studio lighting, plain light gray background. One person in one image. Keep the identity from the source image rather than inventing another person. No text, logo, collage or character sheet.`;
+  const fullLength = 'the complete head and both feet visible with space around them, standing upright in a neutral pose with arms held slightly away from the torso';
+  const views = {
+    portrait: 'front-facing close-up portrait framed from the top of the head to the upper shoulders, face centered and looking straight at the camera',
+    front: 'front-facing upper-body view framed from the complete head to the waist, shoulders and torso square to the camera, looking straight ahead',
+    back: 'upper-body rear view framed from the complete head to the waist, back of the head and torso facing the camera, head facing directly away, no over-the-shoulder turn and no visible face',
+    fullbody: `full-body front view, shoulders and torso square to the camera, ${fullLength}`,
+    fullbodyBack: `full-body rear view, back of the head and body facing the camera, head facing directly away with no visible face, ${fullLength}`,
+    profileLeft: 'upper-body exact 90-degree left profile view framed from the complete head to the waist, nose pointing toward the left edge of the image, only the near eye visible, head and torso turned fully sideways, not a front or three-quarter view',
+    profileRight: 'upper-body exact 90-degree right profile view framed from the complete head to the waist, nose pointing toward the right edge of the image, only the near eye visible, head and torso turned fully sideways, not a front or three-quarter view',
+    bodyFront: `neutral unclothed full-body front reference of an adult, shoulders and torso square to the camera, ${fullLength}`,
+    bodyBack: `neutral unclothed full-body rear reference of an adult, back of the head and body facing the camera, head facing directly away with no visible face, ${fullLength}`,
+    left: 'upper-body three-quarter view at approximately 45 degrees toward the left edge of the image, both eyes visible',
+    right: 'upper-body three-quarter view at approximately 45 degrees toward the right edge of the image, both eyes visible',
+  };
+  const bodyReference = CHARACTER_BODY_REFERENCE_ROLES.includes(role);
+  const proportions = sourceOnly ? 'Preserve the apparent stature, body proportions and build shown in the source image.' : `Preserve the same body proportions and build; ${p.height}, ${p.bodyType}.`;
+  const clothing = bodyReference
+    ? 'The subject is an adult. No clothing, underwear, swimsuit, footwear or accessories. This is a neutral, non-sexual whole-body reference for anatomical proportions, muscle distribution and natural skin details. Use a relaxed non-erotic pose and even whole-body framing, without emphasizing intimate areas.'
+    : sourceOnly ? 'Preserve the source clothing, accessories, colors and materials.' : `Keep the same clothing as the source: ${p.outfit}.`;
+  const style = sourceOnly ? 'Preserve the visual medium and rendering style of the source image.' : `${p.style}.`;
+  const expression = ['back', 'fullbodyBack', 'bodyBack'].includes(role) ? 'Keep the head facing directly away from the camera.' : 'Relaxed neutral expression and closed mouth.';
+  return `Create one ${views[role]} of the exact same person in the source image. Preserve the source person's facial identity, apparent age, face shape, eye shape and color, eyebrows, nose, lips, jaw, skin tone and distinctive skin details, hairline, hairstyle, hair color and facial hair. ${proportions} ${clothing} ${style} ${expression} Soft even studio lighting, plain light gray background. One person in one image. Keep the identity from the source image rather than inventing another person. No text, logo, collage or character sheet.`;
 }
 
 function collection(value, strict = false) {
@@ -144,7 +178,7 @@ function collection(value, strict = false) {
   if (strict && Object.keys(value).some(key => !['items', 'activeId'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidates', 'canonicalId', 'references', 'jobs', 'updatedAt'].includes(key))) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'jobs', 'updatedAt'].includes(key))) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       appearance(item.appearance, true);
     }
