@@ -608,7 +608,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         }
         if(pathname==='/api/model-assets'){
           if(method!=='GET')throw failure(405,'Method not allowed');
-          const query=Object.fromEntries(['q','group','sourceId','folder','status','base','family','metadata','sort','scope','componentKind','purpose','view','offset','limit'].map(key=>[key,url.searchParams.get(key)??undefined]).filter(([,v])=>v!==undefined));
+          const query=Object.fromEntries(['q','group','sourceId','folder','status','base','family','metadata','sort','scope','componentKind','purpose','view','excludeOther','offset','limit'].map(key=>[key,url.searchParams.get(key)??undefined]).filter(([,v])=>v!==undefined));
           send(request,response,200,await modelAssetCatalog.list(query));return;
         }
         const modelAsset=pathname.match(/^\/api\/model-assets\/([^/]+)$/);

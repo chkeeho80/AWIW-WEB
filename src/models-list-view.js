@@ -50,15 +50,15 @@ export function createModelsListView({
   }
 
   function scopeRail() {
-    // The total describes the whole library scope, independently of its selected category.
+    // Keep Other reachable, but its entries do not belong to the All models view.
     const facetGroups = state.facets.familyGroups.length
       ? state.facets.familyGroups : state.facets.groups.filter(group => group.id !== 'all');
-    const allCount = Number.isInteger(state.facets.total)
+    const allCount = state.purpose === 'all' && Number.isInteger(state.facets.primaryTotal) ? state.facets.primaryTotal : Number.isInteger(state.facets.total)
       ? state.facets.total : facetGroups.reduce((count, group) => count + Number(group.count || 0), 0);
     const purposes = state.facets.purposes || [];
     const purposeRows = purposes.filter(purpose => purpose.id !== 'all').map(purpose => `<button type="button" data-asset-navigation-item data-m-purpose="${esc(purpose.id)}" aria-pressed="${state.purpose === purpose.id}"><strong>${esc(purposeLabel(purpose.id, purpose.label))}</strong><span>${Number(purpose.count || 0)}</span></button>`).join('');
     const typeRows = `<section class="model-type-classification" aria-label="${ct('Model type', '모델 종류')}"><h3 class="rail-section-title">${ct('Model type', '모델 종류')}</h3><button type="button" data-asset-navigation-item data-m-group="all" aria-pressed="${state.group === 'all' && state.base === 'all'}"><strong>${ct('All types', '모든 종류')}</strong><span>${allCount}</span></button>${state.facets.groups.filter(group => group.id !== 'all').map(classificationGroup).join('')}</section>`;
-    const libraryCount = Number.isInteger(state.facets.libraryTotal) ? state.facets.libraryTotal : allCount;
+    const libraryCount = Number.isInteger(state.facets.primaryTotal) ? state.facets.primaryTotal : Number.isInteger(state.facets.libraryTotal) ? state.facets.libraryTotal : allCount;
     const rows = state.scope === 'classification'
       ? `<button type="button" class="model-all-scope" data-asset-navigation-item data-m-purpose="all" aria-pressed="${(!state.purpose || state.purpose === 'all') && state.group === 'all' && state.base === 'all'}"><strong>${text('allModels')}</strong><span>${libraryCount}</span></button>${purposeRows}${typeRows}`
       : folderNavigation();

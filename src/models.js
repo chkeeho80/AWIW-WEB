@@ -26,7 +26,7 @@ import { isModelPackage, canManageModelFile, canSelectModelFile } from './model-
 export function createModels({ icon = () => '', escapeHtml, toast = () => {}, navigate = () => {}, openPrompt = () => {}, openGallery, openLora = () => {}, onDetailChange = () => {}, getLibraryScope = () => 'all' }) {
   const state = {
     sources: [], sourcesLoaded: false, sourceError: '', sourceLoading: false,
-    items: [], total: 0, facets: { total: null, purposes: [], groups: [], bases: [], statuses: [], familyGroups: [], folders: [] }, listLoading: false, listError: '', listRetry: 'refresh',
+    items: [], total: 0, facets: { total: null, primaryTotal: null, purposes: [], groups: [], bases: [], statuses: [], familyGroups: [], folders: [] }, listLoading: false, listError: '', listRetry: 'refresh',
     query: '', purpose: 'all', group: 'all', sourceId: 'all', folder: '', expandedModelFolders: new Set(), collapsedDrives: new Set(), status: 'all', metadata: 'all', base: 'all', sort: 'recent', rangeLimit: 60, limit: 60, scope: 'classification', view: 'large', collapsedGroups: new Set(['checkpoints', 'diffusion', 'loras', 'other']), detailTab: 'overview',
     selected: '', detail: null, detailLoading: false, detailError: '', previewOpen: false, syncJob: null, selectionMode:false, selectedIds:new Set(),
     removeRecord: '', recordBusy: false, recordError: '',
@@ -403,7 +403,8 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     } finally { if (active(token) && sequence === sourceSequence) state.sourceLoading = false; }
   }
   function modelQuery() {
-    return new URLSearchParams({ q: state.query, group: state.group, sourceId: state.sourceId, ...(state.folder ? { folder: state.folder } : {}), status: state.status, metadata: state.metadata, family: state.base, sort: state.sort, view: 'summary', scope: getLibraryScope() === 'models' ? 'models' : 'all', purpose:state.purpose });
+    const excludeOther = state.scope === 'classification' && state.purpose === 'all' && state.group === 'all';
+    return new URLSearchParams({ q: state.query, group: state.group, sourceId: state.sourceId, ...(state.folder ? { folder: state.folder } : {}), status: state.status, metadata: state.metadata, family: state.base, sort: state.sort, view: 'summary', scope: getLibraryScope() === 'models' ? 'models' : 'all', purpose:state.purpose, ...(excludeOther ? { excludeOther: 'true' } : {}) });
   }
   function resetModelRange() {
     state.selectedIds.clear();
@@ -444,7 +445,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         if (!active(token) || sequence !== listSequence) return;
         // Commit together, keeping existing cards and scroll intact on failure.
         state.items = [...items.values()]; state.total = total; state.rangeLimit = target;
-        state.facets = { total: Number.isInteger(facets?.total) ? facets.total : null, libraryTotal: Number.isInteger(facets?.libraryTotal) ? facets.libraryTotal : null, purposes: facets?.purposes || [], groups: facets?.groups || [], bases: facets?.bases || [], statuses: facets?.statuses || [], familyGroups: facets?.familyGroups || [], folders: facets?.folders || [] };
+        state.facets = { total: Number.isInteger(facets?.total) ? facets.total : null, primaryTotal: Number.isInteger(facets?.primaryTotal) ? facets.primaryTotal : null, libraryTotal: Number.isInteger(facets?.libraryTotal) ? facets.libraryTotal : null, purposes: facets?.purposes || [], groups: facets?.groups || [], bases: facets?.bases || [], statuses: facets?.statuses || [], familyGroups: facets?.familyGroups || [], folders: facets?.folders || [] };
         state.listError = '';
         for (const item of state.items) if (['ready', 'error'].includes(item.hashStatus)) state.hashPending.delete(item.id);
       } catch (error) {
