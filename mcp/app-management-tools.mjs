@@ -257,7 +257,7 @@ export function createAppManagementTools(http) {
   };
   tools.push(prepareDefault);
 
-  tools.push(tool('execution_environments_list', 'Execution environment registry', 'Read registered execution environments with supported capabilities and default selection indicators. Omits private paths, endpoints and credentials. Does not choose the current browser tab environment or refresh capabilities.',
+  tools.push(tool('execution_environments_list', 'Execution environment registry', 'Read registered execution environments with supported capabilities, runtime state, ownership and default selection indicators. Use this before selecting an engine for a task; a default or connected engine still needs the requested Composer model/processor catalog check. An unavailable catalog/profile in one environment does not establish file absence or that every registered environment is unusable. Compare relevant alternatives without changing the saved default. Omits private paths, endpoints and credentials. Does not choose the current browser tab environment or refresh capabilities.',
     z.strictObject({}), () => ({ path: '/api/execution/environments' }), value => ({ items: rows(value?.items, 100, executionEnvironment), default: executionSelection(value?.default) }),
     effect('execution', 'read', 'none', 'Read execution environment registry.')));
   tools.push(tool('execution_default_get', 'Default execution environment', 'Read the persisted default environment for new work. This can refresh registry observations but does not start Comfy or choose a browser current environment.',

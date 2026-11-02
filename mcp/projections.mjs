@@ -9,8 +9,10 @@ const progress = value => value ? pick(value, ['completed', 'total', 'percent', 
 
 export function pageEnvironments(value, { offset, limit }) {
   const items = list(value.items), start = Math.min(offset, items.length);
-  return { items: items.slice(start, start + limit).map(item => pick(item,
-    ['id', 'name', 'connection', 'checkedAt', 'hasToken', 'websocket'], 200)),
+  return { items: items.slice(start, start + limit).map(item => ({ ...pick(item,
+    ['id', 'name', 'connection', 'checkedAt', 'hasToken', 'websocket', 'defaultForNewWork', 'ownership'], 200),
+    ...(item?.executionBinding ? { executionBinding: pick(item.executionBinding,
+      ['registryId', 'adapterId', 'environmentId', 'ownership'], 240) } : {}) })),
   total: items.length, offset: start, limit, hasMore: start + limit < items.length };
 }
 

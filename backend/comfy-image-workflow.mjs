@@ -123,6 +123,7 @@ function processingAvailability(schemas, tileSize) {
 
 function imageRecipeHint(recipe) {
   if (!recipe.reason) return { reasonTextCode: '', reasonValues: {} };
+  if (recipe.reasonCode === 'catalog_unavailable') return { reasonTextCode: 'imageCatalogProfile', reasonValues: { model: recipe.name } };
   if (recipe.modelSelection) return { reasonTextCode: 'imageCheckpoint', reasonValues: {} };
   if (recipe.id === 'krea2-turbo') {
     const fields = (recipe.components || []).filter(item => item.status === (recipe.reasonCode === 'ambiguous_files' ? 'ambiguous' : 'missing'))
@@ -135,11 +136,32 @@ function imageRecipeHint(recipe) {
 
 export function listImageRecipes(snapshot, schemas = {}) {
   const processing = processingAvailability(schemas);
-  return listRecipes(imageWorkflowSnapshot(snapshot, schemas)).map(recipe => {
+  return listRecipes(imageWorkflowSnapshot(snapshot, schemas)).map(entry => {
+    // An older running node pack can provide a valid catalog without a newer
+    // recipe's profile. Its placeholder components are not evidence that model
+    // files are absent. Keep this distinction in the shared UI/API catalog.
+    const profileMissing = !entry.modelSelection && !snapshot?.profiles?.some(profile => profile?.id === entry.profileId);
+    const recipe = profileMissing ? { ...entry,
+      reasonCode: 'catalog_unavailable',
+      reason: `This ComfyUI environment does not provide the ${entry.name} model profile. File availability is unverified. Check another registered environment, or review its AWIW node pack and refresh the live catalog.`,
+      components: entry.components.map(component => ({ ...component, status: 'unknown' })),
+    } : entry;
     const missingNodes = recipe.nodeTypes.filter(type => !schemas[type]?.input);
     const modelReady = recipe.defaultReady || recipe.manualReady;
     const unsupportedLoader = !modelReady && recipe.available;
+    const filesStatus = profileMissing ? 'unverified'
+      : recipe.components.some(component => component.status === 'ambiguous') ? 'ambiguous'
+        : recipe.components.some(component => component.status === 'missing') || recipe.modelSelection && !recipe.modelChoices.length ? 'missing'
+          : recipe.components.length && recipe.components.every(component => component.status === 'ready' && component.name) ? 'ready' : 'selection-required';
+    const recoveryActions = recipe.defaultReady && !missingNodes.length ? [] : missingNodes.length || unsupportedLoader
+      ? ['check-other-environments', 'review-runtime-nodes', 'refresh-catalog']
+      : recipe.manualReady ? ['select-model-files', 'check-other-environments']
+        : profileMissing ? ['check-other-environments', 'review-node-pack', 'refresh-catalog']
+        : filesStatus === 'ambiguous' ? ['check-other-environments', 'resolve-duplicate-files', 'refresh-catalog']
+          : ['check-other-environments', 'review-model-files', 'refresh-catalog'];
     return { ...recipe, optionalMultilineText: false,
+      readiness: { profileStatus: recipe.modelSelection ? 'not-required' : profileMissing ? 'unavailable' : 'available', filesStatus },
+      recoveryActions,
       optionalRefiner: processing.refiner.available, optionalUpscale: processing.upscale.available,
       processing: structuredClone(processing),
       missingNodes, manualReady: recipe.manualReady && !missingNodes.length,

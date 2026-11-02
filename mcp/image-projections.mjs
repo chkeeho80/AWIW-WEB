@@ -29,6 +29,11 @@ export function imageCatalog(value, input) {
     environment: select(value?.environment, ['id', 'name', 'connection']),
     recipes: list(value?.recipes, 32, recipe => ({
       ...select(recipe, ['id', 'name', 'profileId', 'reasonCode'], [], ['available', 'defaultReady', 'manualReady', 'setupRequired', 'supportsNegativePrompt', 'modelSelection']),
+      readiness: {
+        ...(['available', 'unavailable', 'not-required'].includes(recipe?.readiness?.profileStatus) ? { profileStatus: recipe.readiness.profileStatus } : {}),
+        ...(['unverified', 'ready', 'missing', 'ambiguous', 'selection-required'].includes(recipe?.readiness?.filesStatus) ? { filesStatus: recipe.readiness.filesStatus } : {}),
+      },
+      recoveryActions: list(recipe?.recoveryActions, 8, action => ['check-other-environments', 'review-runtime-nodes', 'review-node-pack', 'resolve-duplicate-files', 'review-model-files', 'select-model-files', 'refresh-catalog'].includes(action) ? action : undefined).filter(Boolean),
       ...(typeof recipe?.description === 'string' ? { description: text(recipe.description, 1200) } : {}),
       dimensions: select(recipe?.dimensions, [], ['min', 'max', 'step']),
       defaults: { ...select(recipe?.defaults, [], ['width', 'height']), ...generation(recipe?.defaults) },
