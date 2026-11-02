@@ -5,7 +5,7 @@ import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { readStartupState } from './saved-work-startup.mjs';
 
 const musicVideoFile = /^[a-f0-9-]{36}\.json$/;
-const names = new Set(['director', 'radioAi', 'musicVideo', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'promptReferences', 'synavique', 'composerWorks']);
+const names = new Set(['director', 'radioAi', 'musicVideo', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'promptReferences', 'synavique', 'composerWorks', 'characterStudio']);
 const unavailable = workspace => Object.assign(new Error('Saved workspace state could not be checked. Retry preparing this workspace; its original files were preserved.'),
   { statusCode: 503, code: 'workspace_recovery_unavailable', workspace });
 const samePath = (left, right) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
@@ -52,7 +52,7 @@ function directorPending(db, hasTable, hasColumn) {
 
 export async function workspaceNeedsRecovery(name, { dataDir } = {}) {
   if (!names.has(name)) throw Object.assign(new Error('This workspace is not supported.'), { statusCode: 400, code: 'workspace_unknown' });
-  if (name === 'composerWorks') return false;
+  if (name === 'composerWorks' || name === 'characterStudio') return false;
   try {
     const root = await plainRecoveryPath(dataDir, { allowMissing: true });
     if (name === 'radioAi' || name === 'voice') {
