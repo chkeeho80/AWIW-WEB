@@ -188,6 +188,20 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('Use a workflow list limit from 1 to 50.');
   const edit = directorFilmEdit(project), projectId = project.id, projectRevision = project.revision;
   const production = directorProductionWorkflow(project);
+  const retained = film.reviewSummary?.productionCoverage;
+  const visualReferenceReuse = retained?.complete && retained.visualReferenceReuse;
+  if (visualReferenceReuse && film.currentOutput?.valid === true && visualReferenceReuse.projectId === projectId
+    && visualReferenceReuse.projectRevision === projectRevision && visualReferenceReuse.currentOperationId === edit.currentRenderOperationId) {
+    // Output-only projection. The saved production/planning hashes and actual
+    // generation admission stay unchanged; no new keep or pass is recorded.
+    Object.assign(production, { complete: true, scenesAccepted: true, phase: 'retained-visuals-audio-delivery-review',
+      completionScope: 'exact-retained-stage-visual-references-not-current-generation-basis',
+      generationBasisCurrent: false, generationAdmissionUnchanged: true, nextShotId: null, pendingPresentation: null,
+      nextGenerationInput: null, nextReferencePreparation: null, normalChoiceWait: false,
+      nextAction: 'finish-current-audio-output-and-feedback-obligations',
+      retainedVisualReference: { previousOperationId: visualReferenceReuse.previousOperationId,
+        currentOperationId: visualReferenceReuse.currentOperationId, currentViewingInherited: false, audioVerified: false, audiovisualVerified: false } });
+  }
   const connectionNext=directorSceneConnectionNext(project,production,candidates);
   if(connectionNext)production.connectionReview=connectionNext;
   const initialProductionScene = production.enabled && !production.complete && !production.pendingPresentation

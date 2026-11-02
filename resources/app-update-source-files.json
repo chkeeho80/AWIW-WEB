@@ -1797,8 +1797,8 @@
     },
     {
       "path": "backend/director-mcp-film-acceptance.mjs",
-      "sha256": "7d45b081b48cdfdf0ec97e56e20e01cb75fbda8081701003baa1076c05ef7e09",
-      "size": 26131,
+      "sha256": "f9b0f33c071af78b77fb1c9f38b12b482395c54ea1d787cc6c620da7b32d36d9",
+      "size": 28220,
       "text": true
     },
     {
@@ -1839,8 +1839,8 @@
     },
     {
       "path": "backend/director-mcp-film-media.mjs",
-      "sha256": "25c6f86da374236f858e62263fd7b71af46188f4bd83ea718040e7470bdd333b",
-      "size": 44842,
+      "sha256": "ca68f0a4033a3bf19e962ec2d5ae568b8f86431f29ca185c7c84fff55361069c",
+      "size": 45491,
       "text": true
     },
     {
@@ -1862,6 +1862,12 @@
       "text": true
     },
     {
+      "path": "backend/director-mcp-film-progressive-visual-reuse.mjs",
+      "sha256": "46b36104fb204dd83c82a3a27c58566c7c8e05778c4e761b6c72fbae4f90d7eb",
+      "size": 20797,
+      "text": true
+    },
+    {
       "path": "backend/director-mcp-film-references.mjs",
       "sha256": "3ba314d67097dd66e3a73aa3ae19fbbbecfc8eda512ede5d6b95a1fb9c1f4df1",
       "size": 7226,
@@ -1877,6 +1883,12 @@
       "path": "backend/director-mcp-film-stage-coverage.mjs",
       "sha256": "f130f70daf39a7ddc035ac194da76dce82c523c7d49b712fe7d4a1cf8cfb340b",
       "size": 6091,
+      "text": true
+    },
+    {
+      "path": "backend/director-mcp-film-status-summary.mjs",
+      "sha256": "63bc914143df89613912e97c33f3010d94ce69ff1abb8312f25f7f76c7ffbfac",
+      "size": 4751,
       "text": true
     },
     {
@@ -1899,14 +1911,14 @@
     },
     {
       "path": "backend/director-mcp-film-workflow.mjs",
-      "sha256": "e01e05310c3bfa5facccf17fb2521e79c9b3dc69c88598330de1e8ff6a8299ba",
-      "size": 51602,
+      "sha256": "b9f2b7c57a640a7c19c96a0310c91a6f9fcbc3bd6724e792351cf0e4485431cd",
+      "size": 52909,
       "text": true
     },
     {
       "path": "backend/director-mcp-film.mjs",
-      "sha256": "708a723295d0ea98d1d2159f0173848c6c96358085c98a19ef5aabddbf46ff00",
-      "size": 191954,
+      "sha256": "2c5e128a8f364ae040c024c1bde59df70ce1fecc4f63ade741cb7d17ca1c6d69",
+      "size": 196527,
       "text": true
     },
     {
@@ -1917,8 +1929,8 @@
     },
     {
       "path": "backend/director-mcp-guidance.mjs",
-      "sha256": "c764dc275a2a2ed7ec5d9ee4034ef427062143174cf4e79f44a505f07c20e864",
-      "size": 71262,
+      "sha256": "dc33cb594f6c6fb855eedfb07ce62b36f9829d96d505c38b69d406ab01a85b1a",
+      "size": 72159,
       "text": true
     },
     {
@@ -3231,8 +3243,8 @@
     },
     {
       "path": "docs/director-film-audio.md",
-      "sha256": "8b987f4ad2e722b9b13d1d4d56ec0a9ab1c2a7a7a0347baebf6b75f1ef2bc6c7",
-      "size": 15472,
+      "sha256": "5381c8e94c3e5b5c539f9af5bce085e4ebf3a039457500cb65fc8ad60f7a781e",
+      "size": 17048,
       "text": true
     },
     {

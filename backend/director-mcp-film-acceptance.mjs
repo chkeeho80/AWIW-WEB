@@ -19,7 +19,7 @@ const label = item => item.requirementText || ({ 'visual-integrity': 'Picture in
   'required-audio-stream': 'Required audio track present / 필요한 오디오 트랙 존재' })[item.id] || item.id;
 
 /** Presentation is not acceptance; client execution permission is not artwork approval. */
-export function createDirectorFilmAcceptance({ db, project, current, read, save, parsed, mutation, media, resolveTarget, basis, repairs, actions, approvalSchema, deliverSchema, resolveProductionAssessment, readCurrentCompletion }) {
+export function createDirectorFilmAcceptance({ db, project, current, read, save, parsed, mutation, media, resolveTarget, basis, repairs, actions, approvalSchema, deliverSchema, resolveProductionAssessment, retainedProgressiveCoverage, resolveRetainedStageTarget, readCurrentCompletion }) {
   const reviewUrl = (id, deliveryId) => `#director/film?project=${encodeURIComponent(id)}&delivery=${encodeURIComponent(deliveryId)}`;
   const retained = id => db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? ORDER BY rowid DESC').all(id).map(row => JSON.parse(row.payload));
   function resultDescription(value, operation) {
@@ -41,10 +41,14 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
   }
   async function inspect(value, op) {
     const reviews = retained(value.id), reviewIds = [], reviewTargets = [], automatic = [], unverified = [], problems = []; let output, wholeReview;
-    const stageCoverage = await directorFilmStageCoverage(value, { read, assess: resolveProductionAssessment });
+    let stageCoverage = await directorFilmStageCoverage(value, { read, assess: resolveProductionAssessment });
+    if (!stageCoverage.applicable && typeof retainedProgressiveCoverage === 'function') {
+      const retained = await retainedProgressiveCoverage(value, op);
+      if (retained?.complete && retained.visualReferenceReuse) stageCoverage = retained;
+    }
     const progressive = stageCoverage.applicable;
     if (progressive) problems.push(...stageCoverage.issues);
-    if (!directorProductionComplete(value)) problems.push({ id: 'production-scenes-pending', kind: 'production-choice',
+    if (!directorProductionComplete(value) && !stageCoverage.visualReferenceReuse) problems.push({ id: 'production-scenes-pending', kind: 'production-choice',
       result: 'not-evaluated', reasonCode: 'scene-choices-required', nextAction: 'present-and-choose-current-scene',
       label: 'Scene direction / 장면 확인과 선택', message: 'This is a saved working preview. Finish the current scene assessment and direction; user acceptance cannot replace those checks.' });
     // Current production decisions already bind exact original-actor temporal
@@ -54,25 +58,42 @@ export function createDirectorFilmAcceptance({ db, project, current, read, save,
     const selectedTargets = progressive ? [...stageCoverage.targets, { kind: 'render', operationId: op.id },
       ...targets(value, op).filter(target => target.kind !== 'render' && reviews.some(review => digest(review.target) === digest(target)))] : targets(value, op);
     const uniqueTargets = selectedTargets.filter((target, index, values) => values.findIndex(item => digest(item) === digest(target)) === index);
+    if (stageCoverage.visualReferenceReuse) reviewIds.push(...new Set([...stageCoverage.sceneRefs, ...stageCoverage.connectionRefs].map(item => item.reviewId)));
     for (const target of uniqueTargets) {
-      const resolved = await resolveTarget(value, target), fingerprint = basis(value, resolved), profile = directorFilmReviewProfile({ project: value, ...resolved });
+      const originalTarget = stageCoverage.visualReferenceReuse?.visualReferences.some(item => digest(item.target) === digest(target));
+      const resolved = originalTarget ? await resolveRetainedStageTarget(value, target, stageCoverage) : await resolveTarget(value, target);
+      const fingerprint = basis(value, resolved), profile = directorFilmReviewProfile({ project: value, ...resolved });
       const found = reviews.find(item => item.basisFingerprint === fingerprint && digest(item.target) === digest(target));
       if (progressive && target.kind !== 'render' && !stageCoverage.targets.some(item => digest(item) === digest(target)) && !found) continue;
+      const retained = stageCoverage.visualReferenceReuse?.visualReferences.find(item => digest(item.target) === digest(target)
+        && digest(item.source) === digest(resolved.source) && item.sourceRevision === resolved.sourceRevision && digest(item.range) === digest(resolved.range));
       const results = profile.items.map(item => {
         const observed = found?.profileVersion === profile.id ? found.items.find(row => row.id === item.id) : null;
-        return { item, observed, result: item.serverCheck?.result || observed?.result || 'not-evaluated' };
+        const modalities = item.modalities || [item.modality];
+        const retainedVisual = !observed && retained?.visualItemIds.includes(item.id) && item.reviewer === 'automatic'
+          && modalities.length > 0 && modalities.every(value => ['pixels', 'temporal'].includes(value));
+        return { item, observed, retainedVisual, result: item.serverCheck?.result || observed?.result || 'not-evaluated' };
       });
-      const missingItems = results.filter(({ item, result }) => result === 'fail' || item.reviewer !== 'observer' && result !== 'pass');
+      const missingItems = results.filter(({ item, result, retainedVisual }) => result === 'fail' || !retainedVisual && item.reviewer !== 'observer' && result !== 'pass');
       const valid = missingItems.length === 0;
       if (valid && found) reviewIds.push(found.id);
       reviewTargets.push({ target: copy(target), basisFingerprint: fingerprint, source: copy(resolved.source), sourceRevision: resolved.sourceRevision,
         range: copy(resolved.range), profileVersion: profile.id, profile: copy(profile), reviewId: found?.id || null, prepared: Boolean(valid),
         verified: results.every(({ result }) => result === 'pass'),
+        ...(retained ? { retainedVisualReference: copy(retained) } : {}),
         serverAssessed: valid && !found, reviewRecordRequired: profile.items.some(item => item.reviewer !== 'observer' && !item.serverCheck),
         requiredItemIds: profile.items.map(item => item.id), missingItemIds: missingItems.map(({ item }) => item.id),
         unverifiedItemIds: results.filter(({ item, result }) => item.reviewer === 'observer' && result !== 'pass').map(({ item }) => item.id) });
       if (target.kind === 'render') { output = resolved; wholeReview = found; }
-      for (const { item, observed, result } of results) {
+      for (const { item, observed, result, retainedVisual } of results) {
+        if (retainedVisual) {
+          automatic.push({ id: digest(target).slice(0, 12) + ':' + item.id + ':reference', label: 'Retained visual reference / 보존된 시각 근거',
+            result: 'pass', checkKind: 'technical', judgmentId: retained.reviewId, target: copy(target),
+            checkScope: 'exact-original-reference-validation-not-new-visual-observation', originalItemId: item.id,
+            originalBasisFingerprint: retained.basisFingerprint, originalActorKey: retained.actorKey,
+            currentViewingInherited: false, audioVerified: false, audiovisualVerified: false });
+          continue;
+        }
         const row = { id: digest(target).slice(0, 12) + ':' + item.id, label: label(item), result, target: copy(target),
           checkKind: item.checkKind || 'technical', ...(found ? { judgmentId: found.id } : {}) };
         const unknownObservation = item.reviewer === 'observer' && ['not-evaluated', 'uncertain', 'unknown'].includes(result);
