@@ -8,6 +8,7 @@ const STATUSES = [['available', 'Available'], ['missing', 'Missing local file'],
 const availabilitySql = "CASE WHEN s.status IN ('ready','scanning','paused') THEN m.availability ELSE 'unverified' END";
 const matchDataSql = "CASE WHEN json_valid(cm.data) THEN cm.data ELSE '{}' END";
 const provenanceDataSql = "CASE WHEN json_valid(ps.data) THEN ps.data ELSE '{}' END";
+const modelDetailsSql = "CASE WHEN json_valid(m.metadata_details) THEN m.metadata_details ELSE '{}' END";
 const error = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const parseJson = (value, fallback) => {
   try { return JSON.parse(value); }
@@ -26,12 +27,12 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
   let provenanceMetadataAttached = false;
   db.function('awiw_model_revision', { deterministic: true }, (id, sourcePath, relativePath, size, modifiedAt, hash) =>
     [id, path.join(sourcePath, relativePath), size, modifiedAt, hash].join('|'));
-  db.function('awiw_model_family', { deterministic: true }, (group, family, base) =>
-    effectiveModelFamily({ group, family }, base).family);
+  db.function('awiw_model_family', { deterministic: true }, (group, family, base, familySource) =>
+    effectiveModelFamily({ group, family, familySource:familySource || 'unknown' }, base).family);
 
   function civitaiFamilyBaseSql() {
     if (!civitaiMetadataAttached) return 'NULL';
-    return `CASE WHEN m.family='OTHER' AND (${availabilitySql})='available'
+    return `CASE WHEN m.family IN ('OTHER','F2K') AND (${availabilitySql})='available'
       AND cm.revision=awiw_model_revision(m.id,s.path,m.relative_path,m.size_bytes,m.modified_at,m.hash)
       AND json_type(${matchDataSql}, '$.version')='object'
       AND json_extract(${matchDataSql}, '$.status') IN ('matched','unavailable')
@@ -40,7 +41,7 @@ export function createLibraryQueries({ db, dataDir, ensureOpen, toModel }) {
 
   function modelFamilySql() {
     return civitaiMetadataAttached
-      ? `CASE WHEN m.family='OTHER' THEN awiw_model_family(m.group_id,m.family,${civitaiFamilyBaseSql()}) ELSE m.family END`
+      ? `CASE WHEN m.family IN ('OTHER','F2K') THEN awiw_model_family(m.group_id,m.family,${civitaiFamilyBaseSql()},COALESCE(json_extract(${modelDetailsSql},'$.familySource'),'unknown')) ELSE m.family END`
       : 'm.family';
   }
 

@@ -615,8 +615,8 @@
     },
     {
       "path": "backend/civitai.mjs",
-      "sha256": "65879e3dd9e2fa6e9de4bd00de84731ff9b53655a810f4e220206e2797aff42a",
-      "size": 77197,
+      "sha256": "d6f42f535e36ea397640411d9cc54409a00e50a08e4df8e062a3c919def1c9df",
+      "size": 79397,
       "text": true
     },
     {
@@ -1053,7 +1053,7 @@
     },
     {
       "path": "backend/comfy-model-hub-routing.mjs",
-      "sha256": "ee5f91dbf536e92d3282169ad88f94cdf23599dc37a88e8962187d9d5de62668",
+      "sha256": "472e20c13833906332a3d3de3c639c6018c84f1132e30fe8e56feaddead92fb9",
       "size": 4410,
       "text": true
     },
@@ -2559,14 +2559,14 @@
     },
     {
       "path": "backend/library-queries.mjs",
-      "sha256": "f7156034a5266414b2bd6e89b2aa87397bd9f56e072f7c763642b170c87f1743",
-      "size": 20424,
+      "sha256": "ff874e98b6baa153757443bb1a7caa5b4e77a76884551fc887f203abbe4cbe1c",
+      "size": 20676,
       "text": true
     },
     {
       "path": "backend/library-schema.mjs",
-      "sha256": "4d4dcaefed1de504904292b9b3003df2c015c7768bb919689c67d3a28beeaf13",
-      "size": 12697,
+      "sha256": "64f35be6a4696119b247111ca23103ae04d02b06f1255e0737ec162bb7bf7196",
+      "size": 13949,
       "text": true
     },
     {
@@ -2709,8 +2709,8 @@
     },
     {
       "path": "backend/metadata-sources.mjs",
-      "sha256": "9eb032a0d4a389e4ebac52be78365ebd3685fc1c8ff4b8e0572771ad7917ae2b",
-      "size": 12646,
+      "sha256": "9067b43c3f8770a08e36cad60dc7ac45aa40344445c1835a10737a536c5ad423",
+      "size": 12689,
       "text": true
     },
     {
@@ -2739,8 +2739,8 @@
     },
     {
       "path": "backend/model-purpose-catalog.mjs",
-      "sha256": "fcd2c2efc515c7ce00449f923498d42d382cfd78ba1add14bce76b5aa39e9e67",
-      "size": 4933,
+      "sha256": "3030c3dbcf347e2c85776703daf151bbde8b15e4e5de990f33e8b0242fb3a7c2",
+      "size": 4939,
       "text": true
     },
     {
@@ -8823,8 +8823,8 @@
     },
     {
       "path": "src/download-categories.js",
-      "sha256": "445c74ec7eaafd270d1e93dfe57b1eb87c9723746a04b89b035356b6a83e74bb",
-      "size": 2715,
+      "sha256": "5633f479b7a6e00ad4b9a26905a09a64e33f39bb661262d97fddcea06002d304",
+      "size": 2911,
       "text": true
     },
     {
@@ -9423,8 +9423,8 @@
     },
     {
       "path": "src/model-families.js",
-      "sha256": "0d78c8a80b3a13e82ed123d686df6c83ab8a3f92d15d74dec1901386995bbe39",
-      "size": 6427,
+      "sha256": "80fff01901609379e5f6d480425c55e035e78a4df299880c8f6514e0e1cd0763",
+      "size": 7114,
       "text": true
     },
     {

@@ -103,6 +103,25 @@ function migrateModelFamilies(db, columns) {
   db.prepare('INSERT INTO library_migrations(name,applied_at) VALUES(?,?)').run(migration, new Date().toISOString());
 }
 
+function migrateFlux3KleinFamilies(db) {
+  const migration = 'flux3-klein-family-v1';
+  if (db.prepare('SELECT 1 FROM library_migrations WHERE name=?').get(migration)) return;
+  const write = db.prepare('UPDATE models SET family=?, metadata_details=? WHERE id=?');
+  // Refine only the former shared Klein bucket using retained exact metadata.
+  // The classifier reads no assets; filenames and a generic Flux.3 label do
+  // not establish Klein identity. Original paths and file identities stay put.
+  const rows = db.prepare("SELECT m.*,s.path AS source_path FROM models m JOIN sources s ON s.id=m.source_id WHERE m.family IN ('F2K','OTHER') AND m.group_id IN ('diffusion','loras')").all();
+  for (const row of rows) {
+    const detail = parseJson(row.metadata_details, {});
+    if (['manual', 'user'].includes(detail.familySource)) continue;
+    const classification = classificationFor(row, detail);
+    if (classification.family === 'F3K' && ['metadata', 'tensor'].includes(classification.familySource)) {
+      write.run('F3K', classifiedDetails(detail, classification), row.id);
+    }
+  }
+  db.prepare('INSERT INTO library_migrations(name,applied_at) VALUES(?,?)').run(migration, new Date().toISOString());
+}
+
 function migrateModelPatchComponents(db) {
   const migration = 'model-patch-components-v1';
   if (db.prepare('SELECT 1 FROM library_migrations WHERE name=?').get(migration)) return;
@@ -188,6 +207,7 @@ export function initializeLibrarySchema(db) {
     migrateModelColumns(db, columns);
     migrateSourceColumns(db);
     migrateModelFamilies(db, columns);
+    migrateFlux3KleinFamilies(db);
     migrateModelPatchComponents(db);
     migrateVoiceModelPackages(db, columns);
     db.exec("UPDATE models SET hash_profile_version=1 WHERE hash_status='ready' AND hash<>'' AND hash_profile_version=0");

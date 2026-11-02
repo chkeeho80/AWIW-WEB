@@ -11,7 +11,7 @@ const first = (...values) => values.map(value => text(value)).find(Boolean) || '
 const description = value => text(value, 16000).replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '').replace(/<[^>]*>/g, ' ').replace(/&(?:nbsp|amp|lt|gt|quot|#39);/g, entity => ({'&nbsp;':' ', '&amp;':'&', '&lt;':'<', '&gt;':'>', '&quot;':'"', '&#39;':"'"}[entity])).replace(/\s+/g, ' ').trim().slice(0, 2048);
 const list = value => [...new Set((Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;\n]+/) : []).filter(item => typeof item === 'string').map(item => text(item, 256)).filter(Boolean))].slice(0, 64);
 
-const BASE_ALIASES = { XL: 'SDXL', IL: 'Illustrious', PONY: 'Pony', NAI: 'NoobAI', ANI: 'Anima', CHR: 'Chroma', ERN: 'Ernie', F1D: 'FLUX.1', F1K: 'FLUX.1', F1S: 'FLUX.1', F2D: 'FLUX.2', F2K: 'FLUX.2', H3: 'MiniMax H3', ID4: 'Ideogram 4', KR2: 'Krea 2', LTX: 'LTX Video', QWEN: 'Qwen Image', QWEN21: 'Qwen Image 2.1', WAN: 'Wan Video', ZIB: 'Z-Image', ZIT: 'Z-Image Turbo' };
+const BASE_ALIASES = { XL: 'SDXL', IL: 'Illustrious', PONY: 'Pony', NAI: 'NoobAI', ANI: 'Anima', CHR: 'Chroma', ERN: 'Ernie', F1D: 'FLUX.1', F1K: 'FLUX.1', F1S: 'FLUX.1', F2D: 'FLUX.2', F2K: 'FLUX.2', F3K: 'FLUX.3', H3: 'MiniMax H3', ID4: 'Ideogram 4', KR2: 'Krea 2', LTX: 'LTX Video', QWEN: 'Qwen Image', QWEN21: 'Qwen Image 2.1', WAN: 'Wan Video', ZIB: 'Z-Image', ZIT: 'Z-Image Turbo' };
 const SDXL_FAMILIES = new Set(['Pony', 'Illustrious', 'NoobAI']);
 export function normalizeBase(raw, { folderAlias = false } = {}) {
   const clean = text(raw, 512), value = clean.toLowerCase();
@@ -19,7 +19,7 @@ export function normalizeBase(raw, { folderAlias = false } = {}) {
   if (folderAlias && BASE_ALIASES[clean.toUpperCase()]) return BASE_ALIASES[clean.toUpperCase()];
   const rules = [
     [/illustrious/, 'Illustrious'], [/noob[._ -]?ai/, 'NoobAI'], [/(?:^|[^a-z])pony(?:[^a-z]|$)/, 'Pony'],
-    [/flux[._ -]?2/, 'FLUX.2'], [/flux[._ -]?1|flux[._ -](?:dev|schnell|krea)/, 'FLUX.1'],
+    [/flux[._ -]?3/, 'FLUX.3'], [/flux[._ -]?2/, 'FLUX.2'], [/flux[._ -]?1|flux[._ -](?:dev|schnell|krea)/, 'FLUX.1'],
     [/sd[._ -]?3[._ -]?5|stable[._ -]diffusion[._ -](?:v)?3[._ -]5/, 'SD 3.5'],
     [/sd[._ -]?3(?:\b|_)|stable[._ -]diffusion[._ -](?:v)?3(?:\b|_)/, 'SD 3'],
     [/sdxl|stable[._ -]diffusion[._ -]xl/, 'SDXL'],
