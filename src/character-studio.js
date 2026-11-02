@@ -229,7 +229,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},navigate=()=>{},
     draft.jobs.push(job);paint();if(!await persist({immediate:true})){draft.jobs.pop();sync.stage?.(structuredClone(collection));paint();throw new Error(tr('saveError'));}
     try{if(!visible())throw new Error(tr('requestPaused'));const result=await api.generateCandidate(job.environmentId,{requestId:job.requestId,settings,name:'Character Studio · '+named(draft)},{owner:job.owner});job.promptId=result.promptId||'';job.status=result.status==='failed'?'failed':'running';}
     catch(error){job.status=error.uncertain?'uncertain':'failed';job.error=error.message;toast(error.message,{kind:'error'});}
-    await persist({immediate:true});paint();schedule();
+    await persist({immediate:true});paintStatus();schedule();
   }
   async function submitReference(role) {
     if(readOnly||busy()||!current().canonicalId||!CHARACTER_REFERENCE_ROLES.includes(role))return;
@@ -250,7 +250,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},navigate=()=>{},
       job.settings={...settings};delete job.settings.maskDataUrl;if(!await persist({immediate:true}))throw new Error(tr('saveError'));
       const result=await api.generateReference(job.environmentId,{requestId:job.requestId,settings,name:'Character Studio · '+named(draft)+' · '+role});job.nativeId=result.nativeId||'';job.status=result.status==='failed'?'failed':'running';
     }catch(error){job.status=error.uncertain?'uncertain':'failed';job.error=error.message;toast(error.message,{kind:'error'});}
-    await persist({immediate:true});paint();schedule();
+    await persist({immediate:true});paintStatus();schedule();
   }
   function schedule() {clearTimeout(timer);if(!readOnly&&visible()&&pending().length)timer=setTimeout(()=>void poll(),pollMs);}
   async function poll() {
@@ -272,7 +272,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},navigate=()=>{},
         job.assetId=row.assetId;job.status='complete';delete job.error;
       } else job.status='running';
     }catch(error){job.error=error.message;job.status='uncertain';}
-    finally{polling=false;if(JSON.stringify(job)!==before)await persist({immediate:true});if(visible())paint();if(pending()[0]?.job.status!=='uncertain')schedule();}
+    finally{polling=false;if(JSON.stringify(job)!==before)await persist({immediate:true});if(visible()){if(terminal(job))paint();else paintStatus();}if(pending()[0]?.job.status!=='uncertain')schedule();}
   }
   async function action(name,node) {
     if(name==='save'){if(!await persist({immediate:true}))throw new Error(storageError||tr('sharedSaveError'));toast(tr('sharedSaved'));return;}
