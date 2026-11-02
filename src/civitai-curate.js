@@ -121,12 +121,16 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     const thumbnail = thumbnailUrl(image.previewUrl);
     return `<button type="button" class="curate-image-card" data-curate="image" data-value="${image.id}" aria-label="${esc(tr('Inspect image', '이미지 상세') + ' ' + image.id)}" aria-describedby="curate-metadata-${image.id}"><span class="curate-card-media">${thumbnail ? `<img src="${esc(thumbnail)}" alt="" loading="lazy" decoding="async" width="${image.width || 400}" height="${image.height || 500}">` : `<span class="curate-no-preview">${tr('Preview unavailable', '미리보기 없음')}</span>`}${metadataBadge(image)}</span><span class="curate-card-caption"><strong>${esc(image.username || 'Civitai')}</strong><small>${esc((image.createdAt || '').slice(0, 10))}</small></span></button>`;
   }
-  function retainImageCard(previous, next) {
+  function retainImageCard(previous, next, retryFailed = false) {
     if (!previous || previous.dataset.value !== next.dataset.value) return next;
+    const oldImage = previous.querySelector('img');
+    // A deliberate refresh may retry a failed thumbnail once. Ordinary paints
+    // keep failed and still-loading images stable instead of creating retries.
+    if (retryFailed && oldImage?.getAttribute('src') && oldImage.complete === true && oldImage.naturalWidth === 0) return next;
     if (previous.outerHTML === next.outerHTML) return previous;
     // Metadata and captions may change while the same thumbnail is displayed.
     // Keep its decoded image rather than restarting it for a badge update.
-    const oldImage = previous.querySelector('img'), newImage = next.querySelector('img');
+    const newImage = next.querySelector('img');
     if (oldImage && newImage && oldImage.outerHTML === newImage.outerHTML) newImage.replaceWith(oldImage);
     return next;
   }
@@ -183,7 +187,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     const library = `${state.libraryError ? `<div class="notice warning small" role="alert">${tr('The saved feed library could not be loaded.', '저장된 피드 목록을 불러오지 못했습니다.')} ${esc(state.libraryError)} ${button(tr('Retry library', '목록 다시 불러오기'), 'retry-library', '', state.libraryLoading)}</div>` : ''}${libraryView()}${editing ? rulesView() : ''}`;
     return `<div class="curate-live">${heading}<div class="curate-shell" ${region.layoutAttributes()}>${region.render({id: 'curate-sidebar', className: 'curate-sidebar', headerContent: tabs, content: library})}<main class="curate-main"><div data-curate-query-detail${state.image ? ' data-curate-query-status' : ''}>${state.image ? queryStatus() : ''}</div>${state.image ? detailView() : `<div class="curate-layout ${editing ? 'editing' : ''}">${resultsView()}</div>`}</main></div>${collectionDialogView()}</div>`;
   }
-  function paint() {
+  function paint({ retryFailedThumbnails = false } = {}) {
     if (!host?.isConnected) return;
     const scrolls=['feed','rules','library','detail','info','related'].map(name=>{
       const panel=host.querySelector(`[data-curate-scroll="${name}"]`);
@@ -194,7 +198,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       const cards = new Map([...host.querySelectorAll('.curate-image-card')].map(card => [card.dataset.value, card]));
       const template = host.ownerDocument.createElement('template'); template.innerHTML = render();
       for (const next of template.content.querySelectorAll('.curate-image-card')) {
-        const card = retainImageCard(cards.get(next.dataset.value), next);
+        const card = retainImageCard(cards.get(next.dataset.value), next, retryFailedThumbnails);
         if (card !== next) next.replaceWith(card);
       }
       // Build off-document so replacement image elements do not begin loading
@@ -409,8 +413,8 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     if (!activeQuery) return;
     resetRequests(); state.queryInterrupted = false; paintQueryView(true);
   }
-  async function task(work, { notifyFailure = false } = {}) {
-    if (state.busy || !contentRatings.configured) return; const generation = epoch; state.busy = true; state.error = ''; state.errorAuth = false; paint();
+  async function task(work, { notifyFailure = false, retryFailedThumbnails = false } = {}) {
+    if (state.busy || !contentRatings.configured) return; const generation = epoch; state.busy = true; state.error = ''; state.errorAuth = false; paint({ retryFailedThumbnails });
     try { await work(); } catch (error) { if (generation === epoch && error.name !== 'AbortError') { state.error = error.message; state.errorAuth = needsKey(error); if (notifyFailure) toast(error.message, { kind: 'error' }); } }
     finally { if (generation === epoch) { state.busy = false; paintBackground(); } }
   }
@@ -737,7 +741,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
         else if (action === 'remove-resource') { state.feed.rules.resources.splice(Number(value), 1); dirty(); }
         else if (action === 'remove-base') { state.feed.rules.baseModels.splice(Number(value), 1); dirty(); }
         else if (action === 'add-model' || action === 'add-version') { const [mi, vi] = value.split(':').map(Number), model = state.resources[mi], version = action === 'add-version' ? model.versions[vi] : null; const resource = { kind: version ? 'version' : 'model', modelId: model.modelId, modelVersionId: version?.modelVersionId || 0, name: model.name || '', versionName: version?.versionName || '', type: model.type || '', creator: model.creator || '' }; if (!state.feed.rules.resources.some(item => item.kind === resource.kind && (version ? item.modelVersionId === resource.modelVersionId : item.modelId === resource.modelId))) state.feed.rules.resources.push(resource); dirty(); }
-      }, { notifyFailure: action === 'save' }).then(() => {
+      }, { notifyFailure: action === 'save', retryFailedThumbnails: action === 'load' }).then(() => {
         if (!host || actionEpoch !== epoch || action !== 'save-collection-order') return;
         host.querySelector(`[data-curate="${state.collectionOrderDraft ? 'save-collection-order' : 'edit-collection-order'}"]`)?.focus?.({ preventScroll: true });
       });

@@ -1,5 +1,5 @@
 import { fail, allowedMedia } from './civitai-client.mjs';
-import { IMAGE_RESPONSE_BYTES, thumbnailVariant, verifyMedia } from './civitai-media.mjs';
+import { IMAGE_RESPONSE_BYTES, verifyMedia } from './civitai-media.mjs';
 
 export const CIVITAI_THUMBNAIL_SIDE = 768;
 export const CIVITAI_THUMBNAIL_BYTES = 512 * 1024;
@@ -7,8 +7,9 @@ const sameFile = (before, after) => after.isFile() && ['dev', 'ino', 'size', 'mt
 
 // A saved media ID remains the source identity. The original cache and full
 // preview route never receive resized bytes. Only a bounded static derivative
-// enters this small LRU, including when an edge server ignores its resize URL.
-export function createCivitaiMediaThumbnails({ source, readCached, fetchImage, isEnabled,
+// enters this small LRU. Source reads use the same registered media service as
+// full previews; this owner never constructs or probes another provider URL.
+export function createCivitaiMediaThumbnails({ source, readCached, isEnabled,
   loadSharp = () => import('sharp').then(module => module.default), concurrency = 2,
   maxQueued = 128, maxEntries = 128, maxBytes = 32 * 1024 * 1024 } = {}) {
   let sharpPromise, running = 0, cachedBytes = 0, closed = false, closePromise;
@@ -54,13 +55,11 @@ export function createCivitaiMediaThumbnails({ source, readCached, fetchImage, i
       return { bytes, mime: file.mime };
     } finally { await file?.handle?.close?.(); }
   }
-  async function prepare(id, row, signal) {
+  async function prepare(id, signal) {
     const done = await admit(signal);
     try {
       check(signal);
-      const variant = row.cached ? null : thumbnailVariant(row.url);
-      // A failed derivative never falls back to returning original bytes.
-      const input = variant ? await fetchImage(variant, { signal }) : await cachedInput(id, signal);
+      const input = await cachedInput(id, signal);
       check(signal);
       if (!Buffer.isBuffer(input.bytes) || !input.bytes.length || input.bytes.length > IMAGE_RESPONSE_BYTES) throw fail(413, 'The thumbnail source exceeds the byte limit.');
       verifyMedia(input.bytes, 'image', input.mime || '');
@@ -97,7 +96,7 @@ export function createCivitaiMediaThumbnails({ source, readCached, fetchImage, i
     if (!job) {
       job = { controller: new AbortController(), waiters: new Set(), promise: null }; const current = job;
       jobs.set(id, current);
-      current.promise = prepare(id, row, current.controller.signal).then(value => { remember(id, value); return value; })
+      current.promise = prepare(id, current.controller.signal).then(value => { remember(id, value); return value; })
         .finally(() => { if (jobs.get(id) === current) jobs.delete(id); });
     }
     const waiter = {}; job.waiters.add(waiter);
