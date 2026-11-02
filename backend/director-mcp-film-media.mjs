@@ -5,6 +5,7 @@ import { normalizeDirectorFilmAudio } from './director-mcp-film-audio.mjs';
 import { audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
 import { compareDirectorFilmVisualFiles, DIRECTOR_FILM_VISUAL_IDENTITY_LIMITS, DIRECTOR_FILM_VISUAL_IDENTITY_METHOD } from './director-mcp-film-visual-identity.mjs';
 import { directorTimingRun, directorTimingLinks } from './director-timing.mjs';
+import { directorFilmNativeDeliveryDelta, DIRECTOR_NATIVE_DELIVERY_SCOPE } from './director-mcp-film-progressive-visual-reuse.mjs';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -297,8 +298,9 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
   const compareVisualIdentity = (previousOperation, currentOperation, options) => directorTimingRun('media-measure', {}, () => compareVisualIdentityObserved(previousOperation, currentOperation, options));
   async function compareVisualIdentityObserved(previousOperation, currentOperation, options = {}) {
     open();
-    if (!exact(options, ['previousSourceRevision', 'currentSourceRevision', 'signal'])
+    if (!exact(options, ['previousSourceRevision', 'currentSourceRevision', 'signal', 'audioDeliveryScope'])
       || !hash(options.previousSourceRevision) || !hash(options.currentSourceRevision)
+      || options.audioDeliveryScope !== undefined && options.audioDeliveryScope !== DIRECTOR_NATIVE_DELIVERY_SCOPE
       || options.signal !== undefined && !(options.signal instanceof globalThis.AbortSignal))
       throw fail(400, 'Pin both saved render revisions for exact visual comparison.');
     const controller = new AbortController(), abort = () => controller.abort(fail(499, 'Video comparison was canceled.', 'director_film_visual_identity_unavailable'));
@@ -317,12 +319,14 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
       requestedOptions: value.snapshot.options, outputOptions: value.compiled.outputOptions, measurement: value.compiled.measurement });
     const noGain = value => value === undefined ? null : { ...value, cues: value.cues.map(({ gainDb, ...cue }) => { void gainDb; return cue; }) };
     const oldAudio = previous.snapshot.audioMix, newAudio = current.snapshot.audioMix;
+    const deliveryDelta = options.audioDeliveryScope === DIRECTOR_NATIVE_DELIVERY_SCOPE
+      ? directorFilmNativeDeliveryDelta(previousOperation, currentOperation) : null;
     if (previousOperation.id === currentOperation.id || digest(visual(previous)) !== digest(visual(current))
-      || !oldAudio || !newAudio || digest(noGain(oldAudio)) !== digest(noGain(newAudio)))
+      || (deliveryDelta ? !deliveryDelta.eligible : !oldAudio || !newAudio || digest(noGain(oldAudio)) !== digest(noGain(newAudio))))
       throw fail(409, 'Visual reuse is limited to two exact renders with unchanged sources, cuts, output, audio attribution and cue placement.', 'director_film_visual_identity_ineligible');
-    const gains = newAudio.cues.flatMap((cue, index) => cue.gainDb === oldAudio.cues[index].gainDb ? []
+    const gains = deliveryDelta ? [] : newAudio.cues.flatMap((cue, index) => cue.gainDb === oldAudio.cues[index].gainDb ? []
       : [{ cueId: cue.cueId, previousGainDb: oldAudio.cues[index].gainDb, currentGainDb: cue.gainDb }]);
-    if (!gains.length) throw fail(409, 'This comparison requires an actual cue-gain-only edit.', 'director_film_visual_identity_ineligible');
+    if (!deliveryDelta && !gains.length) throw fail(409, 'This comparison requires an actual cue-gain-only edit.', 'director_film_visual_identity_ineligible');
     if (typeof media.openSource !== 'function' || typeof media.temporalIndex !== 'function')
       throw fail(503, 'The existing private source handle or full decoded timeline port is unavailable.', 'director_film_visual_identity_unavailable');
     const handles = [];
@@ -369,7 +373,8 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
       current: { ...proof.current, renderOperationId: currentOperation.id, assetId: right.assetId,
         renderPlanFingerprint: current.snapshot.renderPlanFingerprint, compiledFingerprint: current.compiled.compiledFingerprint },
       visualCompilationDigest: digest(visual(previous)), frameTimelineDigest: digest(indices[0]), frameCount: indices[0].frames.length,
-      gainChanges: gains, originalSources: copy(previous.snapshot.clips), outputOptions: copy(previous.compiled.outputOptions),
+      gainChanges: gains, ...(deliveryDelta ? { audioDeliveryScope: DIRECTOR_NATIVE_DELIVERY_SCOPE, deliveryDelta: copy(deliveryDelta) } : {}),
+      originalSources: copy(previous.snapshot.clips), outputOptions: copy(previous.compiled.outputOptions),
       resource: { ...proof.resource, adapterElapsedMs: Date.now() - startedAt },
       scope: 'Original source identities, owner revisions and cuts rechecked; output file SHA256 and complete first encoded video stream plus decoded timeline prove retained visual material. Historical raw-source byte stability under forged timestamps is not established. Visual criteria, review eligibility and AI perception are not established here.' };
       return { ...value, receiptDigest: digest(value) };
