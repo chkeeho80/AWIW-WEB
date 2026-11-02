@@ -21,7 +21,7 @@ const supportingPurposes = Object.freeze({
   'qwen-image-2.1-fun-union': ['image'], 'minimax-h3-fl2va-turbo': ['video'],
   'sam3-selection': ['image'], 'seedvr2-core': ['image', 'video'],
 });
-const imageFamilies = new Set(['IL','PONY','NAI','XL','ANI','CHR','ERN','F1D','F1K','F1S','F2D','F2K','ID4','KR2','QWEN','QWEN21','ZIB','ZIT']);
+const imageFamilies = new Set(['IL','PONY','NAI','XL','ANI','CHR','ERN','F1D','F1K','F1S','F2D','F2K','F3K','ID4','KR2','QWEN','QWEN21','ZIB','ZIT']);
 const videoFamilies = new Set(['H3','LTX','WAN']);
 const validPurpose = id => typeof id === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(id) && id !== 'all';
 const unique = values => [...new Set(values)];
