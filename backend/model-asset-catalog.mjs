@@ -63,7 +63,11 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
   function withRole(item) {
     const preference = rolePreference(item), automatic = roles.classify(item);
     const modelRole = preference.mode === 'auto' ? automatic : { role:preference.mode, source:'user', reason:'user-choice', evidence:[] };
-    const browseGroup = modelRole.role === 'auxiliary' ? 'auxiliary' : modelRole.role === 'creative' && item.entryType !== 'package' && primaryGroups.has(item.group) ? item.group : 'other';
+    // Functional use may be unknown while the inspected file type is known.
+    // Missing publisher role declarations must not move ordinary LoRAs or
+    // generation weights into Other. Only confirmed support or an explicit
+    // user choice replaces their existing browsing category.
+    const browseGroup = modelRole.role === 'auxiliary' ? 'auxiliary' : preference.mode !== 'unknown' && item.entryType !== 'package' && primaryGroups.has(item.group) ? item.group : 'other';
     const selectedPurposes = preference.selectedPurposes || [];
     return { ...item, ...(preference.mode !== 'auto' && selectedPurposes.length ? { purposes:[...selectedPurposes], purposeEvidence:[{ source:'user', purposes:[...selectedPurposes] }] } : {}), modelRole, browseGroup };
   }
@@ -175,11 +179,11 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
       const family = familyGroups.get(familyKey) || { group, family:item.family, count:0 }; family.count++; familyGroups.set(familyKey,family);
       const base = baseGroups.get(baseKey) || { group, base:item.base, count:0 }; base.count++; baseGroups.set(baseKey,base);
     }
-    // Classification lists omit helpers/uncertain files. A specific creative
-    // purpose can still show its owner-issued package without inventing a raw
-    // checkpoint type. Folder, explicit category and default MCP reads opt out.
+    // Classification lists omit confirmed helpers and actual Other files.
+    // Unconfirmed functional use does not override an inspected primary type.
+    // A specific purpose retains its owner-issued creative package as before.
     const excludeOther = query.excludeOther === 'true' && query.scope !== 'components' && query.group === 'all';
-    const visible = item => !excludeOther || (query.purpose === 'all' ? !hideFromAll(item) : item.modelRole.role === 'creative');
+    const visible = item => !excludeOther || !hideFromAll(item) || query.purpose !== 'all' && item.entryType === 'package' && item.modelRole.role === 'creative';
     const matches = chosen.filter(item => visible(item) && (query.group === 'all' || category(item) === query.group) && (query.family.toUpperCase() === 'ALL' || item.family.toUpperCase() === query.family.toUpperCase()) && (query.base === 'all' || item.base === query.base) && (query.status === 'all' || item.availability === query.status) && (query.componentKind === 'all' || item.componentKind === query.componentKind));
     const displayName = item => query.scope === 'components' ? item.name : item.displayName || item.name || item.label || item.file || '';
     matches.sort((a,b) => query.sort === 'name' || query.sort === 'name-desc' ? (query.sort === 'name-desc' ? -1 : 1) * displayName(a).localeCompare(displayName(b),undefined,{numeric:true,sensitivity:'base'}) || a.id.localeCompare(b.id) : (query.sort === 'oldest' ? 1 : -1) * String(a.modifiedAt || '').localeCompare(String(b.modifiedAt || '')) || a.id.localeCompare(b.id));

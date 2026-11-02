@@ -44,9 +44,11 @@ export function modelRoleSourceClaims(item) {
     if (support) { proofs.push({ ...signal, role:'auxiliary', usage:support }); continue; }
     const creative = tags.some(tag => creativeTags.has(tag)), acceleration = tags.some(tag => accelerationTags.has(tag));
     if (modifierTypes.has(signal.type)) {
-      if (creative && acceleration || tags.some(tag => ambiguousTags.has(tag))) { proofs.push({ ...signal, role:'unknown', usage:'conflicting-declarations' }); continue; }
-      if (acceleration) proofs.push({ ...signal, role:'auxiliary', usage:'sampling-acceleration' });
-      else if (creative) proofs.push({ ...signal, role:'creative', usage:'creative-modifier' });
+      // Tags describe publisher vocabulary, not a verified functional adapter.
+      // In particular "lightning"/"distill" must never hide a normal LoRA.
+      // Exact catalog/receipt/structure evidence is required for that move.
+      if (acceleration || tags.some(tag => ambiguousTags.has(tag))) continue;
+      if (creative) proofs.push({ ...signal, role:'creative', usage:'creative-modifier' });
     } else if (coreTypes.has(signal.type) && tags.some(tag => baseTags.has(tag)) && !tags.some(tag => ambiguousTags.has(tag))) {
       proofs.push({ ...signal, role:'creative', usage:'generation-core' });
     }

@@ -79,7 +79,7 @@ export function createModelsPresentation({ state, icon, escapeHtml }) {
   const browseGroup = item => ['checkpoints', 'diffusion', 'loras', 'auxiliary', 'other'].includes(item?.browseGroup) ? item.browseGroup : 'other';
   const modelRole = item => ['creative', 'auxiliary', 'unknown'].includes(item?.modelRole?.role)
     ? item.modelRole : { role: 'unknown', source: 'none', reason: 'insufficient-evidence', evidence: [] };
-  const roleLabel = item => tr({ creative: 'roleCreative', auxiliary: 'roleAuxiliary', unknown: 'roleUnknown' }[modelRole(item).role]);
+  const roleLabel = item => tr({ creative: 'roleCreative', auxiliary: 'roleAuxiliary', unknown: 'roleFunctionalUnknown' }[modelRole(item).role]);
   const familyBadgeLabel = item => !item?.family || /^(?:other|unknown)$/i.test(item.family) ? tr('familyUnconfirmed') : familyLabel(item);
   function roleSourceLabel(item) {
     return tr(({ 'catalog-sha256': 'roleSourceCatalog', 'model-structure': 'roleSourceStructure', 'model-family': 'roleSourceFamily',

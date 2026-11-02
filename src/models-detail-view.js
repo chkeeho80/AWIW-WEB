@@ -70,7 +70,7 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
       .map(([value, label]) => `<option value="${value}"${value === mode ? ' selected' : ''}>${text(label)}</option>`).join('');
     return `<div class="model-role-summary" data-model-role="${esc(modelRole(item).role)}"><strong>${esc(roleLabel(item))}</strong><span>${esc(roleSourceLabel(item))}</span></div>`
       + `<p class="model-section-note">${esc(roleReason(item))}</p>`
-      + (['auxiliary', 'other'].includes(item.browseGroup) || ['auxiliary', 'unknown'].includes(modelRole(item).role) ? button(text('classificationUseGeneration'), 'use-generation-model', item.id, 'small-button model-role-shortcut', busy || current?.editable === false) : '')
+      + (['auxiliary', 'other'].includes(item.browseGroup) ? button(text('classificationUseGeneration'), 'use-generation-model', item.id, 'small-button model-role-shortcut', busy || current?.editable === false) : '')
       + (modelRole(item).role === 'creative' && item.browseGroup === 'other' ? `<p class="model-section-note">${text('rolePrimaryUnconfirmed')}</p>` : '')
       + (evidence.length ? `<details class="model-metadata-item model-role-evidence"><summary>${text('classificationEvidence')}</summary><ul>${evidence.map(value => `<li>${esc(value)}</li>`).join('')}</ul></details>` : '')
       + `<details class="model-metadata-item model-role-editor" data-m-classification="${esc(item.id)}"><summary>${text('classificationChange')}</summary>`

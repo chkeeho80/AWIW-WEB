@@ -245,11 +245,11 @@ Object.assign(modelsMessages.en, {
   roleReasonCatalogAuxiliary: 'The verified file supports generation, editing or processing in the model catalog.',
   roleReasonCatalogUnknown: 'The file matches the catalog, but its creative or auxiliary role has not been established.',
   roleReasonStructure: 'Its inspected structure identifies an image processing or selection model.',
-  roleReasonFamily: 'Its recorded model type and known family identify a creative model.',
+  roleReasonFamily: 'Its known family describes model compatibility. This alone does not establish its functional role.',
   roleReasonPackage: 'The installed package provides a managed creation model.',
   roleReasonComponent: 'Its declared component type identifies a supporting model.',
   roleReasonUser: 'This file uses your chosen classification. Select Auto to use the available evidence again.',
-  roleReasonUnknown: 'There is not enough verified evidence to establish its role. Auto keeps it in Other.',
+  roleReasonUnknown: 'There is not enough evidence to confirm its functional role. An identified LoRA, checkpoint or diffusion file type stays unchanged.',
   roleTensorEvidence: '{count} inspected tensors',
 });
 Object.assign(modelsMessages.ko, {
@@ -268,16 +268,16 @@ Object.assign(modelsMessages.ko, {
   roleReasonCatalogAuxiliary: '확인된 파일이 모델 목록에서 생성, 편집 또는 처리를 보조합니다.',
   roleReasonCatalogUnknown: '모델 목록의 파일과 일치하지만 창작용인지 보조용인지는 아직 확인되지 않았습니다.',
   roleReasonStructure: '확인한 내부 구성이 이미지 처리 또는 영역 선택 모델을 나타냅니다.',
-  roleReasonFamily: '기록된 모델 종류와 확인된 계열이 창작 모델을 나타냅니다.',
+  roleReasonFamily: '확인된 계열은 모델 호환 정보를 나타냅니다. 이것만으로 세부 기능을 확정하지 않습니다.',
   roleReasonPackage: '설치된 패키지에서 관리하는 창작 모델입니다.',
   roleReasonComponent: '기록된 구성 요소 종류가 보조 모델을 나타냅니다.',
   roleReasonUser: '직접 선택한 분류를 사용합니다. 자동을 선택하면 확인 가능한 근거로 다시 분류합니다.',
-  roleReasonUnknown: '역할을 확인할 근거가 충분하지 않습니다. 자동 분류에서는 기타에 표시합니다.',
+  roleReasonUnknown: '세부 기능을 확인할 근거가 충분하지 않습니다. 확인된 LoRA·체크포인트·디퓨전 파일 종류는 그대로 유지합니다.',
   roleTensorEvidence: '확인한 텐서 {count}개',
 });
 
-Object.assign(modelsMessages.en, { auxiliaryCategoryHint: 'Models used to support generation, editing or processing.', otherCategoryHint: 'Models whose role or primary model type has not been established.' });
-Object.assign(modelsMessages.ko, { auxiliaryCategoryHint: '생성, 편집 또는 처리를 보조하는 모델을 모아봅니다.', otherCategoryHint: '역할이나 기본 모델 종류가 아직 확인되지 않은 모델을 모아봅니다.' });
+Object.assign(modelsMessages.en, { auxiliaryCategoryHint: 'Models used to support generation, editing or processing.', otherCategoryHint: 'Models whose file type is unconfirmed or which you marked Unclassified, plus managed model packages.' });
+Object.assign(modelsMessages.ko, { auxiliaryCategoryHint: '생성, 편집 또는 처리를 보조하는 모델을 모아봅니다.', otherCategoryHint: '파일 종류 미확인, 직접 미분류로 지정한 모델과 관리형 패키지를 모아봅니다.' });
 
 Object.assign(modelsMessages.en, { rolePrimaryUnconfirmed: 'Its role is creative, but its primary model type is unconfirmed, so it remains listed in Other.' });
 Object.assign(modelsMessages.ko, { rolePrimaryUnconfirmed: '창작용 역할이지만 기본 모델 종류가 확인되지 않아 기타 목록에 표시합니다.' });
@@ -304,7 +304,8 @@ Object.assign(modelsMessages.en, {
   roleReasonDownload: 'The verified download record preserves the declared role of this exact file.',
   roleReasonHistory: 'A retained role record matches this exact file, including a previously supported version.',
   roleReasonPublisher: 'The linked publisher describes this role in its model tags. This is a publisher declaration, not independent verification.',
-  roleReasonConflict: 'The available sources disagree about this file’s role. Auto keeps it in Other until the conflict is resolved.',
+  roleReasonConflict: 'The available sources disagree about this file’s functional role. Auto leaves that role unconfirmed and preserves its identified file type.',
+  roleFunctionalUnknown: 'Functional role unconfirmed',
   roleDeclaredType: 'Declared type: {type}', roleDeclaredTags: 'Declared tags: {tags}',
   roleModelEvidence: 'Model {id}', roleVersionEvidence: 'Version {id}', roleHashEvidence: 'SHA-256 {hash}…',
 });
@@ -314,7 +315,8 @@ Object.assign(modelsMessages.ko, {
   roleReasonDownload: '검증된 다운로드 기록에 이 파일의 용도가 함께 저장되어 있습니다.',
   roleReasonHistory: '이 파일과 일치하는 역할 기록을 사용합니다. 이전에 지원했던 버전의 기록도 포함됩니다.',
   roleReasonPublisher: '연결된 게시자가 모델 태그에 명시한 용도를 사용합니다. 게시자의 선언이며 별도로 검증한 결과는 아닙니다.',
-  roleReasonConflict: '출처마다 이 파일의 역할이 다릅니다. 근거가 정리되기 전까지 자동 분류에서는 기타에 표시합니다.',
+  roleReasonConflict: '출처마다 이 파일의 세부 기능이 다릅니다. 자동 분류에서는 기능을 확정하지 않고 확인된 파일 종류를 유지합니다.',
+  roleFunctionalUnknown: '세부 기능 미확인',
   roleDeclaredType: '명시된 종류: {type}', roleDeclaredTags: '명시된 태그: {tags}',
   roleModelEvidence: '모델 {id}', roleVersionEvidence: '버전 {id}', roleHashEvidence: 'SHA-256 {hash}…',
 });
