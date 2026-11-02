@@ -2703,8 +2703,8 @@
     },
     {
       "path": "backend/model-asset-catalog.mjs",
-      "sha256": "97cac014b96649a1e21fd02ca3f9fe7412817277381ae1d93c04b63d2bd0d5e9",
-      "size": 19622,
+      "sha256": "57e3a9a44c5661f922b63e4e5bc7951c85d534d4842cac33db8baf5f80e09b9b",
+      "size": 19926,
       "text": true
     },
     {
@@ -9345,8 +9345,8 @@
     },
     {
       "path": "src/models-list-view.js",
-      "sha256": "8401574ea172b6fc40a4237bca105c69f8f15246aff9d3d86e187d7b12310403",
-      "size": 21540,
+      "sha256": "c96c51b08545056832eeb6c9f844b1bcc401ce49afda224a38baccb0e7d0bfd8",
+      "size": 21378,
       "text": true
     },
     {
@@ -9363,8 +9363,8 @@
     },
     {
       "path": "src/models.js",
-      "sha256": "e49db47b9df6c4fd868214143e9c2a764030652938a47c4ad286031693e2efd0",
-      "size": 89121,
+      "sha256": "d731513ed827fedc8492893199fa17ce49a70afa10c3319f842d3eb026a4e24a",
+      "size": 89018,
       "text": true
     },
     {

@@ -15,6 +15,10 @@ const facet = (choices, counts) => choices.map(([id,label]) => ({ id, label, cou
 // Type remains the inspected loader/file type even when its family is unknown.
 // Purpose, type and family are independent dimensions in the unified browser.
 const category = item => item.entryType === 'package' || !groups.some(([id])=>id===item.group) ? 'other' : item.group;
+const otherBadge = value => typeof value !== 'string' || !value.trim() || value.trim().toUpperCase() === 'OTHER';
+// Only the opt-in right-side All models results omit these cards. Navigation
+// statistics, categories and original model DTOs retain their existing meaning.
+const hideFromAll = item => category(item) === 'other' || otherBadge(item.family) || otherBadge(item.kind);
 const fileCapabilities = Object.freeze({ fileActions: true, selectable: true, metadata: true, hash: true });
 const packageCapabilities = Object.freeze({ fileActions: false, selectable: false, metadata: false, hash: false });
 
@@ -159,7 +163,7 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     // The main Models view may omit Other without removing those entries from
     // explicit type/purpose navigation, folder counts or direct asset reads.
     const excludeOther = query.excludeOther === 'true' && query.scope !== 'components' && query.purpose === 'all' && query.group === 'all';
-    const matches = chosen.filter(item => (!excludeOther || category(item) !== 'other') && (query.group === 'all' || category(item) === query.group) && (query.family.toUpperCase() === 'ALL' || item.family.toUpperCase() === query.family.toUpperCase()) && (query.base === 'all' || item.base === query.base) && (query.status === 'all' || item.availability === query.status) && (query.componentKind === 'all' || item.componentKind === query.componentKind));
+    const matches = chosen.filter(item => (!excludeOther || !hideFromAll(item)) && (query.group === 'all' || category(item) === query.group) && (query.family.toUpperCase() === 'ALL' || item.family.toUpperCase() === query.family.toUpperCase()) && (query.base === 'all' || item.base === query.base) && (query.status === 'all' || item.availability === query.status) && (query.componentKind === 'all' || item.componentKind === query.componentKind));
     const displayName = item => query.scope === 'components' ? item.name : item.displayName || item.name || item.label || item.file || '';
     matches.sort((a,b) => query.sort === 'name' || query.sort === 'name-desc' ? (query.sort === 'name-desc' ? -1 : 1) * displayName(a).localeCompare(displayName(b),undefined,{numeric:true,sensitivity:'base'}) || a.id.localeCompare(b.id) : (query.sort === 'oldest' ? 1 : -1) * String(a.modifiedAt || '').localeCompare(String(b.modifiedAt || '')) || a.id.localeCompare(b.id));
     const page = matches.slice(query.offset,query.offset+query.limit);
@@ -177,7 +181,7 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
       if (!retry) return list(input, true);
       throw fail(409, 'The model metadata changed while loading. Refresh the current model page.');
     }
-    return { items, total:matches.length, facets:{ total:chosen.length, libraryTotal:searched.length, primaryTotal:searched.filter(item=>category(item)!=='other').length, purposes:purposeRows, groups:facet(groups,count(chosen,category)), statuses:facet(statuses,count(chosen,item=>item.availability)), kinds:facet(COMPONENT_KINDS,count(chosen,item=>item.componentKind)), bases:[...new Set(chosen.map(item=>item.base))].sort(), baseGroups:[...baseGroups.values()], familyGroups:[...familyGroups.values()], folders:foldersFor(navigationRows) } };
+    return { items, total:matches.length, facets:{ total:chosen.length, libraryTotal:searched.length, purposes:purposeRows, groups:facet(groups,count(chosen,category)), statuses:facet(statuses,count(chosen,item=>item.availability)), kinds:facet(COMPONENT_KINDS,count(chosen,item=>item.componentKind)), bases:[...new Set(chosen.map(item=>item.base))].sort(), baseGroups:[...baseGroups.values()], familyGroups:[...familyGroups.values()], folders:foldersFor(navigationRows) } };
   }
   async function sources(input = {}) {
     const query = normalizeQuery(input), state = await snapshot();
