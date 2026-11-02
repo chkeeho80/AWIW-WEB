@@ -1,5 +1,8 @@
 import { classifyModelFamily, FAMILY_ORDER } from './model-families.js';
 
+const loraTypes = new Set(['lora', 'locon', 'lycoris', 'dora']);
+const modelFileTypes = new Set(['model', 'prunedmodel', 'diffusionmodel', 'unet', 'checkpoint', ...loraTypes]);
+
 export const DOWNLOAD_GROUPS = Object.freeze([
   Object.freeze({id:'checkpoints',folder:'Checkpoints',label:'Checkpoints'}),
   Object.freeze({id:'diffusion',folder:'Diffusion',label:'Diffusion'}),
@@ -33,14 +36,16 @@ export function downloadCategory(version = {}, file = {}) {
   const normalize = value => String(value || '').toLowerCase().replace(/[\s_-]+/g,'');
   const type = normalize(version.type), fileType = normalize(file.type);
   const unknown = {group:'other',family:'OTHER'};
-  if (fileType && !['model','prunedmodel','diffusionmodel','lora','locon','dora','checkpoint'].includes(fileType)) return unknown;
+  if (fileType && !modelFileTypes.has(fileType)) return unknown;
   let group;
-  if (fileType === 'diffusionmodel') group = 'diffusion';
-  else if (['lora','locon','dora'].includes(fileType) || ['lora','locon','dora'].includes(type)) group = 'loras';
-  else if (['checkpoint','diffusionmodel','diffusion'].includes(type)) {
+  if (['diffusionmodel','unet'].includes(fileType)) group = 'diffusion';
+  else if (loraTypes.has(fileType) || loraTypes.has(type)) group = 'loras';
+  else if (['checkpoint','diffusionmodel','diffusion','unet'].includes(type)) {
     const {family} = classifyModelFamily({group:'loras',path:'download',base:version.baseModel});
-    group = fileType === 'diffusionmodel' || ['diffusionmodel','diffusion'].includes(type) || FAMILY_ORDER.diffusion.includes(family) && family !== 'OTHER' ? 'diffusion' : 'checkpoints';
+    group = ['diffusionmodel','diffusion','unet'].includes(type) || FAMILY_ORDER.diffusion.includes(family) && family !== 'OTHER' ? 'diffusion' : 'checkpoints';
   } else return unknown;
   const {family} = classifyModelFamily({group,path:'download',base:version.baseModel});
-  return family === 'OTHER' ? unknown : {group,family};
+  // Family evidence cannot erase a known loader type. Unknown LoRA families
+  // still use the LoRA root and its saved type override, never the Other root.
+  return {group,family};
 }

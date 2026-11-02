@@ -26,7 +26,7 @@ aliases('IL', ['Illustrious']); aliases('PONY', ['Pony', 'Pony V7']); aliases('N
 aliases('ANI', ['Anima']); aliases('CHR', ['Chroma']); aliases('ERN', ['Ernie']);
 aliases('F1D', ['Flux.1 D', 'Flux.1 Dev']); aliases('F1K', ['Flux.1 Krea']); aliases('F1S', ['Flux.1 S', 'Flux.1 Schnell']);
 aliases('F2D', ['Flux.2 D', 'Flux.2 Dev']);
-aliases('F2K', ['Flux.2 Klein', 'Flux.2 Klein 9B', 'Flux.2 Klein 9B-base', 'Flux.2 Klein 4B', 'Flux.2 Klein 4B-base', 'Flux.3', 'Flux.3 Klein', 'Flux.3 Klein 9B', 'Flux.3 Klein 4B']);
+aliases('F2K', ['Flux.2 Klein', 'Flux.2 Klein 9B', 'Flux.2 Klein 9B-base', 'Flux.2 Klein 4B', 'Flux.2 Klein 4B-base', 'Flux.3', 'Flux.3 Klein', 'Flux.3 Klein-base', 'Flux.3 Klein 9B', 'Flux.3 Klein 4B']);
 aliases('H3', ['MiniMax H3', 'MiniMax H3 Video', 'MiniMaxAI/MiniMax-H3']);
 aliases('ID4', ['Ideogram 4', 'Ideogram 4.0']); aliases('KR2', ['Krea 2']);
 aliases('LTX', ['LTX Video', 'LTXV', 'LTXV2', 'LTXV 2.3', 'LTXV 2.5']);
