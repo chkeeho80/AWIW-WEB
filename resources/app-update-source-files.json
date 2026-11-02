@@ -3489,8 +3489,8 @@
     },
     {
       "path": "index.html",
-      "sha256": "399bfd9540d5fd6ce61f777d43f23c9ad9604f1be2873cb0a1d1dbbe6c72db49",
-      "size": 9421,
+      "sha256": "081be228dcf5f8aa699d0c9731f9d8420caded2584cbffab4e836a5d2380ee34",
+      "size": 9483,
       "text": true
     },
     {
@@ -7755,8 +7755,8 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "ab8a8cd41983bcf0fa2e54b45e14eaebb9ada6fde023faadc99c5810b30fe129",
-      "size": 23722,
+      "sha256": "f3d3c48385eaac38c58f5e4dddf9dfb0539286b1989bd8f8c8bbdb51784d9217",
+      "size": 24277,
       "text": true
     },
     {
@@ -7889,6 +7889,30 @@
       "path": "src/browser-preferences.js",
       "sha256": "d73e0f7de633c5e7abaceec1bbe3166f314a6ed186a27109c40ecdcbab4055b2",
       "size": 2584,
+      "text": true
+    },
+    {
+      "path": "src/character-studio-api.js",
+      "sha256": "983a8055fbe04b903469765a4ef05843a2ec9b10dcdaf0f6087b9693ad36d694",
+      "size": 4590,
+      "text": true
+    },
+    {
+      "path": "src/character-studio-state.js",
+      "sha256": "f5424a7b3b9736594cd11368eab5a907fec6a3b3f11ee7e08c48c90a762546b6",
+      "size": 17490,
+      "text": true
+    },
+    {
+      "path": "src/character-studio.css",
+      "sha256": "ce9076e5b14a92f62a96e9f2b1e1fb0f16f2baa8e256d63e57b8261cf5331820",
+      "size": 20127,
+      "text": true
+    },
+    {
+      "path": "src/character-studio.js",
+      "sha256": "25c790d07c95199423e891587ea321ad3231fcc8d6e07c34e56879cf7fe5df3b",
+      "size": 30110,
       "text": true
     },
     {
@@ -8978,6 +9002,12 @@
       "text": true
     },
     {
+      "path": "src/locales/character-studio.js",
+      "sha256": "081796079e9338053da82209699d42899310e9b0c2b5b1bab724af1474d7cc4f",
+      "size": 14210,
+      "text": true
+    },
+    {
       "path": "src/locales/comfy-execution.js",
       "sha256": "5af9b19ff1b2680f52c3182090e887b00fb28b7c16f356dbf16ec1f43f74ac57",
       "size": 1030,
@@ -9303,8 +9333,8 @@
     },
     {
       "path": "src/locales/shell.js",
-      "sha256": "a24cf22433dbed0465ce1c954d733e948b22cd97631dc7ab4a6acd548570acec",
-      "size": 15548,
+      "sha256": "296b21bf5a9e2eca6ec57b1458e54514d2a8d38267b2e487920e76bb3d73023f",
+      "size": 15865,
       "text": true
     },
     {
@@ -9627,8 +9657,8 @@
     },
     {
       "path": "src/shell-navigation.js",
-      "sha256": "2a6a8526de660ca6a8fd09c965a49d0e978b45fc2e9902e7aec7161a3485c837",
-      "size": 2873,
+      "sha256": "16ba0048b1b02f9800c2a2d92f97ca8708b5cd3eb822cb84077d07416061cd57",
+      "size": 2933,
       "text": true
     },
     {

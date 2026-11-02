@@ -1,0 +1,63 @@
+import { registerMessages } from '../i18n.js';
+
+const en={storageConflict:'This collection changed in another tab. Export your current draft, then reload before continuing.',viewZoom:'View zoom',zoomFor:'View zoom for {view}',zoomHelp:'Adjust each view and scroll to compare faces. Original and saved images stay unchanged.',inspectTitle:'Compare with the reference face',inspectView:'Inspect {view}',addCandidate:'Use as a face candidate',chooseImageHelp:'Add an existing image to your candidates, then choose your reference face.',
+  previewReadOnly:'Screen preview · generation stays with the existing app',title:'Character Studio',description:'Shape a character. Choose the face you want to keep.',untitled:'New character',name:'Character name',namePlaceholder:'Give your character a name',
+  appearanceTitle:'Make it your own',appearanceGroups:'Appearance groups',localLabel:'Browser saved',identitySelected:'Reference face selected',identityHelp:'This image is the identity anchor. Keep its references together.',newVersion:'Edit as a new version',version:'new version',
+  generationSettings:'Model & generation',model:'Image model',environment:'Execution environment',noEnvironment:'No environment available',formatHelp:'Portraits are generated at 576 × 1024 · 9:16. Choices guide the result; compare the generated face before selecting it.',
+  refresh:'Refresh connection',prompt:'View generation prompt',copyPrompt:'Copy prompt',copied:'Prompt copied',candidateHelp:'Generate a candidate, then choose the face that feels right.',lockedHelp:'Create a new version to change appearance while keeping this character.',
+  generate:'Generate a face',loading:'Connecting…',fromAssets:'Choose an existing image',assetError:'This image could not be opened.',candidateImage:'Character face candidate',candidate:'Face candidate',candidateList:'Face candidates',candidateNumber:'Candidate {number}',
+  emptyTitle:'Your character starts with a face',emptyHelp:'Choose an appearance on the left, then generate your first candidate. You can also begin with an image from Assets.',
+  canonical:'Reference',canonicalSelected:'Reference face selected',confirmFace:'Use this face',openAsset:'Open in Assets',candidates:'Candidates',references:'Reference set',faceCandidates:'Find your character',referenceSet:'Keep the same character',view:'Character preview',
+  referenceTitle:'One face, more viewpoints',referenceHelp:'Create each view from the selected face. Approve only images that still look like the same person.',role_front:'Front',role_left:'Left three-quarter',role_right:'Right three-quarter',role_fullbody:'Full body',
+  approved:'Approved',needsReview:'Review needed',notCreated:'Not created',canonicalHelp:'The selected original is your face reference.',approve:'Same character',regenerate:'Try again',createView:'Create view',
+  referenceUnavailable:'Reference creation needs FLUX.3 reference editing in the selected environment. Existing images stay available.',reviewHelp:'Check the face, hair and body before approving. A generated view is not automatically accepted.',
+  startVideo:'Start video from this face',exportCharacter:'Export character',importCharacter:'Import character',library:'My characters',close:'Close',draft:'Draft',
+  storageHelp:'Character settings and image links are saved in this browser. Export a JSON backup to move them to another browser. Images remain in Assets.',
+  localSaved:'Saved in this browser · Export to keep a backup',saveError:'Could not save in this browser.',job_pending:'Preparing request…',job_running:'Creating image…',job_saving:'Saving image to Assets…',job_uncertain:'Check the existing request before continuing.',
+  checkRequest:'Check request',generationCanceled:'Generation was canceled.',requestPaused:'The view was closed before submission. Your existing images are preserved.',generationFailed:'Generation failed. Your existing images are preserved.',outputPending:'The finished image is not ready to save. Check this request again.',unavailable:'Unavailable',limit:'This browser can hold up to 64 characters. Export a backup before starting another collection.',importTooLarge:'Choose a character JSON file smaller than 4 MiB.',imported:'imported',
+  'model_z-image-turbo':'Z-Image Turbo','model_moss-image-sft':'MOSS-Image SFT','model_krea2-turbo':'Krea2 Turbo','model_flux3-image-klein':'FLUX.3 Image Klein',
+  'group.identity':'Identity','group.body':'Body & skin','group.face':'Face','group.hair':'Hair','group.presentation':'Style',
+};
+const ko={storageConflict:'다른 창에서 캐릭터가 변경됐어요. 현재 초안을 내보낸 뒤 새로고침해 주세요.',viewZoom:'보기 배율',zoomFor:'{view} 보기 배율',zoomHelp:'배율을 맞추고 이미지를 스크롤해 얼굴을 비교하세요. 원본과 저장 이미지는 바뀌지 않습니다.',inspectTitle:'기준 얼굴과 크게 비교',inspectView:'{view} 크게 보기',addCandidate:'얼굴 후보로 불러오기',chooseImageHelp:'기존 이미지를 후보에 추가하고 기준 얼굴을 선택하세요.',
+  previewReadOnly:'화면 미리보기 · 생성 실행은 기존 앱에서 연결합니다',title:'캐릭터 스튜디오',description:'외형을 고르고, 계속 함께할 얼굴을 찾아보세요.',untitled:'새 캐릭터',name:'캐릭터 이름',namePlaceholder:'캐릭터에게 이름을 지어주세요',
+  appearanceTitle:'나만의 캐릭터 만들기',appearanceGroups:'외형 항목',localLabel:'브라우저 저장',identitySelected:'기준 얼굴을 선택했어요',identityHelp:'선택한 원본이 이 캐릭터의 기준입니다. 참조 이미지를 함께 보관하세요.',newVersion:'새 버전으로 외형 수정',version:'새 버전',
+  generationSettings:'모델과 생성 설정',model:'이미지 모델',environment:'실행 환경',noEnvironment:'사용할 실행 환경이 없어요',formatHelp:'정면 후보는 576 × 1024 · 9:16으로 생성합니다. 선택한 외형과 실제 결과를 비교한 뒤 얼굴을 확정하세요.',
+  refresh:'연결 새로고침',prompt:'생성 프롬프트 보기',copyPrompt:'프롬프트 복사',copied:'프롬프트를 복사했어요',candidateHelp:'후보를 생성하고, 마음에 드는 얼굴을 선택하세요.',lockedHelp:'외형을 바꾸려면 새 버전을 만들어 기존 캐릭터를 보존하세요.',
+  generate:'얼굴 후보 생성',loading:'연결 확인 중…',fromAssets:'기존 이미지에서 선택',assetError:'이미지를 열지 못했어요.',candidateImage:'캐릭터 얼굴 후보',candidate:'얼굴 후보',candidateList:'얼굴 후보 목록',candidateNumber:'후보 {number}',
+  emptyTitle:'하나의 얼굴에서 시작해요',emptyHelp:'왼쪽에서 외형을 고르고 첫 후보를 만들어보세요. 자산에 있는 이미지로 시작할 수도 있어요.',
+  canonical:'기준 얼굴',canonicalSelected:'기준 얼굴로 선택됨',confirmFace:'이 얼굴로 결정',openAsset:'자산에서 보기',candidates:'얼굴 후보',references:'참조 세트',faceCandidates:'원하는 얼굴 찾기',referenceSet:'같은 캐릭터 이어가기',view:'캐릭터 미리보기',
+  referenceTitle:'하나의 얼굴, 여러 시점',referenceHelp:'확정한 얼굴에서 각 시점을 만듭니다. 같은 사람으로 보이는 이미지만 승인하세요.',role_front:'정면',role_left:'왼쪽 사선',role_right:'오른쪽 사선',role_fullbody:'전신',
+  approved:'승인됨',needsReview:'확인 필요',notCreated:'생성 전',canonicalHelp:'선택한 정면 원본을 기준으로 사용합니다.',approve:'같은 캐릭터로 승인',regenerate:'다시 만들기',createView:'이 시점 생성',
+  referenceUnavailable:'선택한 환경에 FLUX.3 참조 편집 기능이 있어야 시점을 생성할 수 있어요. 기존 이미지는 계속 확인할 수 있습니다.',reviewHelp:'얼굴·머리·체형을 비교하고 승인하세요. 생성된 이미지는 자동으로 승인되지 않습니다.',
+  startVideo:'이 기준 이미지로 영상 시작',exportCharacter:'캐릭터 내보내기',importCharacter:'캐릭터 가져오기',library:'내 캐릭터',close:'닫기',draft:'작성 중',
+  storageHelp:'외형 설정과 이미지 연결은 이 브라우저에 저장됩니다. 다른 브라우저로 옮기려면 JSON으로 내보내세요. 이미지는 자산에 보관됩니다.',
+  localSaved:'이 브라우저에 저장됨 · 내보내기로 백업하세요',saveError:'이 브라우저에 저장하지 못했어요.',job_pending:'요청 준비 중…',job_running:'이미지 생성 중…',job_saving:'이미지를 자산에 저장 중…',job_uncertain:'계속하기 전에 기존 요청을 확인하세요.',
+  checkRequest:'실행 요청 확인',generationCanceled:'생성이 취소됐어요.',requestPaused:'제출 전에 화면을 닫았어요. 기존 이미지는 그대로 보관됩니다.',generationFailed:'생성하지 못했어요. 기존 이미지는 그대로 보관됩니다.',outputPending:'완료된 이미지의 저장 준비를 확인하고 있어요. 같은 요청을 다시 확인해 주세요.',unavailable:'사용 불가',limit:'이 브라우저에는 캐릭터를 최대 64개 보관할 수 있어요. 새 모음을 시작하기 전에 백업을 내보내세요.',importTooLarge:'4 MiB보다 작은 캐릭터 JSON 파일을 선택하세요.',imported:'가져온 사본',
+  'model_z-image-turbo':'Z-Image Turbo','model_moss-image-sft':'MOSS-Image SFT','model_krea2-turbo':'Krea2 Turbo','model_flux3-image-klein':'FLUX.3 Image Klein',
+  'group.identity':'기본 정보','group.body':'체형·피부','group.face':'얼굴','group.hair':'머리','group.presentation':'스타일',
+};
+const fields={gender:['Gender presentation','성별 표현'],age:['Age','나이'],heritage:['Appearance background','외모 배경'],height:['Approximate height','대략적인 키'],bodyType:['Build','체형'],skinTone:['Skin tone','피부톤'],faceShape:['Face shape','얼굴형'],eyes:['Eye shape','눈매'],hairStyle:['Hair style','머리 모양'],hairColor:['Hair color','머리 색'],outfit:['Reference outfit','기본 의상'],style:['Visual style','표현 방식']};
+const choices={
+  eyeColor:{brown:['Brown','갈색'],darkBrown:['Dark brown','짙은 갈색'],black:['Near black','검정에 가까운 색'],blue:['Blue','파란색'],green:['Green','초록색'],hazel:['Hazel','헤이즐']},
+  brows:{straight:['Straight','일자 눈썹'],soft:['Soft','부드러운 눈썹'],arched:['Arched','아치형 눈썹'],thick:['Thick','짙은 눈썹']},
+  nose:{balanced:['Balanced','균형 잡힌 코'],straight:['Straight','곧은 코'],rounded:['Rounded','둥근 코끝'],defined:['Defined','뚜렷한 코']},
+  lips:{natural:['Natural','자연스러운 입술'],thin:['Thin','얇은 입술'],full:['Full','도톰한 입술']},
+  facialHair:{cleanShaven:['Clean-shaven','수염 없음'],stubble:['Stubble','짧게 자란 수염'],shortBeard:['Short beard','짧은 턱수염']},
+  skinDetails:{natural:['Natural texture','자연스러운 피부'],freckles:['Freckles','주근깨'],beautyMark:['Beauty mark','작은 점'],lightScars:['Faint scars','옅은 흉터']},
+  gender:{male:['Man','남성'],female:['Woman','여성'],nonbinary:['Androgynous','중성적인 인상']},
+  heritage:{korean:['Korean','한국계'],eastAsian:['East Asian','동아시아계'],southAsian:['South Asian','남아시아계'],black:['Black','흑인계'],white:['White','백인계'],latino:['Latino','라틴계'],middleEastern:['Middle Eastern','중동계'],mixed:['Mixed heritage','혼합된 배경']},
+  bodyType:{slim:['Slim','슬림'],average:['Average','보통'],athletic:['Athletic','운동선수형'],muscular:['Muscular','근육형'],curvy:['Curvy','곡선형'],stocky:['Stocky','다부진 체형']},
+  skinTone:{fair:['Fair','밝은 톤'],light:['Light','밝은 중간 톤'],medium:['Medium','중간 톤'],tan:['Tan','햇볕에 그을린 톤'],brown:['Brown','갈색 톤'],deep:['Deep','깊은 톤']},
+  faceShape:{oval:['Oval','타원형'],round:['Round','둥근형'],angular:['Angular','각진형'],heart:['Heart','하트형'],long:['Long','긴 얼굴형']},
+  eyes:{almond:['Almond','아몬드형'],round:['Round','둥근 눈매'],monolid:['Monolid','무쌍 눈매'],hooded:['Hooded','덮인 눈꺼풀']},
+  hairStyle:{shortTextured:['Textured short','자연스러운 짧은 머리'],shortNeat:['Neat short','단정한 짧은 머리'],buzz:['Buzz cut','버즈컷'],medium:['Medium length','중간 길이'],bob:['Bob','단발'],longStraight:['Long straight','긴 생머리'],longWavy:['Long wavy','긴 웨이브'],curly:['Curly','곱슬머리'],bald:['Bald','삭발·머리 없음']},
+  hairColor:{black:['Black','검정'],darkBrown:['Dark brown','짙은 갈색'],brown:['Brown','갈색'],blonde:['Blonde','금발'],red:['Red','붉은색'],gray:['Gray','회색'],silver:['Silver','은색']},
+  outfit:{charcoalSports:['Charcoal sportswear','차콜 운동복'],whiteCasual:['White shirt','흰 셔츠'],blackCasual:['Black casual','검정 캐주얼'],smartCasual:['Smart casual','스마트 캐주얼'],streetwear:['Streetwear','스트리트웨어']},
+  style:{photoreal:['Photoreal','실사'],cinematic:['Cinematic','시네마틱'],illustration:['Illustration','일러스트'],anime:['Anime','애니메이션'],threeD:['3D render','3D 렌더']},
+};
+for(const [key,pair] of Object.entries(fields)){en['appearance.'+key]=pair[0];ko['appearance.'+key]=pair[1];}
+for(const [key,pair] of Object.entries({eyeColor:['Eye color','눈동자 색'],brows:['Eyebrows','눈썹'],nose:['Nose','코'],lips:['Lips','입술'],facialHair:['Facial hair','수염'],skinDetails:['Skin details','피부 특징']})){en['appearance.'+key]=pair[0];ko['appearance.'+key]=pair[1];}
+for(const [field,entries] of Object.entries(choices))for(const [value,pair] of Object.entries(entries)){en[`option.${field}.${value}`]=pair[0];ko[`option.${field}.${value}`]=pair[1];}
+for(const age of [20,22,25,30,40,50]){en['option.age.'+age]=age+' years';ko['option.age.'+age]=age+'세';}
+for(const height of [160,165,170,175,180,185,190]){en['option.height.'+height]=height+' cm';ko['option.height.'+height]=height+' cm';}
+registerMessages('characterStudio',{en,ko});

@@ -1,0 +1,183 @@
+const option = (field, value, prompt) => ({ value, labelKey: `characterStudio.option.${field}.${value}`, prompt });
+const field = (key, entries) => ({ key, labelKey: `characterStudio.appearance.${key}`, options: entries.map(([value, prompt]) => option(key, value, prompt)) });
+
+export const APPEARANCE_GROUPS = [
+  { key: 'identity', labelKey: 'characterStudio.group.identity', fields: [
+    field('gender', [['male', 'man'], ['female', 'woman'], ['nonbinary', 'androgynous person']]),
+    field('age', [['20', '20 years old'], ['22', '22 years old'], ['25', '25 years old'], ['30', '30 years old'], ['40', '40 years old'], ['50', '50 years old']]),
+    field('heritage', [['korean', 'Korean'], ['eastAsian', 'East Asian'], ['southAsian', 'South Asian'], ['black', 'Black'], ['white', 'White'], ['latino', 'Latino'], ['middleEastern', 'Middle Eastern'], ['mixed', 'mixed heritage']]),
+  ] },
+  { key: 'body', labelKey: 'characterStudio.group.body', fields: [
+    field('height', [['160', '160 cm tall'], ['165', '165 cm tall'], ['170', '170 cm tall'], ['175', '175 cm tall'], ['180', '180 cm tall'], ['185', '185 cm tall'], ['190', '190 cm tall']]),
+    field('bodyType', [['slim', 'slim build'], ['average', 'average build'], ['athletic', 'athletic muscular build with broad shoulders and natural body proportions'], ['muscular', 'muscular build with natural body proportions'], ['curvy', 'curvy build'], ['stocky', 'stocky build']]),
+    field('skinTone', [['fair', 'fair skin'], ['light', 'light skin'], ['medium', 'medium skin'], ['tan', 'tan skin'], ['brown', 'brown skin'], ['deep', 'deep dark skin']]),
+    field('skinDetails', [['natural', 'subtle natural skin detail'], ['freckles', 'light freckles across the nose and cheeks'], ['beautyMark', 'a small beauty mark on the left cheek'], ['lightScars', 'a few subtle healed facial scars']]),
+  ] },
+  { key: 'face', labelKey: 'characterStudio.group.face', fields: [
+    field('faceShape', [['oval', 'oval face'], ['round', 'round face'], ['angular', 'angular face with a defined jaw'], ['heart', 'heart-shaped face'], ['long', 'long face']]),
+    field('eyes', [['almond', 'almond-shaped eyes'], ['round', 'round eyes'], ['monolid', 'monolid eyes'], ['hooded', 'hooded eyes']]),
+    field('eyeColor', [['brown', 'brown eyes'], ['darkBrown', 'dark brown eyes'], ['black', 'near-black eyes'], ['blue', 'blue eyes'], ['green', 'green eyes'], ['hazel', 'hazel eyes']]),
+    field('brows', [['straight', 'straight eyebrows'], ['soft', 'soft natural eyebrows'], ['arched', 'arched eyebrows'], ['thick', 'thick eyebrows']]),
+    field('nose', [['balanced', 'a balanced natural nose'], ['straight', 'a straight nose'], ['rounded', 'a softly rounded nose'], ['defined', 'a defined nose bridge']]),
+    field('lips', [['natural', 'natural lips'], ['thin', 'thin lips'], ['full', 'full lips']]),
+  ] },
+  { key: 'hair', labelKey: 'characterStudio.group.hair', fields: [
+    field('hairStyle', [['shortTextured', 'short textured hair with a natural fringe'], ['shortNeat', 'neat short hair'], ['buzz', 'buzz cut'], ['medium', 'medium-length hair'], ['bob', 'bob haircut'], ['longStraight', 'long straight hair'], ['longWavy', 'long wavy hair'], ['curly', 'curly hair'], ['bald', 'bald head']]),
+    field('hairColor', [['black', 'black'], ['darkBrown', 'dark brown'], ['brown', 'brown'], ['blonde', 'blonde'], ['red', 'red'], ['gray', 'gray'], ['silver', 'silver']]),
+    field('facialHair', [['cleanShaven', 'a clean-shaven face'], ['stubble', 'light facial stubble'], ['shortBeard', 'a neat short beard']]),
+  ] },
+  { key: 'presentation', labelKey: 'characterStudio.group.presentation', fields: [
+    field('outfit', [['charcoalSports', 'plain charcoal athletic T-shirt and black athletic shorts'], ['whiteCasual', 'plain white casual shirt and black trousers'], ['blackCasual', 'plain black T-shirt and blue jeans'], ['smartCasual', 'simple smart casual clothing'], ['streetwear', 'plain relaxed streetwear']]),
+    field('style', [['photoreal', 'photorealistic editorial photograph, realistic skin texture'], ['cinematic', 'cinematic realistic photograph with soft film lighting'], ['illustration', 'polished digital character illustration'], ['anime', 'clean detailed anime character art'], ['threeD', 'stylized 3D character render']]),
+  ] },
+];
+
+export const CHARACTER_RECIPE_IDS = ['z-image-turbo', 'moss-image-sft', 'krea2-turbo', 'flux3-image-klein'];
+export const CHARACTER_REFERENCE_ROLES = ['front', 'left', 'right', 'fullbody'];
+const defaults = { gender: 'male', age: '22', heritage: 'korean', height: '180', bodyType: 'athletic', skinTone: 'light', skinDetails: 'natural', faceShape: 'oval', eyes: 'almond', eyeColor: 'darkBrown', brows: 'straight', nose: 'balanced', lips: 'natural', hairStyle: 'shortTextured', hairColor: 'black', facialHair: 'cleanShaven', outfit: 'charcoalSports', style: 'photoreal' };
+const fields = APPEARANCE_GROUPS.flatMap(group => group.fields);
+const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
+const clone = value => JSON.parse(JSON.stringify(value));
+const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_ITEMS = 64;
+const MAX_RECORDS = 128;
+const fail = message => new Error(`Character Studio: ${message}`);
+const now = () => new Date().toISOString();
+const id = () => globalThis.crypto.randomUUID();
+
+function appearance(value = {}, strict = false) {
+  if (!plain(value)) { if (strict) throw fail('Invalid appearance.'); value = {}; }
+  if (strict && Object.keys(value).some(key => !fields.some(item => item.key === key))) throw fail('Unknown appearance field.');
+  return Object.fromEntries(fields.map(item => {
+    const selected = value[item.key];
+    if (strict && selected !== undefined && !item.options.some(row => row.value === selected)) throw fail(`Invalid ${item.key} option.`);
+    return [item.key, item.options.some(row => row.value === selected) ? selected : defaults[item.key]];
+  }));
+}
+
+function boundedJson(value, depth = 0) {
+  if (depth > 16) throw fail('The saved data is too deeply nested.');
+  if (value === null || typeof value === 'boolean' || typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.length <= 32000) return value;
+  if (Array.isArray(value) && value.length <= 256) return value.map(item => boundedJson(item, depth + 1));
+  if (plain(value) && Object.keys(value).length <= 128) return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined).map(([key, item]) => {
+    if (['__proto__', 'prototype', 'constructor'].includes(key) || key.length > 100) throw fail('Invalid saved data key.');
+    return [key, boundedJson(item, depth + 1)];
+  }));
+  throw fail('Invalid or oversized saved data.');
+}
+
+function record(value) {
+  if (!plain(value)) throw fail('Invalid image or job receipt.');
+  const result = boundedJson(value);
+  for (const key of ['id', 'assetId', 'sourceId', 'environmentId', 'requestId', 'promptId', 'nativeId']) {
+    if (result[key] !== undefined && result[key] !== '' && !identifier(result[key])) throw fail(`Invalid receipt ${key}.`);
+  }
+  if (result.url !== undefined && (typeof result.url !== 'string' || !/^\/api\/[A-Za-z0-9_/?=&%.,+~!-]+$/.test(result.url))) throw fail('Use an existing local image URL.');
+  if (result.fileIndex !== undefined && (!Number.isSafeInteger(result.fileIndex) || result.fileIndex < 0 || result.fileIndex > 99)) throw fail('Invalid image output index.');
+  for (const key of ['width', 'height']) if (result[key] !== undefined && result[key] !== null && (!Number.isSafeInteger(result[key]) || result[key] < 0 || result[key] > 65536)) throw fail('Invalid image dimensions.');
+  if (result.approved !== undefined && typeof result.approved !== 'boolean') throw fail('Invalid reference review state.');
+  return result;
+}
+
+/** A local character draft keeps asset IDs and exact request receipts, never image bytes. */
+export function createCharacterDraft(overrides = {}) {
+  return normalizeCharacterDraft({ version: 1, id: id(), name: '', appearance: { ...defaults }, environmentId: '', candidateRecipeId: 'z-image-turbo', candidates: [], canonicalId: '', references: {}, jobs: [], updatedAt: now(), ...overrides });
+}
+
+export function normalizeCharacterDraft(value = {}) {
+  if (!plain(value)) throw fail('Invalid character draft.');
+  if (value.version !== undefined && value.version !== 1) throw fail('Unsupported character draft version.');
+  const list = key => {
+    const rows = value[key] ?? [];
+    if (!Array.isArray(rows) || rows.length > MAX_RECORDS) throw fail(`Too many ${key}.`);
+    return rows.map(row => {
+      const result = record(row);
+      if (key === 'candidates' && !identifier(result.assetId)) throw fail('A candidate needs its saved asset ID.');
+      if (key === 'jobs' && (!['candidate', 'reference'].includes(result.kind) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(result.requestId || '')
+        || !identifier(result.environmentId) || !['pending', 'submitting', 'queued', 'running', 'saving', 'uncertain', 'unknown', 'complete', 'failed', 'canceled'].includes(result.status)
+        || result.kind === 'reference' && (!['left', 'right', 'fullbody'].includes(result.role) || !identifier(result.canonicalId)))) throw fail('Invalid retained generation request.');
+      return result;
+    });
+  };
+  if (value.id !== undefined && !identifier(value.id)) throw fail('Invalid character ID.');
+  if (value.name !== undefined && (typeof value.name !== 'string' || value.name.length > 160 || /[\0\r\n]/.test(value.name))) throw fail('Invalid character name.');
+  if (value.environmentId && !identifier(value.environmentId)) throw fail('Invalid environment ID.');
+  if (value.canonicalId && !identifier(value.canonicalId)) throw fail('Invalid canonical asset ID.');
+  if (value.candidateRecipeId !== undefined && !CHARACTER_RECIPE_IDS.includes(value.candidateRecipeId)) throw fail('Unsupported candidate recipe.');
+  if (value.references !== undefined && !plain(value.references)) throw fail('Invalid reference set.');
+  if (Object.keys(value.references || {}).some(role => !CHARACTER_REFERENCE_ROLES.includes(role))) throw fail('Unknown reference role.');
+  if (value.updatedAt !== undefined && (typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)))) throw fail('Invalid update date.');
+  const candidates = list('candidates'), references = Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, value.references?.[role] ? record(value.references[role]) : null]));
+  if (new Set(candidates.map(row => row.assetId)).size !== candidates.length) throw fail('Duplicate candidate assets.');
+  if (value.canonicalId && !candidates.some(row => row.assetId === value.canonicalId)) throw fail('The selected face must belong to the saved candidates.');
+  for (const [role, row] of Object.entries(references)) if (row && (!identifier(row.assetId) || !value.canonicalId || role === 'front' && row.assetId !== value.canonicalId || row.canonicalId && row.canonicalId !== value.canonicalId)) throw fail('A reference does not belong to the selected face.');
+  return { version: 1, id: value.id || id(), name: value.name || '', appearance: appearance(value.appearance), environmentId: value.environmentId || '', candidateRecipeId: value.candidateRecipeId || 'z-image-turbo',
+    candidates, canonicalId: value.canonicalId || '', references, jobs: list('jobs'), updatedAt: value.updatedAt || now() };
+}
+
+function selectedPrompts(value) {
+  const normalized = appearance(value);
+  return Object.fromEntries(fields.map(item => [item.key, item.options.find(row => row.value === normalized[item.key]).prompt]));
+}
+
+export function buildCandidatePrompt(value) {
+  const a = appearance(value), p = selectedPrompts(a);
+  const age = Number(a.age) < 30 ? 'young ' : '';
+  const hair = a.hairStyle === 'bald' ? p.hairStyle : `${p.hairColor} ${p.hairStyle}`;
+  return `${p.style}. One ${age}${p.heritage} ${p.gender}, ${p.age}, ${p.height}, ${p.bodyType}, ${p.skinTone}, ${p.skinDetails}, ${p.faceShape}, ${p.eyes}, ${p.eyeColor}, ${p.brows}, ${p.nose}, ${p.lips}, ${hair}, ${p.facialHair}. Wearing ${p.outfit}. Single waist-up character portrait, facing the camera, relaxed neutral expression, closed mouth, face fully visible, natural posture, soft even studio lighting, plain light gray background. Natural anatomy and proportions, detailed face, consistent natural appearance. One person only, no text, logo, collage or character sheet.`;
+}
+
+export function buildReferencePrompt(role, value, { sourceOnly = false } = {}) {
+  if (!CHARACTER_REFERENCE_ROLES.includes(role)) throw fail('Unknown reference role.');
+  const p = selectedPrompts(value);
+  const views = { front: 'front-facing waist-up portrait, looking straight at the camera', left: 'waist-up three-quarter portrait, turning the head and shoulders toward the left side of the image, both eyes visible', right: 'waist-up three-quarter portrait, turning the head and shoulders toward the right side of the image, both eyes visible', fullbody: `full-body ${sourceOnly ? 'view' : 'photograph'}, standing naturally facing the camera, the complete head and both feet visible with space around them, arms relaxed at the sides` };
+  const preservation = sourceOnly
+    ? 'Preserve the apparent stature, body proportions and build shown in the source image. Preserve the source clothing, accessories, colors and materials. Preserve the visual medium and rendering style of the source image.'
+    : `Preserve the same body proportions and build; ${p.height}, ${p.bodyType}. Keep the same clothing as the source: ${p.outfit}. ${p.style}.`;
+  return `Create one ${views[role]} of the exact same person in the source image. Preserve the source person's facial identity, apparent age, face shape, eye shape and color, eyebrows, nose, lips, jaw, skin tone and distinctive skin details, hairline, hairstyle, hair color and facial hair. ${preservation} Relaxed neutral expression, closed mouth, soft even studio lighting, plain light gray background. One person in one image. Keep the identity from the source image rather than inventing another person. No text, logo, collage or character sheet.`;
+}
+
+function collection(value, strict = false) {
+  if (!plain(value) || !Array.isArray(value.items) || value.items.length > MAX_ITEMS || typeof value.activeId !== 'string') throw fail('Invalid character collection.');
+  if (strict && Object.keys(value).some(key => !['items', 'activeId'].includes(key))) throw fail('Unknown collection field.');
+  const items = value.items.map(item => {
+    if (strict) {
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidates', 'canonicalId', 'references', 'jobs', 'updatedAt'].includes(key))) throw fail('Unknown character field.');
+      if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
+      appearance(item.appearance, true);
+    }
+    return normalizeCharacterDraft(item);
+  });
+  if (new Set(items.map(item => item.id)).size !== items.length || value.activeId !== '' && !items.some(item => item.id === value.activeId)) throw fail('Invalid active character or duplicate character IDs.');
+  return { items, activeId: value.activeId };
+}
+
+/** Browser-local persistence; this is independent of the server Composer work store. */
+export function createCharacterStudioStore({ storage, key = 'awiw.character-studio.v1' } = {}) {
+  if (storage === undefined) { try { storage = globalThis.localStorage; } catch { storage = null; } }
+  let expectedRaw, loaded = false;
+  const requireStorage = () => { if (!storage?.getItem || !storage?.setItem) throw fail('Local storage is unavailable. Export the draft to keep a copy.'); };
+  function parse(text) {
+    if (typeof text !== 'string' || new TextEncoder().encode(text).length > MAX_BYTES) throw fail('The import exceeds 4 MiB.');
+    let value; try { value = JSON.parse(text); } catch { throw fail('Invalid JSON file.'); }
+    if (!plain(value) || value.format !== 'awiw-character-studio' || value.version !== 1 || Object.keys(value).some(name => !['format', 'version', 'state'].includes(name))) throw fail('Unsupported character export.');
+    return collection(value.state, true);
+  }
+  function exportJSON(state) {
+    const text = JSON.stringify({ format: 'awiw-character-studio', version: 1, state: collection(state) }, null, 2);
+    if (new TextEncoder().encode(text).length > MAX_BYTES) throw fail('The character collection exceeds 4 MiB.');
+    return text;
+  }
+  return { load() { requireStorage(); const text = storage.getItem(key); expectedRaw = text; loaded = true; return text === null ? { items: [], activeId: '' } : parse(text); },
+    save(state) {
+      requireStorage();
+      if (!loaded) { expectedRaw = storage.getItem(key); loaded = true; }
+      const text = exportJSON(state);
+      if (storage.getItem(key) !== expectedRaw) throw Object.assign(fail('This character collection changed in another tab. Export your current draft, then reload before saving.'), { code: 'CHARACTER_CONFLICT' });
+      storage.setItem(key, text); expectedRaw = text;
+      return clone(collection(state));
+    },
+    exportJSON, importJSON: parse, export: exportJSON, import: parse };
+}

@@ -5,7 +5,7 @@ import './locales/shell.js';
 export const categories = [
   {id:'assets',name:'navAssets',label:'assetsLabel',leaves:[['models','navModels','models'],['components','navComponents','components'],['images','navImages','imageAssets'],['videos','navVideos','videoAssets'],['music','navMusic','musicAssets'],['prompts','navPrompts','savedPrompts'],['production','navProduction','productionAssets']]},
   {id:'composer',name:'navComposer',label:'promptsLabel',leaves:[['prompt','navPrompt','compose'],['image','navImage','imageComposer'],['video','navVideo','videoComposer'],['music','navMusic','musicComposer'],['voice','navVoice','voiceComposer']]},
-  {id:'director',name:'navExperimental',label:'directorLabel',leaves:[['film','navFilm','directorFilm'],['music-video','navMusicVideo','musicVideoComposer'],['radio','navRadio','radioComposer']]},
+  {id:'director',name:'navExperimental',label:'directorLabel',leaves:[['film','navFilm','directorFilm'],['character-studio','navCharacterStudio','characterStudio'],['music-video','navMusicVideo','musicVideoComposer'],['radio','navRadio','radioComposer']]},
   {id:'comfy',name:'navComfy',label:'comfyLabel',leaves:[['launcher','navLauncher','launcher'],['workspace','navWorkspace','workspace'],['model-hub','navModelHub','modelHub'],['updates','navUpdates','comfyUpdates'],['custom-nodes','navCustomNodes','nodes'],['console','navConsole','console']]},
   {id:'civitai',name:'navCivitai',label:'civitaiLabel',leaves:[['curate','navCurate','curate'],['search','navSearch','search'],['studio','navStudio','studio'],['updates','navUpdates','civitaiUpdates']]},
   {id:'synavique',name:'navSynavique',label:'synaviqueLabel',leaves:[['chat','navSynaviqueChat','synaviqueChat']]},
