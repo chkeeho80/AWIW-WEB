@@ -15,10 +15,10 @@ const nameFields = value => {
 
 /** Thin adapters over existing owners. No generation retries or runtime changes. */
 export function createCharacterStudioApi({ fetcher = (...args) => fetch(...args) } = {}) {
-  async function request(path, body) {
+  async function request(path, body, { method = body === undefined ? 'GET' : 'POST', signal } = {}) {
     const generating = body !== undefined && path.endsWith('/generate');
     let response;
-    try { response = await fetcher(path, { method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); }
+    try { response = await fetcher(path, { method, ...(signal ? { signal } : {}), headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); }
     catch (error) { if (generating) { error.uncertain = true; error.requestId = body.requestId; } throw error; }
     let data;
     try { data = await response.json(); } catch { throw Object.assign(new Error('The application returned an unreadable reply. Refresh this exact request before trying again.'), { status: response.status, uncertain: generating, requestId: body?.requestId }); }
@@ -26,16 +26,34 @@ export function createCharacterStudioApi({ fetcher = (...args) => fetch(...args)
     return data;
   }
   const environment = value => `/api/comfy/environments/${id(value)}`;
-  const image = value => environment(value) + '/mcp-image';
+  const image = (value, owner = 'legacy') => environment(value) + (owner === 'advanced' ? '/mcp-image-advanced' : '/mcp-image');
+  const ownerOf = (options = {}, fallback = 'legacy') => { const owner = options.owner || (options.advanced === true ? 'advanced' : fallback); if (!['advanced','legacy'].includes(owner)) throw new Error('Use the retained candidate owner.'); return owner; };
+  const catalog = (environmentId, options = {}) => { const query = new URLSearchParams(); for (const name of ['recipeId','choiceField','choiceOffset','choiceLimit']) if (options[name] !== undefined) query.set(name,String(options[name])); return request(image(environmentId,'advanced') + '/catalog' + (query.size ? '?' + query : ''),undefined,{signal:options.signal}); };
   const edit = value => environment(value) + '/image/edit';
   const native = '/api/mcp-composers/image-edit-native';
   return {
     environments: () => request('/api/comfy/environments'),
-    catalog: environmentId => request(image(environmentId) + '/catalog'),
+    catalog,
+    legacyCatalog: environmentId => request(image(environmentId) + '/catalog'),
+    loraChoices: async (environmentId, options = {}) => (await catalog(environmentId,{...options,choiceField:'loras',choiceOffset:options.choiceOffset??options.offset??0,choiceLimit:options.choiceLimit??options.limit??100})).options?.loras || [],
+    async allLoraChoices(environmentId, options = {}) {
+      const items=[];let offset=0;
+      while(offset<8192){
+        const limit=Math.min(100,8192-offset),data=await catalog(environmentId,{...options,choiceField:'loras',choiceOffset:offset,choiceLimit:limit}),page=data.options?.loras;
+        if(!Array.isArray(page))throw new Error('The native LoRA catalog could not be read.');
+        const total=data.options?.loraCount;if(Number.isSafeInteger(total)&&total>8192)throw new Error('Use paged LoRA choices for this catalog; the all-files limit is 8192.');
+        items.push(...page);offset+=page.length;
+        if(page.length<limit||Number.isSafeInteger(total)&&offset>=total)return items;
+      }
+      throw new Error('Use paged LoRA choices for this catalog; the all-files limit is 8192.');
+    },
+    getCollection: (options = {}) => request('/api/character-studio/collection',undefined,options),
+    saveCollection: (input, options = {}) => request('/api/character-studio/collection',input,{...options,method:'PUT'}),
+    importCollection: (input, options = {}) => request('/api/character-studio/collection/import',input,{...options,method:'POST'}),
     editCatalog: environmentId => request(edit(environmentId) + '/catalog'),
-    generateCandidate: (environmentId, input) => request(image(environmentId) + '/generate', { requestId: requestId(input.requestId), settings: input.settings, ...nameFields(input.name) }).then(receipt),
-    getCandidateJob: (environmentId, value) => request(image(environmentId) + '/jobs/' + requestId(value)).then(receipt),
-    saveCandidate: (environmentId, input) => request(image(environmentId) + '/save', { requestId: requestId(input.requestId), fileIndex: input.fileIndex }).then(receipt),
+    generateCandidate: (environmentId, input, options = {}) => request(image(environmentId,ownerOf(options,'advanced')) + '/generate', { requestId: requestId(input.requestId), settings: input.settings, ...nameFields(input.name) }).then(receipt),
+    getCandidateJob: (environmentId, value, options = {}) => request(image(environmentId,ownerOf(options)) + '/jobs/' + requestId(value)).then(receipt),
+    saveCandidate: (environmentId, input, options = {}) => request(image(environmentId,ownerOf(options)) + '/save', { requestId: requestId(input.requestId), fileIndex: input.fileIndex }).then(receipt),
     prepareReferenceSource: (environmentId, source) => request(edit(environmentId) + '/sources', source),
     generateReference: (environmentId, input) => request(native + '/generate', { environmentId, requestId: requestId(input.requestId), settings: input.settings, ...nameFields(input.name) }).then(receipt),
     async getReferenceJob(environmentId, value) {

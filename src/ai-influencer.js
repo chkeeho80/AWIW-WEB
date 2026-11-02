@@ -2,6 +2,8 @@ import { t } from './i18n.js';
 import './locales/ai-influencer.js';
 import { createCharacterStudioStore, CHARACTER_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES } from './character-studio-state.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
+import { createCharacterStudioApi } from './character-studio-api.js';
+import { createCharacterStudioSync } from './character-studio-sync.js';
 import { INFLUENCER_PRESETS, INFLUENCER_RECIPE_ID, selectInfluencerReferences, buildInfluencerPrompt, buildInfluencerSettings } from './ai-influencer-settings.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -17,6 +19,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
   let draft=defaults(),expectedRaw=null,initialError='',storageError='',host,events,epoch=0,loading=false,submitting=false;
   let characters=[],environments=[],recipes=[],error='';
   const characterStore=createCharacterStudioStore({storage});
+  const characterSync=createCharacterStudioSync({api:createCharacterStudioApi({fetcher}),localStore:characterStore,storage});
   try{
     if(!storage?.getItem||!storage?.setItem)throw new Error(tr('storageError'));
     expectedRaw=storage.getItem(key);
@@ -38,8 +41,9 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
     catch(cause){storageError=cause.message;}status();return !storageError;
   }
   function status(){if(host?.isConnected){const node=host.querySelector('[data-ai-status]');if(node)node.textContent=storageError?tr('storageError')+' '+storageError:submitting?tr('busy'):loading?tr('loading'):readOnly?tr('readOnly'):tr('saved');}}
-  function loadCharacters(){
-    const state=characterStore.load();characters=state.items.filter(row=>row.canonicalId&&row.candidates.some(candidate=>candidate.assetId===row.canonicalId));
+  async function loadCharacters(){
+    const result=await characterSync.loadLatest({apply:false}),state=result.state||result;
+    characters=state.items.filter(row=>row.canonicalId&&row.candidates.some(candidate=>candidate.assetId===row.canonicalId));
     if(!draft.characterId&&characters.length)draft.characterId=characters[0].id;
   }
   async function api(path,body,{signal=events?.signal}={}){
@@ -79,7 +83,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
   }
   async function refresh(){
     const own=++epoch;loading=true;error='';recipes=[];
-    try{loadCharacters();}catch(cause){characters=[];error=tr('characterError')+' '+cause.message;}
+    try{await loadCharacters();if(own!==epoch||!host)return;}catch(cause){characters=[];error=tr('characterError')+' '+cause.message;}
     render();
     try{
       const data=await api('/api/comfy/environments');if(own!==epoch||!host)return;
@@ -97,16 +101,18 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
     if(readOnly||busy()||!openVideo)return;
     const own=epoch,signal=events?.signal;
     const mounted=()=>own===epoch&&host?.isConnected&&!signal?.aborted;
+    submitting=true;error='';render();
     try{
-      loadCharacters();const selected=current(),rows=references();
+      await loadCharacters();if(!mounted())return;const selected=current(),rows=references();
       if(!selected)throw new Error(tr('missingCharacter'));if(!rows.length)throw new Error(tr('missingReference'));
       const chosen=recipe(),scene={...draft},characterId=selected.id;
       const selection=value=>JSON.stringify({canonicalId:value?.canonicalId,rows:selectInfluencerReferences(value,scene).map(row=>({assetId:row.assetId,role:row.role,canonicalId:row.canonicalId||''}))});
       const expectedSelection=selection(selected);
-      const recheck=()=>{
+      const recheck=async()=>{
         if(!mounted())return false;
         if(storage.getItem(key)!==expectedRaw)throw new Error(tr('conflict'));
-        const fresh=characterStore.load().items.find(item=>item.id===characterId);
+        const result=await characterSync.loadLatest({apply:false});if(!mounted())return false;
+        const fresh=(result.state||result).items.find(item=>item.id===characterId);
         if(!fresh||selection(fresh)!==expectedSelection)throw new Error(tr('referencesChanged'));
         return true;
       };
@@ -114,14 +120,14 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
       submitting=true;error='';render();
       const sourceIds=[];
       for(const row of rows){
-        if(!recheck())return;
+        if(!await recheck())return;
         const data=await api('/api/comfy/environments/'+encodeURIComponent(scene.environmentId)+'/video/sources',{assetId:row.assetId},{signal});
-        if(!recheck())return;
+        if(!await recheck())return;
         const source=data.source||data;if(!identifier(source.id))throw new Error(tr('sourceError'));
         sourceIds.push(source.id);
       }
       const settings=buildInfluencerSettings(chosen,scene,sourceIds,rows);
-      if(!recheck())return;
+      if(!await recheck())return;
       const accepted=await openVideo({environmentId:scene.environmentId,name:scene.name||selected.name||tr('untitled'),settings});
       if(accepted===false)throw new Error(tr('handoffDeclined'));
     }catch(cause){if(own===epoch&&host?.isConnected){error=cause.code?tr('error_'+cause.code.replace(/^INFLUENCER_/,'')):cause.message;toast(error,{kind:'error'});}}

@@ -4,6 +4,7 @@ import { createImageEditAssets, decodeEditMaskData, decodeEditImageData, normali
 import { inspectEditCapabilities, compileSelectionWorkflow, compileStructureGuideWorkflow, compileEditWorkflow, compileGuidedGenerationWorkflow, MOSS_EDIT_ENGINE } from './comfy-image-edit-workflow.mjs';
 import { normalizeStructureGuide, inspectStructureGuideModes } from './comfy-image-edit-engine.mjs';
 import { IMAGE_EDIT_OPERATIONS, isDirectorOpeningCompositionRequest } from './comfy-image-edit-prompts.mjs';
+import { imageEditGenerationOptions } from './comfy-image-edit-generation-options.mjs';
 import { needsImageEditTranslation } from './image-edit-prompt-assist.mjs';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 
@@ -186,6 +187,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     return { sourceId: body.sourceId, mask, crop: region.crop, selectionBounds: region.selectionBounds, effectiveBounds: region.effectiveBounds, controls: region.controls };
   }
   async function generate(environmentId, body, admission) {
+    const generationOptions = imageEditGenerationOptions(body || {});
     if (body?.engine === MOSS_EDIT_ENGINE) return generateMoss(environmentId, body, admission);
     if (body?.generationMode === 'guided') return generateGuided(environmentId, body,admission);
     if (body?.generationMode !== undefined && body.generationMode !== 'masked') throw Object.assign(fail(400, 'Choose masked editing or independent guided generation.'), { code: 'invalid_generation_mode' });
@@ -235,6 +237,10 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     await captureComfyExecutionBinding(validateExecutionBinding, environmentId, binding);
     const { mask, region } = await selectionRegion(environmentId, body);
     const directorOpeningComposition = isDirectorOpeningCompositionRequest(body);
+    if (generationOptions && (directorOpeningComposition || region.crop.x !== 0 || region.crop.y !== 0
+      || region.crop.width !== original.width || region.crop.height !== original.height || regionControls.maskExpansion !== 0 || regionControls.feather !== 0
+      || !(await sharp(region.fullMaskBuffer).extractChannel(0).raw().toBuffer()).every(value => value === 255)))
+      throw Object.assign(fail(400, 'Output size and user LoRAs require the complete unfeathered white source selection.'), { code: 'image_edit_generation_region' });
     if (directorOpeningComposition && (region.crop.x !== 0 || region.crop.y !== 0
       || region.crop.width !== original.width || region.crop.height !== original.height
       || !(await sharp(region.fullMaskBuffer).extractChannel(0).raw().toBuffer()).every(value => value === 255)))
@@ -244,6 +250,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       throw Object.assign(fail(409, 'Select only the content to remove so the surrounding scene remains available.'), { code: 'removal_context_required' });
     }
     const options = { schemas: inspected.schemas, snapshot: inspected.snapshot, crop: region.crop, selectionBounds: region.selectionBounds, operation: body.operation, engine,
+      ...(generationOptions ? { ...generationOptions, wholeFrame: true } : {}),
       replacementPrompt: instruction.replacementPrompt, scenePrompt: instruction.scenePrompt,
       ...(instruction.promptPreparation ? { promptPreparation: instruction.promptPreparation } : {}),
       ...(reference ? { referenceFile: 'awiw_edits/reference.png' } : {}),
@@ -264,6 +271,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       ...(reference ? { referenceSourceId: reference.id, referenceDigest: reference.digest } : {}),
       ...(preparedGuide ? { structureGuide: { ...structureGuide, guideId: preparedGuide.id, sourceId: original.id } } : {}) });
     return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'edit', { sourceId: body.sourceId, maskId: mask.id, effectiveMaskId: effectiveMask.id, crop: region.crop, resourceAssessment,
+      ...(generationOptions ? { wholeFrame: true, ...(generationOptions.outputSize ? { outputSize: generationOptions.outputSize } : {}) } : {}),
       controls: regionControls, ...(preparedGuide ? { guideId: preparedGuide.id, structureGuide, controlStrength } : {}),
       ...(reference ? { referenceSourceId: body.referenceSourceId } : {}) }, admission);
   }
@@ -347,8 +355,9 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     if (kind === 'guide') return { guide: await assets.guide(environmentId, job.edit.sourceId, image.buffer, { ...job.edit.structureGuide,
       extractor: job.edit.extractor || 'native-canny', extractorModel: job.edit.extractorModel, extractorVae: job.edit.extractorVae, artifactKey: key }) };
     const original = assets.get(environmentId, job.edit.sourceId, 'source');
-    const result = await assets.source(environmentId, image.buffer, { name: image.name, artifactKey: key, expectedDimensions: original,
-      ...(guided || wholeImage ? {} : { preserveAlphaFrom: original.id, preserveOutsideMaskId: job.edit.effectiveMaskId }), preserveGenerationText: ownedDownload });
+    const explicitOutput = job.edit.wholeFrame === true && job.edit.outputSize;
+    const result = await assets.source(environmentId, image.buffer, { name: image.name, artifactKey: key, expectedDimensions: explicitOutput || original,
+      ...(guided || wholeImage || explicitOutput ? {} : { preserveAlphaFrom: original.id, preserveOutsideMaskId: job.edit.effectiveMaskId }), preserveGenerationText: ownedDownload });
     return { result: { ...result, ...download, ...(ownedDownload ? { downloadUrl: result.url } : {}) } };
   }
   async function job(environmentId, promptId) {

@@ -39,6 +39,8 @@ export const CHARACTER_PRIMARY_REFERENCE_ROLES = Object.freeze([...CHARACTER_BAS
 export const CHARACTER_LEGACY_REFERENCE_ROLES = Object.freeze(['left', 'right']);
 export const CHARACTER_REFERENCE_ROLES = Object.freeze([...CHARACTER_PRIMARY_REFERENCE_ROLES, ...CHARACTER_LEGACY_REFERENCE_ROLES]);
 export const CHARACTER_REFERENCE_HISTORY_LIMIT = 12;
+export const CHARACTER_GENERATION_DIMENSIONS = Object.freeze({ min: 512, max: 2048, step: 64 });
+export const CHARACTER_GENERATION_DEFAULTS = Object.freeze({ width: 1024, height: 1536 });
 const defaults = { gender: 'male', age: '22', heritage: 'korean', height: '180', bodyType: 'athletic', skinTone: 'light', skinDetails: 'natural', faceShape: 'oval', eyes: 'almond', eyeColor: 'darkBrown', brows: 'straight', nose: 'balanced', lips: 'natural', hairStyle: 'shortTextured', hairColor: 'black', facialHair: 'cleanShaven', outfit: 'charcoalSports', style: 'photoreal' };
 const fields = APPEARANCE_GROUPS.flatMap(group => group.fields);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -50,6 +52,26 @@ const MAX_RECORDS = 128;
 const fail = message => new Error(`Character Studio: ${message}`);
 const now = () => new Date().toISOString();
 const id = () => globalThis.crypto.randomUUID();
+
+export function normalizeCharacterLoras(rows = []) {
+  if (!Array.isArray(rows) || rows.length > 64) throw fail('Choose at most 64 LoRAs.');
+  return rows.map(row => {
+    if (!plain(row) || Object.keys(row).some(key => !['name', 'strengthModel', 'strengthClip'].includes(key))
+      || typeof row.name !== 'string' || !row.name || row.name.length > 1024 || /[:\x00-\x1f\x7f]|^[\\/]/.test(row.name)
+      || row.name.split(/[\\/]/).some(part => ['', '.', '..'].includes(part))) throw fail('Choose LoRA filenames from the installed catalog.');
+    const strengthModel = row.strengthModel === undefined ? 1 : row.strengthModel, strengthClip = row.strengthClip === undefined ? 1 : row.strengthClip;
+    if ([strengthModel, strengthClip].some(value => typeof value !== 'number' || !Number.isFinite(value) || value < -20 || value > 20)) throw fail('LoRA strengths must be between -20 and 20.');
+    return { name: row.name, strengthModel, strengthClip };
+  });
+}
+
+export function normalizeCharacterGeneration(value = {}, { dimensions = CHARACTER_GENERATION_DIMENSIONS } = {}) {
+  if (!plain(value) || Object.keys(value).some(key => !['width', 'height', 'loras'].includes(key))) throw fail('Invalid character generation settings.');
+  const result = { width: value.width ?? CHARACTER_GENERATION_DEFAULTS.width, height: value.height ?? CHARACTER_GENERATION_DEFAULTS.height, loras: normalizeCharacterLoras(value.loras) };
+  if (!dimensions || ![dimensions.min, dimensions.max, dimensions.step].every(Number.isSafeInteger) || dimensions.step < 1
+    || ['width', 'height'].some(key => !Number.isSafeInteger(result[key]) || result[key] < dimensions.min || result[key] > dimensions.max || result[key] % dimensions.step !== 0)) throw fail('Choose image dimensions supported by the current catalog.');
+  return result;
+}
 
 function appearance(value = {}, strict = false) {
   if (!plain(value)) { if (strict) throw fail('Invalid appearance.'); value = {}; }
@@ -88,7 +110,7 @@ function record(value) {
 
 /** A local character draft keeps asset IDs and exact request receipts, never image bytes. */
 export function createCharacterDraft(overrides = {}) {
-  return normalizeCharacterDraft({ version: 1, id: id(), name: '', appearance: { ...defaults }, environmentId: '', candidateRecipeId: 'z-image-turbo', candidates: [], canonicalId: '', references: {}, referenceHistory: {}, jobs: [], updatedAt: now(), ...overrides });
+  return normalizeCharacterDraft({ version: 1, id: id(), name: '', appearance: { ...defaults }, environmentId: '', candidateRecipeId: 'z-image-turbo', candidatePrompt: '', candidates: [], canonicalId: '', references: {}, referenceHistory: {}, generation: {}, referenceGeneration: {}, referencePrompts: {}, jobs: [], updatedAt: now(), ...overrides });
 }
 
 export function normalizeCharacterDraft(value = {}) {
@@ -111,10 +133,22 @@ export function normalizeCharacterDraft(value = {}) {
   if (value.environmentId && !identifier(value.environmentId)) throw fail('Invalid environment ID.');
   if (value.canonicalId && !identifier(value.canonicalId)) throw fail('Invalid canonical asset ID.');
   if (value.candidateRecipeId !== undefined && !CHARACTER_RECIPE_IDS.includes(value.candidateRecipeId)) throw fail('Unsupported candidate recipe.');
+  const candidatePrompt = value.candidatePrompt === undefined ? '' : value.candidatePrompt;
+  if (typeof candidatePrompt !== 'string' || candidatePrompt.length > 8000 || candidatePrompt.includes('\0')) throw fail('Keep the candidate prompt within 8000 characters.');
   if (value.references !== undefined && !plain(value.references)) throw fail('Invalid reference set.');
   if (Object.keys(value.references || {}).some(role => !CHARACTER_REFERENCE_ROLES.includes(role))) throw fail('Unknown reference role.');
   if (value.referenceHistory !== undefined && !plain(value.referenceHistory)) throw fail('Invalid reference history.');
   if (Object.keys(value.referenceHistory || {}).some(role => !CHARACTER_REFERENCE_ROLES.includes(role))) throw fail('Unknown reference history role.');
+  for (const key of ['referenceGeneration', 'referencePrompts']) {
+    if (value[key] !== undefined && !plain(value[key])) throw fail('Invalid per-view settings.');
+    if (Object.keys(value[key] || {}).some(role => !CHARACTER_REFERENCE_ROLES.includes(role))) throw fail('Unknown per-view settings role.');
+  }
+  const referenceGeneration = Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, normalizeCharacterGeneration(value.referenceGeneration?.[role])]));
+  const referencePrompts = Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => {
+    const prompt = Object.hasOwn(value.referencePrompts || {}, role) ? value.referencePrompts[role] : '';
+    if (typeof prompt !== 'string' || prompt.length > 8000 || prompt.includes('\0')) throw fail('Keep each reference prompt within 8000 characters.');
+    return [role, prompt];
+  }));
   if (value.updatedAt !== undefined && (typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)))) throw fail('Invalid update date.');
   const candidates = list('candidates'), references = Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, value.references?.[role] ? record(value.references[role]) : null]));
   if (new Set(candidates.map(row => row.assetId)).size !== candidates.length) throw fail('Duplicate candidate assets.');
@@ -130,8 +164,8 @@ export function normalizeCharacterDraft(value = {}) {
     if (!Array.isArray(rows) || rows.length > CHARACTER_REFERENCE_HISTORY_LIMIT) throw fail('Keep at most 12 saved references per role in history.');
     return [role, rows.map(row => validateReference(role, record(row)))];
   }));
-  return { version: 1, id: value.id || id(), name: value.name || '', appearance: appearance(value.appearance), environmentId: value.environmentId || '', candidateRecipeId: value.candidateRecipeId || 'z-image-turbo',
-    candidates, canonicalId: value.canonicalId || '', references, referenceHistory, jobs: list('jobs'), updatedAt: value.updatedAt || now() };
+  return { version: 1, id: value.id || id(), name: value.name || '', appearance: appearance(value.appearance), environmentId: value.environmentId || '', candidateRecipeId: value.candidateRecipeId || 'z-image-turbo', candidatePrompt,
+    candidates, canonicalId: value.canonicalId || '', references, referenceHistory, generation: normalizeCharacterGeneration(value.generation), referenceGeneration, referencePrompts, jobs: list('jobs'), updatedAt: value.updatedAt || now() };
 }
 
 function selectedPrompts(value) {
@@ -144,6 +178,12 @@ export function buildCandidatePrompt(value) {
   const age = Number(a.age) < 30 ? 'young ' : '';
   const hair = a.hairStyle === 'bald' ? p.hairStyle : `${p.hairColor} ${p.hairStyle}`;
   return `${p.style}. One ${age}${p.heritage} ${p.gender}, ${p.age}, ${p.height}, ${p.bodyType}, ${p.skinTone}, ${p.skinDetails}, ${p.faceShape}, ${p.eyes}, ${p.eyeColor}, ${p.brows}, ${p.nose}, ${p.lips}, ${hair}, ${p.facialHair}. Wearing ${p.outfit}. Single waist-up character portrait, facing the camera, relaxed neutral expression, closed mouth, face fully visible, natural posture, soft even studio lighting, plain light gray background. Natural anatomy and proportions, detailed face, consistent natural appearance. One person only, no text, logo, collage or character sheet.`;
+}
+
+export function characterCandidatePrompt(draft) {
+  const override = draft?.candidatePrompt;
+  if (override !== undefined && (typeof override !== 'string' || override.length > 8000 || override.includes('\0'))) throw fail('Keep the candidate prompt within 8000 characters.');
+  return override?.trim() || buildCandidatePrompt(draft?.appearance);
 }
 
 export function buildReferencePrompt(role, value, { sourceOnly = false } = {}) {
@@ -173,12 +213,19 @@ export function buildReferencePrompt(role, value, { sourceOnly = false } = {}) {
   return `Create one ${views[role]} of the exact same person in the source image. Preserve the source person's facial identity, apparent age, face shape, eye shape and color, eyebrows, nose, lips, jaw, skin tone and distinctive skin details, hairline, hairstyle, hair color and facial hair. ${proportions} ${clothing} ${style} ${expression} Soft even studio lighting, plain light gray background. One person in one image. Keep the identity from the source image rather than inventing another person. No text, logo, collage or character sheet.`;
 }
 
+export function characterReferencePrompt(draft, role, options = {}) {
+  if (!CHARACTER_REFERENCE_ROLES.includes(role)) throw fail('Unknown reference role.');
+  const override = draft?.referencePrompts?.[role];
+  if (override !== undefined && (typeof override !== 'string' || override.length > 8000 || override.includes('\0'))) throw fail('Keep each reference prompt within 8000 characters.');
+  return override?.trim() ? override : buildReferencePrompt(role, draft?.appearance, options);
+}
+
 function collection(value, strict = false) {
   if (!plain(value) || !Array.isArray(value.items) || value.items.length > MAX_ITEMS || typeof value.activeId !== 'string') throw fail('Invalid character collection.');
   if (strict && Object.keys(value).some(key => !['items', 'activeId'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'jobs', 'updatedAt'].includes(key))) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'jobs', 'updatedAt'].includes(key))) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       appearance(item.appearance, true);
     }
@@ -186,6 +233,12 @@ function collection(value, strict = false) {
   });
   if (new Set(items.map(item => item.id)).size !== items.length || value.activeId !== '' && !items.some(item => item.id === value.activeId)) throw fail('Invalid active character or duplicate character IDs.');
   return { items, activeId: value.activeId };
+}
+
+export function normalizeCharacterCollection(value, { strict = false } = {}) {
+  const state = collection(value, strict);
+  if (new TextEncoder().encode(JSON.stringify(state)).length > MAX_BYTES) throw fail('The character collection exceeds 4 MiB.');
+  return state;
 }
 
 /** Browser-local persistence; this is independent of the server Composer work store. */

@@ -90,7 +90,7 @@ const directorComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   styles:['/src/composer-director.css']});
 const characterStudio = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./character-studio.js'),create:module=>module.createCharacterStudio({icon,escapeHtml,toast,navigate,openMedia:showImage,openInfluencer:data=>navigate('director/ai-influencer?characterId='+encodeURIComponent(data.characterId))}),
-  styles:['/src/character-studio.css']});
+  styles:['/src/character-studio.css','/src/composer-lora-picker.css']});
 const aiInfluencer = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./ai-influencer.js'),create:module=>module.createAiInfluencer({icon,toast,navigate,openVideo:data=>videoComposer.openSettings(data)}),
   styles:['/src/ai-influencer.css']});

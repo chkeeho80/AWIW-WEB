@@ -11,13 +11,15 @@ export const nativeName = text(160).trim().min(1).regex(/^[^\r\n]*$/);
 export const nativeChoice = text(1024).refine(value => !/[:\x00-\x1f\x7f]|^[\\/]/.test(value)
   && !value.split(/[\\/]/).some(part => ['.', '..'].includes(part)), 'Choose a catalog filename, not an absolute path or URL.');
 const integer = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+export const nativeImageLorasSchema = z.array(z.strictObject({ name: nativeChoice.min(1), strengthModel: z.number().min(-20).max(20).optional(), strengthClip: z.number().min(-20).max(20).optional() })).max(64);
+export const nativeEditOutputSizeSchema = z.strictObject({ width: z.number().int().min(512).max(2048).multipleOf(64), height: z.number().int().min(512).max(2048).multipleOf(64) });
 const regionFields = Object.fromEntries(Object.entries(IMAGE_EDIT_REGION_LIMITS).map(([key,range])=>{const schema=z.number().int().min(range.min).max(range.max);return [key,(key==='contextPadding'?schema.nullable():schema).optional()];}));
 export const nativeImageSettingsSchema = z.strictObject({
   recipeId:text(100).min(1),prompt:text(262144).trim().min(1),negativePrompt:text(262144).optional(),
   width:z.number().int().min(8).max(32768).multipleOf(8).optional(),height:z.number().int().min(8).max(32768).multipleOf(8).optional(),
   ...Object.fromEntries(['modelName','clipName1','clipName2','vaeName'].map(key=>[key,nativeChoice.optional()])),
   generation:z.strictObject({seed:integer.max(1_125_899_906_842_624).optional(),steps:integer.min(1).max(1000).optional(),cfg:z.number().min(0).max(100).optional(),sampler:text(100).min(1).optional(),scheduler:text(100).min(1).optional()}).optional(),
-  loras:z.array(z.strictObject({name:nativeChoice.min(1),strengthModel:z.number().min(-20).max(20).optional(),strengthClip:z.number().min(-20).max(20).optional()})).max(64).optional(),
+  loras:nativeImageLorasSchema.optional(),
   includeRefiner:z.boolean().optional(),refiner:z.strictObject({mode:z.literal('polish').optional(),strength:z.number().min(0).max(2).optional()}).optional(),
   includeUpscale:z.boolean().optional(),upscale:z.strictObject({target:z.enum(['2k','4k']).optional(),tileSize:integer.max(4096).multipleOf(64).optional(),tileOverlap:integer.max(1024).multipleOf(8).optional()}).optional(),
   output:z.strictObject({format:z.enum(['png','jpeg','webp']).optional(),quality:integer.min(1).max(100).optional(),pngCompression:integer.max(9).optional(),embedWorkflow:z.boolean().optional()}).optional(),
@@ -33,6 +35,7 @@ export const nativeEditSourceSchema=z.union([
 export const nativeStructureGuideSchema=z.strictObject({mode:z.enum(['canny','pose','depth','grayscale','hed','lineart','mlsd','scribble']),guideId:nativeId,
   lowThreshold:z.number().min(0).max(1).optional(),highThreshold:z.number().min(0).max(1).optional()}).superRefine((value,ctx)=>{try{normalizeStructureGuide(value);}catch{ctx.addIssue({code:'custom',message:'Use the existing guide thresholds; Canny low must be below high.'});}});
 export const nativeEditSettingsSchema=z.strictObject({
+  outputSize:nativeEditOutputSizeSchema.optional(),loras:nativeImageLorasSchema.optional(),
   sourceId:nativeId,engine:z.enum(['reference-edit','native-inpaint','flux3-reference-edit','moss-reference-edit']).optional(),generationMode:z.enum(['masked','guided','whole-image']).optional(),operation:z.enum(['remove','add','modify']),
   mossSettings:z.strictObject({modelName:nativeChoice.min(1),clipName:nativeChoice.min(1),vaeName:nativeChoice.min(1),editLora:nativeChoice.min(1),loraStrength:z.literal(1),cfg:z.literal(4),shift:z.literal(5)}).optional(),
   sourceDigest:z.string().regex(/^[a-f0-9]{64}$/).optional(),
@@ -42,6 +45,7 @@ export const nativeEditSettingsSchema=z.strictObject({
 }).superRefine((value,ctx)=>{
   const engine=value.engine??'reference-edit',strength=value.controlStrength??1;
   const issue=message=>ctx.addIssue({code:'custom',message});
+  if ((value.outputSize !== undefined || value.loras !== undefined) && (engine !== 'flux3-reference-edit' || value.operation !== 'modify' || value.generationMode && value.generationMode !== 'masked' || value.referenceSourceId || value.structureGuide)) issue('Output size and user LoRAs require full-frame FLUX.3 Modify without another reference or structure guide.');
   if(engine==='moss-reference-edit'){
     if(value.generationMode!=='whole-image'||!value.replacementPrompt?.trim()||value.scenePrompt
       ||['maskId','maskDataUrl','referenceSourceId','preparedId','structureGuide','maskExpansion','feather','contextPadding','controlStrength'].some(key=>value[key]!==undefined))issue('MOSS editing requires one original and a literal instruction in whole-image mode without mask, reference, guide or prepared translation fields.');

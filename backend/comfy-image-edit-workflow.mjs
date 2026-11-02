@@ -3,6 +3,7 @@ import { validatePrompt } from './comfy-workflows.mjs';
 import { inspectUnionInpaint, inspectStructureGuide, inspectDepthGuide, inspectPoseGuide, inspectAuxGuide, inspectStructureGuideModes, normalizeStructureGuide, QWEN_UNION_RECIPE, QWEN_UNION_GUIDED_RECIPE, unionSamplingSize, unionSamplingSchedule } from './comfy-image-edit-engine.mjs';
 import { IMAGE_EDIT_OPERATIONS, imageEditInstruction, isDirectorOpeningCompositionRequest, isPreparedReferenceRemoval } from './comfy-image-edit-prompts.mjs';
 import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
+import { imageEditGenerationOptions } from './comfy-image-edit-generation-options.mjs';
 
 const EDIT_RECIPE = 'qwen-image-2.1-edit';
 const FLUX3_EDIT_RECIPE = 'flux3-reference-edit';
@@ -25,6 +26,16 @@ const definitionsOf = schema => ({ ...schema?.input?.required, ...schema?.input?
 const choicesOf = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;
 const typeOf = spec => Array.isArray(spec?.[0]) ? 'COMBO' : spec?.[0];
 const choices = (schemas, type, name) => choicesOf(definitionsOf(schemas?.[type])[name]) ?? [];
+
+function flux3GenerationSupport(schemas) {
+  const latent = schemas?.EmptyFlux2LatentImage, loader = schemas?.LoraLoader;
+  const inputs = definitionsOf(loader), latentInputs = definitionsOf(latent);
+  const loraAvailable = loader?.output?.[0] === 'MODEL' && loader?.output?.[1] === 'CLIP'
+    && inputs.model?.[0] === 'MODEL' && inputs.clip?.[0] === 'CLIP' && inputs.strength_model?.[0] === 'FLOAT' && inputs.strength_clip?.[0] === 'FLOAT'
+    && Array.isArray(choicesOf(inputs.lora_name));
+  return { outputSize: { available: Boolean(latent?.output?.[0] === 'LATENT' && latentInputs.width?.[0] === 'INT' && latentInputs.height?.[0] === 'INT' && latentInputs.batch_size?.[0] === 'INT'), min: 512, max: 2048, step: 64, fullFrameOnly: true },
+    loraSupport: { available: Boolean(loraAvailable), maxCount: 64, model: true, clip: true, fullFrameOnly: true, choiceSource: 'native-image-catalog' } };
+}
 
 function schemaEntries(schema, inputs) {
   const entries = [];
@@ -271,7 +282,7 @@ export function inspectEditCapabilities({ schemas = {}, snapshot } = {}) {
     editing: { available: !editingReason || nativeInpaint.available || !flux3Reason || mossReferenceEdit.available, recipeId: EDIT_RECIPE,
       engine: 'reference-edit', preferredEngine: nativeInpaint.available ? 'native-inpaint' : !editingReason ? 'reference-edit' : !flux3Reason ? 'flux3-reference-edit' : mossReferenceEdit.available ? MOSS_EDIT_ENGINE : 'reference-edit', nativeInpaint,
       referenceEdit: { available: !editingReason, reason: editingReason }, nativeGuidedGeneration: guided,
-      flux3ReferenceEdit: { available: !flux3Reason, reason: flux3Reason, recipeId: FLUX3_EDIT_RECIPE, modelBundleId: 'flux3-image-klein', defaultSteps: 16 },
+      flux3ReferenceEdit: { available: !flux3Reason, reason: flux3Reason, recipeId: FLUX3_EDIT_RECIPE, modelBundleId: 'flux3-image-klein', defaultSteps: 16, ...flux3GenerationSupport(schemas) },
       mossReferenceEdit, reason: nativeInpaint.available || !flux3Reason || mossReferenceEdit.available ? '' : editingReason } };
 }
 
@@ -355,10 +366,11 @@ export function compileStructureGuideWorkflow({ schemas, sourceFile, mode = 'can
 
 export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, maskFile, crop, operation,
   replacementPrompt = '', scenePrompt = '', referenceFile = '', selectionBounds, promptPreparation, engine = 'reference-edit', seed,
-  directorOpeningCompositionRequest, generationMode, width, height, mossSettings,
+  directorOpeningCompositionRequest, generationMode, width, height, mossSettings, outputSize, loras, wholeFrame = false,
   structureGuide = null, guideFile = '', controlStrength = 1,
   maskExpansion = 3, feather = 1, contextPadding = null,
   steps = engine === MOSS_EDIT_ENGINE ? 30 : engine === 'flux3-reference-edit' ? 16 : engine === 'native-inpaint' || operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
+  const generationOptions = imageEditGenerationOptions({ engine, operation, generationMode, outputSize, loras, referenceFile, structureGuide, directorOpeningCompositionRequest });
   if (engine === MOSS_EDIT_ENGINE) {
     if (cropFile || maskFile || crop || selectionBounds || referenceFile || structureGuide || guideFile || promptPreparation)
       throw Object.assign(fail('moss_edit_scope_unsupported', 'MOSS editing supports one whole source image, without masks, crop regions, structure guides or extra references.'), { statusCode: 409 });
@@ -412,6 +424,13 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   }
   if (selectionBounds !== undefined && (!selectionBounds || ['x', 'y', 'width', 'height'].some(key => !Number.isInteger(selectionBounds[key]) || selectionBounds[key] < (['width', 'height'].includes(key) ? 1 : 0))
     || selectionBounds.x + selectionBounds.width > crop.width || selectionBounds.y + selectionBounds.height > crop.height)) throw fail('invalid_selection', 'The edit selection must fit inside its source crop.');
+  if (generationOptions && (wholeFrame !== true || crop.x !== 0 || crop.y !== 0 || !selectionBounds || selectionBounds.x !== 0 || selectionBounds.y !== 0 || selectionBounds.width !== crop.width || selectionBounds.height !== crop.height || maskExpansion !== 0 || feather !== 0)) throw fail('image_edit_generation_region', 'Output size and user LoRAs require an unfeathered complete white source selection.');
+  if (generationOptions?.outputSize && !capability.flux3ReferenceEdit.outputSize.available) throw fail('image_edit_output_size_unavailable', 'Update the selected runtime to provide EmptyFlux2LatentImage before choosing an output size.');
+  if (generationOptions?.loras.length) {
+    if (!capability.flux3ReferenceEdit.loraSupport.available) throw fail('image_edit_loras_unavailable', 'The selected runtime does not provide the native model and text LoRA loader.');
+    const installed = choices(schemas, 'LoraLoader', 'lora_name');
+    if (generationOptions.loras.some(row => !installed.includes(row.name))) throw fail('image_edit_lora_unavailable', 'A selected LoRA is no longer in the native loader catalog. Refresh before generating.');
+  }
   // Keep the API default stable for existing callers. The UI opens with the
   // catalog's preferred engine and always submits its explicit selection.
   const native = engine === 'native-inpaint', flux3 = engine === 'flux3-reference-edit', samplingSize = native ? unionSamplingSize(crop) : null;
@@ -421,6 +440,7 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   const preparedReferenceRemoval = isPreparedReferenceRemoval({ engine, operation, replacementPrompt, promptPreparation });
   const components = editComponents(schemas, snapshot, { engine });
   const settings = { engine, modelPatch: native ? capability.nativeInpaint.model : '',
+    ...(generationOptions ? { ...generationOptions, wholeFrame: true } : {}),
     ...(flux3 ? { modelName: components.model, clipName: components.clip, vaeName: components.vae,
       modelBundleId: 'flux3-image-klein', conditioning: 'reference-multi-latent', sampling: { cfg: 1, sampler: 'euler', scheduler: 'simple', denoise: 1, resolution: 'resize', megapixels: 1 } } : {}),
     maskExpansion, feather, contextPadding,
@@ -444,7 +464,11 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   const model = workflow.add('UNETLoader', { unet_name: components.model, weight_dtype: 'default' });
   const clip = workflow.add('CLIPLoader', { clip_name: components.clip, type: flux3 ? 'flux3' : 'qwen_image', device: 'default' });
   const vae = workflow.add('VAELoader', { vae_name: components.vae });
-  let samplingModel = model();
+  let samplingModel = model(), textClip = clip();
+  for (const row of generationOptions?.loras || []) {
+    const applied = workflow.add('LoraLoader', { model: samplingModel, clip: textClip, lora_name: row.name, strength_model: row.strengthModel, strength_clip: row.strengthClip }, 'Reference generation LoRA');
+    samplingModel = applied(); textClip = applied(1);
+  }
   if (native) {
     const patch = workflow.add('ModelPatchLoader', { name: settings.modelPatch }, 'Qwen 2.1 Fun Union');
     samplingModel = workflow.add('ZImageFunControlnet', { model: model(), model_patch: patch(), vae: vae(),
@@ -454,7 +478,7 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   let encoded;
   if (flux3) {
     const instruction = [settings.scenePrompt, settings.replacementPrompt].filter(Boolean).join('\n');
-    const positive = workflow.add('CLIPTextEncode', { clip: clip(), text: instruction }, 'Describe the edited scene');
+    const positive = workflow.add('CLIPTextEncode', { clip: textClip, text: instruction }, 'Describe the edited scene');
     const negative = workflow.add('ConditioningZeroOut', { conditioning: positive() });
     encoded = workflow.add('ReferenceMultiLatent', { positive: positive(), negative: negative(), vae: vae(),
       resolution: 'resize', 'resolution.megapixels': 1, 'images.image0': reference(), ...(targetReference ? { 'images.image1': targetReference() } : {}) });
@@ -466,7 +490,8 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   // Core LatentUpscale assumes eight pixels per latent. Qwen Union uses
   // sixteen, so half the target pixel dimensions produce its exact grid.
   // FLUX.3 uses the native reference node's empty latent without resizing it.
-  const latent = native ? workflow.add('LatentUpscale', { samples: encoded(2), upscale_method: 'nearest-exact',
+  const latent = generationOptions?.outputSize ? workflow.add('EmptyFlux2LatentImage', { width: generationOptions.outputSize.width, height: generationOptions.outputSize.height, batch_size: 1 }, 'Explicit reference generation canvas')()
+    : native ? workflow.add('LatentUpscale', { samples: encoded(2), upscale_method: 'nearest-exact',
     width: settings.samplingSize.width / 2, height: settings.samplingSize.height / 2, crop: 'disabled' }, 'Qwen 2.1 empty latent size')() : encoded(2);
   let sampled;
   if (native) {
@@ -479,6 +504,10 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
       positive: encoded(), negative: encoded(1), latent_image: latent, denoise: 1 });
   }
   const decoded = workflow.add('VAEDecode', { samples: sampled(), vae: vae() });
+  if (generationOptions?.outputSize) {
+    workflow.add('SaveImage', { images: decoded(), filename_prefix: settings.filenamePrefix }, 'Save reference at requested dimensions');
+    return workflow.finish();
+  }
   const resized = workflow.add('ImageScale', { image: decoded(), upscale_method: 'lanczos', width: crop.width, height: crop.height, crop: 'disabled' });
   const composite = workflow.add('ImageCompositeMasked', { destination: source(), source: resized(), x: crop.x, y: crop.y, resize_source: false, mask: mask() });
   // LoadImage and JoinImageWithAlpha both use inverted alpha masks; preserve

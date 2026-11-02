@@ -51,6 +51,8 @@ export const nativeImageJob = (value, input) => ({ ...imageJob(value, input), ..
 export const nativeImagePrepared = value => ({ ...select(value, ['recipeId'], [], ['prepared']), settings: nativeImageSettings(value?.settings) });
 export function nativeComposerSettings(value) {
   return { ...composerSettings(value),...controls(value), ...select(value, ['sourceId', 'generationMode', 'referenceSourceId', 'maskId', 'effectiveMaskId', 'preparedId']),
+    ...(value?.outputSize ? { outputSize: select(value.outputSize, [], ['width', 'height']) } : {}),
+    ...(Array.isArray(value?.loras) ? { loras: list(value.loras, row => nativeChoice.safeParse(row?.name).success ? { name: row.name, ...select(row, [], ['strengthModel', 'strengthClip']) } : undefined, 64) } : {}),
     ...(nativeMossSettings(value?.mossSettings)?{mossSettings:nativeMossSettings(value.mossSettings)}:{}),
     ...(/^[a-f0-9]{64}$/.test(value?.sourceDigest)?{sourceDigest:value.sourceDigest}:{}),
     ...(value?.structureGuide ? { structureGuide: select(value.structureGuide, ['mode', 'guideId'], ['lowThreshold', 'highThreshold']) } : {}) };
@@ -88,6 +90,8 @@ export function nativeResources(value) {
 }
 export function nativeEditCatalog(value, input) {
   const capability = row => ({ ...select(row, ['engine', 'model', 'preferredEngine', 'reasonCode', 'modelBundleId', 'editBundleId', 'generationMode'], ['defaultSteps'], ['available', 'importAvailable', 'maskSupported', 'multiReferenceSupported']),
+    ...(row?.outputSize ? { outputSize: select(row.outputSize, [], ['min', 'max', 'step'], ['available', 'fullFrameOnly']) } : {}),
+    ...(row?.loraSupport ? { loraSupport: select(row.loraSupport, ['choiceSource'], ['maxCount'], ['available', 'model', 'clip', 'fullFrameOnly']) } : {}),
     ...(Array.isArray(row?.missingNodes) ? { missingNodes: choices(row.missingNodes) } : {}),
     ...(Array.isArray(row?.modes) ? { modes: list(row.modes, item => select(item, ['mode', 'label'], [], ['available', 'importAvailable']), 16) } : {}) });
   return { environmentId: input.environmentId, environment: select(value?.environment, ['id', 'name', 'connection']),

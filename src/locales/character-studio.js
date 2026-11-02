@@ -78,4 +78,26 @@ Object.assign(ko,{
   chooseReferenceAsset:'자산에서 선택',replaceImage:'이미지 교체',useReferenceAsset:'이 시점의 참조로 사용',chooseReferenceHelp:'{view}에 사용할 기존 이미지를 선택하세요. 기준 얼굴은 유지되며 새 이미지는 확인 후 승인해야 합니다.',unapprove:'승인 해제',
   previousImages:'이전 이미지 ({count})',previousImage:'이전 이미지 {number}',referenceHistoryTitle:'{view} · 이전 이미지',referenceHistoryHelp:'교체한 이전 이미지를 보관합니다. 복원한 이미지는 다시 확인하고 승인하세요.',restoreReference:'이 이미지로 복원',historyLimit:'이 시점에 이전 이미지가 12개 있습니다. 캐릭터를 내보내 이력을 보관한 뒤 참조 세트를 정리하세요.',
 });
+Object.assign(en,{
+  generationSettings:'Face candidate · model & generation',model:'Face candidate model',localLabel:'AWIW shared storage',
+  prompt:'View & edit candidate prompt',candidateEditablePrompt:'Prompt for face candidates',candidatePromptHelp:'Add style instructions or LoRA trigger words here. Restore the suggested prompt to use the current appearance selections.',
+  formatHelp:'These settings create the first face candidates. Reference views use their own FLUX.3 settings on the right.',
+  outputResolution:'Image output resolution',width:'Width',height:'Height',customSize:'Custom',resolutionHelp:'512–2048 pixels per side, in steps of 64. This image size is independent of the video output size.',
+  referenceEngine:'Reference-view model · FLUX.3',referenceEngineHelp:'The selected face guides a new view. The face candidate model on the left does not control this step.',
+  viewSettings:'Prompt & generation settings',referenceSettingsTitle:'Create reference · {view}',editablePrompt:'Prompt sent for this view',resetViewPrompt:'Restore suggested prompt',promptEditHelp:'Your edited prompt is sent exactly as shown. Keep identity, framing and viewpoint instructions that you want to preserve.',generateViewNow:'Generate this view',
+  addLora:'Add LoRA',removeLora:'Remove LoRA',loraModelWeight:'Model',loraClipWeight:'Text encoder',candidateLoraHelp:'Choose LoRAs compatible with the selected face candidate model.',referenceLoraHelp:'Choose FLUX.3-compatible LoRAs. These settings belong only to this reference view.',referenceLoraUnavailable:'This environment does not currently support LoRAs for FLUX.3 reference views.',
+  saveCharacter:'Save character',sharedLoading:'Reading characters from AWIW…',sharedSaving:'Saving to AWIW…',sharedSaved:'Saved in AWIW · shared across browsers',sharedSaveError:'The character could not be saved in AWIW.',saveError:'AWIW save failed.',retrySharedSave:'Preserve both versions & retry',cacheWarning:'Browser recovery cache unavailable',
+  storageHelp:'Characters are saved automatically in this AWIW app and appear in other browsers connected to the same app. Export keeps a separate backup.',limit:'AWIW can keep up to 64 characters in this collection. Export a backup before reorganizing.',
+});
+Object.assign(ko,{
+  generationSettings:'대표 얼굴 후보 · 모델과 생성 설정',model:'대표 얼굴 후보 모델',localLabel:'AWIW 공통 저장',
+  prompt:'후보 생성 프롬프트 확인·수정',candidateEditablePrompt:'얼굴 후보 생성에 사용할 프롬프트',candidatePromptHelp:'원하는 스타일이나 LoRA 트리거 단어를 직접 넣을 수 있습니다. 추천 프롬프트로 되돌리면 현재 외형 항목을 사용합니다.',
+  formatHelp:'이 설정은 첫 얼굴 후보 생성에 사용합니다. 참조 뷰는 오른쪽의 별도 FLUX.3 설정으로 생성합니다.',
+  outputResolution:'이미지 출력 해상도',width:'가로',height:'세로',customSize:'직접 입력',resolutionHelp:'각 변 512~2048픽셀, 64단위로 지정합니다. 영상 출력 크기와 별개인 이미지 해상도입니다.',
+  referenceEngine:'참조 뷰 생성 모델 · FLUX.3',referenceEngineHelp:'선택한 기준 얼굴을 참조해 새 시점을 만듭니다. 왼쪽의 얼굴 후보 모델과 별도 단계입니다.',
+  viewSettings:'프롬프트·생성 설정',referenceSettingsTitle:'참조 뷰 만들기 · {view}',editablePrompt:'이 시점 생성에 사용할 프롬프트',resetViewPrompt:'추천 프롬프트로 되돌리기',promptEditHelp:'화면에서 수정한 프롬프트를 그대로 사용합니다. 유지할 얼굴·구도·시점 지시는 남겨두세요.',generateViewNow:'이 설정으로 시점 생성',
+  addLora:'LoRA 추가',removeLora:'LoRA 제거',loraModelWeight:'모델 강도',loraClipWeight:'텍스트 인코더 강도',candidateLoraHelp:'선택한 얼굴 후보 모델에 맞는 LoRA를 선택하세요.',referenceLoraHelp:'FLUX.3에 맞는 LoRA를 선택하세요. 이 참조 뷰에만 적용되는 설정입니다.',referenceLoraUnavailable:'현재 환경에서 FLUX.3 참조 뷰의 LoRA 적용을 지원하지 않습니다.',
+  saveCharacter:'캐릭터 저장',sharedLoading:'AWIW에서 캐릭터를 읽는 중…',sharedSaving:'AWIW에 저장 중…',sharedSaved:'AWIW에 저장됨 · 다른 브라우저에서도 사용 가능',sharedSaveError:'캐릭터를 AWIW에 저장하지 못했어요.',saveError:'AWIW에 저장하지 못했어요.',retrySharedSave:'양쪽 버전을 보존하고 다시 저장',cacheWarning:'브라우저 복구 캐시 사용 불가',
+  storageHelp:'캐릭터는 이 AWIW 앱에 자동저장됩니다. 같은 앱에 연결한 다른 브라우저에서도 볼 수 있습니다. 내보내기는 별도 백업입니다.',limit:'이 AWIW 모음에는 캐릭터를 최대 64개 보관할 수 있습니다. 정리 전에는 백업을 내보내세요.',
+});
 registerMessages('characterStudio',{en,ko});
