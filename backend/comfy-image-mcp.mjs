@@ -62,7 +62,7 @@ function publicSettings(settings = {}, advanced = false) {
     ...(advanced && settings.remix ? {remix:Object.fromEntries(['runId','candidateId','analysisId'].filter(key=>typeof settings.remix[key]==='string'&&identity.test(settings.remix[key])).map(key=>[key,settings.remix[key]]))} : {}),
     ...(advanced && settings.output ? { output: Object.fromEntries(['format','quality','pngCompression','embedWorkflow'].filter(key=>settings.output[key]!==undefined).map(key=>[key,settings.output[key]])) } : {}) };
 }
-function recordedImagePath(root, file) {
+export function recordedImagePath(root, file) {
   if (typeof file.filename !== 'string' || !file.filename || file.filename.length > 255 || /[<>:"/\\|?*\x00-\x1f\x7f]/.test(file.filename) || /[. ]$/.test(file.filename)
     || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(file.filename)) throw fail(409, 'The recorded image filename is invalid.');
   const folder = file.subfolder || '';

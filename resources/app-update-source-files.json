@@ -813,8 +813,8 @@
     },
     {
       "path": "backend/comfy-image-edit-service.mjs",
-      "sha256": "709267504a52f697b860e88b6f15748b56f63afb895d2870fd8e1a2d43144545",
-      "size": 40624,
+      "sha256": "b10385c1a776ee87fa1efe6c0753d53b440ea83b3ca20d33287f46032b94f913",
+      "size": 42476,
       "text": true
     },
     {
@@ -831,8 +831,8 @@
     },
     {
       "path": "backend/comfy-image-mcp.mjs",
-      "sha256": "bf396d08c1b7c0dafdbaed7c2916b96383bb62187c00c339504bf081245d1f10",
-      "size": 21723,
+      "sha256": "82f48be6d13920c2b13466cb3ad2b2eb2086b153f350939a4df62808336fbf13",
+      "size": 21730,
       "text": true
     },
     {
@@ -1491,8 +1491,8 @@
     },
     {
       "path": "backend/comfy.mjs",
-      "sha256": "134979b5d3e2f04cda1580cde8ee560b280923143d7c8e38895fe7a8fab892a5",
-      "size": 104261,
+      "sha256": "fbaceffbe63d1c8274665ac18aa908c9869682c7fdec0ce6e1291710a0a5d17b",
+      "size": 104348,
       "text": true
     },
     {
@@ -2637,8 +2637,8 @@
     },
     {
       "path": "backend/mcp-image-edit-save.mjs",
-      "sha256": "9ed46c875eaa4130c3fadc05000cd29ebe12ee49b70cacd007af2667bed66767",
-      "size": 7751,
+      "sha256": "e7bcb7ee05036c275c4a126b04ff88ba6c5cdd30b505290d768a869e998016d8",
+      "size": 12380,
       "text": true
     },
     {

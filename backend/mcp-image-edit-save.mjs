@@ -2,6 +2,7 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
+import { recordedImagePath } from './comfy-image-mcp.mjs';
 
 const MAX_BYTES = 64 * 1024 * 1024, MAX_PIXELS = 40_000_000;
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -28,9 +29,10 @@ async function directory(target, create = false) {
   return fs.lstat(target, { bigint: true });
 }
 
-// Image-edit native output can precede mask/alpha composition. Export the exact
-// existing materialized result instead; preserving its bytes also preserves its
-// alpha and embedded generation text. Admission belongs to MCP Composer owner.
+// Ordinary native output can precede mask/alpha composition, so export the
+// materialized result. Explicit whole-frame reference output is already final
+// and can register its verified original without a second Gallery-visible file.
+// Admission belongs to the MCP Composer owner.
 export async function createMcpImageEditSave({ outputDirectory, imageEdits, indexImageAsset } = {}) {
   if (typeof outputDirectory !== 'string' || !path.isAbsolute(outputDirectory) || outputDirectory.includes('\0')
     || typeof imageEdits?.getJob !== 'function' || typeof imageEdits?.readSourceImage !== 'function' || typeof indexImageAsset !== 'function') throw new TypeError('Use a fixed image-edit output owner and Gallery indexer.');
@@ -52,6 +54,41 @@ export async function createMcpImageEditSave({ outputDirectory, imageEdits, inde
       await checkDirectory(); return signature(info);
     } finally { await opened.close(); }
   }
+  async function registerNativeOutput(native, materialized, metadata) {
+    if (native?.supported !== true || native.location?.browseable !== true || typeof native.location.root !== 'string'
+      || !path.isAbsolute(native.location.root) || native.location.root.includes('\0') || native.file?.kind !== 'images' || native.file.type !== 'output'
+      || !/\.png$/i.test(native.file.filename || '') || !Buffer.isBuffer(native.buffer) || native.buffer.length < PNG.length || native.buffer.length > MAX_BYTES
+      || !native.buffer.subarray(0, 8).equals(PNG) || native.width !== metadata.width || native.height !== metadata.height) throw fail(409, 'The native reference output could not be verified.');
+    const root = path.resolve(native.location.root), rootIdentity = identity(await directory(root)), filename = recordedImagePath(root, native.file);
+    const sourceMetadata = await sharp(native.buffer, { limitInputPixels: MAX_PIXELS, animated: false, failOn: 'error' }).metadata();
+    if (sourceMetadata.format !== 'png' || (sourceMetadata.pages || 1) !== 1 || sourceMetadata.width !== metadata.width || sourceMetadata.height !== metadata.height) throw fail(409, 'The native and materialized reference dimensions do not match.');
+    const pixels = buffer => sharp(buffer, { limitInputPixels: MAX_PIXELS, animated: false, failOn: 'error' }).toColourspace('srgb').ensureAlpha().raw().toBuffer();
+    const [nativePixels, resultPixels] = await Promise.all([pixels(native.buffer), pixels(materialized)]);
+    if (!nativePixels.equals(resultPixels)) throw fail(409, 'The native reference is not the final materialized picture.');
+    const expectedDigest = digest(native.buffer), expectedSize = native.buffer.length;
+    const inspect = async () => {
+      if (identity(await directory(root)) !== rootIdentity) throw fail(409, 'The native image output folder changed.');
+      await directory(path.dirname(filename));
+      const before = await fs.lstat(filename, { bigint: true });
+      if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1n || before.size !== BigInt(expectedSize) || key(await fs.realpath(filename)) !== key(filename)) throw fail(409, 'The original native reference changed or is not a regular file.');
+      const opened = await fs.open(filename, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+      try {
+        const info = await opened.stat({ bigint: true });
+        if (signature(info) !== signature(before)) throw fail(409, 'The original native reference changed.');
+        const buffer = await opened.readFile();
+        if (buffer.length !== expectedSize || digest(buffer) !== expectedDigest || signature(await opened.stat({ bigint: true })) !== signature(info)
+          || signature(await fs.lstat(filename, { bigint: true })) !== signature(info)) throw fail(409, 'The original native reference does not match its retained job output.');
+        if (identity(await directory(root)) !== rootIdentity) throw fail(409, 'The native image output folder changed.');
+        await directory(path.dirname(filename));
+        return signature(info);
+      } finally { await opened.close(); }
+    };
+    const expectedSignature = await inspect();
+    const indexed = await indexImageAsset(filename, { outputRoot: root, expectedSignature });
+    if (!identifier(indexed?.assetId) || !identifier(indexed?.sourceId)) throw fail(502, 'The native image asset receipt could not be confirmed.');
+    if (await inspect() !== expectedSignature) throw fail(409, 'The native reference changed while its asset was registered.');
+    return { assetId: indexed.assetId, sourceId: indexed.sourceId };
+  }
   async function save(environmentId, promptId, value = {}) {
     if (closed) throw fail(503, 'Image-edit saving is closed.');
     if (!identifier(environmentId) || !identifier(promptId) || !value || typeof value !== 'object' || Array.isArray(value)
@@ -71,6 +108,15 @@ export async function createMcpImageEditSave({ outputDirectory, imageEdits, inde
         || image.width !== undefined && image.width !== metadata.width || image.height !== undefined && image.height !== metadata.height) throw fail(409, 'The materialized image dimensions do not match their saved result.');
       const hash = digest(buffer), filename = path.join(output, value.requestId + '.png');
       await checkDirectory();
+      const existingCopy = await fs.lstat(filename).then(() => true).catch(error => { if (error.code === 'ENOENT') return false; throw error; });
+      if (!existingCopy && (job.edit?.outputSize !== undefined || job.settings?.outputSize !== undefined)) {
+        if (typeof imageEdits.readNativeOutput !== 'function') throw fail(503, 'The native reference output owner is unavailable.');
+        const native = await imageEdits.readNativeOutput(environmentId, promptId);
+        if (native?.supported === true) return registerNativeOutput(native, buffer, metadata);
+        // Remote/unresolvable output paths need one local materialized export.
+        // Security, identity and pixel mismatches must never take this fallback.
+        if (native?.supported !== false || native.reason !== 'output-path-unavailable') throw fail(409, 'The native reference output could not be verified.');
+      }
       let target;
       try { target = await fs.open(filename, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW || 0), 0o600); }
       catch (error) { if (error.code !== 'EEXIST') throw error; }

@@ -731,6 +731,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   }
   const imageEditService = await lifecycle.start('image-edits', () => factories.imageEdits({ directory: join(dir, 'image-edits'), getEnvironment: env, validateExecutionBinding,
     request, check, submit: submitWorkflow, getJob: getImageJob, readJobFile: readImageJobFile, readGalleryImage, promptAssist,
+    getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))),
     readResourceAssessment: async (id, engine) => {
       const [host, fresh] = await Promise.all([resourceMonitor.snapshot(), check(env(id))]);
       return assessImageEditResources({ engine, connection: fresh, host, launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) });

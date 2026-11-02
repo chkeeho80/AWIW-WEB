@@ -14,7 +14,7 @@ const offlineReason = 'ComfyUI is not running or cannot be reached. Open Launche
 
 // Editing is an application service. The HTTP adapter exposes opaque source and
 // job IDs, never caller-provided paths, model graphs or external image URLs.
-export async function createComfyImageEditService({ directory, getEnvironment, request, check, submit, getJob, readJobFile, readGalleryImage, promptAssist, readResourceAssessment, validateExecutionBinding }) {
+export async function createComfyImageEditService({ directory, getEnvironment, request, check, submit, getJob, readJobFile, readGalleryImage, promptAssist, readResourceAssessment, validateExecutionBinding, getOutputLocation }) {
   const assets = await createImageEditAssets({ directory });
   const pending = new Set(), materializing = new Map(); let closed = false;
   function run(operation) {
@@ -373,6 +373,20 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     try { return { ...value, ...await materializing.get(key) }; }
     catch (error) { return { ...value, status: 'failed', error: error.message }; }
   }
+  // Only explicit whole-frame FLUX3 output is already the final saved picture.
+  // The native cache pins its original bytes; callers never provide a path.
+  async function readNativeOutput(environmentId, promptId) {
+    const value = await job(environmentId, promptId), size = value.edit?.outputSize, settings = value.settings;
+    if (value.promptId !== promptId || value.status !== 'complete' || value.outputsFinalized !== true || value.purpose !== 'edit'
+      || value.edit?.wholeFrame !== true || settings?.wholeFrame !== true || settings.engine !== 'flux3-reference-edit' || settings.operation !== 'modify'
+      || !size || !['width', 'height'].every(key => Number.isSafeInteger(size[key]) && size[key] >= 512 && size[key] <= 2048 && size[key] % 64 === 0 && settings.outputSize?.[key] === size[key])) throw fail(409, 'Only the exact completed whole-frame reference result can reuse its native output.');
+    const outputs = (value.files || []).flatMap((file, index) => file.type === 'output' ? [{ file, index }] : []);
+    if (outputs.length !== 1 || outputs[0].file.kind !== 'images' || !/\.png$/i.test(outputs[0].file.filename || '')) throw fail(409, 'The whole-frame reference must have exactly one native PNG output.');
+    const location = typeof getOutputLocation === 'function' ? await getOutputLocation(environmentId) : null;
+    if (!location?.browseable || typeof location.root !== 'string' || !location.root) return { supported: false, reason: 'output-path-unavailable' };
+    const image = await readJobFile(environmentId, promptId, outputs[0].index);
+    return { supported: true, file: { ...outputs[0].file }, buffer: image.buffer, location: { root: location.root, browseable: true }, width: size.width, height: size.height };
+  }
   async function handle({ method, path, body = {} }) {
     const route = path.match(/^\/api\/comfy\/environments\/([^/]+)\/image\/edit\/(catalog|resources|sources|transfer|masks|guides|segment|guide|region-preview|generate|jobs)(?:\/([^/]+))?(?:\/(file))?$/);
     if (!route) return null;
@@ -398,6 +412,6 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     readPromptContext: (id, body) => run(() => readPromptContext(id, body)),
     readSourceImage: (id, sourceId) => run(async () => { const original = await assets.read(id, sourceId, 'source'); return { buffer: original.buffer, name: original.name, width: original.width, height: original.height }; }),
     segment: (id, body) => run(() => segment(id, body)), guide: (id, body) => run(() => guide(id, body)), regionPreview: (id, body) => run(() => regionPreview(id, body)), generate: (id, body, admission) => run(() => generate(id, body, admission)),
-    getJob: (id, promptId) => run(() => job(id, promptId)), handle,
+    getJob: (id, promptId) => run(() => job(id, promptId)), readNativeOutput: (id, promptId) => run(() => readNativeOutput(id, promptId)), handle,
     async close() { closed = true; await Promise.allSettled([...pending]); assets.close(); } };
 }
