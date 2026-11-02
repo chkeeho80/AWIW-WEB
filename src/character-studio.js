@@ -359,6 +359,14 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},navigate=()=>{},
       if(event.target.matches('[data-cs-name]')&&!busy()){current().name=event.target.value;persist();}
       if(event.target.matches('[data-cs-reference-prompt]')&&!busy()){const role=event.target.dataset.csReferencePrompt;if(CHARACTER_REFERENCE_ROLES.includes(role)){current().referencePrompts[role]=event.target.value;void persist();}}
       if(event.target.matches('[data-cs-candidate-prompt]')&&!busy()&&!current().canonicalId){current().candidatePrompt=event.target.value;void persist();}
+      if(event.target.matches('[data-cs-size],[data-cs-lora-weight]')&&!busy()){
+        const node=event.target,target=node.dataset.target;
+        if(target!=='candidate'&&!CHARACTER_REFERENCE_ROLES.includes(target)||target==='candidate'&&current().canonicalId||!node.value.trim())return;
+        const settings=generation(target),next={...settings,loras:settings.loras.map(row=>({...row}))};
+        if(node.matches('[data-cs-size]'))next[node.dataset.csSize]=Number(node.value);
+        else{const index=Number(node.dataset.index);if(!next.loras[index]||!['strengthModel','strengthClip'].includes(node.dataset.csLoraWeight))return;next.loras[index][node.dataset.csLoraWeight]=Number(node.value);}
+        try{Object.assign(settings,normalizeCharacterGeneration(next));void persist();}catch{/* Keep an incomplete numeric edit until change validation. */}
+      }
     },{signal});
     host.addEventListener('change',event=>{
       const node=event.target;
@@ -376,7 +384,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},navigate=()=>{},
         }catch(error){toast(error.message,{kind:'error'});}
         for(const key of ['width','height']){const input=host.querySelector('[data-cs-size="'+key+'"][data-target="'+target+'"]');if(input)input.value=String(settings[key]);}
         const preset=host.querySelector('[data-cs-size-preset][data-target="'+target+'"]');if(preset){const value=settings.width+'x'+settings.height;preset.value=[...preset.options].some(row=>row.value===value)?value:'custom';}
-        if(node.matches('[data-cs-lora-weight]'))paintLoras(target);
         return;
       }
       if(node.matches('[data-cs-input]')&&!current().canonicalId){current().appearance[node.dataset.csInput]=node.value;persist();paint();}
