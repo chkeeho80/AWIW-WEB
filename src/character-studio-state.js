@@ -27,7 +27,7 @@ export const APPEARANCE_GROUPS = [
     field('facialHair', [['cleanShaven', 'a clean-shaven face'], ['stubble', 'light facial stubble'], ['shortBeard', 'a neat short beard']]),
   ] },
   { key: 'presentation', labelKey: 'characterStudio.group.presentation', fields: [
-    field('outfit', [['charcoalSports', 'plain charcoal athletic T-shirt and black athletic shorts'], ['whiteCasual', 'plain white casual shirt and black trousers'], ['blackCasual', 'plain black T-shirt and blue jeans'], ['smartCasual', 'simple smart casual clothing'], ['streetwear', 'plain relaxed streetwear']]),
+    field('outfit', [['tankShorts', 'a plain charcoal sleeveless athletic tank top and plain black mid-thigh athletic shorts, with shoulders and arms unobstructed and no outerwear or extra layers'], ['charcoalSports', 'plain charcoal athletic T-shirt and black athletic shorts'], ['whiteCasual', 'plain white casual shirt and black trousers'], ['blackCasual', 'plain black T-shirt and blue jeans'], ['smartCasual', 'simple smart casual clothing'], ['streetwear', 'plain relaxed streetwear']]),
     field('style', [['photoreal', 'photorealistic editorial photograph, realistic skin texture'], ['cinematic', 'cinematic realistic photograph with soft film lighting'], ['illustration', 'polished digital character illustration'], ['anime', 'clean detailed anime character art'], ['threeD', 'stylized 3D character render']]),
   ] },
 ];
@@ -112,7 +112,7 @@ function record(value) {
 
 /** A local character draft keeps asset IDs and exact request receipts, never image bytes. */
 export function createCharacterDraft(overrides = {}) {
-  return normalizeCharacterDraft({ version: 1, id: id(), name: '', appearance: { ...defaults }, environmentId: '', candidateRecipeId: 'z-image-turbo', candidatePrompt: '', candidates: [], canonicalId: '', references: {}, referenceHistory: {}, generation: {}, referenceGeneration: {}, referencePrompts: {}, jobs: [], updatedAt: now(), ...overrides });
+  return normalizeCharacterDraft({ version: 1, id: id(), name: '', environmentId: '', candidateRecipeId: 'z-image-turbo', candidatePrompt: '', candidates: [], canonicalId: '', references: {}, referenceHistory: {}, generation: {}, referenceGeneration: {}, referencePrompts: {}, jobs: [], updatedAt: now(), ...overrides, appearance: { ...defaults, outfit: 'tankShorts', ...overrides.appearance } });
 }
 
 export function normalizeCharacterDraft(value = {}) {
@@ -195,7 +195,7 @@ export function characterCandidatePrompt(draft) {
 export function buildReferencePrompt(role, value, { sourceOnly = false } = {}) {
   if (!CHARACTER_REFERENCE_ROLES.includes(role)) throw fail('Unknown reference role.');
   const p = selectedPrompts(value);
-  const fullLength = 'the complete head and both feet visible with space around them, standing upright in a neutral pose with arms held slightly away from the torso';
+  const fullLength = 'the complete head and both bare feet visible with space around them, standing upright in a neutral pose with arms held slightly away from the torso';
   const views = {
     portrait: 'front-facing close-up portrait framed from the top of the head to the upper shoulders, face centered and looking straight at the camera',
     front: 'front-facing upper-body view framed from the complete head to the waist, shoulders and torso square to the camera, looking straight ahead',
@@ -214,9 +214,12 @@ export function buildReferencePrompt(role, value, { sourceOnly = false } = {}) {
   const clothing = bodyReference
     ? 'The subject is an adult. No clothing, underwear, swimsuit, footwear or accessories. This is a neutral, non-sexual whole-body reference for anatomical proportions, muscle distribution and natural skin details. Use a relaxed non-erotic pose and even whole-body framing, without emphasizing intimate areas.'
     : sourceOnly ? 'Preserve the source clothing, accessories, colors and materials.' : `Keep the same clothing as the source: ${p.outfit}.`;
+  const bareFeet = ['fullbody', 'fullbodyBack', ...CHARACTER_BODY_REFERENCE_ROLES].includes(role)
+    ? 'For this full-body view, show both natural feet entirely bare: no socks, stockings, shoes or other footwear, even if present in the source image.'
+    : '';
   const style = sourceOnly ? 'Preserve the visual medium and rendering style of the source image.' : `${p.style}.`;
   const expression = ['back', 'fullbodyBack', 'bodyBack'].includes(role) ? 'Keep the head facing directly away from the camera.' : 'Relaxed neutral expression and closed mouth.';
-  return `Create one ${views[role]} of the exact same person in the source image. Preserve the source person's facial identity, apparent age, face shape, eye shape and color, eyebrows, nose, lips, jaw, skin tone and distinctive skin details, hairline, hairstyle, hair color and facial hair. ${proportions} ${clothing} ${style} ${expression} Soft even studio lighting, plain light gray background. One person in one image. Keep the identity from the source image rather than inventing another person. No text, logo, collage or character sheet.`;
+  return `Create one ${views[role]} of the exact same person in the source image. Preserve the source person's facial identity, apparent age, face shape, eye shape and color, eyebrows, nose, lips, jaw, skin tone and distinctive skin details, hairline, hairstyle, hair color and facial hair. ${proportions} ${clothing}${bareFeet?' '+bareFeet:''} ${style} ${expression} Soft even studio lighting, plain light gray background. One person in one image. Keep the identity from the source image rather than inventing another person. No text, logo, collage or character sheet.`;
 }
 
 export function characterReferencePrompt(draft, role, options = {}) {

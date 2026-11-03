@@ -7941,8 +7941,8 @@
     },
     {
       "path": "src/character-studio-state.js",
-      "sha256": "102b04aba828c8adc59e0ba35e019b88165529cd6981e389e0aa764822ddd6b5",
-      "size": 27086,
+      "sha256": "093bd9397ecd32e47d21e721f06bf8c007d065c881edc817aa85d7c9abdaa4a0",
+      "size": 27605,
       "text": true
     },
     {
@@ -9057,8 +9057,8 @@
     },
     {
       "path": "src/locales/character-studio.js",
-      "sha256": "57c41889acd7ebc79ca881b9b906593b3de285f88654a6e63e1df8347498eb3b",
-      "size": 24990,
+      "sha256": "15b3939b925b46712ba01b71fa419799cc99e1c578c80fca7589881a9d9f3ad1",
+      "size": 25043,
       "text": true
     },
     {

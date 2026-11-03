@@ -56,7 +56,7 @@ const choices={
   eyes:{almond:['Almond','아몬드형'],round:['Round','둥근 눈매'],monolid:['Monolid','무쌍 눈매'],hooded:['Hooded','덮인 눈꺼풀']},
   hairStyle:{shortTextured:['Textured short','자연스러운 짧은 머리'],shortNeat:['Neat short','단정한 짧은 머리'],buzz:['Buzz cut','버즈컷'],medium:['Medium length','중간 길이'],bob:['Bob','단발'],longStraight:['Long straight','긴 생머리'],longWavy:['Long wavy','긴 웨이브'],curly:['Curly','곱슬머리'],bald:['Bald','삭발·머리 없음']},
   hairColor:{black:['Black','검정'],darkBrown:['Dark brown','짙은 갈색'],brown:['Brown','갈색'],blonde:['Blonde','금발'],red:['Red','붉은색'],gray:['Gray','회색'],silver:['Silver','은색']},
-  outfit:{charcoalSports:['Charcoal sportswear','차콜 운동복'],whiteCasual:['White shirt','흰 셔츠'],blackCasual:['Black casual','검정 캐주얼'],smartCasual:['Smart casual','스마트 캐주얼'],streetwear:['Streetwear','스트리트웨어']},
+  outfit:{tankShorts:['Tank top & shorts','나시·반바지'],charcoalSports:['Charcoal sportswear','차콜 운동복'],whiteCasual:['White shirt','흰 셔츠'],blackCasual:['Black casual','검정 캐주얼'],smartCasual:['Smart casual','스마트 캐주얼'],streetwear:['Streetwear','스트리트웨어']},
   style:{photoreal:['Photoreal','실사'],cinematic:['Cinematic','시네마틱'],illustration:['Illustration','일러스트'],anime:['Anime','애니메이션'],threeD:['3D render','3D 렌더']},
 };
 for(const [key,pair] of Object.entries(fields)){en['appearance.'+key]=pair[0];ko['appearance.'+key]=pair[1];}
