@@ -49,8 +49,14 @@ export function createAiInfluencerAuthoring({composerWorks,characterStudio,video
     const environmentId=requestedId||selection.environmentId||'';environment=environments.find(row=>row.id===environmentId)||null;
     if(!environment)blockers.push({code:'INFLUENCER_ENVIRONMENT_REQUIRED',message:'Choose a registered execution environment in the common environment manager.'});
     else{
-      if(!(environment.runtimeState==='ready'||environment.runtimeState===undefined&&environment.connection==='connected'))blockers.push({code:'INFLUENCER_ENVIRONMENT_NOT_READY',message:'The selected common execution environment is not ready. Inspect its existing runtime status; no runtime was started.'});
-      try{const catalog=await videoCatalog(environmentId);recipe=catalog.recipes?.find(row=>row.id===INFLUENCER_RECIPE_ID)||null;}catch(error){blockers.push(errorSummary(error));}
+      try{
+        const catalog=await videoCatalog(environmentId);recipe=catalog.recipes?.find(row=>row.id===INFLUENCER_RECIPE_ID)||null;
+        // The existing catalog probe can update an initially unchecked remote
+        // registration. Refresh that exact owner, retaining the selected ID.
+        environment=(await listEnvironments()).find(row=>row.id===environmentId)||null;
+      }catch(error){blockers.push(errorSummary(error));}
+      if(!environment)blockers.push({code:'INFLUENCER_ENVIRONMENT_REQUIRED',message:'The inspected execution environment is no longer registered. No other environment was substituted.'});
+      else if(!(environment.runtimeState==='ready'||environment.runtimeState===undefined&&environment.connection==='connected'))blockers.push({code:'INFLUENCER_ENVIRONMENT_NOT_READY',message:'The selected common execution environment is not ready. Inspect its existing runtime status; no runtime was started.'});
     }
     if(!recipe||recipe.available!==true)blockers.push({code:'INFLUENCER_RECIPE_UNAVAILABLE',message:'The H3 reference-video recipe is unavailable in this environment. Read its catalog before preparing models.'});
     return{environmentId,environment:environmentSummary(environment),effectiveEnvironmentId:selection.environmentId||'',recipe,blockers};
