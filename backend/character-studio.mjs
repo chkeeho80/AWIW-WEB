@@ -89,7 +89,13 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
   async function get() { open(); await mutations; return snapshot(); }
   async function save(body) {
     const incoming = input(body);
-    return enqueue(async () => { expected(incoming.revision); return commit(preserveOmitted(incoming.state, current.state)); });
+    return enqueue(async () => {
+      // A delayed identical save changes nothing. Compare the whole normalized
+      // input before retaining omissions, so stale edits still require a reload.
+      if (incoming.revision < current.revision && isDeepStrictEqual(incoming.state, current.state)) return snapshot();
+      expected(incoming.revision);
+      return commit(preserveOmitted(incoming.state, current.state));
+    });
   }
   async function importCollection(body) {
     const incoming = input(body);

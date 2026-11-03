@@ -159,8 +159,8 @@
     },
     {
       "path": "backend/character-studio.mjs",
-      "sha256": "7ee6ab936c1d2b4b2eeffbdd7843a088a2acacf626385ccc206aa4a17c9db73a",
-      "size": 10126,
+      "sha256": "434c472dfa02747d1422caf2ae07a5868700ad0973d03fd51fb20a65bc3f449a",
+      "size": 10423,
       "text": true
     },
     {
@@ -7940,6 +7940,12 @@
       "text": true
     },
     {
+      "path": "src/character-studio-merge.js",
+      "sha256": "84cc7617aed4b52783aacbb7d200ae199e80fa5d23a648e8f73ab23a23a83064",
+      "size": 6779,
+      "text": true
+    },
+    {
       "path": "src/character-studio-state.js",
       "sha256": "093bd9397ecd32e47d21e721f06bf8c007d065c881edc817aa85d7c9abdaa4a0",
       "size": 27605,
@@ -7947,8 +7953,8 @@
     },
     {
       "path": "src/character-studio-sync.js",
-      "sha256": "16a4ba92589f9250331e8a195bf65f13a4bac4ff5d7aa2de246f62618cbd9b31",
-      "size": 10223,
+      "sha256": "6c48be68f3aff7146fc2e3c4cc5fa44cc5b3b0e53e7b258aa1053df7688f7ade",
+      "size": 13682,
       "text": true
     },
     {
@@ -7959,8 +7965,8 @@
     },
     {
       "path": "src/character-studio.js",
-      "sha256": "4c24fb5fc493ae132484d40bcfe50b1446a56b62b5e29364bf139a791e686f78",
-      "size": 61997,
+      "sha256": "8732d6b5858eab54f02485298921f22c28662d0bcab30bd9219df19fe2132e9b",
+      "size": 64763,
       "text": true
     },
     {
