@@ -96,6 +96,9 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
   };
   function classify(request) {
     const method = request.method || 'GET', path = request.path || '', body = request.body || {}, query = request.query instanceof URLSearchParams ? Object.fromEntries(request.query) : request.query || {};
+    // The shared composer_work_* tools retain their normal collection owner.
+    // A dedicated chat must recognize that same owner's exact commit too.
+    if (path === collectionPath && method === 'PUT') return { ownerKind: 'authoring', action: 'composer-authoring' };
     let match = /^\/api\/mcp-composers\/image-edit(-native)?\/(generate|save|result-save|jobs\/([^/]+))$/.exec(path);
     if (match && (method === 'POST' && ['generate', 'save', 'result-save'].includes(match[2]) || method === 'GET' && match[3])) {
       const requestId = match[3] || body.requestId, environmentId = body.environmentId || query.environmentId;
@@ -185,6 +188,14 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
         ...(validId(job?.sourceAssetId) ? { sourceAssetId: job.sourceAssetId } : {}), ...(validId(row.parentId) ? { sourceCharacterId: row.parentId } : {}) };
     }
     const current = await work(info.workId);
+    if (locator.action === 'composer-authoring') {
+      const requested = info.body.state?.items?.find(row => row.id === info.workId && !row.deletedAt), committed = value.state?.items?.find(row => row.id === info.workId && !row.deletedAt);
+      if (info.body.revision !== info.beforeRevision || value.revision !== info.beforeRevision + 1 || !requested || !committed
+        || info.body.state.tombstones?.some(row => row.id === info.workId) || value.state.tombstones?.some(row => row.id === info.workId)
+        || influencerIntentDigest(info.workId, requested) !== influencerIntentDigest(info.workId, committed)
+        || influencerIntentDigest(info.workId, committed) !== current.intentDigest) throw fail(409, 'INTENT_CONFLICT', 'The shared work commit changed before its authoring write could be confirmed.');
+      return { status: 'complete', acceptedIntent: { beforeDigest: info.beforeDigest, afterDigest: current.intentDigest } };
+    }
     if (value.workId !== info.workId) throw fail(409, 'RECEIPT_CONFLICT', 'This owner reply belongs to another Influencer work.');
     if (locator.ownerKind === 'authoring') {
       const receipt = value.writeReceipt;
