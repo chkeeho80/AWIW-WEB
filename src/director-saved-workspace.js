@@ -2,6 +2,8 @@ import {t,getLocale} from './i18n.js';
 import {renderDirectorStart,bindDirectorStartThumbnails,directorStartItems} from './director-start.js';
 import {renderSavedWorkRow,workEscape as esc,workText} from './composer-workbar.js';
 import {createWorkspaceLoading} from './workspace-loading.js';
+import {createComposerRecentAudio} from './composer-recent-audio.js';
+import {updateComposerRecentPreview} from './composer-recent.js';
 
 const tr=(key,values)=>t('directorStart.'+key,values);
 const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
@@ -13,6 +15,7 @@ const assetUrl=id=>identifier(id)?'/api/gallery/images/'+encodeURIComponent(id)+
 export function createDirectorSavedWorkspace({kind,fetcher=(...args)=>fetch(...args),navigate=()=>{}}={}){
   if(!['music-video','radio'].includes(kind))throw new TypeError('Choose a saved Director category.');
   let host,events,controller,epoch=0,loading=false,items=[],selected=null,error='';
+  const recentAudio=kind==='radio'?createComposerRecentAudio({kind:'radio',fetcher,onPreview:(id,preview,options)=>{if(host&&!selected&&!loading)updateComposerRecentPreview(host,id,preview,options);}}):null;
   const path=kind==='radio'?'/api/composer/works/radio':'/api/music-video/works';
   const button=(action,label)=>`<button type="button" class="button" data-dp-action="${action}">${esc(label)}</button>`;
   async function read(url){const response=await fetcher(url,{signal:controller.signal,headers:{Accept:'application/json'}}),data=await response.json();if(!response.ok)throw new Error(data.error?.message||tr('readError'));return data;}
@@ -32,11 +35,13 @@ export function createDirectorSavedWorkspace({kind,fetcher=(...args)=>fetch(...a
     if(!host)return;stopMedia();
     if(loading&&!items.length&&!selected){host.replaceChildren(createWorkspaceLoading({document:host.ownerDocument,label:t('shell.workspaceLoading')}));return;}
     if(selected){
+      recentAudio?.cancel();
       const media=savedMedia(selected),text=summary(selected);
       host.innerHTML=`<section class="director-saved-workspace"><header class="studio-heading"><div><h1>${esc(title(selected))}</h1><span class="studio-kicker">${esc(t('shell.navDirector'))} / ${esc(t('shell.'+(kind==='radio'?'navRadio':'navMusicVideo')))}</span></div><p>${esc(tr('savedPreview'))}</p></header><div class="director-saved-actions">${button('back',tr('back'))}${media?`<button type="button" class="button" data-dp-action="asset" data-dp-asset="${esc(media.assetId)}">${esc(tr('openAsset'))}</button>`:''}</div><div class="director-saved-content"><div>${media?`<video src="${esc(media.url)}" controls preload="metadata" aria-label="${esc(tr('savedPreview'))}"></video>`:`<p>${esc(tr('noMedia'))}</p>`}</div><section><h2>${esc(tr('summary'))}</h2><pre>${esc(text||tr('preserved'))}</pre></section></div>${error?`<p role="alert">${esc(error)}</p>`:''}</section>`;return;
     }
-    host.innerHTML=renderDirectorStart({kind,items,allowNew:false,disabled:loading,openAttributes:'data-dp-action="list"',newAttributes:'data-dp-action="new"',workActionPrefix:'dp',statusHtml:error?`<span role="alert">${esc(error)}</span>`:'',toolsHtml:button('refresh',tr(error?'retry':'refresh'))})+
+    host.innerHTML=renderDirectorStart({kind,items:recentAudio?recentAudio.project(items):items,allowNew:false,disabled:loading,openAttributes:'data-dp-action="list"',newAttributes:'data-dp-action="new"',workActionPrefix:'dp',statusHtml:error?`<span role="alert">${esc(error)}</span>`:'',toolsHtml:button('refresh',tr(error?'retry':'refresh'))})+
       `<dialog class="composer-work-dialog" data-dp-picker><header><h2>${esc(tr('saved'))}</h2>${button('close',workText('cancel'))}</header><div data-dp-list>${directorStartItems(items).map(work=>renderSavedWorkRow({id:work.id,title:title(work),date:new Date(work.updatedAt||work.savedAt||work.createdAt).toLocaleDateString(getLocale()),openAttributes:`data-dp-action="open" data-dp-project="${esc(work.id)}"`})).join('')||`<p>${esc(tr('empty'))}</p>`}</div></dialog>`;
+    if(!loading)void recentAudio?.load(items);
   }
   async function refresh({showList=false,wanted=''}={}){
     const own=++epoch;loading=true;error='';paint();
@@ -58,6 +63,6 @@ export function createDirectorSavedWorkspace({kind,fetcher=(...args)=>fetch(...a
     host.addEventListener('click',event=>{const control=event.target.closest('[data-dp-action]');if(!control||control.disabled)return;const action=control.dataset.dpAction;if(action==='open')void open(control.dataset.dpProject);else if(action==='close')host.querySelector('[data-dp-picker]')?.close();else if(action==='back'){selected=null;void refresh();}else if(action==='list')void refresh({showList:true});else if(action==='refresh')void refresh();else if(action==='asset'&&identifier(control.dataset.dpAsset))navigate('assets/videos?asset='+encodeURIComponent(control.dataset.dpAsset));},{signal});
     const wanted=new URLSearchParams(host.ownerDocument.defaultView.location.hash.split('?')[1]||'').get('work');void refresh({wanted:identifier(wanted)?wanted:''});
   }
-  function unmount(){epoch++;events?.abort();controller?.abort();stopMedia();host=null;selected=null;items=[];loading=false;error='';}
+  function unmount(){epoch++;events?.abort();controller?.abort();recentAudio?.cancel();stopMedia();host=null;selected=null;items=[];loading=false;error='';}
   return {mount,unmount};
 }

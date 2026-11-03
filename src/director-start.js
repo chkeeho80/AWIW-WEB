@@ -1,7 +1,7 @@
 import {t} from './i18n.js';
 import './locales/director-start.js';
 import {renderComposerStart} from './composer-start.js';
-import {renderComposerRecentWorks,bindComposerRecentImages} from './composer-recent.js';
+import {renderComposerRecentWorks,bindComposerRecentImages,composerRecentThumbnail} from './composer-recent.js';
 import {workEscape as esc} from './composer-workbar.js';
 
 const kinds=new Set(['film','ai-influencer','music-video','radio']);
@@ -16,9 +16,7 @@ export function directorStartItems(items=[]){
     .slice().sort((left,right)=>time(right)-time(left)||left.id.localeCompare(right.id));
 }
 export function directorStartThumbnail(item){
-  if(identifier(item?.thumbnailAssetId))return '/api/gallery/images/'+encodeURIComponent(item.thumbnailAssetId)+'/thumbnail';
-  const value=item?.thumbnailUrl;
-  return typeof value==='string'&&/^\/api\/(?:gallery\/images\/[A-Za-z0-9_-]+\/(?:thumbnail|file)|comfy\/environments\/[A-Za-z0-9_-]+\/video\/sources\/[A-Za-z0-9_-]+\/file)$/.test(value)?value:'';
+  return composerRecentThumbnail(item);
 }
 export function renderDirectorStart({kind='film',items=[],openAttributes,newAttributes,workAttributes,workActionPrefix='ff',workAction='open',disabled=false,allowNew=['film','ai-influencer'].includes(kind),statusHtml='',toolsHtml='',limit=10}={}){
   if(!kinds.has(kind)||!['ff','ai','dp'].includes(workActionPrefix)||!identifier(workAction)||!Number.isSafeInteger(limit)||limit<1||limit>60)throw new TypeError('Choose a supported Director start view.');

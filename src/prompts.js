@@ -462,7 +462,8 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     const drafts=[...(draftWorkCreated?[{id:activeWorkId,draft:collection.draft}]:[]),...collection.retainedDrafts];
     return [...drafts.map(row=>({...row,type:'draft',title:row.draft.title})),...collection.saved.map(row=>({...row,type:'saved'}))].map((row,index)=>{
       const record=promptWorkRecord(collection,row.type,row.id);
-      return {...row,workId:row.id,id:'prompt_recent_'+index,title:row.title||tr('untitled'),updatedAt:record.updated_at||row.updated_at||row.created_at,deletedAt:record.deleted_at};
+      const value=row.draft||row,output=value.variants?draftOutput(value):value,text=[output.positive||output.final?.text||output.text,output.negative].filter(Boolean).join('\n');
+      return {...row,workId:row.id,id:'prompt_recent_'+index,title:row.title||tr('untitled'),updatedAt:record.updated_at||row.updated_at||row.created_at,deletedAt:record.deleted_at,...(text?{preview:{type:'text',text}}:{})};
     });
   }
   function startPage(){return `<div class="p-empty-workspace">${draftDeck()}${renderComposerStart({kind:'prompt',openAttributes:'data-p-action="open-work" aria-haspopup="dialog"',choices:[{label:composerStartText('writePrompt'),description:composerStartText('writePromptHelp'),icon:'pencil',attributes:'data-p-action="new"'},{label:composerStartText('imagePrompt'),description:composerStartText('imagePromptHelp'),icon:'image',attributes:'data-p-action="analyze-reference"'}],contentHtml:renderComposerRecentWorks({kind:'prompt',items:recentPromptWorks(),icon:'file-text',attributesFor:row=>`data-p-action="${row.type==='draft'?'activate-draft':'saved-open'}" data-p-value="${e(row.workId)}"`})})}</div>`;}

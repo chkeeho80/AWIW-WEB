@@ -182,6 +182,45 @@ function hiddenJobIds(value) {
 function sourceInfo(value = {}) {
   return Object.fromEntries(['duration', 'width', 'height', 'fps', 'hasAudio', 'filename', 'mimeType', 'url', 'revision'].filter(key => value[key] !== undefined).map(key => [key, clone(value[key])]));
 }
+
+// The saved-work list needs actual media without opening or refreshing every
+// project. Project input references are deliberately not a result preview.
+export function videoProjectRecentPreview(project, exports = project?.exports || []) {
+  const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
+  const assetPreview = assetId => id(assetId) ? { type:'video', src:`/api/gallery/images/${encodeURIComponent(assetId)}/file`, poster:`/api/gallery/images/${encodeURIComponent(assetId)}/thumbnail`, assetId, provenance:'result' } : null;
+  const recent = rows => [...rows].sort((a,b)=>String(b.finishedAt||b.createdAt||'').localeCompare(String(a.finishedAt||a.createdAt||'')));
+  for (const record of recent(exports.filter(row=>row?.status==='complete'&&!row.deletedAt))) {
+    if (record.saveStatus==='saved'&&record.outputAvailable!==false&&id(record.assetId)) return assetPreview(record.assetId);
+    if (record.fileAvailable===false||!id(record.id)||!id(project?.environmentId)) continue;
+    const prefix=`/api/comfy/environments/${encodeURIComponent(project.environmentId)}/video/project-exports/${encodeURIComponent(record.id)}`;
+    const src=record.previewUrl===prefix+'/preview'?record.previewUrl:record.url===prefix+'/file'?record.url:'';
+    if (src) return {type:'video',src,provenance:'result'};
+  }
+  const scenes=Array.isArray(project?.scenes)?project.scenes:[], selected=scenes.map(scene=>(scene.candidates||[]).find(row=>row.promptId===scene.selectedCandidateId)).filter(Boolean);
+  const candidates=[...selected,...recent(scenes.flatMap(scene=>scene.candidates||[])).filter(row=>!selected.includes(row))];
+  for (const candidate of candidates) {
+    const environmentId=candidate.environmentId||project.environmentId;
+    if (candidate.status!=='complete'||!id(candidate.promptId)||!id(environmentId)) continue;
+    const files=Array.isArray(candidate.files)?candidate.files:[];
+    const playable=files.map((file,index)=>({file,index})).filter(({file})=>file&&file.role!=='download'&&/\.(?:mp4|webm|mov|avi)$/i.test(file.filename||'')&&(!file.mimeType||file.mimeType.startsWith('video/')));
+    const chosen=playable.find(({file})=>file.role==='preview')||playable[0];if(!chosen)continue;
+    const index=Number.isInteger(chosen.file.index)?chosen.file.index:chosen.index;
+    const expected=`/api/comfy/environments/${encodeURIComponent(environmentId)}/output?${new URLSearchParams({promptId:candidate.promptId,index:String(index)})}`;
+    if(chosen.file.url!==expected)continue;
+    const registration=candidate.assetRegistrations?.[index],assetId=registration?.assetId;
+    return {type:'video',src:expected,...(id(assetId)?{assetId,poster:`/api/gallery/images/${encodeURIComponent(assetId)}/thumbnail`}:{}),provenance:'result'};
+  }
+  // Imported video clips are the saved work's actual media, rather than the
+  // still-image references used as generation inputs.
+  for (const clip of [...(project?.timeline||[]),...(project?.clips||[])]) {
+    const source=clip?.source,info=clip?.sourceInfo,environmentId=project.environmentId;
+    if(!id(environmentId)||!info||!(info.mimeType?.startsWith('video/')||/\.(?:mp4|webm|mov|avi)$/i.test(info.filename||'')))continue;
+    const suffix=source?.kind==='asset'&&id(source.assetId)?`asset/${encodeURIComponent(source.assetId)}`:source?.kind==='job'&&id(source.promptId)&&Number.isInteger(source.fileIndex)&&source.fileIndex>=0?`job/${encodeURIComponent(source.promptId)}/${source.fileIndex}`:'';
+    const expected=`/api/comfy/environments/${encodeURIComponent(environmentId)}/video/project-sources/${suffix}/file`;
+    if(suffix&&info.url===expected)return {type:'video',src:expected,...(source.kind==='asset'?{assetId:source.assetId,poster:`/api/gallery/images/${encodeURIComponent(source.assetId)}/thumbnail`}:{}),provenance:source.kind==='asset'?'source':'result'};
+  }
+  return null;
+}
 function audioSourceInfo(value) {
   if (!plain(value) || !Number.isFinite(value.duration) || value.duration <= 0 || value.duration > 3600
     || typeof value.filename !== 'string' || !value.filename || value.filename.length > 2048 || /[\x00-\x1f\x7f]/.test(value.filename)
@@ -553,9 +592,9 @@ export async function createComfyVideoProjects({
       }
       return registrations.get(id);
     };
-    return { items: await Promise.all([...projects.values()].filter(project => !['music-video', 'director-external'].includes(project.workspace) && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => ({ id: project.id, environmentId: project.environmentId,
+    return { items: await Promise.all([...projects.values()].filter(project => !['music-video', 'director-external'].includes(project.workspace) && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => {const exports=await Promise.all(project.exports.map(record => exportDto(project, record))),preview=videoProjectRecentPreview(project,exports);return { id: project.id, environmentId: project.environmentId,
       ...(shared ? { environmentRegistered: registered(project.environmentId) } : {}),
-      name: project.name, workSummary:workSummary(project), revision: project.revision, saveKind: project.saveKind || 'auto', savedAt: project.savedAt || project.updatedAt, deletedAt: project.deletedAt || null, createdAt: project.createdAt, updatedAt: project.updatedAt, sceneCount: project.scenes.length, clipCount: project.clips.length, timelineCount: project.timeline.length, run: clone(project.run), exports: await Promise.all(project.exports.map(record => exportDto(project, record))) }))) };
+      name: project.name, workSummary:workSummary(project), revision: project.revision, saveKind: project.saveKind || 'auto', savedAt: project.savedAt || project.updatedAt, deletedAt: project.deletedAt || null, createdAt: project.createdAt, updatedAt: project.updatedAt, sceneCount: project.scenes.length, clipCount: project.clips.length, timelineCount: project.timeline.length, run: clone(project.run), exports,preview,previewStatus:preview?'ready':['running','stopping'].includes(project.run?.status)?'pending':project.exports.some(row=>row.status==='complete'&&!row.deletedAt)||project.scenes.some(scene=>scene.candidates.some(row=>row.status==='complete'))?'unavailable':'no-result' };})) };
   }
   async function list(environmentId, options) {
     identifier(environmentId, 'project environment');

@@ -6,6 +6,8 @@ Composer keeps writing, generation settings, previews, and saved work together. 
 
 Selecting a Composer or Director category opens its start screen first. It shows up to 10 recent works, newest first, in five columns and two rows on wide screens. Choose a thumbnail or **Open saved work** to continue. Returning to the start screen preserves drafts and open works; sending a specific work from an asset or another screen opens that work directly.
 
+Recent cards show linked image results, video frames, prompt text, or transcripts. Play music and voice results directly from the card. Works without a result and unavailable files have explicit states; an edit source is labeled as a source. Loading a preview does not start generation or substitute an input reference for a generated result.
+
 ## Prepare what you need
 
 Manual prompt writing does not require a generation engine. Image, Video, and Music generation need a ready ComfyUI environment and compatible model components. Follow **Comfy → Launcher** for engine preparation and **Model Hub** for missing models. A workflow may need an encoder, VAE, audio VAE, or a specific LoRA as well as its main model.

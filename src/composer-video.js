@@ -51,6 +51,19 @@ export function safeVideoMediaUrl(value) {
   return value;
 }
 
+export function videoRecentWorkItem(project) {
+  if(project?.preview?.type==='video'&&typeof project.preview.src==='string')return {...project,preview:project.preview};
+  const records=(project?.exports||[]).filter(row=>row?.status==='complete'&&!row.deletedAt).slice().reverse();
+  for(const row of records){
+    const assetId=row.saveStatus==='saved'&&row.outputAvailable!==false&&typeof row.assetId==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(row.assetId)?row.assetId:'';
+    if(assetId)return {...project,preview:{type:'video',src:`/api/gallery/images/${encodeURIComponent(assetId)}/file`,poster:`/api/gallery/images/${encodeURIComponent(assetId)}/thumbnail`,assetId,provenance:'result'}};
+    const prefix=`/api/comfy/environments/${encodeURIComponent(project.environmentId||'')}/video/project-exports/${encodeURIComponent(row.id||'')}`;
+    const src=row.fileAvailable===false?'':row.previewUrl===prefix+'/preview'?row.previewUrl:row.url===prefix+'/file'?row.url:'';
+    if(src)return {...project,preview:{type:'video',src,provenance:'result'}};
+  }
+  return {...project,preview:null,previewStatus:project?.previewStatus||(['running','stopping'].includes(project?.run?.status)?'pending':records.length?'unavailable':'no-result')};
+}
+
 export function completedVideoDurationMs(job) {
   if(job?.status!=='complete')return null;
   const timestamp=value=>{
@@ -132,7 +145,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const configurations=videoStartConfigurations(state.catalog,{existingWork:Boolean(state.project)});
     const preparation=preparationHint();
     const statusHtml=!recipes.length?esc(!state.loading&&preparation?preparation.title+' · '+preparation.detail:tr(state.loading?'checking':state.environments.length?'offlineHelp':'registerHelp')):configurations.length?`<p class="cv-muted cv-small">${tr('installedConfigurations')}</p><div class="cv-actions">${configurations.map(item=>button('start-video-configuration',tr('startWithConfiguration',{name:item.name}),{value:item.id,disabled})).join('')}</div>`:'';
-    const recent=state.projects.map(project=>{const asset=(project.exports||[]).filter(row=>row.status==='complete'&&row.saveStatus==='saved'&&!row.deletedAt&&row.fileAvailable!==false&&typeof row.assetId==='string').at(-1)?.assetId;return {...project,thumbnailAssetId:asset};});
+    const recent=state.projects.map(videoRecentWorkItem);
     return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',toolsHtml:`${!state.catalog?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml,contentHtml:renderComposerRecentWorks({kind:'video',items:recent,icon:'video',disabled:row=>state.projectTransition||row.environmentRegistered===false,attributesFor:row=>`data-cv-action="select-project" data-value="${esc(row.id)}"`})});
   }
   const cancelingExports=new Set();

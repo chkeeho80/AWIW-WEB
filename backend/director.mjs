@@ -7,7 +7,7 @@ import { createDirectorMcpChangeHistory } from './director-mcp-change-history.mj
 import { createDirectorMcpGuidance } from './director-mcp-guidance.mjs';
 import { createDirectorWorkDelete } from './director-work-delete.mjs';
 import { directorClientProject, directorClientProjectSummary } from './director-client-project.mjs';
-import { directorStartThumbnailAssets } from './director-start-summary.mjs';
+import { directorStartPreviews } from './director-start-summary.mjs';
 import { simplePlanSchema, simplePlanMessages, normalizeSimplePlan, simplePlanCurrent, simplePlanOutputBudget, combineSimplePlans } from './director-simple-plan.mjs';
 import { simpleScenesSchema, simpleScenesMessages, normalizeSimpleScenes, simpleScenesOutputBudget } from './director-simple-scenes.mjs';
 
@@ -1900,8 +1900,8 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
       if (route === PREFIX + '/projects' && method === 'GET') {
         const values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
         if (Object.keys(values).some(key => key !== 'includeDeleted') || values.includeDeleted !== undefined && !['true', 'false'].includes(values.includeDeleted)) throw fail(400, 'Choose whether to include deleted saved works.');
-        const projects=listSelected(SUMMARY_FIELDS,{includeDeleted:values.includeDeleted==='true'}),thumbnails=directorStartThumbnailAssets(db,projects);
-        return {data:{items:projects.map(project=>({...directorClientProjectSummary(project),...(thumbnails.has(project.id)?{thumbnailAssetId:thumbnails.get(project.id)}:{})}))}};
+        const projects=listSelected(SUMMARY_FIELDS,{includeDeleted:values.includeDeleted==='true'}),previews=directorStartPreviews(db,projects);
+        return {data:{items:projects.map(project=>({...directorClientProjectSummary(project),...(previews.has(project.id)?{preview:previews.get(project.id),...(previews.get(project.id).assetId?{thumbnailAssetId:previews.get(project.id).assetId}:{})}:{previewStatus:'no-result'})}))}};
       }
       if (route === PREFIX + '/projects' && method === 'POST') throw fail(409,
         'Start a new Film from your connected AI chat using awiw_app_director_film_create. Connect your AI client in Settings > AI connections. Existing works remain available in Film.',

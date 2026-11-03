@@ -31,6 +31,18 @@ const active = project => LIVE.has(project?.run?.status) || project?.exports?.so
 const selectedTake = scene => scene?.candidates?.find(item => item.promptId === scene.selectedCandidateId);
 const outputIndex = take => take?.status === 'complete' && take.outputsFinalized !== false
   ? take.files?.findIndex(file => /\.(mp4|webm|mov)$/i.test(file.filename || '') && (!file.mimeType || file.mimeType.startsWith('video/'))) ?? -1 : -1;
+
+export function musicVideoRecentPreview(work,project){
+  if(!work||!project||project.id!==work.videoProjectId||project.environmentId!==work.environmentId||project.musicVideo?.workId!==work.id||project.directorVerification?.required)return null;
+  const saved=(project.exports||[]).findLast(row=>row.status==='complete'&&row.saveStatus==='saved'&&!row.deletedAt&&row.fileAvailable!==false&&typeof row.assetId==='string'&&ID.test(row.assetId));
+  if(saved)return {type:'video',src:'/api/gallery/images/'+encodeURIComponent(saved.assetId)+'/file',assetId:saved.assetId};
+  for(const scene of [...(project.scenes||[])].reverse()){
+    const take=selectedTake(scene),index=outputIndex(take),environmentId=take?.environmentId||work.environmentId;
+    if(index<0||take.deletedAt||take.fileAvailable===false||!ID.test(environmentId||'')||!ID.test(take.promptId||''))continue;
+    return {type:'video',src:'/api/comfy/environments/'+encodeURIComponent(environmentId)+'/output?'+new URLSearchParams({promptId:take.promptId,index:String(index)})};
+  }
+  return null;
+}
 const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'guideSourceId', 'refImageSize', 'samplingProfileId', 'output', 'generateAudio']);
 
 function settings(value = {}) {
@@ -224,7 +236,18 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     }
   }
   async function get(id) { return dto(owned(id)); }
-  async function list() { return { items: [...works.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(work => ({ id: work.id, name: work.name, revision: work.revision, environmentId: work.environmentId, source: { assetId: work.source.assetId, name: work.source.name, duration: work.source.duration }, createdAt: work.createdAt, updatedAt: work.updatedAt })) }; }
+  async function list() {
+    const ordered=[...works.values()].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)),previews=new Map(),recent=ordered.slice(0,10);
+    // Only the visible recent page reads existing owned results. A song input,
+    // a pending take or another sequence is never promoted to a video result.
+    for(let offset=0;offset<recent.length;offset+=2)await Promise.all(recent.slice(offset,offset+2).map(async work=>{
+      try{const preview=musicVideoRecentPreview(work,await projectFor(work));previews.set(work.id,preview?{preview}:{previewStatus:'no-result'});}
+      catch{previews.set(work.id,{previewStatus:'unavailable'});}
+    }));
+    return {items:ordered.map(work=>({id:work.id,name:work.name,revision:work.revision,environmentId:work.environmentId,
+      source:{assetId:work.source.assetId,name:work.source.name,duration:work.source.duration},createdAt:work.createdAt,updatedAt:work.updatedAt,
+      ...(previews.get(work.id)||{})}))};
+  }
   async function create(body) {
     if (!plain(body) || Object.keys(body).some(key => !['name', 'assetId', 'environmentId', 'settings', 'executionBinding', 'concept', 'presentation'].includes(key))) throw fail(400, 'Choose a song, video environment and settings.');
     const environmentId = identifier(body.environmentId, 'video environment'), captured = await source(body.assetId);

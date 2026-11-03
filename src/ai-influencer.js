@@ -16,6 +16,13 @@ const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,19
 const defaults=()=>({version:1,name:'',characterId:'',referenceRole:'portrait',includeBodyReferences:false,refImageSize:'match',preset:'talkWalk',location:'',action:'',dialogue:'',duration:'10',environmentId:'',recipeId:INFLUENCER_RECIPE_ID});
 const image=row=>'/api/gallery/images/'+encodeURIComponent(row.assetId)+'/file';
 
+export function influencerRecentWork(item){
+  const assetId=item?.snapshot?.resultAssetId;
+  return {...item,name:item?.snapshot?.draft?.name||item?.title,
+    ...(identifier(assetId)?{preview:{type:'video',src:'/api/gallery/images/'+encodeURIComponent(assetId)+'/file',assetId},previewStatus:undefined}
+      :{preview:undefined,thumbnailAssetId:undefined,thumbnailUrl:undefined,previewStatus:'no-result'})};
+}
+
 export function normalizeInfluencerDraft(row){
   const next=defaults();
   if(!row||row.version!==1||typeof row!=='object'||Array.isArray(row))throw new Error('Invalid saved AI Influencer draft.');
@@ -98,7 +105,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
     host.querySelector('.ai-influencer').classList.toggle('aii-home',!works.hasCurrent());
     const active=works.getState().items.find(item=>item.id===works.getActiveId());page.dataset.workId=active?.id||'';
     if(!works.hasCurrent()){
-      page.innerHTML=renderDirectorStart({kind:'ai-influencer',workActionPrefix:'ai',items:works.getState().items.map(item=>({...item,name:item.snapshot?.draft?.name||item.title,thumbnailAssetId:identifier(item.snapshot?.resultAssetId)&&item.snapshot?.thumbnailAssetId===item.snapshot.resultAssetId?item.snapshot.resultAssetId:undefined})),openAttributes:'data-work-action="open"',newAttributes:'data-work-action="new"',disabled:busy()||!works.canCreateWork(),statusHtml:initialError?esc(initialError):''});
+      page.innerHTML=renderDirectorStart({kind:'ai-influencer',workActionPrefix:'ai',items:works.getState().items.map(influencerRecentWork),openAttributes:'data-work-action="open"',newAttributes:'data-work-action="new"',disabled:busy()||!works.canCreateWork(),statusHtml:initialError?esc(initialError):''});
       works.paint();updateChat();return;
     }
     const selected=current(),rows=references(),row=reference(),chosen=recipe();

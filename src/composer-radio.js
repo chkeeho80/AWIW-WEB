@@ -10,6 +10,8 @@ import { renderComposerIconButton, renderComposerIconLink } from './composer-con
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
 import { createComposerWorkSession, workText } from './composer-work-session.js';
 import { renderComposerStart, composerStartText } from './composer-start.js';
+import { createComposerRecentAudio } from './composer-recent-audio.js';
+import { updateComposerRecentPreview } from './composer-recent.js';
 import { createComposerAiSetup } from './composer-ai-setup.js';
 import { createRadioVoicePreview } from './composer-radio-voice-preview.js';
 
@@ -67,6 +69,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
   let choicesHtml='',historyHtml='',aiHtml='',mediaKey='',actionsHtml='',backgroundKey='';
   let workSession,legacyHistory=true,displayedWork=false,sessionReady=false,pendingAsset=null,assetOpening=false,resultOpeningKey='',resultAssetError=null;
   const hasWork=()=>workSession?.hasCurrent()===true;
+  const recentAudio=createComposerRecentAudio({kind:'radio',fetcher,onPreview:(id,preview,options)=>{if(host&&!hasWork())updateComposerRecentPreview(host,id,preview,options);}});
   state.jobIds=Array.isArray(saved?.jobIds)?saved.jobIds.filter(id=>typeof id==='string'&&id.length<=100):[];state.jobEnvironments=restoreComposerJobEnvironments(saved?.jobEnvironments,state.jobIds,state.environmentId);if(state.jobIds.includes(saved?.selectedJobId))state.selectedId=saved.selectedJobId;state.aiUncertain=saved?.aiUncertain===true;state.aiKnownRunIds=Array.isArray(saved?.aiRequest?.knownRunIds)?saved.aiRequest.knownRunIds.filter(validId).slice(0,256):[];
   state.uncertain=saved?.generationUncertain===true;
   const disclosureState = new Map();
@@ -172,7 +175,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
   }
   function setRegionCollapsed(region,collapsed){if(!['idea','listen'].includes(region))return;regions[region+'Collapsed']=collapsed;try{storage?.setItem(REGION_STORAGE,JSON.stringify(regions));}catch{}syncRegions();}
   const render = () => radioWorkspaceView({...viewContext(), castMarkup, linesMarkup, regions, dividerMarkup, railMarkup, headerCollapse,workToolbar:workSession.render(),workSaveButton:workSession.renderSaveButton(),startHtml:startMarkup(),hasWork:hasWork()});
-  function startMarkup(disabled=false){return renderComposerStart({kind:'radio',choices:[{label:composerStartText('createRadio'),description:composerStartText('createRadioHelp'),icon:'radio',attributes:'data-work-action="new"',disabled}],openDisabled:disabled,toolsHtml:hasWork()?'':workSession.renderSaveButton({statusOnly:true}),contentHtml:workSession.renderRecent({icon:'radio',disabled})});}
+  function startMarkup(disabled=false){return renderComposerStart({kind:'radio',choices:[{label:composerStartText('createRadio'),description:composerStartText('createRadioHelp'),icon:'radio',attributes:'data-work-action="new"',disabled}],openDisabled:disabled,toolsHtml:hasWork()?'':workSession.renderSaveButton({statusOnly:true}),contentHtml:workSession.renderRecent({items:recentAudio.project(workSession.getState().items),icon:'radio',disabled})});}
   function paintWorkState(){
     if(!host)return;
     const current=hasWork(),start=host.querySelector('[data-cr-start]');
@@ -180,6 +183,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     displayedWork=current;start.hidden=current;host.querySelector('.cr-scroll').hidden=!current;host.querySelector('[data-composer-execution]').hidden=!current;
     if(current && start.firstChild)start.replaceChildren();
     if(!current){const disabled=host.querySelector('[data-composer-workbar] [data-work-action=new]')?.disabled===true,html=startMarkup(disabled);if(start.innerHTML!==html)start.innerHTML=html;}
+    if(current)recentAudio.cancel();else void recentAudio.load(workSession.getState().items);
   }
   function rememberDisclosures() {
     for(const section of host?.querySelectorAll('details[data-cr-disclosure]') || []) disclosureState.set(section.dataset.crDisclosure, section.open);
@@ -526,7 +530,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     if(name==='release' && !state.releasing && !voicePreview.busy() && !state.jobs.some(active)){state.releasing=true;paintToolbar();try{const result=await request(route('/memory/release'),{});toast(tr(result.requested ? 'released' : 'busy'));}finally{state.releasing=false;paintToolbar();}}
   }
   function fail(error) {if(error.name==='AbortError' || !host)return;state.error=error.message;paintToolbar();}
-  function unmount(){voicePreview.unmount();aiSetup.close({notify:false,restoreFocus:false});sessionReady=false;if(state.submitting)state.uncertain=true;if(state.aiSubmitting)state.aiUncertain=true;workSession.unmount();splitters?.dispose();splitters=null;epoch++;controller?.abort();clearInterval(timer);clearTimeout(searchTimer);host=null;checking=false;polling=false;liveChecking=false;admitting=false;aiPolling=false;state.submitting=false;state.aiSubmitting=false;state.canceling=false;state.releasing=false;readNumber++;pickerRead++;backgroundRead++;}
+  function unmount(){recentAudio.cancel();voicePreview.unmount();aiSetup.close({notify:false,restoreFocus:false});sessionReady=false;if(state.submitting)state.uncertain=true;if(state.aiSubmitting)state.aiUncertain=true;workSession.unmount();splitters?.dispose();splitters=null;epoch++;controller?.abort();clearInterval(timer);clearTimeout(searchTimer);host=null;checking=false;polling=false;liveChecking=false;admitting=false;aiPolling=false;state.submitting=false;state.aiSubmitting=false;state.canceling=false;state.releasing=false;readNumber++;pickerRead++;backgroundRead++;}
   function mount(element,mountOptions={}) {
     unmount();state.loading=true;state.aiChecking=true;host=element;controller=new AbortController();choicesHtml=historyHtml=aiHtml=mediaKey=actionsHtml=backgroundKey='';host.innerHTML=render();voicePreview.mount(host);const options={signal:controller.signal};
     const columns=host.querySelector('.cr-columns'),remaining=other=>Math.max(0,columns.getBoundingClientRect().width-columns.querySelector(other).getBoundingClientRect().width-300-readPanelGeometry(columns).dividerWidth*2);

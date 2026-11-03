@@ -9,6 +9,7 @@ import { createComposerModelPurposeFilter } from './composer-model-purpose-filte
 import { filterImageModelInputs } from './comfy-image-workflow.mjs';
 import { filterVideoModelInputs } from './comfy-video-workflow.mjs';
 import { handleVideoComposerProjects } from './video-composer-project-policy.mjs';
+import { composerRecentJob } from './composer-recent-job.mjs';
 import { createComfyRuntimeEnvironmentReader } from './comfy-runtime-environments.mjs';
 import { createComfyCatalog } from './comfy-catalog.mjs';
 import { comfyEnvironmentIdentity } from './comfy-environment-operations.mjs';
@@ -1179,6 +1180,13 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     if (projectSource) env(decodeVideoEnvironment(projectSource[1]));
     const projectMediaResult = await videoProjectMedia.handle({ method, path, query, body }); if (projectMediaResult) return projectMediaResult;
     const editResult = await imageEditService.handle({ method, path, body }); if (editResult) return editResult;
+    const recentJobRoute=method==='GET'&&(query instanceof URLSearchParams?query.get('view'):query?.view)==='recent'?/^\/api\/comfy\/environments\/([^/]+)\/(image|music|radio)\/jobs\/([^/]+)$/.exec(path):null;
+    if(recentJobRoute){
+      const environmentId=decodeURIComponent(recentJobRoute[1]),kind=recentJobRoute[2],promptId=decodeURIComponent(recentJobRoute[3]);env(environmentId);
+      const job=state.jobs.find(row=>row.environmentId===environmentId&&row.promptId===promptId&&row.origin==='composer-'+kind),snapshot=composerRecentJob(job,{environmentId,promptId,kind});
+      if(!snapshot)throw fail(404,'This recent result does not belong to the selected Composer and environment.');
+      return {data:snapshot};
+    }
     const imageMcpResult = await imageMcp.handle({ method, path, query, body }); if (imageMcpResult) return imageMcpResult;
     const imageResult = await imageService.handle({ method, path, body }); if (imageResult) return imageResult;
     const radioAssetResult = await radioJobAssets.handle({ method, path, body }); if (radioAssetResult) return radioAssetResult;

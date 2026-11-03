@@ -2,6 +2,8 @@ import { t, getLocale } from './i18n.js';
 import './locales/composer-voice.js';
 import { createComposerWorkSession, workText } from './composer-work-session.js';
 import { renderComposerStart } from './composer-start.js';
+import { createComposerRecentAudio } from './composer-recent-audio.js';
+import { updateComposerRecentPreview } from './composer-recent.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { renderComposerExecution, paintComposerExecution } from './composer-execution.js';
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
@@ -94,6 +96,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   const setup=()=>state.catalog?.setupStatus||state.catalog?.setup;
   const busy=()=>state.submitting||state.uploading||state.settingUp||setup()?.status==='running'||state.saving||state.cancelling||micBusy()||state.jobs.some(active);
   const hasWork=()=>workSession?.hasCurrent()===true;
+  const recentAudio=createComposerRecentAudio({kind:'voice',fetcher,onPreview:(id,preview,options)=>{if(host&&!hasWork())updateComposerRecentPreview(host,id,preview,options);}});
   const ttsRuntime=()=>{
     const entries=Array.isArray(state.catalog?.ttsModels)?state.catalog.ttsModels:object(state.catalog?.ttsModels)?Object.values(state.catalog.ttsModels):[];
     return entries.find(item=>item.modelId===state.draft.model||item.id===state.draft.model)||(state.draft.model===TTS_MODEL?state.catalog?.tts:state.draft.model===TTS_SMALL_MODEL?state.catalog?.tts06:state.catalog?.cosy);
@@ -145,7 +148,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
 
   function startMarkup() {
     const disabled=!workSession.canCreateWork();
-    return renderComposerStart({kind:'voice',title:tr('title'),description:tr('description'),choices:[{label:tr('tts'),description:tr('ttsHelp'),icon:'volume-2',attributes:'data-voice-action="new-tts"',disabled},{label:tr('stt'),description:tr('sttHelp'),icon:'file-text',attributes:'data-voice-action="new-stt"',disabled}],openDisabled:disabled,contentHtml:workSession.renderRecent({icon:'volume-2',disabled})});
+    return renderComposerStart({kind:'voice',title:tr('title'),description:tr('description'),choices:[{label:tr('tts'),description:tr('ttsHelp'),icon:'volume-2',attributes:'data-voice-action="new-tts"',disabled},{label:tr('stt'),description:tr('sttHelp'),icon:'file-text',attributes:'data-voice-action="new-stt"',disabled}],openDisabled:disabled,contentHtml:workSession.renderRecent({items:recentAudio.project(workSession.getState().items),icon:'volume-2',disabled})});
   }
   function regionToggle(region,{rail=false}={}) {
     const isSetup=region==='setup',collapsed=regions[region+'Collapsed'];
@@ -235,7 +238,8 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     workSession.paint();
     const currentWork=hasWork(),start=host.querySelector('[data-voice-start]');
     start.hidden=currentWork;host.querySelector('[data-voice-body]').hidden=!currentWork;host.querySelector('[data-composer-execution]').hidden=!currentWork;
-    if(!currentWork){stopReferenceAsr();const html=startMarkup();if(start.innerHTML!==html)start.innerHTML=html;return;}
+    if(!currentWork){stopReferenceAsr();const html=startMarkup();if(start.innerHTML!==html)start.innerHTML=html;void recentAudio.load(workSession.getState().items);return;}
+    recentAudio.cancel();
     if(start.firstChild)start.replaceChildren();
     syncRegions();
     for(const node of host.querySelectorAll('[data-voice-tts]'))node.hidden=state.mode!=='tts';
@@ -604,6 +608,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     timer=setInterval(()=>{if(host&&!host.ownerDocument.hidden){void poll();void pollReferenceAsr();if(setup()?.status==='running'||runtimePrerequisite(model())?.status==='preparing')void refresh();}},pollMs);
   }
   function unmount() {
+    recentAudio.cancel();
     micEpoch++;micHandling=false;microphone?.cancel();microphone=null;micState={status:'idle',supported:false,elapsedSeconds:0};
     if(host){stopReferenceAsr();persist();}
     workSession?.unmount();splitters?.dispose();splitters=null;epoch++;controller?.abort();clearInterval(timer);clearTimeout(searchTimer);pickerRead++;host=null;sessionReady=false;polling=refreshing=false;
