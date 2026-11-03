@@ -1,8 +1,10 @@
 // Transport byte limits only. Owner field validation and request admission stay
 // with their existing services. Large media caps come from those owners.
-export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postprocessingJsonLimit }) {
+export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postprocessingJsonLimit } = {}) {
   // Exact/specialized routes precede broader families. These were previously
   // selected separately at readJson(), overriding the general route policy.
+  if (pathname === '/api/character-studio/pack/import') return 64 * 1024 * 1024 + 1024;
+  if (['/api/character-studio/collection', '/api/character-studio/collection/import'].includes(pathname)) return 4 * 1024 * 1024;
   if (pathname === '/api/mcp-composers/image-edit-native/generate') return 3 * 1024 * 1024;
   if (/^\/api\/synavique\/rooms\/[a-zA-Z0-9-]+\/attachments\/[a-zA-Z0-9-]+\/chunks$/.test(pathname)) return 2 * 1024 * 1024;
   if (pathname.startsWith('/api/mcp/operations')) return 300 * 1024;

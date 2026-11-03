@@ -233,13 +233,13 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     const handle=await fs.open(full,constants.O_RDONLY|(constants.O_NOFOLLOW||0));
     try{const info=await handle.stat({bigint:true});if(!info.isFile())throw failure(404,'The image is not a file.');const pathInfo=await fs.lstat(full,{bigint:true});if(signature(info)!==signature(pathInfo)||revision&&signature(info)!==r.signature)throw failure(409,'The image changed. Rescan its folder.');await validateRoot(s);return{handle,mime:MIME[path.extname(r.file).toLowerCase()],size:Number(info.size)};}catch(e){await handle.close();throw e;}
   }
-  async function readImageForEdit(id){
+  async function readImageForEdit(id,{original:originalBytes=false}={}){
     const r=row(id);
     if(!['.png','.jpg','.jpeg','.webp','.avif'].includes(path.extname(r.file).toLowerCase()))throw failure(400,'Choose a still image for editing.');
     if(removingSources.has(r.source_id)||deletionSources.has(r.source_id))throw failure(409,'This Gallery folder has an active file operation.');
     const original=await openFile(r);let opened=original;
     try{
-      opened=await openImagePreview(r)||original;
+      opened=originalBytes?original:await openImagePreview(r)||original;
       if(opened.size>64*1024*1024)throw failure(413,'Images for editing must be at most 64 MB.');
       const buffer=Buffer.alloc(opened.size);let offset=0;
       while(offset<buffer.length){const {bytesRead}=await opened.handle.read(buffer,offset,buffer.length-offset,offset);if(!bytesRead)throw failure(409,'The image changed. Rescan its folder.');offset+=bytesRead;}

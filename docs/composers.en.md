@@ -29,6 +29,16 @@ Review the active version before copying, saving, or sending it to Image or Comf
 
 Existing images can open the Edit workspace. Available basic tools, masks, structural guides, and natural-language editing depend on the chosen method. Compare the output before saving it as a separate result. [MOSS editing](moss-image.md) redraws a whole image and does not guarantee preservation of identity or unrequested details.
 
+## Character
+
+Generate candidates or choose an image asset, confirm the reference face, and prepare the reference views you need. After confirmation, the left panel shows a compact profile; expand the original generation settings when needed. Resize or collapse the panel using the shared workspace controls.
+
+**New version of this character** carries the reference image and views into a separate character. Editing the reference image also starts a new version. A reference view's pencil button opens the existing image editor. Save the result, then choose **Apply to Character** to return it to that slot. Changed views need approval again, and their previous images remain in history.
+
+Use **Create selected reference views** to select views and generate them in sequence. Stop prevents the next submission; an already submitted job remains visible through the existing task manager. Resume a stopped batch or retry only its failed views.
+
+Open Trash from the bottom of the saved-character list to restore or permanently remove a character record. Image and video files are preserved. Settings JSON stores the authored setup; **Export character pack** also includes the original images. Packs support up to 64 images and 32 MiB of original image bytes, including embedded image metadata. Importing a pack creates a new character and new image assets.
+
 ## Video
 
 Choose a model and a supported input mode, then supply starting/ending images or references where available. Describe the scene's action and set its duration, dimensions, and FPS. The displayed frame count follows that model's frame grid. Technical input limits and recorded successful runs are different from quality or memory guarantees.

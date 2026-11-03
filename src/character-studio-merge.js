@@ -1,4 +1,4 @@
-import { normalizeCharacterCollection, characterIsDeleted } from './character-studio-state.js';
+import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged } from './character-studio-state.js';
 
 const clone=value=>value===undefined?undefined:structuredClone(value);
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -7,19 +7,28 @@ export const sameCharacterState=(left,right)=>JSON.stringify(canonical(left))===
 const conflict=path=>Object.assign(new Error('Characters changed in the same field in another window. Your local draft was preserved.'),{code:'CHARACTER_CONFLICT',status:409,path});
 const metadata=new Set(['updatedAt','saveKind','savedAt']);
 const content=row=>Object.fromEntries(Object.entries(row||{}).filter(([key])=>!metadata.has(key)));
+const lifecycleVersion=row=>row?.lifecycleVersion||0;
+const authoringContent=row=>Object.fromEntries(Object.entries(content(row)).filter(([key])=>!['lifecycleVersion','deletedAt','purgedAt'].includes(key)));
 const stamp=row=>Date.parse(row?.savedAt||row?.updatedAt)||0;
 const progress=['pending','submitting','queued','running','saving'],terminal=new Set(['complete','failed','canceled']);
+const preSubmitCanceled=row=>row?.status==='canceled'&&row.preSubmitCanceled===true&&!row.nativeId&&!row.promptId&&!row.assetId;
 
 function job(baseline,local,remote,path){
   if(!local)return clone(remote);if(!remote)return clone(local);
   for(const key of ['requestId','environmentId','kind','role','canonicalId','sourceAssetId','owner']){
     if(baseline?.[key]!==undefined&&[local,remote].some(row=>row[key]!==baseline[key]))throw conflict(path+'.'+key);
   }
-  const statuses=[baseline?.status,local.status,remote.status].filter(Boolean),outcomes=[...new Set(statuses.filter(value=>terminal.has(value)))];
+  // A stop before owner admission remains a stopped local plan, but does not
+  // fence off an explicit resume of the same never-submitted request ID.
+  if(!terminal.has(baseline?.status)){
+    if(preSubmitCanceled(local)&&sameCharacterState(remote,baseline))return clone(local);
+    if(preSubmitCanceled(remote)&&sameCharacterState(local,baseline))return clone(remote);
+  }
+  const statuses=[baseline,local,remote].filter(row=>row&&!preSubmitCanceled(row)).map(row=>row.status).filter(Boolean),outcomes=[...new Set(statuses.filter(value=>terminal.has(value)))];
   if(outcomes.length>1)throw conflict(path+'.status');
   const withoutStatus=row=>row?Object.fromEntries(Object.entries(row).filter(([key])=>key!=='status')):undefined;
   const merged=mergeValue(withoutStatus(baseline),withoutStatus(local),withoutStatus(remote),path);
-  merged.status=outcomes[0]||(statuses.every(value=>progress.includes(value))?progress[Math.max(...statuses.map(value=>progress.indexOf(value)))]:mergeValue(baseline?.status,local.status,remote.status,path+'.status'));
+  merged.status=outcomes[0]||(!statuses.length||preSubmitCanceled(local)&&preSubmitCanceled(remote)?'canceled':statuses.every(value=>progress.includes(value))?progress[Math.max(...statuses.map(value=>progress.indexOf(value)))]:mergeValue(baseline?.status,local.status,remote.status,path+'.status'));
   return merged;
 }
 
@@ -51,8 +60,18 @@ function mergeValue(baseline,local,remote,path){
   throw conflict(path);
 }
 function character(baseline,local,remote){
+  // A purge keeps its identity fence even when a stale client has all the old
+  // images. Only the explicit lifecycle operation can advance a normal row.
+  const purged=[baseline,local,remote].filter(characterIsPurged).sort((a,b)=>lifecycleVersion(b)-lifecycleVersion(a))[0];
+  if(purged)return clone(purged);
   if(!local)return clone(remote||baseline);
   if(!remote)return clone(local||baseline);
+  if(lifecycleVersion(baseline)>Math.max(lifecycleVersion(local),lifecycleVersion(remote)))return clone(baseline);
+  if(lifecycleVersion(local)!==lifecycleVersion(remote)){
+    const authority=lifecycleVersion(local)>lifecycleVersion(remote)?local:remote,stale=authority===local?remote:local;
+    if(baseline&&lifecycleVersion(stale)===lifecycleVersion(baseline)&&!sameCharacterState(authoringContent(stale),authoringContent(baseline)))throw conflict(local.id+'.lifecycleVersion');
+    return clone(authority);
+  }
   if(characterIsDeleted(remote)){
     if(baseline&&!characterIsDeleted(baseline)&&!characterIsDeleted(local)&&!sameCharacterState(content(local),content(baseline)))throw conflict(local.id+'.deletedAt');
     return clone(remote);

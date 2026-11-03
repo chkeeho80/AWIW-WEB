@@ -1022,5 +1022,6 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     finally{if(isCurrent(own)){busy='';paintSource();paintControls();if(source)void refreshPreparationStatus();}}
   }
   return {mount,unmount,open,getSessionState,exportState,restoreState,setExecutionEnvironment,
+    async acceptCandidate(){if(!candidate||!getSessionState().canChangeSource)return false;await action('apply',undefined);return !candidate;},
     setExecutionBinding(value){if(getSessionState().canChangeSource&&!guideActivity()&&value?.environmentId===environmentId)executionBinding=composerExecutionBinding(value);}};
 }

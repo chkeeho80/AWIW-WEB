@@ -186,7 +186,7 @@ async function serveHandle(request,response,file){
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
 const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','directorChat','directorWorkspace','synavique','mcpAudit','activityObserver','settings',
-  'environmentMigration','modelAssetCatalog','modelRoleOverrides','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance','mcpComposers','mcpImageEditSave','mcpAssets',
+  'environmentMigration','modelAssetCatalog','modelRoleOverrides','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance','characterPacks','mcpComposers','mcpImageEditSave','mcpAssets',
   'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','imageEditPromptAssist','imageEditGuidance','imageRemix','musicVideo','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'promptReferences','radioAi','musicAi','promptAi','prompts','characterStudio','composerWorks','library','activity'];
 
@@ -198,7 +198,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const activity=await start('activity',createActivityService,{dataDir:resolve(dataDir)});
   const workspaces=new Map(),assetReferenceGuard=createAssetReferenceGuard();
   const deferredKinds={promptReferences:'prompt-reference',radioAi:'radio-ai',voice:'voice',musicAi:'music-ai',videoIdeas:'video-ai',director:'director-ai',imageRemix:'image-remix'};
-  const defer=(name,id,prefix,load,{idle={},objects=[]}={})=>{
+  const defer=(name,id,prefix,load,{idle={},objects=[],workspace=true}={})=>{
     const service=createDeferredService({load,matches:path=>(path===prefix||path.startsWith(prefix+'/'))&&!(name==='prompts'&&/^\/api\/prompts\/(?:ai|references)(?:\/|$)/.test(path)),
       idle:{activityJobs:()=>[],busy:()=>false,activeCount:()=>0,activitySaved:()=>[],...idle},objects,isClosing:()=>lifecycle.closing,
       onLoaded:owner=>{
@@ -208,7 +208,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(name==='prompts')for(const data of owner.activitySaved())activity.capture({kind:'prompt-saved',data,imported:true});
       }});
     lifecycle.register(name,()=>service.close());
-    workspaces.set(id,{name,service});
+    if(workspace)workspaces.set(id,{name,service});
     return service;
   };
   const featureFactory=(name,module,exportName,options)=>async()=>{
@@ -316,6 +316,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   components=await start('components',createComponentsService,{dataDir:resolve(dataDir),library,getEnvironment:id=>comfy.getModelHubEnvironment(id),listEnvironments:()=>comfy.listEnvironments(),getVerifiedHash:file=>modelHub.verifiedHash(file),onActivity});
   const prompts=defer('prompts','prompts','/api/prompts',featureFactory('prompts','./backend/prompts.mjs','createPromptsService',()=>({dataDir:resolve(dataDir),onSaved:data=>onActivity({kind:'prompt-saved',data})})));
   const characterStudio=defer('characterStudio','character-studio','/api/character-studio',featureFactory('characterStudio','./backend/character-studio.mjs','createCharacterStudioService',()=>({dataDir:resolve(dataDir),referenceMutation:assetReferenceGuard.write})));
+  const characterPacks=defer('characterPacks','character-packs','/api/character-studio/pack',featureFactory('characterPacks','./backend/character-pack.mjs','createCharacterPackService',()=>({dataDir:resolve(dataDir),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Character packs'),characterStudio,readImage:(id,options)=>gallery.readImageForEdit(id,options),indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)})),{workspace:false});
   const composerWorks=defer('composerWorks','composer-works','/api/composer/works',featureFactory('composerWorks','./backend/composer-works.mjs','createComposerWorksService',()=>({dataDir:resolve(dataDir),referenceMutation:assetReferenceGuard.write})));
   const voiceModelContexts=async()=>{
     const environments=comfy.listEnvironments().filter(item=>item.root);
@@ -449,7 +450,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
-  const services=[appUpdates,synavique,directorWorkspace,directorChat,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,mcpAssets,mcpComposers,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,characterStudio,composerWorks];
+  const services=[appUpdates,synavique,directorWorkspace,directorChat,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,mcpAssets,mcpComposers,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,characterPacks,characterStudio,composerWorks];
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
     isForegroundBusy:()=>library.isForegroundBusy()||
@@ -493,7 +494,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           await entry.service.ready();
           send(request,response,200,{workspace:workspaceReady[1],ready:true});return;
         }
-        const body=mutation?await readJson(request,pathname==='/api/character-studio/collection'||pathname==='/api/character-studio/collection/import'?4*1024*1024:requestJsonBodyLimit(pathname,requestBodyLimits)):null;
+        const body=mutation?await readJson(request,requestJsonBodyLimit(pathname,requestBodyLimits)):null;
         signal.throwIfAborted();
         if(mutation&&pathname.startsWith('/api/gallery/sources'))await library.yieldBackgroundHashes();
         // Read a small before-change snapshot only for changes recorded here.
@@ -684,6 +685,13 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       if(directorError){send(request,response,code,{error:directorError});return;}
       const detail={message:shutdownAbort?'The local server is shutting down.':code===500?'The request failed. Check the local server.':error.message};
       if(code!==500&&typeof error.code==='string')detail.code=error.code;
+      if(pathname==='/api/character-studio/pack/import'&&error.code==='CHARACTER_PACK_IMPORT_PARTIAL'&&code===502&&error.details){
+        const text=value=>typeof value==='string'?value.slice(0,4096):'';
+        const values=error.details;
+        detail.details={importId:text(values.importId),characterId:text(values.characterId),causeCode:text(values.causeCode),
+          files:(Array.isArray(values.files)?values.files:[]).slice(0,64).map(row=>({path:text(row.path),mediaId:text(row.mediaId)})),
+          assetMappings:(Array.isArray(values.assetMappings)?values.assetMappings:[]).slice(0,64).map(row=>({mediaId:text(row.mediaId),assetId:text(row.assetId),sourceId:text(row.sourceId)}))};
+      }
       if(code!==500&&typeof error.messageCode==='string'){
         detail.messageCode=error.messageCode;
         if(error.messageValues&&typeof error.messageValues==='object'&&!Array.isArray(error.messageValues))detail.messageValues=error.messageValues;
@@ -708,7 +716,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   server.requestTimeout=30000;
   server.headersTimeout=15000;
   library.reconcileSources?.();
-  return {server,synavique,directorChat,directorWorkspace,activity,settings,aiConnections,remoteAiConnections,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,promptReferences,musicAi,radioAi,voice,videoIdeas,musicVideo,director,imageRemix,studio,modelActions,assetDeletions,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,close:()=>lifecycle.close()};
+  return {server,synavique,directorChat,directorWorkspace,activity,settings,aiConnections,remoteAiConnections,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,promptReferences,musicAi,radioAi,voice,videoIdeas,musicVideo,director,imageRemix,studio,modelActions,assetDeletions,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

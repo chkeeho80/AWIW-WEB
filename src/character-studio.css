@@ -1,5 +1,38 @@
 @import './image-edit-source-picker.css';
 
+/* Character uses the shared panel controller, splitter persistence and reset. */
+.character-studio .cs-workspace[data-workbench-region-layout] {grid-template-columns:minmax(0,var(--workbench-region-size,var(--workbench-region-default,320px))) minmax(0,1fr);gap:0;}
+.character-studio .cs-workspace[data-workbench-region-collapsed=true] {grid-template-columns:32px minmax(0,1fr);gap:12px;}
+.character-studio .cs-setup.workbench-region-panel {display:flex;flex-direction:row;border:0;background:transparent;overflow:visible;}
+.character-studio .workbench-region-main {display:flex;flex:1;min-width:0;min-height:0;border:1px solid var(--line);background:var(--surface);}
+.character-studio .workbench-region-content {display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;overflow:hidden;}
+.character-studio .workbench-region-rail {position:relative;display:flex;flex:none;width:12px;min-height:0;}
+.character-studio .workbench-region-resize {position:absolute;inset:0;}
+.character-studio .workbench-region-panel[data-workbench-region-collapsed=true] .workbench-region-rail {width:32px;flex-direction:column;align-items:center;gap:8px;border-radius:8px;background:var(--panel-closed-fill);}
+.character-studio .workbench-region-toggle {display:grid;place-items:center;flex:none;width:32px;height:32px;border:0;background:transparent;color:var(--muted);cursor:pointer;}
+.character-studio .workbench-region-label {writing-mode:vertical-rl;color:var(--muted);font-size:11px;}
+.character-studio .cs-profile-summary {display:grid;gap:8px;margin:18px 0;padding-bottom:16px;border-bottom:1px solid var(--line);}
+.character-studio .cs-profile-summary > strong {font-size:16px;}
+.character-studio .cs-profile-summary p {margin:0;color:var(--muted);font-size:12px;line-height:1.7;}
+.character-studio .cs-profile-summary :is(span,small) {font-size:11px;color:var(--muted);}
+.character-studio .cs-version-actions {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px;}
+.character-studio .cs-profile-settings > summary {color:var(--muted);font-size:12px;cursor:pointer;}
+.character-studio .cs-batch-toolbar {display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;padding-bottom:6px;}
+.character-studio [data-cs-batch-status]:empty {display:none;}
+.character-studio [data-cs-batch-status] {display:grid;gap:6px;flex:1;min-width:180px;font-size:11px;}
+.character-studio [data-cs-batch-status] small {color:var(--muted);line-height:1.6;}
+.character-studio .cs-batch-actions {display:flex;flex-wrap:wrap;gap:6px;}
+.character-studio .cs-batch-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0;}
+.character-studio .cs-batch-options label {display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:5px;}
+.character-studio .cs-batch-options input[type=checkbox] {width:16px;height:16px;flex:none;padding:0;}
+.character-studio .cs-batch-options label > span {display:grid;gap:4px;font-size:12px;}
+.character-studio .cs-batch-options small {color:var(--muted);font-size:11px;}
+.character-studio :is(.cs-confirm-dialog,.cs-batch-dialog)>footer {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:16px;}
+.character-studio .cs-confirm-dialog {max-width:min(520px,calc(100vw - 32px));padding:20px;}
+.character-studio .cs-confirm-dialog p {line-height:1.7;font-size:13px;}
+.character-studio [data-cs-library-footer] {display:flex;justify-content:flex-end;margin-top:14px;padding-top:10px;border-top:1px solid var(--line);}
+@media(max-width:760px){.character-studio .cs-workspace[data-workbench-region-layout]{display:flex;flex-direction:column;overflow:auto;gap:12px;}.character-studio .cs-setup.workbench-region-panel{flex:none;max-height:60dvh;}.character-studio .cs-results{flex:none;min-height:520px;}.character-studio .workbench-region-rail{display:none;}.character-studio .cs-batch-options{grid-template-columns:1fr;}}
+
 .character-studio .cs-reference-open {display:block;width:100%;height:100%;min-width:0;min-height:0;padding:0;border:0;background:transparent;cursor:zoom-in;overflow:hidden;}
 .character-studio .cs-inspect-dialog {width:min(960px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:18px;border:1px solid var(--line);background:var(--surface);color:var(--ink);}
 .character-studio .cs-inspect-dialog::backdrop {background:rgb(0 0 0 / .65);}
@@ -195,7 +228,7 @@
 }
 .character-studio .cs-reference-state { flex:none; color:var(--muted); font-size:9px; line-height:1.4; white-space:nowrap; }
 .character-studio .cs-reference-state.is-approved { color:var(--accent); }
-.character-studio .cs-reference-image { display:grid; place-items:center; flex:none; min-width:0; height:clamp(132px,calc((100dvh - 480px)/2),300px); background:var(--studio-preview,var(--background)); overflow:hidden; }
+.character-studio .cs-reference-image { display:grid; place-items:center; flex:none; min-width:0; height:clamp(132px,calc((100dvh - 530px)/2),280px); background:var(--studio-preview,var(--background)); overflow:hidden; }
 .character-studio .cs-reference-open > img { display:block; width:100%; height:100%; min-width:0; min-height:0; object-fit:contain; }
 .character-studio .cs-reference-image > span { color:var(--muted); }
 .character-studio .cs-reference-image .icon { width:23px; height:23px; }

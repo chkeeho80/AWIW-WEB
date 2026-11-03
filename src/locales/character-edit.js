@@ -1,0 +1,6 @@
+import { registerMessages } from '../i18n.js';
+
+registerMessages('characterEdit',{
+  en:{title:'Edit for {name}',unnamed:'Character',help:'Save the edited image, then apply it to this Character. The source image stays in Assets.',save:'Save edited image',apply:'Apply to Character',back:'Back to Character',cancel:'Cancel return link',saved:'Saved image ready to apply',waiting:'No saved edit yet',applied:'Applied to Character',canceled:'Return link canceled. Images and editing work are preserved.',saveFailed:'Save an edited image before applying it to Character.',busy:'Finish the current edit before continuing.',error:'The Character could not accept this image. Your saved image remains in Assets.',targetChanged:'This Character or reference changed. Your saved image remains in Assets.'},
+  ko:{title:'{name} 이미지 편집',unnamed:'캐릭터',help:'편집 이미지를 저장한 뒤 캐릭터에 적용하세요. 원본 이미지는 자산에 보존됩니다.',save:'편집 이미지 저장',apply:'캐릭터에 적용',back:'캐릭터로 돌아가기',cancel:'돌려보내기 취소',saved:'저장한 이미지를 적용할 수 있어요',waiting:'아직 저장한 편집 이미지가 없어요',applied:'캐릭터에 적용했어요',canceled:'돌려보내기를 취소했어요. 이미지와 편집 작업은 보존됩니다.',saveFailed:'편집 이미지를 저장한 뒤 캐릭터에 적용하세요.',busy:'현재 편집 작업이 끝난 뒤 다시 시도하세요.',error:'캐릭터에 적용하지 못했어요. 저장한 이미지는 자산에 남아 있습니다.',targetChanged:'캐릭터나 참조 이미지가 변경됐어요. 저장한 이미지는 자산에 남아 있습니다.'},
+});

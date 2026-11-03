@@ -3,13 +3,19 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { normalizeCharacterCollection, characterIsDeleted } from '../src/character-studio-state.js';
+import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter } from '../src/character-studio-state.js';
 
 export const CHARACTER_COLLECTION_MAX_BYTES = 4 * 1024 * 1024;
 const collectionPath = '/api/character-studio/collection';
 const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const clone = value => structuredClone(value);
+const activeJobs = row => row?.jobs?.some(job => !['complete', 'failed', 'canceled'].includes(job.status));
+const lifecycleVersion = row => row?.lifecycleVersion || 0;
+function nextLifecycle(row) {
+  if (lifecycleVersion(row) >= Number.MAX_SAFE_INTEGER) throw fail(409, 'CHARACTER_LIFECYCLE_LIMIT', 'Export this character before changing its lifecycle.');
+  return lifecycleVersion(row) + 1;
+}
 function normalize(value) {
   try {
     if (Buffer.byteLength(JSON.stringify(value)) > CHARACTER_COLLECTION_MAX_BYTES) throw fail(413, 'CHARACTER_TOO_LARGE', 'Character data exceeds 4 MiB.');
@@ -35,9 +41,13 @@ function preserveOmitted(incoming, previous) {
   const included = new Set(incoming.items.map(row => row.id));
   const items = [...incoming.items.map(row => {
     const old = before.get(row.id);
+    if (characterIsPurged(old)) return clone(old);
+    if (old && lifecycleVersion(row) < lifecycleVersion(old)) return clone(old);
+    if (old && lifecycleVersion(row) > lifecycleVersion(old) || !old && (characterIsPurged(row) || lifecycleVersion(row) !== 0)) throw fail(409, 'CHARACTER_LIFECYCLE_CONFLICT', 'Use the explicit character lifecycle action.');
+    if (characterIsPurged(row)) throw fail(409, 'CHARACTER_LIFECYCLE_CONFLICT', 'Use the explicit character purge action.');
     if (characterIsDeleted(old)) return clone(old);
     if (characterIsDeleted(row) && (old || row).jobs.some(job => !['complete', 'failed', 'canceled'].includes(job.status))) throw fail(409, 'CHARACTER_BUSY', 'Finish the retained generation request before deleting this character.');
-    if (characterIsDeleted(row) && old) return { ...clone(old), deletedAt: row.deletedAt, updatedAt: row.deletedAt };
+    if (characterIsDeleted(row) && old) return { ...clone(old), deletedAt: row.deletedAt, updatedAt: row.deletedAt, lifecycleVersion: nextLifecycle(old) };
     return row;
   }), ...previous.items.filter(row => !included.has(row.id))];
   return workspace(items, incoming.openIds, incoming.activeId);
@@ -104,24 +114,56 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
       const items = clone(current.state.items), idMappings = [];
       for (const row of incoming.state.items) {
         const existing = items.find(item => item.id === row.id);
-        if (!existing) { if(characterIsDeleted(row)&&row.jobs.some(job=>!['complete','failed','canceled'].includes(job.status)))throw fail(409,'CHARACTER_BUSY','Finish the retained generation request before deleting this character.');items.push(clone(row)); idMappings.push({ from: row.id, to: row.id }); continue; }
+        if (!existing) { if(characterIsDeleted(row)&&activeJobs(row))throw fail(409,'CHARACTER_BUSY','Finish the retained generation request before deleting this character.');items.push(characterIsPurged(row)?createPurgedCharacter(row,row.purgedAt,0):{...clone(row),lifecycleVersion:0}); idMappings.push({ from: row.id, to: row.id }); continue; }
         // A retained deletion is permanent for this identity, including old
         // browser caches/imports that predate deletion support.
         if (characterIsDeleted(existing)) { idMappings.push({ from: row.id, to: existing.id }); continue; }
+        // Restored records cannot be re-deleted or forked by stale recovery/import snapshots.
+        if (lifecycleVersion(row) < lifecycleVersion(existing) || characterIsPurged(row)) { idMappings.push({ from: row.id, to: existing.id }); continue; }
+        if (lifecycleVersion(row) > lifecycleVersion(existing)) throw fail(409, 'CHARACTER_LIFECYCLE_CONFLICT', 'Use the explicit character lifecycle action.');
         if (characterIsDeleted(row)) {
           if (existing.jobs.some(job => !['complete', 'failed', 'canceled'].includes(job.status))) throw fail(409, 'CHARACTER_BUSY', 'Finish the retained generation request before deleting this character.');
-          Object.assign(existing, { deletedAt: row.deletedAt, updatedAt: row.deletedAt }); idMappings.push({ from: row.id, to: row.id }); continue;
+          Object.assign(existing, { deletedAt: row.deletedAt, updatedAt: row.deletedAt, lifecycleVersion: nextLifecycle(existing) }); idMappings.push({ from: row.id, to: row.id }); continue;
         }
         if (isDeepStrictEqual(existing, row)) { idMappings.push({ from: row.id, to: row.id }); continue; }
         const retained = items.find(item => !characterIsDeleted(item) && sameCharacter(item, row));
         if (retained) { idMappings.push({ from: row.id, to: retained.id }); continue; }
         let id; do { id = randomUUID(); } while (items.some(item => item.id === id));
-        items.push({ ...clone(row), id }); idMappings.push({ from: row.id, to: id });
+        const fork = { ...clone(row), id, lifecycleVersion: 0 };
+        if (fork.referenceBatch) fork.referenceBatch = { ...fork.referenceBatch, characterId: id,
+          ...(!['complete', 'failed'].includes(fork.referenceBatch.phase) ? { phase: 'paused', reason: 'stopped' } : {}),
+          roles: fork.referenceBatch.roles.map(item => item.phase === 'running' ? { ...item, phase: 'paused' } : item) };
+        items.push(fork); idMappings.push({ from: row.id, to: id });
       }
       const selected = idMappings.find(row => row.from === incoming.state.activeId)?.to;
       const mappedOpen = incoming.state.openIds.map(id => idMappings.find(row => row.from === id)?.to).filter(Boolean);
       const state = workspace(items, [...current.state.openIds, ...mappedOpen], selected || current.state.activeId);
       return { ...await commit(state), idMappings };
+    });
+  }
+  async function lifecycle(body) {
+    if (!plain(body) || Object.keys(body).some(key => !['revision', 'id', 'action'].includes(key))
+      || typeof body.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(body.id)
+      || !['trash', 'restore', 'purge'].includes(body.action)) throw fail(400, 'CHARACTER_LIFECYCLE_INVALID', 'Choose one character and a lifecycle action.');
+    const expectedRevision = revision(body.revision), { id, action } = body;
+    return enqueue(async () => {
+      expected(expectedRevision);
+      const row = current.state.items.find(item => item.id === id);
+      if (!row) throw fail(404, 'CHARACTER_NOT_FOUND', 'This character no longer exists.');
+      if (characterIsPurged(row)) throw fail(409, 'CHARACTER_PURGED', 'This character record was permanently removed. Its media files were preserved.');
+      if (activeJobs(row)) throw fail(409, 'CHARACTER_BUSY', 'Finish the retained generation request before changing this character.');
+      if (action === 'trash' && characterIsDeleted(row) || action !== 'trash' && !characterIsDeleted(row)) throw fail(409, 'CHARACTER_LIFECYCLE_INVALID', action === 'trash' ? 'This character is already in Trash.' : 'Move this character to Trash first.');
+      const at = new Date().toISOString(), generation = nextLifecycle(row);
+      let next = action === 'purge' ? createPurgedCharacter(row, at, generation) : { ...clone(row), lifecycleVersion: generation, updatedAt: at, saveKind: 'auto' };
+      delete next.savedAt;
+      if (next.referenceBatch && !['complete', 'failed'].includes(next.referenceBatch.phase)) next.referenceBatch = { ...next.referenceBatch, phase: 'paused', updatedAt: at, reason: 'stopped', roles: next.referenceBatch.roles.map(item => item.phase === 'running' ? { ...item, phase: 'paused' } : item) };
+      if (action === 'trash') next.deletedAt = at;
+      if (action === 'restore') {
+        if (current.state.items.filter(item => !characterIsDeleted(item)).length >= 64) throw fail(409, 'CHARACTER_LIMIT', 'Close or remove another character before restoring this one.');
+        delete next.deletedAt;
+      }
+      const items = current.state.items.map(item => item.id === id ? next : item);
+      return commit(workspace(items, current.state.openIds, current.state.activeId));
     });
   }
   async function referenceUsage() {
@@ -134,12 +176,13 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
     }
     return { assetIds, promptIds: new Set(), complete: !storageError };
   }
-  return { get, save, importCollection, referenceUsage,
+  return { get, save, importCollection, lifecycle, referenceUsage,
     async handle({ method, path: route, body = {} } = {}) {
-      if (route !== collectionPath && route !== collectionPath + '/import') return null;
+      if (![collectionPath, collectionPath + '/import', collectionPath + '/lifecycle'].includes(route)) return null;
       if (route === collectionPath && ['GET', 'HEAD'].includes(method)) return { data: await get() };
       if (route === collectionPath && method === 'PUT') return { data: await save(body) };
       if (route === collectionPath + '/import' && method === 'POST') return { data: await importCollection(body) };
+      if (route === collectionPath + '/lifecycle' && method === 'POST') return { data: await lifecycle(body) };
       throw fail(405, 'CHARACTER_METHOD_INVALID', 'Use GET, PUT or the explicit import action.');
     },
     async close() { closed = true; await mutations; await store.flush(); },

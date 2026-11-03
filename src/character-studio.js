@@ -1,5 +1,7 @@
 import { t, getLocale } from './i18n.js';
 import './locales/character-studio.js';
+import './locales/character-evolution.js';
+import { exportCharacterPack, readCharacterPack, importCharacterPack } from './character-pack.js';
 import { renderComposerWorkbar, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, workText } from './composer-workbar.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { renderComposerStart } from './composer-start.js';
@@ -9,7 +11,9 @@ import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHA
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterStudioSync } from './character-studio-sync.js';
 import { mergeCharacterCollections } from './character-studio-merge.js';
-import { normalizeCharacterGeneration, characterReferencePrompt, characterCandidatePrompt, characterIsDeleted } from './character-studio-state.js';
+import { createWorkbenchRegionPanel } from './workbench-region-panel.js';
+import { createCharacterReferenceQueue } from './character-reference-queue.js';
+import { normalizeCharacterGeneration, characterReferencePrompt, characterCandidatePrompt, characterIsDeleted, characterIsPurged, createCharacterVariant, createPurgedCharacter } from './character-studio-state.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const terminal = job => ['complete','failed','canceled'].includes(job.status);
@@ -17,19 +21,24 @@ const imageUrl = row => row?.assetId ? '/api/gallery/images/'+encodeURIComponent
 const skinColors = {fair:'#f4d9c6',light:'#e6bc99',medium:'#c89573',tan:'#ac7854',brown:'#87583d',deep:'#533728'};
 
 /** A character owns its selected identity and references; generation stays with existing Image owners. */
-export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{},openVideo,openInfluencer,fetcher=(...args)=>fetch(...args),storage,sessionStorage,pollMs=2200,readOnly=globalThis.document?.querySelector('meta[name="awiw-character-preview"]')?.content==='read-only'}={}) {
+export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{},openVideo,openInfluencer,openImageEdit,fetcher=(...args)=>fetch(...args),storage,sessionStorage,pollMs=2200,readOnly=globalThis.document?.querySelector('meta[name="awiw-character-preview"]')?.content==='read-only'}={}) {
   const tr = (key,values) => t('characterStudio.'+key,values);
+  const ex = (key,values) => t('characterEvolution.'+key,values);
   const api = createCharacterStudioApi({fetcher}), store = createCharacterStudioStore({storage});
   let collection, storageError='', initialLoadFailed=false, host, events, timer, polling=false, loading=false, loadEpoch=0;
   let environments=[], catalog=null, editCatalog=null, catalogEnvironmentId='',connectionError='', selectedAsset='', activeGroup='identity',sourceTarget='',sourceSelection=0;
   let sharedReady=readOnly,sharedStatus={phase:'loading'},saveTimer=null,dirty=false,editVersion=0,generationRole='',loraTarget='candidate',workQuery='',syncPaintNeeded=false,syncRefreshNeeded=false,syncPaintTimer=null;
+  let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false;
+  const jobWaiters=new Map(),appliedEditTokens=new Set();
+  const profilePanel=createWorkbenchRegionPanel({key:'character-profile',label:()=>ex('profile'),defaultWidth:320,min:248,max:480,maxRatio:.45});
   const manualRequests=new Map(),contentSignature=row=>JSON.stringify(Object.fromEntries(Object.keys(row).filter(key=>!['saveKind','savedAt'].includes(key)).sort().map(key=>[key,row[key]])));
   try { collection=store.load(); } catch(error) { collection={items:[],openIds:[],activeId:''}; storageError=error.message; initialLoadFailed=true; }
   let localBaseline=structuredClone(collection);
   const liveItems = () => collection.items.filter(item=>!characterIsDeleted(item));
   const current = () => liveItems().find(item=>item.id===collection.activeId);
   const effectiveEnvironment = draft => environments.some(row=>row.id===draft?.environmentId)?draft.environmentId:(environments.find(row=>row.defaultForNewWork)||environments[0])?.id||'';
-  const busy = () => !sharedReady||collection.items.some(item=>item.jobs.some(job=>!terminal(job)));
+  const nativeBusy = () => collection.items.some(item=>item.jobs.some(job=>!terminal(job)));
+  const busy = () => !sharedReady||nativeBusy()||Boolean(referenceQueue?.isRunning());
   const pending = () => collection.items.flatMap(draft=>draft.jobs.filter(job=>!terminal(job)).map(job=>({draft,job})));
   const canonical = () => current()?.candidates.find(row=>row.assetId===current().canonicalId);
   const recipe = () => catalogEnvironmentId===effectiveEnvironment(current())?catalog?.recipes?.find(row=>row.id===current()?.candidateRecipeId):null;
@@ -60,6 +69,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
     selectedAsset=activeId===collection.activeId&&current()?.candidates.some(row=>row.assetId===selection)?selection:current()?.canonicalId||'';
     if(sharedReady&&environmentId!==effectiveEnvironment(current())){catalog=null;editCatalog=null;catalogEnvironmentId='';syncRefreshNeeded=true;if(loading){loadEpoch++;loading=false;}}
     initialLoadFailed=false;storageError='';dirty=pending;
+    notifyJobWaiters();
+    if(referenceQueue&&!referenceQueue.isRunning())restoreQueueView();
     if(sharedReady){syncPaintNeeded=true;clearTimeout(syncPaintTimer);syncPaintTimer=setTimeout(repaintSynced,0);}
   }
   function repaintSynced() {
@@ -90,6 +101,105 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
     if(!draft.candidates.some(item=>item.assetId===row.assetId))draft.candidates.push(row);
     selectedAsset=row.assetId;persist();paint();return true;
   }});
+  referenceQueue=createCharacterReferenceQueue({
+    canRun:plan=>visible()&&current()?.id===plan.characterId&&current()?.canonicalId===plan.canonicalId&&!storageError&&!loading&&pending().every(({job})=>referenceQueue.getStatus()?.roles.some(row=>row.requestId===job.requestId)),
+    runRole:runReferenceRole,
+    onChange:plan=>{
+      if(queueRestoring||!plan)return;
+      const draft=collection.items.find(row=>row.id===plan?.characterId&&!characterIsDeleted(row));
+      if(!draft||draft.canonicalId!==plan.canonicalId)return;
+      draft.referenceBatch=structuredClone(plan);queuePlanId=draft.id;queueLoadedSignature=JSON.stringify(plan);
+      void persist({touchId:draft.id});
+      paintBatchStatus();
+    },
+  });
+
+  function notifyJobWaiters(){
+    for(const [id,waiters] of jobWaiters){const job=collection.items.flatMap(row=>row.jobs).find(row=>row.requestId===id);if(!job||!terminal(job)&&!['uncertain','unknown'].includes(job.status))continue;for(const waiter of waiters)waiter(job);jobWaiters.delete(id);}
+  }
+  function waitForJob(job,signal){
+    if(terminal(job))return Promise.resolve({status:job.status,error:job.error});
+    return new Promise((resolve,reject)=>{
+      const done=value=>{signal?.removeEventListener('abort',abort);if(value?.status==='complete')resolve({status:'complete'});else reject(new Error(value?.error||tr('generationFailed')));};
+      const abort=()=>{jobWaiters.get(job.requestId)?.delete(done);reject(Object.assign(new Error(ex('batchPaused')),{name:'AbortError'}));};
+      if(signal?.aborted){abort();return;}
+      if(!jobWaiters.has(job.requestId))jobWaiters.set(job.requestId,new Set());jobWaiters.get(job.requestId).add(done);signal?.addEventListener('abort',abort,{once:true});notifyJobWaiters();
+    });
+  }
+  async function runReferenceRole({characterId,canonicalId,role,requestId,signal}){
+    const draft=current();if(!draft||draft.id!==characterId||draft.canonicalId!==canonicalId)throw new Error(ex('targetChanged'));
+    let job=draft.jobs.find(row=>row.requestId===requestId);
+    if(job&&(job.kind!=='reference'||job.role!==role||job.canonicalId!==canonicalId))throw new Error(ex('targetChanged'));
+    if(!job||job.preSubmitCanceled){await submitReference(role,{requestId,queued:true,signal,retainedJob:job});job=draft.jobs.find(row=>row.requestId===requestId);}
+    if(!job)throw new Error(tr('generationFailed'));
+    schedule();return waitForJob(job,signal);
+  }
+  function restoreQueueView(){
+    if(referenceQueue.isRunning())return;
+    const draft=current(),signature=JSON.stringify(draft?.referenceBatch||null);if(queuePlanId===(draft?.id||'')&&queueLoadedSignature===signature)return;
+    queueRestoring=true;try{referenceQueue.restore(draft?.referenceBatch||null);queuePlanId=draft?.id||'';queueLoadedSignature=signature;}finally{queueRestoring=false;}
+  }
+  async function receiveEditedAsset({context,asset}={}){
+    if(readOnly||!context||!asset?.assetId||!openImageEdit)throw new Error(ex('editUnavailable'));
+    if(!sharedReady){await sync.initialize();sharedReady=true;}
+    clearTimeout(saveTimer);await sync.flush();await sync.loadLatest({apply:true});
+    const find=()=>collection.items.find(row=>row.id===context.characterId&&!characterIsDeleted(row));
+    const validate=()=>{
+      const draft=find();if(!draft||draft.lifecycleVersion!==context.expectedLifecycleVersion)throw new Error(ex('targetChanged'));
+      const row=context.role==='canonical'?draft.candidates.find(value=>value.assetId===draft.canonicalId):draft.references[context.role];
+      if(row?.assetId===asset.assetId&&row.characterEditToken===context.token)return {draft,already:true};
+      if(draft.canonicalId!==context.canonicalId||row?.assetId!==context.sourceAssetId||context.role==='canonical'&&(!draft.parentId||draft.parentId!==context.variantOf)||context.role!=='canonical'&&!CHARACTER_REFERENCE_ROLES.includes(context.role))throw new Error(ex('targetChanged'));
+      if(draft.jobs.some(job=>!terminal(job)))throw new Error(workText('busy'));
+      return {draft,already:false};
+    };
+    if(appliedEditTokens.has(context.token))return {applied:true};
+    let checked=validate();if(checked.already){appliedEditTokens.add(context.token);return {applied:true};}
+    const response=await fetcher('/api/gallery/images/'+encodeURIComponent(asset.assetId));const detail=await response.json();
+    if(!response.ok||detail.mediaType!=='image'||detail.availability&&detail.availability!=='available')throw new Error(tr('assetError'));
+    await sync.loadLatest({apply:true});checked=validate();if(checked.already)return {applied:true};
+    const draft=checked.draft,row={assetId:asset.assetId,sourceId:detail.sourceId||'',width:detail.width||asset.width||0,height:detail.height||asset.height||0,name:detail.file||asset.name||'',origin:'character-edit',characterEditToken:context.token,sourceAssetId:context.sourceAssetId,approved:false};
+    if(context.role==='canonical'){
+      assertReferenceRoom(draft,'front');if(draft.candidates.length>=128)throw new Error(tr('limit'));
+      const previous=draft.canonicalId;
+      for(const value of [...Object.values(draft.references).filter(Boolean),...Object.values(draft.referenceHistory).flat()]){value.previousCanonicalId=previous;value.canonicalId=row.assetId;value.approved=false;}
+      draft.candidates.push(row);draft.canonicalId=row.assetId;replaceReference(draft,'front',row);delete draft.referenceBatch;
+    }else replaceReference(draft,context.role,row);
+    if(!await persist({immediate:true,touchId:draft.id}))throw new Error(storageError||tr('sharedSaveError'));
+    const acknowledged=find(),accepted=context.role==='canonical'?acknowledged?.candidates.find(value=>value.assetId===acknowledged.canonicalId):acknowledged?.references[context.role];
+    if(!acknowledged||acknowledged.lifecycleVersion!==context.expectedLifecycleVersion||accepted?.assetId!==row.assetId||accepted.characterEditToken!==context.token)throw new Error(ex('targetChanged'));
+    appliedEditTokens.add(context.token);collection.activeId=draft.id;if(!collection.openIds.includes(draft.id))collection.openIds.push(draft.id);selectedAsset=draft.canonicalId;
+    if(visible())await refresh();return {applied:true};
+  }
+  async function editImage(role='canonical'){
+    if(busy()||readOnly||!openImageEdit||!current()?.canonicalId)return;
+    let draft=current();
+    if(role==='canonical'){draft=addDraft(true);if(!draft)return;if(!await persist({immediate:true,touch:false}))throw new Error(tr('sharedSaveError'));}
+    else if(dirty&&!await persist({immediate:true,touch:false}))throw new Error(tr('sharedSaveError'));
+    const row=role==='canonical'?draft.candidates.find(value=>value.assetId===draft.canonicalId):draft.references[role];if(!row)return;
+    const opened=await openImageEdit({characterId:draft.id,canonicalId:draft.canonicalId,role,sourceAssetId:row.assetId,environmentId:effectiveEnvironment(draft),characterName:named(draft),expectedLifecycleVersion:draft.lifecycleVersion||0,...(role==='canonical'?{variantOf:draft.parentId}:{})});if(opened===false)throw new Error(workText('busy'));
+  }
+  async function lifecycle(action,id,expectedVersion){
+    const target=collection.items.find(row=>row.id===id);if(!target||characterIsPurged(target))throw new Error(ex('targetChanged'));
+    const version=expectedVersion??target.lifecycleVersion;
+    if(readOnly){
+      if(target.lifecycleVersion!==version)throw new Error(ex('targetChanged'));
+      if(target.jobs.some(job=>!terminal(job)))throw new Error(workText('busy'));
+      if(action==='purge')collection.items[collection.items.indexOf(target)]=createPurgedCharacter(target);
+      else{if(action==='restore'&&!characterIsDeleted(target)||action==='trash'&&characterIsDeleted(target))throw new Error(ex('targetChanged'));target.lifecycleVersion++;target.updatedAt=new Date().toISOString();if(action==='trash')target.deletedAt=target.updatedAt;else delete target.deletedAt;}
+      if(!await persist({immediate:true,touch:false}))throw new Error(storageError||tr('sharedSaveError'));
+    }else{
+      clearTimeout(saveTimer);await sync.flush();const latest=await sync.loadLatest({apply:true});
+      const saved=latest.state.items.find(row=>row.id===id);if(!saved||saved.lifecycleVersion!==version)throw new Error(ex('targetChanged'));
+      await api.lifecycle({revision:latest.revision,id,action});await sync.loadLatest({apply:true});
+    }
+    if(action==='restore'){if(!collection.openIds.includes(id))collection.openIds.push(id);collection.activeId=id;selectedAsset=current()?.canonicalId||'';void persist({touch:false});}
+    await refresh();paintLibrary();toast(ex(action==='restore'?'restored':action==='purge'?'purged':'trashed'));
+  }
+  function confirmLifecycle(action,id){
+    const target=collection.items.find(row=>row.id===id);if(!target)return;
+    lifecycleRequest={action,id,version:target.lifecycleVersion};
+    const dialog=host.querySelector('[data-cs-confirm]');dialog.innerHTML='<header><h2>'+esc(ex(action==='purge'?'purgeTitle':'trashTitle',{name:named(target)}))+'</h2></header><p>'+esc(ex(action==='purge'?'purgeHelp':'trashHelp'))+'</p><footer>'+button('cancel-lifecycle',tr('close'))+button('confirm-lifecycle',ex(action==='purge'?'purge':'trash'),{primary:true,iconName:'trash-2'})+'</footer>';dialog.showModal();
+  }
 
   function assertReferenceRoom(draft,role){
     const previous=draft.references[role],history=draft.referenceHistory[role]||[];
@@ -172,15 +282,16 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
   }
   function setupView() {
     const draft=current(), locked=Boolean(draft.canonicalId);
-    return `<header class="cs-pane-heading"><div class="studio-workarea-heading"><span class="studio-workarea-kicker">CHARACTER DESIGN</span><h2>${esc(tr('appearanceTitle'))}</h2></div><span class="cs-local-label">${esc(tr('localLabel'))}</span></header>
+    const profileSummary=locked?`<div class="cs-profile-summary"><strong>${esc(named(draft))}</strong><p>${esc(summary())}</p><span>${esc(tr('baseReferenceCount',{count:CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]?.approved).length}))}</span>${draft.parentId?'<small>'+esc(ex('versionOf',{name:named(collection.items.find(row=>row.id===draft.parentId)||{name:ex('originalCharacter')})}))+'</small>':''}</div>`:'';
+    return `<header class="cs-pane-heading"><div class="studio-workarea-heading"><span class="studio-workarea-kicker">CHARACTER DESIGN</span><h2>${esc(locked?ex('profile'):tr('appearanceTitle'))}</h2></div>${profilePanel.headerToggle({id:'cs-profile-content'})}</header>
       <div class="cs-form-scroll"><label class="field cs-name"><span>${esc(tr('name'))}</span><input data-cs-name maxlength="160" placeholder="${esc(tr('namePlaceholder'))}" value="${esc(draft.name)}"${busy()?' disabled':''}></label>
-      ${locked?`<div class="cs-identity-note">${icon('check')}<div><strong>${esc(tr('identitySelected'))}</strong><p>${esc(tr('identityHelp'))}</p>${button('variant',tr('newVersion'),{disabled:busy(),iconName:'copy'})}</div></div>`:''}
+      ${profileSummary}${locked?`<div class="cs-version-actions">${button('variant',ex('newVersion'),{disabled:busy(),iconName:'copy'})}${button('edit-canonical',ex('editIdentity'),{disabled:busy()||readOnly||!openImageEdit,iconName:'pencil'})}</div><details class="cs-profile-settings"><summary>${esc(ex('appearanceDetails'))}</summary>`:''}
       <nav class="cs-group-nav" aria-label="${esc(tr('appearanceGroups'))}">${APPEARANCE_GROUPS.map(group=>`<button type="button" data-cs-group="${group.key}" aria-pressed="${activeGroup===group.key}">${esc(t(group.labelKey))}</button>`).join('')}</nav>
       <div class="cs-group-fields">${APPEARANCE_GROUPS.find(group=>group.key===activeGroup).fields.map(fieldView).join('')}</div>
       <details class="cs-generation-settings"><summary>${esc(tr('generationSettings'))}</summary><label class="field"><span>${esc(tr('model'))}</span><select data-cs-recipe${busy()||locked?' disabled':''}>${CHARACTER_RECIPE_IDS.map(id=>{const r=catalog?.recipes?.find(row=>row.id===id);return `<option value="${id}"${id===draft.candidateRecipeId?' selected':''}${r&&!r.available?' disabled':''}>${esc(r?.name||tr('model_'+id))}${r&&!r.available?' · '+esc(tr('unavailable')):''}</option>`;}).join('')}</select></label>
       <label class="field"><span>${esc(tr('environment'))}</span><select data-cs-environment${busy()?' disabled':''}>${!environments.length?`<option value="">${esc(tr('noEnvironment'))}</option>`:''}${environments.map(row=>`<option value="${esc(row.id)}"${effectiveEnvironment(draft)===row.id?' selected':''}>${esc(row.name)}</option>`).join('')}</select></label><p>${esc(tr('formatHelp'))}</p>${sizeFields('candidate')}${loraFields('candidate')}${button('refresh',tr('refresh'),{disabled:loading||busy(),iconName:'refresh-cw'})}</details>
-      <details class="cs-prompt"><summary>${esc(tr('prompt'))}</summary><label class="field"><span>${esc(tr('candidateEditablePrompt'))}</span><textarea rows="9" maxlength="8000" data-cs-candidate-prompt${busy()||locked?' disabled':''}>${esc(characterCandidatePrompt(draft))}</textarea></label><p>${esc(tr('candidatePromptHelp'))}</p>${button('reset-candidate-prompt',tr('resetViewPrompt'),{disabled:busy()||locked,iconName:'rotate-ccw'})}${button('copy-prompt',tr('copyPrompt'),{iconName:'copy'})}</details></div>
-      <footer class="cs-setup-footer">${connectionError?`<p class="cs-error">${esc(connectionError)}</p>`:''}<p>${esc(locked?tr('lockedHelp'):tr('candidateHelp'))}</p>${button('generate',tr(loading?'loading':'generate'),{primary:true,iconName:'sparkles',disabled:readOnly||loading||busy()||locked||!recipe()?.available||!effectiveEnvironment(draft)})}${button('assets',tr('fromAssets'),{iconName:'folder-open',disabled:loading||busy()||locked})}</footer>`;
+      <details class="cs-prompt"><summary>${esc(tr('prompt'))}</summary><label class="field"><span>${esc(tr('candidateEditablePrompt'))}</span><textarea rows="9" maxlength="8000" data-cs-candidate-prompt${busy()||locked?' disabled':''}>${esc(characterCandidatePrompt(draft))}</textarea></label><p>${esc(tr('candidatePromptHelp'))}</p>${button('reset-candidate-prompt',tr('resetViewPrompt'),{disabled:busy()||locked,iconName:'rotate-ccw'})}${button('copy-prompt',tr('copyPrompt'),{iconName:'copy'})}</details>${locked?'</details>':''}</div>
+      <footer class="cs-setup-footer">${connectionError?`<p class="cs-error">${esc(connectionError)}</p>`:''}<p>${esc(locked?ex('identityEditHelp'):tr('candidateHelp'))}</p>${!locked?button('generate',tr(loading?'loading':'generate'),{primary:true,iconName:'sparkles',disabled:readOnly||loading||busy()||!recipe()?.available||!effectiveEnvironment(draft)})+button('assets',tr('fromAssets'),{iconName:'folder-open',disabled:loading||busy()}):''}</footer>`;
   }
   function selectedRow() {
     const draft=current();
@@ -201,6 +312,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
     return '<article class="cs-reference-card" data-reference-role="'+role+'"><header><strong title="'+esc(label)+'">'+esc(label)+'</strong><span class="cs-reference-state'+(row?.approved?' is-approved':'')+'" title="'+esc(state)+'">'+esc(state)+'</span></header><div class="cs-reference-image">'+(row?'<button type="button" class="cs-reference-open" data-cs-action="inspect-reference" data-role="'+role+'" aria-label="'+esc(inspect)+'" title="'+esc(inspect)+'"><img src="'+esc(imageUrl(row))+'" alt="'+esc(label)+'"></button>':'<span aria-hidden="true">'+icon('image')+'</span>')+'</div><footer><div class="cs-reference-actions">'+
       (row?action(row.approved?'unapprove':'approve',tr(row.approved?'unapprove':'approve'),row.approved?'x':'check',busy()):'')+
       action('reference-assets',tr(row?'replaceImage':'chooseReferenceAsset'),'folder-open')+
+      (row?action('edit-reference',ex('partialEdit'),'pencil',disabled||readOnly||!openImageEdit):'')+
       action('reference',tr(row?'regenerate':'createView'),row?'refresh-cw':'sparkles',disabled||!ready)+
       action('reference-settings',tr('viewSettings')+' · '+details,'settings-2')+
       (history.length?action('reference-history',tr('previousImages',{count:history.length}),'history',busy()):'')+
@@ -208,13 +320,33 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
   }
   function referenceView() {
     const draft=current(),ready=Boolean(!readOnly&&editCatalog?.editing?.flux3ReferenceEdit?.available);
-    return (draft.canonicalId?'':'<div class="cs-reference-intro"><p>'+esc(tr('referenceNeedsFace'))+'</p></div>')+
+    return (draft.canonicalId?'<div class="cs-batch-toolbar">'+button('batch-select',ex('batchSelect'),{disabled:busy()||readOnly||!ready,iconName:'list-todo'})+'<div data-cs-batch-status>'+batchStatusView()+'</div></div>':'<div class="cs-reference-intro"><p>'+esc(tr('referenceNeedsFace'))+'</p></div>')+
       '<div class="cs-reference-grid cs-reference-grid--base">'+CHARACTER_BASE_REFERENCE_ROLES.map(role=>referenceCard(role)).join('')+'</div>'+
       '<details class="cs-reference-section cs-reference-guide"><summary>'+esc(tr('referenceGuide'))+'</summary><p>'+esc(tr('referencePackHelp'))+'</p><p class="cs-reference-engine">'+esc(tr('referenceEngine'))+' · '+esc(tr('referenceEngineHelp'))+'</p><p>'+esc(tr('reviewHelp'))+'</p></details>'+
       '<details class="cs-reference-section cs-body-references"><summary>'+esc(tr('bodyReferencesTitle'))+'</summary><p>'+esc(tr('bodyReferencesHelp'))+'</p><div class="cs-reference-grid cs-reference-grid--body">'+CHARACTER_BODY_REFERENCE_ROLES.map(role=>referenceCard(role)).join('')+'</div></details>'+
       (draft.canonicalId&&!ready?'<p class="cs-muted">'+esc(tr(readOnly?'previewReadOnly':'referenceUnavailable'))+'</p>':'')+
       '<div class="cs-reference-footer">'+button('export',tr('exportCharacter'),{iconName:'download'})+
       ((openInfluencer||openVideo)?button('video',tr(openInfluencer?'startInfluencer':'startVideo'),{iconName:'video',disabled:(readOnly&&!openInfluencer)||busy()||Boolean(storageError)||!canonical()}):'')+'</div>';
+  }
+  function batchStatusView(){
+    const plan=referenceQueue.getStatus();if(!plan||plan.characterId!==current()?.id)return '';
+    const complete=plan.roles.filter(row=>row.phase==='complete').length,failed=plan.roles.filter(row=>row.phase==='failed').length,running=referenceQueue.isRunning();
+    return '<span role="status" aria-live="polite">'+esc(ex('batchProgress',{done:complete,total:plan.roles.length}))+' · '+esc(ex('batch_'+plan.phase))+'</span><div class="cs-batch-actions">'+(running?button('batch-stop',ex('batchStop'),{iconName:'square'}):plan.roles.some(row=>['paused','queued','running'].includes(row.phase))?button('batch-resume',ex('batchResume'),{disabled:readOnly||loading,iconName:'play'}):'')+(!running&&failed?button('batch-retry',ex('batchRetry',{count:failed}),{disabled:readOnly||nativeBusy()||loading,iconName:'refresh-cw'}):'')+'</div><small>'+esc(ex('batchHelp'))+'</small>';
+  }
+  function paintBatchStatus(){const node=host?.querySelector('[data-cs-batch-status]');if(node)node.innerHTML=batchStatusView();paintStatus();}
+  function openBatchSelection(){
+    if(busy()||!current()?.canonicalId||readOnly)return;
+    const dialog=host.querySelector('[data-cs-batch-dialog]');
+    dialog.innerHTML='<header><h2>'+esc(ex('batchSelect'))+'</h2>'+button('batch-close',tr('close'))+'</header><p>'+esc(ex('batchSelectionHelp'))+'</p><div class="cs-batch-options">'+[...CHARACTER_BASE_REFERENCE_ROLES,...CHARACTER_BODY_REFERENCE_ROLES].map(role=>'<label><input type="checkbox" data-cs-batch-role="'+role+'"'+(!current().references[role]&&CHARACTER_BASE_REFERENCE_ROLES.includes(role)?' checked':'')+'><span><strong>'+esc(tr('role_'+role))+'</strong><small>'+esc(tr(current().references[role]?.approved?'approved':current().references[role]?'needsReview':'notCreated'))+'</small></span></label>').join('')+'</div><footer>'+button('batch-close',tr('close'))+button('batch-start',ex('batchStart'),{primary:true,iconName:'sparkles'})+'</footer>';dialog.showModal();
+  }
+  async function startBatch({resume=false,retry=false}={}){
+    if(readOnly||!current()?.canonicalId)return;
+    const dialog=host?.querySelector('[data-cs-batch-dialog]'),roles=[...dialog?.querySelectorAll('[data-cs-batch-role]:checked')||[]].map(node=>node.dataset.csBatchRole);
+    if(!resume&&!retry&&!roles.length)throw new Error(ex('batchChoose'));
+    dialog?.close();
+    const input={characterId:current().id,canonicalId:current().canonicalId};
+    const result=retry?referenceQueue.retryFailed():referenceQueue.start(resume?{...input,resume:true}:{...input,roles});paintBatchStatus();
+    await result;if(visible())paint();
   }
   function resultView() {
     const draft=current(),otherCandidate=Boolean(draft.canonicalId&&selectedRow()?.assetId!==draft.canonicalId),identityTitle=tr(draft.canonicalId&&!otherCandidate?'referencePortrait':'candidate');
@@ -233,11 +365,14 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
   function paintLibrary() {
     const dialog=host?.querySelector('[data-work-picker]'),list=dialog?.querySelector('[data-work-list]');if(!list)return;
     const query=workQuery.trim().toLocaleLowerCase();
-    const items=liveItems().filter(item=>[named(item),item.candidatePrompt,buildCandidatePrompt(item.appearance),tr(item.canonicalId?'identitySelected':'draft')].join(' ').toLocaleLowerCase().includes(query)).sort((a,b)=>String(b.savedAt||b.updatedAt).localeCompare(String(a.savedAt||a.updatedAt)));
+    const items=(libraryMode==='trash'?collection.items.filter(row=>characterIsDeleted(row)&&!characterIsPurged(row)):liveItems()).filter(item=>[named(item),item.candidatePrompt,buildCandidatePrompt(item.appearance),tr(item.canonicalId?'identitySelected':'draft')].join(' ').toLocaleLowerCase().includes(query)).sort((a,b)=>String(b.savedAt||b.updatedAt).localeCompare(String(a.savedAt||a.updatedAt)));
     const input=dialog.querySelector('[data-work-query]');if(input&&input.value!==workQuery)input.value=workQuery;
-    const controls=dialog.querySelector('[data-work-list-controls]');if(controls)controls.innerHTML=renderSavedWorkControls()+'<p class="cs-muted">'+esc(tr('closeDeleteHelp'))+'</p>';
-    list.innerHTML=items.map(item=>renderSavedWorkRow({id:item.id,title:named(item),saveKind:item.saveKind,date:new Date(item.saveKind==='manual'?item.savedAt:item.updatedAt).toLocaleString(getLocale()),description:{icon:'image',metadata:tr(item.canonicalId?'identitySelected':'draft'),summary:tr('savedCharacterSummary',{candidates:item.candidates.length,references:[...CHARACTER_BASE_REFERENCE_ROLES,...CHARACTER_BODY_REFERENCE_ROLES].filter(role=>item.references[role]?.approved).length})},disabled:busy(),openAttributes:'data-cs-action="activate" data-id="'+esc(item.id)+'"',deleteAttributes:'data-cs-action="delete" data-id="'+esc(item.id)+'"'})).join('')||'<p class="composer-saved-work-empty">'+esc(workText(query?'noMatches':'empty'))+'</p>';
+    const controls=dialog.querySelector('[data-work-list-controls]');if(controls)controls.innerHTML=(libraryMode==='trash'?'<strong>'+esc(ex('trash'))+'</strong>':renderSavedWorkControls())+'<p class="cs-muted">'+esc(ex(libraryMode==='trash'?'trashHelp':'libraryHelp'))+'</p>';
+    list.innerHTML=items.map(item=>renderSavedWorkRow({id:item.id,title:named(item),saveKind:item.saveKind,date:new Date(item.saveKind==='manual'?item.savedAt:item.updatedAt).toLocaleString(getLocale()),description:{icon:'image',metadata:tr(item.canonicalId?'identitySelected':'draft'),summary:tr('savedCharacterSummary',{candidates:item.candidates.length,references:[...CHARACTER_BASE_REFERENCE_ROLES,...CHARACTER_BODY_REFERENCE_ROLES].filter(role=>item.references[role]?.approved).length})},disabled:busy(),openDisabled:busy()||libraryMode==='trash',openAttributes:'data-cs-action="activate" data-id="'+esc(item.id)+'"',deleteAttributes:libraryMode==='works'?'data-cs-action="delete" data-id="'+esc(item.id)+'"':'',actionsHtml:libraryMode==='trash'?workButtonWithId('restore',ex('restore'),'rotate-ccw',item.id)+workButtonWithId('purge',ex('purge'),'trash-2',item.id):''})).join('')||'<p class="composer-saved-work-empty">'+esc(workText(query?'noMatches':'empty'))+'</p>';
+    let footer=dialog.querySelector('[data-cs-library-footer]');if(!footer){footer=dialog.ownerDocument.createElement('footer');footer.dataset.csLibraryFooter='';dialog.querySelector('form').append(footer);}
+    footer.innerHTML=button(libraryMode==='trash'?'library-works':'library-trash',ex(libraryMode==='trash'?'backToCharacters':'trash'),{iconName:libraryMode==='trash'?'chevron-left':'trash-2'});
   }
+  function workButtonWithId(action,label,iconName,id){return renderComposerIconButton({icon:iconName,label,disabled:busy(),className:'composer-control-bare',attributes:'data-cs-action="'+action+'" data-id="'+esc(id)+'"'});}
   function startView() {
     const items=liveItems().slice().sort((a,b)=>String(b.savedAt||b.updatedAt).localeCompare(String(a.savedAt||a.updatedAt)));
     const cards=items.map(item=>{
@@ -252,18 +387,20 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
     const focused=host.ownerDocument.activeElement,keys=['data-cs-field','data-value','data-cs-group','data-cs-input','data-cs-recipe','data-cs-environment','data-cs-name','data-cs-size','data-target'].filter(key=>focused?.hasAttribute(key)).map(key=>[key,focused.getAttribute(key)]);
     const formScroll=host.querySelector('.cs-form-scroll')?.scrollTop||0;
     const workspaceScroll=host.querySelector('.cs-character-workspace')?.scrollTop||0,identityScroll=host.querySelector('.cs-identity-pane')?.scrollTop||0,referenceScroll=host.querySelector('.cs-reference-scroll')?.scrollTop||0,sections=referenceSections();
-    const generationOpen=host.querySelector('.cs-generation-settings')?.open,promptOpen=host.querySelector('.cs-prompt')?.open,libraryOpen=host.querySelector('[data-work-picker]')?.open;
+    const generationOpen=host.querySelector('.cs-generation-settings')?.open,promptOpen=host.querySelector('.cs-prompt')?.open,profileOpen=host.querySelector('.cs-profile-settings')?.open,libraryOpen=host.querySelector('[data-work-picker]')?.open;
     sourcePicker.unmount();loraPicker.close({restoreFocus:false});
-    host.innerHTML=`<div class="character-studio creation-workbench">${renderComposerWorkbar({kind:'character',tabs:collection.openIds.map(id=>collection.items.find(item=>item.id===id)).filter(item=>item&&!characterIsDeleted(item)).map(item=>({id:item.id,title:named(item)})),activeId:draft?.id||'',newAttributes:'data-cs-action="new"',openAttributes:'data-cs-action="library"',tabAttributes:id=>`data-cs-action="activate" data-id="${esc(id)}"`,closeAttributes:id=>`data-cs-action="close-tab" data-id="${esc(id)}"`,disabled:busy(),toolsHtml:workButton('save',tr('saveCharacter'),'save',readOnly||!sharedReady||!draft)+workButton('import',tr('importCharacter'),'upload',busy())+workButton('export',tr('exportCharacter'),'download',!draft)})}
+    host.innerHTML=`<div class="character-studio creation-workbench">${renderComposerWorkbar({kind:'character',tabs:collection.openIds.map(id=>collection.items.find(item=>item.id===id)).filter(item=>item&&!characterIsDeleted(item)).map(item=>({id:item.id,title:named(item)})),activeId:draft?.id||'',newAttributes:'data-cs-action="new"',openAttributes:'data-cs-action="library"',tabAttributes:id=>`data-cs-action="activate" data-id="${esc(id)}"`,closeAttributes:id=>`data-cs-action="close-tab" data-id="${esc(id)}"`,disabled:busy(),toolsHtml:workButton('save',tr('saveCharacter'),'save',readOnly||!sharedReady||!draft)+workButton('import',tr('importCharacter'),'upload',busy())+workButton('export',ex('exportSettings'),'download',!draft)+workButton('export-pack',ex('exportPack'),'layers',readOnly||busy()||!draft)})}
       <header class="studio-heading cs-heading"><div><h1>${esc(tr('title'))}</h1><span class="studio-kicker">CHARACTER STUDIO</span></div><p>${esc(tr('description'))}</p></header>
-      ${draft?`<div class="cs-workspace"><aside class="cs-setup" aria-label="${esc(tr('appearanceTitle'))}">${setupView()}</aside><section class="cs-results" data-cs-results aria-label="${esc(tr('workbenchTitle'))}">${resultView()}</section></div>`:startView()}
+      ${draft?`<div class="cs-workspace" ${profilePanel.layoutAttributes()}>${profilePanel.render({id:'cs-profile-content',content:setupView(),heading:false,className:'cs-setup'})}<section class="cs-results" data-cs-results aria-label="${esc(tr('workbenchTitle'))}">${resultView()}</section></div>`:startView()}
       <footer class="cs-execution"><div><span class="cs-status-dot${storageError?' is-error':''}"></span><span data-cs-status role="status" aria-live="polite">${esc(statusText())}</span></div><span data-cs-sync-recovery${['conflict','error'].includes(sharedStatus.phase)?'':' hidden'}>${button('retry-save',tr('retrySharedSave'),{iconName:'copy'})}</span>${pending().length?button('recover',tr('checkRequest'),{iconName:'refresh-cw',disabled:polling}):''}<span class="cs-summary" data-cs-summary>${draft?esc(summary()):''}</span></footer>
-      <dialog class="cs-inspect-dialog" data-cs-inspect aria-label="${esc(tr('inspectTitle'))}"></dialog><dialog class="cs-generation-dialog" data-cs-generation-dialog aria-label="${esc(tr('viewSettings'))}"></dialog><input type="file" data-cs-import accept="application/json,.json" hidden><div data-cs-picker></div><div data-cs-lora-host></div>
+      <dialog class="cs-inspect-dialog" data-cs-inspect aria-label="${esc(tr('inspectTitle'))}"></dialog><dialog class="cs-generation-dialog" data-cs-generation-dialog aria-label="${esc(tr('viewSettings'))}"></dialog><dialog class="composer-work-dialog cs-confirm-dialog" data-cs-confirm aria-label="${esc(ex('manageCharacter'))}"></dialog><dialog class="cs-inspect-dialog cs-batch-dialog" data-cs-batch-dialog aria-label="${esc(ex('batchSelect'))}"></dialog><input type="file" data-cs-import accept="application/json,.json,.awiw-character-pack" hidden><div data-cs-picker></div><div data-cs-lora-host></div>
       ${renderWorkDialogs()}</div>`;
     paintLibrary();if(libraryOpen)host.querySelector('[data-work-picker]').showModal();
     sourcePicker.mount(host.querySelector('[data-cs-picker]'));sourcePicker.setBusy(busy());restoreReferenceSections(sections);
     if(generationOpen!==undefined&&host.querySelector('.cs-generation-settings'))host.querySelector('.cs-generation-settings').open=generationOpen;
     if(promptOpen!==undefined&&host.querySelector('.cs-prompt'))host.querySelector('.cs-prompt').open=promptOpen;
+    if(profileOpen!==undefined&&host.querySelector('.cs-profile-settings'))host.querySelector('.cs-profile-settings').open=profileOpen;
+    profilePanel.restore(host);
     host.querySelector('[data-cs-generation-dialog]').addEventListener('close',()=>{generationRole='';paintResults();},{signal:events?.signal});
     const form=host.querySelector('.cs-form-scroll'),workspace=host.querySelector('.cs-character-workspace'),identity=host.querySelector('.cs-identity-pane'),references=host.querySelector('.cs-reference-scroll');if(form)form.scrollTop=formScroll;if(workspace)workspace.scrollTop=workspaceScroll;if(identity)identity.scrollTop=identityScroll;if(references)references.scrollTop=referenceScroll;
     if(keys.length){const target=[...host.querySelectorAll('button,input,select')].find(node=>keys.every(([key,value])=>node.getAttribute(key)===value));if(target&&!target.disabled)target.focus({preventScroll:true});}
@@ -271,7 +408,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
   function referenceSections(){return Object.fromEntries(['cs-body-references','cs-legacy-references','cs-reference-guide'].map(name=>[name,host?.querySelector('.'+name)?.open]));}
   function restoreReferenceSections(values){for(const [name,open] of Object.entries(values)){const node=host?.querySelector('.'+name);if(node&&open!==undefined)node.open=open;}}
   async function refresh() {
-    syncRefreshNeeded=false;const epoch=++loadEpoch, draft=current();catalog=null;editCatalog=null;catalogEnvironmentId='';if(!draft){loading=false;paint();schedule();return;}
+    syncRefreshNeeded=false;restoreQueueView();const epoch=++loadEpoch, draft=current();catalog=null;editCatalog=null;catalogEnvironmentId='';if(!draft){loading=false;paint();schedule();return;}
     loading=true;connectionError='';paint();
     try {
       const data=await api.environments();if(epoch!==loadEpoch)return;
@@ -285,8 +422,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
   function addDraft(variant=false) {
     if(busy())return;
     if(liveItems().length>=64)throw new Error(tr('limit'));
-    const previous=current(),draft=createCharacterDraft(variant?{appearance:{...previous.appearance},environmentId:previous.environmentId,candidateRecipeId:previous.candidateRecipeId,generation:structuredClone(previous.generation),candidatePrompt:previous.candidatePrompt,referenceGeneration:structuredClone(previous.referenceGeneration),referencePrompts:structuredClone(previous.referencePrompts),name:named(previous)+' · '+tr('version')}:{});
-    collection.items.push(draft);collection.openIds.push(draft.id);collection.activeId=draft.id;selectedAsset='';persist();void refresh();
+    const previous=current(),draft=variant?createCharacterVariant(previous,{name:named(previous)+' · '+tr('version')}):createCharacterDraft();
+    collection.items.push(draft);collection.openIds.push(draft.id);collection.activeId=draft.id;selectedAsset=draft.canonicalId||'';persist();void refresh();return draft;
   }
   function candidateSettings(draft) {
     const r=recipe();if(!r?.available)throw new Error(tr('unavailable'));
@@ -302,8 +439,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
     catch(error){job.status=error.uncertain?'uncertain':'failed';job.error=error.message;toast(error.message,{kind:'error'});}
     await persist({immediate:true});paintStatus();schedule();
   }
-  async function submitReference(role) {
-    if(readOnly||busy()||!current()?.canonicalId||!CHARACTER_REFERENCE_ROLES.includes(role))return;
+  async function submitReference(role,{requestId=crypto.randomUUID(),queued=false,signal,retainedJob}={}) {
+    if(readOnly||(queued?nativeBusy()||!sharedReady:busy())||!current()?.canonicalId||!CHARACTER_REFERENCE_ROLES.includes(role))return;
     const capability=editCatalog?.editing?.flux3ReferenceEdit;
     if(!capability?.available||capability.outputSize?.available!==true)throw new Error(tr('referenceUnavailable'));
     const draft=current();assertReferenceRoom(draft,role);
@@ -311,17 +448,23 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
     if(generationSettings.loras.length&&capability.loraSupport?.available!==true)throw new Error(tr('referenceLoraUnavailable'));
     const replacementPrompt=characterReferencePrompt(draft,role,{sourceOnly:canonical()?.origin==='assets'});
     const bodyAnchor=role==='bodyBack'&&draft.references.bodyFront?.approved?draft.references.bodyFront:role==='bodyFront'&&draft.references.fullbody?.approved?draft.references.fullbody:canonical();
-    const job={requestId:crypto.randomUUID(),environmentId:effectiveEnvironment(draft),kind:'reference',role,canonicalId:draft.canonicalId,sourceAssetId:bodyAnchor.assetId,width:generationSettings.width,height:generationSettings.height,generationSettings,replacementPrompt,status:'pending',createdAt:new Date().toISOString()};draft.jobs.push(job);paint();if(!await persist({immediate:true})){draft.jobs=draft.jobs.filter(row=>row!==job);sync.stage?.(structuredClone(collection));paint();throw new Error(tr('saveError'));}
+    if(signal?.aborted)return;
+    const job=retainedJob||{requestId,environmentId:effectiveEnvironment(draft),kind:'reference',role,canonicalId:draft.canonicalId,sourceAssetId:bodyAnchor.assetId,width:generationSettings.width,height:generationSettings.height,generationSettings,replacementPrompt,status:'pending',createdAt:new Date().toISOString()};
+    if(retainedJob){job.status='pending';delete job.error;delete job.preSubmitCanceled;}else draft.jobs.push(job);
+    paint();if(!await persist({immediate:true})){if(!retainedJob)draft.jobs=draft.jobs.filter(row=>row!==job);sync.stage?.(structuredClone(collection));paint();throw new Error(tr('saveError'));}
+    const checkAdmission=()=>{if(signal?.aborted||!visible())throw Object.assign(new Error(ex('batchPaused')),{name:'AbortError',preSubmitCanceled:true});};
     try{
+      checkAdmission();
       const source=await api.prepareReferenceSource(job.environmentId,{assetId:job.sourceAssetId});
       job.sourceWidth=source.width;job.sourceHeight=source.height;
-      if(!visible())throw new Error(tr('requestPaused'));
+      checkAdmission();
       const canvas=host.ownerDocument.createElement('canvas');canvas.width=source.width;canvas.height=source.height;const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
       const settings={sourceId:source.id,engine:'flux3-reference-edit',operation:'modify',maskDataUrl:canvas.toDataURL('image/png'),replacementPrompt,outputSize:{width:generationSettings.width,height:generationSettings.height},...(generationSettings.loras.length?{loras:generationSettings.loras}:{}),maskExpansion:0,feather:0,contextPadding:null,steps:capability.defaultSteps||16,seed:Math.floor(Math.random()*2147483647)};
       job.settings={...settings};delete job.settings.maskDataUrl;if(!await persist({immediate:true}))throw new Error(tr('saveError'));
+      checkAdmission();
       const result=await api.generateReference(job.environmentId,{requestId:job.requestId,settings,name:'Character Studio · '+named(draft)+' · '+role});job.nativeId=result.nativeId||'';job.status=result.status==='failed'?'failed':'running';
-    }catch(error){job.status=error.uncertain?'uncertain':'failed';job.error=error.message;toast(error.message,{kind:'error'});}
-    await persist({immediate:true});paintStatus();schedule();
+    }catch(error){job.status=error.preSubmitCanceled?'canceled':error.uncertain?'uncertain':'failed';if(error.preSubmitCanceled)job.preSubmitCanceled=true;job.error=error.message;if(!error.preSubmitCanceled)toast(error.message,{kind:'error'});}
+    await persist({immediate:true});notifyJobWaiters();paintStatus();schedule();return job;
   }
   function schedule() {clearTimeout(timer);if(!readOnly&&visible()&&pending().length)timer=setTimeout(()=>void poll(),pollMs);}
   async function poll() {
@@ -344,9 +487,28 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
         job.assetId=row.assetId;job.status='complete';delete job.error;
       } else job.status='running';
     }catch(error){job.error=error.message;job.status='uncertain';}
-    finally{polling=false;if(JSON.stringify(job)!==before)await persist({immediate:true,touchId:draft.id});if(visible()){if(terminal(job))paint();else paintStatus();}if(pending()[0]?.job.status!=='uncertain')schedule();}
+    finally{polling=false;if(JSON.stringify(job)!==before)await persist({immediate:true,touchId:draft.id});notifyJobWaiters();if(visible()){if(terminal(job))paint();else paintStatus();}if(pending()[0]?.job.status!=='uncertain')schedule();}
   }
   async function action(name,node) {
+    if(name==='export-pack'){
+      if(readOnly||busy()||!current())return;
+      if(!await persist({immediate:true,touch:false}))throw new Error(storageError||tr('sharedSaveError'));
+      const result=await exportCharacterPack({fetcher,id:current().id});
+      const blob=new Blob([result.text],{type:result.mime}),url=URL.createObjectURL(blob),link=host.ownerDocument.createElement('a');link.href=url;link.download=result.filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),5000);return;
+    }
+    if(name==='batch-select')return openBatchSelection();
+    if(name==='batch-close'){host.querySelector('[data-cs-batch-dialog]')?.close();return;}
+    if(name==='batch-start')return startBatch();
+    if(name==='batch-stop'){referenceQueue.cancel();paintBatchStatus();return;}
+    if(name==='batch-resume')return startBatch({resume:true});
+    if(name==='batch-retry')return startBatch({retry:true});
+    if(name==='edit-canonical')return editImage();
+    if(name==='edit-reference')return editImage(node.dataset.role);
+    if(name==='library-trash'||name==='library-works'){libraryMode=name==='library-trash'?'trash':'works';paintLibrary();return;}
+    if(name==='cancel-lifecycle'){lifecycleRequest=null;host.querySelector('[data-cs-confirm]')?.close();return;}
+    if(name==='confirm-lifecycle'){const request=lifecycleRequest;lifecycleRequest=null;host.querySelector('[data-cs-confirm]')?.close();if(request)return lifecycle(request.action,request.id,request.version);return;}
+    if(name==='restore'){if(busy())return;return lifecycle('restore',node.dataset.id);}
+    if(name==='purge'){if(busy())return;return confirmLifecycle('purge',node.dataset.id);}
     if(name==='save'){if(!current())return;if(!await persist({immediate:true,touch:false,manual:true}))throw new Error(storageError||tr('sharedSaveError'));toast(tr('sharedSaved'));return;}
     if(name==='retry-save'){await sync.retryPreservingLocal();sharedReady=true;storageError='';await refresh();return;}
     if(name==='reset-candidate-prompt'){if(busy()||current().canonicalId)return;current().candidatePrompt='';host.querySelector('[data-cs-candidate-prompt]').value=characterCandidatePrompt(current());void persist();return;}
@@ -393,7 +555,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
     if(busy())return;
     if(name==='new'||name==='variant')return addDraft(name==='variant');
     if(name==='activate'){if(!liveItems().some(item=>item.id===node.dataset.id))return;if(!collection.openIds.includes(node.dataset.id))collection.openIds.push(node.dataset.id);collection.activeId=node.dataset.id;selectedAsset=current().canonicalId||'';host.querySelector('[data-work-picker]')?.close();persist({touch:false});return refresh();}
-    if(name==='close-tab'||name==='delete'){
+    if(name==='delete'){return confirmLifecycle('trash',node.dataset.id);}
+    if(name==='close-tab'){
       const target=liveItems().find(item=>item.id===node.dataset.id);if(!target)return;
       if(target.jobs.some(job=>!terminal(job)))throw new Error(workText('busy'));
       const index=collection.openIds.indexOf(target.id),active=collection.activeId===target.id;
@@ -427,9 +590,16 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
 
   }
   async function importFile(file) {
-    if(!file||busy())return;if(file.size>4*1024*1024)throw new Error(tr('importTooLarge'));
+    if(!file||busy())return;
+    if(file.name?.toLowerCase().endsWith('.awiw-character-pack')){
+      if(readOnly)throw new Error(ex('editUnavailable'));
+      const pack=await readCharacterPack(file);clearTimeout(saveTimer);await sync.flush();const saved=await importCharacterPack({fetcher,pack});await sync.loadLatest({apply:true});
+      const imported=liveItems().find(row=>row.id===saved.characterId);if(!imported)throw new Error(tr('sharedSaveError'));
+      collection.activeId=imported.id;if(!collection.openIds.includes(imported.id))collection.openIds.push(imported.id);selectedAsset=imported.canonicalId;void persist({touch:false});await refresh();toast(ex('packImportComplete'));return;
+    }
+    if(file.size>4*1024*1024)throw new Error(tr('importTooLarge'));
     const incoming=store.importJSON(await file.text()),working=structuredClone(collection),rows=[];
-    for(const item of incoming.items){const existing=working.items.find(row=>row.id===item.id);if(characterIsDeleted(existing))continue;if(characterIsDeleted(item)){if(existing){existing.deletedAt=item.deletedAt;existing.updatedAt=item.deletedAt;}else rows.push(item);continue;}if(existing){const copy={...item,id:crypto.randomUUID(),name:(named(item)+' · '+tr('imported')).slice(0,160),saveKind:'auto'};delete copy.savedAt;rows.push(copy);}else rows.push(item);}
+    for(const item of incoming.items){const existing=working.items.find(row=>row.id===item.id);if(characterIsDeleted(existing))continue;if(characterIsDeleted(item)){if(!existing)rows.push(item);continue;}if(existing){rows.push(createCharacterVariant(item,{name:(named(item)+' · '+tr('imported')).slice(0,160)}));}else rows.push(item);}
     if(working.items.filter(row=>!characterIsDeleted(row)).length+rows.filter(row=>!characterIsDeleted(row)).length>64)throw new Error(tr('limit'));
     working.items.push(...rows);working.openIds=working.openIds.filter(id=>working.items.some(row=>row.id===id&&!characterIsDeleted(row)));
     const added=rows.filter(row=>!characterIsDeleted(row));working.openIds.push(...added.map(row=>row.id));if(added.length)working.activeId=added[0].id;if(!working.openIds.includes(working.activeId))working.activeId=working.openIds[0]||'';
@@ -438,6 +608,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
   }
   function mount(target) {
     unmount();host=target;events=new AbortController();const signal=events.signal;paint();
+    profilePanel.mount(host,{signal});
     const deferredRepaint=()=>{clearTimeout(syncPaintTimer);syncPaintTimer=setTimeout(repaintSynced,0);};
     host.addEventListener('focusout',deferredRepaint,{signal});
     host.addEventListener('close',deferredRepaint,{signal,capture:true});
@@ -500,6 +671,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
       await refresh();
     }catch(error){if(readOnly&&(own!==loadEpoch||!visible()))return;storageError=error.message;paint();}})();
   }
-  function unmount() {clearTimeout(saveTimer);clearTimeout(syncPaintTimer);if(dirty&&sharedReady)void(readOnly?persist({immediate:true,touch:false}):sync.flush()).catch(()=>{});loadEpoch++;sourceSelection++;sourceTarget='';clearTimeout(timer);events?.abort();sourcePicker.unmount();loraPicker.unmount();host=null;}
-  return {mount,unmount};
+  function unmount() {if(referenceQueue?.isRunning())referenceQueue.cancel();profilePanel.dispose();clearTimeout(saveTimer);clearTimeout(syncPaintTimer);if(dirty&&sharedReady)void(readOnly?persist({immediate:true,touch:false}):sync.flush()).catch(()=>{});loadEpoch++;sourceSelection++;sourceTarget='';clearTimeout(timer);events?.abort();sourcePicker.unmount();loraPicker.unmount();host=null;}
+  return {mount,unmount,receiveEditedAsset};
 }

@@ -19,6 +19,8 @@ import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js'
 import { createComposerWorkSession, renderWorkMode } from './composer-work-session.js';
 import { renderComposerStart, composerStartText } from './composer-start.js';
 import { imageGenerationSettings } from './image-generation-settings.js';
+import { restoreCharacterEditSession, characterEditSaveBinding, recordCharacterEditSaved, applyCharacterEditSaved } from './character-edit-session.js';
+import './locales/character-edit.js';
 
 const STORAGE = 'awiw.composer.image.v1';
 const tr = (key, values) => t('composerImage.' + key, values);
@@ -67,7 +69,7 @@ export function restoreImageDraft(value) {
   return base;
 }
 
-export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigate=()=>{},openWorkflow=()=>{},openVideo,fetcher=(...args)=>fetch(...args),storage,workStore,pollMs=1800,livePollMs=pollMs===1800?500:pollMs,folderPicker,loadEditorBitmap}={}) {
+export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigate=()=>{},openWorkflow=()=>{},openVideo,receiveCharacterEdit,fetcher=(...args)=>fetch(...args),storage,workStore,pollMs=1800,livePollMs=pollMs===1800?500:pollMs,folderPicker,loadEditorBitmap,loadBasicEditor}={}) {
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   const esc=escapeHtml||(value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
   let saved;try{saved=JSON.parse(storage?.getItem(STORAGE)||'null');}catch{}
@@ -97,16 +99,18 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const sameWorkContext=context=>context.revision===workRevision&&context.id===(workSession?.getActiveId()||'');
   const formContext=()=>JSON.stringify({work:workSession?.getActiveId()||'',environment:state.environmentId,catalog:state.catalog,recipe:state.draft.recipeId,locale:getLocale()});
   let editorEnvironmentCheck={key:'',ready:false,succeeded:false};
-  const editor=createImageEditor({fetcher,escapeHtml:esc,navigate,...(loadEditorBitmap?{loadBitmap:loadEditorBitmap}:{}),renderSaveButton:()=>workSession?.renderSaveButton()||'',onBack:()=>setEditorMode(false),onStateChange:()=>{paintEditorMode();if(!applyingWork&&editorRestored)persist();}});
+  let characterEdit=restoreCharacterEditSession(saved?.characterEdit),characterEditBusy=false,characterEditError='';
+  const editor=createImageEditor({fetcher,escapeHtml:esc,navigate,...(loadEditorBitmap?{loadBitmap:loadEditorBitmap}:{}),...(loadBasicEditor?{loadEditor:loadBasicEditor}:{}),renderSaveButton:()=>workSession?.renderSaveButton()||'',getSaveContext:()=>characterEditSaveBinding(characterEdit,workSession?.getActiveId()),onSaved:(asset,binding)=>{const next=recordCharacterEditSaved(characterEdit,asset,binding,workSession?.getActiveId());if(next){characterEdit=next;characterEditError='';persist();paintCharacterEdit();}},onBack:()=>setEditorMode(false),onStateChange:()=>{paintEditorMode();if(!applyingWork&&editorRestored)persist();}});
   const sourcePicker=createImageEditSourcePicker({escapeHtml:esc,icon,fetcher,toast,onChoose:value=>beginImageEdit(value,{activate:editorVisible})});
   const remix=createImageRemixAssistant({fetcher,escapeHtml:esc,icon,pollMs,getContext:()=>({workId:workSession?.getState().activeId||'',environmentId:state.environmentId,prompt:state.draft.prompt,negativePrompt:state.draft.negativePrompt,disabled:editorVisible||state.submitting||state.uncertain||state.loading||Boolean(executionJob())}),applyPrompt:value=>{if(!workSession.hasCurrent()||editorVisible||state.submitting||state.uncertain)return false;cleanupUndo=null;state.draft.prompt=value.prompt;state.draft.negativePrompt=value.negativePrompt;persist();updatePromptFields();return true;},onChange:()=>{if(!applyingWork)persist();},onBusyChange:()=>{workSession?.paint();paintConnection();}});
   remix.restoreState(saved?.remix);
   let remixHost=null;
-  function snapshot(){return clone({draft:state.draft,random:state.random,preserveModelSelection,environmentId:state.environmentId,executionBinding:state.executionBinding,remix:remix.exportState(),loraLabels,loraAdvancedByName,cleanupNewlines,upscaleManualTileSize,collapsedColumns,...(loraViewPreference===null?{}:{loraAdvanced:loraViewPreference}),editorVisible,choosingSource,editor:editorRestored?editor.exportState():saved?.editor||null,selectedId:state.selectedId,file:state.file,jobIds:workJobIds,historyEnvironmentId,jobEnvironments:state.jobEnvironments,imageUncertain:state.uncertain||state.submitting,...(pendingImage&&!pendingImage.imageDataUrl?{pendingImage}:{}),pendingNeedsConfirmation});}
+  function snapshot(){return clone({draft:state.draft,random:state.random,preserveModelSelection,environmentId:state.environmentId,executionBinding:state.executionBinding,remix:remix.exportState(),loraLabels,loraAdvancedByName,cleanupNewlines,upscaleManualTileSize,collapsedColumns,...(loraViewPreference===null?{}:{loraAdvanced:loraViewPreference}),editorVisible,choosingSource,editor:editorRestored?editor.exportState():saved?.editor||null,characterEdit,selectedId:state.selectedId,file:state.file,jobIds:workJobIds,historyEnvironmentId,jobEnvironments:state.jobEnvironments,imageUncertain:state.uncertain||state.submitting,...(pendingImage&&!pendingImage.imageDataUrl?{pendingImage}:{}),pendingNeedsConfirmation});}
   async function applySnapshot(value){
     value=value&&typeof value==='object'?value:{};workRevision++;applyingWork=true;
     try{
       finishSourceConfirmation(false);sourcePicker.cancelPendingRead();sourcePicker.closeAssets({restoreFocus:false});pendingImage=value.pendingImage||null;pendingNeedsConfirmation=value.pendingNeedsConfirmation===true;sourceOpening=false;sourceRevision++;
+      characterEdit=restoreCharacterEditSession(value.characterEdit);characterEditBusy=false;characterEditError='';
       cleanupUndo=null;state.draft=restoreImageDraft(value.draft);state.random=value.random!==false;preserveModelSelection=value.preserveModelSelection===true;state.environmentId=typeof value.environmentId==='string'?value.environmentId:'';state.executionBinding=composerExecutionBinding(value.executionBinding);state.catalog=null;state.selected=null;state.selectedId=typeof value.selectedId==='string'?value.selectedId:'';state.file=Number.isInteger(value.file)&&value.file>=0?value.file:0;
       remix.restoreState(value.remix);
       workJobIds=jobIds(value.jobIds);
@@ -127,16 +131,16 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       if(host){paintForm();paintResults();paintConnection();if(!mountingWork)await refresh();}
     }finally{applyingWork=false;}
   }
-  function newWorkSnapshot(edit=false){return {...snapshot(),...newComposerEnvironment(state.environments,state.environmentId),draft:defaults(),random:true,preserveModelSelection:false,remix:null,loraAdvancedByName:{},loraAdvanced:null,editor:null,editorVisible:edit,choosingSource:true,pendingImage:null,pendingNeedsConfirmation:false,selectedId:'',file:0,jobIds:[],historyEnvironmentId:'',jobEnvironments:{},imageUncertain:false,collapsedColumns:{settings:false,result:false}};}
+  function newWorkSnapshot(edit=false){return {...snapshot(),...newComposerEnvironment(state.environments,state.environmentId),draft:defaults(),random:true,preserveModelSelection:false,remix:null,loraAdvancedByName:{},loraAdvanced:null,editor:null,characterEdit:null,editorVisible:edit,choosingSource:true,pendingImage:null,pendingNeedsConfirmation:false,selectedId:'',file:0,jobIds:[],historyEnvironmentId:'',jobEnvironments:{},imageUncertain:false,collapsedColumns:{settings:false,result:false}};}
   const legacyDraft=restoreImageDraft(saved?.draft),baseDraft=defaults();
-  const hasLegacyWork=Boolean(legacyDraft.prompt.trim()||legacyDraft.negativePrompt.trim()||legacyDraft.modelName||legacyDraft.clipName1||legacyDraft.clipName2||legacyDraft.vaeName||legacyDraft.loras.length||legacyDraft.includeUpscale||legacyDraft.includeRefiner||legacyDraft.width!==baseDraft.width||legacyDraft.height!==baseDraft.height||['generation','output','refiner','upscale'].some(key=>JSON.stringify(legacyDraft[key])!==JSON.stringify(baseDraft[key]))||saved?.editor?.source||saved?.editor?.job||saved?.editor?.uncertain||saved?.editor?.replacementPrompt?.trim()||saved?.editor?.scenePrompt?.trim()||saved?.pendingImage||saved?.selectedId||saved?.jobIds?.length||saved?.imageUncertain);
-  workSession=createComposerWorkSession({kind:'image',storage,store:workStore,hasLegacyWork,getSnapshot:snapshot,applySnapshot,createSnapshot:()=>newWorkSnapshot(),duplicateSnapshot:value=>({...value,selectedId:'',file:0,jobIds:[],jobEnvironments:{},imageUncertain:false,...(value.editor?{editor:{...value.editor,job:null,uncertain:false,jobKind:'edit',jobPoints:[]}}:{})}),isBusy:()=>Boolean(mountingWork||state.loading||remix.busy()||state.submitting||state.uncertain||state.starting||state.canceling||sourceOpening||resolveSourceConfirmation||!editor.getSessionState().canChangeSource||workSession?.hasCurrent()&&executionJob()),toast,onChange:()=>{paintEditorMode();loadPendingEntry();}});
+  const hasLegacyWork=Boolean(legacyDraft.prompt.trim()||legacyDraft.negativePrompt.trim()||legacyDraft.modelName||legacyDraft.clipName1||legacyDraft.clipName2||legacyDraft.vaeName||legacyDraft.loras.length||legacyDraft.includeUpscale||legacyDraft.includeRefiner||legacyDraft.width!==baseDraft.width||legacyDraft.height!==baseDraft.height||['generation','output','refiner','upscale'].some(key=>JSON.stringify(legacyDraft[key])!==JSON.stringify(baseDraft[key]))||saved?.editor?.source||saved?.editor?.job||saved?.editor?.uncertain||saved?.editor?.replacementPrompt?.trim()||saved?.editor?.scenePrompt?.trim()||saved?.pendingImage||saved?.characterEdit||saved?.selectedId||saved?.jobIds?.length||saved?.imageUncertain);
+  workSession=createComposerWorkSession({kind:'image',storage,store:workStore,hasLegacyWork,getSnapshot:snapshot,applySnapshot,createSnapshot:()=>newWorkSnapshot(),duplicateSnapshot:value=>({...value,characterEdit:null,selectedId:'',file:0,jobIds:[],jobEnvironments:{},imageUncertain:false,...(value.editor?{editor:{...value.editor,job:null,uncertain:false,jobKind:'edit',jobPoints:[]}}:{})}),isBusy:()=>Boolean(mountingWork||state.loading||remix.busy()||state.submitting||state.uncertain||state.starting||state.canceling||sourceOpening||resolveSourceConfirmation||characterEditBusy||!editor.getSessionState().canChangeSource||workSession?.hasCurrent()&&executionJob()),toast,onChange:()=>{paintEditorMode();loadPendingEntry();}});
   function startView(){const disabled=mountingWork||!workSession.canCreateWork();return renderComposerStart({kind:'image',choices:[{label:composerStartText('createImage'),description:composerStartText('createImageHelp'),icon:'image',attributes:'data-ci-action="start-create"',disabled},{label:composerStartText('editImage'),description:composerStartText('editImageHelp'),icon:'action-edit-image',attributes:'data-ci-action="start-edit"',disabled}],openDisabled:disabled,toolsHtml:workSession.renderSaveButton({statusOnly:true}),statusHtml:esc(state.error||state.connectionError)});}
-  async function startWork(edit=false,entry){const next=newWorkSnapshot(edit);if(entry?.kind==='image')next.pendingImage=entry.value;if(entry?.kind==='prompt'){next.draft.prompt=entry.value.text.slice(0,262144);next.draft.negativePrompt=typeof entry.value.negativePrompt==='string'?entry.value.negativePrompt.slice(0,262144):'';}if(entry?.kind==='settings'){next.draft=restoreImageDraft(entry.value.settings);next.random=false;next.preserveModelSelection=true;}return workSession.createWork({snapshot:next,...(entry?.kind==='settings'?{title:tr('reusedImageName',{name:String(entry.value.name||tr('title')).replace(/\.[^./\\]+$/,'').slice(0,130)})}:{})});}
+  async function startWork(edit=false,entry){const next=newWorkSnapshot(edit);if(entry?.kind==='image'){next.pendingImage=entry.value;next.characterEdit=restoreCharacterEditSession(entry.value.characterEdit);}if(entry?.kind==='prompt'){next.draft.prompt=entry.value.text.slice(0,262144);next.draft.negativePrompt=typeof entry.value.negativePrompt==='string'?entry.value.negativePrompt.slice(0,262144):'';}if(entry?.kind==='settings'){next.draft=restoreImageDraft(entry.value.settings);next.random=false;next.preserveModelSelection=true;}return workSession.createWork({snapshot:next,...(next.characterEdit?{title:t('characterEdit.title',{name:next.characterEdit.context.characterName||t('characterEdit.unnamed')})}:entry?.kind==='settings'?{title:tr('reusedImageName',{name:String(entry.value.name||tr('title')).replace(/\.[^./\\]+$/,'').slice(0,130)})}:{})});}
   function loadPendingEntry(){
     if(!host||mountingWork||checking||polling||entryPromise||!pendingEntry||!workSession.canCreateWork())return;
     const own=epoch,entry=pendingEntry;pendingEntry=null;
-    entryPromise=(async()=>{if(entry.kind==='settings'||!workSession.hasCurrent()){if(!await startWork(entry.kind==='image',entry)){pendingEntry??=entry;return;}return;}if(entry.kind==='image')await beginImageEdit(entry.value);else{remix.setGenerationProof(null);setEditorMode(false);cleanupUndo=null;state.draft.prompt=entry.value.text.slice(0,262144);if(typeof entry.value.negativePrompt==='string')state.draft.negativePrompt=entry.value.negativePrompt.slice(0,262144);persist();paintForm();paintEditorMode();}})().catch(issue=>{if(own===epoch){pendingEntry??=entry;state.error=issue.message;paintConnection();toast(issue.message);}}).finally(()=>{entryPromise=null;if(own===epoch&&pendingEntry&&pendingEntry!==entry)loadPendingEntry();});
+    entryPromise=(async()=>{if(entry.kind==='settings'||entry.value?.characterEdit||!workSession.hasCurrent()){if(!await startWork(entry.kind==='image',entry)){pendingEntry??=entry;return;}return;}if(entry.kind==='image')await beginImageEdit(entry.value);else{remix.setGenerationProof(null);setEditorMode(false);cleanupUndo=null;state.draft.prompt=entry.value.text.slice(0,262144);if(typeof entry.value.negativePrompt==='string')state.draft.negativePrompt=entry.value.negativePrompt.slice(0,262144);persist();paintForm();paintEditorMode();}})().catch(issue=>{if(own===epoch){pendingEntry??=entry;state.error=issue.message;paintConnection();toast(issue.message);}}).finally(()=>{entryPromise=null;if(own===epoch&&pendingEntry&&pendingEntry!==entry)loadPendingEntry();});
   }
   function setEditorMode(visible){
     if(!workSession.hasCurrent())return;
@@ -144,6 +148,14 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(!visible)sourcePicker.closeAssets({restoreFocus:false});
     paintEditorMode();
     if(editorRestored&&!applyingWork)persist();
+  }
+  function paintCharacterEdit(){
+    const target=host?.querySelector('[data-character-edit-return]');if(!target)return;
+    target.hidden=!characterEdit;if(!characterEdit){target.innerHTML='';return;}
+    const text=key=>t('characterEdit.'+key),closed=characterEdit.canceled||Boolean(characterEdit.appliedAssetId),session=editor.getSessionState(),asset=characterEdit.savedAsset;
+    const status=characterEditError||text(characterEdit.canceled?'canceled':characterEdit.appliedAssetId?'applied':asset?'saved':'waiting');
+    const markup=`<h3>${esc(t('characterEdit.title',{name:characterEdit.context.characterName||text('unnamed')}))}</h3><p>${esc(text('help'))}</p>${asset?`<img width="64" src="/api/gallery/images/${encodeURIComponent(asset.assetId)}/thumbnail" alt="">`:''}<p role="status">${esc(status)}</p><div class="ie-control-actions">${button('character-edit-save',text('save'),{disabled:closed||characterEditBusy||!session.hasSource||!session.canChangeSource})}${button('character-edit-apply',text('apply'),{primary:true,disabled:closed||characterEditBusy||!asset||!session.canChangeSource||typeof receiveCharacterEdit!=='function'})}${button('character-edit-back',text('back'),{disabled:characterEditBusy})}${button('character-edit-cancel',text('cancel'),{disabled:closed||characterEditBusy})}</div>`;
+    if(target.innerHTML!==markup)target.innerHTML=markup;
   }
   function paintEditorMode(){
     if(!host)return;
@@ -166,6 +178,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const environmentReady=Boolean(state.environmentId&&state.environments.some(row=>row.id===state.environmentId));
     sourcePicker.setBusy(state.loading||(!environmentReady&&editor.requiresExecutionEnvironment?.())||sourceOpening||!session.canChangeSource);
     const message=host.querySelector('[data-ci-source-error]');message.textContent=editSourceError;message.hidden=!editSourceError;
+    paintCharacterEdit();
     paintLayout();
     workSession?.paint();
     remix.sync();
@@ -196,6 +209,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       if(!accepted){pendingImage=null;choosingSource=!editor.getSessionState().hasSource;paintEditorMode();return false;}
     }
     const own=epoch,revision=++sourceRevision;
+    if(characterEdit&&value.assetId!==characterEdit.context.sourceAssetId){characterEdit={...characterEdit,canceled:true};characterEditError='';}
     sourceOpening=true;editorStarted=true;choosingSource=false;editSourceError='';
     sourcePicker.closeAssets({restoreFocus:false});paintEditorMode();
     const request=value.assetId?{assetId:value.assetId}:value.sourceId?{sourceId:value.sourceId}:value.imageDataUrl?{imageDataUrl:value.imageDataUrl,name:value.name}:{promptId:value.promptId,fileIndex:value.fileIndex};
@@ -534,6 +548,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
         <dialog class="ci-model-settings" data-ci-model-settings aria-labelledby="ci-model-settings-title"><div class="ci-dialog-header"><strong id="ci-model-settings-title">${tr('modelSettings')}</strong>${iconButton('close-model-settings',tr('close'),'x',{className:'composer-control-bare'})}</div><div data-ci-model-settings-fields>${modelSettingsFields()}</div></dialog><div data-ci-dialogs></div><dialog class="ci-image-dialog" aria-label="${tr('enlarge')}"><div class="ci-dialog-header"><strong>${tr('result')}</strong>${button('close-preview',tr('close'))}</div><img alt="${tr('result')}"></dialog>
       </div>
       <div id="ci-edit-pane" class="ci-edit-pane" role="tabpanel" aria-labelledby="ci-edit-tab" data-ci-edit-pane ${editorVisible&&workSession.hasCurrent()?'':'hidden'}>
+        <section class="ie-review character-edit-return" data-character-edit-return hidden></section>
         <div class="ci-edit-landing" data-ci-edit-landing><div data-ci-source-picker></div>${executionView({landing:true})}</div>
         <div class="ci-editor-slot" data-ci-editor></div>
         <p class="ci-error" data-ci-source-error role="alert" hidden></p>
@@ -696,6 +711,23 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const own=epoch;
     if(name==='start-create'||name==='start-edit')return startWork(name==='start-edit');
     if(!workSession.hasCurrent()&&!['refresh','launcher','hub','nodes','gallery'].includes(name))return;
+    if(name==='character-edit-back'){navigate('composer','character-studio');return;}
+    if(name==='character-edit-cancel'&&characterEdit&&!characterEditBusy){characterEdit={...characterEdit,canceled:true};characterEditError='';persist();paintCharacterEdit();return;}
+    if(name==='character-edit-save'||name==='character-edit-apply'){
+      if(!characterEdit||characterEdit.canceled||characterEdit.appliedAssetId||characterEditBusy||!editor.getSessionState().canChangeSource)return;
+      const work=readWorkContext(),token=characterEdit.context.token;characterEditBusy=true;characterEditError='';paintCharacterEdit();
+      try{
+        if(name==='character-edit-save'){if(!await editor.saveEditedAsset())throw new Error(t('characterEdit.saveFailed'));}
+        else{
+          await workSession.flush();
+          const next=await applyCharacterEditSaved(characterEdit,{receiveEditedAsset:receiveCharacterEdit,isCurrent:expected=>sameWorkContext(work)&&characterEdit?.context.token===expected});
+          if(!sameWorkContext(work)||characterEdit?.context.token!==token)return;
+          characterEdit=next;persist();if(host&&own===epoch)navigate('composer','character-studio');
+        }
+      }catch(error){if(sameWorkContext(work)&&characterEdit?.context.token===token){characterEditError=error.code==='CHARACTER_EDIT_TARGET_CHANGED'?t('characterEdit.targetChanged'):error.code==='CHARACTER_EDIT_INVALID'?t('characterEdit.error'):error.message||t('characterEdit.error');toast(characterEditError,{kind:'error'});}}
+      finally{if(sameWorkContext(work)){characterEditBusy=false;paintEditorMode();}}
+      return;
+    }
     if(name==='model-settings'){setModelSettingsOpen(true);return;}
     if(name==='close-model-settings'){setModelSettingsOpen(false);return;}
     if(name==='toggle-column'){toggleColumn(value);return;}
@@ -798,6 +830,12 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     persist();pendingEntry={kind:'settings',value:{settings,name:typeof value.name==='string'?value.name:''}};navigate('composer','image');loadPendingEntry();return true;
   },openImage(value){
     if(!value||!(typeof value.assetId==='string'||typeof value.sourceId==='string'||typeof value.promptId==='string'&&Number.isInteger(value.fileIndex)&&value.fileIndex>=0))return false;
+    if(value.characterEdit){
+      const incoming=restoreCharacterEditSession(value.characterEdit);
+      if(!incoming||incoming.canceled||incoming.appliedAssetId||value.assetId!==incoming.context.sourceAssetId)return false;
+      if(pendingEntry||entryPromise||state.submitting||state.uncertain||state.starting||state.canceling||remix.busy()||characterEditBusy||sourceOpening||resolveSourceConfirmation||!editor.getSessionState().canChangeSource||workSession.hasCurrent()&&executionJob()){toast(tr('editSourceBusy'));return false;}
+      persist();pendingEntry={kind:'image',value:{...value,characterEdit:incoming}};navigate('composer','image');loadPendingEntry();return true;
+    }
     // Route mounting restores the selected work snapshot. Keep an incoming
     // Assets source outside that snapshot until restoration has completed.
     if(!host||mountingWork||!workSession.hasCurrent()){pendingEntry={kind:'image',value:{...value}};navigate('composer','image');loadPendingEntry();return true;}

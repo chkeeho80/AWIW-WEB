@@ -70,6 +70,16 @@ export function createImageEditorWorkspace(options={}) {
     if(own!==revision)return false;basic.setExecutionEnvironment?.(environment);paint();return true;
   }
   return {mount,unmount,open,exportState,restoreState,getSessionState,
+    async saveEditedAsset(){
+      if(!getSessionState().canChangeSource||!getSessionState().hasSource)return false;
+      const own=revision;
+      if(mode==='ai'){
+        if(ai.exportState().candidate&&!await ai.acceptCandidate())return false;
+        if(own!==revision)return false;await switchMode('basic');
+      }
+      if(own!==revision||mode!=='basic'||!basic.getSessionState().hasSource)return false;
+      return basic.save();
+    },
     requiresExecutionEnvironment:request=>request?!(request.assetId||request.dataUrl||request.imageDataUrl):mode==='ai',
     async setExecutionEnvironment(value){environment=copy(value||{});basic.setExecutionEnvironment?.(value);return mode==='ai'?ai.setExecutionEnvironment(value):true;},
     setExecutionBinding(value){environment.executionBinding=value;ai.setExecutionBinding(value);}};

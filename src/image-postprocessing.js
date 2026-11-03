@@ -77,7 +77,7 @@ function editorTheme(host) {
   };
 }
 
-export function createImagePostprocessing({ fetcher = (...args) => fetch(...args), escapeHtml = escape, onBack = () => {}, onStateChange = () => {}, onSaved = () => {}, navigate = () => {}, renderSaveButton = () => '', loadEditor = loadFilerobot, getExecutionEnvironment = () => null } = {}) {
+export function createImagePostprocessing({ fetcher = (...args) => fetch(...args), escapeHtml = escape, onBack = () => {}, onStateChange = () => {}, onSaved = () => {}, getSaveContext = () => null, navigate = () => {}, renderSaveButton = () => '', loadEditor = loadFilerobot, getExecutionEnvironment = () => null } = {}) {
   const esc = escapeHtml;
   let host = null, controller = null, editor = null, toolbarObserver=null, deferredEditor=null, epoch = 0, previewVersion = 0;
   let source = null, designState = null, lutId = '', lutStrength = 1, luts = [], busy = '', error = '', dirty = false, ready = false;
@@ -291,7 +291,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     if (!host || busy || !source) return false;
     const hdrSave = action === 'save' && outputFormat === 'hdr-avif';
     if (hdrSave && (hdrChecking || !hdrReady())) { error = hdrCapabilities?.reason || tr(environmentId() ? 'hdrUnavailable' : 'hdrEnvironment'); paint(); return false; }
-    const own = epoch, revision = sourceRevision, version = previewVersion;
+    const own = epoch, revision = sourceRevision, version = previewVersion, saveContext = action === 'save' ? getSaveContext() : null;
     busy = action === 'save' ? 'saving' : 'preview'; error = ''; paint(); notify();
     try {
       const output = captured(); if (!output) throw new Error(tr('imageNotReady'));
@@ -303,7 +303,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
         preview = result; previewVisible = true; previewStale = version !== previewVersion;
       } else {
         if (!result.assetId) throw new Error(tr('error'));
-        saved = result; dirty = false; onSaved(result);
+        saved = result; dirty = false; onSaved(result, saveContext);
       }
       return true;
     } catch (problem) { if (sourceCurrent(own, revision)) error = problem.message || tr('error'); return false; }

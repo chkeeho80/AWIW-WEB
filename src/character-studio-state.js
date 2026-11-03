@@ -54,6 +54,7 @@ const fail = message => new Error(`Character Studio: ${message}`);
 const now = () => new Date().toISOString();
 const id = () => globalThis.crypto.randomUUID();
 export const characterIsDeleted = value => typeof value?.deletedAt === 'string' && Number.isFinite(Date.parse(value.deletedAt));
+export const characterIsPurged = value => typeof value?.purgedAt === 'string' && Number.isFinite(Date.parse(value.purgedAt));
 
 export function normalizeCharacterLoras(rows = []) {
   if (!Array.isArray(rows) || rows.length > 64) throw fail('Choose at most 64 LoRAs.');
@@ -100,7 +101,7 @@ function boundedJson(value, depth = 0) {
 function record(value) {
   if (!plain(value)) throw fail('Invalid image or job receipt.');
   const result = boundedJson(value);
-  for (const key of ['id', 'assetId', 'sourceId', 'environmentId', 'requestId', 'promptId', 'nativeId']) {
+  for (const key of ['id', 'assetId', 'sourceId', 'environmentId', 'requestId', 'promptId', 'nativeId', 'previousCanonicalId']) {
     if (result[key] !== undefined && result[key] !== '' && !identifier(result[key])) throw fail(`Invalid receipt ${key}.`);
   }
   if (result.url !== undefined && (typeof result.url !== 'string' || !/^\/api\/[A-Za-z0-9_/?=&%.,+~!-]+$/.test(result.url))) throw fail('Use an existing local image URL.');
@@ -115,9 +116,53 @@ export function createCharacterDraft(overrides = {}) {
   return normalizeCharacterDraft({ version: 1, id: id(), name: '', environmentId: '', candidateRecipeId: 'z-image-turbo', candidatePrompt: '', candidates: [], canonicalId: '', references: {}, referenceHistory: {}, generation: {}, referenceGeneration: {}, referencePrompts: {}, jobs: [], updatedAt: now(), ...overrides, appearance: { ...defaults, outfit: 'tankShorts', ...overrides.appearance } });
 }
 
+/** A variation keeps its source identity and approved reference pack; jobs belong to the original work. */
+export function createCharacterVariant(source, overrides = {}) {
+  const original = normalizeCharacterDraft(source);
+  if (characterIsDeleted(original)) throw fail('Restore this character before creating a variation.');
+  const result = { ...clone(original), ...overrides, version: 1, id: overrides.id || id(), parentId: original.id, lifecycleVersion: 0,
+    jobs: [], updatedAt: now(), saveKind: 'auto' };
+  delete result.savedAt; delete result.deletedAt; delete result.purgedAt;
+  delete result.referenceBatch;
+  if (result.id === original.id) throw fail('A variation needs a new character identity.');
+  return normalizeCharacterDraft(result);
+}
+
+/** Keep only the identity fence needed to reject an old browser/import resurrecting a purged record. */
+export function createPurgedCharacter(source, purgedAt = now(), lifecycleVersion = (source?.lifecycleVersion || 0) + 1) {
+  return normalizeCharacterDraft({ version: 1, id: source?.id, lifecycleVersion, updatedAt: purgedAt, deletedAt: purgedAt, purgedAt });
+}
+
+export function normalizeCharacterReferenceBatch(value, { characterId, canonicalId } = {}) {
+  if (!plain(value) || Object.keys(value).some(key => !['version', 'characterId', 'canonicalId', 'phase', 'roles', 'createdAt', 'updatedAt', 'reason'].includes(key))
+    || value.version !== 1 || !identifier(value.characterId) || !identifier(value.canonicalId)
+    || characterId && value.characterId !== characterId || canonicalId && value.canonicalId !== canonicalId
+    || !['running', 'paused', 'complete', 'failed'].includes(value.phase)
+    || !Array.isArray(value.roles) || value.roles.length < 1 || value.roles.length > CHARACTER_REFERENCE_ROLES.length
+    || new Set(value.roles.map(row => row?.role)).size !== value.roles.length
+    || ['createdAt', 'updatedAt'].some(key => typeof value[key] !== 'string' || !Number.isFinite(Date.parse(value[key])))
+    || value.reason !== undefined && !['stopped', 'unavailable'].includes(value.reason)) throw fail('Invalid reference batch plan.');
+  const roles = value.roles.map(row => {
+    if (!plain(row) || Object.keys(row).some(key => !['role', 'requestId', 'phase', 'error'].includes(key))
+      || !CHARACTER_REFERENCE_ROLES.includes(row.role) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(row.requestId || '')
+      || !['queued', 'running', 'paused', 'complete', 'failed'].includes(row.phase)
+      || row.error !== undefined && (typeof row.error !== 'string' || row.error.length > 1000 || row.error.includes('\0'))) throw fail('Invalid reference batch item.');
+    return { ...row };
+  });
+  if (new Set(roles.map(row => row.requestId)).size !== roles.length) throw fail('Use a distinct retained request for each reference view.');
+  return { ...value, roles };
+}
+
 export function normalizeCharacterDraft(value = {}) {
   if (!plain(value)) throw fail('Invalid character draft.');
   if (value.version !== undefined && value.version !== 1) throw fail('Unsupported character draft version.');
+  if (value.lifecycleVersion !== undefined && (!Number.isSafeInteger(value.lifecycleVersion) || value.lifecycleVersion < 0)) throw fail('Invalid character lifecycle version.');
+  if (value.parentId !== undefined && (!identifier(value.parentId) || value.parentId === value.id)) throw fail('Invalid source character identity.');
+  if (value.purgedAt !== undefined) {
+    if (!identifier(value.id) || !characterIsPurged(value) || !characterIsDeleted(value)) throw fail('Invalid purged character record.');
+    return { version: 1, id: value.id, lifecycleVersion: value.lifecycleVersion || 0, updatedAt: value.purgedAt, deletedAt: value.deletedAt, purgedAt: value.purgedAt,
+      candidates: [], canonicalId: '', references: {}, referenceHistory: {}, jobs: [] };
+  }
   const list = key => {
     const rows = value[key] ?? [];
     if (!Array.isArray(rows) || rows.length > MAX_RECORDS) throw fail(`Too many ${key}.`);
@@ -155,6 +200,8 @@ export function normalizeCharacterDraft(value = {}) {
   if (value.saveKind !== undefined && !['auto', 'manual'].includes(value.saveKind)) throw fail('Invalid character save kind.');
   for (const key of ['savedAt', 'deletedAt']) if (value[key] !== undefined && (typeof value[key] !== 'string' || !Number.isFinite(Date.parse(value[key])))) throw fail('Invalid character saved date.');
   if (value.saveKind === 'manual' && value.savedAt === undefined) throw fail('A manually saved character needs its saved date.');
+  const referenceBatch = value.referenceBatch == null ? undefined : normalizeCharacterReferenceBatch(value.referenceBatch, { characterId: value.id, canonicalId: value.canonicalId });
+  if (referenceBatch && !value.canonicalId) throw fail('A reference batch needs its selected face.');
   const candidates = list('candidates'), references = Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, value.references?.[role] ? record(value.references[role]) : null]));
   if (new Set(candidates.map(row => row.assetId)).size !== candidates.length) throw fail('Duplicate candidate assets.');
   if (value.canonicalId && !candidates.some(row => row.assetId === value.canonicalId)) throw fail('The selected face must belong to the saved candidates.');
@@ -171,6 +218,8 @@ export function normalizeCharacterDraft(value = {}) {
   }));
   return { version: 1, id: value.id || id(), name: value.name || '', appearance: appearance(value.appearance), environmentId: value.environmentId || '', candidateRecipeId: value.candidateRecipeId || 'z-image-turbo', candidatePrompt,
     candidates, canonicalId: value.canonicalId || '', references, referenceHistory, generation: normalizeCharacterGeneration(value.generation), referenceGeneration, referencePrompts, jobs: list('jobs'), updatedAt: value.updatedAt || now(), saveKind: value.saveKind || 'auto',
+    lifecycleVersion: value.lifecycleVersion || 0, ...(value.parentId !== undefined ? { parentId: value.parentId } : {}),
+    ...(referenceBatch ? { referenceBatch } : {}),
     ...(value.savedAt !== undefined ? { savedAt: value.savedAt } : {}), ...(value.deletedAt !== undefined ? { deletedAt: value.deletedAt } : {}) };
 }
 
@@ -234,9 +283,9 @@ function collection(value, strict = false) {
   if (strict && Object.keys(value).some(key => !['items', 'activeId', 'openIds'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt'].includes(key))) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'referenceBatch'].includes(key))) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
-      appearance(item.appearance, true);
+      if (!characterIsPurged(item)) appearance(item.appearance, true);
     }
     return normalizeCharacterDraft(item);
   });

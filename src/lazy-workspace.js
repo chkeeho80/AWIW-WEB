@@ -44,6 +44,7 @@ export function loadWorkspaceStyles(document, paths) {
  * @property {((value: unknown) => unknown)} [openPrompt]
  * @property {((value: unknown) => unknown)} [openFromAsset]
  * @property {((value: unknown) => unknown)} [openReferenceImage]
+ * @property {((value: unknown) => unknown)} [receiveEditedAsset]
  */
 
 /**
@@ -148,7 +149,7 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
   }
 
   /**
-   * @param {'openAsset' | 'openWork' | 'openImage' | 'openSettings' | 'openPrompt' | 'openFromAsset' | 'openReferenceImage'} method
+   * @param {'openAsset' | 'openWork' | 'openImage' | 'openSettings' | 'openPrompt' | 'openFromAsset' | 'openReferenceImage' | 'receiveEditedAsset'} method
    * @param {unknown} value
    */
   async function invoke(method, value) {
@@ -174,7 +175,8 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
     openSettings: /** @param {unknown} value */ value => invoke('openSettings', value),
     openPrompt: /** @param {unknown} value */ value => invoke('openPrompt', value),
     openFromAsset: /** @param {unknown} value */ value => invoke('openFromAsset', value),
-    openReferenceImage: /** @param {unknown} value */ value => invoke('openReferenceImage', value) };
+    openReferenceImage: /** @param {unknown} value */ value => invoke('openReferenceImage', value),
+    receiveEditedAsset: /** @param {unknown} value */ value => invoke('receiveEditedAsset', value) };
 }
 
 // Only first use prepares a backend owner. Failed attempts remain retryable;
