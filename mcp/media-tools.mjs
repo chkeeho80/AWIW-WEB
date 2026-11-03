@@ -11,7 +11,7 @@ const CHUNK_BYTES=1024*1024;
 export const MEDIA_TOOL_NAMES = Object.freeze(['awiw_show_media', 'awiw_media_chunk']);
 // Saved conversations retain the resource URI from their original tool
 // descriptor. Keep only these exact deployed versions readable after refresh.
-const RETAINED_MEDIA_UI_URIS=['ui://awiw/media/v6.html','ui://awiw/media/v7.html','ui://awiw/media/v8.html','ui://awiw/media/v9.html','ui://awiw/media/v10.html','ui://awiw/media/v11.html','ui://awiw/media/v12.html','ui://awiw/media/v13.html','ui://awiw/media/v14.html'];
+const RETAINED_MEDIA_UI_URIS=['ui://awiw/media/v6.html','ui://awiw/media/v7.html','ui://awiw/media/v8.html','ui://awiw/media/v9.html','ui://awiw/media/v10.html','ui://awiw/media/v11.html','ui://awiw/media/v12.html','ui://awiw/media/v13.html','ui://awiw/media/v14.html','ui://awiw/media/v15.html'];
 const fail = statusCode => Object.assign(new Error('Media preview unavailable.'), { statusCode });
 const selected = (operation, assetId) => `/api/mcp/assets/${operation}/${encodeURIComponent(assetId)}`;
 const envelope = (data, meta) => ({ content: [{ type: 'text', text: JSON.stringify({ data }) }], structuredContent: { data }, ...(meta ? { _meta: meta } : {}) });
