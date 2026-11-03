@@ -37,7 +37,7 @@ export function createCharacterStudioSync({api,localStore,storage,onState=()=>{}
     open();if(initialization)return initialization;const startedEdits=editSequence;
     initialization=(async()=>{
       await tail;if(blocked&&pending)throw blocked;publish('loading');let legacy=null;
-      try{if(localStore?.load){const state=normalize(localStore.load()),items=substantive(state);if(items.length){legacy={items,activeId:items.some(row=>row.id===state.activeId)?state.activeId:items[0].id};let raw;try{raw=storage?.getItem?.(LEGACY_KEY);}catch{}legacyHash=await hash(raw??localStore.exportJSON?.(state)??stable(state));}}}
+      try{if(localStore?.load){const state=normalize(localStore.load()),items=substantive(state);if(items.length){const openIds=state.openIds.filter(id=>items.some(row=>row.id===id));legacy={items,openIds,activeId:openIds.includes(state.activeId)?state.activeId:openIds[0]||''};let raw;try{raw=storage?.getItem?.(LEGACY_KEY);}catch{}legacyHash=await hash(raw??localStore.exportJSON?.(state)??stable(state));}}}
       catch(error){legacyWarning='Existing browser characters were preserved but could not be imported: '+error.message;}
       legacyCandidate=legacy;const recovered=pending?{state:pending.state,baseRevision:pending.baseRevision??revision}:recovery();let migrated=false;
       try{

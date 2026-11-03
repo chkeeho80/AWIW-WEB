@@ -48,10 +48,12 @@ const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9
 const clone = value => JSON.parse(JSON.stringify(value));
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_ITEMS = 64;
+const MAX_STORED_ITEMS = 1024;
 const MAX_RECORDS = 128;
 const fail = message => new Error(`Character Studio: ${message}`);
 const now = () => new Date().toISOString();
 const id = () => globalThis.crypto.randomUUID();
+export const characterIsDeleted = value => typeof value?.deletedAt === 'string' && Number.isFinite(Date.parse(value.deletedAt));
 
 export function normalizeCharacterLoras(rows = []) {
   if (!Array.isArray(rows) || rows.length > 64) throw fail('Choose at most 64 LoRAs.');
@@ -150,6 +152,9 @@ export function normalizeCharacterDraft(value = {}) {
     return [role, prompt];
   }));
   if (value.updatedAt !== undefined && (typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)))) throw fail('Invalid update date.');
+  if (value.saveKind !== undefined && !['auto', 'manual'].includes(value.saveKind)) throw fail('Invalid character save kind.');
+  for (const key of ['savedAt', 'deletedAt']) if (value[key] !== undefined && (typeof value[key] !== 'string' || !Number.isFinite(Date.parse(value[key])))) throw fail('Invalid character saved date.');
+  if (value.saveKind === 'manual' && value.savedAt === undefined) throw fail('A manually saved character needs its saved date.');
   const candidates = list('candidates'), references = Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, value.references?.[role] ? record(value.references[role]) : null]));
   if (new Set(candidates.map(row => row.assetId)).size !== candidates.length) throw fail('Duplicate candidate assets.');
   if (value.canonicalId && !candidates.some(row => row.assetId === value.canonicalId)) throw fail('The selected face must belong to the saved candidates.');
@@ -165,7 +170,8 @@ export function normalizeCharacterDraft(value = {}) {
     return [role, rows.map(row => validateReference(role, record(row)))];
   }));
   return { version: 1, id: value.id || id(), name: value.name || '', appearance: appearance(value.appearance), environmentId: value.environmentId || '', candidateRecipeId: value.candidateRecipeId || 'z-image-turbo', candidatePrompt,
-    candidates, canonicalId: value.canonicalId || '', references, referenceHistory, generation: normalizeCharacterGeneration(value.generation), referenceGeneration, referencePrompts, jobs: list('jobs'), updatedAt: value.updatedAt || now() };
+    candidates, canonicalId: value.canonicalId || '', references, referenceHistory, generation: normalizeCharacterGeneration(value.generation), referenceGeneration, referencePrompts, jobs: list('jobs'), updatedAt: value.updatedAt || now(), saveKind: value.saveKind || 'auto',
+    ...(value.savedAt !== undefined ? { savedAt: value.savedAt } : {}), ...(value.deletedAt !== undefined ? { deletedAt: value.deletedAt } : {}) };
 }
 
 function selectedPrompts(value) {
@@ -221,18 +227,23 @@ export function characterReferencePrompt(draft, role, options = {}) {
 }
 
 function collection(value, strict = false) {
-  if (!plain(value) || !Array.isArray(value.items) || value.items.length > MAX_ITEMS || typeof value.activeId !== 'string') throw fail('Invalid character collection.');
-  if (strict && Object.keys(value).some(key => !['items', 'activeId'].includes(key))) throw fail('Unknown collection field.');
+  if (!plain(value) || !Array.isArray(value.items) || value.items.length > MAX_STORED_ITEMS || typeof value.activeId !== 'string') throw fail('Invalid character collection.');
+  if (strict && Object.keys(value).some(key => !['items', 'activeId', 'openIds'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'jobs', 'updatedAt'].includes(key))) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt'].includes(key))) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       appearance(item.appearance, true);
     }
     return normalizeCharacterDraft(item);
   });
-  if (new Set(items.map(item => item.id)).size !== items.length || value.activeId !== '' && !items.some(item => item.id === value.activeId)) throw fail('Invalid active character or duplicate character IDs.');
-  return { items, activeId: value.activeId };
+  const live = items.filter(item => !characterIsDeleted(item));
+  if (live.length > MAX_ITEMS) throw fail('Keep at most 64 active characters.');
+  const openIds = value.openIds === undefined ? live.map(item => item.id) : value.openIds;
+  if (!Array.isArray(openIds) || openIds.length > MAX_ITEMS || new Set(openIds).size !== openIds.length || openIds.some(key => !identifier(key) || !live.some(item => item.id === key))) throw fail('Invalid open character tabs.');
+  const activeId = value.openIds === undefined && (!value.activeId || characterIsDeleted(items.find(item => item.id === value.activeId))) ? openIds[0] || '' : value.activeId;
+  if (new Set(items.map(item => item.id)).size !== items.length || activeId !== '' && !openIds.includes(activeId) || openIds.length && activeId === '') throw fail('Invalid active character or duplicate character IDs.');
+  return { items, openIds: [...openIds], activeId };
 }
 
 export function normalizeCharacterCollection(value, { strict = false } = {}) {
@@ -257,7 +268,7 @@ export function createCharacterStudioStore({ storage, key = 'awiw.character-stud
     if (new TextEncoder().encode(text).length > MAX_BYTES) throw fail('The character collection exceeds 4 MiB.');
     return text;
   }
-  return { load() { requireStorage(); const text = storage.getItem(key); expectedRaw = text; loaded = true; return text === null ? { items: [], activeId: '' } : parse(text); },
+  return { load() { requireStorage(); const text = storage.getItem(key); expectedRaw = text; loaded = true; return text === null ? { items: [], openIds: [], activeId: '' } : parse(text); },
     save(state) {
       requireStorage();
       if (!loaded) { expectedRaw = storage.getItem(key); loaded = true; }

@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import './locales/ai-influencer.js';
-import { createCharacterStudioStore, CHARACTER_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES } from './character-studio-state.js';
+import { createCharacterStudioStore, characterIsDeleted, CHARACTER_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES } from './character-studio-state.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterStudioSync } from './character-studio-sync.js';
@@ -43,7 +43,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
   function status(){if(host?.isConnected){const node=host.querySelector('[data-ai-status]');if(node)node.textContent=storageError?tr('storageError')+' '+storageError:submitting?tr('busy'):loading?tr('loading'):readOnly?tr('readOnly'):tr('saved');}}
   async function loadCharacters(){
     const result=await characterSync.loadLatest({apply:false}),state=result.state||result;
-    characters=state.items.filter(row=>row.canonicalId&&row.candidates.some(candidate=>candidate.assetId===row.canonicalId));
+    characters=state.items.filter(row=>!characterIsDeleted(row)&&row.canonicalId&&row.candidates.some(candidate=>candidate.assetId===row.canonicalId));
     if(!draft.characterId&&characters.length)draft.characterId=characters[0].id;
   }
   async function api(path,body,{signal=events?.signal}={}){
@@ -112,7 +112,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
         if(!mounted())return false;
         if(storage.getItem(key)!==expectedRaw)throw new Error(tr('conflict'));
         const result=await characterSync.loadLatest({apply:false});if(!mounted())return false;
-        const fresh=(result.state||result).items.find(item=>item.id===characterId);
+        const fresh=(result.state||result).items.find(item=>item.id===characterId&&!characterIsDeleted(item));
         if(!fresh||selection(fresh)!==expectedSelection)throw new Error(tr('referencesChanged'));
         return true;
       };

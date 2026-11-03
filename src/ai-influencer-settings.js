@@ -1,6 +1,6 @@
 import { restoreVideoDraft } from './composer-video-settings.js';
 import { resolveVideoDuration } from './composer-video-duration.js';
-import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES } from './character-studio-state.js';
+import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, characterIsDeleted } from './character-studio-state.js';
 
 export const INFLUENCER_RECIPE_ID = 'minimax-h3-ref2va';
 export const INFLUENCER_PRESETS = [
@@ -32,7 +32,7 @@ function presetFor(value) {
 
 /** Approval is mandatory, including for the selected canonical face. Legacy angles stay in the character store only. */
 export function selectInfluencerReferences(character, { includeBodyReferences = false } = {}) {
-  if (!character?.canonicalId || !character.candidates?.some(row => row.assetId === character.canonicalId)) return [];
+  if (characterIsDeleted(character) || !character?.canonicalId || !character.candidates?.some(row => row.assetId === character.canonicalId)) return [];
   const roles = [...CHARACTER_BASE_REFERENCE_ROLES, ...(includeBodyReferences === true ? CHARACTER_BODY_REFERENCE_ROLES : [])];
   const seen = new Set();
   return roles.flatMap(role => {

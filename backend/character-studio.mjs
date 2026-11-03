@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { normalizeCharacterCollection } from '../src/character-studio-state.js';
+import { normalizeCharacterCollection, characterIsDeleted } from '../src/character-studio-state.js';
 
 export const CHARACTER_COLLECTION_MAX_BYTES = 4 * 1024 * 1024;
 const collectionPath = '/api/character-studio/collection';
@@ -30,10 +30,22 @@ function input(body) {
   return { revision: revision(body.revision), state: normalize(body.state) };
 }
 function preserveOmitted(incoming, previous) {
+  const before = new Map(previous.items.map(row => [row.id, row]));
+  if(previous.openIds.some(id=>!incoming.openIds.includes(id)&&before.get(id)?.jobs.some(job=>!['complete','failed','canceled'].includes(job.status))))throw fail(409,'CHARACTER_BUSY','Finish the retained generation request before closing this character.');
   const included = new Set(incoming.items.map(row => row.id));
-  const items = [...incoming.items, ...previous.items.filter(row => !included.has(row.id))];
-  const activeId = incoming.activeId || previous.activeId || items[0]?.id || '';
-  return normalize({ items, activeId });
+  const items = [...incoming.items.map(row => {
+    const old = before.get(row.id);
+    if (characterIsDeleted(old)) return clone(old);
+    if (characterIsDeleted(row) && (old || row).jobs.some(job => !['complete', 'failed', 'canceled'].includes(job.status))) throw fail(409, 'CHARACTER_BUSY', 'Finish the retained generation request before deleting this character.');
+    if (characterIsDeleted(row) && old) return { ...clone(old), deletedAt: row.deletedAt, updatedAt: row.deletedAt };
+    return row;
+  }), ...previous.items.filter(row => !included.has(row.id))];
+  return workspace(items, incoming.openIds, incoming.activeId);
+}
+function workspace(items, openIds, activeId) {
+  const live = new Set(items.filter(row => !characterIsDeleted(row)).map(row => row.id));
+  const opened = [...new Set(openIds)].filter(id => live.has(id));
+  return normalize({ items, openIds: opened, activeId: opened.includes(activeId) ? activeId : opened[0] || '' });
 }
 const sameCharacter = (left, right) => isDeepStrictEqual({ ...left, id: '', updatedAt: '' }, { ...right, id: '', updatedAt: '' });
 
@@ -42,7 +54,7 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
   if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(dataDir, { recursive: true });
   const path = join(dataDir, 'character-studio.json');
-  let current = { revision: 0, state: { items: [], activeId: '' } }, closed = false, storageError = null, mutations = Promise.resolve();
+  let current = { revision: 0, state: { items: [], openIds: [], activeId: '' } }, closed = false, storageError = null, mutations = Promise.resolve();
   try {
     const info = await lstat(path);
     if (!info.isFile() || info.isSymbolicLink() || info.size > CHARACTER_COLLECTION_MAX_BYTES + 65536) throw fail(503, 'CHARACTER_STORAGE_INVALID', 'The stored character collection needs recovery; it was not replaced.');
@@ -86,15 +98,23 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
       const items = clone(current.state.items), idMappings = [];
       for (const row of incoming.state.items) {
         const existing = items.find(item => item.id === row.id);
-        if (!existing) { items.push(clone(row)); idMappings.push({ from: row.id, to: row.id }); continue; }
+        if (!existing) { if(characterIsDeleted(row)&&row.jobs.some(job=>!['complete','failed','canceled'].includes(job.status)))throw fail(409,'CHARACTER_BUSY','Finish the retained generation request before deleting this character.');items.push(clone(row)); idMappings.push({ from: row.id, to: row.id }); continue; }
+        // A retained deletion is permanent for this identity, including old
+        // browser caches/imports that predate deletion support.
+        if (characterIsDeleted(existing)) { idMappings.push({ from: row.id, to: existing.id }); continue; }
+        if (characterIsDeleted(row)) {
+          if (existing.jobs.some(job => !['complete', 'failed', 'canceled'].includes(job.status))) throw fail(409, 'CHARACTER_BUSY', 'Finish the retained generation request before deleting this character.');
+          Object.assign(existing, { deletedAt: row.deletedAt, updatedAt: row.deletedAt }); idMappings.push({ from: row.id, to: row.id }); continue;
+        }
         if (isDeepStrictEqual(existing, row)) { idMappings.push({ from: row.id, to: row.id }); continue; }
-        const retained = items.find(item => sameCharacter(item, row));
+        const retained = items.find(item => !characterIsDeleted(item) && sameCharacter(item, row));
         if (retained) { idMappings.push({ from: row.id, to: retained.id }); continue; }
         let id; do { id = randomUUID(); } while (items.some(item => item.id === id));
         items.push({ ...clone(row), id }); idMappings.push({ from: row.id, to: id });
       }
       const selected = idMappings.find(row => row.from === incoming.state.activeId)?.to;
-      const state = normalize({ items, activeId: selected || current.state.activeId || items[0]?.id || '' });
+      const mappedOpen = incoming.state.openIds.map(id => idMappings.find(row => row.from === id)?.to).filter(Boolean);
+      const state = workspace(items, [...current.state.openIds, ...mappedOpen], selected || current.state.activeId);
       return { ...await commit(state), idMappings };
     });
   }
