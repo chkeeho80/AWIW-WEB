@@ -15,7 +15,7 @@ import { createProductionMediaPreview, productionPreviewMediaUrl } from './produ
 import { createFolderPicker } from './folder-picker.js';
 import { relativeOutputFolder } from './composer-prompt-tools.js';
 import { INFLUENCER_PRESETS, INFLUENCER_RECIPE_ID, selectInfluencerReferences, buildInfluencerPrompt, buildInfluencerSettings,
-  createInfluencerDraft, normalizeInfluencerDraft, influencerDurationOptions } from './ai-influencer-settings.js';
+  createInfluencerDraft, normalizeInfluencerDraft, influencerDurationOptions, influencerAudioMode, applyInfluencerAudioMode, INFLUENCER_ACTION_EXAMPLES } from './ai-influencer-settings.js';
 import { renderInfluencerWorkspace, renderInfluencerProduction } from './ai-influencer-view.js';
 
 export { normalizeInfluencerDraft } from './ai-influencer-settings.js';
@@ -39,7 +39,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   let draft=createInfluencerDraft(),originalDraft=copy(draft),appliedDraft=JSON.stringify(draft),expectedRaw=null,initialError='',storageError='';
   let host,page,workbar,chatHost,chatPanel,events,works,characterSync,chatReload,epoch=0,setupRead=0,mountReady=false;
-  let loading=false,submitting=false,characters=[],environments=[],catalog=null,error='',snapshotExtras={},setupWorkId='',castPickerOpen=false;
+  let loading=false,submitting=false,characters=[],environments=[],catalog=null,error='',snapshotExtras={},setupWorkId='',castPickerOpen=false,selectedExampleId='';
   let production=null,productionKey='',selectedAssetId='',pollTimer=null,pollPromise=null,pollFailures=0;
   const paintHome=createComposerHomePainter(),detailStates=new Map();
   const chatRegion=createWorkbenchRegionPanel({key:'ai-influencer-chat',prefix:'aii-chat',label:()=>t('aiInfluencerChat.title'),defaultWidth:330,min:280,max:620,maxRatio:.5,collapsed:true});
@@ -60,7 +60,8 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   const executionEnvironment=()=>newComposerEnvironment(environments,draft.environmentId).environmentId||'';
   const references=()=>selectInfluencerReferences(current(),draft);
   const recipe=()=>catalog?.recipes?.find(item=>item.id===INFLUENCER_RECIPE_ID);
-  const prompt=()=>{try{return draft.promptOverride||buildInfluencerPrompt(draft,references());}catch{return draft.promptOverride||'';}};
+  const effectiveDraft=()=>applyInfluencerAudioMode(draft,influencerAudioMode(draft));
+  const prompt=()=>{try{return draft.promptOverride||buildInfluencerPrompt(effectiveDraft(),references());}catch{return draft.promptOverride||'';}};
   const characterConnection=()=>characterSync||(characterSync=createCharacterStudioSync({api:createCharacterStudioApi({fetcher}),localStore:createCharacterStudioStore({storage}),storage}));
   // Normalizing an old work for display must not silently migrate its saved draft.
   const snapshot=()=>({...snapshotExtras,draft:JSON.stringify(draft)===appliedDraft?copy(originalDraft):copy(draft)});
@@ -94,7 +95,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
     works=createComposerWorkSession({kind:'ai-influencer',storage,store:readOnly?null:workStore,hasLegacyWork:Boolean(expectedRaw&&!initialError),legacyWorkId,legacyTitle:draft.name||tr('untitled'),getSnapshot:snapshot,
       applySnapshot:async value=>{
         const activeId=works?.getActiveId();draft=normalizeInfluencerDraft(value.draft);originalDraft=copy(value.draft);appliedDraft=JSON.stringify(draft);
-        snapshotExtras={...value};delete snapshotExtras.draft;setupWorkId='';castPickerOpen=false;
+        snapshotExtras={...value};delete snapshotExtras.draft;setupWorkId='';castPickerOpen=false;selectedExampleId='';
         if(production?.workId!==activeId){production=null;selectedAssetId='';}render();if(host&&works.hasCurrent())await refresh();
       },
       createSnapshot:()=>({draft:createInfluencerDraft({characterId:characters[0]?.id||'',environmentId:newComposerEnvironment(environments,draft.environmentId).environmentId||''})}),isBusy:busy,toast,onChange:workChanged});
@@ -115,13 +116,15 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   function viewProps(){
     const selected=current(),rows=references(),view=productionView();
     const durationOptions=recipe()?influencerDurationOptions(recipe(),draft):{options:[]};let validationError='';
-    if(selected&&rows.length&&recipe()?.available)try{buildInfluencerSettings(recipe(),draft,rows.map((_,index)=>'preflight-'+index),rows);}catch(cause){const label=tr('error_'+String(cause.code||'').replace(/^INFLUENCER_/,''));validationError=label.startsWith('aiInfluencer.')?cause.message:label;}
+    if(selected&&rows.length&&recipe()?.available)try{buildInfluencerSettings(recipe(),effectiveDraft(),rows.map((_,index)=>'preflight-'+index),rows);}catch(cause){const label=tr('error_'+String(cause.code||'').replace(/^INFLUENCER_/,''));validationError=label.startsWith('aiInfluencer.')?cause.message:label;}
+    if(!draft.action.trim()&&!draft.promptOverride.trim())validationError=tr('actionRequired');
+    if(draft.width*16!==draft.height*9)validationError=tr('portraitRequired');
     return {tr,icon,esc,draft,selected,characters,references:rows,rows,row:rows.find(item=>item.role===draft.referenceRole)||rows[0],recipe:recipe(),recipes:catalog?.recipes?.filter(item=>item.id===INFLUENCER_RECIPE_ID)||[],catalog,environments,environment:environments.find(item=>item.id===executionEnvironment()),environmentId:executionEnvironment(),busy:busy()||running(view.production.status),loading,readOnly,error:storageError||error||validationError,
-      ...view,castPickerOpen,prompt:prompt(),durationOptions,canGenerate:!readOnly&&!busy()&&!running(view.production.status)&&!production?.needsSync&&!storageError&&!validationError&&Boolean(selected&&rows.length&&recipe()?.available&&durationOptions.current?.valid)};
+      ...view,castPickerOpen,selectedExampleId,prompt:prompt(),durationOptions,canGenerate:!readOnly&&!busy()&&!running(view.production.status)&&!production?.needsSync&&!storageError&&!validationError&&Boolean(selected&&rows.length&&recipe()?.available&&durationOptions.current?.valid)};
   }
   function rememberDetails(){if(page)for(const node of page.querySelectorAll('[data-ai-detail]'))detailStates.set(node.dataset.aiDetail,node.open);}
   function restoreDetails(){for(const node of page.querySelectorAll('[data-ai-detail]'))if(detailStates.has(node.dataset.aiDetail))node.open=detailStates.get(node.dataset.aiDetail);}
-  function paintStatus(){if(!host)return;const node=page?.querySelector('[data-ai-status]');if(node)node.textContent=viewProps().error||(submitting?tr('busy'):loading?tr('loading'):readOnly?tr('readOnly'):production?.needsSync?tr('pending'):tr('generateHint'));works?.paint();}
+  function paintStatus(){if(!host)return;const props=viewProps(),node=page?.querySelector('[data-ai-status]');if(node)node.textContent=props.error||(submitting?tr('busy'):loading?tr('loading'):readOnly?tr('readOnly'):production?.needsSync?tr('pending'):tr('generateHint'));for(const button of page?.querySelectorAll('[data-ai-action=generate]')||[])button.disabled=!props.canGenerate;works?.paint();}
   function render(){
     if(!host?.isConnected||!page)return;
     if(!works||!mountReady){workbar.hidden=true;if(chatPanel)chatPanel.hidden=true;if(!page.querySelector('.aii-entry-loading'))page.replaceChildren(createWorkspaceLoading({document:page.ownerDocument,label:t('shell.workspaceLoading'),className:'aii-entry-loading'}));return;}
@@ -187,6 +190,8 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
     if(readOnly||busy()||running(productionView().production.status)||!works?.hasCurrent())return;
     const own=epoch,workId=works.getActiveId(),requestKey='awiw.ai-influencer.request.'+workId;
     try{
+      if(!viewProps().canGenerate)return;
+      draft=effectiveDraft();
       if(!draft.characterId&&current())draft.characterId=current().id;
       if(!draft.environmentId)draft.environmentId=executionEnvironment();
       await flushCurrent(workId);if(own!==epoch||!host)return;let pending;try{pending=JSON.parse(storage.getItem(requestKey)||'null');}catch{}
@@ -212,7 +217,9 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   }
   function setField(node){
     const field=node.dataset.aiField;
-    if(field==='dimensions'||field==='aspect'){const [width,height]=node.value.split('x').map(Number);if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height))return;draft.width=width;draft.height=height;}
+    if(field==='actionExample'){selectedExampleId=node.value;render();return;}
+    if(field==='audioMode')draft=applyInfluencerAudioMode(draft,node.value);
+    else if(field==='dimensions'||field==='aspect'){const [width,height]=node.value.split('x').map(Number);if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height))return;draft.width=width;draft.height=height;}
     else{const value=node.type==='checkbox'?node.checked:node.type==='number'?(node.value===''?null:Number(node.value)):node.value;if(field.startsWith('output.'))draft.output={...draft.output,[field.slice(7)]:value};else draft[field]=value;}
     if(field==='samplingProfileId')draft.steps=null;
     if(field==='promptOverride')try{if(node.value===buildInfluencerPrompt({...draft,promptOverride:''},references()))draft.promptOverride='';}catch{/* Keep an authored override while other fields are being corrected. */}persist();
@@ -235,6 +242,10 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
     if(busy()||running(productionView().production.status))return;
     if(name==='character-picker'||name==='cast-picker'){castPickerOpen=!castPickerOpen;render();return;}
     if(name==='refresh'){await refresh();return;}if(name==='browser-folder'||name==='browse-output'){await browseOutput();return;}
+    if(name==='apply-example'){
+      const example=INFLUENCER_ACTION_EXAMPLES.find(item=>item.id===selectedExampleId);if(!example||draft.promptOverride)return;
+      draft.action=example.prompt;draft.preset=example.presetId;persist();render();return;
+    }
     if(name==='character'&&characters.some(item=>item.id===id)){draft.characterId=id;draft.referenceRole='portrait';castPickerOpen=false;}
     if(name==='preset'&&INFLUENCER_PRESETS.some(item=>item.id===id))draft.preset=id;
     if(name==='reset-prompt')draft.promptOverride='';if(name==='reset')draft=createInfluencerDraft({characterId:draft.characterId,environmentId:draft.environmentId});persist();render();

@@ -6,18 +6,38 @@ import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, CHARACT
 
 export const INFLUENCER_RECIPE_ID = 'minimax-h3-ref2va';
 export const INFLUENCER_VOICE_MODES = Object.freeze(['none', 'speech', 'singing']);
+export const INFLUENCER_AUDIO_MODES = Object.freeze(['silent', 'ambient', 'speech', 'singing']);
 export const INFLUENCER_OUTPUT_FORMATS = Object.freeze(['mp4', 'webm', 'avi', 'webp']);
 export const INFLUENCER_ASPECT_PRESETS = Object.freeze([
   Object.freeze({ id: 'portrait', width: 576, height: 1024 }),
   Object.freeze({ id: 'landscape', width: 1024, height: 576 }),
   Object.freeze({ id: 'square', width: 768, height: 768 }),
 ]);
+// New short-video controls offer the native portrait preset; older works keep
+// their authored dimensions and remain readable/compilable through the same owner.
+export const INFLUENCER_PORTRAIT_PRESETS = Object.freeze(INFLUENCER_ASPECT_PRESETS.filter(item => item.id === 'portrait'));
 export const INFLUENCER_PRESETS = [
   { id: 'talkWalk', icon: 'move-right', prompt: 'Walk naturally toward the camera as it tracks backward at the same pace, with a relaxed upright posture, natural steps and gentle arm movement.' },
   { id: 'pianoSong', icon: 'music', prompt: 'Sit naturally at a piano and play a short melody with both hands using distinct finger movements.' },
   { id: 'dance', icon: 'activity', prompt: 'Perform a short coordinated dance phrase: two clear side steps, a matching arm sequence, a small weight shift, then finish in a relaxed balanced pose.' },
   { id: 'challenge', icon: 'sparkles', prompt: 'Perform a short fitness challenge: take two controlled alternating steps, raise both arms in a coordinated phrase, lower them, and finish with a natural confident smile.' },
 ];
+
+// Optional authoring examples, separate from the retained draft preset IDs.
+// Choosing an example does not change voice delivery or supply spoken words.
+export const INFLUENCER_ACTION_EXAMPLES = Object.freeze([
+  ...INFLUENCER_PRESETS.map((item, index) => Object.freeze({
+    id: ['walking', 'piano', 'dance', 'challenge'][index], prompt: item.prompt, presetId: item.id,
+  })),
+  ...[
+    { id: 'greeting', prompt: 'Face the camera with a friendly expression, make eye contact, raise one hand in a small natural wave, then lower it and settle into a relaxed pose.' },
+    { id: 'selfIntroduction', prompt: 'Face the camera as if introducing yourself, with a warm expression, a small nod and restrained conversational hand gestures. Keep the movements natural and leave any spoken words to the separately supplied dialogue.' },
+    { id: 'dailyVlog', prompt: 'Capture a casual daily-vlog moment: walk a few relaxed steps through the scene, briefly notice something nearby, then turn back toward the camera with a natural smile.' },
+    { id: 'productShowcase', prompt: 'Present an item held in one hand, bring it slightly closer to the camera, turn it once so its shape can be seen, then return to a comfortable pose without covering the face.' },
+    { id: 'outfitCheck', prompt: 'Stand in a clear full-body view, take one small step back, make a gentle quarter turn to show the existing outfit, then face the camera again in a relaxed balanced pose.' },
+    { id: 'humming', prompt: 'Pause in a relaxed posture and gently hum a short wordless tune, with subtle breathing and a small natural head movement. Do not add spoken words or lyrics.' },
+  ].map(item => Object.freeze({ ...item, presetId: 'talkWalk' })),
+]);
 
 const fail = (code, message) => Object.assign(new Error(message), { code: `INFLUENCER_${code}` });
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
@@ -45,6 +65,20 @@ const draftDefaults = () => ({ version: 1, name: '', characterId: '', referenceR
   samplingProfileId: 'base', seed: 0, random: false, steps: null, cfg: null, fps: null,
   decodingProfileId: 'standard', memoryMode: 'balanced', output: { format: 'mp4', folder: '', embedWorkflow: true }, promptOverride: '' });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+
+/** Presentation derived from retained fields, never an automatic draft rewrite. */
+export function influencerAudioMode(draft = {}) {
+  if (draft?.generateAudio === false) return 'silent';
+  const voice = INFLUENCER_VOICE_MODES.includes(draft?.voiceMode) ? draft.voiceMode
+    : typeof draft?.dialogue === 'string' && draft.dialogue.trim() ? draft.preset === 'pianoSong' ? 'singing' : 'speech' : 'none';
+  return voice === 'none' ? 'ambient' : voice;
+}
+
+/** One explicit sound choice updates the existing contract and keeps unused words. */
+export function applyInfluencerAudioMode(draft, mode) {
+  if (!plain(draft) || !INFLUENCER_AUDIO_MODES.includes(mode)) throw fail('INPUT_INVALID', 'Choose silence, scene sound, speech or singing.');
+  return { ...draft, generateAudio: mode !== 'silent', voiceMode: mode === 'silent' || mode === 'ambient' ? 'none' : mode };
+}
 const outputFolder = value => typeof value === 'string' && value.length <= 180 && !/[\\\0<>:"|?*%]/.test(value)
   && !value.startsWith('/') && !value.split('/').some(part => part === '.' || part === '..' || /[. ]$/.test(part) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part));
 function numeric(value, { integer = false, min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
