@@ -88,7 +88,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
 
   const outputPicker=folderPicker||createFolderPicker({esc,icon});
   const resultAssets=new Map();
-  let pendingSettings=null, openingResultKey='', resultAssetError=null,entryHome=true,entryHandoff=false,entryListPromise=null;
+  let pendingSettings=null, openingResultKey='', resultAssetError=null,entryHome=true,entryHandoff=false,entryListPromise=null,entryListLoaded=false,nextHomeEnvironmentCheck=0;
+  let homeMarkup='';const homeSlotMarkup=new Map(),homeRecentMarkup=new Map();
   let imageAssetTarget=null, previewChoice=0;
   const referenceSources = new Map(), referenceErrors = new Map(), recipeInputSelections = new Map();
   let referenceError = '';
@@ -144,9 +145,40 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const recipes=videoComposerModelRecipes(state.catalog),disabled=state.loading||state.projectTransition||noticeTransition;
     const configurations=videoStartConfigurations(state.catalog,{existingWork:Boolean(state.project)});
     const preparation=preparationHint();
-    const statusHtml=!recipes.length?esc(!state.loading&&preparation?preparation.title+' · '+preparation.detail:tr(state.loading?'checking':state.environments.length?'offlineHelp':'registerHelp')):configurations.length?`<p class="cv-muted cv-small">${tr('installedConfigurations')}</p><div class="cv-actions">${configurations.map(item=>button('start-video-configuration',tr('startWithConfiguration',{name:item.name}),{value:item.id,disabled})).join('')}</div>`:'';
+    const statusHtml=`${state.loading?`<p class="cv-muted cv-small" data-cv-home-preparing>${esc(tr('checking'))}</p>`:!recipes.length?`<p class="cv-muted cv-small">${esc(preparation?preparation.title+' · '+preparation.detail:tr(state.environments.length?'offlineHelp':'registerHelp'))}</p>`:''}${savedListLoading?`<p class="cv-muted cv-small" data-cv-home-loading>${esc(tr('loadingProjects'))}</p>`:savedListError?`<p class="cv-error" data-cv-home-list-error>${esc(savedListError)}</p>`:''}${configurations.length?`<p class="cv-muted cv-small">${tr('installedConfigurations')}</p><div class="cv-actions">${configurations.map(item=>button('start-video-configuration',tr('startWithConfiguration',{name:item.name}),{value:item.id,disabled})).join('')}</div>`:''}`;
     const recent=state.projects.map(videoRecentWorkItem);
-    return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',toolsHtml:`${!state.catalog?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml,contentHtml:renderComposerRecentWorks({kind:'video',items:recent,icon:'video',disabled:row=>state.projectTransition||row.environmentRegistered===false,attributesFor:row=>`data-cv-action="select-project" data-value="${esc(row.id)}"`})});
+    return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',openDisabled:state.projectTransition,toolsHtml:`${!state.catalog?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml,contentHtml:renderComposerRecentWorks({kind:'video',items:recent,icon:'video',disabled:row=>state.projectTransition||row.environmentRegistered===false,attributesFor:row=>`data-cv-action="select-project" data-value="${esc(row.id)}"`})});
+  }
+  // Media binding changes src, preload and ready classes after rendering. Diff
+  // pristine render inputs, and keep unchanged cards' parent chain connected.
+  function paintHome(chooser){
+    const html=emptyWorkspaceView();if(homeMarkup===html&&chooser.firstElementChild)return;
+    const parsed=chooser.ownerDocument.createElement('div');parsed.innerHTML=html;
+    const fresh=parsed.querySelector('.composer-start-copy'),current=chooser.querySelector('.composer-start-copy');
+    const slots=[...fresh.children].map(slot=>[slot.classList[0]||slot.nodeName,slot.outerHTML]),rowsMarkup=[...parsed.querySelectorAll('.composer-recent-grid > .composer-recent-item')].map(row=>[row.querySelector('[data-composer-recent-id]')?.dataset.composerRecentId,row.outerHTML]);
+    if(!current){chooser.innerHTML=html;homeSlotMarkup.clear();homeRecentMarkup.clear();}
+    else{
+      const existing=new Map([...current.children].map(node=>[node.classList[0]||node.nodeName,node]));let cursor=current.firstElementChild;
+      for(const slot of [...fresh.children]){
+        const key=slot.classList[0]||slot.nodeName,old=existing.get(key);let node=slot;
+        if(old&&homeSlotMarkup.get(key)===slot.outerHTML)node=old;
+        else if(old&&key==='composer-start-content'){
+          const grid=old.querySelector('.composer-recent-grid'),next=slot.querySelector('.composer-recent-grid');
+          if(grid&&next){
+            const rows=new Map([...grid.children].map(row=>[row.querySelector('[data-composer-recent-id]')?.dataset.composerRecentId,row]));let position=grid.firstElementChild;
+            for(const row of [...next.children]){const id=row.querySelector('[data-composer-recent-id]')?.dataset.composerRecentId,previous=rows.get(id),retained=previous&&homeRecentMarkup.get(id)===row.outerHTML?previous:row;if(retained!==position)grid.insertBefore(retained,position);else position=position.nextElementSibling;if(previous&&previous!==retained){if(position===previous)position=previous.nextElementSibling;previous.remove();}rows.delete(id);}
+            for(const row of rows.values())row.remove();node=old;
+          }
+        }
+        if(node!==cursor)current.insertBefore(node,cursor);else cursor=cursor.nextElementSibling;
+        if(old&&old!==node){if(cursor===old)cursor=old.nextElementSibling;old.remove();}
+        existing.delete(key);
+      }
+      for(const node of existing.values())node.remove();
+    }
+    homeSlotMarkup.clear();for(const [key,markup]of slots)homeSlotMarkup.set(key,markup);
+    homeRecentMarkup.clear();for(const [key,markup]of rowsMarkup)homeRecentMarkup.set(key,markup);
+    homeMarkup=html;chooser.setAttribute('aria-busy',String(state.loading||savedListLoading));
   }
   const cancelingExports=new Set();
   const upscaleDialog=createVideoUpscale({escapeHtml:esc,icon,fetcher,navigate,onSubmit:payload=>submitUpscale(payload)});
@@ -295,7 +327,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     host.querySelector('.cv-editing-grid').hidden=blocked||empty;
     regionControls?.refresh();
     const chooser=host.querySelector('[data-cv-empty-workspace]');chooser.hidden=!empty;
-    if(empty){const html=emptyWorkspaceView();if(chooser.innerHTML!==html)chooser.innerHTML=html;}else chooser.replaceChildren();
+    if(empty)paintHome(chooser);else{chooser.replaceChildren();homeMarkup='';homeSlotMarkup.clear();homeRecentMarkup.clear();}
     const placeholder=host.querySelector('[data-cv-license-blocked]');placeholder.hidden=!blocked;
     if(blocked){const html=blockedNoticeView();if(placeholder.innerHTML!==html)placeholder.innerHTML=html;}else placeholder.replaceChildren();
     const audioStatus=host.querySelector('[data-cv-preview-audio]');if(audioStatus)audioStatus.innerHTML=resultAudioView(videoFile(state.selected));
@@ -453,7 +485,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
   async function ensureProject(){
     if(entryHome){
-      if(!entryListPromise){const pending=refreshSavedProjects().finally(()=>{if(entryListPromise===pending)entryListPromise=null;});entryListPromise=pending;}
+      if(entryListLoaded&&!entryListPromise)return;
+      if(!entryListPromise){const own=epoch,pending=refreshSavedProjects().finally(()=>{if(entryListPromise===pending){entryListPromise=null;if(own===epoch)entryListLoaded=true;}});entryListPromise=pending;}
       await entryListPromise;return;
     }
     if(state.project)return;
@@ -681,6 +714,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
 
   function paintToolbar() {
     if (!host) return;
+    if(entryHome){paintProjectHeader();paintWorkspaceView();return;}
     const context=contextView(),contextSlot=host.querySelector('[data-cv-context]');if(contextSlot&&context!==contextMarkup){contextSlot.innerHTML=context;contextMarkup=context;}
     const memory=host.querySelector('[data-cv-memory]');if(memory&&!memory.contains(document.activeElement))memory.innerHTML=memoryView();const memorySelect=memory?.querySelector('select');if(memorySelect)memorySelect.disabled=state.submitting||busyProject();
     const launcher=host.querySelector('[data-cv-action=launcher]');if(launcher)launcher.hidden=Boolean(state.catalog||state.loading);
@@ -816,6 +850,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
   function paintForm() {
     const form = host?.querySelector('.cv-form'); if (!form) return;
+    if(entryHome){if(assistantMounted){videoAI.unmount();assistantMounted=false;}paintToolbar();return;}
     if(readOnlyProject()){if(assistantMounted){videoAI.unmount();assistantMounted=false;}form.replaceChildren();paintToolbar();return;}
     activateNotice();
     const context = state.environmentId + ':' + (state.project?.id || '') + ':' + state.sceneId;
@@ -1086,7 +1121,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     paintResults();
   }
   async function poll() {
-    if (polling || removingTake || !state.environmentId || !host) return; polling = true; const own = epoch, targetEnvironment = state.environmentId;
+    if (entryHome || polling || removingTake || !state.environmentId || !host) return; polling = true; const own = epoch, targetEnvironment = state.environmentId;
     try {
       const environments=[...new Set([state.generationEnvironmentId,state.environmentId,...(state.project?.scenes||[]).flatMap(item=>(item.candidates||[]).map(job=>jobEnvironment(job)))].filter(Boolean))];
       const results=await Promise.allSettled(environments.map(async environmentId=>({environmentId,value:await api(route('/video/jobs',environmentId))})));
@@ -1426,7 +1461,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(name==='open-projects'){
       host.querySelector('[data-cv-work-query]').value='';paintProjectHeader();
       host.querySelector('.cv-work-open-dialog').showModal();host.querySelector('[data-cv-work-query]').focus();
-      await refreshSavedProjects();return;
+      if(entryHome&&entryListPromise)await entryListPromise;else await refreshSavedProjects();return;
     }
     if(name==='close-projects'){host.querySelector('.cv-work-open-dialog').close();host.querySelector('[data-cv-action=open-projects]')?.focus();return;}
     if(name==='rename-project'){if(!state.project||busyProject())return;const dialog=host.querySelector('.cv-work-name-dialog');dialog.showModal();const field=dialog.querySelector('input');field.focus();field.select();return;}
@@ -1577,7 +1612,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       return;
     }
     if(name==='gallery')return navigate('assets','videos');
-    if (name === 'refresh') return refresh({revalidateNotice:true});
+    if (name === 'refresh') {if(entryHome){entryListLoaded=false;void ensureProject().catch(()=>{});}return refresh({revalidateNotice:true});}
     if (name === 'launcher') return navigate('comfy', 'launcher?' + new URLSearchParams({returnTo:'composer/video'}));
     if (name === 'hub') return navigate('comfy', modelHubTarget({environmentId:state.generationEnvironmentId,bundleId:state.draft.recipeId,returnTo:'composer/video'}));
     if (name === 'decoding-hub') return navigate('comfy', modelHubTarget({environmentId:state.generationEnvironmentId,bundleId:state.draft.recipeId,componentIds:['videoDecoder'],returnTo:'composer/video'}));
@@ -1626,14 +1661,14 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     takeRemoval=null;removingTake=false;takeSaving=false;renameTarget=null;contextMarkup='';state.projectTransition=false;
     clearTimeout(storageTimer);storageController?.abort();storageRead++;
     loraPicker.unmount();loraTarget=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();
-    if(state.project)persist();clearTimeout(saveTimer);savePromise=null;state.playing=false;
+    if(host&&state.project)persist();clearTimeout(saveTimer);savePromise=null;state.playing=false;
     if (state.submitting) state.uncertain = true;
     epoch++; controller?.abort(); clearInterval(timer); host = null; checking = false; polling = false; liveChecking = false; admitting = false; state.submitting = false; state.canceling = false; state.uploading = false;
   }
   function mount(element,{restoreCurrent=false}={}) {
     unmount();
     if(!restoreCurrent){entryHome=!(entryHandoff||pendingSettings||pendingImage||pendingVideo);if(entryHome){archiveRecovery=false;state.project=null;state.sceneId='';state.clipId='';state.previewSource=null;state.selected=null;state.selectedId='';state.source=null;state.lastSource=null;state.guideSource=null;state.dirty=false;state.conflict=false;state.saveError='';baseline='';baselineAuthoring='';}}
-    entryHandoff=false;entryListPromise=null;
+    entryHandoff=false;entryListPromise=null;entryListLoaded=false;nextHomeEnvironmentCheck=Date.now()+15000;homeMarkup='';homeSlotMarkup.clear();homeRecentMarkup.clear();
     state.loading=true; host = element; controller = new AbortController(); host.innerHTML = render(); const signal = controller.signal;
     bindComposerRecentThumbnails(host,{signal});
     modelNotice.mount(host.querySelector('[data-cv-model-notice-dialog]'));
@@ -1704,6 +1739,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     void refresh();
     timer = setInterval(async () => {
       if (document.hidden) return;
+      if(entryHome&&!state.starting){if(!checking&&Date.now()>=nextHomeEnvironmentCheck){nextHomeEnvironmentCheck=Date.now()+15000;void checkLiveEnvironment();}return;}
       const own = epoch;
       if (state.starting) {
         try { const data = await api(executionRoute('/runtime')), runtime = data.runtime || data; if (['failed', 'stopped', 'running'].includes(runtime.state)) { if (runtime.state !== 'running') state.starting = false; await refresh(); } }

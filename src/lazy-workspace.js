@@ -47,6 +47,7 @@ export function loadWorkspaceStyles(document, paths) {
  * @property {((value: unknown) => unknown)} [openFromAsset]
  * @property {((value: unknown) => unknown)} [openReferenceImage]
  * @property {((value: unknown) => unknown)} [receiveEditedAsset]
+ * @property {((value: unknown) => unknown)} [receiveVideo]
  */
 
 /**
@@ -73,6 +74,7 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
   let /** @type {Promise<TModule> | null | undefined} */ modulePromise,
     /** @type {Workspace | undefined} */ instance,
     /** @type {HTMLElement | null} */ host = null, generation = 0, mounted = false;
+  let /** @type {(() => void) | null} */ cancelPaint = null;
   const prepare = () => {
     if (!modulePromise) {
       modulePromise = Promise.all([load(), styleLoader(document, styles), prepareService()])
@@ -86,9 +88,32 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
 
   function unmount() {
     generation++;
+    cancelPaint?.();
     host?.removeAttribute('aria-busy');
     host = null;
     if (mounted) { mounted = false; /** @type {Workspace} */ (instance).unmount(); }
+  }
+
+  // A resolved import resumes in a microtask, before the browser can paint the
+  // loader. Yield through a rendering frame and its following task before any
+  // workspace construction/mount work. Hidden documents cannot wait on rAF.
+  function paintOpportunity() {
+    const win = document.defaultView, scheduler = win || globalThis;
+    return new Promise(resolve => {
+      let /** @type {number | undefined} */ frame,
+        /** @type {ReturnType<typeof setTimeout> | undefined} */ task, finished = false;
+      const finish = () => {
+        if (finished) return; finished = true;
+        if (frame !== undefined) win?.cancelAnimationFrame?.(frame);
+        if (task !== undefined) scheduler.clearTimeout(task);
+        if (cancelPaint === finish) cancelPaint = null;
+        resolve(undefined);
+      };
+      cancelPaint = finish;
+      if (!document.hidden && typeof win?.requestAnimationFrame === 'function') {
+        frame = win.requestAnimationFrame(() => { frame = undefined; task = scheduler.setTimeout(finish, 0); });
+      } else task = scheduler.setTimeout(finish, 0);
+    });
   }
 
   /**
@@ -119,14 +144,16 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
   async function mount(target, ...args) {
     unmount(); host = target;
     const own = generation;
-    if (!instance) message(target, false, args);
+    message(target, false, args);
     try {
+      await paintOpportunity();
+      if (generation !== own || host !== target) return;
       const module = await prepare();
       if (generation !== own || host !== target) return;
       const ui = workspace(module);
       mounted = true;
-      target.removeAttribute('aria-busy');
       await ui.mount(target, ...args);
+      if (generation === own && host === target) target.removeAttribute('aria-busy');
     } catch {
       if (generation !== own || host !== target) return;
       if (mounted) { mounted = false; /** @type {Workspace} */ (instance).unmount(); }
@@ -135,7 +162,7 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
   }
 
   /**
-   * @param {'openAsset' | 'openWork' | 'openImage' | 'openSettings' | 'openPrompt' | 'openFromAsset' | 'openReferenceImage' | 'receiveEditedAsset'} method
+   * @param {'openAsset' | 'openWork' | 'openImage' | 'openSettings' | 'openPrompt' | 'openFromAsset' | 'openReferenceImage' | 'receiveEditedAsset' | 'receiveVideo'} method
    * @param {unknown} value
    */
   async function invoke(method, value) {
@@ -162,7 +189,8 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
     openPrompt: /** @param {unknown} value */ value => invoke('openPrompt', value),
     openFromAsset: /** @param {unknown} value */ value => invoke('openFromAsset', value),
     openReferenceImage: /** @param {unknown} value */ value => invoke('openReferenceImage', value),
-    receiveEditedAsset: /** @param {unknown} value */ value => invoke('receiveEditedAsset', value) };
+    receiveEditedAsset: /** @param {unknown} value */ value => invoke('receiveEditedAsset', value),
+    receiveVideo: /** @param {unknown} value */ value => invoke('receiveVideo', value) };
 }
 
 // Only first use prepares a backend owner. Failed attempts remain retryable;

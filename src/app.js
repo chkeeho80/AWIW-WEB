@@ -3,7 +3,6 @@ import { createModels } from './models.js';
 import { createComponents } from './components.js';
 import { createComponentPreferences, assetLeavesWithComponents } from './component-preferences.js';
 import { createComposerWorkStore } from './composer-work-store.js';
-import { createVideoComposer } from './composer-video.js';
 import { createLazyWorkspace, createWorkspacePreparation } from './lazy-workspace.js';
 import { createCivitai } from './civitai.js';
 import { createCivitaiStudio } from './civitai-studio.js';
@@ -72,9 +71,10 @@ function navigate(category, leaf) {
   if (location.hash === '#' + route) assetNavigation.sync({force:true}); else location.hash = route;
 }
 const composerWorkStore = createComposerWorkStore();
-const videoComposer = createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)});
 const lazyWorkspaceOptions = {text:key=>t('shell.'+key),onError:message=>toast(message,{kind:'error'})};
 const prepareWorkspace = createWorkspacePreparation();
+const videoComposer = createLazyWorkspace({...lazyWorkspaceOptions,
+  load:()=>import('./composer-video.js'),create:module=>module.createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)})});
 const productionAssets = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./production-assets.js'),create:module=>module.createProductionAssets({icon,escapeHtml,openMedia:showImage}),
   styles:['/src/production-assets.css']});
@@ -106,7 +106,7 @@ const prompts = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepare
   else if(reference?.type==='model')showModel(reference.id);
   else if(reference?.type==='civitai'&&/^[1-9]\d*$/.test(String(reference.id)))civitai.openSearch('version:'+reference.id);
   }});
-  return {...workspace,mount:(target,leaf)=>{target.innerHTML=workspace.render(leaf);workspace.mount(target,leaf);}};
+  return workspace;
 }});
 const mediaOptions={icon,escapeHtml,toast,navigate,openMedia:showImage,openImage:data=>imageComposer.openImage(data),openImageSettings:data=>imageComposer.openSettings(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openVideoSettings:data=>videoComposer.openSettings(data),openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openPrompt: draft => prompts.openFromAsset(draft),openPromptReference:data=>prompts.openReferenceImage(data),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data)};
 const assets = createGallery({...mediaOptions,mediaType:'image'});

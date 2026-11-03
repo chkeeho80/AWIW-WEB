@@ -7845,8 +7845,8 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "7bc0751814d76b88f3e544542ff09a528233d18282d52e734448c4c937c37616",
-      "size": 26597,
+      "sha256": "c77ffe84aa767e2347dde57926a1014293ba241e5e295282607bbc08c09db644",
+      "size": 26551,
       "text": true
     },
     {
@@ -8799,8 +8799,8 @@
     },
     {
       "path": "src/composer-video.js",
-      "sha256": "95248f362ff968238b9a86f4b60495bea8b2717714cd759993adc539f8db1df8",
-      "size": 198437,
+      "sha256": "0fb9f6bf2ecade463a7a38cbecf0eb7dfe43d42bf2102597beca9702332a0ee3",
+      "size": 202321,
       "text": true
     },
     {
@@ -8895,8 +8895,8 @@
     },
     {
       "path": "src/director-film-workspace.js",
-      "sha256": "a4ab11cb66f66957aa1faaca5ea5ba7ffb6b2ab1b7b9ce22c0beaf4016cf84ab",
-      "size": 41959,
+      "sha256": "17c25d9250348c3cdaa799400b5d926eca6f410fdd7f5bb7c92985e1b89f7b59",
+      "size": 42156,
       "text": true
     },
     {
@@ -9153,8 +9153,8 @@
     },
     {
       "path": "src/lazy-workspace.js",
-      "sha256": "363f7ed2b04f1d6afc124ebdede24e0a004fbaaa751e2bbe451846d6e94d1b39",
-      "size": 8354,
+      "sha256": "8cc9fc675c38f347142c9866b5abe2b300e41a83292688e58cbb8ca161f835c1",
+      "size": 9820,
       "text": true
     },
     {
