@@ -3867,14 +3867,14 @@
     },
     {
       "path": "mcp/media-tools.mjs",
-      "sha256": "d3beecffa842f95fd61db0fc4ed4f4eae902794f4a3b14d120e1eec1efce1391",
-      "size": 7721,
+      "sha256": "2180ae1e35bf11ffb5ca1772137c506cb19897fa9c50394123d22dc078121662",
+      "size": 7748,
       "text": true
     },
     {
       "path": "mcp/media-ui.mjs",
-      "sha256": "6159560efe2256b9e244997e727a83792c941d4b5326061762b76b4131a31552",
-      "size": 19816,
+      "sha256": "18c99bcedea1ca6278ef7c19d818f5b8b856a37a2a92dc4e534bebb1d3e01570",
+      "size": 20608,
       "text": true
     },
     {
@@ -3909,8 +3909,8 @@
     },
     {
       "path": "mcp/profiles.mjs",
-      "sha256": "5bc1192a1933f406f925502e1e8d72fed18b98e8705959eff16dc91bad79d4dd",
-      "size": 15230,
+      "sha256": "851e4e0283e592ac1462cab23876a44ef3ea00d56e452bd5d46922448012ae7b",
+      "size": 15794,
       "text": true
     },
     {
