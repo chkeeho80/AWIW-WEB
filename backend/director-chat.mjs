@@ -11,7 +11,6 @@ import { createDirectorChatTools } from './director-chat-tools.mjs';
 import { DIRECTOR_CHAT_QUEUE_LIMIT, directorChatQueueState, directorChatPending, directorChatContextMessage, directorChatQueueSummary } from './director-chat-queue.mjs';
 import { nativeDirectorActor, NATIVE_CODEX_EVIDENCE_PROFILES } from '../mcp/actor.mjs';
 
-const purpose = 'director-film';
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const fail = (code, message, status = 409) => synaviqueError(message, status, code);
 const safeDiagnostic = value => {
@@ -27,7 +26,13 @@ const validate = (body, fields) => {
 
 // Dedicated work conversations reuse the existing owners and native permissions.
 // The server records execution mode on admission; old queued reads stay reads.
-export async function createDirectorChatService({ dataDir, synavique, director, providers = {}, toolsFactory = createDirectorChatTools, workspaceState, sharedRequest, executionMode = 'production', nativeEvidenceProfile = NATIVE_CODEX_EVIDENCE_PROFILES.ordered } = {}) {
+export async function createDirectorChatService({ dataDir, synavique, director, providers = {}, toolsFactory = createDirectorChatTools, workspaceState, sharedRequest, executionMode = 'production', nativeEvidenceProfile = NATIVE_CODEX_EVIDENCE_PROFILES.ordered,
+  conversationPurpose = 'director-film', apiBase = '/api/director/projects', readWork, buildWorkPrompt, appProfileFactory } = {}) {
+  const purpose = conversationPurpose;
+  if (!['director-film', 'director-ai-influencer'].includes(purpose) || !['/api/director/projects', '/api/ai-influencer/works'].includes(apiBase)
+    || (purpose === 'director-ai-influencer') !== (apiBase === '/api/ai-influencer/works')
+    || purpose === 'director-ai-influencer' && (typeof readWork !== 'function' || typeof buildWorkPrompt !== 'function' || typeof appProfileFactory !== 'function')) throw new TypeError('Use one declared work conversation owner.');
+  const route = new RegExp('^' + apiBase + '/([A-Za-z0-9_-]{1,200})/chat(?:/(messages|stop|interactions|queue)(?:/([a-zA-Z0-9-]+))?)?$');
   if (!['read-only', 'production'].includes(executionMode)) throw new TypeError('Use a declared Director conversation execution mode.');
   // Native ordered-sheet consumption was checked in the blind 20-frame,
   // two-part 2026-10-31 probe. This is not audio, video playback or quality QA.
@@ -45,6 +50,11 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
   };
   async function project(id) {
     if (closed) throw fail('DIRECTOR_CHAT_CLOSED', 'Director chat is stopping.', 503);
+    if (readWork) {
+      const value = await readWork(id);
+      if (!value || value.id !== id || value.deletedAt || !Number.isSafeInteger(value.revision)) throw fail('DIRECTOR_CHAT_WORK_UNAVAILABLE', 'Open an available work.', 404);
+      return value;
+    }
     const value = (await director.mcpAuthoring.get(id)).project;
     if (!value || value.id !== id || value.deletedAt || value.authoring?.mode !== 'external-mcp' || value.authoring?.genre !== 'film') throw fail('DIRECTOR_CHAT_WORK_UNAVAILABLE', 'Open an available connected-AI Film work.', 404);
     return value;
@@ -95,7 +105,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     const ready = (await providerReady()).find(item => item.id === body.provider);
     if (!ready?.supported) throw fail('DIRECTOR_PROVIDER_UNSUPPORTED', 'This native provider is not available for Film conversations.');
     if (!ready.installed || !ready.authenticated || ready.authMode !== 'subscription') throw fail('DIRECTOR_CHAT_LOGIN', 'Check the selected native subscription login.');
-    const defaults = store.getDefaults(), cwd = resolve(dataDir, 'director-chat', 'workspaces', id);
+    const defaults = store.getDefaults(), cwd = resolve(dataDir, purpose === 'director-film' ? 'director-chat' : 'ai-influencer-chat', 'workspaces', id);
     await mkdir(cwd, { recursive: true });
     expected(await project(id), body.expectedRevision);
     store.createOwnedRoom({ purpose, ownerId: id, provider: body.provider, title: current.name || 'Film',
@@ -128,6 +138,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
   }
   function prompt(room, current, content, binding, mode) {
     const context = selectSynaviquePromptContext({ messages: store.listPromptMessages(room.id).filter(directorChatContextMessage), provider: room.provider, session: null });
+    if (buildWorkPrompt) return buildWorkPrompt({ current, content, binding, mode, context: context.selected });
     return [
       'You are the director in the dedicated conversation for this one AWIW Film. Respond in the user\'s language.',
       mode === 'production'
@@ -145,7 +156,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
   }
   async function execute(id, room, current, run, user, assistant, content, binding) {
     const mode = user.execution.executionMode === 'production' ? 'production' : 'read-only';
-    const actor = room.provider === 'codex' ? nativeDirectorActor({ provider: 'codex', workId: id, chatId: room.id, evidenceProfile: nativeEvidenceProfile }) : undefined;
+    const actor = !appProfileFactory && room.provider === 'codex' ? nativeDirectorActor({ provider: 'codex', workId: id, chatId: room.id, evidenceProfile: nativeEvidenceProfile }) : undefined;
     const execution = { runId: run.id, requestId: user.execution.requestId, projectId: id, admittedRevision: current.revision,
       target: binding, startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false, executionMode: mode,
       stage: mode === 'production' ? 'work-conversation' : 'connection-preview' };
@@ -174,7 +185,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     emit(id, room, 'changed'); emit(id, room, 'running', publicRun(run));
     try {
       const active = async () => !closed && runs.get(id) === run && !run.controller.signal.aborted && Boolean(await project(id));
-      bridge = await toolsFactory({ projectId: id, mode, actor, isActive: active,
+      bridge = appProfileFactory ? await appProfileFactory({ roomId: room.id, runId: run.id, provider: room.provider }) : await toolsFactory({ projectId: id, mode, actor, isActive: active,
         getProject: () => project(id), sharedRequest: typeof sharedRequest === 'function' ? async (request, context) => {
           if (!await active()) throw fail('DIRECTOR_CHAT_RUN_STALE', 'This Director response is no longer active.');
           return sharedRequest(request, { ...context, signal: context?.signal ? AbortSignal.any([run.controller.signal, context.signal]) : run.controller.signal });
@@ -195,7 +206,8 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
           return value.data;
         } });
       const result = await executeProvider({ provider: room.provider, settings: room.settings, sessionId: null, freshSession: true,
-        cwd: room.settings.projectPath, prompt: prompt(room, current, content, binding, mode), attachments: [], directorProfile: bridge.profile,
+        cwd: room.settings.projectPath, prompt: prompt(room, current, content, binding, mode), attachments: [],
+        ...(appProfileFactory ? { appProfile: bridge.profile } : { directorProfile: bridge.profile }),
         signal: run.controller.signal, onInteraction: (request, options = {}) => run.broker.ask({ provider: room.provider, messageId: assistant.id, request, signal: options.signal }),
         onEvent: event => {
           if (runs.get(id) !== run || run.controller.signal.aborted) return;
@@ -289,7 +301,11 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       const previous = store.listPromptMessages(room.id).find(item => item.role === 'user' && item.execution?.requestId === body.requestId);
       if (previous) {
         if (previous.execution.intentDigest !== digest) throw fail('DIRECTOR_CHAT_REQUEST_CONFLICT', 'This request ID belongs to a different message.');
-        return admission(previous, true);
+        // An explicit exact retry may recover a committed user message whose
+        // response failed before startNext could admit a native turn. A stopped,
+        // restarted, reviewing or terminal request never restarts this way.
+        if (directorChatQueueState(previous) === 'accepted' && !runs.has(id)) await startNext(id, room);
+        return admission(store.getMessage(room.id, previous.id), true);
       }
       expected(current, body.expectedRevision);
       const pending = store.listPromptMessages(room.id).filter(directorChatPending);
@@ -352,7 +368,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       listener({ type: 'changed', data: { projectId: id, chatId: room.id } });
     },
     async handle({ method, path, body = {} }) {
-      const match = /^\/api\/director\/projects\/([A-Za-z0-9_-]{1,200})\/chat(?:\/(messages|stop|interactions|queue)(?:\/([a-zA-Z0-9-]+))?)?$/.exec(path);
+      const match = route.exec(path);
       if (!match) return null;
       const [, id, action, interactionId] = match;
       if (method === 'GET' && !action) return { status: 200, data: await snapshot(id) };

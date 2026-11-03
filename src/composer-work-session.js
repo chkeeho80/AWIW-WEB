@@ -17,13 +17,14 @@ const validState=value=>value && Array.isArray(value.items) && value.items.filte
 
 // A domain adapter supplies authoring snapshots. Results stay in their existing
 // asset/job stores; closing a tab never removes either a work or an output.
-export function createComposerWorkSession({kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,duplicateSnapshot=copy,isBusy=()=>false,toast=()=>{},onChange=()=>{}}) {
+export function createComposerWorkSession({kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,legacyWorkId,legacyTitle,duplicateSnapshot=copy,isBusy=()=>false,toast=()=>{},onChange=()=>{}}) {
   const key='awiw.composer.works.'+kind+'.v1';
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   let cached,cacheError='';
   try{cached=JSON.parse(storage?.getItem(key)||'null');}catch(error){cacheError=error.message;}
   const hadCache=validState(cached?.state);
-  const initial={id:id(),title:workText('untitled'),snapshot:copy(getSnapshot()),updatedAt:now(),saveKind:'auto'};
+  if(legacyWorkId!==undefined&&!/^[A-Za-z0-9_-]{1,100}$/.test(legacyWorkId))throw new TypeError('Use an exact legacy work identity.');
+  const initial={id:legacyWorkId||id(),title:legacyTitle||workText('untitled'),snapshot:copy(getSnapshot()),updatedAt:now(),saveKind:'auto'};
   let state=hadCache?copy(cached.state):hasLegacyWork?{items:[initial],openIds:[initial.id],activeId:initial.id}:{items:[],openIds:[],activeId:''};
   let revision=Number.isSafeInteger(cached?.revision)?cached.revision:0,dirty=hadCache?cached.pending===true:hasLegacyWork;
   let committed=validState(cached?.committed?.state)&&Number.isSafeInteger(cached.committed.revision)?copy(cached.committed):hadCache&&!dirty?{revision,state:copy(state)}:null;
@@ -298,5 +299,5 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
       state.openIds=state.openIds.filter(key=>key!==workId);changed();
     }
   }
-  return {render,renderSaveButton,mount,unmount,capture,save,recover,getSaveStatus,paint,restoreLocal,flush,createWork,openWork:select,hasCurrent:()=>Boolean(current()),getActiveId:()=>state.activeId,canCreateWork:()=>!blocked(),getState:()=>copy(state)};
+  return {render,renderSaveButton,mount,unmount,capture,save,recover,getSaveStatus,paint,restoreLocal,flush,createWork,openWork:select,hasCurrent:()=>Boolean(current()),getActiveId:()=>state.activeId,getRevision:()=>revision,isAcknowledged:workId=>Boolean(committed?.state.items.some(item=>item.id===workId&&!composerWorkIsDeleted(item))),canCreateWork:()=>!blocked(),getState:()=>copy(state)};
 }

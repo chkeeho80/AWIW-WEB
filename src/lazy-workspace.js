@@ -1,3 +1,5 @@
+import { createWorkspaceLoading } from './workspace-loading.js';
+
 // Keep route-only CSS in its original cascade position, even when routes open
 // in a different order. Loaded styles stay available for later visits.
 /** @type {WeakMap<Document, Map<string, Promise<void>>>} */
@@ -95,28 +97,12 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
    * @param {unknown[]} [args]
    */
   function message(target, failed = false, args = []) {
+    target.setAttribute('aria-busy', String(!failed));
+    if (!failed) { target.replaceChildren(createWorkspaceLoading({document,label:text('workspaceLoading')})); return; }
     const box = document.createElement('div');
     box.className = failed ? 'empty-state workspace-load-error' : 'workspace-loading';
     box.setAttribute('role', failed ? 'alert' : 'status');
     box.setAttribute('aria-live', 'polite');
-    target.setAttribute('aria-busy', String(!failed));
-    if (!failed) {
-      const mark = document.createElement('span');
-      mark.className = 'workspace-loading-mark';
-      mark.setAttribute('aria-hidden', 'true');
-      for (const [theme, filename] of [['light', 'awiw-compact.png'], ['dark', 'awiw-compact-light.png']]) {
-        const image = document.createElement('img');
-        image.className = 'workspace-loading-logo brand-' + theme;
-        image.src = '/public/brand/' + filename;
-        image.alt = ''; image.width = 131; image.height = 107; image.draggable = false;
-        mark.append(image);
-      }
-      box.append(mark);
-      const dots = document.createElement('span');
-      dots.className = 'workspace-loading-dots'; dots.setAttribute('aria-hidden', 'true');
-      for (let index = 0; index < 3; index++) dots.append(document.createElement('i'));
-      box.append(dots);
-    }
     const label = document.createElement('p');
     label.textContent = text(failed ? 'workspaceLoadError' : 'workspaceLoading');
     box.append(label);

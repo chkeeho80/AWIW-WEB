@@ -9,6 +9,8 @@ import {createDirectorWorkDeletionDialog} from './director-work-delete-dialog.js
 import {createDirectorFilmChat} from './director-film-chat.js';
 import {createDirectorFilmCanvas} from './director-film-canvas.js';
 import {bindComposerSplitters} from './composer-regions.js';
+import {createWorkspaceLoading} from './workspace-loading.js';
+import {renderDirectorStart,bindDirectorStartThumbnails} from './director-start.js';
 
 const escape = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tr = (key,values) => t('directorFilmWorkspace.'+key,values);
@@ -18,6 +20,7 @@ const active = value => ['queued','running','planning','revising','canceling','s
 const working = project => active(project?.ai?.status)||active(project?.production?.status)||active(project?.execution?.status)||active(project?.execution?.run?.status)||project?.execution?.exports?.some(item=>active(item.status));
 const workspaceKey='awiw.director.workspace.v1';
 const projectListUrl='/api/director/projects?includeDeleted=true';
+const pendingCreateKey='awiw.director.film-pending-create.v1';
 
 // Retained URLs come from the existing project media owner. Do not use local
 // paths, external URLs or source IDs as an unverified video URL.
@@ -42,7 +45,8 @@ export function legacyFilmMedia(project) {
 export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navigate=()=>{},fetcher=(...args)=>fetch(...args),pollMs=2000,idleRefreshMs=30000}={}) {
   const esc=escapeHtml;
   let host,events,requests,timer,epoch=0,readSerial=0,pollBusy=false,feedbackBusy=false,trashBusy=false,workspaceKnown=false,wanted='',savedWorkspace={},requestedLink=null;
-  let lastFullRead=0,lastListRead=0,renderedProjectId='',legacyPlayerKey='';
+  let lastFullRead=0,lastListRead=0,renderedProjectId='',legacyPlayerKey='',projectReader=null,fullProjectId='',initialLoader=null;
+  let pendingCreate=null,createBusy=false,createUncertain=false,pendingCreateStorage=null;
   const state={project:null,projects:[],openIds:[],loading:false,error:'',mediaKey:'',listView:'active'};
   let chatCollapsed=false,filmView='map',layoutWorkId='',chatSizer=null;const filmViews=new Map();
   const canvas=createDirectorFilmCanvas({fetcher,onSelect:selection=>{chat.setTarget(selection);if(selection?.openChat){chatCollapsed=false;paintFilmLayout();}}});
@@ -56,10 +60,10 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
     return Boolean(host&&selected?.deletedAt&&selected.revision===snapshot.revision);
   }});
 
-  async function api(url,body,{finishPending=false}={}) {
+  async function api(url,body,{finishPending=false,signal}={}) {
     if(body!==undefined&&!finishPending&&trashBusy)throw Object.assign(new Error(tr('trashWait')),{status:409});
     const Controller=host?.ownerDocument.defaultView.AbortController||globalThis.AbortController,child=new Controller(),parent=finishPending?null:requests?.signal;
-    const abort=()=>child.abort();parent?.addEventListener('abort',abort,{once:true});
+    const abort=()=>child.abort();parent?.addEventListener('abort',abort,{once:true});signal?.addEventListener('abort',abort,{once:true});if(parent?.aborted||signal?.aborted)child.abort();
     // Match the existing review controller: reads have a bounded wait, while a
     // pending exact-request write is not turned into an automatic timeout/retry.
     let expired=false;const timeout=body===undefined?setTimeout(()=>{expired=true;child.abort();},8000):null;
@@ -69,7 +73,7 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
       if(!response.ok)throw Object.assign(new Error(value?.error?.message||tr('error')),{status:response.status,code:value?.error?.code});
       return value?.project||value;
     }catch(error){if(expired)throw new Error(tr('timeout'));throw error;}
-    finally{clearTimeout(timeout);parent?.removeEventListener('abort',abort);}
+    finally{clearTimeout(timeout);parent?.removeEventListener('abort',abort);signal?.removeEventListener('abort',abort);}
   }
   function showError(error){if(!host||error?.name==='AbortError')return;state.error=error?.message||tr('error');paint();}
   function restoreWorkspace(){
@@ -82,6 +86,35 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
     wanted=state.project?.id||'';workspaceKnown=true;
     try{host?.ownerDocument.defaultView.localStorage.setItem(workspaceKey,JSON.stringify({...savedWorkspace,openIds:state.openIds,activeId:wanted}));}catch{/* The saved server project remains intact. */}
   }
+  function rememberPendingCreate(){try{const storage=host?.ownerDocument.defaultView.sessionStorage||pendingCreateStorage;if(storage)pendingCreateStorage=storage;if(pendingCreate)storage?.setItem(pendingCreateKey,JSON.stringify(pendingCreate));else storage?.removeItem(pendingCreateKey);}catch{/* An uncertain request remains available in this mounted workspace. */}}
+  function restorePendingCreate(){
+    if(pendingCreate)return;
+    try{const value=JSON.parse(host.ownerDocument.defaultView.sessionStorage.getItem(pendingCreateKey)||'null');if(value&&/^[0-9a-f-]{36}$/i.test(value.requestId)&&value.genre==='film'&&value.inputMode==='blank'&&typeof value.originalRequest==='string'&&value.originalRequest.length<=8000&&typeof value.name==='string'&&value.name.length<=180&&['English','Korean'].includes(value.language)&&value.spokenLanguage===value.language){pendingCreate={requestId:value.requestId,genre:'film',inputMode:'blank',name:value.name,originalRequest:value.originalRequest,language:value.language,spokenLanguage:value.language};createUncertain=true;}}catch{/* Keep malformed browser recovery data untouched. */}
+  }
+  function paintCreate(){
+    const dialog=host?.querySelector('[data-ff-new-dialog]');if(!dialog)return;
+    for(const field of dialog.querySelectorAll('input,textarea'))field.disabled=createBusy||createUncertain;
+    const submit=dialog.querySelector('[data-ff-create]');submit.disabled=createBusy;submit.textContent=tr(createBusy?'creating':createUncertain?'retryCreate':'createDraft');
+    dialog.querySelector('[data-ff-new-cancel]').disabled=createBusy;
+    const notice=dialog.querySelector('[data-ff-create-notice]');notice.hidden=!createUncertain;notice.textContent=tr('createUncertain');
+    dialog.setAttribute('aria-busy',String(createBusy));
+  }
+  function openNew(){
+    if(createBusy||state.loading||feedbackBusy||trashBusy)return;
+    restorePendingCreate();const dialog=host.querySelector('[data-ff-new-dialog]');
+    dialog.querySelector('[name=name]').value=pendingCreate?.name||'';dialog.querySelector('[name=originalRequest]').value=pendingCreate?.originalRequest||'';
+    dialog.querySelector('[data-ff-create-error]').hidden=true;paintCreate();dialog.showModal();if(!createUncertain)dialog.querySelector('[name=name]').focus();
+  }
+  async function createWork(){
+    if(createBusy||!host)return;const dialog=host.querySelector('[data-ff-new-dialog]');if(!dialog.open||!dialog.querySelector('form').reportValidity())return;
+    const own=epoch;
+    if(!pendingCreate){const language=getLocale().startsWith('ko')?'Korean':'English';pendingCreate={requestId:host.ownerDocument.defaultView.crypto.randomUUID(),genre:'film',inputMode:'blank',name:dialog.querySelector('[name=name]').value.trim(),originalRequest:dialog.querySelector('[name=originalRequest]').value.trim(),language,spokenLanguage:language};rememberPendingCreate();}
+    createBusy=true;dialog.querySelector('[data-ff-create-error]').hidden=true;paintCreate();paintWorkbar();
+    try{const project=await api('/api/director/mcp/projects',pendingCreate,{finishPending:true});if(!validId(project?.id)||project.deletedAt||!isExternalDirectorWork(project))throw new Error(tr('error'));
+      pendingCreate=null;createUncertain=false;rememberPendingCreate();if(host&&own===epoch){readSerial++;projectReader?.abort();state.loading=false;requestedLink=null;accept(project);dialog.close();}
+    }catch(error){createUncertain=!error.status||error.status>=500;if(!createUncertain){pendingCreate=null;rememberPendingCreate();}if(host&&own===epoch){const message=dialog.querySelector('[data-ff-create-error]');message.textContent=error?.message||tr('error');message.hidden=false;}}
+    finally{createBusy=false;if(host){paintCreate();paintWorkbar();}}
+  }
   function patchRegion(element,markup){
     if(element.dataset.markup===markup)return;
     for(const detail of element.querySelectorAll('details[data-cd-detail]'))detailState.set(detail.dataset.cdDetail,detail.open);
@@ -90,11 +123,11 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
   }
   function stopLegacyPlayer(){const player=host?.querySelector('[data-ff-legacy-player] video');if(player){player.pause();player.removeAttribute('src');player.load();}legacyPlayerKey='';}
   function workbar(){
-    const disabled=state.loading||feedbackBusy||trashBusy;
+    const disabled=state.loading||feedbackBusy||trashBusy||createBusy;
     const tabs=state.openIds.map(id=>state.projects.find(item=>item.id===id&&!item.deletedAt)).filter(Boolean).map(item=>({id:item.id,title:item.name}));
     const tools=renderComposerIconButton({icon:'refresh-cw',label:tr('refresh'),className:'composer-control-bare',disabled,attributes:'data-ff-action="refresh"'})
       +(state.project?renderComposerIconButton({icon:'trash-2',label:tr('trashWork',{title:state.project.name}),className:'composer-control-bare',disabled:disabled||working(state.project)||trashBlockedIds.has(state.project.id),attributes:`data-ff-action="trash" data-ff-project="${esc(state.project.id)}"`}):'');
-    return renderComposerWorkbar({kind:'director',tabs,activeId:state.project?.id||'',showNew:false,disabled,titleLabel:workText('works'),openAttributes:'data-ff-action="open-list" aria-haspopup="dialog"',tabAttributes:id=>`data-ff-action="open" data-ff-project="${esc(id)}"`,closeAttributes:id=>`data-ff-action="close" data-ff-project="${esc(id)}"`,toolsHtml:tools});
+    return renderComposerWorkbar({kind:'director',tabs,activeId:state.project?.id||'',showNew:true,newAttributes:'data-ff-action="new" aria-haspopup="dialog"',disabled,titleLabel:workText('works'),openAttributes:'data-ff-action="open-list" aria-haspopup="dialog"',tabAttributes:id=>`data-ff-action="open" data-ff-project="${esc(id)}"`,closeAttributes:id=>`data-ff-action="close" data-ff-project="${esc(id)}"`,toolsHtml:tools});
   }
   function paintWorkbar(){if(host)paintComposerWorkbar(host.querySelector('[data-cd-workbar]'),workbar());}
   function paintList(){
@@ -140,40 +173,47 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
     if(!host)return;paintWorkbar();paintList();
     const project=state.project,external=isExternalDirectorWork(project);
     host.querySelector('[data-ff-body]').hidden=!project;
-    if(layoutWorkId!==project?.id){if(layoutWorkId)filmViews.set(layoutWorkId,filmView);layoutWorkId=project?.id||'';filmView=filmViews.get(layoutWorkId)||(external?'map':'results');}
+    if(layoutWorkId!==project?.id){if(layoutWorkId)filmViews.set(layoutWorkId,filmView);layoutWorkId=project?.id||'';filmView=requestedLink?.deliveryId&&requestedLink.projectId===project?.id?'results':filmViews.get(layoutWorkId)||(external?'map':'results');}
     chat.update(external?project:null);canvas.update(external?project:null);paintFilmLayout();
-    host.querySelector('[data-ff-empty]').hidden=Boolean(project);host.querySelector('[data-cd-external-authoring]').hidden=!external;host.querySelector('[data-ff-legacy]').hidden=!project||external;
+    const empty=host.querySelector('[data-ff-empty]');empty.hidden=Boolean(project)||state.loading;
+    if(!project&&!state.loading){const markup=renderDirectorStart({kind:'film',items:state.projects,openAttributes:'data-ff-action="open-list"',newAttributes:'data-ff-action="new"',workActionPrefix:'ff',disabled:createBusy});if(empty.dataset.markup!==markup){empty.innerHTML=markup;empty.dataset.markup=markup;}}
+    host.querySelector('[data-cd-external-authoring]').hidden=!external||fullProjectId!==project?.id;host.querySelector('[data-ff-legacy]').hidden=!project||external;
     const error=host.querySelector('[data-ff-error]');error.hidden=!state.error;error.querySelector('span').textContent=state.error;
-    const loading=host.querySelector('[data-ff-loading]');loading.hidden=!state.loading;loading.textContent=tr(project?'loadingProject':'loading');
+    initialLoader.hidden=!state.loading||Boolean(project);
+    host.querySelector('[data-ff-results-loading]').hidden=!state.loading||!external||filmView!=='results'||fullProjectId===project?.id;
     if(!project){review.deactivate();stopLegacyPlayer();return;}
     if(renderedProjectId!==project.id){detailState.clear();renderedProjectId=project.id;}
-    if(external){stopLegacyPlayer();const panel=host.querySelector('[data-cd-external-authoring]'),markup=renderExternalDirectorWork(project,{tr:filmText,escape:esc}),[overview,content='']=markup.split('<section data-cd-external-review></section>');patchRegion(panel.querySelector('[data-cd-external-overview]'),overview);patchRegion(panel.querySelector('[data-cd-external-content]'),content);review.update(project,panel.querySelector('[data-cd-external-review]'),{requestedProjectId:requestedLink?.projectId||'',requestedDeliveryId:requestedLink?.deliveryId||''});const controls=panel.querySelector('[data-cd-review-controls]');controls?.toggleAttribute('inert',trashBusy);controls?.setAttribute('aria-busy',String(trashBusy));}
+    if(external){stopLegacyPlayer();if(filmView!=='results'||fullProjectId!==project.id){review.deactivate();return;}const panel=host.querySelector('[data-cd-external-authoring]'),markup=renderExternalDirectorWork(project,{tr:filmText,escape:esc}),[overview,content='']=markup.split('<section data-cd-external-review></section>');patchRegion(panel.querySelector('[data-cd-external-overview]'),overview);patchRegion(panel.querySelector('[data-cd-external-content]'),content);review.update(project,panel.querySelector('[data-cd-external-review]'),{requestedProjectId:requestedLink?.projectId||'',requestedDeliveryId:requestedLink?.deliveryId||''});const controls=panel.querySelector('[data-cd-review-controls]');controls?.toggleAttribute('inert',trashBusy);controls?.setAttribute('aria-busy',String(trashBusy));}
     else paintLegacy();
   }
-  function accept(project){
-    if(!validId(project?.id))throw new Error(tr('error'));state.project=project;lastFullRead=Date.now();state.error='';
+  function accept(project,{summary:summaryOnly=false}={}){
+    if(!validId(project?.id))throw new Error(tr('error'));state.project=project;if(!summaryOnly){lastFullRead=Date.now();fullProjectId=project.id;}else fullProjectId='';state.error='';
     trashBlockedIds.delete(project.id);
     if(!state.openIds.includes(project.id))state.openIds.push(project.id);
     const index=state.projects.findIndex(item=>item.id===project.id),summary={id:project.id,revision:project.revision,name:project.name,savedAt:project.savedAt,updatedAt:project.updatedAt,saveKind:project.saveKind,deletedAt:project.deletedAt,authoring:project.authoring?{mode:project.authoring.mode}:undefined};
     if(index<0)state.projects.unshift(summary);else state.projects[index]={...state.projects[index],...summary};persistWorkspace();paint();
   }
-  async function openProject(id,{fromLink=false}={}){
+  function startProjectRead(){projectReader?.abort();projectReader=new host.ownerDocument.defaultView.AbortController();return projectReader.signal;}
+  // A list summary is enough to mount the owned chat and canvas. Keep the full
+  // saved-result projection off their critical path, and never use it for edits.
+  function showProjectShell(id){const summary=state.projects.find(item=>item.id===id&&!item.deletedAt);if(state.project?.id!==id&&isExternalDirectorWork(summary))accept(summary,{summary:true});}
+  async function openProject(id,{fromLink=false,earlyShell=true}={}){
     if(!validId(id)||feedbackBusy||trashBusy||state.projects.find(item=>item.id===id)?.deletedAt)return false;
-    const own=epoch,serial=++readSerial;let opened=false;state.loading=true;state.error='';if(!fromLink)requestedLink=null;paint();
-    try{const project=await api('/api/director/projects/'+encodeURIComponent(id));if(!host||own!==epoch||serial!==readSerial)return false;if(project.deletedAt)throw new Error(tr('missing'));accept(project);host.querySelector('[data-ff-picker]')?.close();opened=true;return true;}
+    const own=epoch,serial=++readSerial,signal=startProjectRead();let opened=false;state.loading=true;state.error='';if(!fromLink)requestedLink=null;if(earlyShell)showProjectShell(id);paint();
+    try{const project=await api('/api/director/projects/'+encodeURIComponent(id),undefined,{signal});if(!host||own!==epoch||serial!==readSerial)return false;if(project.deletedAt)throw new Error(tr('missing'));accept(project);host.querySelector('[data-ff-picker]')?.close();opened=true;return true;}
     catch(error){if(host&&own===epoch&&serial===readSerial)showError(error);return false;}
     finally{if(host&&own===epoch&&serial===readSerial){state.loading=false;paint();if(opened&&!fromLink)[...host.querySelectorAll('[role=tab][data-ff-project]')].find(tab=>tab.dataset.ffProject===id)?.focus({preventScroll:true});}}
   }
   async function refresh(){
     if(!host||feedbackBusy||trashBusy)return;
-    const own=epoch,serial=++readSerial;state.loading=true;state.error='';paint();
-    try{const result=await api(projectListUrl);if(!host||own!==epoch||serial!==readSerial)return;
+    const own=epoch,serial=++readSerial,signal=startProjectRead();state.loading=true;state.error='';paint();
+    try{const result=await api(projectListUrl,undefined,{signal});if(!host||own!==epoch||serial!==readSerial)return;
       if(!Array.isArray(result.items))throw new Error(tr('error'));
       state.projects=result.items.filter(item=>validId(item.id));lastListRead=Date.now();
       for(const item of state.projects)if(item.id!==state.project?.id)trashBlockedIds.delete(item.id);
       const available=state.projects.filter(item=>!item.deletedAt),ids=new Set(available.map(item=>item.id));state.openIds=state.openIds.filter(id=>ids.has(id));
       const target=requestedLink?.projectId||state.project?.id||(state.openIds.includes(wanted)?wanted:state.openIds[0])||(!workspaceKnown?available[0]?.id:'');
-      if(target){if(!ids.has(target)){if(state.project?.id===target){state.project=null;review.deactivate();stopLegacyPlayer();}throw new Error(tr('missing'));}const project=await api('/api/director/projects/'+encodeURIComponent(target));if(host&&own===epoch&&serial===readSerial)accept(project);}
+      if(target){if(!ids.has(target)){if(state.project?.id===target){state.project=null;review.deactivate();stopLegacyPlayer();}throw new Error(tr('missing'));}showProjectShell(target);paint();const project=await api('/api/director/projects/'+encodeURIComponent(target),undefined,{signal});if(host&&own===epoch&&serial===readSerial)accept(project);}
       else{state.project=null;persistWorkspace();}
     }catch(error){if(host&&own===epoch&&serial===readSerial)showError(error);}
     finally{if(host&&own===epoch&&serial===readSerial){state.loading=false;paint();}}
@@ -199,7 +239,7 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
   async function closeProject(id){
     if(feedbackBusy||trashBusy||state.loading||!state.openIds.includes(id))return;
     const index=state.openIds.indexOf(id),remaining=state.openIds.filter(value=>value!==id);
-    if(state.project?.id===id){const next=remaining[Math.min(index,remaining.length-1)];if(next){if(!await openProject(next))return;}else{readSerial++;state.project=null;requestedLink=null;}}
+    if(state.project?.id===id){const next=remaining[Math.min(index,remaining.length-1)];if(next){if(!await openProject(next,{earlyShell:false}))return;}else{readSerial++;state.project=null;requestedLink=null;}}
     state.openIds=state.openIds.filter(value=>value!==id);persistWorkspace();paint();
   }
   async function changeTrash(id,deleted){
@@ -234,19 +274,22 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
     await refresh();
     if(host&&own===epoch&&result.kind!=='deleted'&&result.kind!=='cancel'){state.error=tr('permanentUnconfirmed');paint();}
   }
-  function onHashChange(){if(!host)return;permanentDeletion.unmount();requestedLink=externalDirectorReviewRoute(host.ownerDocument.defaultView.location.hash);if(requestedLink&&requestedLink.projectId!==state.project?.id)void openProject(requestedLink.projectId,{fromLink:true});else paint();}
+  function onHashChange(){if(!host)return;permanentDeletion.unmount();requestedLink=externalDirectorReviewRoute(host.ownerDocument.defaultView.location.hash);if(requestedLink?.deliveryId)filmView='results';if(requestedLink&&requestedLink.projectId!==state.project?.id)void openProject(requestedLink.projectId,{fromLink:true});else paint();}
   function unmount(){
     chatSizer?.dispose();chatSizer=null;permanentDeletion.unmount();chat.unmount();canvas.unmount();
-    epoch++;readSerial++;clearInterval(timer);events?.abort();requests?.abort();review.deactivate();stopLegacyPlayer();host=null;pollBusy=false;feedbackBusy=false;state.loading=false;renderedProjectId='';detailState.clear();
+    epoch++;readSerial++;projectReader?.abort();projectReader=null;clearInterval(timer);events?.abort();requests?.abort();review.deactivate();stopLegacyPlayer();host=null;pollBusy=false;feedbackBusy=false;state.loading=false;renderedProjectId='';fullProjectId='';detailState.clear();
   }
   function mount(element){
     unmount();host=element;epoch++;const win=host.ownerDocument.defaultView;events=new win.AbortController();requests=new win.AbortController();state.project=null;state.projects=[];state.error='';state.mediaKey='';state.listView='active';restoreWorkspace();requestedLink=externalDirectorReviewRoute(win.location.hash);
-    host.innerHTML=`<section class="cd-workspace ff-workspace"><div class="cd-workbar" data-cd-workbar></div><header class="studio-heading cd-studio-heading"><div><h1>${esc(tr('title'))}</h1><span class="studio-kicker">${esc(filmText('filmLabel'))}</span></div><p>${esc(tr('subtitle'))}</p></header><div class="cd-message is-error ff-load-error" data-ff-error role="alert" hidden><span></span>${button('refresh',tr('retry'))}</div><p class="cd-muted" data-ff-loading role="status" hidden></p><section class="ff-empty" data-ff-empty><div class="ff-empty-content"><h2>${esc(tr('empty'))}</h2><p>${esc(tr('emptyHelp'))}</p><p class="cd-muted">${esc(tr('connectionHelp'))}</p><div class="cd-actions">${button('open-list',tr('open'))}${button('connections',tr('connection'))}</div></div></section><div class="ff-body" data-ff-body hidden><section class="ff-chat-shell" data-ff-chat-shell><button type="button" class="button ff-chat-toggle" data-ff-action="toggle-chat" aria-controls="ff-director-chat" aria-expanded="true"></button><aside id="ff-director-chat" data-ff-chat hidden></aside><div class="ff-chat-divider panel-resize-gap" data-ff-chat-divider><div data-ff-chat-resize role="separator" aria-orientation="vertical" aria-controls="ff-director-chat" aria-label="${esc(t('directorFilmChat.resizeChat'))}" title="${esc(t('directorFilmChat.resizeChatHint'))}"></div></div></section><section class="ff-center"><nav class="ff-view-tabs" data-ff-view-tabs><button type="button" class="button" data-ff-action="film-view" data-ff-view="map">${esc(t('directorFilmChat.mapTitle'))}</button><button type="button" class="button" data-ff-action="film-view" data-ff-view="results">${esc(t('directorFilmChat.savedView'))}</button></nav><div data-ff-map></div><div class="ff-saved-content" data-ff-saved><article class="cd-external-authoring" data-cd-external-authoring hidden><div data-cd-external-overview></div><section data-cd-external-review></section><div data-cd-external-content></div></article><article class="ff-legacy" data-ff-legacy hidden><div data-ff-legacy-info></div><section class="cd-summary ff-legacy-media"><label class="cd-field"><span>${esc(tr('media'))}</span><select data-ff-media></select></label><p class="cd-muted">${esc(tr('recorded'))}</p><div class="cd-external-review-player" data-ff-legacy-player></div><p data-ff-legacy-empty>${esc(tr('noMedia'))}</p><p class="cd-muted">${esc(tr('playbackHelp'))}</p><a class="button" data-ff-legacy-asset hidden>${esc(tr('openAsset'))}</a></section><section class="ff-records" data-ff-legacy-records></section></article></div></section><aside class="ff-material-details" data-ff-material-details><header>${esc(t('directorFilmChat.detailsTitle'))}</header><div data-ff-material-detail></div></aside></div><dialog class="composer-work-dialog composer-saved-work-dialog" data-ff-picker aria-label="${esc(tr('saved'))}"><header><h2>${esc(tr('saved'))}</h2><div class="ff-saved-work-tools">${button('refresh',tr('refresh'))}${button('dismiss',workText('cancel'))}</div></header><nav class="ff-saved-work-views" aria-label="${esc(tr('listView'))}"><button type="button" class="button" data-ff-action="list-view" data-ff-list-view="active" aria-pressed="true">${esc(tr('activeWorks'))}</button><button type="button" class="button" data-ff-action="list-view" data-ff-list-view="trash" aria-pressed="false">${esc(tr('trash'))}</button></nav><p class="cd-muted ff-trash-help">${esc(tr('trashHelp'))}</p><p class="cd-message is-error" data-ff-trash-error role="alert" hidden></p><label class="composer-saved-work-search"><span class="sr-only">${esc(workText('search'))}</span><input type="search" data-ff-search placeholder="${esc(workText('search'))}"></label><div class="composer-work-dialog-list" data-ff-list></div></dialog></section>`;
+    host.innerHTML=`<section class="cd-workspace ff-workspace"><div class="cd-workbar" data-cd-workbar></div><header class="studio-heading cd-studio-heading"><div><h1>${esc(tr('title'))}</h1><span class="studio-kicker">${esc(filmText('filmLabel'))}</span></div><p>${esc(tr('subtitle'))}</p></header><div class="cd-message is-error ff-load-error" data-ff-error role="alert" hidden><span></span>${button('refresh',tr('retry'))}</div><div data-ff-loading-host></div><section class="ff-empty" data-ff-empty hidden></section><div class="ff-body" data-ff-body hidden><section class="ff-chat-shell" data-ff-chat-shell><button type="button" class="button ff-chat-toggle" data-ff-action="toggle-chat" aria-controls="ff-director-chat" aria-expanded="true"></button><aside id="ff-director-chat" data-ff-chat hidden></aside><div class="ff-chat-divider panel-resize-gap" data-ff-chat-divider><div data-ff-chat-resize role="separator" aria-orientation="vertical" aria-controls="ff-director-chat" aria-label="${esc(t('directorFilmChat.resizeChat'))}" title="${esc(t('directorFilmChat.resizeChatHint'))}"></div></div></section><section class="ff-center"><nav class="ff-view-tabs" data-ff-view-tabs><button type="button" class="button" data-ff-action="film-view" data-ff-view="map">${esc(t('directorFilmChat.mapTitle'))}</button><button type="button" class="button" data-ff-action="film-view" data-ff-view="results">${esc(t('directorFilmChat.savedView'))}</button></nav><div data-ff-map></div><div class="ff-saved-content" data-ff-saved><div data-ff-results-loading hidden></div><article class="cd-external-authoring" data-cd-external-authoring hidden><div data-cd-external-overview></div><section data-cd-external-review></section><div data-cd-external-content></div></article><article class="ff-legacy" data-ff-legacy hidden><div data-ff-legacy-info></div><section class="cd-summary ff-legacy-media"><label class="cd-field"><span>${esc(tr('media'))}</span><select data-ff-media></select></label><p class="cd-muted">${esc(tr('recorded'))}</p><div class="cd-external-review-player" data-ff-legacy-player></div><p data-ff-legacy-empty>${esc(tr('noMedia'))}</p><p class="cd-muted">${esc(tr('playbackHelp'))}</p><a class="button" data-ff-legacy-asset hidden>${esc(tr('openAsset'))}</a></section><section class="ff-records" data-ff-legacy-records></section></article></div></section><aside class="ff-material-details" data-ff-material-details><header>${esc(t('directorFilmChat.detailsTitle'))}</header><div data-ff-material-detail></div></aside></div><dialog class="composer-work-dialog composer-saved-work-dialog" data-ff-picker aria-label="${esc(tr('saved'))}"><header><h2>${esc(tr('saved'))}</h2><div class="ff-saved-work-tools">${button('refresh',tr('refresh'))}${button('dismiss',workText('cancel'))}</div></header><nav class="ff-saved-work-views" aria-label="${esc(tr('listView'))}"><button type="button" class="button" data-ff-action="list-view" data-ff-list-view="active" aria-pressed="true">${esc(tr('activeWorks'))}</button><button type="button" class="button" data-ff-action="list-view" data-ff-list-view="trash" aria-pressed="false">${esc(tr('trash'))}</button></nav><p class="cd-muted ff-trash-help">${esc(tr('trashHelp'))}</p><p class="cd-message is-error" data-ff-trash-error role="alert" hidden></p><label class="composer-saved-work-search"><span class="sr-only">${esc(workText('search'))}</span><input type="search" data-ff-search placeholder="${esc(workText('search'))}"></label><div class="composer-work-dialog-list" data-ff-list></div></dialog><dialog class="composer-work-dialog ff-new-dialog" data-ff-new-dialog aria-labelledby="ff-new-title"><form data-ff-new-form><header><h2 id="ff-new-title">${esc(tr('newWork'))}</h2></header><p class="cd-muted">${esc(tr('newHelp'))}</p><label class="cd-field"><span>${esc(tr('newName'))}</span><input name="name" maxlength="180" required autocomplete="off"></label><label class="cd-field"><span>${esc(tr('newRequest'))}</span><textarea name="originalRequest" maxlength="8000" rows="5"></textarea></label><p class="cd-message" data-ff-create-notice hidden></p><p class="cd-message is-error" data-ff-create-error role="alert" hidden></p><footer><button type="button" class="button" data-ff-new-cancel data-ff-action="dismiss-new">${esc(workText('cancel'))}</button><button type="submit" class="button primary" data-ff-create>${esc(tr('createDraft'))}</button></footer></form></dialog></section>`;
+    initialLoader=createWorkspaceLoading({document:host.ownerDocument,label:tr('loading')});initialLoader.hidden=true;host.querySelector('[data-ff-loading-host]').append(initialLoader);const resultLoader=createWorkspaceLoading({document:host.ownerDocument,label:tr('loadingProject'),className:'ff-results-loading'});host.querySelector('[data-ff-results-loading]').append(resultLoader);bindDirectorStartThumbnails(host,{signal:events.signal});
     chat.mount(host.querySelector('[data-ff-chat]'));canvas.mount(host.querySelector('[data-ff-map]'),{details:host.querySelector('[data-ff-material-detail]')});
     const chatBody=host.querySelector('[data-ff-body]'),chatShell=host.querySelector('[data-ff-chat-shell]');
     chatSizer=bindComposerSplitters(chatBody,{key:'awiw.director.chat-panel',breakpoint:761,splitters:[{selector:'[data-ff-chat-resize]',panel:chatShell,variable:'--ff-chat-size',min:260,max:()=>{const right=filmView==='map'&&win.innerWidth>1100?host.querySelector('[data-ff-material-details]').getBoundingClientRect().width:0;return Math.min(640,chatBody.getBoundingClientRect().width-right-(right?24:12)-320);},maxRatio:.6,preservePreferredWidth:true,isCollapsed:()=>chatCollapsed||!isExternalDirectorWork(state.project)}]});
-    host.addEventListener('click',event=>{const control=event.target.closest('[data-ff-action]');if(!control||control.disabled)return;const action=control.dataset.ffAction,id=control.dataset.ffProject;if(action==='toggle-chat'){chatCollapsed=!chatCollapsed;paintFilmLayout();}else if(action==='film-view'){filmView=control.dataset.ffView==='results'?'results':'map';if(filmView==='map')for(const media of host.querySelectorAll('[data-ff-saved] video,[data-ff-saved] audio'))media.pause();else canvas.pauseMedia();paintFilmLayout();}else if(action==='refresh'){void canvas.refresh();void refresh();}else if(action==='open')void openProject(id);else if(action==='close')void closeProject(id);else if(action==='trash')void changeTrash(id,true);else if(action==='restore')void changeTrash(id,false);else if(action==='permanent-delete')void permanentlyDeleteWork(id);else if(action==='list-view'){if(!state.loading&&!feedbackBusy&&!trashBusy){state.listView=control.dataset.ffListView==='trash'?'trash':'active';paintList();}}else if(action==='open-list'){host.querySelector('[data-ff-picker]').showModal();paintList();}else if(action==='dismiss')host.querySelector('[data-ff-picker]').close();else if(action==='connections')navigate('settings/ai-connections');},{signal:events.signal});
+    host.addEventListener('click',event=>{const control=event.target.closest('[data-ff-action]');if(!control||control.disabled)return;const action=control.dataset.ffAction,id=control.dataset.ffProject;if(action==='toggle-chat'){chatCollapsed=!chatCollapsed;paintFilmLayout();}else if(action==='film-view'){filmView=control.dataset.ffView==='results'?'results':'map';if(filmView==='map')for(const media of host.querySelectorAll('[data-ff-saved] video,[data-ff-saved] audio'))media.pause();else canvas.pauseMedia();paint();}else if(action==='new')openNew();else if(action==='dismiss-new')host.querySelector('[data-ff-new-dialog]').close();else if(action==='refresh'){void canvas.refresh();void refresh();}else if(action==='open')void openProject(id);else if(action==='close')void closeProject(id);else if(action==='trash')void changeTrash(id,true);else if(action==='restore')void changeTrash(id,false);else if(action==='permanent-delete')void permanentlyDeleteWork(id);else if(action==='list-view'){if(!state.loading&&!feedbackBusy&&!trashBusy){state.listView=control.dataset.ffListView==='trash'?'trash':'active';paintList();}}else if(action==='open-list'){host.querySelector('[data-ff-picker]').showModal();paintList();}else if(action==='dismiss')host.querySelector('[data-ff-picker]').close();else if(action==='connections')navigate('settings/ai-connections');},{signal:events.signal});
     host.addEventListener('click',event=>{if(trashBusy&&event.target.closest('[data-cd-review-action]')){event.preventDefault();event.stopImmediatePropagation();}},{capture:true,signal:events.signal});
+    host.addEventListener('submit',event=>{if(event.target.matches('[data-ff-new-form]')){event.preventDefault();void createWork();}},{signal:events.signal});
+    host.querySelector('[data-ff-new-dialog]').addEventListener('cancel',event=>{if(createBusy)event.preventDefault();},{signal:events.signal});
     host.addEventListener('input',event=>{if(event.target.matches('[data-ff-search]'))paintList();},{signal:events.signal});
     host.addEventListener('change',event=>{if(event.target.matches('[data-ff-media]')){state.mediaKey=event.target.value;paintLegacy();}},{signal:events.signal});
     host.addEventListener('keydown',event=>{const tab=event.target.closest('[role=tab][data-ff-project]');if(!tab||tab.disabled)return;const tabs=[...host.querySelectorAll('[role=tab][data-ff-project]')],index=tabs.indexOf(tab);let next=-1;if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else if(event.key==='ArrowRight')next=(index+1)%tabs.length;else if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;else if(event.key==='Delete'){event.preventDefault();void closeProject(tab.dataset.ffProject);return;}if(next>=0){event.preventDefault();const target=tabs[next];target.focus();void openProject(target.dataset.ffProject);}},{signal:events.signal});

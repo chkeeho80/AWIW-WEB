@@ -13,6 +13,11 @@ export function synaviqueAppProfileConfiguration(profile) {
   return structuredClone(state.config);
 }
 
+export function synaviqueAppProfilePreamble(profile) {
+  synaviqueAppProfileConfiguration(profile);
+  return 'This AWIW task is connected to the application-owned local MCP server named awiw_synavique_app. Use this attached server\'s awiw_app_* and media tools for this work. Other globally configured AWIW apps, codex_apps/awiw connectors, remote AWIW servers and browser sessions can point to different installations and data; do not substitute them for this connection. If the attached local server or a needed tool is unavailable, report that exact connection problem. Tool availability is not approval: follow the current user request and the existing per-call native permission controls.';
+}
+
 export function createSynaviqueAppTools({ baseUrl, appRoot, roomId, runId, provider }) {
   if (!['codex', 'claude'].includes(provider) || ![roomId, runId].every(value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value))) throw new TypeError('Bind the app connection to one current room, run and provider.');
   const config = localAppMcpConfiguration({ appRoot, baseUrl, presentation: 'gateway', executionConfirmation: 'client' });

@@ -7,6 +7,7 @@ import { createDirectorMcpChangeHistory } from './director-mcp-change-history.mj
 import { createDirectorMcpGuidance } from './director-mcp-guidance.mjs';
 import { createDirectorWorkDelete } from './director-work-delete.mjs';
 import { directorClientProject, directorClientProjectSummary } from './director-client-project.mjs';
+import { directorStartThumbnailAssets } from './director-start-summary.mjs';
 import { simplePlanSchema, simplePlanMessages, normalizeSimplePlan, simplePlanCurrent, simplePlanOutputBudget, combineSimplePlans } from './director-simple-plan.mjs';
 import { simpleScenesSchema, simpleScenesMessages, normalizeSimpleScenes, simpleScenesOutputBudget } from './director-simple-scenes.mjs';
 
@@ -54,7 +55,7 @@ const WRITABLE = new Set(['name', 'idea', 'script', 'style', 'targetSeconds', 'l
 const CREATIVE = [...WRITABLE].filter(key => !['name', 'comments'].includes(key));
 const SUMMARY_FIELDS = { id: true, revision: true, name: true, saveKind: true, savedAt: true, deletedAt: true, createdAt: true, updatedAt: true,
   authoring: { mode: true, genre: true, state: true },
-  ai: { status: true }, production: { status: true }, execution: { ownerId: true, status: true, run: { status: true }, exports: [{ status: true }] } };
+  ai: { status: true }, production: { status: true }, execution: { ownerId: true, status: true, run: { status: true }, exports: [{ status: true, assetId: true, deletedAt: true, fileAvailable: true }] } };
 const ACTIVITY_FIELDS = { ...SUMMARY_FIELDS, environmentId: true, modelId: true,
   ai: Object.fromEntries(['id', 'status', 'phase', 'operation', 'createdAt', 'updatedAt', 'finishedAt', 'completedStages', 'totalStages',
     'error', 'errorCode', 'cancelRequested', 'executionEnvironmentId', 'modelId'].map(key => [key, true])) };
@@ -1899,7 +1900,8 @@ export async function createDirectorService({ dataDir, runtime, textEncoderRunti
       if (route === PREFIX + '/projects' && method === 'GET') {
         const values = query?.entries ? Object.fromEntries(query.entries()) : query || {};
         if (Object.keys(values).some(key => key !== 'includeDeleted') || values.includeDeleted !== undefined && !['true', 'false'].includes(values.includeDeleted)) throw fail(400, 'Choose whether to include deleted saved works.');
-        return { data: { items: listSelected(SUMMARY_FIELDS, { includeDeleted: values.includeDeleted === 'true' }).map(directorClientProjectSummary) } };
+        const projects=listSelected(SUMMARY_FIELDS,{includeDeleted:values.includeDeleted==='true'}),thumbnails=directorStartThumbnailAssets(db,projects);
+        return {data:{items:projects.map(project=>({...directorClientProjectSummary(project),...(thumbnails.has(project.id)?{thumbnailAssetId:thumbnails.get(project.id)}:{})}))}};
       }
       if (route === PREFIX + '/projects' && method === 'POST') throw fail(409,
         'Start a new Film from your connected AI chat using awiw_app_director_film_create. Connect your AI client in Settings > AI connections. Existing works remain available in Film.',

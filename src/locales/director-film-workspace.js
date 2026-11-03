@@ -7,10 +7,18 @@ registerMessages('directorFilmWorkspace', {
 
 registerMessages('directorFilmWorkspace', {
   en: {
+    subtitle: 'Direct a film in its dedicated AI chat and follow its story, production map and saved results.',
+    newWork: 'New film', newHelp: 'Save a title and an optional starting idea. Your film chat opens next; production starts when you ask the AI.',
+    newName: 'Title', newRequest: 'Starting idea', createDraft: 'Create work', creating: 'Saving…', retryCreate: 'Check this creation again',
+    createUncertain: 'The response was not confirmed. Retry this same creation to check its result; it will not create a second work.',
     permanentDelete: 'Permanently delete', permanentlyDeleted: 'Work permanently deleted. Final results, user originals and shared files are kept.',
     permanentUnconfirmed: 'Permanent deletion was not confirmed complete. The saved state was refreshed; review the remaining work before taking further action.',
   },
   ko: {
+    subtitle: '작품 전용 AI 채팅으로 제작을 지시하고 이야기·제작 지도·저장 결과를 확인하세요.',
+    newWork: '새 작품', newHelp: '제목과 시작 아이디어를 저장하면 작품 채팅이 열려요. AI에게 요청하기 전에는 제작을 시작하지 않아요.',
+    newName: '제목', newRequest: '시작 아이디어', createDraft: '작품 만들기', creating: '저장 중…', retryCreate: '같은 작품 생성 확인',
+    createUncertain: '응답을 확인하지 못했어요. 같은 생성 요청을 다시 확인하며 작품을 중복으로 만들지 않아요.',
     permanentDelete: '영구 삭제', permanentlyDeleted: '작품을 영구 삭제했어요. 최종 결과물·사용자 원본·공유 파일은 보존돼요.',
     permanentUnconfirmed: '영구 삭제 완료를 확인하지 못했어요. 저장 상태를 새로고침했으니 남은 작품 상태를 확인한 뒤 다음 행동을 결정해 주세요.',
   },

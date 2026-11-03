@@ -1,0 +1,52 @@
+import { CHARACTER_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, normalizeCharacterGeneration, characterCandidatePrompt, characterReferencePrompt } from './character-studio-state.js';
+
+const fail=(code,message)=>Object.assign(new Error(message),{code});
+const randomSeed=()=>Math.floor(Math.random()*2147483647);
+
+/** The Character UI and common MCP adapter compile the same native image settings. */
+export function characterCandidateSettings(draft,recipe,{seed=randomSeed()}={}){
+  if(!recipe?.available||recipe.id!==draft.candidateRecipeId)throw fail('CHARACTER_RECIPE_UNAVAILABLE','The selected character image recipe is unavailable.');
+  const defaults=recipe.defaults||{},generation=normalizeCharacterGeneration(draft.generation,{dimensions:recipe.dimensions});
+  const settings={recipeId:recipe.id,prompt:characterCandidatePrompt(draft),width:generation.width,height:generation.height,loras:generation.loras,
+    generation:{seed,steps:defaults.steps,cfg:defaults.cfg,sampler:defaults.sampler,scheduler:defaults.scheduler}};
+  for(const key of ['modelName','clipName1','clipName2','vaeName'])if(recipe.modelFields?.[key]?.selected)settings[key]=recipe.modelFields[key].selected;
+  return settings;
+}
+
+export function characterReferencePlan(draft,role,{canonical,capability}={}){
+  if(!draft?.canonicalId||!canonical?.assetId||!CHARACTER_REFERENCE_ROLES.includes(role))throw fail('CHARACTER_IDENTITY_REQUIRED','Choose a saved character face and a known reference view.');
+  if(!capability?.available||capability.outputSize?.available!==true)throw fail('CHARACTER_REFERENCE_UNAVAILABLE','FLUX.3 reference creation is unavailable in this environment.');
+  const generationSettings=normalizeCharacterGeneration(draft.referenceGeneration[role],{dimensions:capability.outputSize});
+  if(generationSettings.loras.length&&capability.loraSupport?.available!==true)throw fail('CHARACTER_REFERENCE_LORA_UNAVAILABLE','This reference owner cannot use the selected LoRAs.');
+  const anchor=role==='bodyBack'&&draft.references.bodyFront?.approved?draft.references.bodyFront:role==='bodyFront'&&draft.references.fullbody?.approved?draft.references.fullbody:canonical;
+  return {generationSettings,replacementPrompt:characterReferencePrompt(draft,role,{sourceOnly:canonical.origin==='assets'}),sourceAssetId:anchor.assetId};
+}
+
+export function characterReferenceSettings(plan,{source,maskDataUrl,capability,seed=randomSeed()}={}){
+  if(!source?.id||!Number.isSafeInteger(source.width)||!Number.isSafeInteger(source.height)||source.width<1||source.height<1||source.width*source.height>40_000_000)throw fail('CHARACTER_SOURCE_INVALID','Use the unchanged registered reference image.');
+  const generation=plan.generationSettings;
+  return {sourceId:source.id,engine:'flux3-reference-edit',operation:'modify',maskDataUrl,replacementPrompt:plan.replacementPrompt,
+    outputSize:{width:generation.width,height:generation.height},...(generation.loras.length?{loras:generation.loras}:{}),maskExpansion:0,feather:0,contextPadding:null,steps:capability.defaultSteps||16,seed};
+}
+
+export function assertCharacterReferenceRoom(draft,role){
+  const previous=draft.references[role],history=draft.referenceHistory[role]||[];
+  if(previous&&!history.some(row=>row.assetId===previous.assetId)&&history.length>=CHARACTER_REFERENCE_HISTORY_LIMIT)throw fail('CHARACTER_REFERENCE_HISTORY_LIMIT','Preserve or remove an older reference version before replacing this view.');
+}
+export function replaceCharacterReference(draft,role,row){
+  const previous=draft.references[role];if(previous?.assetId===row.assetId)return;
+  assertCharacterReferenceRoom(draft,role);
+  if(previous&&!draft.referenceHistory[role].some(value=>value.assetId===previous.assetId))draft.referenceHistory[role].push({...previous});
+  draft.references[role]={...row,canonicalId:draft.canonicalId,approved:false};
+}
+export function applyCharacterEditedReceipt(draft,context,row){
+  if(draft.lifecycleVersion!==context.expectedLifecycleVersion||draft.canonicalId!==context.canonicalId)throw fail('CHARACTER_EDIT_TARGET_CHANGED','The character or reference changed while this image was being edited.');
+  const before=context.role==='canonical'?draft.candidates.find(value=>value.assetId===draft.canonicalId):draft.references[context.role];
+  if(before?.assetId!==context.sourceAssetId||context.role==='canonical'&&(!draft.parentId||draft.parentId!==context.variantOf)||context.role!=='canonical'&&!CHARACTER_REFERENCE_ROLES.includes(context.role))throw fail('CHARACTER_EDIT_TARGET_CHANGED','Use the same saved reference image and character version.');
+  if(context.role==='canonical'){
+    assertCharacterReferenceRoom(draft,'front');if(draft.candidates.length>=128)throw fail('CHARACTER_CANDIDATE_LIMIT','The character candidate limit is reached.');
+    const previous=draft.canonicalId;
+    for(const value of [...Object.values(draft.references).filter(Boolean),...Object.values(draft.referenceHistory).flat()]){value.previousCanonicalId=previous;value.canonicalId=row.assetId;value.approved=false;}
+    draft.candidates.push(row);draft.canonicalId=row.assetId;replaceCharacterReference(draft,'front',row);delete draft.referenceBatch;
+  }else replaceCharacterReference(draft,context.role,row);
+}

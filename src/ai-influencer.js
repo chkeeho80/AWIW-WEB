@@ -5,6 +5,9 @@ import { newComposerEnvironment } from './composer-execution-environment.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterStudioSync } from './character-studio-sync.js';
 import { renderComposerIconButton } from './composer-controls.js';
+import { createComposerWorkSession } from './composer-work-session.js';
+import { renderDirectorStart, bindDirectorStartThumbnails } from './director-start.js';
+import { createAiInfluencerChat } from './ai-influencer-chat.js';
 import { INFLUENCER_PRESETS, INFLUENCER_RECIPE_ID, selectInfluencerReferences, buildInfluencerPrompt, buildInfluencerSettings } from './ai-influencer-settings.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,20 +16,33 @@ const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,19
 const defaults=()=>({version:1,name:'',characterId:'',referenceRole:'portrait',includeBodyReferences:false,refImageSize:'match',preset:'talkWalk',location:'',action:'',dialogue:'',duration:'10',environmentId:'',recipeId:INFLUENCER_RECIPE_ID});
 const image=row=>'/api/gallery/images/'+encodeURIComponent(row.assetId)+'/file';
 
+export function normalizeInfluencerDraft(row){
+  const next=defaults();
+  if(!row||row.version!==1||typeof row!=='object'||Array.isArray(row))throw new Error('Invalid saved AI Influencer draft.');
+  for(const name of Object.keys(next)){
+    if(name==='version')continue;
+    if(name==='refImageSize'){if(row[name]!==undefined&&!['match','max'].includes(row[name]))throw new Error('Invalid reference size.');next[name]=row[name]||'match';continue;}
+    if(name==='includeBodyReferences'){if(row[name]!==undefined&&typeof row[name]!=='boolean')throw new Error('Invalid reference selection.');next[name]=row[name]===true;continue;}
+    if(typeof row[name]!=='string'||row[name].length>2000)throw new Error('Invalid scene field.');next[name]=row[name];
+  }
+  if(next.name.length>160||!INFLUENCER_PRESETS.some(item=>item.id===next.preset)||!CHARACTER_REFERENCE_ROLES.includes(next.referenceRole)||!['5','8','10'].includes(next.duration)||['characterId','environmentId','recipeId'].some(name=>next[name]&&!identifier(next[name])))throw new Error('Invalid saved scene.');
+  buildInfluencerPrompt(next);next.recipeId=INFLUENCER_RECIPE_ID;return next;
+}
+
 /** Character casting and scene authoring reuse the existing Video Composer owner. */
-export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},openVideo,storage,fetcher=(...args)=>fetch(...args),readOnly=globalThis.document?.querySelector('meta[name="awiw-character-preview"]')?.content==='read-only'}={}) {
+export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},openVideo,storage,workStore,chatOptions={},fetcher=(...args)=>fetch(...args),readOnly=globalThis.document?.querySelector('meta[name="awiw-character-preview"]')?.content==='read-only'}={}) {
   const tr=(name,values)=>t('aiInfluencer.'+name,values);
   if(storage===undefined){try{storage=globalThis.localStorage;}catch{storage=null;}}
   let draft=defaults(),expectedRaw=null,initialError='',storageError='',host,events,epoch=0,loading=false,submitting=false;
-  let characters=[],environments=[],recipes=[],error='';
+  let characters=[],environments=[],recipes=[],error='',works,snapshotExtras={},page,workbar,chatHost,chatVisible=true,mountReady=false,chatReload;
+  const chat=createAiInfluencerChat({...chatOptions,fetcher,readOnly,beforeWrite:async({workId})=>{if(readOnly||busy()||!works||works.getActiveId()!==workId)throw Object.assign(new Error(tr('conflict')),{status:409});works.capture();await works.flush();if(works.getActiveId()!==workId||['pending','error'].includes(works.getSaveStatus().phase))throw new Error(tr('conflict'));},onChanged:()=>{if(!readOnly&&works&&host&&!chatReload)chatReload=works.recover().catch(cause=>{error=cause.message;status();}).finally(()=>{chatReload=null;});}});
   const characterStore=createCharacterStudioStore({storage});
   const characterSync=createCharacterStudioSync({api:createCharacterStudioApi({fetcher}),localStore:characterStore,storage});
   try{
     if(!storage?.getItem||!storage?.setItem)throw new Error(tr('storageError'));
     expectedRaw=storage.getItem(key);
-    if(expectedRaw!==null){const row=JSON.parse(expectedRaw),next=defaults();if(!row||row.version!==1||typeof row!=='object'||Array.isArray(row))throw new Error(tr('storageError'));
-      for(const name of Object.keys(next)){if(name==='version')continue;if(name==='refImageSize'){if(row[name]!==undefined&&!['match','max'].includes(row[name]))throw new Error(tr('storageError'));next[name]=row[name]||'match';continue;}if(name==='includeBodyReferences'){if(row[name]!==undefined&&typeof row[name]!=='boolean')throw new Error(tr('storageError'));next[name]=row[name]===true;continue;}if(typeof row[name]!=='string'||row[name].length>2000)throw new Error(tr('storageError'));next[name]=row[name];}
-      if(next.name.length>160||!INFLUENCER_PRESETS.some(row=>row.id===next.preset)||!CHARACTER_REFERENCE_ROLES.includes(next.referenceRole)||!['5','8','10'].includes(next.duration)||['characterId','environmentId','recipeId'].some(name=>next[name]&&!identifier(next[name])))throw new Error(tr('storageError'));buildInfluencerPrompt(next);next.recipeId=INFLUENCER_RECIPE_ID;draft=next;
+    if(expectedRaw!==null){const row=JSON.parse(expectedRaw);if(!row||row.version!==1||typeof row!=='object'||Array.isArray(row))throw new Error(tr('storageError'));
+      draft=normalizeInfluencerDraft(row);
     }
   }catch(cause){initialError=cause.message;storageError=initialError;}
   const current=()=>characters.find(row=>row.id===draft.characterId);
@@ -39,10 +55,31 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
   const toolbarButton=(action,label,iconName,{disabled=false}={})=>renderComposerIconButton({icon:iconName,label,disabled,className:'composer-control-bare',attributes:`data-ai-action="${action}"`});
   function persist(){
     if(initialError){status();return false;}
-    try{if(storage.getItem(key)!==expectedRaw)throw new Error(tr('conflict'));const raw=JSON.stringify(draft);storage.setItem(key,raw);expectedRaw=raw;storageError='';}
-    catch(cause){storageError=cause.message;}status();return !storageError;
+    try{works?.capture();storageError='';}catch(cause){storageError=cause.message;}status();return !storageError;
   }
-  function status(){if(host?.isConnected){const node=host.querySelector('[data-ai-status]');if(node)node.textContent=storageError?tr('storageError')+' '+storageError:submitting?tr('busy'):loading?tr('loading'):readOnly?tr('readOnly'):tr('saved');}}
+  function status(){if(host?.isConnected){const node=host.querySelector('[data-ai-status]');if(node)node.textContent=storageError?tr('storageError')+' '+storageError:submitting?tr('busy'):loading?tr('loading'):readOnly?tr('readOnly'):t('aiInfluencerChat.saved');}}
+  function workChanged(){
+    if(!host||!mountReady)return;
+    const active=works.getActiveId(),shown=page.dataset.workId||'';
+    if(active!==shown||!works.hasCurrent())render();else{workbar.innerHTML=works.render({toolsHtml:workTools()});works.paint();updateChat();}
+  }
+  function workTools(){return toolbarButton('studio',tr('studio'),'image')+toolbarButton('copy',tr('copy'),'copy',{disabled:!works?.hasCurrent()})+toolbarButton('reset',tr('reset'),'rotate-ccw',{disabled:busy()||!works?.hasCurrent()})+toolbarButton('chat',t('aiInfluencerChat.'+(chatVisible?'hide':'show')),'message-square',{disabled:!works?.hasCurrent()})+(works?.renderSaveButton()||'');}
+  function updateChat(){
+    if(!chatHost||!works)return;
+    const active=works.getState().items.find(item=>item.id===works.getActiveId()&&!item.deletedAt);
+    const ready=active&&(readOnly||workStore&&works.isAcknowledged(active.id)&&!['error','loading','recovered'].includes(works.getSaveStatus().phase));
+    chat.update(ready?{id:active.id,revision:works.getRevision(),name:active.title}:null);
+    chatHost.hidden=!ready||!chatVisible;host.querySelector('.aii-body')?.classList.toggle('aii-has-chat',Boolean(ready&&chatVisible));
+  }
+  async function prepareWorks(){
+    if(works)return;
+    let legacyWorkId;
+    if(expectedRaw&&!initialError){const hash=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(expectedRaw));legacyWorkId='influencer-legacy-'+[...new Uint8Array(hash)].map(value=>value.toString(16).padStart(2,'0')).join('');}
+    works=createComposerWorkSession({kind:'ai-influencer',storage,store:readOnly?null:workStore,hasLegacyWork:Boolean(expectedRaw&&!initialError),legacyWorkId,legacyTitle:draft.name||tr('untitled'),
+      getSnapshot:()=>({...snapshotExtras,draft:{...draft}}),
+      applySnapshot:value=>{const next=normalizeInfluencerDraft(value.draft);snapshotExtras={...value};delete snapshotExtras.draft;draft=next;render();},
+      createSnapshot:()=>({draft:{...defaults(),characterId:characters[0]?.id||'',environmentId:newComposerEnvironment(environments,draft.environmentId).environmentId||''}}),isBusy:busy,toast,onChange:workChanged});
+  }
   async function loadCharacters(){
     const result=await characterSync.loadLatest({apply:false}),state=result.state||result;
     characters=state.items.filter(row=>!characterIsDeleted(row)&&row.canonicalId&&row.candidates.some(candidate=>candidate.assetId===row.canonicalId));
@@ -54,10 +91,17 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
   }
   function render(){
     if(!host?.isConnected)return;
-    const scroll=host.querySelector('.aii-form-scroll')?.scrollTop||0,focused=host.ownerDocument.activeElement;
+    const scroll=page?.querySelector('.aii-form-scroll')?.scrollTop||0,focused=host.ownerDocument.activeElement;
     const focusKey=focused?.dataset.aiField,selection=focused?.selectionStart,focusAction=focused?.dataset.aiAction,focusId=focused?.dataset.id;
+    if(!page||!works)return;
+    workbar.innerHTML=works.render({toolsHtml:workTools()});
+    const active=works.getState().items.find(item=>item.id===works.getActiveId());page.dataset.workId=active?.id||'';
+    if(!works.hasCurrent()){
+      page.innerHTML=renderDirectorStart({kind:'ai-influencer',workActionPrefix:'ai',items:works.getState().items.map(item=>({...item,name:item.snapshot?.draft?.name||item.title,thumbnailAssetId:identifier(item.snapshot?.resultAssetId)&&item.snapshot?.thumbnailAssetId===item.snapshot.resultAssetId?item.snapshot.resultAssetId:undefined})),openAttributes:'data-work-action="open"',newAttributes:'data-work-action="new"',disabled:busy()||!works.canCreateWork(),statusHtml:initialError?esc(initialError):''});
+      works.paint();updateChat();return;
+    }
     const selected=current(),rows=references(),row=reference(),chosen=recipe();
-    host.innerHTML=`<div class="ai-influencer creation-workbench"><div class="aii-workbar">${toolbarButton('studio',tr('studio'),'image')}<span data-ai-work-name>${esc(draft.name||tr('untitled'))}</span>${toolbarButton('copy',tr('copy'),'copy')}${toolbarButton('reset',tr('reset'),'rotate-ccw',{disabled:busy()})}</div>
+    page.innerHTML=`
       <header class="studio-heading aii-heading"><div><h1>${esc(tr('title'))}</h1><span class="studio-kicker">AI INFLUENCER</span></div><p>${esc(tr('description'))}</p></header>
       <div class="aii-workspace"><section class="aii-setup" aria-label="${esc(tr('scene'))}"><header class="aii-pane-heading"><div class="studio-workarea-heading"><span class="studio-workarea-kicker">CAST & SCENE</span><h2>${esc(tr('scene'))}</h2></div><span class="aii-format">9:16</span></header>
       <div class="aii-form-scroll"><label class="field"><span>${esc(tr('name'))}</span><input data-ai-field="name" maxlength="160" placeholder="${esc(tr('namePlaceholder'))}" value="${esc(draft.name)}"${busy()?' disabled':''}></label>
@@ -77,11 +121,11 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
       <section class="aii-preview" aria-label="${esc(tr('preview'))}"><header class="aii-pane-heading"><div class="studio-workarea-heading"><span class="studio-workarea-kicker">CHARACTER IN MOTION</span><h2>${esc(selected?.name||tr('empty'))}</h2></div><span class="aii-format">${esc(tr('format'))}</span></header>
       <div class="aii-preview-scroll">${row?`<figure class="aii-portrait"><img src="${esc(image(row))}" alt="${esc(tr('role_'+row.role))}"><figcaption>${icon('image')}<span>${esc(tr('previewHelp'))}</span></figcaption></figure>`:`<div class="aii-empty">${icon('image')}<h3>${esc(tr('empty'))}</h3><p>${esc(tr('emptyHelp'))}</p>${button('studio',tr('studio'),{iconName:'plus'})}</div>`}
       ${selected?`<div class="aii-reference-selector"><div><h3>${esc(tr('reference'))} <span data-ai-reference-count>${esc(tr('referenceCount',{count:rows.length}))}</span></h3><p>${esc(tr('referenceHelp'))}</p></div><div data-ai-reference-list role="group" aria-label="${esc(tr('reference'))}">${rows.map((item,index)=>`<button type="button" data-ai-action="reference" data-id="${item.role}" data-reference-asset="${esc(item.assetId)}" aria-pressed="${item.assetId===row?.assetId}"${busy()?' disabled':''}><img src="${esc(image(item))}" alt=""><span class="aii-picture-label">Picture ${index+1}</span><span>${esc(tr('role_'+item.role))}</span></button>`).join('')}</div></div>`:''}</div></section></div>
-      <footer class="aii-status"><span data-ai-status role="status" aria-live="polite"></span><span>${esc(tr('preset_'+draft.preset))} · 9:16 · ${esc(tr('seconds',{count:draft.duration}))}</span></footer></div>`;
+      <footer class="aii-status"><span data-ai-status role="status" aria-live="polite"></span><span>${esc(tr('preset_'+draft.preset))} · 9:16 · ${esc(tr('seconds',{count:draft.duration}))}</span></footer>`;
     const pane=host.querySelector('.aii-form-scroll');pane.scrollTop=scroll;
     if(focusKey){const next=host.querySelector(`[data-ai-field="${focusKey}"]`);if(next&&!next.disabled){next.focus({preventScroll:true});if(Number.isInteger(selection)&&next.tagName!=='SELECT')next.setSelectionRange?.(selection,selection);}}
     else if(focusAction){const next=[...host.querySelectorAll('[data-ai-action]')].find(node=>!node.disabled&&node.dataset.aiAction===focusAction&&node.dataset.id===focusId);next?.focus({preventScroll:true});}
-    status();
+    works.paint();updateChat();status();
   }
   async function refresh(){
     const own=++epoch;loading=true;error='';recipes=[];
@@ -95,14 +139,14 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
       const catalog=await api('/api/comfy/environments/'+encodeURIComponent(draft.environmentId)+'/video/catalog');if(own!==epoch||!host)return;
       recipes=(catalog.recipes||[]).filter(row=>row.id===INFLUENCER_RECIPE_ID&&row.modes?.includes('reference'));
       draft.recipeId=INFLUENCER_RECIPE_ID;
-      if(!references().some(row=>row.role===draft.referenceRole))draft.referenceRole=references()[0]?.role||'portrait';persist();
+      if(!references().some(row=>row.role===draft.referenceRole))draft.referenceRole=references()[0]?.role||'portrait';
     }catch(cause){if(own===epoch)error=error||cause.message;}
     finally{if(own===epoch){loading=false;render();}}
   }
   async function handoff(){
     if(readOnly||busy()||!openVideo)return;
-    const own=epoch,signal=events?.signal;
-    const mounted=()=>own===epoch&&host?.isConnected&&!signal?.aborted;
+    const own=epoch,signal=events?.signal,workId=works?.getActiveId();
+    const mounted=()=>own===epoch&&host?.isConnected&&!signal?.aborted&&works?.getActiveId()===workId;
     submitting=true;error='';render();
     try{
       await loadCharacters();if(!mounted())return;const selected=current(),rows=references();
@@ -112,7 +156,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
       const expectedSelection=selection(selected);
       const recheck=async()=>{
         if(!mounted())return false;
-        if(storage.getItem(key)!==expectedRaw)throw new Error(tr('conflict'));
+        if(initialError||storage.getItem(key)!==expectedRaw)throw new Error(tr('conflict'));
         const result=await characterSync.loadLatest({apply:false});if(!mounted())return false;
         const fresh=(result.state||result).items.find(item=>item.id===characterId&&!characterIsDeleted(item));
         if(!fresh||selection(fresh)!==expectedSelection)throw new Error(tr('referencesChanged'));
@@ -137,12 +181,16 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
   }
   function mount(target){
     unmount();host=target;events=new AbortController();const signal=events.signal;
+    host.innerHTML='<div class="ai-influencer creation-workbench"><div data-ai-workbar></div><div class="aii-body"><aside data-ai-chat></aside><main data-ai-page></main></div></div>';
+    page=host.querySelector('[data-ai-page]');workbar=host.querySelector('[data-ai-workbar]');chatHost=host.querySelector('[data-ai-chat]');chat.mount(chatHost);bindDirectorStartThumbnails(host,{signal});
     const requested=new URLSearchParams((host.ownerDocument.defaultView.location.hash||'').split('?')[1]||'').get('characterId');
     if(identifier(requested))draft.characterId=requested;
     host.addEventListener('click',event=>{const node=event.target.closest('[data-ai-action]');if(!node||node.disabled)return;const action=node.dataset.aiAction;
       if(action==='studio'){navigate('composer','character-studio');return;}
       if(action==='copy'){void host.ownerDocument.defaultView.navigator.clipboard.writeText(prompt()).then(()=>toast(tr('copied'))).catch(cause=>toast(cause.message,{kind:'error'}));return;}
+      if(action==='chat'){chatVisible=!chatVisible;render();return;}
       if(busy())return;
+      if(action==='open'){void works.openWork(node.dataset.aiProject).then(()=>render()).catch(cause=>toast(cause.message,{kind:'error'}));return;}
       if(action==='refresh'){void refresh();return;}
       if(action==='character'&&characters.some(row=>row.id===node.dataset.id)){draft.characterId=node.dataset.id;draft.referenceRole='portrait';}
       if(action==='reference'&&references().some(row=>row.role===node.dataset.id))draft.referenceRole=node.dataset.id;
@@ -150,10 +198,11 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
       if(action==='reset'){draft={...defaults(),characterId:draft.characterId,environmentId:draft.environmentId,recipeId:draft.recipeId};}
       if(action==='video'){void handoff();return;}persist();render();
     },{signal});
-    host.addEventListener('input',event=>{const node=event.target;if(busy()||!node.matches('[data-ai-field]')||(node.tagName==='SELECT'||node.type==='checkbox'))return;draft[node.dataset.aiField]=node.value;persist();const prompt=host.querySelector('[data-ai-prompt]');if(prompt)prompt.textContent=buildInfluencerPrompt(draft,references());if(node.dataset.aiField==='name')host.querySelector('[data-ai-work-name]').textContent=draft.name||tr('untitled');},{signal});
+    host.addEventListener('input',event=>{const node=event.target;if(busy()||!node.matches('[data-ai-field]')||(node.tagName==='SELECT'||node.type==='checkbox'))return;draft[node.dataset.aiField]=node.value;persist();const prompt=host.querySelector('[data-ai-prompt]');if(prompt)prompt.textContent=buildInfluencerPrompt(draft,references());},{signal});
     host.addEventListener('change',event=>{const node=event.target;if(busy()||node.disabled||!node.matches('select[data-ai-field],input[type=checkbox][data-ai-field="includeBodyReferences"]'))return;if(node.type==='checkbox'){draft.includeBodyReferences=node.checked;if(!references().some(row=>row.role===draft.referenceRole))draft.referenceRole=references()[0]?.role||'portrait';}else draft[node.dataset.aiField]=node.value;persist();render();},{signal});
-    void refresh();
+    const own=epoch;
+    void prepareWorks().then(async()=>{if(own!==epoch||!host)return;render();await works.mount(host);if(own!==epoch||!host)return;mountReady=true;render();await refresh();}).catch(cause=>{if(own===epoch&&host){error=cause.message;page.textContent=error;}});
   }
-  function unmount(){epoch++;events?.abort();loading=false;submitting=false;host=null;}
+  function unmount(){epoch++;mountReady=false;chat.unmount();works?.unmount();events?.abort();loading=false;submitting=false;host=null;page=null;workbar=null;chatHost=null;}
   return {mount,unmount};
 }

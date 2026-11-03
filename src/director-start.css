@@ -1,0 +1,24 @@
+.director-start {min-width:0;width:100%;}
+.director-start .composer-start {width:100%;}
+.director-start .composer-start-copy {width:100%;max-width:1120px;}
+.director-start-library {margin-top:28px;text-align:left;}
+.director-start-library > header {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
+.director-start-library h3 {margin:0;font-size:14px;}
+.director-start-library > header > span {color:var(--muted);font-size:11px;}
+.director-start-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;}
+.director-start-card {display:flex;flex-direction:column;min-width:0;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;}
+.director-start-card:hover:not(:disabled) {border-color:var(--accent);}
+.director-start-card:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
+.director-start-thumbnail {display:grid;position:relative;place-items:center;width:100%;aspect-ratio:16/10;overflow:hidden;background:var(--studio-preview,var(--background));}
+.director-start-placeholder {display:grid;place-items:center;color:var(--muted);}
+.director-start-thumbnail img {position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;}
+.director-start-thumbnail img[hidden] {display:none;}
+.director-start-card-copy {display:grid;gap:6px;padding:10px 12px;min-width:0;}
+.director-start-card-copy strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;}
+.director-start-card-copy time {color:var(--muted);font-size:10px;}
+.director-saved-workspace {display:flex;flex-direction:column;min-height:100%;gap:18px;padding:24px;}
+.director-saved-workspace .director-saved-content {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(240px,1fr);gap:20px;}
+.director-saved-workspace :is(video,audio,img) {display:block;max-width:100%;max-height:65dvh;margin:auto;}
+.director-saved-workspace pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:12px;line-height:1.8;}
+.director-saved-workspace .director-saved-actions {display:flex;gap:8px;align-items:center;}
+@media(max-width:760px){.director-start-grid{grid-template-columns:repeat(auto-fill,minmax(125px,1fr));}.director-saved-workspace{padding:16px;}.director-saved-workspace .director-saved-content{grid-template-columns:minmax(0,1fr);}}

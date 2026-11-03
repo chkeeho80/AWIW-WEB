@@ -334,8 +334,8 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
   const insert = db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json) VALUES(?,?,?,?,?,?,?)');
   const pending = new Set();
   const capabilities = () => directorMcpCapabilities({ executionAvailable: executionAvailable(), filmAvailable: filmAvailable() });
-  const projectView = (project, { uncommitted = false } = {}) => ({ ...authoringProjectView(project, capabilities()),
-    ...(executionAvailable() ? { externalExecution: executionState(project.id, { includeItems: false }) } : {}), ...(filmAvailable() && !uncommitted ? { externalFilm: filmState(project.id, { compact: true }) } : {}) });
+  const projectView = (project, { uncommitted = false, includeState = true } = {}) => ({ ...authoringProjectView(project, capabilities()),
+    ...(includeState && executionAvailable() ? { externalExecution: executionState(project.id, { includeItems: false }) } : {}), ...(includeState && filmAvailable() && !uncommitted ? { externalFilm: filmState(project.id, { compact: true }) } : {}) });
   const track = promise => { pending.add(promise); promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise; };
   const receipt = (row, { includePlanUpdate = true } = {}) => {
     const planUpdate = includePlanUpdate ? retainedPlanPatchScope(row) : undefined;
@@ -516,7 +516,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     return { ...commit(project, input, 'references-add', intent, authoredInput), addedReferenceIds: input.references.map(row => row.id),
       referenceUse: 'explicit-plan-or-generation-selection-required', originalsAndHistoryPreserved: true };
   }
-  function get(id) { return { project: projectView(external(id)) }; }
+  function get(id, { includeState = true } = {}) { return { project: projectView(external(id), { includeState }) }; }
   function request(id, { includeInput = false } = {}) {
     assertOpen(); const parsed = requestId.safeParse(id); if (!parsed.success) throw fail(400, 'Use the exact original Director request ID.');
     if (typeof includeInput !== 'boolean') throw fail(400, 'Choose whether to read the exact authored input.');

@@ -180,6 +180,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   }
   db.exec('CREATE INDEX IF NOT EXISTS rooms_deleted_at ON rooms(deleted_at)');
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS rooms_director_owner ON rooms(purpose,owner_id) WHERE purpose='director-film';
+    CREATE UNIQUE INDEX IF NOT EXISTS rooms_influencer_owner ON rooms(purpose,owner_id) WHERE purpose='director-ai-influencer';
     CREATE TRIGGER IF NOT EXISTS rooms_owner_binding_immutable BEFORE UPDATE OF purpose,owner_id,owner_provider ON rooms
     WHEN NEW.purpose IS NOT OLD.purpose OR NEW.owner_id IS NOT OLD.owner_id OR NEW.owner_provider IS NOT OLD.owner_provider
     BEGIN SELECT RAISE(ABORT,'The conversation owner binding is immutable.'); END;
@@ -240,7 +241,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     return getRoom(id);
   }
   function ownedBinding(purpose, ownerId) {
-    if (purpose !== 'director-film' || typeof ownerId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(ownerId)) {
+    if (!['director-film', 'director-ai-influencer'].includes(purpose) || typeof ownerId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(ownerId)) {
       throw synaviqueError('작품 대화의 종류와 소유 작품을 확인해 주세요.', 400, 'INVALID_ROOM_OWNER_BINDING');
     }
   }
@@ -263,7 +264,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     // An owner supplies its explicit settings against the neutral baseline.
     const next = normalizeSettings(settings || {}, defaultSettings(resolve(appRoot)));
     db.prepare(`INSERT INTO rooms(id,title,note,settings,created_at,updated_at,purpose,owner_id,owner_provider)
-      VALUES(?,?,'',?,?,?,?,?,?) ON CONFLICT(purpose,owner_id) WHERE purpose='director-film' DO NOTHING`)
+      VALUES(?,?,'',?,?,?,?,?,?) ON CONFLICT DO NOTHING`)
       .run(id, name, JSON.stringify(next), now, now, purpose, ownerId, provider);
     const created = getOwnedRoom(purpose, ownerId);
     if (created.provider && created.provider !== provider) throw synaviqueError('이 작품 대화는 이미 다른 감독 AI와 연결되어 있습니다.', 409, 'ROOM_OWNER_PROVIDER_MISMATCH');

@@ -7,12 +7,13 @@ import { createAppVideoTools } from './app-video-tools.mjs';
 import { createAppNativeComposerTools } from './app-native-composer-tools.mjs';
 import { createAppAuthoringTools } from './app-authoring-tools.mjs';
 import { createAppDirectorTools } from './app-director-tools.mjs';
+import { createAppCharacterTools } from './app-character-tools.mjs';
 
 export function createAppTools(http) {
   return [
     ...createAppManagementTools(http), ...createAppAssetTools(http), ...createAppCivitaiTools(http),
     ...createAppVideoTools(http), ...createAppNativeComposerTools(http),
-    ...createAppAuthoringTools(http), ...createAppDirectorTools(http), ...createAppManagementExtraTools(http),
+    ...createAppAuthoringTools(http), ...createAppDirectorTools(http), ...createAppCharacterTools(http), ...createAppManagementExtraTools(http),
     createHttpTool(http, { name: 'operations_list', title: 'Read requested application operations',
       description: 'Read recent MCP operations awaiting local approval or their execution receipts. Chat-confirmed connections execute through their host tool-permission policy without another AWIW click. This read tool cannot approve, deny or execute a request.',
       inputSchema: z.strictObject({ status: z.enum(['pending', 'all']).default('pending') }),

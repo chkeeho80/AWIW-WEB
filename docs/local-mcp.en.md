@@ -11,6 +11,10 @@ Details below reflect the project's notes as of **2026-10-19 to 2026-10-20**. Ch
 
 ## Choose a connection
 
+The full app connection includes Character reads, variants, candidate generation, reference preparation and saved correction attachment. Read the Character catalog for the chosen environment before generating. UI and MCP share generation settings and save services. Keep the original request ID when checking a job: reconciliation saves and attaches its completed result without starting another generation. Inspect the actual image before approving a reference.
+
+SYNAVIQUE and the dedicated AI Influencer chat use the current app's attached local `awiw_synavique_app` connection. Other globally configured AWIW connections can point to different installations and data and should not replace it. Tool availability does not replace the client's existing per-call permission checks.
+
 | You use | How it connects | Notes |
 | --- | --- | --- |
 | A **local desktop AI app** (Claude Desktop, Codex, Gemini CLI, other STDIO apps) | The app starts AWIW's MCP program on your PC | No tunnel or online service needed |

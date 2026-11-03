@@ -1,3 +1,4 @@
+@import './director-film-chat.css';
 :root[data-studio-page="ai-influencer"] #ai-influencer-content {display:flex;flex:1 1 0;min-height:0;min-width:0;overflow:hidden;}
 .ai-influencer {display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0;background:var(--surface);color:var(--ink);overflow:hidden;}
 .ai-influencer * {box-sizing:border-box;}
@@ -86,3 +87,12 @@
 .ai-influencer .aii-reference-selector button>span {max-width:100%;line-height:1.4;overflow-wrap:anywhere;}
 .ai-influencer .aii-picture-label {font-variant-numeric:tabular-nums;color:var(--ink);}
 .ai-influencer [data-ai-reference-count] {margin-left:6px;color:var(--muted);font-size:10px;font-weight:400;}
+.aii-body {display:flex;flex:1 1 0;min-width:0;min-height:0;gap:12px;padding:0 var(--studio-frame-inset,24px) 12px;}
+.aii-body>[data-ai-page] {display:flex;flex:1 1 0;flex-direction:column;min-width:0;min-height:0;overflow:hidden;}
+.aii-body>[data-ai-chat] {flex:0 0 clamp(290px,26vw,420px);border-radius:6px;}
+.aii-body>[data-ai-chat][hidden] {display:none;}
+.aii-body .aii-workspace {padding-inline:0;gap:12px;}
+.aii-body.aii-has-chat .aii-workspace {grid-template-columns:minmax(260px,.85fr) minmax(240px,1.15fr);}
+.aii-body .director-start {flex:1;min-height:0;overflow:auto;}
+@media(max-width:1150px){.aii-body.aii-has-chat .aii-workspace {grid-template-columns:minmax(0,1fr);overflow:auto;}.aii-body.aii-has-chat .aii-setup,.aii-body.aii-has-chat .aii-preview {min-height:480px;}.aii-body.aii-has-chat .aii-form-scroll,.aii-body.aii-has-chat .aii-preview-scroll{overflow:visible;}}
+@media(max-width:760px){.aii-body {flex-direction:column;overflow:auto;}.aii-body>[data-ai-chat] {flex-basis:480px;flex-shrink:0;}.aii-body>[data-ai-page]{min-height:640px;overflow:visible;}}

@@ -65,6 +65,16 @@ For transcription, choose a file or audio asset, or use **Record**. Microphone p
 
 [Transcription timing](voice-transcription-timing.md) currently covers the whole input duration, not word or segment timestamps. Transcription, measurements and playback readiness do not establish natural acting, music quality, or audiovisual synchronization.
 
+## Director
+
+Each **Director** start screen lists recent saved works, newest first. A work with a confirmed result asset uses its thumbnail; a work without one uses a category icon. Trashed works disappear from recent items and return after restoration.
+
+**Film → New work** saves a title and optional starting idea, then opens that film’s director chat and production map. Opening a work does not start generation. Connect an installed, signed-in AI and describe your request in the chat. Saved results and history are loaded when their view is opened.
+
+**AI Influencer** also supports new and saved works, with a separate AI conversation for each short video. Discuss the character and scene or request the shared production tools. These conversations remain separate from existing SYNAVIQUE and Film chats. Older browser drafts are retained when brought into saved works.
+
+Music Video and Radio Drama currently provide start screens for browsing existing saved works. New production remains unavailable.
+
 ## Save, reopen, and recover
 
 **Save / Open saved work** stores and reopens authoring settings; a generated result is a separate media file. Assets can expose generation-setting reuse for supported outputs. Review the restored engine, models, inputs, and settings before running again.

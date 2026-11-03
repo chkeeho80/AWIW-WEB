@@ -1,0 +1,170 @@
+import { createHash } from 'node:crypto';
+import sharp from 'sharp';
+import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, createCharacterDraft, createCharacterVariant, characterIsDeleted, characterIsPurged } from '../src/character-studio-state.js';
+import { createCharacterStudioApi } from '../src/character-studio-api.js';
+import { characterCandidateSettings, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from '../src/character-generation-requests.js';
+import { parseCharacterMcp } from './character-mcp-contracts.mjs';
+import { redactSensitiveText } from './sensitive-text.mjs';
+
+const prefix='/api/mcp-characters',terminal=row=>['complete','failed','canceled'].includes(row.status),clone=value=>structuredClone(value);
+const fail=(statusCode,code,message)=>Object.assign(new Error(message),{statusCode,code});
+const fingerprint=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const select=(row,fields)=>Object.fromEntries(fields.filter(key=>row?.[key]!==undefined).map(key=>[key,row[key]]));
+const safeId=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
+const receipt=row=>row?{...Object.fromEntries(['assetId','canonicalId'].filter(key=>safeId(row[key])).map(key=>[key,row[key]])),...Object.fromEntries(['approved','width','height'].filter(key=>typeof row[key]===(key==='approved'?'boolean':'number')).map(key=>[key,row[key]])),...(['assets','character-edit'].includes(row.origin)?{origin:row.origin}:{})}:null;
+const publicJob=row=>({...Object.fromEntries(['requestId','environmentId','canonicalId','sourceAssetId','assetId','promptId','nativeId'].filter(key=>safeId(row[key])).map(key=>[key,row[key]])),...Object.fromEntries(['kind','role','status','createdAt'].filter(key=>typeof row[key]==='string').map(key=>[key,row[key].slice(0,80)])),...(row.preSubmitCanceled===true?{preSubmitCanceled:true}:{}),...(['failed','uncertain','unknown'].includes(row.status)?{errorCode:typeof row.errorCode==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(row.errorCode)?row.errorCode:'CHARACTER_OWNER_REVIEW_REQUIRED',recovery:'Read the exact original owner request and current environment catalog before another generation. Missing owner history is not proof nothing ran.'}:{})});
+function publicCharacter(row){
+  if(characterIsPurged(row))return select(row,['id','lifecycleVersion','deletedAt','purgedAt']);
+  return {...select(row,['id','parentId','lifecycleVersion','environmentId','appearance','candidateRecipeId','generation','updatedAt','deletedAt','saveKind']),name:redactSensitiveText(row.name),
+    candidatePrompt:redactSensitiveText(row.candidatePrompt),canonicalId:row.canonicalId,candidates:row.candidates.map(receipt),
+    references:Object.fromEntries(Object.entries(row.references).map(([role,value])=>[role,receipt(value)])),referenceHistory:Object.fromEntries(Object.entries(row.referenceHistory).map(([role,rows])=>[role,rows.map(receipt)])),
+    jobs:row.jobs.map(publicJob),...(row.versionEdit?{versionEdit:{role:row.versionEdit.role,prompt:redactSensitiveText(row.versionEdit.prompt)}}:{})};
+}
+const summary=row=>({...select(row,['id','parentId','canonicalId','updatedAt','deletedAt','lifecycleVersion']),name:redactSensitiveText(row.name),candidates:row.candidates.length,references:Object.values(row.references).filter(Boolean).length,approvedReferences:Object.values(row.references).filter(value=>value?.approved).length,pendingJobs:row.jobs.filter(row=>!terminal(row)).length});
+function response(saved,id,extra={}){
+  const row=saved.state.items.find(item=>item.id===id);
+  return {revision:saved.revision,character:row?publicCharacter(row):null,...extra,reviewPath:'#composer/character-studio',mediaTools:{inspect:'awiw_media_results_get',preview:'awiw_show_media'}};
+}
+
+/** The same collection, API adapter and pure generation builders used by the Character UI. */
+export function createCharacterMcpService({characterStudio,sharedRequest,readAsset}={}){
+  if(!characterStudio?.get||!characterStudio?.save||!characterStudio?.lifecycle||typeof sharedRequest!=='function'||typeof readAsset!=='function')throw new TypeError('Use the existing Character collection, shared Composer connection and Gallery owners.');
+  let tail=Promise.resolve();
+  function apiFor(context){
+    return createCharacterStudioApi({fetcher:async(url,options={})=>{
+      const parsed=new URL(url,'http://awiw.invalid'),request={method:options.method||'GET',path:parsed.pathname,query:Object.fromEntries(parsed.searchParams),body:options.body?JSON.parse(options.body):{}};
+      try{const data=await sharedRequest(request,{...context,signal:options.signal||context.signal});return{ok:true,status:200,json:async()=>data};}
+      catch(error){if(!error.statusCode&&!error.status)throw error;return{ok:false,status:error.statusCode||error.status,statusText:'The existing Composer owner refused this Character request.',json:async()=>({error:{code:error.code||'CHARACTER_OWNER_REFUSED',message:'The existing Composer owner refused the request. Read its current catalog or retained job before continuing.'}})};}
+    }});
+  }
+  const rowOf=(saved,id,{live=true}={})=>{const row=saved.state.items.find(item=>item.id===id);if(!row)throw fail(404,'CHARACTER_NOT_FOUND','Choose an existing saved character.');if(characterIsPurged(row)||live&&characterIsDeleted(row))throw fail(409,'CHARACTER_NOT_LIVE','Restore this character before changing or generating it.');return row;};
+  const idle=row=>{if(row.jobs.some(job=>!terminal(job)))throw fail(409,'CHARACTER_BUSY','Finish or recover the retained Character request before changing this character.');};
+  const checkSignal=context=>{if(context.signal?.aborted)throw Object.assign(fail(409,'CHARACTER_REQUEST_STOPPED','This request stopped before generation admission.'),{preSubmitCanceled:true});};
+  async function mutate(id,change){
+    for(let attempt=0;;attempt++){
+      const saved=await characterStudio.get(),state=clone(saved.state),row=rowOf({state},id);await change(row,state);row.updatedAt=new Date().toISOString();row.saveKind='auto';delete row.savedAt;
+      try{return await characterStudio.save({revision:saved.revision,state});}catch(error){if(error.code!=='CHARACTER_CONFLICT'||attempt>=3)throw error;}
+    }
+  }
+  async function image(assetId){
+    let asset;try{asset=await readAsset(assetId);}catch{throw fail(409,'CHARACTER_IMAGE_UNAVAILABLE','Use an available registered still image.');}
+    if(asset?.mediaType!=='image'||asset.availability&&asset.availability!=='available')throw fail(409,'CHARACTER_IMAGE_UNAVAILABLE','Use an available registered still image.');
+    return {assetId,sourceId:asset.sourceId||'',width:asset.width||0,height:asset.height||0,origin:'assets'};
+  }
+  async function create(input){
+    const id='character_'+input.requestId,asset=input.assetId?await image(input.assetId):null;
+    for(let attempt=0;;attempt++){
+      const saved=await characterStudio.get(),existing=saved.state.items.find(row=>row.id===id);
+      if(existing){rowOf(saved,id);return response(saved,id,{created:false,reused:true});}
+      const source=input.sourceCharacterId?rowOf(saved,input.sourceCharacterId):null;
+      if(source)idle(source);
+      const options={id,...(input.name!==undefined?{name:input.name}:{}),...(input.environmentId?{environmentId:input.environmentId}:{}),...(input.recipeId?{candidateRecipeId:input.recipeId}:{}),...(input.prompt!==undefined?{candidatePrompt:input.prompt}:{})};
+      if(input.appearance)options.appearance={...(source?.appearance||{}),...input.appearance};
+      if(input.generation)options.generation={...(source?.generation||{}),...input.generation};
+      const draft=source?createCharacterVariant(source,options):createCharacterDraft({...options,...(asset?{candidates:[asset]}:{})});
+      const state=clone(saved.state);state.items.push(draft);
+      try{return response(await characterStudio.save({revision:saved.revision,state}),id,{created:true});}catch(error){if(error.code!=='CHARACTER_CONFLICT'||attempt>=3)throw error;}
+    }
+  }
+  async function catalog(input,context){
+    const result={supported:{list:true,read:true,create:true,update:true,variant:true,candidateGeneration:true,identitySelection:true,referenceGeneration:true,referenceApproval:true,editedAssetAttachment:true,jobRecovery:true,automaticResultSave:true,trash:true,restore:true,purge:'explicit-owner-confirmation',pack:'use-the-Character-UI'},
+      appearance:APPEARANCE_GROUPS.map(group=>({group:group.key,fields:group.fields.map(field=>({field:field.key,choices:field.options.map(option=>({value:option.value,description:option.prompt}))}))})),recipeIds:CHARACTER_RECIPE_IDS,referenceRoles:CHARACTER_REFERENCE_ROLES,
+      guidance:'Choose an environment with awiw_environments_list, then check this catalog for that environment. Character generations use the same Image/FLUX.3 reference owners, prompts, body anchors, dimensions and LoRAs as the UI. Inspect actual saved pixels before identity selection or reference approval. Missing visual evidence remains unreviewed. Retain every original requestId after an uncertain reply; job_get reconciles and saves completed output without generating again. Lifecycle changes follow the ordinary App owner-request policy; a Director resource callback cannot approve its own deletion. Use the Character UI for large portable packs; do not send image base64 through chat.'};
+    if(input.environmentId){const api=apiFor(context),values=await Promise.allSettled([api.catalog(input.environmentId),api.editCatalog(input.environmentId)]);result.environmentId=input.environmentId;result.recipes=values[0].status==='fulfilled'?(values[0].value.recipes||[]).filter(row=>CHARACTER_RECIPE_IDS.includes(row.id)).map(row=>select(row,['id','name','available','dimensions'])):[];result.references=values[1].status==='fulfilled'?select(values[1].value.editing?.flux3ReferenceEdit||{},['available','outputSize','loraSupport','defaultSteps']):{available:false};}
+    return result;
+  }
+  async function generate(input,kind,context){
+    const api=apiFor(context),initial=await characterStudio.get(),draft=clone(rowOf(initial,input.characterId)),previous=draft.jobs.find(row=>row.requestId===input.requestId),intent=fingerprint({...input,kind});
+    const sourceFields=kind==='candidate'?['appearance','candidateRecipeId','candidatePrompt','generation']:['canonicalId','candidates','references','referenceGeneration','referencePrompts'],preparedFrom=fingerprint(select(draft,sourceFields));
+    if(previous){if(previous.characterMcpFingerprint&&previous.characterMcpFingerprint!==intent)throw fail(409,'CHARACTER_REQUEST_CONFLICT','This retained request ID belongs to different Character inputs.');if(!previous.preSubmitCanceled||previous.nativeId||previous.promptId||previous.assetId||previous.characterMcpFingerprint!==intent)return response(initial,draft.id,{job:publicJob(previous),reused:true,nextTool:'awiw_character_job_get'});}
+    if(!previous)idle(draft);
+    if(initial.state.items.some(row=>row.id!==draft.id&&row.jobs.some(job=>job.requestId===input.requestId)))throw fail(409,'CHARACTER_REQUEST_CONFLICT','This request ID belongs to another character.');
+    let job,capability;
+    if(kind==='candidate'){
+      if(draft.canonicalId)throw fail(409,'CHARACTER_IDENTITY_LOCKED','Create a character variant or edit the retained identity instead of generating a different face into this character.');
+      const catalog=await api.catalog(input.environmentId),recipe=catalog.recipes?.find(row=>row.id===draft.candidateRecipeId);
+      job=previous||{requestId:input.requestId,environmentId:input.environmentId,kind,owner:'advanced',status:'pending',settings:characterCandidateSettings(draft,recipe),appearance:{...draft.appearance},recipeName:recipe?.name||'',createdAt:new Date().toISOString()};
+    }else{
+      capability=(await api.editCatalog(input.environmentId)).editing?.flux3ReferenceEdit;
+      if(input.prompt!==undefined)draft.referencePrompts[input.role]=input.prompt;
+      if(input.generation)draft.referenceGeneration[input.role]={...draft.referenceGeneration[input.role],...input.generation};
+      assertCharacterReferenceRoom(draft,input.role);
+      const plan=characterReferencePlan(draft,input.role,{canonical:draft.candidates.find(row=>row.assetId===draft.canonicalId),capability});
+      job=previous||{requestId:input.requestId,environmentId:input.environmentId,kind,role:input.role,canonicalId:draft.canonicalId,sourceAssetId:plan.sourceAssetId,width:plan.generationSettings.width,height:plan.generationSettings.height,generationSettings:plan.generationSettings,replacementPrompt:plan.replacementPrompt,status:'pending',createdAt:new Date().toISOString()};
+    }
+    job=clone(job);job.status='pending';job.characterMcpFingerprint=intent;delete job.preSubmitCanceled;delete job.error;delete job.errorCode;
+    checkSignal(context);
+    await mutate(draft.id,row=>{if(row.lifecycleVersion!==draft.lifecycleVersion||row.canonicalId!==draft.canonicalId||fingerprint(select(row,sourceFields))!==preparedFrom)throw fail(409,'CHARACTER_CHANGED','The Character identity or generation inputs changed during preparation.');const at=row.jobs.findIndex(value=>value.requestId===job.requestId);if(previous&&(at<0||fingerprint(row.jobs[at])!==fingerprint(previous))||!previous&&at>=0)throw fail(409,'CHARACTER_REQUEST_CHANGED','Another window advanced this retained request. Read its current result instead of submitting it again.');if(!previous)idle(row);if(kind==='reference'){if(input.prompt!==undefined)row.referencePrompts[input.role]=input.prompt;if(input.generation)row.referenceGeneration[input.role]={...row.referenceGeneration[input.role],...input.generation};}if(at<0)row.jobs.push(clone(job));else row.jobs[at]=clone(job);});
+    let dispatched=false;
+    try{
+      checkSignal(context);let result;
+      if(kind==='candidate'){dispatched=true;result=await api.generateCandidate(job.environmentId,{requestId:job.requestId,settings:job.settings,name:'Character Studio · '+(draft.name||'Untitled')},{owner:'advanced'});}
+      else{
+        const source=await api.prepareReferenceSource(job.environmentId,{assetId:job.sourceAssetId});checkSignal(context);
+        const settings=characterReferenceSettings(job,{source,maskDataUrl:'',capability});
+        const mask=await sharp({create:{width:source.width,height:source.height,channels:3,background:'#fff'}}).png().toBuffer();settings.maskDataUrl='data:image/png;base64,'+mask.toString('base64');
+        job.sourceWidth=source.width;job.sourceHeight=source.height;job.settings={...settings};delete job.settings.maskDataUrl;
+        await mutate(draft.id,row=>{const retained=row.jobs.find(value=>value.requestId===job.requestId);if(!retained)throw fail(409,'CHARACTER_REQUEST_MISSING','The retained reference request changed.');Object.assign(retained,clone(job));});
+        checkSignal(context);dispatched=true;result=await api.generateReference(job.environmentId,{requestId:job.requestId,settings,name:'Character Studio · '+(draft.name||'Untitled')+' · '+job.role});
+      }
+      job.promptId=result.promptId||'';job.nativeId=result.nativeId||'';job.status=result.status==='failed'?'failed':'running';if(job.status==='failed')job.errorCode='CHARACTER_OWNER_FAILED';
+    }catch(error){job.status=!dispatched&&error.preSubmitCanceled?'canceled':error.uncertain||dispatched&&!error.status?'uncertain':'failed';if(!dispatched&&error.preSubmitCanceled)job.preSubmitCanceled=true;job.errorCode=typeof error.code==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(error.code)?error.code:'CHARACTER_OWNER_UNCERTAIN';job.error='The existing generation owner did not confirm completion. Read the same retained request before continuing.';}
+    const saved=await mutate(draft.id,row=>{const retained=row.jobs.find(value=>value.requestId===job.requestId);if(!retained)throw fail(409,'CHARACTER_REQUEST_MISSING','The retained Character request changed.');if(!terminal(retained))Object.assign(retained,clone(job));});
+    return response(saved,draft.id,{job:publicJob(saved.state.items.find(row=>row.id===draft.id).jobs.find(row=>row.requestId===job.requestId)),nextTool:'awiw_character_job_get'});
+  }
+  async function reconcile(input,context){
+    const initial=await characterStudio.get(),draft=rowOf(initial,input.characterId),job=clone(draft.jobs.find(row=>row.requestId===input.requestId));if(!job)throw fail(404,'CHARACTER_REQUEST_NOT_FOUND','Read a request retained by this exact saved character.');
+    if(terminal(job))return response(initial,draft.id,{job:publicJob(job),reused:true});
+    const api=apiFor(context),result=job.kind==='candidate'?await api.getCandidateJob(job.environmentId,job.requestId,{owner:job.owner||'legacy'}):await api.getReferenceJob(job.environmentId,job.requestId);
+    job.promptId=result.promptId||job.promptId||'';job.nativeId=result.nativeId||job.nativeId||'';
+    let asset;
+    if(['failed','canceled'].includes(result.status))job.status=result.status;
+    else if(result.status==='complete'){
+      const fileIndex=input.fileIndex??result.outputs?.[0]?.index;
+      if(job.kind==='candidate'&&!Number.isInteger(fileIndex)&&!result.asset?.assetId)throw fail(409,'CHARACTER_OUTPUT_PENDING','The exact completed image output is not materialized yet. Read this same request again.');
+      const saved=result.asset?.assetId?result:job.kind==='candidate'?await api.saveCandidate(job.environmentId,{requestId:job.requestId,fileIndex},{owner:job.owner||'legacy'}):await api.saveReference(job.environmentId,{requestId:job.requestId,name:'Character Studio · '+(draft.name||'Untitled')+' · '+job.role});
+      asset=saved.asset||saved;if(!asset.assetId)throw fail(409,'CHARACTER_OUTPUT_PENDING','The existing image owner has not returned its saved asset receipt.');
+      job.assetId=asset.assetId;job.status='complete';delete job.error;delete job.errorCode;
+    }else job.status='running';
+    const saved=await mutate(draft.id,row=>{
+      const retained=row.jobs.find(value=>value.requestId===job.requestId);if(!retained)throw fail(409,'CHARACTER_REQUEST_MISSING','The retained Character request changed.');
+      if(terminal(retained)){if(retained.assetId&&job.assetId&&retained.assetId!==job.assetId)throw fail(409,'CHARACTER_OUTPUT_CONFLICT','This retained request already has a different saved image.');return;}
+      if(asset){const receipt={assetId:asset.assetId,sourceId:asset.sourceId||'',environmentId:job.environmentId,requestId:job.requestId,promptId:job.promptId,nativeId:job.nativeId||'',settings:job.settings,recipeName:job.recipeName||'FLUX.3',width:result.result?.width||job.settings?.width||job.width||0,height:result.result?.height||job.settings?.height||job.height||0,approved:false,...(job.appearance?{appearance:{...job.appearance}}:{})};
+        if(job.kind==='candidate'){if(!row.candidates.some(value=>value.assetId===receipt.assetId))row.candidates.push(receipt);}
+        else{if(row.canonicalId!==job.canonicalId)throw fail(409,'CHARACTER_IDENTITY_CHANGED','The Character identity changed; the saved output remains available in Assets.');replaceCharacterReference(row,job.role,{...receipt,sourceAssetId:job.sourceAssetId||job.canonicalId});}
+      }
+      Object.assign(retained,clone(job));
+    });
+    return response(saved,draft.id,{job:publicJob(saved.state.items.find(row=>row.id===draft.id).jobs.find(row=>row.requestId===job.requestId)),savedAssetId:asset?.assetId});
+  }
+  async function changeAsset(input){const asset=await image(input.assetId);return response(await mutate(input.characterId,row=>{idle(row);if(input.role==='candidate'){if(row.canonicalId)throw fail(409,'CHARACTER_IDENTITY_LOCKED','Create a variant before choosing a different face.');if(!row.candidates.some(value=>value.assetId===asset.assetId))row.candidates.push(asset);}else{if(row.canonicalId!==input.canonicalId)throw fail(409,'CHARACTER_IDENTITY_CHANGED','Pin the current Character identity before replacing its reference.');replaceCharacterReference(row,input.role,asset);}}),input.characterId);}
+  async function edited(input){const asset=await image(input.assetId),context={...input,token:input.requestId};return response(await mutate(input.characterId,row=>{if(row.lifecycleVersion!==context.expectedLifecycleVersion)throw fail(409,'CHARACTER_EDIT_TARGET_CHANGED','The Character lifecycle changed while this image was being edited.');const current=input.role==='canonical'?row.candidates.find(value=>value.assetId===row.canonicalId):row.references[input.role];if(current?.assetId===asset.assetId&&current.characterEditToken===context.token)return;idle(row);applyCharacterEditedReceipt(row,context,{...asset,origin:'character-edit',characterEditToken:context.token,sourceAssetId:context.sourceAssetId,approved:false});}),input.characterId);}
+  async function execute(name,input,context){
+    if(name==='catalog')return catalog(input,context);
+    if(name==='list'){const saved=await characterStudio.get(),rows=saved.state.items.filter(row=>!characterIsPurged(row)&&(input.view==='trash'?characterIsDeleted(row):!characterIsDeleted(row))).filter(row=>!input.query||row.name.toLocaleLowerCase().includes(input.query.toLocaleLowerCase()));return{revision:saved.revision,total:rows.length,offset:input.offset,items:rows.slice(input.offset,input.offset+input.limit).map(summary)};}
+    if(name==='get'){const saved=await characterStudio.get();rowOf(saved,input.characterId,{live:false});return response(saved,input.characterId);}
+    if(name==='create')return create(input);
+    if(name==='update')return response(await mutate(input.characterId,row=>{idle(row);if(row.canonicalId&&['appearance','recipeId','prompt','generation'].some(key=>input[key]!==undefined))throw fail(409,'CHARACTER_IDENTITY_LOCKED','Create an identity-preserving variant before changing selected identity settings.');if(input.versionEdit&&(!row.parentId||!row.canonicalId))throw fail(409,'CHARACTER_VARIANT_REQUIRED','Create an identity-preserving variant before saving its correction request.');if(input.name!==undefined)row.name=input.name;if(input.environmentId!==undefined)row.environmentId=input.environmentId;if(input.appearance)row.appearance={...row.appearance,...input.appearance};if(input.recipeId)row.candidateRecipeId=input.recipeId;if(input.prompt!==undefined)row.candidatePrompt=input.prompt;if(input.generation)row.generation={...row.generation,...input.generation};if(input.versionEdit)row.versionEdit=clone(input.versionEdit);}),input.characterId);
+    if(name==='candidate'||name==='reference')return generate(input,name,context);
+    if(name==='job'||name==='save')return reconcile(input,context);
+    if(name==='asset')return changeAsset(input);
+    if(name==='edited')return edited(input);
+    if(name==='identity')return response(await mutate(input.characterId,row=>{idle(row);if(row.canonicalId){if(row.canonicalId!==input.assetId)throw fail(409,'CHARACTER_IDENTITY_LOCKED','Create a variant before changing the selected identity.');return;}const candidate=row.candidates.find(value=>value.assetId===input.assetId);if(!candidate)throw fail(409,'CHARACTER_CANDIDATE_REQUIRED','Select one of this character’s saved candidates.');if(candidate.appearance)row.appearance={...candidate.appearance};row.canonicalId=candidate.assetId;row.references.front={...candidate,approved:true};}),input.characterId);
+    if(name==='approve')return response(await mutate(input.characterId,row=>{idle(row);const reference=row.references[input.role];if(reference?.assetId!==input.assetId)throw fail(409,'CHARACTER_REFERENCE_CHANGED','Inspect and approve the current exact saved reference.');reference.approved=input.approved;}),input.characterId);
+    if(name==='lifecycle'){const saved=await characterStudio.lifecycle({revision:input.revision,id:input.characterId,action:input.action});return response(saved,input.characterId);}
+    throw fail(404,'CHARACTER_MCP_ROUTE_UNKNOWN','This Character operation is unavailable.');
+  }
+  return {async handle({method='GET',path:route,query=new URLSearchParams(),body={},...context}={}){
+    if(!route?.startsWith(prefix+'/'))return null;
+    const inputQuery=query instanceof URLSearchParams?Object.fromEntries(query):query;
+    let name,input;const match=new RegExp('^'+prefix+'/characters/([A-Za-z0-9_-]{1,200})(?:/(candidate|reference|identity|asset|approve|edited|lifecycle|update|jobs/([A-Za-z0-9-]{1,200})(/save)?))?$').exec(route);
+    if(route===prefix+'/catalog'&&method==='GET'){name='catalog';input=inputQuery;}
+    else if(route===prefix+'/characters'&&method==='GET'){name='list';input=inputQuery;}
+    else if(route===prefix+'/characters'&&method==='POST'){name='create';input=body;}
+    else if(match){const characterId=match[1];if(!match[2]&&method==='GET'){name='get';input={characterId};}else if(match[3]&&((!match[4]&&method==='GET')||(match[4]&&method==='POST'))){name=match[4]?'save':'job';input={...body,characterId,requestId:match[3]};}else if(method==='POST'&&!match[3]){name=match[2];input={...body,characterId};}}
+    if(!name)throw fail(405,'CHARACTER_MCP_METHOD_INVALID','Use the named Character read or action tool.');
+    const parsed=parseCharacterMcp(name,input),task=async()=>{try{return await execute(name,parsed,context);}catch(error){if(!error.statusCode){if(Number.isInteger(error.status)&&error.status>=400&&error.status<=599)error.statusCode=error.status;else if(error.code?.startsWith('CHARACTER_'))error.statusCode=409;else if(error.message?.startsWith('Character Studio:'))error.statusCode=400;}throw error;}};
+    if(['catalog','list','get'].includes(name))return{data:await task()};
+    const operation=tail.then(task);tail=operation.catch(()=>{});return{data:await operation};
+  },async close(){await tail;}};
+}

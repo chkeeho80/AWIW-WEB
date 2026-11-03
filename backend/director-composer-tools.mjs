@@ -4,11 +4,13 @@ import { createComposerTools } from '../mcp/composer-tools.mjs';
 import { createAppVideoTools } from '../mcp/app-video-tools.mjs';
 import { createAssetTools } from '../mcp/asset-tools.mjs';
 import { createMediaResultTools } from '../mcp/media-results.mjs';
+import { createAppCharacterTools } from '../mcp/app-character-tools.mjs';
 
 // A work conversation can use ordinary shared Composer functions. These are
 // the original public definitions/owners, not Director-named replacements.
 // Installation, arbitrary graphs/paths, deletion and permission changes are not
 // part of this production conversation's tool contract.
+const characterResources=createAppCharacterTools({}).filter(tool=>tool.appEffect?.confirmation==='none'&&tool.annotations?.destructiveHint!==true).map(tool=>tool.name);
 export const DIRECTOR_SHARED_COMPOSER_TOOLS = Object.freeze([
   'awiw_image_catalog', 'awiw_image_generate', 'awiw_image_job_get', 'awiw_image_save',
   'awiw_image_advanced_catalog', 'awiw_image_advanced_prepare', 'awiw_image_advanced_generate',
@@ -25,14 +27,17 @@ export const DIRECTOR_SHARED_COMPOSER_TOOLS = Object.freeze([
   'awiw_voice_native_generate', 'awiw_voice_native_request_get', 'awiw_voice_native_save',
   'awiw_voice_run_get', 'awiw_voice_run_cancel',
   'awiw_assets_search', 'awiw_asset_get', 'awiw_asset_reuse_settings', 'awiw_media_results_get',
+  ...characterResources,
 ]);
+const characterGenerates=new Set(['awiw_character_candidate_generate','awiw_character_reference_generate']);
+const characterSaves=new Set(['awiw_character_job_get','awiw_character_result_save']);
 const generates = new Set(['awiw_image_generate', 'awiw_image_advanced_generate']);
 const imageHistory = new Map([
   ['awiw_image_job_get', false], ['awiw_image_save', false],
   ['awiw_image_advanced_request_get', true], ['awiw_image_advanced_save', true],
 ]);
 const starts = new Set([
-  ...generates, 'awiw_image_edit_segment', 'awiw_image_edit_guide_prepare',
+  ...generates, ...characterGenerates, 'awiw_image_edit_segment', 'awiw_image_edit_guide_prepare',
   'awiw_image_edit_native_generate', 'awiw_image_edit_prompt_prepare',
   'awiw_music_generate', 'awiw_voice_native_generate',
 ]);
@@ -47,6 +52,9 @@ const imageRecovery = (name, input) => ({
   arguments: { environmentId: input.environmentId, requestId: input.requestId },
 });
 function recoveryReference(name, input) {
+  if(name.startsWith('awiw_character_')&&input?.requestId)return input.characterId
+    ? {toolName:'awiw_character_job_get',arguments:{characterId:input.characterId,requestId:input.requestId}}
+    : {toolName:'awiw_character_get',arguments:{characterId:'character_'+input.requestId}};
   if (input?.requestId) {
     if (generates.has(name) || imageHistory.has(name)) return imageRecovery(name, input);
     if (name.startsWith('awiw_image_edit_native_')) return {
@@ -99,7 +107,7 @@ export function createDirectorComposerTools({ projectId, sharedRequest, getProje
   } };
   const registry = [
     ...createImageTools(adapter), ...createAppNativeComposerTools(adapter), ...createComposerTools(adapter),
-    ...createAppVideoTools(adapter), ...createAssetTools(adapter), ...createMediaResultTools(adapter),
+    ...createAppVideoTools(adapter), ...createAssetTools(adapter), ...createMediaResultTools(adapter), ...createAppCharacterTools(adapter),
   ];
   const byName = new Map(registry.map(tool => [tool.name, tool]));
   if (DIRECTOR_SHARED_COMPOSER_TOOLS.some(name => !byName.has(name))) throw new TypeError('The original shared Composer registry changed.');
@@ -113,8 +121,14 @@ export function createDirectorComposerTools({ projectId, sharedRequest, getProje
         const result = await getProject(projectId), work = result?.project || result;
         if (!work || work.id !== projectId || work.deletedAt)
           throw fail(409, 'DIRECTOR_SHARED_WORK_UNAVAILABLE', 'Read the current available work before using its shared Composer functions.');
-        if (parsed.environmentId !== undefined && parsed.environmentId !== work.environmentId)
+        if(characterGenerates.has(name)&&!work.environmentId)throw fail(409,'DIRECTOR_SHARED_ENVIRONMENT_REQUIRED','Prepare this work’s generation environment first, or use the ordinary App Character request for an independent character.','prepare-work-environment-or-use-general-app-request');
+        if (parsed.environmentId !== undefined && (!name.startsWith('awiw_character_')||characterGenerates.has(name)) && parsed.environmentId !== work.environmentId)
           throw fail(403, 'DIRECTOR_SHARED_ENVIRONMENT', 'Use this work’s current registered Composer environment.');
+        if(characterSaves.has(name)){
+          const saved=await adapter.request({path:'/api/mcp-characters/characters/'+encodeURIComponent(parsed.characterId)},{signal:context.signal});
+          const job=saved?.character?.jobs?.find(row=>row.requestId===parsed.requestId);
+          if(!work.environmentId||!job||job.environmentId!==work.environmentId)throw fail(403,'DIRECTOR_SHARED_ENVIRONMENT','This automatic save belongs to another environment. Read character_get for cross-environment status, or use the ordinary App Character request to reconcile it.','read-character-or-use-general-app-request');
+        }
         if (starts.has(name) && work.authoring?.production?.stopped === true)
           throw fail(409, 'director_production_stopped', 'The saved production stop instruction remains active.', 'honor-production-stop');
         if (generates.has(name)) {

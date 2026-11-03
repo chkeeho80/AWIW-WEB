@@ -430,13 +430,14 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
   checkProvider(provider);
   if (appProfile && (directorProfile || readOnly)) throw error('APP_MCP_CONFIGURATION', 'The ordinary AWIW connection cannot be attached to a Director or isolated reviewer run.');
   const directorConfig = directorProfile ? (await import('./director-chat-tools.mjs')).directorChatProfileConfiguration(directorProfile) : null;
-  const appConfig = appProfile ? (await import('./synavique-app-tools.mjs')).synaviqueAppProfileConfiguration(appProfile) : null;
+  const appTools = appProfile ? await import('./synavique-app-tools.mjs') : null;
+  const appConfig = appTools ? appTools.synaviqueAppProfileConfiguration(appProfile) : null;
   if (directorConfig && typeof onInteraction !== 'function') throw error('DIRECTOR_APPROVAL_REQUIRED', 'The Director read connection needs its per-call tool permission handler.');
   if (appConfig && typeof onInteraction !== 'function') throw error('APP_APPROVAL_REQUIRED', 'The AWIW connection needs its per-call tool permission handler.');
   if (!path.isAbsolute(cwd || '')) throw error('INVALID_DIRECTORY', 'The workspace folder must be an absolute path.');
   try { if (!fs.statSync(cwd).isDirectory()) throw new Error(); } catch { throw error('INVALID_DIRECTORY', 'The workspace folder is unavailable.'); }
   if (typeof prompt !== 'string' || !prompt.trim() || Buffer.byteLength(prompt) > MAX_TEXT) throw error('INVALID_PROMPT', 'The message is empty or too large.');
-  const material = attachmentInput(attachments, prompt);
+  const material = attachmentInput(attachments, appTools ? appTools.synaviqueAppProfilePreamble(appProfile) + '\n\n' + prompt : prompt);
   if (signal?.aborted) throw error('CANCELLED', 'AI request was cancelled.');
   const command = settings.commands?.[provider];
   const auth = await inspectProvider(provider, { command, cwd, signal });
