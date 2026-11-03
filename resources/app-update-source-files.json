@@ -7953,14 +7953,14 @@
     },
     {
       "path": "src/character-studio.css",
-      "sha256": "4701dc11abdd8cdfe1238bf8e72e0e23f4eef67110668ce70001d28083f1b209",
-      "size": 24988,
+      "sha256": "17fd78f6787de0afceeb4a1a999afa3355ec9738fd559e4cedff50e8d8964cc3",
+      "size": 27001,
       "text": true
     },
     {
       "path": "src/character-studio.js",
-      "sha256": "2bb4fdd8f9b4d30a279fd4a6712ac49449781727eac3153712b51c4b0df94178",
-      "size": 59194,
+      "sha256": "074d7e7514613b2e595c8ebf8d7a40e2fca62b42b71782219465a3adb1bfc891",
+      "size": 61172,
       "text": true
     },
     {
@@ -8523,8 +8523,8 @@
     },
     {
       "path": "src/composer-start.js",
-      "sha256": "08ec6c5c6ad8db55aa60976e202e5fa0afe4ddbbb37469e641b290c682cc00c7",
-      "size": 1653,
+      "sha256": "d2bb4e6e2514653485b51771a95835d533db02d5046ab163f371ffa728ab5559",
+      "size": 1744,
       "text": true
     },
     {
@@ -9057,8 +9057,8 @@
     },
     {
       "path": "src/locales/character-studio.js",
-      "sha256": "78dd69b28cc0bc76b316830c948529f5b766d628a573bf19a20d851f2040f719",
-      "size": 23700,
+      "sha256": "2440213d3fa8485b698b51c8a29127231539010a2e9e364003e1b2e72a041845",
+      "size": 24255,
       "text": true
     },
     {
@@ -9387,8 +9387,8 @@
     },
     {
       "path": "src/locales/shell.js",
-      "sha256": "30687fe3ed8700d91aafb74cedf6c3f8f1459087b580aab8628594ad269cea29",
-      "size": 16129,
+      "sha256": "7b780b01d4d9ce03ec8fc6ff49b9e9357041f1aac7199be58acdc1e746278d56",
+      "size": 16109,
       "text": true
     },
     {

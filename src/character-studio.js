@@ -2,6 +2,7 @@ import { t, getLocale } from './i18n.js';
 import './locales/character-studio.js';
 import { renderComposerWorkbar, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, workText } from './composer-workbar.js';
 import { renderComposerIconButton } from './composer-controls.js';
+import { renderComposerStart } from './composer-start.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
 import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, createCharacterDraft, createCharacterStudioStore, buildCandidatePrompt } from './character-studio-state.js';
@@ -15,7 +16,7 @@ const imageUrl = row => row?.assetId ? '/api/gallery/images/'+encodeURIComponent
 const skinColors = {fair:'#f4d9c6',light:'#e6bc99',medium:'#c89573',tan:'#ac7854',brown:'#87583d',deep:'#533728'};
 
 /** A character owns its selected identity and references; generation stays with existing Image owners. */
-export function createCharacterStudio({icon=()=>'',toast=()=>{},navigate=()=>{},openMedia=()=>{},openVideo,openInfluencer,fetcher=(...args)=>fetch(...args),storage,pollMs=2200,readOnly=globalThis.document?.querySelector('meta[name="awiw-character-preview"]')?.content==='read-only'}={}) {
+export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{},openVideo,openInfluencer,fetcher=(...args)=>fetch(...args),storage,pollMs=2200,readOnly=globalThis.document?.querySelector('meta[name="awiw-character-preview"]')?.content==='read-only'}={}) {
   const tr = (key,values) => t('characterStudio.'+key,values);
   const api = createCharacterStudioApi({fetcher}), store = createCharacterStudioStore({storage});
   let collection, storageError='', initialLoadFailed=false, host, events, timer, polling=false, loading=false, loadEpoch=0;
@@ -203,6 +204,14 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},navigate=()=>{},
     const controls=dialog.querySelector('[data-work-list-controls]');if(controls)controls.innerHTML=renderSavedWorkControls()+'<p class="cs-muted">'+esc(tr('closeDeleteHelp'))+'</p>';
     list.innerHTML=items.map(item=>renderSavedWorkRow({id:item.id,title:named(item),saveKind:item.saveKind,date:new Date(item.saveKind==='manual'?item.savedAt:item.updatedAt).toLocaleString(getLocale()),description:{icon:'image',metadata:tr(item.canonicalId?'identitySelected':'draft'),summary:tr('savedCharacterSummary',{candidates:item.candidates.length,references:[...CHARACTER_BASE_REFERENCE_ROLES,...CHARACTER_BODY_REFERENCE_ROLES].filter(role=>item.references[role]?.approved).length})},disabled:busy(),openAttributes:'data-cs-action="activate" data-id="'+esc(item.id)+'"',deleteAttributes:'data-cs-action="delete" data-id="'+esc(item.id)+'"'})).join('')||'<p class="composer-saved-work-empty">'+esc(workText(query?'noMatches':'empty'))+'</p>';
   }
+  function startView() {
+    const items=liveItems().slice().sort((a,b)=>String(b.savedAt||b.updatedAt).localeCompare(String(a.savedAt||a.updatedAt)));
+    const cards=items.map(item=>{
+      const portrait=item.candidates.find(row=>row.assetId===item.canonicalId)||item.candidates.at(-1);
+      return `<button type="button" class="cs-character-card" data-cs-action="activate" data-id="${esc(item.id)}" aria-label="${esc(tr('openCharacter',{name:named(item)}))}"${busy()?' disabled':''}><span class="cs-character-thumbnail"><span class="cs-character-placeholder" aria-hidden="true">${icon('image')}</span>${portrait?`<img data-cs-character-image src="/api/gallery/images/${encodeURIComponent(portrait.assetId)}/thumbnail" alt="" loading="lazy" decoding="async">`:''}</span><span class="cs-character-copy"><strong>${esc(named(item))}</strong><small>${esc(tr(item.canonicalId?'identitySelected':'draft'))}</small></span></button>`;
+    }).join('');
+    return renderComposerStart({kind:'character',title:tr('startTitle'),description:tr('startHelp'),choices:[{label:tr('createCharacter'),description:tr('createCharacterHelp'),icon:'plus',attributes:'data-cs-action="new"',disabled:busy()}],openAttributes:'data-cs-action="library"',openDisabled:busy(),contentHtml:items.length?`<section class="cs-character-library" aria-labelledby="cs-character-library-title"><header><h3 id="cs-character-library-title">${esc(tr('library'))}</h3><span>${items.length}</span></header><div class="cs-character-grid">${cards}</div></section>`:''});
+  }
   function paint() {
     if(!visible())return;
     const draft=current();
@@ -213,7 +222,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},navigate=()=>{},
     sourcePicker.unmount();loraPicker.close({restoreFocus:false});
     host.innerHTML=`<div class="character-studio creation-workbench">${renderComposerWorkbar({kind:'character',tabs:collection.openIds.map(id=>collection.items.find(item=>item.id===id)).filter(item=>item&&!characterIsDeleted(item)).map(item=>({id:item.id,title:named(item)})),activeId:draft?.id||'',newAttributes:'data-cs-action="new"',openAttributes:'data-cs-action="library"',tabAttributes:id=>`data-cs-action="activate" data-id="${esc(id)}"`,closeAttributes:id=>`data-cs-action="close-tab" data-id="${esc(id)}"`,disabled:busy(),toolsHtml:workButton('save',tr('saveCharacter'),'save',readOnly||!sharedReady||!draft)+workButton('import',tr('importCharacter'),'upload',busy())+workButton('export',tr('exportCharacter'),'download',!draft)})}
       <header class="studio-heading cs-heading"><div><h1>${esc(tr('title'))}</h1><span class="studio-kicker">CHARACTER STUDIO</span></div><p>${esc(tr('description'))}</p></header>
-      ${draft?`<div class="cs-workspace"><aside class="cs-setup" aria-label="${esc(tr('appearanceTitle'))}">${setupView()}</aside><section class="cs-results" data-cs-results aria-label="${esc(tr('faceCandidates'))}">${resultView()}</section></div>`:`<div class="composer-empty-work cs-empty-work"><h2>${esc(tr('noOpenCharacter'))}</h2><p>${esc(tr('closedCharacterHelp'))}</p>${button('new',workText('new'),{iconName:'plus',disabled:busy()})}${button('library',workText('open'),{iconName:'action-open-library',disabled:busy()})}</div>`}
+      ${draft?`<div class="cs-workspace"><aside class="cs-setup" aria-label="${esc(tr('appearanceTitle'))}">${setupView()}</aside><section class="cs-results" data-cs-results aria-label="${esc(tr('faceCandidates'))}">${resultView()}</section></div>`:startView()}
       <footer class="cs-execution"><div><span class="cs-status-dot${storageError?' is-error':''}"></span><span data-cs-status role="status" aria-live="polite">${esc(statusText())}</span></div><span data-cs-sync-recovery${['conflict','error'].includes(sharedStatus.phase)?'':' hidden'}>${button('retry-save',tr('retrySharedSave'),{iconName:'copy'})}</span>${pending().length?button('recover',tr('checkRequest'),{iconName:'refresh-cw',disabled:polling}):''}<span class="cs-summary" data-cs-summary>${draft?esc(summary()):''}</span></footer>
       <dialog class="cs-inspect-dialog" data-cs-inspect aria-label="${esc(tr('inspectTitle'))}"></dialog><dialog class="cs-generation-dialog" data-cs-generation-dialog aria-label="${esc(tr('viewSettings'))}"></dialog><input type="file" data-cs-import accept="application/json,.json" hidden><div data-cs-picker></div><div data-cs-lora-host></div>
       ${renderWorkDialogs()}</div>`;
@@ -236,7 +245,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},navigate=()=>{},
       if(!environments.some(row=>row.id===draft.environmentId))draft.environmentId=(environments.find(row=>row.defaultForNewWork)||environments[0])?.id||'';
       if(draft.environmentId){const rows=await Promise.allSettled([api.catalog(draft.environmentId),api.editCatalog(draft.environmentId)]);if(epoch!==loadEpoch)return;if(rows[0].status==='fulfilled')catalog=rows[0].value;else throw rows[0].reason;editCatalog=rows[1].status==='fulfilled'?rows[1].value:null;}
       else{catalog=null;editCatalog=null;}
-      if(draft.environmentId!==previousEnvironment)await persist({immediate:true});
+      if(draft.environmentId!==previousEnvironment&&!readOnly)await persist({immediate:true});
     }catch(error){if(epoch===loadEpoch){connectionError=error.message;catalog=null;editCatalog=null;}}
     finally{if(epoch===loadEpoch){loading=false;paint();schedule();}}
   }
@@ -395,6 +404,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},navigate=()=>{},
   }
   function mount(target) {
     unmount();host=target;events=new AbortController();const signal=events.signal;paint();
+    host.addEventListener('error',event=>{if(event.target.matches?.('[data-cs-character-image]'))event.target.hidden=true;},{signal,capture:true});
     host.addEventListener('click',event=>{
       const workAction=event.target.closest('[data-work-action]');if(workAction?.dataset.workAction==='dismiss'){for(const dialog of host.querySelectorAll('.composer-work-dialog[open]'))dialog.close();return;}
       const field=event.target.closest('[data-cs-field]'),group=event.target.closest('[data-cs-group]'),tab=event.target.closest('[data-cs-view]'),control=event.target.closest('[data-cs-action]');
@@ -442,7 +452,17 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},navigate=()=>{},
       if(node.matches('[data-cs-environment]')){current().environmentId=node.value;persist();void refresh();}
       if(node.matches('[data-cs-name]'))paint();
     },{signal});
-    void (async()=>{const own=loadEpoch;try{if(!readOnly){await sync.initialize();if(own!==loadEpoch||!visible())return;sharedReady=true;}await refresh();}catch(error){storageError=error.message;paint();}})();
+    void (async()=>{const own=loadEpoch;try{
+      if(!readOnly){await sync.initialize();if(own!==loadEpoch||!visible())return;sharedReady=true;}
+      else if(!initialLoadFailed&&!collection.items.length){
+        const saved=await sync.loadLatest({apply:false});
+        if(own!==loadEpoch||!visible())return;
+        // Preview reads shared characters without initializing migrations or
+        // replacing a local draft created while the read was in flight.
+        if(!initialLoadFailed&&!collection.items.length){collection=saved.state;selectedAsset=current()?.canonicalId||'';}
+      }
+      await refresh();
+    }catch(error){if(readOnly&&(own!==loadEpoch||!visible()))return;storageError=error.message;paint();}})();
   }
   function unmount() {clearTimeout(saveTimer);if(dirty&&sharedReady)void(readOnly?persist({immediate:true,touch:false}):sync.flush()).catch(()=>{});loadEpoch++;sourceSelection++;sourceTarget='';clearTimeout(timer);events?.abort();sourcePicker.unmount();loraPicker.unmount();host=null;}
   return {mount,unmount};
