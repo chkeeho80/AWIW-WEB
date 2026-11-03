@@ -10,6 +10,7 @@ import { normalizeActivity } from './synavique-activity.mjs';
 import { createDirectorChatTools } from './director-chat-tools.mjs';
 import { DIRECTOR_CHAT_QUEUE_LIMIT, directorChatQueueState, directorChatPending, directorChatContextMessage, directorChatQueueSummary } from './director-chat-queue.mjs';
 import { nativeDirectorActor, NATIVE_CODEX_EVIDENCE_PROFILES } from '../mcp/actor.mjs';
+import { SYNAVIQUE_APP_APPROVAL_MODES, synaviqueAppApprovalMode } from './synavique-app-permissions.mjs';
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const fail = (code, message, status = 409) => synaviqueError(message, status, code);
@@ -32,7 +33,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
   if (!['director-film', 'director-ai-influencer'].includes(purpose) || !['/api/director/projects', '/api/ai-influencer/works'].includes(apiBase)
     || (purpose === 'director-ai-influencer') !== (apiBase === '/api/ai-influencer/works')
     || purpose === 'director-ai-influencer' && (typeof readWork !== 'function' || typeof buildWorkPrompt !== 'function' || typeof appProfileFactory !== 'function')) throw new TypeError('Use one declared work conversation owner.');
-  const route = new RegExp('^' + apiBase + '/([A-Za-z0-9_-]{1,200})/chat(?:/(messages|stop|interactions|queue)(?:/([a-zA-Z0-9-]+))?)?$');
+  const route = new RegExp('^' + apiBase + '/([A-Za-z0-9_-]{1,200})/chat(?:/(messages|stop|interactions|queue|approvals)(?:/([a-zA-Z0-9-]+))?)?$');
   if (!['read-only', 'production'].includes(executionMode)) throw new TypeError('Use a declared Director conversation execution mode.');
   // Native ordered-sheet consumption was checked in the blind 20-frame,
   // two-part 2026-10-31 probe. This is not audio, video playback or quality QA.
@@ -91,7 +92,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     const providers = await providerReady();
     const current = await project(id), room = roomFor(id);
     return { projectId: id, revision: current.revision, stage: executionMode === 'production' ? 'work-conversation' : 'connection-preview',
-      conversation: room ? { id: room.id, provider: room.provider, createdAt: room.createdAt } : null,
+      conversation: room ? { id: room.id, provider: room.provider, createdAt: room.createdAt, appApprovalSupported: Boolean(appProfileFactory) && executionMode === 'production', appApproval: synaviqueAppApprovalMode(room.settings) } : null,
       messages: room ? messages(room) : [], running: publicRun(runs.get(id)), providers,
       queue: directorChatQueueSummary(room ? store.listPromptMessages(room.id) : []) };
   }
@@ -112,6 +113,19 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       settings: { projectPath: cwd, commands: defaults.commands, models: defaults.models, reasoning: defaults.reasoning,
         permissions: { mode: 'read', web: false, commands: [], mcpTools: [], allowedDirectories: [] } } });
     return snapshot(id);
+  }
+  const approvalView = room => ({ appApproval: synaviqueAppApprovalMode(room.settings), modes: [...SYNAVIQUE_APP_APPROVAL_MODES],
+    scope: 'current-conversation', appliesFrom: 'next-message', protectedActionsRequireConfirmation: true });
+  async function approvals(id, body) {
+    validate(body, ['appApproval']);
+    if (!Object.hasOwn(body, 'appApproval') || !SYNAVIQUE_APP_APPROVAL_MODES.includes(body.appApproval)) throw fail('INVALID_APP_APPROVAL', 'Choose a supported AWIW approval setting.', 400);
+    return withMutation(id, async () => {
+      await project(id); const room = roomFor(id);
+      if (!room) throw fail('DIRECTOR_CHAT_NOT_CONNECTED', 'Connect a director first.');
+      if (synaviqueAppApprovalMode(room.settings) !== body.appApproval) store.updateRoom(room.id, { settings: { permissions: { appApproval: body.appApproval } } });
+      const saved = roomFor(id); emit(id, saved, 'changed');
+      return approvalView(saved);
+    });
   }
   const clientTarget = target => {
     if (target === undefined) return undefined;
@@ -259,6 +273,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
   }
   async function startNext(id, room, chain = 1) {
     if (closed || runs.has(id)) return null;
+    room = roomFor(id); if (!room) return null;
     const user = store.listPromptMessages(room.id).find(directorChatPending);
     if (!user || !['accepted', 'queued'].includes(directorChatQueueState(user))) return null;
     if (chain > DIRECTOR_CHAT_QUEUE_LIMIT) { pausePending(id, room, 'review-turn-limit-explicit-resume-required'); return null; }
@@ -373,6 +388,14 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       const [, id, action, interactionId] = match;
       if (method === 'GET' && !action) return { status: 200, data: await snapshot(id) };
       if (method === 'POST' && !action) return { status: 200, data: await open(id, body) };
+      if (action === 'approvals' && !interactionId) {
+        if (!appProfileFactory || executionMode !== 'production') throw fail('DIRECTOR_CHAT_APPROVAL_UNSUPPORTED', 'This work connection requires individual native approvals.');
+        if (method === 'POST') return { status: 200, data: await approvals(id, body) };
+        await project(id); const room = roomFor(id);
+        if (!room) throw fail('DIRECTOR_CHAT_NOT_CONNECTED', 'Connect a director first.');
+        if (method === 'GET') return { status: 200, data: approvalView(room) };
+        return { status: 405, data: { error: { code: 'METHOD_NOT_ALLOWED', message: 'Use the current work chat controls.' } } };
+      }
       if (method === 'POST' && action === 'messages') return { status: 202, data: await send(id, body) };
       if (method === 'POST' && action === 'queue' && interactionId) return { status: 200, data: await queueDecision(id, interactionId, body) };
       // Cancellation only affects this exact in-memory response. Keep it available
