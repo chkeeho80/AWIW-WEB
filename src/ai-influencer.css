@@ -2,8 +2,8 @@
 .ai-influencer {display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0;background:var(--surface);color:var(--ink);overflow:hidden;}
 .ai-influencer * {box-sizing:border-box;}
 .ai-influencer :is(p,small,legend) {word-break:keep-all;overflow-wrap:anywhere;}
-.ai-influencer .button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:6px 10px;border:1px solid var(--line);border-radius:5px;background:var(--studio-button,var(--surface));color:var(--ink);font:inherit;font-size:12px;cursor:pointer;}
-.ai-influencer .button .icon {width:15px;height:15px;flex:none;}
+.ai-influencer .button:not(.composer-icon-button) {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:6px 10px;border:1px solid var(--line);border-radius:5px;background:var(--studio-button,var(--surface));color:var(--ink);font:inherit;font-size:12px;cursor:pointer;}
+.ai-influencer .button:not(.composer-icon-button) .icon {width:15px;height:15px;flex:none;}
 .ai-influencer .button.primary {background:var(--studio-primary-fill,var(--accent));border-color:var(--studio-primary-border,var(--line));color:var(--studio-primary-ink,var(--ink));font-weight:600;}
 .ai-influencer button:hover:not(:disabled) {background:var(--studio-hover,var(--surface-hover));}
 .ai-influencer button:disabled,.ai-influencer :is(input,select,textarea):disabled {opacity:.5;cursor:not-allowed;}

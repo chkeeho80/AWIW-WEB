@@ -91,9 +91,10 @@ export function buildInfluencerSettings(recipe, draft = {}, referenceSourceIds, 
   const width = 576, height = 1024, limits = recipe.limits;
   if (!supportsDimension(limits?.width, width) || !supportsDimension(limits?.height, height)
     || limits?.maxPixels !== undefined && (!Number.isSafeInteger(limits.maxPixels) || width * height > limits.maxPixels)) throw fail('PORTRAIT_UNSUPPORTED', 'This model does not support the required 576 by 1024 portrait output.');
-  const selected = presetFor(draft.preset), dialogue = text(draft.dialogue, 3000, 'dialogue');
-  const audioRequested = Boolean(dialogue) || selected.id === 'pianoSong' || draft.voice === true || typeof draft.voice === 'string' && Boolean(draft.voice.trim());
-  if (audioRequested && recipe.audioSupport?.available !== true) throw fail('AUDIO_UNAVAILABLE', 'This action needs native audio, which is unavailable for the selected model.');
+  // Every scene requests sound from the visible action, including scenes with
+  // no dialogue. Keep that intent through the handoff; Video Composer owns any
+  // later explicit output changes.
+  if (recipe.audioSupport?.available !== true) throw fail('AUDIO_UNAVAILABLE', 'This action needs native audio, which is unavailable for the selected model.');
   const settings = restoreVideoDraft(recipe.defaults, recipe);
   settings.recipeId = INFLUENCER_RECIPE_ID;
   settings.mode = 'reference';
@@ -106,11 +107,11 @@ export function buildInfluencerSettings(recipe, draft = {}, referenceSourceIds, 
   settings.width = width;
   settings.height = height;
   settings.prompt = buildInfluencerPrompt(draft, rows);
-  settings.generateAudio = audioRequested;
-  if (audioRequested && (!settings.models.audioVae || !recipe.models?.audioVaes?.includes(settings.models.audioVae))) throw fail('AUDIO_MODEL_REQUIRED', 'Select the compatible native audio VAE in the video model defaults.');
+  settings.generateAudio = true;
+  if (!settings.models.audioVae || !recipe.models?.audioVaes?.includes(settings.models.audioVae)) throw fail('AUDIO_MODEL_REQUIRED', 'Select the compatible native audio VAE in the video model defaults.');
   const seconds = Number(draft.duration ?? 10), fps = recipe.defaults?.fps;
   if (![5, 8, 10].includes(seconds) || !Number.isSafeInteger(fps) || fps <= 0) throw fail('DURATION_UNSUPPORTED', 'Choose a supported 5, 8 or 10 second duration and catalog frame rate.');
-  const duration = resolveVideoDuration(recipe, seconds, fps, { generateAudio: audioRequested });
+  const duration = resolveVideoDuration(recipe, seconds, fps, { generateAudio: true });
   if (!duration.valid) throw fail('DURATION_UNSUPPORTED', 'The requested duration is outside this model and audio mode frame bounds.');
   settings.fps = fps;
   settings.frames = duration.frames;

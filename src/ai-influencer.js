@@ -4,6 +4,7 @@ import { createCharacterStudioStore, characterIsDeleted, CHARACTER_REFERENCE_ROL
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterStudioSync } from './character-studio-sync.js';
+import { renderComposerIconButton } from './composer-controls.js';
 import { INFLUENCER_PRESETS, INFLUENCER_RECIPE_ID, selectInfluencerReferences, buildInfluencerPrompt, buildInfluencerSettings } from './ai-influencer-settings.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -35,6 +36,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
   const recipe=()=>recipes.find(row=>row.id===draft.recipeId);
   const busy=()=>loading||submitting;
   const button=(action,label,{disabled=false,primary=false,iconName='',attrs=''}={})=>`<button type="button" class="button${primary?' primary':''}" data-ai-action="${action}"${disabled?' disabled':''} ${attrs}>${iconName?icon(iconName):''}<span>${esc(label)}</span></button>`;
+  const toolbarButton=(action,label,iconName,{disabled=false}={})=>renderComposerIconButton({icon:iconName,label,disabled,className:'composer-control-bare',attributes:`data-ai-action="${action}"`});
   function persist(){
     if(initialError){status();return false;}
     try{if(storage.getItem(key)!==expectedRaw)throw new Error(tr('conflict'));const raw=JSON.stringify(draft);storage.setItem(key,raw);expectedRaw=raw;storageError='';}
@@ -55,7 +57,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
     const scroll=host.querySelector('.aii-form-scroll')?.scrollTop||0,focused=host.ownerDocument.activeElement;
     const focusKey=focused?.dataset.aiField,selection=focused?.selectionStart,focusAction=focused?.dataset.aiAction,focusId=focused?.dataset.id;
     const selected=current(),rows=references(),row=reference(),chosen=recipe();
-    host.innerHTML=`<div class="ai-influencer creation-workbench"><div class="aii-workbar">${button('studio',tr('studio'),{iconName:'image'})}<span data-ai-work-name>${esc(draft.name||tr('untitled'))}</span>${button('copy',tr('copy'),{iconName:'copy'})}${button('reset',tr('reset'),{disabled:busy(),iconName:'rotate-ccw'})}</div>
+    host.innerHTML=`<div class="ai-influencer creation-workbench"><div class="aii-workbar">${toolbarButton('studio',tr('studio'),'image')}<span data-ai-work-name>${esc(draft.name||tr('untitled'))}</span>${toolbarButton('copy',tr('copy'),'copy')}${toolbarButton('reset',tr('reset'),'rotate-ccw',{disabled:busy()})}</div>
       <header class="studio-heading aii-heading"><div><h1>${esc(tr('title'))}</h1><span class="studio-kicker">AI INFLUENCER</span></div><p>${esc(tr('description'))}</p></header>
       <div class="aii-workspace"><section class="aii-setup" aria-label="${esc(tr('scene'))}"><header class="aii-pane-heading"><div class="studio-workarea-heading"><span class="studio-workarea-kicker">CAST & SCENE</span><h2>${esc(tr('scene'))}</h2></div><span class="aii-format">9:16</span></header>
       <div class="aii-form-scroll"><label class="field"><span>${esc(tr('name'))}</span><input data-ai-field="name" maxlength="160" placeholder="${esc(tr('namePlaceholder'))}" value="${esc(draft.name)}"${busy()?' disabled':''}></label>
