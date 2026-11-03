@@ -172,7 +172,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
   }
   function setRegionCollapsed(region,collapsed){if(!['idea','listen'].includes(region))return;regions[region+'Collapsed']=collapsed;try{storage?.setItem(REGION_STORAGE,JSON.stringify(regions));}catch{}syncRegions();}
   const render = () => radioWorkspaceView({...viewContext(), castMarkup, linesMarkup, regions, dividerMarkup, railMarkup, headerCollapse,workToolbar:workSession.render(),workSaveButton:workSession.renderSaveButton(),startHtml:startMarkup(),hasWork:hasWork()});
-  function startMarkup(disabled=false){return renderComposerStart({kind:'radio',choices:[{label:composerStartText('createRadio'),description:composerStartText('createRadioHelp'),icon:'radio',attributes:'data-work-action="new"',disabled}],openDisabled:disabled,toolsHtml:hasWork()?'':workSession.renderSaveButton({statusOnly:true})});}
+  function startMarkup(disabled=false){return renderComposerStart({kind:'radio',choices:[{label:composerStartText('createRadio'),description:composerStartText('createRadioHelp'),icon:'radio',attributes:'data-work-action="new"',disabled}],openDisabled:disabled,toolsHtml:hasWork()?'':workSession.renderSaveButton({statusOnly:true}),contentHtml:workSession.renderRecent({icon:'radio',disabled})});}
   function paintWorkState(){
     if(!host)return;
     const current=hasWork(),start=host.querySelector('[data-cr-start]');
@@ -527,7 +527,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
   }
   function fail(error) {if(error.name==='AbortError' || !host)return;state.error=error.message;paintToolbar();}
   function unmount(){voicePreview.unmount();aiSetup.close({notify:false,restoreFocus:false});sessionReady=false;if(state.submitting)state.uncertain=true;if(state.aiSubmitting)state.aiUncertain=true;workSession.unmount();splitters?.dispose();splitters=null;epoch++;controller?.abort();clearInterval(timer);clearTimeout(searchTimer);host=null;checking=false;polling=false;liveChecking=false;admitting=false;aiPolling=false;state.submitting=false;state.aiSubmitting=false;state.canceling=false;state.releasing=false;readNumber++;pickerRead++;backgroundRead++;}
-  function mount(element) {
+  function mount(element,mountOptions={}) {
     unmount();state.loading=true;state.aiChecking=true;host=element;controller=new AbortController();choicesHtml=historyHtml=aiHtml=mediaKey=actionsHtml=backgroundKey='';host.innerHTML=render();voicePreview.mount(host);const options={signal:controller.signal};
     const columns=host.querySelector('.cr-columns'),remaining=other=>Math.max(0,columns.getBoundingClientRect().width-columns.querySelector(other).getBoundingClientRect().width-300-readPanelGeometry(columns).dividerWidth*2);
     splitters=bindComposerSplitters(columns,{key:'awiw.composer.radio.regions',storage,splitters:[{selector:'[data-cr-region-resize="idea"]',panel:'.cr-preparation',variable:'--cr-idea-width',min:300,max:()=>remaining('.cr-side'),direction:1,isCollapsed:()=>regions.ideaCollapsed},{selector:'[data-cr-region-resize="listen"]',panel:'.cr-side',variable:'--cr-listen-width',min:220,max:()=>remaining('.cr-preparation'),direction:-1,isCollapsed:()=>regions.listenCollapsed}]});
@@ -537,7 +537,7 @@ export function createRadioComposer({escapeHtml,icon = () => '',toast = () => {}
     host.addEventListener('change',event=>{if(!hasWork())return;const field=event.target;if(field.hasAttribute('data-cr-example') && ['Station','Radio','Shop'].includes(field.value)){state.premise=tr('example'+field.value+'Plot');if(!state.title)state.title=tr('example'+field.value);host.querySelector('[data-cr-author=premise]').value=state.premise;host.querySelector('[data-cr-author=title]').value=state.title;persist();paintAi();return;}changed(field);},options);
     host.addEventListener('submit',event=>event.preventDefault(),options);
     host.addEventListener('play',event=>{if(event.target.tagName==='AUDIO')for(const audio of host.querySelectorAll('audio'))if(audio!==event.target)audio.pause();},{...options,capture:true});
-    enhance();paintAuthorStructure();paintChoices();paintToolbar();paintResults();paintAi();paintBackground();persist();void workSession.mount(host).then(()=>{if(host===element){sessionReady=true;resumeAsset();restoreBackgroundPresentation();refresh();checkAi();}});timer=setInterval(async()=>{if(!host||host.ownerDocument.hidden)return;if(!checking)await checkLiveEnvironment();poll();voicePreview.poll();if(active(state.aiRun))pollAi();if(state.starting && !checking)refresh();},pollMs);
+    enhance();paintAuthorStructure();paintChoices();paintToolbar();paintResults();paintAi();paintBackground();persist();void workSession.mount(host,mountOptions).then(()=>{if(host===element){sessionReady=true;resumeAsset();restoreBackgroundPresentation();refresh();checkAi();}});timer=setInterval(async()=>{if(!host||host.ownerDocument.hidden)return;if(!checking)await checkLiveEnvironment();poll();voicePreview.poll();if(active(state.aiRun))pollAi();if(state.starting && !checking)refresh();},pollMs);
   }
   function resumeAsset(){
     if(!pendingAsset||assetOpening||!host||!sessionReady||!workSession.canCreateWork())return;

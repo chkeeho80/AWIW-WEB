@@ -145,7 +145,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
 
   function startMarkup() {
     const disabled=!workSession.canCreateWork();
-    return renderComposerStart({kind:'voice',title:tr('title'),description:tr('description'),choices:[{label:tr('tts'),description:tr('ttsHelp'),icon:'volume-2',attributes:'data-voice-action="new-tts"',disabled},{label:tr('stt'),description:tr('sttHelp'),icon:'file-text',attributes:'data-voice-action="new-stt"',disabled}],openDisabled:disabled});
+    return renderComposerStart({kind:'voice',title:tr('title'),description:tr('description'),choices:[{label:tr('tts'),description:tr('ttsHelp'),icon:'volume-2',attributes:'data-voice-action="new-tts"',disabled},{label:tr('stt'),description:tr('sttHelp'),icon:'file-text',attributes:'data-voice-action="new-stt"',disabled}],openDisabled:disabled,contentHtml:workSession.renderRecent({icon:'volume-2',disabled})});
   }
   function regionToggle(region,{rail=false}={}) {
     const isSetup=region==='setup',collapsed=regions[region+'Collapsed'];
@@ -580,7 +580,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     if(error?.code==='voice-comfy-python-required'&&error.action==='openLauncher'&&error.prerequisite){const runtime=model();if(runtime&&runtime.runtimeReady!==true){runtime.runtimePrerequisite=error.prerequisite;runtime.canPrepareRuntime=false;}}
     state.error=error?.code==='voice-comfy-python-required'?preparationReason():error.message||tr('error');paint();
   }}
-  function mount(element) {
+  function mount(element,mountOptions={}) {
     unmount();mediaKey=resultKey=historyKey=modelKey=sourceKey=referenceKey=referenceAsrKey=referencePresetKey='';
     host=element;controller=new (host.ownerDocument.defaultView.AbortController)();
     microphone=microphoneFactory({getWindow:()=>host?.ownerDocument.defaultView,maxSeconds:120,onState:value=>{micState=value;if(host?.querySelector('[data-voice-microphone]')){paint();if(value.status==='idle'&&value.stopReason&&!micHandling)void finishMicrophone().catch(fail);}}});micState=microphone.getState();
@@ -600,7 +600,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     host.addEventListener('input',changed,options);
     host.addEventListener('change',event=>{if(event.target.matches('[data-voice-file],[data-voice-reference-file]')){void readFile(event.target.files?.[0],event.target.matches('[data-voice-reference-file]')?'reference':'source').catch(fail);event.target.value='';}else changed(event);},options);
     host.addEventListener('play',event=>{if(event.target.tagName==='AUDIO')for(const audio of host.querySelectorAll('audio'))if(audio!==event.target)audio.pause();},{...options,capture:true});
-    paint();void workSession.mount(host).then(async()=>{if(host!==element)return;sessionReady=true;resumeAsset();if(hasWork())await Promise.allSettled([refresh(),poll(),pollReferenceAsr()]);});
+    paint();void workSession.mount(host,mountOptions).then(async()=>{if(host!==element)return;sessionReady=true;resumeAsset();if(hasWork())await Promise.allSettled([refresh(),poll(),pollReferenceAsr()]);});
     timer=setInterval(()=>{if(host&&!host.ownerDocument.hidden){void poll();void pollReferenceAsr();if(setup()?.status==='running'||runtimePrerequisite(model())?.status==='preparing')void refresh();}},pollMs);
   }
   function unmount() {

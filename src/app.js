@@ -51,7 +51,7 @@ const toast = notifications.show;
 const state = {category:'assets',leaf:'models',navOpen:false,lastLeaves:{}};
 const componentPreferences = createComponentPreferences({onChange:componentsPreferenceChanged});
 const visibleLeaves = category => category.id === 'assets' ? assetLeavesWithComponents(category.leaves, componentPreferences.get().visible) : category.leaves;
-let mountedRoute='',mountedUtilityQuery='';
+let mountedRoute='',mountedUtilityQuery='',homeNavigationHash='';
 const assetNavigation=createAssetNavigation({location,history,capture:captureAssetOrigin,apply:applyAssetRoute});
 const showModel=(id,options={})=>assetNavigation.show({type:'model',id},options);
 let mediaNavigationSequence=0;
@@ -131,7 +131,8 @@ const contentRatings=createContentRatingControl({onChange:prefs=>{civitai.setCon
 function applyAssetRoute(route,options={}){
   const same=mountedRoute===route.base;
   const utilityQueryChanged=['activity/all','tasks/all'].includes(route.base)&&mountedUtilityQuery!==new URLSearchParams(location.hash.split('?')[1]||'').toString();
-  if(!same||options.force||utilityQueryChanged)renderRoute();
+  const homeEntry=homeNavigationHash===location.hash;if(homeEntry)homeNavigationHash='';
+  if(!same||options.force||utilityQueryChanged||homeEntry)renderRoute({restoreCurrent:options.restoreCurrent===true&&!homeEntry});
   const workspace=route.base==='assets/models'?localModels:route.base==='assets/images'?assets:route.base==='assets/videos'?videoAssets:route.base==='assets/music'?musicAssets:null;
   if(route.target)workspace?.open(route.target.id,{...options,history:false,navigate:false});
   else if(workspace?.hasDetail())workspace.closeDetail({history:false});
@@ -165,7 +166,7 @@ function syncNav() {
   sidebar.refresh();
   appUpdateIndicator.refresh();
 }
-function renderRoute() {
+function renderRoute({restoreCurrent=false}={}) {
   const canonicalHash = '#' + canonicalWorkspaceRoute(location.hash);
   if (location.hash && location.hash !== canonicalHash) history.replaceState(history.state, '', canonicalHash);
   localModels.unmount();
@@ -205,16 +206,16 @@ function renderRoute() {
   else if(category.id==='assets'&&leaf[0]==='prompts') {host.innerHTML='<div id="prompt-content"></div>';prompts.mount($('#prompt-content'),'saved');}
   else if(category.id==='assets'&&leaf[0]==='production') {host.innerHTML='<div id="production-assets-content"></div>';productionAssets.mount($('#production-assets-content'));}
   else if(category.id==='assets') {const library=leaf[0]==='videos'?videoAssets:leaf[0]==='music'?musicAssets:assets;host.innerHTML='<div id="assets-content">'+library.render(leaf[0])+'</div>';library.mount($('#assets-content'),leaf[0]);}
-  else if(category.id==='composer'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'));}
-  else if(category.id==='composer'&&leaf[0]==='video') {host.innerHTML='<div id="video-composer-content"></div>';videoComposer.mount($('#video-composer-content'));}
-  else if(category.id==='director'&&leaf[0]==='film') {host.innerHTML='<div id="director-composer-content"></div>';directorComposer.mount($('#director-composer-content'));}
-  else if(category.id==='director'&&leaf[0]==='ai-influencer') {host.innerHTML='<div id="ai-influencer-content"></div>';aiInfluencer.mount($('#ai-influencer-content'));}
-  else if(category.id==='composer'&&leaf[0]==='music') {host.innerHTML='<div id="music-composer-content"></div>';musicComposer.mount($('#music-composer-content'));}
-  else if(category.id==='composer'&&leaf[0]==='voice') {host.innerHTML='<div id="voice-composer-content"></div>';voiceComposer.mount($('#voice-composer-content'));}
-  else if(category.id==='composer'&&leaf[0]==='character-studio') {host.innerHTML='<div id="character-studio-content"></div>';characterStudio.mount($('#character-studio-content'));}
+  else if(category.id==='composer'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent});}
+  else if(category.id==='composer'&&leaf[0]==='video') {host.innerHTML='<div id="video-composer-content"></div>';videoComposer.mount($('#video-composer-content'),{restoreCurrent});}
+  else if(category.id==='director'&&leaf[0]==='film') {host.innerHTML='<div id="director-composer-content"></div>';directorComposer.mount($('#director-composer-content'),{restoreCurrent});}
+  else if(category.id==='director'&&leaf[0]==='ai-influencer') {host.innerHTML='<div id="ai-influencer-content"></div>';aiInfluencer.mount($('#ai-influencer-content'),{restoreCurrent});}
+  else if(category.id==='composer'&&leaf[0]==='music') {host.innerHTML='<div id="music-composer-content"></div>';musicComposer.mount($('#music-composer-content'),{restoreCurrent});}
+  else if(category.id==='composer'&&leaf[0]==='voice') {host.innerHTML='<div id="voice-composer-content"></div>';voiceComposer.mount($('#voice-composer-content'),{restoreCurrent});}
+  else if(category.id==='composer'&&leaf[0]==='character-studio') {host.innerHTML='<div id="character-studio-content"></div>';characterStudio.mount($('#character-studio-content'),{restoreCurrent});}
   else if(category.id==='director'&&leaf[0]==='music-video') {host.innerHTML='<div id="music-video-saved-content"></div>';musicVideoSavedWorkspace.mount($('#music-video-saved-content'));}
   else if(category.id==='director'&&leaf[0]==='radio') {host.innerHTML='<div id="radio-saved-content"></div>';radioSavedWorkspace.mount($('#radio-saved-content'));}
-  else if(category.id==='composer') {host.innerHTML='<div id="prompt-content"></div>';prompts.mount($('#prompt-content'),leaf[0]);}
+  else if(category.id==='composer') {host.innerHTML='<div id="prompt-content"></div>';prompts.mount($('#prompt-content'),leaf[0],{restoreCurrent});}
   else if(category.id==='synavique') {host.innerHTML='<div id="synavique-content"></div>';synaviqueWorkspace.mount($('#synavique-content'));}
   else if(category.id==='comfy') {host.innerHTML='<div id="comfy-content">'+comfy.render(leaf[0])+'</div>';comfy.mount($('#comfy-content'),leaf[0]);}
   else if(category.id==='civitai'&&leaf[0]==='studio') {host.innerHTML='<div id="studio-content">'+studio.render()+'</div>';studio.mount($('#studio-content'));}
@@ -230,6 +231,11 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-asset-back]')){e.preventDefault();assetNavigation.back();return;}
   const skip=e.target.closest('.skip-link'); if(skip){e.preventDefault();$('#main').focus();return;}
   const nav=e.target.closest('.nav-item,.brand');
+  const creationLink=e.target.closest('.nav-item[data-category],#section-navigation a');
+  if(creationLink&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
+    const hash=creationLink.getAttribute('href')||'';
+    if(/^#(?:composer|director)\//.test(hash)){homeNavigationHash=hash;if(location.hash===hash){e.preventDefault();assetNavigation.sync({force:true});}}
+  }
   if(nav&&state.navOpen){state.navOpen=false;syncNav();$('#main').focus();}
   const action=e.target.closest('[data-action]')?.dataset.action;
   if(action==='toggle-nav'){state.navOpen=!state.navOpen;syncNav();if(state.navOpen)$('#navigation .nav-item').focus();}
@@ -244,7 +250,7 @@ document.addEventListener('change',async e=>{
     if(!result.persisted)toast(t('shell.storageUnavailable'),{kind:'error'});
   }catch(error){toast(error.message,{kind:'error'});}
 });
-window.addEventListener('awiw:languagechange',()=>{ notifications.clear(); assetActivity.refresh();globalTaskStatus.refresh();assetNavigation.sync({force:true}); });
+window.addEventListener('awiw:languagechange',()=>{ notifications.clear(); assetActivity.refresh();globalTaskStatus.refresh();assetNavigation.sync({force:true,restoreCurrent:true}); });
 window.addEventListener('pagehide',()=>notifications.clear());
 $('#overlay-backdrop').onclick=()=>{state.navOpen=false;syncNav();$('.mobile-menu').focus();};
 document.addEventListener('keydown',e=>{

@@ -37,6 +37,7 @@ import { mountWorkbenchInteractions, openWorkbenchDrawer, closeWorkbenchDrawer }
 import { renderComposerIconButton, renderComposerIconLink } from './composer-controls.js';
 import { renderComposerWorkbar, workText } from './composer-work-session.js';
 import { renderComposerStart } from './composer-start.js';
+import { renderComposerRecentWorks, bindComposerRecentThumbnails } from './composer-recent.js';
 import { paintComposerWorkbar, renderSavedWorkRow } from './composer-workbar.js';
 import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
@@ -74,7 +75,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
 
   const outputPicker=folderPicker||createFolderPicker({esc,icon});
   const resultAssets=new Map();
-  let pendingSettings=null, openingResultKey='', resultAssetError=null;
+  let pendingSettings=null, openingResultKey='', resultAssetError=null,entryHome=true,entryHandoff=false,entryListPromise=null;
   let imageAssetTarget=null, previewChoice=0;
   const referenceSources = new Map(), referenceErrors = new Map(), recipeInputSelections = new Map();
   let referenceError = '';
@@ -131,7 +132,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const configurations=videoStartConfigurations(state.catalog,{existingWork:Boolean(state.project)});
     const preparation=preparationHint();
     const statusHtml=!recipes.length?esc(!state.loading&&preparation?preparation.title+' · '+preparation.detail:tr(state.loading?'checking':state.environments.length?'offlineHelp':'registerHelp')):configurations.length?`<p class="cv-muted cv-small">${tr('installedConfigurations')}</p><div class="cv-actions">${configurations.map(item=>button('start-video-configuration',tr('startWithConfiguration',{name:item.name}),{value:item.id,disabled})).join('')}</div>`:'';
-    return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',toolsHtml:`${!state.catalog?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml});
+    const recent=state.projects.map(project=>{const asset=(project.exports||[]).filter(row=>row.status==='complete'&&row.saveStatus==='saved'&&!row.deletedAt&&row.fileAvailable!==false&&typeof row.assetId==='string').at(-1)?.assetId;return {...project,thumbnailAssetId:asset};});
+    return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',toolsHtml:`${!state.catalog?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml,contentHtml:renderComposerRecentWorks({kind:'video',items:recent,icon:'video',disabled:row=>state.projectTransition||row.environmentRegistered===false,attributesFor:row=>`data-cv-action="select-project" data-value="${esc(row.id)}"`})});
   }
   const cancelingExports=new Set();
   const upscaleDialog=createVideoUpscale({escapeHtml:esc,icon,fetcher,navigate,onSubmit:payload=>submitUpscale(payload)});
@@ -375,6 +377,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
   function previewSource(source,info){state.previewSource=clone(source);state.previewOnly=true;state.playbackError='';state.selected=sourceJob(source,info);state.selectedId=state.selected?.promptId||'';}
   function acceptProject(value,{preserveDraft=false,preserveRevision=false}={}){
+    entryHome=false;
     const project=value.project||value;project.timeline??=[];project.clips??=[];project.clipNames??=[];project.hiddenJobIds??=[];project.audioTrack??=null;
     // A project's binding records prior execution; catalog refresh supplies the
     // current generation binding without changing its source/history owner.
@@ -436,6 +439,10 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(token!==projectRead)return;paintForm();paintResults();paintClipTools();paintProjectHeader();
   }
   async function ensureProject(){
+    if(entryHome){
+      if(!entryListPromise){const pending=refreshSavedProjects().finally(()=>{if(entryListPromise===pending)entryListPromise=null;});entryListPromise=pending;}
+      await entryListPromise;return;
+    }
     if(state.project)return;
     const list=await api(route('/video/projects'));state.projects=list.items||[];
     const ref=projectRefs[state.environmentId],kept=openedProjectIds[state.environmentId];
@@ -486,7 +493,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       const result=await api('/video/projects');if(own!==epoch||read!==savedListRead)return;
       state.projects=(result.items||[]).filter(item=>!item.deletedAt);
     }catch(error){if(own===epoch&&read===savedListRead&&error.name!=='AbortError')savedListError=error.message;throw error;}
-    finally{if(own===epoch&&read===savedListRead){savedListLoading=false;paintProjectHeader();}}
+    finally{if(own===epoch&&read===savedListRead){savedListLoading=false;paintProjectHeader();if(entryHome)paintForm();}}
   }
   function clearCurrentProject(){archiveRecovery=false;state.project=null;state.sceneId='';state.clipId='';state.previewSource=null;state.selected=null;state.selectedId='';state.source=null;state.dirty=false;baseline='';baselineAuthoring='';state.lastSource=null;state.sourceError='';state.lastSourceError='';state.playing=false;delete projectRefs[state.environmentId];}
   async function changeSavedProject(id){
@@ -1211,7 +1218,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       await flushSave();if(!current())return false;
       const owner=request.environmentId||state.environmentId;
       if(!state.environments.some(item=>item.id===owner))throw new Error(tr('reuseEnvironmentUnavailable'));
-      const draft=restoreDraft(request.settings);
+      let draft=restoreDraft(request.settings);
+      if(request.fromPrompt&&!draft.recipeId){
+        const profile=state.catalog?.recipes?.find(item=>item.available)||state.catalog?.recipes?.[0];
+        if(profile)draft=videoRecipeDraft(draft,{id:profile.id,recipe:profile});
+      }
       let first=null,last=null,guide=null;
       if(draft.sourceId){const data=await api(route('/video/sources',owner),{sourceId:draft.sourceId});first=data.source||data;draft.sourceId=first.id;}
       if(draft.lastSourceId){const data=await api(route('/video/sources',owner),{sourceId:draft.lastSourceId});last=data.source||data;draft.lastSourceId=last.id;}
@@ -1606,8 +1617,12 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if (state.submitting) state.uncertain = true;
     epoch++; controller?.abort(); clearInterval(timer); host = null; checking = false; polling = false; liveChecking = false; admitting = false; state.submitting = false; state.canceling = false; state.uploading = false;
   }
-  function mount(element) {
-    unmount(); state.loading=true; host = element; controller = new AbortController(); host.innerHTML = render(); const signal = controller.signal;
+  function mount(element,{restoreCurrent=false}={}) {
+    unmount();
+    if(!restoreCurrent){entryHome=!(entryHandoff||pendingSettings||pendingImage||pendingVideo);if(entryHome){archiveRecovery=false;state.project=null;state.sceneId='';state.clipId='';state.previewSource=null;state.selected=null;state.selectedId='';state.source=null;state.lastSource=null;state.guideSource=null;state.dirty=false;state.conflict=false;state.saveError='';baseline='';baselineAuthoring='';}}
+    entryHandoff=false;entryListPromise=null;
+    state.loading=true; host = element; controller = new AbortController(); host.innerHTML = render(); const signal = controller.signal;
+    bindComposerRecentThumbnails(host,{signal});
     modelNotice.mount(host.querySelector('[data-cv-model-notice-dialog]'));
     imageAssetPicker.mount(host.querySelector('[data-cv-dialogs]'));
     refreshWorkbench = mountWorkbenchInteractions(host, signal);
@@ -1672,6 +1687,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     // Restore the complete retained workspace synchronously on route return.
     // Generation still waits for the fresh environment/catalog validation below.
     paintResults();paintClipTools();paintToolbar();
+    if(entryHome)void ensureProject().catch(showError);
     void refresh();
     timer = setInterval(async () => {
       if (document.hidden) return;
@@ -1687,15 +1703,30 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     openSettings(value) {
       if(!value?.settings||typeof value.settings!=='object'||Array.isArray(value.settings)||typeof value.settings.recipeId!=='string')return false;
       if(busyProject()||state.uploading||state.submitting||state.projectTransition||videoAI.busy()||pendingImage||pendingSettings){toast(tr('projectBusy'));return false;}
-      persist();pendingSettings=clone(value);navigate('composer','video');
+      persist();entryHandoff=true;pendingSettings=clone(value);navigate('composer','video');
       if(host&&!state.loading)return openPendingSettings();return true;
     },
-    openPrompt(value) {if(readOnlyProject()||noticeBlocked()||busyProject()){toast(tr('projectBusy'));return false;}if (typeof value?.text !== 'string' || !value.text.trim()) return false; state.draft.prompt = value.text.slice(0, 16000); if (typeof value.negativePrompt === 'string') state.draft.negativePrompt = value.negativePrompt.slice(0, 16000); persist(); navigate('composer', 'video'); if (host) paintForm(); toast(tr('imported')); return true; },
+    openPrompt(value) {
+      if(readOnlyProject()||noticeBlocked()||busyProject()||pendingSettings||pendingImage||pendingVideo){toast(tr('projectBusy'));return false;}
+      if(typeof value?.text!=='string'||!value.text.trim())return false;
+      const prompt=value.text.slice(0,16000),negativePrompt=typeof value.negativePrompt==='string'?value.negativePrompt.slice(0,16000):state.draft.negativePrompt;
+      if(entryHome||!state.project){
+        // A parked draft belongs to its saved project. Carry the new request
+        // separately so restoring that project cannot replace the incoming text.
+        pendingSettings={environmentId:state.generationEnvironmentId||state.environmentId,settings:restoreDraft({...resetVideoSources(state.draft),prompt,negativePrompt}),name:tr('untitledVideo'),fromPrompt:true};
+        entryHandoff=true;navigate('composer','video');
+        if(host&&!state.loading)void openPendingSettings();
+      }else{
+        entryHome=false;entryHandoff=true;state.draft.prompt=prompt;state.draft.negativePrompt=negativePrompt;
+        persist();navigate('composer','video');if(host)paintForm();
+      }
+      toast(tr('imported'));return true;
+    },
     openImage(value) {
       if (!value || !(typeof value.assetId === 'string' || typeof value.sourceId === 'string' || typeof value.promptId === 'string' && Number.isInteger(value.fileIndex))) return false;
       if(busyProject()||state.uploading||state.submitting||videoAI.busy()||pendingImage){toast(tr('projectBusy'));return false;}persist();
       const body = value.assetId ? { assetId: value.assetId } : value.sourceId ? { sourceId: value.sourceId } : { promptId: value.promptId, fileIndex: value.fileIndex };
-      pendingImage = { body, environmentId: typeof value.environmentId === 'string' ? value.environmentId : '', name: value.name || '' };
+      entryHandoff=true;pendingImage = { body, environmentId: typeof value.environmentId === 'string' ? value.environmentId : '', name: value.name || '' };
       navigate('composer', 'video');
       if (host && state.environmentId && !state.loading) void openPendingImage();
       return true;

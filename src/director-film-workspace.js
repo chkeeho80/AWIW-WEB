@@ -44,7 +44,7 @@ export function legacyFilmMedia(project) {
 
 export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navigate=()=>{},fetcher=(...args)=>fetch(...args),pollMs=2000,idleRefreshMs=30000}={}) {
   const esc=escapeHtml;
-  let host,events,requests,timer,epoch=0,readSerial=0,pollBusy=false,feedbackBusy=false,trashBusy=false,workspaceKnown=false,wanted='',savedWorkspace={},requestedLink=null;
+  let host,events,requests,timer,epoch=0,readSerial=0,pollBusy=false,feedbackBusy=false,trashBusy=false,wanted='',savedWorkspace={},requestedLink=null;
   let lastFullRead=0,lastListRead=0,renderedProjectId='',legacyPlayerKey='',projectReader=null,fullProjectId='',initialLoader=null;
   let pendingCreate=null,createBusy=false,createUncertain=false,pendingCreateStorage=null;
   const state={project:null,projects:[],openIds:[],loading:false,error:'',mediaKey:'',listView:'active'};
@@ -77,13 +77,13 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
   }
   function showError(error){if(!host||error?.name==='AbortError')return;state.error=error?.message||tr('error');paint();}
   function restoreWorkspace(){
-    workspaceKnown=false;savedWorkspace={};
-    try{const raw=host.ownerDocument.defaultView.localStorage.getItem(workspaceKey);workspaceKnown=raw!==null;savedWorkspace=JSON.parse(raw||'{}')||{};}catch{/* Browser storage is optional. */}
+    savedWorkspace={};
+    try{const raw=host.ownerDocument.defaultView.localStorage.getItem(workspaceKey);savedWorkspace=JSON.parse(raw||'{}')||{};}catch{/* Browser storage is optional. */}
     state.openIds=[...new Set((Array.isArray(savedWorkspace.openIds)?savedWorkspace.openIds:[]).filter(validId))].slice(0,300);
     wanted=validId(savedWorkspace.activeId)?savedWorkspace.activeId:'';
   }
   function persistWorkspace(){
-    wanted=state.project?.id||'';workspaceKnown=true;
+    wanted=state.project?.id||'';
     try{host?.ownerDocument.defaultView.localStorage.setItem(workspaceKey,JSON.stringify({...savedWorkspace,openIds:state.openIds,activeId:wanted}));}catch{/* The saved server project remains intact. */}
   }
   function rememberPendingCreate(){try{const storage=host?.ownerDocument.defaultView.sessionStorage||pendingCreateStorage;if(storage)pendingCreateStorage=storage;if(pendingCreate)storage?.setItem(pendingCreateKey,JSON.stringify(pendingCreate));else storage?.removeItem(pendingCreateKey);}catch{/* An uncertain request remains available in this mounted workspace. */}}
@@ -173,6 +173,7 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
     if(!host)return;paintWorkbar();paintList();
     const project=state.project,external=isExternalDirectorWork(project);
     host.querySelector('[data-ff-body]').hidden=!project;
+    host.querySelector('[data-cd-workbar]').hidden=!project;host.querySelector('.cd-studio-heading').hidden=!project;
     if(layoutWorkId!==project?.id){if(layoutWorkId)filmViews.set(layoutWorkId,filmView);layoutWorkId=project?.id||'';filmView=requestedLink?.deliveryId&&requestedLink.projectId===project?.id?'results':filmViews.get(layoutWorkId)||(external?'map':'results');}
     chat.update(external?project:null);canvas.update(external?project:null);paintFilmLayout();
     const empty=host.querySelector('[data-ff-empty]');empty.hidden=Boolean(project)||state.loading;
@@ -212,9 +213,9 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
       state.projects=result.items.filter(item=>validId(item.id));lastListRead=Date.now();
       for(const item of state.projects)if(item.id!==state.project?.id)trashBlockedIds.delete(item.id);
       const available=state.projects.filter(item=>!item.deletedAt),ids=new Set(available.map(item=>item.id));state.openIds=state.openIds.filter(id=>ids.has(id));
-      const target=requestedLink?.projectId||state.project?.id||(state.openIds.includes(wanted)?wanted:state.openIds[0])||(!workspaceKnown?available[0]?.id:'');
+      const target=requestedLink?.projectId||state.project?.id||'';
       if(target){if(!ids.has(target)){if(state.project?.id===target){state.project=null;review.deactivate();stopLegacyPlayer();}throw new Error(tr('missing'));}showProjectShell(target);paint();const project=await api('/api/director/projects/'+encodeURIComponent(target),undefined,{signal});if(host&&own===epoch&&serial===readSerial)accept(project);}
-      else{state.project=null;persistWorkspace();}
+      else state.project=null;
     }catch(error){if(host&&own===epoch&&serial===readSerial)showError(error);}
     finally{if(host&&own===epoch&&serial===readSerial){state.loading=false;paint();}}
   }
@@ -228,7 +229,7 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
     pollBusy=true;const own=epoch,serial=readSerial,id=state.project?.id;
     const current=()=>host&&own===epoch&&serial===readSerial&&!state.loading&&!feedbackBusy&&!trashBusy&&state.project?.id===id;
     try{
-      if(Date.now()-lastListRead>=idleRefreshMs){const list=await api(projectListUrl);if(!current())return;if(Array.isArray(list.items)){state.projects=list.items.filter(item=>validId(item.id));for(const item of state.projects)if(item.id!==state.project?.id)trashBlockedIds.delete(item.id);}lastListRead=Date.now();if(id&&state.projects.find(item=>item.id===id)?.deletedAt){state.openIds=state.openIds.filter(value=>value!==id);state.project=null;requestedLink=null;readSerial++;persistWorkspace();paint();return;}paintWorkbar();paintList();}
+      if(Date.now()-lastListRead>=idleRefreshMs){const list=await api(projectListUrl);if(!current())return;if(Array.isArray(list.items)){state.projects=list.items.filter(item=>validId(item.id));for(const item of state.projects)if(item.id!==state.project?.id)trashBlockedIds.delete(item.id);}lastListRead=Date.now();if(id&&state.projects.find(item=>item.id===id)?.deletedAt){state.openIds=state.openIds.filter(value=>value!==id);state.project=null;requestedLink=null;readSerial++;persistWorkspace();paint();return;}if(id){paintWorkbar();paintList();}else paint();}
       if(!id)return;
       let needs=working(state.project)||Date.now()-lastFullRead>=idleRefreshMs;
       if(!needs){const latest=await api('/api/director/projects/'+encodeURIComponent(id)+'/state');if(!current())return;if(latest.id!==id||!Number.isInteger(latest.revision)||typeof latest.active!=='boolean')throw new Error(tr('error'));needs=latest.revision!==state.project.revision||latest.active;}
@@ -274,13 +275,15 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
     await refresh();
     if(host&&own===epoch&&result.kind!=='deleted'&&result.kind!=='cancel'){state.error=tr('permanentUnconfirmed');paint();}
   }
-  function onHashChange(){if(!host)return;permanentDeletion.unmount();requestedLink=externalDirectorReviewRoute(host.ownerDocument.defaultView.location.hash);if(requestedLink?.deliveryId)filmView='results';if(requestedLink&&requestedLink.projectId!==state.project?.id)void openProject(requestedLink.projectId,{fromLink:true});else paint();}
+  function showHome(){if(!host||feedbackBusy||trashBusy||createBusy)return false;readSerial++;projectReader?.abort();state.project=null;requestedLink=null;state.loading=false;state.error='';state.mediaKey='';review.deactivate();stopLegacyPlayer();paint();return true;}
+  function onHashChange(){if(!host)return;permanentDeletion.unmount();requestedLink=externalDirectorReviewRoute(host.ownerDocument.defaultView.location.hash);if(!requestedLink){showHome();return;}if(requestedLink?.deliveryId)filmView='results';if(requestedLink&&requestedLink.projectId!==state.project?.id)void openProject(requestedLink.projectId,{fromLink:true});else paint();}
   function unmount(){
     chatSizer?.dispose();chatSizer=null;permanentDeletion.unmount();chat.unmount();canvas.unmount();
     epoch++;readSerial++;projectReader?.abort();projectReader=null;clearInterval(timer);events?.abort();requests?.abort();review.deactivate();stopLegacyPlayer();host=null;pollBusy=false;feedbackBusy=false;state.loading=false;renderedProjectId='';fullProjectId='';detailState.clear();
   }
-  function mount(element){
-    unmount();host=element;epoch++;const win=host.ownerDocument.defaultView;events=new win.AbortController();requests=new win.AbortController();state.project=null;state.projects=[];state.error='';state.mediaKey='';state.listView='active';restoreWorkspace();requestedLink=externalDirectorReviewRoute(win.location.hash);
+  function mount(element,{restoreCurrent=false}={}){
+    const resumeId=restoreCurrent&&validId(state.project?.id)?state.project.id:'',resumeLink=resumeId&&requestedLink?.projectId===resumeId?requestedLink:null;
+    unmount();host=element;epoch++;const win=host.ownerDocument.defaultView;events=new win.AbortController();requests=new win.AbortController();state.project=null;state.projects=[];state.error='';state.mediaKey='';state.listView='active';restoreWorkspace();requestedLink=restoreCurrent?(resumeId?resumeLink||{projectId:resumeId,deliveryId:''}:null):externalDirectorReviewRoute(win.location.hash);
     host.innerHTML=`<section class="cd-workspace ff-workspace"><div class="cd-workbar" data-cd-workbar></div><header class="studio-heading cd-studio-heading"><div><h1>${esc(tr('title'))}</h1><span class="studio-kicker">${esc(filmText('filmLabel'))}</span></div><p>${esc(tr('subtitle'))}</p></header><div class="cd-message is-error ff-load-error" data-ff-error role="alert" hidden><span></span>${button('refresh',tr('retry'))}</div><div data-ff-loading-host></div><section class="ff-empty" data-ff-empty hidden></section><div class="ff-body" data-ff-body hidden><section class="ff-chat-shell" data-ff-chat-shell><button type="button" class="button ff-chat-toggle" data-ff-action="toggle-chat" aria-controls="ff-director-chat" aria-expanded="true"></button><aside id="ff-director-chat" data-ff-chat hidden></aside><div class="ff-chat-divider panel-resize-gap" data-ff-chat-divider><div data-ff-chat-resize role="separator" aria-orientation="vertical" aria-controls="ff-director-chat" aria-label="${esc(t('directorFilmChat.resizeChat'))}" title="${esc(t('directorFilmChat.resizeChatHint'))}"></div></div></section><section class="ff-center"><nav class="ff-view-tabs" data-ff-view-tabs><button type="button" class="button" data-ff-action="film-view" data-ff-view="map">${esc(t('directorFilmChat.mapTitle'))}</button><button type="button" class="button" data-ff-action="film-view" data-ff-view="results">${esc(t('directorFilmChat.savedView'))}</button></nav><div data-ff-map></div><div class="ff-saved-content" data-ff-saved><div data-ff-results-loading hidden></div><article class="cd-external-authoring" data-cd-external-authoring hidden><div data-cd-external-overview></div><section data-cd-external-review></section><div data-cd-external-content></div></article><article class="ff-legacy" data-ff-legacy hidden><div data-ff-legacy-info></div><section class="cd-summary ff-legacy-media"><label class="cd-field"><span>${esc(tr('media'))}</span><select data-ff-media></select></label><p class="cd-muted">${esc(tr('recorded'))}</p><div class="cd-external-review-player" data-ff-legacy-player></div><p data-ff-legacy-empty>${esc(tr('noMedia'))}</p><p class="cd-muted">${esc(tr('playbackHelp'))}</p><a class="button" data-ff-legacy-asset hidden>${esc(tr('openAsset'))}</a></section><section class="ff-records" data-ff-legacy-records></section></article></div></section><aside class="ff-material-details" data-ff-material-details><header>${esc(t('directorFilmChat.detailsTitle'))}</header><div data-ff-material-detail></div></aside></div><dialog class="composer-work-dialog composer-saved-work-dialog" data-ff-picker aria-label="${esc(tr('saved'))}"><header><h2>${esc(tr('saved'))}</h2><div class="ff-saved-work-tools">${button('refresh',tr('refresh'))}${button('dismiss',workText('cancel'))}</div></header><nav class="ff-saved-work-views" aria-label="${esc(tr('listView'))}"><button type="button" class="button" data-ff-action="list-view" data-ff-list-view="active" aria-pressed="true">${esc(tr('activeWorks'))}</button><button type="button" class="button" data-ff-action="list-view" data-ff-list-view="trash" aria-pressed="false">${esc(tr('trash'))}</button></nav><p class="cd-muted ff-trash-help">${esc(tr('trashHelp'))}</p><p class="cd-message is-error" data-ff-trash-error role="alert" hidden></p><label class="composer-saved-work-search"><span class="sr-only">${esc(workText('search'))}</span><input type="search" data-ff-search placeholder="${esc(workText('search'))}"></label><div class="composer-work-dialog-list" data-ff-list></div></dialog><dialog class="composer-work-dialog ff-new-dialog" data-ff-new-dialog aria-labelledby="ff-new-title"><form data-ff-new-form><header><h2 id="ff-new-title">${esc(tr('newWork'))}</h2></header><p class="cd-muted">${esc(tr('newHelp'))}</p><label class="cd-field"><span>${esc(tr('newName'))}</span><input name="name" maxlength="180" required autocomplete="off"></label><label class="cd-field"><span>${esc(tr('newRequest'))}</span><textarea name="originalRequest" maxlength="8000" rows="5"></textarea></label><p class="cd-message" data-ff-create-notice hidden></p><p class="cd-message is-error" data-ff-create-error role="alert" hidden></p><footer><button type="button" class="button" data-ff-new-cancel data-ff-action="dismiss-new">${esc(workText('cancel'))}</button><button type="submit" class="button primary" data-ff-create>${esc(tr('createDraft'))}</button></footer></form></dialog></section>`;
     initialLoader=createWorkspaceLoading({document:host.ownerDocument,label:tr('loading')});initialLoader.hidden=true;host.querySelector('[data-ff-loading-host]').append(initialLoader);const resultLoader=createWorkspaceLoading({document:host.ownerDocument,label:tr('loadingProject'),className:'ff-results-loading'});host.querySelector('[data-ff-results-loading]').append(resultLoader);bindDirectorStartThumbnails(host,{signal:events.signal});
     chat.mount(host.querySelector('[data-ff-chat]'));canvas.mount(host.querySelector('[data-ff-map]'),{details:host.querySelector('[data-ff-material-detail]')});
@@ -295,5 +298,5 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
     host.addEventListener('keydown',event=>{const tab=event.target.closest('[role=tab][data-ff-project]');if(!tab||tab.disabled)return;const tabs=[...host.querySelectorAll('[role=tab][data-ff-project]')],index=tabs.indexOf(tab);let next=-1;if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else if(event.key==='ArrowRight')next=(index+1)%tabs.length;else if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;else if(event.key==='Delete'){event.preventDefault();void closeProject(tab.dataset.ffProject);return;}if(next>=0){event.preventDefault();const target=tabs[next];target.focus();void openProject(target.dataset.ffProject);}},{signal:events.signal});
     win.addEventListener('hashchange',onHashChange,{signal:events.signal});host.ownerDocument.addEventListener('visibilitychange',()=>{if(host?.ownerDocument.visibilityState!=='hidden'){lastFullRead=0;void poll();}},{signal:events.signal});paint();void refresh();timer=setInterval(()=>void poll(),pollMs);
   }
-  return {mount,unmount};
+  return {mount,unmount,showHome};
 }

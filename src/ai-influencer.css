@@ -96,3 +96,7 @@
 .aii-body .director-start {flex:1;min-height:0;overflow:auto;}
 @media(max-width:1150px){.aii-body.aii-has-chat .aii-workspace {grid-template-columns:minmax(0,1fr);overflow:auto;}.aii-body.aii-has-chat .aii-setup,.aii-body.aii-has-chat .aii-preview {min-height:480px;}.aii-body.aii-has-chat .aii-form-scroll,.aii-body.aii-has-chat .aii-preview-scroll{overflow:visible;}}
 @media(max-width:760px){.aii-body {flex-direction:column;overflow:auto;}.aii-body>[data-ai-chat] {flex-basis:480px;flex-shrink:0;}.aii-body>[data-ai-page]{min-height:640px;overflow:visible;}}
+
+.ai-influencer > [data-ai-workbar][hidden] {display:none;}
+.ai-influencer.aii-home > .aii-body {padding:0;gap:0;}
+.ai-influencer.aii-home [data-ai-page] {overflow:auto;}

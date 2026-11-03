@@ -4,6 +4,7 @@ import { mergeComposerWorks, sameComposerWorkState, composerWorkIsDeleted } from
 import { iconPath } from './icons.js';
 import { getLocale } from './i18n.js';
 import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
+import { renderComposerRecentWorks, bindComposerRecentThumbnails } from './composer-recent.js';
 export { renderComposerWorkbar, renderWorkMode, workText, workEscape } from './composer-workbar.js';
 
 const copy=value=>JSON.parse(JSON.stringify(value));
@@ -31,6 +32,9 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   let recoveredIds=(cached?.recoveredIds||[]).filter(key=>state.items.some(item=>item.id===key));
   let root,controller,timer,savePromise,restorePromise,loaded=false,loading=false,applying=false,recovering=false,refreshNeeded=false,serverError='',lifecycle=0,stateVersion=0;
   let applyBarrier=Promise.resolve(),pickerRefreshPromise,writeError='';
+  // Landing is presentation state. Retain the saved workspace and pending
+  // snapshots so visiting a category cannot close tabs or rewrite its draft.
+  let home=true,explicitOpenPending=false,appliedWorkId=!hadCache&&hasLegacyWork?initial.id:'';
   const manualRequests=new Map();let workQuery='';
   const current=()=>state.items.find(item=>item.id===state.activeId&&!composerWorkIsDeleted(item));
   const blocked=()=>loading||applying||recovering||isBusy();
@@ -42,7 +46,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   function notify(){paint();onChange();}
   function schedule(){clearTimeout(timer);if(store&&loaded&&!savePromise&&!applying)timer=setTimeout(()=>void flush().catch(()=>{}),450);}
   function capture(){
-    if(!current())return;
+    if(home||!current()||appliedWorkId!==current().id)return;
     const snapshot=copy(getSnapshot());
     if(JSON.stringify(snapshot)===JSON.stringify(current().snapshot))return;
     current().snapshot=snapshot;current().updatedAt=now();current().saveKind='auto';delete current().savedAt;stateVersion++;dirty=true;writeCache();schedule();paint();
@@ -72,9 +76,9 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     state=merged.state;revision=remote.revision;committed=copy(remote);stateVersion++;
     recoveredIds=[...new Set([...recoveredIds,...merged.recoveredIds])].filter(key=>state.items.some(item=>item.id===key));
     dirty=!sameComposerWorkState(state,remote.state);serverError=preserveWorkspace?writeError:'';writeCache();
-    if(current()&&!sameComposerWorkState(previousSnapshot,current().snapshot)){
+    if(!home&&current()&&(appliedWorkId!==current().id||!sameComposerWorkState(previousSnapshot,current().snapshot))){
       const finish=beginApply();paint();
-      try{await applySnapshot(copy(current().snapshot));}finally{finish();}
+      try{await applySnapshot(copy(current().snapshot));appliedWorkId=current()?.id||'';}finally{finish();}
       if(own!==undefined&&own!==lifecycle)return false;
     }
     notify();return true;
@@ -122,12 +126,14 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     paint();return savePromise;
   }
   async function restoreLocal(){
+    if(home)return;
     if(restorePromise)return restorePromise;
-    restorePromise=(async()=>{if(!hadCache||!current())return;const finish=beginApply();try{await applySnapshot(copy(current().snapshot));}finally{finish();}})();
+    restorePromise=(async()=>{if(!hadCache||!current()||appliedWorkId===current().id)return;const finish=beginApply();try{await applySnapshot(copy(current().snapshot));appliedWorkId=current()?.id||'';}finally{finish();}})();
     return restorePromise;
   }
-  async function mount(element){
-    unmount();const own=lifecycle,startVersion=stateVersion;root=element;controller=new (root.ownerDocument.defaultView.AbortController)();
+  async function mount(element,{restoreCurrent=false}={}){
+    const reveal=explicitOpenPending||restoreCurrent&&!home;unmount();home=!reveal;explicitOpenPending=false;const own=lifecycle,startVersion=stateVersion;root=element;controller=new (root.ownerDocument.defaultView.AbortController)();
+    bindComposerRecentThumbnails(root,{signal:controller.signal});
     root.addEventListener('click',event=>{const button=event.target.closest('[data-work-action]');if(!button||!root.contains(button))return;event.preventDefault();void action(button.dataset.workAction,button.dataset.workId).catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});},{signal:controller.signal});
     root.addEventListener('keydown',event=>{
       const tab=event.target.closest('.composer-work-tab-button');if(!tab)return;
@@ -157,11 +163,12 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     if(root){capture();controller?.abort();root.querySelector('[data-work-picker]')?.remove();root.querySelector('[data-work-rename]')?.remove();root.querySelector('[data-work-recovery]')?.remove();}
     root=null;clearTimeout(timer);if(loaded&&dirty)void flush().catch(()=>{});
   }
-  function renderCurrentTools(){return current()?renderComposerIconButton({icon:'action-rename',label:workText('rename'),className:'composer-control-bare',disabled:blocked(),attributes:'data-work-action="rename" data-work-current-tool'})
+  function renderCurrentTools(){return !home&&current()?renderComposerIconButton({icon:'action-rename',label:workText('rename'),className:'composer-control-bare',disabled:blocked(),attributes:'data-work-action="rename" data-work-current-tool'})
       +renderComposerIconButton({icon:'copy',label:workText('duplicate'),className:'composer-control-bare',disabled:blocked(),attributes:'data-work-action="duplicate" data-work-current-tool'}):'';}
   function render({modesHtml='',toolsHtml=''}={}){
     const tools=renderCurrentTools()+toolsHtml;
-    return renderComposerWorkbar({kind,tabs:state.openIds.map(key=>state.items.find(item=>item.id===key)).filter(Boolean),activeId:state.activeId,modesHtml,toolsHtml:tools,disabled:blocked()});
+    const markup=renderComposerWorkbar({kind,tabs:state.openIds.map(key=>state.items.find(item=>item.id===key)).filter(Boolean),activeId:home?'':state.activeId,modesHtml,toolsHtml:tools,disabled:blocked()});
+    return home?markup.replace('<nav class="composer-work-modes"','<nav class="composer-work-modes" hidden'):markup;
   }
   function getSaveStatus(){
     const message=error()|| (recoveredIds.length?workText('recovered',{count:recoveredIds.length}):'');
@@ -182,10 +189,10 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
       const tabs=bar.querySelector('.composer-work-tabs'),next=parsed.querySelector('.composer-work-tabs');
       if(tabs&&tabs.innerHTML!==next.innerHTML)patchComposerWorkTabs(tabs,next);
       const tools=bar.querySelector('.composer-workbar-tools'),currentTools=[...tools.querySelectorAll('[data-work-current-tool]')];
-      if(!current())for(const button of currentTools)button.remove();
+      if(home||!current())for(const button of currentTools)button.remove();
       else if(!currentTools.length)tools.insertAdjacentHTML('afterbegin',renderCurrentTools());
       for(const button of bar.querySelectorAll('[data-work-action]')){
-        const disabled=blocked()||(['rename','duplicate'].includes(button.dataset.workAction)&&!current());
+        const disabled=blocked()||(['rename','duplicate'].includes(button.dataset.workAction)&&(home||!current()));
         if(button.disabled!==disabled)button.disabled=disabled;
       }
     }
@@ -200,9 +207,9 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     if(blocked()){toast(workText('busy'));return false;}
     const target=state.items.find(item=>item.id===workId&&!composerWorkIsDeleted(item));if(!target)return false;
     if(!state.openIds.includes(workId)&&state.openIds.length>=16){toast(workText('limit'));return false;}
-    capture();const previous=state.activeId,previousOpen=[...state.openIds];state.activeId=workId;if(!state.openIds.includes(workId))state.openIds.push(workId);const finish=beginApply();dirty=true;stateVersion++;writeCache();paint();
-    try{await applySnapshot(copy(target.snapshot));changed();return true;}
-    catch(cause){state.activeId=previous;state.openIds=previousOpen;const prior=current();if(prior)await applySnapshot(copy(prior.snapshot));writeCache();throw cause;}
+    capture();const previous=state.activeId,previousOpen=[...state.openIds],previousHome=home,previousApplied=appliedWorkId;state.activeId=workId;home=false;appliedWorkId='';if(!state.openIds.includes(workId))state.openIds.push(workId);const finish=beginApply();dirty=true;stateVersion++;writeCache();paint();
+    try{await applySnapshot(copy(target.snapshot));appliedWorkId=workId;if(!root)explicitOpenPending=true;changed();return true;}
+    catch(cause){state.activeId=previous;state.openIds=previousOpen;home=previousHome;appliedWorkId=previousApplied;const prior=current();if(prior&&!home)await applySnapshot(copy(prior.snapshot));writeCache();throw cause;}
     finally{finish();notify();}
   }
   async function add(snapshot,title){
@@ -224,7 +231,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     if(saved&&own===lifecycle&&element&&element===root){toast(workText('saved'),{kind:'success'});return true;}
     return false;
   }
-  async function save(){capture();if(!loaded)await mount(root);const target=current();if(target){manualRequests.set(target.id,{snapshot:copy(target.snapshot),savedAt:now()});dirty=true;writeCache();}return confirmSave();}
+  async function save(){capture();if(!loaded)await mount(root);const target=!home&&current();if(target){manualRequests.set(target.id,{snapshot:copy(target.snapshot),savedAt:now()});dirty=true;writeCache();}return confirmSave();}
   async function recover(){
     capture();
     if(!store)return confirmSave();
@@ -269,12 +276,12 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   async function removeWork(workId){
     const target=state.items.find(item=>item.id===workId&&!composerWorkIsDeleted(item));if(!target)return;
     capture();const remaining=state.openIds.filter(key=>key!==workId);
-    if(state.activeId===workId&&remaining.length&&!await select(remaining[0]))return;
+    if(state.activeId===workId&&remaining.length){if(home)state.activeId=remaining[0];else if(!await select(remaining[0]))return;}
     target.deletedAt=new Date(Math.max(Date.now(),Date.parse(target.restoredAt||'')+1||0)).toISOString();target.updatedAt=target.deletedAt;
     state.openIds=state.openIds.filter(key=>key!==workId);if(state.activeId===workId)state.activeId='';manualRequests.delete(workId);changed();
     const own=lifecycle;if(await flush()&&own===lifecycle&&root)toast(workText('deleted'));
   }
-  function renameDialog(){const dialog=root?.querySelector('[data-work-rename]');if(!dialog||!current())return;const input=dialog.querySelector('input');input.value=current().title;dialog.showModal();input.focus();input.select();}
+  function renameDialog(){const dialog=root?.querySelector('[data-work-rename]');if(!dialog||home||!current())return;const input=dialog.querySelector('input');input.value=current().title;dialog.showModal();input.focus();input.select();}
   async function rename(){
     const dialog=root?.querySelector('[data-work-rename]'),input=dialog?.querySelector('input');
     if(blocked()||!input||!current())return;input.setCustomValidity(input.value.trim()? '':workText('invalidName'));if(!input.reportValidity())return;
@@ -290,14 +297,16 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     if(name==='delete')return removeWork(workId);
     if(name==='rename')return renameDialog();
     if(name==='new')return createWork();
-    if(name==='duplicate'){if(!current())return;return add(await duplicateSnapshot(copy(current().snapshot)),workText('copy',{title:current().title}));}
+    if(name==='duplicate'){if(home||!current())return;return add(await duplicateSnapshot(copy(current().snapshot)),workText('copy',{title:current().title}));}
     if(name==='activate'||name==='choose'){if(await select(workId))root?.querySelector('[data-work-picker]')?.close();return;}
     if(name==='close'){
       capture();const index=state.openIds.indexOf(workId);if(index<0)return;
       const remaining=state.openIds.filter(key=>key!==workId);
-      if(workId===state.activeId){if(remaining.length){if(!await select(remaining[Math.min(index,remaining.length-1)]))return;}else state.activeId='';}
+      if(workId===state.activeId){if(remaining.length){if(home)state.activeId=remaining[Math.min(index,remaining.length-1)];else if(!await select(remaining[Math.min(index,remaining.length-1)]))return;}else state.activeId='';}
       state.openIds=state.openIds.filter(key=>key!==workId);changed();
     }
   }
-  return {render,renderSaveButton,mount,unmount,capture,save,recover,getSaveStatus,paint,restoreLocal,flush,createWork,openWork:select,hasCurrent:()=>Boolean(current()),getActiveId:()=>state.activeId,getRevision:()=>revision,isAcknowledged:workId=>Boolean(committed?.state.items.some(item=>item.id===workId&&!composerWorkIsDeleted(item))),canCreateWork:()=>!blocked(),getState:()=>copy(state)};
+  function showHome(){if(applying)return false;capture();home=true;explicitOpenPending=false;notify();return true;}
+  function renderRecent({items=state.items,icon,disabled=blocked()}={}){return renderComposerRecentWorks({kind,items,icon:icon||(['music','radio','voice'].includes(kind)?'music':kind==='image'?'image':'file-text'),disabled});}
+  return {render,renderRecent,renderSaveButton,mount,unmount,capture,save,recover,getSaveStatus,paint,restoreLocal,flush,createWork,openWork:select,showHome,isHome:()=>home,hasCurrent:()=>!home&&Boolean(current()),getActiveId:()=>home?'':state.activeId,getRevision:()=>revision,isAcknowledged:workId=>Boolean(committed?.state.items.some(item=>item.id===workId&&!composerWorkIsDeleted(item))),canCreateWork:()=>!blocked(),getState:()=>copy(state)};
 }

@@ -10,6 +10,7 @@ import { renderSavedWorkRow } from './composer-workbar.js';
 import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
 import { ARCHIVED_PROMPT_WORK_LIMIT, normalizePromptWorkMetadata, promptWorkRecord, promptWorkDeleted, updatePromptWorkRecord, promptWorkTimestamp } from './prompt-work-records.js';
 import { renderComposerStart, composerStartText } from './composer-start.js';
+import { renderComposerRecentWorks, bindComposerRecentThumbnails } from './composer-recent.js';
 import { bindComposerSplitters } from './composer-regions.js';
 import { mergePromptOpenWork, samePromptCollection } from './prompt-open-work-merge.js';
 import { detachDraftReference, SUBJECT_REPLACEMENT_LIMIT, RETAINED_DRAFT_LIMIT } from './prompts-core.js';
@@ -29,7 +30,9 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   let activeWorkId=typeof storedTabs?.activeId==='string'?storedTabs.activeId:uid();
   let draftWorkCreated=Boolean(typeof storedTabs?.activeId==='string'&&storedTabs.activeId),workClosed=storedTabs?.empty===true;
   if(!activeWorkId)activeWorkId=uid();
-  const hasCurrentWork=()=>draftWorkCreated&&!workClosed&&!promptWorkDeleted(collection,'draft',activeWorkId);
+  let entryHome=true,entryHandoff=false;
+  const hasRetainedWork=()=>draftWorkCreated&&!workClosed&&!promptWorkDeleted(collection,'draft',activeWorkId);
+  const hasCurrentWork=()=>!entryHome&&hasRetainedWork();
   let workOrder=Array.isArray(storedTabs?.order)?storedTabs.order.filter(id=>typeof id==='string'):[];
   const closedWorkIds=new Set(Array.isArray(storedTabs?.closedIds)?storedTabs.closedIds.filter(id=>typeof id==='string'):[]);
   const permanentSavedDeletes=new Set();
@@ -42,7 +45,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if(value===null){mutateDraft(()=>detachDraftReference(collection.draft));return true;}
     try {
       const next=openReferenceDraft(collection,value,context);
-      if(next!==collection){adoptWorkCollection(next);ui.undo=[];ui.redo=[];ui.selected.clear();changed();}else if(!hasCurrentWork()){draftWorkCreated=true;workClosed=false;closedWorkIds.delete(activeWorkId);changed();}
+      if(next!==collection){adoptWorkCollection(next);ui.undo=[];ui.redo=[];ui.selected.clear();changed();}else if(!hasCurrentWork()){draftWorkCreated=true;entryHome=false;workClosed=false;closedWorkIds.delete(activeWorkId);changed();}
       ui.composeView='edit';ui.editView='text';ui.leaf='prompt';refresh();return true;
     } catch(error){toast(error.code==='draft_limit'?tr('draftLimit'):error.message);return false;}
   }, toast });
@@ -60,8 +63,8 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     const ids=[...(draftWorkCreated?[activeWorkId]:[]),...(collection.retainedDrafts||[]).map(item=>item.id)];
     workOrder=[...workOrder.filter(id=>ids.includes(id)),...ids.filter(id=>!workOrder.includes(id))];
     for(const id of closedWorkIds)if(!ids.includes(id))closedWorkIds.delete(id);
-    if(hasCurrentWork())closedWorkIds.delete(activeWorkId);else if(draftWorkCreated)closedWorkIds.add(activeWorkId);
-    writeStored(workTabsKey,{activeId:draftWorkCreated?activeWorkId:'',order:workOrder,closedIds:[...closedWorkIds],empty:!hasCurrentWork()});
+    if(hasRetainedWork())closedWorkIds.delete(activeWorkId);else if(draftWorkCreated)closedWorkIds.add(activeWorkId);
+    writeStored(workTabsKey,{activeId:draftWorkCreated?activeWorkId:'',order:workOrder,closedIds:[...closedWorkIds],empty:!hasRetainedWork()});
   }
   function backup() { persistWorkTabs();writeStored(recoveryKey, { revision, dirty, state: collection, permanentSavedDeletes:[...permanentSavedDeletes],updated_at: new Date().toISOString() }); }
   function recordWork(saveKind='auto',type='draft',id=activeWorkId){
@@ -69,6 +72,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     updatePromptWorkRecord(collection,type,id,{saveKind,updated_at:promptWorkTimestamp(collection)});
   }
   function adoptWorkCollection(next){
+    entryHome=false;
     if(next===collection)return;
     const previous=collection,previousIds=new Set(previous.retainedDrafts.map(item=>item.id));
     const selected=previous.retainedDrafts.find(item=>!next.retainedDrafts.some(row=>row.id===item.id));
@@ -81,14 +85,14 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   }
   function activateWorkDraft(id){
     if(promptWorkDeleted(collection,'draft',id))return;
-    if(id===activeWorkId){if(draftWorkCreated&&!hasCurrentWork()){workClosed=false;closedWorkIds.delete(id);changed();go('prompt');ui.workPicker=false;refresh();}return;}
+    if(id===activeWorkId){if(draftWorkCreated&&!hasCurrentWork()){entryHome=false;workClosed=false;closedWorkIds.delete(id);changed();go('prompt');ui.workPicker=false;refresh();}return;}
     adoptWorkCollection(activateRetainedDraft(collection,id));
     ui.undo=[];ui.redo=[];ui.selected.clear();ui.composeView='edit';ui.editView='text';ui.workPicker=false;changed();go('prompt');
   }
   function openNewWork(draft=createDraft()){
     if((draftWorkCreated||draftHasContent(collection.draft))&&collection.retainedDrafts.length>=RETAINED_DRAFT_LIMIT){toast(tr('draftLimit'));return false;}
     if(draftWorkCreated||draftHasContent(collection.draft))collection.retainedDrafts.push({id:activeWorkId,draft:structuredClone(collection.draft)});
-    collection.draft=draft;activeWorkId=uid();draftWorkCreated=true;workClosed=false;recordWork();ui.undo=[];ui.redo=[];ui.selected.clear();ui.composeView='edit';ui.editView='text';ui.workPicker=false;changed();go('prompt');return true;
+    collection.draft=draft;activeWorkId=uid();draftWorkCreated=true;entryHome=false;workClosed=false;recordWork();ui.undo=[];ui.redo=[];ui.selected.clear();ui.composeView='edit';ui.editView='text';ui.workPicker=false;changed();go('prompt');return true;
   }
   function closeWorkDraft(id){
     if(id!==activeWorkId){if(collection.retainedDrafts.some(item=>item.id===id))closedWorkIds.add(id);persistWorkTabs();refresh();return;}
@@ -454,7 +458,14 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if (loading || !initialized) return `<div class="prompt-v2">${empty(loading ? tr('loading') : saveError)}${!loading ? button('retry', tr('retry')) : ''}</div>`;
     return `<div class="prompt-v2 p-workspace${ui.leaf==='saved'?' p-library-workspace':''}">${saveError ? `<div class="prompt-v2-toolbar">${ui.leaf==='saved'?`<span class="composer-save-warning-slot" data-p-save-warning>${saveWarning()}</span>`:''}${button(conflicted ? 'merge-current' : 'retry', tr(conflicted ? 'recover' : 'retry'))}${button('export', tr('exportRecovery'))}</div>` : ''}${recovery ? `<aside class="p-notice"><p>${tr('recovery')}</p><div class="prompt-v2-toolbar">${button('recover', tr('recover'))}${button('export-recovery', tr('exportRecovery'))}${button('dismiss-recovery', tr('dismissRecovery'))}</div></aside>` : ''}${ui.leaf === 'prompt' ? hasCurrentWork()?compose():startPage() : browse()}${dialog()}</div>`;
   }
-  function startPage(){return `<div class="p-empty-workspace">${draftDeck()}${renderComposerStart({kind:'prompt',openAttributes:'data-p-action="open-work" aria-haspopup="dialog"',choices:[{label:composerStartText('writePrompt'),description:composerStartText('writePromptHelp'),icon:'pencil',attributes:'data-p-action="new"'},{label:composerStartText('imagePrompt'),description:composerStartText('imagePromptHelp'),icon:'image',attributes:'data-p-action="analyze-reference"'}]})}</div>`;}
+  function recentPromptWorks(){
+    const drafts=[...(draftWorkCreated?[{id:activeWorkId,draft:collection.draft}]:[]),...collection.retainedDrafts];
+    return [...drafts.map(row=>({...row,type:'draft',title:row.draft.title})),...collection.saved.map(row=>({...row,type:'saved'}))].map((row,index)=>{
+      const record=promptWorkRecord(collection,row.type,row.id);
+      return {...row,workId:row.id,id:'prompt_recent_'+index,title:row.title||tr('untitled'),updatedAt:record.updated_at||row.updated_at||row.created_at,deletedAt:record.deleted_at};
+    });
+  }
+  function startPage(){return `<div class="p-empty-workspace">${draftDeck()}${renderComposerStart({kind:'prompt',openAttributes:'data-p-action="open-work" aria-haspopup="dialog"',choices:[{label:composerStartText('writePrompt'),description:composerStartText('writePromptHelp'),icon:'pencil',attributes:'data-p-action="new"'},{label:composerStartText('imagePrompt'),description:composerStartText('imagePromptHelp'),icon:'image',attributes:'data-p-action="analyze-reference"'}],contentHtml:renderComposerRecentWorks({kind:'prompt',items:recentPromptWorks(),icon:'file-text',attributesFor:row=>`data-p-action="${row.type==='draft'?'activate-draft':'saved-open'}" data-p-value="${e(row.workId)}"`})})}</div>`;}
   function ask(title, message, apply, values = {}) { ui.preview = null; ui.editor = null; ui.confirm = { title: tr(title, values), message: tr(message, values), apply }; refresh(); }
   function replaceDraft(draft) {
     const apply = () => { mutateDraft(() => { collection.draft = structuredClone(draft); ui.composeView='edit'; ui.editView='text'; }); go('prompt'); };
@@ -464,7 +475,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     try {
       const next = openImportedDraft(collection, value);
       if (next !== collection) { adoptWorkCollection(next); ui.undo = []; ui.redo = []; ui.selected.clear(); ui.composeView = 'edit'; ui.editView = 'text'; changed(); }
-      else if(!hasCurrentWork()){draftWorkCreated=true;workClosed=false;closedWorkIds.delete(activeWorkId);changed();}
+      else if(!hasCurrentWork()){draftWorkCreated=true;entryHome=false;workClosed=false;closedWorkIds.delete(activeWorkId);changed();}
       ui.leaf = 'prompt'; refresh(); return true;
     } catch (error) { toast(error.code === 'draft_limit' ? tr('draftLimit') : error.message); return false; }
   }
@@ -647,6 +658,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
 
     if (action === 'save-output') { const text = draftOutput(collection.draft)[value]; if (!text.trim()) { toast(tr('writeFirst'), { kind: 'error' }); return; } openEditor('library', { title: collection.draft.title, text, authoring_format: collection.draft.authoring_format }); }
     if (action === 'saved-open') {
+      const fromLibrary=ui.leaf==='saved';
       const item=find('saved',value); if(!item)return;
       if(ui.workPicker&&promptWorkDeleted(collection,'saved',item.id))return;
       if(collection.draft.savedId!==item.id){
@@ -663,7 +675,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
         }
         ui.undo=[];ui.redo=[];ui.selected.clear();ui.composeView=savedShowsFinal(collection.draft)?'output':'edit';changed();
       }
-      draftWorkCreated=true;workClosed=false;ui.workPicker=false;closedWorkIds.delete(activeWorkId);go('prompt');navigate?.('composer','prompt');return;
+      draftWorkCreated=true;entryHome=false;entryHandoff=fromLibrary;workClosed=false;ui.workPicker=false;closedWorkIds.delete(activeWorkId);go('prompt');if(fromLibrary)navigate?.('composer','prompt');return;
     }
     if (action === 'new-phrase') openEditor('library');
     if (action === 'new-card') openEditor('scratch');
@@ -702,11 +714,12 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if (action === 'export-recovery' && recovery) download(exportDocument(recovery.state), 'awiw-prompt-recovery.json');
     if (action === 'dismiss-recovery') { recovery = null; writeStored(archiveKey, null); backup(); refresh(); }
   }
-  function mount(element, nextLeaf = ui.leaf) { notificationEpoch++; bindRoot(element, nextLeaf); }
+  function mount(element, nextLeaf = ui.leaf, {restoreCurrent=false}={}) { notificationEpoch++;if(!restoreCurrent)entryHome=!(entryHandoff||pendingAssets.length||pendingReferenceImage);entryHandoff=false;element.innerHTML=render(nextLeaf);bindRoot(element, nextLeaf); }
   function bindRoot(element, nextLeaf = ui.leaf) {
     splitters?.dispose(); splitters=null;
     root = element; if (nextLeaf) ui.leaf = nextLeaf === 'saved' ? 'saved' : 'prompt';
     listeners?.abort(); listeners = new AbortController(); const options = { signal: listeners.signal };
+    bindComposerRecentThumbnails(root,options);
     if (ui.leaf === 'saved') savedNavigation.mount(root, options);
     if (!initialized && !bootPromise) void boot();
     root.addEventListener('toggle', event => { const detail=event.target; if(detail.dataset?.pDisclosure && root?.contains(detail))ui.disclosures[detail.dataset.pDisclosure]=detail.open; }, {...options,capture:true});
@@ -772,13 +785,14 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   function unmount() { notificationEpoch++;workListRequest?.abort();workListRequest=null;workListSequence++;workListLoading=false;workListRemote=null; splitters?.dispose(); splitters=null; listeners?.abort(); promptAi.unmount(); references.close(); root = null; if (dirty) void flush(); }
   function openFromAsset({ positive = '', negative = '', source = '', title = '', authoring_format = 'natural', sourceReference = null }) {
     if (!positive.trim() && !negative.trim()) { toast(tr('sourceEmpty')); return false; }
+    entryHome=false;entryHandoff=true;
     const value = { positive, negative, source: String(source).slice(0, 1000), title: String(title || source).slice(0, 160), authoring_format, sourceReference };
     if (!initialized) { pendingAssets.push(value); void boot(); } else openHandoff(value);
     navigate('composer', 'prompt'); ui.leaf = 'prompt';
   }
   function openReferenceImage(value){
     if(typeof value?.assetId!=='string'||!value.assetId)return false;
-    pendingReferenceImage={assetId:value.assetId,name:value.name||''};ui.leaf='prompt';navigate('composer','prompt');return true;
+    entryHome=false;entryHandoff=true;pendingReferenceImage={assetId:value.assetId,name:value.name||''};ui.leaf='prompt';navigate('composer','prompt');return true;
   }
   return { render, mount, unmount, openFromAsset, openReferenceImage };
 }

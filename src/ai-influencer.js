@@ -67,7 +67,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
   function updateChat(){
     if(!chatHost||!works)return;
     const active=works.getState().items.find(item=>item.id===works.getActiveId()&&!item.deletedAt);
-    const ready=active&&(readOnly||workStore&&works.isAcknowledged(active.id)&&!['error','loading','recovered'].includes(works.getSaveStatus().phase));
+    const ready=works.hasCurrent()&&active&&(readOnly||workStore&&works.isAcknowledged(active.id)&&!['error','loading','recovered'].includes(works.getSaveStatus().phase));
     chat.update(ready?{id:active.id,revision:works.getRevision(),name:active.title}:null);
     chatHost.hidden=!ready||!chatVisible;host.querySelector('.aii-body')?.classList.toggle('aii-has-chat',Boolean(ready&&chatVisible));
   }
@@ -94,7 +94,8 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
     const scroll=page?.querySelector('.aii-form-scroll')?.scrollTop||0,focused=host.ownerDocument.activeElement;
     const focusKey=focused?.dataset.aiField,selection=focused?.selectionStart,focusAction=focused?.dataset.aiAction,focusId=focused?.dataset.id;
     if(!page||!works)return;
-    workbar.innerHTML=works.render({toolsHtml:workTools()});
+    workbar.hidden=!works.hasCurrent();workbar.innerHTML=works.hasCurrent()?works.render({toolsHtml:workTools()}):'';
+    host.querySelector('.ai-influencer').classList.toggle('aii-home',!works.hasCurrent());
     const active=works.getState().items.find(item=>item.id===works.getActiveId());page.dataset.workId=active?.id||'';
     if(!works.hasCurrent()){
       page.innerHTML=renderDirectorStart({kind:'ai-influencer',workActionPrefix:'ai',items:works.getState().items.map(item=>({...item,name:item.snapshot?.draft?.name||item.title,thumbnailAssetId:identifier(item.snapshot?.resultAssetId)&&item.snapshot?.thumbnailAssetId===item.snapshot.resultAssetId?item.snapshot.resultAssetId:undefined})),openAttributes:'data-work-action="open"',newAttributes:'data-work-action="new"',disabled:busy()||!works.canCreateWork(),statusHtml:initialError?esc(initialError):''});
@@ -179,12 +180,12 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
     }catch(cause){if(own===epoch&&host?.isConnected){error=cause.code?tr('error_'+cause.code.replace(/^INFLUENCER_/,'')):cause.message;toast(error,{kind:'error'});}}
     finally{if(own===epoch){submitting=false;render();}}
   }
-  function mount(target){
-    unmount();host=target;events=new AbortController();const signal=events.signal;
+  function mount(target,{restoreCurrent=false}={}){
+    unmount();host=target;const Controller=host.ownerDocument.defaultView.AbortController;events=new Controller();const signal=events.signal;
     host.innerHTML='<div class="ai-influencer creation-workbench"><div data-ai-workbar></div><div class="aii-body"><aside data-ai-chat></aside><main data-ai-page></main></div></div>';
     page=host.querySelector('[data-ai-page]');workbar=host.querySelector('[data-ai-workbar]');chatHost=host.querySelector('[data-ai-chat]');chat.mount(chatHost);bindDirectorStartThumbnails(host,{signal});
-    const requested=new URLSearchParams((host.ownerDocument.defaultView.location.hash||'').split('?')[1]||'').get('characterId');
-    if(identifier(requested))draft.characterId=requested;
+    const parameters=new URLSearchParams((host.ownerDocument.defaultView.location.hash||'').split('?')[1]||'');
+    const requestedCharacter=parameters.get('characterId'),requestedWork=parameters.get('work')||parameters.get('workId');
     host.addEventListener('click',event=>{const node=event.target.closest('[data-ai-action]');if(!node||node.disabled)return;const action=node.dataset.aiAction;
       if(action==='studio'){navigate('composer','character-studio');return;}
       if(action==='copy'){void host.ownerDocument.defaultView.navigator.clipboard.writeText(prompt()).then(()=>toast(tr('copied'))).catch(cause=>toast(cause.message,{kind:'error'}));return;}
@@ -201,8 +202,12 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},ope
     host.addEventListener('input',event=>{const node=event.target;if(busy()||!node.matches('[data-ai-field]')||(node.tagName==='SELECT'||node.type==='checkbox'))return;draft[node.dataset.aiField]=node.value;persist();const prompt=host.querySelector('[data-ai-prompt]');if(prompt)prompt.textContent=buildInfluencerPrompt(draft,references());},{signal});
     host.addEventListener('change',event=>{const node=event.target;if(busy()||node.disabled||!node.matches('select[data-ai-field],input[type=checkbox][data-ai-field="includeBodyReferences"]'))return;if(node.type==='checkbox'){draft.includeBodyReferences=node.checked;if(!references().some(row=>row.role===draft.referenceRole))draft.referenceRole=references()[0]?.role||'portrait';}else draft[node.dataset.aiField]=node.value;persist();render();},{signal});
     const own=epoch;
-    void prepareWorks().then(async()=>{if(own!==epoch||!host)return;render();await works.mount(host);if(own!==epoch||!host)return;mountReady=true;render();await refresh();}).catch(cause=>{if(own===epoch&&host){error=cause.message;page.textContent=error;}});
+    void prepareWorks().then(async()=>{if(own!==epoch||!host)return;render();await works.mount(host,{restoreCurrent});if(own!==epoch||!host)return;mountReady=true;render();const refreshEpoch=epoch+1;await refresh();if(refreshEpoch!==epoch||!host)return;
+      if(!restoreCurrent&&identifier(requestedWork)){if(!await works.openWork(requestedWork))toast(tr('workUnavailable'),{kind:'error'});}
+      else if(!restoreCurrent&&identifier(requestedCharacter)){await works.createWork({snapshot:{draft:{...defaults(),characterId:requestedCharacter,environmentId:newComposerEnvironment(environments,draft.environmentId).environmentId||''}},title:tr('untitled')});}
+      render();}).catch(cause=>{if(own===epoch&&host){error=cause.message;page.textContent=error;}});
   }
   function unmount(){epoch++;mountReady=false;chat.unmount();works?.unmount();events?.abort();loading=false;submitting=false;host=null;page=null;workbar=null;chatHost=null;}
-  return {mount,unmount};
+  function showHome(){if(!host||busy())return false;if(works?.showHome()===false)return false;render();return true;}
+  return {mount,unmount,showHome};
 }
