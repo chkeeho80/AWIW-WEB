@@ -3,7 +3,8 @@ import {getLocale} from './i18n.js';
 // The shell shows live activity, not a permanent warning about saved results.
 // Paused/finished outcomes remain available in source controls and Tasks.
 export function createAssetActivity({element,navigate,interval=1500,showIndicator=true}){
-  let timer=null,controller=null,disposed=false,items=[],unavailable=false;
+  let timer=null,controller=null,disposed=false,items=[],unavailable=false,inFlight=false;
+  const doc=element.ownerDocument||globalThis.document,visible=()=>doc?.visibilityState!=='hidden';
   const tr=(en,ko)=>getLocale()==='ko'?ko:en;
   const remoteStatus=item=>item.civitaiSync?.enabled?item.civitaiSync.status:'';
   const remoteRunning=item=>['running','queued'].includes(remoteStatus(item))||remoteStatus(item)==='waiting'&&(item.civitaiSync.pending==null||item.civitaiSync.pending>0);
@@ -34,7 +35,7 @@ export function createAssetActivity({element,navigate,interval=1500,showIndicato
     element.textContent=label;element.title=[...retryErrors,retryTime?tr('Next retry: ','다음 재시도: ')+retryTime:'',help].filter(Boolean).join('\n');element.setAttribute('aria-label',label+' · '+element.title);
   }
   async function load(){
-    if(disposed)return;controller=new AbortController();
+    if(disposed||inFlight||!visible())return;clearTimeout(timer);timer=null;inFlight=true;controller=new AbortController();
     try{const response=await fetch('/api/assets/progress',{signal:controller.signal});if(!response.ok)throw new Error('Progress unavailable');const data=await response.json();if(disposed)return;if(!Array.isArray(data.items))throw new Error('Invalid progress');
       const checkpoint=item=>JSON.stringify([item.status,item.phase,item.startedAt,item.updatedAt,item.indexed,item.metadata,item.thumbnails,item.search,item.relations]);
       // A short resume or rescan can finish entirely between two idle polls.
@@ -44,8 +45,10 @@ export function createAssetActivity({element,navigate,interval=1500,showIndicato
       if(prepared.length)window.dispatchEvent(new CustomEvent('awiw:gallery-prepared',{detail:{sources:prepared.map(item=>item.sourceId)}}));
     }
     catch(error){if(error.name!=='AbortError')unavailable=true;}
-    finally{if(!disposed){render();timer=setTimeout(load,items.some(active)?interval:5000);}}
+    finally{inFlight=false;if(!disposed){render();if(visible())timer=setTimeout(load,items.some(active)?interval:5000);}}
   }
-  element.onclick=()=>navigate('tasks','all');load();
-  return{refresh:render,dispose(){disposed=true;clearTimeout(timer);controller?.abort();element.onclick=null;}};
+  const visibilityChanged=()=>{clearTimeout(timer);timer=null;if(visible())void load();};
+  doc?.addEventListener?.('visibilitychange',visibilityChanged);
+  element.onclick=()=>navigate('tasks','all');render();void load();
+  return{refresh:render,dispose(){disposed=true;clearTimeout(timer);controller?.abort();doc?.removeEventListener?.('visibilitychange',visibilityChanged);element.onclick=null;}};
 }

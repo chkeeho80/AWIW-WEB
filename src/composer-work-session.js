@@ -4,7 +4,7 @@ import { mergeComposerWorks, sameComposerWorkState, composerWorkIsDeleted } from
 import { iconPath } from './icons.js';
 import { getLocale } from './i18n.js';
 import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
-import { renderComposerRecentWorks, bindComposerRecentThumbnails } from './composer-recent.js';
+import { composerRecentItems, renderComposerRecentWorks, bindComposerRecentThumbnails } from './composer-recent.js';
 export { renderComposerWorkbar, renderWorkMode, workText, workEscape } from './composer-workbar.js';
 
 const copy=value=>JSON.parse(JSON.stringify(value));
@@ -185,6 +185,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     if(!root)return;
     const bar=root.querySelector('[data-composer-workbar="'+kind+'"]');
     if(bar){
+      const modes=bar.querySelector('.composer-work-modes');if(modes)modes.hidden=home;
       const parsed=root.ownerDocument.createElement('div');parsed.innerHTML=render();
       const tabs=bar.querySelector('.composer-work-tabs'),next=parsed.querySelector('.composer-work-tabs');
       if(tabs&&tabs.innerHTML!==next.innerHTML)patchComposerWorkTabs(tabs,next);
@@ -239,8 +240,8 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     refreshNeeded=true;return confirmSave();
   }
   function recoveryDialog(){const dialog=root?.querySelector('[data-work-recovery]');if(!dialog)return;paint();dialog.showModal();}
-  function paintPicker(){
-    const dialog=root?.querySelector('[data-work-picker]');if(!dialog)return;
+  function paintPicker({force=false}={}){
+    const dialog=root?.querySelector('[data-work-picker]');if(!dialog||!dialog.open&&!force)return;
     dialog.setAttribute('aria-busy',String(Boolean(pickerRefreshPromise)));
     const query=workQuery.trim().toLocaleLowerCase(),visible=state.items.filter(item=>!composerWorkIsDeleted(item)&&savedWorkMatches(kind,item,query)).sort((a,b)=>(b.savedAt||b.updatedAt).localeCompare(a.savedAt||a.updatedAt));
     const controls=dialog.querySelector('[data-work-list-controls]'),list=dialog.querySelector('[data-work-list]'),input=dialog.querySelector('[data-work-query]');
@@ -252,7 +253,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   }
   function picker(){
     const dialog=root?.querySelector('[data-work-picker]');if(!dialog)return;
-    paintPicker();if(!dialog.open)dialog.showModal();dialog.querySelector('[data-work-query]')?.focus();
+    paintPicker({force:true});if(!dialog.open)dialog.showModal();dialog.querySelector('[data-work-query]')?.focus();
     if(!store)return;
     if(pickerRefreshPromise)return pickerRefreshPromise;
     const own=lifecycle;
@@ -308,5 +309,5 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   }
   function showHome(){if(applying)return false;capture();home=true;explicitOpenPending=false;notify();return true;}
   function renderRecent({items=state.items,icon,disabled=blocked()}={}){return renderComposerRecentWorks({kind,items,icon:icon||(['music','radio','voice'].includes(kind)?'music':kind==='image'?'image':'file-text'),disabled});}
-  return {render,renderRecent,renderSaveButton,mount,unmount,capture,save,recover,getSaveStatus,paint,restoreLocal,flush,createWork,openWork:select,showHome,isHome:()=>home,hasCurrent:()=>!home&&Boolean(current()),getActiveId:()=>home?'':state.activeId,getRevision:()=>revision,isAcknowledged:workId=>Boolean(committed?.state.items.some(item=>item.id===workId&&!composerWorkIsDeleted(item))),canCreateWork:()=>!blocked(),getState:()=>copy(state)};
+  return {render,renderRecent,renderSaveButton,mount,unmount,capture,save,recover,getSaveStatus,paint,restoreLocal,flush,createWork,openWork:select,showHome,isHome:()=>home,hasCurrent:()=>!home&&Boolean(current()),getActiveId:()=>home?'':state.activeId,getRevision:()=>revision,isAcknowledged:workId=>Boolean(committed?.state.items.some(item=>item.id===workId&&!composerWorkIsDeleted(item))),canCreateWork:()=>!blocked(),getRecentItems:()=>copy(composerRecentItems(state.items)),getState:()=>copy(state)};
 }

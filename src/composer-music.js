@@ -16,6 +16,7 @@ import { createComposerWorkSession, workText } from './composer-work-session.js'
 import { renderComposerStart, composerStartText } from './composer-start.js';
 import { createComposerRecentAudio } from './composer-recent-audio.js';
 import { updateComposerRecentPreview } from './composer-recent.js';
+import { createComposerHomePainter } from './composer-home-dom.js';
 import { restoreMusicDraft, musicRecipeCatalogs, musicRecipeName, musicEngineSnapshot, restoreMusicEngineDrafts, changeMusicEngine, musicGenerationSettings } from './music-engine-drafts.js';
 export { restoreMusicDraft } from './music-engine-drafts.js';
 
@@ -69,6 +70,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   let mediaKey = '', historyHtml = '', resultActionsHtml = null, durationHtml = '', assetOpeningId = '', sourceMediaKey = '', sourceRead = 0, pickerRead = 0, pickerTimer;
   let workSession, legacyHistory=true, displayedWork=false, writingMounted=false, sessionReady=false, pendingAsset=null, assetOpening=false;
   const hasWork = () => workSession?.hasCurrent() === true;
+  const paintHome = createComposerHomePainter();
   const recentAudio = createComposerRecentAudio({kind:'music',fetcher,onPreview:(id,preview,options)=>{if(host&&!hasWork())updateComposerRecentPreview(host,id,preview,options);}});
   state.jobIds=Array.isArray(saved?.jobIds)?saved.jobIds.filter(id=>typeof id==='string'&&id.length<=100):[];state.jobEnvironments=restoreComposerJobEnvironments(saved?.jobEnvironments,state.jobIds,state.environmentId);if(state.jobIds.includes(saved?.selectedJobId))state.selectedId=saved.selectedJobId;
   state.uncertain=saved?.generationUncertain===true;
@@ -176,7 +178,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   workSession=createComposerWorkSession({kind:'music',storage,store:workStore,hasLegacyWork:!!(saved?.draft && typeof saved.draft==='object' && !Array.isArray(saved.draft)),getSnapshot:workSnapshot,applySnapshot:applyWorkSnapshot,createSnapshot:()=>({...newComposerEnvironment(state.environments,state.environmentId),draft:restoreMusicDraft({...state.draft,style:'',lyrics:'',folder:'',taskType:'text2music',sourceAssetId:'',sourceRevision:'',repaintingStart:0,repaintingEnd:0}),engineDrafts:clone(state.engineDrafts),durationAuto:state.durationAuto,aceTempoAuto:state.aceTempoAuto,aceLanguageAuto:state.aceLanguageAuto,materials:restoreMaterials(),sound:restoreMusicSound(),styleLocked:false,random:state.random,writingAi:{direction:'',runIds:[],selectedRunId:''},jobIds:[],selectedJobId:''}),duplicateSnapshot:value=>({...value,writingAi:{...value.writingAi,runIds:[],selectedRunId:'',uncertain:false},jobIds:[],selectedJobId:'',generationUncertain:false}),isBusy:()=>hasWork()&&(state.submitting||state.uncertain||state.canceling||state.releasing||state.sourceLoading||state.jobs.some(active)||!!(state.loading&&state.jobIds.length)||writingAi.isBusy()),toast,onChange:()=>{paintToolbar();resumeAsset();}});
   workSession.restoreLocal();
   function syncWriting() {
-    if (!host) return;
+    if (!host || !hasWork()) return;
     const preset=host.querySelector('[data-cm-style-preset]');preset.value=state.sound.preset === 'custom' ? '' : state.sound.preset;
     for (const field of host.querySelectorAll('[data-cm-material]')) field.value=state.materials[field.dataset.cmMaterial];
     for (const field of host.querySelectorAll('[data-cm-lock]')) field.checked=state.materials.locks[field.dataset.cmLock];
@@ -218,7 +220,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   }
   function renderGeneration() { return renderMusicGeneration({state,esc,button,number,select,renderDuration}); }
   function paintDuration() {
-    if (!host) return;
+    if (!host || !hasWork()) return;
     syncAceHints();
     const editing=repaint(),checkbox = host.querySelector('[data-cm-duration-auto]');
     host.querySelector('[data-cm-field=maxDuration]').step=editing?'any':'.01';
@@ -280,24 +282,37 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     if(!['idea','listen'].includes(region))return;
     regions[region+'Collapsed']=collapsed;try{storage?.setItem(REGION_STORAGE,JSON.stringify(regions));}catch{}syncRegions();
   }
-  function render() {
+  function renderWorkbench() {
     const author = renderAuthor();
     const actions = `${workSession.renderSaveButton()}${button('launcher', tr('launcher')).replace('<button ', '<button hidden ')}${button('reconnect', tr('reconnect')).replace('<button ', '<button hidden ')}${button('stop', tr('stop')).replace('<button ', '<button hidden ')}<button class="button primary" type="submit" form="cm-form" data-cm-generate>${tr('generate')}</button>`;
-    return `<section class="cm-workspace">${workSession.render()}<div data-cm-start${hasWork()?' hidden':''}>${startMarkup()}</div><div class="cm-scroll"${hasWork()?'':' hidden'}>${renderMusicStudioHeading()}<form id="cm-form" class="cm-columns" data-cm-idea-collapsed="${regions.ideaCollapsed}" data-cm-listen-collapsed="${regions.listenCollapsed}"><div class="cm-author" id="cm-idea-region">${railMarkup('idea')}${author.setup}${renderGeneration()}</div>${dividerMarkup('idea')}<div class="cm-writing">${author.lyrics}</div>${dividerMarkup('listen')}<aside class="cm-side" id="cm-listen-region">${railMarkup('listen')}<section class="cm-card cm-listen-card"><div class="cm-heading composer-panel-header">${renderMusicWorkareaHeading('result','studioOutputKicker')}<div class="cm-heading-actions">${button('library', tr('library'))}${headerCollapse('listen')}</div></div><p class="cm-card-intro">${tr('studioListenHelp')}</p><span class="cm-muted" data-cm-result-status></span><div class="cm-preview" data-cm-preview></div><p class="cm-error" data-cm-playback-error></p><p class="cm-error" data-cm-result-error></p><div class="cm-actions" data-cm-result-actions></div><details class="cm-record-settings" data-cm-record-settings hidden><summary>${tr('recordSettings')}</summary><div data-cm-record-settings-body></div></details></section><section class="cm-card cm-history-card"><div class="cm-heading composer-panel-header"><h2>${tr('history')}</h2></div><p class="cm-error" data-cm-history-error></p><div class="cm-history" data-cm-history></div></section></aside></form></div>${renderComposerExecution({ label: tr('generation'), attributes: 'data-cm-active', titleAttributes:'data-cm-requirement', detailAttributes: 'data-cm-connection data-cm-error', actions })}<dialog class="cm-source-picker composer-work-dialog" data-cm-source-picker><header class="cm-heading"><h2>${tr('chooseSource')}</h2>${button('close-source-picker',tr('closeSourcePicker'))}</header><label class="field"><span class="sr-only">${tr('searchSource')}</span><input type="search" data-cm-source-query placeholder="${esc(tr('searchSource'))}"></label><div class="cm-source-list" data-cm-source-list></div></dialog></section>`;
+    return `<div class="cm-scroll"${hasWork()?'':' hidden'}>${renderMusicStudioHeading()}<form id="cm-form" class="cm-columns" data-cm-idea-collapsed="${regions.ideaCollapsed}" data-cm-listen-collapsed="${regions.listenCollapsed}"><div class="cm-author" id="cm-idea-region">${railMarkup('idea')}${author.setup}${renderGeneration()}</div>${dividerMarkup('idea')}<div class="cm-writing">${author.lyrics}</div>${dividerMarkup('listen')}<aside class="cm-side" id="cm-listen-region">${railMarkup('listen')}<section class="cm-card cm-listen-card"><div class="cm-heading composer-panel-header">${renderMusicWorkareaHeading('result','studioOutputKicker')}<div class="cm-heading-actions">${button('library', tr('library'))}${headerCollapse('listen')}</div></div><p class="cm-card-intro">${tr('studioListenHelp')}</p><span class="cm-muted" data-cm-result-status></span><div class="cm-preview" data-cm-preview></div><p class="cm-error" data-cm-playback-error></p><p class="cm-error" data-cm-result-error></p><div class="cm-actions" data-cm-result-actions></div><details class="cm-record-settings" data-cm-record-settings hidden><summary>${tr('recordSettings')}</summary><div data-cm-record-settings-body></div></details></section><section class="cm-card cm-history-card"><div class="cm-heading composer-panel-header"><h2>${tr('history')}</h2></div><p class="cm-error" data-cm-history-error></p><div class="cm-history" data-cm-history></div></section></aside></form></div>${renderComposerExecution({ label: tr('generation'), attributes: 'data-cm-active', titleAttributes:'data-cm-requirement', detailAttributes: 'data-cm-connection data-cm-error', actions })}<dialog class="cm-source-picker composer-work-dialog" data-cm-source-picker><header class="cm-heading"><h2>${tr('chooseSource')}</h2>${button('close-source-picker',tr('closeSourcePicker'))}</header><label class="field"><span class="sr-only">${tr('searchSource')}</span><input type="search" data-cm-source-query placeholder="${esc(tr('searchSource'))}"></label><div class="cm-source-list" data-cm-source-list></div></dialog>`;
+  }
+  function render() {
+    return `<section class="cm-workspace">${workSession.render()}<div data-cm-start></div></section>`;
+  }
+  function ensureWorkbench() {
+    if(!host||!hasWork()||host.querySelector('.cm-scroll'))return;
+    host.querySelector('.cm-workspace').insertAdjacentHTML('beforeend',renderWorkbench());
+    const columns=host.querySelector('.cm-columns'),remaining=other=>Math.max(0,columns.getBoundingClientRect().width-columns.querySelector(other).getBoundingClientRect().width-300-readPanelGeometry(columns).dividerWidth*2);
+    splitters=bindComposerSplitters(columns,{key:'awiw.composer.music.regions',storage,splitters:[{selector:'[data-cm-region-resize="idea"]',panel:'.cm-author',variable:'--cm-idea-width',min:300,max:()=>remaining('.cm-side'),direction:1,isCollapsed:()=>regions.ideaCollapsed},{selector:'[data-cm-region-resize="listen"]',panel:'.cm-side',variable:'--cm-listen-width',min:220,max:()=>remaining('.cm-author'),direction:-1,isCollapsed:()=>regions.listenCollapsed}]});
+  }
+  function clearWorkbench() {
+    writingAi.unmount();writingMounted=false;splitters?.dispose();splitters=null;
+    for(const node of host.querySelectorAll('.cm-scroll,[data-composer-execution],.cm-source-picker'))node.remove();
+    mediaKey=historyHtml=durationHtml='';resultActionsHtml=null;
   }
   function startMarkup(disabled=false) {
-    return renderComposerStart({kind:'music',choices:[{label:composerStartText('createMusic'),description:composerStartText('createMusicHelp'),icon:'music',attributes:'data-work-action="new"',disabled}],openDisabled:disabled,toolsHtml:hasWork()?'':workSession.renderSaveButton({statusOnly:true}),contentHtml:workSession.renderRecent({items:recentAudio.project(workSession.getState().items),disabled})});
+    return renderComposerStart({kind:'music',choices:[{label:composerStartText('createMusic'),description:composerStartText('createMusicHelp'),icon:'music',attributes:'data-work-action="new"',disabled}],openDisabled:disabled,toolsHtml:hasWork()?'':workSession.renderSaveButton({statusOnly:true}),statusHtml:workSession.getSaveStatus().phase==='loading'?esc(workText('loading')):'',contentHtml:workSession.renderRecent({items:recentAudio.project(workSession.getRecentItems()),disabled})});
   }
   function paintWorkState() {
     if (!host) return;
     const current=hasWork(), start=host.querySelector('[data-cm-start]');
+    if(current)ensureWorkbench();
     if(displayedWork && !current){++epoch;checking=polling=false;++detailsRead;state.loading=false;writingAi.unmount();writingMounted=false;for(const audio of host.querySelectorAll('audio'))if(!audio.paused)audio.pause();}
     displayedWork=current;start.hidden=current;
-    host.querySelector('.cm-scroll').hidden=!current;
-    host.querySelector('[data-composer-execution]').hidden=!current;
-    if(current && start.firstChild)start.replaceChildren();
-    if(!current){const disabled=host.querySelector('[data-composer-workbar] [data-work-action=new]')?.disabled===true,html=startMarkup(disabled);if(start.innerHTML!==html)start.innerHTML=html;}
-    if(current)recentAudio.cancel();else void recentAudio.load(workSession.getState().items);
+    if(current){host.querySelector('.cm-scroll').hidden=false;host.querySelector('[data-composer-execution]').hidden=false;paintHome(start,'');}
+    else {if(host.querySelector('.cm-scroll'))clearWorkbench();const disabled=host.querySelector('[data-composer-workbar] [data-work-action=new]')?.disabled===true;paintHome(start,startMarkup(disabled));}
+    if(current)recentAudio.cancel();else void recentAudio.load(workSession.getRecentItems());
     if(current && !writingMounted){writingMounted=true;writingAi.mount(host.querySelector('[data-cm-ai]'));syncWriting();}
   }
   function firstRequirement() {
@@ -324,9 +339,10 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   function preparationHint(){ return !state.environments.length && !state.catalog && !state.error && !state.uncertain ? builtinPreparationHint(builtinPreparation) : null; }
   function paintToolbar() {
     if (!host) return;
-    paintRepaint();
     workSession.paint();
     paintWorkState();
+    if(!hasWork())return;
+    paintRepaint();
     host.querySelector('[data-cm-action=refresh]').disabled = state.loading || state.submitting || state.sourceLoading;
     const generate = host.querySelector('[data-cm-generate]'), generateLabel = tr(state.submitting ? 'submitting' : repaint() ? 'generateRepaint' : 'generate'); generate.disabled = !hasWork() || !ready();
     host.querySelector('[data-cm-style-error]').textContent=generationStyle().length>styleMaximum() ? tr('styleLengthError',{max:styleMaximum().toLocaleString()}) : '';
@@ -382,7 +398,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     slot.innerHTML=state.pickerLoading?`<p class="cm-muted">${esc(tr('sourceLoading'))}</p>`:state.pickerError?`<p class="cm-error">${esc(state.pickerError)}</p>`:state.pickerItems.length?state.pickerItems.map(item=>`<article class="cm-source-row"><strong>${esc(item.audio?.title||item.name||item.file||item.id)}</strong>${button('use-source',tr('useSource'),false,item.id)}</article>`).join(''):`<p class="cm-muted">${esc(tr('sourceEmpty'))}</p>`;
   }
   function paintExecution() {
-    if (!host) return;
+    if (!host || !hasWork()) return;
     const running = state.jobs.find(job => job.status === 'running') || state.jobs.find(active), progress = running?.progress, step = progress?.node;
     const stage = running?.stage?.id || (typeof progress?.stage === 'string' ? progress.stage : progress?.stage?.kind || progress?.stage?.id || '');
     const knownStages = ['queued','loading','planning','music-tokens','encoding','preparing-sampling','sampling','decoding','saving','preparing','running'];
@@ -430,7 +446,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     paintRepaint();
   }
   function paintChoices() {
-    if (!host) return;
+    if (!host || !hasWork()) return;
     paintEngine();
     const models = recipe()?.models || [], checkpoint = state.draft.checkpoint;
     const options = `<option value="">${tr('chooseModel')}</option>${checkpoint && !models.includes(checkpoint) ? `<option value="${esc(checkpoint)}" selected disabled>${esc(checkpoint)} · ${tr('missingModel')}</option>` : ''}${models.map(value => `<option value="${esc(value)}"${value === checkpoint ? ' selected' : ''}>${esc(value)}</option>`).join('')}`;
@@ -449,11 +465,12 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   }
   const updateCount = () => { if (host) host.querySelector('[data-cm-count]').textContent = tr('lyricsCount', {count:state.draft.lyrics.length.toLocaleString()}); };
   function syncDraft() {
+    if(!host||!hasWork())return;ensureWorkbench();
     for (const field of host?.querySelectorAll('[data-cm-field]') || []) { const key = field.dataset.cmField; if (key === 'random') field.checked = state.random; else field.value = key === 'style' && state.sound.preset === 'custom' ? state.sound.customStyle : state.draft[key]; field.setCustomValidity(key === 'folder' ? folderValidity(field.value) : ''); }
     paintChoices(); paintToolbar(); syncWriting();
   }
   function paintResults() {
-    if (!host) return;
+    if (!host || !hasWork()) return;
     paintExecution();
     const job = state.selected, file = selectedFile(), nextMediaKey = file ? `${state.environmentId}|${job.promptId}|${file.url}` : `empty|${job?.promptId || ''}|${job?.status || ''}`;
     // Polling never replaces an existing audio element: playback and its controls remain live.
@@ -620,8 +637,6 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   function unmount() { recentAudio.cancel();sessionReady=false;if (state.submitting) state.uncertain = true;writingAi.unmount();writingMounted=false;workSession.unmount();splitters?.dispose();splitters=null; epoch++; controller?.abort(); clearInterval(timer);clearTimeout(pickerTimer);++pickerRead;++sourceRead;state.sourceLoading=false;state.source=null;state.sourceEnvironmentId='';sourceMediaKey=''; host = null; checking = false; polling = false; liveChecking = false; admitting = false; state.submitting = false; state.canceling = false; state.releasing = false; ++detailsRead; }
   function mount(element,options={}) {
     unmount();state.loading=true; host = element; controller = new AbortController(); historyHtml = mediaKey = durationHtml = '';resultActionsHtml=null; host.innerHTML = render(); const signal = controller.signal;
-    const columns=host.querySelector('.cm-columns'),remaining=other=>Math.max(0,columns.getBoundingClientRect().width-columns.querySelector(other).getBoundingClientRect().width-300-readPanelGeometry(columns).dividerWidth*2);
-    splitters=bindComposerSplitters(columns,{key:'awiw.composer.music.regions',storage,splitters:[{selector:'[data-cm-region-resize="idea"]',panel:'.cm-author',variable:'--cm-idea-width',min:300,max:()=>remaining('.cm-side'),direction:1,isCollapsed:()=>regions.ideaCollapsed},{selector:'[data-cm-region-resize="listen"]',panel:'.cm-side',variable:'--cm-listen-width',min:220,max:()=>remaining('.cm-author'),direction:-1,isCollapsed:()=>regions.listenCollapsed}]});
     host.addEventListener('invalid', event => { revealField(event.target,false); }, {signal,capture:true});
     host.addEventListener('submit', event => { if (event.target.matches('#cm-form')) { event.preventDefault(); void submit(); } }, {signal});
     host.addEventListener('input', event => { if(event.target.matches('[data-cm-source-query]')){state.pickerQuery=event.target.value;clearTimeout(pickerTimer);pickerTimer=setTimeout(()=>loadSourcePicker(),250);}else if (event.target.matches('[data-cm-field],[data-cm-material]') && event.target.tagName !== 'SELECT') setField(event.target); }, {signal});
@@ -652,9 +667,8 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     }, {signal});
     host.addEventListener('click', event => { const control = event.target.closest('[data-cm-action]'); if (control) void action(control.dataset.cmAction, control.dataset.value).catch(showError); }, {signal});
     host.addEventListener('keydown',event=>{const title=event.target.closest('[data-composer-title][data-cm-action][role=button]');if(title&&['Enter',' '].includes(event.key)){event.preventDefault();title.click();}},{signal});
-    host.addEventListener('error', event => { if (event.target.matches('audio') && !event.target.closest('[data-cm-start]')) host.querySelector('[data-cm-playback-error]').textContent = tr('playbackError'); }, {signal, capture:true});
-    syncWriting();
-    paintChoices(); paintToolbar(); paintResults(); void workSession.mount(host,options).then(()=>{if(host===element){sessionReady=true;resumeAsset();void refresh();}});
+    host.addEventListener('error', event => { if (event.target.matches('audio') && !event.target.closest('[data-cm-start]')) host.querySelector('[data-cm-playback-error]')?.replaceChildren(tr('playbackError')); }, {signal, capture:true});
+    void workSession.mount(host,options).then(()=>{if(host===element){sessionReady=true;resumeAsset();void refresh();}});
     timer = setInterval(async () => {
       if (!host || !hasWork() || host.ownerDocument.hidden) return;
       if (state.starting) {

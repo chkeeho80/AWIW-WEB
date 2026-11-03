@@ -14,7 +14,7 @@ const assetUrl=id=>identifier(id)?'/api/gallery/images/'+encodeURIComponent(id)+
 // routes are reopened. Browsing never mounts a generation composer or writes.
 export function createDirectorSavedWorkspace({kind,fetcher=(...args)=>fetch(...args),navigate=()=>{}}={}){
   if(!['music-video','radio'].includes(kind))throw new TypeError('Choose a saved Director category.');
-  let host,events,controller,epoch=0,loading=false,items=[],selected=null,error='';
+  let host,events,controller,epoch=0,loading=false,items=[],selected=null,error='',openingId='';
   const recentAudio=kind==='radio'?createComposerRecentAudio({kind:'radio',fetcher,onPreview:(id,preview,options)=>{if(host&&!selected&&!loading)updateComposerRecentPreview(host,id,preview,options);}}):null;
   const path=kind==='radio'?'/api/composer/works/radio':'/api/music-video/works';
   const button=(action,label)=>`<button type="button" class="button" data-dp-action="${action}">${esc(label)}</button>`;
@@ -33,7 +33,7 @@ export function createDirectorSavedWorkspace({kind,fetcher=(...args)=>fetch(...a
   }
   function paint(){
     if(!host)return;stopMedia();
-    if(loading&&!items.length&&!selected){host.replaceChildren(createWorkspaceLoading({document:host.ownerDocument,label:t('shell.workspaceLoading')}));return;}
+    if(loading&&(openingId||!items.length&&!selected)){host.replaceChildren(createWorkspaceLoading({document:host.ownerDocument,label:t('shell.workspaceLoading')}));return;}
     if(selected){
       recentAudio?.cancel();
       const media=savedMedia(selected),text=summary(selected);
@@ -52,10 +52,10 @@ export function createDirectorSavedWorkspace({kind,fetcher=(...args)=>fetch(...a
   }
   async function open(id){
     if(!identifier(id)||loading)return;const work=items.find(row=>row.id===id);if(!work)return;
-    const own=++epoch;loading=true;error='';
+    const own=++epoch;loading=true;openingId=id;error='';paint();
     try{const result=kind==='radio'?work:await read(path+'/'+encodeURIComponent(id));if(!host||own!==epoch)return;const value=result.work||result;if(value.id!==id||value.deletedAt)throw new Error(tr('readError'));selected=value;}
     catch(problem){if(host&&own===epoch&&problem.name!=='AbortError')error=problem.message;}
-    finally{if(host&&own===epoch){loading=false;paint();}}
+    finally{if(host&&own===epoch){loading=false;openingId='';paint();}}
   }
   function mount(target){
     unmount();host=target;const Controller=host.ownerDocument.defaultView.AbortController;events=new Controller();controller=new Controller();const {signal}=events;
@@ -63,6 +63,6 @@ export function createDirectorSavedWorkspace({kind,fetcher=(...args)=>fetch(...a
     host.addEventListener('click',event=>{const control=event.target.closest('[data-dp-action]');if(!control||control.disabled)return;const action=control.dataset.dpAction;if(action==='open')void open(control.dataset.dpProject);else if(action==='close')host.querySelector('[data-dp-picker]')?.close();else if(action==='back'){selected=null;void refresh();}else if(action==='list')void refresh({showList:true});else if(action==='refresh')void refresh();else if(action==='asset'&&identifier(control.dataset.dpAsset))navigate('assets/videos?asset='+encodeURIComponent(control.dataset.dpAsset));},{signal});
     const wanted=new URLSearchParams(host.ownerDocument.defaultView.location.hash.split('?')[1]||'').get('work');void refresh({wanted:identifier(wanted)?wanted:''});
   }
-  function unmount(){epoch++;events?.abort();controller?.abort();recentAudio?.cancel();stopMedia();host=null;selected=null;items=[];loading=false;error='';}
+  function unmount(){epoch++;events?.abort();controller?.abort();recentAudio?.cancel();stopMedia();host=null;selected=null;items=[];loading=false;openingId='';error='';}
   return {mount,unmount};
 }

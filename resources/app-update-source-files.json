@@ -7821,8 +7821,8 @@
     },
     {
       "path": "src/ai-influencer.js",
-      "sha256": "d59ebd9e96a690581d74321ed68310bc8cc113328b2d4e7db59d64fb0ca4b538",
-      "size": 25349,
+      "sha256": "4b87dd255c9e76b238cfa95215043aef689d9699bb3cddc6b9a570b3a73bf95a",
+      "size": 26471,
       "text": true
     },
     {
@@ -7851,8 +7851,8 @@
     },
     {
       "path": "src/asset-activity.js",
-      "sha256": "478e5e35ded93127b153b292fcb0fe3498fee99f43b10d12b260bb62a5cf41a0",
-      "size": 4734,
+      "sha256": "07c05dfa36b9c9d3292b9ecdf8a3d1aded0acf7ddf98c9e876fb32fd57bbd1f0",
+      "size": 5178,
       "text": true
     },
     {
@@ -8037,8 +8037,8 @@
     },
     {
       "path": "src/character-studio.js",
-      "sha256": "aba098bcdfcac7a179eae85fc999c6869d2ea779f655f0bd2f286017939af4d3",
-      "size": 85797,
+      "sha256": "bf01a6c3e1f03e8f7bb2173e0428ef303169eda5ffe3708943a439a82288a350",
+      "size": 85883,
       "text": true
     },
     {
@@ -8397,8 +8397,8 @@
     },
     {
       "path": "src/comfy.js",
-      "sha256": "1ede8a817ca62069b5f603ee9786ae94da0957c3bcd311773ca2124abe4f6308",
-      "size": 23666,
+      "sha256": "118f86efca6e20efd6f64b6daf12ffb70cad9fdff4aa2ad8215ff4c6eeb3c661",
+      "size": 24383,
       "text": true
     },
     {
@@ -8498,6 +8498,12 @@
       "text": true
     },
     {
+      "path": "src/composer-home-dom.js",
+      "sha256": "ce0d1ce7d23fef4efe35a1ca106b40cbf8f12f99c2bfa3c0c5a0b0749a7514bf",
+      "size": 4052,
+      "text": true
+    },
+    {
       "path": "src/composer-image.css",
       "sha256": "df51e608a8046d541c1e3d6ed7cac045bd8b915c4e06f8499ffd552006eaff41",
       "size": 25277,
@@ -8505,8 +8511,8 @@
     },
     {
       "path": "src/composer-image.js",
-      "sha256": "49de056cc0d90cf75d1df808d983b24b0c7fd571e85e2e0c699622c6fe513ea8",
-      "size": 117443,
+      "sha256": "b0ed9e412e1067d3f7d20fed09480815bc157065a6e035abc91b97bcd6c9a241",
+      "size": 122715,
       "text": true
     },
     {
@@ -8559,8 +8565,8 @@
     },
     {
       "path": "src/composer-music.js",
-      "sha256": "726b2b73d8c848a152b07c22cfeabd7fb2e10403681fec1a8f92cb7a3043a1b3",
-      "size": 78591,
+      "sha256": "f7eccaedcf0a4ad05358a50ef8638da27a8eb5213a5a2811f0d71ccd2974a0f1",
+      "size": 79384,
       "text": true
     },
     {
@@ -8799,8 +8805,8 @@
     },
     {
       "path": "src/composer-video.js",
-      "sha256": "0fb9f6bf2ecade463a7a38cbecf0eb7dfe43d42bf2102597beca9702332a0ee3",
-      "size": 202321,
+      "sha256": "59ba7db441c569e378dae68a567a18ad21338cae3c473a1caa4f26e25576aec2",
+      "size": 199687,
       "text": true
     },
     {
@@ -8811,8 +8817,8 @@
     },
     {
       "path": "src/composer-voice.js",
-      "sha256": "bb567fbbf71ded3bfba5a7d51a4ba422b7487f05a039f4a225a48b34ddec2ae0",
-      "size": 80227,
+      "sha256": "de94b91886b9cbfcd2a093c22c231229ee1b9ca9163772555e848633b053d8c7",
+      "size": 81088,
       "text": true
     },
     {
@@ -8823,8 +8829,8 @@
     },
     {
       "path": "src/composer-work-session.js",
-      "sha256": "8556155ff19a8f9fcb8ad75428a19d259d96ae27f40bc822af74bcb90acaa69e",
-      "size": 27105,
+      "sha256": "0d44327ab3d33be95bff05393729b1fe556130daf15faa0ce547b020d16fabc7",
+      "size": 27322,
       "text": true
     },
     {
@@ -8901,8 +8907,8 @@
     },
     {
       "path": "src/director-saved-workspace.js",
-      "sha256": "ff444091ba99782928e24d64e743b1323623b92905853d2d502f1846baff8f54",
-      "size": 7317,
+      "sha256": "2d39418dbf6f690f43220ca9cfeac3e7caa42698af55bff04ad285999930b08c",
+      "size": 7390,
       "text": true
     },
     {
@@ -9033,8 +9039,8 @@
     },
     {
       "path": "src/gallery.js",
-      "sha256": "5350401d4cab2992ab88729d1fd474f1d2d3f5e2c27fa3948668179527257122",
-      "size": 123308,
+      "sha256": "5f1b125462bd4747ccab486f12b98368cc1dc470895e59e9594e08ab0dd6368f",
+      "size": 123788,
       "text": true
     },
     {
@@ -9297,8 +9303,8 @@
     },
     {
       "path": "src/locales/composer-image.js",
-      "sha256": "1d4c54b5dcd8de6bc8b6caaa789ea43606b91a0ad7d8006eed82a19c9b8818bd",
-      "size": 21004,
+      "sha256": "b5a00fd15c4b7afbf86a4692066c6f00fd5d4ffebc0d3eb96e4650492d7427c6",
+      "size": 21123,
       "text": true
     },
     {
@@ -9615,8 +9621,8 @@
     },
     {
       "path": "src/models.js",
-      "sha256": "25dc2f00266d94e5164d4471fb301d56e29c5c57a03da01e33bab5240ab16768",
-      "size": 97054,
+      "sha256": "c978dab84bf046a8bf76f9db3981ee1670bbb9f0c6a69562c34d28cda9970b2b",
+      "size": 97518,
       "text": true
     },
     {

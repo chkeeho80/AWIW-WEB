@@ -8,12 +8,13 @@ import { createComfyTerminal } from './comfy-terminal.js';
 import { createComfyModelHub } from './comfy-model-hub.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { modelHubTarget, readModelHubTarget } from './composer-hints.js';
+import { createWorkspaceLoading } from './workspace-loading.js';
 
 const tr=(key,values)=>t(`comfy.${key}`,values);
 export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},components={},onEnvironmentsChanged=()=>{},onEnvironmentSelected=()=>{}}={}) {
   const esc=escapeHtml||(value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
   const state={environments:[],environmentId:'',loaded:false,editing:false,error:'',capabilities:null,capabilitiesOpen:false,capabilitiesBusy:false,migration:null,migrationSource:'',migrationResult:null,migrationSelected:[],migrationBusy:false,builtin:null};
-  let host,leaf='launcher',epoch=0,events,requests,active,choicePickers,builtinTimer,hubTarget={},nodeToolsRequested=false,autoSetupJob='';
+  let host,leaf='launcher',epoch=0,events,requests,active,choicePickers,builtinTimer,hubTarget={},nodeToolsRequested=false,autoSetupJob='',entryLoading=false;
   const current=()=>state.environments.find(item=>item.id===state.environmentId);
   const api=async(path,body,method=body?'POST':'GET')=>{
     const own=epoch;
@@ -97,10 +98,10 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
   }
   function render(nextLeaf=leaf) {
     leaf=nextLeaf;
-    const setupVisible=state.loaded&&(state.editing||!current());
+    const setupVisible=!entryLoading&&state.loaded&&(state.editing||!current());
     const titleKey=['launcher','workspace','model-hub','updates','custom-nodes','console'].includes(leaf)?leaf:'launcher';
     const heading=`<header class="studio-heading comfy-studio-heading"><div><span class="studio-kicker">ComfyUI</span><h1>${esc(tr('studioTitle_'+titleKey))}</h1></div><p>${esc(tr('studioHelp_'+titleKey))}</p></header>`;
-    return `<div class="comfy-live" data-comfy-leaf="${esc(leaf)}" ${setupVisible?'data-comfy-setup':''}>${heading}${state.error?`<p class="comfy-error panel" role="alert">${esc(state.error)}</p>`:''}${['launcher','model-hub','updates'].includes(leaf)?`<div data-comfy-metadata-resume>${metadataResume()}</div>`:''}${setupVisible?setupView():!state.loaded?`<p class="muted">${tr('loading')}</p>`:'<div data-comfy-component></div>'}</div>`;
+    return `<div class="comfy-live" data-comfy-leaf="${esc(leaf)}" ${setupVisible?'data-comfy-setup':''}>${heading}${state.error?`<p class="comfy-error panel" role="alert">${esc(state.error)}</p>`:''}${['launcher','model-hub','updates'].includes(leaf)?`<div data-comfy-metadata-resume>${metadataResume()}</div>`:''}${entryLoading||!state.loaded?`<div data-comfy-entry-loading><p class="muted">${tr('loading')}</p></div>`:setupVisible?setupView():'<div data-comfy-component></div>'}</div>`;
   }
   function setupView(){
     const back=state.editing&&current()?button(tr('backToEnvironment'),'cancel-setup'):'';
@@ -109,6 +110,14 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
   }
   function paint() {
     if(!host?.isConnected)return;
+    if(entryLoading){
+      host.setAttribute('aria-busy','true');
+      if(!host.querySelector('[data-comfy-entry-loading]'))host.innerHTML=render();
+      const slot=host.querySelector('[data-comfy-entry-loading]');
+      if(!slot.querySelector('.workspace-loading'))slot.replaceChildren(createWorkspaceLoading({document:host.ownerDocument,label:tr('loading')}));
+      return;
+    }
+    host.removeAttribute('aria-busy');
     const live=host.querySelector('.comfy-live'),component=live?.querySelector('[data-comfy-component]');
     if(active&&component&&current()){
       let setupSlot=live.querySelector('[data-comfy-setup-slot]');
@@ -168,7 +177,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
       pollBuiltin();
     },3000);
   }
-  function unmount() {clearTimeout(builtinTimer);epoch++;events?.abort();choicePickers=null;requests?.abort();active?.unmount();active=null;host=null;if(typeof document!=='undefined')document.body?.classList.remove('comfy-category-page');}
+  function unmount() {clearTimeout(builtinTimer);epoch++;events?.abort();choicePickers=null;requests?.abort();active?.unmount();active=null;entryLoading=false;host?.removeAttribute('aria-busy');host=null;if(typeof document!=='undefined')document.body?.classList.remove('comfy-category-page');}
   function mount(element,nextLeaf='launcher') {
     unmount();host=element;leaf=nextLeaf;const hash=globalThis.location?.hash||globalThis.window?.location?.hash||'';nodeToolsRequested=leaf==='workspace'&&new URLSearchParams(hash.split('?')[1]||'').get('setup')==='nodes';hubTarget=leaf==='model-hub'||nodeToolsRequested?readModelHubTarget(hash):leaf==='launcher'?{returnTo:readModelHubTarget(hash).returnTo}:{};events=new AbortController();requests=new AbortController();setup.bind(host,events.signal);if(typeof document!=='undefined')document.body?.classList.add('comfy-category-page');
     choicePickers=enhanceChoicePickers(host,{selector:'[data-comfy-env]',signal:events.signal});
@@ -207,7 +216,8 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
       } catch(error){if(own===epoch&&error.name!=='AbortError')toast(error.message);}
       finally {if(own===epoch){target.disabled=false;if(['check-features','refresh-features'].includes(action)){state.capabilitiesBusy=false;launcher.refreshEnvironment?.();host.querySelector(`[data-comfy="${action}"]`)?.focus();}if(['review-import','apply-import'].includes(action)){state.migrationBusy=false;updateMigrationControls();}}}
     },{signal:events.signal});
-    const own=epoch;load().catch(error=>{if(own===epoch&&error.name!=='AbortError'){state.loaded=true;state.error=error.message;paint();}});
+    entryLoading=true;paint();
+    const own=epoch;load().catch(error=>{if(own===epoch&&error.name!=='AbortError'){state.loaded=true;state.error=error.message;}}).finally(()=>{if(own===epoch&&host){entryLoading=false;paint();}});
   }
   return {render,mount,unmount,openPrompt(data){if(workspace.openPrompt(data)!==false)navigate('comfy','workspace');},openLora(data){workspace.openLora(data);navigate('comfy','workspace');},openWorkflow(data){if(data?.environmentId&&data.environmentId!==state.environmentId)select(data.environmentId);if(workspace.openWorkflow(data)!==false)navigate('comfy','workspace');},openMetadataWorkflow(data){if(workspace.openMetadataWorkflow(data)!==false)navigate('comfy','workspace');}};
 }

@@ -1,3 +1,4 @@
+import { createComposerHomePainter } from './composer-home-dom.js';
 import { VIDEO_MODEL_FIELDS as MODEL_FIELDS, resetVideoSources, restoreVideoDraft, videoFrameConstraints as frameConstraints, videoSamplingInfo, videoRecipeDraft } from './composer-video-settings.js';
 import { videoProjectPayload as projectPayload, videoPayloadFingerprint as payloadFingerprint, videoProjectFingerprint as fingerprint, videoAuthoringFingerprint as authoringFingerprint, mergeVideoProjectRefresh, recoverVideoProject, recoverVideoAudioTrack } from './composer-video-project-state.js';
 import { createSingleVideoControls } from './composer-video-single.js';
@@ -89,7 +90,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   const outputPicker=folderPicker||createFolderPicker({esc,icon});
   const resultAssets=new Map();
   let pendingSettings=null, openingResultKey='', resultAssetError=null,entryHome=true,entryHandoff=false,entryListPromise=null,entryListLoaded=false,nextHomeEnvironmentCheck=0;
-  let homeMarkup='';const homeSlotMarkup=new Map(),homeRecentMarkup=new Map();
+  const renderHome=createComposerHomePainter();
   let imageAssetTarget=null, previewChoice=0;
   const referenceSources = new Map(), referenceErrors = new Map(), recipeInputSelections = new Map();
   let referenceError = '';
@@ -149,36 +150,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const recent=state.projects.map(videoRecentWorkItem);
     return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',openDisabled:state.projectTransition,toolsHtml:`${!state.catalog?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml,contentHtml:renderComposerRecentWorks({kind:'video',items:recent,icon:'video',disabled:row=>state.projectTransition||row.environmentRegistered===false,attributesFor:row=>`data-cv-action="select-project" data-value="${esc(row.id)}"`})});
   }
-  // Media binding changes src, preload and ready classes after rendering. Diff
-  // pristine render inputs, and keep unchanged cards' parent chain connected.
   function paintHome(chooser){
-    const html=emptyWorkspaceView();if(homeMarkup===html&&chooser.firstElementChild)return;
-    const parsed=chooser.ownerDocument.createElement('div');parsed.innerHTML=html;
-    const fresh=parsed.querySelector('.composer-start-copy'),current=chooser.querySelector('.composer-start-copy');
-    const slots=[...fresh.children].map(slot=>[slot.classList[0]||slot.nodeName,slot.outerHTML]),rowsMarkup=[...parsed.querySelectorAll('.composer-recent-grid > .composer-recent-item')].map(row=>[row.querySelector('[data-composer-recent-id]')?.dataset.composerRecentId,row.outerHTML]);
-    if(!current){chooser.innerHTML=html;homeSlotMarkup.clear();homeRecentMarkup.clear();}
-    else{
-      const existing=new Map([...current.children].map(node=>[node.classList[0]||node.nodeName,node]));let cursor=current.firstElementChild;
-      for(const slot of [...fresh.children]){
-        const key=slot.classList[0]||slot.nodeName,old=existing.get(key);let node=slot;
-        if(old&&homeSlotMarkup.get(key)===slot.outerHTML)node=old;
-        else if(old&&key==='composer-start-content'){
-          const grid=old.querySelector('.composer-recent-grid'),next=slot.querySelector('.composer-recent-grid');
-          if(grid&&next){
-            const rows=new Map([...grid.children].map(row=>[row.querySelector('[data-composer-recent-id]')?.dataset.composerRecentId,row]));let position=grid.firstElementChild;
-            for(const row of [...next.children]){const id=row.querySelector('[data-composer-recent-id]')?.dataset.composerRecentId,previous=rows.get(id),retained=previous&&homeRecentMarkup.get(id)===row.outerHTML?previous:row;if(retained!==position)grid.insertBefore(retained,position);else position=position.nextElementSibling;if(previous&&previous!==retained){if(position===previous)position=previous.nextElementSibling;previous.remove();}rows.delete(id);}
-            for(const row of rows.values())row.remove();node=old;
-          }
-        }
-        if(node!==cursor)current.insertBefore(node,cursor);else cursor=cursor.nextElementSibling;
-        if(old&&old!==node){if(cursor===old)cursor=old.nextElementSibling;old.remove();}
-        existing.delete(key);
-      }
-      for(const node of existing.values())node.remove();
-    }
-    homeSlotMarkup.clear();for(const [key,markup]of slots)homeSlotMarkup.set(key,markup);
-    homeRecentMarkup.clear();for(const [key,markup]of rowsMarkup)homeRecentMarkup.set(key,markup);
-    homeMarkup=html;chooser.setAttribute('aria-busy',String(state.loading||savedListLoading));
+    renderHome(chooser,emptyWorkspaceView());
+    chooser.setAttribute('aria-busy',String(state.loading||savedListLoading));
   }
   const cancelingExports=new Set();
   const upscaleDialog=createVideoUpscale({escapeHtml:esc,icon,fetcher,navigate,onSubmit:payload=>submitUpscale(payload)});
@@ -327,7 +301,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     host.querySelector('.cv-editing-grid').hidden=blocked||empty;
     regionControls?.refresh();
     const chooser=host.querySelector('[data-cv-empty-workspace]');chooser.hidden=!empty;
-    if(empty)paintHome(chooser);else{chooser.replaceChildren();homeMarkup='';homeSlotMarkup.clear();homeRecentMarkup.clear();}
+    if(empty)paintHome(chooser);else renderHome(chooser,'');
     const placeholder=host.querySelector('[data-cv-license-blocked]');placeholder.hidden=!blocked;
     if(blocked){const html=blockedNoticeView();if(placeholder.innerHTML!==html)placeholder.innerHTML=html;}else placeholder.replaceChildren();
     const audioStatus=host.querySelector('[data-cv-preview-audio]');if(audioStatus)audioStatus.innerHTML=resultAudioView(videoFile(state.selected));
@@ -1668,7 +1642,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function mount(element,{restoreCurrent=false}={}) {
     unmount();
     if(!restoreCurrent){entryHome=!(entryHandoff||pendingSettings||pendingImage||pendingVideo);if(entryHome){archiveRecovery=false;state.project=null;state.sceneId='';state.clipId='';state.previewSource=null;state.selected=null;state.selectedId='';state.source=null;state.lastSource=null;state.guideSource=null;state.dirty=false;state.conflict=false;state.saveError='';baseline='';baselineAuthoring='';}}
-    entryHandoff=false;entryListPromise=null;entryListLoaded=false;nextHomeEnvironmentCheck=Date.now()+15000;homeMarkup='';homeSlotMarkup.clear();homeRecentMarkup.clear();
+    entryHandoff=false;entryListPromise=null;entryListLoaded=false;nextHomeEnvironmentCheck=Date.now()+15000;
     state.loading=true; host = element; controller = new AbortController(); host.innerHTML = render(); const signal = controller.signal;
     bindComposerRecentThumbnails(host,{signal});
     modelNotice.mount(host.querySelector('[data-cv-model-notice-dialog]'));

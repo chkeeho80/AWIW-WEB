@@ -560,9 +560,9 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   }
   function scheduleRelated(){
     clearTimeout(relatedTimer);relatedTimer=null;
-    if(!root||!state.selected||state.selected.startsWith('civitai:')||state.relatedError||!(Number(state.related?.relationIndex?.pending)>0))return;
+    if(!root||document.hidden||!state.selected||state.selected.startsWith('civitai:')||state.relatedError||!(Number(state.related?.relationIndex?.pending)>0))return;
     const id=state.selected,token=epoch;
-    relatedTimer=setTimeout(()=>{relatedTimer=null;if(active(token)&&state.selected===id)return loadRelated(id,{quiet:true});},2000);
+    relatedTimer=setTimeout(()=>{relatedTimer=null;if(!document.hidden&&active(token)&&state.selected===id)return loadRelated(id,{quiet:true});},2000);
   }
   function loadRelated(id,{quiet=false}={}){
     if(id.startsWith('civitai:') || isModelPackage(state.detail) || id.startsWith('package:'))return Promise.resolve();
@@ -599,9 +599,9 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   function needsPolling() { return needsMainPolling() || needsEnrichmentPolling(); }
   function schedulePoll() {
     clearTimeout(pollTimer); pollTimer = null;
-    if (!root || polling || !needsPolling()) return;
+    if (!root || document.hidden || polling || !needsPolling()) return;
     pollTimer = setTimeout(async () => {
-      if (!root) return; polling = true; const token = epoch, selected = state.selected;
+      if (!root || document.hidden) return; polling = true; const token = epoch, selected = state.selected;
       if (!needsMainPolling() && needsEnrichmentPolling()) {
         await loadDetail(selected, { quiet: true }); polling = false;
         if (active(token)) { refresh(); schedulePoll(); } return;
@@ -619,6 +619,12 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     const token = epoch; state.sourceLoading = true; refresh();
     await Promise.all([loadSources(), loadModels({ quiet: state.items.length > 0 }), ...(state.selected ? [loadDetail(state.selected, { quiet: true }),loadRelated(state.selected)] : [])]);
     if (active(token)) { refresh(); schedulePoll(); }
+  }
+  function visibilityChanged() {
+    clearTimeout(pollTimer);pollTimer=null;clearTimeout(relatedTimer);relatedTimer=null;
+    if(!root||document.hidden)return;
+    if(!polling&&!state.sourceLoading&&!state.listLoading&&!queryTimer&&!composingQuery)void reload();
+    else{schedulePoll();scheduleRelated();}
   }
   async function sourceAction(action, id = '') {
     if(id&&state.sources.find(source=>source.id===id)?.readOnly)return;
@@ -789,6 +795,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   }
   function mount(element) {
     unmount(); root = element; ++epoch; events = new AbortController(); const signal = events.signal;
+    document.addEventListener?.('visibilitychange',visibilityChanged,{signal});
     state.civitaiReturned=(globalThis.location?.hash||window.location?.hash)==='#assets/models?civitai=sync';
     if(state.civitaiReturned){state.manageOpen=true;void loadCivitaiStatus();}
     navigation.mount(root, { signal });

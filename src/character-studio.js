@@ -388,8 +388,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
     target.querySelector('.cs-character-workspace').scrollTop=workspaceScroll;target.querySelector('.cs-identity-pane').scrollTop=identityScroll;target.querySelector('.cs-reference-scroll').scrollTop=referenceScroll;
     if(keys.length){const control=[...target.querySelectorAll('button')].find(node=>!node.disabled&&keys.every(([key,value])=>node.getAttribute(key)===value));control?.focus({preventScroll:true});}
   }
-  function paintLibrary() {
-    const dialog=host?.querySelector('[data-work-picker]'),list=dialog?.querySelector('[data-work-list]');if(!list)return;
+  function paintLibrary({force=false}={}) {
+    const dialog=host?.querySelector('[data-work-picker]'),list=dialog?.querySelector('[data-work-list]');if(!list||!dialog.open&&!force)return;
     const query=workQuery.trim().toLocaleLowerCase();
     const items=(libraryMode==='trash'?collection.items.filter(row=>characterIsDeleted(row)&&!characterIsPurged(row)):liveItems()).filter(item=>[named(item),item.candidatePrompt,buildCandidatePrompt(item.appearance),tr(item.canonicalId?'identitySelected':'draft')].join(' ').toLocaleLowerCase().includes(query)).sort((a,b)=>String(b.savedAt||b.updatedAt).localeCompare(String(a.savedAt||a.updatedAt)));
     const input=dialog.querySelector('[data-work-query]');if(input&&input.value!==workQuery)input.value=workQuery;
@@ -417,7 +417,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
       <footer class="cs-execution"><div><span class="cs-status-dot${storageError?' is-error':''}"></span><span data-cs-status role="status" aria-live="polite">${esc(statusText())}</span></div><span data-cs-sync-recovery${['conflict','error'].includes(sharedStatus.phase)?'':' hidden'}>${button('retry-save',tr('retrySharedSave'),{iconName:'copy'})}</span>${pending().length?button('recover',tr('checkRequest'),{iconName:'refresh-cw',disabled:polling}):''}<span class="cs-summary" data-cs-summary>${draft?esc(summary()):''}</span></footer>
       <dialog class="cs-inspect-dialog" data-cs-inspect aria-label="${esc(tr('inspectTitle'))}"></dialog><dialog class="cs-generation-dialog" data-cs-generation-dialog aria-label="${esc(tr('viewSettings'))}"></dialog><dialog class="composer-work-dialog cs-confirm-dialog" data-cs-confirm aria-label="${esc(ex('manageCharacter'))}"></dialog><dialog class="cs-inspect-dialog cs-batch-dialog" data-cs-batch-dialog aria-label="${esc(ex('batchSelect'))}"></dialog><input type="file" data-cs-import accept="application/json,.json,.awiw-character-pack" hidden><div data-cs-picker></div><div data-cs-lora-host></div>
       ${renderWorkDialogs()}</div>`;
-    paintLibrary();if(libraryOpen)host.querySelector('[data-work-picker]').showModal();
+    paintLibrary({force:libraryOpen});if(libraryOpen)host.querySelector('[data-work-picker]').showModal();
     sourcePicker.mount(host.querySelector('[data-cs-picker]'));sourcePicker.setBusy(busy());restoreReferenceSections(sections);
     if(generationOpen!==undefined&&host.querySelector('.cs-generation-settings'))host.querySelector('.cs-generation-settings').open=generationOpen;
     if(promptOpen!==undefined&&host.querySelector('.cs-prompt'))host.querySelector('.cs-prompt').open=promptOpen;
@@ -572,7 +572,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
       if(busy())return;const epoch=loadEpoch;
       if(dirty){clearTimeout(saveTimer);if(readOnly){if(!await persist({immediate:true,touch:false}))throw new Error(storageError||tr('sharedSaveError'));}else await sync.flush();}
       if(!readOnly)await sync.loadLatest({apply:true});if(!visible()||epoch!==loadEpoch)return;
-      await refresh();if(visible())host.querySelector('[data-work-picker]').showModal();return;
+      await refresh();if(visible()){paintLibrary({force:true});host.querySelector('[data-work-picker]').showModal();}return;
     }
     if(name==='close-library'){host.querySelector('[data-work-picker]')?.close();return;}
     if(name==='copy-prompt'){await host.ownerDocument.defaultView.navigator.clipboard.writeText(characterCandidatePrompt(current()));toast(tr('copied'));return;}
