@@ -5,6 +5,6 @@ registerMessages('composerStart', {
 });
 registerMessages('composerStart', { en: { recent:'Recent works' }, ko: { recent:'최근 작업' } });
 registerMessages('composerStart',{
-  en:{noResult:'No result yet',previewLoading:'Loading preview…',resultPending:'Result not ready yet',previewUnavailable:'Preview unavailable',audioResult:'Audio result',textResult:'Text result',sourcePreview:'Source image',listenResult:'Listen to {title}'},
-  ko:{noResult:'아직 생성 결과 없음',previewLoading:'미리보기 불러오는 중…',resultPending:'결과 준비 중',previewUnavailable:'미리보기를 불러올 수 없음',audioResult:'오디오 결과',textResult:'텍스트 결과',sourcePreview:'원본 이미지',listenResult:'{title} 듣기'}
+  en:{noResult:'No linked result',previewLoading:'Loading preview…',resultPending:'Result not ready yet',previewUnavailable:'Preview unavailable',audioResult:'Audio result',textResult:'Text result',sourcePreview:'Source image',listenResult:'Listen to {title}'},
+  ko:{noResult:'연결된 결과 없음',previewLoading:'미리보기 불러오는 중…',resultPending:'결과 준비 중',previewUnavailable:'미리보기를 불러올 수 없음',audioResult:'오디오 결과',textResult:'텍스트 결과',sourcePreview:'원본 이미지',listenResult:'{title} 듣기'}
 });
