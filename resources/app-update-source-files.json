@@ -3267,14 +3267,14 @@
     },
     {
       "path": "docs/composers.en.md",
-      "sha256": "e0cd02c0dc7f7043d822d354c96de55ec1afe820b9d05a3a2b7c917dde21a07e",
-      "size": 9226,
+      "sha256": "d1f94344cc4f572129dd9efcaf19008aabd708c9ecdcf906f9d5a6727a2093d4",
+      "size": 9207,
       "text": true
     },
     {
       "path": "docs/composers.md",
-      "sha256": "54ceb8f7c2f56e1410fff4b3efb8693cc326324402724e41080080ff6097ed3d",
-      "size": 11197,
+      "sha256": "1a18b3211575acb038549003eaf3dc50741dc271b82733468fda8cdf2faa3d32",
+      "size": 11181,
       "text": true
     },
     {
@@ -8601,8 +8601,8 @@
     },
     {
       "path": "src/composer-recent.js",
-      "sha256": "09fc44c07fee63638f880519eb045e80fc4dc11247b89eb5f7f5059511a744e4",
-      "size": 11175,
+      "sha256": "835d5d51c87a43339111f3af6ee8b45bd59bf6ef6672a5a61d8dceec30187be9",
+      "size": 11235,
       "text": true
     },
     {
@@ -8913,8 +8913,8 @@
     },
     {
       "path": "src/director-start.js",
-      "sha256": "846e8afe9c0468b10083ebf7336faad47f0fc2fa07065572a6e6269c2a4fb1d6",
-      "size": 2469,
+      "sha256": "7f5b492a5b55d79fd4c70b4cafa3563bce5d09d26c44a0150d9c354847000c0e",
+      "size": 2529,
       "text": true
     },
     {

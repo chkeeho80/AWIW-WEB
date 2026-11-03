@@ -1,7 +1,7 @@
 import {t} from './i18n.js';
 import './locales/director-start.js';
 import {renderComposerStart} from './composer-start.js';
-import {renderComposerRecentWorks,bindComposerRecentImages,composerRecentThumbnail} from './composer-recent.js';
+import {renderComposerRecentWorks,bindComposerRecentImages,composerRecentThumbnail,COMPOSER_RECENT_LIMIT} from './composer-recent.js';
 import {workEscape as esc} from './composer-workbar.js';
 
 const kinds=new Set(['film','ai-influencer','music-video','radio']);
@@ -18,9 +18,9 @@ export function directorStartItems(items=[]){
 export function directorStartThumbnail(item){
   return composerRecentThumbnail(item);
 }
-export function renderDirectorStart({kind='film',items=[],openAttributes,newAttributes,workAttributes,workActionPrefix='ff',workAction='open',disabled=false,allowNew=['film','ai-influencer'].includes(kind),statusHtml='',toolsHtml='',limit=10}={}){
+export function renderDirectorStart({kind='film',items=[],openAttributes,newAttributes,workAttributes,workActionPrefix='ff',workAction='open',disabled=false,allowNew=['film','ai-influencer'].includes(kind),statusHtml='',toolsHtml='',limit=COMPOSER_RECENT_LIMIT}={}){
   if(!kinds.has(kind)||!['ff','ai','dp'].includes(workActionPrefix)||!identifier(workAction)||!Number.isSafeInteger(limit)||limit<1||limit>60)throw new TypeError('Choose a supported Director start view.');
-  const content=renderComposerRecentWorks({items:directorStartItems(items).slice(0,Math.min(limit,10)),kind:'director-'+kind,icon:icons[kind],disabled,
+  const content=renderComposerRecentWorks({items:directorStartItems(items).slice(0,Math.min(limit,COMPOSER_RECENT_LIMIT)),kind:'director-'+kind,icon:icons[kind],disabled,
     attributesFor:item=>workAttributes?workAttributes(item):`data-${workActionPrefix}-action="${workAction}" data-${workActionPrefix}-project="${esc(item.id)}"`});
   return `<div class="director-start" data-director-start="${esc(kind)}">${renderComposerStart({kind:'director-'+kind,title:tr(kind+'Title'),description:tr(kind+'Description'),openAttributes,openDisabled:disabled,toolsHtml,statusHtml,choices:[{label:tr('new'),description:tr(allowNew?kind+'NewHelp':'preparing'),icon:icons[kind],attributes:newAttributes||`data-${workActionPrefix}-action="new"`,disabled:disabled||!allowNew}],contentHtml:content})}</div>`;
 }
