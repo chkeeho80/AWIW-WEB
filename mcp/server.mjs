@@ -11,6 +11,7 @@ import { createAppToolGateway, APP_GATEWAY_NAMES, gatewayArgumentValidationHint 
 import { registerMediaTools } from './media-tools.mjs';
 import { mediaResultEnvelope } from './media-results.mjs';
 import { directorEvidenceResult } from './director-media-results.mjs';
+import { mediaAnalysisPartResult } from './media-analysis-results.mjs';
 import { mapCivitaiVisitLinks } from '../src/civitai-visit-links.js';
 import { civitaiVisitResult } from './civitai-visit-result.mjs';
 import { sanitizeMcpActor, mcpActorLabel } from './actor.mjs';
@@ -117,6 +118,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
         } else data = await execute(input, { signal: ctx.mcpReq.signal, ...(actor ? { actor } : {}) });
         if (['awiw_media_results_get','awiw_civitai_image_results_get'].includes(name)) return civitaiVisitResult(mediaResultEnvelope(data), http);
         if (name === 'awiw_app_director_evidence_part_get') return directorEvidenceResult(data);
+        if (name === 'awiw_media_analysis_part_get') return mediaAnalysisPartResult(data, input);
         let image;
         if (name === 'awiw_asset_preview' && data?.preview) {
           const preview = data.preview;
@@ -148,6 +150,8 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
         const composerOperation = /^awiw_(image_edit|video|music|voice)_(generate|save)$/.exec(name);
         const recovery = ['awiw_image_generate', 'awiw_image_save'].includes(name) && (uncertain || status === 409)
           ? ' An image generation or save may already have been accepted. Read awiw_image_job_get with the original environmentId and requestId before deciding to replay the exact same intent. Never create a new requestId to retry an uncertain generation. Deduplication is limited to retained job history; a 404 after eviction does not prove execution failed and must not trigger automatic regeneration. Accepted work can finish after a cancelled wait.'
+          : ['awiw_media_analysis_prepare', 'awiw_media_analysis_cancel'].includes(name) && (uncertain || status === 409)
+          ? ' Read awiw_media_analysis_get with the original requestId before replaying this exact media-analysis request. Accepted work or cancellation may outlive the caller wait. Never create a replacement UUID to recover an uncertain request; missing retained history does not prove nothing ran. If the source changed, inspect that exact asset again before explicitly requesting another analysis.'
           : composerOperation && (uncertain || status === 409)
           ? ` A Composer generation or save may already have been accepted. Read awiw_${composerOperation[1]}_job_get with the original request identity before deciding to replay the exact same intent. Never create a new requestId to retry an uncertain generation. Deduplication is limited to retained history; a missing old record does not prove no work ran. Accepted work can finish after a cancelled wait.`
           : /^awiw_runtime_preset_(?:save|select|default|delete)$/.test(name) && (uncertain || status === 409)

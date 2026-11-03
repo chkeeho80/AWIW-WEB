@@ -186,7 +186,7 @@ async function serveHandle(request,response,file){
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
 const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','influencerChat','influencerAuthoring','influencerProduction','directorChat','directorWorkspace','synavique','mcpAudit','activityObserver','settings',
-  'environmentMigration','modelAssetCatalog','modelRoleOverrides','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','mcpComposers','mcpImageEditSave','mcpAssets',
+  'environmentMigration','modelAssetCatalog','modelRoleOverrides','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','assetMediaAnalysis','mcpComposers','mcpImageEditSave','mcpAssets',
   'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','imageEditPromptAssist','imageEditGuidance','imageRemix','musicVideo','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'promptReferences','radioAi','musicAi','promptAi','prompts','characterStudio','composerWorks','library','activity'];
 
@@ -339,6 +339,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const voice=defer('voice','voice','/api/voice',async()=>{await composerWorks.ready();return featureFactory('voice','./backend/voice-service.mjs','createVoiceService',()=>({directory:resolve(dataDir,'voice'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Voice'),runtime:voiceRuntime,resolveAudioAsset:audioAssets.resolve,indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),saveTranscript:createVoiceTranscriptSaver({composerWorks}),onActivity}))();});
   let mcpComposers;
   const mcpAssets=await start('mcpAssets',createMcpAssets,{gallery,readRecordedComposerAsset:assetId=>mcpComposers?.recordedAssetSettings(assetId)});
+  const assetMediaAnalysis=defer('assetMediaAnalysis','media-analysis','/api/mcp/media-analysis',featureFactory('assetMediaAnalysis','./backend/asset-media-analysis.mjs','createAssetMediaAnalysis',()=>({
+    directory:resolve(dataDir,'asset-media-analysis'),resolveAssetFile:videoAssets.resolve,resolveAudioFile:audioAssets.resolve,
+    readAsset:assetId=>gallery.detail(assetId,{remote:false}),voice,
+  })),{workspace:false,idle:{isBusy:()=>false}});
   const mcpImageEditSave=await start('mcpImageEditSave',createMcpImageEditSave,{outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Image edits','MCP'),imageEdits:comfy.imageEdits,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   const saveComposerAsset=kind=>async(environmentId,promptId,body)=>{
     const result=await comfy.handle({method:'POST',path:`/api/comfy/environments/${encodeURIComponent(environmentId)}/${kind}/jobs/${encodeURIComponent(promptId)}/asset`,body});
@@ -375,7 +379,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     matches:path=>/^\/api\/director\/projects\/[A-Za-z0-9_-]{1,200}\/canvas$/.test(path),isClosing:()=>lifecycle.closing});
   lifecycle.register('directorWorkspace',()=>directorWorkspace.close());
   const directorChat=createDeferredService({load:featureFactory('directorChat','./backend/director-chat.mjs','createDirectorChatService',()=>({dataDir:resolve(dataDir),appRoot:resolve(appRoot),synavique,director,workspaceState:directorWorkspace,
-    sharedRequest:async(request,context={})=>{for(const owner of [mcpComposers,mcpAssets,imageEditPromptAssist,comfy,voice,characterMcp]){const result=await owner.handle({...request,method:request.method||'GET',query:new URLSearchParams(request.query||{}),body:request.body||{},signal:context.signal,actor:context.actor});if(result){if(result.status>=400)throw Object.assign(failure(result.status,'The shared Composer request did not finish.'),{director:result.data?.error});return result.data;}}throw failure(404,'The shared Composer route is unavailable.');},
+    sharedRequest:async(request,context={})=>{for(const owner of [mcpComposers,mcpAssets,assetMediaAnalysis,imageEditPromptAssist,comfy,voice,characterMcp]){const result=await owner.handle({...request,method:request.method||'GET',query:new URLSearchParams(request.query||{}),body:request.body||{},signal:context.signal,actor:context.actor});if(result){if(result.status>=400)throw Object.assign(failure(result.status,'The shared Composer request did not finish.'),{director:result.data?.error});return result.data;}}throw failure(404,'The shared Composer route is unavailable.');},
     ...directorChatOptions})),
     matches:path=>/^\/api\/director\/projects\/[A-Za-z0-9_-]{1,200}\/chat(?:\/|$)/.test(path),idle:{activeCount:()=>0},isClosing:()=>lifecycle.closing});
   lifecycle.register('directorChat',()=>directorChat.close());
@@ -451,6 +455,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     if(directorChat.activeCount?.())tasks.push({id:'director-chat-runs',action:'director',status:'running',titleEn:'Film director conversations',titleKo:'작품 전용 감독 대화'});
     if(influencerChat.activeCount?.())tasks.push({id:'influencer-chat-runs',action:'director',status:'running',titleEn:'AI Influencer conversations',titleKo:'AI 인플루언서 전용 대화'});
     if(influencerProduction.busy?.())tasks.push({id:'influencer-production',action:'director',status:'running',titleEn:'Preparing AI Influencer video',titleKo:'AI 인플루언서 영상 준비 중'});
+    if(assetMediaAnalysis.loading||assetMediaAnalysis.isBusy())tasks.push({id:'asset-media-analysis',action:'media-analysis',status:'running',titleEn:'Analyzing selected media',titleKo:'선택한 미디어 분석 중'});
     if(musicVideo.busy())tasks.push({id:'music-video-production',action:'music-video',status:'running',titleEn:'Music video production',titleKo:'뮤직비디오 제작'});
     if(appUpdates?.busy())tasks.push({id:'app-update-preparation',action:'update',status:'running',titleEn:'Preparing an AWIW update',titleKo:'AWIW 업데이트 준비 중'});
     return activeMutations?[...tasks,{id:'http-mutations',action:'request',status:'running',titleEn:'Saving or preparing a request',titleKo:'저장 또는 요청 준비 중'}]:tasks;
@@ -464,7 +469,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
-  const services=[appUpdates,synavique,directorWorkspace,directorChat,influencerChat,influencerAuthoring,influencerProduction,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,mcpAssets,mcpComposers,characterMcp,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,characterPacks,characterStudio,composerWorks];
+  const services=[appUpdates,synavique,directorWorkspace,directorChat,influencerChat,influencerAuthoring,influencerProduction,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,characterPacks,characterStudio,composerWorks];
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
     isForegroundBusy:()=>library.isForegroundBusy()||
@@ -724,7 +729,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // accepted mutation still retains all dependencies until httpDrain settles.
     activity.stopObserving();
     const conversations=await Promise.allSettled([directorChat,influencerChat].map(service=>Promise.resolve().then(()=>service.stop())));
-    const results=await Promise.allSettled([synavique,modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
+    const results=await Promise.allSettled([synavique,assetMediaAnalysis,modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
     const errors=[...conversations,...results].filter(result=>result.status==='rejected').map(result=>result.reason);
     if(errors.length)throw new AggregateError(errors,'Request producers could not all be stopped.');
   });

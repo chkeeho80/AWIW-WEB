@@ -32,6 +32,7 @@ import { createAppTools } from './app-tools.mjs';
 import { createAssetTools } from './asset-tools.mjs';
 import { createComposerTools } from './composer-tools.mjs';
 import { createMediaResultTools } from './media-results.mjs';
+import { createMediaAnalysisTools } from './media-analysis-tools.mjs';
 import { createCivitaiMediaResultTools } from './civitai-media-results.mjs';
 import { createSynaviqueMaterialTools } from './synavique-material-tools.mjs';
 import { createHttpTool, identifier as id, pageOffset as offset, pageLimit as limit,
@@ -110,6 +111,7 @@ export function createAwiwTools(http, options = {}) {
     ...(profile === PARTNER_PROFILE && selectedCapabilities.some(id => ['image-edit', 'video-create', 'music-create', 'voice-use'].includes(id)) ? createComposerTools(http) : []),
     ...(app ? createAppTools(http) : []),
     ...(app ? createMediaResultTools(http) : []),
+    ...(app ? createMediaAnalysisTools(http) : []),
     ...(app ? createCivitaiMediaResultTools(http) : []),
     ...(app ? createSynaviqueMaterialTools(http) : []),
   ];
