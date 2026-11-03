@@ -1,4 +1,4 @@
-.director-start {min-width:0;width:100%;}
+.director-start {display:flex;flex:1 1 auto;min-width:0;min-height:0;width:100%;}
 .director-start .composer-start {width:100%;}
 .director-saved-workspace {display:flex;flex-direction:column;min-height:100%;gap:18px;padding:24px;}
 .director-saved-workspace .director-saved-content {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(240px,1fr);gap:20px;}
