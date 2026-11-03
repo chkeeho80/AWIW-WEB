@@ -436,6 +436,9 @@ export async function createComfyVideoProjects({
     if (![1, 2].includes(project?.schemaVersion) || project.id + '.json' !== filename || !Array.isArray(project.scenes) || !Array.isArray(project.exports) || !Number.isSafeInteger(project.revision)) throw fail(503, `The saved video project ${filename} is invalid. Its file has been preserved.`);
     const original = clone(project);
     project.runs ||= [];
+    if(project.influencer||project.workspace==='ai-influencer'){
+      if(project.workspace!=='ai-influencer'||!plain(project.influencer)||project.influencer.version!==1||!ID.test(project.influencer.workId||'')||Object.keys(project.influencer).some(key=>!['version','workId'].includes(key))||project.scenes.length!==1||project.musicVideo||project.directorVerification||project.externalDirector)throw fail(503,'The saved Influencer video origin is invalid. Its file has been preserved.');
+    }
     if (project.externalDirector || project.workspace === 'director-external') {
       validateExternalDirectorVideoMetadata(project.externalDirector);
       if (project.workspace !== 'director-external' || project.scenes.length !== 1 || project.directorVerification)
@@ -592,7 +595,7 @@ export async function createComfyVideoProjects({
       }
       return registrations.get(id);
     };
-    return { items: await Promise.all([...projects.values()].filter(project => !['music-video', 'director-external'].includes(project.workspace) && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => {const exports=await Promise.all(project.exports.map(record => exportDto(project, record))),preview=videoProjectRecentPreview(project,exports);return { id: project.id, environmentId: project.environmentId,
+    return { items: await Promise.all([...projects.values()].filter(project => !['music-video', 'director-external', 'ai-influencer'].includes(project.workspace) && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => {const exports=await Promise.all(project.exports.map(record => exportDto(project, record))),preview=videoProjectRecentPreview(project,exports);return { id: project.id, environmentId: project.environmentId,
       ...(shared ? { environmentRegistered: registered(project.environmentId) } : {}),
       name: project.name, workSummary:workSummary(project), revision: project.revision, saveKind: project.saveKind || 'auto', savedAt: project.savedAt || project.updatedAt, deletedAt: project.deletedAt || null, createdAt: project.createdAt, updatedAt: project.updatedAt, sceneCount: project.scenes.length, clipCount: project.clips.length, timelineCount: project.timeline.length, run: clone(project.run), exports,preview,previewStatus:preview?'ready':['running','stopping'].includes(project.run?.status)?'pending':project.exports.some(row=>row.status==='complete'&&!row.deletedAt)||project.scenes.some(scene=>scene.candidates.some(row=>row.status==='complete'))?'unavailable':'no-result' };})) };
   }
@@ -747,6 +750,10 @@ export async function createComfyVideoProjects({
     let executionBinding = body.executionBinding === undefined || internal?.externalDirector ? undefined
       : await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     return lock('collection', () => referenceMutation(async () => {
+      if(internal?.influencer){
+        const previous=[...projects.values()].find(project=>project.influencer?.workId===internal.influencer.workId&&project.environmentId===environmentId);
+        if(previous){if(previous.deletedAt)throw fail(409,'This Influencer video project was deleted. Restore it explicitly before generating.');return dto(previous);}
+      }
       if (internal?.externalDirector) {
         const previous = [...projects.values()].find(project => project.externalDirector?.workId === internal.externalDirector.workId
           && project.externalDirector?.operationId === internal.externalDirector.operationId);
@@ -767,6 +774,7 @@ export async function createComfyVideoProjects({
       const project = { schemaVersion: 2, id, environmentId, name: label(body.name, 'Untitled video'), autoReleaseMemory: autoRelease(body.autoReleaseMemory), revision: 1, saveKind: saveKind(body.saveKind), savedAt: timestamp, deletedAt: null, createdAt: timestamp, updatedAt: timestamp, scenes: await normalizeScenes(environmentId, rows), clips, timeline: await normalizeTimeline(environmentId, body.timeline || [], clips, MAX_SCENES, []), audioTrack: await normalizeProjectAudioTrack(environmentId, body.audioTrack), clipNames: [], hiddenJobIds: [], run: null, runs: [], exports: [] };
       if (executionBinding) project.executionBinding = clone(executionBinding);
       if (internal?.musicVideo) { project.workspace = 'music-video'; project.musicVideo = clone(internal.musicVideo); }
+      if (internal?.influencer) { project.workspace='ai-influencer';project.influencer=clone(internal.influencer); }
       if (internal?.externalDirector) { project.workspace = 'director-external'; project.externalDirector = { ...clone(internal.externalDirector), sceneDigest: externalDirectorVideoSceneDigest(project.scenes[0]) }; }
       project.clipNames = await normalizeClipNames(environmentId, body.clipNames === undefined ? [] : body.clipNames, project);
       project.hiddenJobIds = await normalizeHiddenJobs(environmentId, body.hiddenJobIds === undefined ? [] : body.hiddenJobIds, project);
@@ -778,6 +786,11 @@ export async function createComfyVideoProjects({
   async function createMusicVideo(environmentId, body, musicVideo) {
     if (!plain(musicVideo) || !ID.test(musicVideo.workId || '') || JSON.stringify(musicVideo).length > 1024 * 1024) throw fail(400, 'Provide the owned music video work.');
     return create(environmentId, body, { musicVideo });
+  }
+  async function createInfluencerVideo(environmentId,body,influencer){
+    if(!plain(influencer)||Object.keys(influencer).some(key=>!['version','workId'].includes(key))||influencer.version!==1||!ID.test(influencer.workId||''))throw fail(400,'Provide one exact Influencer work origin.');
+    if(body.scenes&&body.scenes.length!==1)throw fail(400,'An Influencer work owns one independent video scene.');
+    return create(environmentId,body,{influencer});
   }
   async function setMusicVideoMetadata(environmentId, projectId, { revision, musicVideo }) {
     assertOrdinaryVideoMutation(owned(environmentId, projectId));
@@ -806,6 +819,7 @@ export async function createComfyVideoProjects({
       for(const clip of project.clips)clip.id=clipIds.get(clip.id);
       for(const clip of project.timeline)clip.id=timelineIds.get(clip.id);
       Object.assign(project,{id:randomUUID(),name:label(body.name,(source.name+' copy').slice(0,160)),revision:1,saveKind:'auto',savedAt:timestamp,deletedAt:null,createdAt:timestamp,updatedAt:timestamp,run:null,runs:[],exports:[]});
+      if(project.workspace==='ai-influencer'){delete project.workspace;delete project.influencer;}
       // Output, source and generation-time recipe records stay immutable. Only
       // the new project's editable scene and placement identities change.
       checkTimelinePlans(project);await write(project);projects.set(project.id,project);return dto(project);
@@ -1725,6 +1739,7 @@ export async function createComfyVideoProjects({
     list: (env, options) => runOperation(() => list(env, options)), listAll: options => runOperation(() => listAll(options)), create: (env, body) => runOperation(() => create(env, body)), get: (env, id) => runOperation(() => get(env, id)),
     save: (env, id, body) => runOperation(() => save(env, id, body)), generate: (env, id, body) => runOperation(() => generateProject(env, id, body)),
     createMusicVideo: (env, body, metadata) => runOperation(() => createMusicVideo(env, body, metadata)),
+    createInfluencerVideo: (env, body, metadata) => runOperation(() => createInfluencerVideo(env, body, metadata)),
     setMusicVideoMetadata: (env, id, body) => runOperation(() => setMusicVideoMetadata(env, id, body)),
     duplicate: (env, id, body) => runOperation(() => duplicate(env, id, body)),
     delete: (env, id, body) => runOperation(() => setDeleted(env, id, body, true)), restore: (env, id, body) => runOperation(() => setDeleted(env, id, body, false)),

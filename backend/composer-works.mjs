@@ -155,7 +155,7 @@ export async function createComposerWorksService({dataDir,referenceMutation=task
   async function referenceUsage(){
       const assetIds=new Set(),promptIds=new Set();
       const visit=value=>{if(Array.isArray(value)){for(const item of value)visit(item);}else if(value&&typeof value==='object')for(const [key,item] of Object.entries(value)){
-        if(['assetId','galleryId','sourceAssetId','sourceId'].includes(key)&&typeof item==='string')assetIds.add(item);
+        if(['assetId','galleryId','sourceAssetId','sourceId'].includes(key)&&typeof item==='string'||['resultAssetId','thumbnailAssetId'].includes(key)&&typeof item==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(item))assetIds.add(item);
         else if(['promptId','jobId'].includes(key)&&typeof item==='string')promptIds.add(item);
         else if(key==='jobIds'&&Array.isArray(item)){for(const id of item)if(typeof id==='string')promptIds.add(id);visit(item);}
         else if(item&&typeof item==='object')visit(item);
