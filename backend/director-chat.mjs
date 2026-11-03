@@ -141,8 +141,8 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     return { projectId: id, projectRevision: current.revision, kind: 'work', title: current.name,
       bindingDigest: createHash('sha256').update(JSON.stringify([id, current.revision])).digest('hex') };
   }
-  async function checkTarget(id, binding) {
-    if (workspaceState?.check) return workspaceState.check({ projectId: id, binding });
+  async function checkTarget(id, binding, acceptedIntentDigest) {
+    if (workspaceState?.check) return workspaceState.check({ projectId: id, binding, ...(acceptedIntentDigest ? { acceptedIntentDigest } : {}) });
     const current = await project(id);
     return { current: binding?.projectId === id && binding?.projectRevision === current.revision, reason: 'work-version-changed' };
   }
@@ -198,8 +198,15 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       onChange: () => emit(id, room, 'running', publicRun(run)), onRecord: (_message, value) => activity(value) });
     emit(id, room, 'changed'); emit(id, room, 'running', publicRun(run));
     try {
-      const active = async () => !closed && runs.get(id) === run && !run.controller.signal.aborted && Boolean(await project(id));
-      bridge = appProfileFactory ? await appProfileFactory({ roomId: room.id, runId: run.id, provider: room.provider, conversationPurpose: purpose, executionMode: mode }) : await toolsFactory({ projectId: id, mode, actor, isActive: active,
+      const active = async () => !closed && runs.get(id) === run && !run.controller.signal.aborted && roomFor(id)?.id === room.id && Boolean(await project(id));
+      run.acceptedIntentDigest = binding?.intentDigest || binding?.bindingDigest;
+      bridge = appProfileFactory ? await appProfileFactory({ workId: id, roomId: room.id, runId: run.id, provider: room.provider, conversationPurpose: purpose, executionMode: mode,
+        isActive: active, signal: run.controller.signal,
+        onIntentAccepted: ({ beforeDigest, afterDigest } = {}) => {
+          // Only the exact owner receipt verified by the server can advance
+          // this chain. Progress ticks and unrelated user edits cannot join it.
+          if (run.acceptedIntentDigest === beforeDigest && /^[a-f0-9]{64}$/.test(afterDigest || '')) run.acceptedIntentDigest = afterDigest;
+        } }) : await toolsFactory({ projectId: id, mode, actor, isActive: active,
         getProject: () => project(id), sharedRequest: typeof sharedRequest === 'function' ? async (request, context) => {
           if (!await active()) throw fail('DIRECTOR_CHAT_RUN_STALE', 'This Director response is no longer active.');
           return sharedRequest(request, { ...context, signal: context?.signal ? AbortSignal.any([run.controller.signal, context.signal]) : run.controller.signal });
@@ -233,7 +240,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       flush();
       if (run.controller.signal.aborted) throw fail('CANCELLED', 'Director response stopped.');
       let checked;
-      try { checked = await checkTarget(id, binding); } catch { checked = { current: false }; }
+      try { checked = await checkTarget(id, binding, appProfileFactory ? run.acceptedIntentDigest : undefined); } catch { checked = { current: false }; }
       // A work-wide production request can legitimately advance its own plan.
       // Exact selected-media reviews and unrelated later revisions stay stale.
       if (mode === 'production' && !binding?.nodeId && run.authoredRevision === (await project(id)).revision)

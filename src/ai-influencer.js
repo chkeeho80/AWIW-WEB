@@ -9,8 +9,6 @@ import { createComposerWorkSession } from './composer-work-session.js';
 import { createComposerHomePainter } from './composer-home-dom.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
 import { renderDirectorStart, bindDirectorStartThumbnails } from './director-start.js';
-import { createAiInfluencerChat } from './ai-influencer-chat.js';
-import { createWorkbenchRegionPanel } from './workbench-region-panel.js';
 import { createProductionMediaPreview, productionPreviewMediaUrl } from './production-media-preview.js';
 import { createFolderPicker } from './folder-picker.js';
 import { relativeOutputFolder } from './composer-prompt-tools.js';
@@ -34,22 +32,16 @@ export function influencerRecentWork(item){
 }
 
 /** One saved short-video work owns authoring, native production and its result. */
-export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},storage,workStore,chatOptions={},fetcher=(...args)=>fetch(...args),readOnly=globalThis.document?.querySelector('meta[name="awiw-character-preview"]')?.content==='read-only'}={}){
+export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},storage,workStore,fetcher=(...args)=>fetch(...args),readOnly=globalThis.document?.querySelector('meta[name="awiw-character-preview"]')?.content==='read-only'}={}){
   const tr=(name,values)=>t('aiInfluencer.'+name,values);
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   let draft=createInfluencerDraft(),originalDraft=copy(draft),appliedDraft=JSON.stringify(draft),expectedRaw=null,initialError='',storageError='';
-  let host,page,workbar,chatHost,chatPanel,events,works,characterSync,chatReload,epoch=0,setupRead=0,mountReady=false;
+  let host,page,workbar,events,works,characterSync,epoch=0,setupRead=0,mountReady=false;
   let loading=false,submitting=false,characters=[],environments=[],catalog=null,error='',snapshotExtras={},setupWorkId='',castPickerOpen=false,selectedExampleId='';
   let production=null,productionKey='',selectedAssetId='',pollTimer=null,pollPromise=null,pollFailures=0;
   const paintHome=createComposerHomePainter(),detailStates=new Map();
-  const chatRegion=createWorkbenchRegionPanel({key:'ai-influencer-chat',prefix:'aii-chat',label:()=>t('aiInfluencerChat.title'),defaultWidth:330,min:280,max:620,maxRatio:.5,collapsed:true});
   const preview=createProductionMediaPreview({getRoot:()=>host,labels:name=>tr(name==='preview'?'viewLarger':name==='close'?'closePreview':'previewError')});
   const folderPicker=createFolderPicker({icon});
-  const chat=createAiInfluencerChat({...chatOptions,fetcher,readOnly,beforeWrite:async({workId})=>{
-    if(readOnly||busy()||works?.getActiveId()!==workId)throw new Error(tr('conflict'));await flushCurrent(workId);
-  },onChanged:()=>{
-    if(!readOnly&&works&&host&&!chatReload)chatReload=works.recover().then(()=>readProduction()).catch(cause=>{error=cause.message;paintStatus();}).finally(()=>{chatReload=null;});
-  }});
   try{
     if(!storage?.getItem||!storage?.setItem)throw new Error(tr('storageError'));
     expectedRaw=storage.getItem(legacyKey);
@@ -76,17 +68,10 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
     works.capture();await works.flush();
     if(workId!==works.getActiveId()||['pending','error','saving','recovered'].includes(works.getSaveStatus().phase))throw new Error(tr('conflict'));
   }
-  function updateChat(){
-    if(!chatHost||!works)return;
-    const active=works.getState().items.find(item=>item.id===works.getActiveId()&&!item.deletedAt);
-    const ready=works.hasCurrent()&&active&&(readOnly||workStore&&works.isAcknowledged(active.id)&&!['error','loading','recovered'].includes(works.getSaveStatus().phase));
-    if(chatPanel)chatPanel.hidden=!works.hasCurrent();
-    chat.update(ready&&!chatRegion.isCollapsed()?{id:active.id,revision:works.getRevision(),name:active.title}:null);chatRegion.restore();
-  }
   function workChanged(){
     if(!host||!mountReady)return;
     if(works.getActiveId()!==(page.dataset.workId||'')||!works.hasCurrent())render();
-    else{workbar.innerHTML=works.render({toolsHtml:workTools()});works.paint();updateChat();if(!readOnly&&!loading&&setupWorkId===works.getActiveId()&&production?.workId!==works.getActiveId()&&!pollPromise)void readProduction();}
+    else{workbar.innerHTML=works.render({toolsHtml:workTools()});works.paint();if(!readOnly&&!loading&&setupWorkId===works.getActiveId()&&production?.workId!==works.getActiveId()&&!pollPromise)void readProduction();}
   }
   async function prepareWorks(){
     if(works)return;
@@ -127,13 +112,13 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   function paintStatus(){if(!host)return;const props=viewProps(),node=page?.querySelector('[data-ai-status]');if(node)node.textContent=props.error||(submitting?tr('busy'):loading?tr('loading'):readOnly?tr('readOnly'):production?.needsSync?tr('pending'):tr('generateHint'));for(const button of page?.querySelectorAll('[data-ai-action=generate]')||[])button.disabled=!props.canGenerate;works?.paint();}
   function render(){
     if(!host?.isConnected||!page)return;
-    if(!works||!mountReady){workbar.hidden=true;if(chatPanel)chatPanel.hidden=true;if(!page.querySelector('.aii-entry-loading'))page.replaceChildren(createWorkspaceLoading({document:page.ownerDocument,label:t('shell.workspaceLoading'),className:'aii-entry-loading'}));return;}
+    if(!works||!mountReady){workbar.hidden=true;if(!page.querySelector('.aii-entry-loading'))page.replaceChildren(createWorkspaceLoading({document:page.ownerDocument,label:t('shell.workspaceLoading'),className:'aii-entry-loading'}));return;}
     const workId=works.getActiveId()||'',same=page.dataset.workId===workId,focused=host.ownerDocument.activeElement,focusKey=focused?.dataset.aiField,selection=focused?.selectionStart;
     const scroll=page.querySelector('.aii-form-scroll')?.scrollTop||0;
     rememberDetails();workbar.hidden=!works.hasCurrent();workbar.innerHTML=works.hasCurrent()?works.render({toolsHtml:workTools()}):'';
     host.querySelector('.ai-influencer').classList.toggle('aii-home',!works.hasCurrent());page.dataset.workId=workId;
     if(!works.hasCurrent()){
-      clearTimeout(pollTimer);productionKey='';paintHome(page,renderDirectorStart({kind:'ai-influencer',workActionPrefix:'ai',items:works.getRecentItems().map(influencerRecentWork),openAttributes:'data-work-action="open"',newAttributes:'data-work-action="new"',disabled:!works.canCreateWork(),statusHtml:initialError?esc(initialError):''}));works.paint();updateChat();return;
+      clearTimeout(pollTimer);productionKey='';paintHome(page,renderDirectorStart({kind:'ai-influencer',workActionPrefix:'ai',items:works.getRecentItems().map(influencerRecentWork),openAttributes:'data-work-action="open"',newAttributes:'data-work-action="new"',disabled:!works.canCreateWork(),statusHtml:initialError?esc(initialError):''}));works.paint();return;
     }
     const props=viewProps(),key=mediaKey(props),workspace=same&&key===productionKey?page.querySelector('.aii-workspace'):null;
     if(workspace){
@@ -146,7 +131,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
     }else page.innerHTML=renderInfluencerWorkspace(props);
     productionKey=key;restoreDetails();const pane=page.querySelector('.aii-form-scroll');if(pane)pane.scrollTop=scroll;
     if(focusKey){const input=[...page.querySelectorAll('[data-ai-field]')].find(node=>node.dataset.aiField===focusKey);if(input&&!input.disabled){input.focus({preventScroll:true});if(Number.isInteger(selection)&&input.tagName!=='SELECT'&&input.type!=='number')input.setSelectionRange?.(selection,selection);}}
-    works.paint();updateChat();paintProduction();paintStatus();
+    works.paint();paintProduction();paintStatus();
   }
   const mediaKey=props=>JSON.stringify([works?.getActiveId(),props.selectedTake?.id,props.selectedTake?.url,props.selectedTake?.downloadUrl,props.takes.map(item=>[item.id,item.url,item.downloadUrl,item.delivery]),props.production.status]);
   function paintProduction(){
@@ -232,6 +217,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   }
   async function action(node){
     const name=node.dataset.aiAction,id=node.dataset.id||node.dataset.value;
+    if(name==='ai-create'){if(readOnly||busy()||!works?.hasCurrent())return;const workId=works.getActiveId();await flushCurrent(workId);if(host&&works.getActiveId()===workId)navigate('director/ai-influencer?view=ai&work='+encodeURIComponent(workId));return;}
     if(name==='open'){if(!busy())await works.openWork(node.dataset.aiProject);return;}
     if(name==='studio'){navigate('composer','character-studio');return;}
     if(name==='copy'){await host.ownerDocument.defaultView.navigator.clipboard.writeText(prompt());toast(tr('copied'));return;}
@@ -252,21 +238,21 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   }
   function mount(target,{restoreCurrent=false}={}){
     unmount();host=target;events=new host.ownerDocument.defaultView.AbortController();const signal=events.signal;
-    host.innerHTML='<div class="ai-influencer creation-workbench"><div data-ai-workbar></div><div class="aii-body" '+chatRegion.layoutAttributes()+'>'+chatRegion.render({id:'aii-chat-content',heading:false,content:'<aside data-ai-chat></aside>'})+'<main data-ai-page></main></div></div>';
-    page=host.querySelector('[data-ai-page]');workbar=host.querySelector('[data-ai-workbar]');chatHost=host.querySelector('[data-ai-chat]');chatPanel=host.querySelector('[data-aii-chat-region-panel]');
-    chat.mount(chatHost);chatHost.querySelector('.fc-tools')?.insertAdjacentHTML('beforeend',chatRegion.headerToggle({id:'aii-chat-content'}));chatRegion.mount(host,{signal});bindDirectorStartThumbnails(host,{signal});render();
-    host.addEventListener('click',event=>{if(event.target.closest('[data-aii-chat-region-toggle]')){updateChat();return;}const node=event.target.closest('[data-ai-action]');if(node&&!node.disabled)void action(node).catch(cause=>{error=cause.message;toast(error,{kind:'error'});paintStatus();});},{signal});
+    host.innerHTML='<div class="ai-influencer creation-workbench"><div data-ai-workbar></div><div class="aii-body"><main data-ai-page></main></div></div>';
+    page=host.querySelector('[data-ai-page]');workbar=host.querySelector('[data-ai-workbar]');
+    bindDirectorStartThumbnails(host,{signal});render();
+    host.addEventListener('click',event=>{const node=event.target.closest('[data-ai-action]');if(node&&!node.disabled)void action(node).catch(cause=>{error=cause.message;toast(error,{kind:'error'});paintStatus();});},{signal});
     host.addEventListener('input',event=>{const node=event.target;if(readOnly||busy()||!node.matches('[data-ai-field]')||node.tagName==='SELECT'||node.type==='checkbox')return;setField(node);},{signal});
     host.addEventListener('change',event=>{const node=event.target;if(readOnly||busy()||!node.matches('[data-ai-field]')||node.disabled)return;if(node.tagName==='SELECT'||node.type==='checkbox'){const environment=node.dataset.aiField==='environmentId';setField(node);if(environment)void refresh();}else if(node.type==='number')render();},{signal});
     host.ownerDocument.addEventListener('visibilitychange',()=>{if(host?.ownerDocument.visibilityState==='hidden')clearTimeout(pollTimer);else void readProduction();},{signal});
     const parameters=new URLSearchParams((host.ownerDocument.defaultView.location.hash||'').split('?')[1]||''),requestedCharacter=parameters.get('characterId'),requestedWork=parameters.get('work')||parameters.get('workId'),own=epoch;
     return prepareWorks().then(async()=>{if(own!==epoch||!host)return;await works.mount(host,{restoreCurrent});if(own!==epoch||!host)return;mountReady=true;render();
-      if(!restoreCurrent&&identifier(requestedWork)){if(!await works.openWork(requestedWork))toast(tr('workUnavailable'),{kind:'error'});}
+      if(!restoreCurrent&&identifier(requestedWork)){if(workStore)await works.recover();if(!await works.openWork(requestedWork))toast(tr('workUnavailable'),{kind:'error'});}
       else if(!restoreCurrent&&identifier(requestedCharacter))await works.createWork({snapshot:{draft:createInfluencerDraft({characterId:requestedCharacter})},title:tr('untitled')});
       else if(works.hasCurrent()&&setupWorkId!==works.getActiveId())await refresh();if(own===epoch&&host)render();
     }).catch(cause=>{if(own===epoch&&host){error=cause.message;page.textContent=error;}});
   }
-  function unmount(){epoch++;setupRead++;clearTimeout(pollTimer);pollPromise=null;setupWorkId='';mountReady=false;preview.close();folderPicker.cancel();chat.unmount();chatRegion.dispose();works?.unmount();events?.abort();loading=false;submitting=false;host=null;page=null;workbar=null;chatHost=null;chatPanel=null;}
+  function unmount(){epoch++;setupRead++;clearTimeout(pollTimer);pollPromise=null;setupWorkId='';mountReady=false;preview.close();folderPicker.cancel();works?.unmount();events?.abort();loading=false;submitting=false;host=null;page=null;workbar=null;}
   function showHome(){if(!host||busy())return false;if(works?.showHome()===false)return false;render();return true;}
   return {mount,unmount,showHome};
 }

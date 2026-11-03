@@ -4,6 +4,7 @@ import { newComposerEnvironment } from '../src/composer-execution-environment.js
 import { characterIsDeleted, CHARACTER_REFERENCE_ROLES } from '../src/character-studio-state.js';
 import { INFLUENCER_RECIPE_ID, INFLUENCER_AUDIO_MODES, INFLUENCER_OUTPUT_FORMATS, INFLUENCER_PRESETS, INFLUENCER_ACTION_EXAMPLES, INFLUENCER_PORTRAIT_PRESETS, createInfluencerDraft, normalizeInfluencerDraft, selectInfluencerReferences, influencerAudioMode, applyInfluencerAudioMode, influencerDurationOptions, buildInfluencerSettings } from '../src/ai-influencer-settings.js';
 import { parseInfluencerMcp, prepareInfluencerProductionDraft, influencerDraftPatchSchema } from './ai-influencer-mcp-contracts.mjs';
+import { influencerIntentDigest } from './ai-influencer-intent.mjs';
 
 const collectionPath='/api/composer/works/ai-influencer';
 const copy=value=>structuredClone(value);
@@ -91,8 +92,18 @@ export function createAiInfluencerAuthoring({composerWorks,characterStudio,video
     const state=copy(collection.state),target=state.items.find(row=>row.id===parsed.workId);
     if(parsed.patch&&Object.keys(parsed.patch).length)target.snapshot.draft=patchDraft(target.snapshot.draft,parsed.patch);
     if(parsed.title!==undefined)target.title=parsed.title.trim();
-    if(!isDeepStrictEqual(item,target)){const stamp=new Date().toISOString();Object.assign(target,{updatedAt:stamp,savedAt:stamp,saveKind:'manual'});await composerWorks.handle({method:'PUT',path:collectionPath,body:{revision:collection.revision,state}});}
-    return {...await authoring(parsed.workId),updated:true};
+    const beforeDigest=influencerIntentDigest(parsed.workId,item),afterDigest=influencerIntentDigest(parsed.workId,target);
+    let writeReceipt={version:1,workId:parsed.workId,beforeRevision:collection.revision,revision:collection.revision,beforeDigest,afterDigest};
+    if(!isDeepStrictEqual(item,target)){
+      const stamp=new Date().toISOString();Object.assign(target,{updatedAt:stamp,savedAt:stamp,saveKind:'manual'});
+      const saved=(await composerWorks.handle({method:'PUT',path:collectionPath,body:{revision:collection.revision,state}}))?.data;
+      const committed=saved?.state?.items.find(row=>row.id===parsed.workId);
+      // A later read may already contain another user's write. Stamp only the
+      // immutable original commit receipt, never that later read's intent.
+      writeReceipt=saved?.revision===collection.revision+1&&committed&&influencerIntentDigest(parsed.workId,committed)===afterDigest
+        ?{...writeReceipt,revision:saved.revision}:null;
+    }
+    return {...await authoring(parsed.workId),updated:true,...(writeReceipt?{writeReceipt}:{})};
   }
   async function preflight(workId){
     const work=await authoring(workId),ctx=await context(work.normalizedDraft||{}),blockers=[...ctx.blockers];let draft=null,settings=null,duration=null;

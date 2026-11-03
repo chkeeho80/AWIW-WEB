@@ -294,7 +294,13 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
     // copy: no file rewrite, job refresh, admission or catalog mutation.
     return { kind: 'image-edit', settings: record.nativeInterface?nativeComposerSettings(record.settings):composerSettings(record.settings) };
   }
-  return { catalog, generate, get, save, saveNativeResult, recordedAssetSettings, async handle({ method, path: route, query = {}, body = {} }) {
+  // Internal read projection: never reconcile, materialize, save or generate.
+  const peek = ({ kind, environmentId, requestId, nativeInterface } = {}) => {
+    const record = state.requests.find(row => row.kind === kind && row.environmentId === environmentId && row.requestId === requestId
+      && (nativeInterface === undefined || Boolean(row.nativeInterface) === nativeInterface));
+    return record ? structuredClone(record) : null;
+  };
+  return { catalog, generate, get, save, saveNativeResult, recordedAssetSettings, peek, async handle({ method, path: route, query = {}, body = {} }) {
     const match = /^\/api\/mcp-composers\/(video|music|image-edit|voice)(-native)?\/(catalog|generate|save|result-save|jobs\/([^/]+))$/.exec(route);
     if (!match) return null;
     if (query instanceof URLSearchParams) query = Object.fromEntries(query);

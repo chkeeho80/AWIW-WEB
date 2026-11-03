@@ -2,6 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('aiInfluencer', {
   en: {
+    aiCreate:'AI Create',
     environmentHelp:'Shows the currently selected environment. Review execution settings in Video Composer.',
     error_RECIPE_UNAVAILABLE:'H3 Ref2VA must be available in the selected environment.',error_REFERENCE_MODE_UNSUPPORTED:'H3 Ref2VA must support multiple reference images.',error_AUDIO_MODEL_REQUIRED:'Choose a video model with its required audio components available.',error_INPUT_INVALID:'Check the scene text and video settings.',error_SOURCE_REQUIRED:'Choose a character reference image.',
     referenceSize:'Reference image detail',referenceSize_match:'Match output size',referenceSize_max:'Keep more detail · max',referenceSizeHelp:'Choose how H3 resizes reference images internally. Match follows the output size; max retains more reference detail. Original files and the 9:16 output size stay unchanged. Max may require more processing time and memory.',
@@ -19,6 +20,7 @@ registerMessages('aiInfluencer', {
     error_MODEL_UNAVAILABLE:'Choose an available H3 Ref2VA reference video model.',error_PORTRAIT_UNSUPPORTED:'This model does not support the requested 9:16 size. Choose another model; the aspect ratio will stay 9:16.',error_DURATION_UNSUPPORTED:'The selected model does not support this length. Choose another length or model.',error_AUDIO_UNAVAILABLE:'Scene sound, speech and singing need native audio support. Prepare the video model’s audio components before continuing.',
   },
   ko: {
+    aiCreate:'AI로 만들기',
     environmentHelp:'현재 선택된 환경을 표시합니다. 최종 실행 설정은 영상 컴포저에서 확인하세요.',
     error_RECIPE_UNAVAILABLE:'선택한 환경에서 H3 Ref2VA를 사용할 수 있어야 합니다.',error_REFERENCE_MODE_UNSUPPORTED:'H3 Ref2VA의 다중 참조 생성이 지원되어야 합니다.',error_AUDIO_MODEL_REQUIRED:'필요한 소리 구성요소가 준비된 영상 모델을 선택하세요.',error_INPUT_INVALID:'장면 내용과 영상 설정을 확인하세요.',error_SOURCE_REQUIRED:'캐릭터 참조 이미지를 선택하세요.',
     referenceSize:'참조 이미지 디테일',referenceSize_match:'출력 크기에 맞춤 · match',referenceSize_max:'더 많은 디테일 유지 · max',referenceSizeHelp:'H3 내부의 참조 이미지 리사이즈 방식을 선택합니다. match는 출력 크기에 맞추고 max는 더 많은 참조 디테일을 유지합니다. 원본 파일과 9:16 출력 크기는 유지됩니다. max는 처리 시간과 메모리 사용량이 늘어날 수 있습니다.',

@@ -16,6 +16,8 @@ import { describeActivityRequest } from './backend/activity-requests.mjs';
 import { createReadStream } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { createInfluencerRunLeases } from './backend/influencer-run-leases.mjs';
 import { pipeline } from 'node:stream/promises';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -185,13 +187,15 @@ async function serveHandle(request,response,file){
 }
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
-const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','influencerChat','influencerAuthoring','influencerProduction','directorChat','directorWorkspace','synavique','mcpAudit','activityObserver','settings',
+const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','influencerRunLeases','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','influencerChat','influencerWorkspace','influencerAuthoring','influencerProduction','directorChat','directorWorkspace','synavique','mcpAudit','activityObserver','settings',
   'environmentMigration','modelAssetCatalog','modelRoleOverrides','hashEnrichment','components','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','assetMediaAnalysis','mcpComposers','mcpImageEditSave','mcpAssets',
   'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','imageEditPromptAssist','imageEditGuidance','imageRemix','musicVideo','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'promptReferences','radioAi','musicAi','promptAi','prompts','characterStudio','composerWorks','library','activity'];
 
 export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},directorChatOptions={},influencerChatOptions={},nativeFolderPicker,serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
   const lifecycle=createServiceLifecycle({order:appCloseOrder});
+  const influencerRunLeases=createInfluencerRunLeases({instanceId:randomUUID()});
+  lifecycle.register('influencerRunLeases',()=>influencerRunLeases.close());
   const servePreview=createComfyPreviewResponder();
   const start=(name,factory,options)=>lifecycle.start(name,()=> (serviceFactories[name]||factory)(options));
   try {
@@ -219,7 +223,16 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       const address=server.address();
       if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
       const {createSynaviqueAppTools}=await import('./backend/synavique-app-tools.mjs');
-      return createSynaviqueAppTools({...binding,appRoot:resolve(appRoot),baseUrl:'http://127.0.0.1:'+address.port});
+      const lease=binding.conversationPurpose==='director-ai-influencer'?await influencerRunLeases.issue({...binding,
+        beginCall:(context,request,call)=>influencerWorkspace.beginCall(context,request,call),
+        finishCall:async(_context,_request,result,{admission})=>{
+          const recorded=await influencerWorkspace.finishCall(admission,result);
+          if(recorded?.acceptedIntent)binding.onIntentAccepted?.(recorded.acceptedIntent);
+        },
+        failCall:(_context,_request,error,{admission})=>influencerWorkspace.failCall(admission,error),
+      }):undefined;
+      try{return createSynaviqueAppTools({...binding,...(lease?{lease}:{}),appRoot:resolve(appRoot),baseUrl:'http://127.0.0.1:'+address.port});}
+      catch(error){lease?.close();throw error;}
     });
   const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({dataDir:resolve(dataDir),appRoot:resolve(appRoot),
     gallery,prepareImageSource:(environmentId,input)=>comfy.imageEdits.source(environmentId,input),
@@ -383,7 +396,16 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     ...directorChatOptions})),
     matches:path=>/^\/api\/director\/projects\/[A-Za-z0-9_-]{1,200}\/chat(?:\/|$)/.test(path),idle:{activeCount:()=>0},isClosing:()=>lifecycle.closing});
   lifecycle.register('directorChat',()=>directorChat.close());
-  const influencerChat=createDeferredService({load:featureFactory('influencerChat','./backend/ai-influencer-chat.mjs','createAiInfluencerChatService',()=>({dataDir:resolve(dataDir),synavique,composerWorks,appProfileFactory,...influencerChatOptions})),
+  const influencerWorkspace=createDeferredService({load:featureFactory('influencerWorkspace','./backend/ai-influencer-workspace.mjs','createAiInfluencerWorkspace',()=>({dataDir:resolve(dataDir),composerWorks,characterStudio,
+    readAsset:id=>gallery.detail(id),readComposerReceipt:input=>mcpComposers.peek(input),readProductionState:workId=>influencerProduction.peek(workId),requestOwner:async request=>{
+      for(const owner of [mcpComposers,characterMcp,influencerAuthoring,influencerProduction,comfy]){
+        const result=await owner.handle({...request,method:request.method||'GET',query:new URLSearchParams(request.query||{}),body:request.body||{}});
+        if(result)return result;
+      }
+      throw failure(404,'The original production receipt is unavailable.');
+    }})),matches:path=>/^\/api\/ai-influencer\/works\/[A-Za-z0-9_-]{1,200}\/canvas(?:\/select)?$/.test(path),isClosing:()=>lifecycle.closing});
+  lifecycle.register('influencerWorkspace',()=>influencerWorkspace.close());
+  const influencerChat=createDeferredService({load:featureFactory('influencerChat','./backend/ai-influencer-chat.mjs','createAiInfluencerChatService',()=>({dataDir:resolve(dataDir),synavique,composerWorks,workspaceState:influencerWorkspace,appProfileFactory,...influencerChatOptions})),
     matches:path=>/^\/api\/ai-influencer\/works\/[A-Za-z0-9_-]{1,200}\/chat(?:\/|$)/.test(path),idle:{activeCount:()=>0},isClosing:()=>lifecycle.closing});
   lifecycle.register('influencerChat',()=>influencerChat.close());
   const influencerAuthoring=createDeferredService({load:featureFactory('influencerAuthoring','./backend/ai-influencer-authoring.mjs','createAiInfluencerAuthoring',()=>({composerWorks,characterStudio,videoCatalog:comfy.videos.catalog,listEnvironments:()=>comfy.listEnvironments()})),
@@ -469,7 +491,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
-  const services=[appUpdates,synavique,directorWorkspace,directorChat,influencerChat,influencerAuthoring,influencerProduction,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,characterPacks,characterStudio,composerWorks];
+  const services=[appUpdates,synavique,directorWorkspace,directorChat,influencerChat,influencerWorkspace,influencerAuthoring,influencerProduction,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,characterPacks,characterStudio,composerWorks];
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
     isForegroundBusy:()=>library.isForegroundBusy()||
@@ -487,7 +509,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // Presentation preference travels beside canonical API payloads so MCP
     // validators and remote submission identities keep their original URLs.
     request.civitaiVisitDomain=()=>civitai.settings().preferredDomain;
-    let activeMutation=false,pathname;
+    let activeMutation=false,pathname,workTicket;
     try{
       if(lifecycle.closing)throw failure(503,'The local server is shutting down.');
       if(!allowedRequest(request)){send(request,response,403,{error:{message:'Only requests from this local app are allowed.'}});return;}
@@ -500,12 +522,16 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(!['GET','HEAD','POST','PUT','DELETE'].includes(method))throw failure(405,'Method not allowed');
         const mutation=['POST','PUT','DELETE'].includes(method);
         if(mutation&&request.headers['x-awiw-request']!=='1')throw failure(403,'The AWIW request header is required.');
-        // Local bounded metadata only; no workflow state or permission change.
-        if(pathname==='/api/director/mcp/timing'&&method==='GET'){send(request,response,200,directorTimingSnapshot());return;}
         if(mutation&&runtimeControl.updateMaintenance)throw failure(503,'AWIW is checking the replacement version before accepting changes.');
         if(mutation&&runtimeControl.state!=='running'&&!pathname.startsWith('/api/app/runtime'))throw failure(503,'The local server is preparing to stop, update or restart.');
         // Cover uploads and generation preparation before their owner has a job.
         if(mutation&&!pathname.startsWith('/api/app/runtime')&&!pathname.startsWith('/api/app/updates')){activeMutations++;activeMutation=true;}
+        const body=mutation?await readJson(request,requestJsonBodyLimit(pathname,requestBodyLimits)):null;
+        signal.throwIfAborted();
+        const runLease=request.headers['x-awiw-influencer-run-lease'];
+        if(runLease!==undefined)workTicket=await influencerRunLeases.begin(runLease,{method,path:pathname,query:Object.fromEntries(url.searchParams),body:body||{}});
+        // Even read-only early returns honor an explicitly supplied run lease.
+        if(pathname==='/api/director/mcp/timing'&&method==='GET'){send(request,response,200,directorTimingSnapshot());return;}
         const workspaceReady=method==='GET'&&/^\/api\/workspaces\/([a-z-]+)\/ready$/.exec(pathname);
         if(workspaceReady){
           const entry=workspaces.get(workspaceReady[1]);
@@ -513,8 +539,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           await entry.service.ready();
           send(request,response,200,{workspace:workspaceReady[1],ready:true});return;
         }
-        const body=mutation?await readJson(request,requestJsonBodyLimit(pathname,requestBodyLimits)):null;
-        signal.throwIfAborted();
         if(mutation&&pathname.startsWith('/api/gallery/sources'))await library.yieldBackgroundHashes();
         // Read a small before-change snapshot only for changes recorded here.
         // This preserves removed names and avoids logging no-op preferences.
@@ -561,6 +585,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
             ...(service===mcpEventsHttp?{eventsBridgeKey:request.headers['x-awiw-events-bridge']}:{ }),
             ...(directorContext||{})});
           if(!result)continue;
+          await workTicket?.finish(result);
           activity.capture(describeActivityRequest(activityContext,result));
           if(result.afterResponse){
             response.once('finish',()=>setImmediate(()=>Promise.resolve().then(()=>result.afterResponse()).catch(()=>console.error('AWIW server action could not be completed.'))));
@@ -697,6 +722,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       const info=await stat(path);if(!info.isFile())throw failure(404,'Not found');
       serveFile(request,response,path,info,contentTypes[extname(path).toLowerCase()]||'application/octet-stream');
     }catch(error){
+      try{await workTicket?.fail(error);}catch{/* The original admission stays retained for exact receipt recovery. */}
       if(signal.aborted||request.aborted||response.destroyed||response.writableEnded)return;
       if(response.headersSent){response.destroy();return;}
       const shutdownAbort=lifecycle.closing&&(error.name==='AbortError'||error.code==='ABORT_ERR');
@@ -720,7 +746,12 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       if(error.committed===true)detail.committed=true;
       if(code!==500&&typeof error.sourceUrl==='string'&&/^https:\/\/huggingface\.co\//.test(error.sourceUrl))detail.sourceUrl=error.sourceUrl;
       send(request,response,code,{error:detail});
-    }finally{if(activeMutation)activeMutations--;}
+    }finally{
+      // Non-feature API reads have no journal entry, but their ticket must also
+      // settle. Finished/failed tickets are idempotent and never dispatch again.
+      try{await workTicket?.finish(null);}catch{/* An admitted owner's locator remains retained for recovery. */}
+      if(activeMutation)activeMutations--;
+    }
   }));
   const httpLifecycle=createHttpLifecycle(server,{...httpShutdownOptions,observeRequest:directorTimingHttpObserver});
   lifecycle.register('httpStop',()=>httpLifecycle.stop());

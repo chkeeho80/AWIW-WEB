@@ -3,16 +3,17 @@ const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, v
 
 // The owner supplies every node and relationship. Layout adds view coordinates,
 // never missing production stages or inferred media relationships.
-export function layoutProductionGraph(graph = {}) {
+export function layoutProductionGraph(graph = {}, { kinds: requestedKinds = kinds } = {}) {
+  const order = [...new Set((Array.isArray(requestedKinds) ? requestedKinds : kinds).filter(value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(value) && value !== 'other'))].slice(0, 20);
   const seen = new Set(), groups = new Map();
   for (const node of (Array.isArray(graph.nodes) ? graph.nodes : []).slice(0, 800)) {
     if (!node || typeof node.id !== 'string' || !node.id || seen.has(node.id)) continue;
     seen.add(node.id);
-    const kind = kinds.includes(node.kind) ? node.kind : 'other';
+    const kind = order.includes(node.kind) ? node.kind : 'other';
     if (!groups.has(kind)) groups.set(kind, []);
     groups.get(kind).push(node);
   }
-  const columns = [...kinds, 'other'].filter(kind => groups.has(kind)), nodes = [];
+  const columns = [...order, 'other'].filter(kind => groups.has(kind)), nodes = [];
   columns.forEach((kind, column) => groups.get(kind).forEach((node, row) => {
     nodes.push({ ...node, x: 32 + column * 308, y: 72 + row * 204, width: 242, height: 164 });
   }));

@@ -115,8 +115,9 @@ function safePath(value) {
   check(decoded);
 }
 
-export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl = fetch, timeoutMs = 30000, maxResponseBytes = 1_000_000, eventsKey } = {}) {
+export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl = fetch, timeoutMs = 30000, maxResponseBytes = 1_000_000, eventsKey, influencerRunLease } = {}) {
   if (eventsKey !== undefined && (typeof eventsKey !== 'string' || !/^[a-f0-9]{64}$/.test(eventsKey))) throw fail(400, 'Use a managed Events bridge.');
+  if (influencerRunLease !== undefined && (typeof influencerRunLease !== 'string' || !/^[a-f0-9]{64}$/.test(influencerRunLease))) throw fail(400, 'Use a server-issued AI creation run lease.');
   if (typeof url !== 'string' || !/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?\/?$/i.test(url)) throw fail(400, 'Use an HTTP loopback AWIW server address.');
   let base;
   try { base = new URL(url); } catch { throw fail(400, 'Use an HTTP loopback AWIW server address.'); }
@@ -175,6 +176,7 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
         if (controller.signal.aborted) throw controller.signal.reason;
         return fetchImpl(target.href, { method, redirect: 'manual', signal: controller.signal,
           headers: { Accept: 'application/json', 'x-awiw-request': '1',
+            ...(influencerRunLease !== undefined ? { 'x-awiw-influencer-run-lease': influencerRunLease } : {}),
             ...(eventsKey !== undefined && method === 'POST' && path === '/api/mcp/events/protocol'
               ? { 'x-awiw-events-bridge': eventsKey } : {}),
             ...timingHeaders,

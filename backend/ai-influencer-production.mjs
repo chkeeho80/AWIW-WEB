@@ -112,6 +112,16 @@ export async function createAiInfluencerProduction({dataDir,composerWorks,charac
       }catch(error){errors.push({projectId:binding.projectId,message:String(error.message).slice(0,1000)});}
     }
     takes.sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
+    // Keep the already verified original request result independently of the
+    // user's current selection. Canvas reads must not reconcile native jobs.
+    const resultReceipts=[];
+    for(const request of row.requests){
+      if(request.resultReceipt||!request.runId)continue;
+      const take=takes.filter(take=>take.status==='complete'&&take.assetStatus==='complete'&&take.assetId
+        &&take.projectId===request.projectId&&take.environmentId===request.environmentId&&take.runId===request.runId).at(-1);
+      if(take)resultReceipts.push({requestId:request.requestId,receipt:Object.fromEntries(['assetId','projectId','environmentId','promptId','runId','fileIndex'].map(key=>[key,take[key]]))});
+    }
+    if(resultReceipts.length)await commit(workId,current=>{for(const result of resultReceipts){const request=current.requests.find(request=>request.requestId===result.requestId);if(request&&!request.resultReceipt)request.resultReceipt=result.receipt;}return current;});
     let op=latest(workId),project=projects.find(item=>item.id===op?.projectId)||projects.at(-1)||null;
     if(op&&project&&['submitting','running','stopping','uncertain'].includes(op.phase)){
       const run=project.run;
@@ -199,7 +209,9 @@ export async function createAiInfluencerProduction({dataDir,composerWorks,charac
     return queue(workId,async()=>{const current=await synchronize(workId),take=current.takes.find(row=>row.assetId===body.assetId&&row.status==='complete');if(!take)throw fail(409,'RESULT_OWNER','This asset is not a verified completed take of this Influencer work.');const project=await ownedProject(workId,take);if(active(project.run))throw fail(409,'PROJECT_BUSY','Wait for or stop the current video before selecting another take.');const scenes=clone(project.scenes);scenes[0].selectedCandidateId=take.promptId;await videoProjects.save(take.environmentId,project.id,{revision:project.revision,scenes});await commit(workId,row=>({...row,selection:{...Object.fromEntries(['assetId','projectId','environmentId','promptId','fileIndex'].map(key=>[key,take[key]])),requestId:latest(workId)?.requestId||''}}));return synchronize(workId);});
   }
   const get=workId=>queue(workId,()=>synchronize(workId));
-  return {get,generate,stop,select,busy:()=>controllers.size>0,
+  // Canvas reads the existing retained owner state without synchronize writes.
+  const peek=workId=>record(workId)?clone(record(workId)):null;
+  return {get,generate,stop,select,peek,busy:()=>controllers.size>0,
     async handle({method,path,body={}}={}){const match=/^\/api\/ai-influencer\/works\/([A-Za-z0-9_-]{1,200})\/production(?:\/(generate|stop|select))?$/.exec(path);if(!match)return null;const [,workId,action]=match;if(method==='GET'&&!action)return {data:await get(workId)};if(method==='POST'&&action)return {status:action==='generate'?202:200,data:await({generate,stop,select}[action])(workId,body)};throw fail(405,'METHOD_INVALID','Use the declared Influencer production operation.');},
     async close(){closed=true;for(const row of controllers.values())row.controller.abort();await Promise.allSettled([...workQueues.values()]);await writes;await store.flush();}};
 }
