@@ -8613,8 +8613,8 @@
     },
     {
       "path": "src/composer-start.js",
-      "sha256": "d2bb4e6e2514653485b51771a95835d533db02d5046ab163f371ffa728ab5559",
-      "size": 1744,
+      "sha256": "e8b927f16b197447b19c99a901aa754445fd7fbd5e43d160c663e9e18583bc21",
+      "size": 1760,
       "text": true
     },
     {
@@ -8841,8 +8841,8 @@
     },
     {
       "path": "src/composer-workbar.css",
-      "sha256": "a62b3b9fa5f57113d45c60ef32813a9fa7ff11a769cae217c0511227ebbafab9",
-      "size": 16342,
+      "sha256": "4df6c47950193ffd6a691e85661b86ee1af09149d5d8c6cd8bd42ed508bde457",
+      "size": 16345,
       "text": true
     },
     {

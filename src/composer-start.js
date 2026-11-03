@@ -3,7 +3,7 @@ import './locales/composer-start.js';
 import { workEscape, workText } from './composer-workbar.js';
 import { renderIcon } from './icons.js';
 
-export const composerStartText = key => t('composerStart.' + key);
+export const composerStartText = (key,values) => t('composerStart.' + key,values);
 
 // Each composer supplies its real entry actions; the empty workspace uses one layout.
 export function renderComposerStart({kind,title,description,choices=[],openAttributes='data-work-action="open"',openDisabled=false,toolsHtml='',statusHtml='',contentHtml=''}={}) {

@@ -91,7 +91,7 @@ body.composer-page .composer-saved-work-actions .composer-icon-button { flex:0 0
 .composer-recent-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; }
 .composer-recent-item { display:flex;flex-direction:column;min-width:0; }
 .composer-recent-card { display:flex; flex-direction:column; min-width:0; padding:0; overflow:hidden; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--ink); text-align:left; cursor:pointer; }
-.composer-recent-item > .composer-recent-card { width:100%;flex:1; }
+.composer-recent-item > .composer-recent-card { width:100%;flex:none; }
 .composer-recent-card:hover:not(:disabled) { border-color:var(--accent); background:var(--accent-soft); }
 .composer-recent-card:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .composer-recent-card:disabled { opacity:.55; cursor:wait; }
