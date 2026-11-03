@@ -432,6 +432,10 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
   const directorConfig = directorProfile ? (await import('./director-chat-tools.mjs')).directorChatProfileConfiguration(directorProfile) : null;
   const appTools = appProfile ? await import('./synavique-app-tools.mjs') : null;
   const appConfig = appTools ? appTools.synaviqueAppProfileConfiguration(appProfile) : null;
+  const appRunContext = appTools ? appTools.synaviqueAppProfileRunContext(appProfile) : null;
+  const productionWork = directorConfig && directorProfile.mode === 'production'
+    || appRunContext?.purpose === 'director-ai-influencer' && appRunContext.mode === 'production';
+  const timeout = productionWork ? DIRECTOR_PRODUCTION_TIMEOUT : RUN_TIMEOUT;
   if (directorConfig && typeof onInteraction !== 'function') throw error('DIRECTOR_APPROVAL_REQUIRED', 'The Director read connection needs its per-call tool permission handler.');
   if (appConfig && typeof onInteraction !== 'function') throw error('APP_APPROVAL_REQUIRED', 'The AWIW connection needs its per-call tool permission handler.');
   if (!path.isAbsolute(cwd || '')) throw error('INVALID_DIRECTORY', 'The workspace folder must be an absolute path.');
@@ -481,7 +485,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
       onEvent({type:'activity',message:'Starting Codex with native subscription authentication · per-call MCP approvals'});
       return await runInteractiveCodex({spec,args,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,
-        timeout:directorConfig && directorProfile.mode === 'production' ? DIRECTOR_PRODUCTION_TIMEOUT : RUN_TIMEOUT,
+        timeout,
         sessionId:sess,prompt:material.text,images,settings,readOnly:read,ephemeral:disposable,directorProfile,directorConfig,appProfile,appConfig});
     }
     if (provider === 'codex') {
@@ -586,7 +590,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
     onEvent({ type: 'activity', message: `Starting ${NAMES[provider]} with native subscription authentication` });
     const result = interactive && provider === 'claude'
       ? await runInteractiveClaude({spec,args,material,env:{...subscriptionEnvironment(),...(directorConfig || appConfig ? {ENABLE_TOOL_SEARCH:'false'} : {})},cwd,signal,parseLine:parser.parse, directorProfile, appProfile, localReadOnly: read,
-        onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess})
+        onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,timeout})
       : await execute(spec, args, { cwd, input, signal, onLine: parser.parse, onInput: () => onEvent({ type: 'input-submitted' }) });
     if (result.code !== 0 || parser.state.failed) throw classifyFailure(result.stderr + '\n' + result.stdout + '\n' + parser.state.errorText, Boolean(sess));
     let text = parser.state.finalText || parser.state.text;

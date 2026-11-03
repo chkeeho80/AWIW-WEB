@@ -100,7 +100,7 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
     let threadId = sessionId, turnId = null, terminalResult = null, terminalError = null, exitTimer;
     let usage = null;
     const rpc = new Map(), requests = new Map(), seenRequests = new Set(), messages = new Map(), mcpItems = new Map(), decoder = new StringDecoder('utf8');
-    const timeoutMessage = directorProfile?.mode === 'production' && timeout === 90 * 60 * 1000
+    const timeoutMessage = timeout === 90 * 60 * 1000
       ? 'The Director AI response exceeded its ninety minute wait limit. Previously admitted work is preserved; recover it before retrying.'
       : timeout === 600000 ? 'The AI CLI exceeded the ten minute time limit.' : 'The AI CLI exceeded this response’s time limit.';
     const timer = setTimeout(() => stop(failure('TIMEOUT', timeoutMessage)), timeout);

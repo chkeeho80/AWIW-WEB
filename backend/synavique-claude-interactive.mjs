@@ -158,7 +158,10 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
     };
     const abort = () => stop(fail('CANCELLED', 'AI request was cancelled.'));
     signal?.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(() => stop(fail('TIMEOUT', 'The AI CLI exceeded the ten minute time limit.')), timeout);
+    const timeoutMessage = timeout === 90 * 60 * 1000
+      ? 'The AI CLI exceeded the ninety minute production time limit.'
+      : timeout === 600000 ? 'The AI CLI exceeded the ten minute time limit.' : 'The AI CLI exceeded this response’s time limit.';
+    const timer = setTimeout(() => stop(fail('TIMEOUT', timeoutMessage)), timeout);
     timer.unref?.();
     const write = value => {
       if (settled || stopError || inputEnded || child.stdin.destroyed) return false;

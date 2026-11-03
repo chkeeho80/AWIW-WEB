@@ -185,7 +185,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     emit(id, room, 'changed'); emit(id, room, 'running', publicRun(run));
     try {
       const active = async () => !closed && runs.get(id) === run && !run.controller.signal.aborted && Boolean(await project(id));
-      bridge = appProfileFactory ? await appProfileFactory({ roomId: room.id, runId: run.id, provider: room.provider }) : await toolsFactory({ projectId: id, mode, actor, isActive: active,
+      bridge = appProfileFactory ? await appProfileFactory({ roomId: room.id, runId: run.id, provider: room.provider, conversationPurpose: purpose, executionMode: mode }) : await toolsFactory({ projectId: id, mode, actor, isActive: active,
         getProject: () => project(id), sharedRequest: typeof sharedRequest === 'function' ? async (request, context) => {
           if (!await active()) throw fail('DIRECTOR_CHAT_RUN_STALE', 'This Director response is no longer active.');
           return sharedRequest(request, { ...context, signal: context?.signal ? AbortSignal.any([run.controller.signal, context.signal]) : run.controller.signal });
