@@ -196,7 +196,8 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   async function loadPendingImage(){
     if(!host||!workSession.hasCurrent()||!pendingImage||sourceOpening||state.loading)return false;
     const value=pendingImage,environmentId=state.environmentId;
-    const needsEnvironment=editor.requiresExecutionEnvironment?.(value)!==false;
+    const editPrompt=characterEdit&&!characterEdit.canceled&&value.assetId===characterEdit.context.sourceAssetId?characterEdit.context.editPrompt:undefined;
+    const needsEnvironment=Boolean(editPrompt?.trim())||editor.requiresExecutionEnvironment?.(value)!==false;
     if(!environmentId&&needsEnvironment)return false;
     if(needsEnvironment&&!state.environments.some(item=>item.id===environmentId)){
       editSourceError=tr('editEnvironmentMissing');paintEditorMode();return false;
@@ -214,7 +215,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     sourcePicker.closeAssets({restoreFocus:false});paintEditorMode();
     const request=value.assetId?{assetId:value.assetId}:value.sourceId?{sourceId:value.sourceId}:value.imageDataUrl?{imageDataUrl:value.imageDataUrl,name:value.name}:{promptId:value.promptId,fileIndex:value.fileIndex};
     if(value.environmentId!==environmentId&&value.environmentId&&(value.sourceId||value.promptId))request.sourceEnvironmentId=value.environmentId;
-    const opened=await editor.open({environmentId,executionBinding:state.executionBinding,request});
+    const opened=await editor.open({environmentId,executionBinding:state.executionBinding,request,...(editPrompt?{editPrompt}:{})});
     if(own!==epoch||revision!==sourceRevision)return false;
     sourceOpening=false;if(pendingImage===value)pendingImage=null;
     // Import errors stay in the shared editor, with Change image available.

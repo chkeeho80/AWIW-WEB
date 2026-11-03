@@ -57,8 +57,10 @@ export function createImageEditorWorkspace(options={}) {
   function unmount(){revision++;switching=false;controller?.abort();basic.unmount();ai.unmount();host=null;}
   function getSessionState(){const state=selected().getSessionState(),other=mode==='ai'?basic:ai;return {...state,canChangeSource:!switching&&state.canChangeSource&&other.getSessionState().canChangeSource,dirty:state.dirty||other.getSessionState().dirty};}
   async function open(value={}){
+    if(value.editPrompt!==undefined&&(typeof value.editPrompt!=='string'||value.editPrompt.length>4000||value.editPrompt.includes('\0')))return false;
     const own=++revision;switching=false;environment={environmentId:value.environmentId,executionBinding:value.executionBinding};basic.setExecutionEnvironment?.(environment);error='';aiBasicKey='';basicAiSource='';
     const request=value.request||{};
+    if(value.editPrompt?.trim()){mode='ai';paint();await basic.restoreState(null);if(own!==revision)return false;const result=await ai.open(value);if(own!==revision)return false;paint();changed();return result;}
     if(request.assetId||request.dataUrl||request.imageDataUrl){mode='basic';paint();await ai.restoreState(null);if(own!==revision)return false;const result=await basic.open({request});if(own!==revision)return false;paint();changed();return result;}
     mode='ai';const result=await ai.open(value);if(own!==revision)return false;paint();changed();return result;
   }

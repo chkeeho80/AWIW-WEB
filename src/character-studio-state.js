@@ -124,6 +124,7 @@ export function createCharacterVariant(source, overrides = {}) {
     jobs: [], updatedAt: now(), saveKind: 'auto' };
   delete result.savedAt; delete result.deletedAt; delete result.purgedAt;
   delete result.referenceBatch;
+  delete result.versionEdit;
   if (result.id === original.id) throw fail('A variation needs a new character identity.');
   return normalizeCharacterDraft(result);
 }
@@ -202,6 +203,10 @@ export function normalizeCharacterDraft(value = {}) {
   if (value.saveKind === 'manual' && value.savedAt === undefined) throw fail('A manually saved character needs its saved date.');
   const referenceBatch = value.referenceBatch == null ? undefined : normalizeCharacterReferenceBatch(value.referenceBatch, { characterId: value.id, canonicalId: value.canonicalId });
   if (referenceBatch && !value.canonicalId) throw fail('A reference batch needs its selected face.');
+  const versionEdit = value.versionEdit;
+  if (versionEdit !== undefined && (!plain(versionEdit) || Object.keys(versionEdit).some(key => !['role', 'prompt'].includes(key))
+    || !['canonical', ...CHARACTER_REFERENCE_ROLES].includes(versionEdit.role) || typeof versionEdit.prompt !== 'string'
+    || versionEdit.prompt.length > 4000 || versionEdit.prompt.includes('\0'))) throw fail('Use a character view and an edit request within 4000 characters.');
   const candidates = list('candidates'), references = Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, value.references?.[role] ? record(value.references[role]) : null]));
   if (new Set(candidates.map(row => row.assetId)).size !== candidates.length) throw fail('Duplicate candidate assets.');
   if (value.canonicalId && !candidates.some(row => row.assetId === value.canonicalId)) throw fail('The selected face must belong to the saved candidates.');
@@ -220,6 +225,7 @@ export function normalizeCharacterDraft(value = {}) {
     candidates, canonicalId: value.canonicalId || '', references, referenceHistory, generation: normalizeCharacterGeneration(value.generation), referenceGeneration, referencePrompts, jobs: list('jobs'), updatedAt: value.updatedAt || now(), saveKind: value.saveKind || 'auto',
     lifecycleVersion: value.lifecycleVersion || 0, ...(value.parentId !== undefined ? { parentId: value.parentId } : {}),
     ...(referenceBatch ? { referenceBatch } : {}),
+    ...(versionEdit !== undefined ? { versionEdit: { role: versionEdit.role, prompt: versionEdit.prompt } } : {}),
     ...(value.savedAt !== undefined ? { savedAt: value.savedAt } : {}), ...(value.deletedAt !== undefined ? { deletedAt: value.deletedAt } : {}) };
 }
 
@@ -283,7 +289,7 @@ function collection(value, strict = false) {
   if (strict && Object.keys(value).some(key => !['items', 'activeId', 'openIds'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'referenceBatch'].includes(key))) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'referenceBatch', 'versionEdit'].includes(key))) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       if (!characterIsPurged(item)) appearance(item.appearance, true);
     }

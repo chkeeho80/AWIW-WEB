@@ -33,7 +33,9 @@ Existing images can open the Edit workspace. Available basic tools, masks, struc
 
 Generate candidates or choose an image asset, confirm the reference face, and prepare the reference views you need. After confirmation, the left panel shows a compact profile; expand the original generation settings when needed. Resize or collapse the panel using the shared workspace controls.
 
-**New version of this character** carries the reference image and views into a separate character. Editing the reference image also starts a new version. A reference view's pencil button opens the existing image editor. Save the result, then choose **Apply to Character** to return it to that slot. Changed views need approval again, and their previous images remain in history.
+**New version of this character** carries the reference image and views into a separate character. Choose **Image to edit**, describe the change, then select **Open image editor** to pass your request into AI editing. Check the edit area and settings, generate and save, then choose **Apply to Character** to update the same version. Editing the original reference image directly creates a version once; editing an existing version does not create another copy.
+
+A reference view's pencil button also opens the existing image editor. Changed views need approval again, and their previous images remain in history. Appearance and original generation settings describe how the original image was made. Edit requests are autosaved per version. Read-only screen previews support drafting the request only.
 
 Use **Create selected reference views** to select views and generate them in sequence. Stop prevents the next submission; an already submitted job remains visible through the existing task manager. Resume a stopped batch or retry only its failed views.
 

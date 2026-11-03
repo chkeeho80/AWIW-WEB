@@ -10,7 +10,8 @@ export function createCharacterEditContext(value,{token=globalThis.crypto.random
   if(value.environmentId&&!identifier(value.environmentId)||value.variantOf&&!identifier(value.variantOf))throw issue();
   const lifecycle=value.expectedLifecycleVersion;
   if(!Number.isSafeInteger(lifecycle)||lifecycle<0)throw issue();
-  return {version:1,token,characterId:value.characterId,canonicalId:value.canonicalId,role:value.role,sourceAssetId:value.sourceAssetId,environmentId:value.environmentId||'',characterName:typeof value.characterName==='string'?value.characterName.slice(0,160):'',expectedLifecycleVersion:lifecycle,...(value.variantOf?{variantOf:value.variantOf}:{})};
+  if(value.editPrompt!==undefined&&(typeof value.editPrompt!=='string'||value.editPrompt.length>4000||value.editPrompt.includes('\0')))throw issue();
+  return {version:1,token,characterId:value.characterId,canonicalId:value.canonicalId,role:value.role,sourceAssetId:value.sourceAssetId,environmentId:value.environmentId||'',characterName:typeof value.characterName==='string'?value.characterName.slice(0,160):'',expectedLifecycleVersion:lifecycle,...(value.variantOf?{variantOf:value.variantOf}:{}),...(value.editPrompt?.trim()?{editPrompt:value.editPrompt}:{})};
 }
 
 export function restoreCharacterEditSession(value){
