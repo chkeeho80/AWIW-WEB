@@ -208,7 +208,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
     const items=liveItems().slice().sort((a,b)=>String(b.savedAt||b.updatedAt).localeCompare(String(a.savedAt||a.updatedAt)));
     const cards=items.map(item=>{
       const portrait=item.candidates.find(row=>row.assetId===item.canonicalId)||item.candidates.at(-1);
-      return `<button type="button" class="cs-character-card" data-cs-action="activate" data-id="${esc(item.id)}" aria-label="${esc(tr('openCharacter',{name:named(item)}))}"${busy()?' disabled':''}><span class="cs-character-thumbnail"><span class="cs-character-placeholder" aria-hidden="true">${icon('image')}</span>${portrait?`<img data-cs-character-image src="/api/gallery/images/${encodeURIComponent(portrait.assetId)}/thumbnail" alt="" loading="lazy" decoding="async">`:''}</span><span class="cs-character-copy"><strong>${esc(named(item))}</strong><small>${esc(tr(item.canonicalId?'identitySelected':'draft'))}</small></span></button>`;
+      return `<button type="button" class="cs-character-card" data-cs-action="activate" data-cs-entry-view="candidates" data-id="${esc(item.id)}" aria-label="${esc(tr('openCharacter',{name:named(item)}))}"${busy()?' disabled':''}><span class="cs-character-thumbnail"><span class="cs-character-placeholder" aria-hidden="true">${icon('image')}</span>${portrait?`<img data-cs-character-image src="/api/gallery/images/${encodeURIComponent(portrait.assetId)}/thumbnail" alt="" loading="lazy" decoding="async">`:''}</span><span class="cs-character-copy"><strong>${esc(named(item))}</strong><small>${esc(tr(item.canonicalId?'identitySelected':'draft'))}</small></span></button>`;
     }).join('');
     return renderComposerStart({kind:'character',title:tr('startTitle'),description:tr('startHelp'),choices:[{label:tr('createCharacter'),description:tr('createCharacterHelp'),icon:'plus',attributes:'data-cs-action="new"',disabled:busy()}],openAttributes:'data-cs-action="library"',openDisabled:busy(),contentHtml:items.length?`<section class="cs-character-library" aria-labelledby="cs-character-library-title"><header><h3 id="cs-character-library-title">${esc(tr('library'))}</h3><span>${items.length}</span></header><div class="cs-character-grid">${cards}</div></section>`:''});
   }
@@ -358,7 +358,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
     }
     if(busy())return;
     if(name==='new'||name==='variant')return addDraft(name==='variant');
-    if(name==='activate'){if(!liveItems().some(item=>item.id===node.dataset.id))return;if(!collection.openIds.includes(node.dataset.id))collection.openIds.push(node.dataset.id);collection.activeId=node.dataset.id;selectedAsset=current().canonicalId||'';view=current().canonicalId?'references':'candidates';host.querySelector('[data-work-picker]')?.close();persist({touch:false});return refresh();}
+    if(name==='activate'){if(!liveItems().some(item=>item.id===node.dataset.id))return;if(!collection.openIds.includes(node.dataset.id))collection.openIds.push(node.dataset.id);collection.activeId=node.dataset.id;selectedAsset=current().canonicalId||'';view=node.dataset.csEntryView==='candidates'?'candidates':current().canonicalId?'references':'candidates';host.querySelector('[data-work-picker]')?.close();persist({touch:false});return refresh();}
     if(name==='close-tab'||name==='delete'){
       const target=liveItems().find(item=>item.id===node.dataset.id);if(!target)return;
       if(target.jobs.some(job=>!terminal(job)))throw new Error(workText('busy'));
