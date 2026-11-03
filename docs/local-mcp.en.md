@@ -13,6 +13,8 @@ Details below reflect the project's notes as of **2026-10-19 to 2026-10-20**. Ch
 
 The full app connection includes Character reads, variants, candidate generation, reference preparation and saved correction attachment. Read the Character catalog for the chosen environment before generating. UI and MCP share generation settings and save services. Keep the original request ID when checking a job: reconciliation saves and attaches its completed result without starting another generation. Inspect the actual image before approving a reference.
 
+AI Influencer creation is also available through the full app connection. For example, ask for a portrait video of a saved character waving and saying “Good morning.” Use `influencer_catalog` to inspect the current environment and options, then `influencer_work_create/get/update` to author the saved character, scene, dialogue or lyrics, sound and output settings. `influencer_preflight` previews the actual prompt, approved references in Picture order and readiness without generating. The existing `influencer_production_generate/get/stop/select` tools execute, recover, stop and select results; common media tools show the completed video. The in-app chat and external MCP clients share the same production service and retain their existing permission checks.
+
 SYNAVIQUE and the dedicated AI Influencer chat use the current app's attached local `awiw_synavique_app` connection. Other globally configured AWIW connections can point to different installations and data and should not replace it. Tool availability does not replace the client's existing per-call permission checks.
 
 | You use | How it connects | Notes |

@@ -4,7 +4,8 @@ import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {createAtomicStateStore} from './atomic-state-store.mjs';
 import {newComposerEnvironment} from '../src/composer-execution-environment.js';
-import {normalizeInfluencerDraft,selectInfluencerReferences,buildInfluencerSettings,INFLUENCER_RECIPE_ID} from '../src/ai-influencer-settings.js';
+import {selectInfluencerReferences,buildInfluencerSettings,INFLUENCER_RECIPE_ID} from '../src/ai-influencer-settings.js';
+import {prepareInfluencerProductionDraft} from './ai-influencer-mcp-contracts.mjs';
 
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
@@ -75,7 +76,7 @@ export async function createAiInfluencerProduction({dataDir,composerWorks,charac
   }
   async function assertIntent(workId,requestId,signal){
     if(signal.aborted||closed)throw fail(409,'CANCELED','Influencer preparation was stopped.');
-    const op=operation(workId,requestId),{item}=await readWork(workId),draft=normalizeInfluencerDraft(item.snapshot.draft);
+    const op=operation(workId,requestId),{item}=await readWork(workId),draft=prepareInfluencerProductionDraft(item.snapshot.draft);
     if(hash(draft)!==op.draftDigest)throw fail(409,'DRAFT_CHANGED','The Influencer scene changed during preparation. Existing takes were preserved; review the new scene before generating again.');
     const references=await readReferences(draft);
     if(hash(references)!==op.referenceDigest)throw fail(409,'REFERENCES_CHANGED','The approved Character references changed during preparation. Review them before generating again.');
@@ -182,7 +183,7 @@ export async function createAiInfluencerProduction({dataDir,composerWorks,charac
       if(collection.revision!==body.revision)throw fail(409,'REVISION_CONFLICT','The saved Influencer work changed. Reload it before generating.');
       const prior=latest(workId);if(prior&&['preparing','prepared','submitting','running','stopping','uncertain'].includes(prior.phase))throw fail(409,'REQUEST_BUSY','Recover or stop the original Influencer request before generating another.');
       if((record(workId)?.requests.length||0)>=MAX_REQUESTS)throw fail(409,'LIMIT','This work has retained 64 production requests. Preserve it and create another work for more takes.');
-      const draft=normalizeInfluencerDraft(item.snapshot.draft),references=await readReferences(draft),environment=newComposerEnvironment(await listEnvironments(),draft.environmentId);
+      const draft=prepareInfluencerProductionDraft(item.snapshot.draft),references=await readReferences(draft),environment=newComposerEnvironment(await listEnvironments(),draft.environmentId);
       if(!id(environment.environmentId))throw fail(409,'ENVIRONMENT_REQUIRED','Choose a registered execution environment before generating.');
       await commit(workId,row=>{row.requests.push({requestId:body.requestId,name:draft.name||item.title,environmentId:environment.environmentId,executionBinding:environment.executionBinding,draft,draftDigest:hash(draft),...references,referenceDigest:hash(references),sourceIds:[],phase:'preparing',createdAt:now()});return row;});
       return runGeneration(workId,body.requestId);

@@ -68,15 +68,27 @@
       "text": true
     },
     {
+      "path": "backend/ai-influencer-authoring.mjs",
+      "sha256": "9d85b4e4227d751a234bd42192c6664b4e023571682ea4a9bf5eb5611bc14998",
+      "size": 14171,
+      "text": true
+    },
+    {
       "path": "backend/ai-influencer-chat.mjs",
-      "sha256": "c2d5057cdda6b67c319cb67ea317a98a4ac78f4b70552260e77ab3a3e9374b69",
-      "size": 5701,
+      "sha256": "b2d7502ad8f7af9c27fdc82d9813ad7474f3d94cf27f7c5bd770447fdd470742",
+      "size": 6971,
+      "text": true
+    },
+    {
+      "path": "backend/ai-influencer-mcp-contracts.mjs",
+      "sha256": "345f288fb33388f18b322448e4740c0271510865c8c3dbbf0e4af08c4de7d138",
+      "size": 3841,
       "text": true
     },
     {
       "path": "backend/ai-influencer-production.mjs",
-      "sha256": "b7fe287f857f4c726bc7aecf0bc340d60ab675741464851741b700aeb7e5989d",
-      "size": 24189,
+      "sha256": "84fca1175fa329f4d87ec4ba0aabf7a6e18785303aa624a527ff7d900a18c39b",
+      "size": 24264,
       "text": true
     },
     {
@@ -3465,14 +3477,14 @@
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "79749669ee78cebc1e629a9f3e6b16f68036de6816c3f5957423e76b7d985eaf",
-      "size": 13140,
+      "sha256": "e46040256e9d7a14e313217b015e3bc95985d42b46469906b02fabbea30ab8cb",
+      "size": 13909,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "d516ba323a30c2988bea8b46abe00ddf427bf38a396006d12a43b43ced31d52c",
-      "size": 53618,
+      "sha256": "5a3003cfa94205104f80c0aac12cd1ef3634b4de5bbdeca6c059392c3c213feb",
+      "size": 54516,
       "text": true
     },
     {
@@ -3609,8 +3621,8 @@
     },
     {
       "path": "mcp/app-influencer-tools.mjs",
-      "sha256": "0595a09874c69792bca97a7704a1516861577acf0283ec6a3883765aa355fcd2",
-      "size": 2773,
+      "sha256": "3d2033058627f05c8ba4f874a24dcea31e3a6d320fe7f7faec1807da1be56895",
+      "size": 7556,
       "text": true
     },
     {
@@ -3963,8 +3975,8 @@
     },
     {
       "path": "mcp/profiles.mjs",
-      "sha256": "851e4e0283e592ac1462cab23876a44ef3ea00d56e452bd5d46922448012ae7b",
-      "size": 15794,
+      "sha256": "2588498aeaa9900a05df1fd1d92c1196f5664a7e5765eab9137f7bd17deef3ac",
+      "size": 18315,
       "text": true
     },
     {
@@ -7779,8 +7791,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "a407964bd567a05141d99e0026158b5bd39a202bdb68abb0f9ce425248ec37d8",
-      "size": 73260,
+      "sha256": "2f1c162b6db888cf5889b34fa867b354f3f0a3837710077d179a99dcfb31225b",
+      "size": 73875,
       "text": true
     },
     {
