@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { mkdir, open, readFile, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -190,6 +191,49 @@ export function isProcessAlive(pid) {
   catch (error) { return error.code !== 'ESRCH'; }
 }
 
+function normalizeBootIdentity(value) {
+  if (!value || typeof value.id !== 'string' || !/^[A-Za-z0-9:._-]{1,200}$/.test(value.id)
+    || typeof value.startedAt !== 'string') return null;
+  const time = Date.parse(value.startedAt);
+  return Number.isFinite(time) && time > 0 && time <= Date.now()
+    ? { id: value.id, startedAt: new Date(time).toISOString() } : null;
+}
+
+let bootIdentityPromise;
+/** OS boot identity is independent of PID reuse and an inaccessible old PID. */
+export function readAppBootIdentity() {
+  return bootIdentityPromise ??= (async () => {
+    try {
+      if (process.platform === 'win32') {
+        const powershell = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+        const command = "(Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime.ToUniversalTime().ToString('o')";
+        const stdout = await new Promise((resolve, reject) => execFile(powershell,
+          ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command],
+          { windowsHide: true, timeout: 5000, maxBuffer: 4096, encoding: 'utf8' },
+          (error, output) => error ? reject(error) : resolve(output)));
+        const time = Date.parse(stdout.trim());
+        if (!Number.isFinite(time)) return null;
+        const startedAt = new Date(time).toISOString();
+        return normalizeBootIdentity({ id: 'windows:' + startedAt, startedAt });
+      }
+      if (process.platform === 'linux') {
+        const [id, stat] = await Promise.all([readFile('/proc/sys/kernel/random/boot_id', 'utf8'), readFile('/proc/stat', 'utf8')]);
+        const seconds = /^btime (\d+)$/m.exec(stat)?.[1];
+        if (!seconds) return null;
+        return normalizeBootIdentity({ id: 'linux:' + id.trim(), startedAt: new Date(Number(seconds) * 1000).toISOString() });
+      }
+    } catch { /* Unknown boot identity never authorizes reclaiming a live PID. */ }
+    return null;
+  })();
+}
+
+function fromEarlierBoot(owner, boot) {
+  if (!boot || owner.bootId === boot.id || typeof owner.startedAt !== 'string'
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(owner.startedAt)) return false;
+  const time = Date.parse(owner.startedAt);
+  return Number.isFinite(time) && time > 0 && time < Date.parse(boot.startedAt) - 5000;
+}
+
 function validOwner(value) {
   return value?.version === 1 && Number.isInteger(value.pid) && value.pid > 0
     && typeof value.supervisorId === 'string' && /^[a-f0-9-]{36}$/.test(value.supervisorId)
@@ -199,12 +243,14 @@ function validOwner(value) {
 // The lock stays owned by the supervisor during a restart. Reclaimers take a
 // second exclusive lock and recheck the original nonce before removing it.
 export async function acquireAppLock({ dataDir, port, projectRoot, pid = process.pid,
-  supervisorId = randomUUID(), processAlive = isProcessAlive } = {}) {
+  supervisorId = randomUUID(), processAlive = isProcessAlive, bootIdentity } = {}) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new TypeError('PORT must be between 1 and 65535.');
+  const boot = normalizeBootIdentity(bootIdentity === undefined ? await readAppBootIdentity() : bootIdentity);
   const runtimeDir = join(resolve(dataDir), 'runtime');
   await mkdir(runtimeDir, { recursive: true });
   const path = join(runtimeDir, 'app-server.lock'), reclaimPath = path + '.reclaim';
-  const owner = { version: 1, pid, supervisorId, port, projectRoot: resolve(projectRoot), startedAt: new Date().toISOString() };
+  const owner = { version: 1, pid, supervisorId, port, projectRoot: resolve(projectRoot), startedAt: new Date().toISOString(), ...(boot ? { bootId: boot.id } : {}) };
+  const stillOwned = value => !fromEarlierBoot(value, boot) && processAlive(value.pid);
   let malformed = false;
   for (let attempt = 0; attempt < 40; attempt += 1) {
     try {
@@ -221,7 +267,7 @@ export async function acquireAppLock({ dataDir, port, projectRoot, pid = process
     try { existing = JSON.parse(await readFile(path, 'utf8')); }
     catch (error) { if (error.code === 'ENOENT') continue; malformed = true; await delay(50); continue; }
     if (!validOwner(existing)) { malformed = true; await delay(50); continue; }
-    if (processAlive(existing.pid)) return { owned: false, existing, path, runtimeDir };
+    if (stillOwned(existing)) return { owned: false, existing, path, runtimeDir };
     let reclaim;
     try { reclaim = await open(reclaimPath, 'wx'); }
     catch (error) {
@@ -239,7 +285,7 @@ export async function acquireAppLock({ dataDir, port, projectRoot, pid = process
     try {
       await reclaim.writeFile(JSON.stringify(owner));
       const confirmed = JSON.parse(await readFile(path, 'utf8'));
-      if (confirmed.supervisorId === existing.supervisorId && confirmed.pid === existing.pid && !processAlive(confirmed.pid)) await unlink(path);
+      if (confirmed.supervisorId === existing.supervisorId && confirmed.pid === existing.pid && !stillOwned(confirmed)) await unlink(path);
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
     finally { await reclaim.close(); await unlink(reclaimPath).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
