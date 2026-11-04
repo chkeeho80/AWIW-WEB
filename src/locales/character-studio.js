@@ -110,4 +110,10 @@ Object.assign(en,{
 Object.assign(ko,{
   noOpenCharacter:'열린 캐릭터가 없어요',closedCharacterHelp:'새 캐릭터를 만들거나 저장한 작업을 여세요. 탭을 닫아도 저장한 캐릭터는 남아 있어요.',closeDeleteHelp:'탭 닫기는 저장 기록을 유지합니다. 작업을 삭제하면 이 목록에서 제외되며 이미지는 자산에 남아 있어요.',savedCharacterSummary:'얼굴 후보 {candidates}개 · 승인한 참조 {references}개',
 });
+Object.assign(en,{viewLarger:'View larger',closePreview:'Close preview',previewError:'The image could not be loaded. The original record is preserved.'});
+Object.assign(ko,{viewLarger:'크게 보기',closePreview:'미리보기 닫기',previewError:'이미지를 불러오지 못했어요. 원본 기록은 그대로 보존됩니다.'});
+Object.assign(en,{generationPanel:'Generation settings',promptHelp:'About this prompt'});
+Object.assign(ko,{generationPanel:'생성 설정',promptHelp:'프롬프트 안내'});
+Object.assign(en,{referenceNeedsFace:'Choose a representative image in Candidates before creating reference views. Review each result for character consistency.'});
+Object.assign(ko,{referenceNeedsFace:'얼굴 후보에서 대표 기준 이미지를 선택한 뒤 참조를 만드세요. 각 결과의 캐릭터 일관성을 확인하세요.'});
 registerMessages('characterStudio',{en,ko});
