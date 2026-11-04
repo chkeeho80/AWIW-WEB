@@ -59,7 +59,7 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
     requestController?.abort(); requestController = new AbortController(); const signal = requestController.signal;
     loading = true; assetError = ''; paintAssets();
     try {
-      const params = new URLSearchParams({ mediaType: 'image', limit: String(limit), offset: String(offset), sort: 'recent', q: query.trim() });
+      const params = new URLSearchParams({ mediaType: 'image', limit: String(limit), offset: String(offset), sort: 'recent', q: query.trim(), characterScope:'all' });
       const response = await fetcher('/api/gallery/images?' + params, { signal });
       const data = await response.json();
       if (!dialogCurrent(own, revision) || request !== requestId || signal.aborted) return;

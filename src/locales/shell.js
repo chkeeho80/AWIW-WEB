@@ -2,6 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('shell', {
   en: {
+    navCharacterAssets:'Character references', characterAssets:'Browse each character’s approved references and previous generated images.',
     navProduction: 'Production materials', productionAssets: 'Explore each work’s saved story, references, scenes and results.',
     documentTitle: 'Assets · AWIW',
     navSynavique:'SYNAVIQUE', navSynaviqueChat:'Conversation', synaviqueLabel:'AI collaboration', synaviqueChat:'Discuss with your locally signed-in Codex and Claude CLIs. Conversations stay in the local database.',
@@ -43,6 +44,7 @@ registerMessages('shell', {
     sampleTask: 'This is a sample task. Real download results will be linked to Models when downloads are connected.', storageUnavailable: 'Language changed for this session. Browser storage is unavailable.', allTasks: 'All tasks', active: 'Active', attention: 'Attention',
   },
   ko: {
+    navCharacterAssets:'캐릭터 레퍼런스', characterAssets:'캐릭터별로 승인된 참조와 이전 생성 이미지를 살펴보세요.',
     navProduction: '제작 자료', productionAssets: '작품별로 저장된 이야기와 참조, 장면과 결과를 살펴봅니다.',
     documentTitle: '자산 · AWIW',
     navSynavique:'시나비크', navSynaviqueChat:'공동 대화', synaviqueLabel:'AI 협업', synaviqueChat:'로컬 CLI에 로그인한 Codex와 Claude가 함께 대화합니다. 기록은 웹앱의 DB에 보관합니다.',

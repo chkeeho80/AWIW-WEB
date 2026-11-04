@@ -24,6 +24,7 @@ import { createGalleryVideoProcessor } from './gallery-video.mjs';
 import {AUDIO_MIME,isAudio,audioThumbnail,normalizeCachedMusicSettings} from './gallery-audio.mjs';
 import { isVideo, galleryMediaTypeSql } from './gallery-media-types.mjs';
 import { createGalleryProductionLinks } from './gallery-production-links.mjs';
+import { createGalleryCharacterLinks } from './gallery-character-links.mjs';
 
 const IMAGE_MIME={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.avif':'image/avif'};
 const MIME={...AUDIO_MIME,...IMAGE_MIME,'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.m4v':'video/mp4','.mkv':'video/x-matroska','.avi':'video/x-msvideo'};
@@ -73,6 +74,16 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   const queries=createGalleryQueries({db,searchIndex,presenceIndex,isScanning:id=>scans.has(id),isWatching:id=>!!watchers.get(id)?.watcher});
   const {listSources,listImages,listCollections}=queries;
   const productionLinks=createGalleryProductionLinks(db);
+  const characterLinks=createGalleryCharacterLinks(db);
+  let characterLinksProvider=null,characterRefreshing=null;
+  function syncCharacterLinks(rows){const result=characterLinks.replace(rows);if(result.changed)queries.invalidateFolders();return result;}
+  function setCharacterLinksProvider(provider){if(provider!==null&&typeof provider!=='function')throw new TypeError('Use a Character relationship provider.');characterLinksProvider=provider;}
+  async function refreshCharacterLinks(){
+    if(!characterLinksProvider||closed)return;
+    if(characterRefreshing)return characterRefreshing;
+    characterRefreshing=Promise.resolve().then(()=>characterLinksProvider()).then(syncCharacterLinks).catch(()=>{const result=characterLinks.refresh();if(result.changed)queries.invalidateFolders();}).finally(()=>{characterRefreshing=null;});
+    return characterRefreshing;
+  }
   productionLinks.replace([]);
   let productionLinksProvider=null,productionRefreshing=null,productionProviderRevision=0;
   let productionLinksState={status:'not-configured',count:0};
@@ -121,7 +132,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   function productionCatalog({assetIds}={}){
     if(closed)throw failure(503,'Gallery is closed.');
     if(assetIds!==undefined&&(!Array.isArray(assetIds)||assetIds.length>200000||assetIds.some(id=>typeof id!=='string'||!id||id.length>200)))throw failure(400,'Use bounded exact asset IDs.');
-    const select=`SELECT i.id,i.signature,i.format,i.file,i.availability,i.thumbnail_signature,i.summary,s.status AS source_status,
+    const select=`SELECT i.id,i.signature,i.format,i.file,i.availability,i.width,i.height,i.modified,i.thumbnail_signature,i.summary,s.status AS source_status,
       f.provenance AS film,v.signature AS video_signature,v.generation AS video_generation,
       m.signature AS music_signature,m.generation AS music_generation FROM images i JOIN sources s ON s.id=i.source_id
       LEFT JOIN gallery_director_films f ON f.image_id=i.id LEFT JOIN gallery_video_generations v ON v.image_id=i.id
@@ -132,7 +143,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     for(const r of rows){
       const mediaType=isAudio(r.format)?'audio':isVideo(r.format)?'video':'image',summary=json(r.summary,{});
       const revision=createHash('sha256').update(r.thumbnail_signature||r.signature).digest('hex').slice(0,16),url=`/api/gallery/images/${encodeURIComponent(r.id)}`;
-      items.push({id:r.id,signature:r.signature,format:r.format,file:r.file,title:summary.audio?.title||path.parse(r.file).name,mediaType,
+      items.push({id:r.id,signature:r.signature,format:r.format,file:r.file,title:summary.audio?.title||path.parse(r.file).name,mediaType,width:r.width,height:r.height,modified:r.modified,
         availability:r.source_status==='error'?'unverified':r.availability,thumbnailUrl:url+'/thumbnail?v='+revision,mediaUrl:url+'/file'});
       const film=json(r.film);if(film&&typeof film.projectId==='string'&&typeof film.exportId==='string')directorFilms.push({assetId:r.id,projectId:film.projectId,exportId:film.exportId});
       for(const [generation,storedSignature,target]of[[r.video_generation,r.video_signature,videoGenerations],[r.music_generation,r.music_signature,musicGenerations]]){
@@ -665,7 +676,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       return{reference,candidates,remote:null,status:candidates.some(c=>['exact','resource'].includes(c.confidence))?'matched':candidates.length?'candidate':'unresolved'};
     });
   }
-  async function relatedImages(modelId,{limit=24,offset=0,productionScope}={}){
+  async function relatedImages(modelId,{limit=24,offset=0,productionScope,characterScope}={}){
     if(closed)throw failure(503,'Gallery is closed.');
     if(typeof modelId!=='string'||!modelId||modelId.length>256)throw failure(404,'The model could not be found.');
     limit=Number(limit);offset=Number(offset);
@@ -673,9 +684,10 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     if(!library?.getModel)throw failure(503,'The model library is unavailable.');
     const model=await library.getModel(modelId);if(!model)throw failure(404,'The model could not be found.');
     const productionState=await refreshProductionLinks();
+    await refreshCharacterLinks();
     refreshRelationCatalog();scheduleRelations();
     const coverage={indexedImages:db.prepare('SELECT COUNT(*) AS n FROM images').get().n,metadataReadImages:db.prepare(`SELECT COUNT(*) AS n FROM images WHERE metadata_signature<>'' AND metadata_revision=${metadataRevisionSql()} AND metadata_signature=signature`).get().n};
-    const result=relationIndex.forModel(modelId,{limit,offset,productionScope}),items=[];
+    const result=relationIndex.forModel(modelId,{limit,offset,productionScope,characterScope}),items=[];
     // Relations are a prepared catalog view. Watchers invalidate changed files;
     // opening original media still performs the strict filesystem checks.
     // Never walk/stat every matching original merely to paint one result page.
@@ -944,6 +956,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     const annotationBody=body;
     const q=query instanceof URLSearchParams?Object.fromEntries(query):query||{};body=body||{};
     const productionState=method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections'].includes(route)?await refreshProductionLinks():null;
+    if(method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections'].includes(route))await refreshCharacterLinks();
     if(route==='/api/gallery/preparation/issues'){
       if(method!=='GET')throw failure(405,'Method not allowed');
       if(q.sourceId)source(q.sourceId);
@@ -1081,5 +1094,5 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     const task=(async()=>{await yieldTurn();if(closed||removingSources.has(item.id)||source(item.id).paused)return;if(item.watch_enabled)await startWatch(item.id);else await scanSource(item.id,{trigger:'startup'});})().finally(()=>startup.delete(task));startup.add(task);
   }
   scheduleSearch();
-  return{queries,listCollections,activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT i.file,i.favorite,i.format,i.relative_path,s.path AS source_path FROM images i JOIN sources s ON s.id=i.source_id WHERE i.id=?').get(id);return r?{name:r.file,path:path.join(r.source_path,r.relative_path),favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle,stop,close,waitForScans,async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){clearPreparationTimer();if(preparing)await preparing;const more=await prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},setProductionLinksProvider,refreshProductionLinks,syncProductionLinks,productionCatalog,productionAliases,listSources,addSource,addManagedOutputSource,indexImageAsset,indexSavedFilm,indexGeneratedMusic,refreshSavedFilm,scanSource,pauseSource,resumeSource,listImages,detail,readImageForEdit,relatedImages,getDeletionAsset,refreshDeletionAsset,acquireDeletionLease,acquireAssetLease,assertMoveDestination,commitMove,getMoveReceipt,commitDeletion,getDeletionReceipt,removeImageRecord};
+  return{queries,listCollections,activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT i.file,i.favorite,i.format,i.relative_path,s.path AS source_path FROM images i JOIN sources s ON s.id=i.source_id WHERE i.id=?').get(id);return r?{name:r.file,path:path.join(r.source_path,r.relative_path),favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle,stop,close,waitForScans,async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){clearPreparationTimer();if(preparing)await preparing;const more=await prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},setCharacterLinksProvider,refreshCharacterLinks,syncCharacterLinks,setProductionLinksProvider,refreshProductionLinks,syncProductionLinks,productionCatalog,productionAliases,listSources,addSource,addManagedOutputSource,indexImageAsset,indexSavedFilm,indexGeneratedMusic,refreshSavedFilm,scanSource,pauseSource,resumeSource,listImages,detail,readImageForEdit,relatedImages,getDeletionAsset,refreshDeletionAsset,acquireDeletionLease,acquireAssetLease,assertMoveDestination,commitMove,getMoveReceipt,commitDeletion,getDeletionReceipt,removeImageRecord};
 }

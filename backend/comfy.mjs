@@ -1229,6 +1229,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   observer.unref?.();
   const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history,isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
   return {
+    peekCharacterImageAsset: assetId => imageMcp.peekAsset(assetId),
     setProductionMaterialContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the production material owner.');productionMaterialContextValidator=validator;},
     productionMaterialJobs:()=>state.jobs.filter(job=>job.directorOwner||job.productionMaterial).map(job=>structuredClone(Object.fromEntries([
       'environmentId','promptId','requestId','requestFingerprint','origin','mcpComposerRequest','mcpComposerKind','directorOwner','productionMaterial','mcpImageRequest','mcpImageAsset',

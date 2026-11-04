@@ -49,7 +49,7 @@ export function createSynaviqueAssetPicker({ fetcher = (...args) => fetch(...arg
     clearTimeout(timer); request?.abort(); request = new AbortController(); const signal = request.signal, own = ++revision;
     loading = true; error = ''; paint();
     try {
-      const params = new URLSearchParams({ mediaType, limit: String(pageSize), offset: String(offset), sort: 'recent', q: query.trim() });
+      const params = new URLSearchParams({ mediaType, limit: String(pageSize), offset: String(offset), sort: 'recent', q: query.trim(), characterScope:'all' });
       const response = await fetcher('/api/gallery/images?' + params, { signal, credentials: 'same-origin', headers: { 'X-AWIW-Request': '1' } });
       const data = await response.json();
       if (!current(own) || signal.aborted) return;

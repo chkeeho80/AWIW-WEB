@@ -328,7 +328,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   }});
   components=await start('components',createComponentsService,{dataDir:resolve(dataDir),library,getEnvironment:id=>comfy.getModelHubEnvironment(id),listEnvironments:()=>comfy.listEnvironments(),getVerifiedHash:file=>modelHub.verifiedHash(file),onActivity});
   const prompts=defer('prompts','prompts','/api/prompts',featureFactory('prompts','./backend/prompts.mjs','createPromptsService',()=>({dataDir:resolve(dataDir),onSaved:data=>onActivity({kind:'prompt-saved',data})})));
-  const characterStudio=defer('characterStudio','character-studio','/api/character-studio',featureFactory('characterStudio','./backend/character-studio.mjs','createCharacterStudioService',()=>({dataDir:resolve(dataDir),referenceMutation:assetReferenceGuard.write})));
+  const characterStudio=defer('characterStudio','character-studio','/api/character-studio',featureFactory('characterStudio','./backend/character-studio.mjs','createCharacterStudioService',()=>({dataDir:resolve(dataDir),referenceMutation:assetReferenceGuard.write,beforeCommit:input=>characterAssets.capture(input)})));
   const characterPacks=defer('characterPacks','character-packs','/api/character-studio/pack',featureFactory('characterPacks','./backend/character-pack.mjs','createCharacterPackService',()=>({dataDir:resolve(dataDir),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Character packs'),characterStudio,readImage:(id,options)=>gallery.readImageForEdit(id,options),indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)})),{workspace:false});
   const composerWorks=defer('composerWorks','composer-works','/api/composer/works',featureFactory('composerWorks','./backend/composer-works.mjs','createComposerWorksService',()=>({dataDir:resolve(dataDir),referenceMutation:assetReferenceGuard.write})));
   const voiceModelContexts=async()=>{
@@ -366,6 +366,21 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     music:{catalog:comfy.music.catalog,generate:comfy.music.generate,getJob:comfy.music.getJob,source:comfy.music.source,save:saveComposerAsset('music')},
     imageEdit:{catalog:comfy.imageEdits.catalog,source:comfy.imageEdits.source,readSourceImage:comfy.imageEdits.readSourceImage,generate:comfy.imageEdits.generate,getJob:comfy.imageEdits.getJob,save:mcpImageEditSave.save},
     voice:{catalog:voice.catalog,submit:voice.submit,get:voice.get,save:voice.save,putSource:voice.putSource}});
+  const characterAssets=defer('characterAssets','character-assets','/api/character-assets',featureFactory('characterAssets','./backend/character-assets.mjs','createCharacterAssetsService',()=>({dataDir:resolve(dataDir),characterStudio,gallery,
+    verifyGeneratedAsset:async({assetId,receipt,kind})=>{
+      const candidate=comfy.peekCharacterImageAsset(assetId);
+      if(kind==='character-job'&&candidate&&candidate.requestId===receipt.requestId&&candidate.environmentId===receipt.environmentId)return candidate;
+      let verified=false;
+      if(kind==='character-job'&&receipt.kind==='reference'&&receipt.environmentId&&receipt.requestId){
+        const owner=mcpComposers.peek({kind:'image-edit',environmentId:receipt.environmentId,requestId:receipt.requestId});
+        verified=owner?.status==='complete'&&owner.asset?.assetId===assetId&&Boolean(owner.nativeId);
+      }else if(kind==='character-edit')verified=Boolean(mcpComposers.recordedAssetSettings(assetId));
+      if(!verified)return null;
+      const row=gallery.productionCatalog({assetIds:[assetId]}).items.find(item=>item.id===assetId);
+      return row?.mediaType==='image'?{assetId,signature:row.signature}:null;
+    },
+  })),{workspace:false});
+  gallery.setCharacterLinksProvider?.(()=>characterAssets.links());
   const promptAi=await start('promptAi',createPromptAiService,{...promptAiOptions,runtimeOptions:{...promptAiOptions.runtimeOptions,runtimeRoot:promptAiOptions.runtimeOptions?.runtimeRoot??resolve(appRoot,'runtimes','local-ai'),executionManager:executionEnvironments},dataDir:resolve(dataDir),onActivity});
   if(promptAi.runtime?.execution){executionEnvironments.registerAdapter('local-ai',createLocalAiExecutionAdapter({runtime:promptAi.runtime}));await executionEnvironments.refresh();}
   imageEditPromptAssist=await start('imageEditPromptAssist',createImageEditPromptAssistService,{runtime:promptAi.runtime,
@@ -491,7 +506,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
-  const services=[appUpdates,synavique,directorWorkspace,directorChat,influencerChat,influencerWorkspace,influencerAuthoring,influencerProduction,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,characterPacks,characterStudio,composerWorks];
+  const services=[appUpdates,synavique,directorWorkspace,directorChat,influencerChat,influencerWorkspace,influencerAuthoring,influencerProduction,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,director,imageRemix,promptAi,prompts,characterPacks,characterStudio,composerWorks];
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
     isForegroundBusy:()=>library.isForegroundBusy()||
@@ -768,7 +783,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   server.requestTimeout=30000;
   server.headersTimeout=15000;
   library.reconcileSources?.();
-  return {server,synavique,directorChat,influencerChat,directorWorkspace,activity,settings,aiConnections,remoteAiConnections,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,promptReferences,musicAi,radioAi,voice,videoIdeas,musicVideo,director,imageRemix,studio,modelActions,assetDeletions,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,close:()=>lifecycle.close()};
+  return {server,synavique,directorChat,influencerChat,directorWorkspace,activity,settings,aiConnections,remoteAiConnections,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,promptReferences,musicAi,radioAi,voice,videoIdeas,musicVideo,director,imageRemix,studio,modelActions,assetDeletions,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

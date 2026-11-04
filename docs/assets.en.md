@@ -39,6 +39,12 @@ Sync failures remain available in the folder's failure list and **Activity** eve
 
 Opening details or sending an item to a composer is separate from generating. Saved work contains drafts/settings; the generated output is a separate file and asset.
 
+## Character materials
+
+**Assets → Characters** lists characters with a selected main image. Open a character to see its currently approved references pinned above earlier generated results and unapproved images. This uses the same approval records as the Character composer, so replacing an approved reference is reflected here. Images brought in from existing assets are distinguished from new generated outputs.
+
+Only images with exact evidence of generation for a Character work are omitted from the ordinary **Images** list. Linking a user original to a character does not hide it, and older files without sufficient evidence are not guessed into this category. Confirmed intermediate outputs remain out of ordinary lists after the Character is trashed or its record is purged. This classification neither moves nor deletes files; existing asset IDs and direct media access remain available.
+
 ## Production materials
 
 **Assets → Production materials** groups a Director work's story, references, scene takes, reviews, and results on a connected map. Select a work, pan or zoom the map, then select a material to inspect it. **View larger** opens supported images and videos in a centered viewer.

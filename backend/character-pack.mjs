@@ -41,22 +41,26 @@ function referencedAssets(character) {
   return [...result];
 }
 function describe(character, mediaByAsset) {
-  const receipt = row => ({ mediaId: mediaByAsset.get(row.assetId), approved: row.approved === true });
+  const receipt = row => ({ mediaId: mediaByAsset.get(row.assetId), approved: row.approved === true,
+    ...(mediaByAsset.has(row.sourceCanonicalId)?{sourceCanonicalMediaId:mediaByAsset.get(row.sourceCanonicalId)}:{}) });
   return {
     name: character.name, appearance: structuredClone(character.appearance), canonicalMediaId: mediaByAsset.get(character.canonicalId) || '',
-    candidates: [...new Set(character.candidates.map(row => mediaByAsset.get(row.assetId)))].map(mediaId => ({ mediaId })),
+    candidates: [...new Map(character.candidates.map(row => [mediaByAsset.get(row.assetId),{mediaId:mediaByAsset.get(row.assetId),...(['assets','character-edit'].includes(row.origin)?{origin:row.origin}:{})}])).values()],
     references: Object.fromEntries(Object.entries(character.references).filter(([, row]) => row).map(([role, row]) => [role, receipt(row)])),
     referenceHistory: Object.fromEntries(Object.entries(character.referenceHistory).filter(([, rows]) => rows.length).map(([role, rows]) => [role, [...new Map(rows.map(row => [mediaByAsset.get(row.assetId), receipt(row)])).values()]])),
+    referencePrompts:structuredClone(character.referencePrompts),referenceGeneration:structuredClone(character.referenceGeneration),
+    ...(character.referencePromptHistory?{referencePromptHistory:Object.fromEntries(Object.entries(character.referencePromptHistory).map(([role,rows])=>[role,rows.map(row=>{const canonicalMediaId=mediaByAsset.get(row.canonicalId);if(!canonicalMediaId)throw fail(409,'CHARACTER_PACK_PROMPT_BASELINE_MISSING','Retain the representative image associated with every archived prompt before exporting.');return {canonicalMediaId,prompt:row.prompt,archivedAt:row.archivedAt};})]))}:{}),
   };
 }
 function validateDescriptor(character, media) {
-  if (!keys(character, ['name', 'appearance', 'canonicalMediaId', 'candidates', 'references', 'referenceHistory'])
+  if (!keys(character, ['name', 'appearance', 'canonicalMediaId', 'candidates', 'references', 'referenceHistory','referencePrompts','referenceGeneration','referencePromptHistory'])
     || typeof character.name !== 'string' || !plain(character.appearance) || typeof character.canonicalMediaId !== 'string'
     || !Array.isArray(character.candidates) || character.candidates.length < 1 || character.candidates.length > CHARACTER_PACK_LIMITS.images
     || !plain(character.references) || !plain(character.referenceHistory)) throw fail(400, 'CHARACTER_PACK_INVALID', 'The pack character description is invalid.');
   const used = new Set();
   const receipt = (row, candidate = false) => {
-    if (!keys(row, candidate ? ['mediaId'] : ['mediaId', 'approved']) || !media.has(row.mediaId) || !candidate && typeof row.approved !== 'boolean') throw fail(400, 'CHARACTER_PACK_INVALID', 'Every character reference must name one verified pack image.');
+    if (!keys(row, candidate ? ['mediaId','origin'] : ['mediaId', 'approved','sourceCanonicalMediaId']) || !media.has(row.mediaId) || !candidate && typeof row.approved !== 'boolean'
+      || row.origin!==undefined&&!['assets','character-edit'].includes(row.origin) || row.sourceCanonicalMediaId!==undefined&&!media.has(row.sourceCanonicalMediaId)) throw fail(400, 'CHARACTER_PACK_INVALID', 'Every character reference must name one verified pack image.');
     used.add(row.mediaId);
   };
   character.candidates.forEach(row => receipt(row, true));
@@ -72,10 +76,15 @@ function validateDescriptor(character, media) {
   }
   if (used.size !== media.size) throw fail(400, 'CHARACTER_PACK_INVALID', 'The pack includes images that are not part of this character.');
   // Reuse the character owner's strict appearance/name/canonical validation.
-  const candidates = character.candidates.map(row => ({ assetId: row.mediaId }));
-  const convert = row => ({ assetId: row.mediaId, canonicalId: character.canonicalMediaId, approved: row.approved });
+  const candidates = character.candidates.map(row => ({ assetId: row.mediaId,...(row.origin?{origin:row.origin}:{}) }));
+  const convert = row => ({ assetId: row.mediaId, canonicalId: character.canonicalMediaId, approved: row.approved,...(row.sourceCanonicalMediaId?{sourceCanonicalId:row.sourceCanonicalMediaId}:{}) });
+  const referencePromptHistory=character.referencePromptHistory===undefined?undefined:convertPromptHistory(character.referencePromptHistory,id=>media.has(id)?id:null);
   normalizeCharacterCollection({ items: [{ version: 1, id: 'pack-validation', name: character.name, appearance: character.appearance, candidates, canonicalId: character.canonicalMediaId,
-    references: Object.fromEntries(Object.entries(character.references).map(([role, row]) => [role, convert(row)])), referenceHistory: Object.fromEntries(Object.entries(character.referenceHistory).map(([role, rows]) => [role, rows.map(convert)])), updatedAt: new Date().toISOString() }], openIds: ['pack-validation'], activeId: 'pack-validation' }, { strict: true });
+    references: Object.fromEntries(Object.entries(character.references).map(([role, row]) => [role, convert(row)])), referenceHistory: Object.fromEntries(Object.entries(character.referenceHistory).map(([role, rows]) => [role, rows.map(convert)])),...(character.referencePrompts?{referencePrompts:character.referencePrompts}:{}),...(character.referenceGeneration?{referenceGeneration:character.referenceGeneration}:{}),...(referencePromptHistory?{referencePromptHistory}:{}),updatedAt: new Date().toISOString() }], openIds: ['pack-validation'], activeId: 'pack-validation' }, { strict: true });
+}
+function convertPromptHistory(value,assetOf){
+  if(!plain(value)||Object.keys(value).some(role=>!CHARACTER_REFERENCE_ROLES.includes(role)))throw fail(400,'CHARACTER_PACK_INVALID','Use known view roles for archived prompts.');
+  return Object.fromEntries(Object.entries(value).map(([role,rows])=>{if(!Array.isArray(rows))throw fail(400,'CHARACTER_PACK_INVALID','Invalid archived prompt list.');return [role,rows.map(row=>{const canonicalId=assetOf(row?.canonicalMediaId);if(!keys(row,['canonicalMediaId','prompt','archivedAt'])||!canonicalId)throw fail(400,'CHARACTER_PACK_INVALID','An archived prompt must retain its representative image.');return {canonicalId,prompt:row.prompt,archivedAt:row.archivedAt};})];}));
 }
 async function validatePack(pack) {
   jsonSize(pack);
@@ -178,11 +187,12 @@ export function createCharacterPackService({ dataDir, outputDirectory, character
         assetMappings.push({ mediaId: file.mediaId, assetId: indexed.assetId, sourceId: indexed.sourceId });
       }
       const mappings = new Map(assetMappings.map(row => [row.mediaId, row])), description = validated.character;
-      const receipt = row => { const indexed = mappings.get(row.mediaId), image = validated.media.get(row.mediaId); return { assetId: indexed.assetId, sourceId: indexed.sourceId, width: image.width, height: image.height, ...(row.approved !== undefined ? { approved: row.approved, canonicalId: mappings.get(description.canonicalMediaId)?.assetId || '' } : {}) }; };
+      const receipt = row => { const indexed = mappings.get(row.mediaId), image = validated.media.get(row.mediaId); return { assetId: indexed.assetId, sourceId: indexed.sourceId, width: image.width, height: image.height,...(row.origin?{origin:row.origin}:{}),...(row.sourceCanonicalMediaId?{sourceCanonicalId:mappings.get(row.sourceCanonicalMediaId).assetId}:{}), ...(row.approved !== undefined ? { approved: row.approved, canonicalId: mappings.get(description.canonicalMediaId)?.assetId || '' } : {}) }; };
       const character = createCharacterDraft({ id: characterId, name: description.name, appearance: description.appearance,
         candidates: description.candidates.map(receipt), canonicalId: mappings.get(description.canonicalMediaId)?.assetId || '',
         references: Object.fromEntries(Object.entries(description.references).map(([role, row]) => [role, receipt(row)])),
-        referenceHistory: Object.fromEntries(Object.entries(description.referenceHistory).map(([role, rows]) => [role, rows.map(receipt)])) });
+        referenceHistory: Object.fromEntries(Object.entries(description.referenceHistory).map(([role, rows]) => [role, rows.map(receipt)])),
+        ...(description.referencePrompts?{referencePrompts:description.referencePrompts}:{}),...(description.referenceGeneration?{referenceGeneration:description.referenceGeneration}:{}),...(description.referencePromptHistory?{referencePromptHistory:convertPromptHistory(description.referencePromptHistory,id=>mappings.get(id)?.assetId)}:{}) });
       // Re-read after indexing: another window may have saved an unrelated character.
       const latest = await characterStudio.get();
       const saved = await characterStudio.importCollection({ revision: latest.revision, state: { items: [character], openIds: [characterId], activeId: characterId } });

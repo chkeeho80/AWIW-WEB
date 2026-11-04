@@ -51,6 +51,7 @@ export function createCharacterStudioApi({ fetcher = (...args) => fetch(...args)
     saveCollection: (input, options = {}) => request('/api/character-studio/collection',input,{...options,method:'PUT'}),
     importCollection: (input, options = {}) => request('/api/character-studio/collection/import',input,{...options,method:'POST'}),
     lifecycle: (input, options = {}) => request('/api/character-studio/collection/lifecycle',input,{...options,method:'POST'}),
+    setBaseline: (input, options = {}) => request('/api/mcp-characters/characters/'+id(input.characterId)+'/baseline',Object.fromEntries(Object.entries(input).filter(([key])=>key!=='characterId')),options),
     editCatalog: environmentId => request(edit(environmentId) + '/catalog'),
     generateCandidate: (environmentId, input, options = {}) => request(image(environmentId,ownerOf(options,'advanced')) + '/generate', { requestId: requestId(input.requestId), settings: input.settings, ...nameFields(input.name) }).then(receipt),
     getCandidateJob: (environmentId, value, options = {}) => request(image(environmentId,ownerOf(options)) + '/jobs/' + requestId(value)).then(receipt),

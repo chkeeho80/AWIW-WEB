@@ -108,7 +108,7 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
       return { ownerKind: 'image-edit', action: match[3] ? 'recover' : match[2], requestId, environmentId, nativeInterface: Boolean(match[1]), ...(parsed ? { requestFingerprint: hash(parsed), requestedSourceAssetId: parsed.assetId } : {}) };
     }
     if (path === '/api/mcp-characters/characters' && method === 'POST' && validId(body.requestId)) return { ownerKind: 'character', action: 'create', requestId: body.requestId, characterId: 'character_' + body.requestId, sourceCharacterId: validId(body.sourceCharacterId) ? body.sourceCharacterId : null };
-    match = /^\/api\/mcp-characters\/characters\/([^/]+)\/(candidate|reference|identity|asset|approve|edited|update|jobs\/([^/]+)(?:\/save)?)$/.exec(path);
+    match = /^\/api\/mcp-characters\/characters\/([^/]+)\/(candidate|reference|identity|asset|approve|edited|baseline|reference-settings|update|jobs\/([^/]+)(?:\/save)?)$/.exec(path);
     if (match && validId(match[1]) && (method === 'POST' || method === 'GET' && match[3])) {
       let requestFingerprint;
       if (['candidate', 'reference'].includes(match[2])) {
@@ -180,8 +180,9 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
       const job = locator.requestId && row.jobs.find(job => job.requestId === locator.requestId), expected = locator.requestFingerprint || record(info.workId).entries.find(entry => entry.entryId === info.entryId)?.requestFingerprint;
       if (['candidate', 'reference', 'recover'].includes(locator.action) && (!job || value.job?.requestId !== locator.requestId || value.job.assetId && value.job.assetId !== job.assetId)) throw fail(409, 'RECEIPT_CONFLICT', 'This Character job does not belong to the original request.');
       if (job && (!expected || job.characterMcpFingerprint !== expected)) throw fail(409, 'RECEIPT_CONFLICT', 'The retained Character request belongs to different generation inputs.');
-      const chosen = locator.role === 'canonical' || locator.action === 'identity' ? row.candidates.find(candidate => candidate.assetId === row.canonicalId) : locator.role === 'candidate' ? row.candidates.find(candidate => candidate.assetId === locator.requestedAssetId) : row.references[locator.role];
-      if (['edited', 'asset', 'approve', 'identity'].includes(locator.action) && (!chosen || chosen.assetId !== locator.requestedAssetId || locator.action === 'approve' && chosen.approved !== info.body.approved)) throw fail(409, 'RECEIPT_CONFLICT', 'The exact Character asset or approval changed before confirmation.');
+      const chosen = locator.role === 'canonical' || ['identity','baseline'].includes(locator.action) ? row.candidates.find(candidate => candidate.assetId === row.canonicalId) : locator.role === 'candidate' ? row.candidates.find(candidate => candidate.assetId === locator.requestedAssetId) : row.references[locator.role];
+      if (['edited', 'asset', 'approve', 'identity','baseline'].includes(locator.action) && (!chosen || chosen.assetId !== locator.requestedAssetId || locator.action === 'approve' && chosen.approved !== info.body.approved)) throw fail(409, 'RECEIPT_CONFLICT', 'The exact Character asset or approval changed before confirmation.');
+      if(locator.action==='reference-settings'&&(info.body.prompt!==undefined&&row.referencePrompts[locator.role]!==info.body.prompt||info.body.generation&&Object.entries(info.body.generation).some(([key,value])=>hash(row.referenceGeneration[locator.role]?.[key])!==hash(value))))throw fail(409,'RECEIPT_CONFLICT','The saved Character view settings changed before confirmation.');
       const output = await asset(job?.assetId || chosen?.assetId || row.canonicalId);
       return { status: job ? safeStatus(job.status) : 'complete', characterId: row.id, canonicalId: row.canonicalId || null, lifecycleVersion: row.lifecycleVersion,
         assetId: output?.assetId || null, ...(validId(job?.nativeId || job?.promptId) ? { nativeId: job.nativeId || job.promptId } : {}),

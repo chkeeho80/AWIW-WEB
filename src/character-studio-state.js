@@ -39,6 +39,7 @@ export const CHARACTER_PRIMARY_REFERENCE_ROLES = Object.freeze([...CHARACTER_BAS
 export const CHARACTER_LEGACY_REFERENCE_ROLES = Object.freeze(['left', 'right']);
 export const CHARACTER_REFERENCE_ROLES = Object.freeze([...CHARACTER_PRIMARY_REFERENCE_ROLES, ...CHARACTER_LEGACY_REFERENCE_ROLES]);
 export const CHARACTER_REFERENCE_HISTORY_LIMIT = 12;
+export const CHARACTER_REFERENCE_PROMPT_HISTORY_LIMIT = 12;
 export const CHARACTER_GENERATION_DIMENSIONS = Object.freeze({ min: 512, max: 2048, step: 64 });
 export const CHARACTER_GENERATION_DEFAULTS = Object.freeze({ width: 1024, height: 1536 });
 const defaults = { gender: 'male', age: '22', heritage: 'korean', height: '180', bodyType: 'athletic', skinTone: 'light', skinDetails: 'natural', faceShape: 'oval', eyes: 'almond', eyeColor: 'darkBrown', brows: 'straight', nose: 'balanced', lips: 'natural', hairStyle: 'shortTextured', hairColor: 'black', facialHair: 'cleanShaven', outfit: 'charcoalSports', style: 'photoreal' };
@@ -197,6 +198,17 @@ export function normalizeCharacterDraft(value = {}) {
     if (typeof prompt !== 'string' || prompt.length > 8000 || prompt.includes('\0')) throw fail('Keep each reference prompt within 8000 characters.');
     return [role, prompt];
   }));
+  const referencePromptHistory = value.referencePromptHistory === undefined ? undefined : Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => {
+    if (!plain(value.referencePromptHistory) || Object.keys(value.referencePromptHistory).some(key => !CHARACTER_REFERENCE_ROLES.includes(key))) throw fail('Invalid reference prompt history.');
+    const rows = value.referencePromptHistory[role] || [];
+    if (!Array.isArray(rows) || rows.length > CHARACTER_REFERENCE_PROMPT_HISTORY_LIMIT) throw fail('Preserve or resolve older reference prompts before changing the representative again.');
+    return [role, rows.map(row => {
+      if (!plain(row) || Object.keys(row).some(key => !['canonicalId','prompt','archivedAt'].includes(key)) || !identifier(row.canonicalId)
+        || typeof row.prompt !== 'string' || !row.prompt.trim() || row.prompt.length > 8000 || row.prompt.includes('\0')
+        || typeof row.archivedAt !== 'string' || !Number.isFinite(Date.parse(row.archivedAt))) throw fail('Invalid archived reference prompt.');
+      return {canonicalId:row.canonicalId,prompt:row.prompt,archivedAt:row.archivedAt};
+    })];
+  }));
   if (value.updatedAt !== undefined && (typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)))) throw fail('Invalid update date.');
   if (value.saveKind !== undefined && !['auto', 'manual'].includes(value.saveKind)) throw fail('Invalid character save kind.');
   for (const key of ['savedAt', 'deletedAt']) if (value[key] !== undefined && (typeof value[key] !== 'string' || !Number.isFinite(Date.parse(value[key])))) throw fail('Invalid character saved date.');
@@ -225,6 +237,7 @@ export function normalizeCharacterDraft(value = {}) {
     candidates, canonicalId: value.canonicalId || '', references, referenceHistory, generation: normalizeCharacterGeneration(value.generation), referenceGeneration, referencePrompts, jobs: list('jobs'), updatedAt: value.updatedAt || now(), saveKind: value.saveKind || 'auto',
     lifecycleVersion: value.lifecycleVersion || 0, ...(value.parentId !== undefined ? { parentId: value.parentId } : {}),
     ...(referenceBatch ? { referenceBatch } : {}),
+    ...(referencePromptHistory ? { referencePromptHistory } : {}),
     ...(versionEdit !== undefined ? { versionEdit: { role: versionEdit.role, prompt: versionEdit.prompt } } : {}),
     ...(value.savedAt !== undefined ? { savedAt: value.savedAt } : {}), ...(value.deletedAt !== undefined ? { deletedAt: value.deletedAt } : {}) };
 }
@@ -281,7 +294,12 @@ export function characterReferencePrompt(draft, role, options = {}) {
   if (!CHARACTER_REFERENCE_ROLES.includes(role)) throw fail('Unknown reference role.');
   const override = draft?.referencePrompts?.[role];
   if (override !== undefined && (typeof override !== 'string' || override.length > 8000 || override.includes('\0'))) throw fail('Keep each reference prompt within 8000 characters.');
-  return override?.trim() ? override : buildReferencePrompt(role, draft?.appearance, options);
+  return override?.trim() ? override : buildReferencePrompt(role, draft?.appearance, {sourceOnly:characterReferenceUsesSourceAppearance(draft),...options});
+}
+
+/** An edited/imported representative supplies current appearance; authoring fields describe its original design. */
+export function characterReferenceUsesSourceAppearance(draft) {
+  return ['assets','character-edit'].includes(draft?.candidates?.find(row=>row.assetId===draft.canonicalId)?.origin);
 }
 
 function collection(value, strict = false) {
@@ -289,7 +307,7 @@ function collection(value, strict = false) {
   if (strict && Object.keys(value).some(key => !['items', 'activeId', 'openIds'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'referenceBatch', 'versionEdit'].includes(key))) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'referenceBatch', 'versionEdit'].includes(key))) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       if (!characterIsPurged(item)) appearance(item.appearance, true);
     }

@@ -6,6 +6,11 @@ registerMessages('characterEvolution',{
 });
 
 registerMessages('characterEvolution',{
+  en:{chooseRepresentative:'Choose representative image',useRepresentative:'Use as this version’s representative',representativeHelp:'Choose the saved appearance to use for every new view. The original character and previous images stay intact. Existing custom view prompts are archived and previous approvals are cleared.',representativeChanged:'Representative updated. Review new views before approving them.',originalDesignHelp:'The settings below describe the original design. New reference views use the current representative’s visible clothing, hair and proportions.',nextViewPrompt:'Prompt for the next generation',nextViewPromptHelp:'This saved prompt is shared by Create view, Try again and AI generation.',sourceAppearancePromptHelp:'The current representative supplies the appearance. This saved prompt is shared by manual and AI generation.',lastExecutedPrompt:'Last submitted generation prompt',historicalPromptHelp:'Historical request settings. Editing the next prompt does not change the earlier generation.',archivedViewPrompts:'Previous representative prompts · {count}'},
+  ko:{chooseRepresentative:'대표 이미지 선택',useRepresentative:'이 버전의 대표 이미지로 사용',representativeHelp:'새 시점 생성에 사용할 저장된 외형 이미지를 선택하세요. 원본 캐릭터와 이전 이미지는 보존하며, 기존 시점별 문구는 이력에 보관하고 승인은 해제합니다.',representativeChanged:'대표 이미지를 변경했습니다. 새 참조는 확인 후 승인하세요.',originalDesignHelp:'아래 설정은 처음 설계한 외형입니다. 새 참조는 현재 대표 이미지에 보이는 복장·머리·비율을 기준으로 생성합니다.',nextViewPrompt:'다음 생성에 사용할 프롬프트',nextViewPromptHelp:'시점 생성·다시 생성·AI 생성이 이 저장된 문구를 함께 사용합니다.',sourceAppearancePromptHelp:'현재 대표 이미지가 외형 기준입니다. 수동 생성과 AI 생성이 이 저장된 문구를 함께 사용합니다.',lastExecutedPrompt:'마지막 생성 요청의 프롬프트',historicalPromptHelp:'이전 요청에 사용한 설정입니다. 다음 문구를 바꿔도 과거 실행 내용은 바뀌지 않습니다.',archivedViewPrompts:'이전 대표 이미지의 문구 · {count}개'},
+});
+
+registerMessages('characterEvolution',{
   en:{
     editVersionTitle:'Edit this version',
     editVersionHelp:'Choose an image and describe what to change. The result returns to this version.',

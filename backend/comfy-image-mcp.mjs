@@ -241,7 +241,11 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
     saves.set(operationKey, operation);
     try { return await operation; } finally { if (saves.get(operationKey) === operation) saves.delete(operationKey); }
   }
-  return { catalog, generate, get, save, prepareAdvanced, generateAdvanced:(env,body)=>generate(env,body,true),getAdvanced:(env,requestId)=>get(env,requestId,true),saveAdvanced:(env,body)=>save(env,body,true), async handle({ method, path: route, body = {}, query }) {
+  const peekAsset = assetId => {
+    const job = getState().jobs.find(row => row.mcpImageRequest === true && row.status === 'complete' && row.outputsFinalized === true && row.mcpImageAsset?.assetId === assetId);
+    return job ? { assetId, signature: job.mcpImageAsset.signature, requestId: job.requestId, environmentId: job.environmentId, promptId: job.promptId } : null;
+  };
+  return { catalog, generate, get, save, peekAsset, prepareAdvanced, generateAdvanced:(env,body)=>generate(env,body,true),getAdvanced:(env,requestId)=>get(env,requestId,true),saveAdvanced:(env,body)=>save(env,body,true), async handle({ method, path: route, body = {}, query }) {
     const match = /^\/api\/comfy\/environments\/([^/]+)\/mcp-image(-advanced)?\/(catalog|prepare|generate|save|jobs\/([^/]+))$/.exec(route);
     if (!match) return null;
     if(query instanceof URLSearchParams)query=Object.fromEntries(query);

@@ -1,4 +1,4 @@
-import { CHARACTER_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, normalizeCharacterGeneration, characterCandidatePrompt, characterReferencePrompt } from './character-studio-state.js';
+import { CHARACTER_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, CHARACTER_REFERENCE_PROMPT_HISTORY_LIMIT, normalizeCharacterGeneration, characterCandidatePrompt, characterReferencePrompt, characterReferenceUsesSourceAppearance } from './character-studio-state.js';
 
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const randomSeed=()=>Math.floor(Math.random()*2147483647);
@@ -19,7 +19,7 @@ export function characterReferencePlan(draft,role,{canonical,capability}={}){
   const generationSettings=normalizeCharacterGeneration(draft.referenceGeneration[role],{dimensions:capability.outputSize});
   if(generationSettings.loras.length&&capability.loraSupport?.available!==true)throw fail('CHARACTER_REFERENCE_LORA_UNAVAILABLE','This reference owner cannot use the selected LoRAs.');
   const anchor=role==='bodyBack'&&draft.references.bodyFront?.approved?draft.references.bodyFront:role==='bodyFront'&&draft.references.fullbody?.approved?draft.references.fullbody:canonical;
-  return {generationSettings,replacementPrompt:characterReferencePrompt(draft,role,{sourceOnly:canonical.origin==='assets'}),sourceAssetId:anchor.assetId};
+  return {generationSettings,replacementPrompt:characterReferencePrompt(draft,role,{sourceOnly:characterReferenceUsesSourceAppearance(draft)}),sourceAssetId:anchor.assetId};
 }
 
 export function characterReferenceSettings(plan,{source,maskDataUrl,capability,seed=randomSeed()}={}){
@@ -44,9 +44,15 @@ export function applyCharacterEditedReceipt(draft,context,row){
   const before=context.role==='canonical'?draft.candidates.find(value=>value.assetId===draft.canonicalId):draft.references[context.role];
   if(before?.assetId!==context.sourceAssetId||context.role==='canonical'&&(!draft.parentId||draft.parentId!==context.variantOf)||context.role!=='canonical'&&!CHARACTER_REFERENCE_ROLES.includes(context.role))throw fail('CHARACTER_EDIT_TARGET_CHANGED','Use the same saved reference image and character version.');
   if(context.role==='canonical'){
-    assertCharacterReferenceRoom(draft,'front');if(draft.candidates.length>=128)throw fail('CHARACTER_CANDIDATE_LIMIT','The character candidate limit is reached.');
+    assertCharacterReferenceRoom(draft,'front');if(draft.candidates.length>=128&&!draft.candidates.some(value=>value.assetId===row.assetId))throw fail('CHARACTER_CANDIDATE_LIMIT','The character candidate limit is reached.');
     const previous=draft.canonicalId;
-    for(const value of [...Object.values(draft.references).filter(Boolean),...Object.values(draft.referenceHistory).flat()]){value.previousCanonicalId=previous;value.canonicalId=row.assetId;value.approved=false;}
-    draft.candidates.push(row);draft.canonicalId=row.assetId;replaceCharacterReference(draft,'front',row);delete draft.referenceBatch;
+    for(const role of CHARACTER_REFERENCE_ROLES)if(draft.referencePrompts[role]?.trim()&&(draft.referencePromptHistory?.[role]?.length||0)>=CHARACTER_REFERENCE_PROMPT_HISTORY_LIMIT)throw fail('CHARACTER_PROMPT_HISTORY_LIMIT','Preserve or resolve older reference prompts before changing the representative.');
+    const archivedAt=new Date().toISOString();
+    for(const role of CHARACTER_REFERENCE_ROLES){const prompt=draft.referencePrompts[role];if(prompt?.trim()){draft.referencePromptHistory??={};draft.referencePromptHistory[role]??=[];draft.referencePromptHistory[role].push({canonicalId:previous,prompt,archivedAt});}draft.referencePrompts[role]='';}
+    for(const value of [...Object.values(draft.references).filter(Boolean),...Object.values(draft.referenceHistory).flat()]){value.sourceCanonicalId??=value.canonicalId||previous;value.previousCanonicalId=previous;value.canonicalId=row.assetId;value.approved=false;}
+    const at=draft.candidates.findIndex(value=>value.assetId===row.assetId),selected={...(at>=0?draft.candidates[at]:{}),...row};
+    if(at>=0)draft.candidates[at]=selected;else draft.candidates.push(selected);
+    draft.canonicalId=row.assetId;replaceCharacterReference(draft,'front',{...selected,sourceCanonicalId:row.assetId});delete draft.referenceBatch;
+    if(context.appearance)draft.appearance={...draft.appearance,...context.appearance};
   }else replaceCharacterReference(draft,context.role,row);
 }

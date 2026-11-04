@@ -60,8 +60,9 @@ function workspace(items, openIds, activeId) {
 const sameCharacter = (left, right) => isDeepStrictEqual({ ...left, id: '', updatedAt: '' }, { ...right, id: '', updatedAt: '' });
 
 /** Browser-independent character metadata. Image bytes remain with their existing asset owners. */
-export async function createCharacterStudioService({ dataDir, referenceMutation = task => task(), atomicStoreFactory = createAtomicStateStore } = {}) {
+export async function createCharacterStudioService({ dataDir, referenceMutation = task => task(), beforeCommit = async () => {}, atomicStoreFactory = createAtomicStateStore } = {}) {
   if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
+  if (typeof beforeCommit !== 'function') throw new TypeError('Use a Character commit observer.');
   await mkdir(dataDir, { recursive: true });
   const path = join(dataDir, 'character-studio.json');
   let current = { revision: 0, state: { items: [], openIds: [], activeId: '' } }, closed = false, storageError = null, mutations = Promise.resolve();
@@ -88,6 +89,7 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
     if (current.revision >= Number.MAX_SAFE_INTEGER) throw fail(409, 'CHARACTER_REVISION_LIMIT', 'Create a recovery export before editing this collection.');
     const next = { revision: current.revision + 1, state };
     if (Buffer.byteLength(JSON.stringify({ schemaVersion: 1, ...next }, null, 2)) > CHARACTER_COLLECTION_MAX_BYTES + 65536) throw fail(413, 'CHARACTER_TOO_LARGE', 'The serialized character collection exceeds its storage limit.');
+    await beforeCommit({ previous: snapshot(), next: clone(next) });
     try { await store.save({ schemaVersion: 1, ...next }); await store.flush(); }
     catch { throw fail(503, 'CHARACTER_SAVE_FAILED', 'Characters were not saved to the application. Your previous saved collection is preserved.'); }
     current = next;

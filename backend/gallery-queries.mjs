@@ -5,6 +5,7 @@ import { normalizeSearch } from './gallery-search.mjs';
 import { galleryTagKey, normalizeGalleryTag } from './gallery-tags.mjs';
 import { galleryAssetSummary } from './gallery-records.mjs';
 import { galleryProductionScope } from './gallery-production-links.mjs';
+import { initializeGalleryCharacterScope, galleryCharacterScope } from './gallery-character-links.mjs';
 
 const failure = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const parse = (text, fallback = null) => {
@@ -28,8 +29,8 @@ export function galleryMediaScope(mediaType, prefix = 'i.') {
 }
 
 function browseScope(query) {
-  const media = galleryMediaScope(query.mediaType), production = galleryProductionScope(query.productionScope);
-  return { sql: [media.sql, production.sql].filter(Boolean).join(' AND '), args: [...media.args, ...production.args] };
+  const media = galleryMediaScope(query.mediaType), production = galleryProductionScope(query.productionScope), character = galleryCharacterScope(query.characterScope);
+  return { sql: [media.sql, production.sql, character.sql].filter(Boolean).join(' AND '), args: [...media.args, ...production.args, ...character.args] };
 }
 
 // Old cached records predate the compact flags. Inspect only each requested
@@ -64,6 +65,7 @@ function scopedProgress(shared, mediaType, source, scanning) {
 // The service and HTTP adapter share these saved-catalog reads. File access,
 // preparation, watches and mutations remain in the Gallery service.
 export function createGalleryQueries({ db, searchIndex, presenceIndex, isScanning = () => false, isWatching = () => false }) {
+  initializeGalleryCharacterScope(db);
   let folderCache = Object.create(null);
   // Music cards show the cached audio title, falling back to the filename stem.
   // Match that exact presentation without opening or decoding source media.
@@ -104,7 +106,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
   }
 
   function folders(query, scope) {
-    const cacheKey = JSON.stringify([query.mediaType || 'all', query.productionScope || 'library']);
+    const cacheKey = JSON.stringify([query.mediaType || 'all', query.productionScope || 'library', query.characterScope || 'library']);
     return folderCache[cacheKey] ??= db.prepare('SELECT source_id AS sourceId,folder,COUNT(*) AS count,MAX(NULLIF(modified,\'\')) AS latestModified,MIN(NULLIF(modified,\'\')) AS oldestModified FROM images i'
       + (scope.sql ? ' WHERE ' + scope.sql : '') + ' GROUP BY source_id,folder ORDER BY folder COLLATE NOCASE').all(...scope.args);
   }

@@ -114,7 +114,7 @@ export function createCivitaiStudio({icon=()=>'',escapeHtml,toast=()=>{},navigat
   stopGallery();const sequence=gallerySequence,token=epoch,draftId=state.draft?.id,query=state.galleryQuery,request=new AbortController();galleryController=request;requests.add(request);
   const offset=more?state.gallery.length:0;state.galleryBusy=true;state.galleryError='';if(!more){state.gallery=[];state.galleryTotal=0;}redraw();
   const current=()=>epoch===token&&gallerySequence===sequence&&state.picker&&state.draft?.id===draftId&&state.galleryQuery===query;
-  try{const p=new URLSearchParams({q:query,mediaType:'image',limit:'60',offset:String(offset)}),response=await fetch('/api/gallery/images?'+p,{signal:request.signal,headers:{Accept:'application/json'}}),data=await response.json();if(!response.ok)throw new Error(data.error?.message||tr('Gallery unavailable','Gallery를 불러올 수 없습니다.'));if(!current())return;state.gallery=more?[...new Map([...state.gallery,...data.items].map(image=>[image.id,image])).values()]:data.items;state.galleryTotal=data.total;}
+  try{const p=new URLSearchParams({q:query,mediaType:'image',limit:'60',offset:String(offset),characterScope:'all'}),response=await fetch('/api/gallery/images?'+p,{signal:request.signal,headers:{Accept:'application/json'}}),data=await response.json();if(!response.ok)throw new Error(data.error?.message||tr('Gallery unavailable','Gallery를 불러올 수 없습니다.'));if(!current())return;state.gallery=more?[...new Map([...state.gallery,...data.items].map(image=>[image.id,image])).values()]:data.items;state.galleryTotal=data.total;}
   catch(error){if(current()&&error.name!=='AbortError')state.galleryError=error.message;}
   finally{requests.delete(request);if(current()){galleryController=null;state.galleryBusy=false;redraw();}}
  }

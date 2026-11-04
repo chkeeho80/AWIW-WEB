@@ -127,6 +127,7 @@ export function createMcpAssets({ gallery, readRecordedComposerAsset, loadSharp 
         if (q.availability !== undefined && !['all', 'available', 'missing'].includes(q.availability)) throw fail(400, 'Choose a saved asset file state.');
         if (q.productionScope !== undefined && !['library', 'production', 'all'].includes(q.productionScope)) throw fail(400, 'Choose library, production or all production scopes.');
         const productionLinks = await gallery.refreshProductionLinks?.();
+        await gallery.refreshCharacterLinks?.();
         check(signal);
         const result = gallery.listImages({ q: q.query || '', mediaType: q.mediaType || 'all', sourceId: q.sourceId,
           offset: int(q.offset, 0, 0, 1000000), limit: int(q.limit, 20, 1, 50), availability: q.availability || 'all', ...(q.productionScope ? { productionScope: q.productionScope } : {}) });
