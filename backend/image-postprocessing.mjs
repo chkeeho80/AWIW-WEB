@@ -3,11 +3,13 @@ import { join, resolve, relative } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import { crc32 } from 'node:zlib';
 import sharp from 'sharp';
 import { readImageMetadata } from './gallery-metadata.mjs';
 import { parseCubeLut, LUT_MAX_BYTES } from './image-postprocessing-lut.mjs';
+import { managedOutputDirectory, verifiedCharacterOutput } from './generation-output-folders.mjs';
 
 export const POSTPROCESS_MAX_BYTES = 64 * 1024 * 1024;
 export const POSTPROCESS_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -105,7 +107,7 @@ async function anchoredDirectory(directory) {
   } };
 }
 
-export async function createImagePostprocessingService({ directory, outputDirectory, readGalleryImage, indexImageAsset, ffmpegPath = process.env.AWIW_FFMPEG_PATH || require('ffmpeg-static'), spawnProcess = spawn, processTimeoutMs = 60000 } = {}) {
+export async function createImagePostprocessingService({ directory, outputDirectory, managedOutputRoot, validateCharacterContext, readCharacterSource, readGalleryImage, indexImageAsset, ffmpegPath = process.env.AWIW_FFMPEG_PATH || require('ffmpeg-static'), spawnProcess = spawn, processTimeoutMs = 60000 } = {}) {
   const storage = await anchoredDirectory(directory), output = await anchoredDirectory(outputDirectory);
   const db = new DatabaseSync(join(storage.path, 'postprocessing.sqlite3'));
   db.exec(`PRAGMA journal_mode=WAL;
@@ -130,7 +132,20 @@ export async function createImagePostprocessingService({ directory, outputDirect
   }
   async function createSource(body = {}) {
     assertOpen(); let buffer, name, sourceAssetId = '', originalAssetId = '', previousPostprocessing;
-    if (typeof body.assetId === 'string' && body.assetId) {
+    let characterOutput;
+    if (body.characterSource !== undefined) {
+      const pointer = body.characterSource;
+      if (body.assetId || body.dataUrl || !object(pointer) || Object.keys(pointer).some(key => !['environmentId', 'sourceId'].includes(key)) || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(pointer.environmentId || '') || !/^edit_[a-f0-9-]{36}$/.test(pointer.sourceId || '') || typeof readCharacterSource !== 'function') throw fail(400, 'Choose the exact retained native Character result.');
+      const retained = await readCharacterSource(pointer.environmentId, pointer.sourceId);
+      characterOutput = verifiedCharacterOutput(retained.characterOutput); buffer = retained.buffer; name = retained.name;
+      if (/^image_[a-f0-9-]{36}$/.test(retained.sourceAssetId || '')) sourceAssetId = originalAssetId = retained.sourceAssetId;
+      if (body.characterContext && !isDeepStrictEqual(body.characterContext, characterOutput.context)) throw fail(409, 'The native result belongs to a different Character edit.');
+    } else if (body.characterContext !== undefined) {
+      if (typeof validateCharacterContext !== 'function') throw fail(503, 'Character output ownership is unavailable.');
+      characterOutput = verifiedCharacterOutput(await validateCharacterContext(body.characterContext, body.assetId ? { sourceAssetId: body.assetId } : {}));
+    }
+    if (body.characterSource !== undefined) { /* Bytes and output authority came from the existing native owner. */ }
+    else if (typeof body.assetId === 'string' && body.assetId) {
       if (body.dataUrl !== undefined || !/^image_[a-f0-9-]{36}$/.test(body.assetId) || !readGalleryImage) throw fail(400, 'Choose one existing image or upload one image.');
       const source = await readGalleryImage(body.assetId); buffer = source.buffer; name = source.name; sourceAssetId = body.assetId;
       const prior = db.prepare('SELECT data FROM results WHERE asset_id=?').get(body.assetId);
@@ -141,7 +156,7 @@ export async function createImagePostprocessingService({ directory, outputDirect
     } else { buffer = decodePostprocessingImage(body.dataUrl, POSTPROCESS_UPLOAD_BYTES); name = body.name; }
     const image = await normalizedImage(buffer), text = await generationText(buffer), id = 'post_' + randomUUID();
     if (!previousPostprocessing) { const metadata = await readImageMetadata({ async read(target, offset, length, position) { return { bytesRead: buffer.copy(target, offset, position, position + length) }; } }, buffer.length); try { previousPostprocessing = JSON.parse(metadata.raw?.awiw_postprocessing || 'null'); } catch {} }
-    const record = { name: cleanName(name), width: image.width, height: image.height, bytes: image.buffer.length, digest: digest(image.buffer), sourceAssetId, originalAssetId, createdAt: new Date().toISOString(), generationText: text, ...(previousPostprocessing ? { previousPostprocessing } : {}) };
+    const record = { name: cleanName(name), width: image.width, height: image.height, bytes: image.buffer.length, digest: digest(image.buffer), sourceAssetId, originalAssetId, createdAt: new Date().toISOString(), generationText: text, ...(previousPostprocessing ? { previousPostprocessing } : {}), ...(characterOutput ? { characterOutput } : {}) };
     await storage.check(); await fs.writeFile(join(storage.path, id + '.png'), image.buffer, { flag: 'wx' }); await storage.check();
     db.prepare('INSERT INTO sources VALUES(?,?)').run(id, JSON.stringify(record)); return sourceDto({ id, ...record });
   }
@@ -205,13 +220,16 @@ export async function createImagePostprocessingService({ directory, outputDirect
   async function preview(body) { const rendered = await render(body); return { dataUrl: 'data:image/png;base64,' + rendered.buffer.toString('base64'), width: rendered.width, height: rendered.height }; }
   async function saveResult(body) {
     const rendered = await render(body), { source } = rendered, id = randomUUID();
+    const characterOutput = source.characterOutput ? verifiedCharacterOutput(source.characterOutput) : null;
+    if (characterOutput && !managedOutputRoot) throw fail(503, 'The managed Character output root is unavailable.');
+    const target = characterOutput ? await anchoredDirectory(await managedOutputDirectory(managedOutputRoot, characterOutput.folder)) : output;
     assertOpen(); const provenance = rendered.postprocessing;
     const buffer = embedPostprocessingMetadata(rendered.buffer, { ...source.generationText, awiw_postprocessing: provenance });
     if (buffer.length > POSTPROCESS_MAX_BYTES) throw fail(413, 'The edited image and preserved metadata exceed 64 MiB. Reduce its dimensions before saving.');
     const stem = cleanName(body.name || source.name).replace(/\.[^.]*$/, '').replace(/[<>:"/\\|?*]/g, '-').slice(0, 100) || 'Image';
-    const filename = join(output.path, stem + '-edited-' + id + '.png');
-    await output.check(); await fs.writeFile(filename, buffer, { flag: 'wx' }); await output.check();
-    const indexed = await indexImageAsset?.(filename, { outputRoot: output.path, postprocessing: provenance });
+    const filename = join(target.path, stem + '-edited-' + id + '.png');
+    await target.check(); await fs.writeFile(filename, buffer, { flag: 'wx' }); await target.check();
+    const indexed = await indexImageAsset?.(filename, { outputRoot: target.path, postprocessing: provenance });
     if (!indexed?.assetId) throw fail(503, 'The edited image was saved, but could not be added to Assets.');
     db.prepare('INSERT INTO results VALUES(?,?)').run(indexed.assetId, JSON.stringify(provenance));
     return { ...indexed, url: `/api/gallery/images/${encodeURIComponent(indexed.assetId)}/file`, width: rendered.width, height: rendered.height, postprocessing: provenance, source: sourceDto(source) };

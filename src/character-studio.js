@@ -10,7 +10,7 @@ import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
 import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, createCharacterDraft, createCharacterStudioStore, buildCandidatePrompt } from './character-studio-state.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
-import { characterCandidateSettings, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from './character-generation-requests.js';
+import { characterCandidateSettings, characterGenerationOutputContext, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from './character-generation-requests.js';
 import { createCharacterStudioSync } from './character-studio-sync.js';
 import { mergeCharacterCollections } from './character-studio-merge.js';
 import { createWorkbenchRegionPanel } from './workbench-region-panel.js';
@@ -474,7 +474,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
     if(readOnly||busy()||!current()||current().canonicalId||loading)return;
     const draft=current(),settings=candidateSettings(draft),job={requestId:crypto.randomUUID(),environmentId:effectiveEnvironment(draft),kind:'candidate',owner:'advanced',status:'pending',settings,appearance:{...draft.appearance},recipeName:recipe().name,createdAt:new Date().toISOString()};
     draft.jobs.push(job);paint();if(!await persist({immediate:true})){draft.jobs=draft.jobs.filter(row=>row!==job);sync.stage?.(structuredClone(collection));paint();throw new Error(tr('saveError'));}
-    try{if(!visible())throw new Error(tr('requestPaused'));const result=await api.generateCandidate(job.environmentId,{requestId:job.requestId,settings,name:'Character Studio · '+named(draft)},{owner:job.owner});job.promptId=result.promptId||'';job.status=result.status==='failed'?'failed':'running';}
+    try{if(!visible())throw new Error(tr('requestPaused'));const result=await api.generateCandidate(job.environmentId,{requestId:job.requestId,settings,characterContext:characterGenerationOutputContext(draft,job),name:'Character Studio · '+named(draft)},{owner:job.owner});job.promptId=result.promptId||'';job.status=result.status==='failed'?'failed':'running';}
     catch(error){job.status=error.uncertain?'uncertain':'failed';job.error=error.message;toast(error.message,{kind:'error'});}
     await persist({immediate:true});paintStatus();schedule();
   }
@@ -499,7 +499,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openMedia=()=>{}
       const settings=characterReferenceSettings({generationSettings,replacementPrompt},{source,maskDataUrl:canvas.toDataURL('image/png'),capability});
       job.settings={...settings};delete job.settings.maskDataUrl;if(!await persist({immediate:true}))throw new Error(tr('saveError'));
       checkAdmission();
-      const result=await api.generateReference(job.environmentId,{requestId:job.requestId,settings,name:'Character Studio · '+named(draft)+' · '+role});job.nativeId=result.nativeId||'';job.status=result.status==='failed'?'failed':'running';
+      const result=await api.generateReference(job.environmentId,{requestId:job.requestId,settings,characterContext:characterGenerationOutputContext(draft,job),name:'Character Studio · '+named(draft)+' · '+role});job.nativeId=result.nativeId||'';job.status=result.status==='failed'?'failed':'running';
     }catch(error){job.status=error.preSubmitCanceled?'canceled':error.uncertain?'uncertain':'failed';if(error.preSubmitCanceled)job.preSubmitCanceled=true;job.error=error.message;if(!error.preSubmitCanceled)toast(error.message,{kind:'error'});}
     await persist({immediate:true});notifyJobWaiters();paintStatus();schedule();return job;
   }

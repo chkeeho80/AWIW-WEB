@@ -7,6 +7,7 @@ import { IMAGE_EDIT_OPERATIONS, isDirectorOpeningCompositionRequest } from './co
 import { imageEditGenerationOptions } from './comfy-image-edit-generation-options.mjs';
 import { needsImageEditTranslation } from './image-edit-prompt-assist.mjs';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
+import { GENERATION_OUTPUT_FOLDERS, verifiedCharacterOutput } from './generation-output-folders.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -14,8 +15,13 @@ const offlineReason = 'ComfyUI is not running or cannot be reached. Open Launche
 
 // Editing is an application service. The HTTP adapter exposes opaque source and
 // job IDs, never caller-provided paths, model graphs or external image URLs.
-export async function createComfyImageEditService({ directory, getEnvironment, request, check, submit, getJob, readJobFile, readGalleryImage, promptAssist, readResourceAssessment, validateExecutionBinding, getOutputLocation }) {
+export async function createComfyImageEditService({ directory, getEnvironment, request, check, submit, getJob, readJobFile, readGalleryImage, promptAssist, readResourceAssessment, validateExecutionBinding, getOutputLocation, validateCharacterContext }) {
   const assets = await createImageEditAssets({ directory });
+  async function ownedOutput(environmentId, body, admission, original) {
+    if (body.characterContext === undefined) return null;
+    if (typeof validateCharacterContext !== 'function') throw fail(503, 'Character output ownership is unavailable.');
+    return verifiedCharacterOutput(await validateCharacterContext(body.characterContext, { environmentId, requestId: admission?.characterRequestId, ...(original?.metadata?.galleryAssetId ? { sourceAssetId: original.metadata.galleryAssetId } : {}) }));
+  }
   const pending = new Set(), materializing = new Map(); let closed = false;
   function run(operation) {
     if (closed) return Promise.reject(fail(503, 'Image editing is shutting down.'));
@@ -210,6 +216,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const steps = body.steps === undefined ? (engine === 'flux3-reference-edit' ? 16 : engine === 'native-inpaint' || body.operation === 'remove' ? 40 : 20) : body.steps;
     if (!Number.isSafeInteger(seed) || seed < 0 || !Number.isInteger(steps) || steps < 1 || steps > 100) throw fail(400, 'Use a valid seed and between 1 and 100 editing steps.');
     const original = assets.get(environmentId, body.sourceId, 'source');
+    const characterOutput = await ownedOutput(environmentId, body, admission, original);
     const preparedGuide = structureGuide ? await assets.read(environmentId, body.structureGuide.guideId, 'guide') : null;
     if (preparedGuide && (preparedGuide.sourceId !== original.id || preparedGuide.metadata?.sourceDigest !== original.digest
         || preparedGuide.width !== original.width || preparedGuide.height !== original.height
@@ -256,7 +263,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       ...(reference ? { referenceFile: 'awiw_edits/reference.png' } : {}),
       ...(directorOpeningComposition ? { directorOpeningCompositionRequest: body } : {}),
       structureGuide, ...(preparedGuide ? { guideFile: 'awiw_edits/guide.png' } : {}), controlStrength, ...regionControls,
-      seed, steps, filenamePrefix: `AWIW/Edits/Edit-${randomUUID()}` };
+      seed, steps, filenamePrefix: `${characterOutput?.folder || GENERATION_OUTPUT_FOLDERS.edit}/Edit-${randomUUID()}` };
     // Validate live node ranges before sending any source data to ComfyUI.
     compileEditWorkflow({ ...options, sourceFile: 'awiw_edits/source.png', cropFile: 'awiw_edits/crop.png', maskFile: 'awiw_edits/mask.png' });
     await captureComfyExecutionBinding(validateExecutionBinding, environmentId, binding);
@@ -267,10 +274,10 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const referenceFile = reference ? await upload(inspected.environment, reference.buffer, binding) : '';
     const guideFile = preparedGuide ? await upload(inspected.environment, await sharp(preparedGuide.buffer).extract({ left: region.crop.x, top: region.crop.y, width: region.crop.width, height: region.crop.height }).png().toBuffer(), binding) : '';
     const prepared = rememberSettings(compileEditWorkflow({ ...options, sourceFile, cropFile, maskFile, referenceFile, guideFile }), {
-      sourceId: body.sourceId, sourceDigest: original.digest, maskId: mask.id, effectiveMaskId: effectiveMask.id,
+      sourceId: body.sourceId, sourceDigest: original.digest, maskId: mask.id, effectiveMaskId: effectiveMask.id, ...(characterOutput ? { characterOutput } : {}),
       ...(reference ? { referenceSourceId: reference.id, referenceDigest: reference.digest } : {}),
       ...(preparedGuide ? { structureGuide: { ...structureGuide, guideId: preparedGuide.id, sourceId: original.id } } : {}) });
-    return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'edit', { sourceId: body.sourceId, maskId: mask.id, effectiveMaskId: effectiveMask.id, crop: region.crop, resourceAssessment,
+    return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'edit', { sourceId: body.sourceId, maskId: mask.id, effectiveMaskId: effectiveMask.id, crop: region.crop, resourceAssessment, ...(characterOutput ? { characterOutput } : {}),
       ...(generationOptions ? { wholeFrame: true, ...(generationOptions.outputSize ? { outputSize: generationOptions.outputSize } : {}) } : {}),
       controls: regionControls, ...(preparedGuide ? { guideId: preparedGuide.id, structureGuide, controlStrength } : {}),
       ...(reference ? { referenceSourceId: body.referenceSourceId } : {}) }, admission);
@@ -285,6 +292,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       throw Object.assign(fail(400, 'Provide the complete MOSS editing instruction without a separate scene prompt.'), { code: 'invalid_prompt' });
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const original = await assets.read(environmentId, body.sourceId, 'source');
+    const characterOutput = await ownedOutput(environmentId, body, admission, original);
     if (body.sourceDigest !== undefined && body.sourceDigest !== original.digest)
       throw Object.assign(fail(409, 'The saved editing source changed. Select the original image again.'), { code: 'source_changed' });
     const inspected = await inspect(environmentId), capability = inspected.capabilities.editing?.mossReferenceEdit;
@@ -295,13 +303,13 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const options = { schemas: inspected.schemas, snapshot: inspected.snapshot, generationMode: 'whole-image', engine: MOSS_EDIT_ENGINE,
       operation: body.operation, replacementPrompt: body.replacementPrompt, scenePrompt: body.scenePrompt ?? '',
       width: original.width, height: original.height, mossSettings: body.mossSettings, seed, steps,
-      filenamePrefix: `AWIW/Edits/MOSS-${randomUUID()}` };
+      filenamePrefix: `${characterOutput?.folder || GENERATION_OUTPUT_FOLDERS.edit}/MOSS-${randomUUID()}` };
     // Do not upload source bytes before the exact native contract is valid.
     compileEditWorkflow({ ...options, sourceFile: 'awiw_edits/source.png' });
     const sourceFile = await upload(inspected.environment, original.buffer, binding);
-    const prepared = rememberSettings(compileEditWorkflow({ ...options, sourceFile }), { sourceId: original.id, sourceDigest: original.digest });
+    const prepared = rememberSettings(compileEditWorkflow({ ...options, sourceFile }), { sourceId: original.id, sourceDigest: original.digest, ...(characterOutput ? { characterOutput } : {}) });
     return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'edit', { generationMode: 'whole-image', engine: MOSS_EDIT_ENGINE,
-      sourceId: original.id, sourceDigest: original.digest, resourceAssessment }, admission);
+      sourceId: original.id, sourceDigest: original.digest, resourceAssessment, ...(characterOutput ? { characterOutput } : {}) }, admission);
   }
   async function generateGuided(environmentId, body,admission) {
     if (!plain(body) || body.engine !== 'native-inpaint' || body.operation !== 'modify'
@@ -312,6 +320,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     if (!structureGuide || !body.structureGuide.guideId) throw Object.assign(fail(400, 'Prepare a structure guide before generating a new image.'), { code: 'invalid_structure_guide' });
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const original = await assets.read(environmentId, body.sourceId, 'source'), guide = await assets.read(environmentId, body.structureGuide.guideId, 'guide');
+    const characterOutput = await ownedOutput(environmentId, body, admission, original);
     assertGuide(original, guide, structureGuide);
     const inspected = await inspect(environmentId), capability = inspected.capabilities.editing?.nativeGuidedGeneration;
     if (!capability?.available) throw Object.assign(fail(409, capability?.reason || offlineReason), { code: 'native_guided_unavailable' });
@@ -325,14 +334,14 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const options = { schemas: inspected.schemas, snapshot: inspected.snapshot, width: original.width, height: original.height,
       structureGuide, guideFile: 'awiw_edits/guide.png', replacementPrompt: instruction.replacementPrompt,
       ...(instruction.promptPreparation ? { promptPreparation: instruction.promptPreparation } : {}),
-      controlStrength: body.controlStrength === undefined ? 1 : body.controlStrength, seed, steps, filenamePrefix: `AWIW/Edits/Guided-${randomUUID()}` };
+      controlStrength: body.controlStrength === undefined ? 1 : body.controlStrength, seed, steps, filenamePrefix: `${characterOutput?.folder || GENERATION_OUTPUT_FOLDERS.edit}/Guided-${randomUUID()}` };
     compileGuidedGenerationWorkflow(options);
     const guideFile = await upload(inspected.environment, guide.buffer, binding);
     const prepared = rememberSettings(compileGuidedGenerationWorkflow({ ...options, guideFile }), {
-      sourceId: original.id, sourceDigest: original.digest, structureGuide: { ...structureGuide, guideId: guide.id, sourceId: original.id,
+      sourceId: original.id, sourceDigest: original.digest, ...(characterOutput ? { characterOutput } : {}), structureGuide: { ...structureGuide, guideId: guide.id, sourceId: original.id,
         ...(guide.metadata.importedGuideSourceId ? { importedGuideSourceId: guide.metadata.importedGuideSourceId } : {}), extractor: guide.metadata.extractor || 'native-canny' } });
     return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'guided', { generationMode: 'guided', sourceId: original.id, sourceDigest: original.digest,
-      guideId: guide.id, structureGuide, controlStrength: options.controlStrength, resourceAssessment },admission);
+      guideId: guide.id, structureGuide, controlStrength: options.controlStrength, resourceAssessment, ...(characterOutput ? { characterOutput } : {}) },admission);
   }
   function assertGuide(original, guide, options) {
     if (guide.sourceId !== original.id || guide.metadata?.sourceDigest !== original.digest
@@ -357,7 +366,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const original = assets.get(environmentId, job.edit.sourceId, 'source');
     const explicitOutput = job.edit.wholeFrame === true && job.edit.outputSize;
     const result = await assets.source(environmentId, image.buffer, { name: image.name, artifactKey: key, expectedDimensions: explicitOutput || original,
-      ...(guided || wholeImage || explicitOutput ? {} : { preserveAlphaFrom: original.id, preserveOutsideMaskId: job.edit.effectiveMaskId }), preserveGenerationText: ownedDownload });
+      ...(guided || wholeImage || explicitOutput ? {} : { preserveAlphaFrom: original.id, preserveOutsideMaskId: job.edit.effectiveMaskId }), preserveGenerationText: ownedDownload, ...(job.edit.characterOutput ? { characterOutput: job.edit.characterOutput, sourceAssetId: original.metadata?.galleryAssetId || original.metadata?.sourceAssetId || job.edit.characterOutput.context?.sourceAssetId } : {}) });
     return { result: { ...result, ...download, ...(ownedDownload ? { downloadUrl: result.url } : {}) } };
   }
   async function job(environmentId, promptId) {
@@ -412,6 +421,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     peekSourceAsset: (environmentId, sourceId) => { if (closed) return null; try { return assets.get(environmentId, sourceId, 'source').metadata?.galleryAssetId || null; } catch { return null; } },
     readPromptContext: (id, body) => run(() => readPromptContext(id, body)),
     readSourceImage: (id, sourceId) => run(async () => { const original = await assets.read(id, sourceId, 'source'); return { buffer: original.buffer, name: original.name, width: original.width, height: original.height }; }),
+    readCharacterOutputSource: (id, sourceId) => run(async () => { const original = await assets.read(id, sourceId, 'source'); return { buffer: original.buffer, name: original.name, characterOutput: verifiedCharacterOutput(original.metadata?.characterOutput), sourceAssetId: original.metadata?.sourceAssetId || '' }; }),
     segment: (id, body) => run(() => segment(id, body)), guide: (id, body) => run(() => guide(id, body)), regionPreview: (id, body) => run(() => regionPreview(id, body)), generate: (id, body, admission) => run(() => generate(id, body, admission)),
     getJob: (id, promptId) => run(() => job(id, promptId)), readNativeOutput: (id, promptId) => run(() => readNativeOutput(id, promptId)), handle,
     async close() { closed = true; await Promise.allSettled([...pending]); assets.close(); } };

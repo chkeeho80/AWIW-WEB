@@ -6,6 +6,7 @@ import {createAtomicStateStore} from './atomic-state-store.mjs';
 import {newComposerEnvironment} from '../src/composer-execution-environment.js';
 import {selectInfluencerReferences,buildInfluencerSettings,INFLUENCER_RECIPE_ID} from '../src/ai-influencer-settings.js';
 import {prepareInfluencerProductionDraft} from './ai-influencer-mcp-contracts.mjs';
+import { GENERATION_OUTPUT_FOLDERS, outputIdentitySegment } from './generation-output-folders.mjs';
 
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
@@ -157,6 +158,9 @@ export async function createAiInfluencerProduction({dataDir,composerWorks,charac
       }
       await assertIntent(workId,requestId,controller.signal);
       const settings=buildInfluencerSettings(recipe,op.draft,op.sourceIds,op.references);
+      // This work owns its managed default, while an explicit saved folder
+      // stays authoritative in both manual and AI production.
+      if(!settings.output?.folder)settings.output={...settings.output,folder:GENERATION_OUTPUT_FOLDERS.influencer+'/'+outputIdentitySegment(workId)};
       let project;
       if(op.projectId)project=await ownedProject(workId,op);
       else{

@@ -56,3 +56,7 @@ export function applyCharacterEditedReceipt(draft,context,row){
     if(context.appearance)draft.appearance={...draft.appearance,...context.appearance};
   }else replaceCharacterReference(draft,context.role,row);
 }
+/** Both browser buttons and Character MCP retain the same typed output owner. */
+export function characterGenerationOutputContext(draft, job) {
+  return { characterId: draft.id, purpose: job.kind, ...(job.kind === 'reference' ? { role: job.role, canonicalId: job.canonicalId } : {}) };
+}

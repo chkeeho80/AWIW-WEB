@@ -38,10 +38,18 @@ export function createImageEditorWorkspace(options={}) {
       }else{
         const source=ai.exportState()?.source;
         if(source&&source.id!==basicAiSource){
+          if(options.getCharacterContext?.()&&source.characterOutputAvailable===true){
+            // The native owner retains the admitted output and its Character
+            // folder, including after a later lifecycle change in another tab.
+            mode='basic';paint();
+            const ok=await basic.open({request:{characterSource:{environmentId:source.environmentId||environment.environmentId,sourceId:source.id}}});
+            if(own!==revision)return;if(!ok){mode=previousMode;return;}basicAiSource=source.id;aiBasicKey=JSON.stringify(basic.exportState());
+          }else{
           const response=await fetcher(source.url);if(!response.ok)throw Error(label('The edited image could not be opened.','편집한 이미지를 열 수 없습니다.'));
           const imageDataUrl=await dataUrl(await response.blob());if(own!==revision)return;
           mode='basic';paint();
           const ok=await basic.open({request:{dataUrl:imageDataUrl,name:source.name}});if(own!==revision)return;if(!ok){mode=previousMode;return;}basicAiSource=source.id;aiBasicKey=JSON.stringify(basic.exportState());
+          }
         }
       }
       if(own===revision)mode=next;

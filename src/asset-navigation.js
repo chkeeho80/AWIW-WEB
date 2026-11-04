@@ -12,7 +12,7 @@ export function createAssetNavigation({location,history,apply,capture=value=>val
   function write(target){
     const hash=url(target);if(location.hash===hash)return false;
     const route=readAssetRoute(location.hash),previous=route.target?history.state?.awiwAsset:null;
-    const entry={depth:(previous?.depth||0)+1,root:previous?.root||'#'+route.base};
+    const entry={depth:(previous?.depth||0)+1,root:previous?.root||(route.target?'#'+route.base:location.hash||'#'+route.base)};
     history.pushState({...history.state,awiwAsset:entry},'',hash);seen=location.hash;return true;
   }
   function show(target,options={}){const origin=capture(options.origin);if(options.replace){history.replaceState(history.state,'',url(target));seen=location.hash;}else write(target);apply(readAssetRoute(location.hash),{...options,origin});}

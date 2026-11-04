@@ -3,6 +3,7 @@ import { IMAGE_EDIT_REGION_LIMITS } from './comfy-image-edit-region-options.mjs'
 import { normalizeStructureGuide } from './comfy-image-edit-engine.mjs';
 import { normalizeVoiceRequest } from './voice-request.mjs';
 import { productionMaterialContextSchema } from './production-material-context.mjs';
+import { characterOutputContextSchema } from './generation-output-folders.mjs';
 
 export const nativeId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 export const nativeRequestId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -26,7 +27,7 @@ export const nativeImageSettingsSchema = z.strictObject({
 });
 export const nativeImageCatalogQuerySchema=z.strictObject({recipeId:text(100).optional(),choiceField:z.enum(['modelChoices','vaeChoices','modelName','clipName1','clipName2','vaeName','loras']).default('modelChoices'),choiceOffset:z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),choiceLimit:z.coerce.number().int().min(1).max(100).default(30)});
 export const nativeRemixReferenceSchema=z.strictObject({runId:nativeId,candidateId:nativeId});
-export const nativeImageRequestSchema=z.strictObject({requestId:nativeRequestId,settings:nativeImageSettingsSchema,name:nativeName.optional(),remix:nativeRemixReferenceSchema.optional(),productionContext:productionMaterialContextSchema.optional()});
+export const nativeImageRequestSchema=z.strictObject({requestId:nativeRequestId,settings:nativeImageSettingsSchema,name:nativeName.optional(),remix:nativeRemixReferenceSchema.optional(),productionContext:productionMaterialContextSchema.optional(),characterContext:characterOutputContextSchema.optional()});
 export const nativeEditSourceSchema=z.union([
   z.strictObject({assetId:nativeId}),
   z.strictObject({sourceId:nativeId,sourceEnvironmentId:nativeId.optional()}),
@@ -61,7 +62,7 @@ export const nativeEditSettingsSchema=z.strictObject({
       ||['maskId','maskDataUrl','maskExpansion','feather','contextPadding','referenceSourceId'].some(key=>value[key]!==undefined)||value.scenePrompt)ctx.addIssue({code:'custom',message:'Guided generation requires Union, one prepared guide and a whole-image description without masked controls.'});
   }else if(Boolean(value.maskId)===Boolean(value.maskDataUrl))ctx.addIssue({code:'custom',message:'Choose one cached mask or PNG mask for masked editing.'});
 });
-export const nativeEditRequestSchema=z.strictObject({environmentId:nativeId,requestId:nativeRequestId,settings:nativeEditSettingsSchema,name:nativeName.optional()});
+export const nativeEditRequestSchema=z.strictObject({environmentId:nativeId,requestId:nativeRequestId,settings:nativeEditSettingsSchema,name:nativeName.optional(),characterContext:characterOutputContextSchema.optional()});
 export const nativeVoiceSettingsSchema=z.strictObject({modelId:text(100).optional(),model:text(100).optional(),text:text(3000).optional(),language:text(40).optional(),voice:text(40).optional(),speaker:text(40).optional(),instruction:text(500).optional(),instruct:text(500).optional(),seed:integer.max(2147483647).optional(),format:z.literal('wav').optional(),referenceText:text(3000).optional(),referenceSourceId:z.uuid().optional()});
 export const nativeVoiceRequestSchema=z.strictObject({requestId:nativeRequestId,kind:z.enum(['tts','stt']),purpose:z.literal('reference').optional(),settings:nativeVoiceSettingsSchema,sourceId:z.uuid().optional(),referenceSourceId:z.uuid().optional()}).superRefine((value,ctx)=>{try{normalizeVoiceRequest(value);}catch{ctx.addIssue({code:'custom',message:'Choose the existing Voice model, supported speech fields and matching cached source/reference settings.'});}});
 export const nativeVoiceSaveSchema=z.strictObject({requestId:nativeRequestId,name:nativeName.optional(),text:text(64000).optional()});

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, createCharacterDraft, createCharacterVariant, characterIsDeleted, characterIsPurged, characterReferencePrompt, characterReferenceUsesSourceAppearance } from '../src/character-studio-state.js';
 import { createCharacterStudioApi } from '../src/character-studio-api.js';
-import { characterCandidateSettings, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from '../src/character-generation-requests.js';
+import { characterCandidateSettings,characterGenerationOutputContext, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from '../src/character-generation-requests.js';
 import { parseCharacterMcp } from './character-mcp-contracts.mjs';
 import { redactSensitiveText } from './sensitive-text.mjs';
 
@@ -144,14 +144,14 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
     let dispatched=false;
     try{
       checkSignal(context);let result;
-      if(kind==='candidate'){dispatched=true;result=await api.generateCandidate(job.environmentId,{requestId:job.requestId,settings:job.settings,name:'Character Studio · '+(draft.name||'Untitled')},{owner:'advanced'});}
+      if(kind==='candidate'){dispatched=true;result=await api.generateCandidate(job.environmentId,{requestId:job.requestId,settings:job.settings,characterContext:characterGenerationOutputContext(draft,job),name:'Character Studio · '+(draft.name||'Untitled')},{owner:'advanced'});}
       else{
         const source=await api.prepareReferenceSource(job.environmentId,{assetId:job.sourceAssetId});checkSignal(context);
         const settings=characterReferenceSettings(job,{source,maskDataUrl:'',capability});
         const mask=await sharp({create:{width:source.width,height:source.height,channels:3,background:'#fff'}}).png().toBuffer();settings.maskDataUrl='data:image/png;base64,'+mask.toString('base64');
         job.sourceWidth=source.width;job.sourceHeight=source.height;job.settings={...settings};delete job.settings.maskDataUrl;
         await mutate(draft.id,row=>{const retained=row.jobs.find(value=>value.requestId===job.requestId);if(!retained)throw fail(409,'CHARACTER_REQUEST_MISSING','The retained reference request changed.');Object.assign(retained,clone(job));});
-        checkSignal(context);dispatched=true;result=await api.generateReference(job.environmentId,{requestId:job.requestId,settings,name:'Character Studio · '+(draft.name||'Untitled')+' · '+job.role});
+        checkSignal(context);dispatched=true;result=await api.generateReference(job.environmentId,{requestId:job.requestId,settings,characterContext:characterGenerationOutputContext(draft,job),name:'Character Studio · '+(draft.name||'Untitled')+' · '+job.role});
       }
       job.promptId=result.promptId||'';job.nativeId=result.nativeId||'';job.status=result.status==='failed'?'failed':'running';if(job.status==='failed')job.errorCode='CHARACTER_OWNER_FAILED';
     }catch(error){job.status=!dispatched&&error.preSubmitCanceled?'canceled':error.uncertain||dispatched&&!error.status?'uncertain':'failed';if(!dispatched&&error.preSubmitCanceled)job.preSubmitCanceled=true;job.errorCode=typeof error.code==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(error.code)?error.code:'CHARACTER_OWNER_UNCERTAIN';job.error='The existing generation owner did not confirm completion. Read the same retained request before continuing.';}

@@ -53,11 +53,11 @@ export function createCharacterStudioApi({ fetcher = (...args) => fetch(...args)
     lifecycle: (input, options = {}) => request('/api/character-studio/collection/lifecycle',input,{...options,method:'POST'}),
     setBaseline: (input, options = {}) => request('/api/mcp-characters/characters/'+id(input.characterId)+'/baseline',Object.fromEntries(Object.entries(input).filter(([key])=>key!=='characterId')),options),
     editCatalog: environmentId => request(edit(environmentId) + '/catalog'),
-    generateCandidate: (environmentId, input, options = {}) => request(image(environmentId,ownerOf(options,'advanced')) + '/generate', { requestId: requestId(input.requestId), settings: input.settings, ...nameFields(input.name) }).then(receipt),
+    generateCandidate: (environmentId, input, options = {}) => request(image(environmentId,ownerOf(options,'advanced')) + '/generate', { requestId: requestId(input.requestId), settings: input.settings, ...nameFields(input.name), ...(input.characterContext ? { characterContext: input.characterContext } : {}) }).then(receipt),
     getCandidateJob: (environmentId, value, options = {}) => request(image(environmentId,ownerOf(options)) + '/jobs/' + requestId(value)).then(receipt),
     saveCandidate: (environmentId, input, options = {}) => request(image(environmentId,ownerOf(options)) + '/save', { requestId: requestId(input.requestId), fileIndex: input.fileIndex }).then(receipt),
     prepareReferenceSource: (environmentId, source) => request(edit(environmentId) + '/sources', source),
-    generateReference: (environmentId, input) => request(native + '/generate', { environmentId, requestId: requestId(input.requestId), settings: input.settings, ...nameFields(input.name) }).then(receipt),
+    generateReference: (environmentId, input) => request(native + '/generate', { environmentId, requestId: requestId(input.requestId), settings: input.settings, ...nameFields(input.name), ...(input.characterContext ? { characterContext: input.characterContext } : {}) }).then(receipt),
     async getReferenceJob(environmentId, value) {
       const admitted = await request(native + '/jobs/' + requestId(value) + '?environmentId=' + id(environmentId));
       if (!admitted.nativeId) return receipt(admitted);

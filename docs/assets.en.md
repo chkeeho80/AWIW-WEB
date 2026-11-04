@@ -45,6 +45,16 @@ Opening details or sending an item to a composer is separate from generating. Sa
 
 Only images with exact evidence of generation for a Character work are omitted from the ordinary **Images** list. Linking a user original to a character does not hide it, and older files without sufficient evidence are not guessed into this category. Confirmed intermediate outputs remain out of ordinary lists after the Character is trashed or its record is purged. This classification neither moves nor deletes files; existing asset IDs and direct media access remain available.
 
+Select an image or **Details** to open the standard asset view with its filename, full saved path, generation information and metadata. **View larger** opens an enlarged image. Closing details returns to the same Character and Trash view.
+
+Use **Trash** at the bottom of the sidebar to inspect images linked to deleted Characters. Restoration requires confirmation and keeps the original file locations. After a Character record is purged, only files with retained generation evidence appear in a read-only archive; this does not restore the Character.
+
+## Where new outputs are saved
+
+Inside the managed output folder, ordinary images use `Images/Generated`, image edits use `Images/Edits`, videos use `Videos/Generated`, and music uses `Music/Generated`. Character work is grouped under `Characters/<character ID>/Candidates`, `Portrait`, and `References/<view name>`. AI Influencer uses `AI Influencer/<work ID>`. Manual generation and AI requests use the same output categories.
+
+Explicit user destinations and existing Director work paths remain authoritative. Renaming a Character or updating AWIW does not move earlier files. Open the asset's **Details** to find the actual location of an older output.
+
 ## Production materials
 
 **Assets → Production materials** groups a Director work's story, references, scene takes, reviews, and results on a connected map. Select a work, pan or zoom the map, then select a material to inspect it. **View larger** opens supported images and videos in a centered viewer.

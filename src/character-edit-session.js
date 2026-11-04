@@ -27,6 +27,11 @@ function imageReceipt(value){
   return {assetId:value.assetId,sourceId:value.sourceId||'',width:value.width,height:value.height,name:typeof value.name==='string'?value.name.slice(0,1024):''};
 }
 export function characterEditSaveBinding(session,workId){return session&&!session.canceled&&!session.appliedAssetId&&identifier(workId)?{workId,token:session.context.token}:null;}
+export function characterEditOutputContext(session) {
+  if (!session || session.canceled || session.appliedAssetId) return null;
+  const { characterId, canonicalId, role, sourceAssetId, expectedLifecycleVersion } = session.context;
+  return { characterId, canonicalId, role, sourceAssetId, expectedLifecycleVersion, purpose: 'edit' };
+}
 export function recordCharacterEditSaved(session,asset,binding,workId){
   const state=restoreCharacterEditSession(session);
   if(!state||state.canceled||state.appliedAssetId||binding?.token!==state.context.token||binding?.workId!==workId)return null;

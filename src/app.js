@@ -79,7 +79,7 @@ const productionAssets = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./production-assets.js'),create:module=>module.createProductionAssets({icon,escapeHtml,openMedia:showImage}),
   styles:['/src/production-assets.css']});
 const characterAssets = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./character-assets.js'),create:module=>module.createCharacterAssets({icon,escapeHtml}),
+  load:()=>import('./character-assets.js'),create:module=>module.createCharacterAssets({icon,escapeHtml,openMedia:showImage}),
   styles:['/src/character-assets.css']});
 const imageComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
   load:()=>import('./composer-image.js'),create:module=>module.createImageComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,receiveCharacterEdit:data=>characterStudio.receiveEditedAsset(data),openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)})});

@@ -99,6 +99,7 @@ export async function createImageEditAssets({ directory }) {
     const route = asset.kind === 'mask' ? 'masks' : asset.kind === 'guide' ? 'guides' : 'sources';
     return { id: asset.id, url: `/api/comfy/environments/${encodeURIComponent(environmentId)}/image/edit/${route}/${asset.id}/file`,
       width: asset.width, height: asset.height, name: asset.name,
+      ...(asset.kind === 'source' && asset.metadata?.characterOutput ? { characterOutputAvailable: true } : {}),
       ...(asset.kind === 'guide' ? { sourceId: asset.sourceId, ...asset.metadata } : {}) };
   }
   async function open(environmentId, id, kind) {
@@ -126,7 +127,7 @@ export async function createImageEditAssets({ directory }) {
     db.prepare('INSERT INTO assets(id,environment_id,kind,source_id,artifact_key,data) VALUES(?,?,?,?,?,?)').run(id, environmentId, kind, sourceId, artifactKey ? `${environmentId}:${artifactKey}` : null, JSON.stringify(data));
     return dto(environmentId, { ...data, id, kind, sourceId });
   }
-  async function source(environmentId, buffer, { name = 'Image.png', artifactKey = '', expectedDimensions, preserveAlphaFrom, preserveOutsideMaskId, preserveGenerationText = false, galleryAssetId } = {}) {
+  async function source(environmentId, buffer, { name = 'Image.png', artifactKey = '', expectedDimensions, preserveAlphaFrom, preserveOutsideMaskId, preserveGenerationText = false, galleryAssetId, characterOutput, sourceAssetId } = {}) {
     if (galleryAssetId !== undefined && (typeof galleryAssetId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(galleryAssetId))) throw fail(400, 'Choose an exact Gallery source image.');
     const value = await sourcePng(buffer);
     if (expectedDimensions && (value.width !== expectedDimensions.width || value.height !== expectedDimensions.height)) throw fail(502, 'The edited result does not preserve the source dimensions.');
@@ -152,7 +153,7 @@ export async function createImageEditAssets({ directory }) {
       }
     }
     if (preserveGenerationText) value.buffer = preservePngText(value.buffer, buffer);
-    return save(environmentId, { ...value, name }, { artifactKey, ...(galleryAssetId ? { metadata: { galleryAssetId } } : {}) });
+    return save(environmentId, { ...value, name }, { artifactKey, ...(galleryAssetId || characterOutput || sourceAssetId ? { metadata: { ...(galleryAssetId ? { galleryAssetId } : {}), ...(characterOutput ? { characterOutput } : {}), ...(sourceAssetId ? { sourceAssetId } : {}) } } : {}) });
   }
   async function guide(environmentId, sourceId, buffer, { mode = 'canny', lowThreshold, highThreshold, importedGuideSourceId,
     importedGuideDigest, extractor, extractorModel, extractorVae, artifactKey = '' } = {}) {

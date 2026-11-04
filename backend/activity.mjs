@@ -44,9 +44,35 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       const baseline=event.baseline&&!store.getState(baselineKey);
       if(event.baseline&&!baseline)return;
       const pendingPreparation=!['discovering','indexing'].includes(p.phase)&&stages.some(k=>Number(p[k].total)>Number(p[k].completed||0)+Number(p[k].failed||0)+Number(p[k].skipped||0));
-      if(!baseline&&['watch','startup'].includes(p.trigger)&&![p.added,p.updated,p.missing].some(Number)&&!attention.has(state)&&!pendingPreparation&&!store.has(scanId))return;
+      const quiet=!baseline&&['watch','startup'].includes(p.trigger)&&![p.added,p.updated,p.missing].some(Number)&&!attention.has(state)&&!pendingPreparation&&!store.has(scanId);
+      const expectedStages=kind==='gallery'?['metadata','thumbnails','search','relations']:kind==='models'?['metadata','thumbnails']:[];
+      const completionProof=p.status==='complete'&&p.phase==='complete'&&!p.error&&!failures&&expectedStages.length>0&&expectedStages.every(k=>stages.includes(k))&&stages.every(k=>p[k].total!==null&&Number.isFinite(Number(p[k].total))&&Number(p[k].completed||0)+Number(p[k].skipped||0)>=Number(p[k].total));
+      // A watcher may replace the source's run before its final preparation
+      // receipt is published. A quiet successor must still settle that older
+      // task when the owner confirms every preparation stage is finished.
+      // Discovery alone is not completion evidence and stays quiet as before.
+      if(quiet&&!completionProof)return;
+      const observationKey='scan-observation:'+kind+':'+j.id;
+      const observed=store.getState(observationKey);
+      if(observed&&Date.parse(p.startedAt)<Date.parse(observed.startedAt))return;
+      store.setState(observationKey,{id:scanId,startedAt:p.startedAt});
+      for(const previous of store.unsettledSourceScans(j.id,kind)){
+        if(previous.id===scanId||Date.parse(previous.startedAt)>Date.parse(p.startedAt))continue;
+        // A restart warning is recoverable only from completed owner evidence;
+        // a new scan merely starting must not rewrite that retained warning.
+        if(previous.status==='interrupted'&&!completionProof)continue;
+        if(completionProof){
+          const previousFailures=previous.detail.errors?.length||(previous.detail.facts||[]).some(f=>/\([1-9]\d* failed\)/.test(f.value));
+          const priorStage=(previous.detail.facts||[]).find(f=>f.labelEn==='Stage')?.value;
+          const counters=p[priorStage];
+          const facts=previousFailures?previous.detail.facts:(previous.detail.facts||[]).map(f=>f.labelEn==='Stage'?{...f,value:'complete'}:stages.includes(f.labelEn)?{...f,value:`${p[f.labelEn].completed||0} / ${p[f.labelEn].total}`} :f);
+          store.record({...previous,status:previousFailures?'partial':'complete',phase:'complete',updatedAt:p.updatedAt||stamp(),finishedAt:p.updatedAt||stamp(),controls:[],progress:previousFailures?previous.progress:counters?progress(Number(counters.completed||0)+Number(counters.skipped||0),counters.total):previous.progress,detail:{...previous.detail,facts,...bilingual('message','A later scan confirmed this folder\'s preparation is complete. The earlier attempt is retained in history.','이후 스캔에서 이 폴더의 준비 완료를 확인했어요. 이전 시도는 기록에 보존돼요.'),completionObservation:{runId:p.runId||p.startedAt,startedAt:p.startedAt,updatedAt:p.updatedAt,stages:Object.fromEntries(stages.map(k=>[k,p[k]]))}}});
+        }else{
+          store.record({...previous,status:'canceled',updatedAt:stamp(),finishedAt:stamp(),controls:[],detail:{...previous.detail,...bilingual('message','A new scan of this folder replaced this attempt.','이 폴더의 새 스캔이 이전 시도를 이어받았어요.'),supersededByScanRunId:p.runId||p.startedAt}});
+        }
+      }
+      if(quiet)return;
       if(baseline)store.setState(baselineKey,true);
-      if(!store.has(scanId))for(const previous of store.sourceRecords(j.id,kind)){if(previous.action==='scan'&&ACTIVE.has(previous.status))store.record({...previous,status:'canceled',updatedAt:stamp(),finishedAt:stamp(),controls:[],detail:{...previous.detail,message:'A new scan of this folder replaced this attempt.'}});}
       const base=kind==='models'?'/api/model-sources/':'/api/gallery/sources/';
       const controls=[];if(state==='running'||state==='queued')controls.push(control('pause','Pause','일시 정지',base+encodeURIComponent(j.id)+'/pause'));if(state==='paused'||attention.has(state))controls.push(control('resume','Resume','계속',base+encodeURIComponent(j.id)+'/resume'));
       const issues=(event.issues||[]).filter(i=>i.status==='failed').slice(0,50).map(i=>({message:text(i.error,2000),target:text(i.relativePath||i.file,1000)}));

@@ -3,6 +3,7 @@ import { resolve,join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { embedPostprocessingMetadata,POSTPROCESS_MAX_BYTES } from './image-postprocessing.mjs';
+import { managedOutputDirectory, verifiedCharacterOutput } from './generation-output-folders.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const key=value=>process.platform==='win32'?value.toLowerCase():value;
@@ -11,13 +12,16 @@ async function anchor(directory){
   if(!initial.isDirectory()||initial.isSymbolicLink()||key(real)!==key(path))throw fail(409,'The HDR output folder cannot be redirected.');
   return {path,async check(){const current=await fs.lstat(path);if(!current.isDirectory()||current.isSymbolicLink()||current.dev!==initial.dev||current.ino!==initial.ino||key(await fs.realpath(path))!==key(real))throw fail(409,'The HDR output folder changed. Restore it before saving.');}};
 }
-export async function createImagePostprocessingHdr({postprocessing,hdr,outputDirectory,indexImageAsset}={}){
+export async function createImagePostprocessingHdr({postprocessing,hdr,outputDirectory,managedOutputRoot,indexImageAsset}={}){
   const output=await anchor(outputDirectory),previews=await anchor(join(output.path,'.awiw-image-previews'));
   let closed=false;const pending=new Set();
   async function save(body,signal){
     if(closed)throw fail(503,'Image editing is closed.');
     if(typeof body.environmentId!=='string'||!body.environmentId)throw fail(400,'Choose a ComfyUI execution environment for HDR export.');
     const rendered=await postprocessing.render(body);
+    const characterOutput=rendered.source.characterOutput?verifiedCharacterOutput(rendered.source.characterOutput):null;
+    if(characterOutput&&!managedOutputRoot)throw fail(503,'The managed Character output root is unavailable.');
+    const target=characterOutput?await anchor(await managedOutputDirectory(managedOutputRoot,characterOutput.folder)):output;
     const hdrBackground=body.hdrBackground??'#ffffff';
     if(typeof hdrBackground!=='string'||!/^#[0-9a-f]{6}$/i.test(hdrBackground))throw fail(400,'Choose a valid HDR background color.');
     // AVIF's native SVT-AV1 writer accepts RGB only. Composite explicitly using
@@ -31,9 +35,9 @@ export async function createImagePostprocessingHdr({postprocessing,hdr,outputDir
     const previewBuffer=embedPostprocessingMetadata(converted.preview,{...rendered.source.generationText,awiw_postprocessing:provenance});
     if(previewBuffer.length>POSTPROCESS_MAX_BYTES)throw fail(413,'The HDR preview and preserved metadata exceed 64 MiB. Reduce its dimensions before saving.');
     const id=randomUUID(),stem=String(body.name||rendered.source.name||'Image').split(/[\\/]/).at(-1).replace(/\.[^.]*$/,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').slice(0,100)||'Image';
-    const filename=join(output.path,stem+'-HDR-'+id+'.avif'),previewPath=join(previews.path,id+'.png');
-    await output.check();await previews.check();await fs.writeFile(previewPath,previewBuffer,{flag:'wx'});await fs.writeFile(filename,converted.buffer,{flag:'wx'});await output.check();await previews.check();
-    const indexed=await indexImageAsset(filename,{outputRoot:output.path,previewPath,postprocessing:provenance});
+    const filename=join(target.path,stem+'-HDR-'+id+'.avif'),previewPath=join(previews.path,id+'.png');
+    await target.check();await previews.check();await fs.writeFile(previewPath,previewBuffer,{flag:'wx'});await fs.writeFile(filename,converted.buffer,{flag:'wx'});await target.check();await previews.check();
+    const indexed=await indexImageAsset(filename,{outputRoot:target.path,previewPath,postprocessing:provenance});
     if(!indexed?.assetId)throw fail(503,'The HDR image was saved but could not be added to Assets.');
     return {...indexed,width:rendered.width,height:rendered.height,url:`/api/gallery/images/${encodeURIComponent(indexed.assetId)}/file`,previewUrl:`/api/gallery/images/${encodeURIComponent(indexed.assetId)}/thumbnail`,postprocessing:provenance};
   }

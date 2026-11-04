@@ -124,7 +124,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   const activityObserver=onActivity;onActivity=event=>{try{const environment=state.environments.find(e=>e.id===event.data?.environmentId);activityObserver({...event,data:{...event.data,environmentName:environment?.name||event.data?.environmentName||'Removed environment'}});}catch{ /* Logging cannot block the operation. */ }};
   const dir = join(resolve(dataDir), 'comfy'), statePath = join(dir, 'state.json');
   await mkdir(join(dir, 'results'), { recursive: true });
-  let state,productionMaterialContextValidator=null;
+  let state,productionMaterialContextValidator=null,characterOutputContextValidator=null;
   try { state = JSON.parse(await readFile(statePath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; state = { environments: [], workflows: [], jobs: [] }; }
   const initialCommitted = structuredClone(state);
   for(const job of state.jobs)if(['queued','running'].includes(job.status))job.activityUnverified=true;
@@ -703,6 +703,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     } });
   const imageMcp = await lifecycle.start('mcp-images', () => createComfyImageMcp({ images: imageService, getEnvironment: env,
     getState: () => state, saveState: save, isClosing: () => stopping || lifecycle.closing,
+    validateCharacterContext:(context,request)=>{if(typeof characterOutputContextValidator!=='function')throw fail(503,'Character output ownership is unavailable.');return characterOutputContextValidator(context,request);},
     validateProductionContext:(context,request)=>{
       if(typeof productionMaterialContextValidator!=='function')throw fail(503,'Production material ownership is not available; no image was submitted.');
       return productionMaterialContextValidator(context,request);
@@ -732,6 +733,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   }
   const imageEditService = await lifecycle.start('image-edits', () => factories.imageEdits({ directory: join(dir, 'image-edits'), getEnvironment: env, validateExecutionBinding,
     request, check, submit: submitWorkflow, getJob: getImageJob, readJobFile: readImageJobFile, readGalleryImage, promptAssist,
+    validateCharacterContext:(context,request)=>{if(typeof characterOutputContextValidator!=='function')throw fail(503,'Character output ownership is unavailable.');return characterOutputContextValidator(context,request);},
     getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))),
     readResourceAssessment: async (id, engine) => {
       const [host, fresh] = await Promise.all([resourceMonitor.snapshot(), check(env(id))]);
@@ -1230,6 +1232,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history,isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
   return {
     peekCharacterImageAsset: assetId => imageMcp.peekAsset(assetId),
+    setCharacterOutputContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the Character output owner.');characterOutputContextValidator=validator;},
     setProductionMaterialContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the production material owner.');productionMaterialContextValidator=validator;},
     productionMaterialJobs:()=>state.jobs.filter(job=>job.directorOwner||job.productionMaterial).map(job=>structuredClone(Object.fromEntries([
       'environmentId','promptId','requestId','requestFingerprint','origin','mcpComposerRequest','mcpComposerKind','directorOwner','productionMaterial','mcpImageRequest','mcpImageAsset',

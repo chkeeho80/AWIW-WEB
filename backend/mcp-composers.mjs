@@ -6,6 +6,7 @@ import { composerSchemas, composerSaveSchema } from '../mcp/composer-tools.mjs';
 import { composerCatalog, composerJob, composerSettings, voiceTranscriptWork } from '../mcp/composer-projections.mjs';
 import { nativeEditRequestSchema, nativeVoiceRequestSchema, nativeVoiceSaveSchema, nativeResultSaveSchema, nativeVoiceResultSaveSchema } from './native-composer-contracts.mjs';
 import { nativeComposerSettings, nativeComposerJob } from '../mcp/native-composer-projections.mjs';
+import { GENERATION_OUTPUT_FOLDERS } from './generation-output-folders.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
@@ -123,12 +124,12 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
   }
   async function prepare(kind, input, record, native = false) {
     const port = ports[kind], environmentId = input.environmentId;
-    if(native && kind === 'image-edit') return structuredClone(input.settings);
+    if(native && kind === 'image-edit') return { ...structuredClone(input.settings), ...(input.characterContext ? { characterContext: structuredClone(input.characterContext) } : {}) };
     if(native && kind === 'voice') return {kind:input.kind,settings:structuredClone(input.settings),
       ...(input.purpose ? {purpose:input.purpose} : {}),...(input.sourceId ? {sourceId:input.sourceId} : {}),
       ...(input.referenceSourceId ? {referenceSourceId:input.referenceSourceId} : {})};
     if (kind === 'video') {
-      const settings = { ...input.settings, output: { folder: 'MCP Videos', format: 'mp4', embedWorkflow: true } };
+      const settings = { ...input.settings, output: { folder: GENERATION_OUTPUT_FOLDERS.video, format: 'mp4', embedWorkflow: true } };
       const imported = new Map();
       const source = async assetId => {
         ready(kind, environmentId);
@@ -142,7 +143,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       return { settings, ...(input.name ? { name: input.name } : {}) };
     }
     if (kind === 'music') {
-      const settings = { ...input.settings, folder: 'MCP Music', format: input.settings.format || 'wav' };
+      const settings = { ...input.settings, folder: GENERATION_OUTPUT_FOLDERS.music, format: input.settings.format || 'wav' };
       if (settings.taskType === 'repaint') {
         if (typeof port.source !== 'function') throw fail(503, 'Music Repaint source preparation is unavailable.');
         const source = await port.source(environmentId, { assetId: settings.sourceAssetId });
@@ -208,7 +209,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
           if (!nativeAdmission?.reserve || !nativeAdmission?.persist || !nativeAdmission?.find) throw fail(503, 'Durable native Composer admission is unavailable.');
           reservation = await nativeAdmission.reserve({ kind, environmentId: input.environmentId, requestId: input.requestId, fingerprint });
           ready(kind, input.environmentId);
-          await ports[kind].generate(input.environmentId, prepared, { jobReservation: reservation,
+          await ports[kind].generate(input.environmentId, prepared, { jobReservation: reservation, characterRequestId: input.requestId,
             assertExecutionAdmission: async () => { ready(kind, input.environmentId); reservation.mcpComposerDispatchPrepared = true;
               await nativeAdmission.persist(); ready(kind, input.environmentId); dispatched = true; } });
           if (!id(reservation.promptId)) throw fail(502, 'The native Composer request was not confirmed.');

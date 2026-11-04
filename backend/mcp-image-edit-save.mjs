@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { recordedImagePath } from './comfy-image-mcp.mjs';
+import { managedOutputDirectory, verifiedCharacterOutput } from './generation-output-folders.mjs';
 
 const MAX_BYTES = 64 * 1024 * 1024, MAX_PIXELS = 40_000_000;
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -33,14 +34,14 @@ async function directory(target, create = false) {
 // materialized result. Explicit whole-frame reference output is already final
 // and can register its verified original without a second Gallery-visible file.
 // Admission belongs to the MCP Composer owner.
-export async function createMcpImageEditSave({ outputDirectory, imageEdits, indexImageAsset } = {}) {
+export async function createMcpImageEditSave({ outputDirectory, managedOutputRoot, imageEdits, indexImageAsset } = {}) {
   if (typeof outputDirectory !== 'string' || !path.isAbsolute(outputDirectory) || outputDirectory.includes('\0')
     || typeof imageEdits?.getJob !== 'function' || typeof imageEdits?.readSourceImage !== 'function' || typeof indexImageAsset !== 'function') throw new TypeError('Use a fixed image-edit output owner and Gallery indexer.');
   const output = path.resolve(outputDirectory), initial = await directory(output, true), outputIdentity = identity(initial), pending = new Map();
   let closed = false;
-  const checkDirectory = async () => { if (identity(await directory(output)) !== outputIdentity) throw fail(409, 'The image-edit output directory changed.'); };
-  async function checkedFile(filename, expectedDigest, expectedSize) {
-    await checkDirectory();
+  const checkDirectory = async (target = output, expected = outputIdentity) => { if (identity(await directory(target)) !== expected) throw fail(409, 'The image-edit output directory changed.'); };
+  async function checkedFile(filename, expectedDigest, expectedSize, target = output, expected = outputIdentity) {
+    await checkDirectory(target, expected);
     const before = await fs.lstat(filename, { bigint: true });
     if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1n || before.size > BigInt(MAX_BYTES) || before.size !== BigInt(expectedSize)
       || key(await fs.realpath(filename)) !== key(filename)) throw fail(409, 'The saved image-edit result changed or is not a regular file.');
@@ -51,7 +52,7 @@ export async function createMcpImageEditSave({ outputDirectory, imageEdits, inde
       const buffer = await opened.readFile();
       if (buffer.length !== expectedSize || digest(buffer) !== expectedDigest || signature(await opened.stat({ bigint: true })) !== signature(info)
         || signature(await fs.lstat(filename, { bigint: true })) !== signature(info)) throw fail(409, 'This request ID already has a different or changed saved image.');
-      await checkDirectory(); return signature(info);
+      await checkDirectory(target, expected); return signature(info);
     } finally { await opened.close(); }
   }
   async function registerNativeOutput(native, materialized, metadata) {
@@ -106,13 +107,20 @@ export async function createMcpImageEditSave({ outputDirectory, imageEdits, inde
       const metadata = await sharp(buffer, { limitInputPixels: MAX_PIXELS, animated: false, failOn: 'error' }).metadata();
       if (metadata.format !== 'png' || (metadata.pages || 1) !== 1 || !metadata.width || !metadata.height || metadata.width * metadata.height > MAX_PIXELS
         || image.width !== undefined && image.width !== metadata.width || image.height !== undefined && image.height !== metadata.height) throw fail(409, 'The materialized image dimensions do not match their saved result.');
-      const hash = digest(buffer), filename = path.join(output, value.requestId + '.png');
-      await checkDirectory();
+      const characterOutput = job.edit?.characterOutput || job.settings?.characterOutput;
+      const ownedOutput = characterOutput ? verifiedCharacterOutput(characterOutput) : null;
+      // Admission pinned this category. Saving/recovery does not revalidate a
+      // newer Character revision or lose an accepted output after Trash.
+      if (ownedOutput && !managedOutputRoot) throw fail(503, 'The managed Character output root is unavailable.');
+      const targetOutput = ownedOutput ? await managedOutputDirectory(managedOutputRoot, ownedOutput.folder) : output;
+      const targetIdentity = targetOutput === output ? outputIdentity : identity(await directory(targetOutput));
+      const hash = digest(buffer), filename = path.join(targetOutput, value.requestId + '.png');
+      await checkDirectory(targetOutput, targetIdentity);
       const existingCopy = await fs.lstat(filename).then(() => true).catch(error => { if (error.code === 'ENOENT') return false; throw error; });
       if (!existingCopy && (job.edit?.outputSize !== undefined || job.settings?.outputSize !== undefined)) {
         if (typeof imageEdits.readNativeOutput !== 'function') throw fail(503, 'The native reference output owner is unavailable.');
         const native = await imageEdits.readNativeOutput(environmentId, promptId);
-        if (native?.supported === true) return registerNativeOutput(native, buffer, metadata);
+        if (native?.supported === true) { if (ownedOutput && String(native.file?.subfolder || '').replaceAll('\\', '/') !== ownedOutput.folder) throw fail(409, 'The native Character reference has a different output folder.'); return registerNativeOutput(native, buffer, metadata); }
         // Remote/unresolvable output paths need one local materialized export.
         // Security, identity and pixel mismatches must never take this fallback.
         if (native?.supported !== false || native.reason !== 'output-path-unavailable') throw fail(409, 'The native reference output could not be verified.');
@@ -123,10 +131,10 @@ export async function createMcpImageEditSave({ outputDirectory, imageEdits, inde
       if (target) { try { await target.writeFile(buffer); await target.sync(); } finally { await target.close(); } }
       // Both new files and repeats use the same byte+identity verification. A
       // partial crash write or external replacement is never overwritten.
-      const expectedSignature = await checkedFile(filename, hash, buffer.length);
-      const indexed = await indexImageAsset(filename, { outputRoot: output, expectedSignature });
+      const expectedSignature = await checkedFile(filename, hash, buffer.length, targetOutput, targetIdentity);
+      const indexed = await indexImageAsset(filename, { outputRoot: targetOutput, expectedSignature });
       if (!identifier(indexed?.assetId) || !identifier(indexed?.sourceId)) throw fail(502, 'The saved image-edit asset receipt could not be confirmed.');
-      if (await checkedFile(filename, hash, buffer.length) !== expectedSignature) throw fail(409, 'The saved image-edit file changed while its asset was registered.');
+      if (await checkedFile(filename, hash, buffer.length, targetOutput, targetIdentity) !== expectedSignature) throw fail(409, 'The saved image-edit file changed while its asset was registered.');
       return { assetId: indexed.assetId, sourceId: indexed.sourceId };
     })();
     const entry = { environmentId, promptId, promise: operation }; pending.set(value.requestId, entry);

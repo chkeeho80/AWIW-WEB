@@ -81,7 +81,9 @@ const DIFFUSION_RECIPES = Object.freeze([
         blueprint: "Text to Image (Z-Image-Turbo).json" },
 ]);
 const nodeTypeFor = (name) => name === "ModelSamplingAuraFlow" ? name : `${PREFIX}${name}`;
-const defaultOutputSubfolder = (folder) => `AWIW/${folder}/%date:yyyy-MM-dd%`;
+// The standalone node pack shares AWIW's managed Images category. A supplied
+// subfolder, including '.', continues to override this built-in default.
+const defaultOutputSubfolder = (folder) => `Images/Generated/${folder}/%date:yyyy-MM-dd%`;
 const realChoices = (values) => [...new Set((Array.isArray(values) ? values : [])
     .filter((value) => typeof value === "string" && value && !value.startsWith("__")))];
 

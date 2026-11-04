@@ -77,7 +77,7 @@ function editorTheme(host) {
   };
 }
 
-export function createImagePostprocessing({ fetcher = (...args) => fetch(...args), escapeHtml = escape, onBack = () => {}, onStateChange = () => {}, onSaved = () => {}, getSaveContext = () => null, navigate = () => {}, renderSaveButton = () => '', loadEditor = loadFilerobot, getExecutionEnvironment = () => null } = {}) {
+export function createImagePostprocessing({ fetcher = (...args) => fetch(...args), escapeHtml = escape, onBack = () => {}, onStateChange = () => {}, onSaved = () => {}, getSaveContext = () => null, getCharacterContext = () => null, navigate = () => {}, renderSaveButton = () => '', loadEditor = loadFilerobot, getExecutionEnvironment = () => null } = {}) {
   const esc = escapeHtml;
   let host = null, controller = null, editor = null, toolbarObserver=null, deferredEditor=null, epoch = 0, previewVersion = 0;
   let source = null, designState = null, lutId = '', lutStrength = 1, luts = [], busy = '', error = '', dirty = false, ready = false;
@@ -279,7 +279,8 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     clearDeferredEditor();
     busy = 'loading'; error = ''; paint(); notify();
     try {
-      const result = await request('/sources', selection.assetId ? { assetId: selection.assetId } : { dataUrl: selection.dataUrl || selection.imageDataUrl, name: selection.name });
+      const characterContext = getCharacterContext();
+      const result = await request('/sources', { ...(selection.characterSource ? { characterSource: selection.characterSource } : selection.assetId ? { assetId: selection.assetId } : { dataUrl: selection.dataUrl || selection.imageDataUrl, name: selection.name }), ...(characterContext ? { characterContext } : {}) });
       if (!sourceCurrent(own, revision)) return false;
       const next = sourceRecord(result.source || result); if (!next) throw new Error(tr('sourceError'));
       source = next; designState = null; lutId = ''; lutStrength = 1; outputFormat = 'png'; targetNits = 650; hdrBackground = '#ffffff'; preview = null; previewVisible = false; previewStale = false; dirty = false; saved = null;

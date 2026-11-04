@@ -4,6 +4,7 @@ import path from 'node:path';
 import { nativeImageSettingsSchema, nativeRemixReferenceSchema, nativeImageCatalogQuerySchema } from './native-composer-contracts.mjs';
 import { nativeImageCatalog, nativeImageSettings } from '../mcp/native-composer-projections.mjs';
 import { productionMaterialContextSchema } from './production-material-context.mjs';
+import { characterOutputContextSchema, verifiedCharacterOutput, GENERATION_OUTPUT_FOLDERS } from './generation-output-folders.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -81,7 +82,7 @@ export function recordedImagePath(root, file) {
 // This port does not authorize itself; MCP transport capability policy owns
 // whether an external client may invoke its tools.
 export function createComfyImageMcp({ images, getEnvironment, getState, saveState, getOutputLocation, indexImage,
-  isClosing = () => false, validateProductionContext } = {}) {
+  isClosing = () => false, validateProductionContext, validateCharacterContext } = {}) {
   const pending = new Map(), saves = new Map(); let closed = false, indexing = Promise.resolve();
   const ready = environmentId => {
     if (closed || isClosing()) throw fail(503, 'Image generation is shutting down.');
@@ -117,16 +118,16 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
     if (!parsed.success) throw fail(400, 'Use the existing native Image settings and catalog model filenames.');
     return parsed.data;
   }
-  const fixedOutput = (settings, advanced) => advanced
-    ? { ...settings, output: { format:'png', embedWorkflow:true, ...settings.output, subfolder:'MCP Images' } }
-    : { ...settings, includeRefiner:false, includeUpscale:false, output:{format:'png',embedWorkflow:true,subfolder:'MCP Images'} };
+  const fixedOutput = (settings, advanced, folder = GENERATION_OUTPUT_FOLDERS.image) => advanced
+    ? { ...settings, output: { format:'png', embedWorkflow:true, ...settings.output, subfolder:folder } }
+    : { ...settings, includeRefiner:false, includeUpscale:false, output:{format:'png',embedWorkflow:true,subfolder:folder} };
   async function prepareAdvanced(environmentId, body = {}) {
     ready(environmentId); fields(body,['settings']);
     const prepared=await images.prepare(environmentId,{settings:fixedOutput(settingsFor(body.settings,true),true)});
     return { prepared:true, recipeId:prepared.recipeId || prepared.settings?.recipeId,settings:nativeImageSettings(publicSettings(prepared.settings,true)) };
   }
   async function generate(environmentId, body = {}, advanced = false) {
-    ready(environmentId); fields(body, advanced ? ['requestId', 'settings', 'name', 'remix', 'productionContext'] : ['requestId', 'settings', 'name', 'productionContext']);
+    ready(environmentId); fields(body, advanced ? ['requestId', 'settings', 'name', 'remix', 'productionContext', 'characterContext'] : ['requestId', 'settings', 'name', 'productionContext', 'characterContext']);
     const requestId = identifier(body.requestId, uuid, 'lowercase UUID request ID'), settings = settingsFor(body.settings,advanced);
     const name = body.name === undefined ? 'MCP Image' : text(body.name, 1, 160, 'image name').trim();
     if (!name || /[\r\n]/.test(name)) throw fail(400, 'Use a short image name.');
@@ -135,13 +136,17 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
     let productionContext;
     if(body.productionContext!==undefined){const parsed=productionMaterialContextSchema.safeParse(body.productionContext);
       if(!parsed.success)throw fail(400,'Use the exact current work, revision and reference purpose for a new production image.');productionContext=parsed.data;}
-    const fingerprint = createHash('sha256').update(JSON.stringify({ name, settings, ...(remix?{remix}:{}),...(productionContext?{productionContext}:{}) })).digest('hex'), operationKey = `${environmentId}:${advanced}:${requestId}`;
+    let characterContext;
+    if (body.characterContext !== undefined) { const parsed = characterOutputContextSchema.safeParse(body.characterContext); if (!parsed.success || parsed.data.purpose !== 'candidate' || productionContext) throw fail(400, 'Use one exact Character candidate output owner.'); characterContext = parsed.data; }
+    const fingerprint = createHash('sha256').update(JSON.stringify({ name, settings, ...(remix?{remix}:{}),...(productionContext?{productionContext}:{}),...(characterContext?{characterContext}:{}) })).digest('hex'), operationKey = `${environmentId}:${advanced}:${requestId}`;
     const previous = getState().jobs.find(row => row.environmentId === environmentId && row.mcpImageRequest === true && row.requestId === requestId && (row.mcpImageAdvanced === true) === advanced);
     if (previous?.requestFingerprint !== undefined && previous.requestFingerprint !== fingerprint) throw fail(409, 'This image request ID is already bound to different inputs.');
     if (pending.has(operationKey)) return pending.get(operationKey).then(() => view(owned(environmentId, requestId,advanced), true));
     if (previous) return view(previous, true);
     const operation = (async () => {
       let productionMaterial;
+      let characterOutput;
+      if (characterContext) { if (typeof validateCharacterContext !== 'function') throw fail(503, 'Character output ownership is unavailable.'); characterOutput = verifiedCharacterOutput(await validateCharacterContext(characterContext, { environmentId, requestId })); }
       if(productionContext){
         if(typeof validateProductionContext!=='function')throw fail(503,'The production material owner is unavailable; no image was submitted.');
         productionMaterial=await validateProductionContext(productionContext,{environmentId,requestId,requestFingerprint:fingerprint});
@@ -152,6 +157,7 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
       const reservation = { id: (advanced ? 'mcp-image-advanced-' : 'mcp-image-') + requestId, environmentId, requestId, requestFingerprint: fingerprint, mcpImageRequest: true,
         ...(advanced ? {mcpImageAdvanced:true} : {}),
         ...(productionMaterial?{productionMaterial:structuredClone(productionMaterial)}:{}),
+        ...(characterOutput?{characterOutput:structuredClone(characterOutput)}:{}),
         mcpImageSettings: settings, kind: 'execution', status: 'submitting', name, submittedAt: new Date().toISOString() };
       getState().jobs.push(reservation);
       try {
@@ -159,7 +165,7 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
         // Fixed output behavior retains the native Archive's embedded recipe
         // metadata and single-image batch. Neither path nor graph is supplied
         // by the MCP caller; generate compiles again from the fresh catalog.
-        const input = fixedOutput(settings,advanced);
+        const input = fixedOutput(settings,advanced,characterOutput?.folder);
         const prepared = await images.prepare(environmentId, { settings: input });
         if (!advanced && (!number(prepared.settings.width, 256, 2048) || !number(prepared.settings.height, 256, 2048)
           || prepared.settings.width % 8 || prepared.settings.height % 8)) throw fail(400, 'The image recipe exceeds the supported MCP image dimensions.');

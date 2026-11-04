@@ -33,7 +33,7 @@ export function restoreImageEditorDraft(value) {
   const image = row => {
     if (!row || typeof row.id !== 'string' || !row.id || row.id.length > 1024 || !Number.isInteger(row.width) || !Number.isInteger(row.height) || row.width <= 0 || row.height <= 0 || row.width * row.height > 40000000) return null;
     const owner=text(row.environmentId,1024)||environmentId,downloadUrl=safeUrl(row.downloadUrl),prefix=`/api/comfy/environments/${encodeURIComponent(owner)}/`;
-    return {id:row.id,environmentId:owner,width:row.width,height:row.height,name:text(row.name,1024),url:`${prefix}image/edit/sources/${encodeURIComponent(row.id)}/file`,...(downloadUrl.startsWith(prefix)?{downloadUrl}:{})};
+    return {id:row.id,environmentId:owner,width:row.width,height:row.height,name:text(row.name,1024),url:`${prefix}image/edit/sources/${encodeURIComponent(row.id)}/file`,...(downloadUrl.startsWith(prefix)?{downloadUrl}:{}),...(row.characterOutputAvailable===true?{characterOutputAvailable:true}:{})};
   };
   const source = image(value.source);
   const lowThreshold = editNumber(value.lowThreshold, .1, 0, 1), highThreshold = editNumber(value.highThreshold, .2, 0, 1);
@@ -97,7 +97,7 @@ function bitmap(url) {
 
 // The editor owns a stable canvas, independent of generation-result rerenders.
 // All requests and decoded masks belong to one source/environment revision.
-export function createImageEditor({ fetcher = (...args) => fetch(...args), escapeHtml = escape, onBack = () => {}, onStateChange = () => {}, navigate = () => {}, pollMs = 1200, releaseRefreshMs = 1000, loadBitmap = bitmap, renderSaveButton = () => '' } = {}) {
+export function createImageEditor({ fetcher = (...args) => fetch(...args), escapeHtml = escape, onBack = () => {}, onStateChange = () => {}, navigate = () => {}, pollMs = 1200, releaseRefreshMs = 1000, loadBitmap = bitmap, renderSaveButton = () => '', getCharacterContext = () => null } = {}) {
   const esc = escapeHtml;
   let host, controller, epoch = 0, timer, maskRevision = 0, drawing = null, maskCanvas, splitters;
   const collapsedRegions={canvas:false,settings:false},regionFocus=new Map();
@@ -641,7 +641,8 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       await guidance.stopForGeneration();
       await drainRetiredGuides();
       if(!isCurrent(own)||source?.id!==body.sourceId)return;
-      const data = await request(kind === 'segment' ? '/segment' : '/generate', body);
+      const characterContext = kind === 'edit' ? getCharacterContext() : null;
+      const data = await request(kind === 'segment' ? '/segment' : '/generate', { ...body, ...(characterContext ? { characterContext } : {}) });
       const id = data.promptId || data.prompt_id || data.job?.promptId;
       if (!id) throw new Error(tr('requestError'));
       if(kind==='edit')retainResolvedSettings(data.settings);
