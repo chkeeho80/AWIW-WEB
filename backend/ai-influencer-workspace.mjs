@@ -91,8 +91,9 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
     if (!operation) return null;
     const receipt = operation.resultReceipt;
     if (validId(receipt?.assetId) && receipt.projectId === operation.projectId && receipt.environmentId === operation.environmentId && receipt.runId === operation.runId) return receipt.assetId;
+    if (receipt) return null;
     const selection = retained?.selection;
-    return selection?.requestId === operation.requestId && selection.projectId === operation.projectId && selection.environmentId === operation.environmentId ? selection.assetId : null;
+    return validId(operation.runId) && selection?.requestId === operation.requestId && selection.projectId === operation.projectId && selection.environmentId === operation.environmentId && selection.runId === operation.runId ? selection.assetId : null;
   };
   function classify(request) {
     const method = request.method || 'GET', path = request.path || '', body = request.body || {}, query = request.query instanceof URLSearchParams ? Object.fromEntries(request.query) : request.query || {};
@@ -240,7 +241,7 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
   }
   async function projection(workId) {
     const current = await work(workId), journal = copy(record(workId)), rows = await characters(), selectedId = current.item.snapshot?.draft?.characterId;
-    const selected = currentCharacter(rows, selectedId), retained = await readProductionState(workId), nodes = [], edges = [], bindings = new Map(), assetNodes = new Map(), mediaCache = new Map();
+    const selected = currentCharacter(rows, selectedId), retained = await readProductionState(workId), nodes = [], edges = [], bindings = new Map(), assetNodes = new Map(), mediaCache = new Map(), productionTakes = [];
     const linkedCharacters = new Set([selected?.id, ...journal.entries.filter(row => row.receiptStatus === 'confirmed').map(row => row.characterId)].filter(validId));
     function add(node, source = {}) {
       const pinned = { ...source }, bindingDigest = hash({ workId, nodeId: node.id, source: pinned });
@@ -252,6 +253,10 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
     async function media(assetId) { if (!mediaCache.has(assetId)) mediaCache.set(assetId, await asset(assetId)); const value = mediaCache.get(assetId); return value ? { assetId, mediaType: value.mediaType, mediaUrl: '/api/gallery/images/' + encodeURIComponent(assetId) + '/file', thumbnailUrl: '/api/gallery/images/' + encodeURIComponent(assetId) + '/thumbnail' } : {}; }
     const root = add({ id: nodeId('request', workId), kind: 'request', title: clean(current.item.title || 'Short video'), status: 'saved', summary: 'Your short-video work', details: { facts: [] } }, { workId, intentDigest: current.intentDigest });
     for (const entry of journal.entries) {
+      // Production requests also exist when submitted from the manual editor.
+      // Render their retained owner records once below, rather than drawing a
+      // new take for each chat control call or hiding non-chat generations.
+      if (entry.ownerKind === 'influencer-production') continue;
       let facts = entry;
       if (entry.ownerKind === 'image-edit') {
         const actual = await readComposerReceipt({ kind: 'image-edit', environmentId: entry.environmentId, requestId: entry.requestId, nativeInterface: Boolean(entry.nativeInterface) });
@@ -260,19 +265,16 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
       } else if (entry.ownerKind === 'character' && entry.requestId) {
         const character = currentCharacter(rows, entry.characterId), job = character?.jobs.find(job => job.requestId === entry.requestId);
         if (job && entry.requestFingerprint && entry.requestFingerprint === job.characterMcpFingerprint) facts = { ...entry, status: safeStatus(job.status), assetId: job.assetId, nativeId: job.nativeId || job.promptId, sourceAssetId: job.sourceAssetId };
-      } else if (entry.ownerKind === 'influencer-production') {
-        const actual = retained?.requests?.find(operation => operation.requestId === entry.requestId);
-        if (actual) facts = { ...entry, status: safeStatus(actual.phase), nativeId: actual.runId, assetId: productionAsset(retained, actual) || entry.assetId };
       }
       if (['authoring', 'character-selection'].includes(entry.ownerKind) || entry.ownerKind === 'character' && !['candidate', 'reference', 'recover'].includes(entry.action)) continue;
-      const savedMedia = await media(facts.assetId), kind = entry.ownerKind === 'influencer-production' ? 'video-take' : 'material';
+      const savedMedia = await media(facts.assetId), kind = 'material';
       let sourceNode = assetNodes.get(facts.sourceAssetId);
       if (!sourceNode && entry.receiptStatus === 'confirmed' && validId(facts.sourceAssetId)) {
         const source = await media(facts.sourceAssetId);
         if (source.assetId) sourceNode = add({ id: nodeId('material', ['reused-source', source.assetId]), kind: 'material', title: 'Reference image', status: 'reused', ...source,
           provenance: { ownerKind: 'asset', sourceAssetId: source.assetId }, details: { facts: [{ label: 'Source', value: 'Existing image' }] } }, { assetId: source.assetId }).id;
       }
-      const node = add({ id: nodeId(kind, entry.key), kind, title: entry.role ? 'Generated ' + entry.role : entry.ownerKind === 'influencer-production' ? 'Video request' : 'Generated material',
+      const node = add({ id: nodeId(kind, entry.key), kind, title: entry.role ? 'Generated ' + entry.role : 'Generated material',
         status: safeStatus(facts.status || (entry.receiptStatus === 'pending' ? 'pending' : 'unknown')), ...savedMedia, approval: 'unreviewed',
         provenance: { ownerKind: entry.ownerKind, ...(entry.requestId ? { requestId: entry.requestId } : {}), ...(entry.characterId ? { characterId: entry.characterId } : {}) },
         readReferences: entry.ownerKind === 'character' ? [{ toolName: 'awiw_character_get', arguments: { characterId: entry.characterId } }]
@@ -281,6 +283,20 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
       { ownerKind: entry.ownerKind, requestId: entry.requestId || null, environmentId: entry.environmentId || null, nativeId: facts.nativeId || null, assetId: savedMedia.assetId || null, ownerFingerprint: entry.ownerFingerprint || null });
       link(root.id, node.id, 'generated-from');
       if (sourceNode) link(sourceNode, node.id, 'generated-from');
+    }
+    const productionEntries = new Map(journal.entries.filter(entry => entry.ownerKind === 'influencer-production' && validId(entry.requestId)).map(entry => [entry.requestId, entry]));
+    const operations = new Map((retained?.requests || []).filter(operation => validId(operation.requestId)).map(operation => [operation.requestId, operation]));
+    // Keep failed or uncertain admissions visible without inventing media.
+    for (const requestId of productionEntries.keys()) if (!operations.has(requestId)) operations.set(requestId, null);
+    for (const [requestId, operation] of operations) {
+      const entry = productionEntries.get(requestId), owned = operation && retained?.projects?.some(project => project.projectId === operation.projectId && project.environmentId === operation.environmentId);
+      const value = owned ? await media(productionAsset(retained, operation)) : {}, status = safeStatus(operation?.phase || entry?.status || (entry?.receiptStatus === 'pending' ? 'pending' : 'unknown'));
+      const source = { workId, ownerKind: 'influencer-production', requestId, environmentId: operation?.environmentId || null, projectId: operation?.projectId || null, nativeId: operation?.runId || null, assetId: value.assetId || null };
+      const take = add({ id: nodeId('video-take', [workId, requestId]), kind: 'video-take', title: 'Video request', status, ...value,
+        provenance: { ownerKind: 'influencer-production', requestId },
+        details: { facts: [{ label: 'Request', value: requestId }, { label: 'Result', value: value.assetId ? 'Saved video' : entry?.receiptStatus === 'failed' ? 'Request refused' : status === 'complete' ? 'No verified saved video' : 'No saved video yet' }] } }, source);
+      link(root.id, take.id, 'generated-from');
+      productionTakes.push({ take, operation, value, source });
     }
     for (const characterId of linkedCharacters) {
       const character = currentCharacter(rows, characterId); if (!character) continue;
@@ -322,11 +338,13 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
       details: { text: [draft.location, draft.action, draft.dialogue].filter(Boolean).map(value => clean(value, 2000)).join('\n\n'), facts: [{ label: 'Sound', value: draft.generateAudio === false ? 'Silent' : draft.voiceMode || 'Scene sound' }] } }, { workId, intentDigest: current.intentDigest });
     link(selected ? nodeId('selected-character', selected.id) : root.id, scene.id, 'produced-from');
     const selection = retained?.selection;
-    if (selection?.assetId && retained.projects?.some(project => project.projectId === selection.projectId && project.environmentId === selection.environmentId)) {
-      const value = await media(selection.assetId);
-      if (value.assetId) { const result = add({ id: nodeId('result', workId), kind: 'result', title: 'Selected video result', status: 'complete', ...value,
-        provenance: { ownerKind: 'influencer-production', requestId: selection.requestId || null }, details: { facts: [{ label: 'Source', value: 'Video from this work' }] } },
-      { workId, requestId: selection.requestId || null, assetId: selection.assetId, projectId: selection.projectId, environmentId: selection.environmentId }); link(scene.id, result.id, 'produced-from'); }
+    for (const { take, operation, value, source } of productionTakes) {
+      if (!value.assetId) continue;
+      const selected = selection?.assetId === value.assetId && selection.projectId === operation.projectId && selection.environmentId === operation.environmentId;
+      const result = add({ id: nodeId('result', [workId, source.requestId]), kind: 'result', title: selected ? 'Selected video result' : 'Video result', status: 'complete', ...value,
+        selected, provenance: { ownerKind: 'influencer-production', requestId: source.requestId },
+        details: { facts: [{ label: 'Source', value: 'Video from this take' }, { label: 'Request', value: source.requestId }, { label: 'Work selection', value: selected ? 'Selected' : 'Retained take' }] } }, source);
+      link(take.id, result.id, 'produced-from');
     }
     const whole = { schemaVersion: 1, projectId: workId, projectRevision: current.revision, nodeId: null, kind: 'work', title: clean(current.item.title), bindingDigest: current.intentDigest, intentDigest: current.intentDigest,
       readReferences: [{ toolName: 'awiw_influencer_work_get', arguments: { workId } }] };

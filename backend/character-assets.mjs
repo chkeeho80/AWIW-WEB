@@ -2,7 +2,7 @@ import { readFile, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { characterIsDeleted, characterIsPurged, characterVersionView, characterInheritedAssetIds, CHARACTER_PRIMARY_REFERENCE_ROLES } from '../src/character-studio-state.js';
+import { characterIsDeleted, characterIsPurged, characterVersionView, characterInheritedAssetIds, CHARACTER_PRIMARY_REFERENCE_ROLES, APPEARANCE_GROUPS } from '../src/character-studio-state.js';
 import { redactSensitiveText } from './sensitive-text.mjs';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -11,6 +11,11 @@ const fail = (statusCode, message) => Object.assign(new Error(message), { status
 const text = value => typeof value === 'string' ? redactSensitiveText(value).slice(0, 200) : '';
 const page = (value, fallback, max) => value === undefined || value === '' ? fallback : Number.isSafeInteger(Number(value)) && Number(value) >= 0 && Number(value) <= max ? Number(value) : (() => { throw fail(400, 'Use a bounded Character asset page.'); })();
 const key = row => JSON.stringify([row.characterId, row.assetId, row.signature]);
+// Stored design choices describe the author's settings, never an inferred image
+// analysis or the exact recipe of every image in this character's history.
+const appearanceFor = character => characterIsPurged(character) ? {} : Object.fromEntries(APPEARANCE_GROUPS.flatMap(group => group.fields)
+  .filter(field => field.options.some(option => option.value === character?.appearance?.[field.key]))
+  .map(field => [field.key, character.appearance[field.key]]));
 const date = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : '';
 const viewOf = query => {
   if (query.view === undefined || query.view === '' || query.view === 'active') return 'active';
@@ -195,7 +200,7 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
       status: row.currentRoles.length ? 'unapproved' : 'previous', roles: row.roles, currentRoles: row.currentRoles,
       generated: generated.has(row.assetId), provenance: generated.has(row.assetId) ? 'generated' : 'existing-asset' }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.assetId.localeCompare(b.assetId));
-    return { revision: saved.revision, view, character: { id, name: nameFor(character), parentId: character.parentId || '', canonicalId, updatedAt: character.updatedAt,
+    return { revision: saved.revision, view, character: { id, name: nameFor(character), parentId: character.parentId || '', canonicalId, updatedAt: character.updatedAt, appearance: appearanceFor(character),
       identityStatus: identityStatusFor(character), candidateCount: candidateCountFor(character),
       deletedAt: date(character.deletedAt), purgedAt: date(character.purgedAt), canRestore: characterIsDeleted(character) && !characterIsPurged(character), canPermanentlyDelete: characterIsDeleted(character), archived: characterIsPurged(character), representativePending,
       composerUrl: '#composer/character-studio?characterId=' + encodeURIComponent(id) }, canonical: mediaDto(canonicalId), preview: mediaDto(previewFor(character)),

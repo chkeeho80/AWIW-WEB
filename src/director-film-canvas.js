@@ -18,7 +18,7 @@ export function directorCanvasMediaUrl(value){
   try{const parsed=new URL(value,'http://awiw.local');return parsed.origin==='http://awiw.local'&&!decodeURIComponent(value.split(/[?#]/)[0]).split('/').some(part=>part==='.'||part==='..')?value:'';}catch{return '';}
 }
 
-export function createDirectorFilmCanvas({fetcher=(...args)=>fetch(...args),onSelect=()=>{},readTimeoutMs=8000,readCanvas,translate=defaultTr,columnKinds,showInspectionRecords=true,getNodeActions=()=>[],onNodeAction=()=>{},onData=()=>{}}={}){
+export function createDirectorFilmCanvas({fetcher=(...args)=>fetch(...args),onSelect=()=>{},readTimeoutMs=8000,readCanvas,translate=defaultTr,columnKinds,rowAlignments,showInspectionRecords=true,getNodeActions=()=>[],onNodeAction=()=>{},onData=()=>{}}={}){
   const tr=translate;
   let host,detailHost,refs={},events,reader,timeout,canvas,work=null,payload=null,graph=null,selection=null,epoch=0,sequence=0,busy=false,refreshAgain=false,error='',detailKey='',showInspection=false;
   const views=new Map(),cards=new Map();
@@ -48,7 +48,7 @@ export function createDirectorFilmCanvas({fetcher=(...args)=>fetch(...args),onSe
     selection={node:structuredClone(item)};for(const [key,record]of cards)record.element.setAttribute('aria-pressed',String(key===id));renderDetail();if(focus)canvas.focusNode(item);remember();onSelect(selectionState());
   }
   function clearSelection(){selection=null;detailKey='';for(const record of cards.values())record.element.setAttribute('aria-pressed','false');renderDetail();remember();onSelect(null);}
-  function projectGraph(){graph=layoutProductionGraph({nodes:payload.graph.nodes.filter(item=>showInspection||!inspectionKinds.has(item.kind)),edges:payload.graph.edges},{kinds:columnKinds});}
+  function projectGraph(){graph=layoutProductionGraph({nodes:payload.graph.nodes.filter(item=>showInspection||!inspectionKinds.has(item.kind)),edges:payload.graph.edges},{kinds:columnKinds,alignments:rowAlignments});}
   function renderGraph(){
     if(!host||!graph)return;
     const live=new Set(graph.nodes.map(item=>item.id));for(const[id,record]of cards)if(!live.has(id)){record.element.remove();cards.delete(id);}

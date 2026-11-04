@@ -5,7 +5,7 @@ import { createAssetNavigationPanel } from './asset-navigation-panel.js';
 import { createProductionMediaPreview, productionPreviewMediaUrl } from './production-media-preview.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
-import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES } from './character-studio-state.js';
+import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, APPEARANCE_GROUPS } from './character-studio-state.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
 
 const coreRoles = CHARACTER_BASE_REFERENCE_ROLES;
@@ -30,6 +30,14 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   const button=(label,action,extra='')=>`<button type="button" class="button" data-ca-action="${action}" ${extra}>${h(label)}</button>`;
   const detailLink=row=>safeId(row?.assetId)?`<a class="button ca-details" href="#assets/images?asset=${encodeURIComponent(row.assetId)}" data-ca-details="${h(row.assetId)}" title="${h(text('detailsHelp'))}">${icon('circle-info')} ${h(text('details'))}</a>`:'';
   const previewButton=row=>safeId(row?.assetId)?`<button type="button" class="button" data-ca-preview="${h(row.assetId)}">${h(text('preview'))}</button>`:'';
+  function appearanceDetails(character) {
+    const fields=APPEARANCE_GROUPS.flatMap(group=>group.fields),value=character.appearance||{};
+    const rows=fields.flatMap(field=>{const selected=field.options.find(option=>option.value===value[field.key]);return selected?[{key:field.key,label:t(field.labelKey),value:t(selected.labelKey)}]:[];});
+    if(!rows.length)return '';
+    const summary=rows.filter(row=>['gender','age','heritage','height','bodyType','hairStyle','hairColor','outfit'].includes(row.key));
+    const list=values=>values.map(row=>`<div><dt>${h(row.label)}</dt><dd>${h(row.value)}</dd></div>`).join('');
+    return `<section class="ca-design"><h3>${h(text('savedDesign'))}</h3><dl class="ca-design-summary">${list(summary)}</dl><details><summary>${h(text('allDesignDetails'))}</summary><p>${h(text('savedDesignHelp'))}</p><dl>${list(rows)}</dl></details></section>`;
+  }
   function image(row,{large=false,alt=''}={}) {
     const url=productionPreviewMediaUrl(large?row?.mediaUrl||row?.thumbnailUrl:row?.thumbnailUrl||row?.mediaUrl);
     return url && row?.available!==false ? `<img src="${h(url)}" alt="${h(alt)}" loading="lazy" decoding="async">` : `<span class="ca-missing">${icon('image')}<span>${h(text('missing'))}</span></span>`;
@@ -83,9 +91,10 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     const core=approved.filter(row=>coreRoles.includes(row.role)),extra=approved.filter(row=>CHARACTER_BODY_REFERENCE_ROLES.includes(row.role));
     if(headerImage?.assetId)mediaById.set(headerImage.assetId,headerImage);
     el('[data-ca-content]').innerHTML=`<header class="ca-character-heading">
-      <a class="ca-baseline${headerImage?.assetId===focusAssetId?' is-targeted':''}" href="#assets/images?asset=${encodeURIComponent(headerImage?.assetId||'')}" data-ca-details="${h(headerImage?.assetId||'')}" data-ca-summary-asset="${h(headerImage?.assetId||'')}" aria-label="${h(text('details')+' · '+headerLabel)}">${image(headerImage,{alt:headerLabel})}</a>
-      <div class="ca-title-copy"><span class="ca-eyebrow">${h(text(character.archived?'archived':view==='trash'?'inTrash':draft?'draft':character.representativePending?'sourceRepresentative':character.parentId?'parent':'baseline'))}</span><h2>${h(character.name||text('unnamed'))}</h2><p>${draft?h(text('candidateCount',{count:character.candidateCount||0})):h(text('approvedCount',{count:approved.length}))} · ${h(text('generatedCount',{count:Number(payload.generatedCount??payload.history?.generatedCount)||0}))}</p>${draft?`<p>${h(text('draftHelp'))}</p>`:character.representativePending?`<p>${h(text('sourceRepresentativeHelp'))}</p>`:''}</div>
-      <div class="ca-character-actions">${detailLink(headerImage)}${previewButton(headerImage)}${character.canRestore?button(text('restore'),'restore',restoring?'disabled':''):view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(character.id)}">${h(text('openComposer'))} ${icon('arrow-up-right')}</a>${button(text('moveToTrash'),'trash-character',restoring?'disabled':'')}`:''}${character.canPermanentlyDelete?`<button type="button" class="button asset-delete-danger" data-ca-action="permanent-delete">${h(text('permanentDelete'))}</button>`:''}</div></header>
+      <a class="ca-baseline${headerImage?.assetId===focusAssetId?' is-targeted':''}" href="#assets/images?asset=${encodeURIComponent(headerImage?.assetId||'')}" data-ca-details="${h(headerImage?.assetId||'')}" data-ca-summary-asset="${h(headerImage?.assetId||'')}" aria-label="${h(text('details')+' · '+headerLabel)}">${image(headerImage,{large:true,alt:headerLabel})}</a>
+      <div class="ca-character-info"><div class="ca-title-copy"><span class="ca-eyebrow">${h(text(character.archived?'archived':view==='trash'?'inTrash':draft?'draft':character.representativePending?'sourceRepresentative':character.parentId?'parent':'baseline'))}</span><h2>${h(character.name||text('unnamed'))}</h2><p class="ca-character-counts"><span>${draft?h(text('candidateCount',{count:character.candidateCount||0})):h(text('approvedCount',{count:approved.length}))}</span><span>${h(text('generatedCount',{count:Number(payload.generatedCount??payload.history?.generatedCount)||0}))}</span></p>${draft?`<p>${h(text('draftHelp'))}</p>`:character.representativePending?`<p>${h(text('sourceRepresentativeHelp'))}</p>`:''}</div>
+      ${appearanceDetails(character)}
+      <div class="ca-character-actions"><div class="ca-main-actions">${view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(character.id)}">${h(text('openComposer'))} ${icon('arrow-up-right')}</a>`:''}${detailLink(headerImage)}${previewButton(headerImage)}</div><div class="ca-lifecycle-actions">${character.canRestore?button(text('restore'),'restore',restoring?'disabled':''):view!=='trash'?button(text('moveToTrash'),'trash-character',restoring?'disabled':''):''}${character.canPermanentlyDelete?`<button type="button" class="button asset-delete-danger" data-ca-action="permanent-delete">${h(text('permanentDelete'))}</button>`:''}</div></div></div></header>
       ${view==='trash'?`<p class="ca-trash-notice">${h(text(character.archived?'archiveHelp':'deletedHelp'))}</p>`:''}
       <p class="ca-read-error" data-ca-detail-error role="status" hidden></p>
       ${!character.archived&&!draft?`<section class="ca-approved"><header class="ca-section-heading"><h2>${h(text(view==='trash'?'approvedBeforeDelete':'approved'))}</h2><span>${core.length} / 7</span></header><p class="ca-hint">${h(text(view==='trash'?'deletedHelp':'approvedHelp'))}</p>

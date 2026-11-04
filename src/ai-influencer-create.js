@@ -43,7 +43,7 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
     },
     onClearTarget:() => canvas.clearSelection(),
   });
-  const canvas = createDirectorFilmCanvas({fetcher, translate:tr, columnKinds:kinds, showInspectionRecords:false,
+  const canvas = createDirectorFilmCanvas({fetcher, translate:tr, columnKinds:kinds, rowAlignments:[{sourceKind:'video-take',targetKind:'result'}], showInspectionRecords:false,
     readCanvas:async (workId, {signal}) => {
       const value = await request('/api/ai-influencer/works/' + encodeURIComponent(workId) + '/canvas', undefined, {signal});
       if (!Array.isArray(value.graph?.nodes)) return value;

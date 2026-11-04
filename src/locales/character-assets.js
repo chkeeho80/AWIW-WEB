@@ -2,6 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('characterAssets', {
   en: {
+    savedDesign:'Saved character design', allDesignDetails:'All design details', savedDesignHelp:'These are the saved design choices. Open an image’s Details to inspect its own generation information.',
     draft:'Choosing a representative',candidateCount:'{count} face candidates',candidatePreview:'Latest face candidate',draftHelp:'These candidates are saved. Choose the representative in Character Composer before creating its reference set.',candidateHistory:'Face candidates',candidateHistoryHelp:'Every candidate generated or linked for this character is kept here, including images not selected as the representative.',targetNotLoaded:'The requested image is not in the loaded results. Refresh or load more to check the remaining history.',
     sourceRepresentative:'Source representative', sourceRepresentativeHelp:'The original image is a source for this version. Choose or create its new representative in Character Composer before generating its reference set.',
     permanentDelete:'Permanently delete', moveToTrash:'Move to Trash', trashTitle:'Move this character to Trash?', trashConfirmHelp:'Hide the character from active lists. Its images stay in place and can be inspected or permanently deleted from Trash.',
@@ -25,6 +26,7 @@ registerMessages('characterAssets', {
     restore:'Restore character', restoreTitle:'Restore this character?', restoreHelp:'Restore the same character and its references to Character Composer. The image files remain in their current locations.', restoreError:'The character could not be restored. Its latest saved state has been refreshed; review it before trying again.', cancel:'Cancel',
   },
   ko: {
+    savedDesign:'저장된 캐릭터 디자인', allDesignDetails:'전체 디자인 정보', savedDesignHelp:'캐릭터에 저장된 디자인 설정이에요. 각 이미지의 생성 정보는 해당 이미지의 상세정보에서 확인할 수 있어요.',
     draft:'대표 이미지 선택 중',candidateCount:'얼굴 후보 {count}장',candidatePreview:'최근 얼굴 후보',draftHelp:'후보는 모두 저장되어 있어요. 캐릭터 컴포저에서 대표를 선택한 뒤 레퍼런스를 생성하세요.',candidateHistory:'얼굴 후보',candidateHistoryHelp:'이 캐릭터에서 생성하거나 연결한 후보를 모두 보관해요. 대표로 선택하지 않은 이미지도 확인할 수 있어요.',targetNotLoaded:'요청한 이미지를 현재 불러온 목록에서 찾지 못했어요. 새로고침하거나 이력을 더 불러와 확인해 주세요.',
     sourceRepresentative:'새 버전의 참조 원본', sourceRepresentativeHelp:'이전 대표 이미지는 새 버전의 출발점이에요. 캐릭터 컴포저에서 새 대표를 만들거나 선택한 뒤 레퍼런스를 생성해 주세요.',
     permanentDelete:'영구 삭제', moveToTrash:'휴지통으로 이동', trashTitle:'이 캐릭터를 휴지통으로 옮길까요?', trashConfirmHelp:'현재 목록에서 숨겨요. 이미지 파일은 보존되며 휴지통에서 확인하거나 영구 삭제 범위를 선택할 수 있어요.',

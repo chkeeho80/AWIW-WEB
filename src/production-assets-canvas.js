@@ -3,7 +3,7 @@ const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, v
 
 // The owner supplies every node and relationship. Layout adds view coordinates,
 // never missing production stages or inferred media relationships.
-export function layoutProductionGraph(graph = {}, { kinds: requestedKinds = kinds } = {}) {
+export function layoutProductionGraph(graph = {}, { kinds: requestedKinds = kinds, alignments = [] } = {}) {
   const order = [...new Set((Array.isArray(requestedKinds) ? requestedKinds : kinds).filter(value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(value) && value !== 'other'))].slice(0, 20);
   const seen = new Set(), groups = new Map();
   for (const node of (Array.isArray(graph.nodes) ? graph.nodes : []).slice(0, 800)) {
@@ -19,8 +19,25 @@ export function layoutProductionGraph(graph = {}, { kinds: requestedKinds = kind
   }));
   const byId = new Map(nodes.map(node => [node.id, node]));
   const edges = (Array.isArray(graph.edges) ? graph.edges : []).filter(edge => edge && byId.has(edge.source) && byId.has(edge.target));
+  // Opt-in row alignment follows an owner's explicit relationship. A failed
+  // take need not acquire a fictional result just to reserve its visual row.
+  const alignedKinds = new Set();
+  for (const alignment of (Array.isArray(alignments) ? alignments : []).slice(0,20)) {
+    const {sourceKind,targetKind} = alignment || {};
+    if (!groups.has(sourceKind) || !groups.has(targetKind) || columns.indexOf(sourceKind) >= columns.indexOf(targetKind) || alignedKinds.has(targetKind)) continue;
+    alignedKinds.add(targetKind);
+    const targets = nodes.filter(node => node.kind === targetKind), reserved = new Set(), pending = [];
+    for (const target of targets) {
+      const sources = [...new Set(edges.filter(edge => edge.target === target.id && byId.get(edge.source).kind === sourceKind).map(edge => edge.source))];
+      const row = sources.length === 1 ? (byId.get(sources[0]).y - 72) / 204 : null;
+      if (row === null || reserved.has(row)) { pending.push(target); continue; }
+      target.y = 72 + row * 204; reserved.add(row);
+    }
+    let row = 0;
+    for (const target of pending) { while (reserved.has(row)) row++; target.y = 72 + row * 204; reserved.add(row); }
+  }
   return { nodes, edges, columns: columns.map((kind, index) => ({ kind, x: 32 + index * 308 })),
-    width: Math.max(400, columns.length * 308), height: Math.max(300, 108 + Math.max(0, ...[...groups.values()].map(items => items.length)) * 204) };
+    width: Math.max(400, columns.length * 308), height: Math.max(300, 108 + Math.max(0, ...nodes.map(node => (node.y - 72) / 204 + 1)) * 204) };
 }
 
 export function createProductionAssetsCanvas({ getViewport, getLayer, onChange = () => {}, minScale = .2, maxScale = 2.5 } = {}) {
