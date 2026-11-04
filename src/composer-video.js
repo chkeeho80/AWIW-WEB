@@ -1051,11 +1051,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       try {const data=await api(`/environments/${encodeURIComponent(environmentId)}/video/sources`,{sourceId});if(current()){state[fields.value]=data.source||data;state[fields.error]='';}}
       catch(error){if(error.name==='AbortError')throw error;if(current())state[fields.error]=error.message;}
     }));
-    if(state.draft.mode==='reference')await Promise.all(videoReferenceIds(state.draft).map(async sourceId=>{
+    if(state.draft.mode==='reference')await Promise.all(Object.entries(VIDEO_REFERENCE_FIELDS).flatMap(([kind,field])=>(state.draft[field]||[]).map(sourceId=>({sourceId,kind}))).map(async ({sourceId,kind})=>{
       const key=environmentId+':'+sourceId;
       if(referenceSources.has(key))return;
       const current=()=>own===epoch&&environmentId===state.environmentId&&projectId===state.project?.id&&sceneId===state.sceneId&&recipeId===state.draft.recipeId&&videoReferenceIds(state.draft).includes(sourceId);
-      try{const data=await api(`/environments/${encodeURIComponent(environmentId)}/video/sources`,{sourceId});if(current()){referenceSources.set(key,data.source||data);referenceErrors.delete(key);}}
+      try{const data=await api(`/environments/${encodeURIComponent(environmentId)}/video/sources`,{sourceId,...(kind==='image'?{}:{mediaType:kind})});if(current()){referenceSources.set(key,data.source||data);referenceErrors.delete(key);}}
       catch(error){if(error.name==='AbortError')throw error;if(current())referenceErrors.set(key,error.message);}
     }));
   }
@@ -1271,9 +1271,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if(draft.sourceId){const data=await api(route('/video/sources',owner),{sourceId:draft.sourceId});first=data.source||data;draft.sourceId=first.id;}
       if(draft.lastSourceId){const data=await api(route('/video/sources',owner),{sourceId:draft.lastSourceId});last=data.source||data;draft.lastSourceId=last.id;}
       if(draft.mode==='reference'){
-        for(const key of Object.values(VIDEO_REFERENCE_FIELDS)){
+        for(const [kind,key] of Object.entries(VIDEO_REFERENCE_FIELDS)){
           if(!Array.isArray(draft[key]))continue;
-          const sources=await Promise.all(draft[key].map(async sourceId=>{const data=await api(route('/video/sources',owner),{sourceId});return data.source||data;}));
+          const sources=await Promise.all(draft[key].map(async sourceId=>{const data=await api(route('/video/sources',owner),{sourceId,...(kind==='image'?{}:{mediaType:kind})});return data.source||data;}));
           if(!current())return false;draft[key]=sources.map(source=>source.id);
           for(const source of sources){referenceSources.set(owner+':'+source.id,source);referenceErrors.delete(owner+':'+source.id);}
         }

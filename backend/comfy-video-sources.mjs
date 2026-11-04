@@ -46,11 +46,13 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
       || Object.keys(body).some(key => !['dataUrl', 'name', 'assetId', 'promptId', 'fileIndex', 'sourceId', 'mediaType', 'trimStart', 'trimEnd'].includes(key))) {
       throw fail(400, 'Choose one uploaded image, Gallery image or generated image.');
     }
-    const mediaType = body.mediaType ?? 'image';
+    // Reopening an immutable owned source must work for older callers that
+    // retained only its opaque ID. Explicit media choices stay authoritative.
+    const mediaType = body.mediaType ?? (isVideoMediaReference(body.sourceId) ? (await media.get(environmentId, body.sourceId)).mediaType : 'image');
     if (!['image', 'video', 'audio'].includes(mediaType)) throw fail(400, 'Choose image, video or audio reference media.');
     if (mediaType !== 'image') {
       if (internal !== undefined) throw fail(400, 'Director frame cache accepts only images.');
-      const value = await media.put(environmentId, body);
+      const value = await media.put(environmentId, { ...body, mediaType });
       return { ...value, url: `/api/comfy/environments/${encodeURIComponent(environmentId)}/video/sources/${value.id}/file` };
     }
     if (body.trimStart !== undefined || body.trimEnd !== undefined) throw fail(400, 'Trimming applies only to video or audio references.');
