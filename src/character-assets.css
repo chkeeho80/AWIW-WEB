@@ -57,7 +57,7 @@ body.asset-library-page .ca-navigation .asset-navigation-actions { display:flex;
 .ca-reference-grid,.ca-history-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(135px,1fr)); gap:12px; }
 .ca-reference-grid { grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); }
 .ca-media-card { display:flex; flex-direction:column; min-width:0; height:100%; align-self:stretch; border:1px solid var(--library-line); border-radius:8px; background:var(--library-card-alt); overflow:hidden; }
-.ca-image { display:flex; flex-shrink:0; justify-content:center; align-items:center; width:100%; aspect-ratio:3/4; max-height:240px; padding:0; border:0; background:var(--library-preview); color:var(--muted); cursor:pointer; }
+.ca-image { display:flex; flex-shrink:0; justify-content:center; align-items:center; width:100%; height:200px; aspect-ratio:auto; padding:0; border:0; background:var(--library-preview); color:var(--muted); cursor:pointer; }
 .ca-reference-grid .ca-image { height:165px; aspect-ratio:auto; }
 .ca-image img { display:block; width:100%; height:100%; object-fit:contain; }
 .ca-media-copy { display:grid; flex:1; grid-template-rows:33px repeat(4,14px); gap:4px; padding:10px; min-width:0; }
