@@ -2,11 +2,12 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('characterAssets', {
   en: {
+    draft:'Choosing a representative',candidateCount:'{count} face candidates',candidatePreview:'Latest face candidate',draftHelp:'These candidates are saved. Choose the representative in Character Composer before creating its reference set.',candidateHistory:'Face candidates',candidateHistoryHelp:'Every candidate generated or linked for this character is kept here, including images not selected as the representative.',targetNotLoaded:'The requested image is not in the loaded results. Refresh or load more to check the remaining history.',
     sourceRepresentative:'Source representative', sourceRepresentativeHelp:'The original image is a source for this version. Choose or create its new representative in Character Composer before generating its reference set.',
     permanentDelete:'Permanently delete', moveToTrash:'Move to Trash', trashTitle:'Move this character to Trash?', trashConfirmHelp:'Hide the character from active lists. Its images stay in place and can be inspected or permanently deleted from Trash.',
     title:'Character references', kicker:'ASSETS / CHARACTER REFERENCES', description:'Current approved references and the images made along the way.',
     characters:'Characters', search:'Search characters', refresh:'Refresh characters', all:'All characters',
-    empty:'Your character library', emptyHelp:'Characters with a saved main image appear here. Open a character to see its references and previous images.',
+    empty:'Your character library', emptyHelp:'Characters with saved face candidates or references appear here. Open a character to inspect every candidate and approved reference.',
     noMatches:'No characters match this search.', loading:'Loading character references…', error:'Character references could not be loaded.', retry:'Try again', more:'Show more',
     unnamed:'Untitled character', approvedCount:'{count} approved views', generatedCount:'{count} generated images', count:'{count} characters',
     baseline:'Main reference', approved:'Approved references', approvedHelp:'These are the currently approved images in Character Composer. Replacing an approval updates this set.',
@@ -24,11 +25,12 @@ registerMessages('characterAssets', {
     restore:'Restore character', restoreTitle:'Restore this character?', restoreHelp:'Restore the same character and its references to Character Composer. The image files remain in their current locations.', restoreError:'The character could not be restored. Its latest saved state has been refreshed; review it before trying again.', cancel:'Cancel',
   },
   ko: {
+    draft:'대표 이미지 선택 중',candidateCount:'얼굴 후보 {count}장',candidatePreview:'최근 얼굴 후보',draftHelp:'후보는 모두 저장되어 있어요. 캐릭터 컴포저에서 대표를 선택한 뒤 레퍼런스를 생성하세요.',candidateHistory:'얼굴 후보',candidateHistoryHelp:'이 캐릭터에서 생성하거나 연결한 후보를 모두 보관해요. 대표로 선택하지 않은 이미지도 확인할 수 있어요.',targetNotLoaded:'요청한 이미지를 현재 불러온 목록에서 찾지 못했어요. 새로고침하거나 이력을 더 불러와 확인해 주세요.',
     sourceRepresentative:'새 버전의 참조 원본', sourceRepresentativeHelp:'이전 대표 이미지는 새 버전의 출발점이에요. 캐릭터 컴포저에서 새 대표를 만들거나 선택한 뒤 레퍼런스를 생성해 주세요.',
     permanentDelete:'영구 삭제', moveToTrash:'휴지통으로 이동', trashTitle:'이 캐릭터를 휴지통으로 옮길까요?', trashConfirmHelp:'현재 목록에서 숨겨요. 이미지 파일은 보존되며 휴지통에서 확인하거나 영구 삭제 범위를 선택할 수 있어요.',
     title:'캐릭터 레퍼런스', kicker:'자산 / 캐릭터 레퍼런스', description:'현재 승인된 참조와 그동안 생성한 이미지를 캐릭터별로 살펴보세요.',
     characters:'캐릭터', search:'캐릭터 검색', refresh:'캐릭터 새로고침', all:'전체 캐릭터',
-    empty:'캐릭터의 참조 이미지를 한곳에서', emptyHelp:'대표 이미지가 저장된 캐릭터가 여기에 표시돼요. 캐릭터를 열면 승인된 참조와 이전 생성물을 볼 수 있어요.',
+    empty:'캐릭터의 참조 이미지를 한곳에서', emptyHelp:'얼굴 후보나 참조 이미지가 저장된 캐릭터가 여기에 표시돼요. 캐릭터를 열면 모든 후보와 승인한 레퍼런스를 볼 수 있어요.',
     noMatches:'검색과 일치하는 캐릭터가 없어요.', loading:'캐릭터 참조를 불러오는 중…', error:'캐릭터 참조를 불러오지 못했어요.', retry:'다시 시도', more:'더 보기',
     unnamed:'이름 없는 캐릭터', approvedCount:'승인된 시점 {count}개', generatedCount:'생성 이미지 {count}장', count:'캐릭터 {count}개',
     baseline:'대표 참조 이미지', approved:'승인된 레퍼런스', approvedHelp:'캐릭터 컴포저에서 현재 승인한 이미지예요. 승인을 교체하면 이곳도 함께 바뀌어요.',

@@ -343,6 +343,10 @@
 .character-studio .cs-candidate-strip {justify-content:flex-start;max-width:100%;}
 .character-studio .cs-result-actions {flex-direction:column;align-items:stretch;}
 .character-studio .cs-result-actions .button {justify-content:center;white-space:nowrap;}
+.character-studio .cs-confirmed-identity {display:flex;align-items:center;justify-content:center;gap:7px;padding-block:5px;color:var(--muted);font-size:11px;}
+.character-studio .cs-confirmed-identity .icon {width:14px;height:14px;}
+.character-studio .cs-candidate-history-link {display:flex;align-items:center;justify-content:center;gap:7px;padding:5px;color:var(--accent);font-size:11px;line-height:1.5;}
+.character-studio .cs-candidate-history-link .icon {width:14px;height:14px;}
 .character-studio .cs-reference-pane {min-height:0;border-left:1px solid var(--line);}
 .character-studio .cs-reference-scroll {flex:1 1 0;min-height:0;overflow:auto;}
 @media(max-width:1000px) {

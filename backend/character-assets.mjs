@@ -129,7 +129,9 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
       rowCache.set(character.id, rows);
       return rows;
     };
-    const characters = (saved.state?.items || []).filter(row => (view === 'trash' ? characterIsDeleted(row) : !characterIsDeleted(row) && valid(row.canonicalId)) && rowsFor(row).size > 0);
+    // A generated candidate is already an asset before a representative is
+    // chosen. The shared image rows, not canonical selection, own discovery.
+    const characters = (saved.state?.items || []).filter(row => (view === 'trash' ? characterIsDeleted(row) : !characterIsDeleted(row)) && rowsFor(row).size > 0);
     const ids = [...new Set(characters.flatMap(character => [...rowsFor(character).keys()]))];
     const catalog = await gallery.productionCatalog({ assetIds: ids });
     const media = new Map((catalog.items || []).filter(row => row.mediaType === 'image').map(row => [row.id, row]));
@@ -145,18 +147,30 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
         file: text(asset?.file), format: text(asset?.format), detailUrl: '#assets/images?asset=' + encodeURIComponent(assetId) };
     };
     const nameFor = character => text(character.name) || text(receiptGroups.get(character.id)?.find(row => row.characterName)?.characterName);
-    const canonicalFor = character => valid(character.canonicalId) ? character.canonicalId : receiptGroups.get(character.id)?.find(row => row.canonical && rowsFor(character).has(row.assetId))?.assetId || rowsFor(character).keys().next().value || '';
-    return { saved, characters: characters.filter(row => rowsFor(row).size > 0), dto, rowsFor, receipts: visibleReceipts, nameFor, canonicalFor, views };
+    const canonicalFor = character => valid(character.canonicalId) ? character.canonicalId : characterIsPurged(character)
+      ? receiptGroups.get(character.id)?.find(row => row.canonical && rowsFor(character).has(row.assetId))?.assetId || rowsFor(character).keys().next().value || '' : '';
+    const previewFor = character => canonicalFor(character)
+      || views.get(character.id)?.candidates?.findLast(row => valid(row.assetId) && rowsFor(character).has(row.assetId))?.assetId
+      || [...rowsFor(character).values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)?.assetId || '';
+    const identityStatusFor = character => !valid(character.canonicalId) ? 'draft'
+      : views.get(character.id)?.candidates?.some(row => row.assetId === character.canonicalId && row.versionSource === true) ? 'source' : 'confirmed';
+    const candidateCountFor = character => {
+      const sources = new Set((views.get(character.id)?.candidates || []).filter(row => row.versionSource === true).map(row => row.assetId));
+      return [...rowsFor(character).values()].filter(row => row.roles.includes('candidate') && !sources.has(row.assetId)).length;
+    };
+    return { saved, characters: characters.filter(row => rowsFor(row).size > 0), dto, rowsFor, receipts: visibleReceipts, nameFor, canonicalFor, previewFor, identityStatusFor, candidateCountFor, views };
   }
   async function list(query = {}) {
     const offset = page(query.offset, 0, 1000000), limit = page(query.limit, 40, 120);
     if (limit < 1 || query.q !== undefined && (typeof query.q !== 'string' || query.q.length > 200)) throw fail(400, 'Use a short Character search and a positive page size.');
-    const view = viewOf(query), { saved, characters, dto, rowsFor, receipts, nameFor, canonicalFor, views } = await projection(view), q = (query.q || '').toLocaleLowerCase();
+    const view = viewOf(query), { saved, characters, dto, rowsFor, receipts, nameFor, canonicalFor, previewFor, identityStatusFor, candidateCountFor, views } = await projection(view), q = (query.q || '').toLocaleLowerCase();
     const filtered = characters.filter(row => !q || nameFor(row).toLocaleLowerCase().includes(q)).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || a.id.localeCompare(b.id));
     const generated = new Set(receipts.map(row => JSON.stringify([row.characterId, row.assetId])));
     return { revision: saved.revision, view, total: filtered.length, offset, limit, items: filtered.slice(offset, offset + limit).map(row => ({
       id: row.id, name: nameFor(row), parentId: row.parentId || '', updatedAt: row.updatedAt, deletedAt: date(row.deletedAt), archived: characterIsPurged(row),
       canonical: canonicalFor(row) ? dto(canonicalFor(row), rowsFor(row).get(canonicalFor(row))) : null,
+      preview: previewFor(row) ? dto(previewFor(row), rowsFor(row).get(previewFor(row))) : null,
+      identityStatus: identityStatusFor(row), candidateCount: candidateCountFor(row),
       approvedCount: CHARACTER_PRIMARY_REFERENCE_ROLES.filter(role => views.get(row.id)?.references?.[role]?.approved).length,
       generatedCount: [...rowsFor(row).keys()].filter(id => generated.has(JSON.stringify([row.id, id]))).length,
     })) };
@@ -165,7 +179,7 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
     if (!valid(id)) throw fail(400, 'Choose a saved Character.');
     const offset = page(query.offset, 0, 1000000), limit = page(query.limit, 60, 120);
     if (limit < 1) throw fail(400, 'Use a positive Character history page size.');
-    const view = viewOf(query), { saved, characters, dto, rowsFor, receipts, nameFor, canonicalFor, views } = await projection(view), character = characters.find(row => row.id === id);
+    const view = viewOf(query), { saved, characters, dto, rowsFor, receipts, nameFor, canonicalFor, previewFor, identityStatusFor, candidateCountFor, views } = await projection(view), character = characters.find(row => row.id === id);
     if (!character) throw fail(404, 'This Character is not available in the library.');
     const rows = [...rowsFor(character).values()], canonicalId = canonicalFor(character);
     const visible = views.get(id) || character;
@@ -173,14 +187,18 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
     const approved = CHARACTER_PRIMARY_REFERENCE_ROLES.filter(role => visible.references?.[role]?.approved).map(role => ({ ...dto(visible.references[role].assetId, { ...visible.references[role], roles: [role] }), role }));
     const approvedIds = new Set(approved.map(row => row.assetId));
     const generated = new Set(receipts.filter(row => row.characterId === id).map(row => row.assetId));
+    const mediaDto = assetId => assetId ? { ...dto(assetId, rowsFor(character).get(assetId)),
+      generated: !(assetId === canonicalId && representativePending) && generated.has(assetId),
+      provenance: assetId === canonicalId && representativePending ? 'inherited' : generated.has(assetId) ? 'generated' : 'existing-asset' } : null;
     for (const row of approved) Object.assign(row, { generated: generated.has(row.assetId), provenance: generated.has(row.assetId) ? 'generated' : 'existing-asset' });
     const history = rows.filter(row => !approvedIds.has(row.assetId) && row.assetId !== canonicalId).map(row => ({ ...dto(row.assetId, row),
       status: row.currentRoles.length ? 'unapproved' : 'previous', roles: row.roles, currentRoles: row.currentRoles,
       generated: generated.has(row.assetId), provenance: generated.has(row.assetId) ? 'generated' : 'existing-asset' }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.assetId.localeCompare(b.assetId));
     return { revision: saved.revision, view, character: { id, name: nameFor(character), parentId: character.parentId || '', canonicalId, updatedAt: character.updatedAt,
+      identityStatus: identityStatusFor(character), candidateCount: candidateCountFor(character),
       deletedAt: date(character.deletedAt), purgedAt: date(character.purgedAt), canRestore: characterIsDeleted(character) && !characterIsPurged(character), canPermanentlyDelete: characterIsDeleted(character), archived: characterIsPurged(character), representativePending,
-      composerUrl: '#composer/character-studio?characterId=' + encodeURIComponent(id) }, canonical: canonicalId ? { ...dto(canonicalId, rowsFor(character).get(canonicalId)), generated: !representativePending && generated.has(canonicalId), provenance: representativePending ? 'inherited' : generated.has(canonicalId) ? 'generated' : 'existing-asset' } : null,
+      composerUrl: '#composer/character-studio?characterId=' + encodeURIComponent(id) }, canonical: mediaDto(canonicalId), preview: mediaDto(previewFor(character)),
       approved, generatedCount: rows.filter(row => generated.has(row.assetId)).length,
       history: { total: history.length, generatedCount: history.filter(row => row.generated).length, offset, limit, items: history.slice(offset, offset + limit) } };
   }

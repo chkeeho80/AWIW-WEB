@@ -116,4 +116,6 @@ Object.assign(en,{generationPanel:'Generation settings',promptHelp:'About this p
 Object.assign(ko,{generationPanel:'생성 설정',promptHelp:'프롬프트 안내'});
 Object.assign(en,{referenceNeedsFace:'Choose a representative image in Candidates before creating reference views. Review each result for character consistency.'});
 Object.assign(ko,{referenceNeedsFace:'얼굴 후보에서 대표 기준 이미지를 선택한 뒤 참조를 만드세요. 각 결과의 캐릭터 일관성을 확인하세요.'});
+Object.assign(en,{openCharacterAssets:'Open Character assets',candidateArchive:'Other candidates · {count}'});
+Object.assign(ko,{openCharacterAssets:'캐릭터 자산에서 보기',candidateArchive:'다른 후보 이력 · {count}개'});
 registerMessages('characterStudio',{en,ko});

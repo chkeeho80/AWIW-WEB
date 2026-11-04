@@ -64,6 +64,8 @@ body.asset-library-page .ca-navigation .asset-navigation-actions { display:flex;
 .ca-media-copy strong { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:11px; font-weight:600; line-height:16.5px; overflow-wrap:anywhere; }
 .ca-media-copy > span,.ca-media-copy > small { min-width:0; margin:0; font-size:10px; line-height:14px; color:var(--muted); white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .ca-media-card.is-approved .ca-media-status { color:var(--success,#60927e); }
+.ca-media-card.is-targeted,.ca-baseline.is-targeted {border-color:var(--studio-blue);box-shadow:inset 0 0 0 1px var(--studio-blue);scroll-margin-block:12px;}
+.ca-target-feedback {margin-top:8px;}
 .ca-media-actions { display:grid; flex-shrink:0; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:6px; margin-top:auto; padding:0 10px 10px; }
 .ca-media-actions .button { display:flex; align-items:center; justify-content:center; min-width:0; padding:6px 4px; font-size:10px; line-height:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ca-media-actions .icon { display:none; }
