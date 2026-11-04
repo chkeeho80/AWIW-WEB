@@ -75,7 +75,11 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
     const saved=await pinned(input,row=>{
       if(!row.parentId||row.parentId!==input.variantOf||input.sourceAssetId!==row.canonicalId)throw fail(409,'CHARACTER_VARIANT_REQUIRED','Choose a saved image as the representative of a separate character version; keep the original character unchanged.');
       if(row.canonicalId===asset.assetId)return;
-      applyCharacterEditedReceipt(row,{...input,role:'canonical',token:input.requestId},{...asset,origin:'character-edit',characterEditToken:input.requestId,sourceAssetId:input.sourceAssetId,baselineRequestId:input.requestId,baselineIntent:intent,approved:false});
+      // Adopting a saved image is not generation provenance. Keep any exact
+      // Character receipt already associated with this asset; a newly selected
+      // user asset remains an existing asset even if another MCP job made it.
+      const retained=[...row.candidates,...Object.values(row.references).filter(Boolean),...Object.values(row.referenceHistory).flat()].find(value=>value.assetId===asset.assetId);
+      applyCharacterEditedReceipt(row,{...input,role:'canonical',token:input.requestId},{...(retained?clone(retained):{}),...asset,origin:retained?.origin||'assets',characterEditToken:input.requestId,baselineRequestId:input.requestId,baselineIntent:intent,approved:false});
     });
     return response(saved,input.characterId,{identityReview:'unverified; selecting a representative is not a same-person verification'});
   }

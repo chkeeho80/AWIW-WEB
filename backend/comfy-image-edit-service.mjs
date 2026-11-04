@@ -58,7 +58,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     if (body.assetId) {
       if (!readGalleryImage) throw fail(409, 'Gallery image editing is unavailable.');
       const image = await readGalleryImage(body.assetId);
-      return assets.source(environmentId, image.buffer, { name: image.name });
+      return assets.source(environmentId, image.buffer, { name: image.name, galleryAssetId: body.assetId });
     }
     if (!Number.isSafeInteger(body.fileIndex) || body.fileIndex < 0) throw fail(400, 'Choose a recorded generated image.');
     const job = await getJob(origin, body.promptId);
@@ -409,6 +409,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     });
   }
   return { catalog: id => run(() => catalog(id)), resources: (id, body) => run(() => resources(id, body)), source: (id, body) => run(() => source(id, body)),
+    peekSourceAsset: (environmentId, sourceId) => { if (closed) return null; try { return assets.get(environmentId, sourceId, 'source').metadata?.galleryAssetId || null; } catch { return null; } },
     readPromptContext: (id, body) => run(() => readPromptContext(id, body)),
     readSourceImage: (id, sourceId) => run(async () => { const original = await assets.read(id, sourceId, 'source'); return { buffer: original.buffer, name: original.name, width: original.width, height: original.height }; }),
     segment: (id, body) => run(() => segment(id, body)), guide: (id, body) => run(() => guide(id, body)), regionPreview: (id, body) => run(() => regionPreview(id, body)), generate: (id, body, admission) => run(() => generate(id, body, admission)),

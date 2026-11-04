@@ -300,7 +300,11 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       && (nativeInterface === undefined || Boolean(row.nativeInterface) === nativeInterface));
     return record ? structuredClone(record) : null;
   };
-  return { catalog, generate, get, save, saveNativeResult, recordedAssetSettings, peek, async handle({ method, path: route, query = {}, body = {} }) {
+  const peekSavedImageEditAsset = assetId => {
+    const record = state.requests.find(row => row.kind === 'image-edit' && row.status === 'complete' && id(row.nativeId) && row.asset?.assetId === assetId);
+    return record ? { assetId, environmentId: record.environmentId, requestId: record.requestId, sourceId: record.settings?.sourceId } : null;
+  };
+  return { catalog, generate, get, save, saveNativeResult, recordedAssetSettings, peek, peekSavedImageEditAsset, async handle({ method, path: route, query = {}, body = {} }) {
     const match = /^\/api\/mcp-composers\/(video|music|image-edit|voice)(-native)?\/(catalog|generate|save|result-save|jobs\/([^/]+))$/.exec(route);
     if (!match) return null;
     if (query instanceof URLSearchParams) query = Object.fromEntries(query);

@@ -126,7 +126,8 @@ export async function createImageEditAssets({ directory }) {
     db.prepare('INSERT INTO assets(id,environment_id,kind,source_id,artifact_key,data) VALUES(?,?,?,?,?,?)').run(id, environmentId, kind, sourceId, artifactKey ? `${environmentId}:${artifactKey}` : null, JSON.stringify(data));
     return dto(environmentId, { ...data, id, kind, sourceId });
   }
-  async function source(environmentId, buffer, { name = 'Image.png', artifactKey = '', expectedDimensions, preserveAlphaFrom, preserveOutsideMaskId, preserveGenerationText = false } = {}) {
+  async function source(environmentId, buffer, { name = 'Image.png', artifactKey = '', expectedDimensions, preserveAlphaFrom, preserveOutsideMaskId, preserveGenerationText = false, galleryAssetId } = {}) {
+    if (galleryAssetId !== undefined && (typeof galleryAssetId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(galleryAssetId))) throw fail(400, 'Choose an exact Gallery source image.');
     const value = await sourcePng(buffer);
     if (expectedDimensions && (value.width !== expectedDimensions.width || value.height !== expectedDimensions.height)) throw fail(502, 'The edited result does not preserve the source dimensions.');
     if (preserveAlphaFrom) {
@@ -151,7 +152,7 @@ export async function createImageEditAssets({ directory }) {
       }
     }
     if (preserveGenerationText) value.buffer = preservePngText(value.buffer, buffer);
-    return save(environmentId, { ...value, name }, { artifactKey });
+    return save(environmentId, { ...value, name }, { artifactKey, ...(galleryAssetId ? { metadata: { galleryAssetId } } : {}) });
   }
   async function guide(environmentId, sourceId, buffer, { mode = 'canny', lowThreshold, highThreshold, importedGuideSourceId,
     importedGuideDigest, extractor, extractorModel, extractorVae, artifactKey = '' } = {}) {

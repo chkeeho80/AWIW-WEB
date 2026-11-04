@@ -30,6 +30,7 @@ import { createNativeFolderPicker } from './backend/native-folder-picker.mjs';
 import { registerSourceBatch } from './backend/source-registration.mjs';
 import { createCivitaiService } from './backend/civitai.mjs';
 import { createGalleryService } from './backend/gallery.mjs';
+import { createCharacterAssetGenerationVerifier } from './backend/character-asset-provenance.mjs';
 import { createProductionMaterials } from './backend/production-materials.mjs';
 import { createImagePostprocessingService, POSTPROCESS_JSON_LIMIT } from './backend/image-postprocessing.mjs';
 import { createImagePostprocessingHdr } from './backend/image-postprocessing-hdr.mjs';
@@ -367,18 +368,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     imageEdit:{catalog:comfy.imageEdits.catalog,source:comfy.imageEdits.source,readSourceImage:comfy.imageEdits.readSourceImage,generate:comfy.imageEdits.generate,getJob:comfy.imageEdits.getJob,save:mcpImageEditSave.save},
     voice:{catalog:voice.catalog,submit:voice.submit,get:voice.get,save:voice.save,putSource:voice.putSource}});
   const characterAssets=defer('characterAssets','character-assets','/api/character-assets',featureFactory('characterAssets','./backend/character-assets.mjs','createCharacterAssetsService',()=>({dataDir:resolve(dataDir),characterStudio,gallery,
-    verifyGeneratedAsset:async({assetId,receipt,kind})=>{
-      const candidate=comfy.peekCharacterImageAsset(assetId);
-      if(kind==='character-job'&&candidate&&candidate.requestId===receipt.requestId&&candidate.environmentId===receipt.environmentId)return candidate;
-      let verified=false;
-      if(kind==='character-job'&&receipt.kind==='reference'&&receipt.environmentId&&receipt.requestId){
-        const owner=mcpComposers.peek({kind:'image-edit',environmentId:receipt.environmentId,requestId:receipt.requestId});
-        verified=owner?.status==='complete'&&owner.asset?.assetId===assetId&&Boolean(owner.nativeId);
-      }else if(kind==='character-edit')verified=Boolean(mcpComposers.recordedAssetSettings(assetId));
-      if(!verified)return null;
-      const row=gallery.productionCatalog({assetIds:[assetId]}).items.find(item=>item.id===assetId);
-      return row?.mediaType==='image'?{assetId,signature:row.signature}:null;
-    },
+    verifyGeneratedAsset:createCharacterAssetGenerationVerifier({peekImageAsset:assetId=>comfy.peekCharacterImageAsset(assetId),
+      peekComposerRequest:input=>mcpComposers.peek(input),peekSavedEditAsset:assetId=>mcpComposers.peekSavedImageEditAsset(assetId),
+      peekEditSourceAsset:(environmentId,sourceId)=>comfy.imageEdits.peekSourceAsset(environmentId,sourceId),readCatalog:input=>gallery.productionCatalog(input)}),
   })),{workspace:false});
   gallery.setCharacterLinksProvider?.(()=>characterAssets.links());
   const promptAi=await start('promptAi',createPromptAiService,{...promptAiOptions,runtimeOptions:{...promptAiOptions.runtimeOptions,runtimeRoot:promptAiOptions.runtimeOptions?.runtimeRoot??resolve(appRoot,'runtimes','local-ai'),executionManager:executionEnvironments},dataDir:resolve(dataDir),onActivity});

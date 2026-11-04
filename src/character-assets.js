@@ -62,7 +62,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   }
   function renderDetail() {
     if(!payload||!root)return;
-    const key=JSON.stringify([payload.character,payload.canonical,payload.approved,history,historyTotal,payload.history?.generatedCount]);
+    const key=JSON.stringify([payload.character,payload.canonical,payload.approved,history,historyTotal,payload.generatedCount,payload.history?.generatedCount]);
     if(key===contentKey)return;
     contentKey=key;mediaById.clear();
     const character=payload.character,approved=Array.isArray(payload.approved)?payload.approved:[];
@@ -70,7 +70,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     if(payload.canonical?.assetId)mediaById.set(payload.canonical.assetId,payload.canonical);
     el('[data-ca-content]').innerHTML=`<header class="ca-character-heading">
       <button type="button" class="ca-baseline" data-ca-preview="${h(payload.canonical?.assetId||'')}" aria-label="${h(text('preview')+' · '+text('baseline'))}">${image(payload.canonical,{alt:text('baseline')})}</button>
-      <div class="ca-title-copy"><span class="ca-eyebrow">${h(text(character.parentId?'parent':'baseline'))}</span><h2>${h(character.name||text('unnamed'))}</h2><p>${h(text('approvedCount',{count:approved.length}))} · ${h(text('generatedCount',{count:Number(payload.history?.generatedCount)||0}))}</p></div>
+      <div class="ca-title-copy"><span class="ca-eyebrow">${h(text(character.parentId?'parent':'baseline'))}</span><h2>${h(character.name||text('unnamed'))}</h2><p>${h(text('approvedCount',{count:approved.length}))} · ${h(text('generatedCount',{count:Number(payload.generatedCount??payload.history?.generatedCount)||0}))}</p></div>
       <a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(character.id)}">${h(text('openComposer'))} ${icon('arrow-up-right')}</a></header>
       <p class="ca-read-error" data-ca-detail-error role="status" hidden></p>
       <section class="ca-approved"><header class="ca-section-heading"><h2>${h(text('approved'))}</h2><span>${core.length} / 7</span></header><p class="ca-hint">${h(text('approvedHelp'))}</p>

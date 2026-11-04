@@ -59,7 +59,7 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
       for (const row of imageRows(character).values()) {
         // A mere imported link, filename or origin label is not generation proof.
         const jobs = (character.jobs || []).filter(job => job.status === 'complete' && job.assetId === row.assetId);
-        const edits = row.records.filter(record => record.origin === 'character-edit' && valid(record.sourceAssetId));
+        const edits = row.records.filter(record => record.origin === 'character-edit' && valid(record.sourceAssetId) && valid(record.characterEditToken) && !record.baselineRequestId);
         if (!jobs.length && !edits.length) continue;
         for (const receipt of [...jobs, ...edits]) {
           let proof; try { proof = await verifyGeneratedAsset({ characterId: character.id, assetId: row.assetId, receipt, kind: jobs.includes(receipt) ? 'character-job' : 'character-edit' }); } catch { continue; }
@@ -133,7 +133,8 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.assetId.localeCompare(b.assetId));
     return { revision: saved.revision, character: { id, name: text(character.name), parentId: character.parentId || '', canonicalId: character.canonicalId, updatedAt: character.updatedAt,
       composerUrl: '#composer/character-studio?characterId=' + encodeURIComponent(id) }, canonical: valid(character.canonicalId) ? dto(character.canonicalId, character.candidates?.find(row => row.assetId === character.canonicalId)) : null,
-      approved, history: { total: history.length, generatedCount: history.filter(row => row.generated).length, offset, limit, items: history.slice(offset, offset + limit) } };
+      approved, generatedCount: [...imageRows(character).keys()].filter(assetId => generated.has(assetId)).length,
+      history: { total: history.length, generatedCount: history.filter(row => row.generated).length, offset, limit, items: history.slice(offset, offset + limit) } };
   }
   return { list, detail, links, capture,
     async handle({ method, path: route, query = {} } = {}) {
