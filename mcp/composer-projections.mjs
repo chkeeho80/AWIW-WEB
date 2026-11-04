@@ -25,13 +25,16 @@ const numbers = ['width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'ma
 export function composerSettings(value) {
   const result = { ...select(value, strings, numbers, ['generateAudio']) };
   for (const key of ['prompt', 'negativePrompt', 'style', 'lyrics', 'text', 'instruction', 'replacementPrompt', 'scenePrompt', 'referenceText']) if (typeof value?.[key] === 'string') result[key] = text(value[key], key === 'lyrics' ? 50000 : 16000);
+  for (const field of ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds']) if (Array.isArray(value?.[field])) result[field] = value[field].filter(id).slice(0, field === 'referenceSourceIds' ? 9 : 3);
   if (choice(value?.checkpoint)) result.checkpoint = value.checkpoint;
   if (value?.models) result.models = Object.fromEntries(['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae', 'videoDecoder'].filter(key => choice(value.models[key])).map(key => [key, value.models[key]]));
   if (Array.isArray(value?.loras)) result.loras = many(value.loras, row => choice(row?.name) ? { name: row.name, ...select(row, ['phase'], ['strengthModel', 'strengthClip']) } : undefined, 16);
   return result;
 }
 const recipe = value => ({ ...select(value, ['id', 'name', 'family', 'preferredEngine'], ['maxReferenceImages'],
-  ['available', 'ready', 'setupRequired', 'supportsInstrumental', 'supportsLastFrame', 'supportsReferenceImages', 'supportsGuideImage', 'supportsCfg', 'supportsNegativePrompt']),
+  ['available', 'ready', 'setupRequired', 'supportsInstrumental', 'supportsLastFrame', 'supportsReferenceImages', 'supportsReferenceVideos', 'supportsReferenceAudio', 'supportsGuideImage', 'supportsCfg', 'supportsNegativePrompt']),
+  ...(value?.referenceLimits ? { referenceLimits: limits(value.referenceLimits), referenceNote: text(value.referenceNote, 1400) } : {}),
+  ...(value?.durationNote ? { durationNote: text(value.durationNote, 1400) } : {}),
   defaults: composerSettings(value?.defaults), limits: limits(value?.limits), modes: safeChoices(value?.modes),
   models: Array.isArray(value?.models) ? safeChoices(value.models) : Object.fromEntries(Object.entries(value?.models || {}).slice(0, 16).map(([key, list]) => [key, safeChoices(list)])),
   ...(Array.isArray(value?.formats) ? { formats: safeChoices(value.formats) } : {}),

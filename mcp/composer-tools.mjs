@@ -19,6 +19,7 @@ const videoSettings = z.strictObject({
   seed: integer.optional(), steps: integer.min(1).optional(), cfg: z.number().finite().optional(),
   memoryMode: z.enum(['balanced', 'conservative']).optional(), models: models.optional(),
   generateAudio: z.boolean().optional(), samplingProfileId: text(100).optional(), decodingProfileId: text(100).optional(),
+  referenceSourceIds: z.array(identifier).max(9).optional(), referenceVideoSourceIds: z.array(identifier).max(3).optional(), referenceAudioSourceIds: z.array(identifier).max(3).optional(),
   refImageSize: z.enum(['match', 'max']).optional(),
   loras: z.array(z.strictObject({ name: choice, strengthModel: z.number().finite().optional(), strengthClip: z.number().finite().optional(), phase: z.enum(['both', 'high', 'low']).optional() })).max(16).optional(),
 });

@@ -28,7 +28,8 @@ import { createVideoUpscale } from './composer-video-upscale.js';
 import { createVideoAudioTrack } from './composer-video-audio.js';
 import { videoGenerationView } from './composer-video-generation.js';
 import { samplingProfileLoras } from './composer-video-sampling.js';
-import { restoreVideoReferences, moveVideoReference, renderVideoReferenceInputs } from './composer-video-references.js';
+import { restoreVideoReferences, moveVideoReference, renderVideoReferenceInputs, VIDEO_REFERENCE_FIELDS, videoReferenceMediaType, isVideoReferenceRole, videoReferenceIds, videoReferenceTotal, canAddVideoReference } from './composer-video-references.js';
+import { createVideoReferenceRangePicker } from './composer-video-reference-range.js';
 import { videoModelChoices, videoModelFields, selectVideoModelChoice, videoComposerCatalog, videoComposerModelRecipes, videoComposerInputModes, videoComposerRecipeForMode } from './composer-video-models.js';
 import { videoDecodingSelection, selectVideoDecodingProfile } from './composer-video-decoding.js';
 import { videoStartConfigurations } from './composer-video-start-configurations.js';
@@ -108,6 +109,15 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       return importSource({assetId:value.assetId},{role:imageAssetTarget.role,throwOnError:true});
     },
   });
+  const referenceRangePicker=createVideoReferenceRangePicker({getHost:()=>host,tr,esc});
+  const referenceMediaPickers=Object.fromEntries(['video','audio'].map(kind=>[kind,createImageEditSourcePicker({escapeHtml:esc,icon,fetcher,assetsOnly:true,assetMediaType:kind,
+    getMessage:(key,values)=>{const labels={assetsTitle:kind==='video'?'referenceVideos':'referenceAudios',assetsDescription:kind==='video'?'referenceVideosHelp':'referenceAudiosHelp',choose:'referenceUseRange',choosing:'referencePreparing',openFailed:'referenceMediaOpenFailed',pageEmpty:'referenceMediaPageEmpty'};return labels[key]?tr(labels[key],values):undefined;},
+    onChoose:async value=>{if(!imageAssetTarget||imageAssetTarget.epoch!==epoch||imageAssetTarget.environmentId!==state.environmentId||imageAssetTarget.projectId!==state.project?.id||imageAssetTarget.sceneId!==state.sceneId||imageAssetTarget.recipeId!==state.draft.recipeId)throw new Error(tr('imageSceneChanged'));
+      if(!canChooseSource(imageAssetTarget.role))throw new Error(tr('projectBusy'));
+      const target=imageAssetTarget,range=await referenceRangePicker.open({kind,asset:value.asset,maximum:referenceRemainingSeconds(kind)});if(!range)return null;
+      if(target!==imageAssetTarget||target.epoch!==epoch||target.projectId!==state.project?.id||target.sceneId!==state.sceneId||target.recipeId!==state.draft.recipeId)throw new Error(tr('imageSceneChanged'));
+      return importSource({assetId:value.assetId,mediaType:kind,...range},{role:target.role,throwOnError:true});}
+  })]));
   const projectRefs = saved?.projectRefs || {}, recovery = saved?.recovery || {};
   const openedProjectIds=Object.fromEntries(Object.entries(saved?.openedProjectIds||{}).filter(([,ids])=>Array.isArray(ids)).map(([id,ids])=>[id,[...new Set(ids.filter(value=>typeof value==='string'))]]));
 
@@ -122,7 +132,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   let guidanceRead=0,guidanceRefreshing=false;
   const guidanceCompletions=new Map();
   const guidanceMarkup=new WeakMap();
-  const isH3 = settings => ['minimax-h3','minimax-h3-ref2va'].includes(settings?.recipeId);
+  const isH3 = settings => ['minimax-h3','minimax-h3-ref2va','fasth3-omni'].includes(settings?.recipeId);
   const noticeKey = () => JSON.stringify([epoch,state.generationEnvironmentId,state.project?.id||'',state.sceneId,'minimax-h3']);
   const emptyWorkspace = () => !state.project;
   const noticeBlocked = () => !readOnlyProject() && Boolean(state.project)&&isH3(state.draft)&&!modelNotice.approved(noticeKey());
@@ -148,7 +158,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const preparation=preparationHint();
     const statusHtml=`${state.loading?`<p class="cv-muted cv-small" data-cv-home-preparing>${esc(tr('checking'))}</p>`:!recipes.length?`<p class="cv-muted cv-small">${esc(preparation?preparation.title+' · '+preparation.detail:tr(state.environments.length?'offlineHelp':'registerHelp'))}</p>`:''}${savedListLoading?`<p class="cv-muted cv-small" data-cv-home-loading>${esc(tr('loadingProjects'))}</p>`:savedListError?`<p class="cv-error" data-cv-home-list-error>${esc(savedListError)}</p>`:''}${configurations.length?`<p class="cv-muted cv-small">${tr('installedConfigurations')}</p><div class="cv-actions">${configurations.map(item=>button('start-video-configuration',tr('startWithConfiguration',{name:item.name}),{value:item.id,disabled})).join('')}</div>`:''}`;
     const recent=state.projects.map(videoRecentWorkItem);
-    return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',openDisabled:state.projectTransition,toolsHtml:`${!state.catalog?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml,contentHtml:renderComposerRecentWorks({kind:'video',items:recent,icon:'video',disabled:row=>state.projectTransition||row.environmentRegistered===false,attributesFor:row=>`data-cv-action="select-project" data-value="${esc(row.id)}"`})});
+    return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='reference'?item.id==='fasth3-omni'?'multimodalReferenceVideo':'referenceVideo':mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',openDisabled:state.projectTransition,toolsHtml:`${!state.catalog?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml,contentHtml:renderComposerRecentWorks({kind:'video',items:recent,icon:'video',disabled:row=>state.projectTransition||row.environmentRegistered===false,attributesFor:row=>`data-cv-action="select-project" data-value="${esc(row.id)}"`})});
   }
   function paintHome(chooser){
     renderHome(chooser,emptyWorkspaceView());
@@ -175,7 +185,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   const runtimeBusy = () => removingTake || ['running','stopping'].includes(state.project?.run?.status) || state.project?.exports?.some(item=>['exporting','canceling'].includes(item.status));
   const busyProject = () => noticeTransition||state.projectTransition||takeSaving||runtimeBusy();
   const supportsEndingImage = () => state.draft.mode==='image'&&recipe()?.supportsLastFrame===true;
-  const canChooseSource = (role='first') => Boolean(host&&!readOnlyProject()&&!noticeBlocked()&&state.environmentId&&state.project&&!state.loading&&!busyProject()&&!state.conflict&&!state.uploading&&!state.submitting&&(role==='reference'?state.draft.mode==='reference'&&(state.draft.referenceSourceIds?.length||0)<9:role==='guide'?state.draft.mode==='reference'&&recipe()?.guideImageSupport?.available:state.draft.mode==='image'&&(role==='last'?supportsEndingImage():!scene()?.continuation)));
+  const canChooseSource = (role='first') => Boolean(host&&!readOnlyProject()&&!noticeBlocked()&&state.environmentId&&state.project&&!state.loading&&!busyProject()&&!state.conflict&&!state.uploading&&!state.submitting&&(isVideoReferenceRole(role)?state.draft.mode==='reference'&&canAddVideoReference(state.draft,videoReferenceMediaType(role)):role==='guide'?state.draft.mode==='reference'&&recipe()?.guideImageSupport?.available:state.draft.mode==='image'&&(role==='last'?supportsEndingImage():!scene()?.continuation)));
+  const referenceRemainingSeconds=kind=>Math.max(0,15-(state.draft[VIDEO_REFERENCE_FIELDS[kind]]||[]).reduce((sum,id)=>sum+(Number(referenceSource(id)?.duration)||0),0));
   const sourceFields = role => role==='guide'?{id:'guideSourceId',value:'guideSource',error:'guideSourceError'}:role==='last'?{id:'lastSourceId',value:'lastSource',error:'lastSourceError'}:{id:'sourceId',value:'source',error:'sourceError'};
   const clearEndingImage = () => {state.draft.lastSourceId='';state.lastSource=null;state.lastSourceError='';};
   const soundtrack = createVideoAudioTrack({ fetcher, escapeHtml: esc,
@@ -197,7 +208,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   const videoAI = createVideoAIAssistant({fetcher,storage,escapeHtml:esc,pollMs,
     getContext:()=>({environmentId:state.environmentId,executionEnvironmentId:state.generationEnvironmentId,executionBinding:composerExecutionBinding(state.executionBinding),executionRuntimeState:environment()?.runtimeState,projectId:state.project?.id||'',sceneId:state.sceneId,recipeId:state.draft.recipeId,
       mode:state.draft.mode,sourceId:state.draft.mode==='image'?state.draft.sourceId:'',sourceName:state.source?.name||'',sourceReady:Boolean(state.source&&state.source.id===state.draft.sourceId),
-      referenceSourceIds:state.draft.mode==='reference'?[...(state.draft.referenceSourceIds||[])]:[],referenceCount:state.draft.referenceSourceIds?.length||0,referenceNames:(state.draft.referenceSourceIds||[]).map(id=>referenceSource(id)?.name||''),referenceReady:state.draft.mode==='reference'&&Boolean(state.draft.referenceSourceIds?.length)&&state.draft.referenceSourceIds.every(id=>referenceSource(id)),
+      referenceSourceIds:state.draft.mode==='reference'?[...(state.draft.referenceSourceIds||[])]:[],referenceVideoSourceIds:state.draft.mode==='reference'?[...(state.draft.referenceVideoSourceIds||[])]:[],referenceAudioSourceIds:state.draft.mode==='reference'?[...(state.draft.referenceAudioSourceIds||[])]:[],referenceCount:videoReferenceTotal(state.draft),referenceNames:videoReferenceIds(state.draft).map(id=>referenceSource(id)?.name||''),referenceReady:state.draft.mode==='reference'&&Boolean(state.draft.referenceSourceIds?.length||state.draft.referenceVideoSourceIds?.length)&&videoReferenceIds(state.draft).every(id=>referenceSource(id)),
       lastSourceId:supportsEndingImage()?state.draft.lastSourceId:'',lastSourceReady:!state.draft.lastSourceId||Boolean(state.lastSource&&state.lastSource.id===state.draft.lastSourceId),lastSourceName:state.lastSource?.name||'',
       prompt:state.draft.prompt,durationSeconds:state.draft.frames/state.draft.fps,includeAudio:Boolean(state.draft.generateAudio),
       language:getLocale()==='ko'?'Korean':'English',continuation:Boolean(scene()?.continuation),
@@ -661,8 +672,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(settings.mode==='image'&&!item?.continuation&&(!settings.sourceId||item?.id===state.sceneId&&!state.source))return tr('imageRequired');
     if(settings.lastSourceId&&(settings.mode!=='image'||selected.supportsLastFrame!==true||item?.id===state.sceneId&&state.lastSource?.id!==settings.lastSourceId))return tr('endingImageUnavailable');
     if(settings.mode==='reference'){
-      if(!settings.referenceSourceIds?.length)return tr('referencesRequired');
-      if(item?.id===state.sceneId&&settings.referenceSourceIds.some(id=>!referenceSource(id)))return tr('referenceMissing');
+      if(!settings.referenceSourceIds?.length&&!settings.referenceVideoSourceIds?.length)return tr(settings.recipeId==='fasth3-omni'?'referenceVisualRequired':'referencesRequired');
+      if(item?.id===state.sceneId&&videoReferenceIds(settings).some(id=>!referenceSource(id)))return tr('referenceMissing');
       if(settings.guideSourceId&&item?.id===state.sceneId&&state.guideSource?.id!==settings.guideSourceId)return tr('referenceGuideUnavailable');
     }
     if(selected.limits?.maxPixels&&settings.width*settings.height>selected.limits.maxPixels)return tr('resolutionLimit',{grid:selected.limits.width.step,pixels:selected.limits.maxPixels.toLocaleString(),edge:selected.limits.width.max});
@@ -756,7 +767,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     finally{if(own===epoch&&read===guidanceRead){guidanceRefreshing=false;paintLengthGuidance();}}
   }
   function memoryView(){const options=state.catalog?.options?.memoryModes||['balanced','conservative'];return `<div class="cv-memory-control"><div title="${tr('memoryHelp')}">${choices('memoryMode',tr('memory'),options.map(item=>{const value=typeof item==='string'?item:item.id;return{value,label:tr('memory_'+value)};}),state.draft.memoryMode)}</div>${button('release-memory',tr(releasingMemory?'releasingMemory':'releaseMemory'),{disabled:releasingMemory||busyProject()||!state.catalog})}<label class="cv-check" title="${tr('autoReleaseHelp')}"><input type="checkbox" data-cv-auto-release${state.project?.autoReleaseMemory!==false?' checked':''}${!state.project||busyProject()?' disabled':''}>${tr('autoReleaseMemory')}</label></div>`;}
-  function selectedStorageModels(){return [['diffusion_models',state.draft.models.primary],['diffusion_models',state.draft.models.secondary],['text_encoders',state.draft.models.textEncoder],['text_encoders',state.draft.models.projection],['vae',state.draft.models.vae],...(state.draft.decodingProfileId==='lightvae-lite-int8'?[['vae',state.draft.models.videoDecoder]]:[]),...(state.draft.generateAudio?[['vae',state.draft.models.audioVae]]:[]),...state.draft.loras.map(item=>['loras',item.name])].filter(([,name])=>name).map(([role,name])=>({role,name}));}
+  function needsReferenceAudioVae(){return state.draft.recipeId==='fasth3-omni'&&Boolean(state.draft.referenceVideoSourceIds?.length||state.draft.referenceAudioSourceIds?.length);}
+  function selectedStorageModels(){return [['diffusion_models',state.draft.models.primary],['diffusion_models',state.draft.models.secondary],['text_encoders',state.draft.models.textEncoder],['text_encoders',state.draft.models.projection],['vae',state.draft.models.vae],...(state.draft.decodingProfileId==='lightvae-lite-int8'?[['vae',state.draft.models.videoDecoder]]:[]),...(state.draft.generateAudio||needsReferenceAudioVae()?[['vae',state.draft.models.audioVae]]:[]),...state.draft.loras.map(item=>['loras',item.name])].filter(([,name])=>name).map(([role,name])=>({role,name}));}
   function storageWarningView(){const selections=selectedStorageModels(),key=name=>String(name||'').replaceAll('\\','/');const hdd=(state.catalog?.storage?.models||[]).filter(item=>item.mediaType==='hdd'&&selections.some(({role,name})=>role===item.role&&key(name)===key(item.name)));return hdd.length?`<p class="cv-storage-warning">${tr('hddWarning',{drives:[...new Set(hdd.map(item=>item.drive||item.name))].map(esc).join(', ')})}</p>`:'';}
   function inspectStorage(){clearTimeout(storageTimer);storageController?.abort();const token=++storageRead;if(!host||!state.catalog)return;const models=selectedStorageModels(),key=state.generationEnvironmentId+':'+JSON.stringify(models),cached=storageCache.get(key);const apply=value=>{if(token!==storageRead||!state.catalog)return;state.catalog.storage=value;const slot=host.querySelector('[data-cv-storage-warning]');if(slot)slot.innerHTML=storageWarningView();};if(cached&&Date.now()-cached.at<300000){apply(cached.value);return;}storageTimer=setTimeout(async()=>{storageController=new AbortController();try{const value=await api(executionRoute('/video/storage'),{models},storageController.signal);if(token!==storageRead)return;storageCache.set(key,{value,at:Date.now()});while(storageCache.size>48)storageCache.delete(storageCache.keys().next().value);apply(value);}catch(error){if(error.name!=='AbortError'&&token===storageRead)apply({models:[],issues:[]});}},350);storageTimer.unref?.();}
   function loraIdentity(name){const info=loraPresentations.get(loraKey(name)),filename=name.replaceAll('\\','/').split('/').pop(),preview=safeComposerLoraPreviewUrl(info?.previewUrl),title=info?.displayName||filename;return `<span class="cv-lora-thumb" aria-hidden="true">${preview?`<img src="${esc(preview)}" alt="" loading="lazy">`:'LoRA'}</span><span class="cv-lora-name"><strong title="${esc(title)}">${esc(title)}</strong>${info?.version||info?.base?`<small>${esc([info.version,info.base].filter(Boolean).join(' · '))}</small>`:''}<small title="${esc(name)}">${esc(name)}</small></span>`;}
@@ -784,7 +796,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function audioView(){
     const r=recipe(),d=state.draft,support=r?.audioSupport,hasAudio=r?.family==='h3'||d.recipeId==='minimax-h3'||d.recipeId==='ltx23'||r?.id==='ltx23'||support?.available;
     if(!hasAudio&&!d.generateAudio)return `<p class="cv-muted cv-small cv-audio-mode">${tr('silentPreset')}</p>`;
-    return `<div class="cv-audio-controls" data-cv-audio data-enabled="${d.generateAudio}"><div class="cv-section-heading"><label class="cv-check"><input type="checkbox" data-cv-field="generateAudio"${d.generateAudio?' checked':''}${!support?.available&&!d.generateAudio?' disabled':''}>${tr('generateAudio')}</label><span class="cv-tag" data-cv-audio-mode data-video-studio-state="${d.generateAudio?'enabled':''}">${tr(d.generateAudio?'audioEnabled':'silentVideo')}</span></div><p class="cv-muted cv-small cv-audio-description">${tr(d.generateAudio?'audioPromptHelp':'audioOffHelp')}</p>${support?.reason||!support?.available?`<p class="${state.catalog?'cv-error':'cv-muted'}">${esc(composerHint(support)||tr(state.catalog?'audioUnavailable':'audioAvailabilityUnknown'))}</p>`:''}${d.generateAudio?`${choices('models.audioVae',tr('audioVaeName'),r?.models?.audioVaes||[],d.models.audioVae)}<p class="cv-muted cv-small">${tr('audioVaeHelp')}</p>${state.catalog&&!(r?.models?.audioVaes||[]).length?button('hub',tr('hub')):''}`:''}</div>`;
+    return `<div class="cv-audio-controls" data-cv-audio data-enabled="${d.generateAudio}"><div class="cv-section-heading"><label class="cv-check"><input type="checkbox" data-cv-field="generateAudio"${d.generateAudio?' checked':''}${!support?.available&&!d.generateAudio?' disabled':''}>${tr('generateAudio')}</label><span class="cv-tag" data-cv-audio-mode data-video-studio-state="${d.generateAudio?'enabled':''}">${tr(d.generateAudio?'audioEnabled':'silentVideo')}</span></div><p class="cv-muted cv-small cv-audio-description">${tr(d.generateAudio?'audioPromptHelp':'audioOffHelp')}</p>${support?.reason||!support?.available?`<p class="${state.catalog?'cv-error':'cv-muted'}">${esc(composerHint(support)||tr(state.catalog?'audioUnavailable':'audioAvailabilityUnknown'))}</p>`:''}${d.generateAudio||needsReferenceAudioVae()?`${choices('models.audioVae',tr('audioVaeName'),r?.models?.audioVaes||[],d.models.audioVae)}<p class="cv-muted cv-small">${tr(needsReferenceAudioVae()&&!d.generateAudio?'referenceAudioVaeHelp':'audioVaeHelp')}</p>${state.catalog&&!(r?.models?.audioVaes||[]).length?button('hub',tr('hub')):''}`:''}</div>`;
   }
   function sourceView(role='first') {
     const fields=sourceFields(role),last=role==='last',guide=role==='guide',source=state[fields.value],error=state[fields.error],url = safeVideoMediaUrl(source?.url);
@@ -810,7 +822,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     }).join('');
     return videoGenerationView({ draft: { ...d, random: state.random }, recipe: r, catalog: state.catalog, scene: scene(),
       controls: '', modelFields, modelChoice: modelChoiceView(), source: sourceView(), lastSource:supportsEndingImage()?sourceView('last'):'',
-      references:state.draft.mode==='reference'?renderVideoReferenceInputs({draft:state.draft,sources:Object.fromEntries((state.draft.referenceSourceIds||[]).map(id=>[id,referenceSource(id)])),errors:Object.fromEntries((state.draft.referenceSourceIds||[]).map(id=>[id,referenceErrors.get(referenceKey(id))])),error:referenceError,disabled:noticeBlocked()||!state.project||busyProject()||state.uploading||state.loading||state.conflict||state.submitting,esc,tr,button,choices}):'',guideSource:state.draft.mode==='reference'&&state.draft.guideSourceId?sourceView('guide'):'',audio: audioView(),
+      references:state.draft.mode==='reference'?renderVideoReferenceInputs({draft:state.draft,sources:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceSource(id)])),errors:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceErrors.get(referenceKey(id))])),error:referenceError,disabled:noticeBlocked()||!state.project||busyProject()||state.uploading||state.loading||state.conflict||state.submitting,esc,tr,button,choices}):'',guideSource:state.draft.mode==='reference'&&state.draft.guideSourceId?sourceView('guide'):'',audio: audioView(),
       loras: loraView(), recommendation: recommendationView(), storageWarning: storageWarningView(), samplingInfo:samplingInfo(d),
       lengthGuidance:state.catalog?renderVideoDurationGuidance(lengthGuidance(false),{esc}):'',
       runtimeSettings: `<section class="cv-runtime-settings"><div data-cv-context>${contextView()}</div><div data-cv-memory>${memoryView()}</div></section>`,
@@ -905,7 +917,10 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const row=(label,value)=>`<dt>${tr(label)}</dt><dd>${esc(value)}</dd>`,owner=jobEnvironment(job);
     const sourceName=id=>referenceSources.get(owner+':'+id)?.name||id;
     const references=Array.isArray(settings.referenceSourceIds)?settings.referenceSourceIds:[];
-    return `<details class="cv-result-settings"><summary>${tr('details')}</summary><dl>${row('preset',job.name||settings.recipeId)}${settings.models?.primary?row('modelName',settings.models.primary):''}${settings.samplingProfileId||profile?row('samplingProfile',profile?.name||settings.samplingProfileId||'base'):''}${['minimax-h3','minimax-h3-ref2va'].includes(settings.recipeId)?row('decodingProfile',tr((settings.decodingProfileId||'standard')==='standard'?'decodingStandard':'decodingFast'))+(settings.decodingProfileId==='lightvae-lite-int8'&&settings.models?.videoDecoder?row('videoDecoderName',settings.models.videoDecoder):''):''}${row('steps',settings.steps)}${row('timing',`${settings.width} × ${settings.height} · ${settings.frames} frames · ${settings.fps} fps`)}${row('audio',tr(settings.generateAudio===true?'audioEnabled':'silentVideo'))}${row('usedSeed',settings.seed)}${settings.sourceId?row('source',settings.sourceId):''}${settings.lastSourceId?row('lastImage',settings.lastSourceId):''}${references.length?row('referenceImages',references.map((id,index)=>`Picture ${index+1}: ${sourceName(id)}`).join(' · '))+row('referenceSizing',tr(settings.refImageSize==='max'?'referenceSizeMax':'referenceSizeMatch')):''}${settings.guideSourceId?row('referenceGuide',sourceName(settings.guideSourceId)):''}</dl><pre>${esc(settings.prompt)}</pre></details>`;
+    const referenceVideos=Array.isArray(settings.referenceVideoSourceIds)?settings.referenceVideoSourceIds:[],referenceAudios=Array.isArray(settings.referenceAudioSourceIds)?settings.referenceAudioSourceIds:[];
+    const soundtrackCount=referenceVideos.filter(id=>referenceSources.get(owner+':'+id)?.hasAudio).length;
+    const referenceRows=[['referenceImages',references,'Picture',0],['referenceVideos',referenceVideos,'Video',0],['referenceAudios',referenceAudios,'Audio',soundtrackCount]].map(([label,ids,tag,offset])=>ids.length?row(label,ids.map((id,index)=>`${tag} ${index+1+offset}: ${sourceName(id)}`).join(' · ')):'').join('');
+    return `<details class="cv-result-settings"><summary>${tr('details')}</summary><dl>${row('preset',job.name||settings.recipeId)}${settings.models?.primary?row('modelName',settings.models.primary):''}${settings.samplingProfileId||profile?row('samplingProfile',profile?.name||settings.samplingProfileId||'base'):''}${['minimax-h3','minimax-h3-ref2va','fasth3-omni'].includes(settings.recipeId)?row('decodingProfile',tr((settings.decodingProfileId||'standard')==='standard'?'decodingStandard':'decodingFast'))+(settings.decodingProfileId==='lightvae-lite-int8'&&settings.models?.videoDecoder?row('videoDecoderName',settings.models.videoDecoder):''):''}${row('steps',settings.steps)}${row('timing',`${settings.width} × ${settings.height} · ${settings.frames} frames · ${settings.fps} fps`)}${row('audio',tr(settings.generateAudio===true?'audioEnabled':'silentVideo'))}${row('usedSeed',settings.seed)}${settings.sourceId?row('source',settings.sourceId):''}${settings.lastSourceId?row('lastImage',settings.lastSourceId):''}${referenceRows}${references.length?row('referenceSizing',tr(settings.refImageSize==='max'?'referenceSizeMax':'referenceSizeMatch')):''}${settings.guideSourceId?row('referenceGuide',sourceName(settings.guideSourceId)):''}</dl><pre>${esc(settings.prompt)}</pre></details>`;
   }
   function paintMediaLayout(stage, ratio) {
     if (!stage) return;
@@ -1010,7 +1025,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       state.draft.sourceId='';clearEndingImage();
       state.draft.referenceSourceIds||=[];state.draft.refImageSize||='match';
     }else{
-      delete state.draft.referenceSourceIds;delete state.draft.refImageSize;delete state.draft.guideSourceId;
+      delete state.draft.referenceSourceIds;delete state.draft.referenceVideoSourceIds;delete state.draft.referenceAudioSourceIds;delete state.draft.refImageSize;delete state.draft.guideSourceId;
       if(mode==='text')state.draft.sourceId='';
       if(mode!=='image')clearEndingImage();
     }
@@ -1035,10 +1050,10 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       try {const data=await api(`/environments/${encodeURIComponent(environmentId)}/video/sources`,{sourceId});if(current()){state[fields.value]=data.source||data;state[fields.error]='';}}
       catch(error){if(error.name==='AbortError')throw error;if(current())state[fields.error]=error.message;}
     }));
-    if(recipeId==='minimax-h3-ref2va')await Promise.all((state.draft.referenceSourceIds||[]).map(async sourceId=>{
+    if(state.draft.mode==='reference')await Promise.all(videoReferenceIds(state.draft).map(async sourceId=>{
       const key=environmentId+':'+sourceId;
       if(referenceSources.has(key))return;
-      const current=()=>own===epoch&&environmentId===state.environmentId&&projectId===state.project?.id&&sceneId===state.sceneId&&recipeId===state.draft.recipeId&&state.draft.referenceSourceIds?.includes(sourceId);
+      const current=()=>own===epoch&&environmentId===state.environmentId&&projectId===state.project?.id&&sceneId===state.sceneId&&recipeId===state.draft.recipeId&&videoReferenceIds(state.draft).includes(sourceId);
       try{const data=await api(`/environments/${encodeURIComponent(environmentId)}/video/sources`,{sourceId});if(current()){referenceSources.set(key,data.source||data);referenceErrors.delete(key);}}
       catch(error){if(error.name==='AbortError')throw error;if(current())referenceErrors.set(key,error.message);}
     }));
@@ -1147,7 +1162,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     } finally { if (own === epoch) { state.submitting = false; if (host) host.querySelector('fieldset').disabled = false; paintToolbar(); } }
   }
   async function importSource(body,{role='first',throwOnError=false}={}) {
-    if(role==='reference')return importReferenceSource(body,{throwOnError});
+    if(isVideoReferenceRole(role))return importReferenceSource(body,{role,throwOnError});
     if (!state.environmentId) { pendingImage = body; return false; }
     if(role==='last'&&!supportsEndingImage())return false;
     const fields=sourceFields(role),own = epoch,targetEnvironment=state.environmentId,targetProject=state.project?.id,targetScene=state.sceneId,targetRecipe=state.draft.recipeId;
@@ -1160,16 +1175,17 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     } catch (error) { if (current()&&error.name !== 'AbortError') {state[fields.error] = error.message;if(throwOnError)throw error;}return false; }
     finally { if (own === epoch) { state.uploading = false; await restoreSource(); if(own===epoch)paintForm(); } }
   }
-  async function importReferenceSource(body,{throwOnError=false}={}){
+  async function importReferenceSource(body,{role='reference',throwOnError=false}={}){
     if(!state.project||state.draft.mode!=='reference'||state.submitting||busyProject())return false;
-    if((state.draft.referenceSourceIds?.length||0)>=9){referenceError=tr('referenceLimit');paintForm();return false;}
-    const own=epoch,environmentId=state.environmentId,projectId=state.project.id,sceneId=state.sceneId;
-    const current=()=>own===epoch&&environmentId===state.environmentId&&projectId===state.project?.id&&sceneId===state.sceneId&&state.draft.mode==='reference';
+    const kind=videoReferenceMediaType(role),field=VIDEO_REFERENCE_FIELDS[kind];
+    if(!canAddVideoReference(state.draft,kind)){referenceError=tr(state.draft.recipeId==='fasth3-omni'?'referenceMultimodalLimit':'referenceLimit');paintForm();return false;}
+    const own=epoch,environmentId=state.environmentId,projectId=state.project.id,sceneId=state.sceneId,recipeId=state.draft.recipeId;
+    const current=()=>own===epoch&&environmentId===state.environmentId&&projectId===state.project?.id&&sceneId===state.sceneId&&recipeId===state.draft.recipeId&&state.draft.mode==='reference';
     state.uploading=true;referenceError='';paintForm();
     try{
       const data=await api(route('/video/sources'),body);if(!current())return false;
       const source=data.source||data;referenceSources.set(referenceKey(source.id),source);referenceErrors.delete(referenceKey(source.id));
-      const ids=state.draft.referenceSourceIds||[];if(!ids.includes(source.id))state.draft.referenceSourceIds=[...ids,source.id];
+      const ids=state.draft[field]||[];if(!ids.includes(source.id))state.draft[field]=[...ids,source.id];
       persist();paintResults();return true;
     }catch(error){if(current()&&error.name!=='AbortError'){referenceError=error.message;if(throwOnError)throw error;}return false;}
     finally{if(own===epoch){state.uploading=false;if(host)paintForm();}}
@@ -1222,13 +1238,18 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if (!file || state.uploading) return;
     if(!canChooseSource(role))return;
     const fields=sourceFields(role);
-    const setError=value=>{if(role==='reference')referenceError=value;else state[fields.error]=value;};
-    if (!['image/png', 'image/jpeg', 'image/webp', 'image/avif'].includes(file.type)) { setError(tr('invalidImage')); paintForm(); return; }
-    if (file.size > 16 * 1024 * 1024) { setError(tr('imageTooLarge')); paintForm(); return; }
+    const kind=videoReferenceMediaType(role),isMediaReference=isVideoReferenceRole(role)&&kind!=='image';
+    const setError=value=>{if(isVideoReferenceRole(role))referenceError=value;else state[fields.error]=value;};
+    const extension=String(file.name||'').split('.').at(-1)?.toLowerCase();
+    const mediaFormats=kind==='video'?['mp4','webm','mov','m4v','mkv','avi']:['wav','mp3','flac','ogg','oga','opus','m4a','aac'];
+    if(isMediaReference?!mediaFormats.includes(extension):!['image/png', 'image/jpeg', 'image/webp', 'image/avif'].includes(file.type)) {setError(tr(isMediaReference?'referenceMediaFileType':'invalidImage'));paintForm();return;}
+    const sizeLimit=isMediaReference?(kind==='audio'?32:64):16;
+    if (file.size > sizeLimit * 1024 * 1024) { setError(tr(isMediaReference?'referenceMediaFileSize':'imageTooLarge',{max:sizeLimit})); paintForm(); return; }
     const own = epoch,targetEnvironment=state.environmentId,targetProject=state.project?.id,targetScene=state.sceneId,targetRecipe=state.draft.recipeId; state.uploading = true; state[fields.error] = ''; paintForm();
     try {
+      const range=isMediaReference?await referenceRangePicker.open({kind,file,maximum:referenceRemainingSeconds(kind)}):null;if(isMediaReference&&!range)return;
       const dataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error(tr('invalidImage'))); reader.readAsDataURL(file); });
-      if (own === epoch) {if(targetEnvironment!==state.environmentId||targetProject!==state.project?.id||targetScene!==state.sceneId||targetRecipe!==state.draft.recipeId){toast(tr('uploadSceneChanged'));return;}await importSource({ dataUrl, name: file.name },{role});}
+      if (own === epoch) {if(targetEnvironment!==state.environmentId||targetProject!==state.project?.id||targetScene!==state.sceneId||targetRecipe!==state.draft.recipeId){toast(tr('uploadSceneChanged'));return;}await importSource({ dataUrl, name: file.name,...(isMediaReference?{mediaType:kind,...range}:{}) },{role});}
     } finally { if (own === epoch) { state.uploading = false; await restoreSource(); if(own===epoch){paintForm();paintToolbar();} } }
   }
   async function openPendingSettings() {
@@ -1249,10 +1270,12 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if(draft.sourceId){const data=await api(route('/video/sources',owner),{sourceId:draft.sourceId});first=data.source||data;draft.sourceId=first.id;}
       if(draft.lastSourceId){const data=await api(route('/video/sources',owner),{sourceId:draft.lastSourceId});last=data.source||data;draft.lastSourceId=last.id;}
       if(draft.mode==='reference'){
-        const sources=await Promise.all((draft.referenceSourceIds||[]).map(async sourceId=>{const data=await api(route('/video/sources',owner),{sourceId});return data.source||data;}));
-        if(!current())return false;
-        draft.referenceSourceIds=sources.map(source=>source.id);
-        for(const source of sources){referenceSources.set(owner+':'+source.id,source);referenceErrors.delete(owner+':'+source.id);}
+        for(const key of Object.values(VIDEO_REFERENCE_FIELDS)){
+          if(!Array.isArray(draft[key]))continue;
+          const sources=await Promise.all(draft[key].map(async sourceId=>{const data=await api(route('/video/sources',owner),{sourceId});return data.source||data;}));
+          if(!current())return false;draft[key]=sources.map(source=>source.id);
+          for(const source of sources){referenceSources.set(owner+':'+source.id,source);referenceErrors.delete(owner+':'+source.id);}
+        }
         if(draft.guideSourceId){const data=await api(route('/video/sources',owner),{sourceId:draft.guideSourceId});guide=data.source||data;draft.guideSourceId=guide.id;}
       }
       if(!current())return false;
@@ -1304,7 +1327,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       frames.min=limits?.min??'';frames.max=limits?.max??'';frames.step=limits?.step||8;
       const seconds = host.querySelector('[data-cv-field=duration]'); if (key !== 'duration') seconds.value = Number((state.draft.frames / state.draft.fps).toFixed(2));
       const durationOptions=videoDurationOptions(recipe(),state.draft);
-      seconds.min = durationOptions.minSeconds??''; seconds.max = durationOptions.maxSeconds??'';
+      seconds.min = durationOptions.minSeconds??''; seconds.max = durationOptions.inputMaxSeconds??durationOptions.maxSeconds??'';
       paintDurationControls(key==='duration'?value:undefined);
     }
     if(key==='output.folder'){const template=document.createElement('div');template.innerHTML=outputFolderView();host.querySelector('[data-cv-output-path]').textContent=template.querySelector('[data-cv-output-path]').textContent;}
@@ -1594,16 +1617,16 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if (name === 'start') { state.starting = true; state.error = ''; paintToolbar(); try { await api(executionRoute('/runtime/start'), {}); } catch (error) { if (own === epoch) state.starting = false; throw error; } return; }
     if (name === 'recover') { await refresh(); if (state.catalog && await poll() === true) { state.uncertain = false; state.error = ''; paintToolbar(); paintResults(); } return; }
     if (name === 'shape') { const sizes = [state.draft.width, state.draft.height].sort((a, b) => a - b); [state.draft.width, state.draft.height] = value === 'portrait' ? sizes : sizes.reverse(); persist(); paintForm(); return; }
-    if (['choose-image-asset','choose-last-image-asset','choose-guide-image-asset','choose-reference-asset'].includes(name)) {
-      const role=name==='choose-reference-asset'?'reference':name==='choose-guide-image-asset'?'guide':name==='choose-last-image-asset'?'last':'first';if(!canChooseSource(role))return;
-      imageAssetTarget={role,epoch,environmentId:state.environmentId,projectId:state.project.id,sceneId:state.sceneId,recipeId:state.draft.recipeId};imageAssetPicker.openAssets();return;
+    if (['choose-image-asset','choose-last-image-asset','choose-guide-image-asset','choose-reference-asset','choose-reference-video-asset','choose-reference-audio-asset'].includes(name)) {
+      const role=name==='choose-reference-video-asset'?'reference-video':name==='choose-reference-audio-asset'?'reference-audio':name==='choose-reference-asset'?'reference':name==='choose-guide-image-asset'?'guide':name==='choose-last-image-asset'?'last':'first';if(!canChooseSource(role))return;
+      imageAssetTarget={role,epoch,environmentId:state.environmentId,projectId:state.project.id,sceneId:state.sceneId,recipeId:state.draft.recipeId};(referenceMediaPickers[videoReferenceMediaType(role)]||imageAssetPicker).openAssets();return;
     }
-    if (['choose-image','choose-last-image','choose-guide-image','choose-reference-file'].includes(name)) {const role=name==='choose-reference-file'?'reference':name==='choose-guide-image'?'guide':name==='choose-last-image'?'last':'first';if(canChooseSource(role))host.querySelector(`[data-cv-upload="${role}"]`)?.click();return;}
+    if (['choose-image','choose-last-image','choose-guide-image','choose-reference-file','choose-reference-video-file','choose-reference-audio-file'].includes(name)) {const role=name==='choose-reference-video-file'?'reference-video':name==='choose-reference-audio-file'?'reference-audio':name==='choose-reference-file'?'reference':name==='choose-guide-image'?'guide':name==='choose-last-image'?'last':'first';if(canChooseSource(role))host.querySelector(`[data-cv-upload="${role}"]`)?.click();return;}
     if (['remove-image','remove-last-image','remove-guide-image'].includes(name)) {const role=name==='remove-guide-image'?'guide':name==='remove-last-image'?'last':'first';if(!canChooseSource(role))return;const fields=sourceFields(role);state[fields.value]=null;state[fields.error]='';if(role==='guide')delete state.draft[fields.id];else state.draft[fields.id]='';persist();paintForm();return;}
     if(['reference-remove','reference-up','reference-down'].includes(name)){
       if(state.draft.mode!=='reference'||busyProject()||state.uploading||state.conflict||state.submitting)return;
-      const index=Number(value),ids=state.draft.referenceSourceIds||[];if(!Number.isInteger(index)||index<0||index>=ids.length)return;
-      state.draft.referenceSourceIds=name==='reference-remove'?ids.filter((_,i)=>i!==index):moveVideoReference(ids,index,name==='reference-up'?-1:1);
+      const parts=String(value).split(':'),kind=parts.length===2?parts[0]:'image',index=Number(parts.at(-1)),key=VIDEO_REFERENCE_FIELDS[kind],ids=state.draft[key]||[];if(!key||!Number.isInteger(index)||index<0||index>=ids.length)return;
+      state.draft[key]=name==='reference-remove'?ids.filter((_,i)=>i!==index):moveVideoReference(ids,index,name==='reference-up'?-1:1);
       referenceError='';persist();paintForm();paintResults();return;
     }
     if (name === 'recommend') {
@@ -1631,7 +1654,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     soundtrack.unmount();
     videoAI.unmount();
     upscaleDialog.destroy();upscaleReview=null;upscaleSubmitting=false;cancelingExports.clear();
-    imageAssetPicker.unmount();imageAssetTarget=null;
+    imageAssetPicker.unmount();for(const picker of Object.values(referenceMediaPickers))picker.unmount();referenceRangePicker.destroy();imageAssetTarget=null;
     takeRemoval=null;removingTake=false;takeSaving=false;renameTarget=null;contextMarkup='';state.projectTransition=false;
     clearTimeout(storageTimer);storageController?.abort();storageRead++;
     loraPicker.unmount();loraTarget=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();
@@ -1647,6 +1670,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     bindComposerRecentThumbnails(host,{signal});
     modelNotice.mount(host.querySelector('[data-cv-model-notice-dialog]'));
     imageAssetPicker.mount(host.querySelector('[data-cv-dialogs]'));
+    for(const picker of Object.values(referenceMediaPickers))picker.mount(host.querySelector('[data-cv-dialogs]'));
     refreshWorkbench = mountWorkbenchInteractions(host, signal);
     // Establish single-video / read-only visibility before measuring input tracks.
     paintWorkspaceView();
@@ -1687,8 +1711,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if (field.matches('[data-cv-environment]')) {const id=field.value;void(async()=>{await flushSave();resetEnvironment(id);persist();mount(host);})().catch(showError);return; }
       if (field.matches('[data-cv-upload]')) {
         const role=field.dataset.cvUpload||'first',files=[...(field.files||[])];
-        if(role==='reference'){
-          if(files.length+(state.draft.referenceSourceIds?.length||0)>9){referenceError=tr('referenceLimit');paintForm();return;}
+        if(isVideoReferenceRole(role)){
+          if(!canAddVideoReference(state.draft,videoReferenceMediaType(role),files.length)){referenceError=tr(state.draft.recipeId==='fasth3-omni'?'referenceMultimodalLimit':'referenceLimit');paintForm();return;}
           const own=epoch,projectId=state.project?.id,sceneId=state.sceneId;
           void(async()=>{for(const file of files){if(own!==epoch||projectId!==state.project?.id||sceneId!==state.sceneId||state.draft.mode!=='reference')break;await upload(file,role);}})().catch(showError);
         }else void upload(files[0],role).catch(showError);return;

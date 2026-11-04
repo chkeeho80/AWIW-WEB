@@ -138,6 +138,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       };
       if (input.sourceAssetId) { settings.sourceId = await source(input.sourceAssetId); settings.mode ??= 'image'; }
       if (input.lastAssetId) settings.lastSourceId = await source(input.lastAssetId);
+      if (input.referenceAssetIds && settings.referenceSourceIds?.length) throw fail(400, 'Choose referenceAssetIds or already prepared image sources, not both.');
       if (input.referenceAssetIds) { settings.referenceSourceIds = []; for (const item of input.referenceAssetIds) settings.referenceSourceIds.push(await source(item)); settings.mode ??= 'reference'; }
       if (input.guideAssetId) settings.guideSourceId = await source(input.guideAssetId);
       return { settings, ...(input.name ? { name: input.name } : {}) };

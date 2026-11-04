@@ -183,6 +183,10 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       item={id:activityId('prompt-saved:'+j.id+':'+(event.imported?j.updatedAt:randomUUID())),domain:'prompts',action:'prompt-'+j.action,titleEn:t[0],titleKo:t[1],target:j.title,status:'complete',createdAt:event.imported?j.updatedAt:stamp(),route:route('assets','prompts'),detail:{facts:[fact('Prompt ID','프롬프트 ID',j.id)],errors:[]}};
     }
     if(item){
+      if(event.kind==='comfy-job'&&j.kind==='execution'&&typeof j.requestId==='string'&&/^[a-f0-9]{64}$/.test(j.requestFingerprint||'')){
+        item.detail.executionAdmission={requestId:j.requestId,requestFingerprint:j.requestFingerprint,
+          ...(j.promptId?{promptId:j.promptId}:{}),...(j.activityReservationId?{reservationId:j.activityReservationId}:{})};
+      }
       if(event.kind==='comfy-job'&&!j.promptId&&(j.mcpImageRequest===true||j.mcpComposerRequest===true)&&typeof j.environmentId==='string')item.id=activityId('comfy-job:'+j.environmentId+':'+j.id);
       const phase=event.kind==='comfy-runtime'?j.state||j.status:event.kind==='comfy-job'?(j.status==='submitting'?'submitting':j.status==='unknown'?'checking':typeof j.stage==='string'?j.stage:j.stage?.id):event.kind==='scan'?j.progress?.phase:j.phase;
       if(typeof phase==='string'&&phase)item.phase=phase;
@@ -207,6 +211,9 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       const existed=store.has(item.id);
       if(existed&&['scan','source-sync'].includes(event.kind)&&event.issues===undefined&&attention.has(item.status)){const previous=store.read(item.id);if(previous.detail.errors?.length)item.detail.errors=previous.detail.errors;}
       const record=store.record(item);
+      if(event.kind==='comfy-job'&&j.kind==='execution'&&j.promptId&&j.id===j.promptId){
+        store.linkComfyReservation(item.id,j);
+      }
       // Successful call receipts stay in Activity without crowding recent
       // generation Tasks. Failed calls remain visible for inspection.
       if(event.kind==='mcp-operation'&&item.status==='complete')store.dismiss(item.id);

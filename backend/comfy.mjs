@@ -740,7 +740,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       return assessImageEditResources({ engine, connection: fresh, host, launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) });
     } }));
   const videoSources = await lifecycle.start('video-sources', () => factories.videoSources({ directory: join(dir, 'video-sources'), getEnvironment: env,
-    request, readGalleryImage, readJobFile: readImageJobFile }));
+    request, readGalleryImage, readJobFile: readImageJobFile, resolveGalleryVideo, resolveGalleryAudio }));
   const videoStorage = await lifecycle.start('video-storage', () => factories.videoStorage({ getContext: id => ({ environment: publicEnv(env(id)),
     launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }) }));
   const videoService = await lifecycle.start('video', () => factories.video({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow,
@@ -1112,6 +1112,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   }
   const jobs = createComfyJobOperations({ getState: () => state, getEnvironment: env, save, submitWorkflow, cancelOwnedJob, assertWorkflowAllowed,
     observeJobs: observeOwnedJobs, getProgress: job => executionStates.get(`${job.environmentId}:${job.promptId}`)?.snapshot() || job.progress,
+    onSubmissionRejected: job => onActivity({ kind: 'comfy-job', data: job }),
     isClosing: () => stopping || lifecycle.closing });
   lifecycle.register('jobs', () => jobs.close());
   const coreHttp = createComfyHttpHandler({ environments, workflows, execution, jobs });

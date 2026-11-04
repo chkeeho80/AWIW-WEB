@@ -44,13 +44,13 @@ export function videoDurationGuidance({ draft = {}, recipe, catalog, environment
   const videoOnly = draft.generateAudio ? videoDurationOptions(recipe, { fps: draft.fps, frames: draft.frames }) : options;
   const appRange = recipe && options.valid ? { minFrames: options.minFrames, maxFrames: options.maxFrames,
     minSeconds: options.minSeconds, maxSeconds: options.maxSeconds, fps: options.fps,
-    kind: nativeRange ? 'node-input' : family === 'h3' ? 'trained-policy' : 'preset',
+    kind: recipe?.durationLimits?.scope === 'locally-tested-extension' ? 'preset' : nativeRange ? 'node-input' : family === 'h3' ? 'trained-policy' : 'preset',
     audioLimited: draft.generateAudio === true && videoOnly.valid && options.maxFrames < videoOnly.maxFrames } : null;
   const seconds = positive(draft.fps) && positive(draft.frames) ? draft.frames / draft.fps : null;
   const requested = requestedSeconds === undefined ? seconds : requestedSeconds;
   // The UI prints hundredths; permit only its display rounding, not an out-of-range request.
   const outside = !appRange || !positive(requested) || !options.current.valid || options.current.frames !== draft.frames
-    || requested < appRange.minSeconds - .0051 || requested > appRange.maxSeconds + .0051;
+    || requested < appRange.minSeconds - .0051 || requested > (options.inputMaxSeconds ?? appRange.maxSeconds) + .0051;
   const custom = Boolean(draft.models?.primary && draft.models.primary !== recipe?.defaults?.models?.primary);
   const fields = familyOf(recipe) === 'wan22' ? ['primary', 'secondary', 'textEncoder', 'vae']
     : familyOf(recipe) === 'ltx23' ? ['primary', 'textEncoder', 'projection', 'vae'] : ['primary', 'textEncoder', 'vae'];

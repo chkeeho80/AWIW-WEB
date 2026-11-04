@@ -24,7 +24,7 @@ export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postproce
   if (pathname === '/api/settings/civitai') return 32 * 1024;
   if (['/api/music/ai/runs', '/api/radio/ai/runs'].includes(pathname)) return 256 * 1024;
   if (/^\/api\/comfy\/environments\/[^/]+\/video\/audio\/sources$/.test(pathname)) return audioUploadJsonLimit;
-  if (/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)) return 24 * 1024 * 1024;
+  if (/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)) return Math.ceil(64 * 1024 * 1024 / 3) * 4 + 16384;
   if (/^\/api\/asset-(?:moves|deletions)\//.test(pathname)) return 256 * 1024;
   if (pathname === '/api/directories/pick') return 64 * 1024;
   if (/^\/api\/(model-sources|gallery\/sources)\/batch$/.test(pathname)) return 4 * 1024 * 1024;

@@ -122,6 +122,35 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     // the canonical receipt and old links still resolve to that same task.
     record({...alias,canonicalActivityId:canonical.id,controls:[]});
   }
+  function linkComfyReservation(canonicalId,job) {
+    // The execution owner must have confirmed native admission. These fields
+    // come from its persisted request, not from a name-only UI search.
+    if(job?.kind!=='execution'||typeof job.requestId!=='string'||!job.requestId||
+      !/^[a-f0-9]{64}$/.test(job.requestFingerprint||'')||!job.promptId||job.id!==job.promptId||
+      canonicalId!==activityId('comfy-job:'+job.promptId)||typeof job.environmentId!=='string'||
+      typeof job.name!=='string'||!job.name||!Number.isFinite(Date.parse(job.submittedAt)))return;
+    const canonical=read(canonicalId),createdAt=new Date(job.submittedAt).toISOString();
+    if(canonical.domain!=='comfy'||canonical.action!=='execution'||canonical.detail.environmentId!==job.environmentId||
+      canonical.createdAt!==createdAt||canonical.titleEn!==activityText(job.name,200))return;
+    const admission=canonical.detail.executionAdmission;
+    if(admission?.requestId!==job.requestId||admission?.requestFingerprint!==job.requestFingerprint||admission?.promptId!==job.promptId)return;
+    if(typeof job.activityReservationId==='string'&&job.activityReservationId){
+      linkIdentity(activityId('comfy-job:'+job.activityReservationId),canonicalId);
+      return;
+    }
+    // Older generic jobs did not retain their random reservation ID. Recover
+    // only a unique retained pre-admission receipt with the same environment,
+    // exact millisecond submission time and full owner name. Ambiguous or
+    // unconfirmed observations stay untouched; no task is declared complete.
+    const sameOwner="domain='comfy' AND action='execution' AND created_at=? AND json_extract(detail,'$.environmentId')=? AND json_extract(summary,'$.titleEn')=? AND "+CANONICAL_SQL;
+    const owners=db.prepare('SELECT id FROM activity WHERE '+sameOwner+" AND COALESCE(json_extract(summary,'$.phase'),'')<>'submitting'").all(createdAt,job.environmentId,canonical.titleEn);
+    if(owners.length!==1||owners[0].id!==canonicalId)return;
+    const reservations=db.prepare('SELECT id,detail FROM activity WHERE '+sameOwner+" AND status IN ('queued','running','interrupted') AND json_extract(summary,'$.phase')='submitting'").all(createdAt,job.environmentId,canonical.titleEn);
+    if(reservations.length!==1)return;
+    const previous=JSON.parse(reservations[0].detail).executionAdmission;
+    if(previous&&(previous.requestId!==job.requestId||previous.requestFingerprint!==job.requestFingerprint||previous.promptId))return;
+    linkIdentity(reservations[0].id,canonicalId);
+  }
   function list(query = {}) {
     const q=query instanceof URLSearchParams?Object.fromEntries(query):query;
     const view=q.view||'tasks';if(!['tasks','history'].includes(view))throw fail(400,'Choose Tasks or Activity.');
@@ -195,5 +224,5 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     });
     return {items,total,remaining:Math.max(0,total-items.length)};
   }
-  return {record,read,list,listActiveWork,linkIdentity,getState,setState,dismiss,dismissSelected,dismissCompleted,transaction,has:id=>!!db.prepare('SELECT 1 FROM activity WHERE id=?').get(id),unsettledSourceScans:(id,kind)=>db.prepare("SELECT id FROM activity WHERE domain='assets' AND action='scan' AND (status IN ('queued','running','paused') OR (status='interrupted' AND json_extract(detail,'$.scanInterruption.reason')='app-restart')) AND json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=? ORDER BY CASE status WHEN 'interrupted' THEN 1 ELSE 0 END,created_at DESC LIMIT 100").all(id,kind).map(r=>read(r.id,{includeScanHistory:false})),sourceRecords:(id,kind)=>db.prepare("SELECT id FROM activity WHERE json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=?").all(id,kind).map(r=>read(r.id,{includeScanHistory:false})),interruptActive(){return transaction(()=>{for(const row of db.prepare("SELECT id FROM activity WHERE "+CANONICAL_SQL+" AND status IN ('queued','running')").all()){const item=read(row.id),recoverableScan=item.domain==='assets'&&item.action==='scan'&&['gallery','models'].includes(item.detail.sourceKind)&&!item.detail.errors?.length&&!(item.detail.facts||[]).some(f=>/\([1-9]\d* failed\)/.test(f.value));record({...item,status:'interrupted',controls:[],updatedAt:stamp(),detail:{...item.detail,...(recoverableScan?{scanInterruption:{reason:'app-restart',previousStatus:item.status,at:stamp()}}:{}),message:'AWIW restarted before this operation was confirmed complete.'}});}});},close(){if(!closed){closed=true;db.close();}}};
+  return {record,read,list,listActiveWork,linkIdentity,linkComfyReservation,getState,setState,dismiss,dismissSelected,dismissCompleted,transaction,has:id=>!!db.prepare('SELECT 1 FROM activity WHERE id=?').get(id),unsettledSourceScans:(id,kind)=>db.prepare("SELECT id FROM activity WHERE domain='assets' AND action='scan' AND (status IN ('queued','running','paused') OR (status='interrupted' AND json_extract(detail,'$.scanInterruption.reason')='app-restart')) AND json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=? ORDER BY CASE status WHEN 'interrupted' THEN 1 ELSE 0 END,created_at DESC LIMIT 100").all(id,kind).map(r=>read(r.id,{includeScanHistory:false})),sourceRecords:(id,kind)=>db.prepare("SELECT id FROM activity WHERE json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=?").all(id,kind).map(r=>read(r.id,{includeScanHistory:false})),interruptActive(){return transaction(()=>{for(const row of db.prepare("SELECT id FROM activity WHERE "+CANONICAL_SQL+" AND status IN ('queued','running')").all()){const item=read(row.id),recoverableScan=item.domain==='assets'&&item.action==='scan'&&['gallery','models'].includes(item.detail.sourceKind)&&!item.detail.errors?.length&&!(item.detail.facts||[]).some(f=>/\([1-9]\d* failed\)/.test(f.value));record({...item,status:'interrupted',controls:[],updatedAt:stamp(),detail:{...item.detail,...(recoverableScan?{scanInterruption:{reason:'app-restart',previousStatus:item.status,at:stamp()}}:{}),message:'AWIW restarted before this operation was confirmed complete.'}});}});},close(){if(!closed){closed=true;db.close();}}};
 }

@@ -73,7 +73,8 @@ function durationContext(recipe, requestedFps, generateAudio) {
     ...(fixedFps ? { requiredFps: fpsRange.min } : {}),
     ...(range || { minFrames: null, maxFrames: null, frameStep: null, frameOffset: null }),
     minSeconds: range && fpsValid ? range.minFrames / fps : null,
-    maxSeconds: range && fpsValid ? range.maxFrames / fps : null };
+    maxSeconds: range && fpsValid ? range.maxFrames / fps : null,
+    inputMaxSeconds: range && fpsValid ? recipe?.id === 'fasth3-omni' ? Math.ceil(range.maxFrames / fps) : range.maxFrames / fps : null };
 }
 
 function resolveDuration(seconds, context) {
@@ -83,7 +84,7 @@ function resolveDuration(seconds, context) {
   if (frames === null) return { valid: false, requestedSeconds: seconds, fps: context.fps, frames: null, seconds: null, adjusted: false, clamped: false };
   const actualSeconds = frames / context.fps;
   const valid = frames >= context.minFrames && frames <= context.maxFrames
-    && seconds >= context.minSeconds - .0051 && seconds <= context.maxSeconds + .0051;
+    && seconds >= context.minSeconds - .0051 && seconds <= (context.inputMaxSeconds ?? context.maxSeconds) + .0051;
   return { valid, requestedSeconds: seconds, fps: context.fps, frames, seconds: actualSeconds,
     adjusted: !same(seconds, actualSeconds),
     clamped: false };

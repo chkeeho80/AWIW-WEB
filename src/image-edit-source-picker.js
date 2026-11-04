@@ -7,13 +7,15 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const formats = new Set(['png', 'jpg', 'jpeg', 'webp', 'avif']);
 const mediaTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/avif']);
 const thumbnail = value => typeof value === 'string' && /^\/api\/gallery\/images\/[\w-]+\/thumbnail(?:\?v=[\w-]+)?$/.test(value) ? value : '';
-const supportedAsset = item => item && typeof item.id === 'string' && /^[\w-]+$/.test(item.id) && item.mediaType === 'image' && item.availability === 'available'
-  && formats.has(String(item.format || item.file?.split('.').at(-1) || '').toLowerCase().replace(/^\./, ''));
+const assetFormats = { image:formats, video:new Set(['mp4','webm','mov','m4v','mkv','avi']), audio:new Set(['wav','mp3','flac','ogg','oga','opus','m4a','aac']) };
+const supportedAsset = (item, kind = 'image') => item && typeof item.id === 'string' && /^[\w-]+$/.test(item.id) && item.mediaType === kind && item.availability === 'available'
+  && assetFormats[kind]?.has(String(item.format || item.file?.split('.').at(-1) || '').toLowerCase().replace(/^\./, ''));
 let serial = 0;
 
 // Choosing a source transfers only its registered identity or local file bytes.
 // The shared editor owns import, capability checks and generation.
-export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onChoose = () => {}, assetsOnly = false, getMessage } = {}) {
+export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onChoose = () => {}, assetsOnly = false, assetMediaType = 'image', getMessage } = {}) {
+  if (!Object.hasOwn(assetFormats, assetMediaType) || assetMediaType !== 'image' && !assetsOnly) throw new Error('Choose a supported asset media type.');
   const tr = (key, values) => getMessage?.(key, values) ?? defaultText(key, values);
   const esc = escapeHtml, limit = 24, titleId = 'image-edit-assets-' + ++serial;
   let host = null, events = null, modal = null, opener = null, requestController = null, fileReader = null, timer = null;
@@ -45,8 +47,9 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
     const list = modal.querySelector('[data-ies-list]'); list.setAttribute('aria-busy', String(loading || choosing));
     list.innerHTML = loading ? `<p class="ies-empty" role="status">${esc(tr('loading'))}</p>` : items.length ? items.map(item => {
       const image = thumbnail(item.thumbnailUrl), name = item.file || item.name || item.id;
-      const info = [item.width && item.height ? `${item.width} × ${item.height}` : '', String(item.format || '').toUpperCase()].filter(Boolean).join(' · ');
-      return `<article class="ies-card"><div class="ies-thumb" aria-hidden="true">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : icon('image')}</div><strong title="${esc(name)}">${esc(name)}</strong><small>${esc(info)}</small><small class="ies-folder" title="${esc([item.sourceName, item.folder].filter(Boolean).join(' / '))}">${esc([item.sourceName, item.folder].filter(Boolean).join(' / '))}</small><button type="button" class="button" data-ies-choose="${esc(item.id)}" ${busy() ? 'disabled' : ''}>${esc(choosing ? tr('choosing') : tr('choose'))}</button></article>`;
+      const duration = Number(item.durationSeconds ?? item.duration ?? item.video?.duration ?? item.audio?.duration);
+      const info = [item.width && item.height ? `${item.width} × ${item.height}` : '', assetMediaType !== 'image' && duration > 0 ? duration.toFixed(2)+' s' : '', String(item.format || '').toUpperCase()].filter(Boolean).join(' · ');
+      return `<article class="ies-card"><div class="ies-thumb" aria-hidden="true">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : icon(assetMediaType === 'audio' ? 'music' : assetMediaType === 'video' ? 'video' : 'image')}</div><strong title="${esc(name)}">${esc(name)}</strong><small>${esc(info)}</small><small class="ies-folder" title="${esc([item.sourceName, item.folder].filter(Boolean).join(' / '))}">${esc([item.sourceName, item.folder].filter(Boolean).join(' / '))}</small><button type="button" class="button" data-ies-choose="${esc(item.id)}" ${busy() ? 'disabled' : ''}>${esc(choosing ? tr('choosing') : tr('choose'))}</button></article>`;
     }).join('') : `<p class="ies-empty">${esc(tr(assetError ? 'loadFailed' : total ? 'pageEmpty' : query.trim() ? 'noMatches' : 'empty'))}</p>`;
     modal.querySelector('[data-ies-pages]').innerHTML = `<span>${esc(tr('range', { first: total ? offset + 1 : 0, last: Math.min(offset + pageCount, total), total }))}</span><div>${button('previous', tr('previous'), loading || busy() || offset === 0)}${button('next', tr('next'), loading || busy() || offset + limit >= total)}</div>`;
     modal.querySelector('[data-ies-search]').disabled = busy();
@@ -59,13 +62,13 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
     requestController?.abort(); requestController = new AbortController(); const signal = requestController.signal;
     loading = true; assetError = ''; paintAssets();
     try {
-      const params = new URLSearchParams({ mediaType: 'image', limit: String(limit), offset: String(offset), sort: 'recent', q: query.trim(), characterScope:'all' });
+      const params = new URLSearchParams({ mediaType: assetMediaType, limit: String(limit), offset: String(offset), sort: 'recent', q: query.trim(), characterScope:'all' });
       const response = await fetcher('/api/gallery/images?' + params, { signal });
       const data = await response.json();
       if (!dialogCurrent(own, revision) || request !== requestId || signal.aborted) return;
       if (!response.ok) throw new Error(data?.error?.message || tr('loadFailed'));
       if (!Array.isArray(data?.items) || !Number.isSafeInteger(data.total) || data.total < 0) throw new Error(tr('loadFailed'));
-      pageCount = data.items.length; items = data.items.filter(supportedAsset); total = data.total;
+      pageCount = data.items.length; items = data.items.filter(item => supportedAsset(item, assetMediaType)); total = data.total;
     } catch (problem) {
       if (dialogCurrent(own, revision) && request === requestId && !signal.aborted) { assetError = problem.message || tr('loadFailed'); items = []; pageCount = 0; total = 0; }
     } finally {
@@ -170,7 +173,7 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
       const source = event.target.closest('[data-ies-choose]');
       if (source && !source.disabled && !loading) {
         const item = items.find(value => value.id === source.dataset.iesChoose);
-        if (supportedAsset(item)) void choose({ assetId: item.id, name: item.file || item.name || item.id }, true);
+        if (supportedAsset(item, assetMediaType)) void choose({ assetId: item.id, name: item.file || item.name || item.id, ...(assetMediaType === 'image' ? {} : { asset:item }) }, true);
         return;
       }
       const control = event.target.closest('[data-ies-action]'); if (!control || control.disabled) return;

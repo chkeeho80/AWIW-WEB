@@ -9,7 +9,7 @@ import {createComfyModelHubHttpHandler} from './comfy-model-hub-http.mjs';
 import {hubBundleSummary,hubCatalogContextSummary} from './comfy-model-hub-projections.mjs';
 import {describeHubVariant,describeHubBundle} from './comfy-model-hub-status.mjs';
 import {inspectHubSource,openHubDownload} from './comfy-model-hub-hf.mjs';
-import {inspectDownloadDirectory,assertDownloadDirectory,createDownloadDirectory,pathKey,safeDownloadFilename,validateDownloadPath} from './download-routing.mjs';
+import {containsPath,inspectDownloadDirectory,assertDownloadDirectory,createDownloadDirectory,pathKey,safeDownloadFilename,validateDownloadPath} from './download-routing.mjs';
 import {writeAll,fileIdentity,recoverDownloadStage,syncDirectory} from './civitai-download.mjs';
 import {selectDownloadTransfer,downloadVerifiedAria2,recoverAria2Resume} from './download-transfer.mjs';
 import {publishDownload} from './download-publication.mjs';
@@ -17,7 +17,7 @@ import {classifyVoiceModelFile} from './voice-model-catalog.mjs';
 import {createModelPurposeCatalog} from './model-purpose-catalog.mjs';
 import {createVerifiedDownloadRoleEvidence,createVerifiedDownloadRolesForHash} from './model-role-evidence.mjs';
 import {attachVoiceHubAvailability,isVoiceHubBundle} from './comfy-model-hub-voice.mjs';
-import {bindHubRouting,hubDestinations,hubOneTimeDestination} from './comfy-model-hub-routing.mjs';
+import {bindHubRouting,hubDestinations,hubOneTimeDestination,hubFamilyCode} from './comfy-model-hub-routing.mjs';
 
 const fail=(statusCode,message,code='model-hub-error')=>Object.assign(new Error(message),{statusCode,code});
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
@@ -112,7 +112,8 @@ export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels
       for(const file of found.filter(file=>file.configured&&file.match==='sha256')){
         const key=pathKey(file.path);if(registered.has(key))continue;registered.add(key);
         try{
-          const warning=await publishVerifiedAsset({environmentId:chosen.environmentId,bundleId:chosen.bundleId,file:{...variant,role:component.role,componentId:component.id,variantId:variant.id},target:file.path,root:path.dirname(file.path),signal,assertIdentity:info=>statSignature(info)===file.signature});
+          const loaderRoot=(ctx.folders[component.role]||[]).find(folder=>containsPath(folder.path,file.path))?.path;
+          const warning=await publishVerifiedAsset({environmentId:chosen.environmentId,bundleId:chosen.bundleId,file:{...variant,role:component.role,componentId:component.id,variantId:variant.id,family:hubFamilyCode(catalogBundle,component.role),loaderRoot,configured:true},target:file.path,root:path.dirname(file.path),signal,assertIdentity:info=>statSignature(info)===file.signature});
           if(warning)index.issues.push(warning);
         }catch(error){signal?.throwIfAborted();if(error.name==='AbortError'||error.code==='ABORT_ERR')throw error;index.issues.push('The file was verified, but asset indexing needs another scan: '+error.message);}
       }

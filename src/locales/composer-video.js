@@ -1,4 +1,26 @@
 import { registerMessages } from '../i18n.js';
+registerMessages('composerVideo',{
+  en:{
+    referenceMaterials:'Reference materials',referenceVideos:'Video references',referenceAudios:'Audio references',referenceAudioMark:'Audio',referenceRemoveShort:'Remove',referenceIncludesSound:'Soundtrack included',referenceAudioVaeHelp:'The audio VAE is used to read your references. The generated video remains silent.',
+    referenceMultimodalHelp:'Up to 9 images, 3 videos and 3 audio clips, with 12 files in total. Add an image or video to establish the scene.',
+    referenceVideosHelp:'Use <Video 1>, <Video 2>… in the prompt. Choose 2–15 seconds per clip, up to 15 seconds of video in total. Available soundtracks are included.',
+    referenceAudiosHelp:'Use audio to guide voices, sound or music. Choose 2–15 seconds per clip, up to 15 seconds in total. Audio tags follow any video soundtracks.',
+    referenceMultimodalLimit:'Use up to 9 images, 3 videos, 3 audio clips and 12 files in total.',referenceVisualRequired:'Add at least one image or video reference.',referencePreparing:'Preparing reference…',referenceMediaOpenFailed:'The reference could not be prepared. Check the file and selected range.',referenceMediaPageEmpty:'No supported media on this page. Try another page.',
+    referenceMediaMoveUp:'Move {kind}, {name}, earlier',referenceMediaMoveDown:'Move {kind}, {name}, later',referenceMediaRemove:'Remove {kind}, {name}',
+    referenceMediaFileType:'Choose a supported video or audio file.',referenceMediaFileSize:'Choose a reference file up to {max} MiB.',referenceChooseRange:'Choose a reference range',referenceRangeHelp:'Only this range is prepared as a reference. Your original file stays unchanged.',referenceUseRange:'Use this range',referenceRangeDuration:'Selected: {seconds} s · Up to {max} s available',referenceRangeInvalid:'Choose a range of 2–{max} seconds within the original file.',
+    multimodalReferenceVideo:'Reference materials to video',fastSamplingHelp:'8 steps · VSA acceleration',fastDurationHelp:'Lengths above 15 seconds use the extended range, up to about 30 seconds. Quality and memory use depend on your scene and hardware.'
+  },
+  ko:{
+    referenceMaterials:'참조 자료',referenceVideos:'참조 영상',referenceAudios:'참조 오디오',referenceAudioMark:'오디오',referenceRemoveShort:'제거',referenceIncludesSound:'영상 소리 포함',referenceAudioVaeHelp:'참조 자료의 소리를 읽기 위해 오디오 VAE를 사용해요. 생성 결과는 무음으로 저장돼요.',
+    referenceMultimodalHelp:'이미지 최대 9장·영상 최대 3개·오디오 최대 3개, 전체 합계 12개를 참조해요. 이미지나 영상을 하나 이상 추가하세요.',
+    referenceVideosHelp:'프롬프트에서 <Video 1>, <Video 2>…로 구분해요. 각 2~15초, 영상 구간 합계 15초까지 사용할 수 있어요. 원본에 소리가 있으면 함께 참조해요.',
+    referenceAudiosHelp:'목소리·소리·음악을 참조해요. 각 2~15초, 오디오 구간 합계 15초까지 사용할 수 있어요. Audio 번호는 참조 영상의 소리 다음부터 이어져요.',
+    referenceMultimodalLimit:'이미지 최대 9장·영상 최대 3개·오디오 최대 3개, 전체 합계 12개까지 추가할 수 있어요.',referenceVisualRequired:'참조 이미지나 영상을 하나 이상 추가하세요.',referencePreparing:'참조 자료 준비 중…',referenceMediaOpenFailed:'참조 자료를 준비하지 못했어요. 파일과 선택한 구간을 확인하세요.',referenceMediaPageEmpty:'이 페이지에는 사용 가능한 자료가 없어요. 다른 페이지를 확인하세요.',
+    referenceMediaMoveUp:'{kind}, {name} 앞으로 이동',referenceMediaMoveDown:'{kind}, {name} 뒤로 이동',referenceMediaRemove:'{kind}, {name} 제거',
+    referenceMediaFileType:'지원되는 영상이나 오디오 파일을 선택하세요.',referenceMediaFileSize:'{max} MiB 이하인 참조 파일을 선택하세요.',referenceChooseRange:'참조할 구간 선택',referenceRangeHelp:'선택한 구간만 참조 자료로 준비해요. 원본 파일은 그대로 보존해요.',referenceUseRange:'이 구간 사용',referenceRangeDuration:'선택 구간 {seconds}초 · 추가 가능 {max}초',referenceRangeInvalid:'원본 길이 안에서 2~{max}초 구간을 선택하세요.',
+    multimodalReferenceVideo:'참조 자료로 영상 만들기',fastSamplingHelp:'8스텝 · VSA 가속',fastDurationHelp:'15초 초과는 최대 약 30초의 확장 길이예요. 장면과 장비에 따라 품질과 필요한 메모리가 달라져요.'
+  }
+});
 registerMessages('composerVideo',{en:{modelInputRules:'Model input rules'},ko:{modelInputRules:'모델 입력 규칙'}});
 
 registerMessages('composerVideo', {

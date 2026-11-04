@@ -29,7 +29,7 @@ const TERMINAL = new Set(['complete', 'failed', 'canceled', 'interrupted']);
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const PROJECT_FILE = /^[a-f0-9-]{36}\.json$/;
 const MAX_SCENES = 96, MAX_CLIPS = 500, MAX_CLIP_NAMES = 1000, MAX_HIDDEN_JOBS = 2000, MAX_CANDIDATES = 40, MAX_PROJECTS = 300, MAX_BYTES = 32 * 1024 * 1024;
-const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'referenceSourceIds', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'output']);
+const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'output']);
 const FORMATS = new Set(['mp4', 'webm', 'avi', 'webp']);
 function autoRelease(value = true) {
   if (typeof value !== 'boolean') throw fail(400, 'Choose whether to release memory after generation.');
@@ -56,9 +56,11 @@ function settings(value = {}) {
   }
   if (value.refImageSize !== undefined && !['match', 'max'].includes(value.refImageSize)) throw fail(400, 'Choose a supported reference image size.');
   if (value.decodingProfileId !== undefined && !['standard', 'lightvae-lite-int8'].includes(value.decodingProfileId)) throw fail(400, 'Choose a supported video decoding profile.');
-  if (value.referenceSourceIds !== undefined && (!Array.isArray(value.referenceSourceIds) || value.referenceSourceIds.length > 9
-    || new Set(value.referenceSourceIds).size !== value.referenceSourceIds.length
-    || value.referenceSourceIds.some(id => typeof id !== 'string' || !ID.test(id)))) throw fail(400, 'Choose up to nine different saved reference images.');
+  for (const [field, maximum] of [['referenceSourceIds', 9], ['referenceVideoSourceIds', 3], ['referenceAudioSourceIds', 3]]) {
+    if (value[field] !== undefined && (!Array.isArray(value[field]) || value[field].length > maximum || new Set(value[field]).size !== value[field].length || value[field].some(id => typeof id !== 'string' || !ID.test(id)))) throw fail(400, 'Choose valid saved image, video and audio reference sources.');
+  }
+  const references = ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds'].flatMap(field => value[field] ?? []);
+  if (references.length > 12 || new Set(references).size !== references.length) throw fail(400, 'Choose at most twelve different reference files.');
   for (const key of ['width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg']) {
     if (value[key] !== undefined && (!Number.isFinite(value[key]) || value[key] < 0 || value[key] > Number.MAX_SAFE_INTEGER)) throw fail(400, `The scene ${key} is invalid.`);
   }
@@ -1090,9 +1092,10 @@ export async function createComfyVideoProjects({
             if (!mapped.has(sceneSettings[field])) mapped.set(sceneSettings[field], (await sources.clone(environmentId, sceneSettings[field], executionEnvironmentId)).id);
             sceneSettings[field] = mapped.get(sceneSettings[field]);
           }
-          if (sceneSettings.referenceSourceIds) {
-            if (typeof sources.clone !== 'function') throw fail(503, 'Reference-image transfer is unavailable.');
-            sceneSettings.referenceSourceIds = await Promise.all(sceneSettings.referenceSourceIds.map(async sourceId => {
+          for (const field of ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds']) {
+            if (!sceneSettings[field]) continue;
+            if (typeof sources.clone !== 'function') throw fail(503, 'Reference media transfer is unavailable.');
+            sceneSettings[field] = await Promise.all(sceneSettings[field].map(async sourceId => {
               if (sourceId === dependency?.boundarySourceId) return sourceId;
               if (!mapped.has(sourceId)) mapped.set(sourceId, (await sources.clone(environmentId, sourceId, executionEnvironmentId)).id);
               return mapped.get(sourceId);

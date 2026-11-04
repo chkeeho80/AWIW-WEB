@@ -4,7 +4,7 @@ import { samplingLoraMatches, samplingProfileLoras, upgradeVideoSampling } from 
 import { restoreVideoReferences } from './composer-video-references.js';
 
 /** @typedef {{name:string, strengthModel:number, strengthClip?:number, phase:string}} VideoLora */
-/** @typedef {{recipeId:string, mode:string, prompt:string, negativePrompt:string, width:number, height:number, frames:number, fps:number, seed:number, steps:number, cfg:number, memoryMode:string, generateAudio:boolean, decodingProfileId:string, samplingProfileId?:string, models:Record<string,string>, loras:VideoLora[], sourceId:string, lastSourceId:string, referenceSourceIds?:string[], refImageSize?:string, guideSourceId?:string, output:{format:string,folder:string,embedWorkflow:boolean}, [key:string]:unknown}} VideoDraft */
+/** @typedef {{recipeId:string, mode:string, prompt:string, negativePrompt:string, width:number, height:number, frames:number, fps:number, seed:number, steps:number, cfg:number, memoryMode:string, generateAudio:boolean, decodingProfileId:string, samplingProfileId?:string, models:Record<string,string>, loras:VideoLora[], sourceId:string, lastSourceId:string, referenceSourceIds?:string[], referenceVideoSourceIds?:string[], referenceAudioSourceIds?:string[], refImageSize?:string, guideSourceId?:string, output:{format:string,folder:string,embedWorkflow:boolean}, [key:string]:unknown}} VideoDraft */
 /** @typedef {{id:string, available?:boolean, loraRequired?:boolean, matchingLoras?:string[], supportedModelBasename?:string, fixedSteps?:boolean, steps?:number, [key:string]:unknown}} SamplingProfile */
 /** @typedef {{id:string, family?:string, conditioning?:string, defaults?:Partial<VideoDraft>, modes?:string[], supportsNegativePrompt?:boolean, loraSupport?:{clip?:boolean}, samplingProfiles?:SamplingProfile[], [key:string]:unknown}} VideoRecipe */
 
@@ -28,7 +28,7 @@ function defaults() {
 /** @template {Partial<VideoDraft>} T @param {T} settings */
 export function resetVideoSources(settings) {
   const value = { ...settings, sourceId: '', lastSourceId: '' };
-  if (value.mode === 'reference') value.referenceSourceIds = [];
+  if (value.mode === 'reference') { value.referenceSourceIds = []; if(Object.hasOwn(value,'referenceVideoSourceIds'))value.referenceVideoSourceIds=[];if(Object.hasOwn(value,'referenceAudioSourceIds'))value.referenceAudioSourceIds=[]; }
   delete value.guideSourceId;
   return value;
 }
@@ -128,9 +128,15 @@ export function videoRecipeDraft(draft, { id, previousRecipe, recipe, models, de
   if (recipe.family !== 'h3') next.models.videoDecoder = '';
   if (recipe.conditioning === 'reference') {
     next.sourceId = '';
-    Object.assign(next, restoreVideoReferences(input || { mode: 'reference', referenceSourceIds: firstSourceId ? [firstSourceId] : [] }));
+    delete next.referenceVideoSourceIds;
+    delete next.referenceAudioSourceIds;
+    delete next.guideSourceId;
+    Object.assign(next, restoreVideoReferences({ ...(input || { mode: 'reference', referenceSourceIds: firstSourceId ? [firstSourceId] : [] }), recipeId:id }));
+    if(id!=='fasth3-omni'){delete next.referenceVideoSourceIds;delete next.referenceAudioSourceIds;}
   } else {
     delete next.referenceSourceIds;
+    delete next.referenceVideoSourceIds;
+    delete next.referenceAudioSourceIds;
     delete next.refImageSize;
     delete next.guideSourceId;
     if (input) { next.mode = input.mode; next.sourceId = input.sourceId; next.lastSourceId = input.lastSourceId; }

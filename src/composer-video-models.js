@@ -11,7 +11,7 @@ const modelCopy = value => Object.fromEntries(Object.keys(MODEL_LISTS).filter(ke
   .map(key => [key, typeof value?.[key] === 'string' ? value[key] : '']));
 const files = (recipe, key) => Array.isArray(recipe?.models?.[MODEL_LISTS[key]])
   ? recipe.models[MODEL_LISTS[key]].filter(value => typeof value === 'string') : [];
-const profileFamily = recipe => recipe?.family ?? ({ wan22: 'wan22', ltx23: 'ltx23', 'minimax-h3': 'h3', 'minimax-h3-ref2va': 'h3' }[recipe?.id] || '');
+const profileFamily = recipe => recipe?.family ?? ({ wan22: 'wan22', ltx23: 'ltx23', 'minimax-h3': 'h3', 'minimax-h3-ref2va': 'h3', 'fasth3-omni':'h3' }[recipe?.id] || '');
 
 // Every recipe here renders one video. Reference conditioning changes the
 // ingredients of that video, independently of Director sequencing.
@@ -39,13 +39,14 @@ export function videoComposerRecipeForMode(recipe, mode, catalog) {
   return catalog?.recipes?.find(item => item.id === id && item.modes?.includes(mode));
 }
 
-export function videoModelFields(recipe, { generateAudio = false, decodingProfileId = 'standard' } = {}) {
+export function videoModelFields(recipe, { generateAudio = false, decodingProfileId = 'standard', referenceVideoSourceIds = [], referenceAudioSourceIds = [] } = {}) {
   const family = profileFamily(recipe);
   const fields = family === 'wan22' ? ['primary', 'secondary', 'textEncoder', 'vae']
     : family === 'ltx23' ? ['primary', 'textEncoder', 'projection', 'vae']
     : family === 'h3' ? ['primary', 'textEncoder', 'vae'] : [];
   if (family === 'h3' && decodingProfileId !== 'standard') fields.push('videoDecoder');
-  return generateAudio && ['ltx23', 'h3'].includes(family) ? [...fields, 'audioVae'] : fields;
+  const referenceAudio = recipe?.id === 'fasth3-omni' && ([referenceVideoSourceIds,referenceAudioSourceIds].some(ids=>Array.isArray(ids)&&ids.length>0));
+  return (generateAudio || referenceAudio) && ['ltx23', 'h3'].includes(family) ? [...fields, 'audioVae'] : fields;
 }
 
 function inspectSelection(recipe, models, settings) {

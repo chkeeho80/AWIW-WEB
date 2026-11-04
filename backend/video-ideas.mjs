@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
+import { normalizeVideoReferenceIds, validateVideoReferenceMedia } from './comfy-video-reference-contract.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 
 const PREFIX = '/api/video/ideas';
@@ -52,7 +53,7 @@ function text(value, limit, label, required = false, output = false) {
 }
 
 export function normalizeVideoIdeasInput(body, { allowEmpty = false } = {}) {
-  const keys = ['environmentId', 'executionEnvironmentId', 'executionBinding', 'projectId', 'sceneId', 'recipeId', 'mode', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'continuation', 'idea', 'prompt', 'duration', 'includeAudio', 'language', 'modelId'];
+  const keys = ['environmentId', 'executionEnvironmentId', 'executionBinding', 'projectId', 'sceneId', 'recipeId', 'mode', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'continuation', 'idea', 'prompt', 'duration', 'includeAudio', 'language', 'modelId'];
   if (!object(body) || Object.keys(body).some(key => !keys.includes(key))) throw fail(400, 'Provide a video idea request with the current scene context.');
   for (const key of ['environmentId', 'projectId', 'sceneId', 'recipeId']) if (!identity(body[key])) throw fail(400, `Choose a valid video ${key}.`);
   if (body.executionEnvironmentId !== undefined && !identity(body.executionEnvironmentId)) throw fail(400, 'Choose a valid video execution environment.');
@@ -70,7 +71,7 @@ export function normalizeVideoIdeasInput(body, { allowEmpty = false } = {}) {
     ...(body.executionEnvironmentId !== undefined ? { executionEnvironmentId: body.executionEnvironmentId } : {}),
     ...(body.executionBinding !== undefined ? { executionBinding: clone(body.executionBinding) } : {}),
     mode: body.mode, sourceId: text(body.sourceId ?? '', 200, 'starting image identity'),
-    ...(body.mode === 'reference' ? { referenceSourceIds: [...(body.referenceSourceIds || [])] } : {}),
+    ...(body.mode === 'reference' ? normalizeVideoReferenceIds(body, true) : {}),
     idea: text(body.idea ?? '', 4000, 'video idea'), prompt: text(body.prompt ?? '', 16000, 'current video prompt'),
     duration: body.duration, includeAudio: body.includeAudio ?? false, language: body.language,
     ...(body.continuation ? { continuation: true } : {}),
@@ -80,15 +81,15 @@ export function normalizeVideoIdeasInput(body, { allowEmpty = false } = {}) {
   if (input.sourceId && !identity(input.sourceId)) throw fail(400, 'Choose a saved starting image. Paths and image URLs are not accepted.');
   if (input.mode === 'text' && input.sourceId) throw fail(400, 'Text video ideas cannot use a stale starting image.');
   if (input.mode === 'image' && !input.sourceId) throw fail(400, 'Choose a starting image before composing image video ideas.');
-  if (input.mode === 'reference' && (input.recipeId !== 'minimax-h3-ref2va' || !input.referenceSourceIds.length || input.sourceId || input.lastSourceId)) throw fail(400, 'Choose one to nine saved references for MiniMax H3 Ref2VA, separate from starting and ending frames.');
-  if (input.mode !== 'reference' && body.referenceSourceIds?.length) throw fail(400, 'Image references belong to the MiniMax H3 Ref2VA recipe.');
+  if (input.mode === 'reference' && (!['minimax-h3-ref2va', 'fasth3-omni'].includes(input.recipeId) || !input.referenceSourceIds.length && !input.referenceVideoSourceIds.length || input.sourceId || input.lastSourceId)) throw fail(400, 'Choose one to nine saved references for MiniMax H3 Ref2VA, separate from starting and ending frames.');
+  if (input.mode !== 'reference' && ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds'].some(field => body[field]?.length)) throw fail(400, 'Image references belong to the MiniMax H3 Ref2VA recipe.');
   if (input.lastSourceId && (!identity(input.lastSourceId) || input.mode !== 'image' || input.recipeId !== 'minimax-h3')) throw fail(400, 'Choose a saved ending image for an H3 image video scene.');
   if (!allowEmpty && !input.sourceId && !input.referenceSourceIds?.length && !input.idea.trim() && !input.prompt.trim()) throw fail(400, 'Enter a video idea or current prompt, or choose an image.');
   return input;
 }
 
 export function normalizeVideoIdeasRevisionInput(body) {
-  const keys = ['baseRunId', 'candidateId', 'instruction', 'environmentId', 'executionEnvironmentId', 'executionBinding', 'projectId', 'sceneId', 'recipeId', 'mode', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'continuation', 'duration', 'includeAudio', 'language', 'modelId'];
+  const keys = ['baseRunId', 'candidateId', 'instruction', 'environmentId', 'executionEnvironmentId', 'executionBinding', 'projectId', 'sceneId', 'recipeId', 'mode', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'continuation', 'duration', 'includeAudio', 'language', 'modelId'];
   if (!object(body) || Object.keys(body).some(key => !keys.includes(key))) throw fail(400, 'Provide a revision request for the selected video plan.');
   for (const key of ['baseRunId', 'candidateId']) if (!identity(body[key])) throw fail(400, `Choose a valid video ${key}.`);
   const instruction = text(body.instruction, 2000, 'video plan revision', true).trim();
@@ -96,7 +97,7 @@ export function normalizeVideoIdeasRevisionInput(body) {
     environmentId: body.environmentId, projectId: body.projectId, sceneId: body.sceneId, recipeId: body.recipeId,
     ...(body.executionEnvironmentId !== undefined ? { executionEnvironmentId: body.executionEnvironmentId } : {}),
     ...(body.executionBinding !== undefined ? { executionBinding: body.executionBinding } : {}),
-    mode: body.mode, sourceId: body.sourceId, lastSourceId: body.lastSourceId, referenceSourceIds: body.referenceSourceIds, continuation: body.continuation, duration: body.duration, includeAudio: body.includeAudio, language: body.language,
+    mode: body.mode, sourceId: body.sourceId, lastSourceId: body.lastSourceId, referenceSourceIds: body.referenceSourceIds, referenceVideoSourceIds: body.referenceVideoSourceIds, referenceAudioSourceIds: body.referenceAudioSourceIds, continuation: body.continuation, duration: body.duration, includeAudio: body.includeAudio, language: body.language,
     idea: instruction, prompt: '', ...(body.modelId !== undefined ? { modelId: body.modelId } : {}),
   });
   return { ...input, operation: 'revision', baseRunId: body.baseRunId, candidateId: body.candidateId, instruction };
@@ -228,9 +229,12 @@ export function normalizeVideoIdeasOutput(output, input = {}, approachIds = APPR
 }
 
 function modelPromptGuidance(input) {
-  return ['minimax-h3', 'minimax-h3-ref2va'].includes(input.recipeId)
+  return ['minimax-h3', 'minimax-h3-ref2va', 'fasth3-omni'].includes(input.recipeId)
     ? `The target video model is MiniMax H3 ${input.mode === 'reference' ? 'Ref2VA' : 'Base'}. Write one coherent prompt block connecting the subject, scene, visible motion, camera and any enabled audio. Describe how the action unfolds rather than listing quality tags or disconnected keywords. Put authored dialogue in quotes with its speaker and accompanying visible action. Keep audio cues synchronized with visible events; do not invent dialogue or music. Do not claim exact frame timing or automatic editing.`
     : '';
+}
+function mediaReferenceGuidance(input) {
+  return input.mediaReferenceSummary?.length ? 'Additional references are registered for the generation model. The writing model has metadata only for these video/audio files; it has not watched or heard them. Preserve the user brief and exact reference tags without claiming observed motion, voices or music: ' + JSON.stringify(input.mediaReferenceSummary) : '';
 }
 function endingFrameGuidance(input) {
   return input.lastSourceId
@@ -253,6 +257,8 @@ function sceneMessages(data, image) {
 const singlePromptSchema = { type: 'object', additionalProperties: false, required: ['prompt'], properties: { prompt: { type: 'string', minLength: 1, maxLength: 16000 } } };
 function singlePromptMessages(input, image) {
   const instruction = [
+    modelPromptGuidance(input),
+    mediaReferenceGuidance(input),
     'Write ONE ready-to-use English prompt for a single continuous video. Return only the requested JSON prompt, without separate plans, titles, explanations or review.',
     input.prompt.trim() ? 'Edit the current prompt as source text. Apply the requested change and preserve the remaining scene content, action and directions, improving wording for clarity. Where the source and requested change differ, the requested change takes priority.' : 'Create an engaging, concrete scene from the supplied idea and images. If neither is supplied, invent a fresh simple scene yourself.',
     `The video lasts ${input.duration} seconds. Match the pace to this duration. Honor the user-specified camera and final state; the clip can end while its action is still continuing.`,
@@ -276,6 +282,7 @@ function messagesFor(input, image, repair) {
     input.mode === 'reference' ? REFERENCE_MOTION : image ? IMAGE_MOTION : 'Use the supplied idea and current prompt as the creative brief. Preserve their specific subjects and constraints.',
     endingFrameGuidance(input),
     modelPromptGuidance(input),
+    mediaReferenceGuidance(input),
     'Authored action, sequence, timing, pace, stillness and camera directions in the idea and current prompt take priority over automatic proposals. Preserve those constraints in all three concepts. Keep requested stillness still and a requested static camera static; do not add motion to force diversity. A still image, a standing pose or a description of appearance alone is not an authored stillness constraint. Where the brief leaves room, develop compatible action and follow-through instead of freezing unspecified behavior.',
     'When a person or animal is present and the user has not requested stillness, every candidate must give that subject a concrete visible action that changes its body pose, position or interaction, followed by a readable outcome. Choose movements that a viewer can clearly see at normal playback, such as completing a substantial turn, taking several purposeful steps, or performing a complete gesture fitted to this specific subject and framing. A glance alone or an almost imperceptible weight shift is insufficient for a wider portrait by default; for a tightly framed face, use a clearly readable expression or head movement. Camera, hair, fabric, light and sound support the main action. Choose varied plausible actions fitted to the visible scene, not a generic list copied across all images.',
     'Prefer different main actions, interactions or outcomes across the three plans. Shared required actions and a fixed camera are allowed in all options when authored. In that constrained case, find real differences in unspecified execution: how the required movement develops, a meaningful pause, follow-through or settling, a visible pose detail or a supported real environmental progression. Preserve explicitly fixed pace and timing. Describe the chosen development concretely in the motion, start/middle/end beats AND the generation prompt using present-tense action verbs and the resulting state. Different titles, mood adjectives, synonyms or sound cues alone do not create different video concepts.',
@@ -305,6 +312,7 @@ function revisionMessages(input, image, candidate, repair) {
     input.mode === 'reference' ? REFERENCE_MOTION : image ? IMAGE_MOTION : 'Preserve the selected plan scene and subject context except where the revision explicitly asks to change it.',
     endingFrameGuidance(input),
     modelPromptGuidance(input),
+    mediaReferenceGuidance(input),
     'The revision request overrides the selected plan action, camera, stillness, pace or sequence only where it explicitly requests a change. Preserve all other compatible details. For example, a request to keep the camera fixed replaces a previous camera orbit; a request to reduce movement preserves the subject and setting while simplifying the motion. Do not reuse discarded motion merely because the selected plan described it.',
     'Keep the revised plan a complete opening, action and resulting end state, with camera and atmosphere supporting the requested development. If the user requests more action, do not preserve an old frozen pose as a constraint against that change. A request to keep the camera still does not mean keep the subject still. Plan the beats before writing prompt as the last candidate field. Put the same concrete revised action and outcome in the motion, beats AND generation prompt, including every planned completion; keep appearance description brief and the original visual style and palette explicit.',
     PHYSICAL_MOTION,
@@ -499,7 +507,7 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
     const task = (async () => {
       const executionEnvironmentId = input.executionEnvironmentId || input.environmentId;
       const state = await modelState(executionEnvironmentId); assertOpen();
-      const models = availableModels(state), imageMode = ['image', 'reference'].includes(input.mode), referenceMode = input.mode === 'reference';
+      const models = availableModels(state), referenceMode = input.mode === 'reference', imageMode = input.mode === 'image' || referenceMode && input.referenceSourceIds.length > 0;
       const selectedModel = input.modelId === undefined ? imageMode ? models.imageModel : models.textModel : state.models?.find(model => model.id === input.modelId);
       if (input.modelId !== undefined && !selectedModel) {
         if (input.modelId.startsWith('comfy-te-')) throw fail(409, state.textEncoders?.reason || 'Refresh the AI models for the current ComfyUI environment.');
@@ -521,6 +529,19 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
       for (const sourceId of input.referenceSourceIds || []) {
         references.push(await sourceImage(readSourceImage, { ...input, sourceId }, 'sourceId', 'reference')); assertOpen();
       }
+      const mediaSummary = [], videoMetadata = [], audioMetadata = []; let audioOrdinal = 0;
+      for (const [index, id] of (input.referenceVideoSourceIds ?? []).entries()) {
+        const info = await sources?.get?.(input.environmentId, id);
+        if (info?.mediaType !== 'video') throw fail(400, 'Choose a saved video reference for video ideas.');
+        videoMetadata.push(info); mediaSummary.push({ tag: `<Video ${index + 1}>`, name: info.name, duration: info.duration, ...(info.hasAudio ? { audioTag: `<Audio ${++audioOrdinal}>` } : {}) });
+      }
+      for (const id of input.referenceAudioSourceIds ?? []) {
+        const info = await sources?.get?.(input.environmentId, id);
+        if (info?.mediaType !== 'audio') throw fail(400, 'Choose a saved audio reference for video ideas.');
+        audioMetadata.push(info); mediaSummary.push({ tag: `<Audio ${++audioOrdinal}>`, name: info.name, duration: info.duration });
+      }
+      validateVideoReferenceMedia(videoMetadata, audioMetadata);
+      if (mediaSummary.length) input.mediaReferenceSummary = mediaSummary;
       input.modelId = selectedModel.id;
       input.modelName = selectedModel.name || selectedModel.id;
       if (native) {
@@ -535,7 +556,7 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
       let nativeContext;
       if (native) {
         nativeContext = { environmentId: executionEnvironmentId, sourceId: input.mode === 'image' ? input.sourceId : '', lastSourceId: input.lastSourceId || '',
-          ...(referenceMode ? { referenceSourceIds: [...input.referenceSourceIds] } : {}),
+          ...(referenceMode && input.referenceSourceIds.length ? { referenceSourceIds: [...input.referenceSourceIds] } : {}),
           ...(input.executionBinding !== undefined ? { executionBinding: clone(input.executionBinding) } : {}) };
         if (executionEnvironmentId !== input.environmentId) {
           const transferred = new Map();
@@ -544,7 +565,7 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
             if (!transferred.has(nativeContext[key])) transferred.set(nativeContext[key], (await sources.clone(input.environmentId, nativeContext[key], executionEnvironmentId)).id);
             nativeContext[key] = transferred.get(nativeContext[key]);
           }
-          if (referenceMode) {
+          if (nativeContext.referenceSourceIds) {
             for (let index = 0; index < nativeContext.referenceSourceIds.length; index++) {
               const sourceId = nativeContext.referenceSourceIds[index];
               if (typeof sources?.clone !== 'function') throw fail(503, 'Reference-image transfer is unavailable.');
@@ -561,7 +582,7 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
       save(run); const controller = new AbortController(); active = { run, controller };
       const initial = clone(run);
       const localizationModel = (state.selectedModelIds || state.defaultModelIds || []).map(id => state.models.find(model => model.id === id)).find(model => model?.installed && !model.vision) || state.models.find(model => model.installed && !model.vision);
-      const images = referenceMode ? { references: references.map(reference => reference.image) } : ending ? { first: source.image, last: ending.image } : source?.image || null;
+      const images = referenceMode ? references.length ? { references: references.map(reference => reference.image) } : null : ending ? { first: source.image, last: ending.image } : source?.image || null;
       draining = Promise.resolve().then(() => execute(run, images, controller.signal, localizationModel?.id, nativeContext)).finally(() => { active = null; draining = null; });
       draining.catch(() => {}); return initial;
     })();
@@ -578,7 +599,7 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
     assertOpen(); const input = normalizeVideoIdeasRevisionInput(body), base = stored(input.baseRunId);
     if (base.status !== 'complete') throw fail(409, 'Wait for the selected video plan to finish before revising it.');
     if (['environmentId', 'projectId', 'sceneId', 'recipeId', 'mode', 'sourceId'].some(key => input[key] !== base.input[key]) || (input.lastSourceId || '') !== (base.input.lastSourceId || '')
-      || JSON.stringify(input.referenceSourceIds || []) !== JSON.stringify(base.input.referenceSourceIds || []) || Boolean(input.continuation) !== Boolean(base.input.continuation)) throw Object.assign(fail(409, 'The starting image, ending image, ordered references or video scene changed. Choose a plan for the current scene before revising it.'), { code: 'video-ideas-revision-context-changed' });
+      || ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds'].some(field => JSON.stringify(input[field] || []) !== JSON.stringify(base.input[field] || [])) || Boolean(input.continuation) !== Boolean(base.input.continuation)) throw Object.assign(fail(409, 'The starting image, ending image, ordered references or video scene changed. Choose a plan for the current scene before revising it.'), { code: 'video-ideas-revision-context-changed' });
     const selected = base.candidates.find(candidate => candidate.id === input.candidateId);
     if (!selected || !APPROACHES.some(approach => approach.id === selected.approachId)) throw fail(404, 'The selected video plan does not belong to this completed request.');
     input.prompt = text(selected.prompt, 3000, 'saved video plan prompt', true);

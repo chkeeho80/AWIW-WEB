@@ -3912,6 +3912,312 @@
       ]
     },
     {
+      "id": "fasth3-omni",
+      "name": "Fast H3 Omni · 8-step reference video",
+      "family": "h3",
+      "role": "videoGeneration",
+      "purposes": [
+        "video"
+      ],
+      "summary": "Eight-step reference-to-video with synchronized audio using Fast H3 Omni and native VSA attention. Accepts up to nine image, three video and three audio references, twelve inputs in total. Shares H3 text encoders and VAEs.",
+      "translations": {
+        "ko": {
+          "summary": "Fast H3 Omni와 기본 VSA 연산으로 참조 자료에서 영상·소리를 8스텝으로 생성합니다. 이미지 최대 9개·영상 3개·오디오 3개를 총 12개까지 참조하며 H3 텍스트 인코더와 VAE를 공유합니다."
+        }
+      },
+      "sources": [
+        {
+          "id": "upstream",
+          "label": "FastVideo · Fast H3 Omni",
+          "url": "https://huggingface.co/FastVideo/FastVideo-FastH3-Omni-8-Step-V1",
+          "kind": "upstream"
+        },
+        {
+          "id": "comfy",
+          "label": "FastVideo · Native ComfyUI files",
+          "url": "https://huggingface.co/FastVideo/FastH3-Omni-Comfy",
+          "kind": "comfy"
+        },
+        {
+          "id": "workflow",
+          "label": "ComfyUI · Fast H3 Omni reference template",
+          "url": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_fasth3_ominiref_r2v.json",
+          "kind": "comfy"
+        },
+        {
+          "id": "license",
+          "label": "MiniMax H3 Community License",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
+          "kind": "license"
+        },
+        {
+          "id": "license-application",
+          "label": "MiniMax · Separate license application",
+          "url": "https://platform.minimax.io/h3-license",
+          "kind": "license"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Requires native MiniMax H3 reference conditioning, MiniMaxH3SigmaShift, Model Attention Backend and Model Sparse Attention with VSA. Eight Euler/simple steps, guidance 1, video/audio shifts 12/3 and VSA keep 10% are required. Downloading weights does not install or update ComfyUI.",
+          "translations": {
+            "ko": {
+              "label": "MiniMax H3 참조 입력, MiniMaxH3SigmaShift, Model Attention Backend와 VSA 방식의 Model Sparse Attention을 기본 지원하는 ComfyUI가 필요합니다. Euler/simple 8스텝, guidance 1, 영상·오디오 shift 12/3, VSA 유지 10%를 사용합니다. 가중치 다운로드는 ComfyUI를 설치·업데이트하지 않습니다."
+            }
+          },
+          "url": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_fasth3_ominiref_r2v.json"
+        },
+        {
+          "label": "Install one text encoder, the video VAE and the audio VAE. Existing verified H3 components are reused. NVFP4 text encoding needs Blackwell hardware; INT8 ConvRot is the general default.",
+          "translations": {
+            "ko": {
+              "label": "텍스트 인코더 하나와 영상·오디오 VAE가 필요합니다. 이미 검증된 동일 H3 구성요소는 재사용합니다. NVFP4 텍스트 인코딩에는 Blackwell 하드웨어가 필요하며 일반 기본값은 INT8 ConvRot입니다."
+            }
+          },
+          "url": "https://huggingface.co/FastVideo/FastH3-Omni-Comfy"
+        },
+        {
+          "label": "The H3 community license excludes the Republic of Korea, the United States, the European Union and the United Kingdom. Users in these territories can apply for a separate license from MiniMax.",
+          "translations": {
+            "ko": {
+              "label": "H3 커뮤니티 라이선스는 대한민국, 미국, 유럽연합과 영국을 제외합니다. 해당 지역의 사용자는 MiniMax에 별도 라이선스를 신청할 수 있습니다."
+            }
+          },
+          "url": "https://platform.minimax.io/h3-license"
+        }
+      ],
+      "components": [
+        {
+          "id": "primary",
+          "label": "Fast H3 Omni diffusion model",
+          "translations": {
+            "ko": {
+              "label": "Fast H3 Omni 확산 모델"
+            }
+          },
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "fasth3_omniref_8step_pruned_int8_convrot",
+          "variants": [
+            {
+              "id": "fasth3_omniref_8step_pruned_int8_convrot",
+              "label": "INT8 ConvRot · 8 steps",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot · 8스텝",
+                  "note": "Turbo LoRA가 아닌 Fast H3 Omni 전용 Ref2VA 체크포인트입니다. 영상 컴포저에서 Fast H3 Omni를 선택하면 Euler/simple 8스텝, guidance 1, VSA 유지 10%, 영상·오디오 shift 12/3이 적용됩니다. 파일 크기는 다운로드량이며 전체 VRAM 사용량이 아닙니다."
+                }
+              },
+              "filename": "fasth3_omniref_8step_pruned_int8_convrot.safetensors",
+              "repo": "FastVideo/FastH3-Omni-Comfy",
+              "path": "diffusion_models/fasth3_omniref_8step_pruned_int8_convrot.safetensors",
+              "revision": "82eff2a6eee6c962846879f4bab52610a4df24d3",
+              "sha256": "851b2dc9670ed864b7f1e951ac9da047d83b1c04ded9bfcc1a9e5bba0ee33f80",
+              "sizeBytes": 22213723064,
+              "sourceUrl": "https://huggingface.co/FastVideo/FastH3-Omni-Comfy/blob/82eff2a6eee6c962846879f4bab52610a4df24d3/diffusion_models/fasth3_omniref_8step_pruned_int8_convrot.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Dedicated Fast H3 Omni Ref2VA checkpoint, not a Turbo LoRA. Select Fast H3 Omni in Video composer: eight Euler/simple steps, guidance 1, VSA keep 10%, and video/audio shifts 12/3. Model size is download size, not total VRAM."
+            }
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
+        },
+        {
+          "id": "textEncoder",
+          "translations": {
+            "ko": {
+              "label": "H3 Qwen3-VL 32B 텍스트 인코더"
+            }
+          },
+          "label": "H3 Qwen3-VL 32B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen3vl_32b_minimax_h3_int8_convrot",
+          "variants": [
+            {
+              "id": "qwen3vl_32b_minimax_h3_int8_convrot",
+              "label": "INT8 ConvRot · general default",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot · 기본 구성",
+                  "note": "Blackwell NVFP4를 지원하지 않는 장치에서 사용할 수 있는 H3 기본 INT8 텍스트 인코더입니다. H3의 다른 인코더도 선택할 수 있습니다. 파일을 받았다는 것만으로 RAM·VRAM 적합성이 보장되지는 않습니다."
+                }
+              },
+              "filename": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+              "repo": "FastVideo/FastH3-Omni-Comfy",
+              "path": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+              "revision": "82eff2a6eee6c962846879f4bab52610a4df24d3",
+              "sha256": "bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923",
+              "sizeBytes": 27141342152,
+              "sourceUrl": "https://huggingface.co/FastVideo/FastH3-Omni-Comfy/blob/82eff2a6eee6c962846879f4bab52610a4df24d3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Native INT8 H3 text encoder for devices without Blackwell NVFP4 support. Shared H3 encoder alternatives remain selectable. Downloading files does not guarantee RAM/VRAM fit."
+            },
+            {
+              "id": "qwen3vl_32b_minimax_h3_nvfp4_awq",
+              "translations": {
+                "ko": {
+                  "label": "NVFP4 AWQ · Blackwell",
+                  "note": "MiniMax H3와 공유하는 파일입니다. 가속 NVFP4 텍스트 인코딩에는 NVIDIA Blackwell 하드웨어가 필요합니다. 다른 장치에서는 INT8 ConvRot 또는 BF16을 선택하세요. 이미 검증된 동일 파일은 다시 받지 않습니다."
+                }
+              },
+              "label": "NVFP4 AWQ · Blackwell",
+              "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+              "sizeBytes": 15687142551,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Shared with native MiniMax H3. Accelerated NVFP4 text encoding requires NVIDIA Blackwell hardware; choose INT8 ConvRot or BF16 for other devices. An already verified matching file is reused."
+            },
+            {
+              "id": "qwen3vl_32b_minimax_h3_bf16",
+              "label": "BF16 · larger memory use",
+              "translations": {
+                "ko": {
+                  "label": "BF16 · 더 큰 메모리 사용량",
+                  "note": "H3의 BF16 텍스트 인코더 대안으로 시스템·GPU 메모리를 더 많이 사용합니다. 이미 설치된 동일 파일이 검증되면 재사용합니다."
+                }
+              },
+              "filename": "qwen3vl_32b_minimax_h3_bf16.safetensors",
+              "repo": "FastVideo/FastH3-Omni-Comfy",
+              "path": "text_encoders/qwen3vl_32b_minimax_h3_bf16.safetensors",
+              "revision": "82eff2a6eee6c962846879f4bab52610a4df24d3",
+              "sha256": "600d567f6a9629c8574e8e7041b199bdd9c59a986afa7906910a81919610607d",
+              "sizeBytes": 51506295256,
+              "sourceUrl": "https://huggingface.co/FastVideo/FastH3-Omni-Comfy/blob/82eff2a6eee6c962846879f4bab52610a4df24d3/text_encoders/qwen3vl_32b_minimax_h3_bf16.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Native H3 BF16 text encoder alternative with substantially larger host/GPU memory use. Reuses an identical verified file when already installed."
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
+        },
+        {
+          "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "H3 영상 VAE"
+            }
+          },
+          "label": "H3 video VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "minimax_h3_video_vae_int8_convrot",
+          "variants": [
+            {
+              "id": "minimax_h3_video_vae_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot",
+                  "note": "H3 모델에 맞는 영상 VAE입니다. 해당 라이선스를 받은 후 ComfyUI/models/vae에 설치하세요."
+                }
+              },
+              "label": "INT8 ConvRot",
+              "filename": "minimax_h3_video_vae_int8_convrot.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e",
+              "sizeBytes": 2811065184,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Matching H3 video VAE. Install into ComfyUI/models/vae after obtaining the applicable license."
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
+        },
+        {
+          "id": "videoDecoder",
+          "label": "Optional LightVAE · Fast video decoding",
+          "translations": {
+            "ko": {
+              "label": "선택 사항 · LightVAE 빠른 영상 복원"
+            }
+          },
+          "role": "vae",
+          "directory": "LightVAE",
+          "required": false,
+          "defaultVariantId": "lightvae_lite_h3_decoder_int8_convrot",
+          "variants": [
+            {
+              "id": "lightvae_lite_h3_decoder_int8_convrot",
+              "label": "LightVAE Lite H3 decoder · INT8 ConvRot",
+              "translations": {
+                "ko": {
+                  "label": "LightVAE Lite H3 디코더 · INT8 ConvRot",
+                  "note": "영상 컴포저에서 빠른 복원을 선택할 때만 사용하는 선택형 디코더입니다. ComfyUI 0.41.0 이상이 필요하며 영상 복원 부담을 줄이는 대신 세부 묘사나 움직임에 손실이 있을 수 있어요. 기본 영상 VAE와 오디오 VAE를 대체하지 않으며 이미지·참조 인코딩에는 기존 H3 영상 VAE를 계속 사용합니다."
+                }
+              },
+              "filename": "lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "repo": "lightx2v/LightVAE",
+              "path": "lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "revision": "4925ea978147b9de492d7a5fd4f9c6d1854ca1cc",
+              "sha256": "247de59ddd078d121ba9ba4bac1bcbf1285c2ce68304d9d78eaea3e5a947a7e8",
+              "sizeBytes": 833732248,
+              "sourceUrl": "https://huggingface.co/lightx2v/LightVAE/blob/4925ea978147b9de492d7a5fd4f9c6d1854ca1cc/lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Optional decoder used only when Fast decoding is selected in Video composer. Requires ComfyUI 0.41.0 or later. Reduces video decoding cost with possible detail or motion quality loss. Does not replace the default video VAE or audio VAE; image and reference encoding continue to use the original H3 video VAE."
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
+        },
+        {
+          "id": "audioVae",
+          "translations": {
+            "ko": {
+              "label": "H3 오디오 VAE"
+            }
+          },
+          "label": "H3 audio VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "minimax_h3_audio_vae_fp32",
+          "variants": [
+            {
+              "id": "minimax_h3_audio_vae_fp32",
+              "translations": {
+                "ko": {
+                  "label": "FP32",
+                  "note": "오디오를 생성할 때 필요합니다. 해당 라이선스를 받은 후 ComfyUI/models/vae에 설치하세요."
+                }
+              },
+              "label": "FP32",
+              "filename": "minimax_h3_audio_vae_fp32.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+              "sizeBytes": 605254808,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_audio_vae_fp32.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Required when generating audio. Install into ComfyUI/models/vae after obtaining the applicable license."
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
+        }
+      ]
+    },
+    {
       "id": "wan22-i2v",
       "translations": {
         "ko": {

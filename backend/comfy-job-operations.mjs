@@ -64,7 +64,8 @@ export function comfyJobSummary(job, progress = job.progress) {
 // The owner injects its existing state store, native transport and reconciliation.
 // There is no second job database, process owner, or global cancellation path.
 export function createComfyJobOperations({ getState, getEnvironment, save, submitWorkflow, cancelOwnedJob,
-  observeJobs, getProgress = job => job.progress, isClosing = () => false, assertWorkflowAllowed = () => {} }) {
+  observeJobs, getProgress = job => job.progress, isClosing = () => false, assertWorkflowAllowed = () => {},
+  onSubmissionRejected = () => {} }) {
   const pending = new Map(), admitted = new Set(); let closed = false, closing;
   const ready = () => { if (closed || isClosing()) throw fail(503, 'ComfyUI services are shutting down.'); };
   const environment = id => { ready(); identifier(id, 'environment'); const item = getEnvironment(id); if (!item) throw fail(404, 'The ComfyUI environment was not found.'); return structuredClone(item); };
@@ -149,7 +150,8 @@ export function createComfyJobOperations({ getState, getEnvironment, save, submi
         if (!previous.promptId) throw fail(409, 'The earlier submission has no confirmed prompt ID. Inspect its request ID in AWIW job history before starting another generation.');
         return { job: summary(previous), reused: true };
       }
-      const reservation = { id: randomUUID(), environmentId, requestId, requestFingerprint: fingerprint,
+      const reservationId = randomUUID();
+      const reservation = { id: reservationId, activityReservationId: reservationId, environmentId, requestId, requestFingerprint: fingerprint,
         kind: 'execution', status: 'submitting', name, submittedAt: new Date().toISOString() };
       // Publish the reservation synchronously, before the first await, so callers
       // sharing a request ID cannot race through admission into two native POSTs.
@@ -167,6 +169,12 @@ export function createComfyJobOperations({ getState, getEnvironment, save, submi
             await save();
             throw fail(409, 'ComfyUI did not confirm this submission. Its request ID is retained to prevent duplicate generation. Inspect AWIW job history before submitting again.');
           }
+          // A source poll may already have displayed this reservation. A known
+          // rejection settles that exact journal entry without retaining a
+          // native job or preventing a corrected request from being submitted.
+          try { onSubmissionRejected({ ...structuredClone(reservation), status: 'failed',
+            finishedAt: new Date().toISOString(), error: 'The workflow submission was rejected before a native job was accepted.' }); }
+          catch { /* Activity recording cannot change submission ownership. */ }
           getState().jobs = getState().jobs.filter(job => job !== reservation); await save(); throw error;
         }
       });
