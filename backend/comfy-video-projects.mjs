@@ -1415,7 +1415,7 @@ export async function createComfyVideoProjects({
     if (!Array.isArray(body.sceneIds) || !body.sceneIds.length || body.sceneIds.length > MAX_SCENES || new Set(body.sceneIds).size !== body.sceneIds.length) throw fail(400, 'Choose one or more different scenes to generate.');
     const requireNotices = async project => {
       if (body.sceneIds.some(id => !project.scenes.some(scene => scene.id === id))) throw fail(400, 'A selected scene is not part of this project.');
-      if (assertModelNoticeAcknowledged && project.scenes.some(scene => body.sceneIds.includes(scene.id) && ['minimax-h3', 'minimax-h3-ref2va'].includes(scene.settings.recipeId))) await assertModelNoticeAcknowledged('minimax-h3');
+      if (assertModelNoticeAcknowledged && project.scenes.some(scene => body.sceneIds.includes(scene.id) && ['minimax-h3', 'minimax-h3-ref2va', 'fasth3-omni'].includes(scene.settings.recipeId))) await assertModelNoticeAcknowledged('minimax-h3');
     };
     // Admit the entire requested batch before polling or mutating its project;
     // otherwise a preceding Wan/LTX scene could submit before H3 is rejected.
