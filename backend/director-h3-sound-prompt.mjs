@@ -1,5 +1,7 @@
 // H3's generation prompt is authored model input. Saved planning prose is
 // context for the author, never text for the app to append or translate.
+import { isH3VideoRecipe } from '../src/composer-video-recipe-family.js';
+
 const copy = value => structuredClone(value);
 const baseFields = ['integrated_multimodal_description', 'overall_soundscape', 'non_diegetic_music'];
 const referenceFields = ['subject_definitions', 'summary', 'retention_analysis', 'detailed_description', 'overall_soundscape', 'non_diegetic_music'];
@@ -24,8 +26,8 @@ function inputMode(project, shot, recipe, input) {
 }
 
 export function directorH3SoundPromptGuidanceFor({ project, shot, recipe, input, native, voiceRequests, intentElements, soundPlanFingerprint }) {
-  const recipeId = typeof recipe === 'object' ? recipe?.id : project.recipeId;
-  if (!native.enabled || !/^minimax-h3(?:-|$)/.test(recipeId || '')) return { applicable: false };
+  const selectedRecipe = typeof recipe === 'object' ? recipe : project.recipeId;
+  if (!native.enabled || !isH3VideoRecipe(selectedRecipe)) return { applicable: false };
   const mode = inputMode(project, shot, recipe, input);
   const fields = mode === 'reference' ? referenceFields : baseFields;
   return {

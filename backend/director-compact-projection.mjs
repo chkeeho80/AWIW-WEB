@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { isH3VideoRecipe } from '../src/composer-video-recipe-family.js';
 
 // This adapter transports written directions. Its digests establish unchanged
 // content, never semantic agreement, depicted pixels or execution approval.
@@ -156,7 +157,7 @@ export function normalizeDirectorCompactPlanMetadata(candidate, plan, project, {
 }
 function renderPrompt(project, shot, envelope, { noSpeech = false, audioEnabled = true, finalOutcome = '' } = {}) {
   const value = story(project), names = new Map(value.characters.map(row => [row.id, row.name]));
-  const h3 = project.recipeId?.startsWith('minimax-h3'), language = project.spokenLanguage === 'Korean' ? 'Korean' : 'English';
+  const h3 = isH3VideoRecipe(project), language = project.spokenLanguage === 'Korean' ? 'Korean' : 'English';
   const lines = [`Film art direction: ${envelope.filmTreatment}`, `Opening situation: ${envelope.startState}`,
     `Entry and framing: ${envelope.entryInstruction}`, `This clip performs: ${envelope.assignedEvent}`];
   if (audioEnabled && envelope.audioTreatment) lines.push(`Whole-film audio continuity: ${envelope.audioTreatment}`);

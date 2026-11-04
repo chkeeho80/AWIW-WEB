@@ -1,4 +1,4 @@
-const h3 = recipe => recipe?.family === 'h3' || ['minimax-h3', 'minimax-h3-ref2va'].includes(recipe?.id);
+import { isH3VideoRecipe as h3 } from './composer-video-recipe-family.js';
 
 export function videoDecodingSelection(recipe, settings = {}) {
   const id = settings.decodingProfileId || 'standard';

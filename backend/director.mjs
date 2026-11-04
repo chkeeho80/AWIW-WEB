@@ -152,15 +152,16 @@ function inputObject(value) {
 }
 function settings(value) {
   if (!object(value) || JSON.stringify(value).length > 96000) throw fail(400, 'Provide valid video settings.');
-  const keys = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'output', 'autoRelease', 'random', 'referenceSourceIds', 'refImageSize', 'samplingProfileId']);
+  const keys = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'output', 'autoRelease', 'random', 'referenceSourceIds', 'refImageSize', 'samplingProfileId', 'decodingProfileId']);
   if (Object.keys(value).some(key => !keys.has(key))) throw fail(400, 'Video settings cannot contain workflow graphs or jobs.');
   for (const key of ['width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg']) if (value[key] !== undefined && (!Number.isFinite(value[key]) || value[key] < 0 || value[key] > Number.MAX_SAFE_INTEGER)) throw fail(400, `The video ${key} is invalid.`);
   for (const key of ['generateAudio', 'autoRelease', 'random']) if (value[key] !== undefined && typeof value[key] !== 'boolean') throw fail(400, `Choose a valid video ${key}.`);
   for (const key of ['recipeId', 'mode', 'prompt', 'negativePrompt', 'memoryMode', 'sourceId', 'lastSourceId', 'guideSourceId', 'samplingProfileId']) if (value[key] !== undefined) directorText(value[key], ['prompt', 'negativePrompt'].includes(key) ? 24000 : 256, `video ${key}`);
+  if (value.decodingProfileId !== undefined) directorText(value.decodingProfileId, 200, 'video decoding profile');
   if (value.refImageSize !== undefined && !['match', 'max'].includes(value.refImageSize)) throw fail(400, 'Choose match or max reference image sizing.');
   if (value.referenceSourceIds !== undefined && (!Array.isArray(value.referenceSourceIds) || value.referenceSourceIds.length > 9 || value.referenceSourceIds.some(id => !directorIdentity(id)) || new Set(value.referenceSourceIds).size !== value.referenceSourceIds.length)) throw fail(400, 'Choose up to nine distinct saved reference images.');
   for (const key of ['models', 'output']) if (value[key] !== undefined && !object(value[key])) throw fail(400, `The video ${key} must be an object.`);
-  if (value.models && Object.entries(value.models).some(([key, item]) => !['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae'].includes(key) || typeof item !== 'string' || item.length > 2048)) throw fail(400, 'Choose valid video model files.');
+  if (value.models && Object.entries(value.models).some(([key, item]) => !['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae', 'videoDecoder'].includes(key) || typeof item !== 'string' || item.length > (key === 'videoDecoder' ? 1000 : 2048))) throw fail(400, 'Choose valid video model files.');
   if (value.output && Object.entries(value.output).some(([key, item]) => key === 'folder' ? typeof item !== 'string' || item.length > 2048 : key === 'embedWorkflow' ? typeof item !== 'boolean' : key === 'format' ? !['mp4', 'webm', 'avi', 'webp'].includes(item) : true)) throw fail(400, 'Choose valid video output settings.');
   if (value.loras !== undefined && (!Array.isArray(value.loras) || value.loras.length > 16 || value.loras.some(item => !object(item)
     || Object.keys(item).some(key => !['name', 'strengthModel', 'strengthClip', 'phase'].includes(key))

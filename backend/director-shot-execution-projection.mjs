@@ -6,6 +6,7 @@ import { directorApprovedOpeningEvidence, directorOpeningPictureContext, directo
 import { directorGeneratedStorySourceCurrent } from './director-story.mjs';
 import { directorReviewedProductionAuthority } from './director-production-source.mjs';
 import { directorPlanSemanticReviewCurrent } from './director-plan-semantic-review.mjs';
+import { isH3VideoRecipe } from '../src/composer-video-recipe-family.js';
 
 // Source ownership and observed pixels remain immutable. This receipt describes
 // a fallible model-facing execution, never a new screenplay or a QA target.
@@ -27,7 +28,7 @@ export function directorShotExecutionProjectionScope({ project, shot, settings, 
   // The reviewed timed plan is the production target. Its deterministic native
   // renderer needs no new source-only AI screenplay interpretation.
   if (directorReviewedProductionAuthority(project, shot, { reviewCurrent: directorPlanSemanticReviewCurrent })) return null;
-  if (!settings?.recipeId?.startsWith('minimax-h3') || !directorStructuredPromptCurrent(shot) || !directorTimelineCurrent(shot)
+  if (!isH3VideoRecipe(settings) || !directorStructuredPromptCurrent(shot) || !directorTimelineCurrent(shot)
     || !directorGeneratedStorySourceCurrent(project) || hasHumanDirections(project) || !directorOpeningPictureContext(project, shot)) return null;
   const sourceId = settings.guideSourceId || settings.sourceId;
   const artifacts = (project.materials?.artifacts || []).filter(item => item.kind === 'opening' && item.shotId === shot.id && item.sourceId === sourceId);

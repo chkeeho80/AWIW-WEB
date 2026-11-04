@@ -1,9 +1,9 @@
 import { videoDurationOptions, requestedVideoFrameCount } from './composer-video-duration.js';
+import { videoRecipeFamily as familyOf } from './composer-video-recipe-family.js';
 
 const GiB = 1024 ** 3;
 const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
 const memory = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
-const familyOf = recipe => recipe?.family || ({ ltx23: 'ltx23', 'wan22-i2v': 'wan22', 'minimax-h3': 'h3', 'minimax-h3-ref2va': 'h3' })[recipe?.id];
 
 // This compares recorded resource settings, not the artistic quality of a take.
 // Prompt, seed, input IDs and length intentionally vary between observations.

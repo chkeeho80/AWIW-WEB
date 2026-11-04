@@ -1,5 +1,6 @@
 import { composerHint } from './composer-hints.js';
 import { videoDecodingSelection } from './composer-video-decoding.js';
+import { videoRecipeFamily } from './composer-video-recipe-family.js';
 
 // Catalog defaults are named presets, not proof that a custom file has the
 // expected architecture. Filename suggestions never participate in selection.
@@ -11,7 +12,7 @@ const modelCopy = value => Object.fromEntries(Object.keys(MODEL_LISTS).filter(ke
   .map(key => [key, typeof value?.[key] === 'string' ? value[key] : '']));
 const files = (recipe, key) => Array.isArray(recipe?.models?.[MODEL_LISTS[key]])
   ? recipe.models[MODEL_LISTS[key]].filter(value => typeof value === 'string') : [];
-const profileFamily = recipe => recipe?.family ?? ({ wan22: 'wan22', ltx23: 'ltx23', 'minimax-h3': 'h3', 'minimax-h3-ref2va': 'h3', 'fasth3-omni':'h3' }[recipe?.id] || '');
+const profileFamily = videoRecipeFamily;
 
 // Every recipe here renders one video. Reference conditioning changes the
 // ingredients of that video, independently of Director sequencing.

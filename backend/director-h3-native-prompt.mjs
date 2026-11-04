@@ -8,6 +8,7 @@ import { directorGeneratedStorySourceCurrent } from './director-story.mjs';
 import { directorShotExecutionProjectionCurrent } from './director-shot-execution-projection.mjs';
 import { directorReviewedProductionAuthority } from './director-production-source.mjs';
 import { directorPlanSemanticReviewCurrent } from './director-plan-semantic-review.mjs';
+import { isH3VideoRecipe } from '../src/composer-video-recipe-family.js';
 
 // This is a native model projection, never an alternative screenplay or a
 // shortened inspection contract. The original shot/source/timeline stays saved.
@@ -66,7 +67,7 @@ function speakers(project) {
 
 export function directorH3NativeShotPrompt(project, shot, settings, { referenceBindings = [], openingEvidence = null,
   finalOutcome = '', guideAuthority = '', executionProjection = null, environmentId = project.environmentId } = {}) {
-  if (!settings?.recipeId?.startsWith('minimax-h3') || !directorStructuredPromptCurrent(shot)) return null;
+  if (!isH3VideoRecipe(settings) || !directorStructuredPromptCurrent(shot)) return null;
   const story = project.story || {}, timed = directorTimelineCurrent(shot), timeline = timed ? shot.timeline : null;
   const reviewedPlan = directorReviewedProductionAuthority(project, shot, { reviewCurrent: directorPlanSemanticReviewCurrent });
   const group = directorContinuityStateCurrent(shot) ? directorContinuityGroup(story, shot) : null;

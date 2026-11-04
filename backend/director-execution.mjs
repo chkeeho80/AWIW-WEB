@@ -11,6 +11,7 @@ import { directorH3NativeShotPrompt, DIRECTOR_H3_NATIVE_PROMPT_VERSION } from '.
 import { directorShotExecutionProjectionScope, directorShotExecutionProjectionCurrent } from './director-shot-execution-projection.mjs';
 import { directorWithProductionReadSnapshot, directorProductionSnapshotRead } from './director-production-source.mjs';
 import { directorVideoSettings, compileDirectorReferencePrompt as compileReferencePrompt } from './director-video-settings.mjs';
+import { isH3VideoRecipe } from '../src/composer-video-recipe-family.js';
 
 const clone = value => structuredClone(value);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -112,7 +113,7 @@ function comparableSettings(settings, { random = false, continuation = null } = 
   value.negativePrompt ??= ''; value.generateAudio ??= false; value.memoryMode ??= 'balanced';
   value.models = Object.fromEntries(['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae'].map(key => [key, value.models?.[key] || '']));
   value.loras ??= []; value.output = { folder: '', embedWorkflow: true, format: 'mp4', ...value.output };
-  if (value.recipeId?.startsWith('minimax-h3')) value.samplingProfileId ||= 'base';
+  if (isH3VideoRecipe(value)) value.samplingProfileId ||= value.recipeId === 'fasth3-omni' ? 'fasth3-omni-8step' : 'base';
   if (random) delete value.seed;
   if (continuation) delete value.sourceId; // Actual extracted frame is a take dependency, not a user input.
   if (continuation?.target === 'guide') delete value.guideSourceId;

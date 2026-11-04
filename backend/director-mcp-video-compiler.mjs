@@ -9,6 +9,7 @@ import { prepareDirectorSoundGeneration } from './director-mcp-sound-plan.mjs';
 import { assertDirectorMaterialPreparation } from './director-mcp-materials.mjs';
 import { directorProductionShotBasis } from './director-mcp-production.mjs';
 import { directorFinalPromptAudit } from './director-mcp-prompt-audit.mjs';
+import { isH3VideoRecipe } from '../src/composer-video-recipe-family.js';
 
 const copy = value => structuredClone(value);
 const fail = (statusCode, message, code = 'director_external_execution_invalid') => Object.assign(new Error(message), { statusCode, code });
@@ -105,7 +106,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       // H3's first/last-frame instructions use Picture ordinals even when the
       // input is a pinned sourceId rather than a reference-image list. Only
       // the actual image slots qualify; source ownership is checked below.
-      const nativePictureCount = /^minimax-h3(?:-|$)/.test(recipe.id) && mode === 'image'
+      const nativePictureCount = isH3VideoRecipe(recipe) && mode === 'image'
         ? 1 + Number(Boolean(settings.lastSourceId)) : 0;
       settings.prompt = compileDirectorReferencePrompt(settings.prompt, references, [], false, null, { nativePictureCount });
     }

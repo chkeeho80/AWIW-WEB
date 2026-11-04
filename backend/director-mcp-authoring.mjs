@@ -20,9 +20,15 @@ const requestId = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9
 const number = z.number().finite().min(0).max(Number.MAX_SAFE_INTEGER);
 const refIds = z.array(identity).max(9);
 const language = z.enum(['English', 'Korean']);
-const models = z.strictObject(Object.fromEntries(['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae'].map(key => [key, text(2048).optional()])));
+const models = z.strictObject({
+  ...Object.fromEntries(['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae'].map(key => [key, text(2048).optional()])),
+  videoDecoder: text(1000).optional(),
+});
 export const directorMcpVideoSettingsSchema = z.strictObject({
   ...Object.fromEntries(['recipeId', 'mode', 'memoryMode', 'sourceId', 'lastSourceId', 'guideSourceId', 'samplingProfileId'].map(key => [key, text(256).optional()])),
+  // Store the selected catalog identity; the shared Video preflight remains
+  // authoritative for supported decoders and installed model files.
+  decodingProfileId: text(200).optional(),
   prompt: text(24000).optional(), negativePrompt: text(24000).optional(),
   ...Object.fromEntries(['width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg'].map(key => [key, number.optional()])),
   ...Object.fromEntries(['generateAudio', 'autoRelease', 'random'].map(key => [key, z.boolean().optional()])),
