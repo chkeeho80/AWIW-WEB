@@ -108,7 +108,8 @@
   background:var(--studio-input,var(--background)); color:var(--ink); font:inherit; font-size:12px;
 }
 .character-studio select option { color:var(--ink); background:var(--studio-input,var(--surface)); }
-.character-studio :is(button,input,select,textarea):focus-visible, .character-studio summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.character-studio :is(button,summary):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+:root[data-ui=studio] .character-studio :is(input,select,textarea):is(:focus,:focus-visible) {outline:none;outline-offset:0;box-shadow:none;border-color:var(--border-strong,var(--line));}
 .character-studio :is(button,input,select,textarea):disabled { opacity:.5; cursor:not-allowed; }
 .character-studio .button {
   display:inline-flex; align-items:center; justify-content:center; min-width:0; min-height:32px; gap:6px;
@@ -333,23 +334,17 @@
 .character-studio .cs-prompt-tools {display:flex;justify-content:flex-end;gap:6px;margin-top:4px;}
 .character-studio .cs-prompt details {margin-top:8px;font-size:11px;color:var(--muted);}
 .character-studio .cs-prompt details > summary {cursor:pointer;}
-.character-studio .cs-results-heading {flex-wrap:wrap;}
-.character-studio .cs-result-tabs {display:flex;gap:4px;}
-.character-studio .cs-result-tabs .button {min-height:30px;padding:5px 9px;white-space:nowrap;}
-.character-studio .cs-result-tabs .button[aria-pressed=true] {color:var(--accent);background:var(--studio-selection-fill,var(--accent-soft));border-color:var(--accent);}
-.character-studio .cs-character-workspace {display:flex;flex-direction:column;overflow:hidden;}
+.character-studio .cs-character-workspace {display:grid;grid-template-columns:clamp(200px,28%,320px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);overflow:hidden;}
 .character-studio .cs-identity-pane {flex:1;min-height:0;align-items:stretch;overflow:hidden;gap:10px;}
 .character-studio .cs-candidate-stage {flex:1 1 0;min-height:80px;background:var(--studio-preview,var(--background));}
 .character-studio .cs-portrait {height:100%;}
 .character-studio .cs-portrait-open {flex:1 1 0;overflow:hidden;}
 .character-studio .cs-portrait figcaption {max-width:640px;margin:auto;}
 .character-studio .cs-candidate-strip {justify-content:flex-start;max-width:100%;}
-.character-studio .cs-result-actions {justify-content:flex-end;}
-.character-studio .cs-result-actions .button {white-space:nowrap;}
-.character-studio .cs-reference-pane {flex:1;min-height:0;border-left:0;}
+.character-studio .cs-result-actions {flex-direction:column;align-items:stretch;}
+.character-studio .cs-result-actions .button {justify-content:center;white-space:nowrap;}
+.character-studio .cs-reference-pane {min-height:0;border-left:1px solid var(--line);}
 .character-studio .cs-reference-scroll {flex:1 1 0;min-height:0;overflow:auto;}
-.character-studio .cs-representative-summary {display:flex;align-items:center;gap:9px;padding:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:12px;cursor:pointer;}
-.character-studio .cs-representative-summary img {width:32px;height:42px;object-fit:contain;border:1px solid var(--line);}
 @media(max-width:1000px) {
  .character-studio .cs-workspace[data-workbench-region-layout] {display:flex;flex-direction:column;overflow:auto;gap:12px;}
  .character-studio .cs-setup.workbench-region-panel {flex:none;max-height:420px;}
@@ -368,6 +363,6 @@
  .character-studio .character-generation-region-rail {display:none;}
  .character-studio .cs-generation[data-character-generation-region-collapsed=true] .character-generation-region-rail {display:flex;width:100%;height:32px;flex-direction:row;}
  .character-studio .character-generation-region-label {writing-mode:horizontal-tb;}
- .character-studio .cs-results-heading {align-items:flex-start;}
- .character-studio .cs-result-actions {justify-content:flex-start;}
+ .character-studio .cs-character-workspace {grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+ .character-studio .cs-result-actions .button {font-size:10px;padding-inline:5px;}
 }
