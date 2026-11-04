@@ -11,6 +11,7 @@ import { createDirectorChatTools } from './director-chat-tools.mjs';
 import { DIRECTOR_CHAT_QUEUE_LIMIT, directorChatQueueState, directorChatPending, directorChatContextMessage, directorChatQueueSummary } from './director-chat-queue.mjs';
 import { nativeDirectorActor, NATIVE_CODEX_EVIDENCE_PROFILES } from '../mcp/actor.mjs';
 import { SYNAVIQUE_APP_APPROVAL_MODES, synaviqueAppApprovalMode } from './synavique-app-permissions.mjs';
+import { DIRECTOR_CHAT_CONTINUATION, directorChatOperationAdmission, directorChatAdmissionKey, waitForDirectorChatOperations } from './director-chat-continuation.mjs';
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const fail = (code, message, status = 409) => synaviqueError(message, status, code);
@@ -28,7 +29,7 @@ const validate = (body, fields) => {
 // Dedicated work conversations reuse the existing owners and native permissions.
 // The server records execution mode on admission; old queued reads stay reads.
 export async function createDirectorChatService({ dataDir, synavique, director, providers = {}, toolsFactory = createDirectorChatTools, workspaceState, sharedRequest, executionMode = 'production', nativeEvidenceProfile = NATIVE_CODEX_EVIDENCE_PROFILES.ordered,
-  conversationPurpose = 'director-film', apiBase = '/api/director/projects', readWork, buildWorkPrompt, appProfileFactory } = {}) {
+  conversationPurpose = 'director-film', apiBase = '/api/director/projects', readWork, buildWorkPrompt, appProfileFactory, continuationOptions = {} } = {}) {
   const purpose = conversationPurpose;
   if (!['director-film', 'director-ai-influencer'].includes(purpose) || !['/api/director/projects', '/api/ai-influencer/works'].includes(apiBase)
     || (purpose === 'director-ai-influencer') !== (apiBase === '/api/ai-influencer/works')
@@ -43,6 +44,10 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
   emitter.setMaxListeners(100);
   let closed = false;
   const executeProvider = providers.runProvider || runProvider;
+  const continuationClock = continuationOptions.clock || Date.now;
+  const continuationPolicy = { ...DIRECTOR_CHAT_CONTINUATION, ...continuationOptions.policy };
+  for (const key of Object.keys(DIRECTOR_CHAT_CONTINUATION)) if (!Number.isSafeInteger(continuationPolicy[key]) || continuationPolicy[key] < 1
+    || continuationPolicy[key] > DIRECTOR_CHAT_CONTINUATION[key]) throw new TypeError('Use bounded Film continuation limits.');
   const providerReady = async () => {
     const health = providers.health ? await providers.health() : await synavique.health(false);
     return (health.providers || []).map(item => ({ id: item.id, installed: item.installed === true,
@@ -168,13 +173,14 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       `Current user request: ${content}`,
     ].join('\n\n');
   }
-  async function execute(id, room, current, run, user, assistant, content, binding) {
+  async function executeTurn(id, room, current, run, user, assistant, content, binding) {
     const mode = user.execution.executionMode === 'production' ? 'production' : 'read-only';
     const actor = !appProfileFactory && room.provider === 'codex' ? nativeDirectorActor({ provider: 'codex', workId: id, chatId: room.id, evidenceProfile: nativeEvidenceProfile }) : undefined;
     const execution = { runId: run.id, requestId: user.execution.requestId, projectId: id, admittedRevision: current.revision,
       target: binding, startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false, executionMode: mode,
       stage: mode === 'production' ? 'work-conversation' : 'connection-preview' };
-    let bridge, streamed = '', published = 0, timer, finishStatus = 'info', advanceQueue = false;
+    let bridge, streamed = '', published = 0, timer, finishStatus = 'info', turnOpen = true;
+    run.turnAdmissions = new Map(); run.ownerFailure = false;
     const delivery = [];
     const flush = () => {
       clearTimeout(timer); timer = null;
@@ -198,7 +204,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       onChange: () => emit(id, room, 'running', publicRun(run)), onRecord: (_message, value) => activity(value) });
     emit(id, room, 'changed'); emit(id, room, 'running', publicRun(run));
     try {
-      const active = async () => !closed && runs.get(id) === run && !run.controller.signal.aborted && roomFor(id)?.id === room.id && Boolean(await project(id));
+      const active = async () => turnOpen && !closed && runs.get(id) === run && !run.controller.signal.aborted && roomFor(id)?.id === room.id && Boolean(await project(id));
       run.acceptedIntentDigest = binding?.intentDigest || binding?.bindingDigest;
       bridge = appProfileFactory ? await appProfileFactory({ workId: id, roomId: room.id, runId: run.id, provider: room.provider, conversationPurpose: purpose, executionMode: mode,
         isActive: active, signal: run.controller.signal,
@@ -219,15 +225,37 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
         },
         onActivity: activity,
         request: async (request, context = {}) => {
-          await project(id);
+          const before = await project(id);
+          if (before.revision !== run.authorizedRevision) run.continuationBlocked ||= 'work-changed-outside-current-response';
           const signal = context.signal ? AbortSignal.any([run.controller.signal, context.signal]) : run.controller.signal;
-          const value = await director.handle({ ...request, query: new URLSearchParams(request.query || {}), body: request.body || {}, signal, actor });
-          if (!value || value.status >= 400) throw Object.assign(fail('DIRECTOR_CHAT_TOOL_FAILED', 'The Director owner request did not finish.', value?.status || 404), { director: value?.data?.error });
-          if (request.method && request.method !== 'GET' && Number.isSafeInteger(value.data?.project?.revision)) run.authoredRevision = value.data.project.revision;
+          let value;
+          try {
+            value = await director.handle({ ...request, query: new URLSearchParams(request.query || {}), body: request.body || {}, signal, actor });
+            if (!value || value.status >= 400) throw Object.assign(fail('DIRECTOR_CHAT_TOOL_FAILED', 'The Director owner request did not finish.', value?.status || 404), { director: value?.data?.error });
+          } catch (error) {
+            // This exact code is emitted by the owner's parser before any
+            // generation admission. Other 400/409, transport and rate failures
+            // may have side effects and must not inherit this exception.
+            const rejectedBeforeExecution = error.statusCode === 400
+              && [error.code, error.director?.code].includes('director_mcp_schema_invalid');
+            if (!rejectedBeforeExecution) run.ownerFailure = true;
+            throw error;
+          }
+          if (request.method && request.method !== 'GET' && value.data?.project?.id === id && Number.isSafeInteger(value.data?.project?.revision)) {
+            run.authoredRevision = value.data.project.revision; run.authorizedRevision = value.data.project.revision;
+          }
+          if (mode === 'production' && purpose === 'director-film' && !binding?.nodeId) {
+            const admitted = directorChatOperationAdmission(id, request, value.data, { beforeRevision: before.revision });
+            if (admitted && !run.seenOperations.has(directorChatAdmissionKey(admitted))) {
+              if (run.turnAdmissions.size >= 8) run.continuationBlocked ||= 'continuation-admission-limit';
+              else run.turnAdmissions.set(directorChatAdmissionKey(admitted), admitted);
+            }
+          }
           return value.data;
         } });
       const result = await executeProvider({ provider: room.provider, settings: room.settings, sessionId: null, freshSession: true,
-        cwd: room.settings.projectPath, prompt: prompt(room, current, content, binding, mode), attachments: [],
+        cwd: room.settings.projectPath, prompt: prompt(room, current, content, binding, mode) + (run.continuationTurn ?
+          '\n\nServer continuation of the SAME original user request, not a new user instruction: an operation admitted by this response finished. Read awiw_app_director_film_get for the current exact work, retrieve actual current media evidence before judgment, then follow its existing workflow within the original request and permissions. A receipt, ASR transcript or completion event is not viewing, listening, review pass or acceptance. Preserve originals and failed records. Do not repeat an operation or claim new user approval.' : ''), attachments: [],
         ...(appProfileFactory ? { appProfile: bridge.profile } : { directorProfile: bridge.profile }),
         signal: run.controller.signal, onInteraction: (request, options = {}) => run.broker.ask({ provider: room.provider, messageId: assistant.id, request, signal: options.signal }),
         onEvent: event => {
@@ -248,12 +276,13 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       if (run.controller.signal.aborted) throw fail('CANCELLED', 'Director response stopped.');
       const finished = store.updateMessage(assistant.id, { content: result.text || streamed, status: 'complete', usage: result.usage ?? null,
         execution: { finishedAt: new Date().toISOString(), materialDelivery: delivery, targetCurrent: checked.current === true } });
-      if (checked.current === true) { updateQueue(room, user, 'reviewed', { reason: null }); advanceQueue = true; }
+      if (checked.current === true) updateQueue(room, user, 'reviewed', { reason: null });
       else {
         updateQueue(room, user, 'needs-review', { reason: 'target-changed-during-response' });
         pausePending(id, room, 'previous-target-changed-explicit-resume-required', user.id);
       }
       emit(id, room, 'delta', { messageId: assistant.id, provider: room.provider, content: finished.content, text: '', status: 'complete', execution: finished.execution });
+      return { successful: checked.current === true, advanceQueue: checked.current === true, actor, activity };
     } catch (error) {
       flush(); const cancelled = run.controller.signal.aborted;
       finishStatus = cancelled ? 'cancelled' : 'error';
@@ -266,16 +295,120 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       updateQueue(room, user, cancelled ? 'paused' : 'error', { reason: cancelled ? 'response-stopped-explicit-resume-required' : failure.code });
       pausePending(id, room, cancelled ? 'response-stopped-explicit-resume-required' : 'previous-response-failed-explicit-resume-required');
       emit(id, room, 'delta', { messageId: assistant.id, provider: room.provider, content: finished.content, text: '', status: finished.status, execution: finished.execution });
+      return { successful: false, advanceQueue: false };
     } finally {
+      turnOpen = false;
       clearTimeout(timer); run.broker.cancel(); await Promise.resolve().then(() => bridge?.close()).catch(() => {});
-      try { store.finishActivities(assistant.id, finishStatus); }
-      finally {
-        if (runs.get(id) === run) runs.delete(id);
-        emit(id, room, 'done', { runId: run.id });
-        if (!closed && advanceQueue && !run.controller.signal.aborted) void withMutation(id, () => startNext(id, room, run.chain + 1)).catch(() => {
-          try { pausePending(id, room, 'queue-inspection-failed-explicit-resume-required'); } catch { /* A storage failure never retries native input. */ }
+      store.finishActivities(assistant.id, finishStatus);
+    }
+  }
+  async function execute(id, room, current, run, user, assistant, content, binding) {
+    let advanceQueue = false;
+    const rootMessageId = user.id, rootRequestId = user.execution.requestId;
+    const deadline = continuationClock() + continuationPolicy.deadlineMs;
+    run.seenOperations = new Set(); run.seenBases = new Set(); run.continuationTurn = 0; run.authorizedRevision = current.revision;
+    const deadlineTimer = setTimeout(() => { run.deadlineExpired = true; run.controller.abort(); }, continuationPolicy.deadlineMs);
+    deadlineTimer.unref();
+    const latestUser = () => store.getMessage(room.id, rootMessageId);
+    const queuedUser = () => store.listPromptMessages(room.id).some(item => item.id !== rootMessageId && item.role === 'user'
+      && ['accepted', 'queued'].includes(directorChatQueueState(item)));
+    const checkpoint = (state, reason, operations = []) => store.updateMessage(rootMessageId, { execution: { continuation: {
+      state, reason: reason || null, turn: run.continuationTurn, rootRequestId, workId: id, roomId: room.id,
+      operations: operations.map(item => ({ kind: item.kind, requestId: item.requestId, operationId: item.operationId, basis: item.basis })),
+      deadline: new Date(deadline).toISOString(), updatedAt: new Date().toISOString() } } });
+    const pause = (reason, priority = false) => {
+      checkpoint('paused', reason);
+      // A later explicit instruction owns the queue. The older response must
+      // not block it or restart behind it without another explicit request.
+      updateQueue(room, latestUser(), priority ? 'reviewed' : 'paused', { reason }); emit(id, room, 'changed');
+    };
+    const guard = async () => {
+      if (closed || runs.get(id) !== run || run.controller.signal.aborted) return 'response-stopped-explicit-resume-required';
+      if (continuationClock() >= deadline) return 'continuation-deadline-explicit-resume-required';
+      if (roomFor(id)?.id !== room.id || roomFor(id)?.provider !== room.provider) return 'work-conversation-changed';
+      if (queuedUser()) return 'newer-explicit-user-message-takes-priority';
+      if ((await project(id)).revision !== run.authorizedRevision) return 'work-changed-outside-current-response';
+      return run.continuationBlocked || null;
+    };
+    try {
+      for (;;) {
+        const turn = await executeTurn(id, room, current, run, user, assistant, content, binding);
+        advanceQueue = turn.advanceQueue;
+        if (!turn.successful) {
+          if (run.turnAdmissions.size) pause('response-failed-explicit-resume-required');
+          break;
+        }
+        if (purpose !== 'director-film' || appProfileFactory || user.execution.executionMode !== 'production' || binding?.nodeId) break;
+        const admissions = [...run.turnAdmissions.values()];
+        if (!admissions.length) {
+          if (run.continuationTurn) {
+            const reason = await guard();
+            if (reason) pause(reason, queuedUser());
+            else {
+              const film = await director.mcpFilm.currentState(id, { actor: turn.actor });
+              const after = await guard(), next = film?.workflow?.continuation || film?.continuation;
+              if (after || film?.projectId !== id || film?.projectRevision !== run.authorizedRevision || film?.workflow?.currentSnapshot === false || !next || next.aiWorkRemaining === true)
+                pause(after || 'continuation-no-new-owned-operation-explicit-resume-required', queuedUser());
+              else { checkpoint('complete'); updateQueue(room, latestUser(), 'reviewed', { reason: null }); }
+            }
+          }
+          break;
+        }
+        if (run.ownerFailure) { pause('owner-request-failed-no-automatic-retry'); break; }
+        if (run.continuationTurn >= continuationPolicy.maxTurns) { pause('continuation-turn-limit-explicit-resume-required'); break; }
+        for (const item of admissions) run.seenOperations.add(directorChatAdmissionKey(item));
+        checkpoint('waiting', null, admissions); updateQueue(room, latestUser(), 'reviewing', { reason: 'waiting-original-owned-operation' });
+        const waitActivity = { id: 'director-continuation-wait', kind: 'status', label: 'Waiting for the original operation',
+          detail: 'The local server is waiting; no additional AI request is sent. Stop remains available.', status: 'running' };
+        turn.activity(waitActivity); emit(id, room, 'running', publicRun(run));
+        const waited = await waitForDirectorChatOperations(admissions, { guard, signal: run.controller.signal, deadline, clock: continuationClock,
+          sleep: continuationOptions.sleep, policy: continuationPolicy, read: item => item.kind === 'shot'
+            ? director.mcpExecution.operationGet(item.operationId) : item.kind === 'render'
+              ? director.mcpFilm.operationGet(id, item.operationId) : director.mcpFilm.audioAnalysisGet(id, item.requestId, turn.actor) });
+        turn.activity({ ...waitActivity, status: waited.state === 'ready' ? 'complete' : 'info', label: waited.state === 'ready' ? 'Original operation finished' : 'Automatic continuation paused' });
+        if (waited.state !== 'ready') { pause(waited.reason, queuedUser()); break; }
+        if (admissions.some(item => run.seenBases.has(item.kind + ':' + item.basis))) { pause('continuation-repeated-operation-basis-explicit-resume-required'); break; }
+        for (const item of admissions) run.seenBases.add(item.kind + ':' + item.basis);
+        const next = await withMutation(id, async () => {
+          const reason = await guard(); if (reason) return { reason };
+          // The current owner projection decides whether work remains. It does
+          // not judge media, grant approval or authorize another generation.
+          const film = await director.mcpFilm.currentState(id, { actor: turn.actor });
+          const after = await guard(); if (after) return { reason: after };
+          const continuation = film?.workflow?.continuation || film?.continuation;
+          if (film?.projectId !== id || film?.projectRevision !== run.authorizedRevision || film?.workflow?.currentSnapshot === false || !continuation || continuation.phase === 'stopped') return { reason: 'current-film-continuation-unavailable' };
+          if (continuation.aiWorkRemaining !== true) return { finished: true };
+          if (['waiting-original-operation', 'waiting-original-audio-analysis'].includes(continuation.phase)) return { reason: 'other-unadmitted-operation-still-waiting' };
+          if (continuationClock() >= deadline) return { reason: 'continuation-deadline-explicit-resume-required' };
+          current = await project(id); binding = await captureTarget(id, current);
+          if (await guard()) return { reason: 'work-changed-before-continuation' };
+          run.continuationTurn++; checkpoint('running', null, admissions);
+          user = updateQueue(room, latestUser(), 'reviewing', { binding, reason: null });
+          assistant = store.addMessage(room.id, { role: 'assistant', provider: room.provider, kind: 'director-chat', content: '', status: 'streaming', parentId: rootMessageId,
+            execution: { runId: run.id, requestId: rootRequestId, projectId: id, admittedRevision: current.revision, target: binding,
+              continuationTurn: run.continuationTurn, startedAt: new Date().toISOString(), sessionMode: 'fresh', mainSession: false,
+              executionMode: 'production', stage: 'work-conversation' } });
+          return { continued: true };
         });
+        if (!next.continued) {
+          if (next.finished) { checkpoint('complete', null, admissions); updateQueue(room, latestUser(), 'reviewed', { reason: null }); }
+          else pause(next.reason, queuedUser());
+          break;
+        }
       }
+    } catch {
+      // Failure/unknown/429 and persistence errors never launch a replacement
+      // provider turn. A reboot may only expose the paused original request.
+      try { pause(run.deadlineExpired ? 'continuation-deadline-explicit-resume-required'
+        : run.controller.signal.aborted ? 'response-stopped-explicit-resume-required' : 'continuation-inspection-failed-no-automatic-retry'); } catch { /* Preserve committed history. */ }
+      advanceQueue = false;
+    } finally {
+      clearTimeout(deadlineTimer);
+      if (runs.get(id) === run) runs.delete(id);
+      emit(id, room, 'done', { runId: run.id });
+      if (!closed && advanceQueue && !run.controller.signal.aborted) void withMutation(id, () => startNext(id, room, run.chain + 1)).catch(() => {
+        try { pausePending(id, room, 'queue-inspection-failed-explicit-resume-required'); } catch { /* Never retry native input. */ }
+      });
     }
   }
   async function startNext(id, room, chain = 1) {
@@ -429,7 +562,10 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     async stop() {
       closed = true; for (const run of runs.values()) run.controller.abort();
       await Promise.allSettled([...mutations.values(), ...runs.values()].map(run => run?.promise || run));
-      for (const [id, room] of knownRooms) pausePending(id, room, 'app-stopped-explicit-resume-required');
+      for (const [id, room] of knownRooms) {
+        const retained = store.getOwnedRoom(purpose, id);
+        if (retained?.id === room.id && !retained.deletedAt) pausePending(id, room, 'app-stopped-explicit-resume-required');
+      }
       for (const close of [...clients]) close(); emitter.removeAllListeners();
     },
     async close() { await service.stop(); },
