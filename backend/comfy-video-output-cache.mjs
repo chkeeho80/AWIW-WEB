@@ -1,6 +1,7 @@
 import { mkdir, realpath, lstat, open, rename, unlink } from 'node:fs/promises';
 import { resolve, join, extname } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { isGeneratedVideoOutput } from './comfy-video-project-records.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const MAX_BYTES = 4 * 1024 ** 3;
@@ -69,7 +70,7 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
     if (job.status !== 'complete') throw fail(409, 'Wait for this scene to finish before using its video.');
     const file = job.files?.[fileIndex], extension = extname(file?.filename || '').toLowerCase();
     const mimeType = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' }[extension];
-    if (!file || !mimeType) throw fail(404, 'This job does not contain the selected video.');
+    if (!file || !mimeType || !isGeneratedVideoOutput(file)) throw fail(404, 'This job does not contain the selected generated video output.');
     const key = createHash('sha256').update(JSON.stringify([environmentId, promptId, file])).digest('hex'), path = join(rootReal, key);
     if (!pending.has(key)) {
       const operation = download(environment, file, path); pending.set(key, operation);

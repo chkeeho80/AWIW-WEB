@@ -8,6 +8,7 @@ import { encodeVideoProjectStartup, readVideoProjectStartup, stripVideoProjectSt
 import {
   videoRecordDigest as digest, videoProjectAuthoringFingerprint as authoringFingerprint,
   savedVideoFile as videoFile, videoTrimRange as trimRange,
+  isGeneratedVideoOutput,
   videoSceneAdmissionFingerprint as directorSceneAdmission,
   videoSceneInspectionFingerprint as inspectionSceneFingerprint,
   videoCandidateInspectionFingerprint as inspectionCandidateFingerprint,
@@ -204,7 +205,7 @@ export function videoProjectRecentPreview(project, exports = project?.exports ||
     const environmentId=candidate.environmentId||project.environmentId;
     if (candidate.status!=='complete'||!id(candidate.promptId)||!id(environmentId)) continue;
     const files=Array.isArray(candidate.files)?candidate.files:[];
-    const playable=files.map((file,index)=>({file,index})).filter(({file})=>file&&file.role!=='download'&&/\.(?:mp4|webm|mov|avi)$/i.test(file.filename||'')&&(!file.mimeType||file.mimeType.startsWith('video/')));
+    const playable=files.map((file,index)=>({file,index})).filter(({file})=>isGeneratedVideoOutput(file)&&file.role!=='download'&&/\.(?:mp4|webm|mov|avi)$/i.test(file.filename||'')&&(!file.mimeType||file.mimeType.startsWith('video/')));
     const chosen=playable.find(({file})=>file.role==='preview')||playable[0];if(!chosen)continue;
     const index=Number.isInteger(chosen.file.index)?chosen.file.index:chosen.index;
     const expected=`/api/comfy/environments/${encodeURIComponent(environmentId)}/output?${new URLSearchParams({promptId:candidate.promptId,index:String(index)})}`;
@@ -358,7 +359,7 @@ export async function createComfyVideoProjects({
       || admission.sceneFingerprint !== inspectionSceneFingerprint(scene) || !/^[a-f0-9]{64}$/.test(admission.prerequisiteFingerprint || '') || admission.prerequisiteFingerprint !== inspectionPrerequisiteFingerprint(project, scene)
       || !unfinished && admission.candidateFingerprint !== inspectionCandidateFingerprint(candidate) || !plain(admission.baseSettings)
       || admission.baseSettingsFingerprint !== digest(admission.baseSettings)
-      || !candidate.files?.some(file => /\.mp4$/i.test(file?.filename || '') && (!file.mimeType || file.mimeType === 'video/mp4'))) return null;
+      || !candidate.files?.some(file => isGeneratedVideoOutput(file) && /\.mp4$/i.test(file?.filename || '') && (!file.mimeType || file.mimeType === 'video/mp4'))) return null;
     return clone(candidate);
   }
 
@@ -626,7 +627,7 @@ export async function createComfyVideoProjects({
         if (source.kind === 'job') {
           const owner = source.environmentId || environmentId;
           const job = normalizeJob(await getJob(owner, source.promptId), owner), file = job.files?.[source.fileIndex];
-          if (job.status !== 'complete' || !file || !/\.(mp4|webm|mov)$/i.test(file.filename || '') || file.mimeType && !file.mimeType.startsWith('video/')) throw fail(409, 'Insert a completed video result into the timeline.');
+          if (job.status !== 'complete' || !isGeneratedVideoOutput(file) || !/\.(mp4|webm|mov)$/i.test(file.filename || '') || file.mimeType && !file.mimeType.startsWith('video/')) throw fail(409, 'Insert a completed generated video result into the timeline.');
           info = sourceInfo(file);
         } else if (!media.probe) throw fail(409, 'Video asset inspection is unavailable.');
         if (media.probe) info = sourceInfo(await media.probe(environmentId, { source }));

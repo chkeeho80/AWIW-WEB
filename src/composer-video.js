@@ -220,7 +220,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     },onBusyChange:()=>paintToolbar(),openSetup:()=>aiSetup.open(),openModels:()=>navigate('comfy',modelHubTarget({environmentId:state.environmentId,bundleId:'ltx23',componentIds:['textEncoder'],returnTo:'composer/video'}))});
   const takeIsLinked = (sceneId,promptId) => state.project?.scenes.some(item=>(!sceneId||item.continuation?.sceneId===sceneId)&&item.continuation?.candidateId===promptId)||state.project?.timeline?.some(item=>item.source.kind==='job'&&item.source.promptId===promptId);
   const enhanceContextChoices = () => host && enhanceChoicePickers(host,{selector:'[data-cv-environment],[data-cv-field=recipeId],[data-cv-field=mode]',signal:controller?.signal});
-  const videoFile = job => {const files=job?.files||[],playable=item=>item.role!=='download'&&safeVideoMediaUrl(item.url)&&(/\.(mp4|webm|mov|avi)$/i.test(item.filename||'')||item.mimeType?.startsWith('video/'));return files.find(item=>item.role==='preview'&&playable(item))||files.find(playable);};
+  const videoFile = job => {const files=job?.files||[],playable=item=>(!item.type||item.type==='output')&&item.role!=='download'&&safeVideoMediaUrl(item.url)&&(/\.(mp4|webm|mov|avi)$/i.test(item.filename||'')||item.mimeType?.startsWith('video/'));return files.find(item=>item.role==='preview'&&playable(item))||files.find(playable);};
+  const videoFileIndex=(job,file)=>Number.isInteger(file?.index)&&file.index>=0?file.index:(job?.files||[]).findIndex(item=>item.url===file?.url);
   const mediaDurationKey=file=>file?.url?state.environmentId+'|'+file.url.split('#')[0]+'|'+(file.revision||''):'';
   const selectedCandidate = item => item?.candidates?.find(candidate=>candidate.promptId===item.selectedCandidateId);
   const thumb = (candidate,sourceId='') => {
@@ -342,7 +343,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(job?.status!=='complete'||!file)return null;
     if(state.previewSource?.kind==='asset')return {key:'asset:'+state.previewSource.assetId,assetId:state.previewSource.assetId,file};
     const environmentId=state.previewSource?.environmentId||jobEnvironment(job),recorded=findJob(job.promptId,environmentId)||job;
-    const fileIndex=state.previewSource?.kind==='job'?state.previewSource.fileIndex:(recorded.files||[]).findIndex(item=>item.url===file.url);
+    const fileIndex=videoFileIndex(recorded,file);
     if(!job.settings||!Number.isInteger(fileIndex)||fileIndex<0)return null;
     return {key:JSON.stringify([environmentId,job.promptId,fileIndex,file.url]),environmentId,promptId:job.promptId,fileIndex,file,registration:recorded.assetRegistrations?.[fileIndex]||job.assetRegistrations?.[fileIndex]};
   }
@@ -363,7 +364,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if(own===epoch){openingResultKey='';paintResults();}
     }
   }
-  const jobSource=job=>({kind:'job',promptId:job.promptId,fileIndex:Math.max(0,(job.files||[]).indexOf(videoFile(job))),...(jobEnvironment(job)!==state.environmentId?{environmentId:jobEnvironment(job)}:{})});
+  const jobSource=job=>({kind:'job',promptId:job.promptId,fileIndex:Math.max(0,videoFileIndex(job,videoFile(job))),...(jobEnvironment(job)!==state.environmentId?{environmentId:jobEnvironment(job)}:{})});
   function sourceName(source,fallback=''){
     if(readOnlyProject()){
       const placement=archiveItems().find(item=>item.id===state.clipId);
@@ -400,7 +401,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function sourceJob(source,info,latest){
     if(!source)return null;
     const job=latest||(source.kind==='job'?findJob(source.promptId,source.environmentId||state.environmentId):null);
-    const file=job?.files?.[source.fileIndex||0];
+    const file=job?.files?.find(item=>item.index===(source.fileIndex||0))||job?.files?.[source.fileIndex||0];
     const trusted=info||state.project?.clips?.find(item=>sourceKey(item.source)===sourceKey(source))?.sourceInfo;
     if(job&&file)return {...job,files:[{...file,...(trusted||{}),role:'preview'},...job.files.filter(item=>item!==file&&item.role!=='preview')]};
     return trusted?{promptId:sourceKey(source),name:trusted.filename,status:'complete',files:[{...trusted,filename:trusted.filename||'video.mp4'}]}:job||null;

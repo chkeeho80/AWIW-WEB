@@ -310,6 +310,9 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   }
   function composerJobSnapshot(job, detail = false) {
     const { prompt, graph, outputNodeIds, ...safe } = job;
+    // Native reference previews retain their exact history index/URL. Exposing
+    // their role prevents AI/UI consumers from treating them as the new take.
+    if (job.origin === 'composer-video' && Array.isArray(job.files)) safe.files = job.files.map(file => file && ['input', 'temp'].includes(file.type) ? { ...file, role: 'reference' } : file);
     const progress = executionStates.get(`${job.environmentId}:${job.promptId}`)?.snapshot() || job.progress || null;
     const stage = job.origin === 'composer-video' ? videoJobStage({ ...job, progress }) : job.origin === 'composer-music' ? musicJobStage({ ...job, progress }) : job.origin === 'composer-image' ? imageJobStage({ ...job, progress }) : null;
     const environment = state.environments.find(item => item.id === job.environmentId);
