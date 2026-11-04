@@ -323,8 +323,14 @@
 .character-studio .cs-generation-scroll {flex:1 1 0;min-width:0;min-height:0;padding:14px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;}
 .character-studio .cs-generation-heading-actions {display:flex;align-items:center;gap:4px;}
 .character-studio .cs-generation-scroll > .cs-generation-settings {margin:0;padding:0;border:0;}
-.character-studio .cs-prompt textarea {width:100%;min-height:140px;padding:9px;border:1px solid var(--line);border-radius:5px;background:var(--studio-input,var(--background));color:var(--ink);font:inherit;font-size:12px;line-height:1.6;resize:vertical;}
-.character-studio .cs-prompt-tools {display:flex;justify-content:flex-end;gap:6px;margin-top:6px;}
+.character-studio .cs-generation-scroll .field {margin-bottom:10px;}
+.character-studio .cs-generation-scroll .cs-output-size small {font-size:10px;line-height:1.5;}
+.character-studio .cs-generation-scroll .cs-loras {gap:8px;padding-block:8px;}
+.character-studio .cs-generation-scroll .cs-loras p {margin:0;font-size:10px;line-height:1.5;}
+.character-studio .cs-generation-scroll .cs-lora-selection:not(:has(.cs-lora-row)) {display:none;}
+.character-studio .cs-generation-scroll .cs-prompt {margin-top:8px;padding-top:8px;}
+.character-studio .cs-prompt textarea {width:100%;height:128px;min-height:100px;padding:9px;border:1px solid var(--line);border-radius:5px;background:var(--studio-input,var(--background));color:var(--ink);font:inherit;font-size:12px;line-height:1.6;resize:vertical;}
+.character-studio .cs-prompt-tools {display:flex;justify-content:flex-end;gap:6px;margin-top:4px;}
 .character-studio .cs-prompt details {margin-top:8px;font-size:11px;color:var(--muted);}
 .character-studio .cs-prompt details > summary {cursor:pointer;}
 .character-studio .cs-results-heading {flex-wrap:wrap;}
