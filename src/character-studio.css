@@ -363,7 +363,7 @@
 }
 @media(max-width:650px) {
  .character-studio .cs-generation-workspace {display:flex;flex-direction:column;gap:12px;}
- .character-studio .cs-generation {flex:none;max-height:600px;}
+ .character-studio .cs-generation {flex:none;height:600px;max-height:none;}
  .character-studio .cs-results {height:600px;flex:none;}
  .character-studio .character-generation-region-rail {display:none;}
  .character-studio .cs-generation[data-character-generation-region-collapsed=true] .character-generation-region-rail {display:flex;width:100%;height:32px;flex-direction:row;}
