@@ -111,7 +111,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   });
   const referenceRangePicker=createVideoReferenceRangePicker({getHost:()=>host,tr,esc});
   const referenceMediaPickers=Object.fromEntries(['video','audio'].map(kind=>[kind,createImageEditSourcePicker({escapeHtml:esc,icon,fetcher,assetsOnly:true,assetMediaType:kind,
-    getMessage:(key,values)=>{const labels={assetsTitle:kind==='video'?'referenceVideos':'referenceAudios',assetsDescription:kind==='video'?'referenceVideosHelp':'referenceAudiosHelp',choose:'referenceUseRange',choosing:'referencePreparing',openFailed:'referenceMediaOpenFailed',pageEmpty:'referenceMediaPageEmpty'};return labels[key]?tr(labels[key],values):undefined;},
+    getMessage:(key,values)=>{const labels={assetsTitle:kind==='video'?'referenceVideos':'referenceAudios',assetsDescription:kind==='video'?'referenceVideosHelp':'referenceAudiosHelp',search:kind==='video'?'referenceVideoSearch':'referenceAudioSearch',loading:'referenceMediaLoading',empty:'referenceMediaEmpty',noMatches:'referenceMediaNoMatches',loadFailed:'referenceMediaLoadFailed',choose:'referenceUseRange',choosing:'referencePreparing',openFailed:'referenceMediaOpenFailed',pageEmpty:'referenceMediaPageEmpty'};return labels[key]?tr(labels[key],values):undefined;},
     onChoose:async value=>{if(!imageAssetTarget||imageAssetTarget.epoch!==epoch||imageAssetTarget.environmentId!==state.environmentId||imageAssetTarget.projectId!==state.project?.id||imageAssetTarget.sceneId!==state.sceneId||imageAssetTarget.recipeId!==state.draft.recipeId)throw new Error(tr('imageSceneChanged'));
       if(!canChooseSource(imageAssetTarget.role))throw new Error(tr('projectBusy'));
       const target=imageAssetTarget,range=await referenceRangePicker.open({kind,asset:value.asset,maximum:referenceRemainingSeconds(kind)});if(!range)return null;
@@ -691,7 +691,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(state.conflict)return tr('saveConflict');
     if(state.uncertain)return tr('networkHelp');
     if(state.submitting)return tr('submitting');
-    if(state.uploading)return tr('uploading');
+    if(state.uploading)return tr(state.draft.mode==='reference'?'referencePreparing':'uploading');
     if(videoAI.busy())return tr(videoAI.busyMode()==='ideas'?'planningBusy':'promptAssistBusy');
     if(busyProject())return tr('projectBusy');
     return durationInputReason()||setupReason(state.draft,scene())||(!state.draft.prompt.trim()?tr('promptRequired'):'');
