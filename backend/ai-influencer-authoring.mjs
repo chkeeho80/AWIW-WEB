@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { newComposerEnvironment } from '../src/composer-execution-environment.js';
-import { characterIsDeleted, CHARACTER_REFERENCE_ROLES } from '../src/character-studio-state.js';
+import { characterIsDeleted, CHARACTER_REFERENCE_ROLES, characterVersionView } from '../src/character-studio-state.js';
 import { INFLUENCER_RECIPE_ID, INFLUENCER_AUDIO_MODES, INFLUENCER_OUTPUT_FORMATS, INFLUENCER_PRESETS, INFLUENCER_ACTION_EXAMPLES, INFLUENCER_PORTRAIT_PRESETS, createInfluencerDraft, normalizeInfluencerDraft, selectInfluencerReferences, influencerAudioMode, applyInfluencerAudioMode, influencerDurationOptions, buildInfluencerSettings } from '../src/ai-influencer-settings.js';
 import { parseInfluencerMcp, prepareInfluencerProductionDraft, influencerDraftPatchSchema } from './ai-influencer-mcp-contracts.mjs';
 import { influencerIntentDigest } from './ai-influencer-intent.mjs';
@@ -26,7 +26,7 @@ export function createAiInfluencerAuthoring({composerWorks,characterStudio,video
     if(!item||collection.state.tombstones?.some(row=>row.id===workId))throw fail(404,'WORK_UNAVAILABLE','This Influencer work is deleted or unavailable. Existing media was preserved.');
     return {collection,item};
   }
-  async function characters(){const value=await characterStudio.get();return(value.state||value).items.filter(row=>!characterIsDeleted(row));}
+  async function characters(){const value=await characterStudio.get(),items=(value.state||value).items;return items.filter(row=>!characterIsDeleted(row)).map(row=>characterVersionView(row,items));}
   function patchDraft(raw,patch={},isNew=false){
     const {audioMode,actionExampleId,...fields}=patch,next={...copy(raw),...fields,...(fields.output?{output:{...raw.output,...fields.output}}:{})};
     if(actionExampleId!==undefined){

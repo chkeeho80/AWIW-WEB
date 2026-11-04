@@ -49,6 +49,10 @@ Select an image or **Details** to open the standard asset view with its filename
 
 Use **Trash** at the bottom of the sidebar to inspect images linked to deleted Characters. Restoration requires confirmation and keeps the original file locations. After a Character record is purged, only files with retained generation evidence appear in a read-only archive; this does not restore the Character.
 
+In Trash, **Permanently delete** lets you remove the Character record alone or also remove its exclusive generated candidates and references. Review the exact files and preservation reasons before confirming. User originals, inherited source images and files shared with other work are kept. A file-processing failure leaves the Character intact and reports the result. Remaining exclusive files can be reviewed separately afterward.
+
+**New version** uses the previous representative only as a source image. It does not copy the previous reference pack, approvals or generation history as new results. Edit or select the new representative before generating that version's references. The active generation, approval and video-reference set consists of seven standard views plus two optional body views. Retired left/right three-quarter files and historical records are preserved but are no longer active references or new generation targets.
+
 ## Where new outputs are saved
 
 Inside the managed output folder, ordinary images use `Images/Generated`, image edits use `Images/Edits`, videos use `Videos/Generated`, and music uses `Music/Generated`. Character work is grouped under `Characters/<character ID>/Candidates`, `Portrait`, and `References/<view name>`. AI Influencer uses `AI Influencer/<work ID>`. Manual generation and AI requests use the same output categories.

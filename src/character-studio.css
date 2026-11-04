@@ -1,4 +1,5 @@
 @import './image-edit-source-picker.css';
+@import './asset-delete.css';
 
 /* Character uses the shared panel controller, splitter persistence and reset. */
 .character-studio .cs-workspace[data-workbench-region-layout] {grid-template-columns:minmax(0,var(--workbench-region-size,var(--workbench-region-default,320px))) minmax(0,1fr);gap:0;}

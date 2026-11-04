@@ -3,7 +3,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import sharp from 'sharp';
-import { CHARACTER_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, createCharacterDraft, normalizeCharacterCollection, characterIsDeleted } from '../src/character-studio-state.js';
+import { CHARACTER_STORED_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, createCharacterDraft, normalizeCharacterCollection, characterIsDeleted } from '../src/character-studio-state.js';
 
 export const CHARACTER_PACK_LIMITS = Object.freeze({ jsonBytes: 64 * 1024 * 1024, imageBytes: 32 * 1024 * 1024, images: 64, pixels: 64 * 1024 * 1024 });
 const format = 'awiw-character-pack', prefix = '/api/character-studio/pack';
@@ -67,11 +67,11 @@ function validateDescriptor(character, media) {
   if (new Set(character.candidates.map(row => row.mediaId)).size !== character.candidates.length
     || character.canonicalMediaId && !character.candidates.some(row => row.mediaId === character.canonicalMediaId)) throw fail(400, 'CHARACTER_PACK_INVALID', 'The chosen face must belong to the pack candidates.');
   for (const [role, row] of Object.entries(character.references)) {
-    if (!CHARACTER_REFERENCE_ROLES.includes(role) || !character.canonicalMediaId) throw fail(400, 'CHARACTER_PACK_INVALID', 'Use known reference roles linked to the selected face.');
+    if (!CHARACTER_STORED_REFERENCE_ROLES.includes(role) || !character.canonicalMediaId) throw fail(400, 'CHARACTER_PACK_INVALID', 'Use known reference roles linked to the selected face.');
     receipt(row);
   }
   for (const [role, rows] of Object.entries(character.referenceHistory)) {
-    if (!CHARACTER_REFERENCE_ROLES.includes(role) || !character.canonicalMediaId || !Array.isArray(rows) || rows.length > CHARACTER_REFERENCE_HISTORY_LIMIT) throw fail(400, 'CHARACTER_PACK_INVALID', 'The pack reference history is invalid.');
+    if (!CHARACTER_STORED_REFERENCE_ROLES.includes(role) || !character.canonicalMediaId || !Array.isArray(rows) || rows.length > CHARACTER_REFERENCE_HISTORY_LIMIT) throw fail(400, 'CHARACTER_PACK_INVALID', 'The pack reference history is invalid.');
     rows.forEach(row => receipt(row));
   }
   if (used.size !== media.size) throw fail(400, 'CHARACTER_PACK_INVALID', 'The pack includes images that are not part of this character.');
@@ -83,7 +83,7 @@ function validateDescriptor(character, media) {
     references: Object.fromEntries(Object.entries(character.references).map(([role, row]) => [role, convert(row)])), referenceHistory: Object.fromEntries(Object.entries(character.referenceHistory).map(([role, rows]) => [role, rows.map(convert)])),...(character.referencePrompts?{referencePrompts:character.referencePrompts}:{}),...(character.referenceGeneration?{referenceGeneration:character.referenceGeneration}:{}),...(referencePromptHistory?{referencePromptHistory}:{}),updatedAt: new Date().toISOString() }], openIds: ['pack-validation'], activeId: 'pack-validation' }, { strict: true });
 }
 function convertPromptHistory(value,assetOf){
-  if(!plain(value)||Object.keys(value).some(role=>!CHARACTER_REFERENCE_ROLES.includes(role)))throw fail(400,'CHARACTER_PACK_INVALID','Use known view roles for archived prompts.');
+  if(!plain(value)||Object.keys(value).some(role=>!CHARACTER_STORED_REFERENCE_ROLES.includes(role)))throw fail(400,'CHARACTER_PACK_INVALID','Use known view roles for archived prompts.');
   return Object.fromEntries(Object.entries(value).map(([role,rows])=>{if(!Array.isArray(rows))throw fail(400,'CHARACTER_PACK_INVALID','Invalid archived prompt list.');return [role,rows.map(row=>{const canonicalId=assetOf(row?.canonicalMediaId);if(!keys(row,['canonicalMediaId','prompt','archivedAt'])||!canonicalId)throw fail(400,'CHARACTER_PACK_INVALID','An archived prompt must retain its representative image.');return {canonicalId,prompt:row.prompt,archivedAt:row.archivedAt};})];}));
 }
 async function validatePack(pack) {

@@ -7,6 +7,7 @@ import {newComposerEnvironment} from '../src/composer-execution-environment.js';
 import {selectInfluencerReferences,buildInfluencerSettings,INFLUENCER_RECIPE_ID} from '../src/ai-influencer-settings.js';
 import {prepareInfluencerProductionDraft} from './ai-influencer-mcp-contracts.mjs';
 import { GENERATION_OUTPUT_FOLDERS, outputIdentitySegment } from './generation-output-folders.mjs';
+import { characterVersionView } from '../src/character-studio-state.js';
 
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
@@ -70,7 +71,7 @@ export async function createAiInfluencerProduction({dataDir,composerWorks,charac
     }
   }
   async function readReferences(draft){
-    const current=await characterStudio.get(),character=(current.state||current).items.find(row=>row.id===draft.characterId);
+    const current=await characterStudio.get(),items=(current.state||current).items,character=characterVersionView(items.find(row=>row.id===draft.characterId),items);
     const references=selectInfluencerReferences(character,draft).map(row=>({role:row.role,assetId:row.assetId,canonicalId:row.canonicalId||'',approved:true}));
     if(!references.length)throw fail(409,'REFERENCES_REQUIRED','Choose approved current Character references before generating.');
     return {characterId:character.id,canonicalId:character.canonicalId,references};

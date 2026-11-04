@@ -5,8 +5,10 @@ import { createAssetNavigationPanel } from './asset-navigation-panel.js';
 import { createProductionMediaPreview, productionPreviewMediaUrl } from './production-media-preview.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
+import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES } from './character-studio-state.js';
+import { createCharacterDeletionDialog } from './character-delete-dialog.js';
 
-const coreRoles = ['portrait','front','back','fullbody','fullbodyBack','profileLeft','profileRight'];
+const coreRoles = CHARACTER_BASE_REFERENCE_ROLES;
 const escapeText = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const safeId = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 
@@ -20,6 +22,8 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   let listEpoch=0,detailEpoch=0,listKey='',contentKey='',listError=false,detailError=false,view='active',restoring=false,restoreRequest=null,restoreError=false;
   const mediaById=new Map();
   const preview=createProductionMediaPreview({getRoot:()=>root,labels:key=>text({preview:'preview',close:'close',error:'mediaError'}[key])});
+  const permanentDeletion=createCharacterDeletionDialog({getRoot:()=>root,fetcher,escapeHtml:h,
+    isCurrent:snapshot=>Boolean(root&&view==='trash'&&characterId===snapshot.id&&payload?.revision===snapshot.revision)});
   const el=selector=>root?.querySelector(selector);
   const roleText=role=>{const key='characterStudio.role_'+role,label=t(key);return label===key?text('source'):label;};
   const dateText=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleDateString(getLocale()==='ko'?'ko-KR':'en-US',{year:'numeric',month:'short',day:'numeric'}):'';};
@@ -34,11 +38,13 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     if(!safeId(row?.assetId))return '';
     mediaById.set(row.assetId,row);
     const title=role?roleText(role):(row.roles||[]).map(roleText).join(' · ')||text('source');
+    const provenance=text(row.provenance==='inherited'?'inheritedAsset':row.generated===true?'generatedAsset':row.generated===false?'existingAsset':'source');
+    const dimensions=row.width&&row.height?`${row.width} × ${row.height}`:'—';
     return `<article class="ca-media-card${approved?' is-approved':''}" data-ca-asset="${h(row.assetId)}">
       <a class="ca-image" href="#assets/images?asset=${encodeURIComponent(row.assetId)}" data-ca-details="${h(row.assetId)}" aria-label="${h(text('details')+' · '+title)}">${image(row,{alt:title})}</a>
-      <div class="ca-media-copy"><strong>${h(title)}</strong><span>${h(approved?text(view==='trash'?'approvedBeforeDelete':'current'):dateText(row.createdAt)||text('review'))}</span>${row.generated===false?`<small>${h(text('existingAsset'))}</small>`:''}${row.file?`<small class="ca-file-name" title="${h(row.file)}">${h(row.file)}</small>`:''}${row.width&&row.height?`<small>${h(row.width)} × ${h(row.height)}</small>`:''}</div>
+      <div class="ca-media-copy"><strong title="${h(title)}">${h(title)}</strong><span class="ca-media-status">${h(approved?text(view==='trash'?'approvedBeforeDelete':'current'):dateText(row.createdAt)||text('review'))}</span><small class="ca-media-origin" title="${h(provenance)}">${h(provenance)}</small><small class="ca-file-name" title="${h(row.file||text('fileUnknown'))}">${h(row.file||text('fileUnknown'))}</small><small class="ca-media-dimensions"${row.width&&row.height?'':` title="${h(text('dimensionsUnknown'))}"`}>${h(dimensions)}</small></div>
       <div class="ca-media-actions">${detailLink(row)}${previewButton(row)}</div>
-      ${row.prompt?`<details class="ca-prompt"><summary>${h(text('settings'))}</summary><strong>${h(text('prompt'))}</strong><p>${h(row.prompt)}</p></details>`:''}</article>`;
+      </article>`;
   }
   function listCard(row,compact=false) {
     if(!safeId(row?.id))return '';
@@ -72,13 +78,13 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     const key=JSON.stringify([payload.character,payload.canonical,payload.approved,history,historyTotal,payload.generatedCount,payload.history?.generatedCount,view,restoring]);
     if(key===contentKey)return;
     contentKey=key;mediaById.clear();
-    const character=payload.character,approved=Array.isArray(payload.approved)?payload.approved:[];
-    const core=approved.filter(row=>coreRoles.includes(row.role)),extra=approved.filter(row=>!coreRoles.includes(row.role));
+    const character=payload.character,approved=(Array.isArray(payload.approved)?payload.approved:[]).filter(row=>[...coreRoles,...CHARACTER_BODY_REFERENCE_ROLES].includes(row.role));
+    const core=approved.filter(row=>coreRoles.includes(row.role)),extra=approved.filter(row=>CHARACTER_BODY_REFERENCE_ROLES.includes(row.role));
     if(payload.canonical?.assetId)mediaById.set(payload.canonical.assetId,payload.canonical);
     el('[data-ca-content]').innerHTML=`<header class="ca-character-heading">
-      <a class="ca-baseline" href="#assets/images?asset=${encodeURIComponent(payload.canonical?.assetId||'')}" data-ca-details="${h(payload.canonical?.assetId||'')}" aria-label="${h(text('details')+' · '+text('baseline'))}">${image(payload.canonical,{alt:text('baseline')})}</a>
-      <div class="ca-title-copy"><span class="ca-eyebrow">${h(text(character.archived?'archived':view==='trash'?'inTrash':character.parentId?'parent':'baseline'))}</span><h2>${h(character.name||text('unnamed'))}</h2><p>${h(text('approvedCount',{count:approved.length}))} · ${h(text('generatedCount',{count:Number(payload.generatedCount??payload.history?.generatedCount)||0}))}</p></div>
-      <div class="ca-character-actions">${detailLink(payload.canonical)}${previewButton(payload.canonical)}${character.canRestore?button(text('restore'),'restore',restoring?'disabled':''):view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(character.id)}">${h(text('openComposer'))} ${icon('arrow-up-right')}</a>`:''}</div></header>
+      <a class="ca-baseline" href="#assets/images?asset=${encodeURIComponent(payload.canonical?.assetId||'')}" data-ca-details="${h(payload.canonical?.assetId||'')}" aria-label="${h(text('details')+' · '+text(character.representativePending?'sourceRepresentative':'baseline'))}">${image(payload.canonical,{alt:text(character.representativePending?'sourceRepresentative':'baseline')})}</a>
+      <div class="ca-title-copy"><span class="ca-eyebrow">${h(text(character.archived?'archived':view==='trash'?'inTrash':character.representativePending?'sourceRepresentative':character.parentId?'parent':'baseline'))}</span><h2>${h(character.name||text('unnamed'))}</h2><p>${h(text('approvedCount',{count:approved.length}))} · ${h(text('generatedCount',{count:Number(payload.generatedCount??payload.history?.generatedCount)||0}))}</p>${character.representativePending?`<p>${h(text('sourceRepresentativeHelp'))}</p>`:''}</div>
+      <div class="ca-character-actions">${detailLink(payload.canonical)}${previewButton(payload.canonical)}${character.canRestore?button(text('restore'),'restore',restoring?'disabled':''):view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(character.id)}">${h(text('openComposer'))} ${icon('arrow-up-right')}</a>${button(text('moveToTrash'),'trash-character',restoring?'disabled':'')}`:''}${character.canPermanentlyDelete?`<button type="button" class="button asset-delete-danger" data-ca-action="permanent-delete">${h(text('permanentDelete'))}</button>`:''}</div></header>
       ${view==='trash'?`<p class="ca-trash-notice">${h(text(character.archived?'archiveHelp':'deletedHelp'))}</p>`:''}
       <p class="ca-read-error" data-ca-detail-error role="status" hidden></p>
       ${!character.archived?`<section class="ca-approved"><header class="ca-section-heading"><h2>${h(text(view==='trash'?'approvedBeforeDelete':'approved'))}</h2><span>${core.length} / 7</span></header><p class="ca-hint">${h(text(view==='trash'?'deletedHelp':'approvedHelp'))}</p>
@@ -147,9 +153,23 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     const request=restoreRequest;restoreRequest=null;el('[data-ca-restore-dialog]')?.close();
     if(!request||restoring)return;
     restoring=true;restoreError=false;renderDetail();
-    try{await characterApi.lifecycle({revision:request.revision,id:request.id,action:'restore'});if(!root||characterId!==request.id||view!=='trash')return;select(request.id,{nextView:'active'});void loadList();}
-    catch{if(root&&characterId===request.id&&view==='trash'){restoreError=true;renderDetailError();void loadDetail(characterId,{quiet:true});}}
+    try{await characterApi.lifecycle({revision:request.revision,id:request.id,action:request.action});if(!root||characterId!==request.id||view!==request.view)return;select(request.action==='restore'?request.id:'',{nextView:'active'});void loadList();}
+    catch{if(root&&characterId===request.id&&view===request.view){restoreError=true;renderDetailError();void loadDetail(characterId,{quiet:true});}}
     finally{restoring=false;if(root)renderDetail();}
+  }
+  function askLifecycle(action) {
+    restoreRequest={id:payload.character.id,revision:payload.revision,action,view};
+    const dialog=el('[data-ca-restore-dialog]');dialog.querySelector('h2').textContent=text(action==='restore'?'restoreTitle':'trashTitle');
+    dialog.querySelector('p').textContent=text(action==='restore'?'restoreHelp':'trashConfirmHelp');
+    dialog.querySelector('[data-ca-action="confirm-restore"]').textContent=text(action==='restore'?'restore':'moveToTrash');dialog.showModal();
+  }
+  async function deletePermanently() {
+    if(!payload?.character.canPermanentlyDelete||permanentDeletion.isOpen())return;
+    const snapshot={id:characterId,revision:payload.revision,title:payload.character.name};
+    const result=await permanentDeletion.open(snapshot);
+    if(!root)return;
+    if(result.kind==='deleted'){select('',{nextView:'trash'});void loadList();}
+    else if(result.kind==='incomplete'){void loadList();if(characterId)void loadDetail(characterId,{quiet:true});}
   }
   function schedule(){clearTimeout(timer);if(!root)return;timer=setTimeout(async()=>{if(!root)return;if(root.ownerDocument.visibilityState!=='hidden'){await Promise.allSettled([loadList({quiet:true}),characterId?loadDetail(characterId,{quiet:true}):Promise.resolve()]);}schedule();},5000);}
   function mount(target) {
@@ -172,7 +192,9 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       const action=target.dataset.caAction;
       if(action==='all')select('');
       else if(action==='trash')select('',{nextView:view==='trash'?'active':'trash'});
-      else if(action==='restore'&&payload?.character.canRestore&&!restoring){restoreRequest={id:payload.character.id,revision:payload.revision};el('[data-ca-restore-dialog]').showModal();}
+      else if(action==='restore'&&payload?.character.canRestore&&!restoring)askLifecycle('restore');
+      else if(action==='trash-character'&&payload&&view==='active'&&!restoring)askLifecycle('trash');
+      else if(action==='permanent-delete')void deletePermanently();
       else if(action==='confirm-restore')void restore();
       else if(action==='cancel-restore'){restoreRequest=null;el('[data-ca-restore-dialog]').close();}
       else if(action==='refresh'){void loadList();if(characterId)void loadDetail(characterId,{quiet:true});}
@@ -189,6 +211,6 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     },{capture:true,signal});
     const {id}=readRoute();void loadList();if(id)select(id,{write:false});schedule();
   }
-  function unmount(){clearTimeout(timer);clearTimeout(searchTimer);listRead?.abort();detailRead?.abort();listEpoch++;detailEpoch++;preview.close();navigation.dispose();events?.abort();root=win=events=null;payload=null;mediaById.clear();listBusy=detailBusy=false;restoreRequest=null;}
+  function unmount(){clearTimeout(timer);clearTimeout(searchTimer);listRead?.abort();detailRead?.abort();listEpoch++;detailEpoch++;preview.close();permanentDeletion.unmount();navigation.dispose();events?.abort();root=win=events=null;payload=null;mediaById.clear();listBusy=detailBusy=false;restoreRequest=null;}
   return {mount,unmount};
 }

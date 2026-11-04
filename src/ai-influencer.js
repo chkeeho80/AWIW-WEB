@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import './locales/ai-influencer.js';
-import { createCharacterStudioStore, characterIsDeleted } from './character-studio-state.js';
+import { createCharacterStudioStore, characterIsDeleted, characterVersionView } from './character-studio-state.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterStudioSync } from './character-studio-sync.js';
@@ -142,7 +142,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
     const phase=page.querySelector('[data-ai-phase]');if(phase)phase.textContent=props.production.message||'';
     const progress=page.querySelector('[data-ai-progress]');if(progress){const raw=props.production.progress,value=typeof raw==='number'?raw:raw?.value??raw?.percent;progress.hidden=!running(props.production.status);if(Number.isFinite(value)){progress.max=100;progress.value=Math.max(0,Math.min(100,value));}else progress.removeAttribute('value');}
   }
-  async function loadCharacters(valid){const result=await characterConnection().loadLatest({apply:false});if(valid())characters=(result.state||result).items.filter(item=>!characterIsDeleted(item)&&item.canonicalId&&item.candidates.some(candidate=>candidate.assetId===item.canonicalId));}
+  async function loadCharacters(valid){const result=await characterConnection().loadLatest({apply:false}),items=(result.state||result).items;if(valid())characters=items.filter(item=>!characterIsDeleted(item)&&item.canonicalId&&item.candidates.some(candidate=>candidate.assetId===item.canonicalId)).map(item=>characterVersionView(item,items));}
   async function refresh(){
     if(!host||!works?.hasCurrent())return;
     const own=epoch,read=++setupRead,workId=works.getActiveId(),valid=()=>own===epoch&&read===setupRead&&host&&workId===works.getActiveId();loading=true;error='';render();

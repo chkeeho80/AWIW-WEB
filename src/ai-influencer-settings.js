@@ -2,7 +2,7 @@ import { restoreVideoDraft } from './composer-video-settings.js';
 import { resolveVideoDuration, videoDurationOptions } from './composer-video-duration.js';
 import { samplingProfileLoras } from './composer-video-sampling.js';
 import { videoDecodingSelection } from './composer-video-decoding.js';
-import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, CHARACTER_REFERENCE_ROLES, characterIsDeleted } from './character-studio-state.js';
+import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, CHARACTER_STORED_REFERENCE_ROLES, characterIsDeleted, characterVersionView, characterVersionNeedsRepresentative } from './character-studio-state.js';
 
 export const INFLUENCER_RECIPE_ID = 'minimax-h3-ref2va';
 export const INFLUENCER_VOICE_MODES = Object.freeze(['none', 'speech', 'singing']);
@@ -126,7 +126,9 @@ export function normalizeInfluencerDraft(value) {
       next.output.embedWorkflow = value.output.embedWorkflow;
     }
   }
-  if (!INFLUENCER_PRESETS.some(item => item.id === next.preset) || !CHARACTER_REFERENCE_ROLES.includes(next.referenceRole)
+  // Old preview-only selection values remain readable; actual generation uses
+  // only the nine active roles selected below and never revives retired angles.
+  if (!INFLUENCER_PRESETS.some(item => item.id === next.preset) || !CHARACTER_STORED_REFERENCE_ROLES.includes(next.referenceRole)
     || !['match', 'max'].includes(next.refImageSize) || !['balanced', 'conservative'].includes(next.memoryMode)
     || ['characterId', 'environmentId', 'recipeId', 'samplingProfileId', 'decodingProfileId'].some(key => next[key] && !identifier(next[key]))
     || !/^\d+(?:\.\d+)?$/.test(next.duration) || !(Number(next.duration) > 0 && Number(next.duration) <= 120)) throw fail('INPUT_INVALID', 'Check the scene settings and requested duration.');
@@ -155,8 +157,9 @@ export function influencerDurationOptions(recipe, draft = {}) {
 }
 
 /** Approval is mandatory, including for the selected canonical face. Legacy angles stay in the character store only. */
-export function selectInfluencerReferences(character, { includeBodyReferences = false } = {}) {
-  if (characterIsDeleted(character) || !character?.canonicalId || !character.candidates?.some(row => row.assetId === character.canonicalId)) return [];
+export function selectInfluencerReferences(character, { includeBodyReferences = false, characters = [] } = {}) {
+  character = characterVersionView(character, characters);
+  if (characterIsDeleted(character) || !character?.canonicalId || characterVersionNeedsRepresentative(character) || !character.candidates?.some(row => row.assetId === character.canonicalId)) return [];
   const roles = [...CHARACTER_BASE_REFERENCE_ROLES, ...(includeBodyReferences === true ? CHARACTER_BODY_REFERENCE_ROLES : [])];
   const seen = new Set();
   return roles.flatMap(role => {

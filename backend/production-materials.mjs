@@ -352,6 +352,12 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
     });
   }
   const links = () => read(async db => (await projection(db)).links);
+  const referenceUsage = () => read(async db => {
+    if (!db) return { assetIds: new Set(), promptIds: new Set(), complete: true };
+    const usage = retainedUsage(db, ''), kept = completedRetainedLinks(db);
+    return { assetIds: new Set([...usage.filter(row => ['assetId', 'galleryId', 'sourceAssetId', 'sourceId'].includes(row.field)).map(row => row.value), ...kept.map(row => row.assetId)].filter(id => ID.test(id || ''))),
+      promptIds: new Set(usage.filter(row => row.field === 'promptId').map(row => row.value)), complete: true };
+  });
   async function list({ offset = 0, limit = 30, q = '', withMaterials = true, trashed = false } = {}) {
     if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 || typeof q !== 'string' || q.length > 200 || typeof withMaterials !== 'boolean' || typeof trashed !== 'boolean')
       throw fail(400, 'Choose a valid production-material page and search.');
@@ -522,5 +528,5 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       return result;
     });
   }
-  return { links, list, get, handle, workspaceRecords, validateCreationContext, deletionPlan, close() { closed = true; } };
+  return { links, list, get, handle, workspaceRecords, validateCreationContext, deletionPlan, referenceUsage, close() { closed = true; } };
 }

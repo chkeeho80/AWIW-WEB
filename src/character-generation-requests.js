@@ -1,4 +1,4 @@
-import { CHARACTER_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, CHARACTER_REFERENCE_PROMPT_HISTORY_LIMIT, normalizeCharacterGeneration, characterCandidatePrompt, characterReferencePrompt, characterReferenceUsesSourceAppearance } from './character-studio-state.js';
+import { CHARACTER_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, CHARACTER_REFERENCE_PROMPT_HISTORY_LIMIT, normalizeCharacterGeneration, characterCandidatePrompt, characterReferencePrompt, characterReferenceUsesSourceAppearance, characterVersionNeedsRepresentative } from './character-studio-state.js';
 
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const randomSeed=()=>Math.floor(Math.random()*2147483647);
@@ -15,6 +15,7 @@ export function characterCandidateSettings(draft,recipe,{seed=randomSeed()}={}){
 
 export function characterReferencePlan(draft,role,{canonical,capability}={}){
   if(!draft?.canonicalId||!canonical?.assetId||!CHARACTER_REFERENCE_ROLES.includes(role))throw fail('CHARACTER_IDENTITY_REQUIRED','Choose a saved character face and a known reference view.');
+  if(characterVersionNeedsRepresentative(draft))throw fail('CHARACTER_REPRESENTATIVE_REQUIRED','Create or choose this version’s new representative before creating its reference views. The inherited image is a source only.');
   if(!capability?.available||capability.outputSize?.available!==true)throw fail('CHARACTER_REFERENCE_UNAVAILABLE','FLUX.3 reference creation is unavailable in this environment.');
   const generationSettings=normalizeCharacterGeneration(draft.referenceGeneration[role],{dimensions:capability.outputSize});
   if(generationSettings.loras.length&&capability.loraSupport?.available!==true)throw fail('CHARACTER_REFERENCE_LORA_UNAVAILABLE','This reference owner cannot use the selected LoRAs.');

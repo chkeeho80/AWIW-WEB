@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter } from '../src/character-studio-state.js';
+import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterVersionView } from '../src/character-studio-state.js';
 
 export const CHARACTER_COLLECTION_MAX_BYTES = 4 * 1024 * 1024;
 const collectionPath = '/api/character-studio/collection';
@@ -60,7 +60,7 @@ function workspace(items, openIds, activeId) {
 const sameCharacter = (left, right) => isDeepStrictEqual({ ...left, id: '', updatedAt: '' }, { ...right, id: '', updatedAt: '' });
 
 /** Browser-independent character metadata. Image bytes remain with their existing asset owners. */
-export async function createCharacterStudioService({ dataDir, referenceMutation = task => task(), beforeCommit = async () => {}, atomicStoreFactory = createAtomicStateStore } = {}) {
+export async function createCharacterStudioService({ dataDir, referenceMutation = task => task(), beforeCommit = async () => {}, reviewedPurgeToken, atomicStoreFactory = createAtomicStateStore } = {}) {
   if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   if (typeof beforeCommit !== 'function') throw new TypeError('Use a Character commit observer.');
   await mkdir(dataDir, { recursive: true });
@@ -78,9 +78,9 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
   const store = atomicStoreFactory({ path, initialState: { schemaVersion: 1, ...current } });
   const snapshot = () => clone(current);
   const open = () => { if (storageError) throw storageError; if (closed) throw fail(503, 'CHARACTER_CLOSED', 'Character storage is closing.'); };
-  function enqueue(task) {
+  function enqueue(task, deletionToken) {
     open();
-    const result = mutations.then(() => referenceMutation(task));
+    const result = mutations.then(() => deletionToken && deletionToken === reviewedPurgeToken ? task() : referenceMutation(task));
     mutations = result.catch(() => {});
     return result;
   }
@@ -143,7 +143,7 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
       return { ...await commit(state), idMappings };
     });
   }
-  async function lifecycle(body) {
+  async function lifecycle(body, deletionToken) {
     if (!plain(body) || Object.keys(body).some(key => !['revision', 'id', 'action'].includes(key))
       || typeof body.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(body.id)
       || !['trash', 'restore', 'purge'].includes(body.action)) throw fail(400, 'CHARACTER_LIFECYCLE_INVALID', 'Choose one character and a lifecycle action.');
@@ -166,19 +166,25 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
       }
       const items = current.state.items.map(item => item.id === id ? next : item);
       return commit(workspace(items, current.state.openIds, current.state.activeId));
-    });
+    }, deletionToken);
   }
-  async function referenceUsage() {
+  async function referenceUsage({ excludeCharacterId } = {}) {
     // This may be called inside the shared reference guard. Never await a queued writer here.
     const state = clone(current.state), assetIds = new Set();
-    for (const character of state.items) {
+    for (const retained of state.items) {
+      if (retained.id === excludeCharacterId) continue;
+      const character = characterVersionView(retained, state.items);
       if (character.canonicalId) assetIds.add(character.canonicalId);
       const rows = [...character.candidates, ...Object.values(character.references).filter(Boolean), ...Object.values(character.referenceHistory || {}).flat(), ...character.jobs];
       for (const row of rows) for (const key of ['assetId', 'sourceAssetId', 'canonicalId']) if (typeof row[key] === 'string' && row[key]) assetIds.add(row[key]);
     }
     return { assetIds, promptIds: new Set(), complete: !storageError };
   }
-  return { get, save, importCollection, lifecycle, referenceUsage,
+  return { get, save, importCollection, lifecycle: body => lifecycle(body), referenceUsage,
+    purgeReviewed(body, token) {
+      if (!reviewedPurgeToken || token !== reviewedPurgeToken || body?.action !== 'purge') throw fail(403, 'CHARACTER_PURGE_REVIEW_REQUIRED', 'Use the reviewed Character deletion owner.');
+      return lifecycle(body, token);
+    },
     async handle({ method, path: route, body = {} } = {}) {
       if (![collectionPath, collectionPath + '/import', collectionPath + '/lifecycle'].includes(route)) return null;
       if (route === collectionPath && ['GET', 'HEAD'].includes(method)) return { data: await get() };

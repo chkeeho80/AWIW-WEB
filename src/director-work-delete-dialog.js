@@ -10,8 +10,10 @@ const reasonKeys = { 'final-result': 'keepFinal', 'final-result-preserved': 'kee
 
 // A local UI for the existing Director owner. It prepares and confirms the
 // owner's exact deletion review; it never classifies or deletes files itself.
-export function createDirectorWorkDeletionDialog({ getRoot, request, isCurrent = () => true, escapeHtml = escape } = {}) {
-  const text = (key, values) => t(`directorWorkDelete.${key}`, values), h = escapeHtml;
+export function createReviewedWorkDeletionDialog({ getRoot, request, isCurrent = () => true, escapeHtml = escape,
+  namespace = 'directorWorkDelete', reviewDeletion = reviewDirectorWorkDeletion, readDeletion = readDirectorWorkDeletion,
+  confirmDeletion = confirmDirectorWorkDeletion, deletedField = 'workDeleted', className = 'director-work-delete-dialog', extraReasons = {} } = {}) {
+  const text = (key, values) => t(`${namespace}.${key}`, values), h = escapeHtml;
   let current = null;
   function finish(run, result) {
     if (run.closed) return;
@@ -23,7 +25,7 @@ export function createDirectorWorkDeletionDialog({ getRoot, request, isCurrent =
   }
   function files(items, emptyText) {
     if (!items.length) return `<p class="asset-delete-note">${h(emptyText)}</p>`;
-    return `<ul class="asset-operation-targets">${items.map(item => `<li><strong>${h(item.name)}</strong><small>${h(text(roleKeys[item.role] || 'roleMaterial'))}${item.reason ? ` · ${h(text(reasonKeys[item.reason] || 'keepUnknown'))}` : ''}</small>${finalEntry(item) && idPattern.test(item.assetId || '') ? `<a class="button" href="#assets/videos?asset=${encodeURIComponent(item.assetId)}" data-work-delete-final>${h(text('openFinal'))}</a>` : ''}</li>`).join('')}</ul>`;
+    return `<ul class="asset-operation-targets">${items.map(item => `<li><strong>${h(item.name)}</strong><small>${h(text(roleKeys[item.role] || 'roleMaterial'))}${item.reason ? ` · ${h(text(extraReasons[item.reason] || reasonKeys[item.reason] || 'keepUnknown'))}` : ''}</small>${item.path ? `<small class="asset-operation-path">${h(item.path)}</small>` : ''}${finalEntry(item) && idPattern.test(item.assetId || '') ? `<a class="button" href="#assets/videos?asset=${encodeURIComponent(item.assetId)}" data-work-delete-final>${h(text('openFinal'))}</a>` : ''}</li>`).join('')}</ul>`;
   }
   function fileResults(run) {
     const rows = run.operation?.assetResults;
@@ -63,7 +65,7 @@ export function createDirectorWorkDeletionDialog({ getRoot, request, isCurrent =
     const serial = ++run.readSerial;
     clearTimeout(run.expiryTimer); run.review = null; run.phase = 'reviewing'; run.errorKey = ''; run.expired = false; render(run);
     try {
-      const review = await reviewDirectorWorkDeletion({ request, ...run.snapshot, deleteMaterials: run.deleteMaterials });
+      const review = await reviewDeletion({ request, ...run.snapshot, deleteMaterials: run.deleteMaterials });
       if (current !== run || run.closed || run.detached || serial !== run.readSerial) return;
       if (!isCurrent(run.snapshot)) { finish(run, { kind: 'cancel' }); return; }
       run.review = review; run.phase = 'review'; expiry(run); render(run);
@@ -79,11 +81,11 @@ export function createDirectorWorkDeletionDialog({ getRoot, request, isCurrent =
     const pinned = run.review;
     run.phase = 'confirming'; run.confirmIssued = true; run.readSerial++; clearTimeout(run.expiryTimer); render(run);
     let result = null;
-    try { result = await confirmDirectorWorkDeletion({ request, id: run.snapshot.id, review: pinned }); } catch { /* Read the saved receipt once; never resend confirmation. */ }
-    if (result?.operation?.status !== 'completed' || result?.operation?.workDeleted !== true) {
-      try { result = await readDirectorWorkDeletion({ request, id: run.snapshot.id, review: pinned }); } catch { /* The current deletion state remains unconfirmed. */ }
+    try { result = await confirmDeletion({ request, id: run.snapshot.id, review: pinned }); } catch { /* Read the saved receipt once; never resend confirmation. */ }
+    if (result?.operation?.status !== 'completed' || result?.operation?.[deletedField] !== true) {
+      try { result = await readDeletion({ request, id: run.snapshot.id, review: pinned }); } catch { /* The current deletion state remains unconfirmed. */ }
     }
-    if (result?.operation?.status === 'completed' && result.operation.workDeleted === true) { finish(run, { kind: 'deleted', ...result }); return; }
+    if (result?.operation?.status === 'completed' && result.operation[deletedField] === true) { finish(run, { kind: 'deleted', ...result }); return; }
     run.review = result?.review || pinned; run.operation = result?.operation || null; run.phase = 'result';
     const status = run.operation?.status || run.review?.status;
     run.errorKey = ['partial', 'failed', 'interrupted'].includes(status) ? status : status === 'applying' ? 'pending' : 'incomplete';
@@ -96,7 +98,7 @@ export function createDirectorWorkDeletionDialog({ getRoot, request, isCurrent =
     current = run; run.events = new host.ownerDocument.defaultView.AbortController();
     const outcome = new Promise(resolve => { run.resolve = resolve; });
     const dialog = host.ownerDocument.createElement('dialog'); run.dialog = dialog;
-    dialog.className = 'asset-delete-dialog director-work-delete-dialog'; dialog.setAttribute('data-work-delete-dialog', ''); dialog.setAttribute('aria-labelledby', 'director-work-delete-title');
+    dialog.className = 'asset-delete-dialog ' + className; dialog.setAttribute('data-work-delete-dialog', ''); dialog.setAttribute('aria-labelledby', 'director-work-delete-title');
     dialog.addEventListener('cancel', event => { event.preventDefault(); if (run.phase !== 'confirming') finish(run, { kind: run.confirmIssued ? 'incomplete' : 'cancel', review: run.review, operation: run.operation }); }, { signal: run.events.signal });
     dialog.addEventListener('close', () => { if (!run.closed && run.phase !== 'confirming') finish(run, { kind: run.confirmIssued ? 'incomplete' : 'cancel', review: run.review, operation: run.operation }); }, { signal: run.events.signal });
     dialog.addEventListener('click', event => {
@@ -121,3 +123,5 @@ export function createDirectorWorkDeletionDialog({ getRoot, request, isCurrent =
   }
   return { open, unmount, isOpen: () => Boolean(current) };
 }
+
+export function createDirectorWorkDeletionDialog(options = {}) { return createReviewedWorkDeletionDialog(options); }

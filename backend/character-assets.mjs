@@ -2,7 +2,7 @@ import { readFile, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { characterIsDeleted, characterIsPurged } from '../src/character-studio-state.js';
+import { characterIsDeleted, characterIsPurged, characterVersionView, characterInheritedAssetIds, CHARACTER_PRIMARY_REFERENCE_ROLES } from '../src/character-studio-state.js';
 import { redactSensitiveText } from './sensitive-text.mjs';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -72,7 +72,7 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
           // Never relabel a replacement file as the earlier generated image.
           if (!knownSignatures.has(row.assetId)) knownSignatures.set(row.assetId, proof.signature);
           records.push({ characterId: character.id, assetId: row.assetId, signature: knownSignatures.get(row.assetId), proof: jobs.includes(receipt) ? 'character-job' : 'character-edit',
-            characterName: text(character.name), roles: row.roles, createdAt: row.createdAt, canonical: character.canonicalId === row.assetId }); break;
+            characterName: text(character.name), sourceCharacterId: character.parentId || '', roles: row.roles, createdAt: row.createdAt, canonical: character.canonicalId === row.assetId }); break;
         }
       }
     }
@@ -96,17 +96,33 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
     const saved = await characterStudio.get();
     return [...new Map([...retained.values(), ...await derived(saved)].map(row => [key(row), row])).values()];
   }
+  async function ownedLinks(characterId) {
+    open(); await captureTail;
+    const saved = await characterStudio.get(), character = saved.state?.items?.find(row => row.id === characterId);
+    if (!character) throw fail(404, 'Choose a retained Character.');
+    const inherited = characterInheritedAssetIds(character, saved.state.items);
+    const rows = [...new Map([...retained.values(), ...await derived(saved)].map(row => [key(row), row])).values()];
+    // Old versions copied edit receipts. They are historical links, not proof
+    // that an ancestor's file belongs exclusively to the new version.
+    const lineageKnown = !character.parentId || saved.state.items.some(row => row.id === character.parentId);
+    return rows.filter(row => row.characterId === characterId && !inherited.has(row.assetId)
+      && (!characterIsPurged(character) || row.proof === 'character-job'
+        || lineageKnown && Object.hasOwn(row, 'sourceCharacterId') && row.sourceCharacterId === (character.parentId || '')));
+  }
   async function projection(view) {
     open(); await captureTail;
-    const saved = await characterStudio.get(), receipts = [...new Map([...retained.values(), ...await derived(saved)].map(row => [key(row), row])).values()], receiptGroups = new Map(), rowCache = new Map();
+    const saved = await characterStudio.get(), allCharacters = saved.state?.items || [], receipts = [...new Map([...retained.values(), ...await derived(saved)].map(row => [key(row), row])).values()], receiptGroups = new Map(), rowCache = new Map();
+    const views = new Map(allCharacters.map(row => [row.id, characterVersionView(row, allCharacters)]));
+    const inheritedByCharacter = new Map(allCharacters.map(row => [row.id, characterInheritedAssetIds(row, allCharacters)]));
+    const visibleReceipts = receipts.filter(row => !inheritedByCharacter.get(row.characterId)?.has(row.assetId));
     for (const receipt of receipts) { if (!receiptGroups.has(receipt.characterId)) receiptGroups.set(receipt.characterId, []); receiptGroups.get(receipt.characterId).push(receipt); }
     // A purged Character keeps only its lifecycle fence. Its exact, previously
     // verified output receipts remain a read-only route to the preserved files.
     const rowsFor = character => {
       if (rowCache.has(character.id)) return rowCache.get(character.id);
-      const rows = imageRows(character);
+      const rows = imageRows(views.get(character.id) || character);
       if (characterIsPurged(character)) for (const receipt of receiptGroups.get(character.id) || []) {
-        if (rows.has(receipt.assetId)) continue;
+        if (rows.has(receipt.assetId) || inheritedByCharacter.get(character.id)?.has(receipt.assetId)) continue;
         rows.set(receipt.assetId, { assetId: receipt.assetId, roles: Array.isArray(receipt.roles) ? receipt.roles.filter(role => typeof role === 'string' && /^[A-Za-z][A-Za-z0-9]{0,50}$/.test(role)) : [],
           currentRoles: [], approvedRoles: [], records: [], createdAt: date(receipt.createdAt), signature: receipt.signature });
       }
@@ -117,6 +133,10 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
     const ids = [...new Set(characters.flatMap(character => [...rowsFor(character).keys()]))];
     const catalog = await gallery.productionCatalog({ assetIds: ids });
     const media = new Map((catalog.items || []).filter(row => row.mediaType === 'image').map(row => [row.id, row]));
+    // A completed file+record deletion must not leave a purged Character full
+    // of dead cards. Offline/missing files with retained Gallery records stay.
+    for (const character of characters.filter(characterIsPurged)) rowCache.set(character.id,
+      new Map([...rowsFor(character)].filter(([assetId]) => media.has(assetId))));
     const dto = (assetId, record = {}) => {
       const asset = media.get(assetId), url = `/api/gallery/images/${encodeURIComponent(assetId)}`;
       return { assetId, thumbnailUrl: asset?.thumbnailUrl || url + '/thumbnail', mediaUrl: asset?.mediaUrl || url + '/file',
@@ -125,19 +145,19 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
         file: text(asset?.file), format: text(asset?.format), detailUrl: '#assets/images?asset=' + encodeURIComponent(assetId) };
     };
     const nameFor = character => text(character.name) || text(receiptGroups.get(character.id)?.find(row => row.characterName)?.characterName);
-    const canonicalFor = character => valid(character.canonicalId) ? character.canonicalId : receiptGroups.get(character.id)?.find(row => row.canonical)?.assetId || rowsFor(character).keys().next().value || '';
-    return { saved, characters, dto, rowsFor, receipts, nameFor, canonicalFor };
+    const canonicalFor = character => valid(character.canonicalId) ? character.canonicalId : receiptGroups.get(character.id)?.find(row => row.canonical && rowsFor(character).has(row.assetId))?.assetId || rowsFor(character).keys().next().value || '';
+    return { saved, characters: characters.filter(row => rowsFor(row).size > 0), dto, rowsFor, receipts: visibleReceipts, nameFor, canonicalFor, views };
   }
   async function list(query = {}) {
     const offset = page(query.offset, 0, 1000000), limit = page(query.limit, 40, 120);
     if (limit < 1 || query.q !== undefined && (typeof query.q !== 'string' || query.q.length > 200)) throw fail(400, 'Use a short Character search and a positive page size.');
-    const view = viewOf(query), { saved, characters, dto, rowsFor, receipts, nameFor, canonicalFor } = await projection(view), q = (query.q || '').toLocaleLowerCase();
+    const view = viewOf(query), { saved, characters, dto, rowsFor, receipts, nameFor, canonicalFor, views } = await projection(view), q = (query.q || '').toLocaleLowerCase();
     const filtered = characters.filter(row => !q || nameFor(row).toLocaleLowerCase().includes(q)).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || a.id.localeCompare(b.id));
     const generated = new Set(receipts.map(row => JSON.stringify([row.characterId, row.assetId])));
     return { revision: saved.revision, view, total: filtered.length, offset, limit, items: filtered.slice(offset, offset + limit).map(row => ({
       id: row.id, name: nameFor(row), parentId: row.parentId || '', updatedAt: row.updatedAt, deletedAt: date(row.deletedAt), archived: characterIsPurged(row),
       canonical: canonicalFor(row) ? dto(canonicalFor(row), rowsFor(row).get(canonicalFor(row))) : null,
-      approvedCount: Object.values(row.references || {}).filter(item => item?.approved).length,
+      approvedCount: CHARACTER_PRIMARY_REFERENCE_ROLES.filter(role => views.get(row.id)?.references?.[role]?.approved).length,
       generatedCount: [...rowsFor(row).keys()].filter(id => generated.has(JSON.stringify([row.id, id]))).length,
     })) };
   }
@@ -145,23 +165,26 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
     if (!valid(id)) throw fail(400, 'Choose a saved Character.');
     const offset = page(query.offset, 0, 1000000), limit = page(query.limit, 60, 120);
     if (limit < 1) throw fail(400, 'Use a positive Character history page size.');
-    const view = viewOf(query), { saved, characters, dto, rowsFor, receipts, nameFor, canonicalFor } = await projection(view), character = characters.find(row => row.id === id);
+    const view = viewOf(query), { saved, characters, dto, rowsFor, receipts, nameFor, canonicalFor, views } = await projection(view), character = characters.find(row => row.id === id);
     if (!character) throw fail(404, 'This Character is not available in the library.');
     const rows = [...rowsFor(character).values()], canonicalId = canonicalFor(character);
-    const approved = Object.entries(character.references || {}).filter(([, row]) => row?.approved).map(([role, row]) => ({ ...dto(row.assetId, { ...row, roles: [role] }), role }));
+    const visible = views.get(id) || character;
+    const representativePending = visible.candidates?.find(row => row.assetId === canonicalId)?.versionSource === true;
+    const approved = CHARACTER_PRIMARY_REFERENCE_ROLES.filter(role => visible.references?.[role]?.approved).map(role => ({ ...dto(visible.references[role].assetId, { ...visible.references[role], roles: [role] }), role }));
     const approvedIds = new Set(approved.map(row => row.assetId));
     const generated = new Set(receipts.filter(row => row.characterId === id).map(row => row.assetId));
+    for (const row of approved) Object.assign(row, { generated: generated.has(row.assetId), provenance: generated.has(row.assetId) ? 'generated' : 'existing-asset' });
     const history = rows.filter(row => !approvedIds.has(row.assetId) && row.assetId !== canonicalId).map(row => ({ ...dto(row.assetId, row),
       status: row.currentRoles.length ? 'unapproved' : 'previous', roles: row.roles, currentRoles: row.currentRoles,
       generated: generated.has(row.assetId), provenance: generated.has(row.assetId) ? 'generated' : 'existing-asset' }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.assetId.localeCompare(b.assetId));
     return { revision: saved.revision, view, character: { id, name: nameFor(character), parentId: character.parentId || '', canonicalId, updatedAt: character.updatedAt,
-      deletedAt: date(character.deletedAt), purgedAt: date(character.purgedAt), canRestore: characterIsDeleted(character) && !characterIsPurged(character), archived: characterIsPurged(character),
-      composerUrl: '#composer/character-studio?characterId=' + encodeURIComponent(id) }, canonical: canonicalId ? dto(canonicalId, rowsFor(character).get(canonicalId)) : null,
+      deletedAt: date(character.deletedAt), purgedAt: date(character.purgedAt), canRestore: characterIsDeleted(character) && !characterIsPurged(character), canPermanentlyDelete: characterIsDeleted(character), archived: characterIsPurged(character), representativePending,
+      composerUrl: '#composer/character-studio?characterId=' + encodeURIComponent(id) }, canonical: canonicalId ? { ...dto(canonicalId, rowsFor(character).get(canonicalId)), generated: !representativePending && generated.has(canonicalId), provenance: representativePending ? 'inherited' : generated.has(canonicalId) ? 'generated' : 'existing-asset' } : null,
       approved, generatedCount: rows.filter(row => generated.has(row.assetId)).length,
       history: { total: history.length, generatedCount: history.filter(row => row.generated).length, offset, limit, items: history.slice(offset, offset + limit) } };
   }
-  return { list, detail, links, capture,
+  return { list, detail, links, ownedLinks, capture,
     async handle({ method, path: route, query = {} } = {}) {
       const match = /^\/api\/character-assets(?:\/([A-Za-z0-9_-]{1,200}))?$/.exec(route || '');
       if (!match) return null;

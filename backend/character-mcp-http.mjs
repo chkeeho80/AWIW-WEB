@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, createCharacterDraft, createCharacterVariant, characterIsDeleted, characterIsPurged, characterReferencePrompt, characterReferenceUsesSourceAppearance } from '../src/character-studio-state.js';
+import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, createCharacterDraft, createCharacterVariant, characterIsDeleted, characterIsPurged, characterReferencePrompt, characterReferenceUsesSourceAppearance, characterVersionView, characterVersionNeedsRepresentative } from '../src/character-studio-state.js';
 import { createCharacterStudioApi } from '../src/character-studio-api.js';
 import { characterCandidateSettings,characterGenerationOutputContext, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from '../src/character-generation-requests.js';
 import { parseCharacterMcp } from './character-mcp-contracts.mjs';
@@ -15,21 +15,22 @@ const receipt=row=>row?{...Object.fromEntries(['assetId','canonicalId','sourceAs
 const publicJob=row=>({...Object.fromEntries(['requestId','environmentId','canonicalId','sourceAssetId','assetId','promptId','nativeId'].filter(key=>safeId(row[key])).map(key=>[key,row[key]])),...Object.fromEntries(['kind','role','status','createdAt'].filter(key=>typeof row[key]==='string').map(key=>[key,row[key].slice(0,80)])),
   ...(typeof (row.settings?.replacementPrompt||row.replacementPrompt||row.settings?.prompt)==='string'?{preparedPrompt:redactSensitiveText(row.settings?.replacementPrompt||row.replacementPrompt||row.settings?.prompt),...(row.nativeId||row.promptId?{executedPrompt:redactSensitiveText(row.settings?.replacementPrompt||row.replacementPrompt||row.settings?.prompt)}:{})}:{}),
   ...(row.preSubmitCanceled===true?{preSubmitCanceled:true}:{}),...(['failed','uncertain','unknown'].includes(row.status)?{errorCode:typeof row.errorCode==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(row.errorCode)?row.errorCode:'CHARACTER_OWNER_REVIEW_REQUIRED',recovery:'Read the exact original owner request and current environment catalog before another generation. Missing owner history is not proof nothing ran.'}:{})});
-function publicCharacter(row){
+function publicCharacter(row,characters){
   if(characterIsPurged(row))return select(row,['id','lifecycleVersion','deletedAt','purgedAt']);
+  row=characterVersionView(row,characters);
   return {...select(row,['id','parentId','lifecycleVersion','environmentId','appearance','candidateRecipeId','generation','updatedAt','deletedAt','saveKind']),name:redactSensitiveText(row.name),
-    candidatePrompt:redactSensitiveText(row.candidatePrompt),canonicalId:row.canonicalId,candidates:row.candidates.map(receipt),
+    candidatePrompt:redactSensitiveText(row.candidatePrompt),canonicalId:row.canonicalId,candidates:row.candidates.map(value=>({...receipt(value),...(value.versionSource?{purpose:'representative-source',sourceCharacterId:row.parentId}:{})})),representativeRequired:characterVersionNeedsRepresentative(row),
     appearanceSettingsMeaning:characterReferenceUsesSourceAppearance(row)?'original-design; current reference appearance comes from the representative image':'current-authoring',
-    referencePrompts:Object.fromEntries(Object.entries(row.referencePrompts).map(([role,prompt])=>[role,redactSensitiveText(prompt)])),referenceGeneration:clone(row.referenceGeneration),
+    referencePrompts:Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role=>[role,redactSensitiveText(row.referencePrompts[role])])),referenceGeneration:clone(row.referenceGeneration),
     effectiveReferencePrompts:row.canonicalId?Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role=>[role,redactSensitiveText(characterReferencePrompt(row,role))])):{},
-    ...(row.referencePromptHistory?{referencePromptHistory:Object.fromEntries(Object.entries(row.referencePromptHistory).map(([role,rows])=>[role,rows.map(value=>({...value,prompt:redactSensitiveText(value.prompt)}))]))}:{}),
+    ...(row.referencePromptHistory?{referencePromptHistory:Object.fromEntries(Object.entries(row.referencePromptHistory).filter(([role])=>CHARACTER_REFERENCE_ROLES.includes(role)).map(([role,rows])=>[role,rows.map(value=>({...value,prompt:redactSensitiveText(value.prompt)}))]))}:{}),
     references:Object.fromEntries(Object.entries(row.references).map(([role,value])=>[role,receipt(value)])),referenceHistory:Object.fromEntries(Object.entries(row.referenceHistory).map(([role,rows])=>[role,rows.map(receipt)])),
     jobs:row.jobs.map(publicJob),...(row.versionEdit?{versionEdit:{role:row.versionEdit.role,prompt:redactSensitiveText(row.versionEdit.prompt)}}:{})};
 }
 const summary=row=>({...select(row,['id','parentId','canonicalId','updatedAt','deletedAt','lifecycleVersion']),name:redactSensitiveText(row.name),candidates:row.candidates.length,references:Object.values(row.references).filter(Boolean).length,approvedReferences:Object.values(row.references).filter(value=>value?.approved).length,pendingJobs:row.jobs.filter(row=>!terminal(row)).length});
 function response(saved,id,extra={}){
   const row=saved.state.items.find(item=>item.id===id);
-  return {revision:saved.revision,character:row?publicCharacter(row):null,...extra,reviewPath:'#composer/character-studio',mediaTools:{inspect:'awiw_media_results_get',preview:'awiw_show_media'}};
+  return {revision:saved.revision,character:row?publicCharacter(row,saved.state.items):null,...extra,reviewPath:'#composer/character-studio',mediaTools:{inspect:'awiw_media_results_get',preview:'awiw_show_media'}};
 }
 
 /** The same collection, API adapter and pure generation builders used by the Character UI. */
@@ -107,7 +108,7 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
         purpose:'Keep an existing face while changing hair, build or clothing; use the existing image editor, not fresh face generation. For an unchanged face prefer masked editing outside that face. Whole-image redraw, including MOSS, does not protect original face pixels. This is guidance, not another execution tool or proof of identity preservation.',
         steps:[
           'Read awiw_character_get and inspect its actual canonical/reference images with awiw_media_results_get. Retain the original characterId, canonicalId and current lifecycleVersion.',
-          'Create a separate version with awiw_character_create(sourceCharacterId). Set intended controlled appearance there when needed; the clone retains the selected face. Do not call awiw_character_candidate_generate or identity_set to replace a locked identity.',
+          'Create a separate version with awiw_character_create(sourceCharacterId). It retains one clearly marked representative source and settings only; prior reference images, approvals, candidates and generation history are not copied. Set the requested new appearance there. Do not call awiw_character_candidate_generate or identity_set to replace a locked identity.',
           'Read awiw_image_edit_native_catalog and awiw_image_edit_resources in the chosen environment. For an unchanged face, prefer awiw_image_edit_generate with the exact original assetId and a selection:{x,y,width,height} pixel rectangle covering only the intended change and excluding the face. Put a ready masked engine from that tool schema, operation, replacementPrompt, maskExpansion:0 and feather:0 inside settings; MOSS whole-image is not supported by this rectangle tool. This existing crop/mask/compositor path retains the original dimensions and unchanged pixels outside the selection. Choose coordinates from the actual source, not from a filename or guessed dimensions; separate hair/body edits when one rectangle cannot protect the face.',
           'Recover that rectangle edit with awiw_image_edit_job_get using its original environmentId/requestId and save with awiw_image_edit_save. For other edits the existing native route remains available: awiw_image_edit_source_prepare, awiw_image_edit_native_generate, awiw_image_edit_native_request_get, awiw_image_edit_native_job_get and awiw_image_edit_native_save, using their exact schemas. A distinct candidate needs a distinct stable requestId; an uncertain reply needs recovery, not a new ID. Inspect source and saved result pixels with awiw_media_results_get and show alternatives before selection. Do not claim face preservation from the prompt, model readiness or successful execution.',
           'Before generating reference views, set the selected saved candidate as this separate version’s representative with awiw_character_baseline_set using the current revision, canonicalId/sourceAssetId, expectedLifecycleVersion and variantOf. Existing exact editor returns can use edited_asset_attach(role:canonical). Reference-slot replacement alone does not update the representative. Read back canonicalId and effectiveReferencePrompts before continuing.',
@@ -135,7 +136,7 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
       if(input.prompt!==undefined)draft.referencePrompts[input.role]=input.prompt;
       if(input.generation)draft.referenceGeneration[input.role]={...draft.referenceGeneration[input.role],...input.generation};
       assertCharacterReferenceRoom(draft,input.role);
-      const plan=characterReferencePlan(draft,input.role,{canonical:draft.candidates.find(row=>row.assetId===draft.canonicalId),capability});
+      const plan=characterReferencePlan(characterVersionView(draft,initial.state.items),input.role,{canonical:draft.candidates.find(row=>row.assetId===draft.canonicalId),capability});
       job=previous||{requestId:input.requestId,environmentId:input.environmentId,kind,role:input.role,canonicalId:draft.canonicalId,sourceAssetId:plan.sourceAssetId,width:plan.generationSettings.width,height:plan.generationSettings.height,generationSettings:plan.generationSettings,replacementPrompt:plan.replacementPrompt,status:'pending',createdAt:new Date().toISOString()};
     }
     job=clone(job);job.status='pending';job.characterMcpFingerprint=intent;delete job.preSubmitCanceled;delete job.error;delete job.errorCode;
@@ -187,7 +188,7 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
   async function edited(input){const asset=await image(input.assetId),context={...input,token:input.requestId};return response(await mutate(input.characterId,row=>{if(row.lifecycleVersion!==context.expectedLifecycleVersion)throw fail(409,'CHARACTER_EDIT_TARGET_CHANGED','The Character lifecycle changed while this image was being edited.');const current=input.role==='canonical'?row.candidates.find(value=>value.assetId===row.canonicalId):row.references[input.role];if(current?.assetId===asset.assetId&&current.characterEditToken===context.token)return;idle(row);applyCharacterEditedReceipt(row,context,{...asset,origin:'character-edit',characterEditToken:context.token,sourceAssetId:context.sourceAssetId,approved:false});}),input.characterId);}
   async function execute(name,input,context){
     if(name==='catalog')return catalog(input,context);
-    if(name==='list'){const saved=await characterStudio.get(),rows=saved.state.items.filter(row=>!characterIsPurged(row)&&(input.view==='trash'?characterIsDeleted(row):!characterIsDeleted(row))).filter(row=>!input.query||row.name.toLocaleLowerCase().includes(input.query.toLocaleLowerCase()));return{revision:saved.revision,total:rows.length,offset:input.offset,items:rows.slice(input.offset,input.offset+input.limit).map(summary)};}
+    if(name==='list'){const saved=await characterStudio.get(),rows=saved.state.items.filter(row=>!characterIsPurged(row)&&(input.view==='trash'?characterIsDeleted(row):!characterIsDeleted(row))).filter(row=>!input.query||row.name.toLocaleLowerCase().includes(input.query.toLocaleLowerCase()));return{revision:saved.revision,total:rows.length,offset:input.offset,items:rows.slice(input.offset,input.offset+input.limit).map(row=>summary(characterVersionView(row,saved.state.items)))};}
     if(name==='get'){const saved=await characterStudio.get();rowOf(saved,input.characterId,{live:false});return response(saved,input.characterId);}
     if(name==='create')return create(input);
     if(name==='baseline')return setBaseline(input);
@@ -198,7 +199,7 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
     if(name==='asset')return changeAsset(input);
     if(name==='edited')return edited(input);
     if(name==='identity')return response(await mutate(input.characterId,row=>{idle(row);if(row.canonicalId){if(row.canonicalId!==input.assetId)throw fail(409,'CHARACTER_IDENTITY_LOCKED','Create a variant before changing the selected identity.');return;}const candidate=row.candidates.find(value=>value.assetId===input.assetId);if(!candidate)throw fail(409,'CHARACTER_CANDIDATE_REQUIRED','Select one of this character’s saved candidates.');if(candidate.appearance)row.appearance={...candidate.appearance};row.canonicalId=candidate.assetId;row.references.front={...candidate,approved:true};}),input.characterId);
-    if(name==='approve')return response(await mutate(input.characterId,row=>{idle(row);const reference=row.references[input.role];if(reference?.assetId!==input.assetId)throw fail(409,'CHARACTER_REFERENCE_CHANGED','Inspect and approve the current exact saved reference.');reference.approved=input.approved;}),input.characterId);
+    if(name==='approve')return response(await mutate(input.characterId,(row,state)=>{idle(row);const reference=characterVersionView(row,state.items).references[input.role];if(reference?.assetId!==input.assetId)throw fail(409,'CHARACTER_REFERENCE_CHANGED','Inspect and approve this version’s current exact saved reference. Inherited source images are not this version’s output.');row.references[input.role].approved=input.approved;}),input.characterId);
     if(name==='lifecycle'){const saved=await characterStudio.lifecycle({revision:input.revision,id:input.characterId,action:input.action});return response(saved,input.characterId);}
     throw fail(404,'CHARACTER_MCP_ROUTE_UNKNOWN','This Character operation is unavailable.');
   }

@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import * as z from 'zod/v4';
-import { CHARACTER_REFERENCE_ROLES, characterIsDeleted, characterIsPurged } from '../src/character-studio-state.js';
+import { CHARACTER_REFERENCE_ROLES, CHARACTER_STORED_REFERENCE_ROLES, characterIsDeleted, characterIsPurged } from '../src/character-studio-state.js';
 
 export const GENERATION_OUTPUT_FOLDERS = Object.freeze({ image: 'Images/Generated', edit: 'Images/Edits', video: 'Videos/Generated', music: 'Music/Generated', voice: 'Voice', influencer: 'AI Influencer' });
 const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
-export const characterOutputContextSchema = z.strictObject({
+const outputContextSchema = roles => z.strictObject({
   characterId: identifier, purpose: z.enum(['candidate', 'reference', 'edit']),
-  role: z.enum(['canonical', ...CHARACTER_REFERENCE_ROLES]).optional(), canonicalId: identifier.optional(), sourceAssetId: identifier.optional(),
+  role: z.enum(['canonical', ...roles]).optional(), canonicalId: identifier.optional(), sourceAssetId: identifier.optional(),
   expectedLifecycleVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
 }).superRefine((value, ctx) => {
   const invalid = value.purpose === 'candidate' ? value.role || value.canonicalId || value.sourceAssetId || value.expectedLifecycleVersion !== undefined
@@ -16,20 +16,22 @@ export const characterOutputContextSchema = z.strictObject({
       || value.purpose === 'edit' && (!value.sourceAssetId || value.expectedLifecycleVersion === undefined);
   if (invalid) ctx.addIssue({ code: 'custom', message: 'Use the exact Character generation or editing target.' });
 });
+export const characterOutputContextSchema = outputContextSchema(CHARACTER_REFERENCE_ROLES);
+const storedCharacterOutputContextSchema = outputContextSchema(CHARACTER_STORED_REFERENCE_ROLES);
 const fail = message => Object.assign(new Error(message), { statusCode: 409, code: 'CHARACTER_OUTPUT_INVALID' });
 export function outputIdentitySegment(value) {
   if (!identifier.safeParse(value).success) throw fail('Choose an existing output owner.');
   const safe = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(value) ? 'id-' + value : value;
   return safe.length <= 80 ? safe : safe.slice(0, 55) + '-' + createHash('sha256').update(value).digest('hex').slice(0, 16);
 }
-export function characterOutputFolder(context) {
-  const value = characterOutputContextSchema.parse(context), root = 'Characters/' + outputIdentitySegment(value.characterId);
+export function characterOutputFolder(context, { retained = false } = {}) {
+  const value = (retained ? storedCharacterOutputContextSchema : characterOutputContextSchema).parse(context), root = 'Characters/' + outputIdentitySegment(value.characterId);
   return root + (value.purpose === 'candidate' ? '/Candidates' : value.role === 'canonical' ? '/Portrait' : '/References/' + value.role);
 }
 export function verifiedCharacterOutput(value) {
   if (!value || value.authority !== 'character-output-owner-v1') throw fail('The Character output owner was not confirmed.');
-  const parsed = characterOutputContextSchema.safeParse(value.context);
-  if (!parsed.success || value.folder !== characterOutputFolder(parsed.data)) throw fail('The Character output folder changed.');
+  const parsed = storedCharacterOutputContextSchema.safeParse(value.context);
+  if (!parsed.success || value.folder !== characterOutputFolder(parsed.data, { retained: true })) throw fail('The Character output folder changed.');
   return value;
 }
 /** A category is selected by its existing Character record, never by a caller path. */

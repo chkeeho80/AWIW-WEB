@@ -2,6 +2,8 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('characterAssets', {
   en: {
+    sourceRepresentative:'Source representative', sourceRepresentativeHelp:'The original image is a source for this version. Choose or create its new representative in Character Composer before generating its reference set.',
+    permanentDelete:'Permanently delete', moveToTrash:'Move to Trash', trashTitle:'Move this character to Trash?', trashConfirmHelp:'Hide the character from active lists. Its images stay in place and can be inspected or permanently deleted from Trash.',
     title:'Character references', kicker:'ASSETS / CHARACTER REFERENCES', description:'Current approved references and the images made along the way.',
     characters:'Characters', search:'Search characters', refresh:'Refresh characters', all:'All characters',
     empty:'Your character library', emptyHelp:'Characters with a saved main image appear here. Open a character to see its references and previous images.',
@@ -9,7 +11,7 @@ registerMessages('characterAssets', {
     unnamed:'Untitled character', approvedCount:'{count} approved views', generatedCount:'{count} generated images', count:'{count} characters',
     baseline:'Main reference', approved:'Approved references', approvedHelp:'These are the currently approved images in Character Composer. Replacing an approval updates this set.',
     noApproved:'No views are approved yet. Images remain below for review.', optional:'Additional approved views ({count})',
-    history:'Image history', historyHelp:'Previous attempts, replacements and linked existing assets stay here, including images that have not been approved.', existingAsset:'Existing asset',
+    history:'Image history', historyHelp:'Previous attempts, replacements and linked existing assets stay here, including images that have not been approved.', existingAsset:'Existing asset', generatedAsset:'Generated for this character', inheritedAsset:'Source character reference', fileUnknown:'Filename not recorded', dimensionsUnknown:'Dimensions not recorded',
     noHistory:'No generated images are linked to this character yet.', preview:'View larger', close:'Close preview', mediaError:'The preview is unavailable. Its saved record is preserved.',
     missing:'Image unavailable', current:'Currently approved', review:'Not currently approved', openComposer:'Open in Character Composer',
     parent:'Character version', source:'Reference source', settings:'Generation details', prompt:'Executed prompt', noPrompt:'The original prompt was not recorded for this image.',
@@ -22,6 +24,8 @@ registerMessages('characterAssets', {
     restore:'Restore character', restoreTitle:'Restore this character?', restoreHelp:'Restore the same character and its references to Character Composer. The image files remain in their current locations.', restoreError:'The character could not be restored. Its latest saved state has been refreshed; review it before trying again.', cancel:'Cancel',
   },
   ko: {
+    sourceRepresentative:'새 버전의 참조 원본', sourceRepresentativeHelp:'이전 대표 이미지는 새 버전의 출발점이에요. 캐릭터 컴포저에서 새 대표를 만들거나 선택한 뒤 레퍼런스를 생성해 주세요.',
+    permanentDelete:'영구 삭제', moveToTrash:'휴지통으로 이동', trashTitle:'이 캐릭터를 휴지통으로 옮길까요?', trashConfirmHelp:'현재 목록에서 숨겨요. 이미지 파일은 보존되며 휴지통에서 확인하거나 영구 삭제 범위를 선택할 수 있어요.',
     title:'캐릭터 레퍼런스', kicker:'자산 / 캐릭터 레퍼런스', description:'현재 승인된 참조와 그동안 생성한 이미지를 캐릭터별로 살펴보세요.',
     characters:'캐릭터', search:'캐릭터 검색', refresh:'캐릭터 새로고침', all:'전체 캐릭터',
     empty:'캐릭터의 참조 이미지를 한곳에서', emptyHelp:'대표 이미지가 저장된 캐릭터가 여기에 표시돼요. 캐릭터를 열면 승인된 참조와 이전 생성물을 볼 수 있어요.',
@@ -29,7 +33,7 @@ registerMessages('characterAssets', {
     unnamed:'이름 없는 캐릭터', approvedCount:'승인된 시점 {count}개', generatedCount:'생성 이미지 {count}장', count:'캐릭터 {count}개',
     baseline:'대표 참조 이미지', approved:'승인된 레퍼런스', approvedHelp:'캐릭터 컴포저에서 현재 승인한 이미지예요. 승인을 교체하면 이곳도 함께 바뀌어요.',
     noApproved:'아직 승인된 시점이 없어요. 아래 생성 이미지에서 이전 결과를 확인할 수 있어요.', optional:'추가 승인된 시점 ({count})',
-    history:'생성·참조 이력', historyHelp:'이전 생성과 교체된 이미지, 기존 자산에서 연결한 참조를 모았어요. 아직 승인하지 않은 결과도 보존돼요.', existingAsset:'기존 자산에서 연결',
+    history:'생성·참조 이력', historyHelp:'이전 생성과 교체된 이미지, 기존 자산에서 연결한 참조를 모았어요. 아직 승인하지 않은 결과도 보존돼요.', existingAsset:'기존 자산에서 연결', generatedAsset:'이 캐릭터에서 생성', inheritedAsset:'원본 캐릭터의 참조', fileUnknown:'파일명 기록 없음', dimensionsUnknown:'해상도 기록 없음',
     noHistory:'이 캐릭터에 연결된 생성 이미지가 아직 없어요.', preview:'크게 보기', close:'미리보기 닫기', mediaError:'미리보기를 읽지 못했어요. 저장 기록은 그대로 보존돼요.',
     missing:'이미지를 읽을 수 없어요', current:'현재 승인됨', review:'현재 승인되지 않음', openComposer:'캐릭터 컴포저에서 열기',
     parent:'캐릭터 버전', source:'참조 원본', settings:'생성 정보', prompt:'실제 실행 프롬프트', noPrompt:'이 이미지의 원래 프롬프트가 기록되어 있지 않아요.',
