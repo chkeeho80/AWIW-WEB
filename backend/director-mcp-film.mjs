@@ -146,6 +146,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   const insertJournal = db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json,operation_id) VALUES(?,?,?,?,?,?,?,?)');
   let closing = false; const pending = new Set(), workers = new Map(), timers = new Map();
   const retainedVisualContexts = new WeakMap();
+  const reviewInputCalls = new WeakMap(), reviewInputRejections = new WeakMap();
   const track = task => { pending.add(task); task.then(() => pending.delete(task), () => pending.delete(task)); return task; };
   const open = () => { assertOpen(); if (closing) throw fail(503, 'Film is stopping.'); };
   const supported = () => { open(); if (!available) throw fail(503, 'The exact Film media and evidence adapters are unavailable.', 'director_film_unavailable'); };
@@ -1293,18 +1294,57 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     return {scope,failures:directorSceneConnectionUnresolved({reviews,scope,legacyShotId,
       current:{basisFingerprint:basis(value,resolved),source:resolved.source,sourceRevision:resolved.sourceRevision}})};
   }
+  const reviewInputBinding = (value, resolved) => digest({ environmentId: value.environmentId,
+    target: resolved.target, source: resolved.source, sourceRevision: resolved.sourceRevision,
+    range: resolved.range, basisFingerprint: basis(value, resolved) });
+  async function isCorrectablePreAdmissionRejection(id, request, error, actor) {
+    const proof = error && typeof error === 'object' ? reviewInputRejections.get(error) : null;
+    if (!proof || request?.method !== 'POST' || request.path !== '/api/director/mcp/projects/' + id + '/judgments'
+      || proof.projectId !== id || request.body !== proof.body || reviewInputCalls.get(request.body) !== proof.call
+      || request.body.requestId !== proof.requestId || request.body.expectedRevision !== proof.revision
+      || error.statusCode !== proof.statusCode || error.code !== proof.code || ![400, 409].includes(error.statusCode)
+      || directorFilmActorKey(actor) !== proof.actorKey) return false;
+    try {
+      supported(); const value = current(id, proof.revision);
+      if (value.authoring.production?.stopped || journal.get(proof.requestId)
+        || digest(request.body) !== proof.inputDigest) return false;
+      const resolved = await resolveTarget(value, proof.target);
+      const latest = current(id, proof.revision);
+      return !latest.authoring.production?.stopped && !journal.get(proof.requestId)
+        && digest(request.body) === proof.inputDigest && reviewInputBinding(latest, resolved) === proof.binding;
+    } catch { return false; }
+  }
   async function reviewSave(id, body, actor) {
+    const call = {};
+    if (body && typeof body === 'object') reviewInputCalls.set(body, call);
+    try { return await reviewSaveInput(id, body, actor, call); }
+    catch (error) {
+      if (error && typeof error === 'object' && reviewInputRejections.get(error)?.call !== call) reviewInputRejections.delete(error);
+      throw error;
+    }
+  }
+  async function reviewSaveInput(id, body, actor, call) {
     supported(); const { input, original, reused } = parsed(directorMcpFilmReviewSchema, id, body, 'review'); if (reused) return reviewResponse(reused);
     const value = current(id, input.expectedRevision), resolved = await resolveTarget(value, input.target), expectedBasis = basis(value, resolved);
-    if (input.basisFingerprint !== expectedBasis) throw fail(409, 'The review target or current criteria changed. Read new exact evidence.', 'director_film_evidence_stale',
+    // Only these direct, nonmutating input checks mint private authority. Errors
+    // from source/owner ports, protection policy and mutation are never marked,
+    // even if they reuse a prior error object or the same public error code.
+    const rejectInput = (...args) => {
+      const error = fail(...args);
+      reviewInputRejections.set(error, { projectId: id, requestId: input.requestId, revision: input.expectedRevision,
+        body, call, inputDigest: digest(JSON.parse(original)), target: copy(input.target),
+        actorKey: directorFilmActorKey(actor), binding: reviewInputBinding(value, resolved), statusCode: error.statusCode, code: error.code });
+      throw error;
+    };
+    if (input.basisFingerprint !== expectedBasis) rejectInput(409, 'The review target or current criteria changed. Read new exact evidence.', 'director_film_evidence_stale',
       { reviewEvidenceIssue: { field: 'basisFingerprint', reason: 'current-basis-mismatch', nextAction: 'read-current-film-evidence' } });
     const profile = directorFilmReviewProfile({ project: value, ...resolved }), wanted = profile.items.map(item => item.id);
-    if (input.profileVersion !== profile.id) throw fail(409, 'Use the current Film review profile for a new judgment. Older accepted requests remain recoverable by their original identity.', 'director_film_evidence_stale',
+    if (input.profileVersion !== profile.id) rejectInput(409, 'Use the current Film review profile for a new judgment. Older accepted requests remain recoverable by their original identity.', 'director_film_evidence_stale',
       { reviewEvidenceIssue: { field: 'profileVersion', reason: 'current-profile-mismatch', nextAction: 'read-current-film-evidence' } });
     if (new Set(input.items.map(item => item.id)).size !== wanted.length || input.items.length !== wanted.length || wanted.some(id => !input.items.some(item => item.id === id)))
-      throw fail(400, 'Judge every applicable profile item exactly once; required items cannot be removed.');
+      rejectInput(400, 'Judge every applicable profile item exactly once; required items cannot be removed.');
     if (new Set(input.evidenceIds).size !== input.evidenceIds.length || new Set(input.consumption.parts.map(item => item.evidenceId)).size !== input.consumption.parts.length)
-      throw fail(400, 'Use distinct evidence and consumption identities.');
+      rejectInput(400, 'Use distinct evidence and consumption identities.');
     const records = input.evidenceIds.map(evidenceId => read('evidence', evidenceId, id)), capabilities = evidence.capabilities(sanitizeMcpActor(actor));
     let visualReuse = null, priorVisualReview = null;
     if (input.visualReuse) {
@@ -1321,7 +1361,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       && record.basisFingerprint === priorVisualReview.basisFingerprint && digest(record.target) === digest(priorVisualReview.target)
       && record.sourceRevision === priorVisualReview.sourceRevision && ['frames', 'temporal'].includes(record.manifest.kind));
     if (records.some(record => !reusedVisual(record) && (record.basisFingerprint !== expectedBasis || digest(record.target) !== digest(input.target) || record.sourceRevision !== resolved.sourceRevision)))
-      throw fail(409, 'Use evidence bound to these exact current criteria, source and target.', 'director_film_evidence_stale',
+      rejectInput(409, 'Use evidence bound to these exact current criteria, source and target.', 'director_film_evidence_stale',
         { reviewEvidenceIssue: { field: 'evidenceIds', reason: 'current-target-source-or-basis-mismatch', nextAction: 'read-current-film-evidence' } });
     const actorKey = directorFilmActorKey(actor);
     const consumed = record => {
@@ -1331,7 +1371,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     };
     const rejectConsumption = (field, reason, declarationIndex, indices) => {
       const partIndices = indices && [...new Set(indices)].filter(index => Number.isSafeInteger(index) && index >= 0 && index <= 16383).slice(0, 64);
-      throw fail(409, 'Declared consumption must identify exact parts issued to this connection.', 'director_film_review_evidence_missing',
+      rejectInput(409, 'Declared consumption must identify exact parts issued to this connection.', 'director_film_review_evidence_missing',
         { reviewEvidenceIssue: { field, reason, nextAction: 'read-current-evidence-issuance', declarationIndex,
           ...(partIndices ? { partIndices, ...(partIndices.length < new Set(indices).size ? { partIndicesTruncated: true } : {}) } : {}) } });
     };
@@ -1370,7 +1410,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         if (!methodValid || capabilities?.[modality] !== 'verified' || ['audio', 'audiovisual'].includes(modality) && !resolved.measurement.hasAudio || !proof) missing.push(item.id);
       }
     }
-    if (missing.length) throw fail(409, 'Pass requires exact issued media, complete target coverage and a verified client consumption capability.', 'director_film_review_evidence_missing', { missingItems: missing });
+    if (missing.length) rejectInput(409, 'Pass requires exact issued media, complete target coverage and a verified client consumption capability.', 'director_film_review_evidence_missing', { missingItems: missing });
     const identityContext = directorIdentityComparisonContext(value, resolved, { actor });
     if (identityContext && input.items.some(item => item.id === 'identity-and-cast' && item.result === 'pass')) {
       const pins = [...new Map(identityContext.subjects.flatMap(item => item.references).map(item => [item.referenceId, item])).values()];
@@ -1874,6 +1914,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   });
   for (const row of db.prepare("SELECT payload FROM director_external_film_operations WHERE status IN ('queued','running','canceling','unknown')").all()) { const op = JSON.parse(row.payload); if (available) schedule(op.id, op.phase === 'accepted' && !op.cancelRequested); }
   return { available, state, eventReady: id => track(eventReady(id)), resolveProductionPresentation, validateReferenceChecks: referenceEvidence.validateReferenceChecks,
+    isCorrectablePreAdmissionRejection: (...args) => track(isCorrectablePreAdmissionRejection(...args)),
     audioAnalysisStart:(...args)=>track(audioAnalysisStart(...args)),audioAnalysisGet:(...args)=>track(audioAnalysisGet(...args)),
     audioAnalysisReview:(...args)=>track(audioAnalysisReview(...args)),
     currentState: (...args) => track(currentState(...args)), page, impactGet, evidencePrepare: (...args) => track(evidencePrepare(...args)), evidenceGet,

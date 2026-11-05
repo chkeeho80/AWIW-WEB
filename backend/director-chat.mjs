@@ -14,6 +14,7 @@ import { SYNAVIQUE_APP_APPROVAL_MODES, synaviqueAppApprovalMode } from './synavi
 import { DIRECTOR_CHAT_CONTINUATION, directorChatOperationAdmission, directorChatAdmissionKey, directorChatExactOperationRead,
   directorChatOperationState, directorChatFinalFilmComplete, directorChatCorrectablePreflight, waitForDirectorChatOperations } from './director-chat-continuation.mjs';
 import { directorChatProgressAdmission, directorChatProgressFingerprint } from './director-chat-continuation.mjs';
+import { retainDirectorReviewInputCorrection } from './director-production-executor.mjs';
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const fail = (code, message, status = 409) => synaviqueError(message, status, code);
@@ -241,8 +242,13 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
             value = await director.handle({ ...request, query: new URLSearchParams(request.query || {}), body: request.body || {}, signal, actor });
             if (!value || value.status >= 400) throw Object.assign(fail('DIRECTOR_CHAT_TOOL_FAILED', 'The Director owner request did not finish.', value?.status || 404), { director: value?.data?.error });
           } catch (error) {
+            retainDirectorReviewInputCorrection(error);
             if (!directorChatCorrectablePreflight(id, request, error)
-              && director.mcpExecution?.isCorrectablePreAdmissionRejection?.(id, request, error) !== true) run.ownerFailure = true;
+              && director.mcpExecution?.isCorrectablePreAdmissionRejection?.(id, request, error) !== true) {
+              if (await director.mcpFilm?.isCorrectablePreAdmissionRejection?.(id, request, error, actor) === true)
+                retainDirectorReviewInputCorrection(error, { projectId: id, requestId: request.body.requestId });
+              else run.ownerFailure = true;
+            }
             throw error;
           }
           if (request.method && request.method !== 'GET' && value.data?.project?.id === id && Number.isSafeInteger(value.data?.project?.revision)) {
