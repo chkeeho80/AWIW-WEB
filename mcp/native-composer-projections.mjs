@@ -63,7 +63,30 @@ function nativeMossSettings(value) {
   return {...Object.fromEntries(names.map(key=>[key,value[key]])),loraStrength:1,cfg:4,shift:5};
 }
 export function nativeComposerJob(value, input) {
-  return { ...composerJob(value, input), ...select(value, ['purpose', 'sourceId', 'referenceSourceId'],[],['saveConflict']), settings: nativeComposerSettings(value?.settings) };
+  const failure = ['failed', 'unknown'].includes(value?.status) ? nativeComposerFailure(value?.failure, input) : undefined;
+  return { ...composerJob(value, input), ...select(value, ['purpose', 'sourceId', 'referenceSourceId'],[],['saveConflict']), settings: nativeComposerSettings(value?.settings), ...(failure ? { failure } : {}) };
+}
+
+// These are fixed public diagnostics, never raw owner text, workflow, stack or
+// path. Old receipts without a recorded failure remain without one.
+export function nativeComposerFailure(value, input = {}) {
+  if (!value || value.requestId !== input.requestId || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(input.requestId || '')
+    || !['preparing', 'native-not-dispatched', 'unknown'].includes(value.phase)
+    || !['IMAGE_EDIT_SOURCE_NOT_FOUND', 'NATIVE_COMPOSER_REQUEST_FAILED', 'NATIVE_COMPOSER_SUBMISSION_UNKNOWN'].includes(value.code)) return undefined;
+  const unknown = value.phase === 'unknown';
+  const sourceMissing = !unknown && input.composer === 'image-edit' && value.code === 'IMAGE_EDIT_SOURCE_NOT_FOUND';
+  const recovery = input.composer === 'image-edit' ? 'awiw_image_edit_native_request_get'
+    : input.composer === 'voice' ? 'awiw_voice_native_request_get' : null;
+  return { code: unknown ? 'NATIVE_COMPOSER_SUBMISSION_UNKNOWN' : sourceMissing ? value.code : 'NATIVE_COMPOSER_REQUEST_FAILED',
+    phase: value.phase, requestId: input.requestId, automaticRetry: false, recoveryRequired: unknown,
+    ...(Number.isSafeInteger(value.httpStatus) && value.httpStatus >= 400 && value.httpStatus <= 599 ? { httpStatus: value.httpStatus } : {}),
+    nextAction: sourceMissing ? 'prepare-image-edit-source' : 'recover-original-composer-request',
+    ...(recovery ? { recoveryReadReference: { toolName: recovery, arguments: { requestId: input.requestId,
+      ...(id(input.environmentId) ? { environmentId: input.environmentId } : {}) } } } : {}),
+    ...(sourceMissing ? { sourceOwner: 'image-edit-cache', preparationReference: { toolName: 'awiw_image_edit_source_prepare',
+      arguments: { ...(id(input.environmentId) ? { environmentId: input.environmentId } : {}) },
+      stillRequired: ['source: registered image asset, recorded generated output or existing image-edit source'],
+      instruction: 'Prepare the intended original through this editing owner. A Video source ID is not an image-edit cache ID. No transfer, generation or retry was performed.' } } : {}) };
 }
 
 // Never forward raw owner jobs/catalogs: those contain workflow graphs, local

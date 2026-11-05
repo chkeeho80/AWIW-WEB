@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { composerSchemas, composerSaveSchema } from '../mcp/composer-tools.mjs';
 import { composerCatalog, composerJob, composerSettings, voiceTranscriptWork } from '../mcp/composer-projections.mjs';
 import { nativeEditRequestSchema, nativeVoiceRequestSchema, nativeVoiceSaveSchema, nativeResultSaveSchema, nativeVoiceResultSaveSchema } from './native-composer-contracts.mjs';
-import { nativeComposerSettings, nativeComposerJob } from '../mcp/native-composer-projections.mjs';
+import { nativeComposerSettings, nativeComposerJob, nativeComposerFailure } from '../mcp/native-composer-projections.mjs';
 import { GENERATION_OUTPUT_FOLDERS } from './generation-output-folders.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -193,7 +193,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       status: 'submitting', settings: (native ? nativeComposerSettings : composerSettings)(input.settings), createdAt: new Date().toISOString(), outputs: [] };
     state.requests.push(record);
     const operation = (async () => {
-      let reservation, dispatched = false;
+      let reservation, dispatched = false, failurePhase = 'preparing';
       try {
         await persist();
         const prepared = await prepare(kind, input, record,native);
@@ -210,6 +210,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
           if (!nativeAdmission?.reserve || !nativeAdmission?.persist || !nativeAdmission?.find) throw fail(503, 'Durable native Composer admission is unavailable.');
           reservation = await nativeAdmission.reserve({ kind, environmentId: input.environmentId, requestId: input.requestId, fingerprint });
           ready(kind, input.environmentId);
+          failurePhase = 'native-not-dispatched';
           await ports[kind].generate(input.environmentId, prepared, { jobReservation: reservation, characterRequestId: input.requestId,
             assertExecutionAdmission: async () => { ready(kind, input.environmentId); reservation.mcpComposerDispatchPrepared = true;
               await nativeAdmission.persist(); ready(kind, input.environmentId); dispatched = true; } });
@@ -224,10 +225,17 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
         try { const native = await nativeRecord(record); if (kind === 'voice' ? id(native?.id) : id(native?.promptId)) { await reconcile(record); recovered = true; } } catch { /* Keep uncertainty; never dispatch another job. */ }
         if (!recovered) {
           record.status = dispatched ? 'unknown' : 'failed'; record.recoveryRequired = dispatched;
+          record.failure = nativeComposerFailure({ requestId: input.requestId, phase: dispatched ? 'unknown' : failurePhase,
+            code: dispatched ? 'NATIVE_COMPOSER_SUBMISSION_UNKNOWN' : kind === 'image-edit' && error.code === 'IMAGE_EDIT_SOURCE_NOT_FOUND'
+              ? error.code : 'NATIVE_COMPOSER_REQUEST_FAILED', httpStatus: error.statusCode },
+          { composer: kind, requestId: input.requestId, environmentId: input.environmentId });
           if (reservation && !reservation.promptId) { reservation.status = record.status; await nativeAdmission.persist(); }
         }
         await persist();
         if (recovered) return view(record, true);
+        // The native Director wrapper can retain the same bounded cause that
+        // exact request_get returns. Do not attach arbitrary error messages.
+        if (record.failure) error.nativeComposerFailure = record.failure;
         throw error;
       }
     })();

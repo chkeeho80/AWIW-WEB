@@ -5,6 +5,7 @@ import { createAppVideoTools } from '../mcp/app-video-tools.mjs';
 import { createAssetTools } from '../mcp/asset-tools.mjs';
 import { createMediaResultTools } from '../mcp/media-results.mjs';
 import { createAppCharacterTools } from '../mcp/app-character-tools.mjs';
+import { nativeComposerFailure } from '../mcp/native-composer-projections.mjs';
 
 // A work conversation can use ordinary shared Composer functions. These are
 // the original public definitions/owners, not Director-named replacements.
@@ -77,11 +78,21 @@ function safeFailure(cause, name, input) {
   }
   const statusCode = Number.isInteger(cause?.statusCode) && cause.statusCode >= 400 && cause.statusCode <= 599 ? cause.statusCode
     : cause?.name === 'AbortError' ? 499 : cause?.name === 'ZodError' ? 400 : 500;
+  const failure = name.startsWith('awiw_image_edit_native_') ? nativeComposerFailure(cause?.nativeComposerFailure,
+    { composer: 'image-edit', requestId: input?.requestId, environmentId: input?.environmentId }) : undefined;
+  if (failure?.code === 'IMAGE_EDIT_SOURCE_NOT_FOUND') {
+    const error = fail(statusCode, failure.code, 'The source is not in this environment’s image-edit cache. Prepare the intended original with awiw_image_edit_source_prepare; a Video source ID cannot be used directly.',
+      'prepare-image-edit-source');
+    error.director.failure = failure;
+    if (recovery) error.director.recoveryReadReference = recovery;
+    return error;
+  }
   const error = fail(statusCode, 'DIRECTOR_SHARED_COMPOSER_FAILED',
     statusCode === 400 ? 'Use the existing shared Composer tool’s exact supported inputs.'
       : 'The existing shared Composer request did not finish. Recover the original request before deciding to repeat it.',
     'recover-original-shared-composer-request');
   if (recovery) error.director.recoveryReadReference = recovery;
+  if (failure) error.director.failure = failure;
   return error;
 }
 

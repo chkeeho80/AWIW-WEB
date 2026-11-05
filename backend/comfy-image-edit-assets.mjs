@@ -90,9 +90,10 @@ export async function createImageEditAssets({ directory }) {
     if (!current.isDirectory() || current.isSymbolicLink() || current.dev !== anchor.dev || current.ino !== anchor.ino || await fs.realpath(dir) !== real) throw fail(409, 'Image editing storage changed. Restart after restoring its folder.');
   }
   function get(environmentId, id, kind) {
-    if (typeof id !== 'string' || !idPattern.test(id)) throw fail(404, 'This editing image is not available.');
+    const missing = message => Object.assign(fail(404, message), kind === 'source' ? { code: 'IMAGE_EDIT_SOURCE_NOT_FOUND' } : {});
+    if (typeof id !== 'string' || !idPattern.test(id)) throw missing('This editing image is not available.');
     const row = db.prepare('SELECT * FROM assets WHERE id=? AND environment_id=?').get(id, environmentId);
-    if (!row || kind && row.kind !== kind) throw fail(404, 'This editing image does not belong to the selected environment.');
+    if (!row || kind && row.kind !== kind) throw missing('This editing image does not belong to the selected environment.');
     return { ...JSON.parse(row.data), id: row.id, kind: row.kind, sourceId: row.source_id };
   }
   function dto(environmentId, asset) {
