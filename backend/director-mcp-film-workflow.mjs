@@ -218,10 +218,22 @@ export function directorFilmWorkflowContinuation(workflow) {
  * carry the existing action owner's resolved flag. No I/O or durable state lives
  * here, so response recovery and restart always derive from the same journals.
  */
-export function directorFilmWorkflowContext({ project, film, operations = [], candidates = [], reviewTargets = [], feedback = [], actions, preparation = null, limit = 12 }) {
+export function directorFilmWorkflowContext({ project, film, operations = [], candidates = [], reviewTargets = [], feedback = [], actions, preparation = null, execution = null, limit = 12 }) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('Use a workflow list limit from 1 to 50.');
   const edit = directorFilmEdit(project), projectId = project.id, projectRevision = project.revision;
   const production = directorProductionWorkflow(project);
+  const attemptSnapshot = execution?.attemptsByShot, attempt = attemptSnapshot?.projectId === projectId && attemptSnapshot.projectRevision === projectRevision
+    && attemptSnapshot.complete === true ? attemptSnapshot.items?.find(item => item.shotId === production.nextShotId) : null;
+  if (Number.isSafeInteger(attempt?.count) && attempt.count >= 0) {
+    const policy = execution.policy, workLimit = Number.isSafeInteger(policy?.maxNewCandidates) && policy.maxNewCandidates >= 0
+      && Number.isSafeInteger(policy.spent) && policy.spent >= 0 && Number.isSafeInteger(policy.reserved) && policy.reserved >= 0 ? policy : null;
+    production.generationAttempts = { shotId: production.nextShotId, count: attempt.count, maximum: production.maxAttemptsPerShot,
+      shotLimitReached: attempt.count >= production.maxAttemptsPerShot,
+      workCandidatePolicy: workLimit ? { maximum: workLimit.maxNewCandidates, spent: workLimit.spent, reserved: workLimit.reserved,
+        remaining: Math.max(0, workLimit.maxNewCandidates - workLimit.spent - workLimit.reserved) } : null,
+      workLimitReached: Boolean(workLimit && workLimit.spent + workLimit.reserved >= workLimit.maxNewCandidates),
+      countingBasis: attemptSnapshot.countingBasis, scope: 'read-only-attempt-guidance-not-generation-admission', limitsChanged: false };
+  }
   const retained = film.reviewSummary?.productionCoverage;
   const visualReferenceReuse = retained?.complete && retained.visualReferenceReuse;
   if (visualReferenceReuse && film.currentOutput?.valid === true && visualReferenceReuse.projectId === projectId
@@ -241,6 +253,12 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
   const candidateSteps = productionCandidateSteps(project, production, candidates, film);
   if (candidateSteps) production.candidateSteps = candidateSteps;
   const nextCandidate = candidateSteps?.items.find(item => item.reviewRecommended);
+  const generationLimited = production.generationAttempts?.shotLimitReached || production.generationAttempts?.workLimitReached;
+  if (generationLimited && production.phase !== 'stopped') {
+    production.nextGenerationInput = null;
+    if (production.nextAction === 'prepare-current-scene-with-accepted-continuity')
+      production.nextAction = production.pendingPresentation || nextCandidate ? 'assess-current-scene-and-record-director-decision' : 'compare-existing-production-alternatives';
+  }
   let workflowPreparation = copy(preparation);
   const initialProductionScene = production.enabled && !production.complete && !production.pendingPresentation
     && !production.choices?.some(item => item.current === true);
@@ -447,6 +465,18 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
       ...copy(nextCandidate.read), candidateStepsPath: 'workflow.production.candidateSteps',
       instruction: candidateSteps.instruction, candidateAlternatives: candidateSteps.items.map(item => item.operationId),
       decisionTools: { schemaRead: copy(candidateSteps.schemaRead), present: copy(nextCandidate.present), choose: copy(candidateSteps.choose) } });
+    else if (generationLimited) next.push({
+      kind: 'compare-existing-production-alternatives', execution: 'read-and-author-separate-explicit-action', ...tool('film_get', common),
+      limit: copy(production.generationAttempts), candidateStepsPath: 'workflow.production.candidateSteps',
+      reviewHistory: history('reviews'), repairGuidance: tool('guidance_get', { topic: 'repair-choice' }),
+      alternatives: [
+        { kind: 'compare-retained-candidates', reads: (candidateSteps?.items || []).map(item => ({ candidate: copy(item.read), ...(item.reviewRead ? { review: copy(item.reviewRead) } : {}) })) },
+        { kind: 'edit-retained-material', schemaRead: { toolName: 'awiw_app_describe', arguments: { toolName: 'awiw_app_director_edit_save' } },
+          stillRequired: ['explicit current placements/audio and exact source revisions', 'applicable compared repair declarations', 'current revision and review of changed result'] },
+        { kind: 'story-consistent-replanning', schemaRead: { toolName: 'awiw_app_describe', arguments: { toolName: 'awiw_app_director_plan_save' } },
+          stillRequired: ['authored reason and retained original requirements', 'explicit affected existing-shot patch or complete story/plan', 'current planning and changed-scope review'] },
+      ],
+      instruction: 'The existing native generation limit is reached for this shot or work. Preserve its sources, failed/uncertain judgments and the limit. Compare retained candidates and supported edit or story-consistent plan changes within the original request; choose a concrete permitted action or report the precise unresolved constraint. A plan change never resets attempts: do not rename shots or raise limits to obtain another attempt. These references neither select/keep a candidate nor create a pass, approval, edit or new generation. Read exact current sources and repair requirements before any separately authored change.' });
     else next.push({ kind: 'prepare-current-production-scene', execution: 'separate-explicit-action', toolName: 'awiw_app_director_shot_generate',
         argumentTemplate: { ...expected, shotId: production.nextShotId }, productionNextAction: production.nextAction,
         nextGenerationInput: copy(production.nextGenerationInput),

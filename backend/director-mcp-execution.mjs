@@ -85,6 +85,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     operation: db.prepare('SELECT payload FROM director_external_operations WHERE id=?'),
     operations: db.prepare('SELECT payload FROM director_external_operations WHERE project_id=? ORDER BY rowid DESC LIMIT ? OFFSET ?'),
     operationCount: db.prepare('SELECT count(*) AS count FROM director_external_operations WHERE project_id=?'),
+    shotAttemptCounts: db.prepare("SELECT json_extract(payload,'$.shotId') AS shotId,count(*) AS count FROM director_external_operations WHERE project_id=? GROUP BY json_extract(payload,'$.shotId')"),
     active: db.prepare('SELECT operation_id FROM director_external_active_targets WHERE project_id=? AND shot_id=?'),
     activeProject: db.prepare('SELECT operation_id FROM director_external_active_targets WHERE project_id=?'),
     candidate: db.prepare('SELECT id FROM director_external_operations WHERE project_id=? AND candidate_id=?'),
@@ -299,9 +300,17 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     const tasks = includeItems ? statements.todos.all(id, limit, offset).map(row => ({ ...JSON.parse(row.payload), operationId: row.operation_id,
       operationStatus: row.operation_id ? operation(row.operation_id).status : null,
       completionVerified: false })) : [];
+    // Authoring also asks for this projection while size-checking a not-yet-
+    // persisted creation. Keep that existing no-project summary contract.
+    let project;
+    try { project = stored(id, { includeDeleted: true }); } catch (error) { if (error.statusCode !== 404) throw error; }
+    const counts = new Map(statements.shotAttemptCounts.all(id).map(row => [row.shotId, row.count]));
+    const attemptsByShot = isExternalDirector(project) && project.authoring.genre === 'film' ? { projectId: id, projectRevision: project.revision,
+      countingBasis: 'All retained native operations for the saved shot ID, regardless of status or spent/reserved accounting; registered-asset adoptions are excluded.',
+      items: (project.plan?.shots || []).map(shot => ({ shotId: shot.id, count: counts.get(shot.id) || 0 })), complete: true } : null;
     return bounded({ available, scope: 'native-shot-generation', completionAuthority: 'film-state',
       filmStateReadReference: { projectId: id, path: '/api/director/mcp/projects/' + id + '/film', toolName: 'awiw_app_director_film_get' },
-      generation: available ? 'scoped' : false, supportedConnections: ['cut'], policy: policy(id), operations: items,
+      generation: available ? 'scoped' : false, supportedConnections: ['cut'], policy: policy(id), ...(attemptsByShot ? { attemptsByShot } : {}), operations: items,
       operationPage: { offset, limit, total: statements.operationCount.get(id).count }, todos: tasks,
       todoPage: { offset, limit, total: statements.todoCount.get(id).count }, itemsIncluded: includeItems,
       readReference: { projectId: id, path: '/api/director/mcp/projects/' + id + '/operations', offset, limit },

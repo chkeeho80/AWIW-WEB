@@ -954,12 +954,18 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       ?db.prepare('SELECT payload FROM director_external_operations WHERE project_id=? ORDER BY rowid DESC').all(value.id)
         .map(row=>JSON.parse(row.payload)).filter(item=>item.status==='succeeded'):[];
     const sceneCandidates=records('candidates').concat(nativeCandidates);
+    const executionSummary = typeof execution.summary === 'function' ? execution.summary(value.id, { includeItems: false }) : null;
     result.workflow = directorFilmWorkflowContext({ project: value, film: result, operations: records('operations'), candidates: sceneCandidates,
       reviewTargets: assessed?.reviewTargets || [], feedback: records('feedback'), actions: actionRows,
-      preparation: directorFilmRenderPreparation(value) });
+      preparation: directorFilmRenderPreparation(value), execution: executionSummary });
     if (assessed?.stageCoverage) result.workflow.productionCoverage = copy(assessed.stageCoverage);
     if (assessed?.stageCoverage?.visualReferenceReuse && result.workflow.production?.generationAdmissionUnchanged === true)
       result.production = copy(result.workflow.production);
+    if (result.workflow.production?.generationAttempts) {
+      const { generationAttempts, nextAction, nextGenerationInput } = result.workflow.production;
+      result.production = { ...result.production, generationAttempts: copy(generationAttempts), nextAction,
+        nextGenerationInput: copy(nextGenerationInput) };
+    }
     const pendingScene = result.workflow.production?.pendingPresentation;
     if (pendingScene?.operationId && pendingScene.source && pendingScene.sourceRevision && pendingScene.range) {
       const shot = value.plan.shots.find(item=>item.id===pendingScene.shotId);
