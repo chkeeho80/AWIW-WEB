@@ -124,9 +124,10 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
   }
   const clipMatches = (clip, placement) => clip && clip.placementId === placement.id && clip.candidateOperationId === placement.operationId
     && clip.shotId === placement.shotId && clip.sourceRevision === placement.sourceRevision
-    && clip.sourceIn === placement.sourceIn && clip.sourceOut === placement.sourceOut;
+    && clip.sourceIn === placement.sourceIn && clip.sourceOut === placement.sourceOut
+    && same(clip.colorTransform ?? null, placement.colorTransform ?? null);
   const sameClip = (left, right) => left && right && ['placementId', 'candidateOperationId', 'shotId', 'sourceRevision', 'sourceIn', 'sourceOut']
-    .every(field => left[field] === right[field]);
+    .every(field => left[field] === right[field]) && same(left.colorTransform ?? null, right.colorTransform ?? null);
   function reassessmentCovers(value, observation, target) {
     const previous = observation.target;
     if (target.kind === 'placement') {
@@ -162,12 +163,14 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
       // cumulative render exists. Bind them to the actual selected exact use.
       const selected = directorFilmEdit(value).placements.filter(item => (review.target.kind === 'placement'
         ? item.id === review.target.placementId : item.operationId === review.target.operationId)
+        && !item.colorTransform
         && item.sourceRevision === review.sourceRevision && same(item.source, review.source)
         && (review.target.kind === 'placement' ? item.sourceIn === review.range.start && item.sourceOut === review.range.end
           : item.sourceIn >= review.range.start && item.sourceOut <= review.range.end));
       if (!selected.length) return false;
       clips = selected.map(item => ({ placementId: item.id, candidateOperationId: item.operationId, shotId: item.shotId,
-        sourceRevision: item.sourceRevision, sourceIn: item.sourceIn, sourceOut: item.sourceOut }));
+        sourceRevision: item.sourceRevision, sourceIn: item.sourceIn, sourceOut: item.sourceOut,
+        ...(item.colorTransform ? { colorTransform: copy(item.colorTransform) } : {}) }));
     }
     if (plan.kind === 'generate-shot') {
       const generated = ownedRecord('director_external_operations', value.id, plan.operationId);

@@ -39,6 +39,7 @@ import { parseDirectorFilmNarration, prepareDirectorFilmNarration, narrationInpu
 import { assertDirectorProductionGeneration, directorProductionWorkflow, directorProductionComplete, directorProductionGenerationContext, directorProductionShotBasis } from './director-mcp-production.mjs';
 import { directorStoryFingerprint } from './director-story.mjs';
 import { assertDirectorSoundMix } from './director-mcp-sound-plan.mjs';
+import { normalizeVideoColorTransform } from './comfy-video-color-transform.mjs';
 export { directorMcpFilmFeedbackWithdrawalSchema } from './director-mcp-film-withdrawal.mjs';
 import { DIRECTOR_FILM_REVIEW_PROFILE, directorFilmEdit, directorFilmCriteria, directorFilmRenderFingerprint, directorFilmActorKey,
   directorFilmRangeCovers, directorFilmReviewProfile, directorFilmBasis, directorFilmEvidenceSupports,
@@ -92,6 +93,11 @@ export const directorMcpFilmReviewSchema = z.strictObject({ ...mutation, target:
 export const directorMcpFilmEditSchema = z.strictObject({ ...mutation, repairs: directorMcpFilmRepairsSchema.optional(),
   revisionFeedback: directorMcpFilmRevisionFeedbackSchema.optional(), reason: text(4000).min(1), audioMix: directorMcpFilmAudioMixSchema.optional(), placements: z.array(z.strictObject({
   id: identity, shotId: identity, operationId: uuid, sourceRevision: hash, sourceIn: time, sourceOut: time,
+  colorTransform: z.strictObject({ schemaVersion: z.literal(1),
+    gain: z.tuple([z.number().finite().min(0.5).max(2), z.number().finite().min(0.5).max(2), z.number().finite().min(0.5).max(2)]),
+    offset: z.tuple([z.number().finite().min(-32).max(32), z.number().finite().min(-32).max(32), z.number().finite().min(-32).max(32)]),
+    gamma: z.tuple([z.number().finite().min(0.5).max(2), z.number().finite().min(0.5).max(2), z.number().finite().min(0.5).max(2)]).optional(),
+  }).optional().describe('Optional RGB gain/offset for this placed picture only. Does not change original source, timing or audio. Inspect actual rendered pixels; source evidence is not graded output.'),
 })).min(1).max(96) }).refine(value => new Set(value.placements.map(item => item.id)).size === value.placements.length
   && value.placements.every(item => item.sourceOut > item.sourceIn));
 export const directorMcpFilmRenderSchema = z.strictObject({ ...mutation, repairs: directorMcpFilmRepairsSchema.optional(), options: z.strictObject({ format: z.enum(['mp4', 'webm', 'avi']),
@@ -651,6 +657,13 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const response = mutation(project(id), input, 'adopt', original, () => save('candidates', record), actor, record.id, check);
     return response.reused ? response : { ...response, candidateOperationId: record.id, candidate: record };
   }
+  function assertPlacementPictureSource(resolved) {
+    if (!normalizeVideoColorTransform(resolved.placement?.colorTransform)) return;
+    throw fail(409,
+      'This placement has a picture color transform. Original source evidence cannot show its rendered color. Render the current edit, then inspect its exact render color-transform item and adjacent boundary; the original candidate and audio remain available for source-only inspection.',
+      'director_film_transformed_placement_render_required', { colorTransformIssue: { placementId: resolved.placement.id,
+        scope: 'original-source-is-not-transformed-output', nextAction: 'render-current-edit-and-inspect-affected-output' } });
+  }
   async function resolveTarget(value, target) {
     const edit = directorFilmEdit(value);
     if(target.kind==='scene-connection'){
@@ -1198,6 +1211,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     supported(); const { input, original, reused } = parsed(directorMcpFilmEvidenceSchema, id, body, 'evidence'); if (reused) return reused;
     if (input.target.kind === 'reference') return referenceEvidence.prepare(current(id, input.expectedRevision), input, original, actor);
     const value = current(id, input.expectedRevision), resolved = await resolveTarget(value, input.target), requested = input.range || resolved.range;
+    if (['frames', 'temporal'].includes(input.kind)) assertPlacementPictureSource(resolved);
     if(input.target.kind==='scene-connection'&&input.kind!=='temporal')throw fail(400,'Scene connection evidence uses both exact source windows as temporal material. Use the returned template; request individual source frames through their detail targets.',
       'director_scene_connection_invalid',{connectionIssue:{field:'kind',reason:'scene-connection-temporal-required',nextAction:'use-current-scene-connection-temporal-template',
         prepare:{arguments:{projectId:id,expectedRevision:value.revision,target:copy(input.target),kind:'temporal',purpose:'connection'}}}});
@@ -1211,6 +1225,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     const record = { id: randomUUID(), requestId: input.requestId, projectId: id, target: input.target, basisFingerprint: basis(value, resolved), targetRange: resolved.range,
       source: resolved.source, sourceRevision: resolved.sourceRevision, manifest: copy(manifest), measurement: resolved.measurement,
       profile: directorFilmReviewProfile({ project: value, ...resolved }), createdAt: stamp(), actor: sanitizeMcpActor(actor) || null };
+    if (resolved.placement?.colorTransform) record.pictureEvidenceScope = 'audio-from-original-source-only-picture-transform-needs-render';
     if(resolved.connection){
       const pending=connectionFailureState(value,resolved);
       record.connectionContext={...directorSceneConnectionContext(value,resolved),
@@ -1228,6 +1243,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       comparisonContext: comparisonContext(latest, resolved, actor),
       ...(record.connectionContext?{connectionContext:copy(record.connectionContext)}:{}),
       ...(record.boundaryContext?{boundaryContext:copy(record.boundaryContext)}:{}),
+      ...(record.pictureEvidenceScope ? { pictureEvidenceScope: record.pictureEvidenceScope } : {}),
       issuance: evidenceIssuance.inspect({ record, actor }) } };
   }
   function evidenceGet(id, evidenceId, { offset = 0, limit = 10, actor } = {}) { const value = project(id), record = read('evidence', evidenceId, id); if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw fail(400, 'Choose a bounded evidence manifest page.');
@@ -1387,6 +1403,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     if (input.basisFingerprint !== expectedBasis) rejectInput(409, 'The review target or current criteria changed. Read new exact evidence.', 'director_film_evidence_stale',
       { reviewEvidenceIssue: { field: 'basisFingerprint', reason: 'current-basis-mismatch', nextAction: 'read-current-film-evidence' } });
     const profile = directorFilmReviewProfile({ project: value, ...resolved }), wanted = profile.items.map(item => item.id);
+    if (profile.items.some(item => (item.modalities || [item.modality]).some(modality => ['pixels', 'temporal'].includes(modality))
+      && input.items.find(observed => observed.id === item.id)?.result === 'pass')) assertPlacementPictureSource(resolved);
     if (input.profileVersion !== profile.id) rejectInput(409, 'Use the current Film review profile for a new judgment. Older accepted requests remain recoverable by their original identity.', 'director_film_evidence_stale',
       { reviewEvidenceIssue: { field: 'profileVersion', reason: 'current-profile-mismatch', nextAction: 'read-current-film-evidence' } });
     if (new Set(input.items.map(item => item.id)).size !== wanted.length || input.items.length !== wanted.length || wanted.some(id => !input.items.some(item => item.id === id)))
@@ -1646,7 +1664,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       const op = generation(id, placement.operationId, 'placements.operationId'); if (op.shotId !== placement.shotId || !value.plan?.shots?.some(shot => shot.id === placement.shotId)) throw fail(409, 'Each placement must use a candidate from its saved shot.');
       const source = candidateSource(op), measured = await probeSource(value.environmentId, { source, sourceRevision: placement.sourceRevision });
       if (!directorFilmRangeCovers({ start: 0, end: measured.duration }, { start: placement.sourceIn, end: placement.sourceOut })) throw fail(400, 'Keep trims strictly inside actual source duration.');
-      placements.push({ ...placement, source });
+      const { colorTransform: inputColor, ...rawPlacement } = placement, colorTransform = normalizeVideoColorTransform(inputColor);
+      placements.push({ ...rawPlacement, source, ...(colorTransform ? { colorTransform } : {}) });
     }
     const audioSourceReceipts = [];
     const audioMix = await validateDirectorFilmAudio({ project: value,
@@ -1780,7 +1799,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     if (db.prepare("SELECT id FROM director_external_film_operations WHERE project_id=? AND status IN ('queued','running','canceling','unknown')").get(id)) throw fail(409, 'Inspect the active or unknown Film render before admitting another.', 'director_film_render_active');
     const snapshot = { schemaVersion: 1, projectId: id, environmentId: value.environmentId, renderPlanFingerprint: directorFilmRenderFingerprint(value),
       reviewCriteriaFingerprint: digest(directorFilmCriteria(value)),
-      clips: edit.placements.map(item => ({ placementId: item.id, shotId: item.shotId, candidateOperationId: item.operationId, source: item.source, sourceRevision: item.sourceRevision, sourceIn: item.sourceIn, sourceOut: item.sourceOut })),
+      clips: edit.placements.map(item => ({ placementId: item.id, shotId: item.shotId, candidateOperationId: item.operationId, source: item.source, sourceRevision: item.sourceRevision, sourceIn: item.sourceIn, sourceOut: item.sourceOut,
+        ...(normalizeVideoColorTransform(item.colorTransform) ? { colorTransform: normalizeVideoColorTransform(item.colorTransform) } : {}) })),
       ...(edit.audioMix !== undefined ? { audioMix: copy(edit.audioMix) } : {}), options: input.options };
     const compiled = await media.compileRender(snapshot), now = stamp(), op = { id: randomUUID(), requestId: input.requestId, projectId: id, title: value.name, snapshot, snapshotFingerprint: digest(snapshot), compiled,
       status: 'queued', statusVersion: 1, phase: 'accepted', dispatchPrepared: false, cancelRequested: false, receipt: null, result: null, error: null, actor: sanitizeMcpActor(actor) || null, createdAt: now, updatedAt: now };

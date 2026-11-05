@@ -65,6 +65,7 @@ export function directorFilmOutputChecks(project, operation, output) {
     const valid = entry.placementId === placement.id && entry.shotId === placement.shotId
       && entry.candidateOperationId === placement.operationId && entry.sourceRevision === placement.sourceRevision
       && same(entry.source, placement.source) && entry.sourceIn === placement.sourceIn && entry.sourceOut === placement.sourceOut
+      && same(entry.colorTransform ?? null, placement.colorTransform ?? null)
       && Number.isSafeInteger(entry.frameStart) && entry.frameStart === cursor
       && Number.isSafeInteger(entry.frameCount) && entry.frameCount > 0
       && entry.timelineStart === cursor / fps && entry.timelineEnd === (cursor + entry.frameCount) / fps

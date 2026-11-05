@@ -15,7 +15,8 @@ const saved = (op, id) => op?.projectId === id && op.snapshot?.projectId === id 
 const visual = item => item.reviewer === 'automatic' && (item.modalities || [item.modality]).length > 0
   && (item.modalities || [item.modality]).every(value => ['pixels', 'temporal'].includes(value));
 const clipKey = clip => ({ id: clip.id ?? clip.placementId, shotId: clip.shotId, operationId: clip.operationId ?? clip.candidateOperationId,
-  source: clip.source, sourceRevision: clip.sourceRevision, sourceIn: clip.sourceIn, sourceOut: clip.sourceOut });
+  source: clip.source, sourceRevision: clip.sourceRevision, sourceIn: clip.sourceIn, sourceOut: clip.sourceOut,
+  ...(clip.colorTransform ? { colorTransform: copy(clip.colorTransform) } : {}) });
 export const DIRECTOR_NATIVE_DELIVERY_SCOPE = 'retained-native-routing-v1';
 
 /** Mechanical routing contract only. No prose, tag or role label proves what

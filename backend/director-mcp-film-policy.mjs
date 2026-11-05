@@ -2,6 +2,7 @@ import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint
 import { directorRequestTrace, directorRequirementVerification } from './director-mcp-requirements.mjs';
 import { directorShotMaterials, directorReferenceCriteriaFingerprint } from './director-mcp-materials.mjs';
 import { sanitizeMcpActor } from '../mcp/actor.mjs';
+import { normalizeVideoColorTransform } from './comfy-video-color-transform.mjs';
 
 export const DIRECTOR_FILM_REVIEW_PROFILE = 'external-film-review-v5';
 const copy = value => structuredClone(value);
@@ -67,7 +68,7 @@ export const directorFilmRangeCovers = (outer, inner) => Number.isFinite(outer?.
 export const directorFilmSoundRequired = shots => shots.some(shot => (shot.dialogue || []).length > 0
   || Object.values(shot.sound || {}).some(value => typeof value === 'string' && value.trim()));
 
-export function directorFilmReviewProfile({ project, target, shot, range, measurement, executionHistory }) {
+export function directorFilmReviewProfile({ project, target, shot, range, measurement, executionHistory, render }) {
   const creative = new Set(['intended-action', 'identity-and-cast', 'edit-continuity', 'story-and-edit', 'ending',
     'audio-intent', 'dialogue-and-acting', 'audiovisual-synchrony', 'audio-continuity', 'audio-overall']);
   const row = (id, modality) => ({ id, required: true, blocker: true, modality, range: copy(range),
@@ -98,6 +99,20 @@ export function directorFilmReviewProfile({ project, target, shot, range, measur
     // Scene action, identity and the ending belong to their exact used ranges.
     // Assembly checks must not demand the same entire movie be watched again.
     items = [];
+    let colorFrame = 0;
+    const colorFps = render?.compiled?.outputOptions?.fps || measurement.fps;
+    for (const clip of render?.snapshot?.clips || directorFilmEdit(project).placements) {
+      const frames = Math.max(1, Math.round((clip.sourceOut - clip.sourceIn) * colorFps));
+      const start = colorFrame / colorFps, end = Math.min(range.end, (colorFrame + frames) / colorFps);
+      colorFrame += frames;
+      const colorTransform = normalizeVideoColorTransform(clip.colorTransform);
+      if (!colorTransform || !Number.isFinite(start) || !(end > start)) continue;
+      const placedRange = { start, end }, placementId = clip.placementId || clip.id;
+      const check = row('color-transform:' + placementId, 'pixels');
+      items.push({ ...check, checkKind: 'creative', range: placedRange, placementId, colorTransform,
+        evidencePlan: { ...check.evidencePlan, purpose: 'detail', range: placedRange,
+          detail: 'Inspect native detail from the beginning, middle and end of this transformed output interval and compare its adjacent actual cut. Original candidate pixels and a numeric transform are not a rendered color judgment.' } });
+    }
     if (measurement.hasAudio || soundingShots) items.push(row('audio-overall', 'audio'));
     const trace = directorRequestTrace(project);
     items.push({ ...row('request-interpretation', 'request-mapping'), serverCheck: { result: trace.complete
@@ -153,8 +168,11 @@ export function directorFilmBasis(project, resolved) {
     rightOperationId: resolved.connection.rightOperationId,
     transitionPlanContext: copy(resolved.connection.transitionPlanContext),
   } : shot ? directorFilmShotCriteria(project, shot) : directorFilmCriteria(project);
+  const placedColor = target.kind === 'placement'
+    ? normalizeVideoColorTransform(directorFilmEdit(project).placements.find(item => item.id === target.placementId)?.colorTransform) : undefined;
   return digest({ profile: DIRECTOR_FILM_REVIEW_PROFILE, target, source, sourceRevision, range,
     criteria,
+    ...(placedColor ? { colorTransform: placedColor } : {}),
     ...(executionHistory ? { executionHistoryFingerprint: digest(executionHistory) } : {}),
     ...(['render', 'boundary'].includes(target.kind) ? { renderPlanFingerprint: directorFilmRenderFingerprint(project) } : {}) });
 }

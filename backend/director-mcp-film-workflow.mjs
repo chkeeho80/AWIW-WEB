@@ -316,7 +316,8 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
     scope: 'current-work-retained-candidate-links-not-source-verification-or-quality-pass',
     candidates: page(reuseCandidates, history('candidates')),
     savedPlacements: page(edit.placements.map(item => ({ id: item.id, shotId: item.shotId, operationId: item.operationId,
-      sourceRevision: item.sourceRevision, sourceRange: { start: item.sourceIn, end: item.sourceOut } })), fullState),
+      sourceRevision: item.sourceRevision, sourceRange: { start: item.sourceIn, end: item.sourceOut },
+      ...(item.colorTransform ? { colorTransform: copy(item.colorTransform), pictureEvidenceScope: 'original-source-only-render-to-inspect-color-transform' } : {}) })), fullState),
     order: [
       { step: 'read-registered-video-source', toolName: 'awiw_app_director_candidate_source_get', argumentTemplate: common,
         stillRequired: ['assetId from an actual registered asset result'],

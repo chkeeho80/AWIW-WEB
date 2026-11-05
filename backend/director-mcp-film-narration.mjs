@@ -90,7 +90,8 @@ export function prepareDirectorFilmNarration(before, input) {
   value.authoring.planStale = false;
   value.authoring.planRequestTrace = { requestId: input.requestId, fingerprint: directorRequestTrace(value).fingerprint };
   return { project: value, input: { requestId: input.requestId, expectedRevision: input.expectedRevision, reason: input.reason,
-    placements: edit.placements.map(({ id, shotId, operationId, sourceRevision, sourceIn, sourceOut }) => ({ id, shotId, operationId, sourceRevision, sourceIn, sourceOut })),
+    placements: edit.placements.map(({ id, shotId, operationId, sourceRevision, sourceIn, sourceOut, colorTransform }) => ({ id, shotId, operationId, sourceRevision, sourceIn, sourceOut,
+      ...(colorTransform ? { colorTransform: structuredClone(colorTransform) } : {}) })),
     audioMix: { schemaVersion: 1, original: structuredClone(edit.audioMix?.original || { muted: false, gainDb: 0 }), cues: [...oldCues, cue] } },
   binding: { castId: narrator.id, narratorCreated: !before.story.characters.some(item => item.id === narrator.id), shotId: shot.id, dialogueIndex,
     utteranceId, text: normalizedLine.text, delivery: normalizedLine.delivery, cueId: cue.cueId, source: cue.source, sourceRevision: cue.sourceRevision,

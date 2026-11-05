@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { normalizeAudioTrack, AUDIO_TRACK_MAX_SECONDS, isAudioSourceRevision } from './comfy-video-audio-track.mjs';
 import { audioMixPlan } from './comfy-video-audio-filter.mjs';
 import { normalizeAudioCues, audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
+import { normalizeVideoColorTransform, videoColorTransformFilter } from './comfy-video-color-transform.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -32,10 +33,11 @@ function tool(name) {
   return typeof value === 'string' ? value : value.path;
 }
 function reference(value) {
-  if (!plain(value) || Object.keys(value).some(key => !['source', 'sourceRevision', 'promptId', 'fileIndex', 'trimStart', 'trimEnd', 'sceneId', 'timelineId', 'time', 'at', 'signal'].includes(key))
+  if (!plain(value) || Object.keys(value).some(key => !['source', 'sourceRevision', 'promptId', 'fileIndex', 'trimStart', 'trimEnd', 'sceneId', 'timelineId', 'time', 'at', 'signal', 'colorTransform'].includes(key))
     || value.sourceRevision !== undefined && (typeof value.sourceRevision !== 'string' || !/^[a-f0-9]{64}$/i.test(value.sourceRevision))) {
     throw fail(400, 'Choose a recorded video result. File paths and remote URLs are not accepted.');
   }
+  normalizeVideoColorTransform(value.colorTransform);
   if (value.source !== undefined && (value.promptId !== undefined || value.fileIndex !== undefined)) throw fail(400, 'Choose one video source.');
   const selected = value.source ?? { kind: 'job', promptId: value.promptId, fileIndex: value.fileIndex };
   if (plain(selected) && selected.kind === 'asset' && typeof selected.assetId === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(selected.assetId)
@@ -155,7 +157,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       startTime: stream.start_time !== undefined && Number.isFinite(Number(stream.start_time)) ? Number(stream.start_time) : null };
   }
   async function inspect(file, signal) {
-    const bytes = await execute(ffprobePath, ['-v', 'error', ...inputOptions, '-show_entries', 'stream=codec_type,codec_name,profile,pix_fmt,color_transfer,sample_aspect_ratio,width,height,avg_frame_rate,r_frame_rate,nb_frames,start_time,duration,sample_rate,channels:stream_side_data=rotation:format=duration,format_name', '-of', 'json', file], signal);
+    const bytes = await execute(ffprobePath, ['-v', 'error', ...inputOptions, '-show_entries', 'stream=codec_type,codec_name,profile,pix_fmt,color_transfer,color_space,color_primaries,color_range,sample_aspect_ratio,width,height,avg_frame_rate,r_frame_rate,nb_frames,start_time,duration,sample_rate,channels:stream_side_data=rotation:format=duration,format_name', '-of', 'json', file], signal);
     let data; try { data = JSON.parse(bytes.toString('utf8')); } catch { throw fail(422, 'The video metadata could not be read.'); }
     const stream = data.streams?.find(item => item.codec_type === 'video');
     if (!stream) throw fail(422, 'The selected result has no video stream.');
@@ -171,7 +173,11 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       && Number.isSafeInteger(Number(stream.nb_frames)) && Math.abs(Number(stream.nb_frames) / fps - duration) < 0.000001;
     const copyAudio = audio?.codec_name === 'aac' && Number(audio.sample_rate) === 48000 && audio.channels === 2
       && Number(audio.start_time) === 0 && Math.abs(Number(audio.duration) - duration) < 0.000001;
-    return { width, height, duration, fps, hasAudio: Boolean(audio), hdr: ['smpte2084', 'arib-std-b67'].includes(stream.color_transfer), container: String(data.format?.format_name || ''), copyVideo, copyAudio, frameCount: Number(stream.nb_frames) };
+    const colorOptions = ['color_range', 'color_space', 'color_primaries', 'color_transfer'].flatMap(key => {
+      const value = stream[key], option = { color_range: '-color_range', color_space: '-colorspace', color_primaries: '-color_primaries', color_transfer: '-color_trc' }[key];
+      return typeof value === 'string' && value !== 'unknown' && /^[a-z0-9_-]{1,40}$/.test(value) ? [option, value] : [];
+    });
+    return { width, height, duration, fps, hasAudio: Boolean(audio), hdr: ['smpte2084', 'arib-std-b67'].includes(stream.color_transfer), container: String(data.format?.format_name || ''), copyVideo, copyAudio, frameCount: Number(stream.nb_frames), colorOptions, colorSpace: stream.color_space, colorRange: stream.color_range };
   }
   async function sourceFile(environmentId, value, signal) {
     if (!identity(environmentId)) throw fail(400, 'Choose a ComfyUI environment.');
@@ -264,7 +270,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     const clips = body.clips || body.scenes;
     if (!Array.isArray(clips) || !clips.length || clips.length > 96) throw fail(400, 'Choose recorded clips to assemble.');
     const pinned = [];
-    for (const clip of clips) { const file = await sourceFile(environmentId, clip); pinned.push({ source: sourceReference(reference(clip)), revision: file.revision, trimStart: clip.trimStart ?? 0, trimEnd: clip.trimEnd ?? null }); }
+    for (const clip of clips) { const file = await sourceFile(environmentId, clip), colorTransform = normalizeVideoColorTransform(clip.colorTransform); pinned.push({ source: sourceReference(reference(clip)), revision: file.revision, trimStart: clip.trimStart ?? 0, trimEnd: clip.trimEnd ?? null, ...(colorTransform ? { colorTransform } : {}) }); }
     const options = Object.fromEntries(['format', 'width', 'height', 'fps', 'upscale'].map(key => [key, body[key] ?? (key === 'format' ? 'mp4' : null)]));
     let audioTrack = null;
     // Identity needs the pinned file revision, just like video sources. Audio
@@ -502,9 +508,12 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     if ((audioTrack || audioMix) && format === 'webp') return Promise.reject(fail(400, 'Animated WebP cannot contain audio. Choose MP4, WebM or AVI to export this soundtrack.'));
     if (body.upscale && (!upscale || format !== 'mp4' || ['width', 'height', 'fps'].some(key => body[key] !== undefined))) return Promise.reject(fail(400, 'AI upscaling uses MP4, twice the source canvas size and the original playback FPS.'));
     if (body.onProgress !== undefined && typeof body.onProgress !== 'function') return Promise.reject(fail(400, 'Invalid export progress callback.'));
-    const clips = body.clips ?? body.scenes;
+    let clips = body.clips ?? body.scenes;
     if (!identity(environmentId) || !identity(body.projectId) || !Array.isArray(clips) || clips.length < 1 || clips.length > 96) return Promise.reject(fail(400, 'Choose between 1 and 96 recorded scenes to export.'));
-    try { clips.forEach(reference); } catch (error) { return Promise.reject(error); }
+    try { clips = clips.map(clip => {
+      reference(clip); const colorTransform = normalizeVideoColorTransform(clip.colorTransform);
+      return { ...clip, ...(clip.source ? { source: { ...clip.source } } : {}), colorTransform };
+    }); } catch (error) { return Promise.reject(error); }
     const id = body.exportId ?? randomUUID();
     if (!UUID.test(id)) return Promise.reject(fail(400, 'Invalid video export identifier.'));
     if (records.has(id) || reserved.has(id)) return Promise.reject(fail(409, 'This video export already exists.'));
@@ -521,7 +530,10 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > item.duration + 0.1 || end <= start || end - start < 1 / 240) throw fail(400, 'Scene trims must select a nonempty range inside the video.');
           total += end - start;
           if (total > 3600) throw fail(413, 'A project export is limited to one hour.');
-          inputs.push({ ...item, trimStart: start, trimEnd: Math.min(end, item.duration), sceneId: typeof clip.sceneId === 'string' ? clip.sceneId.slice(0, 160) : undefined, timelineId: typeof clip.timelineId === 'string' ? clip.timelineId.slice(0, 160) : undefined });
+          const colorTransform = normalizeVideoColorTransform(clip.colorTransform);
+          if (colorTransform && item.hdr) throw fail(400, 'RGB color transforms support SDR video. Convert HDR video to SDR before applying this edit.');
+          const colorFilter = videoColorTransformFilter(colorTransform, item);
+          inputs.push({ ...item, ...(colorTransform ? { colorTransform, colorFilter } : {}), trimStart: start, trimEnd: Math.min(end, item.duration), sceneId: typeof clip.sceneId === 'string' ? clip.sceneId.slice(0, 160) : undefined, timelineId: typeof clip.timelineId === 'string' ? clip.timelineId.slice(0, 160) : undefined });
         }
         const settings = body.upscale ? await upscale.validate(executionEnvironmentId, body.upscale) : null;
         if (settings && inputs.some(input => input.hdr)) throw fail(400, 'AI video upscaling currently supports SDR sources. Convert HDR video to SDR before using this processor.');
@@ -535,11 +547,11 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         await report({ stage: 'preparing' });
         if (format === 'webp') validateAnimatedWebpExport({ width, height, fps, durations: inputs.map(input => input.trimEnd - input.trimStart) });
         const first = inputs[0];
-        const copyMp4 = !settings && format === 'mp4' && inputs.length === 1 && first.copyVideo && first.generation
+        const copyMp4 = !settings && !first.colorTransform && format === 'mp4' && inputs.length === 1 && first.copyVideo && first.generation
           && first.trimStart === 0 && first.trimEnd === first.duration && first.width === width && first.height === height && first.fps === fps
           && first.generation.width === width && first.generation.height === height && first.generation.fps === fps && first.generation.frames === first.frameCount
           && /\.mp4$/i.test(first.filename) && first.container.split(',').includes('mp4');
-        const direct = !settings && format !== 'mp4' && inputs.length === 1 && ['width', 'height', 'fps'].every(key => body[key] === undefined)
+        const direct = !settings && !first.colorTransform && format !== 'mp4' && inputs.length === 1 && ['width', 'height', 'fps'].every(key => body[key] === undefined)
           && first.trimStart === 0 && first.trimEnd === first.duration && first.width === width && first.height === height && first.fps === fps
           && /\.mp4$/i.test(first.filename) && first.container.split(',').includes('mp4');
         const originalMuted = audioTrack?.originalMuted || audioMix?.original.muted;
@@ -580,7 +592,8 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
             await report({ stage: 'encoding', clipIndex: index, completedFrames: frames, frameCount: frames });
             // Independent short segments need monotonic decode timestamps: B
             // frame reordering can shorten two-frame clips during stream concat.
-            await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', processed?.path || input.path, '-ss', String(processed ? 0 : input.trimStart), '-t', String(processed ? duration : input.trimEnd - input.trimStart), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps}`, '-frames:v', String(frames), '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-bf', '0', '-pix_fmt', 'yuv420p', '-threads', '2', '-video_track_timescale', '90000', '-movflags', '+faststart', '-n', path.join(scratch, filename)], signal);
+            const colorFilter = input.colorFilter;
+            await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', processed?.path || input.path, '-ss', String(processed ? 0 : input.trimStart), '-t', String(processed ? duration : input.trimEnd - input.trimStart), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps}${colorFilter ? ',' + colorFilter : ''}`, '-frames:v', String(frames), '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-bf', '0', '-pix_fmt', 'yuv420p', ...(colorFilter ? input.colorOptions : []), '-threads', '2', '-video_track_timescale', '90000', '-movflags', '+faststart', '-n', path.join(scratch, filename)], signal);
             await input.assertCurrent(); manifest.push(`file '${filename}'`, `duration ${duration}`);
             if (withOriginalAudio) {
               // PCM segments avoid codec priming gaps at each edit. Audio follows
@@ -662,7 +675,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           ...(trackInput ? { audioTrack: { ...trackSettings, sourceInfo: audioInfo(trackInput) } } : {}),
           ...(audioMix ? { audioMix, audioTimeMap: cueMixPlan.timeMap, audioMixMeasurement: { outputSampleRate: cueMixPlan.outputSampleRate,
             outputSampleCount: cueMixPlan.outputSampleCount, automaticNormalization: false, automaticDucking: false, semanticReview: 'not-evaluated' } } : {}),
-          clips: inputs.map(input => ({ ...(input.source ? { source: { ...input.source }, sourceRevision: input.revision } : { promptId: input.promptId, fileIndex: input.fileIndex }), trimStart: input.trimStart, trimEnd: input.trimEnd, ...(input.sceneId ? { sceneId: input.sceneId } : {}), ...(input.timelineId ? { timelineId: input.timelineId } : {}) })) };
+          clips: inputs.map(input => ({ ...(input.source ? { source: { ...input.source }, sourceRevision: input.revision } : { promptId: input.promptId, fileIndex: input.fileIndex }), trimStart: input.trimStart, trimEnd: input.trimEnd, ...(input.colorTransform ? { colorTransform: input.colorTransform } : {}), ...(input.sceneId ? { sceneId: input.sceneId } : {}), ...(input.timelineId ? { timelineId: input.timelineId } : {}) })) };
         await fs.link(encoded, output);
         madeOutput = true;
         if (hasPreview) {

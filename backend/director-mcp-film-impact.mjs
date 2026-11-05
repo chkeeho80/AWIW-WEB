@@ -1,9 +1,11 @@
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { directorFilmBasis, directorFilmEdit, directorFilmRenderFingerprint } from './director-mcp-film-policy.mjs';
+import { normalizeVideoColorTransform } from './comfy-video-color-transform.mjs';
 
 const copy = value => structuredClone(value);
-const fields = ['shotId', 'operationId', 'sourceRevision', 'sourceIn', 'sourceOut', 'source'];
-const placementValue = item => item ? Object.fromEntries(['id', ...fields].map(key => [key, copy(item[key])])) : null;
+const fields = ['shotId', 'operationId', 'sourceRevision', 'sourceIn', 'sourceOut', 'source', 'colorTransform'];
+const placementValue = item => item ? { ...Object.fromEntries(['id', ...fields.filter(key => key !== 'colorTransform')].map(key => [key, copy(item[key])])),
+  ...(normalizeVideoColorTransform(item.colorTransform) ? { colorTransform: normalizeVideoColorTransform(item.colorTransform) } : {}) } : null;
 const same = (left, right) => digest(left ?? null) === digest(right ?? null);
 const tooLarge = () => Object.assign(Error('The exact edit impact exceeds its retained metadata limit. Preserve the edit and inspect a smaller explicit change.'),
   { statusCode: 413, code: 'director_film_response_too_large' });

@@ -6,6 +6,7 @@ import { audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
 import { compareDirectorFilmVisualFiles, DIRECTOR_FILM_VISUAL_IDENTITY_LIMITS, DIRECTOR_FILM_VISUAL_IDENTITY_METHOD } from './director-mcp-film-visual-identity.mjs';
 import { directorTimingRun, directorTimingLinks } from './director-timing.mjs';
 import { directorFilmNativeDeliveryDelta, DIRECTOR_NATIVE_DELIVERY_SCOPE } from './director-mcp-film-progressive-visual-reuse.mjs';
+import { normalizeVideoColorTransform } from './comfy-video-color-transform.mjs';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -38,12 +39,12 @@ function snapshotInput(value) {
     throw fail(400, 'Use the exact external Film render snapshot with 1–96 sequential cut placements.');
   const ids = new Set();
   for (const clip of value.clips) {
-    if (!exact(clip, ['placementId', 'shotId', 'candidateOperationId', 'source', 'sourceRevision', 'sourceIn', 'sourceOut', 'timelineStart'])
+    if (!exact(clip, ['placementId', 'shotId', 'candidateOperationId', 'source', 'sourceRevision', 'sourceIn', 'sourceOut', 'timelineStart', 'colorTransform'])
       || !identity(clip.placementId) || ids.has(clip.placementId) || !identity(clip.shotId) || !UUID.test(clip.candidateOperationId || '')
       || !hash(clip.sourceRevision) || !finite(clip.sourceIn) || !finite(clip.sourceOut) || clip.sourceIn < 0 || clip.sourceOut <= clip.sourceIn
       || clip.timelineStart !== undefined && (!finite(clip.timelineStart) || clip.timelineStart < 0))
       throw fail(400, 'Pin each distinct Film placement to its exact candidate, source revision and nonempty source range.');
-    source(clip.source, value.environmentId); ids.add(clip.placementId);
+    source(clip.source, value.environmentId); normalizeVideoColorTransform(clip.colorTransform); ids.add(clip.placementId);
   }
   const audioMix = normalizeDirectorFilmAudio(value.audioMix);
   return { ...copy(value), ...(audioMix === undefined ? {} : { audioMix }) };
@@ -149,10 +150,13 @@ export function createDirectorMcpFilmMedia({ media, sources, compareVisualFiles 
         throw fail(400, 'The current Film renderer supports contiguous sequential cuts; gaps and overlaps need another explicit plan.', 'director_film_placement_unsupported');
       const frameCount = Math.max(1, Math.round((clip.sourceOut - clip.sourceIn) * outputOptions.fps));
       const sourceRef = probes[index].source;
-      clips.push({ source: sourceRef, sourceRevision: clip.sourceRevision, trimStart: clip.sourceIn, trimEnd: clip.sourceOut, sceneId: clip.shotId, timelineId: clip.placementId });
+      const colorTransform = normalizeVideoColorTransform(clip.colorTransform);
+      clips.push({ source: sourceRef, sourceRevision: clip.sourceRevision, trimStart: clip.sourceIn, trimEnd: clip.sourceOut, sceneId: clip.shotId, timelineId: clip.placementId,
+        ...(colorTransform ? { colorTransform } : {}) });
       const mapped = { placementId: clip.placementId, shotId: clip.shotId, candidateOperationId: clip.candidateOperationId,
         source: sourceRef, sourceRevision: clip.sourceRevision, sourceIn: clip.sourceIn, sourceOut: clip.sourceOut,
-        frameStart, frameCount, timelineStart, timelineEnd: (frameStart + frameCount) / outputOptions.fps };
+        frameStart, frameCount, timelineStart, timelineEnd: (frameStart + frameCount) / outputOptions.fps,
+        ...(colorTransform ? { colorTransform } : {}) };
       frameStart += frameCount; return mapped;
     });
     if (frameStart / outputOptions.fps > 3600) throw fail(413, 'The shared Film export is limited to one hour.');

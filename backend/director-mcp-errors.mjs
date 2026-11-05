@@ -242,6 +242,12 @@ group(['director_film_actions_unresolved'],
 group(['director_film_action_invalid'],
   'The submitted decision names no existing user task or attempts to change a read-only derived review.', 'read-current-film-workflow',
   'This rejection concerns only that explicit task decision. next_actions_save cannot create a repair plan. A pending review-current-edit or absent render is not a scene-repair prerequisite. Read film_get workflow; use the exact current presentation and choose:revise before plan changes, then supported plan/check and generate/edit repair inputs. Existing final-result review gates still apply.');
+group(['director_film_transformed_placement_render_required'],
+  'This placed picture has a color transform; its original source evidence is not the transformed output.', 'inspect-transformed-render',
+  'Render the current saved edit through the ordinary Film path, then inspect its exact color-transform item and adjacent boundary in the actual saved render. Preserve original candidate/source judgments as source-only evidence. Do not claim raw source pixels, numeric parameters or a successful render prove the resulting color match. No generation or source alteration is needed.');
+group(['video_color_transform_invalid'],
+  'The explicit picture color transform is outside the supported numeric contract.', 'correct-picture-color-transform',
+  'Use schemaVersion:1 with gain:[r,g,b] and offset:[r,g,b], plus optional gamma:[r,g,b]. Gains and gamma must be finite numbers from0.5 to2; offsets must be from-32 to32. Do not supply filter expressions, LUT paths, unknown fields or automatic grading instructions. Omit the transform to preserve the placed picture.');
 group(['director_film_source_changed'],
   'The selected Director media source revision changed.', 'read-current-source',
   'Read candidate_source_get for the same registered video asset and work before adoption. Use its opaque media-owner sourceRevision, not media_results_get revision, a preview hash or guessed file hash. For an existing placement, re-read its exact candidate and current evidence without replacing the preserved original.');
