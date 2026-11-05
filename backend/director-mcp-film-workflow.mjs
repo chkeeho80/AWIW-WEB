@@ -1,6 +1,6 @@
 import { directorFilmEdit, directorFilmRenderFingerprint } from './director-mcp-film-policy.mjs';
 import { directorFilmAutomaticAction } from './director-mcp-film-actions.mjs';
-import { directorProductionWorkflow } from './director-mcp-production.mjs';
+import { directorProductionWorkflow, directorProductionShotBasis } from './director-mcp-production.mjs';
 import { directorSceneConnectionNext } from './director-mcp-scene-connection.mjs';
 import { directorFilmReviewSubmissionContext, directorFilmReviewRecoveryContext } from './director-mcp-review-submission.mjs';
 import { directorOperationWaitMs, directorOperationPollAfterMs } from './director-operation-wait.mjs';
@@ -16,6 +16,39 @@ const brief = (value, maximum) => typeof value === 'string' ? value.slice(0, max
 const briefText = (name, value, maximum) => ({ [name]: brief(value, maximum),
   [name + 'Truncated']: typeof value === 'string' && value.length > maximum,
   [name + 'Length']: typeof value === 'string' ? value.length : 0 });
+function productionCandidateSteps(project, production, candidates, film) {
+  if (!production.enabled || production.complete || production.phase === 'stopped' || !production.nextShotId) return null;
+  const rows = candidates.filter(row => row.projectId === project.id && row.shotId === production.nextShotId && row.status === 'succeeded')
+    .sort((left, right) => (right.createdAt || '').localeCompare(left.createdAt || ''));
+  const retained = [...new Map(rows.map(row => [row.id, row])).values()];
+  const decidedIndex = retained.findIndex(row => row.id === production.lastSceneDecision?.operationId);
+  const newer = new Set(retained.slice(0, Math.max(0, decidedIndex)).map(row => row.id));
+  const unique = retained.filter(row => row.stale !== true && (row.snapshot?.productionContractVersion !== 2
+    || row.snapshot.productionShotBasis === directorProductionShotBasis(project, row.shotId)));
+  const items = unique.slice(0, 8).map(row => {
+    const retained = film.candidateRepairContexts?.find(item => item.target?.kind === 'candidate' && item.target.operationId === row.id);
+    const sourceRevision = row.sourceRevision || row.result?.measurement?.revision || row.result?.sourceRevision;
+    const range = row.snapshot?.visibleRange || row.range;
+    return { operationId: row.id, shotId: row.shotId,
+      reviewRecommended: !production.lastSceneDecision || newer.has(row.id),
+      read: row.origin === 'registered-asset-adoption' ? tool('candidate_get', { projectId: project.id, candidateOperationId: row.id }) : tool('operation_get', { operationId: row.id }),
+      ...(retained ? { reviewRead: copy(retained.reviewReadReference), repairGuidance: copy(retained.guidanceReadReference) } : {}),
+      present: { toolName: 'awiw_app_director_plan_save', argumentTemplate: { projectId: project.id, expectedRevision: project.revision,
+        productionUpdate: { kind: 'present', shotId: row.shotId, operationId: row.id,
+          ...(/^[a-f0-9]{64}$/.test(sourceRevision || '') ? { sourceRevision } : {}), ...(range ? { range: copy(range) } : {}) } },
+        stillRequired: ['requestId', 'new presentationId', 'current owner-verified sourceRevision and used range',
+          ...(production.contractVersion === 1 && project.plan.shots[0]?.id !== row.shotId ? ['exact current cumulativeRenderId and cumulativeSourceRevision'] : [])] },
+      sourceVerification: 'pending-current-owner-recheck', selectionMade: false };
+  });
+  return { items, total: unique.length, returned: items.length, truncated: unique.length > items.length,
+    schemaRead: { toolName: 'awiw_app_describe', arguments: { toolName: 'awiw_app_director_plan_save' } },
+    choose: { toolName: 'awiw_app_director_plan_save', argumentTemplate: { projectId: project.id, expectedRevision: project.revision,
+      productionUpdate: { kind: 'choose', ...(production.mode === 'automatic' ? { authority: 'ai-director' } : {}) } },
+      stillRequired: ['requestId', 'exact current presentationId', 'authored action and instruction',
+        ...(production.mode === 'automatic' ? [] : ['authority backed by the existing explicit user choice or current scoped delegation']),
+        'all existing keep review/connection/continuity/transition requirements'] },
+    instruction: 'Use the existing plan_save.productionUpdate kinds present and choose; no separate presentation/selection tool is required. Read the exact candidate and retained current judgments first. Reuse valid same-source/basis evidence and inspect only missing or genuinely new detail instead of repeating the unchanged whole sequence. Present pins actual media without claiming a pass or choosing it. Keep still needs every current owner review and connection requirement; revise/stop preserves uncertainty and prior failures. Compare supported targeted repair or an explicit story-consistent plan change when observation remains uncertain; another lookup is not a creative decision. Refresh expectedRevision after reads/writes. These pointers never select a candidate or authorize another attempt.' };
+}
 // Prefix production must not inherit final-only readiness requirements, but a
 // real failure or missing technical proof cannot become a creative-choice wait.
 // Classify the complete owner list before pagination; unknown kinds fail closed.
@@ -74,10 +107,11 @@ export function directorFilmWorkflowContinuation(workflow) {
       : visibleBlockers.length > 0 || workflow.blockers?.truncated === true || (workflow.blockers?.total || 0) > (workflow.blockers?.items?.length || 0);
     const pendingFeedback = (workflow.unresolvedActions?.total || 0) > 0 || (workflow.unresolvedFeedback?.total || 0) > 0;
     const preparationItems = workflow.preparation?.next;
-    const selectedSceneAvailable = Boolean(production.pendingPresentation || production.choices?.some(item => item.current === true));
+    const legacySelectedScene = production.contractVersion !== 2
+      && Boolean(production.pendingPresentation || production.choices?.some(item => item.current === true));
     // The first native scene must exist before it can be placed. Missing
     // placements alone is render preparation, not a prerequisite to generation.
-    const preparationPending = workflow.preparation?.ready === false && (selectedSceneAvailable || !Array.isArray(preparationItems) || !preparationItems.length
+    const preparationPending = workflow.preparation?.ready === false && (legacySelectedScene || !Array.isArray(preparationItems) || !preparationItems.length
       || preparationItems.some(item => item.code !== 'placements-missing'));
     const planningPending = production.planning?.ready === false || production.phase === 'planning-check-required';
     const normalChoiceWait = !stopped && !waiting && !audioWork && !audioRecoveryBlocked && !audioFindingsWork && !unresolvedBlockers && !pendingFeedback && !preparationPending && !planningPending
@@ -204,16 +238,21 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
   }
   const connectionNext=directorSceneConnectionNext(project,production,candidates);
   if(connectionNext)production.connectionReview=connectionNext;
+  const candidateSteps = productionCandidateSteps(project, production, candidates, film);
+  if (candidateSteps) production.candidateSteps = candidateSteps;
+  const nextCandidate = candidateSteps?.items.find(item => item.reviewRecommended);
+  let workflowPreparation = copy(preparation);
   const initialProductionScene = production.enabled && !production.complete && !production.pendingPresentation
     && !production.choices?.some(item => item.current === true);
-  let workflowPreparation = copy(preparation);
-  if (initialProductionScene && preparation?.ready === false && Array.isArray(preparation.next)
+  const unfinishedProduction = production.enabled && !production.complete && !production.scenesAccepted
+    && (production.contractVersion === 2 || initialProductionScene);
+  if (unfinishedProduction && preparation?.ready === false && Array.isArray(preparation.next)
     && preparation.next.some(item => item.code === 'placements-missing')) {
     const stageItems = preparation.next.filter(item => item.code !== 'placements-missing');
     workflowPreparation = { ...copy(preparation), ready: stageItems.length === 0, next: copy(stageItems),
       scope: 'current-production-authoring-preparation-not-render-admission', renderReady: false,
       deferredRenderOnly: { codes: ['placements-missing'],
-        instruction: 'Generate or recover the first actual candidate before selecting its placement. Actual render admission still requires the saved edit.' } };
+        instruction: 'Finish the current scene assessment and explicit production decision before assembling its used placement. Actual render admission still requires the saved edit.' } };
   }
   const common = { projectId }, expected = { projectId, expectedRevision: projectRevision };
   const fingerprint = directorFilmRenderFingerprint(project);
@@ -387,8 +426,8 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
       instruction: 'For existing registered media follow source read, current-work adoption and returned candidate operation placements before narration binding. This does not require another generation or authorize any write automatically.' });
   }
   const productionBlocking = blockers.filter(productionBlocker);
-  if (initialProductionScene && !inflight.length) {
-    // A first generated source does not yet exist to edit or finally review.
+  if (unfinishedProduction && !inflight.length) {
+    // Current scene work precedes assembly of the accepted production prefix.
     // Reuse the existing owner tools as advisory references, not a dispatcher.
     next.length = 0;
     if (production.phase === 'stopped') { /* STOP leaves no new authored action. */ }
@@ -397,13 +436,18 @@ export function directorFilmWorkflowContext({ project, film, operations = [], ca
       instruction: 'Inspect the exact actual/technical blockers and retained source records before another production action. Do not bypass them with another generation or a user acceptance.' });
     else if (workflowPreparation?.ready === false) next.push({ kind: 'complete-preparation', execution: 'guidance-only',
       preparationPath: 'workflow.preparation',
-      instruction: 'Complete the exact remaining plan/request/source preparation items. Render-only missing placements are deferred until the first actual candidate exists; other errors are not waived.' });
-    else next.push(production.planning?.ready === false
-      ? { kind: 'check-current-production-plan', execution: 'separate-explicit-action', toolName: 'awiw_app_director_plan_save',
+      instruction: 'Complete the exact remaining plan/request/source preparation items. Render-only missing placements are deferred during scene assessment; other errors are not waived.' });
+    else if (production.planning?.ready === false) next.push(
+      { kind: 'check-current-production-plan', execution: 'separate-explicit-action', toolName: 'awiw_app_director_plan_save',
         argumentTemplate: expected, productionNextAction: production.nextAction,
         stillRequired: ['requestId', 'productionUpdate kind:plan-check with actual current storyProgression, continuity, transitions, ending and sound assessments'],
         instruction: 'Inspect the current authored split plan and sound direction, correct problems and explicitly record the five assessments. This reference neither creates a pass nor executes a write.' }
-      : { kind: 'prepare-current-production-scene', execution: 'separate-explicit-action', toolName: 'awiw_app_director_shot_generate',
+      );
+    else if (nextCandidate) next.push({ kind: 'assess-current-production-candidate', execution: 'read',
+      ...copy(nextCandidate.read), candidateStepsPath: 'workflow.production.candidateSteps',
+      instruction: candidateSteps.instruction, candidateAlternatives: candidateSteps.items.map(item => item.operationId),
+      decisionTools: { schemaRead: copy(candidateSteps.schemaRead), present: copy(nextCandidate.present), choose: copy(candidateSteps.choose) } });
+    else next.push({ kind: 'prepare-current-production-scene', execution: 'separate-explicit-action', toolName: 'awiw_app_director_shot_generate',
         argumentTemplate: { ...expected, shotId: production.nextShotId }, productionNextAction: production.nextAction,
         nextGenerationInput: copy(production.nextGenerationInput),
         stillRequired: ['requestId', 'planned todoId and matching purpose', 'unused candidateId', 'current expectedPolicyVersion', 'explicit supported executionInput prompt/settings and exact returned continuity when present'],

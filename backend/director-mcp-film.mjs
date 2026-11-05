@@ -1005,6 +1005,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
           // generated sound. Prefer the actual edited use, then one current
           // owned candidate per still-unplaced shot; do not repeat old takes.
           for(const placement of edit.placements){targetRefs.push({kind:'placement',placementId:placement.id});seenShots.add(placement.shotId);}
+          // Only an undecided presentation owns this priority. A retained
+          // revise/stop decision must not hide its newer unpresented repair.
           const pending=result.workflow.production?.pendingPresentation;
           if(pending){const op=generation(value.id,pending.operationId);if(!seenShots.has(op.shotId)){
             targetRefs.push({kind:'candidate',operationId:op.id});seenShots.add(op.shotId);}}

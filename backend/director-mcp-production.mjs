@@ -386,12 +386,14 @@ export function directorProductionWorkflow(project) {
   return { enabled: true, contractVersion: value.contractVersion, mode: value.mode, planning, materials, scenesAccepted, aiWorkRemaining: !value.stopped && !complete && !waiting,
     phase: value.stopped ? 'stopped' : !planning.ready ? 'planning-check-required' : complete ? 'production-scenes-accepted'
       : scenesAccepted ? 'prepare-final-assembly' : waiting ? 'awaiting-scene-choice' : assessmentPending ? 'automatic-scene-assessment' : 'prepare-next-scene', complete,
-    nextShotId: next?.shotId || null, pendingPresentation: next?.currentPresentation ? copy(next.presentation) : null,
+    nextShotId: next?.shotId || null, pendingPresentation: assessmentPending ? copy(next.presentation) : null,
+    ...(next?.selection && next.presentation && selectionApplies(next) ? { lastSceneDecision: { shotId: next.shotId, presentationId: next.presentation.id,
+      operationId: next.presentation.operationId, action: next.selection.action, choiceId: next.selection.id } } : {}),
     meaningReviewContext: meaningReviewContext(project, next?.shotId || shots(project).at(-1)?.id),
     normalChoiceWait: Boolean(waiting),
     connectionReview: next && value.contractVersion === 2 && value.connectionReviewVersion === 1 && shots(project).findIndex(shot=>shot.id===next.shotId)>0 ? {
-      required:true, currentSceneOperationId:next.presentation?.operationId||null,
-      ...(next.presentation ? {prepare:{toolName:'awiw_app_director_evidence_prepare',arguments:{projectId:project.id,
+      required:true, currentSceneOperationId:assessmentPending?next.presentation.operationId:null,
+      ...(assessmentPending ? {prepare:{toolName:'awiw_app_director_evidence_prepare',arguments:{projectId:project.id,
         expectedRevision:project.revision,target:{kind:'scene-connection',operationId:next.presentation.operationId,windowSeconds:1},kind:'temporal',purpose:'connection'},requiresNewRequestId:true}}:{}),
       scope:'actual-preceding-end-and-current-start-plus-story-state-not-a-user-approval',
       nextAction:'inspect-both-current-source-windows-and-save-connection-judgment'} : {required:false},
