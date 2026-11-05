@@ -2,7 +2,7 @@
 // Film conversation. Old operations, UI events and model prose cannot arm it.
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-export const DIRECTOR_CHAT_CONTINUATION = Object.freeze({ maxTurns: 24, deadlineMs: 6 * 60 * 60 * 1000, maxReads: 2000, initialDelayMs: 1500, maxDelayMs: 12000 });
+export const DIRECTOR_CHAT_CONTINUATION = Object.freeze({ maxTurns: 24, deadlineMs: 6 * 60 * 60 * 1000, maxReads: 2000, maxPending: 8, initialDelayMs: 1500, maxDelayMs: 12000 });
 
 export function directorChatOperationAdmission(projectId, request, result, { beforeRevision } = {}) {
   if (request?.method !== 'POST' || !uuid(request.body?.requestId)) return null;
@@ -31,6 +31,21 @@ export function directorChatOperationAdmission(projectId, request, result, { bef
 }
 
 export const directorChatAdmissionKey = value => value.kind + ':' + value.operationId;
+
+export function directorChatExactOperationRead(admission, request) {
+  if (request?.method !== 'GET') return false;
+  const base = '/api/director/mcp/projects/' + admission.projectId;
+  return request.path === (admission.kind === 'shot' ? '/api/director/mcp/operations/' + admission.operationId
+    : admission.kind === 'render' ? base + '/film-operations/' + admission.operationId : base + '/audio/analyses/' + admission.requestId);
+}
+
+export function directorChatFinalFilmComplete(film, projectId, revision) {
+  const workflow = film?.workflow, next = workflow?.continuation || film?.continuation;
+  return film?.projectId === projectId && film.projectRevision === revision && film.completed === true
+    && workflow?.currentSnapshot === true && workflow.completed === true
+    && workflow.inProgress?.total === 0
+    && next?.phase === 'completed' && next.aiWorkRemaining === false;
+}
 
 export function directorChatOperationState(admission, response) {
   const value = admission.kind === 'analysis' ? response : response?.operation;
@@ -78,6 +93,10 @@ export async function waitForDirectorChatOperations(admissions, { read, guard, s
       if (state.state === 'paused') return state;
       if (state.state === 'ready') pending.splice(pending.indexOf(admission), 1);
     }
+    // Count current unfinished operations after exact owner reads. Completed
+    // sequential writes in one native turn do not consume this wait capacity.
+    if (pending.length > (policy.maxPending ?? DIRECTOR_CHAT_CONTINUATION.maxPending))
+      return { state: 'paused', reason: 'continuation-pending-operation-limit' };
     if (pending.length) {
       await sleep(Math.min(delay, Math.max(0, deadline - clock())), signal);
       delay = Math.min(policy.maxDelayMs, Math.max(delay + 1, delay * 2));
