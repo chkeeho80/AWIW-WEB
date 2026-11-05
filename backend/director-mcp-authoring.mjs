@@ -12,6 +12,7 @@ import { directorMaterialReferencePolicyFields, directorMcpMaterialSchema, direc
   applyDirectorAuthoredStoryMaterials, applyDirectorAuthoredPlanMaterials, directorMaterialPreparation, directorReferenceCheckRecords } from './director-mcp-materials.mjs';
 import { directorMcpMaterialInventorySchema, directorMaterialInventoryRecord, directorMaterialInventoryPreparation } from './director-mcp-material-inventory.mjs';
 import { directorMcpSchemaDiagnostics, directorMcpAuthoringDomainDiagnostics } from './director-mcp-errors.mjs';
+import { sanitizeMcpActor } from '../mcp/actor.mjs';
 
 const fail = (statusCode, message, code = 'director_mcp_input_invalid') => Object.assign(new Error(message), { statusCode, code });
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
@@ -339,6 +340,20 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
   const find = db.prepare('SELECT * FROM director_authoring_requests WHERE request_id=?');
   const insert = db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json) VALUES(?,?,?,?,?,?,?)');
   const pending = new Set();
+  const inputCalls = new WeakMap(), inputRejections = new WeakMap(), inputRequests = new Map();
+  const actorKey = actor => digest(sanitizeMcpActor(actor) || null);
+  const inputCall = (id, body) => {
+    const call = {};
+    if (body && typeof body === 'object') {
+      inputCalls.set(body, call);
+      if (requestId.safeParse(body.requestId).success) {
+        const key = id + ':' + body.requestId;
+        inputRequests.delete(key); inputRequests.set(key, call);
+        if (inputRequests.size > 128) inputRequests.delete(inputRequests.keys().next().value);
+      }
+    }
+    return call;
+  };
   const capabilities = () => directorMcpCapabilities({ executionAvailable: executionAvailable(), filmAvailable: filmAvailable() });
   const projectView = (project, { uncommitted = false, includeState = true } = {}) => ({ ...authoringProjectView(project, capabilities()),
     ...(includeState && executionAvailable() ? { externalExecution: executionState(project.id, { includeItems: false }) } : {}), ...(includeState && filmAvailable() && !uncommitted ? { externalFilm: filmState(project.id, { compact: true }) } : {}) });
@@ -388,12 +403,42 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     if (requestInterpretation) project.authoring.requestInterpretation = validateDirectorRequestInterpretation(project, requestInterpretation);
     return commit(project, input, 'create', intent, authoredInput);
   }
+  async function isCorrectablePreAdmissionRejection(id, request, error, actor) {
+    const proof = error && typeof error === 'object' ? inputRejections.get(error) : null;
+    const exactCall = () => proof && inputRejections.get(error) === proof && request?.method === 'POST'
+      && request.path === '/api/director/mcp/projects/' + id + '/plan' && proof.projectId === id
+      && request.body === proof.body && inputCalls.get(request.body) === proof.call
+      && inputRequests.get(id + ':' + proof.requestId) === proof.call && proof.call.commitStarted !== true
+      && request.body.requestId === proof.requestId && request.body.expectedRevision === proof.revision
+      && error.statusCode === proof.statusCode && error.code === proof.code && error.statusCode === 409
+      && actorKey(actor) === proof.actorKey;
+    if (!exactCall()) return false;
+    try {
+      const value = external(id);
+      if (value.revision !== proof.revision || value.authoring.production?.stopped || find.get(proof.requestId)
+        || digest(value) !== proof.workFingerprint || digest(request.body) !== proof.inputDigest) return false;
+      const observed = await sources(value); assertOpen();
+      const latest = external(id);
+      return exactCall() && latest.revision === proof.revision && !latest.authoring.production?.stopped
+        && !find.get(proof.requestId) && digest(latest) === proof.workFingerprint
+        && digest(request.body) === proof.inputDigest && digest(observed) === proof.referenceFingerprint;
+    } catch { return false; }
+  }
   async function save(id, body, actor) {
+    const call = inputCall(id, body);
+    try { return await saveInput(id, body, actor, call); }
+    catch (error) {
+      if (error && typeof error === 'object' && inputRejections.get(error)?.call !== call) inputRejections.delete(error);
+      throw error;
+    }
+  }
+  async function saveInput(id, body, actor, call) {
     assertOpen(); const input = parseDirectorMcp(directorMcpPlanSaveSchema, body), authoredInput = JSON.stringify(body), intent = digest({ kind: 'plan-save', projectId: id, input: JSON.parse(authoredInput) });
     const reused = replay(input.requestId, intent); if (reused) return reused;
     let project = external(id);
     if (project.revision !== input.expectedRevision) throw fail(409, 'This Director work changed. Read the current revision before applying authored changes.', 'director_revision_conflict');
     if (project.execution || project.production || project.ai) throw fail(409, 'This external work has production state outside the authoring-only contract. It was preserved.');
+    const originalWorkFingerprint = digest(project), referenceFingerprint = digest(project.authoring.referenceReceipts || []);
     let domainScope = 'story';
     try {
       if (input.story) {
@@ -443,7 +488,11 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     }
     if (input.materialInventory) {
       project.authoring.materialInventoryVersion = 1;
-      project.authoring.materialInventory = directorMaterialInventoryRecord(project, input.materialInventory, actor, input.requestId);
+      project.authoring.materialInventory = directorMaterialInventoryRecord(project, input.materialInventory, actor, input.requestId, {
+        onInputRejected: error => inputRejections.set(error, { projectId: id, requestId: input.requestId, revision: input.expectedRevision,
+          body, call, inputDigest: digest(JSON.parse(authoredInput)), workFingerprint: originalWorkFingerprint, referenceFingerprint,
+          actorKey: actorKey(actor), statusCode: error.statusCode, code: error.code }),
+      });
     }
     if (input.productionUpdate) {
       let resolvedAssessment;
@@ -470,6 +519,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     const latest = external(id);
     if (latest.revision !== input.expectedRevision) throw fail(409, 'This Director work changed while its references were checked. Your authored changes were not applied.', 'director_revision_conflict');
     if (digest(observed) !== digest(project.authoring.referenceReceipts)) throw fail(409, 'The original Director reference changed. Preserve the prior source and start another external work with its current reference.', 'director_external_reference_changed');
+    call.commitStarted = true;
     return commit(project, input, 'plan-save', intent, authoredInput);
   }
   async function requirementsSave(id, body) {
@@ -587,6 +637,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
     throw fail(match || exactRequest ? 405 : 404, 'This external Director action is not implemented in the authoring-only slice.');
   }
   return { create: body => track(create(body)), save: (id, body, actor) => track(save(id, body, actor)), requirementsSave: (id, body) => track(requirementsSave(id, body)), referencesAdd: (id, body) => track(referencesAdd(id, body)), get, list, request, resume,
+    isCorrectablePreAdmissionRejection: (...args) => track(isCorrectablePreAdmissionRejection(...args)),
     requestOwner: id => { assertOpen(); if (!requestId.safeParse(id).success) throw fail(400, 'Use the exact original Director request ID.'); return find.get(id)?.project_id || null; },
     handle: value => track(handle(value)), drain: () => Promise.allSettled([...pending]), capabilities };
 }

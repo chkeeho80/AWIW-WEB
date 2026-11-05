@@ -102,11 +102,18 @@ function issuesFor(project, input) {
   }
   return issues;
 }
-export function directorMaterialInventoryRecord(project, input, actor, requestId) {
+export function directorMaterialInventoryRecord(project, input, actor, requestId, { onInputRejected } = {}) {
+  const reject = (field, reason) => {
+    const error = invalid(field, reason);
+    // Only this invocation's direct comparison rejection is an input proof.
+    // Exceptions from other owners or unexpected implementation failures are not.
+    onInputRejected?.(error);
+    throw error;
+  };
   const parsed = directorMcpMaterialInventorySchema.safeParse(input);
-  if (!parsed.success) throw invalid('materialInventory', 'invalid-comparison-shape');
+  if (!parsed.success) reject('materialInventory', 'invalid-comparison-shape');
   const issues = issuesFor(project, parsed.data);
-  if (parsed.data.assessment === 'complete' && issues.length) throw invalid(issues[0].field, issues[0].reason);
+  if (parsed.data.assessment === 'complete' && issues.length) reject(issues[0].field, issues[0].reason);
   return { schemaVersion: 1, ...copy(parsed.data), basisFingerprint: directorMaterialInventoryBasis(project), requestId,
     actor: sanitizeMcpActor(actor) || null, createdAt: new Date().toISOString(), issues,
     authority: 'ai-authored-story-plan-registry-comparison', semanticCompletenessVerifiedByServer: false,
