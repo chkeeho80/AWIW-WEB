@@ -71,6 +71,14 @@ export function createDirectorMcpEvidence({ media, verified = DIRECTOR_EVIDENCE_
       detail: { kind: 'frames', maximumFrames: 8, frameWidthLimit: 2048, scope: 'exact-decoded-frame-instants-only' },
       legacy: 'Without a purpose, the retained full-frame 16-by-320 sheet contract is unchanged.' },
     notes: 'Perception is client-declared. Sample frames are pixels only. Temporal material retains every decoded frame and PTS in the requested range; it is not native video playback. Audio consumption requires separate evidence.',
+    audioReviewFallback: {
+      scope: 'Existing supported analysis within the current sound-review request and declared tool permissions; no analysis is started by this capability read.',
+      readReference: { toolName: 'awiw_app_director_film_get', stillRequired: ['projectId'] },
+      availability: 'workflow.audio.available describes current saved-render measurements. Read workflow.audio.analysis independently: candidate ASR can be available before a saved render, even when audio.available is false.',
+      nextAction: 'If direct audio is unsupported or was not actually received, choose one ready workflow.audio.analysis.rangePage.items[].startOptions entry for the exact current source/range. Call awiw_app_director_audio_analysis_start once, then recover that same request with awiw_app_director_audio_analysis_get. Compare planned words and investigate returned suspicions with audio_analysis_review; do not end supported review solely because native audio was not consumed.',
+      measurement: 'Use only current owner-returned exact audio_measure arguments. Candidate measurements can be unavailable before a saved render; this does not make available ASR unavailable or prove a defective file.',
+      actualListeningVerified: false, analysisIsListening: false, canSupplyCreativePass: false,
+      limitations: 'ASR can hallucinate or miss speech. It does not verify effects, music, performance, sound quality or audiovisual synchronization. Preserve unsupported observations without inventing a pass, installing a model or requiring user listening.' },
     audioTransportObservation: actor?.provider === 'claude'
       ? { testedAt: '2026-10-22', scope: 'existing-claude.ai-remote-connector', serverNativeWavIssued: true,
         hostConsumption: 'explicit-audio-content-unsupported', listeningVerified: false }
