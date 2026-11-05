@@ -19,7 +19,7 @@ const rolePatterns = [
 /** Advisory inspection of the exact composed model text. These bounded text
  * patterns flag potential conflicts; they do not interpret every shot, decide
  * what is offscreen, prove model behavior, or rewrite authored dialogue. */
-export function directorFinalPromptAudit(project, shotId, { authoredPrompt, finalPrompt, nativeSettings = {}, sourceReceipts = [] }) {
+export function directorFinalPromptAudit(project, shotId, { authoredPrompt, finalPrompt, nativeSettings = {}, sourceReceipts = [], mediaSourceReceipts = [] }) {
   const shot = project.plan?.shots?.find(row => row.id === shotId);
   const input = String(finalPrompt ?? ''), authored = String(authoredPrompt ?? '');
   const plan = project.authoring?.soundPlan, native = plan?.shots?.find(row => row.shotId === shotId)?.native;
@@ -61,6 +61,8 @@ export function directorFinalPromptAudit(project, shotId, { authoredPrompt, fina
     negativePrompt: String(nativeSettings.negativePrompt ?? ''), negativePromptScope: 'explicit-native-conditioning-not-positive-input-prose',
     nativeMode: nativeSettings.mode ?? null, nativeAudioEnabled: nativeSettings.generateAudio ?? null,
     sourceBindings: sourceReceipts.map(row => ({ referenceId: row.referenceId, sourceId: row.sourceId, sourceRevision: row.revision })),
+    ...(mediaSourceReceipts.length ? { mediaBindings: mediaSourceReceipts.map(row => ({ sourceId: row.sourceId,
+      mediaType: row.mediaType, sourceRevision: row.revision, sourceRange: row.sourceRange, range: row.range, hasAudio: row.hasAudio })) } : {}),
     warnings: unique.slice(0, 24), warningCount: unique.length, warningsTruncated: unique.length > 24,
     currentShotIntent: shot ? Object.fromEntries(['purpose', 'description', 'startState', 'action', 'endState', 'characterIds', 'locationId', 'dialogue', 'sound']
       .map(key => [key, copy(shot[key] ?? null)])) : null,

@@ -15,6 +15,7 @@ import {
 } from './comfy-video-project-records.mjs';
 import { h3RelayDeliveryReceipt } from './comfy-h3-relay-workflow.mjs';
 import { videoTakeDuration } from './comfy-video-take-duration.mjs';
+import { normalizeH3ContextWindowsShape } from './comfy-video-context-windows.mjs';
 import { createExternalDirectorVideoBridge, validateExternalDirectorVideoMetadata,
   assertExternalDirectorVideoOwner, assertExternalDirectorVideoReservation, assertOrdinaryVideoMutation, externalDirectorVideoSceneDigest } from './comfy-video-director-external.mjs';
 
@@ -30,7 +31,7 @@ const TERMINAL = new Set(['complete', 'failed', 'canceled', 'interrupted']);
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const PROJECT_FILE = /^[a-f0-9-]{36}\.json$/;
 const MAX_SCENES = 96, MAX_CLIPS = 500, MAX_CLIP_NAMES = 1000, MAX_HIDDEN_JOBS = 2000, MAX_CANDIDATES = 40, MAX_PROJECTS = 300, MAX_BYTES = 32 * 1024 * 1024;
-const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'output']);
+const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'output', 'contextWindows']);
 const FORMATS = new Set(['mp4', 'webm', 'avi', 'webp']);
 function autoRelease(value = true) {
   if (typeof value !== 'boolean') throw fail(400, 'Choose whether to release memory after generation.');
@@ -52,6 +53,7 @@ function label(value, fallback, limit = 160) {
 function settings(value = {}) {
   if (!plain(value) || Object.keys(value).some(key => !SETTINGS.has(key))) throw fail(400, 'Provide scene generation settings, without a graph or job.');
   if (JSON.stringify(value).length > 96000) throw fail(413, 'The scene settings are too large.');
+  normalizeH3ContextWindowsShape(value.contextWindows);
   for (const key of ['recipeId', 'mode', 'prompt', 'negativePrompt', 'memoryMode', 'sourceId', 'lastSourceId', 'guideSourceId', 'samplingProfileId']) {
     if (value[key] !== undefined && (typeof value[key] !== 'string' || value[key].length > (['prompt', 'negativePrompt'].includes(key) ? 24000 : 256))) throw fail(400, `The scene ${key} is invalid.`);
   }

@@ -22,6 +22,29 @@ const limits = value => Object.fromEntries(Object.entries(value || {}).slice(0, 
   .map(([key, val]) => [key, Number.isFinite(val) ? val : select(val, [], ['min', 'max', 'step', 'offset'])]));
 const strings = ['recipeId', 'mode', 'memoryMode', 'samplingProfileId', 'decodingProfileId', 'refImageSize', 'planning', 'format', 'language', 'keyscale', 'timesignature', 'engine', 'operation', 'modelId', 'voice', 'taskType', 'sourceAssetId', 'sourceRevision'];
 const numbers = ['width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'maxDuration', 'bpm', 'maskExpansion', 'feather', 'contextPadding', 'controlStrength', 'repaintingStart', 'repaintingEnd'];
+const contextFuseMethods = ['pyramid', 'relative', 'flat', 'overlap-linear'];
+function contextWindowsSettings(value) {
+  if (!value || !Number.isSafeInteger(value.contextLength) || value.contextLength < 22 || value.contextLength > 16384
+    || (value.contextLength - 5) % 17 !== 0 || !Number.isSafeInteger(value.overlap) || value.overlap < 5
+    || value.overlap >= value.contextLength || (value.overlap - 5) % 17 !== 0 || !contextFuseMethods.includes(value.fuseMethod)
+    || typeof value.freeNoise !== 'boolean' || typeof value.splitConditionsToWindows !== 'boolean') return undefined;
+  return select(value, ['fuseMethod'], ['contextLength', 'overlap'], ['freeNoise', 'splitConditionsToWindows']);
+}
+function contextWindowsSupport(value) {
+  const result = select(value, [], [], ['available', 'experimental', 'runtimeCompatibilityVerified']);
+  if (value?.node === 'MiniMaxH3ContextWindows') result.node = value.node;
+  if (value?.scope === 'overlapping-windows-within-one-native-sampling-not-cross-shot-memory') result.scope = value.scope;
+  const defaults = contextWindowsSettings(value?.defaults);
+  if (defaults) result.defaults = defaults;
+  if (Array.isArray(value?.missingNodes)) result.missingNodes = safeChoices(value.missingNodes).slice(0, 16);
+  if (value?.limits) result.limits = {
+    contextLength: select(value.limits.contextLength, [], ['min', 'max', 'step', 'offset']),
+    overlap: select(value.limits.overlap, [], ['min', 'max', 'step', 'offset']),
+    fuseMethods: many(value.limits.fuseMethods, method => contextFuseMethods.includes(method) ? method : undefined, 4),
+  };
+  if (value?.documentation === 'https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_context_windows.py') result.documentation = value.documentation;
+  return result;
+}
 export function composerSettings(value) {
   const result = { ...select(value, strings, numbers, ['generateAudio']) };
   for (const key of ['prompt', 'negativePrompt', 'style', 'lyrics', 'text', 'instruction', 'replacementPrompt', 'scenePrompt', 'referenceText']) if (typeof value?.[key] === 'string') result[key] = text(value[key], key === 'lyrics' ? 50000 : 16000);
@@ -29,10 +52,12 @@ export function composerSettings(value) {
   if (choice(value?.checkpoint)) result.checkpoint = value.checkpoint;
   if (value?.models) result.models = Object.fromEntries(['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae', 'videoDecoder'].filter(key => choice(value.models[key])).map(key => [key, value.models[key]]));
   if (Array.isArray(value?.loras)) result.loras = many(value.loras, row => choice(row?.name) ? { name: row.name, ...select(row, ['phase'], ['strengthModel', 'strengthClip']) } : undefined, 16);
+  const contextWindows = contextWindowsSettings(value?.contextWindows);
+  if (contextWindows) result.contextWindows = contextWindows;
   return result;
 }
 const recipe = value => ({ ...select(value, ['id', 'name', 'family', 'preferredEngine'], ['maxReferenceImages'],
-  ['available', 'ready', 'setupRequired', 'supportsInstrumental', 'supportsLastFrame', 'supportsReferenceImages', 'supportsReferenceVideos', 'supportsReferenceAudio', 'supportsGuideImage', 'supportsCfg', 'supportsNegativePrompt']),
+  ['available', 'ready', 'setupRequired', 'supportsInstrumental', 'supportsLastFrame', 'supportsReferenceImages', 'supportsReferenceVideos', 'supportsReferenceAudio', 'supportsGuideImage', 'supportsCfg', 'supportsNegativePrompt', 'supportsContextWindows']),
   ...(value?.referenceLimits ? { referenceLimits: limits(value.referenceLimits), referenceNote: text(value.referenceNote, 1400) } : {}),
   ...(value?.durationNote ? { durationNote: text(value.durationNote, 1400) } : {}),
   defaults: composerSettings(value?.defaults), limits: limits(value?.limits), modes: safeChoices(value?.modes),
@@ -44,6 +69,7 @@ const recipe = value => ({ ...select(value, ['id', 'name', 'family', 'preferredE
   decodingProfiles: many(value?.decodingProfiles, row => select(row, ['id', 'name'], [], ['available']), 16),
   audioSupport: select(value?.audioSupport, [], [], ['available']),
   ...(value?.guideImageSupport ? { guideImageSupport: select(value.guideImageSupport, [], [], ['available']) } : {}),
+  ...(value?.contextWindowsSupport ? { contextWindowsSupport: contextWindowsSupport(value.contextWindowsSupport) } : {}),
   ...(value?.loraSupport ? { loraSupport: { ...select(value.loraSupport, [], [], ['available', 'clip']), phases: safeChoices(value.loraSupport.phases) } } : {}),
 });
 

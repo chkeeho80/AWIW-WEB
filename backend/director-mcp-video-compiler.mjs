@@ -10,6 +10,7 @@ import { assertDirectorMaterialPreparation } from './director-mcp-materials.mjs'
 import { directorProductionShotBasis } from './director-mcp-production.mjs';
 import { directorFinalPromptAudit } from './director-mcp-prompt-audit.mjs';
 import { isH3VideoRecipe } from '../src/composer-video-recipe-family.js';
+import { readDirectorMediaReferenceReceipts, verifyDirectorMediaReferenceReceipts } from './director-mcp-media-references.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (statusCode, message, code = 'director_external_execution_invalid') => Object.assign(new Error(message), { statusCode, code });
@@ -32,6 +33,7 @@ export async function verifyDirectorExternalSources(snapshot, readSourceImage) {
       || digestBytes(image.buffer) !== receipt.revision || image.width !== receipt.width || image.height !== receipt.height)
       throw fail(409, 'The exact source pixels changed. Preserve this operation and read the current work.', 'director_external_reference_changed');
   }
+  await verifyDirectorMediaReferenceReceipts(snapshot, readSourceImage);
 }
 
 // Source receipts use byte SHA-256, rather than canonical JSON hashing.
@@ -95,7 +97,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
     if (mode === 'reference') {
       if (explicitSource || endingSource) throw inputFailure(409, 'Use the reference profile’s explicit reference or guide image inputs; a starting/ending source is not silently discarded.');
       const ids = overrides.referenceSourceIds || (selected.length ? selected.map(row => row.sourceId) : base.referenceSourceIds);
-      if (!Array.isArray(ids) || !ids.length || ids.length > (recipe.maxReferenceImages || 9) || new Set(ids).size !== ids.length)
+      if (!Array.isArray(ids) || !ids.length && !settings.referenceVideoSourceIds?.length || ids.length > (recipe.maxReferenceImages || 9) || new Set(ids).size !== ids.length)
         throw inputFailure(409, 'Select distinct owned images required by the reference recipe.');
       settings.referenceSourceIds = copy(ids);
       const ordered = ids.map(id => references.find(row => row.sourceId === id)?.id);
@@ -124,6 +126,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
         ? 1 + Number(Boolean(settings.lastSourceId)) : 0;
       settings.prompt = inputCheck(() => compileDirectorReferencePrompt(settings.prompt, references, [], false, null, { nativePictureCount }));
     }
+    const mediaSourceReceipts = await readDirectorMediaReferenceReceipts(project.environmentId, settings, readSourceImage);
     const sourceIds = [...new Set([settings.sourceId, settings.lastSourceId, settings.guideSourceId, ...(settings.referenceSourceIds || [])].filter(Boolean))];
     if (materialPreparation.enabled && sourceIds.some(sourceId => !selected.some(reference => reference.sourceId === sourceId)))
       throw Object.assign(fail(409, 'Bind every actual generation image to this shot or its declared materials and inspect it before admission.', 'director_material_input_unbound'),
@@ -135,7 +138,8 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       const dependency = derived.dependencies.find(value => value.sourceId === id);
       return { ...copy(receipt), ...(dependency ? { dependencyFingerprint: digest(dependency) } : {}) };
     });
-    await verifyDirectorExternalSources({ environmentId: project.environmentId, sourceReceipts }, readSourceImage);
+    await verifyDirectorExternalSources({ environmentId: project.environmentId, sourceReceipts,
+      ...(mediaSourceReceipts.length ? { mediaSourceReceipts, scene: { settings } } : {}) }, readSourceImage);
     // This existing native preflight validates graph/model/audio capabilities
     // using placeholders. It does not upload images, run a writer or submit GPU work.
     const admitted = await videoPreflight(project.environmentId, { settings });
@@ -145,7 +149,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       throw fail(502, 'The native profile did not return the complete exact authored settings.', 'director_settings_incomplete');
     if (sound.enabled !== undefined && native.generateAudio !== sound.enabled)
       throw fail(409, 'The native profile changed the planned audio switch.', 'director_sound_plan_conflict');
-    for (const key of ['sourceId', 'lastSourceId', 'guideSourceId', 'referenceSourceIds'])
+    for (const key of ['sourceId', 'lastSourceId', 'guideSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'contextWindows'])
       if (digest(native[key] ?? null) !== digest(settings[key] ?? null)) throw fail(409, 'Native validation changed an owned input identity.');
     const generatedDuration = native.frames / native.fps;
     if (!(generatedDuration >= shot.duration - 1e-6)) throw fail(409, 'The native frame grid cannot cover the requested visible range.');
@@ -170,11 +174,12 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       executionBinding: admitted.executionBinding ?? null,
       scene: { id: shot.id, name: String(shot.title || shot.id).slice(0, 160), settings: copy(native), random: false,
         trimStart: 0, trimEnd: generatedDuration > shot.duration + 1e-6 ? shot.duration : null, continuation: null },
-      sourceReceipts, derivedReferenceDependencies: derived.dependencies, derivedReferenceFingerprint: derived.fingerprint,
+      sourceReceipts, ...(mediaSourceReceipts.length ? { mediaSourceReceipts } : {}),
+      derivedReferenceDependencies: derived.dependencies, derivedReferenceFingerprint: derived.fingerprint,
       requestedDuration: shot.duration, generatedDuration, visibleRange: { start: 0, end: shot.duration },
       seedPolicy: { requestedRandom: random, actualSeed: native.seed }, samplingDefinition, mediaReview: 'not-evaluated' };
     snapshot.promptAudit = directorFinalPromptAudit(project, shotId, { authoredPrompt: executionInput.prompt,
-      finalPrompt: native.prompt, nativeSettings: native, sourceReceipts });
+      finalPrompt: native.prompt, nativeSettings: native, sourceReceipts, mediaSourceReceipts });
     await verifyDirectorExternalSources(snapshot, readSourceImage);
     return { ...snapshot, snapshotFingerprint: digest(snapshot) };
   };

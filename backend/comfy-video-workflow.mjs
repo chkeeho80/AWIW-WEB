@@ -2,6 +2,7 @@ import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
 import { H3_REFERENCE_LIMITS, normalizeVideoReferenceIds, validateVideoReferenceMedia } from './comfy-video-reference-contract.mjs';
+import { inspectH3ContextWindows, normalizeH3ContextWindows } from './comfy-video-context-windows.mjs';
 
 const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -101,7 +102,7 @@ PROFILES.push({ ...PROFILES.find(p => p.id === 'minimax-h3-ref2va'), id: 'fasth3
   limits: { ...h3Base.limits, frames: { ...h3Base.limits.frames, max: 719 }, steps: { min: 8, max: 8 } },
   durationPolicy: 'locally-tested-extension', documentation: 'https://huggingface.co/FastVideo/FastH3-Omni-Comfy',
   requirements: ['FastH3 Omni Ref2VA diffusion model', ...h3Base.requirements.slice(1), 'Native VSA attention at 10% keep and comfy kitchen attention'] });
-const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'output', 'generateAudio', 'samplingProfileId', 'decodingProfileId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'guideSourceId']);
+const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'output', 'generateAudio', 'samplingProfileId', 'decodingProfileId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'guideSourceId', 'contextWindows']);
 const MODEL_KEYS = ['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae'];
 const OUTPUT_FORMATS = ['mp4', 'webm', 'avi', 'webp'];
 const AUDIO_NODES = {
@@ -302,6 +303,7 @@ export function inspectVideoCatalog({ schemas = {}, connection = {} } = {}) {
     const missingSelections = MODEL_KEYS.filter(key => models.options[{textEncoder:'textEncoders', projection:'projections', vae:'vaes', audioVae:'audioVaes'}[key] ?? key]?.length && !models.defaults[key]);
     const audioSupport = audioCapability(profile, schemas, models.options.audioVaes, audioDuration);
     const guideImageSupport = guideImageCapability(profile, schemas);
+    const contextWindowsSupport = inspectH3ContextWindows(schemas, profile.family);
     const available = missingNodes.length === 0 && noFiles.length === 0;
     const modes = profile.modes.filter(mode => mode !== 'image' || profile.family === 'wan22'
       || Boolean(schemas.LoadImage?.input && (profile.family === 'h3' || schemas.LTXVImgToVideoInplace?.input)));
@@ -316,6 +318,7 @@ export function inspectVideoCatalog({ schemas = {}, connection = {} } = {}) {
       supportsReferenceAudio: profile.id === 'fasth3-omni' && Boolean(schemas.LoadAudio?.input),
       ...(profile.conditioning === 'reference' ? { referenceLimits: profile.id === 'fasth3-omni' ? { ...H3_REFERENCE_LIMITS } : { images: 9, videos: 0, audios: 0, total: 9 }, referenceNote: profile.id === 'fasth3-omni' ? 'Video soundtracks stay paired with their video and count as one file. Audio tags for video soundtracks precede standalone audio tags. Input videos are normalized to 24 fps; each video/audio group totals at most 15 seconds.' : 'This existing H3 Ref2VA recipe accepts up to nine image references. Use FastH3 Omni for video or audio references.' } : {}),
       supportsGuideImage: guideImageSupport.available, guideImageSupport,
+      supportsContextWindows: contextWindowsSupport.available, contextWindowsSupport,
       supportsCfg: profile.family !== 'h3', supportsNegativePrompt: profile.family !== 'h3',
       durationLimits: { ...duration.metadata, ...(profile.family === 'ltx23' ? { audio: { node: 'LTXVEmptyLatentAudio', input: 'frames_number', nativeFrames: audioDuration.nativeFrames, nativeFps: audioDuration.nativeFps } } : {}) },
       durationNote: profile.id === 'fasth3-omni' ? 'Locally tested extension: one image, 576 × 1024, 719 frames (29.96 seconds). Beyond-trained duration and other reference/resolution combinations remain experimental, not an official quality guarantee.' : profile.family === 'h3'
@@ -372,6 +375,7 @@ export function normalizeVideoSettings(settings, schemas) {
   if (!profile) throw fail('invalid_video_recipe', 'Select a supported video profile.');
   const catalog = inspectVideoCatalog({ schemas }).recipes.find(item => item.id === profile.id);
   if (!catalog.available) throw withComposerHint(fail('video_setup_required', catalog.reason), catalog);
+  const contextWindows = normalizeH3ContextWindows(settings.contextWindows, schemas, profile.family);
   if (settings.samplingProfileId != null && typeof settings.samplingProfileId !== 'string') throw fail('invalid_video_sampling_profile', 'Choose a sampling profile supported by this video recipe.');
   // Upgrade only the settings supplied for a new execution. Historical jobs,
   // stored graphs and files are never rewritten by this pure normalizer.
@@ -482,6 +486,7 @@ export function normalizeVideoSettings(settings, schemas) {
     seed: number(settings.seed, 0, 'Seed', 0, Number.MAX_SAFE_INTEGER, 1), memoryMode, models, loras,
     ...(sampling ? { samplingProfileId: sampling.id } : {}),
     ...(profile.family === 'h3' ? { decodingProfileId } : {}),
+    ...(contextWindows ? { contextWindows } : {}),
     ...(profile.conditioning === 'reference' ? { referenceSourceIds, ...(profile.id === 'fasth3-omni' ? { referenceVideoSourceIds, referenceAudioSourceIds } : {}), refImageSize } : {}),
     ...(settings.guideSourceId !== undefined ? { guideSourceId: settings.guideSourceId } : {}),
     ...(settings.sourceId ? { sourceId: settings.sourceId } : {}), ...(settings.lastSourceId ? { lastSourceId: settings.lastSourceId } : {}), output: { folder, embedWorkflow: output.embedWorkflow !== false, format: output.format || 'mp4' } };
@@ -609,6 +614,9 @@ export function compileVideoWorkflow({ settings, schemas = {}, sourceImage, last
     model = add('ModelAttentionBackend', { model, attention: 'comfy kitchen attention' }, 'FastH3 dense attention fallback');
     model = add('BlockSparseAttention', { model, selection: 'vsa', 'selection.keep_percent': 10, start_percent: 0, end_percent: 1, dense_blocks: '', min_tokens: 12288, extra_tokens: 256, sink_conditioning: 'exact_kv_and_rows', verbose: false }, 'FastH3 required VSA attention');
   }
+  if (s.contextWindows) model = add('MiniMaxH3ContextWindows', { model, context_length: s.contextWindows.contextLength,
+    context_overlap: s.contextWindows.overlap, fuse_method: s.contextWindows.fuseMethod,
+    freenoise: s.contextWindows.freeNoise, split_conds_to_windows: s.contextWindows.splitConditionsToWindows }, 'MiniMax H3 Context Windows');
   const vae = add('VAELoader', { vae_name: s.models.vae }, 'Video VAE');
   let positive = profile.family === 'h3' ? null : add('CLIPTextEncode', { text: s.prompt, clip }, 'Motion and scene');
   let negative = profile.family === 'h3' ? null : add('CLIPTextEncode', { text: s.negativePrompt, clip }, 'Negative prompt');

@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { createHttpTool, readonlyHints, selectedFields } from './tool-support.mjs';
 import { assertVideoComposerCreate, assertVideoComposerAuthoring } from '../backend/video-composer-project-policy.mjs';
+import { videoContextWindowsSchema } from './composer-tools.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const txt = max => z.string().max(max).regex(/^[^\0]*$/);
@@ -17,6 +18,7 @@ const generationSettings = z.strictObject({ recipeId: id.optional(), mode: z.enu
   models: z.strictObject(Object.fromEntries(['primary','secondary','textEncoder','projection','vae','audioVae','videoDecoder'].map(key => [key,choice.optional()]))).optional(),
   loras: z.array(z.strictObject({ name:choice, strengthModel:z.number().finite().min(-10).max(10).optional(),strengthClip:z.number().finite().min(-10).max(10).optional(),phase:z.enum(['both','high','low']).optional() })).max(16).optional(),
   sourceId:id.optional(),lastSourceId:id.optional(),guideSourceId:id.optional(),referenceSourceIds:z.array(id).max(9).optional(),referenceVideoSourceIds:z.array(id).max(3).optional(),referenceAudioSourceIds:z.array(id).max(3).optional(),refImageSize:z.enum(['match','max']).optional(),samplingProfileId:txt(256).optional(),decodingProfileId:z.enum(['standard','lightvae-lite-int8']).optional(),
+  contextWindows:videoContextWindowsSchema.optional(),
   output:z.strictObject({folder:relativeFolder.optional(),format:z.enum(['mp4','webm','avi','webp']).optional(),embedWorkflow:z.boolean().optional()}).optional() });
 const source = z.discriminatedUnion('kind',[z.strictObject({kind:z.literal('asset'),assetId:id}),z.strictObject({kind:z.literal('job'),promptId:id,fileIndex:z.number().int().min(0).max(4096),environmentId:id.optional()})]);
 const sourceRevision = txt(256).min(1).regex(/^[^\x00-\x1f]*$/);

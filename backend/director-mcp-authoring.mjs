@@ -34,8 +34,19 @@ export const directorMcpVideoSettingsSchema = z.strictObject({
   ...Object.fromEntries(['width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg'].map(key => [key, number.optional()])),
   ...Object.fromEntries(['generateAudio', 'autoRelease', 'random'].map(key => [key, z.boolean().optional()])),
   refImageSize: z.enum(['match', 'max']).optional(), referenceSourceIds: refIds.optional(), models: models.optional(),
+  referenceVideoSourceIds: z.array(identity).max(3).optional(), referenceAudioSourceIds: z.array(identity).max(3).optional(),
+  contextWindows: z.strictObject({
+    contextLength: z.number().int().min(22).max(Number.MAX_SAFE_INTEGER).refine(value => (value - 5) % 17 === 0),
+    overlap: z.number().int().min(5).max(Number.MAX_SAFE_INTEGER).refine(value => (value - 5) % 17 === 0),
+    fuseMethod: z.enum(['pyramid', 'relative', 'flat', 'overlap-linear']), freeNoise: z.boolean(), splitConditionsToWindows: z.boolean(),
+  }).refine(value => value.overlap < value.contextLength).optional(),
   loras: z.array(z.strictObject({ name: text(2048).min(1), strengthModel: z.number().finite().min(-10).max(10).optional(), strengthClip: z.number().finite().min(-10).max(10).optional(), phase: z.enum(['both', 'high', 'low']).optional() })).max(16).optional(),
   output: z.strictObject({ folder: text(2048).optional(), embedWorkflow: z.boolean().optional(), format: z.enum(['mp4', 'webm', 'avi', 'webp']).optional() }).optional(),
+}).superRefine((value, context) => {
+  const ids = ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds'].flatMap(field => value[field] || []);
+  if (ids.length > 12 || new Set(ids).size !== ids.length) context.addIssue({ code: 'custom', path: ['referenceSourceIds'], message: 'Choose up to twelve distinct reference files across image, video and audio slots.' });
+  if (value.recipeId && value.recipeId !== 'fasth3-omni' && (value.referenceVideoSourceIds?.length || value.referenceAudioSourceIds?.length))
+    context.addIssue({ code: 'custom', path: ['recipeId'], message: 'Video and audio conditioning references require FastH3 Omni.' });
 });
 const reference = z.strictObject({ id: identity, sourceId: identity, label: text(180).trim().min(1), role: z.enum(['auto', 'character', 'location', 'style', 'prop']), description: text(4000).optional() });
 const requirement = directorMcpRequirementSchema;

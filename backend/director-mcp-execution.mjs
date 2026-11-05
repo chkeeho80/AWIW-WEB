@@ -149,7 +149,9 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     const shot = project.plan?.shots?.find(row => row.id === input.shotId);
     return [project.videoSettings, shot, input.executionInput?.settings].filter(Boolean).every(settings => {
       const sources = ['sourceId', 'lastSourceId', 'guideSourceId'].map(key => settings[key]);
-      for (const key of ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds']) sources.push(...(settings[key] || []));
+      // Media references use the shared Video source owner and separate compiled
+      // byte receipts; they must never masquerade as approved image references.
+      sources.push(...(settings.referenceSourceIds || []));
       return sources.filter(Boolean).every(sourceId => known.has(sourceId));
     });
   }
@@ -418,7 +420,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
   function assertCorrectiveInputChanged(project, input, snapshot) {
     if (!input.repairs?.length || !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='director_external_reviews'").get()) return;
     const effective = value => digest({ environmentId: value.environmentId, recipeId: value.recipeId, recipeVersion: value.recipeVersion,
-      settings: value.scene.settings, sourceReceipts: value.sourceReceipts || [] });
+      settings: value.scene.settings, sourceReceipts: value.sourceReceipts || [], mediaSourceReceipts: value.mediaSourceReceipts || [] });
     for (const repair of input.repairs) {
       const row = db.prepare('SELECT payload FROM director_external_reviews WHERE project_id=? AND id=?').get(project.id, repair.judgmentId);
       if (!row) continue; // The repair owner rejects missing/foreign judgments.
@@ -468,7 +470,8 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
         :{toolName:'awiw_app_director_project_get',arguments:{projectId:id},projectRevision:project.revision})}}:null;
     return bounded({projectId:id,projectRevision:project.revision,shotId:input.shotId,previewOnly:true,
       reserved:false,dispatched:false,modelExecuted:false,compilerVersion:snapshot.compilerVersion,
-      finalSettings:copy(snapshot.scene.settings),sourceReceipts:copy(snapshot.sourceReceipts),promptAudit:copy(snapshot.promptAudit||null),
+      finalSettings:copy(snapshot.scene.settings),sourceReceipts:copy(snapshot.sourceReceipts),
+      ...(snapshot.mediaSourceReceipts?.length?{mediaSourceReceipts:copy(snapshot.mediaSourceReceipts)}:{}),promptAudit:copy(snapshot.promptAudit||null),
       ...(soundGuidance?{soundPromptGuidance:soundGuidance}:{}),
       scope:'Read-only compilation of the current proposed input; random seed is not reserved. The admitted operation snapshot remains authoritative.',
       nextAction:'inspect-advisories-and-rewrite-supported-input-if-needed-before-shot-generate'},240000,'Read a smaller exact prompt preview.');

@@ -152,6 +152,7 @@ export function createDirectorExternalVideoDriver({ videoProjects, nativeAdmissi
         nativeCandidateId: candidate.id || candidate.promptId, candidateId: operation.candidateId,
         file: Object.fromEntries(['filename', 'subfolder', 'type', 'mimeType', 'size'].filter(field => file[field] !== undefined).map(field => [field, file[field]])),
         settings: copy(snapshot.scene.settings), sourceReceipts: copy(snapshot.sourceReceipts),
+        ...(snapshot.mediaSourceReceipts?.length ? { mediaSourceReceipts: copy(snapshot.mediaSourceReceipts) } : {}),
         requestedDuration: snapshot.requestedDuration, generatedDuration: snapshot.generatedDuration,
         plannedVisibleRange: copy(snapshot.visibleRange), placement: null,
         measurement: media ? { status: 'measured', ...Object.fromEntries(['width', 'height', 'fps', 'duration', 'hasAudio', 'revision'].filter(field => media[field] !== undefined).map(field => [field, media[field]])),

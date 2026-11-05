@@ -152,7 +152,7 @@ function inputObject(value) {
 }
 function settings(value) {
   if (!object(value) || JSON.stringify(value).length > 96000) throw fail(400, 'Provide valid video settings.');
-  const keys = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'output', 'autoRelease', 'random', 'referenceSourceIds', 'refImageSize', 'samplingProfileId', 'decodingProfileId']);
+  const keys = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'output', 'autoRelease', 'random', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'contextWindows', 'refImageSize', 'samplingProfileId', 'decodingProfileId']);
   if (Object.keys(value).some(key => !keys.has(key))) throw fail(400, 'Video settings cannot contain workflow graphs or jobs.');
   for (const key of ['width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg']) if (value[key] !== undefined && (!Number.isFinite(value[key]) || value[key] < 0 || value[key] > Number.MAX_SAFE_INTEGER)) throw fail(400, `The video ${key} is invalid.`);
   for (const key of ['generateAudio', 'autoRelease', 'random']) if (value[key] !== undefined && typeof value[key] !== 'boolean') throw fail(400, `Choose a valid video ${key}.`);
@@ -160,6 +160,23 @@ function settings(value) {
   if (value.decodingProfileId !== undefined) directorText(value.decodingProfileId, 200, 'video decoding profile');
   if (value.refImageSize !== undefined && !['match', 'max'].includes(value.refImageSize)) throw fail(400, 'Choose match or max reference image sizing.');
   if (value.referenceSourceIds !== undefined && (!Array.isArray(value.referenceSourceIds) || value.referenceSourceIds.length > 9 || value.referenceSourceIds.some(id => !directorIdentity(id)) || new Set(value.referenceSourceIds).size !== value.referenceSourceIds.length)) throw fail(400, 'Choose up to nine distinct saved reference images.');
+  for (const field of ['referenceVideoSourceIds', 'referenceAudioSourceIds']) if (value[field] !== undefined
+    && (!Array.isArray(value[field]) || value[field].length > 3 || value[field].some(id => !directorIdentity(id)) || new Set(value[field]).size !== value[field].length))
+    throw fail(400, 'Choose up to three distinct prepared video or audio references per type.');
+  const referenceIds = ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds'].flatMap(field => value[field] || []);
+  if (referenceIds.length > 12 || new Set(referenceIds).size !== referenceIds.length) throw fail(400, 'Choose up to twelve distinct reference files.');
+  if (value.recipeId && value.recipeId !== 'fasth3-omni' && (value.referenceVideoSourceIds?.length || value.referenceAudioSourceIds?.length))
+    throw fail(400, 'Video and audio conditioning references require FastH3 Omni.');
+  if (value.contextWindows !== undefined) {
+    const context = value.contextWindows;
+    if (!object(context) || Object.keys(context).length !== 5
+      || Object.keys(context).some(key => !['contextLength', 'overlap', 'fuseMethod', 'freeNoise', 'splitConditionsToWindows'].includes(key))
+      || !Number.isSafeInteger(context.contextLength) || context.contextLength < 22 || (context.contextLength - 5) % 17 !== 0
+      || !Number.isSafeInteger(context.overlap) || context.overlap < 5 || (context.overlap - 5) % 17 !== 0 || context.overlap >= context.contextLength
+      || !['pyramid', 'relative', 'flat', 'overlap-linear'].includes(context.fuseMethod)
+      || typeof context.freeNoise !== 'boolean' || typeof context.splitConditionsToWindows !== 'boolean')
+      throw fail(400, 'Choose a complete supported context-window setting.');
+  }
   for (const key of ['models', 'output']) if (value[key] !== undefined && !object(value[key])) throw fail(400, `The video ${key} must be an object.`);
   if (value.models && Object.entries(value.models).some(([key, item]) => !['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae', 'videoDecoder'].includes(key) || typeof item !== 'string' || item.length > (key === 'videoDecoder' ? 1000 : 2048))) throw fail(400, 'Choose valid video model files.');
   if (value.output && Object.entries(value.output).some(([key, item]) => key === 'folder' ? typeof item !== 'string' || item.length > 2048 : key === 'embedWorkflow' ? typeof item !== 'boolean' : key === 'format' ? !['mp4', 'webm', 'avi', 'webp'].includes(item) : true)) throw fail(400, 'Choose valid video output settings.');

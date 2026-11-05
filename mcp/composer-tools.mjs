@@ -12,6 +12,11 @@ const positive = z.number().positive().finite();
 const name = text(160).trim().min(1).regex(/^[^\r\n]*$/);
 const box = z.strictObject({ x: integer, y: integer, width: integer.min(1), height: integer.min(1) });
 const models = z.strictObject(Object.fromEntries(['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae', 'videoDecoder'].map(key => [key, choice.optional()])));
+export const videoContextWindowsSchema = z.strictObject({
+  contextLength: z.number().int().min(22).max(16384).refine(value => (value - 5) % 17 === 0, 'Use 17*n+5 native frames.'),
+  overlap: z.number().int().min(5).max(16384).refine(value => (value - 5) % 17 === 0, 'Use 17*n+5 native frames.'),
+  fuseMethod: z.enum(['pyramid', 'relative', 'flat', 'overlap-linear']), freeNoise: z.boolean(), splitConditionsToWindows: z.boolean(),
+}).refine(value => value.overlap < value.contextLength, 'The overlap must be shorter than the context window.');
 const videoSettings = z.strictObject({
   recipeId: text(100).min(1), mode: z.enum(['text', 'image', 'reference']).optional(),
   prompt: text(16000).trim().min(1), negativePrompt: text(16000).optional(),
@@ -21,6 +26,7 @@ const videoSettings = z.strictObject({
   generateAudio: z.boolean().optional(), samplingProfileId: text(100).optional(), decodingProfileId: text(100).optional(),
   referenceSourceIds: z.array(identifier).max(9).optional(), referenceVideoSourceIds: z.array(identifier).max(3).optional(), referenceAudioSourceIds: z.array(identifier).max(3).optional(),
   refImageSize: z.enum(['match', 'max']).optional(),
+  contextWindows: videoContextWindowsSchema.describe('Optional experimental native H3 overlapping sampling windows. Omit to retain existing behavior; this is not cross-shot memory. Live native bounds and choices are checked before generation.').optional(),
   loras: z.array(z.strictObject({ name: choice, strengthModel: z.number().finite().optional(), strengthClip: z.number().finite().optional(), phase: z.enum(['both', 'high', 'low']).optional() })).max(16).optional(),
 });
 const musicSettings = z.strictObject({
