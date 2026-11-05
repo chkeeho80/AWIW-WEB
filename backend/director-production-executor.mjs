@@ -9,15 +9,16 @@ const prefix = 'awiw_app_director_';
 const ownedRefusal = Symbol('director-executor-refusal');
 const id = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const reviewInputCorrections = new WeakMap();
+const inputCorrections = new WeakMap();
 // The chat owner calls this only after authenticating its private original-
 // error proof. This is one-response explanation, never serialized authority or
 // a replacement for the owner's admission, current-source or review checks.
 export function retainDirectorReviewInputCorrection(error, reference) {
   if (!error || typeof error !== 'object') return;
-  reviewInputCorrections.delete(error);
-  if (id.test(reference?.projectId || '') && uuid.test(reference?.requestId || '') && [400, 409].includes(error.statusCode))
-    reviewInputCorrections.set(error, { ...reference, code: error.code, statusCode: error.statusCode });
+  inputCorrections.delete(error);
+  const kind = reference?.kind ?? 'review';
+  if (['review', 'edit'].includes(kind) && id.test(reference?.projectId || '') && uuid.test(reference?.requestId || '') && [400, 409].includes(error.statusCode))
+    inputCorrections.set(error, { ...reference, kind, code: error.code, statusCode: error.statusCode });
 }
 export const DIRECTOR_EXECUTOR_READ_TOOLS = Object.freeze([
   'project_get', 'film_get', 'film_record_get', 'film_history_list', 'guidance_get', 'capabilities', 'evidence_get', 'evidence_part_get',
@@ -63,10 +64,11 @@ function scopedErrorReferences(value, projectId) {
   }));
 }
 function safeFailure(error, { input, toolName, projectId } = {}) {
-  const retained = error && typeof error === 'object' ? reviewInputCorrections.get(error) : null;
-  if (error && typeof error === 'object') reviewInputCorrections.delete(error);
+  const retained = error && typeof error === 'object' ? inputCorrections.get(error) : null;
+  if (error && typeof error === 'object') inputCorrections.delete(error);
   const correction = retained?.projectId === projectId && retained.requestId === input?.requestId
-    && retained.code === error?.code && retained.statusCode === error?.statusCode && toolName === prefix + 'review_save';
+    && retained.code === error?.code && retained.statusCode === error?.statusCode && toolName === prefix + (retained.kind === 'edit' ? 'edit_save' : 'review_save');
+  const editCorrection = correction && retained.kind === 'edit';
   const writing = DIRECTOR_EXECUTOR_PRODUCTION_WRITE_TOOLS.includes(toolName?.slice(prefix.length));
   const recovery = writing && uuid.test(input?.requestId || '')
     ? { toolName: prefix + 'request_get', arguments: { requestId: input.requestId, includeInput: true } } : null;
@@ -77,15 +79,17 @@ function safeFailure(error, { input, toolName, projectId } = {}) {
   const statusCode = Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode
     : error?.name === 'AbortError' ? 499 : error?.name === 'ZodError' ? 400 : 500;
   const projected = scopedErrorReferences(directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status: statusCode }), projectId);
-  const nextAction = correction ? 'read-current-evidence-and-correct-review-input' : projected?.recoveryAction || (statusCode === 499 ? 'recover-original-state-after-cancelled-wait'
+  const nextAction = correction ? editCorrection ? 'read-current-repair-requirements-and-correct-edit-input' : 'read-current-evidence-and-correct-review-input' : projected?.recoveryAction || (statusCode === 499 ? 'recover-original-state-after-cancelled-wait'
     : statusCode === 429 ? 'wait-then-read-original-state' : recovery ? 'recover-original-request-before-retry' : 'read-current-work');
   const director = { ...(projected || { code: statusCode === 400 ? 'DIRECTOR_EXECUTOR_INPUT' : statusCode === 499 ? 'DIRECTOR_EXECUTOR_CANCELLED' : 'DIRECTOR_EXECUTOR_FAILED',
     message: statusCode === 400 ? 'Use the exact registered Director tool input.' : statusCode === 499 ? 'The caller wait stopped. Previously admitted work is preserved.' : 'The bound Director request did not finish. Read its original saved state before continuing.' }),
   status: statusCode, nextAction, automaticRetry: false, ...(recovery ? { recoveryReadReference: recovery } : {}),
-  ...(correction ? { inputCorrection: { stage: 'rejected-before-review-save', saved: false, nativeExecutionStarted: false,
+  ...(correction ? { inputCorrection: { stage: editCorrection ? 'rejected-before-edit-save' : 'rejected-before-review-save', saved: false, nativeExecutionStarted: false,
     requestId: retained.requestId, correctedInputAllowed: true, automaticReplayAllowed: false,
     workflowReadReference: { toolName: prefix + 'film_get', arguments: { projectId } },
-    instruction: 'This exact review input was rejected before any review save or execution. Read the current target/profile, evidence manifests and issued parts, then correct the known review input within the original user request and existing permissions. Do not blindly repeat the unchanged input, manufacture a pass, reinterpret a saved failure or resubmit uncertain media work.' } } : {}) };
+    instruction: editCorrection
+      ? 'This exact edit input was rejected before any edit save or execution. Read the current Film, exact placement/audio sources and applicable retained repair requirements/guidance, then correct the known edit input within the original user request and existing permissions. Preserve existing placements, uncertainty and failed records; do not blindly repeat unchanged input, manufacture a pass, bypass a limit or resubmit uncertain media work.'
+      : 'This exact review input was rejected before any review save or execution. Read the current target/profile, evidence manifests and issued parts, then correct the known review input within the original user request and existing permissions. Do not blindly repeat the unchanged input, manufacture a pass, reinterpret a saved failure or resubmit uncertain media work.' } } : {}) };
   if (statusCode === 429 && Number.isSafeInteger(error?.retryAfterMs) && error.retryAfterMs >= 0 && error.retryAfterMs <= 86400000) director.retryAfterMs = error.retryAfterMs;
   return Object.assign(new Error(director.message), { statusCode, code: director.code, director });
 }

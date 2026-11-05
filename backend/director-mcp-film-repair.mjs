@@ -395,18 +395,22 @@ export function createDirectorFilmRepairPolicy({ db, resolveTarget, generation, 
     const relevant = [...new Map([...current, ...retained, ...retainedCandidates, ...investigated, ...observerFailures].map(item => [item.id, item])).values()];
     return { all: relevant, required: relevant.filter(item => affects(item, value, action)) };
   }
-  async function validate(value, input, action) {
+  async function validate(value, input, action, { onInputRejected } = {}) {
     const known = await applicable(value, action), supplied = input.repairs || [];
     const missing = known.required.filter(item => !supplied.some(plan => plan.judgmentId === item.id));
     const reject = (message, field, reason, nextAction, { declarationIndex, observation } = {}) => {
       const contexts = missing.length ? missing : observation ? [observation] : known.required;
-      throw fail(message, { repairIssue: { field, reason, executionKind: action.kind, nextAction,
+      const error = fail(message, { repairIssue: { field, reason, executionKind: action.kind, nextAction,
         ...(declarationIndex !== undefined ? { declarationIndex } : {}),
         ...(observation?.projectId === value.id ? { ownedJudgmentId: observation.id } : {}) },
         requiredRepairs: missing.slice(0, 64).map(item => ({ judgmentId: item.id, target: item.target, defectIds: negative(item).map(row => row.id).slice(0, 32) })),
         repairRequirementSet: { scope: 'all-applicable-observations-for-this-execution', judgmentIds: known.required.slice(0, 64).map(item => item.id),
           missingJudgmentIds: missing.slice(0, 64).map(item => item.id), total: known.required.length, truncated: known.required.length > 64 || missing.length > 64 },
         requiredRepairContext: contexts.slice(0, 12).map(item => repairContext(value, item, { action })) });
+      // Only this invocation's direct, nonmutating input rejection reaches the
+      // owning caller. Source/recipe ports throwing an old Error do not.
+      onInputRejected?.(error);
+      throw error;
     };
     if (missing.length) reject('Record a compared repair plan for each exact known defect targeted by this execution. Ordinary unrelated edits remain available.',
       'repairs', 'missing-required-observations', 'read-current-repair-requirements');

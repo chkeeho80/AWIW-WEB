@@ -260,7 +260,8 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
             if (!directorChatCorrectablePreflight(id, request, error)
               && director.mcpExecution?.isCorrectablePreAdmissionRejection?.(id, request, error) !== true) {
               if (await director.mcpFilm?.isCorrectablePreAdmissionRejection?.(id, request, error, actor) === true)
-                retainDirectorReviewInputCorrection(error, { projectId: id, requestId: request.body.requestId });
+                retainDirectorReviewInputCorrection(error, { projectId: id, requestId: request.body.requestId,
+                  kind: request.path === '/api/director/mcp/projects/' + id + '/edit' ? 'edit' : 'review' });
               else run.ownerFailure = true;
             }
             throw error;

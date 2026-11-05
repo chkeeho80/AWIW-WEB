@@ -146,7 +146,22 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   const insertJournal = db.prepare('INSERT INTO director_authoring_requests(request_id,project_id,kind,intent_digest,applied_revision,created_at,input_json,operation_id) VALUES(?,?,?,?,?,?,?,?)');
   let closing = false; const pending = new Set(), workers = new Map(), timers = new Map();
   const retainedVisualContexts = new WeakMap();
-  const reviewInputCalls = new WeakMap(), reviewInputRejections = new WeakMap();
+  const authoringInputCalls = new WeakMap(), authoringInputRejections = new WeakMap();
+  const authoringInputRequests = new Map();
+  const authoringInputCall = (id, body) => {
+    const call = {};
+    if (body && typeof body === 'object') {
+      authoringInputCalls.set(body, call);
+      if (uuid.safeParse(body.requestId).success) {
+        const key = id + ':' + body.requestId;
+        authoringInputRequests.delete(key); authoringInputRequests.set(key, call);
+        // Ephemeral correction proof is not durable recovery authority. Aging
+        // it out fails closed without retaining request bodies or errors.
+        if (authoringInputRequests.size > 128) authoringInputRequests.delete(authoringInputRequests.keys().next().value);
+      }
+    }
+    return call;
+  };
   const track = task => { pending.add(task); task.then(() => pending.delete(task), () => pending.delete(task)); return task; };
   const open = () => { assertOpen(); if (closing) throw fail(503, 'Film is stopping.'); };
   const supported = () => { open(); if (!available) throw fail(503, 'The exact Film media and evidence adapters are unavailable.', 'director_film_unavailable'); };
@@ -1299,29 +1314,54 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
   const reviewInputBinding = (value, resolved) => digest({ environmentId: value.environmentId,
     target: resolved.target, source: resolved.source, sourceRevision: resolved.sourceRevision,
     range: resolved.range, basisFingerprint: basis(value, resolved) });
+  async function editInputBinding(value, retained) {
+    const currentEdit = directorFilmEdit(value), placements = [], audio = [];
+    for (const row of [...retained.placements, ...currentEdit.placements]) {
+      const op = generation(value.id, row.operationId, 'placements.operationId'), source = candidateSource(op);
+      if (op.shotId !== row.shotId || digest(source) !== digest(row.source)) throw fail(409, 'The exact edit source changed.');
+      const measured = await probeSource(value.environmentId, { source, sourceRevision: row.sourceRevision });
+      if (!directorFilmRangeCovers({ start: 0, end: measured.duration }, { start: row.sourceIn, end: row.sourceOut }))
+        throw fail(409, 'The exact edit source range changed.');
+      placements.push({ placement: row, sourceRevision: measured.sourceRevision, duration: measured.duration,
+        width: measured.width, height: measured.height, fps: measured.fps, hasAudio: measured.hasAudio });
+    }
+    for (const cue of [...(retained.audioMix?.cues || []), ...(currentEdit.audioMix?.cues || [])]) {
+      if (typeof media.probeAudio !== 'function') throw fail(503, 'The exact audio owner is unavailable.');
+      const measured = await media.probeAudio(value.environmentId, { source: cue.source, sourceRevision: cue.sourceRevision });
+      const revision = measured.sourceRevision || measured.revision;
+      if (revision !== cue.sourceRevision || !Number.isFinite(measured.duration) || measured.duration <= 0 || cue.sourceOut > measured.duration + 1e-6)
+        throw fail(409, 'The exact edit audio source changed.');
+      audio.push({ cue, sourceRevision: revision, duration: measured.duration, sampleRate: measured.sampleRate, channels: measured.channels });
+    }
+    return digest({ environmentId: value.environmentId, currentEdit: directorFilmRenderFingerprint(value), placements,
+      audioMix: retained.audioMix, audioSourceReceipts: retained.audioSourceReceipts, audio });
+  }
   async function isCorrectablePreAdmissionRejection(id, request, error, actor) {
-    const proof = error && typeof error === 'object' ? reviewInputRejections.get(error) : null;
-    if (!proof || request?.method !== 'POST' || request.path !== '/api/director/mcp/projects/' + id + '/judgments'
-      || proof.projectId !== id || request.body !== proof.body || reviewInputCalls.get(request.body) !== proof.call
-      || request.body.requestId !== proof.requestId || request.body.expectedRevision !== proof.revision
-      || error.statusCode !== proof.statusCode || error.code !== proof.code || ![400, 409].includes(error.statusCode)
-      || directorFilmActorKey(actor) !== proof.actorKey) return false;
+    const proof = error && typeof error === 'object' ? authoringInputRejections.get(error) : null;
+    const exactCall = () => proof && authoringInputRejections.get(error) === proof && request?.method === 'POST' && ['review', 'edit'].includes(proof.kind)
+      && request.path === '/api/director/mcp/projects/' + id + (proof.kind === 'edit' ? '/edit' : '/judgments')
+      && proof.projectId === id && request.body === proof.body && authoringInputCalls.get(request.body) === proof.call
+      && authoringInputRequests.get(id + ':' + proof.requestId) === proof.call && proof.call.commitStarted !== true
+      && request.body.requestId === proof.requestId && request.body.expectedRevision === proof.revision
+      && error.statusCode === proof.statusCode && error.code === proof.code && [400, 409].includes(error.statusCode)
+      && directorFilmActorKey(actor) === proof.actorKey;
+    if (!exactCall()) return false;
     try {
       supported(); const value = current(id, proof.revision);
       if (value.authoring.production?.stopped || journal.get(proof.requestId)
         || digest(request.body) !== proof.inputDigest) return false;
-      const resolved = await resolveTarget(value, proof.target);
+      const binding = proof.kind === 'edit' ? await editInputBinding(value, proof.edit)
+        : reviewInputBinding(value, await resolveTarget(value, proof.target));
       const latest = current(id, proof.revision);
-      return !latest.authoring.production?.stopped && !journal.get(proof.requestId)
-        && digest(request.body) === proof.inputDigest && reviewInputBinding(latest, resolved) === proof.binding;
+      return exactCall() && !latest.authoring.production?.stopped && !journal.get(proof.requestId)
+        && digest(request.body) === proof.inputDigest && binding === proof.binding;
     } catch { return false; }
   }
   async function reviewSave(id, body, actor) {
-    const call = {};
-    if (body && typeof body === 'object') reviewInputCalls.set(body, call);
+    const call = authoringInputCall(id, body);
     try { return await reviewSaveInput(id, body, actor, call); }
     catch (error) {
-      if (error && typeof error === 'object' && reviewInputRejections.get(error)?.call !== call) reviewInputRejections.delete(error);
+      if (error && typeof error === 'object' && authoringInputRejections.get(error)?.call !== call) authoringInputRejections.delete(error);
       throw error;
     }
   }
@@ -1333,7 +1373,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     // even if they reuse a prior error object or the same public error code.
     const rejectInput = (...args) => {
       const error = fail(...args);
-      reviewInputRejections.set(error, { projectId: id, requestId: input.requestId, revision: input.expectedRevision,
+      authoringInputRejections.set(error, { kind: 'review', projectId: id, requestId: input.requestId, revision: input.expectedRevision,
         body, call, inputDigest: digest(JSON.parse(original)), target: copy(input.target),
         actorKey: directorFilmActorKey(actor), binding: reviewInputBinding(value, resolved), statusCode: error.statusCode, code: error.code });
       throw error;
@@ -1566,11 +1606,19 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       scope: 'revision-intent-linked-before-edit-admission-not-proof-of-repair-or-user-acceptance' } };
   }
   async function editSave(id, body, actor) {
+    const call = authoringInputCall(id, body);
+    try { return await editSaveInput(id, body, actor, call); }
+    catch (error) {
+      if (error && typeof error === 'object' && authoringInputRejections.get(error)?.call !== call) authoringInputRejections.delete(error);
+      throw error;
+    }
+  }
+  async function editSaveInput(id, body, actor, call) {
     supported(); const { input, original, reused } = parsed(directorMcpFilmEditSchema, id, body, 'edit');
     if (reused) { const impacts = db.prepare('SELECT id FROM director_external_film_impacts WHERE id=? AND project_id=?').get(input.requestId, id)
       ? impactGet(id, input.requestId) : { available: false, reason: 'older-edit-has-no-retained-impact-manifest', originalsPreserved: true };
       return { ...reused, impacts, ...(impacts.revisionFeedback ? { revisionFeedback: copy(impacts.revisionFeedback) } : {}) }; }
-    return applyEdit(id, input, original, actor);
+    return applyEdit(id, input, original, actor, undefined, { body, call });
   }
   async function narrationBind(id, body, actor) {
     supported(); const input = directorTimingRun('validation', { projectId: id }, () => parseDirectorFilmNarration(body)), original = JSON.stringify(body);
@@ -1585,8 +1633,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     current(id, input.expectedRevision);
     return applyEdit(id, authored.input, original, actor, { ...authored, before });
   }
-  const applyEdit = (id, input, original, actor, authored) => directorTimingRun('edit-compose', { projectId: id, requestId: input.requestId }, () => applyEditInner(id, input, original, actor, authored));
-  async function applyEditInner(id, input, original, actor, authored) {
+  const applyEdit = (id, input, original, actor, authored, rejectionContext) => directorTimingRun('edit-compose', { projectId: id, requestId: input.requestId }, () => applyEditInner(id, input, original, actor, authored, rejectionContext));
+  async function applyEditInner(id, input, original, actor, authored, rejectionContext) {
     const value = authored?.project || current(id, input.expectedRevision), revisionFeedback = await prepareRevisionFeedback(value, input.revisionFeedback, input.requestId, actor), placements = [];
     for (const placement of input.placements) {
       const op = generation(id, placement.operationId, 'placements.operationId'); if (op.shotId !== placement.shotId || !value.plan?.shots?.some(shot => shot.id === placement.shotId)) throw fail(409, 'Each placement must use a candidate from its saved shot.');
@@ -1614,7 +1662,23 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     // duration when this edit adds or changes a selected source range.
     assertDirectorSoundMix({ ...value, authoring: { ...value.authoring, film: { ...directorFilmEdit(value), placements } } },
       audioMix, { final: false, duration: placements.reduce((total, item) => total + item.sourceOut - item.sourceIn, 0) });
-    await repairs.validate(value, input, repairs.editEffects(value, placements, audioMix));
+    let rejectedInput;
+    try {
+      await repairs.validate(value, input, repairs.editEffects(value, placements, audioMix),
+        rejectionContext ? { onInputRejected: error => { rejectedInput = error; } } : undefined);
+    } catch (error) {
+      if (rejectionContext && error === rejectedInput) {
+        try {
+          const edit = { placements: copy(placements), audioMix: copy(audioMix), audioSourceReceipts: copy(audioSourceReceipts) };
+          const binding = await editInputBinding(value, edit), latest = current(id, input.expectedRevision);
+          if (!latest.authoring.production?.stopped && !journal.get(input.requestId) && digest(rejectionContext.body) === digest(JSON.parse(original)))
+            authoringInputRejections.set(error, { kind: 'edit', projectId: id, requestId: input.requestId, revision: input.expectedRevision,
+              ...rejectionContext, inputDigest: digest(JSON.parse(original)), edit, binding, actorKey: directorFilmActorKey(actor),
+              statusCode: error.statusCode, code: error.code });
+        } catch { /* Source/owner uncertainty cannot create correction authority. Keep the original rejection. */ }
+      }
+      throw error;
+    }
     const concurrent = replay(input.requestId, digest({ kind: authored ? 'film-narration-bind' : 'film-edit', projectId: id, input: JSON.parse(original) }));
     if (concurrent) { const impacts = impactGet(id, input.requestId); return { ...concurrent, impacts,
       ...(authored ? { narration: copy(impacts.narrationBinding) } : {}), ...(impacts.revisionFeedback ? { revisionFeedback: copy(impacts.revisionFeedback) } : {}) }; }
@@ -1634,6 +1698,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       reviews: records(tables.reviews), renders: records(tables.operations), deliveries: records(tables.deliveries), generations: records('director_external_operations') });
     if (revisionFeedback) manifest.header.revisionFeedback = copy(revisionFeedback.reference);
     if (authored) manifest.header.narrationBinding = copy(authored.binding);
+    if (rejectionContext) rejectionContext.call.commitStarted = true;
     const response = mutation(latest, input, authored ? 'narration-bind' : 'edit', original, () => {
       if (revisionFeedback?.created) save('feedback', revisionFeedback.record);
       save('impacts', manifest.header);
