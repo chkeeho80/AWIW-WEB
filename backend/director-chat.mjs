@@ -195,7 +195,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
         if (delivery.length < 24) delivery.push({ tool: value.toolName, phase: value.phase, nativeBlockCount: value.nativeBlockCount || 0, perceptionVerified: false });
         if (value.phase === 'completed' && value.write === true) emit(id, room, 'changed');
         const diagnostic = value.phase === 'failed' ? [value.code, ...(value.inputIssues || []).map(issue => issue.field + ':' + issue.reason)].filter(Boolean).join(' · ') : '';
-        value = { id: 'director-tool:' + value.toolName, kind: 'mcp', label: value.phase === 'completed' ? 'Director tool completed' : value.phase === 'failed' ? 'Director tool failed' : 'Director tool running', detail: [value.toolName, diagnostic].filter(Boolean).join(' · ').slice(0, 2000), status: value.phase === 'completed' ? 'complete' : value.phase === 'failed' ? 'error' : 'running' };
+        value = { id: 'director-tool:' + (uuid(value.callId) ? value.callId : value.toolName), kind: 'mcp', label: value.phase === 'completed' ? 'Director tool completed' : value.phase === 'failed' ? 'Director tool failed' : 'Director tool running', detail: [value.toolName, diagnostic].filter(Boolean).join(' · ').slice(0, 2000), status: value.phase === 'completed' ? 'complete' : value.phase === 'failed' ? 'error' : 'running' };
       }
       const normalized = normalizeActivity(value); if (!normalized) return;
       const saved = store.recordActivity(room.id, assistant.id, normalized);

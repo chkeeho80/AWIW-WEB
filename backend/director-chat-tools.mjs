@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import * as z from 'zod/v4';
 import { createDirectorProductionExecutor, DIRECTOR_EXECUTOR_READ_TOOLS } from './director-production-executor.mjs';
@@ -35,7 +35,7 @@ export async function createDirectorChatTools({ projectId, request, isCurrent, o
   const byName = new Map(tools.map(tool => [tool.name, tool]));
   const observe = event => { try { Promise.resolve(onActivity(event)).catch(() => {}); } catch {} };
   const server = http.createServer(async (req, res) => {
-    let observedTool;
+    let observedTool, callId;
     const controller = new AbortController(); controllers.add(controller);
     req.once('aborted', () => controller.abort()); res.once('close', () => { if (!res.writableEnded) controller.abort(); });
     const respond = (status, value) => { if (res.destroyed) return; const text = JSON.stringify(value); if (Buffer.byteLength(text) > maxBytes) throw fail(413, 'DIRECTOR_RESULT_LIMIT', 'The exact evidence response exceeds the native bridge budget.'); res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(text); };
@@ -53,23 +53,24 @@ export async function createDirectorChatTools({ projectId, request, isCurrent, o
       if (!input || Object.keys(input).some(key => !['name', 'arguments'].includes(key))) throw fail(400, 'DIRECTOR_ARGUMENTS', 'Use only the exact tool name and arguments.');
       const tool = byName.get(input.name); if (!tool) throw fail(403, 'DIRECTOR_TOOL_SCOPE', 'This tool is outside the bound read connection.');
       observedTool = tool;
+      callId = randomUUID();
       if (tool.name.startsWith('awiw_app_director_') && !['awiw_app_director_capabilities', 'awiw_app_director_request_get', 'awiw_app_director_operation_get'].includes(tool.name) && input.arguments?.projectId !== projectId) throw fail(403, 'DIRECTOR_WORK_SCOPE', 'Use only the exact bound Director work.');
       // The registered executor applies the original owner's validation and
       // safe field diagnostics. A generic pre-parse here would erase them.
       const args = input.arguments;
       if (busy) throw fail(409, 'DIRECTOR_READ_BUSY', 'Finish the current exact evidence read before requesting another.');
       busy = true;
-      observe({ phase: 'started', toolName: tool.name });
+      observe({ phase: 'started', toolName: tool.name, callId });
       try {
         const data = await executor.execute(tool.name, args, { signal: controller.signal });
         const result = tool.name === 'awiw_app_director_evidence_part_get' ? directorEvidenceResult(data)
           : tool.name === 'awiw_media_results_get' ? mediaResultEnvelope(data)
           : { content: [{ type: 'text', text: JSON.stringify({ data }) }], structuredContent: { data } };
         await current(); controller.signal.throwIfAborted(); respond(200, result);
-        observe({ phase: 'completed', toolName: tool.name, write: tool.annotations?.readOnlyHint !== true, nativeBlockCount: result.content.filter(block => block.type === 'image' || block.type === 'audio').length, perceptionVerified: false });
+        observe({ phase: 'completed', toolName: tool.name, callId, write: tool.annotations?.readOnlyHint !== true, nativeBlockCount: result.content.filter(block => block.type === 'image' || block.type === 'audio').length, perceptionVerified: false });
       } finally { busy = false; }
     } catch (error) {
-      observe({ phase: 'failed', toolName: observedTool?.name, code: error?.code || 'DIRECTOR_READ_FAILED', inputIssues: error?.director?.inputIssues });
+      observe({ phase: 'failed', toolName: observedTool?.name, callId, code: error?.code || 'DIRECTOR_READ_FAILED', inputIssues: error?.director?.inputIssues });
       try { respond(Number.isInteger(error?.statusCode) ? error.statusCode : error instanceof z.ZodError ? 400 : 500, { error: { code: error?.code || 'DIRECTOR_READ_FAILED', message: error?.director?.message || 'The bound Director request could not be completed. Recheck the current work and exact reference.', ...(error?.director ? { director: error.director } : {}) } }); } catch { res.destroy(); }
     } finally { controllers.delete(controller); }
   });
