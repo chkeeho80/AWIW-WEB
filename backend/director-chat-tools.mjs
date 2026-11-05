@@ -5,6 +5,7 @@ import * as z from 'zod/v4';
 import { createDirectorProductionExecutor, DIRECTOR_EXECUTOR_READ_TOOLS } from './director-production-executor.mjs';
 import { directorEvidenceResult } from '../mcp/director-media-results.mjs';
 import { mediaResultEnvelope } from '../mcp/media-results.mjs';
+import { directorChatEvidenceProgress } from './director-chat-continuation.mjs';
 
 const profiles = new WeakMap();
 const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
@@ -20,7 +21,7 @@ export function directorChatProfileConfiguration(profile) {
 
 /** A per-run bridge over the shared owner adapter. Production is trusted opt-in,
  * never a tool argument, and needs a separate lifetime guard from selection pins. */
-export async function createDirectorChatTools({ projectId, request, isCurrent, onActivity = () => {}, mode = 'read-only', isActive, getRequestOwner, getOperationOwner, sharedRequest, getProject, actor }) {
+export async function createDirectorChatTools({ projectId, request, isCurrent, onActivity = () => {}, onEvidenceDelivered = () => {}, mode = 'read-only', isActive, getRequestOwner, getOperationOwner, sharedRequest, getProject, actor }) {
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(projectId || '') || typeof request !== 'function' || typeof isCurrent !== 'function') throw new TypeError('Use an exact bound Director work and current-run owner ports.');
   if (mode === 'production' && typeof isActive !== 'function') throw new TypeError('Production needs an explicit run lifetime guard separate from the selected target.');
   const lifetime = mode === 'production' ? isActive : isCurrent;
@@ -38,7 +39,7 @@ export async function createDirectorChatTools({ projectId, request, isCurrent, o
     let observedTool, callId;
     const controller = new AbortController(); controllers.add(controller);
     req.once('aborted', () => controller.abort()); res.once('close', () => { if (!res.writableEnded) controller.abort(); });
-    const respond = (status, value) => { if (res.destroyed) return; const text = JSON.stringify(value); if (Buffer.byteLength(text) > maxBytes) throw fail(413, 'DIRECTOR_RESULT_LIMIT', 'The exact evidence response exceeds the native bridge budget.'); res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(text); };
+    const respond = (status, value) => { if (res.destroyed) return false; const text = JSON.stringify(value); if (Buffer.byteLength(text) > maxBytes) throw fail(413, 'DIRECTOR_RESULT_LIMIT', 'The exact evidence response exceeds the native bridge budget.'); res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(text); return true; };
     try {
       const supplied = req.headers.authorization;
       if (req.headers.origin || typeof supplied !== 'string' || supplied.length !== token.length + 7 || !timingSafeEqual(Buffer.from(supplied), Buffer.from('Bearer ' + token))) throw fail(403, 'DIRECTOR_BRIDGE_AUTH', 'The scoped Director connection is unavailable.');
@@ -66,7 +67,10 @@ export async function createDirectorChatTools({ projectId, request, isCurrent, o
         const result = tool.name === 'awiw_app_director_evidence_part_get' ? directorEvidenceResult(data)
           : tool.name === 'awiw_media_results_get' ? mediaResultEnvelope(data)
           : { content: [{ type: 'text', text: JSON.stringify({ data }) }], structuredContent: { data } };
-        await current(); controller.signal.throwIfAborted(); respond(200, result);
+        await current(); controller.signal.throwIfAborted(); const sent = respond(200, result);
+        if (sent && tool.name === 'awiw_app_director_evidence_part_get') {
+          try { onEvidenceDelivered(directorChatEvidenceProgress(result.structuredContent?.data)); } catch { /* A failed delivery observer grants no continuation. */ }
+        }
         observe({ phase: 'completed', toolName: tool.name, callId, write: tool.annotations?.readOnlyHint !== true, nativeBlockCount: result.content.filter(block => block.type === 'image' || block.type === 'audio').length, perceptionVerified: false });
       } finally { busy = false; }
     } catch (error) {

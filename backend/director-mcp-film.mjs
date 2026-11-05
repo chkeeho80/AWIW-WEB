@@ -6,7 +6,7 @@ import { sanitizeMcpActor } from '../mcp/actor.mjs';
 import { createDirectorMcpFilmReferences } from './director-mcp-film-references.mjs';
 import { createDirectorMcpFilmActions, directorFilmAutomaticAction } from './director-mcp-film-actions.mjs';
 import { directorFilmEditImpact } from './director-mcp-film-impact.mjs';
-import { normalizeDirectorEvidenceRange } from './director-mcp-evidence.mjs';
+import { DIRECTOR_EVIDENCE_METHOD, normalizeDirectorEvidenceRange } from './director-mcp-evidence.mjs';
 import { directorRequestTrace } from './director-mcp-requirements.mjs';
 import { directorMcpAppliedGuidanceSchema, directorMcpRepairDecisionSchema, assertDirectorMcpAppliedGuidance } from './director-mcp-guidance.mjs';
 import { createDirectorFilmRepairPolicy, directorMcpFilmRepairsSchema } from './director-mcp-film-repair.mjs';
@@ -1216,6 +1216,35 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
         source: record.source, sourceRevision: record.sourceRevision, range: record.targetRange,
         evidenceIds: [record.id], currentBasisVerified: false }),
       issuance: evidenceIssuance.inspect({ record, actor, offset, limit }) }); }
+  // Internal continuation admission only. Historical reads remain available;
+  // a delivered part is progress only while its exact source and criteria are
+  // current and that part was issued to this authenticated actor. Preparation
+  // alone checks its original actor/current source, never part consumption. No review,
+  // media issuance or quality claim is produced by this predicate.
+  async function isCurrentEvidence(id, evidenceId, basisFingerprint, actor, partIndex) {
+    try {
+      const preparation = partIndex === undefined;
+      if (!preparation && (!Number.isSafeInteger(partIndex) || partIndex < 0)) return false;
+      const value = project(id), record = read('evidence', evidenceId, id);
+      if (record.basisFingerprint !== basisFingerprint || preparation && directorFilmActorKey(actor) !== directorFilmActorKey(record.actor)) return false;
+      let expected;
+      if (record.target.kind === 'reference') {
+        const resolved = await referenceEvidence.resolve(value, record.target.referenceId);
+        expected = { projectId: id, target: record.target, basisFingerprint: resolved.basisFingerprint,
+          source: { kind: 'cached-image', sourceId: resolved.reference.sourceId }, sourceRevision: resolved.receipt.revision,
+          kind: 'image', range: null, methodVersion: DIRECTOR_EVIDENCE_METHOD };
+      } else {
+        const resolved = await resolveTarget(value, record.target), range = record.manifest.requestedRange ?? record.manifest.range;
+        if (!directorFilmRangeCovers(resolved.range, range) || digest(record.targetRange) !== digest(resolved.range)) return false;
+        expected = { projectId: id, target: record.target, basisFingerprint: basis(value, resolved), source: resolved.source,
+          sourceRevision: resolved.sourceRevision, kind: record.manifest.kind, range,
+          methodVersion: evidence.capabilities(sanitizeMcpActor(actor))?.methodVersion };
+      }
+      const inspected = evidenceIssuance.inspect({ record, actor, expected, offset: preparation ? 0 : partIndex, limit: 1 });
+      return project(id).revision === value.revision && inspected.current === true
+        && (preparation || inspected.parts[0]?.index === partIndex && inspected.parts[0].status === 'issued-not-perception');
+    } catch { return false; }
+  }
   async function loadEvidencePart(record, index, actor) {
     const evidenceId = record.id, expected = record.manifest.parts[index];
     if (!Number.isSafeInteger(index) || index < 0 || !expected) throw fail(400, 'Choose an existing exact evidence part.');
@@ -1848,6 +1877,7 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
     audioAnalysisStart:(...args)=>track(audioAnalysisStart(...args)),audioAnalysisGet:(...args)=>track(audioAnalysisGet(...args)),
     audioAnalysisReview:(...args)=>track(audioAnalysisReview(...args)),
     currentState: (...args) => track(currentState(...args)), page, impactGet, evidencePrepare: (...args) => track(evidencePrepare(...args)), evidenceGet,
+    isCurrentEvidence: (...args) => track(isCurrentEvidence(...args)),
     evidencePart: (...args) => track(evidencePart(...args)), evidenceParts: (...args) => track(evidenceParts(...args)), reviewSave: (...args) => track(reviewSave(...args)),
     editSave: (...args) => track(editSave(...args)), narrationBind: (...args) => track(narrationBind(...args)), render: (...args) => track(render(...args)), operationGet, cancel, deliver: (...args) => track(deliver(...args)), locate, feedback, adopt: (...args) => track(adopt(...args)),
     approve: (...args) => track(acceptance.approve(...args)), approvalRequest: (id, body, actor) => track(acceptance.approve(id, body, actor, { requestOnly: true })),

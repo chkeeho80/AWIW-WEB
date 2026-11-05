@@ -18,5 +18,6 @@ export function directorChatQueueSummary(messages) {
     target: directorChatVisibleTarget(message.execution.queue.binding), originalTarget: directorChatVisibleTarget(message.execution.target),
     content: message.content, ...(message.execution.queue.reason ? { reason: message.execution.queue.reason } : {}),
     runId: message.execution.runId || null,
+    ...(['complete-work', 'single-response'].includes(message.execution.continuationScope) ? { continuationScope: message.execution.continuationScope } : {}),
   })), pendingCount: rows.filter(directorChatPending).length, limit: DIRECTOR_CHAT_QUEUE_LIMIT };
 }

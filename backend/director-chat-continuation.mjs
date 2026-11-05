@@ -1,5 +1,7 @@
 // Admission is an actual write receipt from this running, explicitly requested
 // Film conversation. Old operations, UI events and model prose cannot arm it.
+import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const DIRECTOR_CHAT_CONTINUATION = Object.freeze({ maxTurns: 24, deadlineMs: 6 * 60 * 60 * 1000, maxReads: 2000, maxPending: 8, initialDelayMs: 1500, maxDelayMs: 12000 });
@@ -44,6 +46,75 @@ export function directorChatOperationAdmission(projectId, request, result, { bef
 }
 
 export const directorChatAdmissionKey = value => value.kind + ':' + value.operationId;
+
+const volatile = new Set(['id', 'storyId', 'planId', 'requestId', 'analysisRequestId', 'presentationId', 'choiceId', 'createdAt', 'updatedAt', 'savedAt', 'issuedAt', 'revision', 'evidenceId', 'reviewId', 'judgmentId', 'defectReviewId', 'fingerprint', 'requestSources', 'lastMutation']);
+const effect = value => Array.isArray(value) ? value.map(effect) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.entries(value).filter(([key, child]) => !volatile.has(key) || key === 'revision' && hash(child)).map(([key, child]) => [key, effect(child)])) : value;
+const investigationEffect = row => effect(Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'bindingDigest')));
+const uniqueEffects = (rows, projection = effect) => [...new Map((rows || []).map(row => { const value = projection(row); return [digest(value), value]; })).values()];
+
+// Only directing facts count. New journal IDs, timestamps, archive rows and
+// revision increments alone cannot keep a complete-work request running.
+export function directorChatProgressFingerprint(project) {
+  const authoring = project?.authoring || {};
+  const production = authoring.production, film = authoring.film;
+  return digest(effect({ story: project?.story ?? null, plan: project?.plan ?? null, recipeId: project?.recipeId ?? null,
+    videoSettings: project?.videoSettings ?? null, references: project?.references || [], referenceReceipts: authoring.referenceReceipts || [],
+    soundPlan: authoring.soundPlan ?? null, materialInventory: authoring.materialInventory ?? null,
+    referenceChecks: uniqueEffects(authoring.referenceChecks), requestInterpretation: authoring.requestInterpretation ?? null,
+    production: production ? { ...production, presentations: uniqueEffects(production.presentations), selections: uniqueEffects(production.selections) } : null,
+    film: film ? { placements: film.placements || [], audioMix: film.audioMix ?? null, nextActions: uniqueEffects(film.nextActions),
+      audioInvestigations: uniqueEffects(film.audioInvestigations, investigationEffect) } : null }));
+}
+
+export function directorChatProgressAdmission(projectId, request, result, { before, after } = {}) {
+  if (request?.method !== 'POST' || !uuid(request.body?.requestId)) return null;
+  const base = '/api/director/mcp/projects/' + projectId;
+  const kinds = { [base + '/plan']: 'plan-save', [base + '/references-add']: 'references-add', [base + '/references']: 'film-reference',
+    [base + '/judgments']: 'film-review', [base + '/evidence']: 'film-evidence', [base + '/edit']: 'film-edit',
+    [base + '/execution-settings']: 'execution-settings' };
+  const audioReview = new RegExp('^' + base + '/audio/analyses/([a-f0-9-]{36})/review$').exec(request.path);
+  const kind = kinds[request.path] || (audioReview && uuid(audioReview[1]) ? 'audio-investigation' : null), receipt = result?.receipt;
+  if (!kind || result.reused !== false || before?.id !== projectId || after?.id !== projectId || result.project?.id !== projectId
+    || !Number.isSafeInteger(before.revision) || before.revision !== request.body.expectedRevision
+    || receipt?.projectId !== projectId || receipt.requestId !== request.body.requestId || receipt.kind !== kind
+    || receipt.appliedRevision !== before.revision + 1 || result.project.revision !== receipt.appliedRevision || after.revision !== receipt.appliedRevision) return null;
+  if (kind === 'film-evidence') {
+    const evidence = result.evidence, submission = evidence?.reviewSubmission?.argumentTemplate || evidence?.reviewSubmission?.arguments;
+    if (!uuid(evidence?.id) || !hash(evidence.basisFingerprint) || !evidence.target || !['image', 'frames', 'temporal', 'audio'].includes(request.body.kind)) return null;
+    return { kind: 'evidence', basis: digest({ target: evidence.target, basis: evidence.basisFingerprint, kind: request.body.kind,
+      range: request.body.range || submission?.range || null, purpose: request.body.purpose || null, frameTimes: request.body.frameTimes || null }),
+      evidenceId: evidence.id, basisFingerprint: evidence.basisFingerprint };
+  }
+  if (kind === 'film-review') {
+    const review = result.judgment;
+    if (!uuid(review?.id) || !hash(review.basisFingerprint) || !Array.isArray(review.items) || !review.items.length) return null;
+    const items = review.items.map(item => ({ id: item.id, result: item.result })).sort((left, right) => String(left.id).localeCompare(String(right.id)));
+    return { kind: 'review', basis: digest({ target: effect(review.target), basis: review.basisFingerprint, profile: review.profileVersion, items }) };
+  }
+  if (kind === 'audio-investigation') {
+    const investigation = result.audioInvestigation;
+    if (!uuid(investigation?.id) || investigation.analysisRequestId !== audioReview[1]
+      || !hash(investigation.bindingDigest) || !hash(investigation.sourceRevision)) return null;
+    return { kind: 'audio-investigation', basis: digest(investigationEffect(investigation)) };
+  }
+  const basis = directorChatProgressFingerprint(after);
+  return basis !== directorChatProgressFingerprint(before) ? { kind: 'authoring', basis } : null;
+}
+
+// Called only after the native bridge validated and sent the original media
+// blocks. This tracks delivery, never perception, judgment or a quality pass.
+export function directorChatEvidenceProgress(value) {
+  const parts = Array.isArray(value?.parts) ? value.parts : [value];
+  return parts.slice(0, 4).flatMap(row => {
+    const part = row?.part, issued = row?.issued;
+    if (!uuid(row?.evidenceId) || !hash(row.basisFingerprint) || !Number.isSafeInteger(part?.index) || part.index < 0
+      || !hash(part.recipeDigest) || !hash(part.mediaDigest) || issued?.evidenceId !== row.evidenceId || issued.index !== part.index
+      || issued.recipeDigest !== part.recipeDigest || issued.mediaDigest !== part.mediaDigest) return [];
+    return [{ kind: 'media', basis: digest({ basis: row.basisFingerprint, index: part.index, recipe: part.recipeDigest, media: part.mediaDigest }),
+      evidenceId: row.evidenceId, basisFingerprint: row.basisFingerprint, partIndex: part.index }];
+  });
+}
 
 export function directorChatExactOperationRead(admission, request) {
   if (request?.method !== 'GET') return false;
