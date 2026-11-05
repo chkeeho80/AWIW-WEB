@@ -9,12 +9,12 @@ export function directorChatCorrectablePreflight(projectId, request, error) {
   // Registered owner schema parsing rejects input before execution. Retain the
   // existing exception; a later correction does not erase any earlier failure.
   if (error?.statusCode === 400 && codes.includes('director_mcp_schema_invalid')) return true;
-  // This model-independent preview route compiles only; this exact guidance
-  // check throws before source access, placeholder preflight or native writes.
-  // No other 409, read-only tool, missing receipt or unknown outcome inherits it.
+  // This exact preview route only compiles: these known guidance/input checks
+  // cannot reserve or dispatch a job. Other routes, statuses and uncertain
+  // outcomes remain failures, even when they carry one of these same codes.
   return typeof projectId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(projectId)
     && request?.method === 'POST' && request.path === '/api/director/mcp/projects/' + projectId + '/generation-preview'
-    && error?.statusCode === 409 && codes.includes('director_external_guidance_required');
+    && error?.statusCode === 409 && ['director_external_guidance_required', 'director_external_execution_invalid'].some(code => codes.includes(code));
 }
 
 export function directorChatOperationAdmission(projectId, request, result, { beforeRevision } = {}) {
