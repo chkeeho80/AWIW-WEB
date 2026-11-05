@@ -1601,7 +1601,8 @@ export function createDirectorMcpFilm({ db, persist, stored, assertOpen, executi
       throw fail(409, 'Bind this revision request to the exact currently presented version.', 'director_film_feedback_version_stale');
     const op = read('operations', delivery.renderOperationId, value.id);
     const presentedClips = edit.placements.map(item => ({ placementId: item.id, shotId: item.shotId, candidateOperationId: item.operationId,
-      source: item.source, sourceRevision: item.sourceRevision, sourceIn: item.sourceIn, sourceOut: item.sourceOut }));
+      source: item.source, sourceRevision: item.sourceRevision, sourceIn: item.sourceIn, sourceOut: item.sourceOut,
+      ...(normalizeVideoColorTransform(item.colorTransform) ? { colorTransform: normalizeVideoColorTransform(item.colorTransform) } : {}) }));
     // Revision intent belongs to the still-presented saved bytes and edit.
     // Desired story/sound changes need not already match the old render's
     // creative fingerprint. Final delivery/acceptance keep exactRender checks.
