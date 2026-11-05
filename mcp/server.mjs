@@ -9,6 +9,7 @@ import { appOperationEffect } from './app-operation-policy.mjs';
 import { installToolListPagination } from './tool-list-pagination.mjs';
 import { createAppToolGateway, APP_GATEWAY_NAMES, gatewayArgumentValidationHint } from './app-tool-gateway.mjs';
 import { registerMediaTools } from './media-tools.mjs';
+import {imageTransformPreviewResult} from './image-transform-preview-result.mjs';
 import { mediaResultEnvelope } from './media-results.mjs';
 import { directorEvidenceResult } from './director-media-results.mjs';
 import { mediaAnalysisPartResult } from './media-analysis-results.mjs';
@@ -119,6 +120,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
         if (['awiw_media_results_get','awiw_civitai_image_results_get'].includes(name)) return civitaiVisitResult(mediaResultEnvelope(data), http);
         if (name === 'awiw_app_director_evidence_part_get') return directorEvidenceResult(data);
         if (name === 'awiw_media_analysis_part_get') return mediaAnalysisPartResult(data, input);
+        if (name === 'awiw_app_postprocess_transform_preview') return imageTransformPreviewResult(data);
         let image;
         if (name === 'awiw_asset_preview' && data?.preview) {
           const preview = data.preview;

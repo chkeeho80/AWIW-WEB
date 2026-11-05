@@ -1,6 +1,7 @@
 // Saved production media stays on its existing local owner. The viewer never
 // turns saved plan text into external requests or file/executable URLs.
 export function productionPreviewMediaUrl(value) {
+  if (typeof value === 'string' && /^\/api\/edit-video\/(?:sources|jobs)\/[A-Za-z0-9_-]{1,200}\/(?:file|poster)$/.test(value)) return value;
   if (typeof value !== 'string' || value.length > 2048 || !/^\/api\/(?:gallery|comfy|director|production-materials)\//.test(value)
     || /[\s\\\u0000-\u001f\u007f]/.test(value) || /%2f|%5c/i.test(value)) return '';
   try {
@@ -47,6 +48,10 @@ export function createProductionMediaPreview({ getRoot, labels = () => '' } = {}
       media.controls = true; media.preload = 'metadata'; media.setAttribute('aria-label', name);
       if (type === 'video') {
         media.playsInline = true; if (thumbnail) media.poster = thumbnail;
+        // Owned metadata can size the dialog before the browser decodes its
+        // first frame. This avoids a wide placeholder for a portrait video.
+        if (Number.isFinite(item.width) && Number.isFinite(item.height) && item.width > 0 && item.height > 0 && item.width <= 32768 && item.height <= 32768)
+          media.style.setProperty('--production-video-ratio', String(item.width / item.height));
         // The thumbnail's small intrinsic size must not size the full viewer.
         const sizeVideo = () => {
           if (current !== record) return;

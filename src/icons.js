@@ -30,6 +30,7 @@ export const navigationIcons = Object.freeze({
   assets: 'library-big',
   composer: 'wand-sparkles',
   director: 'director-board',
+  edit: 'sliders-horizontal',
   comfy: 'network',
   civitai: 'compass',
   synavique: 'command',

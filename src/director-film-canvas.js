@@ -3,6 +3,7 @@ import './locales/director-film-chat.js';
 import {createProductionAssetsCanvas,layoutProductionGraph} from './production-assets-canvas.js';
 import {createProductionMediaPreview} from './production-media-preview.js';
 import {createWorkspaceLoading} from './workspace-loading.js';
+import {renderVideoEditorLink,savedVideoMaterialAssetId} from './video-edit-entry.js';
 
 const defaultTr=(key,values)=>t('directorFilmChat.'+key,values);
 const text=value=>typeof value==='string'?value:'';
@@ -42,6 +43,7 @@ export function createDirectorFilmCanvas({fetcher=(...args)=>fetch(...args),onSe
     const media=directorCanvasMediaUrl(item.mediaUrl),thumbnail=directorCanvasMediaUrl(item.thumbnailUrl),facts=(item.details?.facts||[]).filter(fact=>typeof fact?.label==='string'&&['string','number','boolean'].includes(typeof fact.value));
     let mediaMarkup='';if(item.mediaType==='video'&&media)mediaMarkup=`<video controls playsinline preload="none" src="${h(media)}"${thumbnail?` poster="${h(thumbnail)}"`:''} aria-label="${h(item.title)}"></video>`;else if(item.mediaType==='audio'&&media)mediaMarkup=`<audio controls preload="none" src="${h(media)}" aria-label="${h(item.title)}"></audio>`;else if(item.mediaType==='image'&&(media||thumbnail))mediaMarkup=`<button type="button" class="fm-image-preview" data-fm-action="expand" aria-label="${h(tr('expandMedia'))}"><img src="${h(media||thumbnail)}" alt="${h(item.title)}"></button>`;
     detailHost.innerHTML=`<header class="fm-detail-title"><span>${h(kind(item.kind))}</span><h3>${h(item.title||kind(item.kind))}</h3></header>${item.kind==='review'&&item.currentValidity==='not-revalidated'?`<p class="fm-hint">${h(tr('savedReviewUnverified'))}</p>`:''}${state?.stale?`<p class="fm-stale" role="status">${h(tr('selectionChanged'))}</p><button class="button" type="button" data-fm-action="select-current">${h(tr('selectCurrent'))}</button>`:''}${mediaMarkup?`<div class="fm-detail-media">${mediaMarkup}</div>`:''}<div class="fm-detail-actions">${actions.map(action=>`<button type="button" class="button${action.primary?' primary':''}" data-fm-node-action="${h(action.id)}"${action.disabled||state?.stale?' disabled':''}>${h(action.label)}</button>`).join('')}${mediaMarkup?`<button type="button" class="button" data-fm-action="expand">${h(tr('expandMedia'))}</button>`:''}<button type="button" class="button" data-fm-action="focus">${h(tr('focusMaterial'))}</button><button type="button" class="button" data-fm-action="open-chat">${h(tr('discussMaterial'))}</button></div>${item.summary?`<p class="fm-detail-summary">${h(item.summary)}</p>`:''}${text(item.details?.text)?`<div class="fm-detail-text">${h(item.details.text)}</div>`:''}${facts.length?`<dl>${facts.map(fact=>`<div><dt>${h(fact.label)}</dt><dd>${h(fact.value)}</dd></div>`).join('')}</dl>`:''}`;
+    if(media&&!state?.stale)detailHost.querySelector('.fm-detail-actions')?.insertAdjacentHTML('beforeend',renderVideoEditorLink(savedVideoMaterialAssetId(item)));
   }
   function select(id,{focus=false}={}){
     const item=graph?.nodes.find(value=>value.id===id);if(!item||!validTarget(item.chatTarget))return;

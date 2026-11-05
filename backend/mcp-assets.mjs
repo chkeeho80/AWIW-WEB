@@ -41,7 +41,7 @@ export function createMcpAssets({ gallery, readRecordedComposerAsset, loadSharp 
       const fromReceipt = receipt?.kind === 'image-edit' ? recordedImageEditSettings(receipt.settings) : null;
       return fromReceipt ? { kind: 'image-edit', settings: fromReceipt, settingsEvidence: 'retained-composer-save-receipt' } : null;
     }
-    if (detail.mediaType === 'video' && detail.videoGeneration?.settings && typeof detail.videoGeneration.settings === 'object' && !Array.isArray(detail.videoGeneration.settings)
+    if (detail.mediaType === 'video' && detail.videoGeneration?.kind !== 'video-edit' && detail.videoGeneration?.settings && typeof detail.videoGeneration.settings === 'object' && !Array.isArray(detail.videoGeneration.settings)
       && Object.keys(detail.videoGeneration.settings).length) return { kind: 'video', settings: detail.videoGeneration.settings };
     if (detail.mediaType === 'audio' && detail.voiceGeneration?.kind === 'voice' && detail.voiceGeneration.settings) {
       const generation = detail.voiceGeneration, settings = generation.settings, source = generation.referenceSource ?? generation.source;

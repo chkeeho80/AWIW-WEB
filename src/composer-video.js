@@ -1,4 +1,5 @@
 import { createComposerHomePainter } from './composer-home-dom.js';
+import {renderVideoEditorLink} from './video-edit-entry.js';
 import { VIDEO_MODEL_FIELDS as MODEL_FIELDS, resetVideoSources, restoreVideoDraft, videoFrameConstraints as frameConstraints, videoSamplingInfo, videoRecipeDraft } from './composer-video-settings.js';
 import { videoProjectPayload as projectPayload, videoPayloadFingerprint as payloadFingerprint, videoProjectFingerprint as fingerprint, videoAuthoringFingerprint as authoringFingerprint, mergeVideoProjectRefresh, recoverVideoProject, recoverVideoAudioTrack } from './composer-video-project-state.js';
 import { createSingleVideoControls } from './composer-video-single.js';
@@ -618,7 +619,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       row.querySelector('[data-cv-export-title]').textContent=tr(item.upscale?'aiUpscale':'exportSequence');
       row.querySelector('[data-cv-export-status]').textContent=tr(item.status==='canceling'?'cancelingExport':item.status==='exporting'?'exporting':item.status);
       const progress=row.querySelector('[data-cv-export-progress]'),progressMarkup=exportProgressView(item);if(progress.innerHTML!==progressMarkup)progress.innerHTML=progressMarkup;
-      const actions=row.querySelector('[data-cv-export-actions]'),markup=(safeVideoMediaUrl(item.url)?`<a class="button" href="${esc(item.url)}" download>${tr('downloadSequence')} · ${esc((item.format||'mp4').toUpperCase())}</a>`:'')+(['exporting','canceling'].includes(item.status)?button('cancel-export',tr(cancelingExports.has(item.id)||item.status==='canceling'?'cancelingExport':'cancelExport'),{value:item.id,disabled:cancelingExports.has(item.id)||item.status==='canceling'}):'');if(actions.innerHTML!==markup)actions.innerHTML=markup;
+      const editLink=item.status==='complete'&&item.saveStatus==='saved'&&item.outputAvailable!==false?renderVideoEditorLink(item.assetId):'';
+      const actions=row.querySelector('[data-cv-export-actions]'),markup=(safeVideoMediaUrl(item.url)?`<a class="button" href="${esc(item.url)}" download>${tr('downloadSequence')} · ${esc((item.format||'mp4').toUpperCase())}</a>`:'')+editLink+(['exporting','canceling'].includes(item.status)?button('cancel-export',tr(cancelingExports.has(item.id)||item.status==='canceling'?'cancelingExport':'cancelExport'),{value:item.id,disabled:cancelingExports.has(item.id)||item.status==='canceling'}):'');if(actions.innerHTML!==markup)actions.innerHTML=markup;
       const error=row.querySelector('[data-cv-export-error]');error.textContent=item.error?(typeof item.error==='string'?item.error:item.error.message||''):'';error.hidden=!error.textContent;
     }
     for(const row of previous.values())row.remove();
@@ -910,7 +912,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const relative=[file.subfolder,file.filename].filter(Boolean).join('/');
     const manualError=resultAssetError?.key===target.key?resultAssetError.message:'';
     const registrationError=manualError||(!receipt&&target.registration?.status==='failed'?target.registration.error:'');
-    return `<div class="cv-result-save" data-cv-result-save><strong>${tr(receipt?.path?'savedVideo':'outputVideo')}</strong><code>${esc(receipt?.path||file.localPath||relative)}</code><p class="cv-muted cv-small">${tr(target.assetId?'assetVideoHelp':'savedVideoHelp')}</p>${button('open-result-asset',tr(openingResultKey===target.key?'openingAsset':registrationError?'retryResultAsset':'openResultAsset'),{text:true,disabled:Boolean(openingResultKey),attributes:'aria-busy="'+(openingResultKey===target.key)+'"'})}${registrationError?`<p class="cv-error" role="alert">${manualError?'':tr('assetRegistrationFailed')+' '}${esc(registrationError)}</p>`:''}</div>`;
+    return `<div class="cv-result-save" data-cv-result-save><strong>${tr(receipt?.path?'savedVideo':'outputVideo')}</strong><code>${esc(receipt?.path||file.localPath||relative)}</code><p class="cv-muted cv-small">${tr(target.assetId?'assetVideoHelp':'savedVideoHelp')}</p>${button('open-result-asset',tr(openingResultKey===target.key?'openingAsset':registrationError?'retryResultAsset':'openResultAsset'),{text:true,disabled:Boolean(openingResultKey),attributes:'aria-busy="'+(openingResultKey===target.key)+'"'})}${renderVideoEditorLink(target.assetId||receipt?.assetId)}${registrationError?`<p class="cv-error" role="alert">${manualError?'':tr('assetRegistrationFailed')+' '}${esc(registrationError)}</p>`:''}</div>`;
   }
   function resultSettingsView(job) {
     const settings=job?.settings;if(!settings)return '';

@@ -2,6 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('shell', {
   en: {
+    navEdit:'Edit', editLabel:'Image and video editing', imageEditor:'Edit an existing image and save a new result.', videoEditor:'Finish your video with framing, titles, captions, watermarks and color.',
     navCharacterAssets:'Character references', characterAssets:'Browse each character’s approved references and previous generated images.',
     navProduction: 'Production materials', productionAssets: 'Explore each work’s saved story, references, scenes and results.',
     documentTitle: 'Assets · AWIW',
@@ -16,7 +17,7 @@ registerMessages('shell', {
     workspaceHelp: 'About this workspace',
     experimentalPausedTitle: 'Development on hold', experimentalPausedPreserved: 'Existing works and media are preserved.',
     workspaceLoading: 'Loading workspace…', workspaceLoadError: 'The workspace could not be loaded. Please try again.',
-    imageComposer: 'Create images with your local models, or edit an image from your assets or computer.',
+    imageComposer: 'Create new images with your local models and references.',
     radioComposer: 'Radio Drama is paused. Its production screen is currently unavailable.',
     musicComposer: 'Write lyrics and song styles, choose a music engine, then generate.',
     videoComposer: 'Generate or import video clips, arrange your timeline, and assemble your video.',
@@ -44,6 +45,7 @@ registerMessages('shell', {
     sampleTask: 'This is a sample task. Real download results will be linked to Models when downloads are connected.', storageUnavailable: 'Language changed for this session. Browser storage is unavailable.', allTasks: 'All tasks', active: 'Active', attention: 'Attention',
   },
   ko: {
+    navEdit:'편집', editLabel:'이미지와 영상 편집', imageEditor:'기존 이미지를 편집하고 새 결과로 저장하세요.', videoEditor:'화면 구성·제목·자막·워터마크·색감으로 영상을 마무리하세요.',
     navCharacterAssets:'캐릭터 레퍼런스', characterAssets:'캐릭터별로 승인된 참조와 이전 생성 이미지를 살펴보세요.',
     navProduction: '제작 자료', productionAssets: '작품별로 저장된 이야기와 참조, 장면과 결과를 살펴봅니다.',
     documentTitle: '자산 · AWIW',
@@ -58,7 +60,7 @@ registerMessages('shell', {
     workspaceHelp: '이 작업 공간 안내',
     experimentalPausedTitle: '개발 보류 중', experimentalPausedPreserved: '기존 작업과 미디어는 그대로 보관됩니다.',
     workspaceLoading: '작업 공간을 불러오는 중…', workspaceLoadError: '작업 공간을 불러오지 못했어요. 다시 시도해 주세요.',
-    imageComposer: '내 모델로 이미지를 만들거나 자산·컴퓨터의 이미지를 불러와 편집하세요.',
+    imageComposer: '내 모델과 레퍼런스로 새 이미지를 만드세요.',
     radioComposer: '라디오 드라마 개발을 보류하여 제작 화면을 잠시 닫아두었습니다.',
     musicComposer: '가사와 곡 스타일을 작성하고 음악 엔진을 골라 생성하세요.',
     videoComposer: '영상을 생성하거나 가져와 타임라인에 배치하고 하나의 작품으로 이어 붙이세요.',

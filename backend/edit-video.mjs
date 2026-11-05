@@ -1,0 +1,367 @@
+import { promises as fs, constants, createReadStream } from 'node:fs';
+import path from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+import { createAtomicStateStore } from './atomic-state-store.mjs';
+import { createVideoEditMedia, readVideoEditFontInfo } from './edit-video-media.mjs';
+import { VIDEO_EDIT_DEFAULTS, VIDEO_EDIT_LIMITS, normalizeVideoEditSettings, videoEditRange } from './edit-video-settings.mjs';
+
+export const VIDEO_EDIT_JSON_LIMIT = 15 * 1024 ** 2;
+export const VIDEO_EDIT_STATE_MAX_BYTES = 64 * 1024 ** 2;
+const RENDER_METADATA_RESERVE_BYTES = 8192, UPLOAD_METADATA_RESERVE_BYTES = 2048;
+const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const strict = (body, keys) => { if (!object(body) || Object.keys(body).some(key => !keys.includes(key))) throw fail(400, 'Provide only the documented video editing fields.'); return body; };
+const signature = info => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
+const digest = value => createHash('sha256').update(value).digest('hex');
+const id = (value, prefix) => typeof value === 'string' && new RegExp(`^${prefix}_[a-f0-9-]{36}$`).test(value);
+const requestId = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
+const active = job => ['queued', 'running'].includes(job.status);
+const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
+const cleanName = (value, fallback = 'Video edit') => {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || value.length > 200 || /[\x00-\x1f]/.test(value)) throw fail(400, 'Choose a name up to 200 characters.');
+  return value.replace(/[<>:"/\\|?*]/g, ' ').replace(/[. ]+$/g, '').trim().slice(0, 120) || fallback;
+};
+const videoTypes = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo' };
+const imageTypes = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif' };
+async function hashFile(filename) { const hash = createHash('sha256'); for await (const part of createReadStream(filename)) hash.update(part); return hash.digest('hex'); }
+async function anchor(directory, create = true) {
+  if (typeof directory !== 'string' || !path.isAbsolute(directory) || directory.length > 2048 || directory.includes('\0')) throw fail(400, 'Choose an absolute output folder.');
+  const target = path.resolve(directory); let current = path.parse(target).root;
+  for (const part of path.relative(current, target).split(path.sep).filter(Boolean)) {
+    current = path.join(current, part); let stat;
+    try { stat = await fs.lstat(current); } catch (error) { if (error.code !== 'ENOENT' || !create) throw error; await fs.mkdir(current); stat = await fs.lstat(current); }
+    if (!stat.isDirectory() || stat.isSymbolicLink() || key(await fs.realpath(current)) !== key(current)) throw fail(403, 'Editing storage and output folders cannot contain redirected folders.');
+  }
+  const initial = await fs.lstat(target), root = await fs.realpath(target);
+  return { root, owned(name) { if (typeof name !== 'string' || path.basename(name) !== name || name === '.' || name === '..') throw fail(403, 'Invalid editing file identifier.'); return path.join(root, name); }, async guard() {
+    const stat = await fs.lstat(target); if (!stat.isDirectory() || stat.isSymbolicLink() || stat.dev !== initial.dev || stat.ino !== initial.ino || key(await fs.realpath(target)) !== key(root)) throw fail(409, 'The editing folder moved. Restore it before continuing.');
+  } };
+}
+
+// This owner uses registered-original snapshots and private uploads. It never
+// accepts an input path, URL, FFmpeg option or arbitrary filter from a caller.
+export async function createVideoEditService({ directory, outputDirectory, resolveAssetFile, readImageAsset, indexVideoAsset, onActivity = () => {}, fontsDirectory,
+  colorMatch, media: providedMedia, clock = () => Date.now(), stateBytesLimit = VIDEO_EDIT_STATE_MAX_BYTES, ...mediaOptions } = {}) {
+  // The trusted factory may lower the ceiling for bounded installations/tests;
+  // neither HTTP nor MCP can raise it beyond the durable reader's hard limit.
+  if (!Number.isSafeInteger(stateBytesLimit) || stateBytesLimit < 4096 || stateBytesLimit > VIDEO_EDIT_STATE_MAX_BYTES) throw fail(500, 'Invalid video editing history size limit.');
+  const storage = await anchor(directory), sources = await anchor(path.join(storage.root, 'sources'));
+  const uploads = await anchor(path.join(storage.root, 'uploads')), jobs = await anchor(path.join(storage.root, 'jobs')), output = await anchor(outputDirectory);
+  const stateFile = storage.owned('state.json'); let state = { version: 1, sources: [], uploads: [], works: [], jobs: [] };
+  try {
+    const stat = await fs.lstat(stateFile); if (!stat.isFile() || stat.isSymbolicLink() || stat.size > VIDEO_EDIT_STATE_MAX_BYTES) throw fail(409, 'Video editing history needs recovery.');
+    const loaded = JSON.parse(await fs.readFile(stateFile, 'utf8'));
+    if (loaded.version !== 1 || !['sources', 'uploads', 'works', 'jobs'].every(name => Array.isArray(loaded[name]))) throw fail(409, 'Video editing history has an unsupported format.');
+    for (const source of loaded.sources) if (!id(source.id, 'evs') || !['video', 'image'].includes(source.mediaType) || !/^[a-f0-9]{64}$/.test(source.revision || '') || !Object.hasOwn(source.mediaType === 'video' ? videoTypes : { '.png': 'image/png' }, source.extension)) throw fail(409, 'Video editing source history needs recovery.');
+    for (const work of loaded.works) { if (!id(work.id, 'evw') || !Number.isInteger(work.revision)) throw fail(409, 'Video editing work history needs recovery.'); normalizeVideoEditSettings(work.settings); }
+    for (const job of loaded.jobs) if (!id(job.id, 'evj') || !id(job.workId, 'evw') || !['mp4', 'webm'].includes(job.settings?.output?.format)) throw fail(409, 'Video editing result history needs recovery.');
+    for (const item of loaded.uploads) if (!id(item.id, 'evu') || !['video', 'image'].includes(item.mediaType) || !Object.hasOwn(item.mediaType === 'video' ? videoTypes : imageTypes, item.extension)) throw fail(409, 'Video upload history needs recovery.');
+    state = loaded;
+    for (const job of state.jobs) if (active(job)) { job.status = 'failed'; job.error = { code: 'edit_interrupted', message: 'The app stopped before this render finished. Its source and editing settings were preserved.' }; }
+  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const store = createAtomicStateStore({ path: stateFile, initialState: state });
+  const media = providedMedia || createVideoEditMedia(mediaOptions), pending = new Set(), controllers = new Map(), matchingControllers = new Set(), fontCache = new Map(), jobQueue = [];
+  let closed = false, running = null, serial = Promise.resolve(), closing;
+  const stamp = () => new Date(clock()).toISOString();
+  const open = () => { if (closed) throw fail(503, 'Video editing is stopping.'); };
+  const assertCapacity = (candidate = state, reserve = true) => {
+    const bytes = Buffer.byteLength(JSON.stringify(candidate, null, 2));
+    const reserved = reserve ? candidate.jobs.filter(active).length * RENDER_METADATA_RESERVE_BYTES + candidate.uploads.filter(item => !item.sourceId).length * UPLOAD_METADATA_RESERVE_BYTES : 0;
+    if (bytes + reserved > stateBytesLimit) throw Object.assign(fail(413, 'Video editing history has reached its safe size limit. Existing works, render receipts and media are preserved; no new history can be added.', 'video_edit_history_capacity'), { limitBytes: stateBytesLimit });
+  };
+  const replaced = (collection, record) => ({ ...state, [collection]: state[collection].map(item => item.id === record.id ? record : item) });
+  const persist = async () => { assertCapacity(state, false); await storage.guard(); await store.save(state); };
+  const mutate = work => { const result = serial.catch(() => {}).then(() => { open(); return work(); }); serial = result; return result; };
+  const track = work => { open(); const promise = Promise.resolve().then(work); pending.add(promise); promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise; };
+  const observe = job => { try { onActivity({ kind: 'video-edit', data: publicJob(job) }); } catch { /* Editing is independent of history observers. */ } };
+  const getSourceRecord = sourceId => { const found = id(sourceId, 'evs') && state.sources.find(item => item.id === sourceId); if (!found) throw fail(404, 'The editing source was not found.'); return found; };
+  const getWorkRecord = workId => { const found = id(workId, 'evw') && state.works.find(item => item.id === workId); if (!found) throw fail(404, 'The video editing work was not found.'); return found; };
+  const getJobRecord = jobId => { const found = id(jobId, 'evj') && state.jobs.find(item => item.id === jobId); if (!found) throw fail(404, 'The video editing result was not found.'); return found; };
+  const publicSource = source => ({ id: source.id, mediaType: source.mediaType, name: source.name, revision: source.revision, assetId: source.assetId || null,
+    originalRevision: source.originalRevision || null, width: source.width, height: source.height, duration: source.duration || 0, fps: source.fps || 0, hasAudio: source.hasAudio === true,
+    url: `/api/edit-video/sources/${source.id}/file`, posterUrl: `/api/edit-video/sources/${source.id}/poster`, createdAt: source.createdAt, bytes: source.bytes });
+  function publicJob(job) {
+    return { id: job.id, workId: job.workId, workRevision: job.workRevision, requestId: job.requestId, sourceId: job.sourceId, sourceRevision: job.sourceRevision, settings: structuredClone(job.settings), mode: job.mode, status: job.status, progress: job.progress || 0,
+      start: job.start ?? 0, duration: job.duration ?? null, createdAt: job.createdAt, updatedAt: job.updatedAt, error: job.error || null,
+      result: job.result ? { ...job.result, url: `/api/edit-video/jobs/${job.id}/file`, posterUrl: `/api/edit-video/jobs/${job.id}/poster` } : null,
+      saved: job.saved ? structuredClone(job.saved) : null };
+  }
+  function publicWork(work) {
+    const source = work.sourceId ? state.sources.find(item => item.id === work.sourceId) : null;
+    return { ...structuredClone(work), source: source ? publicSource(source) : null,
+      exports: state.jobs.filter(job => job.workId === work.id && job.saved).map(job => ({ id: job.id, ...structuredClone(job.saved), ...job.result, url: `/api/edit-video/jobs/${job.id}/file`, posterUrl: `/api/edit-video/jobs/${job.id}/poster`, workRevision: job.workRevision, createdAt: job.createdAt })).reverse(),
+      latestJob: publicJobOrNull(state.jobs.findLast(job => job.workId === work.id)), deletePreservesMedia: true };
+  }
+  const publicJobOrNull = value => value ? publicJob(value) : null;
+  const sourcePath = source => sources.owned(source.id + source.extension);
+  async function checkedFile(filename, expected) {
+    const info = await fs.lstat(filename, { bigint: true }).catch(error => { if (error.code === 'ENOENT') throw fail(409, 'The retained editing file is missing. Import the original again.'); throw error; });
+    if (!info.isFile() || info.isSymbolicLink() || key(await fs.realpath(filename)) !== key(filename) || expected && signature(info) !== expected) throw fail(409, 'The retained editing file changed. Its previous revision cannot be used.');
+    return info;
+  }
+  async function resolveSource(sourceId) {
+    open(); const item = getSourceRecord(sourceId); await sources.guard(); const filename = sourcePath(item); await checkedFile(filename, item.signature);
+    return { ...structuredClone(item), path: filename, assertCurrent: async () => { await sources.guard(); await checkedFile(filename, item.signature); } };
+  }
+  async function fonts() {
+    const folder = fontsDirectory || fileURLToPath(new URL('../resources/fonts/', import.meta.url));
+    const candidates = [{ id: 'default', name: 'Noto Sans Korean', family: 'Noto Sans CJK KR', path: path.join(folder, 'NotoSansCJKkr-Regular.otf') },
+      ...(process.platform === 'win32' ? [{ id: 'malgun', name: 'Malgun Gothic', family: 'Malgun Gothic', path: path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts', 'malgun.ttf') }] : []),
+      { id: 'sans', name: 'DejaVu Sans', family: 'DejaVu Sans', path: '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf' }, { id: 'system', name: 'Arial', family: 'Arial', path: '/System/Library/Fonts/Supplemental/Arial.ttf' }];
+    const found = [];
+    for (const item of candidates) try {
+      const info = await fs.lstat(item.path);
+      if (info.isFile() && !info.isSymbolicLink()) { const signature = `${info.size}:${info.mtimeMs}`; let cached = fontCache.get(item.path); if (cached?.signature !== signature) { cached = { signature, ...(await readVideoEditFontInfo(item.path)) }; fontCache.set(item.path, cached); } found.push({ ...item, ...(cached.family ? { family: cached.family } : {}), assScale: cached.assScale }); }
+    } catch { /* Optional system font. */ }
+    if (found.length && found[0].id !== 'default') found.unshift({ ...found[0], id: 'default' });
+    return found;
+  }
+  async function catalog() { open(); return { schemaVersion: 1, defaults: structuredClone(VIDEO_EDIT_DEFAULTS), limits: VIDEO_EDIT_LIMITS, outputDirectory: output.root,
+    fonts: (await fonts()).map(({ id, name }) => ({ id, name })), features: { crop: true, letterbox: true, title: true, watermark: true, subtitles: true, srt: true, color: true, colorTransform: true, colorMatch: typeof colorMatch === 'function', automaticSubtitles: false, audio: true, preview: true, export: true, originalPreserved: true } }; }
+  async function copyAsset(resolved, destination, maxBytes) {
+    await resolved.assertCurrent(); const handle = await fs.open(resolved.path, constants.O_RDONLY | (constants.O_NOFOLLOW || 0)); let target;
+    try {
+      const info = await handle.stat({ bigint: true }); if (!info.isFile() || info.size < 1n || info.size > BigInt(maxBytes)) throw fail(413, 'The source is empty or exceeds the import limit.');
+      target = await fs.open(destination, 'wx', 0o600); const hash = createHash('sha256'), buffer = Buffer.allocUnsafe(VIDEO_EDIT_LIMITS.chunkBytes); let at = 0;
+      while (at < Number(info.size)) { open(); const part = await handle.read(buffer, 0, Math.min(buffer.length, Number(info.size) - at), at); if (!part.bytesRead) throw fail(409, 'The registered source changed while importing.'); let done = 0; while (done < part.bytesRead) { const result = await target.write(buffer, done, part.bytesRead - done, at + done); if (!result.bytesWritten) throw fail(500, 'The private import could not be written.'); done += result.bytesWritten; } hash.update(buffer.subarray(0, part.bytesRead)); at += part.bytesRead; }
+      if (signature(await handle.stat({ bigint: true })) !== signature(info)) throw fail(409, 'The registered source changed while importing.');
+      await resolved.assertCurrent(); return { revision: hash.digest('hex'), bytes: at };
+    } finally { await handle.close(); await target?.close(); }
+  }
+  async function registerVideo(filename, { sourceId, name, revision, bytes, assetId, originalRevision }) {
+    const metadata = await media.probe(filename); if (metadata.duration > VIDEO_EDIT_LIMITS.duration) throw fail(413, 'Video editing currently imports up to one hour per source.');
+    const image = await media.poster(filename); await fs.writeFile(sources.owned(sourceId + '.poster.png'), image, { flag: 'wx', mode: 0o600 });
+    const item = { id: sourceId, mediaType: 'video', name, extension: path.extname(filename), revision, bytes, signature: signature(await fs.stat(filename, { bigint: true })), ...metadata, ...(assetId ? { assetId, originalRevision } : {}), createdAt: stamp() };
+    assertCapacity({ ...state, sources: [...state.sources, item] }); state.sources.push(item); try { await persist(); } catch (error) { state.sources = state.sources.filter(value => value.id !== item.id); throw error; } return publicSource(item);
+  }
+  async function putSource(body) {
+    strict(body, ['assetId']); if (typeof body.assetId !== 'string' || !/^[a-zA-Z0-9_-]{1,160}$/.test(body.assetId) || typeof resolveAssetFile !== 'function') throw fail(400, 'Choose a registered video asset.');
+    return track(() => mutate(async () => {
+      const original = await resolveAssetFile(body.assetId), previous = state.sources.find(item => item.assetId === body.assetId && item.originalRevision === original.revision && item.mediaType === 'video');
+      if (previous) { await resolveSource(previous.id); return { source: publicSource(previous) }; }
+      const extension = path.extname(original.filename || original.path).toLowerCase(); if (!videoTypes[extension]) throw fail(400, 'Choose a supported video file.');
+      const sourceId = 'evs_' + randomUUID(), filename = sources.owned(sourceId + extension); await sources.guard();
+      try { const copied = await copyAsset(original, filename, VIDEO_EDIT_LIMITS.uploadBytes);
+        return { source: await registerVideo(filename, { sourceId, name: cleanName(original.filename, 'Video'), assetId: body.assetId, originalRevision: original.revision, ...copied }) };
+      } catch (error) { await sources.guard(); await fs.unlink(filename).catch(() => {}); await fs.unlink(sources.owned(sourceId + '.poster.png')).catch(() => {}); throw error; }
+    }));
+  }
+  async function registerImage(buffer, { name, assetId }) {
+    if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > VIDEO_EDIT_LIMITS.imageBytes) throw fail(413, 'Choose a watermark image up to 10 MiB.');
+    let normalized;
+    try { const image = sharp(buffer, { limitInputPixels: 40000000, animated: false, failOn: 'error' }); const meta = await image.metadata(); if ((meta.pages || 1) !== 1 || !['png', 'jpeg', 'webp', 'avif', 'heif'].includes(meta.format)) throw Error(); normalized = await image.rotate().toColourspace('srgb').png().toBuffer({ resolveWithObject: true }); }
+    catch { throw fail(400, 'Choose a readable still PNG, JPEG, WebP or AVIF watermark.'); }
+    const revision = digest(normalized.data), previous = state.sources.find(item => item.mediaType === 'image' && item.revision === revision && (item.assetId || '') === (assetId || ''));
+    if (previous) return publicSource(previous);
+    const sourceId = 'evs_' + randomUUID(), filename = sources.owned(sourceId + '.png'); await sources.guard(); await fs.writeFile(filename, normalized.data, { flag: 'wx', mode: 0o600 });
+    const item = { id: sourceId, mediaType: 'image', name: cleanName(name, 'Watermark'), extension: '.png', revision, bytes: normalized.data.length, signature: signature(await fs.stat(filename, { bigint: true })), width: normalized.info.width, height: normalized.info.height, createdAt: stamp(), ...(assetId ? { assetId } : {}) };
+    try { assertCapacity({ ...state, sources: [...state.sources, item] }); } catch (error) { await fs.unlink(filename).catch(() => {}); throw error; }
+    state.sources.push(item); try { await persist(); } catch (error) { state.sources = state.sources.filter(value => value.id !== item.id); await fs.unlink(filename).catch(() => {}); throw error; } return publicSource(item);
+  }
+  async function putImage(body) {
+    strict(body, ['assetId', 'name', 'dataUrl']);
+    return track(() => mutate(async () => {
+      if (body.assetId !== undefined) { if (typeof readImageAsset !== 'function' || body.dataUrl !== undefined || typeof body.assetId !== 'string') throw fail(400, 'Choose one registered watermark image.'); const source = await readImageAsset(body.assetId); return { source: await registerImage(source.buffer, { name: source.name, assetId: body.assetId }) }; }
+      const match = typeof body.dataUrl === 'string' && /^data:image\/(png|jpeg|webp|avif);base64,([A-Za-z0-9+/]+={0,2})$/.exec(body.dataUrl);
+      if (!match || match[2].length > Math.ceil(VIDEO_EDIT_LIMITS.imageBytes / 3) * 4) throw fail(413, 'Choose a watermark image up to 10 MiB.');
+      const buffer = Buffer.from(match[2], 'base64'); if (buffer.toString('base64') !== match[2]) throw fail(400, 'The watermark encoding is invalid.');
+      return { source: await registerImage(buffer, { name: body.name }) };
+    }));
+  }
+  async function createUpload(body) {
+    strict(body, ['name', 'size', 'mediaType']); const mediaType = body.mediaType || 'video', extension = typeof body.name === 'string' ? path.extname(body.name).toLowerCase() : '';
+    if (!['video', 'image'].includes(mediaType) || !Object.hasOwn(mediaType === 'video' ? videoTypes : imageTypes, extension) || !Number.isSafeInteger(body.size) || body.size < 1 || body.size > (mediaType === 'video' ? VIDEO_EDIT_LIMITS.uploadBytes : VIDEO_EDIT_LIMITS.imageBytes)) throw fail(400, 'Choose a supported video or watermark within its upload limit.');
+    return mutate(async () => { if (state.uploads.filter(item => !item.sourceId).length >= 32) throw fail(429, 'Finish existing file imports before starting more.'); const item = { id: 'evu_' + randomUUID(), name: cleanName(body.name), size: body.size, offset: 0, extension, mediaType, createdAt: stamp() }; assertCapacity({ ...state, uploads: [...state.uploads, item] }); await uploads.guard(); await fs.writeFile(uploads.owned(item.id + extension), '', { flag: 'wx', mode: 0o600 }); state.uploads.push(item); await persist(); return { upload: structuredClone(item) }; });
+  }
+  async function uploadChunk(uploadId, body) {
+    strict(body, ['offset', 'data']);
+    if (!Number.isSafeInteger(body.offset) || body.offset < 0 || typeof body.data !== 'string' || body.data.length > Math.ceil(VIDEO_EDIT_LIMITS.chunkBytes / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.data)) throw fail(400, 'Provide one bounded base64 upload chunk.');
+    const bytes = Buffer.from(body.data, 'base64'); if (!bytes.length || bytes.length > VIDEO_EDIT_LIMITS.chunkBytes || bytes.toString('base64') !== body.data) throw fail(400, 'The upload chunk encoding is invalid.');
+    return mutate(async () => {
+      const item = id(uploadId, 'evu') && state.uploads.find(value => value.id === uploadId); if (!item || item.sourceId) throw fail(404, 'The active upload was not found.');
+      if (body.offset + bytes.length > item.size) throw fail(413, 'The chunk exceeds the declared file size.'); await uploads.guard(); const filename = uploads.owned(item.id + item.extension), stat = await checkedFile(filename);
+      if (Number(stat.size) !== item.offset) throw fail(409, 'The upload changed. Import the file again.');
+      const handle = await fs.open(filename, constants.O_RDWR | (constants.O_NOFOLLOW || 0));
+      try {
+        if (body.offset < item.offset && body.offset + bytes.length <= item.offset) { const old = Buffer.alloc(bytes.length); await handle.read(old, 0, old.length, body.offset); if (!old.equals(bytes)) throw fail(409, 'This upload chunk was already received with different bytes.'); return { upload: structuredClone(item) }; }
+        if (body.offset !== item.offset) throw fail(409, 'Send upload chunks in order from the returned offset.');
+        assertCapacity(replaced('uploads', { ...item, offset: item.offset + bytes.length }));
+        let written = 0; while (written < bytes.length) { const result = await handle.write(bytes, written, bytes.length - written, item.offset + written); if (!result.bytesWritten) throw fail(500, 'The upload chunk could not be saved.'); written += result.bytesWritten; }
+      } finally { await handle.close(); }
+      item.offset += bytes.length; await persist(); return { upload: structuredClone(item) };
+    });
+  }
+  async function completeUpload(uploadId) {
+    return track(() => mutate(async () => {
+      const item = id(uploadId, 'evu') && state.uploads.find(value => value.id === uploadId); if (!item) throw fail(404, 'The upload was not found.');
+      if (item.sourceId) return { source: publicSource(getSourceRecord(item.sourceId)) };
+      if (item.offset !== item.size) throw fail(409, 'Upload the complete file before preparing it.'); await uploads.guard(); const filename = uploads.owned(item.id + item.extension), info = await checkedFile(filename);
+      if (Number(info.size) !== item.size) throw fail(409, 'The completed upload changed.');
+      let source;
+      if (item.mediaType === 'image') source = await registerImage(await fs.readFile(filename), { name: item.name });
+      else { const sourceId = 'evs_' + randomUUID(), target = sources.owned(sourceId + item.extension); await sources.guard();
+        try { await fs.copyFile(filename, target, constants.COPYFILE_EXCL); source = await registerVideo(target, { sourceId, name: item.name, bytes: item.size, revision: await hashFile(target) }); }
+        catch (error) { await sources.guard(); await fs.unlink(target).catch(() => {}); await fs.unlink(sources.owned(sourceId + '.poster.png')).catch(() => {}); throw error; }
+      }
+      item.sourceId = source.id; await persist(); await fs.unlink(filename).catch(() => {}); return { source };
+    }));
+  }
+  async function cancelUpload(uploadId) {
+    return mutate(async () => { const item = id(uploadId, 'evu') && state.uploads.find(value => value.id === uploadId); if (!item) throw fail(404, 'The upload was not found.');
+      if (!item.sourceId) { await uploads.guard(); const filename = uploads.owned(item.id + item.extension); const info = await fs.lstat(filename).catch(() => null); if (info) { if (!info.isFile() || info.isSymbolicLink()) throw fail(409, 'The private upload changed.'); await fs.unlink(filename); } }
+      state.uploads = state.uploads.filter(value => value.id !== uploadId); await persist(); return { canceled: true, uploadId, originalPreserved: true };
+    });
+  }
+  async function listWorks({ trash = false } = {}) { open(); return { items: state.works.filter(item => Boolean(item.deletedAt) === Boolean(trash)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(publicWork) }; }
+  async function getWork(workId) { open(); return { work: publicWork(getWorkRecord(workId)) }; }
+  async function createWork(body = {}) {
+    strict(body, ['name', 'sourceId', 'settings']);
+    return mutate(async () => {
+      if (body.sourceId) { const source = getSourceRecord(body.sourceId); if (source.mediaType !== 'video') throw fail(400, 'Choose a video as the editing source.'); }
+      const settings = normalizeVideoEditSettings(body.settings || {});
+      if (body.sourceId) videoEditRange(settings, getSourceRecord(body.sourceId));
+      if (settings.watermark.enabled && settings.watermark.type === 'image' && getSourceRecord(settings.watermark.imageSourceId).mediaType !== 'image') throw fail(400, 'Choose an imported watermark image.');
+      const work = { id: 'evw_' + randomUUID(), name: cleanName(body.name), revision: 1, sourceId: body.sourceId || null, settings, createdAt: stamp(), updatedAt: stamp() };
+      assertCapacity({ ...state, works: [...state.works, work] }); state.works.push(work); try { await persist(); } catch (error) { state.works = state.works.filter(value => value.id !== work.id); throw error; } return { work: publicWork(work) };
+    });
+  }
+  const expected = (work, body) => { if (!Number.isSafeInteger(body.expectedRevision) || body.expectedRevision !== work.revision) throw fail(409, 'This editing work changed in another window. Reload it before saving.', 'edit_work_revision_conflict'); };
+  async function updateWork(workId, body) {
+    strict(body, ['expectedRevision', 'name', 'sourceId', 'settings']);
+    return mutate(async () => {
+      const work = getWorkRecord(workId); expected(work, body); if (work.deletedAt) throw fail(409, 'Restore this editing work before changing it.');
+      const next = { ...work };
+      if (body.name !== undefined) next.name = cleanName(body.name);
+      if (body.sourceId !== undefined) { const source = getSourceRecord(body.sourceId); if (source.mediaType !== 'video') throw fail(400, 'Choose a video as the editing source.'); next.sourceId = source.id; }
+      if (body.settings !== undefined) next.settings = normalizeVideoEditSettings(body.settings);
+      if (next.sourceId) videoEditRange(next.settings, getSourceRecord(next.sourceId));
+      if (next.settings.watermark.enabled && next.settings.watermark.type === 'image') { const image = getSourceRecord(next.settings.watermark.imageSourceId); if (image.mediaType !== 'image') throw fail(400, 'Choose an imported watermark image.'); }
+      next.revision++; next.updatedAt = stamp(); assertCapacity(replaced('works', next)); const previous = { ...work }; Object.assign(work, next); try { await persist(); } catch (error) { Object.assign(work, previous); throw error; } return { work: publicWork(work) };
+    });
+  }
+  async function changeWork(workId, body, operation) {
+    strict(body, ['expectedRevision']);
+    return mutate(async () => {
+      const work = getWorkRecord(workId); expected(work, body);
+      if (state.jobs.some(job => job.workId === workId && active(job))) throw fail(409, 'Stop or finish this work’s render before removing it.');
+      if (operation === 'purge') { if (!work.deletedAt) throw fail(409, 'Move the editing work to Trash before removing its record permanently.'); const works = state.works.filter(item => item.id !== workId); assertCapacity({ ...state, works }); state.works = works; await persist(); return { deleted: true, workId, preservedMedia: true }; }
+      const next = { ...work, revision: work.revision + 1, updatedAt: stamp() };
+      if (operation === 'trash') next.deletedAt = stamp(); else delete next.deletedAt;
+      assertCapacity(replaced('works', next)); Object.assign(work, next); if (operation === 'restore') delete work.deletedAt;
+      await persist(); return { work: publicWork(work) };
+    });
+  }
+  async function runJob(job) {
+    const controller = controllers.get(job.id); let scratch;
+    try {
+      if (controller.signal.aborted) throw fail(499, 'Video editing was canceled.'); job.status = 'running'; job.updatedAt = stamp(); await persist(); observe(job);
+      const source = await resolveSource(job.sourceId), watermark = job.settings.watermark.enabled && job.settings.watermark.type === 'image' ? await resolveSource(job.settings.watermark.imageSourceId) : null;
+      scratch = await anchor(jobs.owned(job.id)); const filename = scratch.owned('result.' + job.settings.output.format); let last = 0;
+      const result = await media.render({ source, settings: job.settings, outputFile: filename, scratchDirectory: scratch.root, fonts: await fonts(), watermark, mode: job.mode, start: job.start, duration: job.duration, signal: controller.signal, onProgress: value => {
+        job.progress = Math.max(job.progress || 0, Math.min(value, 0.99)); job.updatedAt = stamp(); if (clock() - last > 1500) { last = clock(); persist().catch(() => {}); observe(job); }
+      } });
+      await source.assertCurrent(); await watermark?.assertCurrent(); if (controller.signal.aborted) throw fail(499, 'Video editing was canceled.');
+      await fs.writeFile(scratch.owned('poster.png'), await media.poster(filename, controller.signal), { flag: 'wx', mode: 0o600 });
+      job.result = { width: result.width, height: result.height, duration: result.duration, fps: result.fps, hasAudio: result.hasAudio, format: job.settings.output.format, mode: job.mode, sourceStart: result.sourceStart };
+      job.resultSignature = signature(await fs.stat(filename, { bigint: true })); job.status = 'succeeded'; job.progress = 1;
+    } catch (error) {
+      job.status = controller.signal.aborted || error.statusCode === 499 ? 'canceled' : 'failed'; job.error = { code: error.code || 'video_edit_failed', message: String(error.message || 'The render failed.').slice(0, 2000) };
+      // Failed/canceled scratch outputs are not Assets. Remove only exact files
+      // created by this job; source snapshots and saved exports are untouched.
+      if (scratch) try { await scratch.guard(); for (const name of await fs.readdir(scratch.root)) if (/^(?:result\.(?:mp4|webm)|poster\.png|subtitles\.srt|text-\d+\.txt)$/.test(name)) { const filename = scratch.owned(name), info = await fs.lstat(filename); if (info.isFile() && !info.isSymbolicLink()) await fs.unlink(filename); } } catch { /* Retain inaccessible scratch files instead of guessing. */ }
+    }
+    finally { job.updatedAt = stamp(); await persist().catch(() => {}); controllers.delete(job.id); observe(job); }
+  }
+  function pump() {
+    if (running || closed || !jobQueue.length) return;
+    const job = jobQueue.shift(); running = runJob(job).finally(() => { running = null; pump(); });
+  }
+  async function render(workId, body) {
+    strict(body, ['expectedRevision', 'requestId', 'mode', 'start', 'duration']);
+    if (!requestId(body.requestId) || !['preview', 'export'].includes(body.mode)) throw fail(400, 'Provide a unique request ID and preview or export mode.');
+    if (body.start !== undefined && (typeof body.start !== 'number' || !Number.isFinite(body.start) || body.start < 0) || body.duration !== undefined && (typeof body.duration !== 'number' || !Number.isFinite(body.duration) || body.duration <= 0 || body.duration > 30)) throw fail(400, 'Choose a preview range up to 30 seconds.');
+    return mutate(async () => {
+      const work = getWorkRecord(workId), repeated = state.jobs.find(job => job.requestId === body.requestId);
+      if (repeated) { if (repeated.workId !== workId || repeated.workRevision !== body.expectedRevision || repeated.mode !== body.mode || repeated.start !== body.start || repeated.duration !== body.duration) throw fail(409, 'This request ID belongs to another editing request.'); return { job: publicJob(repeated) }; }
+      expected(work, body); if (work.deletedAt || !work.sourceId) throw fail(409, 'Open an active editing work and add its video first.');
+      if (state.jobs.filter(active).length >= VIDEO_EDIT_LIMITS.pendingJobs) throw fail(429, 'Finish pending video editing jobs before starting another.');
+      const source = getSourceRecord(work.sourceId); videoEditRange(work.settings, source);
+      const job = { id: 'evj_' + randomUUID(), requestId: body.requestId, workId, workRevision: work.revision, workName: work.name, sourceId: work.sourceId, sourceRevision: source.revision,
+        settings: structuredClone(work.settings), mode: body.mode, ...(body.start === undefined ? {} : { start: body.start }), ...(body.duration === undefined ? {} : { duration: body.duration }), status: 'queued', progress: 0, createdAt: stamp(), updatedAt: stamp() };
+      assertCapacity({ ...state, jobs: [...state.jobs, job] }); state.jobs.push(job); controllers.set(job.id, new AbortController()); jobQueue.push(job);
+      try { await persist(); } catch (error) { state.jobs = state.jobs.filter(value => value.id !== job.id); controllers.delete(job.id); const index = jobQueue.indexOf(job); if (index >= 0) jobQueue.splice(index, 1); throw error; }
+      pump(); return { job: publicJob(job) };
+    });
+  }
+  async function getJob(jobId) { open(); return { job: publicJob(getJobRecord(jobId)) }; }
+  async function cancelJob(jobId) {
+    return mutate(async () => { const job = getJobRecord(jobId); if (!active(job)) return { job: publicJob(job) }; controllers.get(jobId)?.abort(); const queued = jobQueue.indexOf(job); if (queued >= 0) { jobQueue.splice(queued, 1); controllers.delete(job.id); job.status = 'canceled'; job.updatedAt = stamp(); await persist(); } return { job: publicJob(job) }; });
+  }
+  async function saveJob(jobId, body = {}) {
+    strict(body, ['name', 'folder']);
+    return track(() => mutate(async () => {
+      const job = getJobRecord(jobId); if (job.saved) { await checkedFile(job.saved.path); return { job: publicJob(job), asset: structuredClone(job.saved) }; }
+      if (job.status !== 'succeeded' || job.mode !== 'export') throw fail(409, 'Finish a full export before saving it to Assets.');
+      if (typeof indexVideoAsset !== 'function') throw fail(503, 'The video asset owner is unavailable.');
+      const target = body.folder === undefined || body.folder === '' ? output : await anchor(body.folder, false); await target.guard();
+      const scratch = await anchor(jobs.owned(job.id), false), original = scratch.owned('result.' + job.settings.output.format); await checkedFile(original, job.resultSignature);
+      const name = cleanName(body.name, job.workName), filename = target.owned(`${name}-${job.id.slice(4, 12)}.${job.settings.output.format}`);
+      // Reserve the complete bounded Gallery receipt before copying/indexing
+      // an output. A capacity failure must never strand an unrecorded asset.
+      assertCapacity(replaced('jobs', { ...job, saved: { assetId: 'x'.repeat(160), sourceId: 'x'.repeat(160), path: filename, name, savedAt: stamp() } }));
+      try { await fs.copyFile(original, filename, constants.COPYFILE_EXCL); }
+      catch (error) { if (error.code !== 'EEXIST') throw error; await checkedFile(filename); if (await hashFile(filename) !== await hashFile(original)) throw fail(409, 'The output name already belongs to different media. Choose another name.'); }
+      await target.guard(); await checkedFile(original, job.resultSignature);
+      const source = getSourceRecord(job.sourceId), provenance = { schemaVersion: 1, kind: 'video-edit', workId: job.workId, workRevision: job.workRevision, jobId: job.id,
+        source: { sourceId: source.id, revision: source.revision, ...(source.assetId ? { assetId: source.assetId, originalRevision: source.originalRevision } : {}) }, settings: structuredClone(job.settings), originalPreserved: true };
+      const asset = await indexVideoAsset(filename, { videoGeneration: provenance, outputRoot: target.root, expectedSignature: signature(await fs.stat(filename, { bigint: true })) });
+      if (typeof asset?.assetId !== 'string' || asset.assetId.length > 160 || typeof asset.sourceId !== 'string' || asset.sourceId.length > 160) throw fail(500, 'The Gallery returned an invalid edited-video receipt.');
+      job.saved = { assetId: asset.assetId, sourceId: asset.sourceId, path: filename, savedAt: stamp(), name }; await persist(); return { job: publicJob(job), asset: structuredClone(job.saved) };
+    }));
+  }
+  async function openFile(filename, mime, revision) { const before = await checkedFile(filename), handle = await fs.open(filename, constants.O_RDONLY | (constants.O_NOFOLLOW || 0)); try { if (signature(await handle.stat({ bigint: true })) !== signature(before)) throw fail(409, 'The editing file changed before opening.'); return { handle, mime, size: Number(before.size), cacheKey: revision || signature(before) }; } catch (error) { await handle.close(); throw error; } }
+  async function sourceFile(sourceId, poster = false) { const source = await resolveSource(sourceId); return openFile(poster && source.mediaType === 'video' ? sources.owned(source.id + '.poster.png') : source.path, poster || source.mediaType === 'image' ? 'image/png' : videoTypes[source.extension], source.revision); }
+  async function jobFile(jobId, poster = false) { const job = getJobRecord(jobId); if (job.status !== 'succeeded') throw fail(409, 'Wait for this video render to finish.'); await jobs.guard(); const scratch = await anchor(jobs.owned(job.id), false), filename = scratch.owned(poster ? 'poster.png' : 'result.' + job.settings.output.format); if (!poster) await checkedFile(filename, job.resultSignature); return openFile(filename, poster ? 'image/png' : job.settings.output.format === 'webm' ? 'video/webm' : 'video/mp4'); }
+  async function referenceUsage() {
+    const referenced = new Set(state.works.flatMap(work => [work.sourceId, work.settings.watermark.imageSourceId]).filter(Boolean));
+    for (const job of state.jobs) if (active(job)) { referenced.add(job.sourceId); if (job.settings.watermark.imageSourceId) referenced.add(job.settings.watermark.imageSourceId); }
+    return { assetIds: new Set(state.sources.filter(source => referenced.has(source.id) && source.assetId).map(source => source.assetId)), complete: true };
+  }
+  async function handle({ method = 'GET', path: pathname, body = {}, query = new URLSearchParams(), signal } = {}) {
+    if (!pathname?.startsWith('/api/edit-video')) return null;
+    const base = '/api/edit-video', tail = pathname.slice(base.length); let match;
+    if (method === 'GET' && tail === '/capabilities') return { data: await catalog() };
+    if (tail === '/works' && method === 'GET') return { data: await listWorks({ trash: query.get('trash') === 'true' }) };
+    if (tail === '/works' && method === 'POST') return { status: 201, data: await createWork(body) };
+    if (tail === '/sources' && method === 'POST') return { status: 201, data: await putSource(body) };
+    if (tail === '/images' && method === 'POST') return { status: 201, data: await putImage(body) };
+    if (tail === '/uploads' && method === 'POST') return { status: 201, data: await createUpload(body) };
+    if ((match = /^\/uploads\/([^/]+)\/chunks$/.exec(tail)) && method === 'POST') return { data: await uploadChunk(match[1], body) };
+    if ((match = /^\/uploads\/([^/]+)\/complete$/.exec(tail)) && method === 'POST') return { data: await completeUpload(match[1]) };
+    if ((match = /^\/uploads\/([^/]+)\/cancel$/.exec(tail)) && method === 'POST') return { data: await cancelUpload(match[1]) };
+    if ((match = /^\/works\/([^/]+)$/.exec(tail))) { if (method === 'GET') return { data: await getWork(match[1]) }; if (method === 'PUT') return { data: await updateWork(match[1], body) }; }
+    if ((match = /^\/works\/([^/]+)\/(trash|restore|purge)$/.exec(tail)) && method === 'POST') return { data: await changeWork(match[1], body, match[2]) };
+    if ((match = /^\/works\/([^/]+)\/render$/.exec(tail)) && method === 'POST') return { status: 202, data: await render(match[1], body) };
+    if ((match = /^\/jobs\/([^/]+)$/.exec(tail)) && method === 'GET') return { data: await getJob(match[1]) };
+    if ((match = /^\/jobs\/([^/]+)\/cancel$/.exec(tail)) && method === 'POST') return { data: await cancelJob(match[1]) };
+    if ((match = /^\/jobs\/([^/]+)\/save$/.exec(tail)) && method === 'POST') return { data: await saveJob(match[1], body) };
+    if ((match = /^\/sources\/([^/]+)\/(file|poster)$/.exec(tail)) && method === 'GET') return { file: await sourceFile(match[1], match[2] === 'poster') };
+    if ((match = /^\/jobs\/([^/]+)\/(file|poster)$/.exec(tail)) && method === 'GET') return { file: await jobFile(match[1], match[2] === 'poster') };
+    if (tail === '/color-match' && method === 'POST') {
+      if (typeof colorMatch !== 'function') throw fail(503, 'Colour matching is unavailable.');
+      return { data: { match: await track(async () => { const controller = new AbortController(); matchingControllers.add(controller);
+        try { return await colorMatch(body, { resolveSource, signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal }); }
+        finally { matchingControllers.delete(controller); }
+      }) } };
+    }
+    return null;
+  }
+  const busy = () => pending.size > 0 || state.jobs.some(active);
+  async function close() { if (closing) return closing; closed = true; for (const controller of [...controllers.values(), ...matchingControllers]) controller.abort(); for (const job of jobQueue.splice(0)) { job.status = 'canceled'; job.updatedAt = stamp(); } media.close(); closing = (async () => { await Promise.allSettled([...pending, serial, running].filter(Boolean)); await persist(); await store.flush(); })(); return closing; }
+  return { catalog, listWorks, createWork, getWork, updateWork, putSource, putImage, createUpload, uploadChunk, completeUpload, cancelUpload, render, getJob, cancelJob, saveJob,
+    trashWork: (workId, body) => changeWork(workId, body, 'trash'), restoreWork: (workId, body) => changeWork(workId, body, 'restore'), purgeWork: (workId, body) => changeWork(workId, body, 'purge'),
+    resolveSource, referenceUsage, handle, busy, activeCount: () => pending.size + state.jobs.filter(active).length, activityJobs: () => state.jobs.filter(active).map(publicJob), close };
+}

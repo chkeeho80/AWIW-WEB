@@ -6,6 +6,9 @@ export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postproce
   if (pathname === '/api/character-studio/pack/import') return 64 * 1024 * 1024 + 1024;
   if (['/api/character-studio/collection', '/api/character-studio/collection/import'].includes(pathname)) return 4 * 1024 * 1024;
   if (pathname === '/api/mcp-composers/image-edit-native/generate') return 3 * 1024 * 1024;
+  if (/^\/api\/edit-video\/uploads\/[A-Za-z0-9_-]+\/chunks$/.test(pathname)) return 2 * 1024 * 1024;
+  if (pathname === '/api/edit-video/images') return 14 * 1024 * 1024;
+  if (pathname.startsWith('/api/edit-video/')) return 1024 * 1024;
   if (/^\/api\/synavique\/rooms\/[a-zA-Z0-9-]+\/attachments\/[a-zA-Z0-9-]+\/chunks$/.test(pathname)) return 2 * 1024 * 1024;
   if (pathname.startsWith('/api/mcp/operations')) return 300 * 1024;
   if (pathname.startsWith('/api/director/') || pathname.startsWith('/api/music-video/')) return 1024 * 1024;

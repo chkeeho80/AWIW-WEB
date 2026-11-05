@@ -97,6 +97,7 @@ export const directorMcpFilmEditSchema = z.strictObject({ ...mutation, repairs: 
     gain: z.tuple([z.number().finite().min(0.5).max(2), z.number().finite().min(0.5).max(2), z.number().finite().min(0.5).max(2)]),
     offset: z.tuple([z.number().finite().min(-32).max(32), z.number().finite().min(-32).max(32), z.number().finite().min(-32).max(32)]),
     gamma: z.tuple([z.number().finite().min(0.5).max(2), z.number().finite().min(0.5).max(2), z.number().finite().min(0.5).max(2)]).optional(),
+    curves: z.tuple([z.array(z.number().finite().min(0).max(255)).length(17),z.array(z.number().finite().min(0).max(255)).length(17),z.array(z.number().finite().min(0).max(255)).length(17)]).optional().describe('Optional three monotone channel curves sampled at 17 uniformly spaced input values from 0 to 255. Bounded fixed picture correction; never proof of continuity.'),
   }).optional().describe('Optional RGB gain/offset for this placed picture only. Does not change original source, timing or audio. Inspect actual rendered pixels; source evidence is not graded output.'),
 })).min(1).max(96) }).refine(value => new Set(value.placements.map(item => item.id)).size === value.placements.length
   && value.placements.every(item => item.sourceOut > item.sourceIn));

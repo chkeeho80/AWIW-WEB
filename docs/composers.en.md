@@ -31,7 +31,7 @@ Review the active version before copying, saving, or sending it to Image or Comf
 3. Generate and inspect the result. Optional finishing such as upscaling requires its own ready components.
 4. Save the work or reuse the result's recorded settings for another image.
 
-Existing images can open the Edit workspace. Available basic tools, masks, structural guides, and natural-language editing depend on the chosen method. Compare the output before saving it as a separate result. [MOSS editing](moss-image.md) redraws a whole image and does not guarantee preservation of identity or unrequested details.
+Open existing images in **Edit → Image**. The image composer retains new-image generation and generation references; basic editing, masks, structural guides, and natural-language editing of existing images live in the editing workspace. Support depends on the selected method. Compare the output before saving a separate result. [MOSS editing](moss-image.md) redraws a whole image and does not guarantee preservation of identity or unrequested details. Existing saved work, presets, asset links, and MCP editing routes remain available.
 
 ## Character
 
@@ -78,6 +78,29 @@ Each **Director** start screen lists recent saved works, newest first. A work wi
 **AI Influencer** also supports new and saved works, with a separate AI conversation for each short video. Discuss the character and scene or request the shared production tools. These conversations remain separate from existing SYNAVIQUE and Film chats. Older browser drafts are retained when brought into saved works.
 
 Music Video and Radio Drama currently provide start screens for browsing existing saved works. New production remains unavailable.
+
+## Finish with Edit
+
+**Edit** revises existing images and videos. Select **Edit image** or **Edit video** from Assets, or import a local file in Edit. Sending a result into the editor does not start another generation or render.
+
+**Edit → Image** reuses the existing basic and AI image editing tools. Choose supported crop, size, rotation, color, and other controls, compare with the original, then save a separate result. Generation and editing work are distinguished in their respective saved-work lists. Character edits retain their original character context and return through the existing apply-to-character flow.
+
+**Edit → Video** retains these controls in one saved project:
+
+- Import an asset or external video and select the source range.
+- Output dimensions/aspect, contain/cover, crop/padding, and top/bottom letterbox bars.
+- A title and text/image watermark with size, position, and opacity controls.
+- Manually authored captions and UTF-8 SRT import. Times refer to the original source video.
+- Brightness, contrast, saturation, gamma, a fixed RGB transform, and before/after playback comparison.
+- Original-audio mute, gain, fades, and MP4 or WebM output.
+
+**Save work**, **Make preview**, **Full export**, and **Save result** are separate operations. Preview start is relative to the trimmed edit and previews are limited to 30 seconds. Save the current settings, make a preview, and inspect actual picture and sound. If settings change, check whether a retained preview still matches them. Save a completed full export to Assets. A chosen destination applies only to that result; the original is never overwritten.
+
+Saving detects a work changed in another window. Reload its saved version or preserve the current draft before deciding which changes to apply. Watch progress or stop a running render. If a browser connection is lost, retrieve the already-submitted job before starting another.
+
+The saved-work Trash supports restore and **permanent removal of the edit project record only**. Original assets, imported source copies, and saved output files remain. Delete a result asset separately in Assets.
+
+Color matching proposes one fixed adjustment using a reference video with the same scene and composition. It does not establish quality acceptance: inspect encoded skin, sky, clothing, and the whole shot over time after applying it. This editor currently targets SDR; automatic speech subtitles, word timing, and automatic cut editing are not provided. Manual editing needs no subscription connection. A connected AI uses [the same API and MCP contract](api.en.md#shared-edit-contracts).
 
 ## Save, reopen, and recover
 

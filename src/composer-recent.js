@@ -32,6 +32,7 @@ export function composerRecentMediaUrl(value) {
   if(url.origin!=='http://localhost'||url.hash)return '';
   const id='[A-Za-z0-9_-]{1,200}',simple=new RegExp('^/api/(?:gallery/images/'+id+'/(?:thumbnail|file|preview|audio)|voice/(?:sources|runs)/'+id+'/file|image-postprocessing/sources/'+id+'/file|comfy/environments/'+id+'/(?:(?:video|music|radio)/sources/'+id+'/file|video/project-exports/'+id+'/(?:file|preview)|video/project-sources/(?:asset/'+id+'|job/'+id+'/[0-9]{1,5})/file|image-edit/results/'+id+'/file|image/edit/(?:sources|results)/'+id+'/file))$');
   if(simple.test(url.pathname)&&!url.search)return value;
+  if(new RegExp('^/api/edit-video/(?:sources|jobs)/'+id+'/(?:file|poster)$').test(url.pathname)&&!url.search)return value;
   if(new RegExp('^/api/comfy/environments/'+id+'/output$').test(url.pathname)){
     const keys=[...url.searchParams.keys()];
     if(keys.length===2&&keys.includes('promptId')&&keys.includes('index')&&identifier(url.searchParams.get('promptId'))&&/^\d{1,5}$/.test(url.searchParams.get('index')||''))return value;
@@ -51,12 +52,13 @@ export function composerRecentPreview(item) {
 }
 
 const previewStatus = value => ['loading','pending','unavailable'].includes(value)?value:'no-result';
-const previewLabel=(preview,status)=>composerStartText(preview?.source==='input'?'sourcePreview':preview?.type==='audio'?'audioResult':preview?.type==='text'?'textResult':status==='unavailable'?'previewUnavailable':preview||status==='loading'?'previewLoading':status==='pending'?'resultPending':'noResult');
+const sourcePreviewLabel=preview=>composerStartText(preview?.type==='video'?'sourceVideo':'sourcePreview');
+const previewLabel=(preview,status)=>preview?.source==='input'?sourcePreviewLabel(preview):composerStartText(preview?.type==='audio'?'audioResult':preview?.type==='text'?'textResult':status==='unavailable'?'previewUnavailable':preview||status==='loading'?'previewLoading':status==='pending'?'resultPending':'noResult');
 function mediaMarkup(preview,status,icon,title){
   const fallback=`<span class="composer-recent-placeholder" aria-hidden="true">${renderIcon(icon,{size:26})}<small data-composer-recent-status>${workEscape(previewLabel(preview,status))}</small></span>`;
   if(preview?.type==='text')return `<span class="composer-recent-text">${workEscape(preview.text)}</span>`;
   const media=preview?.type==='image'?`<img data-composer-recent-image src="${workEscape(preview.src)}" alt="" loading="lazy" decoding="async">`:preview?.type==='video'?`<video data-composer-recent-video data-composer-recent-src="${workEscape(preview.src)}"${preview.poster?` poster="${workEscape(preview.poster)}"`:''} preload="none" muted playsinline aria-label="${workEscape(title)}"></video>`:'';
-  return fallback+media+(preview?.source==='input'?`<span class="composer-recent-source">${workEscape(composerStartText('sourcePreview'))}</span>`:'');
+  return fallback+media+(preview?.source==='input'?`<span class="composer-recent-source">${workEscape(sourcePreviewLabel(preview))}</span>`:'');
 }
 const audioMarkup=(preview,title)=>preview?.type==='audio'?`<audio class="composer-recent-player" data-composer-recent-player controls preload="none" src="${workEscape(preview.src)}" aria-label="${workEscape(composerStartText('listenResult',{title}))}"></audio>`:'';
 

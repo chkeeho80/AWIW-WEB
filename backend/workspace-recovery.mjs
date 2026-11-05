@@ -1,11 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
-import { lstat, readdir, realpath } from 'node:fs/promises';
+import { lstat, readdir, realpath, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { readStartupState } from './saved-work-startup.mjs';
 
 const musicVideoFile = /^[a-f0-9-]{36}\.json$/;
-const names = new Set(['director', 'radioAi', 'musicVideo', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'promptReferences', 'synavique', 'composerWorks', 'characterStudio']);
+const names = new Set(['director', 'radioAi', 'musicVideo', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'promptReferences', 'synavique', 'composerWorks', 'characterStudio', 'editVideo']);
 const unavailable = workspace => Object.assign(new Error('Saved workspace state could not be checked. Retry preparing this workspace; its original files were preserved.'),
   { statusCode: 503, code: 'workspace_recovery_unavailable', workspace });
 const samePath = (left, right) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
@@ -55,6 +55,13 @@ export async function workspaceNeedsRecovery(name, { dataDir } = {}) {
   if (name === 'composerWorks' || name === 'characterStudio') return false;
   try {
     const root = await plainRecoveryPath(dataDir, { allowMissing: true });
+    if(name==='editVideo'){
+      const directory=join(root,'edit-video'),filename=join(directory,'state.json');
+      await plainRecoveryPath(directory,{allowMissing:true});const info=await exists(filename);if(!info)return false;
+      if(!info.isFile()||info.isSymbolicLink()||info.size>64*1024**2||!samePath(await realpath(filename),filename))throw new Error('Invalid editing state boundary.');
+      const value=JSON.parse(await readFile(filename,'utf8'));if(value.version!==1||!Array.isArray(value.jobs))throw new Error('Invalid editing state.');
+      return value.jobs.some(job=>['queued','running'].includes(job.status));
+    }
     if (name === 'radioAi' || name === 'voice') {
       const filename = name === 'radioAi' ? join(root, 'radio-ai', 'runs.json') : join(root, 'voice', 'state.json');
       const state = await readStartupState(filename, name === 'radioAi' ? 'radio-ai' : 'voice');

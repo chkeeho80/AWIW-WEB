@@ -5,6 +5,8 @@ import { createAppVideoTools } from '../mcp/app-video-tools.mjs';
 import { createAssetTools } from '../mcp/asset-tools.mjs';
 import { createMediaResultTools } from '../mcp/media-results.mjs';
 import { createAppCharacterTools } from '../mcp/app-character-tools.mjs';
+import {createAppVideoEditTools} from '../mcp/app-video-edit-tools.mjs';
+import {createAppImageTransformTools} from '../mcp/app-image-transform-tools.mjs';
 import { nativeComposerFailure } from '../mcp/native-composer-projections.mjs';
 
 // A work conversation can use ordinary shared Composer functions. These are
@@ -12,6 +14,7 @@ import { nativeComposerFailure } from '../mcp/native-composer-projections.mjs';
 // Installation, arbitrary graphs/paths, deletion and permission changes are not
 // part of this production conversation's tool contract.
 const characterResources=createAppCharacterTools({}).filter(tool=>tool.appEffect?.confirmation==='none'&&tool.annotations?.destructiveHint!==true).map(tool=>tool.name);
+const editResources=[...createAppVideoEditTools({}),...createAppImageTransformTools({})].filter(tool=>tool.appEffect?.confirmation==='none'&&!tool.annotations?.destructiveHint&&!tool.name.includes('upload_')).map(tool=>tool.name);
 export const DIRECTOR_SHARED_COMPOSER_TOOLS = Object.freeze([
   'awiw_image_catalog', 'awiw_image_generate', 'awiw_image_job_get', 'awiw_image_save',
   'awiw_image_advanced_catalog', 'awiw_image_advanced_prepare', 'awiw_image_advanced_generate',
@@ -29,6 +32,7 @@ export const DIRECTOR_SHARED_COMPOSER_TOOLS = Object.freeze([
   'awiw_voice_run_get', 'awiw_voice_run_cancel',
   'awiw_assets_search', 'awiw_asset_get', 'awiw_asset_reuse_settings', 'awiw_media_results_get',
   ...characterResources,
+  ...editResources,
 ]);
 const characterGenerates=new Set(['awiw_character_candidate_generate','awiw_character_reference_generate']);
 const characterSaves=new Set(['awiw_character_job_get','awiw_character_result_save']);
@@ -118,7 +122,7 @@ export function createDirectorComposerTools({ projectId, sharedRequest, getProje
   } };
   const registry = [
     ...createImageTools(adapter), ...createAppNativeComposerTools(adapter), ...createComposerTools(adapter),
-    ...createAppVideoTools(adapter), ...createAssetTools(adapter), ...createMediaResultTools(adapter), ...createAppCharacterTools(adapter),
+    ...createAppVideoTools(adapter), ...createAssetTools(adapter), ...createMediaResultTools(adapter), ...createAppCharacterTools(adapter), ...createAppVideoEditTools(adapter), ...createAppImageTransformTools(adapter),
   ];
   const byName = new Map(registry.map(tool => [tool.name, tool]));
   if (DIRECTOR_SHARED_COMPOSER_TOOLS.some(name => !byName.has(name))) throw new TypeError('The original shared Composer registry changed.');

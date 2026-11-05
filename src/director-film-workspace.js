@@ -9,6 +9,7 @@ import {createDirectorWorkDeletionDialog} from './director-work-delete-dialog.js
 import {createDirectorFilmChat} from './director-film-chat.js';
 import {createDirectorFilmCanvas} from './director-film-canvas.js';
 import {bindComposerSplitters} from './composer-regions.js';
+import {videoEditorAssetRoute} from './video-edit-entry.js';
 import {createWorkspaceLoading} from './workspace-loading.js';
 import {renderDirectorStart,bindDirectorStartThumbnails} from './director-start.js';
 
@@ -158,6 +159,9 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
     if(legacyPlayerKey!==key){stopLegacyPlayer();legacyPlayerKey=key;const playerHost=panel.querySelector('[data-ff-legacy-player]');playerHost.replaceChildren();if(current){const player=host.ownerDocument.createElement('video');player.controls=true;player.preload='metadata';player.src=current.url;player.setAttribute('aria-label',tr('playback'));playerHost.append(player);}}
     panel.querySelector('[data-ff-legacy-player]').hidden=!current;
     const asset=panel.querySelector('[data-ff-legacy-asset]');asset.hidden=!validId(current?.assetId);asset.href=asset.hidden?'#director/film':'#assets/videos?asset='+encodeURIComponent(current.assetId);
+    let edit=panel.querySelector('[data-ff-legacy-edit]');const editRoute=videoEditorAssetRoute(current?.assetId);
+    if(!edit){edit=host.ownerDocument.createElement('a');edit.className='button';edit.dataset.ffLegacyEdit='';edit.textContent=t('videoEditEntry.open');asset.after(edit);}
+    edit.hidden=!editRoute;edit.href=editRoute||'#director/film';
     patchRegion(panel.querySelector('[data-ff-legacy-records]'),`<details data-cd-detail="legacy-story"><summary>${esc(tr('story'))}</summary><h3>${esc(source.title||project.name)}</h3><p>${esc(source.synopsis||project.idea||'')}</p>${source.script||project.script?`<p class="ff-preserve-lines">${esc(source.script||project.script)}</p>`:''}${project.plan?.shots?.length?`<ol>${project.plan.shots.map(shot=>`<li><strong>${esc(shot.title||shot.id)}</strong><p>${esc(shot.description||shot.action||'')}</p></li>`).join('')}</ol>`:''}</details><details data-cd-detail="legacy-notes"><summary>${esc(tr('notes'))} · ${notes.length}</summary>${notes.length?`<ul>${notes.map(note=>`<li>${esc(note.text||note.comment||'')}${note.applied?` <span class="cd-muted">${esc(filmText('applied'))}</span>`:''}</li>`).join('')}</ul>`:`<p>${esc(tr('noNotes'))}</p>`}</details>`);
   }
   function paintFilmLayout(){

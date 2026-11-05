@@ -25,7 +25,7 @@
 /* Image, Video and Prompt headings sit outside their inset body. Music and
    Radio already place both heading and body inside the same padded scroll. */
 :root[data-ui="studio"][data-studio-page] #main :is(
-  .ci-create-pane > .studio-heading,.video-studio-heading,.p-studio-heading
+  .ci-create-pane > .studio-heading,.ci-edit-pane > .studio-heading,.video-studio-heading,.p-studio-heading
 ) {
   width:calc(100% - 2 * var(--studio-frame-inset));
   max-width:var(--studio-frame-content-max);

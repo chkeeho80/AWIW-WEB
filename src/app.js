@@ -75,6 +75,8 @@ const lazyWorkspaceOptions = {text:key=>t('shell.'+key),onError:message=>toast(m
 const prepareWorkspace = createWorkspacePreparation();
 const videoComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./composer-video.js'),create:module=>module.createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)})});
+const videoEditor = createLazyWorkspace({...lazyWorkspaceOptions,
+  load:()=>import('./edit-video.js'),create:module=>module.createVideoEditor({icon,escapeHtml,toast,navigate}),styles:['/src/edit-video.css']});
 const productionAssets = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./production-assets.js'),create:module=>module.createProductionAssets({icon,escapeHtml,openMedia:showImage}),
   styles:['/src/production-assets.css']});
@@ -114,7 +116,7 @@ const prompts = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepare
   }});
   return workspace;
 }});
-const mediaOptions={icon,escapeHtml,toast,navigate,openMedia:showImage,openImage:data=>imageComposer.openImage(data),openImageSettings:data=>imageComposer.openSettings(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openVideoSettings:data=>videoComposer.openSettings(data),openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openPrompt: draft => prompts.openFromAsset(draft),openPromptReference:data=>prompts.openReferenceImage(data),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data)};
+const mediaOptions={icon,escapeHtml,toast,navigate,openMedia:showImage,openImage:data=>imageComposer.openImage(data),openImageSettings:data=>imageComposer.openSettings(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openVideoEdit:data=>videoEditor.openAsset(data),openVideoSettings:data=>videoComposer.openSettings(data),openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openPrompt: draft => prompts.openFromAsset(draft),openPromptReference:data=>prompts.openReferenceImage(data),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data)};
 const assets = createGallery({...mediaOptions,mediaType:'image'});
 const videoAssets = createGallery({...mediaOptions,mediaType:'video'});
 const musicAssets = createGallery({...mediaOptions,mediaType:'audio'});
@@ -136,7 +138,7 @@ const curateWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=
 const contentRatings=createContentRatingControl({onChange:prefs=>{civitai.setContentRatings(prefs);curate.setContentRatings(prefs);updates.setContentRatings(prefs);studio.setContentRatings(prefs);}});
 function applyAssetRoute(route,options={}){
   const same=mountedRoute===route.base;
-  const utilityQueryChanged=['activity/all','tasks/all','director/ai-influencer'].includes(route.base)&&mountedUtilityQuery!==new URLSearchParams(location.hash.split('?')[1]||'').toString();
+  const utilityQueryChanged=['activity/all','tasks/all','director/ai-influencer','edit/video','edit/image'].includes(route.base)&&mountedUtilityQuery!==new URLSearchParams(location.hash.split('?')[1]||'').toString();
   const homeEntry=homeNavigationHash===location.hash;if(homeEntry)homeNavigationHash='';
   if(!same||options.force||utilityQueryChanged||homeEntry)renderRoute({restoreCurrent:options.restoreCurrent===true&&!homeEntry});
   const workspace=route.base==='assets/models'?localModels:route.base==='assets/images'?assets:route.base==='assets/videos'?videoAssets:route.base==='assets/music'?musicAssets:null;
@@ -178,7 +180,7 @@ function renderRoute({restoreCurrent=false}={}) {
   localModels.unmount();
   localComponents.unmount();
   synaviqueWorkspace.unmount();directorComposer.unmount();characterStudio.unmount();aiInfluencer.unmount();aiInfluencerCreate.unmount();musicVideoSavedWorkspace.unmount();radioSavedWorkspace.unmount();productionAssets.unmount();characterAssets.unmount();
-  assets.unmount();videoAssets.unmount();musicAssets.unmount();prompts.unmount?.();imageComposer.unmount();videoComposer.unmount();musicComposer.unmount();voiceComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
+  assets.unmount();videoAssets.unmount();musicAssets.unmount();prompts.unmount?.();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
   const category = categories.find(c=>c.id === categoryId) || categories[0];
@@ -186,7 +188,7 @@ function renderRoute({restoreCurrent=false}={}) {
   const changed = state.category !== category.id || state.leaf !== leaf[0];
   state.category=category.id; state.leaf=leaf[0]; state.lastLeaves[category.id]=leaf[0]; state.navOpen=false;
   mountedRoute=category.id+'/'+leaf[0];
-  document.documentElement.dataset.studioPage = ({'synavique/chat':'synavique-chat','composer/prompt':'prompt-composer','composer/image':'image','composer/video':'video','director/film':'director','composer/character-studio':'character-studio','director/ai-influencer':'ai-influencer','composer/music':'music','composer/voice':'voice','director/music-video':'music-video','director/radio':'radio','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/prompts':'prompts-library','assets/production':'production-materials','assets/characters':'character-references','comfy/launcher':'comfy-launcher','comfy/workspace':'comfy-workspace','comfy/model-hub':'comfy-model-hub','comfy/updates':'comfy-updates','comfy/custom-nodes':'comfy-nodes','comfy/console':'comfy-console','civitai/curate':'civitai-curate','civitai/search':'civitai-search','civitai/studio':'civitai-studio','civitai/updates':'civitai-updates','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/downloads':'settings-downloads','settings/updates':'settings-updates'})[mountedRoute] || '';
+  document.documentElement.dataset.studioPage = ({'synavique/chat':'synavique-chat','composer/prompt':'prompt-composer','composer/image':'image','edit/image':'image','edit/video':'video-edit','composer/video':'video','director/film':'director','composer/character-studio':'character-studio','director/ai-influencer':'ai-influencer','composer/music':'music','composer/voice':'voice','director/music-video':'music-video','director/radio':'radio','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/prompts':'prompts-library','assets/production':'production-materials','assets/characters':'character-references','comfy/launcher':'comfy-launcher','comfy/workspace':'comfy-workspace','comfy/model-hub':'comfy-model-hub','comfy/updates':'comfy-updates','comfy/custom-nodes':'comfy-nodes','comfy/console':'comfy-console','civitai/curate':'civitai-curate','civitai/search':'civitai-search','civitai/studio':'civitai-studio','civitai/updates':'civitai-updates','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/downloads':'settings-downloads','settings/updates':'settings-updates'})[mountedRoute] || '';
   const utilityParams=new URLSearchParams(location.hash.split('?')[1]||'');
   mountedUtilityQuery=utilityParams.toString();
   syncNav();
@@ -194,7 +196,7 @@ function renderRoute({restoreCurrent=false}={}) {
   const {categoryTitle,pageTitle,documentTitle}=navigationTitles(category,leaf);
   document.body.classList.toggle('activity-page',activityPage);
   document.body.classList.toggle('settings-page',category.id==='settings');
-  document.body.classList.toggle('composer-page',['composer','director'].includes(category.id));
+  document.body.classList.toggle('composer-page',['composer','director','edit'].includes(category.id));
   document.body.classList.toggle('director-page',category.id==='director');
   document.body.dataset.workspace=category.id;
   document.body.dataset.workspaceLeaf=leaf[0];
@@ -213,7 +215,9 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='assets'&&leaf[0]==='production') {host.innerHTML='<div id="production-assets-content"></div>';productionAssets.mount($('#production-assets-content'));}
   else if(category.id==='assets'&&leaf[0]==='characters') {host.innerHTML='<div id="character-assets-content"></div>';characterAssets.mount($('#character-assets-content'));}
   else if(category.id==='assets') {const library=leaf[0]==='videos'?videoAssets:leaf[0]==='music'?musicAssets:assets;host.innerHTML='<div id="assets-content">'+library.render(leaf[0])+'</div>';library.mount($('#assets-content'),leaf[0]);}
-  else if(category.id==='composer'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent});}
+  else if(category.id==='composer'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent,workspace:'create'});}
+  else if(category.id==='edit'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent,workspace:'edit'});}
+  else if(category.id==='edit'&&leaf[0]==='video') {host.innerHTML='<div id="video-editor-content"></div>';videoEditor.mount($('#video-editor-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='video') {host.innerHTML='<div id="video-composer-content"></div>';videoComposer.mount($('#video-composer-content'),{restoreCurrent});}
   else if(category.id==='director'&&leaf[0]==='film') {host.innerHTML='<div id="director-composer-content"></div>';directorComposer.mount($('#director-composer-content'),{restoreCurrent});}
   else if(category.id==='director'&&leaf[0]==='ai-influencer') {
@@ -244,7 +248,7 @@ document.addEventListener('click',e=>{
   const creationLink=e.target.closest('.nav-item[data-category],#section-navigation a');
   if(creationLink&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
     const hash=creationLink.getAttribute('href')||'';
-    if(/^#(?:composer|director)\//.test(hash)){homeNavigationHash=hash;if(location.hash===hash){e.preventDefault();assetNavigation.sync({force:true});}}
+    if(/^#(?:composer|director|edit)\//.test(hash)){homeNavigationHash=hash;if(location.hash===hash){e.preventDefault();assetNavigation.sync({force:true});}}
   }
   if(nav&&state.navOpen){state.navOpen=false;syncNav();$('#main').focus();}
   const action=e.target.closest('[data-action]')?.dataset.action;

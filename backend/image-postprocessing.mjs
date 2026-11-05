@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import { readImageMetadata } from './gallery-metadata.mjs';
 import { parseCubeLut, LUT_MAX_BYTES } from './image-postprocessing-lut.mjs';
 import { managedOutputDirectory, verifiedCharacterOutput } from './generation-output-folders.mjs';
+import { normalizeImageTransformRequest, renderImageTransforms } from './image-postprocessing-transforms.mjs';
 
 export const POSTPROCESS_MAX_BYTES = 64 * 1024 * 1024;
 export const POSTPROCESS_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -113,7 +114,8 @@ export async function createImagePostprocessingService({ directory, outputDirect
   db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS luts(id TEXT PRIMARY KEY,data TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS results(asset_id TEXT PRIMARY KEY,data TEXT NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS results(asset_id TEXT PRIMARY KEY,data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS transform_requests(id TEXT PRIMARY KEY,digest TEXT NOT NULL,data TEXT NOT NULL);`);
   let closed = false, active = 0, closing; const processes = new Set(), saving = new Set(), idleResolvers = [];
   const assertOpen = () => { if (closed) throw fail(503, 'Image editing is closed.'); };
   const sourceDto = item => ({ id: item.id, url: `/api/image-postprocessing/sources/${item.id}/file`, name: item.name, width: item.width, height: item.height, originalAssetId: item.originalAssetId, sourceAssetId: item.sourceAssetId, createdAt: item.createdAt, ...(item.previousPostprocessing ? { previousPostprocessing: item.previousPostprocessing } : {}) });
@@ -198,8 +200,9 @@ export async function createImagePostprocessingService({ directory, outputDirect
     assertOpen(); if (active >= 2) throw fail(429, 'Image editing is busy. Try again in a moment.'); active++;
     let scratch;
     try {
-      const source = await readSource(body.sourceId), designState = stateValue(body.designState);
-      const image = body.dataUrl && !usesUnchangedSource(designState, source) ? await normalizedImage(decodePostprocessingImage(body.dataUrl)) : { buffer: source.buffer, width: source.width, height: source.height };
+      const transform = body.operations !== undefined ? normalizeImageTransformRequest(body) : null;
+      const source = await readSource(body.sourceId), designState = transform ? { schemaVersion:1, operations:transform.operations } : stateValue(body.designState);
+      const image = transform ? await renderImageTransforms(source.buffer,transform.operations) : body.dataUrl && !usesUnchangedSource(designState, source) ? await normalizedImage(decodePostprocessingImage(body.dataUrl)) : { buffer: source.buffer, width: source.width, height: source.height };
       const strength = body.lutStrength === undefined ? 1 : body.lutStrength;
       if (typeof strength !== 'number' || !Number.isFinite(strength) || strength < 0 || strength > 1) throw fail(400, 'LUT strength must be from 0 to 1.');
       const lut = body.lutId ? getLut(body.lutId) : null; let buffer = image.buffer;
@@ -213,7 +216,7 @@ export async function createImagePostprocessingService({ directory, outputDirect
         buffer = await sharp(pixels, { raw: { width: image.width, height: image.height, channels: 4 } }).png().toBuffer();
       }
       const selectedLut = lut ? { ...lutDto(lut), strength } : null;
-      const postprocessing = { schemaVersion: 1, operation: 'basic-image-edit', engine: 'Filerobot', colorSpace: 'srgb', sourceId: source.id, sourceAssetId: source.sourceAssetId, originalAssetId: source.originalAssetId, sourceDigest: source.digest, width: image.width, height: image.height, designState, lut: selectedLut, createdAt: new Date().toISOString() };
+      const postprocessing = { schemaVersion: 1, operation: transform ? 'image-transform' : 'basic-image-edit', engine: transform ? 'Sharp' : 'Filerobot', colorSpace: 'srgb', sourceId: source.id, sourceAssetId: source.sourceAssetId, originalAssetId: source.originalAssetId, sourceDigest: source.digest, width: image.width, height: image.height, designState, lut: selectedLut, createdAt: new Date().toISOString() };
       return { source, buffer, width: image.width, height: image.height, designState, lut: selectedLut, postprocessing };
     } finally { if (scratch) await cleanupScratch(scratch).catch(() => {}); active--; if (!active) for (const done of idleResolvers.splice(0)) done(); }
   }
@@ -235,6 +238,21 @@ export async function createImagePostprocessingService({ directory, outputDirect
     return { ...indexed, url: `/api/gallery/images/${encodeURIComponent(indexed.assetId)}/file`, width: rendered.width, height: rendered.height, postprocessing: provenance, source: sourceDto(source) };
   }
   function save(body) { const job = saveResult(body); saving.add(job); return job.finally(() => saving.delete(job)); }
+  const transformPending=new Map();
+  function transformPreview(body){return preview(normalizeImageTransformRequest(body));}
+  async function transformSave(body){
+    assertOpen();
+    const input=normalizeImageTransformRequest(body);
+    if(!input.requestId)return save(input);
+    const requestDigest=digest(JSON.stringify(input)),prior=db.prepare('SELECT digest,data FROM transform_requests WHERE id=?').get(input.requestId);
+    if(prior){if(prior.digest!==requestDigest)throw fail(409,'This request identity belongs to different image operations.');return JSON.parse(prior.data);}
+    const pending=transformPending.get(input.requestId);
+    if(pending){if(pending.digest!==requestDigest)throw fail(409,'This request identity belongs to different image operations.');return pending.promise;}
+    const promise=save(input).then(result=>{db.prepare('INSERT INTO transform_requests VALUES(?,?,?)').run(input.requestId,requestDigest,JSON.stringify(result));return result;});
+    saving.add(promise);
+    transformPending.set(input.requestId,{digest:requestDigest,promise});
+    try{return await promise;}finally{transformPending.delete(input.requestId);saving.delete(promise);}
+  }
   async function handle({ pathname, path: routePath, method, body } = {}) {
     const route = String(pathname || routePath || '').replace(/\/$/, ''); if (!route.startsWith('/api/image-postprocessing')) return null;
     if (route === '/api/image-postprocessing/sources' && method === 'POST') return { status: 201, data: await createSource(body) };
@@ -244,8 +262,10 @@ export async function createImagePostprocessingService({ directory, outputDirect
     if (route === '/api/image-postprocessing/luts' && method === 'GET') return { data: { items: db.prepare('SELECT id,data FROM luts ORDER BY rowid DESC LIMIT 100').all().map(row => lutDto({ id: row.id, ...JSON.parse(row.data) })) } };
     if (route === '/api/image-postprocessing/preview' && method === 'POST') return { data: await preview(body) };
     if (route === '/api/image-postprocessing/save' && method === 'POST') return { status: 201, data: await save(body) };
+    if (route === '/api/image-postprocessing/transform-preview' && method === 'POST') return { data: await transformPreview(body) };
+    if (route === '/api/image-postprocessing/transform-save' && method === 'POST') return { status: 201, data: await transformSave(body) };
     throw fail(404, 'This image editing action is unavailable.');
   }
   async function close() { if (closing) return closing; closed = true; closing = (async () => { for (const cancel of processes) cancel(fail(503, 'Image editing stopped.')); await Promise.allSettled([...saving, ...(active ? [new Promise(done => idleResolvers.push(done))] : [])]); db.close(); })(); return closing; }
-  return { createSource, getSource: id => sourceDto(getSource(id)), readSource, openSource, addLut, render, preview, save, handle, close };
+  return { createSource, getSource: id => sourceDto(getSource(id)), readSource, openSource, addLut, render, preview, save, transformPreview, transformSave, handle, close };
 }

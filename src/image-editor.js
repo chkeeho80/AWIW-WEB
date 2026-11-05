@@ -821,7 +821,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   async function action(name,value) {
     if(name==='toggle-region'){toggleRegion(value);return;}
     if(name==='back'){onBack();return;}
-    if(name==='hub'){const selection=value==='selection';navigate('comfy',modelHubTarget({environmentId,bundleId:selection?'sam3-selection':moss()?'moss-image-edit':flux3()?'flux3-image-klein':engine==='native-inpaint'||guided()?'qwen-image-2.1-fun-union':'qwen-image-2.1',returnTo:'composer/image'}));return;}
+    if(name==='hub'){const selection=value==='selection';navigate('comfy',modelHubTarget({environmentId,bundleId:selection?'sam3-selection':moss()?'moss-image-edit':flux3()?'flux3-image-klein':engine==='native-inpaint'||guided()?'qwen-image-2.1-fun-union':'qwen-image-2.1',returnTo:'edit/image'}));return;}
     if(name==='launcher'){navigate('comfy','launcher');return;}
     if(name==='workspace'){navigate('comfy','workspace');return;}
     if(name==='resume'&&uncertain){uncertain=false;busy='';error='';paintControls();return;}

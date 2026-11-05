@@ -20,6 +20,13 @@ function sourceRecord(value) {
   return { id: value.id, url: value.url, name: text(value.name), width: value.width, height: value.height, originalAssetId: text(value.originalAssetId), ...(sdrFromHdr ? { sdrFromHdr: true } : {}) };
 }
 
+function savedResultRecord(value, source) {
+  if(!source||!value||value.sourceId!==source.id||typeof value.assetId!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value.assetId))return null;
+  const url='/api/gallery/images/'+encodeURIComponent(value.assetId)+'/file';
+  if(value.url!==url||!assetUrl(value.url))return null;
+  return {assetId:value.assetId,url,sourceId:source.id,...Object.fromEntries(['width','height'].filter(key=>Number.isInteger(value[key])&&value[key]>0&&value[key]<=40000000).map(key=>[key,value[key]]))};
+}
+
 // Drafts contain only an opaque source pointer and editing instructions. They do
 // not embed source or output pixels and cannot refer the editor to remote URLs.
 export function restoreImagePostprocessingDraft(value) {
@@ -32,7 +39,7 @@ export function restoreImagePostprocessingDraft(value) {
     }
   } catch { /* An invalid vendor state must not hide an otherwise valid source. */ }
   return {
-    source, designState, lutId: text(value?.lutId, 128),
+    source, designState, savedResult:savedResultRecord(value?.savedResult,source), lutId: text(value?.lutId, 128),
     lutStrength: Number.isFinite(value?.lutStrength) && value.lutStrength >= 0 && value.lutStrength <= 1 ? value.lutStrength : 1,
     outputFormat: value?.outputFormat === 'hdr-avif' ? 'hdr-avif' : 'png',
     targetNits: Number.isFinite(value?.targetNits) && value.targetNits >= 100 && value.targetNits <= 2000 ? Math.round(value.targetNits) : 650,
@@ -126,7 +133,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
   }
   function exportState() {
     try { const output = captured(); if (output) designState = output.designState; } catch { /* Retain the latest successfully captured instructions. */ }
-    return restoreImagePostprocessingDraft({ source, designState: imagePostprocessingDraftGeometry(designState, source), lutId, lutStrength, outputFormat, targetNits, hdrBackground, dirty });
+    return restoreImagePostprocessingDraft({ source, designState: imagePostprocessingDraftGeometry(designState, source), savedResult:saved?{...saved,sourceId:source?.id}:null, lutId, lutStrength, outputFormat, targetNits, hdrBackground, dirty });
   }
   async function request(path, body) {
     const response = await fetcher(API + path, { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -378,7 +385,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     const state = restoreImagePostprocessingDraft(value);
     const revision = ++sourceRevision;clearDeferredEditor();toolbarObserver?.disconnect();viewPan.dispose();viewport.dispose();editor?.terminate?.(); editor = null; ready = false; busy = '';
     ({ source, designState, lutId, lutStrength, outputFormat, targetNits, hdrBackground, dirty } = state);
-    preview = null; previewVisible = false; previewStale = false; saved = null; error = '';
+    preview = null; previewVisible = false; previewStale = false; saved = state.savedResult; error = '';
     if (!host) return Boolean(source);
     const own = epoch;
     if (!source) { ready = false; paint(); notify(); return false; }

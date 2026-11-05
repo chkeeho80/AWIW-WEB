@@ -1,3 +1,5 @@
+import {renderVideoEditorLink} from './video-edit-entry.js';
+
 // External authoring stays read-only. User review is a separate, exact-delivery
 // action and must never pass through the legacy draft autosave path.
 export const isExternalDirectorWork = project => project?.authoring?.mode === 'external-mcp';
@@ -56,7 +58,7 @@ export function renderExternalDirectorWork(project, { tr, escape }) {
   const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
   const assetId = media?.assetId;
   const assetLink = typeof assetId === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(assetId)
-    ? `<a href="#assets/videos?asset=${encodeURIComponent(assetId)}">${escape(tr('externalOpenResult'))}</a>` : '';
+    ? `<a href="#assets/videos?asset=${encodeURIComponent(assetId)}">${escape(tr('externalOpenResult'))}</a>`+renderVideoEditorLink(externalDirectorPreviewUrl(media)?assetId:null) : '';
   const currentVerified = film?.completed === true && film?.currentOutput?.valid === true;
   const historical = film?.recordedCompleted === true || (film?.completed === true && !currentVerified);
   const outputStatus = film?.currentOutput?.status || 'not-checked';

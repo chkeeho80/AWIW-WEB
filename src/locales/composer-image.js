@@ -1,6 +1,11 @@
 import { registerMessages } from '../i18n.js';
 
 registerMessages('composerImage', {
+  en: {createHomeTitle:'Start your next image',createHomeHelp:'Create an image with your models, prompts and references.',editHomeTitle:'Give your image a new direction',editHomeHelp:'Open an image for basic adjustments or AI editing. Your original stays unchanged.',editTitle:'Image editor',editKicker:'EDIT / IMAGE',editHelp:'Adjust, transform and save a new version of your image.'},
+  ko: {createHomeTitle:'새로운 이미지를 만들어 보세요',createHomeHelp:'모델과 프롬프트, 레퍼런스로 새 이미지를 생성하세요.',editHomeTitle:'이미지에 새로운 변화를 더하세요',editHomeHelp:'이미지를 열어 기본 보정이나 AI 편집을 시작하세요. 원본은 그대로 보존돼요.',editTitle:'이미지 편집',editKicker:'편집 / 이미지',editHelp:'이미지를 보정하거나 변형하고 새 결과로 저장하세요.'},
+});
+
+registerMessages('composerImage', {
   en: {
     loadingWorks:'Loading saved Image works…',
     studioTitle:'Image studio', studioKicker:'COMPOSER / IMAGE', studioHelp:'Your idea, from ingredients to image.', studioMaterials:'01 · MATERIALS', studioIngredients:'Ingredients', studioIngredientsHelp:'The model and styles behind your image.', studioDirectionKicker:'02 · WRITING', studioDirection:'Make it your own', studioDirectionHelp:'Describe the scene. Fine-tune how it is made.', studioOutput:'03 · OUTPUT', studioPreview:'Preview', studioPreviewHelp:'Your image and its generation history.', studioFinishing:'Finishing', studioOptional:'Optional', studioSaveLocation:'Save location', studioEmptyKicker:'A SPACE FOR YOUR NEXT IDEA', studioEmptyTitle:'Start with a little imagination.', studioEmptyHelp:'Write a prompt, choose your ingredients, and generate. Your image will appear here.', loraModel:'Model', loraText:'Text',

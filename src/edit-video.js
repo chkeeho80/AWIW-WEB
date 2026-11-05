@@ -1,0 +1,437 @@
+import {workEscape as esc,paintComposerWorkbar} from './composer-workbar.js';
+import {renderComposerWorkbar} from './composer-workbar.js';
+import {renderComposerIconButton} from './composer-controls.js';
+import {bindComposerRecentThumbnails} from './composer-recent.js';
+import {bindComposerSplitters} from './composer-regions.js';
+import {createImageEditSourcePicker} from './image-edit-source-picker.js';
+import {createFolderPicker} from './folder-picker.js';
+import {createProductionMediaPreview} from './production-media-preview.js';
+import {createVideoEditHistory,videoEditIdentifier,videoEditFingerprint,videoEditMediaUrl,videoEditFieldValue,setVideoEditField,appendVideoEditCaption} from './edit-video-state.js';
+import {renderVideoEditWorkspace,renderVideoEditDialogs,renderVideoEditSavedRows,videoEditResultState,editVideoText as tr} from './edit-video-view.js';
+
+const STORAGE='awiw.edit.video.v1',ROOT='/api/edit-video',copy=value=>JSON.parse(JSON.stringify(value));
+const running=job=>['queued','running','stopping'].includes(job?.status);
+const terminal=job=>['succeeded','failed','canceled'].includes(job?.status);
+const id=()=>globalThis.crypto.randomUUID();
+const button=(action,label,attributes='')=>'<button class="button" type="button" data-ev-action="'+action+'" '+attributes+'>'+esc(label)+'</button>';
+
+/** The UI uses the same source/work/render owners as MCP. A preview is always
+ * an actual immutable renderer result, never a CSS simulation of the source. */
+export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetcher=(...args)=>fetch(...args),storage,pollMs=1800,folderPicker}={}){
+  if(storage===undefined)try{storage=globalThis.localStorage;}catch{}
+  let retained={};try{retained=JSON.parse(storage?.getItem(STORAGE)||'{}')||{};}catch{}
+  let host=null,events=null,requests=null,epoch=0,loadSerial=0,saveTimer=null,pollTimer=null,savePromise=null,uploadController=null,uploadIdActive='',pickerTarget=null,pendingAsset=null,region=null,mediaKey='',recentCleanup=null,deleteId='',matchSerial=0,matchController=null;
+  const details=new Map(),history=createVideoEditHistory();
+  const state={work:null,draft:null,works:[],trash:[],tabs:[],capabilities:null,loading:false,dirty:false,saving:false,error:'',conflict:false,importing:false,importPercent:0,job:null,jobSettings:'',compare:'before',collapsed:retained.collapsed===true,caption:{start:0,end:2,text:''},reference:null,logo:null,matchSourceTime:0,matchReferenceTime:0,matching:false,proposal:null,previewStart:0,previewDuration:4,folder:typeof retained.folder==='string'?retained.folder:'',history,recovery:null};
+  let opened=(retained.opened||[]).filter(videoEditIdentifier).slice(-16),cache=retained.drafts&&typeof retained.drafts==='object'?retained.drafts:{},jobs=retained.jobs&&typeof retained.jobs==='object'?retained.jobs:{};
+  const outputPicker=folderPicker||createFolderPicker({icon});
+  const current=own=>host&&epoch===own;
+  const workCurrent=(own,workId)=>current(own)&&state.work?.id===workId;
+  function invalidateMatch(){matchSerial++;matchController?.abort();matchController=null;state.matching=false;state.proposal=null;}
+  const store=()=>{
+    if(state.work&&state.dirty)cache[state.work.id]={revision:state.work.revision,name:state.work.name,settings:copy(state.draft)};
+    else if(state.work)delete cache[state.work.id];
+    const entries=Object.entries(cache).slice(-32);
+    try{storage?.setItem(STORAGE,JSON.stringify({opened,collapsed:state.collapsed,folder:state.folder,drafts:Object.fromEntries(entries),jobs}));}catch{/* Server saves remain available when browser storage is full. */}
+  };
+  const mediaViewer=createProductionMediaPreview({getRoot:()=>host,labels:key=>({preview:tr('viewLarger'),close:tr('closePreview'),error:tr('mediaError')})[key]});
+  const videoPicker=createImageEditSourcePicker({icon,fetcher,assetsOnly:true,assetMediaType:'video',getMessage:key=>({assetsTitle:tr('assets'),assetsDescription:tr('videoAssetsHelp'),choose:tr('chooseSource'),search:tr('searchVideos'),loading:tr('loadingVideos'),choosing:tr('openingVideo'),reading:tr('openingVideo'),empty:tr('noVideos'),noMatches:tr('noMatchingVideos'),pageEmpty:tr('noAvailableVideos'),loadFailed:tr('videoLoadFailed'),openFailed:tr('videoOpenFailed')})[key],
+    onChoose:async value=>{const target=pickerTarget;if(!target||!workCurrentOrHome(target))return false;return importAsset(value.assetId,target.purpose);}});
+  const logoPicker=createImageEditSourcePicker({icon,fetcher,assetsOnly:true,getMessage:key=>({assetsTitle:tr('logoAssets'),assetsDescription:tr('logoAssetsHelp'),choose:tr('useLogo')})[key],onChoose:async value=>{const target=pickerTarget;if(!target||!workCurrentOrHome(target))return false;return importLogo({assetId:value.assetId});}});
+  function workCurrentOrHome(target){return current(target.epoch)&&(state.work?.id||'')===target.workId;}
+  async function api(path,{method='GET',body,signal=requests?.signal}={}){
+    const response=await fetcher(ROOT+path,{method,signal,headers:{Accept:'application/json',...(body!==undefined?{'Content-Type':'application/json','X-AWIW-Request':'1'}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+    const value=await response.json();if(!response.ok)throw Object.assign(new Error(value?.error?.message||tr('error')),{status:response.status,code:value?.error?.code});return value;
+  }
+  function stoppedMedia(){
+    for(const player of host?.querySelectorAll('.ev-video-stage video')||[])try{player.pause();player.removeAttribute('src');player.load();}catch{}
+    mediaKey='';
+  }
+  function rememberDetails(){for(const item of host?.querySelectorAll('[data-ev-section]')||[])details.set(item.dataset.evSection,item.open);}
+  function paint(){
+    if(!host)return;rememberDetails();const scroll=host.querySelector('.ev-settings-scroll')?.scrollTop||0;
+    region?.dispose();region=null;recentCleanup?.();recentCleanup=null;videoPicker.unmount();logoPicker.unmount();mediaViewer.close();stoppedMedia();
+    host.innerHTML=renderVideoEditWorkspace(state)+renderVideoEditDialogs(state)+
+      '<input type="file" data-ev-video-file accept="video/*,.mp4,.mov,.mkv,.webm,.m4v" hidden><input type="file" data-ev-logo-file accept="image/png,image/jpeg,image/webp" hidden><input type="file" data-ev-srt-file accept=".srt,text/plain" hidden>';
+    for(const item of host.querySelectorAll('[data-ev-section]'))if(details.has(item.dataset.evSection))item.open=details.get(item.dataset.evSection);
+    const settings=host.querySelector('.ev-settings-scroll');if(settings)settings.scrollTop=scroll;
+    videoPicker.mount(host);logoPicker.mount(host);
+    recentCleanup=bindComposerRecentThumbnails(host,{signal:events.signal});
+    const layout=host.querySelector('[data-ev-layout]');
+    if(layout)region=bindComposerSplitters(layout,{key:'awiw.edit.video.panels',splitters:[{selector:'[data-ev-splitter]',panel:'[data-ev-settings]',variable:'--ev-settings-width',min:300,maxRatio:.48,isCollapsed:()=>state.collapsed,preservePreferredWidth:true}]});
+    patch();
+  }
+  function patchToolbar(){
+    const container=host?.querySelector('[data-composer-workbar]')?.parentElement;if(!container)return;
+    const tool=(action,iconName,label,disabled=false)=>renderComposerIconButton({icon:iconName,label,disabled,attributes:'data-ev-action="'+action+'"',className:'composer-control-bare'});
+    const toolbar=renderComposerWorkbar({kind:'edit-video',tabs:state.tabs,activeId:state.work?.id||'',newAttributes:'data-ev-action="new"',openAttributes:'data-ev-action="open"',
+      tabAttributes:key=>'data-ev-action="open-work" data-ev-id="'+esc(key)+'"',closeAttributes:key=>'data-ev-action="close-work" data-ev-id="'+esc(key)+'"',
+      toolsHtml:state.work?tool('undo','undo-2',tr('undo'),!history.canUndo)+tool('redo','redo-2',tr('redo'),!history.canRedo)+tool('rename','pencil',tr('rename'))+tool('save','save',tr('save'),state.saving||!state.dirty):'',disabled:state.loading||state.importing});
+    paintComposerWorkbar(container,toolbar);
+  }
+  function patch(){
+    if(!host)return;patchToolbar();
+    const homeStatus=host.querySelector('[data-ev-home-status]');
+    if(homeStatus)homeStatus.innerHTML=state.error?esc(state.error):state.importing?esc(tr('importProgress',{percent:Math.round(state.importPercent*100)}))+' '+button('stop',tr('stop')):state.loading?esc(tr('loading')):'';
+    const error=host.querySelector('[data-ev-error]');
+    if(error){error.hidden=!state.error&&!state.conflict;error.innerHTML=esc(state.conflict?tr('conflict'):state.error)+(state.conflict?' '+button('reload',tr('reload')):'');}
+    const recovery=host.querySelector('[data-ev-recovery]');
+    if(recovery){recovery.hidden=!state.recovery;recovery.innerHTML=state.recovery?esc(tr('recovery'))+' '+button('restore-draft',tr('restoreDraft')):'';}
+    if(!state.work)return;
+    const busy=running(state.job)||state.importing;
+    const saved=host.querySelector('[data-ev-save-state]');if(saved)saved.textContent=tr(state.saving?'saving':state.dirty?'unsaved':'savedState');
+    const progress=host.querySelector('[data-ev-progress]');
+    if(progress){
+      progress.hidden=!busy;const p=progress.querySelector('progress'),label=progress.querySelector('[data-ev-progress-label]');
+      const amount=state.importing?state.importPercent:Number(state.job?.progress);
+      if(Number.isFinite(amount)){p.value=Math.max(0,Math.min(1,amount));label.textContent=tr(state.importing?'importProgress':'processing',{percent:Math.round(amount*100)});}
+      else{p.removeAttribute('value');label.textContent=tr(state.importing?'importing':'queued');}
+      progress.querySelector('[data-ev-action=stop]').disabled=state.job?.status==='stopping';
+    }
+    for(const action of ['preview','export']){const control=host.querySelector('[data-ev-action='+action+']');if(control)control.disabled=busy||state.loading||state.conflict||state.saving;}
+    const watermarkText=host.querySelector('[data-ev-watermark-text]'),watermarkImage=host.querySelector('[data-ev-watermark-image]');
+    if(watermarkText)watermarkText.hidden=state.draft.watermark.type!=='text';if(watermarkImage)watermarkImage.hidden=state.draft.watermark.type!=='image';
+    const matchButton=host.querySelector('[data-ev-action=match]');if(matchButton){matchButton.disabled=!state.reference||state.matching||state.importing;matchButton.textContent=tr(state.matching?'matching':'analyzeMatch');}
+    for(const control of host.querySelectorAll('[data-ev-action=before],[data-ev-action=after]'))control.setAttribute('aria-pressed',String(control.dataset.evAction===(state.compare==='before'?'before':'after')));
+    const resultState=videoEditResultState(state),notice=host.querySelector('[data-ev-preview-status]');if(notice)notice.textContent=resultState.stale?tr('stale'):'';
+    patchMedia(resultState);patchResultActions();patchProposal();
+    const larger=host.querySelector('[data-ev-action=larger]');if(larger)larger.disabled=!host.querySelector('[data-ev-stage] video');
+  }
+  function patchMedia({url,sourceUrl}){
+    const stage=host?.querySelector('[data-ev-stage]');if(!stage)return;
+    const before=state.compare==='before',selected=before?sourceUrl:url,key=(before?'before:':'after:')+selected;
+    if(key===mediaKey)return;
+    const previous=stage.querySelector('video'),time=previous?.currentTime||0,wasBefore=mediaKey.startsWith('before:');
+    const renderStart=state.job?.result?.sourceStart??((state.job?.settings?.trim.start??state.draft?.trim.start??0)+(state.job?.mode==='preview'?(state.job.start??jobs[state.work.id]?.start??0):0));
+    const alignedTime=previous?(before?(wasBefore?time:renderStart+time):(wasBefore?Math.max(0,time-renderStart):time)):(before?(state.draft?.trim.start||0):0);
+    if(previous)try{previous.pause();}catch{}
+    stage.replaceChildren();mediaKey=key;
+    if(!selected){stage.innerHTML='<div class="ev-empty"><span aria-hidden="true">'+icon('video')+'</span><h2>'+esc(tr('emptyResult'))+'</h2><p>'+esc(tr('renderFirst'))+'</p></div>';return;}
+    const media=host.ownerDocument.createElement('video');media.controls=true;media.playsInline=true;media.preload='metadata';media.src=selected;media.setAttribute('aria-label',tr(before?'original':'processed'));
+    media.addEventListener('loadedmetadata',()=>{if(mediaKey!==key)return;try{media.currentTime=Math.min(Math.max(0,alignedTime),Math.max(0,media.duration-.05));}catch{}},{once:true});
+    media.addEventListener('error',()=>{const node=host?.querySelector('[data-ev-player-error]');if(node){node.hidden=false;node.textContent=tr('mediaError');}});
+    stage.append(media);const node=host.querySelector('[data-ev-player-error]');if(node)node.hidden=true;
+  }
+  function patchResultActions(){
+    const target=host?.querySelector('[data-ev-result-actions]');if(!target)return;
+    const job=state.job,result=job?.result,saved=job?.saved;
+    if(job?.status!=='succeeded'||!videoEditMediaUrl(result?.url)){target.replaceChildren();return;}
+    const assetId=saved?.assetId||job.assetId;
+    const markup='<a class="button" href="'+esc(result.url)+'" download>'+esc(tr('download'))+'</a>'+
+      (assetId?button('result-asset',tr('openAsset'),'data-ev-id="'+esc(assetId)+'"'):job.mode==='export'||result.mode==='export'?button('save-asset',tr('saveAsset')):'');
+    if(target.innerHTML!==markup)target.innerHTML=markup;
+  }
+  function patchProposal(){
+    const target=host?.querySelector('[data-ev-match-proposal]');if(!target)return;
+    if(!state.proposal){target.replaceChildren();return;}
+    const value=state.proposal,transform=value.colorTransform||value.proposal?.colorTransform,usable=Boolean(transform)&&value.status!=='no-improvement';
+    const before=value.metrics?.before?.rgbMeanAbsoluteError,after=value.metrics?.after?.rgbMeanAbsoluteError;
+    const metric=Number.isFinite(before)&&Number.isFinite(after)?'<p>'+esc(tr('sampleDifference',{before:before.toFixed(2),after:after.toFixed(2)}))+'</p>':'';
+    const markup='<div class="ev-match-proposal"><p>'+esc(tr(usable?'matchWarning':'matchNoImprovement'))+'</p>'+metric+
+      (usable?'<p>'+esc(tr('matchReplacesColor'))+'</p>':'')+
+      '<div class="ev-buttons">'+(usable?button('apply-match',tr('applyMatch')):'')+button('dismiss-match',tr('dismissMatch'))+'</div></div>';
+    if(target.innerHTML!==markup)target.innerHTML=markup;
+  }
+  function syncTabs(){
+    const byId=new Map([...state.works,...state.tabs.map(item=>({id:item.id,name:item.title}))].map(row=>[row.id,row]));
+    if(state.work)byId.set(state.work.id,state.work);
+    state.tabs=opened.filter(key=>byId.has(key)).map(key=>({id:key,title:byId.get(key).name||tr('newWork')}));
+    store();
+  }
+  async function loadWorks({trash=false}={}){
+    const own=epoch,result=await api('/works'+(trash?'?trash=true':''));if(!current(own))return;
+    const items=(result.items||[]).filter(row=>videoEditIdentifier(row.id));
+    if(trash)state.trash=items;else{state.works=items;syncTabs();}
+  }
+  async function readWork(workId,{discard=false}={}){
+    if(!videoEditIdentifier(workId))return false;
+    if(!discard&&!await flush())return false;
+    invalidateMatch();
+    const own=epoch,serial=++loadSerial;state.loading=true;state.error='';state.conflict=false;
+    try{
+      const result=await api('/works/'+encodeURIComponent(workId));if(!current(own)||serial!==loadSerial)return false;
+      const work=result.work;if(!work||work.id!==workId||!work.settings||!work.source)throw new Error(tr('sourceMissing'));
+      state.work=work;state.draft=copy(work.settings);state.dirty=false;state.recovery=null;state.logo=null;state.reference=null;state.matchSourceTime=0;state.matchReferenceTime=0;state.proposal=null;state.job=null;state.jobSettings='';state.compare='before';
+      const recover=cache[work.id];if(recover?.settings){if(recover.revision===work.revision){state.draft=copy(recover.settings);state.dirty=videoEditFingerprint(state.draft)!==videoEditFingerprint(work.settings);}else state.recovery=copy(recover);}
+      history.reset(state.draft);opened=[...opened.filter(key=>key!==work.id),work.id].slice(-16);syncTabs();paint();
+      const prior=work.latestJob||jobs[work.id];
+      if(videoEditIdentifier(prior?.id)){
+        state.jobSettings=prior.settings&&typeof prior.settings==='object'?videoEditFingerprint({sourceId:prior.sourceId||work.sourceId,settings:prior.settings}):jobs[work.id]?.settings||'';
+        jobs[work.id]={id:prior.id,settings:state.jobSettings};await pollJob(prior.id);
+      }
+      return true;
+    }catch(problem){if(current(own)&&serial===loadSerial&&problem.name!=='AbortError'){state.error=problem.message;patch();}return false;}
+    finally{if(current(own)&&serial===loadSerial){state.loading=false;patch();}}
+  }
+  async function refreshCurrent(){
+    const own=epoch,workId=state.work?.id;if(!workId)return;
+    const result=await api('/works/'+encodeURIComponent(workId));if(!workCurrent(own,workId))return;
+    state.work={...result.work};syncTabs();patch();
+  }
+  async function newSource(source){
+    if(!await flush())return false;
+    const own=epoch,result=await api('/works',{method:'POST',body:{name:source.name?.replace(/\.[^.]+$/,'')||tr('newWork'),sourceId:source.id}});
+    if(!current(own))return false;await loadWorks();return readWork(result.work.id);
+  }
+  async function importAsset(assetId,purpose='source'){
+    if(!videoEditIdentifier(assetId))return false;
+    invalidateMatch();
+    const own=epoch,workId=state.work?.id||'';state.importing=true;state.error='';patch();
+    try{const result=await api('/sources',{method:'POST',body:{assetId}});if(!current(own)||(state.work?.id||'')!==workId)return false;
+      if(purpose==='reference'){state.reference=result.source;state.matchReferenceTime=Math.max(0,result.source.duration-1/(result.source.fps||24));state.proposal=null;paint();return true;}
+      return await newSource(result.source);
+    }catch(problem){if(current(own)&&problem.name!=='AbortError'){state.error=problem.message;patch();}return false;}
+    finally{if(current(own)){state.importing=false;patch();}}
+  }
+  async function bytes(blob){
+    if(typeof blob.arrayBuffer==='function')return new Uint8Array(await blob.arrayBuffer());
+    return new Promise((resolve,reject)=>{const reader=new host.ownerDocument.defaultView.FileReader();reader.onload=()=>resolve(new Uint8Array(reader.result));reader.onerror=()=>reject(new Error(tr('error')));reader.readAsArrayBuffer(blob);});
+  }
+  function base64(buffer){
+    let binary='';for(let offset=0;offset<buffer.length;offset+=32768)binary+=String.fromCharCode(...buffer.subarray(offset,offset+32768));
+    return (host?.ownerDocument.defaultView.btoa||globalThis.btoa)(binary);
+  }
+  async function importVideoFile(file,purpose='source'){
+    if(!file)return;const maximum=state.capabilities?.limits?.uploadBytes||2*1024**3;
+    if(file.size<=0||file.size>maximum){state.error=tr('uploadLimit',{size:Math.round(maximum/1024**2)});patch();return;}
+    invalidateMatch();
+    const own=epoch,workId=state.work?.id||'';uploadController?.abort();const Controller=host.ownerDocument.defaultView.AbortController;uploadController=new Controller();const signal=uploadController.signal;
+    state.importing=true;state.importPercent=0;state.error='';patch();let uploadId='',finished=false;
+    try{
+      const created=await api('/uploads',{method:'POST',body:{name:file.name,size:file.size},signal});
+      uploadId=created.upload?.id||created.id;if(!videoEditIdentifier(uploadId))throw new Error(tr('error'));uploadIdActive=uploadId;
+      const chunkSize=Math.min(state.capabilities?.limits?.chunkBytes||1024**2,1024**2);
+      for(let offset=0;offset<file.size;offset+=chunkSize){
+        if(signal.aborted||!current(own))return;
+        const chunk=await bytes(file.slice(offset,Math.min(file.size,offset+chunkSize)));
+        await api('/uploads/'+uploadId+'/chunks',{method:'POST',body:{offset,data:base64(chunk)},signal});
+        if(!current(own))return;state.importPercent=Math.min(1,(offset+chunk.length)/file.size);patch();
+      }
+      const complete=await api('/uploads/'+uploadId+'/complete',{method:'POST',body:{},signal});
+      finished=true;if(uploadIdActive===uploadId)uploadIdActive='';
+      if(!current(own)||(state.work?.id||'')!==workId||signal.aborted)return;
+      if(purpose==='reference'){state.reference=complete.source;state.matchReferenceTime=Math.max(0,complete.source.duration-1/(complete.source.fps||24));state.proposal=null;paint();}
+      else await newSource(complete.source);
+    }catch(problem){if(current(own)&&problem.name!=='AbortError'){state.error=problem.message;patch();}}
+    finally{if(!finished&&uploadId)await cancelUpload(uploadId);if(uploadIdActive===uploadId)uploadIdActive='';if(current(own)){state.importing=false;uploadController=null;patch();}}
+  }
+  async function cancelUpload(uploadId){try{await api('/uploads/'+uploadId+'/cancel',{method:'POST',body:{},signal:null});}catch{/* An interrupted private upload may already have been removed. */}}
+  async function importLogo(body){
+    if(!state.work)return false;const own=epoch,workId=state.work.id;
+    state.importing=true;state.error='';patch();
+    try{const result=await api('/images',{method:'POST',body});if(!workCurrent(own,workId))return false;
+      state.logo=result.source;state.draft.watermark.imageSourceId=result.source.id;state.draft.watermark.type='image';state.draft.watermark.enabled=true;changed('watermark-source');paint();return true;
+    }catch(problem){if(workCurrent(own,workId)&&problem.name!=='AbortError'){state.error=problem.message;patch();}return false;}
+    finally{if(workCurrent(own,workId)){state.importing=false;patch();}}
+  }
+  function changed(key=''){
+    if(!state.work||!state.draft)return;
+    history.capture(state.draft,{key});state.dirty=videoEditFingerprint(state.draft)!==videoEditFingerprint(state.work.settings);
+    state.error='';state.recovery=null;store();clearTimeout(saveTimer);
+    if(!state.conflict)saveTimer=setTimeout(()=>void flush(),700);
+    patch();
+  }
+  async function flush(){
+    clearTimeout(saveTimer);saveTimer=null;
+    if(!state.work||!state.dirty)return true;
+    if(state.conflict)return false;
+    if(savePromise){const success=await savePromise;if(!success)return false;return state.dirty&&!state.conflict?flush():!state.conflict;}
+    const own=epoch,workId=state.work.id,payload=copy(state.draft),revision=state.work.revision;state.saving=true;patch();
+    const pending=(async()=>{
+      try{const result=await api('/works/'+workId,{method:'PUT',body:{expectedRevision:revision,settings:payload}});if(!workCurrent(own,workId))return false;
+        state.work=result.work;state.dirty=videoEditFingerprint(state.draft)!==videoEditFingerprint(payload);state.error='';
+        if(!state.dirty)state.draft=copy(result.work.settings);
+        state.works=state.works.map(row=>row.id===workId?result.work:row);syncTabs();store();return true;
+      }catch(problem){if(workCurrent(own,workId)&&problem.name!=='AbortError'){state.error=problem.message||tr('savingFailed');state.conflict=problem.status===409;store();}return false;}
+      finally{if(workCurrent(own,workId)){state.saving=false;patch();}}
+    })();
+    savePromise=pending;const saved=await pending;if(savePromise===pending)savePromise=null;return saved;
+  }
+  async function render(mode){
+    if(!state.work||running(state.job)||state.importing)return;
+    if(!await flush()){state.error=state.error||tr('saveBeforeRender');patch();return;}
+    const own=epoch,workId=state.work.id,settings=videoEditFingerprint({sourceId:state.work.sourceId,settings:state.draft});state.error='';
+    try{
+      const result=await api('/works/'+workId+'/render',{method:'POST',body:{mode,expectedRevision:state.work.revision,requestId:id(),...(mode==='preview'?{start:state.previewStart,duration:state.previewDuration}:{})}});
+      if(!workCurrent(own,workId))return;state.job=result.job;state.jobSettings=settings;state.compare='after';jobs[workId]={id:state.job.id,settings,start:mode==='preview'?state.previewStart:0};store();patch();
+      if(running(state.job))schedulePoll(state.job.id);else await settleJob();
+    }catch(problem){if(workCurrent(own,workId)&&problem.name!=='AbortError'){state.error=problem.message;patch();}}
+  }
+  function schedulePoll(jobId){clearTimeout(pollTimer);pollTimer=setTimeout(()=>void pollJob(jobId),host?.ownerDocument.hidden?Math.max(5000,pollMs):pollMs);}
+  async function settleJob(){
+    const job=state.job;if(!terminal(job))return;
+    if(job.status==='failed')state.error=job.error?.message||tr('error');
+    else if(job.status==='canceled')state.error=tr('stopped');
+    else if(job.result){state.compare='after';}
+    patch();
+  }
+  async function pollJob(jobId){
+    const own=epoch,workId=state.work?.id;if(!workId||!videoEditIdentifier(jobId))return;
+    try{const result=await api('/jobs/'+jobId);if(!workCurrent(own,workId)||jobs[workId]?.id!==jobId)return;
+      state.job=result.job;if(state.job.settings)state.jobSettings=videoEditFingerprint({sourceId:state.job.sourceId||state.work.sourceId,settings:state.job.settings});patch();if(running(state.job))schedulePoll(jobId);else await settleJob();
+    }catch(problem){if(workCurrent(own,workId)&&problem.name!=='AbortError'){state.error=problem.message;patch();}}
+  }
+  async function stop(){
+    if(state.importing){uploadController?.abort();if(uploadIdActive)void cancelUpload(uploadIdActive);state.importing=false;state.importPercent=0;patch();return;}
+    if(!running(state.job))return;const own=epoch,workId=state.work.id,jobId=state.job.id;
+    try{const result=await api('/jobs/'+jobId+'/cancel',{method:'POST',body:{}});if(!workCurrent(own,workId))return;state.job=result.job;patch();if(running(state.job))schedulePoll(jobId);}
+    catch(problem){if(workCurrent(own,workId)&&problem.name!=='AbortError'){state.error=problem.message;patch();}}
+  }
+  async function saveAsset(){
+    const job=state.job;if(job?.status!=='succeeded'||job.saved?.assetId)return;
+    const own=epoch,workId=state.work.id;
+    try{const result=await api('/jobs/'+job.id+'/save',{method:'POST',body:{name:state.work.name,...(state.folder?{folder:state.folder}:{})}});
+      if(!workCurrent(own,workId))return;state.job=result.job;await refreshCurrent();await loadWorks();toast(tr('savedAsset'));patch();
+    }catch(problem){if(workCurrent(own,workId)&&problem.name!=='AbortError'){state.error=problem.message;patch();}}
+  }
+  async function matchColors(){
+    if(!state.work||!state.reference||state.matching)return;
+    const own=epoch,serial=++matchSerial,workId=state.work.id,sourceId=state.work.sourceId,referenceSourceId=state.reference.id,sourceTime=state.matchSourceTime,referenceTime=state.matchReferenceTime;
+    const Controller=host.ownerDocument.defaultView.AbortController,controller=matchController=new Controller();
+    const stillCurrent=()=>serial===matchSerial&&workCurrent(own,workId)&&state.work.sourceId===sourceId&&state.reference?.id===referenceSourceId&&state.matchSourceTime===sourceTime&&state.matchReferenceTime===referenceTime;
+    state.matching=true;state.error='';patch();
+    try{const proposal=await api('/color-match',{method:'POST',body:{sourceId,referenceSourceId,sourceTime,referenceTime},signal:controller.signal});
+      if(!stillCurrent()||controller.signal.aborted)return;state.proposal={...(proposal.match||proposal),context:{workId,sourceId,referenceSourceId,sourceTime,referenceTime}};patchProposal();
+    }catch(problem){if(stillCurrent()&&problem.name!=='AbortError'){state.error=problem.message;patch();}}
+    finally{if(matchController===controller)matchController=null;if(stillCurrent()){state.matching=false;patch();}}
+  }
+  function openPicker(purpose='source',kind='video'){
+    pickerTarget={purpose,epoch,workId:state.work?.id||''};const picker=kind==='image'?logoPicker:videoPicker;
+    picker.setBusy(false);picker.openAssets(host.ownerDocument.activeElement);
+  }
+  function openFile(purpose='source'){
+    pickerTarget={purpose,epoch,workId:state.work?.id||''};host.querySelector('[data-ev-video-file]')?.click();
+  }
+  function openDialog(selector){const dialog=host?.querySelector(selector);if(!dialog)return;try{dialog.showModal();}catch{dialog.setAttribute('open','');}}
+  function closeDialogs(){for(const dialog of host?.querySelectorAll('dialog[open]')||[])try{dialog.close();}catch{dialog.removeAttribute('open');}}
+  async function openSaved(trash=false){
+    try{await loadWorks({trash});if(!host)return;const dialog=host.querySelector('[data-ev-picker]');dialog.dataset.trash=String(trash);
+      dialog.querySelector('[data-ev-work-list]').innerHTML=renderVideoEditSavedRows(state,{trash})+'<footer class="ev-trash-footer">'+button('saved-view',tr(trash?'activeWorks':'trash'),'data-ev-trash="'+(!trash)+'"')+'</footer>';openDialog('[data-ev-picker]');
+    }catch(problem){state.error=problem.message;patch();}
+  }
+  async function mutateWork(action,workId){
+    if(!videoEditIdentifier(workId)||state.loading)return;if(state.work?.id===workId&&!await flush())return;const own=epoch;state.loading=true;patch();
+    try{const listed=[...state.works,...state.trash].find(work=>work.id===workId),full=listed?.revision?listed:(await api('/works/'+workId)).work;
+      await api('/works/'+workId+'/'+action,{method:'POST',body:{expectedRevision:full.revision}});
+      if(!current(own))return;
+      if(action!=='restore'){opened=opened.filter(key=>key!==workId);delete cache[workId];delete jobs[workId];if(state.work?.id===workId){state.work=null;state.draft=null;}}
+      closeDialogs();await loadWorks();syncTabs();state.loading=false;paint();
+    }catch(problem){if(current(own)){state.loading=false;state.error=problem.message;patch();}}
+  }
+  async function action(name,control){
+    if(name==='source-assets')openPicker();else if(name==='source-file')openFile();else if(name==='reference-assets')openPicker('reference');else if(name==='reference-file')openFile('reference');
+    else if(name==='logo-assets')openPicker('logo','image');else if(name==='logo-file')host.querySelector('[data-ev-logo-file]').click();
+    else if(name==='open')await openSaved();else if(name==='open-work'){if(await readWork(control.dataset.evId))closeDialogs();}
+    else if(name==='saved-view')await openSaved(control.dataset.evTrash==='true');
+    else if(name==='dismiss')closeDialogs();
+    else if(name==='new'){if(await flush()){invalidateMatch();state.work=null;state.draft=null;state.error='';state.conflict=false;state.recovery=null;state.job=null;clearTimeout(pollTimer);paint();}}
+    else if(name==='close-work'){if(control.dataset.evId===state.work?.id&&!await flush())return;opened=opened.filter(key=>key!==control.dataset.evId);if(state.work?.id===control.dataset.evId){invalidateMatch();state.work=null;state.draft=null;state.job=null;clearTimeout(pollTimer);}syncTabs();paint();}
+    else if(name==='undo'||name==='redo'){const value=history[name](state.draft);if(value){state.draft=value;state.dirty=videoEditFingerprint(value)!==videoEditFingerprint(state.work.settings);store();clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush(),700);paint();}}
+    else if(name==='save')await flush();
+    else if(name==='rename')openDialog('[data-ev-rename]');
+    else if(name==='reload'){delete cache[state.work.id];await readWork(state.work.id,{discard:true});}
+    else if(name==='restore-draft'&&state.recovery){state.draft=copy(state.recovery.settings);state.recovery=null;changed('restore');paint();}
+    else if(name==='collapse'){state.collapsed=!state.collapsed;store();host.querySelector('[data-ev-layout]')?.classList.toggle('is-collapsed',state.collapsed);region?.refresh();}
+    else if(name==='before'||name==='after'){state.compare=name;patch();}
+    else if(name==='larger'){const player=host.querySelector('[data-ev-stage] video'),url=videoEditMediaUrl(player?.getAttribute('src')),metadata=state.compare==='before'?state.work.source:state.job?.result;if(url)mediaViewer.open({mediaType:'video',mediaUrl:url,width:metadata?.width,height:metadata?.height,title:state.work.name+' · '+tr(state.compare==='before'?'original':'processed')},{origin:control,inlineMedia:player});}
+    else if(name==='preview'||name==='export')await render(name);
+    else if(name==='stop')await stop();
+    else if(name==='save-asset')await saveAsset();
+    else if(name==='result-asset')navigate('assets/videos?asset='+encodeURIComponent(control.dataset.evId));
+    else if(name==='srt-file')host.querySelector('[data-ev-srt-file]').click();
+    else if(name==='add-caption'){const next=appendVideoEditCaption(state.draft.subtitles.srt,state.caption);if(next===null){state.error=tr('captionInvalid');patch();return;}state.draft.subtitles.srt=next;state.draft.subtitles.enabled=true;state.caption.start=state.caption.end;state.caption.end+=2;state.caption.text='';changed('caption-add');paint();}
+    else if(name==='reset-color'){state.draft.color=copy(state.capabilities.defaults.color);state.draft.colorTransform=null;state.proposal=null;changed('color-reset');paint();}
+    else if(name==='match')await matchColors();
+    else if(name==='apply-match'){
+      const context=state.proposal?.context,transform=state.proposal?.colorTransform||state.proposal?.proposal?.colorTransform;
+      if(context?.workId!==state.work?.id||context.sourceId!==state.work.sourceId||context.referenceSourceId!==state.reference?.id||context.sourceTime!==state.matchSourceTime||context.referenceTime!==state.matchReferenceTime){invalidateMatch();patch();return;}
+      if(transform){state.draft.color=copy(state.capabilities.defaults.color);state.draft.colorTransform=copy(transform);state.proposal=null;changed('color-match');paint();}
+    }
+    else if(name==='dismiss-match'){state.proposal=null;patchProposal();}
+    else if(name==='folder'){const folder=await outputPicker.choose({initialPath:state.folder||state.capabilities?.outputDirectory||'',signal:events.signal});if(folder&&host){state.folder=folder;store();const input=host.querySelector('[data-ev-folder]');if(input)input.value=folder;}}
+    else if(name==='trash-work')await mutateWork('trash',control.dataset.evId);
+    else if(name==='restore-work')await mutateWork('restore',control.dataset.evId);
+    else if(name==='delete-work'){deleteId=control.dataset.evId;openDialog('[data-ev-delete]');}
+    else if(name==='confirm-delete'){const key=deleteId;deleteId='';await mutateWork('purge',key);}
+  }
+  function fieldInput(event){
+    const element=event.target;if(!state.draft)return;
+    if(element.matches('[data-ev-field]')){
+      const value=videoEditFieldValue(element),path=element.dataset.evField;
+      if(value!==undefined&&setVideoEditField(state.draft,path,value)){
+        const paired=path==='crop.x'?'width':path==='crop.y'?'height':path==='crop.width'?'x':path==='crop.height'?'y':'';
+        if(paired&&value>=0&&value<=1){
+          const crop=state.draft.crop,position=path.endsWith('.x')||path.endsWith('.y');
+          crop[paired]=position?Math.min(crop[paired],1-value):Math.min(crop[paired],Math.max(0,1-value));
+          const peer=host.querySelector('[data-ev-field="crop.'+paired+'"]');if(peer)peer.value=String(Math.round(crop[paired]*100000)/1000);
+        }
+        if(path==='canvas.width'||path==='canvas.height'){
+          const canvas=state.draft.canvas,peerName=path==='canvas.width'?'height':'width';
+          if(value===null)canvas[peerName]=null;
+          else if(canvas[peerName]===null){const ratio=state.work.source.width/state.work.source.height;canvas[peerName]=Math.max(64,Math.min(4096,Math.round((peerName==='height'?value/ratio:value*ratio)/2)*2));}
+          const peer=host.querySelector('[data-ev-field="canvas.'+peerName+'"]');if(peer)peer.value=canvas[peerName]??'';
+        }
+        changed(path);
+      }
+    }
+    else if(element.matches('[data-ev-caption-start]'))state.caption.start=Number(element.value);
+    else if(element.matches('[data-ev-caption-end]'))state.caption.end=Number(element.value);
+    else if(element.matches('[data-ev-caption-text]'))state.caption.text=element.value;
+    else if(element.matches('[data-ev-preview-start]'))state.previewStart=Math.max(0,Number(element.value)||0);
+    else if(element.matches('[data-ev-preview-duration]'))state.previewDuration=Math.max(.1,Math.min(30,Number(element.value)||4));
+    else if(element.matches('[data-ev-source-time]')){state.matchSourceTime=Math.max(0,Number(element.value)||0);invalidateMatch();patch();}
+    else if(element.matches('[data-ev-reference-time]')){state.matchReferenceTime=Math.max(0,Number(element.value)||0);invalidateMatch();patch();}
+    else if(element.matches('[data-ev-folder]')){state.folder=element.value;store();}
+  }
+  async function filesChanged(event){
+    const control=event.target,file=control.files?.[0];if(!file)return;
+    try{
+      if(control.matches('[data-ev-video-file]')){const target=pickerTarget;if(target&&workCurrentOrHome(target))await importVideoFile(file,target.purpose);}
+      else if(control.matches('[data-ev-logo-file]')){if(file.size>(state.capabilities?.limits?.imageBytes||10*1024**2))throw new Error(tr('error'));const data=await bytes(file);await importLogo({name:file.name,dataUrl:'data:'+(file.type||'image/png')+';base64,'+base64(data)});}
+      else if(control.matches('[data-ev-srt-file]')){
+        if(file.size>256*1024)throw new Error(tr('srtLimit'));const data=await bytes(file),text=new TextDecoder('utf-8',{fatal:true}).decode(data).replace(/^\uFEFF/,'');
+        if(text.length>(state.capabilities?.limits?.srtCharacters||64000))throw new Error(tr('srtLimit'));
+        state.draft.subtitles.srt=text;state.draft.subtitles.enabled=true;changed('srt-import');paint();
+      }
+    }catch(problem){if(host){state.error=problem.message||tr('error');patch();}}
+    finally{if(control.isConnected)control.value='';}
+  }
+  async function boot(){
+    const own=epoch;state.loading=true;paint();
+    try{
+      const result=await api('/capabilities');if(!current(own))return;state.capabilities=result;
+      await loadWorks();if(!current(own))return;state.loading=false;paint();
+      const query=new URLSearchParams(host.ownerDocument.defaultView.location.hash.split('?')[1]||''),workId=query.get('work'),assetId=pendingAsset||query.get('asset');pendingAsset=null;
+      if(videoEditIdentifier(workId))await readWork(workId);else if(videoEditIdentifier(assetId))await importAsset(assetId);
+    }catch(problem){if(current(own)&&problem.name!=='AbortError'){state.loading=false;state.error=problem.message;paint();}}
+  }
+  function mount(target){
+    unmount();host=target;epoch++;const Controller=host.ownerDocument.defaultView.AbortController;events=new Controller();requests=new Controller();const signal=events.signal;
+    host.addEventListener('click',event=>{const control=event.target.closest('[data-ev-action]');if(control&&!control.disabled)void action(control.dataset.evAction,control).catch(problem=>{if(host){state.error=problem.message;patch();}});},{signal});
+    host.addEventListener('input',fieldInput,{signal});
+    host.addEventListener('change',event=>{
+      if(event.target.matches('input[type=file]'))void filesChanged(event);
+      else if(event.target.matches('[data-ev-canvas]')){
+        const size={original:[null,null],portrait:[1080,1920],landscape:[1920,1080],square:[1080,1080],custom:[Math.max(64,Math.min(4096,Math.round(state.work.source.width/2)*2)),Math.max(64,Math.min(4096,Math.round(state.work.source.height/2)*2))]}[event.target.value];
+        if(size){[state.draft.canvas.width,state.draft.canvas.height]=size;changed('canvas-preset');for(const name of ['width','height']){const input=host.querySelector('[data-ev-field="canvas.'+name+'"]');if(input)input.value=state.draft.canvas[name]??'';}}
+      }else if(event.target.matches('select[data-ev-field],input[type=checkbox][data-ev-field],input[type=color][data-ev-field]'))fieldInput(event);
+    },{signal});
+    host.addEventListener('input',event=>{if(event.target.matches('[data-ev-search]')){const dialog=event.target.closest('dialog');dialog.querySelector('[data-ev-work-list]').innerHTML=renderVideoEditSavedRows(state,{query:event.target.value,trash:dialog.dataset.trash==='true'});}},{signal});
+    host.addEventListener('submit',event=>{
+      if(!event.target.matches('[data-ev-rename-form]'))return;event.preventDefault();const name=event.target.querySelector('[data-ev-name]').value.trim();if(!name)return;
+      void(async()=>{if(!await flush())return;const own=epoch,workId=state.work.id;const result=await api('/works/'+workId,{method:'PUT',body:{expectedRevision:state.work.revision,name}});if(workCurrent(own,workId)){state.work=result.work;await loadWorks();closeDialogs();syncTabs();patch();}})().catch(problem=>{state.error=problem.message;patch();});
+    },{signal});
+    void boot();
+  }
+  function unmount(){
+    store();invalidateMatch();epoch++;loadSerial++;clearTimeout(saveTimer);clearTimeout(pollTimer);saveTimer=null;pollTimer=null;uploadController?.abort();uploadController=null;if(uploadIdActive)void cancelUpload(uploadIdActive);uploadIdActive='';
+    events?.abort();requests?.abort();outputPicker.cancel();region?.dispose();region=null;recentCleanup?.();recentCleanup=null;videoPicker.unmount();logoPicker.unmount();mediaViewer.close();stoppedMedia();
+    host=null;state.work=null;state.draft=null;state.job=null;state.loading=false;state.importing=false;state.saving=false;state.dirty=false;state.error='';state.conflict=false;savePromise=null;
+  }
+  async function openAsset(value){
+    const assetId=typeof value==='string'?value:value?.assetId;if(!videoEditIdentifier(assetId))return false;
+    if(!host){pendingAsset=assetId;navigate('edit/video?asset='+encodeURIComponent(assetId));return true;}
+    return importAsset(assetId);
+  }
+  return {mount,unmount,openAsset,flush};
+}

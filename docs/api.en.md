@@ -15,7 +15,44 @@ The detailed contracts below are in Korean.
 
 - [Media results and presentation](mcp-media-results.md): reading material, displaying results and client limits.
 
-## Experimental Director Film
+## Shared Edit contracts
+
+**Composer → Image** creates new images; **Edit → Image** edits existing images; **Edit → Video** finishes existing videos. Separating the screens does not duplicate existing image assets, saved work, presets, or editing ownership. Existing `/api/image-postprocessing/*` and native image-edit MCP routes remain available. Opening an editor does not start generation or rendering.
+
+For basic image transforms, prepare a registered asset with `awiw_app_postprocess_source_create`, then use `awiw_app_postprocess_transform_preview` or `awiw_app_postprocess_transform_save`. Ordered operations support cropping, resizing, 90-degree rotations, flipping, and basic color adjustment. Crop coordinates refer to pixels in the current intermediate image. Reuse the same `requestId` to recover an uncertain save; originals are not overwritten. Arbitrary browser editor state and FFmpeg expressions are not accepted through MCP.
+
+### Video editing API
+
+The manual editor, SYNAVIQUE, and external MCP clients use the same `/api/edit-video` owner. Basic editing and output do not require a running ComfyUI or generation model.
+
+| Request | Purpose |
+| --- | --- |
+| `GET /capabilities` | Available fonts, defaults, media bounds, and implemented capabilities |
+| `POST /sources` | Prepare an unchanged registered video using `{assetId}` |
+| `POST /images` | Prepare a registered or explicitly supplied watermark image |
+| `POST /uploads`, `POST /uploads/:id/chunks`, `POST /uploads/:id/complete` | Declare the file size, transfer ordered local chunks, and validate the media |
+| `POST /uploads/:id/cancel` | Cancel only the unfinished private upload copy |
+| `GET /works`, `POST /works`, `GET /works/:id`, `PUT /works/:id` | List, create, read, and revise saved editing work |
+| `POST /works/:id/render`, `GET /jobs/:id`, `POST /jobs/:id/cancel` | Render a pinned revision, observe progress, or stop its preview/full export |
+| `POST /jobs/:id/save` | Register a successful full export as a separate derivative video asset |
+| `POST /works/:id/trash`, `/restore`, `/purge` | Trash, restore, or permanently remove only a trashed edit project record |
+| `POST /color-match` | Propose a fixed RGB match between two SDR sources with the same scene and composition |
+
+Paths in the table follow `/api/edit-video`. Use the exact source/result `/file` and `/poster` URLs returned by the owner. Arbitrary input paths and remote URLs are not accepted. File ingestion transfers media to the local AWIW server, not to an external service.
+
+Updates require `expectedRevision` to detect changes saved by another window. A supplied `settings` object replaces the full settings object; read the saved work and retain unrelated options. Creating a project and rendering it are separate requests. SRT timestamps use the **original source timeline**, while preview `start` is relative to the **trimmed edit**. Rendering accounts for both offsets. This release supports manual captions/SRT, not automatic transcription or word alignment.
+
+Rendering pins a `requestId` and exact work revision. Recover the same retained request/job after an uncertain reply instead of submitting another render. A preview is a bounded result of up to 30 seconds; only a successful full `export` can be saved to Assets. The default destination is the application's `Edit/Video` output folder; an explicit alternative applies only to that save. Registered results retain source revision, work revision, and exact effect settings.
+
+Trash and permanent removal affect the **edit project record**. They preserve imported source copies, original assets, and previously saved result files/assets. Manage result assets separately in Assets. Finish or cancel an active render before moving its project to Trash.
+
+### Video editing MCP
+
+Discover the currently connected `awiw_app_video_edit_*` tools and inspect their exact schemas. The usual flow is `capabilities` → `sources_put` → `work_create` / `work_get` / `work_update` → `render` → `job_get` → `job_save`. Cancellation, chunked file ingestion, watermark `image_put`, and project trash/restore/purge use the same owner. Retain actual returned source IDs, work IDs, revisions, and request IDs. Inspect saved assets with the existing media-result reading and presentation tools.
+
+`color_match` compares decoded source RGB samples and returns an **advisory proposal**. It does not change the work or record quality acceptance. Apply the proposal explicitly, render, and inspect actual encoded skin, sky, clothing, the boundary, and the complete shot over time. Moving subjects and intentional lighting differences can make pixel measurements misleading. Processing success, an audio stream, or improved numbers do not establish visual or listening quality.
+
+## Director Film
 
 New Director works are produced through a connected director AI. The app's dedicated chat uses the same production contract, while the workspace shows progress, a production map, results and feedback. Check [Current support](current-support.en.md) for scope and limitations.
 

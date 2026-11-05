@@ -9,12 +9,15 @@
 *.ico binary
 *.woff binary
 *.woff2 binary
+*.ttf binary
+*.otf binary
 
 # These shipped packs are verified against byte-exact manifests. Preserve the
 # approved source bytes in checkouts and archives on every Git EOL setting.
 /resources/awiw-ace-edit-nodes/** -text whitespace=cr-at-eol
 /resources/awiw-comfy-nodes/** -text whitespace=cr-at-eol
 /public/vendor/** -text whitespace=cr-at-eol
+/resources/fonts/*-OFL.txt -text
 
 # Keep generated browser bundles and the verbatim upstream notice texts stable.
 /src/vendor/NOTICE -text

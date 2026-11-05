@@ -4,6 +4,7 @@ registerMessages('composerStart', {
   ko: { description:'새 작업을 시작하거나 저장한 작업을 여세요.',promptTitle:'프롬프트를 어떻게 시작할까요?',imageTitle:'이미지로 어떤 작업을 할까요?',musicTitle:'새로운 곡을 시작해 보세요',radioTitle:'새로운 라디오 작품을 시작해 보세요',videoTitle:'어떤 모델로 영상을 만들까요?',writePrompt:'프롬프트 작성',writePromptHelp:'원하는 내용을 쓰고 재료를 더하세요.',imagePrompt:'이미지에서 시작',imagePromptHelp:'레퍼런스를 분석해 기본 소스로 사용하세요.',createImage:'이미지 생성',createImageHelp:'모델을 고르고 만들 이미지를 설명하세요.',editImage:'이미지 편집',editImageHelp:'이미지를 열고 편집 방식을 선택하세요.',createMusic:'새 곡 만들기',createMusicHelp:'아이디어와 가사, 음악 스타일을 정하세요.',createRadio:'새 작품 만들기',createRadioHelp:'이야기와 대사, 등장인물의 목소리를 구성하세요.' },
 });
 registerMessages('composerStart', { en: { recent:'Recent works' }, ko: { recent:'최근 작업' } });
+registerMessages('composerStart', { en: { sourceVideo:'Source video' }, ko: { sourceVideo:'원본 영상' } });
 registerMessages('composerStart',{
   en:{noResult:'No linked result',previewLoading:'Loading preview…',resultPending:'Result not ready yet',previewUnavailable:'Preview unavailable',audioResult:'Audio result',textResult:'Text result',sourcePreview:'Source image',listenResult:'Listen to {title}'},
   ko:{noResult:'연결된 결과 없음',previewLoading:'미리보기 불러오는 중…',resultPending:'결과 준비 중',previewUnavailable:'미리보기를 불러올 수 없음',audioResult:'오디오 결과',textResult:'텍스트 결과',sourcePreview:'원본 이미지',listenResult:'{title} 듣기'}

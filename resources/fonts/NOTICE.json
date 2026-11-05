@@ -1,0 +1,13 @@
+{
+  "family": "Noto Sans CJK KR",
+  "file": "NotoSansCJKkr-Regular.otf",
+  "source": "https://github.com/notofonts/noto-cjk/tree/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/OTF/Korean",
+  "download": "https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf",
+  "sourceCommit": "165c01b46ea533872e002e0785ff17e44f6d97d8",
+  "license": "SIL Open Font License 1.1",
+  "licenseFile": "NotoSansCJKkr-OFL.txt",
+  "sha256": "6bcb2a0703aa137e874fc2dffa85f6c21ba9a67fa329e81b8c801663af7e992a",
+  "licenseSha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+  "modified": false,
+  "purpose": "Local video titles, watermarks and subtitles, including Korean; static Regular weight."
+}

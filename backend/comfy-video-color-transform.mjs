@@ -7,7 +7,7 @@ const invalid = () => Object.assign(new Error('Choose a version 1 RGB color tran
 export function normalizeVideoColorTransform(value) {
   if (value === undefined) return undefined;
   if (!value || typeof value !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(value))
-    || Reflect.ownKeys(value).some(key => !['schemaVersion', 'gain', 'offset', 'gamma'].includes(key))
+    || Reflect.ownKeys(value).some(key => !['schemaVersion', 'gain', 'offset', 'gamma', 'curves'].includes(key))
     || value.schemaVersion !== 1) throw invalid();
   const vector = (items, min, max) => {
     if (!Array.isArray(items) || items.length !== 3
@@ -18,9 +18,21 @@ export function normalizeVideoColorTransform(value) {
   };
   const gain = vector(value.gain, 0.5, 2), offset = vector(value.offset, -32, 32);
   const gamma = value.gamma === undefined ? [1, 1, 1] : vector(value.gamma, 0.5, 2), gammaChanged = gamma.some(item => item !== 1);
+  let curves;
+  if (value.curves !== undefined) {
+    const arrayHasOnlyIndices = (items, length) => Reflect.ownKeys(items).every(key => key === 'length'
+      || typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < length);
+    if (!Array.isArray(value.curves) || value.curves.length !== 3 || !arrayHasOnlyIndices(value.curves, 3) || ![0,1,2].every(i=>Object.hasOwn(value.curves,i))) throw invalid();
+    curves = value.curves.map(curve => {
+      if (!Array.isArray(curve) || curve.length !== 17 || curve.some((item,index) => typeof item !== 'number' || !Number.isFinite(item) || item < 0 || item > 255 || index > 0 && item < curve[index-1])
+        || !arrayHasOnlyIndices(curve, 17) || !Array.from({length:17},(_,i)=>i).every(i=>Object.hasOwn(curve,i))) throw invalid();
+      return curve.map(item => Object.is(item,-0) ? 0 : item);
+    });
+    if (curves.every(curve => curve.every((item,index) => item === index * 255 / 16))) curves = undefined;
+  }
   // Preserve historical export/cache identities when no actual edit is made.
-  return gain.every(item => item === 1) && offset.every(item => item === 0) && !gammaChanged
-    ? undefined : { schemaVersion: 1, gain, offset, ...(gammaChanged ? { gamma } : {}) };
+  return gain.every(item => item === 1) && offset.every(item => item === 0) && !gammaChanged && !curves
+    ? undefined : { schemaVersion: 1, gain, offset, ...(gammaChanged ? { gamma } : {}), ...(curves ? {curves} : {}) };
 }
 
 export function videoColorTransformFilter(value, { colorSpace, colorRange } = {}) {
@@ -41,6 +53,12 @@ export function videoColorTransformFilter(value, { colorSpace, colorRange } = {}
   const output = matrix ? `scale=out_color_matrix=${matrix}:in_range=pc:out_range=${range},format=yuv420p` : 'format=yuv420p';
   return input + ',lutrgb=' + ['r', 'g', 'b'].map((channel, index) => {
     const signal = transform.gamma && transform.gamma[index] !== 1 ? `255*pow(val/255,1/${transform.gamma[index]})` : 'val';
-    return `${channel}='clip(${signal}*${transform.gain[index]}+${transform.offset[index]},0,255)'`;
+    let expression = `clip(${signal}*${transform.gain[index]}+${transform.offset[index]},0,255)`;
+    if (transform.curves) {
+      const points=transform.curves[index],step=255/16,inputSignal=expression;
+      expression=String(points[16]);
+      for(let n=15;n>=0;n--){const mapped=`${points[n]}+(${inputSignal}-${n*step})*${(points[n+1]-points[n])/step}`;expression=`if(lt(${inputSignal},${(n+1)*step}),${mapped},${expression})`;}
+    }
+    return `${channel}='${expression}'`;
   }).join(':') + ',' + output;
 }
