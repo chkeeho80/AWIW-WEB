@@ -131,6 +131,32 @@ export function directorChatFinalFilmComplete(film, projectId, revision) {
     && next?.phase === 'completed' && next.aiWorkRemaining === false;
 }
 
+// A decision turn is not progress. It is one last bounded directing response
+// within an already continuing complete-work run, never a status/startup hook.
+export function directorChatDecisionState(film, projectId, revision) {
+  const workflow = film?.workflow, next = workflow?.continuation || film?.continuation;
+  return film?.projectId === projectId && film.projectRevision === revision && workflow?.currentSnapshot === true
+    && film.completed !== true && workflow.completed !== true && workflow.inProgress?.total === 0
+    && next?.aiWorkRemaining === true && typeof next.phase === 'string' && next.phase.length > 0
+    && !['stopped', 'waiting-original-operation', 'waiting-original-audio-analysis', 'awaiting-scene-choice'].includes(next.phase)
+    && film.workflowInspection?.status !== 'unavailable'
+    && !['work-changed-during-inspection', 'revision-mismatch', 'changed-or-unavailable', 'inspection-failed', 'unavailable'].includes(film.currentOutput?.status)
+    && workflow.production?.normalChoiceWait !== true && workflow.production?.phase !== 'stopped'
+    && workflow.audio?.analysis?.recoveryBlocked !== true && !workflow.audio?.analysis?.targetErrors?.total
+    && Number.isSafeInteger(film.counts?.reviews) && film.counts.reviews > 0;
+}
+
+export function directorChatDecisionReview(film, review) {
+  if (!uuid(review?.id) || review.projectId !== film?.projectId || !hash(review.basisFingerprint) || !Array.isArray(review.evidenceIds)) return false;
+  if (film.workflow?.reviews?.valid?.items?.some(item => item.reviewId === review.id && item.basisFingerprint === review.basisFingerprint)) return true;
+  if (!['candidate', 'scene-connection'].includes(review.target?.kind)) return false;
+  const production = film.workflow?.production;
+  return production?.pendingPresentation?.operationId === review.target.operationId
+    || production?.candidateSteps?.items?.some(item => item.operationId === review.target.operationId
+      && (item.reviewRecommended === true || production.lastSceneDecision?.action === 'revise'
+        && production.lastSceneDecision.operationId === item.operationId)) === true;
+}
+
 export function directorChatOperationState(admission, response) {
   const value = admission.kind === 'analysis' ? response : response?.operation;
   if (!value || value.projectId !== admission.projectId || (admission.kind === 'analysis' ? value.requestId !== admission.requestId
