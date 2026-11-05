@@ -12,7 +12,7 @@ import { DIRECTOR_CHAT_QUEUE_LIMIT, directorChatQueueState, directorChatPending,
 import { nativeDirectorActor, NATIVE_CODEX_EVIDENCE_PROFILES } from '../mcp/actor.mjs';
 import { SYNAVIQUE_APP_APPROVAL_MODES, synaviqueAppApprovalMode } from './synavique-app-permissions.mjs';
 import { DIRECTOR_CHAT_CONTINUATION, directorChatOperationAdmission, directorChatAdmissionKey, directorChatExactOperationRead,
-  directorChatOperationState, directorChatFinalFilmComplete, waitForDirectorChatOperations } from './director-chat-continuation.mjs';
+  directorChatOperationState, directorChatFinalFilmComplete, directorChatCorrectablePreflight, waitForDirectorChatOperations } from './director-chat-continuation.mjs';
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const fail = (code, message, status = 409) => synaviqueError(message, status, code);
@@ -234,12 +234,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
             value = await director.handle({ ...request, query: new URLSearchParams(request.query || {}), body: request.body || {}, signal, actor });
             if (!value || value.status >= 400) throw Object.assign(fail('DIRECTOR_CHAT_TOOL_FAILED', 'The Director owner request did not finish.', value?.status || 404), { director: value?.data?.error });
           } catch (error) {
-            // This exact code is emitted by the owner's parser before any
-            // generation admission. Other 400/409, transport and rate failures
-            // may have side effects and must not inherit this exception.
-            const rejectedBeforeExecution = error.statusCode === 400
-              && [error.code, error.director?.code].includes('director_mcp_schema_invalid');
-            if (!rejectedBeforeExecution) run.ownerFailure = true;
+            if (!directorChatCorrectablePreflight(id, request, error)) run.ownerFailure = true;
             throw error;
           }
           if (request.method && request.method !== 'GET' && value.data?.project?.id === id && Number.isSafeInteger(value.data?.project?.revision)) {
