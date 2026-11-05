@@ -111,8 +111,24 @@ export function createDirectorExternalVideoDriver({ videoProjects, nativeAdmissi
     if (value.nativeError) return { status: 'unknown', receipt: accepted,
       error: { code: 'director_external_native_unverified', message: 'The exact native job could not be verified. Retain this operation without resubmitting.' } };
     const nativeJob = value.nativeJob || (row?.promptId ? row : null);
-    if (!nativeJob?.promptId) return { status: 'unknown', receipt: accepted,
-      error: { code: 'director_external_native_ack_unknown', message: 'No exact native submission acknowledgement is retained. Keep the operation without resubmitting.' } };
+    if (!nativeJob?.promptId) {
+      const run = value.run || value.project.run, current = reservation(operation, owner);
+      const preparing = () => {
+        try { return videoProjects.directorExternal.isPreparing?.(snapshot.environmentId, owner,
+          { videoProjectId: accepted.videoProjectId, runId: accepted.runId, jobReservation: current }) === true; }
+        catch { return false; }
+      };
+      if (!cancel && run.status === 'running' && ['preparing', 'submitting'].includes(run.phase) && !run.nativeDispatchPrepared && !run.currentPromptId
+        && !operation.dispatchPrepared && !operation.receipt?.promptId && !candidate?.promptId
+        && current && !current.promptId && !current.mcpComposerDispatchPrepared && ['submitting', 'queued'].includes(current.status)
+        && nativeJob && nativeJob.environmentId === snapshot.environmentId && nativeJob.requestId === operation.id
+        && nativeJob.requestFingerprint === owner.fingerprint && nativeJob.mcpComposerRequest === true && nativeJob.mcpComposerKind === 'video'
+        && !nativeJob.mcpComposerDispatchPrepared && ['submitting', 'queued'].includes(nativeJob.status)
+        && preparing())
+        return { status: 'queued', receipt: accepted };
+      return { status: 'unknown', receipt: accepted,
+        error: { code: 'director_external_native_ack_unknown', message: 'No exact native submission acknowledgement is retained. Keep the operation without resubmitting.' } };
+    }
     if (nativeJob?.promptId && (nativeJob.environmentId !== snapshot.environmentId || nativeJob.requestId !== operation.id
       || nativeJob.requestFingerprint !== owner.fingerprint || nativeJob.mcpComposerRequest !== true || nativeJob.mcpComposerKind !== 'video'
       || nativeJob.origin !== 'composer-video' || candidate?.promptId && candidate.promptId !== nativeJob.promptId

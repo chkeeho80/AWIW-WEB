@@ -16,7 +16,7 @@ import {
 import { h3RelayDeliveryReceipt } from './comfy-h3-relay-workflow.mjs';
 import { videoTakeDuration } from './comfy-video-take-duration.mjs';
 import { createExternalDirectorVideoBridge, validateExternalDirectorVideoMetadata,
-  assertExternalDirectorVideoOwner, assertOrdinaryVideoMutation, externalDirectorVideoSceneDigest } from './comfy-video-director-external.mjs';
+  assertExternalDirectorVideoOwner, assertExternalDirectorVideoReservation, assertOrdinaryVideoMutation, externalDirectorVideoSceneDigest } from './comfy-video-director-external.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -1635,6 +1635,23 @@ export async function createComfyVideoProjects({
     assertExternalDirectorVideoOwner(project, key);
     return owned(environmentId, project.id);
   }
+  // Synchronous shared-owner observation, never a persisted running flag or
+  // permission to submit. A caller can recheck after an asynchronous read and
+  // immediately distinguish its live pre-dispatch worker from a lost ACK.
+  function externalPreparing(environmentId, key, { videoProjectId, runId, jobReservation } = {}) {
+    try {
+      assertExternalDirectorVideoReservation(environmentId, key, jobReservation);
+      const project = externalChild(environmentId, key), run = project.run;
+      return !closed && project.id === videoProjectId && run?.id === runId
+        && run.externalDirector?.workId === key.workId && run.externalDirector.operationId === key.operationId && run.externalDirector.fingerprint === key.fingerprint
+        && run.sceneIds?.length === 1 && run.sceneIds[0] === project.scenes[0].id && (!run.currentSceneId || run.currentSceneId === project.scenes[0].id)
+        && run.status === 'running' && ['preparing', 'submitting'].includes(run.phase) && !run.nativeDispatchPrepared && !run.currentPromptId && !run.error
+        && run.executionEnvironmentId === environmentId && !jobReservation.promptId && !jobReservation.mcpComposerDispatchPrepared
+        && ['submitting', 'queued'].includes(jobReservation.status) && !project.scenes[0].candidates.some(candidate => candidate.runId === run.id)
+        && [...workers.values()].some(worker => worker.kind === 'generation' && worker.projectId === project.id
+          && worker.runId === run.id && !worker.controller.signal.aborted);
+    } catch { return false; }
+  }
   async function externalObservation(environmentId, key, { jobReservation } = {}) {
     const initial = externalChild(environmentId, key), recordedRun = initial.run;
     let nativeJob, nativeError;
@@ -1735,6 +1752,7 @@ export async function createComfyVideoProjects({
   }
   return {
     directorExternal: Object.freeze({
+      isPreparing: externalPreparing,
       ensure: (env, input) => runOperation(() => externalBridge.ensure(env, input)),
       start: (env, key, options) => runOperation(() => externalBridge.start(env, key, options)),
       get: (env, key, options) => runOperation(() => externalBridge.get(env, key, options)),
