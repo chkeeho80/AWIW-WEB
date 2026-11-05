@@ -2,6 +2,7 @@ import { createDirectorExternalCompiler, verifyDirectorExternalSources } from '.
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { assertDirectorMcpGenerationGuidance, directorMcpRecipeRules } from './director-mcp-guidance.mjs';
+import { isGeneratedVideoOutput } from './comfy-video-project-records.mjs';
 
 const copy = value => structuredClone(value);
 const fail = (statusCode, message, code = 'director_external_execution_invalid') => Object.assign(new Error(message), { statusCode, code });
@@ -141,7 +142,10 @@ export function createDirectorExternalVideoDriver({ videoProjects, nativeAdmissi
       if (candidate?.status !== 'complete') return { status: 'unknown', receipt: accepted };
       if (!candidate?.promptId || candidate.promptId !== accepted.promptId) return { status: 'unknown', receipt: accepted };
       const files = candidate.files || [];
-      const fileIndex = files.findIndex(file => /\.(mp4|webm|mov|avi)$/i.test(file.filename || '') && (!file.mimeType || file.mimeType.startsWith('video/')));
+      // Native LoadVideo may retain an input preview before SaveVideo's output.
+      // Use the shared output policy without compacting original file indices.
+      const fileIndex = files.findIndex(file => isGeneratedVideoOutput(file) && file.role !== 'download'
+        && /\.(mp4|webm|mov|avi)$/i.test(file.filename || '') && (!file.mimeType || file.mimeType.startsWith('video/')));
       if (fileIndex < 0) return { status: 'failed', receipt: accepted, error: { code: 'director_external_video_output_missing', message: 'The exact native job produced no retained video file.' } };
       let media;
       try {
