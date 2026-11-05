@@ -18,6 +18,18 @@ import { retainDirectorReviewInputCorrection } from './director-production-execu
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const fail = (code, message, status = 409) => synaviqueError(message, status, code);
+const operationObservationActivity = (admission, response) => {
+  const value = admission.kind === 'analysis' ? response : response?.operation;
+  const status = ['unknown', 'queued', 'running', 'succeeded', 'complete'].includes(value?.status) ? value.status : 'unavailable';
+  const code = ['director_external_child_not_found', 'director_external_run_not_found', 'director_external_native_unverified',
+    'director_external_native_ack_unknown', 'director_external_reference_changed', 'director_external_recipe_changed',
+    'director_external_snapshot_changed', 'director_external_native_owner_mismatch', 'video_external_director_owner'].includes(value?.error?.code) ? value.error.code : null;
+  const recovery = admission.unknownRecovery, observation = recovery.observations = (recovery.observations || 0) + 1;
+  return { id: 'director-operation-observation:' + directorChatAdmissionKey(admission) + ':' + observation, kind: 'status',
+    label: status === 'unknown' ? 'Original operation state is unknown' : 'Original operation state rechecked',
+    detail: [admission.operationId, 'status=' + status, code, 'recoveryRead=' + recovery.reads,
+      'Only bounded reads of this exact original operation; no replacement submission.'].filter(Boolean).join(' · '), status: 'info' };
+};
 const safeDiagnostic = value => {
   if (!value || !['initialize', 'mcp-status', 'system-init'].includes(value.stage)) return undefined;
   const count = name => Number.isSafeInteger(value[name]) && value[name] >= 0 ? { [name]: value[name] } : {};
@@ -272,11 +284,15 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
               if (state.state === 'ready') { run.turnPending.delete(key); run.turnReady.set(key, pending); }
               else if (state.state === 'paused') {
                 const status = pending.kind === 'analysis' ? value.data?.status : value.data?.operation?.status;
-                if (state.reason === 'original-operation-not-successful-explicit-resume-required'
+                if (state.reason === 'original-operation-unknown-explicit-resume-required') {
+                  pending.unknownRecovery ||= { reads: 0, pending: false }; pending.unknownRecovery.pending = state.recoverableUnknown === true;
+                  activity(operationObservationActivity(pending, value.data));
+                  if (!state.recoverableUnknown) run.continuationBlocked ||= state.reason;
+                } else if (state.reason === 'original-operation-not-successful-explicit-resume-required'
                   && (pending.kind === 'analysis' ? ['failed', 'cancelled'] : ['failed', 'canceled']).includes(status))
                   run.turnFailures.set(key, { ...pending, failureReason: state.reason });
                 else run.continuationBlocked ||= state.reason;
-              }
+              } else if (pending.unknownRecovery) pending.unknownRecovery.pending = false;
             }
           }
           return value.data;
@@ -401,6 +417,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
           const replacement = [...run.turnReady.values()].find(item => item.kind === 'render'
             && item.operationId === film?.workflow?.currentRender?.operationId);
           if (!after && directorChatFinalFilmComplete(film, id, run.authorizedRevision)
+            && ![...run.turnPending.values()].some(item => item.unknownRecovery?.pending)
             && replacement && [...run.turnFailures.values()].every(item => replacement.appliedRevision > item.appliedRevision)) {
             checkpoint('complete', null, admissions); updateQueue(room, latestUser(), 'reviewed', { reason: null }); break;
           }
@@ -413,7 +430,8 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
         const finalState = await director.mcpFilm.currentState(id, { actor: turn.actor });
         const afterFinalRead = await guard();
         if (afterFinalRead) { pause(afterFinalRead, queuedUser()); break; }
-        if (directorChatFinalFilmComplete(finalState, id, run.authorizedRevision)) {
+        if (directorChatFinalFilmComplete(finalState, id, run.authorizedRevision)
+          && ![...run.turnPending.values()].some(item => item.unknownRecovery?.pending)) {
           checkpoint('complete', null, admissions); updateQueue(room, latestUser(), 'reviewed', { reason: null }); break;
         }
         const currentProgress = [];
@@ -431,7 +449,9 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
             : 'New current production progress was retained. The next response keeps the original user request; Stop remains available.', status: 'running' };
         turn.activity(waitActivity); emit(id, room, 'running', publicRun(run));
         const waited = await waitForDirectorChatOperations([...run.turnPending.values()], { guard, signal: run.controller.signal, deadline, clock: continuationClock,
-          sleep: continuationOptions.sleep, policy: continuationPolicy, read: item => item.kind === 'shot'
+          sleep: continuationOptions.sleep, policy: continuationPolicy,
+          onObservation: (item, response) => turn.activity(operationObservationActivity(item, response)),
+          read: item => item.kind === 'shot'
             ? director.mcpExecution.operationGet(item.operationId) : item.kind === 'render'
               ? director.mcpFilm.operationGet(id, item.operationId) : director.mcpFilm.audioAnalysisGet(id, item.requestId, turn.actor) });
         turn.activity({ ...waitActivity, status: waited.state === 'ready' ? 'complete' : 'info', label: waited.state === 'ready'

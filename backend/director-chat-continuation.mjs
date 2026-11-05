@@ -4,7 +4,7 @@ import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-export const DIRECTOR_CHAT_CONTINUATION = Object.freeze({ maxTurns: 24, deadlineMs: 6 * 60 * 60 * 1000, maxReads: 2000, maxPending: 8, initialDelayMs: 1500, maxDelayMs: 12000 });
+export const DIRECTOR_CHAT_CONTINUATION = Object.freeze({ maxTurns: 24, deadlineMs: 6 * 60 * 60 * 1000, maxReads: 2000, maxPending: 8, maxUnknownReads: 4, initialDelayMs: 1500, maxDelayMs: 12000 });
 
 export function directorChatCorrectablePreflight(projectId, request, error) {
   const codes = [error?.code, error?.director?.code];
@@ -143,8 +143,10 @@ export function directorChatOperationState(admission, response) {
     return { state: 'paused', reason: 'original-operation-no-longer-current' };
   if (value.status === (admission.kind === 'analysis' ? 'complete' : 'succeeded')) return { state: 'ready' };
   if (['queued', 'running'].includes(value.status)) return { state: 'waiting' };
-  return { state: 'paused', reason: value.status === 'unknown' ? 'original-operation-unknown-explicit-resume-required'
-    : 'original-operation-not-successful-explicit-resume-required' };
+  if (value.status === 'unknown') return { state: 'paused', reason: 'original-operation-unknown-explicit-resume-required',
+    recoverableUnknown: value.cancelRequested !== true && value.phase !== 'cancel-requested'
+      && (value.error?.code === undefined || value.error?.code === 'director_external_native_ack_unknown') };
+  return { state: 'paused', reason: 'original-operation-not-successful-explicit-resume-required' };
 }
 
 export function directorChatDelay(ms, signal) {
@@ -159,7 +161,7 @@ export function directorChatDelay(ms, signal) {
 // Poll only retained local owners. No provider call, new submission, remote
 // notification, long-poll subscription or durable automatic replay is created.
 export async function waitForDirectorChatOperations(admissions, { read, guard, signal, deadline, clock = Date.now,
-  sleep = directorChatDelay, policy = DIRECTOR_CHAT_CONTINUATION } = {}) {
+  sleep = directorChatDelay, policy = DIRECTOR_CHAT_CONTINUATION, onObservation = () => {} } = {}) {
   let delay = policy.initialDelayMs, reads = 0;
   const pending = admissions.slice();
   while (pending.length) {
@@ -168,20 +170,48 @@ export async function waitForDirectorChatOperations(admissions, { read, guard, s
     if (reason) return { state: 'paused', reason };
     if (clock() >= deadline) return { state: 'paused', reason: 'continuation-deadline-explicit-resume-required' };
     for (const admission of pending.slice()) {
+      // These are only this active response's fresh owned admissions. Unknown
+      // remains unknown: allow a small number of exact local GETs, never a new
+      // submission. Keep the budget after a temporary running recovery too.
+      const recovering = admission.unknownRecovery?.pending === true;
+      if (recovering) {
+        const recovery = admission.unknownRecovery;
+        if (recovery.reads >= (policy.maxUnknownReads ?? DIRECTOR_CHAT_CONTINUATION.maxUnknownReads))
+          return { state: 'paused', reason: 'original-operation-unknown-explicit-resume-required' };
+        await sleep(Math.min(policy.maxDelayMs, policy.initialDelayMs * 2 ** recovery.reads, Math.max(0, deadline - clock())), signal);
+        signal.throwIfAborted();
+        const stopped = await guard();
+        if (stopped) return { state: 'paused', reason: stopped };
+        if (clock() >= deadline) return { state: 'paused', reason: 'continuation-deadline-explicit-resume-required' };
+        recovery.reads++;
+      }
       if (++reads > policy.maxReads) return { state: 'paused', reason: 'continuation-read-limit-explicit-resume-required' };
       let response;
       try { response = await read(admission); }
       catch { return { state: 'paused', reason: 'original-operation-read-failed-no-automatic-retry' }; }
       signal.throwIfAborted();
+      const stopped = await guard();
+      if (stopped) return { state: 'paused', reason: stopped };
+      if (clock() >= deadline) return { state: 'paused', reason: 'continuation-deadline-explicit-resume-required' };
       const state = directorChatOperationState(admission, response);
-      if (state.state === 'paused') return state;
+      if (state.state === 'paused') {
+        if (state.reason !== 'original-operation-unknown-explicit-resume-required') return state;
+        admission.unknownRecovery ||= { reads: 0, pending: false };
+        admission.unknownRecovery.pending = state.recoverableUnknown === true;
+        onObservation(admission, response);
+        if (!state.recoverableUnknown) return state;
+        if (admission.unknownRecovery.reads >= (policy.maxUnknownReads ?? DIRECTOR_CHAT_CONTINUATION.maxUnknownReads)) return state;
+      } else if (admission.unknownRecovery) {
+        admission.unknownRecovery.pending = false;
+        if (recovering) onObservation(admission, response);
+      }
       if (state.state === 'ready') pending.splice(pending.indexOf(admission), 1);
     }
     // Count current unfinished operations after exact owner reads. Completed
     // sequential writes in one native turn do not consume this wait capacity.
     if (pending.length > (policy.maxPending ?? DIRECTOR_CHAT_CONTINUATION.maxPending))
       return { state: 'paused', reason: 'continuation-pending-operation-limit' };
-    if (pending.length) {
+    if (pending.length && !pending.some(item => item.unknownRecovery?.pending)) {
       await sleep(Math.min(delay, Math.max(0, deadline - clock())), signal);
       delay = Math.min(policy.maxDelayMs, Math.max(delay + 1, delay * 2));
     }
