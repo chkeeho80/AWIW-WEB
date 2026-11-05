@@ -234,7 +234,8 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
             value = await director.handle({ ...request, query: new URLSearchParams(request.query || {}), body: request.body || {}, signal, actor });
             if (!value || value.status >= 400) throw Object.assign(fail('DIRECTOR_CHAT_TOOL_FAILED', 'The Director owner request did not finish.', value?.status || 404), { director: value?.data?.error });
           } catch (error) {
-            if (!directorChatCorrectablePreflight(id, request, error)) run.ownerFailure = true;
+            if (!directorChatCorrectablePreflight(id, request, error)
+              && director.mcpExecution?.isCorrectablePreAdmissionRejection?.(id, request, error) !== true) run.ownerFailure = true;
             throw error;
           }
           if (request.method && request.method !== 'GET' && value.data?.project?.id === id && Number.isSafeInteger(value.data?.project?.revision)) {

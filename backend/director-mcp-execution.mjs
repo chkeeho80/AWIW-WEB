@@ -11,6 +11,7 @@ import { assertDirectorMcpGenerationGuidance } from './director-mcp-guidance.mjs
 import { directorMcpFilmRepairsSchema } from './director-mcp-film-repair.mjs';
 import { directorSoundPlanFingerprint, directorH3SoundPromptGuidance } from './director-mcp-sound-plan.mjs';
 import { directorProductionShotBasis } from './director-mcp-production.mjs';
+import { isDirectorExternalInputRejection } from './director-mcp-video-compiler.mjs';
 
 const identity = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const requestId = z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
@@ -108,6 +109,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
   };
   let closing = false, filmRepairGate = async () => {}, productionGate = async () => ({ enabled: false });
   const timers = new Map(), workers = new Map(), admissions = new Set(), settling = new Map();
+  const inputRejections = new WeakMap(), inputCalls = new WeakMap();
   const trackAdmission = promise => { admissions.add(promise); promise.then(() => admissions.delete(promise), () => admissions.delete(promise)); return promise; };
   const assertAccepting = () => { assertOpen(); if (closing) throw failure(503, 'Director execution is stopping.', 'director_external_execution_stopping'); };
   const assertAvailable = () => { assertAccepting();
@@ -140,6 +142,45 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
     const project = external(id);
     if (project.revision !== expected) throw failure(409, 'Read the current Director revision before applying this change.', 'director_revision_conflict', { currentRevision: project.revision });
     return project;
+  }
+  function ownedInputSources(project, input) {
+    const known = new Set((project.references || []).map(reference => reference.sourceId));
+    const shot = project.plan?.shots?.find(row => row.id === input.shotId);
+    return [project.videoSettings, shot, input.executionInput?.settings].filter(Boolean).every(settings => {
+      const sources = ['sourceId', 'lastSourceId', 'guideSourceId'].map(key => settings[key]);
+      for (const key of ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds']) sources.push(...(settings[key] || []));
+      return sources.filter(Boolean).every(sourceId => known.has(sourceId));
+    });
+  }
+  function retainInputRejection(id, input, intent, phase, error, compilationContext, body, call) {
+    if (error && typeof error === 'object') inputRejections.delete(error);
+    const productionInput = phase === 'production' && ['director_sound_plan_incomplete', 'director_production_planning_required',
+      'director_production_continuity_required'].includes(error?.code);
+    const repairInput = phase === 'repair' && error?.code === 'director_film_repair_plan_required'
+      && error.repairIssue?.executionKind === 'generation' && ['missing-required-observations', 'defect-decisions-mismatch',
+        'insufficient-alternatives', 'current-guidance-required'].includes(error.repairIssue.reason);
+    if (![400, 409].includes(error?.statusCode) || !(productionInput || repairInput || phase === 'compile' && isDirectorExternalInputRejection(error, compilationContext))) return;
+    try {
+      assertAvailable(); const latest = current(id, input.expectedRevision); checkTarget(latest, input);
+      if (latest.id !== id || latest.authoring.production?.stopped || statements.request.get(input.requestId)
+        || !ownedInputSources(latest, input) || input.repairs?.some(repair => repair.decisions.some(decision => decision.chosenAction === 'stop'))) return;
+      // Private original-error identity is the evidence. A serialized field,
+      // another owner or a later request cannot supply this authority.
+      inputRejections.set(error, { projectId: id, requestId: input.requestId, revision: input.expectedRevision, intent, body, call });
+    } catch { /* Changing ownership, source scope or lifecycle is never an input correction. */ }
+  }
+  function isCorrectablePreAdmissionRejection(id, request, error) {
+    const proof = error && typeof error === 'object' ? inputRejections.get(error) : null;
+    if (!proof || proof.projectId !== id || request?.method !== 'POST'
+      || request.path !== '/api/director/mcp/projects/' + id + '/generate-shot'
+      || request.body !== proof.body || inputCalls.get(request.body) !== proof.call
+      || request.body?.requestId !== proof.requestId || request.body.expectedRevision !== proof.revision) return false;
+    try {
+      assertAvailable(); const project = current(id, proof.revision);
+      if (project.authoring.production?.stopped || statements.request.get(proof.requestId) || !ownedInputSources(project, request.body)) return false;
+      checkTarget(project, request.body);
+      return digest({ kind: 'generate-shot', projectId: id, input: request.body }) === proof.intent;
+    } catch { return false; }
   }
   function commit(project, input, kind, intent, original, callback, operationId = null, beforeWrite = () => {}) {
     const row = { request_id: input.requestId, project_id: project.id, kind, intent_digest: intent,
@@ -424,17 +465,22 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
       nextAction:'inspect-advisories-and-rewrite-supported-input-if-needed-before-shot-generate'},240000,'Read a smaller exact prompt preview.');
   }
   async function generate(id, body, actor) {
+    const call = {};
+    if (body && typeof body === 'object') inputCalls.set(body, call);
     assertAvailable(); const input = parseDirectorMcp(directorMcpGenerateShotSchema, body), original = JSON.stringify(body);
     const intent = digest({ kind: 'generate-shot', projectId: id, input: JSON.parse(original) }), reused = replay(input.requestId, intent); if (reused) return reused;
     const project = current(id, input.expectedRevision); checkTarget(project, input);
-    const production = await productionGate(project, input, sanitizeMcpActor(actor));
-    await filmRepairGate(project, input);
+    const compilationContext = {};
+    let production, snapshot, latest, validationPhase = 'production';
+    try {
+    production = await productionGate(project, input, sanitizeMcpActor(actor));
+    validationPhase = 'repair'; await filmRepairGate(project, input);
     const executionInput = copy(input.executionInput);
     // The Director turns accepted observations into this shot's authored visual
     // direction. Keep its complete prior-scene context in the bound snapshot,
     // rather than feeding historical locations, IDs or rationale to the model
     // as if every mentioned object belonged in the current frame.
-    const snapshot = copy(await driver.compile(copy(project), { shotId: input.shotId, executionInput }));
+    validationPhase = 'compile'; snapshot = copy(await driver.compile(copy(project), { shotId: input.shotId, executionInput }, compilationContext));
     if (production.enabled) {
       const { snapshotFingerprint: _fingerprint, ...content } = snapshot;
       content.productionBasis = copy(production);
@@ -442,12 +488,19 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
       content.productionContextDelivery = 'retained-basis-not-appended-to-model-prompt';
       Object.assign(snapshot, content, { snapshotFingerprint: digest(content) });
     }
-    assertAvailable(); const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
+    validationPhase = ''; assertAvailable(); const concurrent = replay(input.requestId, intent); if (concurrent) return concurrent;
+    validationPhase = 'production';
     const productionAfter = await productionGate(current(id, input.expectedRevision), input, sanitizeMcpActor(actor));
+    validationPhase = '';
     const replayAfterGate = replay(input.requestId, intent); if (replayAfterGate) return replayAfterGate;
     if (digest(productionAfter) !== digest(production)) throw failure(409, 'The selected prior scene changed while preparing generation.', 'director_production_selection_stale');
-    const latest = current(id, input.expectedRevision); checkTarget(latest, input); checkSnapshot(latest, input, snapshot);
+    latest = current(id, input.expectedRevision); checkTarget(latest, input); checkSnapshot(latest, input, snapshot);
     assertCorrectiveInputChanged(latest, input, snapshot);
+    } catch (error) {
+      retainInputRejection(id, input, intent, validationPhase, error, compilationContext, body, call); throw error;
+    }
+    // Never issue input-correction evidence once commit is entered, including
+    // a lost reply, rollback error or any later native reservation/dispatch.
     const now = stamp(), op = { id: randomUUID(), projectId: id, requestId: input.requestId, shotId: input.shotId,
       candidateId: input.candidateId, todoId: input.todoId, purpose: input.purpose, title: latest.name,
       snapshot, snapshotFingerprint: snapshot.snapshotFingerprint, actor: sanitizeMcpActor(actor) || null, status: 'queued', phase: 'accepted', statusVersion: 1,
@@ -597,6 +650,7 @@ export function createDirectorMcpExecution({ db, persist, stored, assertOpen, dr
   }
   for (const row of statements.terminal.all()) settleNative(JSON.parse(row.payload));
   return { available, settingsSave, todosSave, promptPreview: (id,body)=>trackAdmission(promptPreview(id,body)), generate: (id, body, actor) => trackAdmission(generate(id, body, actor)), operationGet, cancel,
+    isCorrectablePreAdmissionRejection,
     operationOwner: id => { assertOpen(); return operation(id).projectId; },
     setFilmRepairGate: gate => { filmRepairGate = gate; },
     setProductionGate: gate => { productionGate = gate; },

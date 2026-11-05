@@ -13,8 +13,14 @@ import { isH3VideoRecipe } from '../src/composer-video-recipe-family.js';
 
 const copy = value => structuredClone(value);
 const fail = (statusCode, message, code = 'director_external_execution_invalid') => Object.assign(new Error(message), { statusCode, code });
-const unsupported = (message, capabilityReason) => Object.assign(fail(409, message, 'director_external_unsupported_capability'), { capabilityReason });
+const inputRejections = new WeakMap(), inputContexts = new WeakMap();
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
+
+// Only errors created by this compiler's synchronous authored-input checks
+// qualify. Sources, environment/catalog/preflight ports and native postconditions
+// cannot turn their own errors or serialized lookalikes into this evidence.
+export const isDirectorExternalInputRejection = (error, context) => Boolean(context && inputContexts.get(context)
+  && inputRejections.get(error) === inputContexts.get(context));
 
 export async function verifyDirectorExternalSources(snapshot, readSourceImage) {
   assertDirectorDerivedReferenceSnapshotIntegrity(snapshot);
@@ -32,7 +38,15 @@ export async function verifyDirectorExternalSources(snapshot, readSourceImage) {
 const digestBytes = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, getEnvironment, readSourceImage }) {
-  return async (project, { shotId, executionInput }) => {
+  return async (project, { shotId, executionInput }, inputContext) => {
+    const call = {};
+    if (inputContext && typeof inputContext === 'object') inputContexts.set(inputContext, call);
+    const inputFailure = (...args) => { const error = fail(...args); inputRejections.set(error, call); return error; };
+    const inputCheck = check => {
+      try { return check(); }
+      catch (error) { if ([400, 409].includes(error?.statusCode)) inputRejections.set(error, call); throw error; }
+    };
+    const unsupported = (message, capabilityReason) => Object.assign(inputFailure(409, message, 'director_external_unsupported_capability'), { capabilityReason });
     if (project.authoring?.mode !== 'external-mcp' || project.authoring.genre !== 'film') throw fail(409, 'Choose an external Film work.');
     if (!project.story || !project.plan || project.authoring.planStale || project.plan.storyId !== project.story.id
       || project.plan.storyFingerprint !== directorStoryFingerprint(project.story))
@@ -43,24 +57,24 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(shot.id)) throw unsupported('This saved shot identity exceeds the shared Video execution format; preserve the authored work and use a supported shot identity before admission.', 'shot-identity');
     if (shot.connection !== 'cut') throw unsupported('This execution slice supports independent cuts only; continuation is not silently converted.', 'noncut-connection');
     if (!plain(executionInput) || typeof executionInput.prompt !== 'string' || !executionInput.prompt.trim())
-      throw fail(400, 'Supply the exact authored generation prompt.');
+      throw inputFailure(400, 'Supply the exact authored generation prompt.');
     await getEnvironment(project.environmentId);
     const recipe = (await videoCatalog(project.environmentId)).recipes?.find(row => row.id === project.recipeId);
     if (!recipe?.available) throw fail(409, recipe?.reason || 'Prepare the selected live video profile.', 'director_video_setup_required');
-    const appliedGuidance = assertDirectorMcpGenerationGuidance(project.authoring.appliedGuidance, { recipe });
-    const sound = prepareDirectorSoundGeneration(project, shotId, executionInput, recipe);
+    const appliedGuidance = inputCheck(() => assertDirectorMcpGenerationGuidance(project.authoring.appliedGuidance, { recipe }));
+    const sound = inputCheck(() => prepareDirectorSoundGeneration(project, shotId, executionInput, recipe));
     const recipeRules = directorMcpRecipeRules(recipe);
     const overrides = executionInput.settings || {};
-    if (overrides.recipeId && overrides.recipeId !== project.recipeId) throw fail(409, 'Save a work with the intended recipe before executing it.');
+    if (overrides.recipeId && overrides.recipeId !== project.recipeId) throw inputFailure(409, 'Save a work with the intended recipe before executing it.');
     const configured = { ...project, videoSettings: { ...copy(project.videoSettings || {}), ...copy(overrides),
       models: { ...copy(project.videoSettings?.models || {}), ...copy(overrides.models || {}) },
       output: { ...copy(project.videoSettings?.output || {}), ...copy(overrides.output || {}) },
       ...(sound.enabled === undefined ? {} : { generateAudio: sound.enabled }) } };
-    const { base, random, fps, grid, offset, lowest, highest, samplingDefinition } = directorVideoSettings(configured, recipe);
+    const { base, random, fps, grid, offset, lowest, highest, samplingDefinition } = inputCheck(() => directorVideoSettings(configured, recipe));
     if (base.output?.format && !['mp4', 'webm', 'avi'].includes(base.output.format))
       throw unsupported('Choose a video-file output format for this Film candidate; animated image output is not silently treated as video.', 'output-format');
     if (!Number.isFinite(shot.duration) || shot.duration <= 0 || shot.duration * fps > highest + .001)
-      throw fail(409, 'Split this authored shot to fit the live recipe frame limit.', 'director_duration_requires_split');
+      throw inputFailure(409, 'Split this authored shot to fit the live recipe frame limit.', 'director_duration_requires_split');
     const frames = Math.max(lowest, offset + Math.ceil((shot.duration * fps - offset) / grid.step) * grid.step);
     const references = project.references || [], referenceIds = materialPreparation.enabled ? materialPreparation.selectedReferenceIds : shot.referenceIds || [];
     const selected = referenceIds.map(id => {
@@ -79,14 +93,14 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
     if (!recipe.modes?.includes(mode)) throw unsupported('The selected recipe does not support this explicit input mode.', 'unsupported-mode');
     settings.mode = mode;
     if (mode === 'reference') {
-      if (explicitSource || endingSource) throw fail(409, 'Use the reference profile’s explicit reference or guide image inputs; a starting/ending source is not silently discarded.');
+      if (explicitSource || endingSource) throw inputFailure(409, 'Use the reference profile’s explicit reference or guide image inputs; a starting/ending source is not silently discarded.');
       const ids = overrides.referenceSourceIds || (selected.length ? selected.map(row => row.sourceId) : base.referenceSourceIds);
       if (!Array.isArray(ids) || !ids.length || ids.length > (recipe.maxReferenceImages || 9) || new Set(ids).size !== ids.length)
-        throw fail(409, 'Select distinct owned images required by the reference recipe.');
+        throw inputFailure(409, 'Select distinct owned images required by the reference recipe.');
       settings.referenceSourceIds = copy(ids);
       const ordered = ids.map(id => references.find(row => row.sourceId === id)?.id);
-      if (ordered.some(id => !id) || selected.some(row => !ids.includes(row.sourceId))) throw fail(409, 'Keep every selected reference in the exact native input order.');
-      settings.prompt = compileDirectorReferencePrompt(settings.prompt, references, ordered, true);
+      if (ordered.some(id => !id) || selected.some(row => !ids.includes(row.sourceId))) throw inputFailure(409, 'Keep every selected reference in the exact native input order.');
+      settings.prompt = inputCheck(() => compileDirectorReferencePrompt(settings.prompt, references, ordered, true));
       delete settings.sourceId; delete settings.lastSourceId;
       settings.refImageSize ??= 'match';
     } else {
@@ -96,7 +110,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       if (mode === 'image') {
         if (selected.length > 1) throw unsupported('This image profile cannot consume multiple authored references.', 'multiple-start-references');
         settings.sourceId = explicitSource || selected[0]?.sourceId;
-        if (!settings.sourceId || selected.some(row => row.sourceId !== settings.sourceId)) throw fail(409, 'Select the exact owned starting image.');
+        if (!settings.sourceId || selected.some(row => row.sourceId !== settings.sourceId)) throw inputFailure(409, 'Select the exact owned starting image.');
         if (endingSource) settings.lastSourceId = endingSource;
       } else {
         if (selected.length || explicitSource || endingSource || base.guideSourceId)
@@ -108,7 +122,7 @@ export function createDirectorExternalCompiler({ videoCatalog, videoPreflight, g
       // the actual image slots qualify; source ownership is checked below.
       const nativePictureCount = isH3VideoRecipe(recipe) && mode === 'image'
         ? 1 + Number(Boolean(settings.lastSourceId)) : 0;
-      settings.prompt = compileDirectorReferencePrompt(settings.prompt, references, [], false, null, { nativePictureCount });
+      settings.prompt = inputCheck(() => compileDirectorReferencePrompt(settings.prompt, references, [], false, null, { nativePictureCount }));
     }
     const sourceIds = [...new Set([settings.sourceId, settings.lastSourceId, settings.guideSourceId, ...(settings.referenceSourceIds || [])].filter(Boolean))];
     if (materialPreparation.enabled && sourceIds.some(sourceId => !selected.some(reference => reference.sourceId === sourceId)))
