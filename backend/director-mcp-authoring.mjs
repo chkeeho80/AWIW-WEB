@@ -399,6 +399,23 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
   async function sources(project) {
     return verifyDirectorMcpReferenceSources(project, readSourceImage);
   }
+  function resolveResumeInstruction(project, input, update) {
+    const invalid = () => fail(409, 'Resume requires the latest exact retained subsequent user instruction recorded after STOP.', 'director_production_resume_invalid');
+    // A read/resume, mode change, old request or model-supplied authority flag
+    // cannot remove STOP. Only the existing retained user-instruction journal
+    // provides the exact source; it remains a client report, not human proof.
+    if (Object.keys(input).some(key => !['requestId', 'expectedRevision', 'productionUpdate'].includes(key))) throw invalid();
+    const latest = project.authoring.requestSources?.at(-1), source = find.get(update.sourceRequestId);
+    if (!project.authoring.production?.stopped || !source || source.project_id !== project.id || source.kind !== 'requirements-save'
+      || latest?.requestId !== source.request_id || latest.kind !== 'requirements-save' || latest.text !== update.userInstruction
+      || JSON.parse(source.input_json).userInstruction !== update.userInstruction) throw invalid();
+    const stop = db.prepare("SELECT request_id,applied_revision,input_json FROM director_authoring_requests WHERE project_id=? AND kind='plan-save' ORDER BY applied_revision DESC").all(project.id)
+      .find(row => { const change = JSON.parse(row.input_json).productionUpdate; return change?.kind === 'choose' && change.action === 'stop'; });
+    if (!stop || source.applied_revision <= stop.applied_revision
+      || (project.authoring.production.resumptions || []).some(row => row.sourceRequestId === update.sourceRequestId)) throw invalid();
+    return { projectId: project.id, sourceRequestId: source.request_id, userInstruction: update.userInstruction,
+      sourceRevision: source.applied_revision, stopRequestId: stop.request_id, stopRevision: stop.applied_revision };
+  }
   async function create(body) {
     assertOpen(); const input = parseDirectorMcp(directorMcpCreateSchema, body), authoredInput = JSON.stringify(body), intent = digest({ kind: 'create', input: JSON.parse(authoredInput) });
     const reused = replay(input.requestId, intent); if (reused) return reused;
@@ -506,6 +523,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
       });
     }
     if (input.productionUpdate) {
+      const resolvedResume = input.productionUpdate.kind === 'resume' ? resolveResumeInstruction(project, input, input.productionUpdate) : undefined;
       let resolvedAssessment;
       if (input.productionUpdate.kind === 'choose') {
         const shown = project.authoring.production?.presentations?.find(item => item.id === input.productionUpdate.presentationId);
@@ -517,7 +535,7 @@ export function createDirectorMcpAuthoring({ db, newProject, persist, stored, li
       }
       const resolvedPresentation = input.productionUpdate.kind === 'present'
         ? await resolveProductionPresentation(project, input.productionUpdate, actor) : undefined;
-      project = applyDirectorProductionUpdate(project, input.productionUpdate, { resolvedPresentation, resolvedAssessment, actor });
+      project = applyDirectorProductionUpdate(project, input.productionUpdate, { resolvedPresentation, resolvedAssessment, resolvedResume, actor });
     }
     if (input.appliedGuidance) project.authoring.appliedGuidance = assertDirectorMcpAppliedGuidance(input.appliedGuidance,
       { recipe: input.appliedGuidance.recipeRules ? await readGuidanceRecipe(project) : undefined });

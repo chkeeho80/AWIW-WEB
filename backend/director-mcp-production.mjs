@@ -17,6 +17,7 @@ export const directorProductionContinuitySchema = z.strictObject({
 const planCheck = z.strictObject({ assessment: z.enum(['pass', 'fail', 'uncertain']), findings: text(3000) });
 const checkNames = ['storyProgression', 'continuity', 'transitions', 'ending', 'sound'];
 export const directorMcpProductionUpdateSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('resume'), sourceRequestId: z.string().uuid(), userInstruction: text(8000) }),
   z.strictObject({ kind: z.literal('mode'), mode: z.enum(['automatic', 'user-confirmation']), userInstruction: text(8000) }),
   z.strictObject({ kind: z.literal('plan-check'), checks: z.strictObject(Object.fromEntries(checkNames.map(key => [key, planCheck]))) }),
   z.strictObject({ kind: z.literal('delegation'), action: z.enum(['set', 'revoke']), delegationId: identity,
@@ -50,6 +51,7 @@ const errorCodes = Object.freeze({
   attempt_count_required: 'director_production_attempt_count_required', attempt_limit: 'director_production_attempt_limit',
   actor_required: 'director_production_actor_required',
   connection_required: 'director_production_connection_required',
+  resume_invalid: 'director_production_resume_invalid',
 });
 const error = (reason, message) => fail(errorCodes[reason] || errorCodes.state_invalid, message);
 const shots = project => project.plan?.shots || [];
@@ -189,11 +191,24 @@ function sourceMatches(resolved, input, project) {
 
 /** Pure authored-state update. The owner resolves actual media before entry and
  * persists this result and its original request in the existing transaction. */
-export function applyDirectorProductionUpdate(project, update, { resolvedPresentation, presentation, resolvedAssessment, actor } = {}) {
+export function applyDirectorProductionUpdate(project, update, { resolvedPresentation, presentation, resolvedAssessment, resolvedResume, actor } = {}) {
   const parsed = directorMcpProductionUpdateSchema.safeParse(update);
   if (!parsed.success) throw Object.assign(new Error('Use the exact production update fields.'), { statusCode: 400, code: 'director_production_input_invalid' });
   const input = parsed.data, result = copy(project), value = copy(readState(project) || { ...createDirectorProductionState(), contractVersion: 1 });
-  if (input.kind === 'mode') {
+  if (input.kind === 'resume') {
+    const proof = resolvedResume;
+    if (!value.stopped || !proof || proof.projectId !== project.id || proof.sourceRequestId !== input.sourceRequestId
+      || proof.userInstruction !== input.userInstruction || !Number.isSafeInteger(proof.sourceRevision)
+      || !Number.isSafeInteger(proof.stopRevision) || proof.sourceRevision <= proof.stopRevision
+      || !identity.safeParse(proof.stopRequestId).success
+      || (value.resumptions || []).some(row => row.sourceRequestId === input.sourceRequestId))
+      throw error('resume_invalid', 'Resume requires a new exact retained subsequent user instruction after this work\'s latest STOP.');
+    value.resumptions = [...(value.resumptions || []), { sourceRequestId: input.sourceRequestId, userInstruction: input.userInstruction,
+      sourceRevision: proof.sourceRevision, stopRequestId: proof.stopRequestId, stopRevision: proof.stopRevision,
+      previousStopChoiceIds: value.selections.filter(row => row.action === 'stop').map(row => row.id),
+      authority: 'client-reported-retained-resume-instruction', humanInstructionVerifiedByServer: false }];
+    value.stopped = false;
+  } else if (input.kind === 'mode') {
     value.mode = input.mode;
     value.modeInstruction = { text: input.userInstruction, authority: 'client-reported-mode-instruction', humanInstructionVerifiedByServer: false };
   } else if (input.kind === 'plan-check') {
