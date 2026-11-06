@@ -1,7 +1,6 @@
 import { t, getLocale } from './i18n.js';
 import './locales/character-assets.js';
 import './locales/character-studio.js';
-import { createAssetNavigationPanel } from './asset-navigation-panel.js';
 import { createProductionMediaPreview, productionPreviewMediaUrl } from './production-media-preview.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
@@ -21,10 +20,12 @@ export function characterAssetHistoryRows(rows=[],filter='all',approved=[]){
 export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher=(...args)=>fetch(...args),openMedia}={}) {
   const h=escapeHtml, text=(key,values)=>t('characterAssets.'+key,values);
   const characterApi=createCharacterStudioApi({fetcher});
-  const navigation=createAssetNavigationPanel({key:'character-references',externalResize:true});
   let root=null,win=null,events=null,timer=null,searchTimer=null,listRead=null,detailRead=null;
   let items=[],total=0,query='',characterId='',focusAssetId='',targetScrollPending=false,payload=null,history=[],historyTotal=0,listBusy=false,detailBusy=false,historyFilter='all',inspectorRead=null,inspectorBusy=false;
   let listEpoch=0,detailEpoch=0,listKey='',contentKey='',listError=false,detailError=false,view='active',restoring=false,restoreRequest=null,restoreError=false;
+  let statusFilter='all',listSort='recent',overviewRead=null,overviewKey='',overviewEpoch=0,listRevision='';
+  const overviewDetails=new Map();
+  const miniRoles=['portrait','front','back','profileLeft','profileRight','fullbody','fullbodyBack'];
   const mediaById=new Map(),inspectorDetails=new Map();
   const preview=createProductionMediaPreview({getRoot:()=>root,labels:key=>text({preview:'preview',close:'close',error:'mediaError'}[key])});
   const permanentDeletion=createCharacterDeletionDialog({getRoot:()=>root,fetcher,escapeHtml:h,
@@ -47,41 +48,56 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     const url=productionPreviewMediaUrl(large?row?.mediaUrl||row?.thumbnailUrl:row?.thumbnailUrl||row?.mediaUrl);
     return url && row?.available!==false ? `<img src="${h(url)}" alt="${h(alt)}" loading="lazy" decoding="async">` : `<span class="ca-missing">${icon('image')}<span>${h(text('missing'))}</span></span>`;
   }
-  function mediaCard(row,{role='',approved=false}={}) {
+  function mediaCard(row,{role='',approved=false,optional=false,divider=false}={}) {
     if(!safeId(row?.assetId))return '';
     mediaById.set(row.assetId,{...mediaById.get(row.assetId),...row});
     const title=role?roleText(role):(row.roles||[]).map(roleText).join(' · ')||text('source');
     const provenance=text(row.provenance==='inherited'?'inheritedAsset':row.generated===true?'generatedAsset':row.generated===false?'existingAsset':'source');
     const dimensions=row.width&&row.height?`${row.width} × ${row.height}`:'—';
-    return `<article class="ca-media-card${approved?' is-approved':''}${row.assetId===focusAssetId?' is-targeted':''}" data-ca-asset="${h(row.assetId)}"${row.assetId===focusAssetId?' aria-current="true"':''}>
+    return `<article class="ca-media-card${approved?' is-approved':''}${optional?' is-optional':''}${divider?' ca-reference-divider':''}${row.assetId===focusAssetId?' is-targeted':''}" data-ca-asset="${h(row.assetId)}"${row.assetId===focusAssetId?' aria-current="true"':''}>
       <button type="button" class="ca-image" data-ca-select="${h(row.assetId)}" aria-pressed="${row.assetId===focusAssetId}" aria-label="${h(text('details')+' · '+title)}">${image(row,{alt:title})}</button>
       <div class="ca-media-copy"><strong title="${h(title)}">${h(title)}</strong><span class="ca-media-status">${h(approved?text(view==='trash'?'approvedBeforeDelete':'current'):dateText(row.createdAt)||text('review'))}</span><small class="ca-media-origin" title="${h(provenance)}">${h(provenance)}</small><small class="ca-file-name" title="${h(row.file||text('fileUnknown'))}">${h(row.file||text('fileUnknown'))}</small><small class="ca-media-dimensions"${row.width&&row.height?'':` title="${h(text('dimensionsUnknown'))}"`}>${h(dimensions)}</small></div>
       <div class="ca-media-actions">${detailLink(row,true)}${previewButton(row,true)}</div>
       </article>`;
   }
+  const overviewCacheKey=row=>JSON.stringify([view,row.id,row.updatedAt||'',listRevision]);
+  const listSummary=row=>overviewDetails.get(overviewCacheKey(row));
+  function listStatus(row){
+    if(['draft','source'].includes(row.identityStatus))return 'draft';
+    const summary=listSummary(row);return summary?summary.coreCount===7?'ready':'working':'checking';
+  }
   function listCard(row,compact=false) {
     if(!safeId(row?.id))return '';
     const draft=row.identityStatus==='draft'&&!row.archived;
-    return `<button type="button" class="${compact?'ca-character-row':'ca-character-card'}" data-ca-character="${h(row.id)}" aria-pressed="${row.id===characterId}">
+    if(compact)return `<button type="button" class="ca-character-row" data-ca-character="${h(row.id)}" aria-pressed="${row.id===characterId}">
       <span class="ca-character-image">${image(row.preview||row.canonical,{alt:row.name||text('unnamed')})}</span>
       <span class="ca-character-copy"><strong>${h(row.name||text('unnamed'))}</strong><span>${h(text(row.archived?'archived':view==='trash'?'inTrash':draft?'draft':'approvedCount',{count:row.approvedCount||0}))}</span><small>${h(text(draft?'candidateCount':'generatedCount',{count:draft?row.candidateCount||0:row.generatedCount||0}))}</small></span></button>`;
+    const summary=listSummary(row),status=listStatus(row),count=summary?.coreCount,optional=summary?.approved.filter(value=>CHARACTER_BODY_REFERENCE_ROLES.includes(value.role)).length||0;
+    const parent=items.find(item=>item.id===row.parentId),label=row.archived?text('archived'):view==='trash'?text('inTrash'):status==='draft'?text('draft'):count===undefined?text('checkingReferences'):text('coreCount',{count})+(optional?' · '+text('optionalCount',{count:optional}):'');
+    return `<button type="button" class="ca-character-card${status==='draft'?' is-draft':''}" data-ca-character="${h(row.id)}" aria-pressed="${row.id===characterId}" data-ca-status="${status}"><span class="ca-character-image">${image(row.preview||row.canonical,{alt:row.name||text('unnamed')})}${row.parentId?`<span class="ca-version-badge">${h(text('parent'))}</span>`:''}</span><span class="ca-card-title"><strong>${h(row.name||text('unnamed'))}</strong><span class="ca-card-status" data-status="${status}">${h(label)}</span></span><span class="ca-card-meta" title="${h([parent?text('derivedFrom',{name:parent.name||text('unnamed')}):'',dateText(row.updatedAt)].filter(Boolean).join(' · '))}">${h([parent?text('derivedFrom',{name:parent.name||text('unnamed')}):'',text(draft?'candidateCount':'generatedCount',{count:draft?row.candidateCount||0:row.generatedCount||0}),dateText(row.updatedAt)].filter(Boolean).join(' · '))}</span><span class="ca-mini-references" aria-label="${h(text('miniReferences'))}">${miniRoles.map(role=>{const reference=summary?.approved.find(value=>value.role===role);return `<span class="ca-mini-reference${reference?' is-approved':''}" data-ca-mini-role="${role}" title="${h(roleText(role)+' · '+text(reference?'current':summary?'noView':'checkingReferences'))}">${reference?image(reference,{alt:roleText(role)}):''}</span>`;}).join('')}</span></button>`;
   }
   function renderList() {
     if(!root)return;
-    const key=JSON.stringify([items,characterId,view]);
-    if(key!==listKey){listKey=key;el('[data-ca-characters]').innerHTML=items.map(row=>listCard(row,true)).join('');}
     el('[data-ca-list-feedback]').innerHTML=listError?`<p role="alert">${h(text('error'))}</p>${button(text('retry'),'refresh')}`:'';
     el('[data-ca-count]').textContent=text('count',{count:total});
     el('[data-ca-list-more]').hidden=listBusy||items.length>=total;
     el('[data-ca-list-refresh]').disabled=listBusy;
     const trash=el('[data-ca-trash]');trash.setAttribute('aria-pressed',String(view==='trash'));trash.innerHTML=icon(view==='trash'?'chevron-left':'trash-2')+' '+h(text(view==='trash'?'backLibrary':'trash'));
-    el('[data-ca-all]').textContent=text(view==='trash'?'allTrash':'all');
+    el('[data-ca-catalog-controls]').hidden=Boolean(characterId);
+    el('[data-ca-overview-footer]').hidden=Boolean(characterId);
+    el('[data-ca-status-tabs]').hidden=view==='trash';
+    const counts={all:total,ready:0,working:0,draft:0};for(const row of items){const status=listStatus(row);if(Object.hasOwn(counts,status))counts[status]++;}
+    for(const control of root.querySelectorAll('[data-ca-status-filter]')){control.setAttribute('aria-pressed',String(control.dataset.caStatusFilter===statusFilter));control.querySelector('small').textContent=counts[control.dataset.caStatusFilter];}
+    el('[data-ca-status-scope]').textContent=text(items.length<total?'loadedStatuses':'referenceLegend',{count:items.length});
     if(!characterId)renderOverview();
   }
   function renderOverview() {
-    const key=JSON.stringify(['overview',items,listError,listBusy,view]);if(key===contentKey)return;contentKey=key;
+    const key=JSON.stringify(['overview',items,listError,listBusy,view,statusFilter,listSort,items.map(row=>listSummary(row))]);if(key===contentKey)return;contentKey=key;
     mediaById.clear();el('.character-assets')?.setAttribute('data-ca-active','false');
-    el('[data-ca-content]').innerHTML=items.length?`<section class="ca-overview"><header class="ca-section-heading"><h2>${h(text(view==='trash'?'trash':'characters'))}</h2><span>${h(text('count',{count:total}))}</span></header>${view==='trash'?`<p class="ca-hint">${h(text('trashHelp'))}</p>`:''}<div class="ca-character-grid">${items.map(row=>listCard(row)).join('')}</div></section>`:`<div class="ca-empty"><span class="ca-empty-icon">${icon(view==='trash'?'trash-2':'image')}</span><h2>${h(text(listError?'error':query?'noMatches':view==='trash'?'emptyTrash':'empty'))}</h2><p>${h(text(view==='trash'?'trashHelp':'emptyHelp'))}</p>${listError?button(text('retry'),'refresh'):''}</div>`;
+    const displayed=items.filter(row=>view==='trash'||statusFilter==='all'||listStatus(row)===statusFilter).slice();
+    if(listSort==='name')displayed.sort((a,b)=>(a.name||'').localeCompare(b.name||'',getLocale()));
+    const create=view==='trash'?'':`<a class="ca-character-card ca-new-character" href="#composer/character-studio"><span>${icon('plus')}</span><strong>${h(text('createCharacter'))}</strong><small>${h(text('createHelp'))}</small></a>`;
+    el('[data-ca-content]').innerHTML=items.length?`<section class="ca-overview">${view==='trash'?`<header class="ca-section-heading"><h2>${h(text('trash'))}</h2></header><p class="ca-hint">${h(text('trashHelp'))}</p>`:''}<div class="ca-character-grid">${displayed.map(row=>listCard(row)).join('')}${create}</div>${!displayed.length?`<p class="ca-hint">${h(text('noStatusMatches'))}</p>`:''}</section>`:`<div class="ca-empty"><span class="ca-empty-icon">${icon(view==='trash'?'trash-2':'image')}</span><h2>${h(text(listError?'error':query?'noMatches':view==='trash'?'emptyTrash':'empty'))}</h2><p>${h(text(view==='trash'?'trashHelp':'emptyHelp'))}</p>${listError?button(text('retry'),'refresh'):create}</div>`;
     if(listBusy&&!items.length)showLoading();
   }
   function showLoading() {
@@ -105,8 +121,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       ${view==='trash'?`<p class="ca-trash-notice">${h(text(character.archived?'archiveHelp':'deletedHelp'))}</p>`:''}
       <p class="ca-read-error" data-ca-detail-error role="status" hidden></p>
       ${!character.archived&&!draft?`<section class="ca-approved"><header class="ca-section-heading"><h2>${h(text(view==='trash'?'approvedBeforeDelete':'approved'))}</h2><span>${core.length} / 7</span></header><p class="ca-hint">${h(text(view==='trash'?'deletedHelp':'approvedHelp'))}</p>
-      <div class="ca-approved-rows">${core.length?`<div class="ca-reference-grid">${core.map(row=>mediaCard(row,{role:row.role,approved:true})).join('')}</div>`:`<p class="ca-hint">${h(text('noApproved'))}</p>`}
-      ${extra.length?`<details class="ca-optional" open><summary>${h(text('optional',{count:extra.length}))}</summary><div class="ca-reference-grid">${extra.map(row=>mediaCard(row,{role:row.role,approved:true})).join('')}</div></details>`:''}</div></section>`:''}
+      ${!core.length?`<p class="ca-hint">${h(text('noApproved'))}</p>`:''}<div class="ca-approved-rows"><div class="ca-reference-grid" style="--ca-approved-columns:${Math.max(1,Math.min(9,approved.length))}">${core.map(row=>mediaCard(row,{role:row.role,approved:true})).join('')}${extra.map((row,index)=>mediaCard(row,{role:row.role,approved:true,optional:true,divider:index===0&&core.length>0})).join('')}</div></div></section>`:''}
       <section class="ca-history"><header class="ca-section-heading"><h2>${h(text(draft?'candidateHistory':'history'))}</h2><span>${historyTotal}</span></header><p class="ca-hint">${h(text(draft?'candidateHistoryHelp':'historyHelp'))}</p><nav class="ca-history-filters" aria-label="${h(text('history'))}">${filters.map(([value,label])=>`<button type="button" data-ca-filter="${value}" aria-pressed="${historyFilter===value}">${h(label)} <small>${characterAssetHistoryRows(history,value,approved).length}</small></button>`).join('')}</nav><p class="ca-hint ca-target-feedback" data-ca-target-feedback role="status" hidden></p>
       ${history.length?`<div class="ca-history-grid">${characterAssetHistoryRows(history,historyFilter,approved).map(row=>mediaCard(row,{approved:approved.some(value=>value.assetId===row.assetId)})).join('')}</div>`:`<p class="ca-hint">${h(text('noHistory'))}</p>`}
       ${button(text('more'),'history-more',`data-ca-history-more${history.length>=historyTotal?' hidden':''}`)}</section></div><aside class="ca-inspector" data-ca-inspector></aside></div>`;
@@ -117,8 +132,12 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     const row=mediaById.get(focusAssetId);holder.dataset.collapsed=String(!row);el('.ca-detail-layout')?.setAttribute('data-inspector-open',String(Boolean(row)));
     if(!row){holder.innerHTML=`<span class="ca-inspector-rail-label">${h(text('details'))}</span>`;return;}
     const approved=(payload.approved||[]).find(value=>value.assetId===row.assetId),current=(payload.approved||[]).find(value=>value.assetId!==row.assetId&&(row.roles||[]).includes(value.role));
-    const title=(row.roles||[]).map(roleText).join(' · ')||text('baseline'),details=inspectorDetails.get(row.assetId),prompt=details?.originalMetadata?.positive||details?.metadata?.positive;
-    holder.innerHTML=`<header><h3>${h(getLocale()==='ko'?'선택한 이미지':'Selected image')}</h3>${button(getLocale()==='ko'?'닫기':'Close','close-inspector')}</header><div class="ca-inspector-scroll"><div class="ca-inspector-image">${image(row,{large:true,alt:title})}<span class="ca-inspector-status${approved?' is-approved':''}">${h(text(approved?'current':'review'))}</span></div><h3>${h(title)}</h3><p class="ca-hint">${h(dateText(row.createdAt))}${row.width&&row.height?' · '+row.width+' × '+row.height:''}${row.format?' · '+h(row.format.toUpperCase()):''}</p><dl class="ca-inspector-facts"><div><dt>${h(text('source'))}</dt><dd>${h(text(row.provenance==='inherited'?'inheritedAsset':row.generated===true?'generatedAsset':row.generated===false?'existingAsset':'source'))}</dd></div>${current?`<div><dt>${h(getLocale()==='ko'?'지금 승인된 것':'Currently approved')}</dt><dd><button type="button" data-ca-select="${h(current.assetId)}">${h(roleText(current.role))} ${icon('chevron-right')}</button></dd></div>`:''}</dl><h4>${h(text('prompt'))}</h4><p class="ca-inspector-prompt">${h(prompt||text(inspectorBusy?'loading':'noPrompt'))}</p></div><footer>${previewButton(row)}${detailLink(row)}${view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(characterId)}">${h(text('openComposer'))}</a>`:''}<p>${h(getLocale()==='ko'?'승인 교체는 캐릭터 컴포저에서 합니다.':'Change approved references in Character Composer.')}</p></footer>`;
+    const title=(row.roles||[]).map(roleText).join(' · ')||text('baseline'),details=inspectorDetails.get(row.assetId),metadata=details?.originalMetadata||details?.metadata||{};
+    const prompt=typeof metadata.positive==='string'?metadata.positive:'',negative=typeof metadata.negative==='string'?metadata.negative:'';
+    const facts=entries=>entries.filter(([,value])=>['string','number','boolean'].includes(typeof value)&&String(value)!=='').map(([label,value])=>`<div><dt>${h(label)}</dt><dd>${h(value)}</dd></div>`).join('');
+    const parameters=(Array.isArray(metadata.parameters)?metadata.parameters:[]).filter(value=>value&&typeof value.label==='string'&&['string','number','boolean'].includes(typeof value.value));
+    const local=details?.annotation||{},localChannels=['positive','negative'].filter(key=>Object.hasOwn(local,key)&&typeof details?.metadata?.[key]==='string');
+    holder.innerHTML=`<header><h3>${h(text('selectedImage'))}</h3>${button(text('closeInspector'),'close-inspector')}</header><div class="ca-inspector-scroll"><div class="ca-inspector-image">${image(row,{large:true,alt:title})}<span class="ca-inspector-status${approved?' is-approved':''}">${h(text(approved?'current':'review'))}</span></div><h3>${h(title)}</h3><p class="ca-hint">${h(dateText(row.createdAt))}${row.width&&row.height?' · '+row.width+' × '+row.height:''}${row.format?' · '+h(row.format.toUpperCase()):''}</p><dl class="ca-inspector-facts"><div><dt>${h(text('referenceStatus'))}</dt><dd>${h(text(approved?'current':'review'))}</dd></div><div><dt>${h(text('source'))}</dt><dd>${h(text(row.provenance==='inherited'?'inheritedAsset':row.generated===true?'generatedAsset':row.generated===false?'existingAsset':'source'))}</dd></div>${current?`<div><dt>${h(text('current'))}</dt><dd><button type="button" data-ca-select="${h(current.assetId)}">${h(roleText(current.role))} ${icon('chevron-right')}</button></dd></div>`:''}</dl><section class="ca-inspector-generation"><div class="ca-section-heading"><h4>${h(text('prompt'))}</h4></div><p class="ca-inspector-prompt">${h(prompt||text(inspectorBusy?'loading':'noPrompt'))}</p>${negative?`<h4>${h(text('negative'))}</h4><p class="ca-inspector-prompt">${h(negative)}</p>`:''}${parameters.length?`<h4>${h(text('settings'))}</h4><dl class="ca-inspector-parameters">${facts(parameters.map(value=>[value.label,value.value]))}</dl>`:''}</section>${localChannels.length?`<section class="ca-inspector-local"><h4>${h(text('localNotes'))}</h4>${localChannels.map(key=>`<p class="ca-inspector-prompt">${h(details.metadata[key])}</p>`).join('')}</section>`:''}${typeof local.notes==='string'&&local.notes?`<section><h4>${h(text('notes'))}</h4><p class="ca-inspector-prompt">${h(local.notes)}</p></section>`:''}<details class="ca-inspector-file"><summary>${h(text('fileInformation'))}</summary><dl>${facts([[text('filename'),details?.file||row.file],[text('format'),details?.format||row.format],[text('filePath'),details?.path],[text('sourceFolder'),details?.sourceName]])}</dl></details></div><footer>${previewButton(row)}${detailLink(row)}${view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(characterId)}">${h(text('openComposer'))}</a>`:''}<p>${h(text('approvalHelp'))}</p></footer>`;
   }
   async function selectImage(id){
     if(!mediaById.has(id))return;focusAssetId=id;targetScrollPending=false;inspectorRead?.abort();inspectorBusy=!inspectorDetails.has(id);renderInspector();
@@ -140,6 +159,23 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     try{const response=await fetcher(url,{signal:controller.signal,headers:{Accept:'application/json'}});if(!response.ok)throw new Error('character-assets-read-failed');return await response.json();}
     finally{clearTimeout(timeout);}
   }
+  function hydrateOverview(){
+    if(!root||characterId)return;
+    const key=JSON.stringify([view,items.map(overviewCacheKey)]);if(key===overviewKey)return;overviewKey=key;
+    overviewRead?.abort();const controller=overviewRead=new AbortController(),epoch=++overviewEpoch,ownView=view;
+    const pending=items.filter(row=>!overviewDetails.has(overviewCacheKey(row)));let cursor=0;
+    const worker=async()=>{while(root&&!controller.signal.aborted&&epoch===overviewEpoch&&cursor<pending.length){
+      const row=pending[cursor++],cacheKey=overviewCacheKey(row);
+      try{const data=await get('/api/character-assets/'+encodeURIComponent(row.id)+'?'+new URLSearchParams({offset:'0',limit:'1',view:ownView}),controller);
+        if(!root||controller.signal.aborted||epoch!==overviewEpoch||view!==ownView||data.character?.id!==row.id||!Array.isArray(data.approved))continue;
+        const approved=data.approved.filter(value=>safeId(value.assetId)&&[...coreRoles,...CHARACTER_BODY_REFERENCE_ROLES].includes(value.role));
+        overviewDetails.set(cacheKey,{approved,coreCount:new Set(approved.filter(value=>coreRoles.includes(value.role)).map(value=>value.role)).size});
+        while(overviewDetails.size>160)overviewDetails.delete(overviewDetails.keys().next().value);
+        renderList();
+      }catch{if(!controller.signal.aborted&&epoch===overviewEpoch)overviewKey='';}
+    }};
+    void Promise.allSettled([worker(),worker()]);
+  }
   async function loadList({append=false,quiet=false}={}) {
     if(!root||quiet&&listBusy)return;
     listRead?.abort();const controller=listRead=new AbortController(),epoch=++listEpoch;
@@ -148,9 +184,9 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       if(!root||epoch!==listEpoch)return;
       const rows=(data.items||[]).filter(row=>safeId(row.id));
       items=[...new Map([...(append?items:[]),...rows].map(row=>[row.id,row])).values()];
-      total=Number(data.total)||0;
+      total=Number(data.total)||0;listRevision=String(data.revision??'');
     }catch{if(root&&epoch===listEpoch&&!controller.signal.aborted)listError=true;}
-    finally{if(root&&epoch===listEpoch){listBusy=false;renderList();}}
+    finally{if(root&&epoch===listEpoch){listBusy=false;renderList();hydrateOverview();}}
   }
   async function loadDetail(id,{append=false,quiet=false}={}) {
     if(!safeId(id)||!root||quiet&&detailBusy)return;
@@ -187,13 +223,13 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     if(id===characterId&&payload&&nextView===view&&nextAsset===focusAssetId)return;
     const sameCharacter=id===characterId&&payload&&nextView===view;if(!sameCharacter)historyFilter='all';
     const changedView=nextView!==view;
-    preview.close();detailRead?.abort();detailEpoch++;detailBusy=false;characterId=id;focusAssetId=nextAsset;targetScrollPending=Boolean(nextAsset);view=nextView;contentKey='';restoreError=false;
+    preview.close();detailRead?.abort();overviewRead?.abort();overviewEpoch++;overviewKey='';detailEpoch++;detailBusy=false;characterId=id;focusAssetId=nextAsset;targetScrollPending=Boolean(nextAsset);view=nextView;contentKey='';restoreError=false;
     if(!sameCharacter){payload=null;history=[];}
-    if(changedView){clearTimeout(searchTimer);listRead?.abort();listEpoch++;listBusy=false;items=[];total=0;query='';el('[data-ca-search]').value='';}
+    if(changedView){clearTimeout(searchTimer);listRead?.abort();listEpoch++;listBusy=false;items=[];total=0;query='';statusFilter='all';el('[data-ca-search]').value='';}
     if(write){const params=new URLSearchParams();if(id)params.set('character',id);if(nextAsset)params.set('asset',nextAsset);if(view==='trash')params.set('view','trash');const hash='#assets/characters'+(params.size?'?'+params:'');if(hash!==win.location.hash)win.history.pushState(win.history.state,'',hash);}
-    el('[data-ca-all]').hidden=!id;renderList();
+    renderList();
     if(changedView)void loadList();
-    if(id){if(sameCharacter)renderDetail();void loadDetail(id,{quiet:Boolean(sameCharacter)});}else renderOverview();
+    if(id){if(sameCharacter)renderDetail();void loadDetail(id,{quiet:Boolean(sameCharacter)});}else{renderOverview();hydrateOverview();}
   }
   async function restore() {
     const request=restoreRequest;restoreRequest=null;el('[data-ca-restore-dialog]')?.close();
@@ -220,18 +256,14 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   function schedule(){clearTimeout(timer);if(!root)return;timer=setTimeout(async()=>{if(!root)return;if(root.ownerDocument.visibilityState!=='hidden'){await Promise.allSettled([loadList({quiet:true}),characterId?loadDetail(characterId,{quiet:true}):Promise.resolve()]);}schedule();},5000);}
   function mount(target) {
     unmount();root=target;win=target.ownerDocument.defaultView;events=new win.AbortController();const {signal}=events;
-    items=[];total=0;query='';characterId='';focusAssetId='';targetScrollPending=false;payload=null;listKey=contentKey='';view=readRoute().view;restoreError=false;
+    items=[];total=0;query='';characterId='';focusAssetId='';targetScrollPending=false;payload=null;listKey=contentKey='';view=readRoute().view;restoreError=false;statusFilter='all';listSort='recent';overviewKey='';listRevision='';overviewDetails.clear();
     root.innerHTML=`<section class="character-assets"><header class="ca-heading studio-heading"><div><span class="studio-kicker">${h(text('kicker'))}</span><h1>${h(text('title'))}</h1></div><p>${h(text('description'))}</p></header>
-      <div class="ca-layout" ${navigation.layoutAttributes()}>
-      ${navigation.render({id:'ca-character-navigation',label:text('characters'),className:'ca-navigation',icon,escapeHtml:h,
-        headerActions:`<button type="button" class="panel-header-toggle" data-ca-action="refresh" data-ca-list-refresh aria-label="${h(text('refresh'))}" title="${h(text('refresh'))}">${icon('refresh-cw')}</button>`,
-        content:`<label class="ca-search"><span class="sr-only">${h(text('search'))}</span><input type="search" data-ca-search maxlength="200" placeholder="${h(text('search'))}"></label><button type="button" class="ca-all" data-ca-action="all" data-ca-all hidden>${icon('chevron-left')} ${h(text('all'))}</button><div data-ca-characters class="ca-character-list"></div><div data-ca-list-feedback class="ca-feedback"></div>`,
-        actions:`<div class="ca-list-footer"><span data-ca-count class="ca-hint"></span>${button(text('more'),'list-more','data-ca-list-more hidden')}</div><button type="button" class="ca-trash-toggle" data-ca-action="trash" data-ca-trash aria-pressed="false">${icon('trash-2')} ${h(text('trash'))}</button>`})}
-      ${navigation.renderResizeGap({id:'ca-character-navigation'})}<main class="ca-content" data-ca-content></main></div>
+      <div class="ca-catalog-controls" data-ca-catalog-controls><div class="ca-library-top"><nav class="ca-library-tabs" data-ca-status-tabs aria-label="${h(text('statusFilter'))}">${['all','ready','working','draft'].map(value=>`<button type="button" data-ca-status-filter="${value}" aria-pressed="${value==='all'}">${h(text('status.'+value))} <small>0</small></button>`).join('')}</nav><div class="ca-library-actions"><button type="button" class="button" data-ca-action="refresh" data-ca-list-refresh>${h(text('refresh'))}</button><button type="button" class="button" data-ca-action="trash" data-ca-trash aria-pressed="false">${h(text('trash'))}</button><a class="button" href="#composer/character-studio">${h(text('createCharacter'))}</a></div></div><div class="ca-library-searchbar"><label class="ca-search"><span class="sr-only">${h(text('search'))}</span><input type="search" data-ca-search maxlength="200" placeholder="${h(text('search'))}"></label><label class="ca-sort"><span class="sr-only">${h(text('sort'))}</span><select data-ca-sort aria-label="${h(text('sort'))}"><option value="recent">${h(text('sortRecent'))}</option><option value="name">${h(text('sortName'))}</option></select></label><span class="ca-list-scope" data-ca-status-scope></span></div><div data-ca-list-feedback class="ca-feedback"></div></div>
+      <div class="ca-layout"><main class="ca-content" data-ca-content></main></div><footer class="ca-overview-footer" data-ca-overview-footer><span data-ca-count class="ca-hint"></span>${button(text('more'),'list-more','data-ca-list-more hidden')}</footer>
       <dialog class="ca-restore-dialog" data-ca-restore-dialog aria-labelledby="ca-restore-title"><h2 id="ca-restore-title">${h(text('restoreTitle'))}</h2><p>${h(text('restoreHelp'))}</p><div>${button(text('cancel'),'cancel-restore')}${button(text('restore'),'confirm-restore')}</div></dialog></section>`;
-    navigation.mount(root,{signal});
     root.addEventListener('click',event=>{
-      const target=event.target.closest('[data-ca-character],[data-ca-preview],[data-ca-details],[data-ca-action],[data-ca-select],[data-ca-filter]');if(!target)return;
+      const target=event.target.closest('[data-ca-character],[data-ca-preview],[data-ca-details],[data-ca-action],[data-ca-select],[data-ca-filter],[data-ca-status-filter]');if(!target)return;
+      if(target.hasAttribute('data-ca-status-filter')){statusFilter=target.dataset.caStatusFilter;renderList();return;}
       if(target.hasAttribute('data-ca-select')){void selectImage(target.dataset.caSelect);return;}
       if(target.hasAttribute('data-ca-filter')){historyFilter=target.dataset.caFilter;contentKey='';renderDetail();return;}
       if(target.hasAttribute('data-ca-character')){select(target.dataset.caCharacter);return;}
@@ -252,6 +284,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       else if(action==='history-more'){target.disabled=true;void loadDetail(characterId,{append:true});}
     },{signal});
     root.addEventListener('input',event=>{if(!event.target.matches('[data-ca-search]'))return;query=event.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>void loadList(),250);},{signal});
+    root.addEventListener('change',event=>{if(event.target.matches('[data-ca-sort]')){listSort=event.target.value;renderOverview();}},{signal});
     const onRoute=()=>{if(win.location.hash.split('?')[0]==='#assets/characters'){const route=readRoute();select(route.id,{write:false,nextView:route.view,asset:route.asset});}};
     win.addEventListener('hashchange',onRoute,{signal});win.addEventListener('popstate',onRoute,{signal});
     root.addEventListener('error',event=>{
@@ -260,6 +293,6 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     },{capture:true,signal});
     const {id,asset}=readRoute();void loadList();if(id)select(id,{write:false,asset});schedule();
   }
-  function unmount(){clearTimeout(timer);clearTimeout(searchTimer);listRead?.abort();detailRead?.abort();inspectorRead?.abort();listEpoch++;detailEpoch++;preview.close();permanentDeletion.unmount();navigation.dispose();events?.abort();root=win=events=null;payload=null;mediaById.clear();listBusy=detailBusy=false;restoreRequest=null;}
+  function unmount(){clearTimeout(timer);clearTimeout(searchTimer);listRead?.abort();detailRead?.abort();inspectorRead?.abort();overviewRead?.abort();overviewEpoch++;listEpoch++;detailEpoch++;preview.close();permanentDeletion.unmount();events?.abort();root=win=events=null;payload=null;mediaById.clear();overviewDetails.clear();listBusy=detailBusy=false;restoreRequest=null;}
   return {mount,unmount};
 }

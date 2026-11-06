@@ -37,13 +37,22 @@ export function createProductionMediaPreview({ getRoot, labels = () => '' } = {}
     const media = doc.createElement(type === 'image' ? 'img' : type), events = new win.AbortController();
     const record = { dialog, media, events, origin: origin || doc.activeElement };
     current = record;
-    dialog.className = 'production-media-dialog'; dialog.dataset.productionMediaPreview = '';
+    dialog.className = 'production-media-dialog'; dialog.dataset.productionMediaPreview = ''; dialog.dataset.mediaType = type;
+    const sizeMedia = (width, height) => {
+      if (current !== record || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 || width > 32768 || height > 32768) return;
+      dialog.style.setProperty('--production-preview-ratio', String(width / height));
+      if (type === 'image') dialog.style.setProperty('--production-preview-natural-width', width + 'px');
+    };
+    sizeMedia(item.width, item.height);
     const name = typeof item.title === 'string' && item.title ? item.title : label('preview');
     dialog.setAttribute('aria-label', name); title.textContent = name;
     dismiss.type = 'button'; dismiss.className = 'button'; dismiss.textContent = label('close'); dismiss.autofocus = true;
     body.className = 'production-media-body'; media.className = 'production-media-content';
     message.className = 'production-media-error'; message.setAttribute('role', 'status'); message.hidden = true; message.textContent = label('error');
-    if (type === 'image') media.alt = name;
+    if (type === 'image') {
+      media.alt = name;
+      media.addEventListener('load', () => sizeMedia(media.naturalWidth, media.naturalHeight), { signal: events.signal });
+    }
     else {
       media.controls = true; media.preload = 'metadata'; media.setAttribute('aria-label', name);
       if (type === 'video') {
@@ -55,10 +64,16 @@ export function createProductionMediaPreview({ getRoot, labels = () => '' } = {}
         // The thumbnail's small intrinsic size must not size the full viewer.
         const sizeVideo = () => {
           if (current !== record) return;
-          if (media.videoWidth > 0 && media.videoHeight > 0) media.style.setProperty('--production-video-ratio', String(media.videoWidth / media.videoHeight));
+          if (media.videoWidth > 0 && media.videoHeight > 0) {
+            media.style.setProperty('--production-video-ratio', String(media.videoWidth / media.videoHeight));
+            sizeMedia(media.videoWidth, media.videoHeight);
+          }
           if (media.readyState >= 2) media.removeAttribute('poster');
         };
-        if (inlineMedia?.getAttribute('src') === url && inlineMedia.videoWidth > 0 && inlineMedia.videoHeight > 0) media.style.setProperty('--production-video-ratio', String(inlineMedia.videoWidth / inlineMedia.videoHeight));
+        if (inlineMedia?.getAttribute('src') === url && inlineMedia.videoWidth > 0 && inlineMedia.videoHeight > 0) {
+          media.style.setProperty('--production-video-ratio', String(inlineMedia.videoWidth / inlineMedia.videoHeight));
+          sizeMedia(inlineMedia.videoWidth, inlineMedia.videoHeight);
+        }
         for (const event of ['loadedmetadata', 'loadeddata', 'resize']) media.addEventListener(event, sizeVideo, { signal: events.signal });
         media.addEventListener('loadeddata', () => {
           if (current !== record || media.currentTime !== 0) return;
@@ -77,7 +92,7 @@ export function createProductionMediaPreview({ getRoot, labels = () => '' } = {}
         }, { once: true, signal: events.signal });
       }
     }
-    media.addEventListener('error', () => { if (current === record) { message.hidden = false; media.hidden = true; } }, { signal: events.signal });
+    media.addEventListener('error', () => { if (current === record) { message.hidden = false; media.hidden = true; dialog.dataset.previewState = 'error'; } }, { signal: events.signal });
     dismiss.addEventListener('click', close, { signal: events.signal });
     dialog.addEventListener('cancel', event => { event.preventDefault(); close(); }, { signal: events.signal });
     dialog.addEventListener('close', close, { signal: events.signal });

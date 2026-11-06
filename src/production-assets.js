@@ -352,7 +352,10 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
   }
   function openPreview(origin) {
     const node = graph?.nodes.find(item => item.id === selectedId); if (!node) return;
-    mediaPreview.open(node, { origin, inlineMedia: element('[data-pa-detail]')?.querySelector('video,audio') });
+    // Canvas layout adds card width/height. Only the owner's original media
+    // dimensions can size a full preview before its real media metadata loads.
+    const source=Array.isArray(payload?.graph?.nodes)?payload.graph.nodes.find(item=>item?.id===selectedId):null;
+    mediaPreview.open({...node,width:source?.width,height:source?.height}, { origin, inlineMedia: element('[data-pa-detail]')?.querySelector('video,audio') });
   }
   function click(event) {
     const mode = event.target.closest('[data-pa-mode]');
