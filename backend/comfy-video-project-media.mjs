@@ -157,7 +157,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     return { duration, sampleRate: Number(stream.sample_rate), channels: stream.channels,
       startTime: stream.start_time !== undefined && Number.isFinite(Number(stream.start_time)) ? Number(stream.start_time) : null };
   }
-  async function inspect(file, signal) {
+  async function inspect(file, signal, { nativeSquarePixels = false } = {}) {
     const bytes = await execute(ffprobePath, ['-v', 'error', ...inputOptions, '-show_entries', 'stream=codec_type,codec_name,profile,pix_fmt,color_transfer,color_space,color_primaries,color_range,sample_aspect_ratio,width,height,avg_frame_rate,r_frame_rate,nb_frames,start_time,duration,sample_rate,channels:stream_side_data=rotation:format=duration,format_name', '-of', 'json', file], signal);
     let data; try { data = JSON.parse(bytes.toString('utf8')); } catch { throw fail(422, 'The video metadata could not be read.'); }
     const stream = data.streams?.find(item => item.codec_type === 'video');
@@ -169,7 +169,13 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1 || width * height > 16777216
       || !Number.isFinite(duration) || duration <= 0 || duration > 14400 || !Number.isFinite(fps) || fps <= 0 || fps > 240) throw fail(413, 'The video dimensions, duration or frame rate exceed project limits.');
     const audio = data.streams.find(item => item.codec_type === 'audio');
-    const copyVideo = stream.codec_name === 'h264' && ['Constrained Baseline', 'Baseline', 'Main', 'High'].includes(stream.profile) && stream.pix_fmt === 'yuv420p' && stream.sample_aspect_ratio === '1:1'
+    // Native CreateVideo builds a VIDEO from square RGB frame tensors. Its
+    // PyAV writer may omit SAR entirely. Honor that fact only for the admitted
+    // upscale handoff; ordinary imports still need an explicit 1:1 SAR, and an
+    // explicitly present unknown/non-square SAR is never treated as absent.
+    const squarePixels = stream.sample_aspect_ratio === '1:1'
+      || nativeSquarePixels && !Object.hasOwn(stream, 'sample_aspect_ratio');
+    const copyVideo = stream.codec_name === 'h264' && ['Constrained Baseline', 'Baseline', 'Main', 'High'].includes(stream.profile) && stream.pix_fmt === 'yuv420p' && squarePixels
       && rotation === 0 && Number(stream.start_time) === 0 && rate(stream.r_frame_rate) === fps
       && Number.isSafeInteger(Number(stream.nb_frames)) && Math.abs(Number(stream.nb_frames) / fps - duration) < 0.000001;
     const copyAudio = audio?.codec_name === 'aac' && Number(audio.sample_rate) === 48000 && audio.channels === 2
@@ -594,7 +600,9 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
             // Independent short segments need monotonic decode timestamps: B
             // frame reordering can shorten two-frame clips during stream concat.
             const colorFilter = input.colorFilter;
-            const processedInfo = processed ? await inspect(processed.path, signal) : null;
+            const processedInfo = processed ? await inspect(processed.path, signal, {
+              nativeSquarePixels: processed.pixelGeometry === 'square-rgb-frames',
+            }) : null;
             // A single compatible native result needs neither canvas fitting
             // nor a second lossy encode. Mixed sequences retain normalization
             // until their stream headers and timestamps can be made uniform.

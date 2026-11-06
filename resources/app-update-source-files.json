@@ -1455,8 +1455,8 @@
     },
     {
       "path": "backend/comfy-video-project-media.mjs",
-      "sha256": "bcc0761b5c40a8143666b3b8b046806acd6fbdc12f2a0fe9ad23592fec804f6a",
-      "size": 74525,
+      "sha256": "b2c986c2fdc7df675c5d037c3f23104b94a40f5cd36de054bc3e70761c3fd161",
+      "size": 75091,
       "text": true
     },
     {
@@ -1545,8 +1545,8 @@
     },
     {
       "path": "backend/comfy-video-upscale-media.mjs",
-      "sha256": "a13453a4a96c5c89d881b3acb8a552431190d56d184a7c55d554e8c8e0d034f3",
-      "size": 14281,
+      "sha256": "8a88f64544a12a3f66cf1fc27dc2b47e01b8c891923a75e98aad09e6979f8c28",
+      "size": 14317,
       "text": true
     },
     {

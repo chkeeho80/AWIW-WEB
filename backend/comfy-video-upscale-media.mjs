@@ -140,7 +140,7 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
         await original.assertCurrent(); check(own); await guard();
         await fs.unlink(normalized);
         completed = true; return { path: output, width: targetWidth, height: targetHeight, frames, duration, fps,
-          workingBytes, processing: { ...VIDEO_UPSCALE_PROCESSING } };
+          workingBytes, processing: { ...VIDEO_UPSCALE_PROCESSING }, pixelGeometry: 'square-rgb-frames' };
       } finally {
         if (made && !completed) { await guard(); await fs.rm(folder, { recursive: true, force: true }); }
       }
