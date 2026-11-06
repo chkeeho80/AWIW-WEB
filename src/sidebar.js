@@ -18,7 +18,7 @@ export function createSidebar({icon,translate}) {
     // A live status may update its native title while the portal is visible.
     if(tipTarget.hasAttribute('title')){tipTitle=tipTarget.getAttribute('title');tipTarget.removeAttribute('title');}
   });
-  button.innerHTML=icon('chevron-right')+'<span class="sidebar-toggle-label"></span>';
+  button.innerHTML=icon('panel-left')+'<span class="sidebar-toggle-label"></span>';
   function hideTooltip() {
     tooltipObserver.disconnect();
     if(tipTarget&&tipTitle!==null&&!tipTarget.hasAttribute('title'))tipTarget.setAttribute('title',tipTitle);

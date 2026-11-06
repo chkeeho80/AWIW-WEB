@@ -5,19 +5,20 @@ const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, v
 
 // The owner supplies every node and relationship. Layout adds view coordinates,
 // never missing production stages or inferred media relationships.
-export function layoutProductionGraph(graph = {}, { kinds: requestedKinds = kinds, alignments = [] } = {}) {
+export function layoutProductionGraph(graph = {}, { kinds: requestedKinds = kinds, alignments = [], compact = false, combineFinishing = false } = {}) {
   const order = [...new Set((Array.isArray(requestedKinds) ? requestedKinds : kinds).filter(value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(value) && value !== 'other'))].slice(0, 20);
   const seen = new Set(), groups = new Map();
   for (const node of (Array.isArray(graph.nodes) ? graph.nodes : []).slice(0, 800)) {
     if (!node || typeof node.id !== 'string' || !node.id || seen.has(node.id)) continue;
     seen.add(node.id);
-    const kind = order.includes(node.kind) ? node.kind : 'other';
+    const kind = combineFinishing && ['sound','assembly','result'].includes(node.kind) ? 'result' : order.includes(node.kind) ? node.kind : 'other';
     if (!groups.has(kind)) groups.set(kind, []);
     groups.get(kind).push(node);
   }
   const columns = [...order, 'other'].filter(kind => groups.has(kind)), nodes = [];
+  const columnStep=compact?184:308,rowStep=compact?188:204,nodeWidth=compact?160:242,nodeHeight=compact?156:164;
   columns.forEach((kind, column) => groups.get(kind).forEach((node, row) => {
-    nodes.push({ ...node, x: 32 + column * 308, y: 72 + row * 204, width: 242, height: 164 });
+    nodes.push({ ...node, x: 32 + column * columnStep, y: 72 + row * rowStep, width: nodeWidth, height: nodeHeight });
   }));
   const byId = new Map(nodes.map(node => [node.id, node]));
   const edges = (Array.isArray(graph.edges) ? graph.edges : []).filter(edge => edge && byId.has(edge.source) && byId.has(edge.target));
@@ -31,18 +32,18 @@ export function layoutProductionGraph(graph = {}, { kinds: requestedKinds = kind
     const targets = nodes.filter(node => node.kind === targetKind), reserved = new Set(), pending = [];
     for (const target of targets) {
       const sources = [...new Set(edges.filter(edge => edge.target === target.id && byId.get(edge.source).kind === sourceKind).map(edge => edge.source))];
-      const row = sources.length === 1 ? (byId.get(sources[0]).y - 72) / 204 : null;
+      const row = sources.length === 1 ? (byId.get(sources[0]).y - 72) / rowStep : null;
       if (row === null || reserved.has(row)) { pending.push(target); continue; }
-      target.y = 72 + row * 204; reserved.add(row);
+      target.y = 72 + row * rowStep; reserved.add(row);
     }
     let row = 0;
-    for (const target of pending) { while (reserved.has(row)) row++; target.y = 72 + row * 204; reserved.add(row); }
+    for (const target of pending) { while (reserved.has(row)) row++; target.y = 72 + row * rowStep; reserved.add(row); }
   }
-  return { nodes, edges, columns: columns.map((kind, index) => ({ kind, x: 32 + index * 308 })),
-    width: Math.max(400, columns.length * 308), height: Math.max(300, 108 + Math.max(0, ...nodes.map(node => (node.y - 72) / 204 + 1)) * 204) };
+  return { nodes, edges, columns: columns.map((kind, index) => ({ kind, x: 32 + index * columnStep })),
+    width: Math.max(400, columns.length * columnStep + (compact?32:0)), height: Math.max(300, 108 + Math.max(0, ...nodes.map(node => (node.y - 72) / rowStep + 1)) * rowStep) };
 }
 
-export function createProductionAssetsCanvas({ getViewport, getLayer, onChange = () => {}, minScale = .2, maxScale = 2.5 } = {}) {
+export function createProductionAssetsCanvas({ getViewport, getLayer, onChange = () => {}, minScale = .2, maxScale = 2.5, alignTop = false } = {}) {
   let viewport, events, observer, drag = null, space = false, autoFit = false;
   let bounds = { width: 400, height: 300 }, view = { x: 28, y: 28, scale: 1 };
   const uiScale = () => readUiScale(viewport?.ownerDocument?.defaultView);
@@ -68,8 +69,12 @@ export function createProductionAssetsCanvas({ getViewport, getLayer, onChange =
   }
   function fit() {
     const available = size(), scale = clamp(Math.min((available.width - 64) / bounds.width, (available.height - 64) / bounds.height, 1), minScale, maxScale);
-    view = { scale, x: (available.width - bounds.width * scale) / 2, y: (available.height - bounds.height * scale) / 2 };
+    view = { scale, x: (available.width - bounds.width * scale) / 2, y: alignTop?16:(available.height - bounds.height * scale) / 2 };
     autoFit = true; paint();
+  }
+  function readable() {
+    const available=size(),scale=clamp(Math.max(.85,Math.min((available.width-64)/bounds.width,1)),minScale,maxScale);
+    view={scale,x:24,y:16};autoFit=false;paint();
   }
   function zoomBy(factor, anchor) {
     const available = size(), point = anchor || { x: available.width / 2, y: available.height / 2 };
@@ -131,6 +136,6 @@ export function createProductionAssetsCanvas({ getViewport, getLayer, onChange =
     paint();
   }
   function dispose() { finish(); events?.abort(); observer?.disconnect(); events = observer = null; viewport = null; }
-  return { mount, dispose, fit, zoomBy, focusNode, setView, reset: () => setView({ x: 28, y: 28, scale: 1 }),
+  return { mount, dispose, fit, readable, zoomBy, focusNode, setView, reset: () => setView({ x: 28, y: 28, scale: 1 }),
     getView: () => ({ ...view }), setBounds(value) { bounds = value; if (autoFit) fit(); else paint(); } };
 }

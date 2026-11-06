@@ -25,6 +25,7 @@ import {AUDIO_MIME,isAudio,audioThumbnail,normalizeCachedMusicSettings} from './
 import { isVideo, galleryMediaTypeSql } from './gallery-media-types.mjs';
 import { createGalleryProductionLinks } from './gallery-production-links.mjs';
 import { createGalleryCharacterLinks } from './gallery-character-links.mjs';
+import { createGalleryWaveforms, waveformBins } from './gallery-waveform.mjs';
 
 const IMAGE_MIME={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.avif':'image/avif'};
 const MIME={...AUDIO_MIME,...IMAGE_MIME,'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.m4v':'video/mp4','.mkv':'video/x-matroska','.avi':'video/x-msvideo'};
@@ -38,7 +39,7 @@ const now=()=>new Date().toISOString();
 const finite=(n,d,min,max)=>Number.isInteger(Number(n))&&Number(n)>=min&&Number(n)<=max?Number(n):d;
 const metadataRevisionSql=galleryMetadataRevisionSql;
 
-export async function createGalleryService({dataDir,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},onActivity=()=>{}}={}){
+export async function createGalleryService({dataDir,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},onActivity=()=>{}}={}){
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
   const db=openGalleryDatabase(dataDir);
@@ -69,6 +70,8 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   let closed=false,catalogDisposed=false,stopPromise=null,closePromise=null,thumbnailActive=0,preparing=null,preparationTimer=null,preparationSourceCursor=0,searchTimer=null,searching=null;
   const renderThumbnail=createGalleryThumbnailRenderer({scratchDir:cacheReal,validateScratch:async()=>{if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');}});
   const videoProcessor=createGalleryVideoProcessor({...videoProcessorOptions,scratchDir:cacheReal,validateScratch:async()=>{if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');}});
+  const waveforms=createGalleryWaveforms({...waveformOptions,scratchDir:cacheReal,validateScratch:async()=>{if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery waveform cache moved.');}});
+  const waveformRequests=new Set();
   const startup=new Set(),progressTimes=new Map(),progressTimers=new Map();
   const metadataReader=createImageMetadataReader();
   const queries=createGalleryQueries({db,searchIndex,presenceIndex,isScanning:id=>scans.has(id),isWatching:id=>!!watchers.get(id)?.watcher});
@@ -243,6 +246,18 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     const s={path:r.source_path,identity:r.source_identity};const full=await checked(s,r.relative_path);
     const handle=await fs.open(full,constants.O_RDONLY|(constants.O_NOFOLLOW||0));
     try{const info=await handle.stat({bigint:true});if(!info.isFile())throw failure(404,'The image is not a file.');const pathInfo=await fs.lstat(full,{bigint:true});if(signature(info)!==signature(pathInfo)||revision&&signature(info)!==r.signature)throw failure(409,'The image changed. Rescan its folder.');await validateRoot(s);return{handle,mime:MIME[path.extname(r.file).toLowerCase()],size:Number(info.size)};}catch(e){await handle.close();throw e;}
+  }
+  function audioWaveform(id,{bins,signal}={}){
+    const read=()=>{const record=db.prepare('SELECT i.id,i.source_id,i.file,i.format,i.relative_path,i.signature,s.path AS source_path,s.identity AS source_identity FROM images i JOIN sources s ON s.id=i.source_id WHERE i.id=?').get(id);if(!record)throw failure(404,'The audio asset could not be found.');return record;};
+    const task=(async()=>{
+      if(closed)throw failure(503,'Gallery is closed.');
+      const record=read();if(!isAudio(record.format))throw failure(400,'Choose an audio asset for a waveform preview.');
+      if(removingSources.has(record.source_id)||deletionSources.has(record.source_id))throw failure(409,'This Gallery folder has an active file operation.');
+      const opened=await openFile(record);
+      try{return await waveforms.read({...opened,bins,signal,revision:createHash('sha256').update(record.id+':'+record.signature).digest('hex'),assertCurrent:async()=>{if(closed)throw failure(503,'Gallery is closed.');const current=read();if(current.signature!==record.signature)throw failure(409,'The audio changed. Rescan its folder.');const verified=await openFile(current);await verified.handle.close();}});}
+      finally{await opened.handle.close();}
+    })().finally(()=>waveformRequests.delete(task));
+    waveformRequests.add(task);return task;
   }
   async function readImageForEdit(id,{original:originalBytes=false}={}){
     const r=row(id);
@@ -951,12 +966,12 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     }catch(cause){db.exec('ROLLBACK');throw cause;}
     queries.invalidateFolders();return result;
   }
-  async function handle({method,path:route,query={},body={}}){
+  async function handle({method,path:route,query={},body={},signal}){
     if(!/^\/api\/gallery(?:\/|$)/.test(route))return null;if(closed)throw failure(503,'Gallery is closed.');
     const annotationBody=body;
     const q=query instanceof URLSearchParams?Object.fromEntries(query):query||{};body=body||{};
-    const productionState=method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections'].includes(route)?await refreshProductionLinks():null;
-    if(method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections'].includes(route))await refreshCharacterLinks();
+    const productionState=method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections','/api/gallery/facets'].includes(route)?await refreshProductionLinks():null;
+    if(method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections','/api/gallery/facets'].includes(route))await refreshCharacterLinks();
     if(route==='/api/gallery/preparation/issues'){
       if(method!=='GET')throw failure(405,'Method not allowed');
       if(q.sourceId)source(q.sourceId);
@@ -978,6 +993,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       if(method==='POST'&&match[2]==='/watch'){if(typeof body.enabled!=='boolean')throw failure(400,'Folder watching must be enabled or disabled.');db.prepare("UPDATE sources SET watch_enabled=?,watch_error='' WHERE id=?").run(body.enabled?1:0,id);if(body.enabled)await startWatch(id);else stopWatch(id);return{data:listSources().find(s=>s.id===id)};}
       if(method==='DELETE'&&!match[2]){if(deletionSources.has(id))throw failure(409,'Wait for this folder file operation before removing it.');removingSources.add(id);clearProgressTimer(id);progressTimes.delete(id);try{stopWatch(id);const scan=scans.get(id);if(scan){scan.cancel=true;await scan.promise;}await preparing;await Promise.allSettled([...thumbnailJobs].filter(([name])=>thumbnailJobSources.get(name)===id).map(([,job])=>job));if(closed)throw failure(503,'Gallery is closed.');const old=db.prepare("SELECT id,signature,thumbnail_signature FROM images WHERE source_id=?").all(id);const removedSource=source(id);db.prepare('DELETE FROM sources WHERE id=?').run(id);onActivity({kind:'source',sourceKind:'gallery',action:'removed',data:removedSource});queries.invalidateFolders();for(const r of old)for(const sig of new Set([r.signature,r.thumbnail_signature].filter(Boolean))){const cached=await cacheFile(thumbName(r,sig));if(cached){await cached.handle.close();await fs.unlink(path.join(cacheDir,thumbName(r,sig))).catch(()=>{});}}return{data:{removed:true}};}finally{removingSources.delete(id);}}
     }
+    if(route==='/api/gallery/facets'&&method==='GET')return{data:queries.listFacets(q)};
     if(route==='/api/gallery/images'&&method==='GET')return{data:{...listImages(q),...productionStatus(productionState)}};
     if(route==='/api/gallery/batch'&&method==='POST'){
       if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>500||body.ids.some(value=>typeof value!=='string'))throw failure(400,'Select between 1 and 500 Gallery images.');
@@ -988,8 +1004,14 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       db.exec('BEGIN');try{for(const id of ids){if(body.action==='favorite')db.prepare('UPDATE images SET favorite=? WHERE id=?').run(body.favorite?1:0,id);else if(body.mode==='add')db.prepare('INSERT OR IGNORE INTO collection_images VALUES(?,?)').run(body.collectionId,id);else db.prepare('DELETE FROM collection_images WHERE collection_id=? AND image_id=?').run(body.collectionId,id);}db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}
       return{data:{updated:ids.length,ids}};
     }
-    match=route.match(/^\/api\/gallery\/images\/([^/]+)(\/file|\/thumbnail|\/resolve|\/favorite|\/annotation|\/collections|\/model-links|\/model-lookup|\/record)?$/);
+    match=route.match(/^\/api\/gallery\/images\/([^/]+)(\/file|\/thumbnail|\/waveform|\/resolve|\/favorite|\/annotation|\/collections|\/model-links|\/model-lookup|\/record)?$/);
     if(match){const id=match[1];
+      if(match[2]==='/waveform'){
+        if(method!=='GET')throw failure(405,'Use GET for an audio waveform preview.');
+        const entries=query instanceof URLSearchParams?[...query]:Object.entries(query);
+        if(entries.length>1||entries.some(([key])=>key!=='bins'))throw failure(400,'Choose only a waveform bin count.');
+        return{data:await audioWaveform(id,{bins:waveformBins(q.bins),signal})};
+      }
       if(match[2]==='/record'){if(method!=='DELETE')throw failure(405,'Method not allowed');return{data:await removeImageRecord(id)};}
       if(!match[2]&&method==='GET')return{data:await detail(id)};
       if(match[2]==='/file'&&['GET','HEAD'].includes(method)){const r=row(id);return{file:await openFile(r)};}
@@ -1059,7 +1081,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     for(const id of watchers.keys())attempt(()=>stopWatch(id));
     for(const waiting of thumbnailWaiters.splice(0))waiting.reject(failure(503,'Gallery is closed.'));
     for(const scan of scans.values())scan.cancel=true;
-    attempt(()=>metadataReader.close());attempt(()=>videoProcessor.close());
+    attempt(()=>metadataReader.close());attempt(()=>videoProcessor.close());attempt(()=>waveforms.close());
     stopPromise=Promise.allSettled(cleanup).then(results=>{
       const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason);
       if(errors.length)throw new AggregateError(errors,'Gallery background work could not be stopped.',{cause:errors[0]});
@@ -1078,7 +1100,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       // Include requests still validating a file/cache before a worker exists.
       // Their finally blocks own the original descriptors and need the catalog
       // until they settle; renderer jobs alone do not cover that admission gap.
-      await Promise.allSettled([...metadataJobs.keys(),...thumbnailRequests.keys(),...thumbnailJobs.values()]);
+      await Promise.allSettled([...metadataJobs.keys(),...thumbnailRequests.keys(),...thumbnailJobs.values(),...waveformRequests]);
       await Promise.allSettled([...new Set([...deletionSources.values()].map(entry=>entry.finished))]);
       try{db.close();catalogDisposed=true;}catch(error){errors.push(error);}
       if(errors.length)throw new AggregateError(errors,'Gallery cleanup failed.',{cause:errors[0]});

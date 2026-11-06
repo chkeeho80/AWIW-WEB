@@ -6,6 +6,10 @@ import { galleryTagKey, normalizeGalleryTag } from './gallery-tags.mjs';
 import { galleryAssetSummary } from './gallery-records.mjs';
 import { galleryProductionScope } from './gallery-production-links.mjs';
 import { initializeGalleryCharacterScope, galleryCharacterScope } from './gallery-character-links.mjs';
+import { classifyModelFamily, FAMILY_DESCRIPTIONS, FAMILY_ORDER } from '../src/model-families.js';
+import { createGalleryModelFamilyIndex } from './gallery-model-families.mjs';
+
+const galleryFamily = value => classifyModelFamily({group:'loras',path:'image',base:value}).family;
 
 const failure = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const parse = (text, fallback = null) => {
@@ -66,7 +70,47 @@ function scopedProgress(shared, mediaType, source, scanning) {
 // preparation, watches and mutations remain in the Gallery service.
 export function createGalleryQueries({ db, searchIndex, presenceIndex, isScanning = () => false, isWatching = () => false }) {
   initializeGalleryCharacterScope(db);
+  const familyIndex=createGalleryModelFamilyIndex(db);
+  db.function('awiw_gallery_base_key',{deterministic:true},value=>normalizeSearch(value));
+  const effectiveBase=alias=>`awiw_gallery_base_key(${familyIndex.baseSql(alias)})`;
   let folderCache = Object.create(null);
+  const facetCache = new Map();
+  const hasAudioReceipts = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gallery_music_generations'").get();
+  const audioReceiptKind = `CASE WHEN json_valid(g.generation) THEN CASE
+    WHEN json_extract(g.generation,'$.kind') IN ('voice','radio') THEN json_extract(g.generation,'$.kind')
+    WHEN json_type(g.generation,'$.settings.style')='text' AND json_type(g.generation,'$.settings.lyrics')='text' THEN 'music'
+    ELSE 'other' END ELSE 'other' END`;
+  const cachedAudioReady = `i.metadata_signature<>'' AND i.metadata_signature=i.signature AND i.metadata_revision=${galleryMetadataRevisionSql('i.')}
+    AND NOT EXISTS(SELECT 1 FROM preparation ap WHERE ap.image_id=i.id AND ap.signature=i.signature AND ap.metadata_state IN ('failed','skipped')) AND json_valid(i.metadata)`;
+  const cachedAudioKind = `CASE WHEN ${cachedAudioReady} THEN CASE
+    WHEN json_type(i.metadata,'$.voice.settings.text')='text' AND COALESCE(json_type(i.metadata,'$.voice.settings.modelId'),json_type(i.metadata,'$.voice.settings.model'))='text' THEN 'voice'
+    WHEN json_type(i.metadata,'$.radio.settings.cast')='array' AND json_type(i.metadata,'$.radio.settings.lines')='array' THEN 'radio'
+    WHEN json_type(i.metadata,'$.music.settings.style')='text' AND json_type(i.metadata,'$.music.settings.lyrics')='text' THEN 'music'
+    ELSE 'other' END ELSE 'other' END`;
+  const audioKindExpression = `COALESCE(${hasAudioReceipts?`NULLIF((SELECT ${audioReceiptKind} FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature),'other'),`:''}${cachedAudioKind},'other')`;
+  let audioInventoryCache;
+  const databaseRevision = () => `${db.prepare('SELECT total_changes() AS n').get().n}:${db.prepare('PRAGMA data_version').get().data_version}`;
+  function audioInventory() {
+    const revision = databaseRevision();
+    if (audioInventoryCache?.revision === revision) return audioInventoryCache.rows;
+    const saved=name=>hasAudioReceipts?`CASE WHEN json_valid(g.generation) THEN json_extract(g.generation,'$.${name}') END`:'NULL';
+    const cached=name=>`CASE WHEN ${cachedAudioReady} THEN json_extract(i.metadata,'$.${name}') END`;
+    const audioScope=galleryMediaScope('audio');
+    const rows = new Map(db.prepare(`SELECT i.id,${audioKindExpression} AS kind,
+      COALESCE(${saved('settings.style')},${cached('music.settings.style')}) AS style,
+      COALESCE(${saved('settings.speaker')},${cached('voice.settings.speaker')}) AS speaker,
+      COALESCE(${saved('settings.instruct')},${cached('voice.settings.instruct')}) AS instruction,
+      COALESCE(${saved('settings.modelId')},${saved('settings.model')},${saved('recipeId')},${cached('voice.settings.modelId')},${cached('radio.settings.model')},${cached('music.settings.recipeId')}) AS model,
+      ${hasAudioReceipts?"CASE WHEN json_valid(g.generation) THEN json_array_length(g.generation,'$.settings.cast') END":'NULL'} AS castCount
+      FROM images i INDEXED BY images_presence_catalog ${hasAudioReceipts?'LEFT JOIN gallery_music_generations g ON g.image_id=i.id AND g.signature=i.signature':''}
+      WHERE ${audioScope.sql}`).all(...audioScope.args).map(row=>[row.id,{
+        kind:row.kind, model:String(row.model||'').slice(0,500),
+        description:String(row.kind==='music'?row.style||'':row.kind==='voice'?[row.speaker,row.instruction].filter(Boolean).join(' · '):'').slice(0,1000),
+        ...(row.kind==='radio'&&Number.isSafeInteger(row.castCount)?{castCount:row.castCount}:{}),
+      }]));
+    audioInventoryCache = { revision, rows };
+    return rows;
+  }
   // Music cards show the cached audio title, falling back to the filename stem.
   // Match that exact presentation without opening or decoding source media.
   db.function('awiw_gallery_audio_name', { deterministic: true }, (file, summary) =>
@@ -111,8 +155,46 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
       + (scope.sql ? ' WHERE ' + scope.sql : '') + ' GROUP BY source_id,folder ORDER BY folder COLLATE NOCASE').all(...scope.args);
   }
 
+  // Facets come from the whole saved catalog, not the current 60-card page.
+  // Only the compact indexed projections are read; original files and large
+  // metadata/graph payloads are never decoded to build this navigation.
+  function listFacets(query = {}) {
+    validateQuery(query);
+    const scope = browseScope(query), key = JSON.stringify([query.mediaType || 'all', query.productionScope || 'library', query.characterScope || 'library']);
+    const revision = databaseRevision();
+    const cached = facetCache.get(key);
+    if (cached && cached.revision === revision && cached.until > Date.now()) return cached.value;
+    const clause = scope.sql ? ' AND ' + scope.sql : '';
+    const models = db.prepare(`WITH model_bases AS MATERIALIZED (SELECT ${effectiveBase('i')} AS value FROM images i INDEXED BY images_presence_catalog${scope.sql?' WHERE '+scope.sql:''}) SELECT value,COUNT(*) AS count FROM model_bases WHERE value<>'' GROUP BY value ORDER BY count DESC,value`).all(...scope.args);
+    const familyMap = new Map();
+    for(const model of models){const family=galleryFamily(model.value);if(!familyMap.has(family))familyMap.set(family,{value:family,label:FAMILY_DESCRIPTIONS[family],count:0,bases:[]});const row=familyMap.get(family);row.count+=model.count;row.bases.push({...model});}
+    const total=db.prepare(`SELECT COUNT(*) AS n FROM images i INDEXED BY images_presence_catalog${scope.sql?' WHERE '+scope.sql:''}`).get(...scope.args).n;
+    const knownTotal=models.reduce((n,row)=>n+row.count,0);
+    if(total>knownTotal){if(!familyMap.has('OTHER'))familyMap.set('OTHER',{value:'OTHER',label:FAMILY_DESCRIPTIONS.OTHER,count:0,bases:[]});familyMap.get('OTHER').count+=total-knownTotal;}
+    const order=[...new Set([...FAMILY_ORDER.checkpoints,...FAMILY_ORDER.diffusion,...FAMILY_ORDER.loras])].filter(value=>value!=='OTHER').concat('OTHER');
+    const families=order.flatMap(value=>familyMap.has(value)?[familyMap.get(value)]:[]);
+    const generation = [['workflow','present'],['workflow','graph'],['workflow','absent'],['metadata','present']].map(([filter, value]) => ({
+      filter, value,
+      count: db.prepare(`SELECT COUNT(*) AS n FROM images i INDEXED BY images_presence_catalog WHERE ${presenceIndex.query(filter,value)}${clause}`).get(...scope.args).n,
+    }));
+    let audioKinds;
+    if(query.mediaType==='audio'){
+      const known = db.prepare(`SELECT ${audioKindExpression} AS kind,COUNT(*) AS count FROM images i INDEXED BY images_presence_catalog
+        WHERE 1=1${clause} GROUP BY kind`).all(...scope.args);
+      const counts = new Map(known.map(row=>[row.kind,row.count]));
+      audioKinds = ['music','voice','radio','other'].map(value=>({value,count:counts.get(value)||0}));
+    }
+    const value = { models: models.slice(0,100), moreModels: models.length > 100, families, generation, ...(audioKinds?{audioKinds}:{}), checkedAt: new Date().toISOString() };
+    if (facetCache.size >= 16) facetCache.delete(facetCache.keys().next().value);
+    facetCache.set(key, { revision, until: Date.now() + 15000, value });
+    return value;
+  }
+
   function listImages(query = {}) {
     validateQuery(query);
+    const audioKind = query.audioKind === undefined ? '' : query.audioKind;
+    if(!['','all','music','voice','radio','other'].includes(audioKind))throw failure(400,'Choose a recorded music, voice, radio or other audio kind.');
+    if(audioKind&&audioKind!=='all'&&query.mediaType&&query.mediaType!=='all'&&query.mediaType!=='audio')throw failure(400,'Audio kinds are available in the audio library.');
     const availability = query.availability === undefined ? '' : query.availability;
     if (!['', 'all', 'available', 'missing'].includes(availability)) throw failure(400, 'Choose all files, available files or missing files.');
     const availabilityFiltered = availability === 'available' || availability === 'missing';
@@ -130,6 +212,10 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
       where.push('i.format=?'); args.push(query.format);
     }
     if (scope.sql) { where.push(scope.sql); args.push(...scope.args); }
+    if(audioKind&&audioKind!=='all'){
+      const audio=galleryMediaScope('audio');where.push(audio.sql);args.push(...audio.args);
+      where.push(`${audioKindExpression}=?`);args.push(audioKind);
+    }
     if (availabilityFiltered) {
       // The saved file-state index avoids reading large metadata blobs merely
       // to collect matching IDs. An unavailable source is unverified in the
@@ -166,8 +252,12 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
       where.push(`i.${column}${operator}?`); args.push(value);
     }
     if (query.baseModel) {
-      where.push('i.id IN(SELECT image_id FROM gallery_search_docs WHERE base_model=?)');
+      where.push(`${effectiveBase('i')}=?`);
       args.push(normalizeSearch(query.baseModel));
+    }
+    if(query.modelFamily){
+      if(!Object.hasOwn(FAMILY_DESCRIPTIONS,query.modelFamily))throw failure(400,'Choose a model family from the library tree.');
+      where.push(`awiw_gallery_model_family(${effectiveBase('i')})=?`);args.push(query.modelFamily);
     }
     if (query.resourceKind || query.resourceName || query.resourceVersionId) {
       const filters = [];
@@ -206,10 +296,11 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     const page = boundedPage ? `WITH gallery_page AS MATERIALIZED (SELECT i.id${audioNameSort ? ',' + displayName + ' AS gallery_name' : ''} FROM images i INDEXED BY images_presence_catalog${clause} ORDER BY ${sort},i.id LIMIT ? OFFSET ?) ` : '';
     const from = boundedPage ? 'gallery_page page CROSS JOIN images i ON i.id=page.id' : 'images i';
     const tail = boundedPage ? ' ORDER BY ' + (audioNameSort ? 'page.gallery_name COLLATE NOCASE ASC' : sort) + ',i.id' : clause + ' ORDER BY ' + sort + ',i.id LIMIT ? OFFSET ?';
+    let audioRows;
     const items = db.prepare(page + 'SELECT i.id,i.source_id,i.file,i.folder,i.relative_path,i.format,i.size,i.modified,i.width,i.height,i.favorite,i.availability,i.summary,i.signature,i.metadata_signature,i.thumbnail_signature,i.metadata_revision,p.metadata_state,p.thumbnail_state,'
       + workflowColumns + ',s.name AS source_name,s.status AS source_status FROM ' + from
       + ' JOIN sources s ON s.id=i.source_id LEFT JOIN preparation p INDEXED BY preparation_image_status ON p.image_id=i.id AND p.signature=i.signature' + tail)
-      .all(...args, limit, offset).map(galleryAssetSummary);
+      .all(...args, limit, offset).map(galleryAssetSummary).map(item=>{if(item.mediaType!=='audio')return item;const creation=(audioRows??=audioInventory()).get(item.id)||{kind:'other'};return{...item,audioKind:creation.kind,audioCreation:creation};});
     const favorites = db.prepare('SELECT COUNT(*) AS n FROM images i WHERE favorite=1' + (scope.sql ? ' AND ' + scope.sql : '')).get(...scope.args).n;
     return {
       items, total, offset, limit,
@@ -222,6 +313,6 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     };
   }
 
-  function invalidateFolders() { folderCache = Object.create(null); }
-  return { listSources, listImages, listCollections, invalidateFolders };
+  function invalidateFolders() { folderCache = Object.create(null); facetCache.clear(); }
+  return { listSources, listImages, listCollections, listFacets, invalidateFolders };
 }

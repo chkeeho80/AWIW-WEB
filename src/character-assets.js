@@ -33,8 +33,8 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   const roleText=role=>{if(role==='candidate')return t('characterStudio.candidate');const key='characterStudio.role_'+role,label=t(key);return label===key?text('source'):label;};
   const dateText=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleDateString(getLocale()==='ko'?'ko-KR':'en-US',{year:'numeric',month:'short',day:'numeric'}):'';};
   const button=(label,action,extra='')=>`<button type="button" class="button" data-ca-action="${action}" ${extra}>${h(label)}</button>`;
-  const detailLink=row=>safeId(row?.assetId)?`<a class="button ca-details" href="#assets/images?asset=${encodeURIComponent(row.assetId)}" data-ca-details="${h(row.assetId)}" title="${h(text('detailsHelp'))}">${icon('circle-info')} ${h(text('details'))}</a>`:'';
-  const previewButton=row=>safeId(row?.assetId)?`<button type="button" class="button" data-ca-preview="${h(row.assetId)}">${h(text('preview'))}</button>`:'';
+  const detailLink=(row,compact=false)=>safeId(row?.assetId)?`<a class="button ca-details${compact?' ca-media-icon':''}" href="#assets/images?asset=${encodeURIComponent(row.assetId)}" data-ca-details="${h(row.assetId)}" title="${h(text('detailsHelp'))}"${compact?` aria-label="${h(text('details'))}"`:''}>${icon('circle-info')}${compact?'':' '+h(text('details'))}</a>`:'';
+  const previewButton=(row,compact=false)=>safeId(row?.assetId)?`<button type="button" class="button${compact?' ca-media-icon':''}" data-ca-preview="${h(row.assetId)}"${compact?` title="${h(text('preview'))}" aria-label="${h(text('preview'))}"`:''}>${compact?icon('scan'):h(text('preview'))}</button>`:'';
   function appearanceDetails(character) {
     const fields=APPEARANCE_GROUPS.flatMap(group=>group.fields),value=character.appearance||{};
     const rows=fields.flatMap(field=>{const selected=field.options.find(option=>option.value===value[field.key]);return selected?[{key:field.key,label:t(field.labelKey),value:t(selected.labelKey)}]:[];});
@@ -56,7 +56,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     return `<article class="ca-media-card${approved?' is-approved':''}${row.assetId===focusAssetId?' is-targeted':''}" data-ca-asset="${h(row.assetId)}"${row.assetId===focusAssetId?' aria-current="true"':''}>
       <button type="button" class="ca-image" data-ca-select="${h(row.assetId)}" aria-pressed="${row.assetId===focusAssetId}" aria-label="${h(text('details')+' · '+title)}">${image(row,{alt:title})}</button>
       <div class="ca-media-copy"><strong title="${h(title)}">${h(title)}</strong><span class="ca-media-status">${h(approved?text(view==='trash'?'approvedBeforeDelete':'current'):dateText(row.createdAt)||text('review'))}</span><small class="ca-media-origin" title="${h(provenance)}">${h(provenance)}</small><small class="ca-file-name" title="${h(row.file||text('fileUnknown'))}">${h(row.file||text('fileUnknown'))}</small><small class="ca-media-dimensions"${row.width&&row.height?'':` title="${h(text('dimensionsUnknown'))}"`}>${h(dimensions)}</small></div>
-      <div class="ca-media-actions">${detailLink(row)}${previewButton(row)}</div>
+      <div class="ca-media-actions">${detailLink(row,true)}${previewButton(row,true)}</div>
       </article>`;
   }
   function listCard(row,compact=false) {

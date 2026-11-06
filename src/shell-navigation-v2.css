@@ -6,7 +6,8 @@
 .sidebar-search { width:100%; min-height:36px; display:flex; align-items:center; gap:10px; padding:0 12px; margin:10px 0 16px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--subtle); text-align:left; cursor:pointer; }
 .sidebar-search span { min-width:0; flex:1; font-size:13px; white-space:nowrap; }
 .sidebar-search>.icon,.sidebar-search>kbd { flex-shrink:0; }
-.sidebar-search kbd { margin-left:auto; padding:1px 5px; border:1px solid var(--line); border-radius:4px; font-family:inherit; font-size:11px; white-space:nowrap; }
+.sidebar-search kbd { box-sizing:border-box; width:auto; height:auto; min-width:42px; margin-left:auto; padding:1px 5px; border:1px solid var(--line); border-radius:4px; font-family:inherit; font-size:11px; line-height:16px; white-space:nowrap; }
+:root[data-ui=studio] .sidebar-toggle>.icon { transform:none; }
 .sidebar-collapsed .nav-subnavigation { display:none; }
 .sidebar-collapsed .sidebar-search { padding:0; justify-content:center; }
 .sidebar-collapsed .sidebar-search :is(span,kbd) { display:none; }

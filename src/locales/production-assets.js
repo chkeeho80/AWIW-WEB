@@ -2,7 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('productionAssets', {
   en: {
-    title: 'Production materials', kicker: 'ASSETS / PRODUCTION MATERIALS',
+    title: 'Production materials', kicker: 'ASSETS / PRODUCTION MATERIALS', resultsColumn: 'Results',
     description: 'Follow a work from its first idea to its saved result.', works: 'Works', search: 'Search works',
     workList: 'Work list', trash: 'Trash', backToWorks: 'Back to works', trashed: 'In Trash', moveToTrash: 'Move to Trash', restore: 'Restore work', cancel: 'Cancel',
     movingToTrash: 'Moving to Trash…', restoring: 'Restoring…', refreshWork: 'Refresh work',
@@ -21,7 +21,7 @@ registerMessages('productionAssets', {
     loading: 'Loading works…', loadingWork: 'Loading production materials…', error: 'Could not load this view.',
     retry: 'Try again', refresh: 'Refresh', more: 'Load more', workCount: '{count} works', nodeCount: '{count} materials',
     materialCount: '{count} materials', sceneCount: '{count} scenes', referenceCount: '{count} references', finalCount: '{count} results',
-    details: 'Details', selectNode: 'Select a material to inspect it.', zoomIn: 'Zoom in', zoomOut: 'Zoom out',
+    details: 'Details', mapTitle:'Production map', selectNode: 'Select a material to inspect it.', zoomIn: 'Zoom in', zoomOut: 'Zoom out',
     fit: 'Fit all', reset: 'Reset view', focus: 'Focus selected material', canvas: 'Production material map',
     canvasHelp: 'Drag the background to move · scroll to zoom · select a material for details',
     keyboardHelp: 'Arrow keys move the map. Plus and minus zoom; zero fits all materials.',
@@ -39,7 +39,7 @@ registerMessages('productionAssets', {
     queued: 'Queued', canceled: 'Canceled', cancelled: 'Canceled', blocked: 'Blocked',
   },
   ko: {
-    title: '제작 자료', kicker: '자산 / 제작 자료', description: '첫 아이디어부터 저장 결과까지, 작품의 제작 흐름을 살펴보세요.',
+    title: '제작 자료', kicker: '자산 / 제작 자료', resultsColumn: '결과', description: '첫 아이디어부터 저장 결과까지, 작품의 제작 흐름을 살펴보세요.',
     works: '작품', search: '작품 검색', empty: '작품의 제작 자료를 한곳에서', emptyHelp: '작품을 선택하면 이야기와 참조, 장면과 결과가 어떻게 이어지는지 볼 수 있어요.',
     workList: '작품 목록', trash: '휴지통', backToWorks: '작품 목록으로', trashed: '휴지통에 있음', moveToTrash: '휴지통으로 이동', restore: '작품 복원', cancel: '취소',
     movingToTrash: '휴지통으로 옮기는 중…', restoring: '복원 중…', refreshWork: '작품 새로고침',
@@ -57,7 +57,7 @@ registerMessages('productionAssets', {
     loading: '작품을 읽고 있어요…', loadingWork: '제작 자료를 읽고 있어요…', error: '화면을 불러오지 못했어요.',
     retry: '다시 확인', refresh: '새로고침', more: '더 보기', workCount: '작품 {count}개', nodeCount: '자료 {count}개',
     materialCount: '자료 {count}개', sceneCount: '장면 {count}개', referenceCount: '참조 {count}개', finalCount: '결과 {count}개',
-    details: '상세정보', selectNode: '자료를 선택하면 내용을 자세히 볼 수 있어요.', zoomIn: '확대', zoomOut: '축소',
+    details: '상세정보', mapTitle:'제작 지도', selectNode: '자료를 선택하면 내용을 자세히 볼 수 있어요.', zoomIn: '확대', zoomOut: '축소',
     fit: '전체 보기', reset: '보기 초기화', focus: '선택 자료 크게 보기', canvas: '작품 제작 자료 지도',
     canvasHelp: '배경을 끌어 이동 · 스크롤로 확대 · 자료를 선택해 상세 보기', keyboardHelp: '방향키로 이동, +와 -로 확대·축소, 0으로 전체 보기를 할 수 있어요.',
     openAsset: '자산 상세 열기', expand: '전체 미리보기', close: '미리보기 닫기', play: '재생',

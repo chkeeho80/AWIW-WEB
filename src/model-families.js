@@ -29,7 +29,7 @@ aliases('F2D', ['Flux.2 D', 'Flux.2 Dev']);
 aliases('F2K', ['Flux.2 Klein', 'Flux.2 Klein 9B', 'Flux.2 Klein 9B-base', 'Flux.2 Klein 4B', 'Flux.2 Klein 4B-base']);
 aliases('F3K', ['Flux.3 Klein', 'Flux.3 Klein-base', 'FLUX.3 Image Klein', 'FLUX.3 Image Klein Base']);
 aliases('H3', ['MiniMax H3', 'MiniMax H3 Video', 'MiniMaxAI/MiniMax-H3']);
-aliases('ID4', ['Ideogram 4', 'Ideogram 4.0']); aliases('KR2', ['Krea 2']);
+aliases('ID4', ['Ideogram 4', 'Ideogram 4.0']); aliases('KR2', ['Krea 2', 'Krea 2 Turbo']);
 aliases('LTX', ['LTX Video', 'LTXV', 'LTXV2', 'LTXV 2.3', 'LTXV 2.5']);
 aliases('MOSS', ['MOSS Image', 'MOSS-Image', 'MOSS Image SFT', 'Kromoss']);
 aliases('ACE', ['ACE-Step', 'ACE-Step 1.5', 'ACE-Step1.5', 'ACE Step 1.5']);

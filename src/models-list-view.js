@@ -11,7 +11,7 @@ export function createModelsListView({
 }) {
   const {
     esc, tr, text, locale, ct, button, option, alert, formatBytes,
-    itemStatus, remotePreviewLabel, coverMedia, preview, modelTitle,
+    itemStatus, remotePreviewLabel, coverMedia, preview, modelTitle, formatDate,
     familyLabel, familyName, familyBadgeLabel, browseGroup, cardSubtitle, itemWarning, groupLabel, purposeLabel,
   } = presentation;
 
@@ -68,7 +68,7 @@ export function createModelsListView({
     return `<div class="segmented">
       <button type="button" data-m-scope="classification" aria-pressed="${state.scope === 'classification'}">${text('classification')}</button>
       <button type="button" data-m-scope="folders" aria-pressed="${state.scope === 'folders'}">${text('folders')}</button>
-    </div>${state.scope === 'folders' ? folderSort.render({ escapeHtml: esc }) : ''}<div class="scope-options model-scope-options">${rows}</div>
+    </div>${state.scope === 'folders' ? folderSort.render({ escapeHtml: esc }) : ''}<div class="scope-options model-scope-options">${rows}</div>${state.scope==='classification'?`<section class="model-inline-folders"><h3 class="rail-section-title">${text('folders')}</h3>${folderSort.render({escapeHtml:esc})}${folderNavigation()}</section>`:''}
     <p class="rail-footnote">${text(state.scope === 'classification' && state.group === 'other' ? 'otherCategoryHint' : state.scope === 'classification' && state.group === 'auxiliary' ? 'auxiliaryCategoryHint' : 'libraryHint')}</p>`;
   }
 
@@ -108,11 +108,11 @@ export function createModelsListView({
 
   function card(item) {
     const title = modelTitle(item), subtitle = isModelPackage(item) ? ct('Model package', '모델 패키지') + ' · ' + formatBytes(item.sizeBytes) : cardSubtitle(item);
-    const selected = state.selectedIds.has(item.id);
+    const selected = state.selectedIds.has(item.id),quickSelected=state.quickView&&state.selected===item.id;
     const selection = state.selectionMode && canSelectModelFile(item) ? `<label class="model-select-box">
       <input type="checkbox" data-m-select-item="${esc(item.id)}" aria-label="${ct('Select', '선택')} ${esc(title)}" ${selected ? 'checked' : ''}>
     </label>` : '';
-    return `<article class="asset-card model-library-card ${selected ? 'batch-selected' : ''}"
+    return `<article class="asset-card model-library-card ${selected ? 'batch-selected' : ''}${quickSelected?' quick-selected':''}"
       draggable="${canManageModelFile(item) && item.availability === 'available'}" data-model-card="${esc(item.id)}" data-studio-kind="${esc(String(item.kind || 'other').trim().toLowerCase())}"${isModelPackage(item) ? ' data-model-package' : ''}>
       ${selection}<button type="button" class="asset-cover" data-video-hover data-m-select="${esc(item.id)}"
         aria-label="${text('detailsLabel', { name: title })}${coverMedia(item) ? ' · ' + text('videoHoverHint') : ''}">
@@ -213,7 +213,7 @@ export function createModelsListView({
     return `<div class="library-tools asset-library-toolbar">
       <label class="search-field">${icon('search')}<input type="search" data-m-field="query"
         aria-label="${text('search')}" value="${esc(state.query)}" placeholder="${text('searchPlaceholder')}" autocomplete="off"></label>
-      ${button(ct(state.selectionMode ? 'Done' : 'Select', state.selectionMode ? '완료' : '선택'), 'selection-mode').replace('<button ', `<button aria-pressed="${state.selectionMode}" `)}${views}
+      ${button(text('manageFolders'), 'manage', '', 'model-header-manage')}${button(ct(state.selectionMode ? 'Done' : 'Select', state.selectionMode ? '완료' : '선택'), 'selection-mode').replace('<button ', `<button aria-pressed="${state.selectionMode}" `)}${views}
     </div>`;
   }
 
@@ -227,8 +227,16 @@ export function createModelsListView({
     </span><div class="toolbar">${more}</div></div>`;
   }
 
+  function quickPreview() {
+    const item=state.detail||state.items.find(row=>row.id===state.selected);if(!state.quickView||!state.selected||!item)return '';
+    const words=(Array.isArray(item.triggerWords)?item.triggerWords:[]).filter(word=>typeof word==='string'&&word.trim()).slice(0,16);
+    const related=state.related,images=(related?.items||[]).slice(0,4),remote=item.civitai||{},synced=remote.status==='matched'||item.synced===true;
+    const safeImage=value=>typeof value==='string'&&value.startsWith('/api/')&&!value.includes('..')?value:'';
+    return `<aside class="model-quick" data-model-quick data-model-id="${esc(item.id)}"><header><h2>${ct('Quick preview','빠른 보기')}</h2>${button(ct('Close','닫기'),'close-quick')}</header><div class="model-quick-scroll"><div class="model-quick-visual">${preview(item,true)}</div><div class="model-quick-copy"><h3>${esc(modelTitle(item))}</h3><div class="model-quick-chips"><span>${esc(groupLabel(browseGroup(item)))}</span><span>${esc(familyBadgeLabel(item))}</span>${synced?`<span class="is-linked">${ct('Civitai linked','Civitai 연결됨')}</span>`:''}</div>${state.detailLoading?`<p class="model-section-note" role="status">${text('loadingModels')}</p>`:''}${state.detailError?`${alert(state.detailError)}${button(tr('retry'),'retry-detail')}`:''}${words.length?`<section><h4>${text('triggerWords')}</h4><div class="model-quick-words">${words.map(word=>`<span>${esc(word)}</span>`).join('')}</div></section>`:''}${!isModelPackage(item)?`<section class="model-quick-related"><h4>${text('localGalleryImages')}<small>${related?Number(related.total)||0:''}</small></h4>${state.relatedLoading&&!related?`<p class="model-section-note" role="status">${text('loadingRelated')}</p>`:images.length?`<div>${images.map(image=>{const url=safeImage(image.thumbnailUrl||image.previewUrl);return `<button type="button" data-m-action="related-image" data-value="${esc(image.id)}" aria-label="${esc(image.file||ct('Open image','이미지 열기'))}" title="${esc(image.file||'')}">${url?`<img src="${esc(url)}" alt="" loading="lazy" data-related-preview>`:icon('image')}</button>`;}).join('')}</div>`:`<p class="model-section-note">${text('noRelatedImages')}</p>`}${state.relatedError?`${alert(state.relatedError)}${button(tr('retry'),'retry-related')}`:''}</section>`:''}<dl class="model-quick-facts"><div><dt>${ct('File','파일')}</dt><dd title="${esc(item.file||'')}">${esc(item.file||'—')}</dd></div><div><dt>${ct('Size','크기')}</dt><dd>${esc(formatBytes(item.sizeBytes))}</dd></div>${item.modifiedAt?`<div><dt>${ct('Modified','수정일')}</dt><dd>${esc(formatDate(item.modifiedAt))}</dd></div>`:''}<div><dt>${ct('Status','상태')}</dt><dd>${esc(itemStatus(item))}</dd></div>${item.sha256?`<div><dt>SHA256</dt><dd title="${esc(item.sha256)}">${esc(item.sha256.slice(0,16))}…</dd></div>`:''}</dl></div></div><footer class="model-quick-actions">${button(ct('Open details','상세 열기'),'quick-details')}${words.length?button(text('usePrompt'),'triggers'):''}</footer></aside>`;
+  }
+
   function renderBrowser() {
-    const hidden = state.selected ? 'hidden inert' : '';
+    const hidden = state.selected&&!state.quickView ? 'hidden inert' : '';
     let contents;
     if (!state.sourcesLoaded && !state.items.length) {
       contents = `<div class="empty-state" role="status">${icon('rotate-ccw')}<h2>${text('checkingFolders')}</h2></div>`;
@@ -244,7 +252,7 @@ export function createModelsListView({
     const purpose = state.facets.purposes?.find(item => item.id === state.purpose);
     const scope = source ? modelFolderContext(source, state.folder) : state.purpose && state.purpose !== 'all' ? purposeLabel(state.purpose, purpose?.label) : state.group !== 'all' ? groupLabel(state.group) : tr('allRegistered');
     const results = `<section class="asset-results" data-asset-list-region="models" aria-label="${text('modelsList')}" aria-busy="${state.listLoading}">
-          <div class="asset-browse-controls">${listToolbar()}${filters()}</div>${selectionBar()}
+          <div class="asset-browse-controls"><strong class="model-list-scope" title="${esc(scope)}${state.base!=='all'?' · '+esc(state.base):''}">${esc(scope)}${state.base!=='all'?' · '+esc(state.base):''}<small>${Number(state.total).toLocaleString(locale())}</small></strong>${listToolbar()}${filters()}</div>${selectionBar()}
           <div class="model-list-error">${state.items.length ? alert(state.listError) : ''}</div>
           <div class="asset-library-scroll" tabindex="0" role="region" aria-label="${text('modelsList')}">
             <div class="asset-grid model-view-${state.view}">${contents}</div>
@@ -252,7 +260,7 @@ export function createModelsListView({
           <footer class="asset-list-footer"><div class="results-meta" title="${esc(scope)}${state.base !== 'all' ? ' / ' + esc(state.base) : ''}"><span>${esc(scope)}${state.base !== 'all' ? ' / ' + esc(state.base) : ''}</span></div>${pagination()}</footer>
         </section>`;
     return `<div class="model-browser-view" ${hidden}>${sourceStatus()}
-      <div class="asset-browser" ${hidden} ${navigation.layoutAttributes()}>${scopeNavigation()}${navigation.renderResizeGap({id:'models-navigation'})}${results}</div>
+      <div class="asset-browser" data-model-quick-open="${Boolean(state.quickView&&state.selected)}" ${hidden} ${navigation.layoutAttributes()}>${scopeNavigation()}${navigation.renderResizeGap({id:'models-navigation'})}${results}${quickPreview()}</div>
     </div>`;
   }
 
