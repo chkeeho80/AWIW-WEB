@@ -306,3 +306,9 @@ Object.assign(galleryMessages.ko, {
  'audio.empty':'내 음악·오디오 폴더부터 등록해 보세요.','audio.emptyCategory':'이 폴더에서 아직 색인된 음악·오디오가 없습니다.','audio.emptyHelp':'FLAC, MP3, WAV, OGG, Opus, M4A, AAC 파일이 있는 폴더를 등록해 오디오를 모아 보세요.',
  emptyCategory:'이 폴더에서 아직 색인된 미디어가 없습니다.',
 });
+Object.assign(galleryMessages.en,{promptTitle:'Prompt',editDetails:'Edit',generationSettings:'Generation settings',noNegativePrompt:'No negative prompt',metadataTab:'Metadata',tagsTab:'My tags'});
+Object.assign(galleryMessages.ko,{promptTitle:'프롬프트',editDetails:'편집',generationSettings:'생성 설정',noNegativePrompt:'네거티브 프롬프트 없음',metadataTab:'메타데이터 원본',tagsTab:'내 태그'});
+Object.assign(galleryMessages.en,{recordedGeneration:'Saved AWIW generation',recordedGenerationHelp:'Additional information from this file’s saved AWIW generation record. Embedded metadata remains separate.'});
+Object.assign(galleryMessages.ko,{recordedGeneration:'저장된 AWIW 생성 기록',recordedGenerationHelp:'이 파일에 연결된 AWIW 생성 기록의 추가 정보입니다. 원본 파일의 메타데이터와 구분하여 표시합니다.'});
+Object.assign(galleryMessages.en,{showFullPrompt:'Show full prompt',showLessPrompt:'Show less'});
+Object.assign(galleryMessages.ko,{showFullPrompt:'프롬프트 전체 보기',showLessPrompt:'접기'});
