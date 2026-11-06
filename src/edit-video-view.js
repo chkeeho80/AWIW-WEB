@@ -3,6 +3,7 @@ import {renderComposerWorkbar,renderSavedWorkRow,workEscape as esc} from './comp
 import {renderComposerIconButton} from './composer-controls.js';
 import {renderComposerStart} from './composer-start.js';
 import {renderComposerRecentWorks} from './composer-recent.js';
+import {renderComposerExecution} from './composer-execution.js';
 import {renderIcon} from './icons.js';
 import {videoEditRecentItem,videoEditMediaUrl,videoEditFingerprint,videoEditCaptionCues} from './edit-video-state.js';
 import './locales/edit-video.js';
@@ -99,16 +100,17 @@ export function renderVideoEditWorkspace(state){
     tabAttributes:id=>'data-ev-action="open-work" data-ev-id="'+esc(id)+'"',closeAttributes:id=>'data-ev-action="close-work" data-ev-id="'+esc(id)+'"',toolsHtml:work?tools:'',disabled:state.loading||state.importing});
   if(!work)return renderVideoEditHome(state);
   const navigation=[['source','folder-open','sourceTool'],['frame','scan','frameTool'],['text','feather','textTool'],['captions','file','captions'],['color','sliders-horizontal','colorTool'],['audio','music','audio'],['output','download','output']];
-  return toolbar+'<section class="ev-workspace">'+
-    '<div class="ev-layout'+(state.collapsed?' is-collapsed':'')+'" data-ev-layout><nav class="ev-toolrail" aria-label="'+esc(tr('editTools'))+'">'+navigation.map(([key,icon,label])=>'<button type="button" data-ev-action="select-tool" data-ev-panel="'+key+'" aria-pressed="'+(state.panel===key)+'">'+renderIcon(icon,{size:19})+'<span>'+esc(tr(label))+'</span></button>').join('')+'</nav><aside class="ev-settings panel" data-ev-settings><header class="ev-panel-header"><h2 data-ev-inspector-title>'+esc(tr('frame'))+'</h2>'+iconButton('collapse','chevron-left',tr('collapse'))+'</header>'+
+  const footer=renderComposerExecution({label:tr('title'),className:'ev-action-dock edit-workbench-footer',titleAttributes:'data-ev-save-state',progressAttributes:'data-ev-progress',actions:
+    '<div class="ev-result-actions" data-ev-result-actions></div><details class="ev-preview-range"><summary>'+esc(tr('previewRange'))+'</summary><div>'+timeInput('preview-start',tr('previewStart'),state.previewStart)+timeInput('preview-duration',tr('previewDuration'),state.previewDuration)+'</div></details>'+button('stop',tr('stop'),{extra:'hidden'})+button('preview',tr('preview'))+button('export',tr('export'),{primary:true})
+  }).replace('data-composer-measurement','data-composer-measurement data-ev-progress-label');
+  return toolbar+'<section class="ev-workspace edit-workbench"><div class="edit-workbench-body"><div class="ev-message" role="alert" data-ev-error hidden></div><div class="ev-message" role="status" data-ev-recovery hidden></div>'+
+    '<div class="ev-layout edit-workbench-panel'+(state.collapsed?' is-collapsed':'')+'" data-ev-layout><nav class="ev-toolrail" aria-label="'+esc(tr('editTools'))+'">'+navigation.map(([key,icon,label])=>'<button type="button" data-ev-action="select-tool" data-ev-panel="'+key+'" aria-pressed="'+(state.panel===key)+'">'+renderIcon(icon,{size:19})+'<span>'+esc(tr(label))+'</span></button>').join('')+'</nav><aside class="ev-settings panel" data-ev-settings><header class="ev-panel-header"><h2 data-ev-inspector-title>'+esc(tr('frame'))+'</h2>'+iconButton('collapse','chevron-left',tr('collapse'))+'</header>'+
     '<button class="ev-expand" type="button" data-ev-action="collapse" title="'+esc(tr('expand'))+'" aria-label="'+esc(tr('expand'))+'"><span aria-hidden="true">›</span><span>'+esc(tr('settings'))+'</span></button>'+
     '<div class="ev-inspector-tabs" data-ev-inspector-tabs></div><div class="ev-settings-scroll"><section class="ev-source" data-ev-section="source"><div class="ev-buttons">'+button('source-assets',tr('assets'))+button('source-file',tr('file'))+'</div><small>'+esc(tr('sourceHelp'))+'</small></section>'+
     renderVideoEditSettings(state)+'</div></aside><div class="composer-region-splitter ev-splitter" data-ev-splitter aria-label="'+esc(tr('settings'))+'"></div>'+
     '<section class="ev-preview panel"><header class="ev-panel-header"><div class="ev-canvas-heading"><h1>'+esc(tr('title'))+'</h1><div class="ev-compare">'+['before','edit','after'].map(mode=>'<button class="button" type="button" data-ev-action="'+mode+'" aria-pressed="'+(state.compare===mode)+'">'+esc(tr(mode==='before'?'original':mode==='edit'?'editPreview':'processed'))+'</button>').join('')+'</div></div><div class="ev-preview-tools"><span class="ev-view-badge" data-ev-view-badge></span>'+iconButton('preview-help','circle-info',tr('previewHelp'),false,'data-ev-preview-status')+iconButton('larger','scan',tr('viewLarger'))+'</div></header>'+
     '<div class="ev-video-stage" data-ev-stage></div><div class="ev-player-error" role="status" data-ev-player-error hidden></div>'+
-    '<div class="ev-timing"><div data-ev-timeline></div></div></section></div>'+
-    '<div class="ev-message" role="alert" data-ev-error hidden></div><div class="ev-message" role="status" data-ev-recovery hidden></div>'+
-    '<footer class="ev-action-dock"><div><span data-ev-save-state title="'+esc(tr('keepOriginal'))+'"></span></div><div class="ev-job-progress" data-ev-progress hidden><span data-ev-progress-label></span><progress max="1"></progress>'+button('stop',tr('stop'))+'</div><div class="ev-result-actions" data-ev-result-actions></div><div class="ev-buttons"><details class="ev-preview-range"><summary>'+esc(tr('previewRange'))+'</summary><div>'+timeInput('preview-start',tr('previewStart'),state.previewStart)+timeInput('preview-duration',tr('previewDuration'),state.previewDuration)+'</div></details>'+button('preview',tr('preview'))+button('export',tr('export'),{primary:true})+'</div></footer></section>';
+    '<div class="ev-timing"><div data-ev-timeline></div></div></section></div></div>'+footer+'</section>';
 }
 
 export function videoEditResultState(state){

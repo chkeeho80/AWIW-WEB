@@ -1,6 +1,7 @@
 import {workEscape as esc,paintComposerWorkbar} from './composer-workbar.js';
 import {renderComposerWorkbar} from './composer-workbar.js';
 import {renderComposerIconButton} from './composer-controls.js';
+import {paintComposerExecution} from './composer-execution.js';
 import {bindComposerRecentThumbnails} from './composer-recent.js';
 import {bindComposerSplitters} from './composer-regions.js';
 import {createImageEditSourcePicker} from './image-edit-source-picker.js';
@@ -89,15 +90,12 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     if(recovery){recovery.hidden=!state.recovery;recovery.innerHTML=state.recovery?esc(tr('recovery'))+' '+button('restore-draft',tr('restoreDraft')):'';}
     if(!state.work)return;
     const busy=running(state.job)||state.importing;
-    const saved=host.querySelector('[data-ev-save-state]');if(saved)saved.textContent=tr(state.saving?'saving':state.dirty?'unsaved':'savedState');
-    const progress=host.querySelector('[data-ev-progress]');
-    if(progress){
-      progress.hidden=!busy;const p=progress.querySelector('progress'),label=progress.querySelector('[data-ev-progress-label]');
-      const amount=state.importing?state.importPercent:Number(state.job?.progress);
-      if(Number.isFinite(amount)){p.value=Math.max(0,Math.min(1,amount));label.textContent=tr(state.importing?'importProgress':'processing',{percent:Math.round(amount*100)});}
-      else{p.removeAttribute('value');label.textContent=tr(state.importing?'importing':'queued');}
-      progress.querySelector('[data-ev-action=stop]').disabled=state.job?.status==='stopping';
-    }
+    const amount=state.importing?state.importPercent:Number(state.job?.progress),measured=Number.isFinite(amount);
+    const progressLabel=measured?tr(state.importing?'importProgress':'processing',{percent:Math.round(amount*100)}):tr(state.importing?'importing':'queued');
+    const failed=state.conflict||state.job?.status==='failed'||Boolean(state.error&&state.job?.status!=='canceled');
+    const title=busy?progressLabel:state.job?.status==='canceled'?tr('stopped'):failed?state.conflict?tr('conflict'):state.error:tr(state.saving?'saving':state.dirty?'unsaved':'savedState');
+    paintComposerExecution(host,{state:failed?'failed':busy?'running':state.job?.status==='succeeded'?'complete':'ready',active:busy,title,detail:tr('keepOriginal'),value:measured?Math.max(0,Math.min(1,amount)):null,max:1,progressLabel});
+    const stop=host.querySelector('[data-composer-execution] [data-ev-action=stop]');if(stop){stop.hidden=!busy;stop.disabled=state.job?.status==='stopping';}
     for(const action of ['preview','export']){const control=host.querySelector('[data-ev-action='+action+']');if(control)control.disabled=busy||state.loading||state.conflict||state.saving;}
     const watermarkText=host.querySelector('[data-ev-watermark-text]'),watermarkImage=host.querySelector('[data-ev-watermark-image]');
     if(watermarkText)watermarkText.hidden=state.draft.watermark.type!=='text';if(watermarkImage)watermarkImage.hidden=state.draft.watermark.type!=='image';

@@ -1,0 +1,29 @@
+/* Edit uses the same inset panels and execution shelf as Composer. Media,
+   native editing controls and job state stay with their existing owners. */
+.edit-workbench { padding:0;gap:0;box-sizing:border-box; }
+#video-editor-content:has(> .edit-workbench) {
+  display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;height:100%;
+}
+#video-editor-content > .edit-workbench { flex:1;height:auto; }
+.edit-workbench-body {
+  display:flex;flex-direction:column;flex:1;gap:12px;
+  min-width:0;min-height:0;width:100%;max-width:var(--studio-frame-max,1800px);
+  margin-inline:auto;padding:12px var(--studio-frame-inset,24px) 20px;box-sizing:border-box;
+}
+.edit-workbench-panel {
+  display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;
+  width:100%;margin:0;padding:0;box-sizing:border-box;
+  border:1px solid var(--line);border-radius:14px;
+  background:var(--studio-card,var(--surface));overflow:hidden;
+}
+.edit-workbench > .edit-workbench-footer {
+  position:relative;flex:none;box-sizing:border-box;width:100%;margin:0;
+  border-radius:0;
+}
+.edit-workbench-footer .composer-execution-actions { gap:8px; }
+.edit-workbench-footer .composer-execution-copy { min-width:0; }
+.edit-workbench-footer :is(.ipp-result,.ev-result-actions) { flex-wrap:nowrap; }
+@media(max-width:850px) {
+  .edit-workbench-body { padding-bottom:14px; }
+  .edit-workbench-footer .composer-execution-actions { flex-wrap:wrap; }
+}
