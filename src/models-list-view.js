@@ -38,14 +38,14 @@ export function createModelsListView({
     const expanded = !state.collapsedGroups.has(group.id);
     const children = expanded && bases.length ? `<div class="model-base-children">${bases.map(base => `
       <button type="button" data-asset-navigation-item data-m-base="${esc(base.family)}" data-m-base-group="${esc(group.id)}"
-        title="${esc(familyName(base.family))}" aria-pressed="${state.group === group.id && state.base === base.family}"
+        title="${esc(familyName(base.family))}" aria-pressed="${state.scope === 'classification' && state.group === group.id && state.base === base.family}"
         ${base.count ? '' : 'disabled'}><strong>${esc(base.family)}</strong><span>${Number(base.count)}</span></button>`).join('')}
     </div>` : '';
     const disclosure = bases.length ? `<button type="button" class="model-scope-disclosure" data-m-action="toggle-group" data-value="${esc(group.id)}" aria-expanded="${expanded}"
         aria-label="${text(expanded ? 'collapseGroup' : 'expandGroup', { name: groupLabel(group.id, group.label) })}">${icon(expanded ? 'chevron-down' : 'chevron-right')}</button>`
       : '<span class="model-scope-disclosure-spacer" aria-hidden="true"></span>';
     return `<section class="model-scope-group"><div class="model-scope-type">${disclosure}
-      <button type="button" data-asset-navigation-item data-m-group="${esc(group.id)}" aria-pressed="${state.group === group.id && state.base === 'all'}"><strong>${esc(groupLabel(group.id, group.label))}</strong><span>${Number(group.count || 0)}</span>
+      <button type="button" data-asset-navigation-item data-m-group="${esc(group.id)}" aria-pressed="${state.scope === 'classification' && state.group === group.id && state.base === 'all'}"><strong>${esc(groupLabel(group.id, group.label))}</strong><span>${Number(group.count || 0)}</span>
       </button></div>${children}</section>`;
   }
 
@@ -56,25 +56,17 @@ export function createModelsListView({
     const allCount = Number.isInteger(state.facets.total)
       ? state.facets.total : facetGroups.reduce((count, group) => count + Number(group.count || 0), 0);
     const purposes = state.facets.purposes || [];
-    const purposeButton = purpose => `<button type="button" data-asset-navigation-item data-m-purpose="${esc(purpose.id)}" aria-pressed="${state.purpose === purpose.id}"><strong>${esc(purposeLabel(purpose.id, purpose.label))}</strong><span>${Number(purpose.count || 0)}</span></button>`;
-    const purposeRows = purposes.filter(purpose => !['all', 'local-ai', 'unknown'].includes(purpose.id)).map(purposeButton).join('');
+    const purposeButton = purpose => `<button type="button" data-asset-navigation-item data-m-purpose="${esc(purpose.id)}" aria-pressed="${state.scope === 'classification' && state.purpose === purpose.id}"><strong>${esc(purposeLabel(purpose.id, purpose.label))}</strong><span>${Number(purpose.count || 0)}</span></button>`;
     const localAi = purposes.find(purpose => purpose.id === 'local-ai');
     const localAiRow = localAi ? `<div class="model-local-ai-navigation"><div class="model-scope-type"><span class="model-scope-disclosure-spacer" aria-hidden="true"></span>${purposeButton(localAi)}</div></div>` : '';
-    const typeRows = `<section class="model-type-classification" aria-label="${ct('Model type', '모델 종류')}"><h3 class="rail-section-title">${ct('Model type', '모델 종류')}</h3><button type="button" data-asset-navigation-item data-m-group="all" aria-pressed="${state.group === 'all' && state.base === 'all' && state.purpose !== 'local-ai'}"><strong>${ct('All types', '모든 종류')}</strong><span>${allCount}</span></button>${state.facets.groups.filter(group => group.id !== 'all').map(classificationGroup).join('')}${localAiRow}</section>`;
-    const libraryCount = Number.isInteger(state.facets.libraryTotal) ? state.facets.libraryTotal : allCount;
-    const rows = state.scope === 'classification'
-      ? `<button type="button" class="model-all-scope" data-asset-navigation-item data-m-purpose="all" aria-pressed="${(!state.purpose || state.purpose === 'all') && state.group === 'all' && state.base === 'all'}"><strong>${text('allModels')}</strong><span>${libraryCount}</span></button>${purposeRows}${typeRows}`
-      : folderNavigation();
-    return `<div class="segmented">
-      <button type="button" data-m-scope="classification" aria-pressed="${state.scope === 'classification'}">${text('classification')}</button>
-      <button type="button" data-m-scope="folders" aria-pressed="${state.scope === 'folders'}">${text('folders')}</button>
-    </div>${state.scope === 'folders' ? folderSort.render({ escapeHtml: esc }) : ''}<div class="scope-options model-scope-options">${rows}</div>${state.scope==='classification'?`<section class="model-inline-folders"><h3 class="rail-section-title">${text('folders')}</h3>${folderSort.render({escapeHtml:esc})}${folderNavigation()}</section>`:''}
+    const typeRows = `<section class="model-type-classification" aria-label="${ct('Model type', '모델 종류')}"><button type="button" data-asset-navigation-item data-m-group="all" aria-pressed="${state.scope === 'classification' && state.group === 'all' && state.base === 'all' && state.purpose !== 'local-ai'}"><strong>${ct('All types', '모든 종류')}</strong><span>${allCount}</span></button>${state.facets.groups.filter(group => group.id !== 'all').map(classificationGroup).join('')}${localAiRow}</section>`;
+    return `<div class="scope-options model-scope-options">${typeRows}</div><section class="model-inline-folders"><h3 class="rail-section-title">${text('folders')}</h3>${folderSort.render({escapeHtml:esc})}${folderNavigation()}</section>
     <p class="rail-footnote">${text(state.scope === 'classification' && state.group === 'other' ? 'otherCategoryHint' : state.scope === 'classification' && state.group === 'auxiliary' ? 'auxiliaryCategoryHint' : 'libraryHint')}</p>`;
   }
 
   function folderBranch(node, depth = 0) {
     const key = modelFolderTreeKey(node.sourceId, node.path), expanded = state.expandedModelFolders.has(key), hasChildren = node.children.length > 0;
-    const selected = state.sourceId === node.sourceId && state.folder === node.path;
+    const selected = state.scope === 'folders' && state.sourceId === node.sourceId && state.folder === node.path;
     const source = state.sources.find(item => item.id === node.sourceId);
     const moveTarget = source?.readOnly || source?.managed ? '' : `data-asset-move-source="${esc(node.sourceId)}" data-asset-move-path="${esc(node.path)}"`;
     const childrenId = 'model-folder-children-' + encodeURIComponent(key);
@@ -84,7 +76,7 @@ export function createModelsListView({
   function folderNavigation() {
     const drives = buildModelsFolderTree(state.sources, state.facets.folders, locale(), folderSort.value);
     const total = drives.reduce((count, drive) => count + drive.count, 0);
-    return `<button type="button" class="model-all-scope" data-asset-navigation-item data-m-source="all" aria-pressed="${state.sourceId === 'all'}"><strong>${text('allFolders')}</strong><span>${total.toLocaleString(locale())}</span></button><ul class="model-folder-drives" aria-label="${text('folders')}">${drives.map(drive => {
+    return `<button type="button" class="model-all-scope" data-asset-navigation-item data-m-source="all" aria-pressed="${state.scope === 'folders' && state.sourceId === 'all'}"><strong>${text('allFolders')}</strong><span>${total.toLocaleString(locale())}</span></button><ul class="model-folder-drives" aria-label="${text('folders')}">${drives.map(drive => {
       const expanded = !state.collapsedDrives.has(drive.id), name = drive.name || tr('otherLocations'), id = 'model-drive-' + encodeURIComponent(drive.id);
       return `<li data-model-drive="${esc(drive.id)}"><button type="button" class="model-drive-toggle" data-m-action="toggle-drive" data-value="${esc(drive.id)}" aria-expanded="${expanded}" aria-controls="${id}" aria-label="${text(expanded ? 'collapseDrive' : 'expandDrive', { name })}">${icon(expanded ? 'chevron-down' : 'chevron-right')}<span>${esc(name)}</span><small>${drive.count.toLocaleString(locale())}</small></button><ul class="model-folder-tree" id="${id}"${expanded ? '' : ' hidden'}>${expanded ? drive.children.map(node => folderBranch(node)).join('') : ''}</ul></li>`;
     }).join('')}</ul>`;

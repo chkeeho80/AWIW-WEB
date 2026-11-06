@@ -1,8 +1,7 @@
 /* Keep the icon axis still while the text column and workspace change width. */
 :root { --sidebar-width:176px; }
 .app-shell { transition:grid-template-columns 220ms cubic-bezier(.2,.7,.2,1); }
-.sidebar { padding:16px 8px 12px; min-width:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:none; }
-.sidebar::-webkit-scrollbar { display:none; }
+.sidebar { padding:16px 8px 12px; min-width:0; min-height:0; overflow:hidden; }
 .sidebar .brand { display:block; position:relative; padding:0; height:42px; min-height:42px; flex:0 0 auto; border-radius:9px; }
 .brand-wordmark,.brand-compact { position:absolute; top:50%; height:auto; max-width:none; pointer-events:none; transform:translateY(-50%); transition:opacity 160ms ease; }
 .brand-wordmark { left:9px; width:136px; }
@@ -11,7 +10,9 @@
 .sidebar-toggle:hover { background:var(--surface-hover, #edf2ea); color:var(--ink); }
 .sidebar-toggle>.icon { width:18px; height:18px; justify-self:center; opacity:.65; transform:rotate(180deg); transition:transform 220ms ease; }
 .sidebar-toggle-label { font-size:11px; }
-#navigation { margin:0; gap:5px; flex:0 0 auto; }
+/* Workspace links share the remaining height; live status and utility links
+   stay in the footer even when a workspace opens a long submenu. */
+#navigation { margin:0; gap:5px; flex:1 1 0px; min-height:0; overflow-y:auto; overflow-x:hidden; align-content:start; overscroll-behavior-y:contain; scrollbar-width:thin; }
 .sidebar .nav-item { display:grid; grid-template-columns:49px minmax(0,1fr); gap:4px; align-items:center; min-height:44px; padding:0; border:1px solid transparent; border-radius:9px; color:var(--muted, #58665d); }
 .sidebar .nav-item>.icon { width:22px; height:22px; justify-self:center; opacity:.65; }
 .sidebar .nav-item>.nav-name { display:block; font-size:13px; font-weight:550; }

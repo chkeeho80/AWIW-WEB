@@ -55,7 +55,7 @@ export function createSidebar({icon,translate}) {
   });
   sidebar.addEventListener('focusin',event=>showTooltip(event.target.closest('.nav-item,.sidebar-toggle,.brand')));
   sidebar.addEventListener('focusout',hideTooltip);
-  sidebar.addEventListener('scroll',hideTooltip,{passive:true});
+  sidebar.addEventListener('scroll',hideTooltip,{passive:true,capture:true});
   document.addEventListener('keydown',event=>{if(event.key==='Escape')hideTooltip();});
   function viewportChanged(){
     const mobile=sidebarMobileViewport();

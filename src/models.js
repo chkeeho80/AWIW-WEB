@@ -804,6 +804,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   }
   function mount(element) {
     unmount(); root = element; ++epoch; events = new AbortController(); const signal = events.signal;
+    if(!['all','local-ai'].includes(state.purpose))state.purpose='all';
     document.addEventListener?.('visibilitychange',visibilityChanged,{signal});
     state.civitaiReturned=(globalThis.location?.hash||window.location?.hash)==='#assets/models?civitai=sync';
     if(state.civitaiReturned){state.manageOpen=true;void loadCivitaiStatus();}
@@ -877,12 +878,11 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       if(isModelPackage(state.detail)&&['move-asset','delete-asset','file-actions','hash','sync','detail-tab','request-remove-record','confirm-remove-record','send-lora','triggers','metadata-prompt'].includes(d.mAction))return;
       if (d.mSelect) { if(state.selectionMode&&canSelectModelFile(state.items.find(item=>item.id===d.mSelect)))toggleSelected(d.mSelect);else selectModel(d.mSelect,{quick:true,history:false,origin:target.closest('.model-library-card')?.querySelector('.asset-cover')||target}); return; }
       if (d.mBrowse !== undefined) { browse(d.mBrowse); return; }
-      if (d.mPurpose) { state.group='all';state.base='all';state.sourceId='all';state.folder='';changeFilter('purpose',d.mPurpose);void loadSources({quiet:true});return; }
-      if (d.mGroup) { if (state.purpose === 'local-ai') state.purpose = 'all'; state.base = 'all'; changeFilter('group', d.mGroup); return; }
-      if (d.mBase !== undefined) { if (state.purpose === 'local-ai') state.purpose = 'all'; state.group = d.mBaseGroup; changeFilter('base', d.mBase); return; }
-      if (d.mSource) { state.folder = ''; const source = state.sources.find(item => item.id === d.mSource); if (source) modelFolderAncestorKeys(source).forEach(key => state.expandedModelFolders.add(key)); changeFilter('sourceId', d.mSource); return; }
-      if (d.mFolderSelect) { const [sourceId, folder] = JSON.parse(d.mFolderSelect), source = state.sources.find(item => item.id === sourceId); if (source) { state.sourceId = sourceId; modelFolderAncestorKeys(source, folder).forEach(key => state.expandedModelFolders.add(key)); changeFilter('folder', folder); } return; }
-      if (d.mScope) { state.scope = d.mScope; state.group = 'all'; state.sourceId = 'all'; state.folder = ''; state.base = 'all'; resetModelRange(); clearTimeout(queryTimer); queryTimer = null; loadModels(); return; }
+      if (d.mPurpose) { if(d.mPurpose!=='local-ai')return;Object.assign(state,{scope:'classification',group:'all',base:'all',sourceId:'all',folder:''});changeFilter('purpose',d.mPurpose);void loadSources({quiet:true});return; }
+      if (d.mGroup) { const purposeChanged=state.purpose!=='all';Object.assign(state,{scope:'classification',purpose:'all',sourceId:'all',folder:'',base:'all'});changeFilter('group',d.mGroup);if(purposeChanged)void loadSources({quiet:true});return; }
+      if (d.mBase !== undefined) { const purposeChanged=state.purpose!=='all';Object.assign(state,{scope:'classification',purpose:'all',sourceId:'all',folder:'',group:d.mBaseGroup});changeFilter('base',d.mBase);if(purposeChanged)void loadSources({quiet:true});return; }
+      if (d.mSource) { const purposeChanged=state.purpose!=='all';Object.assign(state,{scope:'folders',purpose:'all',group:'all',base:'all',folder:''});const source=state.sources.find(item=>item.id===d.mSource);if(source)modelFolderAncestorKeys(source).forEach(key=>state.expandedModelFolders.add(key));changeFilter('sourceId',d.mSource);if(purposeChanged)void loadSources({quiet:true});return; }
+      if (d.mFolderSelect) { const [sourceId,folder]=JSON.parse(d.mFolderSelect),source=state.sources.find(item=>item.id===sourceId);if(source){const purposeChanged=state.purpose!=='all';Object.assign(state,{scope:'folders',purpose:'all',group:'all',base:'all',sourceId});modelFolderAncestorKeys(source,folder).forEach(key=>state.expandedModelFolders.add(key));changeFilter('folder',folder);if(purposeChanged)void loadSources({quiet:true});}return; }
       if (d.mView) { state.view = d.mView === 'small' ? 'small' : 'large'; refresh(); return; }
       switch (d.mAction) {
         case 'quick-details': if(state.selected&&state.quickView){state.quickView=false;onDetailChange({type:'model',id:state.selected},{origin:quickOrigin});refresh();motion.enter();}break;
@@ -950,7 +950,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         case 'related-image': {const media=state.related?.items.find(image=>image.id===d.value);if(media)openGallery?.(d.value,{origin:target.querySelector('img')||target,mediaType:media.mediaType||'image'});break;}
         case 'retry-related': if(state.selected)loadRelated(state.selected);break;
         case 'retry-detail': if (state.selected) loadDetail(state.selected); break;
-        case 'reset-filters': Object.assign(state, { query: '', purpose: 'all', group: 'all', sourceId: 'all', folder: '', status: 'all', metadata: 'all', base: 'all' }); clearTimeout(queryTimer); queryTimer = null; resetModelRange(); loadModels();void loadSources({quiet:true}); break;
+        case 'reset-filters': Object.assign(state, { query: '', purpose: 'all', scope:'classification', group: 'all', sourceId: 'all', folder: '', status: 'all', metadata: 'all', base: 'all' }); clearTimeout(queryTimer); queryTimer = null; resetModelRange(); loadModels();void loadSources({quiet:true}); break;
         case 'load-more': loadMoreModels(); break;
         case 'retry-list': if (!state.listLoading) loadModels({ append: state.listRetry === 'append' }); break;
         case 'delete-asset': if(canManageModelFile(state.detail)&&state.detail.availability==='available')assetDelete.open({...state.detail,kind:'model'}); break;
