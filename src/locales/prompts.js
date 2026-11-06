@@ -1,5 +1,17 @@
 import { registerMessages } from '../i18n.js';
 const rows = [
+  ['manualPrompts','Manually saved','직접 저장'],['generatedPrompts','Automatically saved','생성 시 자동 저장'],['generatedPrompt','Generation prompt','생성 프롬프트'],['refreshArchive','Refresh','새로고침'],
+  ['generatedHelp','Prompts are saved automatically when generation completes. Existing drafts and manually saved prompts stay separate.','생성이 완료되면 실제 사용한 프롬프트가 자동으로 저장돼요. 기존 초안과 직접 저장한 프롬프트는 그대로 보존돼요.'],
+  ['generatedEmpty','Prompts used in successful image, video, music, voice and radio generations will appear here automatically.','이미지·영상·음악·음성·라디오 생성이 완료되면 실제 사용한 프롬프트가 여기에 자동으로 모여요.'],
+  ['emptyAllSaved','Prompts used in successful generations appear here automatically. You can also save a draft or Final from Prompt.','생성이 완료되면 사용한 프롬프트가 여기에 자동으로 모여요. 작성 화면에서 초안이나 최종본을 직접 저장할 수도 있어요.'],
+  ['generatedTrashEmpty','No automatically saved prompts are in Trash.','휴지통에 자동 저장 프롬프트가 없어요.'],
+  ['generatedExact','The recorded model input from this completed generation. Opening it in Prompt Composer creates a separate editable work.','완료된 생성에 실제로 사용한 모델 입력이에요. 컴포저에서 열면 별도의 편집 가능한 작업을 만들어요.'],
+  ['generatedFailed','This generated prompt could not be read.','생성 프롬프트를 불러오지 못했어요.'],['generatedOutput','Generated output','생성 결과'],
+  ['generatedTrash','Generated prompt Trash','자동 저장 휴지통'],['generatedRestore','Restore','복원'],['generatedPermanentDelete','Permanently delete','영구 삭제'],
+  ['generatedTrashConfirm','Move this automatically saved prompt to Trash? Its generated images, videos and audio stay unchanged.','이 자동 저장 프롬프트를 휴지통으로 옮길까요? 생성된 이미지·영상·음성 파일은 그대로 보존돼요.'],
+  ['generatedDeleteConfirm','Permanently delete this prompt record? Generated media stay unchanged, and background updates will not recreate this record.','이 프롬프트 기록을 영구 삭제할까요? 생성 파일은 보존되며, 백그라운드 갱신으로 기록이 다시 생기지 않아요.'],
+  ['generatedKind_image','Image','이미지'],['generatedKind_video','Video','영상'],['generatedKind_music','Music','음악'],['generatedKind_voice','Voice','음성'],['generatedKind_radio','Radio','라디오'],
+  ['generatedChannel_prompt','Prompt','프롬프트'],['generatedChannel_negativePrompt','Negative prompt','네거티브 프롬프트'],['generatedChannel_style','Music style','음악 스타일'],['generatedChannel_lyrics','Lyrics','가사'],['generatedChannel_text','Spoken words','대사'],['generatedChannel_instruction','Voice direction','음성 연출'],['generatedChannel_referenceText','Reference transcript (conditioning)','참조 음성 원문 (모델 조건)'],['generatedChannel_script','Radio script','라디오 대본'],
   ['studioKicker','COMPOSER / PROMPT','컴포저 / 프롬프트'],
   ['studioTitle','Prompt studio','프롬프트 스튜디오'],
   ['studioHelp','Build a composition. Make the words your own.','재료를 조합하고 원하는 문장으로 다듬으세요.'],

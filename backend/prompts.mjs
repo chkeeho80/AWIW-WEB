@@ -6,6 +6,7 @@ import { createDraft, draftHasContent, RETAINED_DRAFT_LIMIT, PROMPT_TEXT_LIMIT }
 import { MATERIAL_CATALOG, normalizeRandomizer } from '../src/prompts-materials.js';
 import { mergePromptWorkMetadata, promptWorkRecord, promptWorkDeleted, updatePromptWorkRecord } from '../src/prompt-work-records.js';
 import { applyAuthoringStatePatches, assertKnownAuthoringShape } from './authoring-state-patch.mjs';
+import { createGeneratedPromptArchive } from './generated-prompt-archive.mjs';
 
 import { normalizePromptsState } from './prompt-authoring-contracts.mjs';
 export { normalizePromptsState } from './prompt-authoring-contracts.mjs';
@@ -132,9 +133,11 @@ function mergeState(current, incoming) {
   const normalized = protectWorkRecords(current,state);
   return { state: normalized, imported: normalized.library.length + normalized.saved.length + normalized.retainedDrafts.length + normalized.boards.reduce((n, b) => n + b.cards.length, 0) - before };
 }
-export async function createPromptsService({ dataDir, onSaved = () => {} }) {
+export async function createPromptsService({ dataDir, onSaved = () => {}, generatedArchive }) {
   if (!path.isAbsolute(dataDir)) throw fail(400, 'Prompt data directory must be absolute.');
   await mkdir(dataDir, { recursive: true });
+  const ownsGeneratedArchive=!generatedArchive;
+  generatedArchive ||= createGeneratedPromptArchive({dataDir});
   const db = new DatabaseSync(path.join(dataDir, 'prompts.sqlite3'));
   db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS prompt_state (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS prompt_imports (token TEXT PRIMARY KEY, created_at TEXT NOT NULL);');
   db.prepare('INSERT OR IGNORE INTO prompt_state VALUES (1,0,?)').run(JSON.stringify(initialState()));
@@ -164,6 +167,11 @@ export async function createPromptsService({ dataDir, onSaved = () => {} }) {
     async handle({ method, path: route, body, query }) {
       if (route !== '/api/prompts' && !route.startsWith('/api/prompts/')) return null;
       const summary = (query instanceof URLSearchParams ? query.get('view') : query?.view) === 'mcp-summary';
+      if(route==='/api/prompts/generated'&&method==='GET')return {data:generatedArchive.list(query||{})};
+      const generatedAction=route.match(/^\/api\/prompts\/generated\/(generated_[a-f0-9]{64})\/(trash|restore)$/);
+      if(generatedAction&&method==='POST')return {data:generatedArchive[generatedAction[2]](generatedAction[1])};
+      if(/^\/api\/prompts\/generated\/generated_[a-f0-9]{64}$/.test(route)&&method==='DELETE')return {data:generatedArchive.remove(route.slice('/api/prompts/generated/'.length))};
+      if(route.startsWith('/api/prompts/generated/')&&method==='GET')return {data:{item:generatedArchive.get(route.slice('/api/prompts/generated/'.length))}};
       if (route === '/api/prompts/catalog' && method === 'GET') return { data: { styles, colors, ...MATERIAL_CATALOG } };
       if (route === '/api/prompts/state' && method === 'GET') return { data: read() };
       if (route === '/api/prompts/mcp/state' && method === 'PATCH') {
@@ -229,6 +237,6 @@ export async function createPromptsService({ dataDir, onSaved = () => {} }) {
       }
       throw fail(404, 'Prompt endpoint not found.');
     },
-    close() { db.close(); },
+    close() { db.close();if(ownsGeneratedArchive)generatedArchive.close(); },
   };
 }

@@ -37,10 +37,11 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   const closedWorkIds=new Set(Array.isArray(storedTabs?.closedIds)?storedTabs.closedIds.filter(id=>typeof id==='string'):[]);
   const permanentSavedDeletes=new Set();
   const savedNavigation = createAssetNavigationPanel({ key: 'prompts', externalResize: true });
-  const ui = { leaf: 'prompt', material: 'styles', query: '', group: 'all', format: 'all', favorites: false, limit: 48, target: 'positive', position: 'end', strength: 'blend', board: '', selected: new Set(), undo: [], redo: [], editor: null, confirm: null, preview: null, randomHistory: false, randomFavorites: false, unitChannel: 'positive', unitLimit: 80, editView: 'text', composeView: 'edit', materialsOpen: readStored(materialsPreferenceKey)!==true, draftTextHeight: '', disclosures: {}, workPicker:false, workQuery:'', workName:null, saveDetails:false };
+  const ui = { leaf: 'prompt', material: 'styles', query: '', group: 'all', format: 'all', favorites: false, savedSource:'all',generatedRead:null, limit: 48, target: 'positive', position: 'end', strength: 'blend', board: '', selected: new Set(), undo: [], redo: [], editor: null, confirm: null, preview: null, randomHistory: false, randomFavorites: false, unitChannel: 'positive', unitLimit: 80, editView: 'text', composeView: 'edit', materialsOpen: readStored(materialsPreferenceKey)!==true, draftTextHeight: '', disclosures: {}, workPicker:false, workQuery:'', workName:null, saveDetails:false };
   let collection = { draft: createDraft(), retainedDrafts: [], archivedDrafts:[],workMetadata:normalizePromptWorkMetadata(), library: [], saved: [], boards: [], favorites: [], randomizer:normalizeRandomizer() }, catalog = { styles: [], colors: [], ...MATERIAL_CATALOG };
   let root, listeners, splitters, loading = true, initialized = false, bootPromise, revision = 0, dirty = false, savePromise, timer, saveError = '', conflicted = false, recovery = null, pendingAssets = [], sendingToComfy = false, notificationEpoch = 0;
   let workListRequest=null,workListSequence=0,workListLoading=false,workListError='',workListRemote=null,committedState=null,saveFailureStatus=0,pendingReferenceImage=null;
+  let generatedItems=[],generatedTotal=0,generatedTotalAll=0,generatedBusy=false,generatedError='',generatedRequest=null,generatedSequence=0,generatedTimer=null,generatedSearchTimer=null;
   const references = createPromptReferences({ getReference:()=>hasCurrentWork()?collection.draft.reference:null, applyReference:(value,context)=>{
     if(value===null){mutateDraft(()=>detachDraftReference(collection.draft));return true;}
     try {
@@ -58,6 +59,32 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     const data = await response.json();
     if (!response.ok) throw Object.assign(new Error(data.error?.message || data.message || response.statusText), { status: response.status });
     return data;
+  }
+  async function loadGenerated({append=false,quiet=false}={}){
+    if(!root||ui.leaf!=='saved')return;
+    generatedRequest?.abort();const request=generatedRequest=new AbortController(),sequence=++generatedSequence,query=ui.query,trashed=ui.savedSource==='trash';
+    if(!quiet){generatedBusy=true;generatedError='';refresh();}
+    try{
+      const params=new URLSearchParams({q:query,trashed:String(trashed),offset:String(append?generatedItems.length:0),limit:String(append?48:Math.max(48,Math.min(generatedItems.length,100)))});
+      const value=await api('generated?'+params,undefined,'GET',{signal:request.signal});
+      if(request.signal.aborted||sequence!==generatedSequence||!root||ui.leaf!=='saved'||query!==ui.query||trashed!==(ui.savedSource==='trash'))return;
+      const rows=Array.isArray(value.items)?value.items.filter(row=>/^generated_[a-f0-9]{64}$/.test(row?.id||'')):[];
+      const next=append?[...new Map([...generatedItems,...rows].map(row=>[row.id,row])).values()]:rows,total=Math.max(next.length,Number(value.total)||0);
+      const changed=JSON.stringify(next)!==JSON.stringify(generatedItems)||total!==generatedTotal||generatedBusy||Boolean(generatedError);
+      generatedItems=next;generatedTotal=total;if(!query&&!trashed)generatedTotalAll=total;generatedBusy=false;generatedError='';
+      if(changed)refresh();
+    }catch(error){if(request.signal.aborted||sequence!==generatedSequence)return;generatedBusy=false;generatedError=error.message;refresh();}
+    finally{if(generatedRequest===request){generatedRequest=null;scheduleGeneratedRefresh();}}
+  }
+  function scheduleGeneratedRefresh(){clearTimeout(generatedTimer);if(root&&ui.leaf==='saved'&&!generatedError)generatedTimer=setTimeout(()=>{if(!document.hidden)void loadGenerated({quiet:true});else scheduleGeneratedRefresh();},5000);}
+  async function readGenerated(id){
+    if(!/^generated_[a-f0-9]{64}$/.test(id||''))return null;const value=await api('generated/'+encodeURIComponent(id));
+    if(value.item?.id!==id||typeof value.item.positive!=='string')throw new Error(tr('generatedFailed'));return value.item;
+  }
+  async function changeGenerated(id,operation){
+    await api('generated/'+encodeURIComponent(id)+(operation==='delete'?'':'/'+operation),{},operation==='delete'?'DELETE':'POST');
+    ui.generatedRead=null;if(operation==='trash')generatedTotalAll=Math.max(0,generatedTotalAll-1);else if(operation==='restore')generatedTotalAll++;
+    await loadGenerated();
   }
   function persistWorkTabs(){
     const ids=[...(draftWorkCreated?[activeWorkId]:[]),...(collection.retainedDrafts||[]).map(item=>item.id)];
@@ -195,7 +222,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
         if(!draftWorkCreated&&draftHasContent(collection.draft))draftWorkCreated=true;
         initialized = true; loading = false; backup();
         for (const value of pendingAssets.splice(0)) openHandoff(value);
-        refresh(); if (dirty) void flush();
+        refresh(); if(ui.leaf==='saved')void loadGenerated(); if (dirty) void flush();
       } catch (error) { loading = false; saveError = error.message; refresh(); }
       finally { bootPromise = null; }
     })();
@@ -398,10 +425,17 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
       <div class="p-saved-card-tools">${button('saved-details',icon('pencil')+tr('assetDetails'),item.id,'small-button p-saved-metadata')}<span>${isFinal&&typeof openComfyPrompt==='function'?iconButton('saved-send',tr('sendToComfy'),'workflow',item.id,'p-saved-tool',sendingToComfy||!item.final.text?.trim()):''}${iconButton('delete',tr('remove'),'trash-2','saved:'+item.id,'p-saved-tool danger')}</span></div>
     </article>`;
   }
+  function generatedCard(item){
+    const kind=tr('generatedKind_'+item.kind),date=new Date(item.createdAt),created=Number.isFinite(date.getTime())?date.toLocaleString(getLocale()==='ko'?'ko-KR':'en-US'):'';
+    return `<article class="prompt-v2-card p-saved-card p-generated-card" data-p-generated="${e(item.id)}"><div class="p-card-heading"><div><div class="p-saved-card-labels"><span class="p-saved-kind is-final">${e(tr('generatedPrompt'))}</span><span class="p-saved-format">${e(kind)}</span></div><h3>${e(item.title||tr('untitled'))}</h3></div></div><div class="p-saved-card-text"><p class="prompt-v2-preview p-clamp">${e(item.positive)}</p></div><div class="p-generated-origin"><span>${e(created)}</span>${item.model?`<span title="${e(item.model)}">${e(item.model)}</span>`:''}</div><div class="p-saved-card-actions">${button('generated-read',icon('circle-info')+tr('readPrompt'),item.id,'small-button')}${button('generated-copy',icon('copy')+tr('copy'),item.id,'small-button')}${button('generated-open',icon('pencil')+tr('open'),item.id,'small-button')}</div><div class="p-saved-card-tools">${item.deletedAt?button('generated-restore',tr('generatedRestore'),item.id,'small-button'):''}${iconButton(item.deletedAt?'generated-delete':'generated-trash',tr(item.deletedAt?'generatedPermanentDelete':'generatedTrash'),'trash-2',item.id,'p-saved-tool danger')}</div></article>`;
+  }
   function browse() {
-    const items = collection.saved.filter(matches);
-    const navigationItem = (value, label, count) => `<button type="button" class="p-saved-scope${ui.favorites === (value === 'favorites') ? ' is-active' : ''}" data-asset-navigation-item data-p-action="saved-scope" data-p-value="${value}" data-focus="saved-scope-${value}" aria-pressed="${ui.favorites === (value === 'favorites')}"><span>${e(label)}</span><span>${count}</span></button>`;
-    const content = `<nav aria-label="${e(tr('promptAssets'))}">${navigationItem('all', tr('allPrompts'), collection.saved.length)}${navigationItem('favorites', tr('favorites'), collection.saved.filter(item => item.favorite || collection.favorites.includes(item.id)).length)}</nav><p class="p-saved-navigation-help">${tr('savedWorkspaceHelp')}</p>`;
+    const manual=['generated','trash'].includes(ui.savedSource)?[]:collection.saved.filter(matches),automatic=ui.savedSource==='manual'||ui.favorites||ui.format==='tags'?[]:generatedItems;
+    const items=[...manual.map(item=>({item,type:'manual',date:item.updated_at||''})),...automatic.map(item=>({item,type:'generated',date:item.createdAt||''}))].sort((a,b)=>b.date.localeCompare(a.date));
+    const total=manual.length+(ui.savedSource==='manual'||ui.favorites||ui.format==='tags'?0:generatedTotal),selectedScope=ui.favorites?'favorites':ui.savedSource;
+    const emptyKey=ui.query.trim()||ui.favorites||ui.format!=='all'?'noMatches':ui.savedSource==='trash'?'generatedTrashEmpty':ui.savedSource==='generated'?'generatedEmpty':ui.savedSource==='manual'?'emptySaved':'emptyAllSaved';
+    const navigationItem = (value, label, count) => `<button type="button" class="p-saved-scope${selectedScope===value ? ' is-active' : ''}" data-asset-navigation-item data-p-action="saved-scope" data-p-value="${value}" data-focus="saved-scope-${value}" aria-pressed="${selectedScope===value}"><span>${e(label)}</span><span>${count}</span></button>`;
+    const content = `<nav aria-label="${e(tr('promptAssets'))}">${navigationItem('all', tr('allPrompts'), collection.saved.length+generatedTotalAll)}${navigationItem('manual',tr('manualPrompts'),collection.saved.length)}${navigationItem('generated',tr('generatedPrompts'),generatedTotalAll)}${navigationItem('favorites', tr('favorites'), collection.saved.filter(item => item.favorite || collection.favorites.includes(item.id)).length)}</nav><p class="p-saved-navigation-help">${tr('generatedHelp')}</p><button type="button" class="p-saved-scope" data-asset-navigation-item data-p-action="saved-scope" data-p-value="trash" aria-pressed="${selectedScope==='trash'}">${icon('trash-2')}<span>${e(tr('generatedTrash'))}</span></button>`;
     const actions = renderAssetNavigationActions({
       primary: button('go', tr('openComposer'), 'prompt', 'small-button'),
       tools: `${button('import', tr('import'), '', 'small-button')}${button('export', tr('export'), '', 'small-button')}`,
@@ -412,8 +446,8 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
       ${savedNavigation.renderResizeGap({id:'prompts-navigation'})}
       <div class="p-saved-results" data-asset-list-region="prompts">
         <div class="asset-browse-controls"><div class="asset-library-toolbar"><label class="search-field">${icon('search')}<input type="search" data-p-field="query" data-focus="query" value="${e(ui.query)}" placeholder="${e(tr('search'))}" aria-label="${e(tr('search'))}"></label></div><div class="asset-library-filters"><label><span>${tr('format')}</span><select data-p-field="format" data-focus="saved-format" aria-label="${e(tr('format'))}">${[['all', tr('allFormats')], ['natural', tr('natural')], ['tags', tr('tags')]].map(([key, label]) => `<option value="${key}" ${ui.format === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label></div></div>
-        <div class="p-saved-scroll asset-library-scroll" data-p-scroll="saved-results"><div class="prompt-v2-grid">${items.slice(0,ui.limit).map(savedCard).join('')||empty(tr(collection.saved.length?'noMatches':'emptySaved'))}</div></div>
-        <footer class="asset-list-footer"><p class="results-meta" role="status" aria-live="polite">${tr('results', { count: items.length })}</p><div class="asset-list-pagination">${items.length > ui.limit ? button('more', tr('more')) : ''}</div></footer>
+        <div class="p-saved-scroll asset-library-scroll" data-p-scroll="saved-results">${generatedError?`<p class="p-notice" role="alert">${e(generatedError)} ${button('generated-refresh',tr('retry'))}</p>`:''}<div class="prompt-v2-grid">${items.slice(0,ui.limit).map(row=>row.type==='generated'?generatedCard(row.item):savedCard(row.item)).join('')||(generatedBusy?empty(tr('loading')):empty(tr(emptyKey)))}</div></div>
+        <footer class="asset-list-footer"><p class="results-meta" role="status" aria-live="polite">${tr('results', { count: total })}</p><div class="asset-list-pagination">${button('generated-refresh',tr('refreshArchive'),'','small-button',generatedBusy)}${total>ui.limit?button('more', tr('more'),'','',generatedBusy):''}</div></footer>
       </div>
     </section>`;
   }
@@ -421,6 +455,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   function findValue(value) { const colon = value.indexOf(':'); const kind = value.slice(0, colon), id = value.slice(colon + 1); return { kind, item: find(kind, id) }; }
   function dialog() {
     const confirm = ui.confirm, ed = ui.editor, preview = ui.preview;
+    if(ui.generatedRead){const item=ui.generatedRead;return `<dialog class="about-dialog p-dialog p-generated-dialog" data-p-dialog><div class="panel-title"><h2>${e(item.title)}</h2>${iconButton('cancel',tr('close'),'x')}</div><p class="p-notice">${e(tr('generatedExact'))}</p>${(item.channels||[]).map(channel=>`<section><h3>${e(tr('generatedChannel_'+channel.name))}</h3><pre>${e(channel.text)}</pre></section>`).join('')}<div class="p-generated-output-links">${(item.outputs||[]).map(output=>output.assetId?`<a class="button" href="#assets/${output.mediaType==='audio'?'music':output.mediaType==='video'?'videos':'images'}?asset=${encodeURIComponent(output.assetId)}">${icon(output.mediaType==='audio'?'music':output.mediaType==='video'?'video':'image')}${e(output.filename||tr('generatedOutput'))}</a>`:`<a class="button" href="${e(output.url)}" target="_blank" rel="noopener">${icon('arrow-up-right')}${e(output.filename||tr('generatedOutput'))}</a>`).join('')}</div><div class="dialog-actions">${button('generated-copy',tr('copy'),item.id)}${button('generated-open',tr('openComposer'),item.id,'primary')}</div></dialog>`;}
     if(ui.saveDetails && (saveError || conflicted))return `<dialog class="about-dialog p-dialog composer-work-dialog" data-p-dialog aria-labelledby="p-save-error-title"><div class="panel-title"><h2 id="p-save-error-title">${tr('saveAttention')}</h2>${iconButton('cancel',tr('close'),'x')}</div>${saveError?`<pre class="composer-save-error-detail" data-p-save-error-detail>${e(tr('failed',{error:saveError}))}</pre>`:''}${conflicted?`<p>${tr('conflict')}</p>`:''}<div class="dialog-actions">${button('export',tr('exportRecovery'))}${button(conflicted?'merge-current':'retry',tr(conflicted?'recover':'retry'),'','primary')}</div></dialog>`;
     if(ui.workPicker){
       const source=workListRemote||collection,query=ui.workQuery.toLocaleLowerCase(),busy=promptAi.execution().active||sendingToComfy||Boolean(workListRemote);
@@ -626,7 +661,19 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if (action === 'compose-view' && ['edit','output'].includes(value)) { ui.composeView = value; refresh(); return; }
     if (action === 'toggle-materials') { ui.materialsOpen = !materialsShown(); writeStored(materialsPreferenceKey,!ui.materialsOpen); syncMaterials(); return; }
     if (action === 'go') { go(value); if(ui.leaf==='saved')navigate?.('assets','prompts');else navigate?.('composer','prompt'); return; }
-    if (action === 'saved-scope' && ui.leaf === 'saved') { ui.favorites = value === 'favorites'; ui.limit = 48; refresh(); return; }
+    if (action === 'saved-scope' && ui.leaf === 'saved') { ui.favorites = value === 'favorites';ui.savedSource=['manual','generated','trash'].includes(value)?value:'all'; ui.limit = 48; refresh();void loadGenerated(); return; }
+    if(action==='generated-refresh'){void loadGenerated();return;}
+    if(['generated-trash','generated-restore','generated-delete'].includes(action)){
+      const operation=action.slice('generated-'.length);if(operation==='restore'){await changeGenerated(value,operation);return;}
+      ui.generatedRead=null;ui.confirm={title:tr(operation==='delete'?'generatedPermanentDelete':'generatedTrash'),message:tr(operation==='delete'?'generatedDeleteConfirm':'generatedTrashConfirm'),apply:async()=>{try{await changeGenerated(value,operation);}catch(error){toast(error.message,{kind:'error'});}}};refresh();return;
+    }
+    if(['generated-read','generated-copy','generated-open'].includes(action)){
+      const context=notificationContext(),item=await readGenerated(value);if(!item||!notificationCurrent(context))return;
+      if(action==='generated-read'){ui.generatedRead=item;refresh();}
+      else if(action==='generated-copy')await copy(item.positive+(item.negative?'\n\n'+tr('negative')+'\n'+item.negative:''));
+      else {ui.generatedRead=null;openNewWork(createDraft({title:item.title,positive:item.positive,negative:item.negative,source:tr('generatedPrompt')+' · '+item.title}));navigate?.('composer','prompt');}
+      return;
+    }
     if (action === 'retry') { ui.saveDetails=false; if (initialized) { saveError = ''; updateStatus(); await saveManually(); refresh(); } else await boot(); return; }
     if (action === 'material') { ui.material = value; ui.query='';ui.group='all';ui.limit=48;refresh(); }
     if (action === 'material-toggle') {const {kind,item}=findValue(value);if(!item)return;const existing=(collection.draft.materials||[]).find(m=>m.sourceType===kind&&m.sourceId===item.id);ui.preview=null;if(existing)mutateDraft(()=>{collection.draft=removeDraftMaterial(collection.draft,existing.id);});else addItem(kind,item);return;}
@@ -641,7 +688,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if (action === 'saved-image') {const item=find('saved',value);if(ui.leaf==='saved' && item && savedShowsFinal(item))await sendFinalToComfy(item, openImagePrompt);return;}
     if (action === 'send-final') {if(ui.leaf==='prompt' && ui.composeView==='output')await sendFinalToComfy(collection.draft);return;}
     if (action === 'saved-send') {const item=find('saved',value);if(ui.leaf==='saved' && item && savedShowsFinal(item))await sendFinalToComfy(item);return;}
-    if (action === 'more') { ui.limit += 48; refresh(); }
+    if (action === 'more') { ui.limit += 48; refresh();if(ui.leaf==='saved'&&generatedItems.length<generatedTotal)void loadGenerated({append:true}); }
     if (action === 'more-units') { ui.unitLimit += 80; refresh(); }
     if (action === 'preview') { ui.preview = findValue(value); refresh(); }
     if (action === 'add') { const { kind, item } = findValue(value); addItem(kind, item); }
@@ -703,7 +750,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
       current()[ui.unitChannel] = rebuildPrompt(parsed, action === 'unit-delete-selected' ? units.filter(u => !ui.selected.has(u.id)) : units);
     });
     if (action === 'editor-save') { if (ui.editor?.kind === 'unit' && !ui.editor.id) { const text = ui.editor.content; if (!text.trim()) return; ui.editor = null; mutateDraft(() => { current()[ui.unitChannel] = insertMaterial(current()[ui.unitChannel], text, { sourceType: 'text' }); }); await saveManually(); } else await saveEditor(); }
-    if (action === 'cancel') {workListRequest?.abort();workListRequest=null;workListSequence++;workListLoading=false;workListRemote=null; ui.editor = null; ui.preview = null; ui.confirm = null; ui.randomHistory=false;ui.workPicker=false;ui.workName=null;ui.saveDetails=false; refresh(); }
+    if (action === 'cancel') {workListRequest?.abort();workListRequest=null;workListSequence++;workListLoading=false;workListRemote=null; ui.editor = null; ui.preview = null; ui.confirm = null;ui.generatedRead=null; ui.randomHistory=false;ui.workPicker=false;ui.workName=null;ui.saveDetails=false; refresh(); }
     if (action === 'confirm') { const apply = ui.confirm?.apply; ui.confirm = null; apply?.(); }
     if (action === 'export') { await flush(); download(exportDocument(collection)); }
     if (action === 'import') root.querySelector('[data-p-import]')?.click();
@@ -715,7 +762,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if (action === 'export-recovery' && recovery) download(exportDocument(recovery.state), 'awiw-prompt-recovery.json');
     if (action === 'dismiss-recovery') { recovery = null; writeStored(archiveKey, null); backup(); refresh(); }
   }
-  function mount(element, nextLeaf = ui.leaf, {restoreCurrent=false}={}) { notificationEpoch++;if(!restoreCurrent)entryHome=!(entryHandoff||pendingAssets.length||pendingReferenceImage);entryHandoff=false;element.innerHTML=render(nextLeaf);bindRoot(element, nextLeaf); }
+  function mount(element, nextLeaf = ui.leaf, {restoreCurrent=false}={}) { notificationEpoch++;if(!restoreCurrent)entryHome=!(entryHandoff||pendingAssets.length||pendingReferenceImage);entryHandoff=false;element.innerHTML=render(nextLeaf);bindRoot(element, nextLeaf);if(initialized&&ui.leaf==='saved')void loadGenerated(); }
   function bindRoot(element, nextLeaf = ui.leaf) {
     splitters?.dispose(); splitters=null;
     root = element; if (nextLeaf) ui.leaf = nextLeaf === 'saved' ? 'saved' : 'prompt';
@@ -735,7 +782,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
         if (target.dataset.pDraft&&hasCurrentWork()) { history(); collection.draft[target.dataset.pDraft] = target.value;recordWork(); changed(); refresh(); }
         if (target.dataset.pSource&&hasCurrentWork()) { const parsed = reconcileEnabledPrompt(current()[target.dataset.pSource], target.value); history(); current()[target.dataset.pSource] = parsed;recordWork(); changed(); refresh(); }
         if ('pFinal' in target.dataset && collection.draft.final&&hasCurrentWork()) {history();collection.draft.final.text=target.value;recordWork();changed();syncHistoryButtons();syncSendButtons();}
-        if (target.dataset.pField === 'query') { ui.query = target.value; ui.limit = 48; refresh(); }
+        if (target.dataset.pField === 'query') { ui.query = target.value; ui.limit = 48;if(ui.leaf==='saved'){generatedRequest?.abort();generatedSequence++;generatedItems=[];generatedTotal=0;generatedBusy=true;clearTimeout(generatedSearchTimer);generatedSearchTimer=setTimeout(()=>void loadGenerated(),250);}refresh(); }
       } catch (error) { toast(error.message, { kind: 'error' }); }
     }, options);
     root.addEventListener('change', async event => {
@@ -780,11 +827,13 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     if(workbench)splitters=bindComposerSplitters(workbench,{key:'prompt',splitters:[{selector:'[data-p-materials-resize]',panel:'.p-materials-slot',variable:'--p-materials-width',min:300,maxRatio:.7,direction:1,isCollapsed:()=>!materialsShown()}]});
     if (ui.leaf === 'prompt') {if(hasCurrentWork())promptAi.mount(root);else promptAi.unmount();} else {promptAi.unmount();references.close();}
     if(initialized&&ui.leaf==='prompt'&&pendingReferenceImage&&root.isConnected){const asset=pendingReferenceImage;pendingReferenceImage=null;void references.open({asset});}
-    if (modal && root.isConnected) { modal.showModal(); modal.addEventListener('cancel', () => { ui.confirm = null; ui.editor = null; ui.preview = null; ui.randomHistory=false;ui.workPicker=false;ui.workName=null;ui.saveDetails=false; }, options); }
+    if (modal && root.isConnected) { modal.showModal(); modal.addEventListener('cancel', () => { ui.confirm = null; ui.editor = null; ui.preview = null;ui.generatedRead=null; ui.randomHistory=false;ui.workPicker=false;ui.workName=null;ui.saveDetails=false; }, options); }
     updateStatus();
     window.addEventListener('beforeunload', event => { if (dirty) { backup(); event.preventDefault(); event.returnValue = ''; } }, options);
+    scheduleGeneratedRefresh();
+    window.addEventListener('focus',()=>{if(ui.leaf==='saved')void loadGenerated({quiet:true});},options);
   }
-  function unmount() { notificationEpoch++;workListRequest?.abort();workListRequest=null;workListSequence++;workListLoading=false;workListRemote=null; splitters?.dispose(); splitters=null; listeners?.abort(); promptAi.unmount(); references.close(); root = null; if (dirty) void flush(); }
+  function unmount() { notificationEpoch++;generatedRequest?.abort();generatedRequest=null;generatedSequence++;clearTimeout(generatedTimer);clearTimeout(generatedSearchTimer);workListRequest?.abort();workListRequest=null;workListSequence++;workListLoading=false;workListError='';workListRemote=null; splitters?.dispose(); splitters=null; listeners?.abort(); promptAi.unmount(); references.close(); root = null; if (dirty) void flush(); }
   function openFromAsset({ positive = '', negative = '', source = '', title = '', authoring_format = 'natural', sourceReference = null }) {
     if (!positive.trim() && !negative.trim()) { toast(tr('sourceEmpty')); return false; }
     entryHome=false;entryHandoff=true;

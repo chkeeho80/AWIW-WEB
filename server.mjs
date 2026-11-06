@@ -30,6 +30,7 @@ import { createNativeFolderPicker } from './backend/native-folder-picker.mjs';
 import { registerSourceBatch } from './backend/source-registration.mjs';
 import { createCivitaiService } from './backend/civitai.mjs';
 import { createGalleryService } from './backend/gallery.mjs';
+import { createGeneratedPromptArchive } from './backend/generated-prompt-archive.mjs';
 import { createCharacterAssetGenerationVerifier } from './backend/character-asset-provenance.mjs';
 import { createProductionMaterials } from './backend/production-materials.mjs';
 import { createImagePostprocessingService, POSTPROCESS_JSON_LIMIT } from './backend/image-postprocessing.mjs';
@@ -242,8 +243,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     prepareImageMask:(environmentId,input)=>comfy.imageEdits.regionPreview(environmentId,input),appProfileFactory,...synaviqueOptions})));
   lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
   let importingActivity=true,mcpEvents;
+  const generatedPromptArchive=await start('generatedPromptArchive',createGeneratedPromptArchive,{dataDir:resolve(dataDir)});
   const onActivity=event=>{
     activity.capture({...event,imported:importingActivity});
+    try{generatedPromptArchive.capture(event);}catch{console.warn('Generated prompt archive needs attention. The generated output remains preserved.');}
     if(!importingActivity&&event.kind==='director-operation'&&event.data?.status==='succeeded')
       void mcpEvents?.notify({projectId:event.data.projectId,requestId:event.data.id,reason:'ready'}).catch(()=>{});
   };
@@ -331,7 +334,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     }
   }});
   components=await start('components',createComponentsService,{dataDir:resolve(dataDir),library,getEnvironment:id=>comfy.getModelHubEnvironment(id),listEnvironments:()=>comfy.listEnvironments(),getVerifiedHash:file=>modelHub.verifiedHash(file),onActivity});
-  const prompts=defer('prompts','prompts','/api/prompts',featureFactory('prompts','./backend/prompts.mjs','createPromptsService',()=>({dataDir:resolve(dataDir),onSaved:data=>onActivity({kind:'prompt-saved',data})})));
+  const prompts=defer('prompts','prompts','/api/prompts',featureFactory('prompts','./backend/prompts.mjs','createPromptsService',()=>({dataDir:resolve(dataDir),generatedArchive:generatedPromptArchive,onSaved:data=>onActivity({kind:'prompt-saved',data})})));
   const characterStudio=defer('characterStudio','character-studio','/api/character-studio',featureFactory('characterStudio','./backend/character-studio.mjs','createCharacterStudioService',()=>({dataDir:resolve(dataDir),referenceMutation:assetReferenceGuard.write,reviewedPurgeToken:characterPurgeToken,beforeCommit:input=>characterAssets.capture(input)})));
   resolveCharacterOutput=createCharacterOutputResolver({characterStudio});
   comfy.setCharacterOutputContextValidator?.(validateCharacterOutput);
@@ -476,6 +479,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   activity.seedSources(activitySources());
   for(const [kind,items]of Object.entries({scan:activitySources(),'source-sync':civitai.sourceSync.list(),civitai:civitai.activityJobs(),'model-operation':modelActions.activityOperations(),'comfy-job':comfy.activityJobs(),'comfy-runtime':comfy.activityRuns(),'prompt-ai':promptAi.activityJobs(),studio:studio.activityDrafts(),'prompt-saved':prompts.activitySaved()}))for(const data of items)activity.capture({kind,data,sourceKind:data.sourceKind,imported:true});
   importingActivity=false;
+  // The archive's persisted activation time excludes earlier history, while
+  // recovering post-activation receipts completed before this app restarted.
+  for(const data of comfy.activityJobs())generatedPromptArchive.capture({kind:'comfy-job',data});
+  for(const data of voice.activityJobs())generatedPromptArchive.capture({kind:'voice',data});
   for(const event of comfy.videos.projects.activityEvents())activity.capture({...event,imported:true});
   activity.connect({scan:activitySources,'source-sync':()=>civitai.sourceSync.list(),'comfy-job':()=>comfy.activityJobs({activeOnly:true})});
   for(const data of assetDeletions.activityOperations())activity.capture({kind:'asset-deletion',data,imported:true});

@@ -129,3 +129,15 @@
 :root[data-ui=studio][data-ui-viewport=mobile] #main [data-writing-layout=v2] :is(.cvoice-output,.cvoice-editor) {overflow:visible;max-height:none;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main [data-writing-layout=v2] :is(.composer-region-divider,.composer-region-collapse) {display:none;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main [data-writing-layout=v2] :is([data-cm-field=lyrics],[data-voice-field=text],[data-voice-transcript],#p-positive,[data-p-final]) {height:340px;min-height:340px;}
+
+/* Generation receipts are reusable Prompt assets, independent of open drafts. */
+:root[data-ui=studio] #main .p-generated-origin { display:grid; gap:5px; color:var(--subtle); font-size:12px; line-height:1.5; min-width:0; }
+:root[data-ui=studio] #main .p-generated-origin>span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+:root[data-ui=studio] #main .p-generated-card .p-saved-card-actions { flex-wrap:wrap; }
+:root[data-ui=studio] #main .p-generated-card .p-saved-card-tools { justify-content:flex-end; gap:8px; }
+:root[data-ui=studio] #main .p-generated-dialog { width:min(900px,calc(100vw - 48px)); max-height:85dvh; overflow:auto; padding:24px; }
+:root[data-ui=studio] #main .p-generated-dialog section { margin:22px 0; }
+:root[data-ui=studio] #main .p-generated-dialog section h3 { font-size:13px; color:var(--subtle); margin:0 0 10px; }
+:root[data-ui=studio] #main .p-generated-dialog pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.7; padding:16px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); }
+:root[data-ui=studio] #main .p-generated-output-links { display:flex; flex-wrap:wrap; gap:8px; }
+:root[data-ui=studio] #main .p-generated-output-links .button { max-width:100%; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; }
