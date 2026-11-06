@@ -23,8 +23,8 @@ export function createCivitaiStudio({icon=()=>'',escapeHtml,toast=()=>{},navigat
  function activeImage(){const d=state.draft;return d?.images.find(i=>i.galleryId===state.selectedImage)||d?.images[0];}
  const metadataKey=image=>state.draft?.id+':'+image.galleryId;
  const metadataText=image=>metadataDrafts.get(metadataKey(image))??JSON.stringify(image.meta,null,2);
- const draftsRegion=createWorkbenchRegionPanel({prefix:'civitai',storagePrefix:'awiw.civitai-region',key:'studio-drafts',label:()=>tr('Local drafts','로컬 초안'),defaultWidth:240,min:190,max:420,maxRatio:.35});
- const toolsRegion=createWorkbenchRegionPanel({prefix:'civitai',storagePrefix:'awiw.civitai-region',key:'studio-tools',label:()=>state.draft?.kind==='article'?tr('Article tools','아티클 도구'):tr('Images','이미지'),defaultWidth:300,min:220,max:460,maxRatio:.48,direction:'right'});
+ const draftsRegion=createWorkbenchRegionPanel({prefix:'civitai',storagePrefix:'awiw.civitai-region',key:'studio-drafts',label:()=>tr('Local drafts','로컬 초안'),defaultWidth:280,min:190,max:420,maxRatio:.35});
+ const toolsRegion=createWorkbenchRegionPanel({prefix:'civitai',storagePrefix:'awiw.civitai-region',key:'studio-tools',label:()=>state.draft?.kind==='article'?tr('Article tools','아티클 도구'):tr('Images','이미지'),defaultWidth:360,min:260,max:460,maxRatio:.48,direction:'right'});
  const {render,saveLabel,statusLabel,resourceThumbnail,pickerCount,pickerBlocked}=createStudioView({
   state,icon,escapeHtml:esc,translate:tr,activeImage,metadataText,isLocked:locked,
   canOpenGallery:Boolean(openGallery),resourcePreviews,resourceFavoritePending,

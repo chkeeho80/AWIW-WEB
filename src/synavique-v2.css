@@ -1,0 +1,104 @@
+/* The shared conversation owner keeps all history, drafts and approval rules. */
+:root[data-ui=studio][data-studio-page=synavique-chat] .workspace-primary { padding:0; overflow:hidden; }
+:root[data-ui=studio] #main #synavique-content { display:flex; min-width:0; min-height:0; flex:1; }
+:root[data-ui=studio] #main .synavique { flex:1; width:100%; height:calc(var(--awiw-viewport-height) - 60px); min-height:0; background:var(--background); }
+:root[data-ui=studio] #main .synavique-header { display:none; }
+:root[data-ui=studio] #main .synavique-connection-note.is-error { position:static; padding:8px 20px; text-align:left; }
+:root[data-ui=studio] #main .synavique-layout,
+:root[data-ui=studio] #main .synavique-settings-open .synavique-layout { position:relative; grid-template-columns:280px minmax(0,1fr) 360px; border:0; border-radius:0; background:var(--background); }
+:root[data-ui=studio] #main .synavique-rooms { padding:18px 16px 12px; border-color:var(--line-weak); background:var(--surface); }
+:root[data-ui=studio] #main .synavique-new-room { width:auto; align-self:flex-end; min-height:30px; background:var(--surface-3); color:var(--ink); border-color:var(--line); font-size:13px; }
+:root[data-ui=studio] #main .synavique-search { margin-top:12px; }
+:root[data-ui=studio] #main .synavique .synavique-search input { font-size:13px; background:var(--surface-2); border-radius:8px; }
+:root[data-ui=studio] #main .synavique-list-heading { padding:14px 10px 8px; }
+:root[data-ui=studio] #main .synavique-list-heading h2 { font-size:13px; color:var(--ink); text-transform:none; letter-spacing:0; }
+:root[data-ui=studio] #main .synavique-room { padding:12px; border-radius:10px; gap:5px; }
+:root[data-ui=studio] #main .synavique-room>strong { font-size:14px; font-weight:500; }
+:root[data-ui=studio] #main .synavique-room-preview { font-size:12px; }
+:root[data-ui=studio] #main .synavique-room-date { font-size:12px; }
+:root[data-ui=studio] #main .synavique-room[aria-current=true] { background:var(--surface-3); color:var(--ink); border-color:transparent; box-shadow:none; }
+:root[data-ui=studio] #main .synavique-room[aria-current=true]>strong { color:var(--ink); }
+:root[data-ui=studio] #main .synavique-chat { background:var(--background); }
+:root[data-ui=studio] #main .synavique-chat-heading { position:fixed; z-index:25; top:0; left:calc(var(--sidebar-width) + 180px); right:24px; height:60px; min-height:60px; padding:0; border:0; background:var(--background); }
+:root[data-ui=studio] #main .synavique-chat-title h2 { font-size:13px; color:var(--muted); font-weight:500; }
+:root[data-ui=studio] #main :is(.synavique-chat-title p,.synavique-mode-badge) { display:none; }
+:root[data-ui=studio] #main .synavique-settings-toggle { min-height:32px; font-size:13px; background:transparent; border-color:transparent; color:var(--muted); }
+:root[data-ui=studio] #main .synavique-log { padding:28px 40px; }
+:root[data-ui=studio] #main .synavique-messages { max-width:1000px; gap:28px; }
+:root[data-ui=studio] #main .synavique-message { padding:0; border:0; border-radius:0; background:transparent; }
+:root[data-ui=studio] #main .synavique-message[data-role=user] { width:min(88%,820px); margin-left:auto; padding:14px 18px; border-radius:14px; background:var(--surface-3); }
+:root[data-ui=studio] #main .synavique-message[data-role=assistant] { position:relative; padding-left:46px; }
+:root[data-ui=studio] #main .synavique-message[data-role=assistant]::before { content:'Cx'; position:absolute; left:0; top:0; display:grid; place-items:center; width:32px; height:32px; border-radius:9px; background:var(--info-bg); color:var(--info); font-size:12px; font-weight:650; }
+:root[data-ui=studio] #main .synavique-message[data-role=assistant][data-provider=claude]::before { content:'Cl'; color:var(--warning); background:var(--warning-bg); }
+:root[data-ui=studio] #main .synavique-message[data-role=assistant]:is([data-provider=codex],[data-provider=claude]):not(.is-highlighted) { background:transparent; }
+:root[data-ui=studio] #main .synavique-message-heading { gap:9px; margin-bottom:8px; }
+:root[data-ui=studio] #main .synavique-message-author { font-size:13px; color:var(--ink); }
+:root[data-ui=studio] #main .synavique :is(.synavique-message-kind,.synavique-message-pass,.synavique-message-time,.synavique-message-metrics,.synavique-context-summary,.synavique-copy) { font-size:12px; color:var(--muted); }
+:root[data-ui=studio] #main .synavique-message-content { font-size:15px; line-height:1.75; }
+:root[data-ui=studio] #main .synavique-message-source { margin-bottom:9px; }
+:root[data-ui=studio] #main .synavique-source-link { padding:5px 8px; border-color:var(--line-weak); font-size:12px; background:var(--surface-2); }
+:root[data-ui=studio] #main .synavique-message-content.is-markdown :not(pre)>code { background:var(--surface-3); }
+:root[data-ui=studio] #main .synavique-composer { margin:0 40px 22px; padding:12px 14px; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); }
+:root[data-ui=studio] #main .synavique-composer>textarea { border:0; border-radius:0; padding:4px 0; min-height:58px; font-size:14px; background:transparent; }
+:root[data-ui=studio] #main .synavique-composer-toolbar { gap:8px; padding:0 0 8px; }
+:root[data-ui=studio] #main .synavique-targets { gap:5px; }
+:root[data-ui=studio] #main .synavique-target { font-size:12px; min-height:30px; border:1px solid var(--line); background:transparent; color:var(--muted); }
+:root[data-ui=studio] #main .synavique-target[aria-pressed=true] { color:var(--accent-ink); background:var(--accent-soft); border-color:var(--accent); }
+:root[data-ui=studio] #main .synavique-quick-summary { max-width:150px; font-size:12px; border-color:transparent; background:transparent; }
+:root[data-ui=studio] #main .synavique-composer-footer { margin-top:10px; gap:8px; }
+:root[data-ui=studio] #main .synavique-composer-help { display:none; }
+:root[data-ui=studio] #main .synavique-composer-help[data-important=true] { display:block; flex-basis:100%; font-size:12px; line-height:1.6; color:var(--muted); }
+:root[data-ui=studio] #main .synavique-send-buttons { flex:1; flex-wrap:wrap; gap:7px; }
+:root[data-ui=studio] #main .synavique-attach-control { margin-right:auto; }
+:root[data-ui=studio] #main .synavique .synavique-attach-button { width:auto; padding:0 10px; }
+:root[data-ui=studio] #main .synavique-composer :is(.synavique-review,.synavique-review-rounds,.synavique-app-approval-button) { font-size:12px; }
+:root[data-ui=studio] #main .synavique-button.is-primary { color:var(--on-accent); background:var(--action-fill); border-color:transparent; }
+:root[data-ui=studio] #main .synavique-composer .is-primary { min-height:36px; padding:0 18px; }
+:root[data-ui=studio] #main :is(.synavique-inspector,.synavique-settings) { grid-column:3; grid-row:1; min-width:0; min-height:0; overflow:auto; padding:20px 22px; border-left:1px solid var(--line-weak); background:var(--surface); }
+:root[data-ui=studio] #main .synavique-inspector>h3 { margin:0 0 12px; font-size:14px; }
+:root[data-ui=studio] #main .synavique-participants { display:grid; gap:10px; }
+:root[data-ui=studio] #main .synavique-participant { width:100%; justify-content:flex-start; gap:10px; padding:0; text-align:left; min-height:34px; border:0; background:transparent; }
+:root[data-ui=studio] #main .synavique-participant-mark { display:grid; place-items:center; width:28px; height:28px; flex:none; border-radius:8px; background:var(--info-bg); color:var(--info); font-size:11px; font-weight:650; }
+:root[data-ui=studio] #main .synavique-participant[data-provider=claude] .synavique-participant-mark { color:var(--warning); background:var(--warning-bg); }
+:root[data-ui=studio] #main .synavique-participant-copy { display:grid; gap:3px; min-width:0; }
+:root[data-ui=studio] #main .synavique-participant-copy strong { font-size:13px; font-weight:500; }
+:root[data-ui=studio] #main .synavique-participant-copy small { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+:root[data-ui=studio] #main :is(.synavique-permission-summary,.synavique-inspector-usage) { padding-top:20px; margin-top:20px; border-top:1px solid var(--line-weak); }
+:root[data-ui=studio] #main :is(.synavique-permission-summary,.synavique-inspector-usage) h3 { display:flex; align-items:center; gap:8px; justify-content:space-between; font-size:14px; }
+:root[data-ui=studio] #main .synavique-summary-mode { font-size:12px; font-weight:400; padding:3px 9px; border-radius:999px; color:var(--success); background:var(--success-bg); }
+:root[data-ui=studio] #main .synavique-permission-summary dl { display:grid; gap:9px; margin:14px 0 18px; font-size:13px; }
+:root[data-ui=studio] #main .synavique-permission-summary dl>div { display:flex; justify-content:space-between; gap:12px; }
+:root[data-ui=studio] #main .synavique-permission-summary dd { margin:0; text-align:right; color:var(--muted); }
+:root[data-ui=studio] #main .synavique-permission-summary h4 { font-size:12px; font-weight:400; color:var(--muted); margin:0 0 7px; }
+:root[data-ui=studio] #main .synavique-summary-path { font:12px/1.7 ui-monospace,Consolas,monospace; color:var(--muted); overflow-wrap:anywhere; }
+:root[data-ui=studio] #main .synavique-summary-settings { margin-top:14px; font-size:12px; min-height:30px; background:transparent; }
+:root[data-ui=studio] #main .synavique-inspector .synavique-health { display:grid; gap:16px; margin-top:16px; }
+:root[data-ui=studio] #main .synavique-inspector .synavique-provider { width:100%; min-width:0; padding:0; border:0; background:transparent; gap:8px; }
+:root[data-ui=studio] #main .synavique-provider-top strong { font-size:13px; }
+:root[data-ui=studio] #main .synavique-quota-unavailable { font-size:12px; }
+:root[data-ui=studio] #main .synavique-quota-row { grid-template-columns:minmax(0,1fr) auto; gap:6px; }
+:root[data-ui=studio] #main .synavique-quota-caption { font-size:12px; }
+:root[data-ui=studio] #main .synavique-quota-remaining { grid-column:2; }
+:root[data-ui=studio] #main .synavique-quota-meter { grid-column:1/-1; grid-row:2; height:6px; }
+:root[data-ui=studio] #main .synavique-inspector-actions { display:flex; flex-wrap:wrap; gap:7px; margin-top:18px; }
+:root[data-ui=studio] #main .synavique-inspector-actions .synavique-button { font-size:12px; }
+:root[data-ui=studio] #main .synavique-settings-heading { padding:0 0 16px; }
+:root[data-ui=studio] #main .synavique-settings-form { overflow:visible; padding:0; }
+:root[data-ui=studio][data-ui-viewport=compact] #main :is(.synavique-layout,.synavique-settings-open .synavique-layout) { grid-template-columns:230px minmax(0,1fr); }
+:root[data-ui=studio][data-ui-viewport=compact] #main .synavique-inspector { display:none; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .synavique-settings { position:absolute; inset:0 0 0 auto; width:min(360px,90%); z-index:4; box-shadow:-10px 0 40px var(--shadow); }
+:root[data-ui=studio][data-ui-viewport=compact] #main .synavique-log { padding:22px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .synavique-composer { margin:0 18px 18px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .synavique-chat-heading { left:calc(var(--sidebar-width) + 150px); right:14px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main :is(.synavique-layout,.synavique-settings-open .synavique-layout) { grid-template-columns:minmax(0,1fr); }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-inspector { display:none; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-rooms { display:none; position:absolute; inset:0 auto 0 0; width:min(280px,90%); z-index:5; box-shadow:10px 0 40px var(--shadow); }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-rooms-open .synavique-rooms { display:flex; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-rooms-toggle { display:inline-flex; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-settings { position:absolute; inset:0; width:100%; z-index:6; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-chat-heading { left:52px; right:10px; gap:5px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-chat-title { display:none; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-auto-scroll { display:none; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-log { padding:18px 14px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-composer { margin:0 10px 12px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-message[data-role=assistant] { padding-left:0; padding-top:40px; }

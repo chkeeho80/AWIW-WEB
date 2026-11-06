@@ -16,7 +16,7 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
   const serverControls=createServerControls({escapeHtml});
   const activity=createActivity({escapeHtml,toast,navigate,openModel,openMedia});
   const componentSettings=createComponentSettings({preferences:componentPreferences,tr,escapeHtml:esc,navigate});
-  let root=null,category='',leaf='',stopScaleUpdates=()=>{};
+  let root=null,category='',leaf='',stopScaleUpdates=()=>{},settingsController=null;
   const isActivity=()=>category==='tasks'||category==='activity';
   function scaleControls(){
     const selected=window.awiwUiScale?.get()||'auto';
@@ -37,7 +37,6 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
           <header class="settings-region-header"><div class="settings-region-heading"><h2 id="settings-appearance-title">${tr('Appearance','화면 설정')}</h2><p>${tr('Theme, language and workspace preferences','테마·언어·작업 공간 설정')}</p></div></header>
           <div class="settings-region-body">
             <div class="settings-section">${renderThemeSettings(tr)}</div>
-            ${scaleControls()}
             <div class="settings-section">
               <h3>${tr('Language & motion','언어 및 움직임')}</h3>
               <label class="settings-row"><span>${tr('Language','언어')}</span><select id="language-select"><option value="en" ${getLocale()==='en'?'selected':''}>English</option><option value="ko" ${getLocale()==='ko'?'selected':''}>한국어</option></select></label>
@@ -63,18 +62,23 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
   function render(c=category,l=leaf,params) {
     category=c;leaf=l;
     if(isActivity())return activity.render(c==='activity'?'history':'tasks',params);
-    return `<div class="live-utilities">${settings(params)}</div>`;
+    const pages=[['general',tr('General','일반')],['ai-connections',tr('AI connections','AI 연결')],['civitai',tr('Civitai account','Civitai 계정')],['downloads',tr('Downloads & folders','다운로드·저장 위치')],['updates',tr('Updates','업데이트')]];
+    const title=pages.find(([id])=>id===leaf)?.[1]||tr('Settings','설정');
+    return `<div class="live-utilities settings-v2"><aside class="settings-v2-nav"><nav aria-label="${tr('Settings','설정')}">${pages.map(([id,label])=>`<a href="#settings/${id}"${id===leaf?' aria-current="page"':''}>${esc(label)}</a>`).join('')}</nav>${scaleControls()}</aside><div class="settings-v2-panel"><header class="settings-v2-page-heading"><h1>${esc(title)}</h1></header><div data-settings-panel>${settings(params)}</div></div></div>`;
   }
   function mount(element,c,l,params) {
     unmount();root=element;category=c;leaf=l;
     if(isActivity()){activity.mount(element,c==='activity'?'history':'tasks',params);return;}
-    if(l==='updates'){appUpdates?.mount(element);return;}
-    if(l==='downloads'){downloads.mount(element);return;}
-    if(l==='ai-connections'){aiConnections.mount(element);return;}
-    if(l!=='general')connections.mount(element,params);else{
+    if(!root.querySelector('[data-settings-panel]'))root.innerHTML=render(c,l,params);
+    const panel=root.querySelector('[data-settings-panel]');
+    settingsController=new root.ownerDocument.defaultView.AbortController();
+    root.addEventListener('click',event=>{const button=event.target.closest('[data-u-action="ui-scale"]');if(button)window.awiwUiScale?.set(button.dataset.uScale);},{signal:settingsController.signal});
+    stopScaleUpdates=window.awiwUiScale?.subscribe(paintScale)||(()=>{});
+    if(l==='updates'){appUpdates?.mount(panel);return;}
+    if(l==='downloads'){downloads.mount(panel);return;}
+    if(l==='ai-connections'){aiConnections.mount(panel);return;}
+    if(l!=='general')connections.mount(panel,params);else{
       root.onclick=event=>{
-        const scaleButton=event.target.closest('[data-u-action="ui-scale"]');
-        if(scaleButton){window.awiwUiScale?.set(scaleButton.dataset.uScale);return;}
         if(!event.target.closest('[data-u-action="reset-panel-sizes"]'))return;
         const {persisted}=resetPanelSizes();
         const status=root.querySelector('[data-u-panel-sizes-status]');
@@ -82,10 +86,9 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
           ?tr('Panel sizes reset to their defaults.','패널 너비를 기본값으로 되돌렸습니다.')
           :tr('Panel sizes reset for this session. This browser could not save the reset.','이번 실행의 패널 너비를 기본값으로 되돌렸습니다. 브라우저에 초기화 상태를 저장하지 못했습니다.');
       };
-      stopScaleUpdates=window.awiwUiScale?.subscribe(paintScale)||(()=>{});
       componentSettings.mount(root.querySelector('[data-u-component-settings]'));serverControls.mount(root.querySelector('[data-u-server-controls]'));
     }
   }
-  function unmount() {stopScaleUpdates();stopScaleUpdates=()=>{};downloads.unmount();connections.unmount();aiConnections.unmount();activity.unmount();componentSettings.unmount();serverControls.unmount();appUpdates?.unmount();if(root){root.onclick=null;root.onchange=null;}root=null;}
+  function unmount() {settingsController?.abort();settingsController=null;stopScaleUpdates();stopScaleUpdates=()=>{};downloads.unmount();connections.unmount();aiConnections.unmount();activity.unmount();componentSettings.unmount();serverControls.unmount();appUpdates?.unmount();if(root){root.onclick=null;root.onchange=null;}root=null;}
   return {render,mount,unmount};
 }

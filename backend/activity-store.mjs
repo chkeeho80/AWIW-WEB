@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { redactSensitiveText } from './sensitive-text.mjs';
 import { scanStatusSummary } from './activity-scan-summary.mjs';
+import { sanitizeMcpActor } from '../mcp/actor.mjs';
 
 const ACTIVE = ['queued', 'running', 'paused'];
 const ATTENTION = ['failed', 'partial', 'interrupted'];
@@ -87,6 +88,12 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
   const setState = (key,value) => db.prepare('INSERT INTO activity_state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE activity_state.value<>excluded.value').run(key,JSON.stringify(value));
   function decorate(row,{includeScanHistory=true}={}) {
     const item={...JSON.parse(row.summary),dismissedAt:row.dismissed_at};
+    const actor=sanitizeMcpActor(JSON.parse(row.record_actor||'null'));
+    if(actor)item.actor=actor;
+    if(item.domain==='mcp'){
+      const facts=JSON.parse(row.scan_facts||'[]'),code=Number(Array.isArray(facts)?facts.find(fact=>fact.labelEn==='Response code')?.value:undefined);
+      if(Number.isInteger(code)&&code>=100&&code<=599)item.responseStatusCode=code;
+    }
     if(item.domain==='assets'&&item.action==='scan'){
       Object.assign(item,scanStatusSummary({progress:item.progress,facts:JSON.parse(row.scan_facts||'[]')}));
       if(includeScanHistory&&typeof row.scan_source_id==='string'&&row.scan_source_id&&['gallery','models'].includes(row.scan_source_kind)&&ATTENTION.includes(item.status)&&!row.dismissed_at){
@@ -96,7 +103,7 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     }
     return scrub(item);
   }
-  const projectedColumns="rowid,summary,dismissed_at,json_extract(detail,'$.facts') AS scan_facts,json_extract(detail,'$.sourceId') AS scan_source_id,json_extract(detail,'$.sourceKind') AS scan_source_kind";
+  const projectedColumns="rowid,summary,dismissed_at,json_extract(detail,'$.facts') AS scan_facts,json_extract(detail,'$.sourceId') AS scan_source_id,json_extract(detail,'$.sourceKind') AS scan_source_kind,CASE WHEN json_type(detail,'$.actor')='object' THEN json_extract(detail,'$.actor') END AS record_actor";
   function resolveId(id) {
     const seen=new Set();let current=id;
     while(!seen.has(current)){
@@ -164,6 +171,16 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     const selectedDomain=scope?.domain||q.domain;
     if(selectedDomain&&selectedDomain!=='all'){if(!['assets','comfy','civitai','prompts','mcp'].includes(selectedDomain))throw fail(400,'Unknown activity category.');scopeWhere.push('domain=?');scopeParams.push(selectedDomain);}
     if(scope){scopeWhere.push('action IN ('+scope.actions.map(()=>'?').join(',')+')');scopeParams.push(...scope.actions);}
+    if(scope?.statuses){scopeWhere.push('status IN ('+scope.statuses.map(()=>'?').join(',')+')');scopeParams.push(...scope.statuses);}
+    if(q.clientId){
+      if(typeof q.clientId!=='string'||!/^[A-Za-z0-9._~-]{1,512}$/.test(q.clientId))throw fail(400,'Use an exact connected client ID.');
+      scopeWhere.push("json_extract(detail,'$.actor.clientId')=?");scopeParams.push(q.clientId);
+    }
+    if(q.actorKind){
+      if(!['oauth','managed-tunnel','native-subscription','unrecorded'].includes(q.actorKind))throw fail(400,'Choose a recorded execution origin.');
+      if(q.actorKind==='unrecorded')scopeWhere.push("json_type(detail,'$.actor.kind') IS NULL");
+      else{scopeWhere.push("json_extract(detail,'$.actor.kind')=?");scopeParams.push(q.actorKind);}
+    }
     if(q.sourceId!==undefined||q.sourceKind!==undefined){
       if(typeof q.sourceId!=='string'||!q.sourceId.length||q.sourceId.length>200||/[\u0000-\u001f\u007f]/.test(q.sourceId)||!['gallery','models'].includes(q.sourceKind))throw fail(400,'Choose a Gallery or model folder for its activity history.');
       scopeWhere.push("json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=?");scopeParams.push(q.sourceId,q.sourceKind);

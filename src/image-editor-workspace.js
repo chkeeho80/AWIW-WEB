@@ -17,7 +17,7 @@ export function createImageEditorWorkspace(options={}) {
   const selected=()=>mode==='ai'?ai:basic;
   function paint(){
     if(!host)return;
-    const modes=modeControls,heading=host.querySelector(mode==='basic'?'.ipp-header':'.ie-header');if(modes&&heading&&modes.parentElement!==heading){heading.append(modes);modes.classList.add('is-docked');}
+    const modes=modeControls;if(modes)modes.dataset.activeMode=mode;
     for(const button of host.querySelectorAll('[data-image-edit-kind]')){button.setAttribute('aria-selected',String(button.dataset.imageEditKind===mode));button.disabled=switching||!selected().getSessionState().canChangeSource;}
     host.querySelector('[data-image-basic]').hidden=mode!=='basic';host.querySelector('[data-image-ai]').hidden=mode!=='ai';
     const issue=host.querySelector('[data-image-edit-kind-error]');issue.hidden=!error;issue.textContent=error;
@@ -60,9 +60,17 @@ export function createImageEditorWorkspace(options={}) {
   }
   function mount(element){
     unmount();host=element;controller=new AbortController();
-    host.innerHTML=`<div class="image-editor-workspace"><div class="image-editor-kinds" role="tablist" aria-label="${label('Image editing tools','이미지 편집 도구')}"><button type="button" class="button" role="tab" data-image-edit-kind="basic">${label('Basic editing & color','기본 편집·후보정')}</button><button type="button" class="button" role="tab" data-image-edit-kind="ai">${label('AI editing','AI 편집')}</button></div><p data-image-edit-kind-error role="alert" hidden></p><div data-image-basic></div><div data-image-ai></div></div>`;
+    host.innerHTML=`<div class="image-editor-workspace" data-edit-layout="v2"><nav class="image-editor-kinds" role="tablist" aria-label="${label('Image editing tools','이미지 편집 도구')}"><button type="button" class="button" role="tab" data-image-edit-kind="basic">${label('Basic','기본')}</button>${[['transform','Crop · size','자르기·크기'],['color','Color','색 보정'],['filters','Filters','필터'],['lut','LUT','LUT'],['hdr','HDR output','HDR 출력']].map(([key,en,ko])=>`<button type="button" class="button" data-image-edit-tool="${key}" data-image-edit-mode="basic">${label(en,ko)}</button>`).join('')}<button type="button" class="button" role="tab" data-image-edit-kind="ai">${label('AI','AI')}</button>${[['masked','Region edit','영역 편집'],['reference-edit','Instruction','지시문 편집'],['guided','Structure guide','구조 가이드'],['moss-reference-edit','Redraw','전체 다시 그리기']].map(([key,en,ko])=>`<button type="button" class="button" data-image-edit-tool="${key}" data-image-edit-mode="ai">${label(en,ko)}</button>`).join('')}</nav><p data-image-edit-kind-error role="alert" hidden></p><div data-image-basic></div><div data-image-ai></div></div>`;
     modeControls=host.querySelector('.image-editor-kinds');basic.mount(host.querySelector('[data-image-basic]'));ai.mount(host.querySelector('[data-image-ai]'));
-    host.addEventListener('click',event=>{const button=event.target.closest('[data-image-edit-kind]');if(button)void switchMode(button.dataset.imageEditKind);},{signal:controller.signal});paint();
+      host.addEventListener('click',event=>{const tool=event.target.closest('[data-image-edit-tool]');if(tool){if(!getSessionState().canChangeSource)return;void(async()=>{
+      await switchMode(tool.dataset.imageEditMode);if(!host||mode!==tool.dataset.imageEditMode||switching)return;
+      const key=tool.dataset.imageEditTool;
+      if(mode==='basic'){
+        if(key==='hdr'){const menu=host.querySelector('.ipp-output-menu');if(menu)menu.open=true;const output=host.querySelector('[data-ipp-output]');if(output){output.value='hdr-avif';output.dispatchEvent(new host.ownerDocument.defaultView.Event('change',{bubbles:true}));}}
+        else{const target=host.querySelector('[data-ipp-tool="'+key+'"]');if(!target||target.disabled)return;target.click();}
+      }else{const selector=key==='masked'||key==='guided'?'[data-ie-action="generation-mode"][data-value="'+key+'"]':'[data-ie-action="engine"][data-value="'+key+'"]';let target=host.querySelector(selector);if(!target&&(key==='masked'||key==='guided')){const fallback=host.querySelector('[data-ie-action="engine"][data-value="native-inpaint"]:not(:disabled),[data-ie-action="engine"][data-value="reference-edit"]:not(:disabled)');fallback?.click();target=host.querySelector(selector);}if(!target||target.disabled)return;target.click();}
+      for(const item of modeControls.querySelectorAll('[data-image-edit-tool]'))item.setAttribute('aria-pressed',String(item===tool));
+    })();return;}const button=event.target.closest('[data-image-edit-kind]');if(button)void switchMode(button.dataset.imageEditKind);},{signal:controller.signal});paint();
   }
   function unmount(){revision++;switching=false;controller?.abort();basic.unmount();ai.unmount();host=null;modeControls=null;}
   function getSessionState(){const state=selected().getSessionState(),other=mode==='ai'?basic:ai;return {...state,canChangeSource:!switching&&state.canChangeSource&&other.getSessionState().canChangeSource,dirty:state.dirty||other.getSessionState().dirty};}

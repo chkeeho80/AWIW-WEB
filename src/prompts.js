@@ -321,7 +321,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   function draftDeck() {
     persistWorkTabs();
     const drafts=[...(draftWorkCreated?[{id:activeWorkId,draft:collection.draft}]:[]),...collection.retainedDrafts],tabs=workOrder.filter(id=>!closedWorkIds.has(id)&&!promptWorkDeleted(collection,'draft',id)).map(id=>drafts.find(item=>item.id===id)).filter(Boolean);
-    const tools=`${iconButton('rename-work',tr('renameWork'),'pencil')}${iconButton('duplicate-work',tr('duplicateWork'),'copy')}${iconButton('undo',tr('undo'),'undo-2','','',!ui.undo.length)}${iconButton('redo',tr('redo'),'redo-2','','',!ui.redo.length)}${iconButton('go',tr('promptAssets'),'folder','saved')}${iconButton('analyze-reference',tr('analyzeReference'),'image')}<div class="p-ai-toolbar" data-p-ai-toolbar>${renderComposerIconButton({icon:'sliders-horizontal',label:t('promptAi.settings'),attributes:'data-p-ai-action="settings"'})}${renderComposerIconButton({icon:'history',label:t('promptAi.candidates'),attributes:'data-p-ai-action="show-results"'})}</div>${iconButton('import',tr('import'),'upload')}${iconButton('export',tr('export'),'download')}<input type="file" data-p-import accept="application/json,.json" hidden>`;
+    const tools=`<div class="p-work-quick">${iconButton('undo',tr('undo'),'undo-2','','',!ui.undo.length)}${iconButton('redo',tr('redo'),'redo-2','','',!ui.redo.length)}</div>${iconButton('analyze-reference',tr('analyzeReference'),'image')}<div class="p-ai-toolbar" data-p-ai-toolbar>${renderComposerIconButton({icon:'history',label:t('promptAi.candidates'),attributes:'data-p-ai-action="show-results"'})}</div><details class="p-work-more" data-p-disclosure="work-menu"${disclosureOpen('work-menu')}><summary>${icon('ellipsis')}<span>${e(workText('more'))}</span></summary><div>${iconButton('go',tr('promptAssets'),'folder','saved')}${iconButton('rename-work',tr('renameWork'),'pencil')}${iconButton('duplicate-work',tr('duplicateWork'),'copy')}${renderComposerIconButton({icon:'sliders-horizontal',label:t('promptAi.settings'),attributes:'data-p-ai-action="settings"'})}${iconButton('import',tr('import'),'upload')}${iconButton('export',tr('export'),'download')}</div></details><input type="file" data-p-import accept="application/json,.json" hidden>`;
     return renderComposerWorkbar({kind:'prompt',tabs:tabs.map(item=>({id:item.id,title:item.draft.title||tr('untitled')})),activeId:hasCurrentWork()?activeWorkId:'',newAttributes:'data-p-action="new" data-focus="new-work"',openAttributes:'data-p-action="open-work" data-focus="open-work" aria-haspopup="dialog"',tabAttributes:id=>`data-p-action="activate-draft" data-p-value="${e(id)}" data-focus="work-tab-${e(id)}"`,closeAttributes:id=>`data-p-action="close-draft" data-p-value="${e(id)}"`,titleLabel:tr('openDrafts'),toolsHtml:hasCurrentWork()?tools:''}).replace('class="composer-work-tabs"','class="composer-work-tabs" data-p-scroll="drafts"');
   }
   function sourcePanel() {
@@ -359,7 +359,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
   function compose() {
     const draft=collection.draft, isFinal=ui.composeView==='output', output=composeDraftOutput(draft);
     const pressed=(action,label,value,active,extra='')=>button(action,label,value,`small-button ${active?'primary':''} ${extra}`).replace('<button ',`<button data-focus="${action}-${value}" aria-pressed="${active}" `);
-    return `<section class="p-compose" data-p-compose>
+    return `<section class="p-compose" data-writing-layout="v2" data-p-compose>
       ${draftDeck()}
       <header class="studio-heading p-studio-heading"><div><span class="studio-kicker">${tr('studioKicker')}</span><h1>${tr('studioTitle')}</h1></div><p>${tr('studioHelp')}</p></header>
       <div class="p-compose-body" data-p-scroll="compose">
@@ -753,8 +753,9 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
         if (target.matches('[data-p-import]') && target.files[0]) { const file = target.files[0]; if (file.size > 12 * 1024 * 1024) throw new Error('Import files must be smaller than 12 MiB.'); if (!(await flush())) throw new Error(tr('conflict')); await importDocument(JSON.parse(await file.text())); }
       } catch (error) { toast(error.message, { kind: 'error' }); }
     }, options);
-    root.addEventListener('click', event => { const control = event.target.closest('[data-p-action]'); if (control && root.contains(control)) void action(control.dataset.pAction, control.dataset.pValue).catch(error => toast(error.message, { kind: 'error' })); }, options);
+    root.addEventListener('click', event => { const control = event.target.closest('[data-p-action]');const menu=root.querySelector('.p-work-more');if(menu?.open&&(!menu.contains(event.target)||control||event.target.closest('[data-p-ai-action]'))){menu.open=false;ui.disclosures['work-menu']=false;}if (control && root.contains(control)) void action(control.dataset.pAction, control.dataset.pValue).catch(error => toast(error.message, { kind: 'error' })); }, options);
     root.addEventListener('keydown', event => {
+      if(event.key==='Escape'){const menu=root.querySelector('.p-work-more[open]');if(menu){menu.open=false;ui.disclosures['work-menu']=false;menu.querySelector('summary').focus();event.preventDefault();return;}}
       if(event.target.closest?.('.composer-work-tabs')&&['ArrowLeft','ArrowRight','Home','End','Delete'].includes(event.key)){
         const tabs=[...root.querySelectorAll('.composer-work-tab-button')],index=tabs.indexOf(event.target);if(index<0)return;event.preventDefault();
         if(event.key==='Delete'){if(!promptAi.execution().active&&!sendingToComfy)closeWorkDraft(event.target.dataset.pValue);return;}

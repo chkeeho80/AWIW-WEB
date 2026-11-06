@@ -12,15 +12,20 @@ const coreRoles = CHARACTER_BASE_REFERENCE_ROLES;
 const escapeText = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const safeId = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 
+export function characterAssetHistoryRows(rows=[],filter='all',approved=[]){
+  const current=new Set(approved.map(row=>row.assetId));
+  return rows.filter(row=>filter==='candidate'?(row.roles||[]).includes('candidate'):filter==='replaced'?!current.has(row.assetId)&&(row.roles||[]).some(role=>[...coreRoles,...CHARACTER_BODY_REFERENCE_ROLES].includes(role)):filter==='generated'?row.generated===true:filter==='existing'?row.generated===false||row.provenance==='inherited':true);
+}
+
 /** Media projections use Gallery details; restoration uses the existing Character owner. */
 export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher=(...args)=>fetch(...args),openMedia}={}) {
   const h=escapeHtml, text=(key,values)=>t('characterAssets.'+key,values);
   const characterApi=createCharacterStudioApi({fetcher});
   const navigation=createAssetNavigationPanel({key:'character-references',externalResize:true});
   let root=null,win=null,events=null,timer=null,searchTimer=null,listRead=null,detailRead=null;
-  let items=[],total=0,query='',characterId='',focusAssetId='',targetScrollPending=false,payload=null,history=[],historyTotal=0,listBusy=false,detailBusy=false;
+  let items=[],total=0,query='',characterId='',focusAssetId='',targetScrollPending=false,payload=null,history=[],historyTotal=0,listBusy=false,detailBusy=false,historyFilter='all',inspectorRead=null,inspectorBusy=false;
   let listEpoch=0,detailEpoch=0,listKey='',contentKey='',listError=false,detailError=false,view='active',restoring=false,restoreRequest=null,restoreError=false;
-  const mediaById=new Map();
+  const mediaById=new Map(),inspectorDetails=new Map();
   const preview=createProductionMediaPreview({getRoot:()=>root,labels:key=>text({preview:'preview',close:'close',error:'mediaError'}[key])});
   const permanentDeletion=createCharacterDeletionDialog({getRoot:()=>root,fetcher,escapeHtml:h,
     isCurrent:snapshot=>Boolean(root&&view==='trash'&&characterId===snapshot.id&&payload?.revision===snapshot.revision)});
@@ -36,7 +41,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     if(!rows.length)return '';
     const summary=rows.filter(row=>['gender','age','heritage','height','bodyType','hairStyle','hairColor','outfit'].includes(row.key));
     const list=values=>values.map(row=>`<div><dt>${h(row.label)}</dt><dd>${h(row.value)}</dd></div>`).join('');
-    return `<section class="ca-design"><h3>${h(text('savedDesign'))}</h3><dl class="ca-design-summary">${list(summary)}</dl><details><summary>${h(text('allDesignDetails'))}</summary><p>${h(text('savedDesignHelp'))}</p><dl>${list(rows)}</dl></details></section>`;
+    return `<section class="ca-design"><h3>${h(text('savedDesign'))}</h3><p class="ca-appearance-summary">${summary.map(row=>h(row.value)).join(' · ')}</p><dl class="ca-design-summary">${list(summary)}</dl><details><summary>${h(text('allDesignDetails'))}</summary><p>${h(text('savedDesignHelp'))}</p><dl>${list(rows)}</dl></details></section>`;
   }
   function image(row,{large=false,alt=''}={}) {
     const url=productionPreviewMediaUrl(large?row?.mediaUrl||row?.thumbnailUrl:row?.thumbnailUrl||row?.mediaUrl);
@@ -44,12 +49,12 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   }
   function mediaCard(row,{role='',approved=false}={}) {
     if(!safeId(row?.assetId))return '';
-    mediaById.set(row.assetId,row);
+    mediaById.set(row.assetId,{...mediaById.get(row.assetId),...row});
     const title=role?roleText(role):(row.roles||[]).map(roleText).join(' · ')||text('source');
     const provenance=text(row.provenance==='inherited'?'inheritedAsset':row.generated===true?'generatedAsset':row.generated===false?'existingAsset':'source');
     const dimensions=row.width&&row.height?`${row.width} × ${row.height}`:'—';
     return `<article class="ca-media-card${approved?' is-approved':''}${row.assetId===focusAssetId?' is-targeted':''}" data-ca-asset="${h(row.assetId)}"${row.assetId===focusAssetId?' aria-current="true"':''}>
-      <a class="ca-image" href="#assets/images?asset=${encodeURIComponent(row.assetId)}" data-ca-details="${h(row.assetId)}" aria-label="${h(text('details')+' · '+title)}">${image(row,{alt:title})}</a>
+      <button type="button" class="ca-image" data-ca-select="${h(row.assetId)}" aria-pressed="${row.assetId===focusAssetId}" aria-label="${h(text('details')+' · '+title)}">${image(row,{alt:title})}</button>
       <div class="ca-media-copy"><strong title="${h(title)}">${h(title)}</strong><span class="ca-media-status">${h(approved?text(view==='trash'?'approvedBeforeDelete':'current'):dateText(row.createdAt)||text('review'))}</span><small class="ca-media-origin" title="${h(provenance)}">${h(provenance)}</small><small class="ca-file-name" title="${h(row.file||text('fileUnknown'))}">${h(row.file||text('fileUnknown'))}</small><small class="ca-media-dimensions"${row.width&&row.height?'':` title="${h(text('dimensionsUnknown'))}"`}>${h(dimensions)}</small></div>
       <div class="ca-media-actions">${detailLink(row)}${previewButton(row)}</div>
       </article>`;
@@ -75,7 +80,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   }
   function renderOverview() {
     const key=JSON.stringify(['overview',items,listError,listBusy,view]);if(key===contentKey)return;contentKey=key;
-    mediaById.clear();
+    mediaById.clear();el('.character-assets')?.setAttribute('data-ca-active','false');
     el('[data-ca-content]').innerHTML=items.length?`<section class="ca-overview"><header class="ca-section-heading"><h2>${h(text(view==='trash'?'trash':'characters'))}</h2><span>${h(text('count',{count:total}))}</span></header>${view==='trash'?`<p class="ca-hint">${h(text('trashHelp'))}</p>`:''}<div class="ca-character-grid">${items.map(row=>listCard(row)).join('')}</div></section>`:`<div class="ca-empty"><span class="ca-empty-icon">${icon(view==='trash'?'trash-2':'image')}</span><h2>${h(text(listError?'error':query?'noMatches':view==='trash'?'emptyTrash':'empty'))}</h2><p>${h(text(view==='trash'?'trashHelp':'emptyHelp'))}</p>${listError?button(text('retry'),'refresh'):''}</div>`;
     if(listBusy&&!items.length)showLoading();
   }
@@ -84,26 +89,44 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   }
   function renderDetail() {
     if(!payload||!root)return;
-    const key=JSON.stringify([payload.character,payload.canonical,payload.preview,payload.approved,history,historyTotal,payload.generatedCount,payload.history?.generatedCount,view,restoring,focusAssetId]);
+    const key=JSON.stringify([payload.character,payload.canonical,payload.preview,payload.approved,history,historyTotal,payload.generatedCount,payload.history?.generatedCount,view,restoring,historyFilter]);
     if(key===contentKey)return;
     contentKey=key;mediaById.clear();
     const character=payload.character,draft=character.identityStatus==='draft'&&!character.archived,headerImage=payload.canonical||payload.preview,headerLabel=text(character.archived?'archived':draft?'candidatePreview':character.representativePending?'sourceRepresentative':'baseline'),approved=(Array.isArray(payload.approved)?payload.approved:[]).filter(row=>[...coreRoles,...CHARACTER_BODY_REFERENCE_ROLES].includes(row.role));
     const core=approved.filter(row=>coreRoles.includes(row.role)),extra=approved.filter(row=>CHARACTER_BODY_REFERENCE_ROLES.includes(row.role));
-    if(headerImage?.assetId)mediaById.set(headerImage.assetId,headerImage);
-    el('[data-ca-content]').innerHTML=`<header class="ca-character-heading">
+    if(headerImage?.assetId)mediaById.set(headerImage.assetId,headerImage);for(const row of history)mediaById.set(row.assetId,row);
+    el('.character-assets')?.setAttribute('data-ca-active','true');
+    const filters=[['all',getLocale()==='ko'?'전체':'All'],['candidate',getLocale()==='ko'?'얼굴 후보':'Face candidates'],['replaced',getLocale()==='ko'?'교체된 참조':'Replaced references'],['generated',getLocale()==='ko'?'생성된 이미지':'Generated images'],['existing',text('existingAsset')]];
+    el('[data-ca-content]').innerHTML=`<div class="ca-detail-layout"><div class="ca-detail-main"><div class="ca-v2-breadcrumb">${button(text('all'),'all')}<span aria-hidden="true">›</span><strong>${h(character.name||text('unnamed'))}</strong></div><header class="ca-character-heading">
       <a class="ca-baseline${headerImage?.assetId===focusAssetId?' is-targeted':''}" href="#assets/images?asset=${encodeURIComponent(headerImage?.assetId||'')}" data-ca-details="${h(headerImage?.assetId||'')}" data-ca-summary-asset="${h(headerImage?.assetId||'')}" aria-label="${h(text('details')+' · '+headerLabel)}">${image(headerImage,{large:true,alt:headerLabel})}</a>
       <div class="ca-character-info"><div class="ca-title-copy"><span class="ca-eyebrow">${h(text(character.archived?'archived':view==='trash'?'inTrash':draft?'draft':character.representativePending?'sourceRepresentative':character.parentId?'parent':'baseline'))}</span><h2>${h(character.name||text('unnamed'))}</h2><p class="ca-character-counts"><span>${draft?h(text('candidateCount',{count:character.candidateCount||0})):h(text('approvedCount',{count:approved.length}))}</span><span>${h(text('generatedCount',{count:Number(payload.generatedCount??payload.history?.generatedCount)||0}))}</span></p>${draft?`<p>${h(text('draftHelp'))}</p>`:character.representativePending?`<p>${h(text('sourceRepresentativeHelp'))}</p>`:''}</div>
       ${appearanceDetails(character)}
-      <div class="ca-character-actions"><div class="ca-main-actions">${view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(character.id)}">${h(text('openComposer'))} ${icon('arrow-up-right')}</a>`:''}${detailLink(headerImage)}${previewButton(headerImage)}</div><div class="ca-lifecycle-actions">${character.canRestore?button(text('restore'),'restore',restoring?'disabled':''):view!=='trash'?button(text('moveToTrash'),'trash-character',restoring?'disabled':''):''}${character.canPermanentlyDelete?`<button type="button" class="button asset-delete-danger" data-ca-action="permanent-delete">${h(text('permanentDelete'))}</button>`:''}</div></div></div></header>
+      <div class="ca-character-actions"><div class="ca-main-actions">${view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(character.id)}">${h(text('openComposer'))} ${icon('arrow-up-right')}</a>`:''}${detailLink(headerImage)}${previewButton(headerImage)}</div><div class="ca-lifecycle-actions">${button(text('refresh'),'refresh')}${character.canRestore?button(text('restore'),'restore',restoring?'disabled':''):view!=='trash'?button(text('moveToTrash'),'trash-character',restoring?'disabled':''):''}${character.canPermanentlyDelete?`<button type="button" class="button asset-delete-danger" data-ca-action="permanent-delete">${h(text('permanentDelete'))}</button>`:''}</div></div></div></header>
       ${view==='trash'?`<p class="ca-trash-notice">${h(text(character.archived?'archiveHelp':'deletedHelp'))}</p>`:''}
       <p class="ca-read-error" data-ca-detail-error role="status" hidden></p>
       ${!character.archived&&!draft?`<section class="ca-approved"><header class="ca-section-heading"><h2>${h(text(view==='trash'?'approvedBeforeDelete':'approved'))}</h2><span>${core.length} / 7</span></header><p class="ca-hint">${h(text(view==='trash'?'deletedHelp':'approvedHelp'))}</p>
-      ${core.length?`<div class="ca-reference-grid">${core.map(row=>mediaCard(row,{role:row.role,approved:true})).join('')}</div>`:`<p class="ca-hint">${h(text('noApproved'))}</p>`}
-      ${extra.length?`<details class="ca-optional"><summary>${h(text('optional',{count:extra.length}))}</summary><div class="ca-reference-grid">${extra.map(row=>mediaCard(row,{role:row.role,approved:true})).join('')}</div></details>`:''}</section>`:''}
-      <section class="ca-history"><header class="ca-section-heading"><h2>${h(text(draft?'candidateHistory':'history'))}</h2><span>${historyTotal}</span></header><p class="ca-hint">${h(text(draft?'candidateHistoryHelp':'historyHelp'))}</p><p class="ca-hint ca-target-feedback" data-ca-target-feedback role="status" hidden></p>
-      ${history.length?`<div class="ca-history-grid">${history.map(row=>mediaCard(row,{approved:approved.some(value=>value.assetId===row.assetId)})).join('')}</div>`:`<p class="ca-hint">${h(text('noHistory'))}</p>`}
-      ${button(text('more'),'history-more',`data-ca-history-more${history.length>=historyTotal?' hidden':''}`)}</section>`;
-    renderDetailError();markTarget();
+      <div class="ca-approved-rows">${core.length?`<div class="ca-reference-grid">${core.map(row=>mediaCard(row,{role:row.role,approved:true})).join('')}</div>`:`<p class="ca-hint">${h(text('noApproved'))}</p>`}
+      ${extra.length?`<details class="ca-optional" open><summary>${h(text('optional',{count:extra.length}))}</summary><div class="ca-reference-grid">${extra.map(row=>mediaCard(row,{role:row.role,approved:true})).join('')}</div></details>`:''}</div></section>`:''}
+      <section class="ca-history"><header class="ca-section-heading"><h2>${h(text(draft?'candidateHistory':'history'))}</h2><span>${historyTotal}</span></header><p class="ca-hint">${h(text(draft?'candidateHistoryHelp':'historyHelp'))}</p><nav class="ca-history-filters" aria-label="${h(text('history'))}">${filters.map(([value,label])=>`<button type="button" data-ca-filter="${value}" aria-pressed="${historyFilter===value}">${h(label)} <small>${characterAssetHistoryRows(history,value,approved).length}</small></button>`).join('')}</nav><p class="ca-hint ca-target-feedback" data-ca-target-feedback role="status" hidden></p>
+      ${history.length?`<div class="ca-history-grid">${characterAssetHistoryRows(history,historyFilter,approved).map(row=>mediaCard(row,{approved:approved.some(value=>value.assetId===row.assetId)})).join('')}</div>`:`<p class="ca-hint">${h(text('noHistory'))}</p>`}
+      ${button(text('more'),'history-more',`data-ca-history-more${history.length>=historyTotal?' hidden':''}`)}</section></div><aside class="ca-inspector" data-ca-inspector></aside></div>`;
+    renderInspector();renderDetailError();markTarget();
+  }
+  function renderInspector(){
+    const holder=el('[data-ca-inspector]');if(!holder)return;
+    const row=mediaById.get(focusAssetId);holder.dataset.collapsed=String(!row);el('.ca-detail-layout')?.setAttribute('data-inspector-open',String(Boolean(row)));
+    if(!row){holder.innerHTML=`<span class="ca-inspector-rail-label">${h(text('details'))}</span>`;return;}
+    const approved=(payload.approved||[]).find(value=>value.assetId===row.assetId),current=(payload.approved||[]).find(value=>value.assetId!==row.assetId&&(row.roles||[]).includes(value.role));
+    const title=(row.roles||[]).map(roleText).join(' · ')||text('baseline'),details=inspectorDetails.get(row.assetId),prompt=details?.originalMetadata?.positive||details?.metadata?.positive;
+    holder.innerHTML=`<header><h3>${h(getLocale()==='ko'?'선택한 이미지':'Selected image')}</h3>${button(getLocale()==='ko'?'닫기':'Close','close-inspector')}</header><div class="ca-inspector-scroll"><div class="ca-inspector-image">${image(row,{large:true,alt:title})}<span class="ca-inspector-status${approved?' is-approved':''}">${h(text(approved?'current':'review'))}</span></div><h3>${h(title)}</h3><p class="ca-hint">${h(dateText(row.createdAt))}${row.width&&row.height?' · '+row.width+' × '+row.height:''}${row.format?' · '+h(row.format.toUpperCase()):''}</p><dl class="ca-inspector-facts"><div><dt>${h(text('source'))}</dt><dd>${h(text(row.provenance==='inherited'?'inheritedAsset':row.generated===true?'generatedAsset':row.generated===false?'existingAsset':'source'))}</dd></div>${current?`<div><dt>${h(getLocale()==='ko'?'지금 승인된 것':'Currently approved')}</dt><dd><button type="button" data-ca-select="${h(current.assetId)}">${h(roleText(current.role))} ${icon('chevron-right')}</button></dd></div>`:''}</dl><h4>${h(text('prompt'))}</h4><p class="ca-inspector-prompt">${h(prompt||text(inspectorBusy?'loading':'noPrompt'))}</p></div><footer>${previewButton(row)}${detailLink(row)}${view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(characterId)}">${h(text('openComposer'))}</a>`:''}<p>${h(getLocale()==='ko'?'승인 교체는 캐릭터 컴포저에서 합니다.':'Change approved references in Character Composer.')}</p></footer>`;
+  }
+  async function selectImage(id){
+    if(!mediaById.has(id))return;focusAssetId=id;targetScrollPending=false;inspectorRead?.abort();inspectorBusy=!inspectorDetails.has(id);renderInspector();
+    root.querySelectorAll('.ca-media-card').forEach(card=>{const selected=card.dataset.caAsset===id;card.classList.toggle('is-targeted',selected);card.querySelector('[data-ca-select]')?.setAttribute('aria-pressed',String(selected));});
+    if(!inspectorBusy)return;const controller=inspectorRead=new AbortController(),own=characterId;
+    try{const data=await get('/api/gallery/images/'+encodeURIComponent(id),controller);if(root&&!controller.signal.aborted&&characterId===own&&focusAssetId===id&&data.id===id){inspectorDetails.set(id,data);while(inspectorDetails.size>32)inspectorDetails.delete(inspectorDetails.keys().next().value);}}
+    catch{/* Asset details remains the recovery path for unavailable metadata. */}
+    finally{if(root&&characterId===own&&focusAssetId===id&&!controller.signal.aborted){inspectorBusy=false;renderInspector();}}
   }
   function markTarget() {
     if(!focusAssetId||!root)return;
@@ -162,7 +185,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     if(id&&!safeId(id))return;
     const nextAsset=safeId(asset)?asset:'';
     if(id===characterId&&payload&&nextView===view&&nextAsset===focusAssetId)return;
-    const sameCharacter=id===characterId&&payload&&nextView===view;
+    const sameCharacter=id===characterId&&payload&&nextView===view;if(!sameCharacter)historyFilter='all';
     const changedView=nextView!==view;
     preview.close();detailRead?.abort();detailEpoch++;detailBusy=false;characterId=id;focusAssetId=nextAsset;targetScrollPending=Boolean(nextAsset);view=nextView;contentKey='';restoreError=false;
     if(!sameCharacter){payload=null;history=[];}
@@ -208,12 +231,15 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       <dialog class="ca-restore-dialog" data-ca-restore-dialog aria-labelledby="ca-restore-title"><h2 id="ca-restore-title">${h(text('restoreTitle'))}</h2><p>${h(text('restoreHelp'))}</p><div>${button(text('cancel'),'cancel-restore')}${button(text('restore'),'confirm-restore')}</div></dialog></section>`;
     navigation.mount(root,{signal});
     root.addEventListener('click',event=>{
-      const target=event.target.closest('[data-ca-character],[data-ca-preview],[data-ca-details],[data-ca-action]');if(!target)return;
+      const target=event.target.closest('[data-ca-character],[data-ca-preview],[data-ca-details],[data-ca-action],[data-ca-select],[data-ca-filter]');if(!target)return;
+      if(target.hasAttribute('data-ca-select')){void selectImage(target.dataset.caSelect);return;}
+      if(target.hasAttribute('data-ca-filter')){historyFilter=target.dataset.caFilter;contentKey='';renderDetail();return;}
       if(target.hasAttribute('data-ca-character')){select(target.dataset.caCharacter);return;}
       if(target.hasAttribute('data-ca-details')){if(typeof openMedia==='function'){event.preventDefault();openMedia(target.dataset.caDetails,{mediaType:'image',origin:target.closest('.ca-media-card,.ca-character-heading')||target});}return;}
       if(target.hasAttribute('data-ca-preview')){const row=mediaById.get(target.dataset.caPreview);if(row)preview.open({...row,mediaType:'image',title:(row.roles||[]).map(roleText).join(' · ')||text('baseline')},{origin:target});return;}
       const action=target.dataset.caAction;
       if(action==='all')select('');
+      else if(action==='close-inspector'){inspectorRead?.abort();inspectorBusy=false;focusAssetId='';renderInspector();root.querySelectorAll('.ca-media-card.is-targeted').forEach(card=>card.classList.remove('is-targeted'));}
       else if(action==='trash')select('',{nextView:view==='trash'?'active':'trash'});
       else if(action==='restore'&&payload?.character.canRestore&&!restoring)askLifecycle('restore');
       else if(action==='trash-character'&&payload&&view==='active'&&!restoring)askLifecycle('trash');
@@ -234,6 +260,6 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     },{capture:true,signal});
     const {id,asset}=readRoute();void loadList();if(id)select(id,{write:false,asset});schedule();
   }
-  function unmount(){clearTimeout(timer);clearTimeout(searchTimer);listRead?.abort();detailRead?.abort();listEpoch++;detailEpoch++;preview.close();permanentDeletion.unmount();navigation.dispose();events?.abort();root=win=events=null;payload=null;mediaById.clear();listBusy=detailBusy=false;restoreRequest=null;}
+  function unmount(){clearTimeout(timer);clearTimeout(searchTimer);listRead?.abort();detailRead?.abort();inspectorRead?.abort();listEpoch++;detailEpoch++;preview.close();permanentDeletion.unmount();navigation.dispose();events?.abort();root=win=events=null;payload=null;mediaById.clear();listBusy=detailBusy=false;restoreRequest=null;}
   return {mount,unmount};
 }

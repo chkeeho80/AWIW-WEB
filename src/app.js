@@ -22,6 +22,7 @@ import { createGlobalTaskStatus } from './global-task-status.js';
 import { createSidebar, sidebarMobileViewport } from './sidebar.js';
 import { createHomeWorkspace } from './home-workspace.js';
 import { createShellSearch } from './shell-search.js';
+import { renderModelLibraryTabs, libraryNavigationLeaves } from './library-navigation.js';
 import { createResourceMonitor } from './resource-monitor.js';
 import { createComfyStatus } from './comfy-status.js';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
@@ -51,7 +52,7 @@ const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>
 const toast = notifications.show;
 const state = {category:'assets',leaf:'models',navOpen:false,lastLeaves:{}};
 const componentPreferences = createComponentPreferences({onChange:componentsPreferenceChanged});
-const visibleLeaves = category => category.id === 'assets' ? assetLeavesWithComponents(category.leaves, componentPreferences.get().visible) : category.leaves;
+const visibleLeaves = category => category.id === 'assets' ? libraryNavigationLeaves(assetLeavesWithComponents(category.leaves, componentPreferences.get().visible)) : category.leaves;
 let mountedRoute='',mountedUtilityQuery='',homeNavigationHash='';
 const assetNavigation=createAssetNavigation({location,history,capture:captureAssetOrigin,apply:applyAssetRoute});
 const showModel=(id,options={})=>assetNavigation.show({type:'model',id},options);
@@ -160,12 +161,14 @@ function navLink(c) {
   return '<div class="nav-group" data-nav-group="'+c.id+'"><a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+(c.id==='home'?icon('grid-2x2'):renderNavigationIcon(c.id))+'<span class="nav-name">'+name+'</span></a>'+children+'</div>';
 }
 function sectionNavigation(category) {
-  return visibleLeaves(category).map(leaf=>'<a href="#'+category.id+'/'+leaf[0]+'" '+(leaf[0]===state.leaf?'aria-current="page"':'')+'>'+escapeHtml(leafName(leaf))+'</a>').join('');
+  const activeLeaf=category.id==='assets'&&state.leaf==='components'?'models':state.leaf;
+  return visibleLeaves(category).filter(leaf=>category.id!=='assets'||leaf[0]!=='components').map(leaf=>'<a href="#'+category.id+'/'+leaf[0]+'" '+(leaf[0]===activeLeaf?'aria-current="page"':'')+'>'+escapeHtml(leafName(leaf))+'</a>').join('');
 }
 function componentsPreferenceChanged(next,previous) {
   if(!next.loaded||next.visible===previous.visible)return;
   syncNav();
   if(state.category==='assets')$('#section-navigation').innerHTML=sectionNavigation(categories[0]);
+  const tabs=$('[data-model-library-tabs]');if(tabs)tabs.outerHTML=renderModelLibraryTabs({active:state.leaf,componentsVisible:next.visible});
   localModels.refreshLibraryScope();
 }
 const sidebar = createSidebar({icon,translate:t});
@@ -211,6 +214,7 @@ function renderRoute({restoreCurrent=false}={}) {
   document.body.dataset.workspace=category.id;
   document.body.dataset.workspaceLeaf=leaf[0];
   $('#breadcrumb').innerHTML = '<strong>'+escapeHtml(headerTitle)+'</strong>';
+  document.documentElement.style.setProperty('--studio-title-space', Math.min(260, Math.ceil($('#breadcrumb strong').offsetWidth) + 52) + 'px');
   $('#section-navigation').innerHTML = sectionNavigation(category);
   $('#section-navigation').hidden=activityPage;
   contentRatings.attach($('#section-navigation'),{enabled:category.id==='civitai',prompt:leaf[0]!=='studio'});
@@ -220,8 +224,8 @@ function renderRoute({restoreCurrent=false}={}) {
   $('#page-heading').innerHTML = '<h1>'+escapeHtml(pageTitle)+'</h1>';
   const host=$('#workspace-content');
   if(category.id==='home'){host.innerHTML='<div id="home-content"></div>';homeWorkspace.mount($('#home-content'));}
-  else if(liveModels) {host.innerHTML='<div id="models-content">'+localModels.render()+'</div>';localModels.mount($('#models-content'));}
-  else if(category.id==='assets'&&leaf[0]==='components') {host.innerHTML='<div id="components-content">'+localComponents.render()+'</div>';localComponents.mount($('#components-content'));}
+  else if(liveModels) {host.innerHTML=renderModelLibraryTabs({active:'models',componentsVisible:componentPreferences.get().visible})+'<div id="models-content">'+localModels.render()+'</div>';localModels.mount($('#models-content'));}
+  else if(category.id==='assets'&&leaf[0]==='components') {host.innerHTML=renderModelLibraryTabs({active:'components',componentsVisible:componentPreferences.get().visible})+'<div id="components-content">'+localComponents.render()+'</div>';localComponents.mount($('#components-content'));}
   else if(category.id==='assets'&&leaf[0]==='prompts') {host.innerHTML='<div id="prompt-content"></div>';prompts.mount($('#prompt-content'),'saved');}
   else if(category.id==='assets'&&leaf[0]==='production') {host.innerHTML='<div id="production-assets-content"></div>';productionAssets.mount($('#production-assets-content'));}
   else if(category.id==='assets'&&leaf[0]==='characters') {host.innerHTML='<div id="character-assets-content"></div>';characterAssets.mount($('#character-assets-content'));}

@@ -118,4 +118,6 @@ Object.assign(en,{referenceNeedsFace:'Choose a representative image in Candidate
 Object.assign(ko,{referenceNeedsFace:'얼굴 후보에서 대표 기준 이미지를 선택한 뒤 참조를 만드세요. 각 결과의 캐릭터 일관성을 확인하세요.'});
 Object.assign(en,{openCharacterAssets:'Open Character assets',candidateArchive:'Other candidates · {count}'});
 Object.assign(ko,{openCharacterAssets:'캐릭터 자산에서 보기',candidateArchive:'다른 후보 이력 · {count}개'});
+Object.assign(en,{reviewReference:'Review reference',reviewReferenceHelp:'Choose a generated view to compare it with the representative image. Approve only the same character.',productionSteps:'Character production steps',stepAppearance:'Appearance',stepIdentity:'Reference face',stepReferences:'Reference views',stepReview:'Review',stepVideo:'Use in video'});
+Object.assign(ko,{reviewReference:'참조 확인',reviewReferenceHelp:'생성된 시점을 선택해 대표 이미지와 비교하세요. 같은 캐릭터로 보이는 이미지만 승인하세요.',productionSteps:'캐릭터 제작 단계',stepAppearance:'외형 설정',stepIdentity:'기준 얼굴 확정',stepReferences:'시점 생성',stepReview:'비교 · 승인',stepVideo:'영상에 사용'});
 registerMessages('characterStudio',{en,ko});

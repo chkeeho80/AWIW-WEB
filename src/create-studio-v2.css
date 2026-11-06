@@ -1,0 +1,80 @@
+/* Image studio shares the stage / direction dock / inspector structure of Video. */
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] { gap:0; background:var(--background); }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] > .composer-workbar { flex:0 0 0; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-create-pane { gap:0; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-scroll { display:flex; flex:1; padding:0; min-height:0; overflow:hidden; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-columns.studio-layout { display:grid; flex:1; grid-template-columns:minmax(0,1fr) 8px 400px; gap:0; margin:0; width:100%; max-width:none; min-height:0; overflow:hidden; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=settings] { grid-column:3; grid-row:1; border-left:1px solid var(--line); background:var(--surface); overflow:auto; padding:18px 22px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=settings] > .ci-column-body { overflow:visible; container:none; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] :is(.ci-form,.ci-form>fieldset,.studio-ingredients,.studio-authoring,.studio-settings-grid,.studio-finishing) { display:contents; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-form] { display:flex; flex-direction:column; min-width:0; gap:18px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=settings] :is(.ci-column-heading,.studio-workarea-heading,.studio-card-head) { display:none; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-divider=main] { grid-column:2; grid-row:1; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-v2-main { grid-column:1; grid-row:1; display:flex; flex-direction:column; gap:14px; min-width:0; min-height:0; padding:18px 14px 18px 28px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=result] { flex:1; min-height:200px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=result] > .ci-column-heading { flex:none; height:34px; min-height:34px; margin:10px 18px 0; padding:0; border:0; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=result] :is(.studio-kicker,.studio-pane-description,.studio-pane-icon,.composer-region-collapse) { display:none; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=result] h2 { margin:0; font-size:14px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=result] > .ci-column-body { display:flex; flex:1; min-height:0; padding:0 18px 14px; overflow:hidden; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-results { display:flex; flex:1; flex-direction:column; align-content:normal; min-height:0; min-width:0; gap:8px; max-width:none; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-result-header { flex:none; min-height:16px; font-size:12px; color:var(--muted); }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-stage { flex:1; width:100%; height:auto; min-height:200px; max-height:none; aspect-ratio:auto; border:0; border-radius:10px; background:var(--background); }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-image-open { position:absolute; inset:0; width:100%; height:100%; margin:0; border:0; background:transparent; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-stage :is(.ci-image-open>img,.ci-live-preview,.ci-live-preview>img) { width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-empty .studio-empty-symbol {display:grid;place-items:center;width:52px;height:52px;margin:0 auto 16px;}
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-empty .icon {width:34px;height:34px;opacity:.5;}
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-live-preview { position:absolute; inset:0; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-result-actions { display:flex; flex-wrap:wrap; gap:6px; padding:0; min-height:34px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-result-actions .button { min-height:32px; font-size:12px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-files { flex:none; display:flex; flex-wrap:nowrap; gap:6px; overflow:auto; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-files .button { width:64px; height:42px; padding:2px; border-radius:6px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-files img { width:100%; height:100%; object-fit:cover; border-radius:4px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-results > h2 { display:none; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-list { display:flex; flex:none; flex-wrap:nowrap; max-height:64px; padding:0; gap:6px; overflow:auto; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run { width:72px; flex:0 0 72px; padding:2px; border-radius:6px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run img { width:100%; height:48px; object-fit:cover; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run small { display:none; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-section { min-width:0; display:flex; flex-direction:column; gap:10px; padding:0 0 18px; margin:0; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; box-shadow:none; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-section h2 { font-size:14px; font-weight:600; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model { order:0; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-loras] { order:1; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-generation { order:2; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-upscale-section { order:3; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-refiner-section { order:4; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-output { order:5; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-prompt-options { order:6; font-size:12px; color:var(--muted); }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-prompt-options > div { display:grid; gap:10px; padding-top:12px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] :is(input:not([type=checkbox]),select) { height:36px; font-size:13px; border-radius:8px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model-config { font-size:12px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model-config :is(p,small) { font-size:12px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-generation-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-number-field { width:auto; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-seed-setting { grid-column:1/-1; display:flex; align-items:end; gap:8px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-sampling-grid { display:grid; grid-template-columns:1fr; padding-top:0; border:0; gap:10px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] :is(.ci-sampling-values,.ci-sampling-options) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-width:none; width:100%; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-v2-dock { position:relative; flex:none; border:1px solid var(--border-strong,var(--line)); border-radius:14px; background:var(--surface-2); padding:12px 16px 8px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-prompt-fields { display:block; margin:0; padding:0; min-width:0; border:0; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-prompts { padding:0; border:0; gap:0; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-prompts .studio-workarea-heading { display:none; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-prompts > .field > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-prompts textarea[data-ci-field=prompt] { min-height:56px; height:64px; max-height:200px; border:0; background:transparent; padding:2px 0; font-size:15px; line-height:1.6; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-execution] { margin:0; min-height:48px; height:auto; padding:4px 0 0; background:transparent; border:0; border-radius:0; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-execution] .composer-execution-marker { display:none; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-execution] .creation-dock-status { padding-left:190px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-execution][data-active=false][data-state=ready] .creation-dock-status { display:none; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-execution] .composer-execution-actions { margin-left:auto; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-remix { position:absolute; z-index:15; left:16px; bottom:13px; width:170px; margin:0; border:0; border-radius:8px; background:transparent; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-remix > summary { margin:0; padding:8px 12px; min-height:34px; font-size:13px; border:1px solid var(--accent); border-radius:8px; background:transparent; color:var(--accent); }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-body { position:absolute; left:0; bottom:calc(100% + 8px); width:min(440px,calc(var(--awiw-viewport-width,100vw) - var(--sidebar-width,232px) - 80px)); max-height:calc(var(--awiw-viewport-height,100dvh) - 220px); overflow:auto; padding:16px; background:var(--surface-3); border:1px solid var(--line); border-radius:14px; box-shadow:0 16px 40px #0008; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-result-settings { flex:none; font-size:12px; max-height:180px; overflow:auto; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-result-settings summary { color:var(--muted); }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-check { font-size:12px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-lora-list { max-height:280px; overflow:auto; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-columns.studio-layout,
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-columns.studio-layout { display:flex; flex-direction:column; overflow:auto; padding:12px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-v2-main,
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-v2-main { padding:0; flex:none; min-height:640px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=result],
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=result] { flex:none; height:440px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=settings],
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=settings] { margin-top:14px; padding:18px; flex:none; order:2; border:1px solid var(--line); border-radius:14px; }

@@ -12,6 +12,7 @@ import { renderMusicAuthor, renderMusicGeneration, renderMusicStudioHeading, ren
 import { renderComposerExecution, paintComposerExecution } from './composer-execution.js';
 import { renderComposerIconButton, renderComposerIconLink } from './composer-controls.js';
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
+import { logicalRect } from './ui-geometry.js';
 import { createComposerWorkSession, workText } from './composer-work-session.js';
 import { renderComposerStart, composerStartText } from './composer-start.js';
 import { createComposerRecentAudio } from './composer-recent-audio.js';
@@ -288,12 +289,16 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     return `<div class="cm-scroll"${hasWork()?'':' hidden'}>${renderMusicStudioHeading()}<form id="cm-form" class="cm-columns" data-cm-idea-collapsed="${regions.ideaCollapsed}" data-cm-listen-collapsed="${regions.listenCollapsed}"><div class="cm-author" id="cm-idea-region">${railMarkup('idea')}${author.setup}${renderGeneration()}</div>${dividerMarkup('idea')}<div class="cm-writing">${author.lyrics}</div>${dividerMarkup('listen')}<aside class="cm-side" id="cm-listen-region">${railMarkup('listen')}<section class="cm-card cm-listen-card"><div class="cm-heading composer-panel-header">${renderMusicWorkareaHeading('result','studioOutputKicker')}<div class="cm-heading-actions">${button('library', tr('library'))}${headerCollapse('listen')}</div></div><p class="cm-card-intro">${tr('studioListenHelp')}</p><span class="cm-muted" data-cm-result-status></span><div class="cm-preview" data-cm-preview></div><p class="cm-error" data-cm-playback-error></p><p class="cm-error" data-cm-result-error></p><div class="cm-actions" data-cm-result-actions></div><details class="cm-record-settings" data-cm-record-settings hidden><summary>${tr('recordSettings')}</summary><div data-cm-record-settings-body></div></details></section><section class="cm-card cm-history-card"><div class="cm-heading composer-panel-header"><h2>${tr('history')}</h2></div><p class="cm-error" data-cm-history-error></p><div class="cm-history" data-cm-history></div></section></aside></form></div>${renderComposerExecution({ label: tr('generation'), attributes: 'data-cm-active', titleAttributes:'data-cm-requirement', detailAttributes: 'data-cm-connection data-cm-error', actions })}<dialog class="cm-source-picker composer-work-dialog" data-cm-source-picker><header class="cm-heading"><h2>${tr('chooseSource')}</h2>${button('close-source-picker',tr('closeSourcePicker'))}</header><label class="field"><span class="sr-only">${tr('searchSource')}</span><input type="search" data-cm-source-query placeholder="${esc(tr('searchSource'))}"></label><div class="cm-source-list" data-cm-source-list></div></dialog>`;
   }
   function render() {
-    return `<section class="cm-workspace">${workSession.render()}<div data-cm-start></div></section>`;
+    return `<section class="cm-workspace" data-writing-layout="v2">${workSession.render()}<div data-cm-start></div></section>`;
   }
   function ensureWorkbench() {
     if(!host||!hasWork()||host.querySelector('.cm-scroll'))return;
     host.querySelector('.cm-workspace').insertAdjacentHTML('beforeend',renderWorkbench());
-    const columns=host.querySelector('.cm-columns'),remaining=other=>Math.max(0,columns.getBoundingClientRect().width-columns.querySelector(other).getBoundingClientRect().width-300-readPanelGeometry(columns).dividerWidth*2);
+    const columns=host.querySelector('.cm-columns'),side=columns.querySelector('.cm-side');
+    // One native form owns authoring and execution. The inspector changes place,
+    // while the same controls, selected engine and draft stay attached to it.
+    side.querySelector('.cm-listen-card').before(columns.querySelector('.cm-generation-card'));
+    const remaining=other=>Math.max(0,logicalRect(columns).width-logicalRect(columns.querySelector(other)).width-300-readPanelGeometry(columns).dividerWidth*2);
     splitters=bindComposerSplitters(columns,{key:'awiw.composer.music.regions',storage,splitters:[{selector:'[data-cm-region-resize="idea"]',panel:'.cm-author',variable:'--cm-idea-width',min:300,max:()=>remaining('.cm-side'),direction:1,isCollapsed:()=>regions.ideaCollapsed},{selector:'[data-cm-region-resize="listen"]',panel:'.cm-side',variable:'--cm-listen-width',min:220,max:()=>remaining('.cm-author'),direction:-1,isCollapsed:()=>regions.listenCollapsed}]});
   }
   function clearWorkbench() {

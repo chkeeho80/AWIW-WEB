@@ -1,0 +1,76 @@
+/* Image and video editing keep real tools on a narrow rail, controls beside it,
+   and reserve the remaining area for the source and rendered result. */
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] { display:grid; grid-template-columns:84px minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:14px; padding:16px 24px 0 20px; box-sizing:border-box; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] > :is([data-image-basic],[data-image-ai]) { grid-column:2; grid-row:1; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .image-editor-kinds { display:flex; flex-direction:column; align-items:stretch; align-self:stretch; grid-column:1; grid-row:1; width:auto; margin:0 0 76px; padding:8px 6px; gap:2px; border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:auto; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .image-editor-kinds .button { flex:none; white-space:normal; min-height:54px; width:100%; padding:6px 3px; font-size:12px; font-weight:400; border:0; background:transparent; border-radius:8px; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .image-editor-kinds [data-image-edit-kind] { min-height:28px; padding:5px 0; color:var(--subtle); font-size:11px; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .image-editor-kinds :is([aria-pressed=true],[aria-selected=true]) { background:var(--accent-soft); color:var(--accent); }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ipp-tool-rail { display:none; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ipp-layout { grid-template-columns:minmax(0,1fr); gap:0; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ipp-workspace { --ipp-inspector:340px; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] :is(.ipp-header,.ie-header) { min-height:34px; height:34px; border:0; background:transparent; padding:0 0 10px; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-header > div { display:none; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-layout { display:grid; grid-template-columns:var(--ie-settings-width,360px) 14px minmax(0,1fr); gap:0; min-height:0; overflow:hidden; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-settings { grid-column:1; grid-row:1; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-layout > .composer-region-divider { grid-column:2; grid-row:1; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-canvas-panel { grid-column:3; grid-row:1; min-height:0; border:0; background:transparent; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-canvas-body { min-height:0; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-canvas-heading { padding:0 0 10px; min-height:34px; height:34px; border:0; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-viewport { padding:18px; border:1px solid var(--line); border-radius:14px; background:var(--background); }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-controls { padding:18px; scrollbar-gutter:auto; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-settings-heading { border:0; min-height:46px; padding:12px 18px 0; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] :is(.ie-settings-heading,.ie-control-section h3) { font-size:14px; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] :is(.ie-controls,.ipp-lut-controls) :is(input:not([type=checkbox]),select) { min-height:36px; font-size:13px; border-radius:8px; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-workspace .button { min-height:34px; font-size:12px; border-radius:8px; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] :is(.ie-help,.ie-mask-summary,.ie-controls p,.ipp-field) { font-size:12px; line-height:1.55; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] :is(.ie-action-footer,.ipp-footer) { min-height:64px; height:auto; flex:none; margin-top:12px; border-top:1px solid var(--line); background:var(--surface); }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-memory-guide { border:0; padding:0; background:transparent; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-selection-toolbar { border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:10px; }
+:root[data-ui=studio] #main .image-editor-workspace[data-edit-layout=v2] .ie-control-actions { gap:6px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] { height:calc(var(--awiw-viewport-height,100dvh) - 60px); min-height:0; flex:1; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-layout { --ev-settings-width:360px; grid-template-columns:84px var(--ev-settings-width) 14px minmax(0,1fr); gap:14px; padding:16px 24px 0 20px; background:var(--background); border:0; border-radius:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-layout.is-collapsed { grid-template-columns:84px 44px 14px minmax(0,1fr); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] :is(.ev-toolrail,.ev-settings) { border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-toolrail { padding:8px 6px; gap:2px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-toolrail > button { min-height:58px; padding:6px 2px; font-size:12px; border-radius:8px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-toolrail > button span { font-size:12px; white-space:normal; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-toolrail > button[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); box-shadow:none; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-settings-scroll { padding:18px; scrollbar-gutter:auto; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-settings > .ev-panel-header { min-height:48px; padding:16px 18px 0; border:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-settings h2 { font-size:16px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-section { padding:0; background:transparent; border:0; border-radius:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] :is(.ev-help,.ev-field>span,.ev-settings small) { font-size:12px; line-height:1.55; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview { display:flex; flex-direction:column; border:0; background:transparent; overflow:hidden; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview > .ev-panel-header { flex:none; min-height:34px; padding:0 0 12px; border:0; background:transparent; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-canvas-heading > h1 { display:none; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-video-stage { flex:1; min-height:200px; padding:18px; border:1px solid var(--line); border-radius:14px; background:var(--background); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-timing { flex:none; border:1px solid var(--line); border-radius:14px; background:var(--surface); margin-top:12px; padding:12px 16px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-timeline { padding:0; border:0; background:transparent; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-timeline-header { border:0; padding:0 0 8px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-action-dock { flex:none; min-height:64px; margin-top:12px; border-top:1px solid var(--line); border-radius:0; background:var(--surface); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-field :is(input:not([type=checkbox]),select) { min-height:36px; border-radius:8px; font-size:13px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-compare .button { min-height:32px; padding:5px 10px; font-size:12px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .image-editor-workspace[data-edit-layout=v2],
+:root[data-ui=studio][data-ui-viewport=mobile] #main .image-editor-workspace[data-edit-layout=v2] { grid-template-columns:70px minmax(0,1fr); padding:12px; gap:10px; overflow:auto; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .image-editor-workspace[data-edit-layout=v2] .ie-layout,
+:root[data-ui=studio][data-ui-viewport=mobile] #main .image-editor-workspace[data-edit-layout=v2] .ie-layout { display:flex; flex-direction:column-reverse; overflow:auto; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .image-editor-workspace[data-edit-layout=v2] .ie-canvas-panel,
+:root[data-ui=studio][data-ui-viewport=mobile] #main .image-editor-workspace[data-edit-layout=v2] .ie-canvas-panel { flex:none; height:420px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .ev-workspace[data-edit-layout=v2] .ev-layout,
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ev-workspace[data-edit-layout=v2] .ev-layout { grid-template-columns:70px minmax(220px,300px) minmax(0,1fr); gap:10px; padding:12px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .ev-workspace[data-edit-layout=v2] .ev-splitter,
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ev-workspace[data-edit-layout=v2] .ev-splitter { display:none; }
+
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-split-comparison { position:relative; display:block; width:100%; height:100%; min-height:200px; --ev-compare-position:50%; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-split-comparison video { position:absolute; inset:0; width:100%; height:100%; max-height:100%; object-fit:contain; border-radius:8px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-comparison-original { clip-path:inset(0 calc(100% - var(--ev-compare-position)) 0 0); pointer-events:none; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-comparison-line { position:absolute; left:var(--ev-compare-position); top:0; bottom:42px; border-left:2px solid var(--accent); pointer-events:none; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-comparison-slider { position:absolute; left:16px; right:16px; bottom:45px; width:calc(100% - 32px); height:20px; margin:0; accent-color:var(--accent); cursor:ew-resize; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-comparison-labels { position:absolute; top:10px; left:12px; padding:4px 8px; border-radius:6px; font-size:12px; background:var(--surface); color:var(--ink); pointer-events:none; }
+
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-timeline-labels { grid-template-rows:24px 42px minmax(22px,1fr) 24px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-timeline-audio { position:relative; flex:none; height:24px; margin-top:3px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] [data-ev-timeline-audio] { position:absolute; top:0; bottom:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; border-radius:4px; padding:3px 10px; font-size:12px; background:var(--surface-2); color:var(--muted); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] [data-ev-timeline-audio][data-recorded=false] { background:transparent; padding-left:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] [data-ev-timeline-audio].is-muted { opacity:.45; text-decoration:line-through; }

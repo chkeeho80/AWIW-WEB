@@ -78,9 +78,9 @@ export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', s
     binding?.refresh();
   }
 
-  function setCollapsed(value) {
+  function setCollapsed(value,{persist=true}={}) {
     collapsed = Boolean(value);
-    try { globalThis.localStorage?.setItem(`${storageKey}.collapsed`, String(collapsed)); } catch {}
+    if(persist)try { globalThis.localStorage?.setItem(`${storageKey}.collapsed`, String(collapsed)); } catch {}
     restore();
   }
 

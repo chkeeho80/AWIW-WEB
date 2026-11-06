@@ -353,6 +353,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   function renderQuick() {
     if (!refs.quickPanel) return;
+    renderInspector();
     for (const id of PROVIDERS) {
       const button = refs.quickButtons[id], summary = quickSummary(id);
       button.textContent = summary.slice(providerName(id).length + 3);
@@ -430,8 +431,39 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     root.classList.toggle('synavique-settings-open', settingsOpen);
     root.classList.toggle('synavique-rooms-open', roomsOpen);
     refs.settings.hidden = !settingsOpen;
+    if(refs.inspector)refs.inspector.hidden=settingsOpen;
     refs.settingsToggle.setAttribute('aria-expanded', String(settingsOpen));
     refs.roomToggle.setAttribute('aria-expanded', String(roomsOpen));
+  }
+  function renderInspector() {
+    if(!refs.inspector)return;
+    const settings=normalizeSettings(room?.settings||defaultConfig?.defaults);
+    const signature=JSON.stringify([settings,PROVIDERS.map(quickSummary),busy(),defaultSaving]);
+    if(refs.inspector.dataset.signature===signature)return;
+    refs.inspector.dataset.signature=signature;
+    const participants=node('div','synavique-participants');
+    for(const id of PROVIDERS){
+      const row=actionButton('quick-model','','synavique-participant');row.dataset.provider=id;
+      row.disabled=busy()||defaultSaving;row.setAttribute('aria-label',quickSummary(id));
+      const mark=node('span','synavique-participant-mark',id==='codex'?'Cx':'Cl');
+      const copy=node('span','synavique-participant-copy');copy.append(node('strong','',providerName(id)),node('small','',quickSummary(id).slice(providerName(id).length+3)));
+      row.append(mark,copy);participants.append(row);
+    }
+    const permissions=node('section','synavique-permission-summary');
+    const heading=node('h3','',tr('Permissions','권한')),mode=node('span','synavique-summary-mode',settings.permissions.mode==='work'?tr('Project edits allowed','프로젝트 수정 허용'):tr('Read-only','읽기 전용'));
+    heading.append(mode);permissions.append(heading);
+    const facts=node('dl');
+    for(const [label,value] of [[tr('Project file edits','프로젝트 파일 수정'),settings.permissions.mode==='work'?tr('Allowed','허용'):tr('Off','꺼짐')],
+      [tr('Command rules','허용된 명령 규칙'),settings.permissions.commands.length?String(settings.permissions.commands.length):tr('None configured','설정 없음')],
+      ['AWIW MCP',appApprovalLabel(settings.permissions.appApproval)]]){
+      const row=node('div');row.append(node('dt','',label),node('dd','',value));facts.append(row);
+    }
+    permissions.append(facts,node('h4','',tr('Configured folders','설정된 폴더')));
+    const folders=[...new Set([settings.projectPath,...settings.permissions.allowedDirectories].filter(Boolean))];
+    for(const path of folders)permissions.append(node('p','synavique-summary-path',path));
+    if(!folders.length)permissions.append(node('p','synavique-summary-path',tr('No project folder selected','프로젝트 폴더 미지정')));
+    permissions.append(actionButton('settings',tr('Settings & notes','설정·메모'),'synavique-summary-settings'));
+    refs.inspectorParticipants.replaceChildren(participants);refs.inspectorPermissions.replaceChildren(permissions);
   }
   function setError(message) { roomError = string(message); renderNotice(); }
   function renderNotice() {
@@ -1114,6 +1146,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       waiting.length ? tr(`Waiting: ${waiting.map(providerName).join(', ')}`, `대기: ${waiting.map(providerName).join(', ')}`) : ''].filter(Boolean).join(' · ');
     refs.activity.textContent = [stage, progress, activity || (!stage && !progress && running ? tr('The CLI is working…', 'CLI가 작업하고 있습니다…') : !running ? streamState : '')].filter(Boolean).join(' · ');
     refs.activity.hidden = !refs.activity.textContent;
+    renderInspector();
   }
   function taskPermissionHint(task) {
     return task?.authorized === true
@@ -1426,6 +1459,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         tr('Stop this run before sending new instructions.', '새 지시를 보내려면 현재 작업을 중지하세요.')].filter(Boolean).join(' · ');
     } else refs.composerHelp.textContent = [taskHelp, help].filter(Boolean).join(' · ');
     refs.composerHelp.title = [review ? discussionDescription() : '', review || effectiveTarget() !== 'claude' ? codexHistoryDescription() : ''].filter(Boolean).join(' ');
+    refs.composerHelp.dataset.important=String(!isReady()||quickDirty||saving||Boolean(running));
     refs.send.title = !isReady() ? help : '';
     const appApproval = normalizeSettings(room?.settings || defaultConfig?.defaults).permissions.appApproval;
     refs.appApprovalButton.textContent = `AWIW · ${appApprovalLabel(appApproval)}`;
@@ -2197,7 +2231,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.appApprovalButton = actionButton('app-approval-settings', '', 'synavique-app-approval-button'); refs.appApprovalButton.setAttribute('aria-controls', 'synavique-settings synavique-defaults-title');
     refs.stop = actionButton('stop', tr('Stop', '중지'), 'is-stop'); refs.send = actionButton('send', tr('Send', '보내기'), 'is-primary'); refs.send.type = 'submit'; sendButtons.append(attachControl, refs.appApprovalButton, reviewControls, refs.stop, refs.send);
     footer.append(refs.composerHelp, sendButtons); refs.composer.append(footer); chat.append(refs.composer);
-    refs.settings = buildSettings(); layout.append(sidebar, chat, refs.settings); root.append(layout);
+    refs.inspector=node('aside','synavique-inspector');refs.inspector.setAttribute('aria-label',tr('Participants and permissions','참여자·권한'));
+    const participantHeading=node('h3','',tr('Participants','참여자'));refs.inspectorParticipants=node('div');refs.inspectorPermissions=node('div');
+    const usageSection=node('section','synavique-inspector-usage'),usageActions=node('div','synavique-inspector-actions');
+    usageActions.append(refs.refreshHealth,refs.defaultsButton);usageSection.append(node('h3','',tr('Subscription usage','구독 사용량')),refs.health,usageActions);
+    refs.inspector.append(participantHeading,refs.inspectorParticipants,refs.inspectorPermissions,usageSection);
+    refs.settings = buildSettings(); layout.append(sidebar, chat, refs.inspector, refs.settings); root.append(layout);
     refs.defaultsDialog = buildDefaults(); root.append(refs.defaultsDialog); host.replaceChildren(root);
     refs.prompt.value = currentDraft(); updateLayout(); renderNotice(); renderHealth(); renderRooms(); renderMessages(); loadSettingsForm(); renderDefaults(); resizePrompt();
   }

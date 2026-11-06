@@ -4,7 +4,7 @@ import { createAssetNavigationPanel } from './asset-navigation-panel.js';
 
 export function createActivity({ escapeHtml = escape, toast = () => {}, navigate = () => {}, openModel = () => {}, openMedia } = {}) {
   const e = escapeHtml, tr = (en, ko) => getLocale() === 'ko' ? ko : en;
-  const fresh = () => ({ items: [], counts: {}, total: 0, nextCursor: null, visibleLimit: 50, scope:'', linkedId:'', sourceKind:'', sourceId:'', routeKey:null, routeDefaults:null, domain: '', status: 'all', q: '', qDraft: '', from: '', to: '', selected: '', selecting:false, checked:[], loading: true, more: false, error: '', loaded: false });
+  const fresh = () => ({ items: [], counts: {}, total: 0, nextCursor: null, visibleLimit: 50, scope:'', linkedId:'', sourceKind:'', sourceId:'', actorKind:'',clientId:'',routeKey:null, routeDefaults:null, domain: '', status: 'all', q: '', qDraft: '', from: '', to: '', selected: '', selecting:false, checked:[], loading: true, more: false, error: '', loaded: false });
   const states = { tasks: fresh(), history: fresh() }, details = new Map(), detailErrors = new Map(), actionErrors = new Map(), detailErrorVersions = new Map(), pending = new Set(), requests = new Set(), logStates = new Map(), reads = new Map();
   const expandedCategories = new Set(['assets', 'prompts', 'comfy', 'civitai', 'mcp']);
   const navigation = createAssetNavigationPanel({ key: 'activity', labels: {
@@ -16,13 +16,14 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
   const state = () => states[view];
   function applyRoute(params, force = false) {
     const query = params instanceof URLSearchParams ? params : new URLSearchParams(typeof params === 'string' ? params.replace(/^.*\?/, '') : params || {});
-    const s=state(), explicit=['domain','scope','id','sourceKind','sourceId'].some(key=>query.has(key)), key=['domain','scope','id','sourceKind','sourceId'].map(key=>query.get(key)||'').join('|');
+    const routeFields=['domain','scope','id','sourceKind','sourceId','clientId','actorKind','status'];
+    const s=state(), explicit=routeFields.some(key=>query.has(key)), key=routeFields.map(key=>query.get(key)||'').join('|');
     if(!force&&s.routeKey===key)return false;
-    const fields=['domain','scope','status','q','qDraft','from','to','sourceKind','sourceId'];
+    const fields=['domain','scope','status','q','qDraft','from','to','sourceKind','sourceId','clientId','actorKind'];
     if(explicit){
       if(!s.routeDefaults)s.routeDefaults=Object.fromEntries(fields.map(field=>[field,s[field]]));
       const scope=query.get('scope')||'';
-      Object.assign(s,{domain:scopeConfig(scope)?.domain||query.get('domain')||'',scope,linkedId:query.get('id')||'',sourceKind:query.get('sourceKind')||'',sourceId:query.get('sourceId')||'',status:'all',q:'',qDraft:'',from:'',to:'',selected:query.get('id')||'',checked:[],selecting:false});
+      Object.assign(s,{domain:scopeConfig(scope)?.domain||query.get('domain')||'',scope,linkedId:query.get('id')||'',sourceKind:query.get('sourceKind')||'',sourceId:query.get('sourceId')||'',actorKind:query.get('actorKind')||'',clientId:query.get('clientId')||'',status:query.get('status')||'all',q:'',qDraft:'',from:'',to:'',selected:query.get('id')||'',checked:[],selecting:false});
       expandedCategories.add(s.domain);
     }else if(s.routeDefaults){
       Object.assign(s,s.routeDefaults);
@@ -58,7 +59,8 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
     const active = root.ownerDocument.activeElement, focusKey = root.contains(active) ? active.getAttribute('data-ac-key') : null;
     rememberDetail();
     const content = viewParts();
-    for (const [name, html] of Object.entries({ categories: content.categories(), summary: content.summary(), scope: content.scopeIndicator(), tools: content.tools(), error: state().error || state().actionError ? `<p class="activity-error" role="alert">${e(state().error || state().actionError)}</p>` : '', list: content.list(), footer: content.footer() })) {
+    root.querySelector('.activity-workspace')?.setAttribute('data-record-selected',String(Boolean(state().selected)));
+    for (const [name, html] of Object.entries({ categories: content.categories(), tabs:content.tabs(),detail:content.selectedDetail(), summary: content.summary(), scope: content.scopeIndicator(), tools: content.tools(), error: state().error || state().actionError ? `<p class="activity-error" role="alert">${e(state().error || state().actionError)}</p>` : '', list: content.list(), footer: content.footer() })) {
       const element = root.querySelector(`[data-ac-part="${name}"]`);
       if (element && parts.get(name) !== html) { element.innerHTML = html; parts.set(name, html); }
     }
@@ -92,6 +94,8 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
     if(s.linkedId)query.set('id',s.linkedId);
     if(s.sourceKind)query.set('sourceKind',s.sourceKind);
     if(s.sourceId)query.set('sourceId',s.sourceId);
+    if(s.actorKind)query.set('actorKind',s.actorKind);
+    if(s.clientId)query.set('clientId',s.clientId);
     if (s.from) query.set('from', new Date(s.from + 'T00:00:00').toISOString());
     if (s.to) query.set('to', new Date(s.to + 'T23:59:59.999').toISOString());
     if (view === 'history' && mode === 'more' && s.nextCursor) query.set('before', s.nextCursor);
@@ -175,7 +179,7 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
       }
       else if (action === 'category' || action === 'scope') {
         const config = action === 'scope' ? scopeConfig(id) : null;
-        if (action === 'scope' && !config || action === 'category' && !['', 'assets', 'prompts', 'comfy', 'civitai'].includes(id)) return;
+        if (action === 'scope' && !config || action === 'category' && !['', 'assets', 'prompts', 'comfy', 'civitai','mcp'].includes(id)) return;
         const domain = config?.domain || id, scope = config ? id : '';
         if (s.domain === domain && s.scope === scope && !s.linkedId && !s.sourceId && !s.sourceKind) return;
         Object.assign(s, { domain, scope, linkedId: '', sourceKind:'',sourceId:'',routeDefaults: null, routeKey: '||||', items: [], nextCursor: null, counts: {}, total: 0, loaded: false });
@@ -187,7 +191,8 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
         expandedCategories.add(domain);
         changeFilters();
       }
-      else if(action==='clear-scope'){s.routeDefaults=null;s.domain='';s.scope='';s.linkedId='';s.sourceKind='';s.sourceId='';s.q='';s.qDraft='';s.status='all';s.from='';s.to='';navigate(view==='history'?'activity/all':'tasks/all');}
+      else if(action==='clear-scope'){s.routeDefaults=null;s.domain='';s.scope='';s.linkedId='';s.sourceKind='';s.sourceId='';s.clientId='';s.actorKind='';s.q='';s.qDraft='';s.status='all';s.from='';s.to='';navigate(view==='history'?'activity/all':'tasks/all');}
+      else if(action==='client'&&/^[A-Za-z0-9._~-]{1,512}$/.test(control.dataset.acClient||''))navigate('activity/all?'+new URLSearchParams({scope:'mcp-calls',clientId:control.dataset.acClient}));
       else if (action === 'switch-view') navigate(id === 'history' ? 'activity/all' : 'tasks/all');
       else if (action === 'refresh') load('refresh');
       else if (action === 'more' && s.nextCursor && (!s.loading || s.background)) load('more');
@@ -218,7 +223,7 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
         const ids=check==='all'?s.items.filter(item=>TERMINAL.has(item.status)).map(item=>item.id):s.items.filter(item=>item.id===check&&TERMINAL.has(item.status)).map(item=>item.id);
         s.checked=event.target.checked?[...new Set([...s.checked,...ids])].slice(0,100):s.checked.filter(id=>!ids.includes(id));repaint();return;
       }
-      const field = event.target.dataset.acField; if (['status', 'from', 'to'].includes(field)) { s[field] = event.target.value; changeFilters(); }
+      const field = event.target.dataset.acField; if (['status', 'from', 'to','actorKind'].includes(field)) { s[field] = event.target.value; changeFilters(); }
     };
     root.onsubmit = event => { if (!event.target.matches('[data-ac-search]')) return; event.preventDefault(); state().q = state().qDraft.trim(); changeFilters(); };
     load('replace');

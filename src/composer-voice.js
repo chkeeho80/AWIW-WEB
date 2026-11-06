@@ -8,6 +8,7 @@ import { updateComposerRecentPreview } from './composer-recent.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { renderComposerExecution, paintComposerExecution } from './composer-execution.js';
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
+import { logicalRect } from './ui-geometry.js';
 import { composerWorkIsDeleted } from './composer-work-merge.js';
 import { createVoiceMicrophone } from './voice-microphone.js';
 
@@ -210,14 +211,16 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     `;
   }
   function render() {
-    return `<section class="cvoice-workspace" data-voice-workspace>${workSession.render({modesHtml:`<div class="cvoice-modes" role="tablist" aria-label="${esc(workText('mode'))}"><button type="button" role="tab" data-voice-action="mode" data-value="tts" aria-selected="${state.mode==='tts'}">${esc(tr('tts'))}</button><button type="button" role="tab" data-voice-action="mode" data-value="stt" aria-selected="${state.mode==='stt'}">${esc(tr('stt'))}</button></div>`})}
+    return `<section class="cvoice-workspace" data-writing-layout="v2" data-voice-workspace>${workSession.render({modesHtml:`<div class="cvoice-modes" role="tablist" aria-label="${esc(workText('mode'))}"><button type="button" role="tab" data-voice-action="mode" data-value="tts" aria-selected="${state.mode==='tts'}">${esc(tr('tts'))}</button><button type="button" role="tab" data-voice-action="mode" data-value="stt" aria-selected="${state.mode==='stt'}">${esc(tr('stt'))}</button></div>`})}
       <div data-voice-start></div></section>`;
   }
   function ensureWorkbench() {
     if(!host||!hasWork()||host.querySelector('.cvoice-scroll'))return;
     host.querySelector('.cvoice-workspace').insertAdjacentHTML('beforeend',renderWorkbench());
-    const columns=host.querySelector('.cvoice-body'),remaining=other=>Math.max(0,columns.getBoundingClientRect().width-columns.querySelector(other).getBoundingClientRect().width-280-readPanelGeometry(columns).dividerWidth*2);
-    splitters=bindComposerSplitters(columns,{key:'awiw.composer.voice.regions',storage,splitters:[{selector:'[data-voice-region-resize="setup"]',panel:'.cvoice-setup',variable:'--cvoice-setup-width',min:260,max:()=>remaining('.cvoice-output'),direction:1,preservePreferredWidth:true,isCollapsed:()=>regions.setupCollapsed},{selector:'[data-voice-region-resize="result"]',panel:'.cvoice-output',variable:'--cvoice-result-width',min:240,max:()=>remaining('.cvoice-setup'),direction:-1,preservePreferredWidth:true,isCollapsed:()=>regions.resultCollapsed}]});
+    const columns=host.querySelector('.cvoice-body'),center=host.ownerDocument.createElement('div');center.className='cvoice-center';
+    columns.prepend(center);center.append(columns.querySelector('.cvoice-editor'),columns.querySelector('.cvoice-output'));
+    const remaining=()=>Math.max(260,logicalRect(columns).width-460-readPanelGeometry(columns).dividerWidth);
+    splitters=bindComposerSplitters(columns,{key:'awiw.composer.voice.regions',storage,splitters:[{selector:'[data-voice-region-resize="setup"]',panel:'.cvoice-setup',variable:'--cvoice-setup-width',min:260,max:remaining,direction:-1,preservePreferredWidth:true,isCollapsed:()=>regions.setupCollapsed}]});
     microphone=microphoneFactory({getWindow:()=>host?.ownerDocument.defaultView,maxSeconds:120,onState:value=>{micState=value;if(host?.querySelector('[data-voice-microphone]')){paint();if(value.status==='idle'&&value.stopReason&&!micHandling)void finishMicrophone().catch(fail);}}});micState=microphone.getState();
   }
   function clearWorkbench() {

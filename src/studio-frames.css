@@ -48,7 +48,7 @@
    oversized preview or a fixed narrow material column. Explicit saved widths
    still win through the original --*-width variables. */
 @media(min-width:1251px) {
-  :root[data-ui="studio"][data-studio-page="image"] #main .ci-workspace .ci-columns.studio-layout {
+  :root[data-ui="studio"][data-studio-page="image"] #main .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-columns.studio-layout {
     grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,var(--ci-studio-preview-track,var(--ci-result-width,clamp(300px,23vw,420px))))!important;
   }
 }

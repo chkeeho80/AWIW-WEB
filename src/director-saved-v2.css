@@ -1,0 +1,87 @@
+/* Saved Music Video and Radio. These views never mount generation controls. */
+:root[data-ui=studio] #main .dsv-workspace { width:100%; height:100%; min-height:0; padding:0; gap:0; overflow:hidden; background:var(--background); }
+:root[data-ui=studio] #main .dsv-workspace * { box-sizing:border-box; }
+:root[data-ui=studio] #main .dsv-workspace :is(h1,h2,h3,p,pre) { margin:0; }
+:root[data-ui=studio] #main .dsv-header { display:flex; align-items:center; justify-content:space-between; flex:none; gap:14px; min-height:54px; padding:10px 24px; border-bottom:1px solid var(--line-weak); }
+:root[data-ui=studio] #main .dsv-header>div { display:flex; align-items:center; gap:14px; min-width:0; }
+:root[data-ui=studio] #main .dsv-header h1 { font-size:18px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:root[data-ui=studio] #main .dsv-experimental { display:inline-flex; padding:4px 9px; border-radius:999px; white-space:nowrap; font-size:12px; background:var(--warning-bg); color:var(--warning); }
+:root[data-ui=studio] #main .dsv-columns { display:grid; grid-template-columns:320px minmax(0,1fr) 380px; flex:1; min-height:0; min-width:0; }
+:root[data-ui=studio] #main :is(.dsv-context,.dsv-inspector) { min-width:0; min-height:0; overflow:auto; padding:0 20px 20px; background:var(--surface); }
+:root[data-ui=studio] #main .dsv-context { border-right:1px solid var(--line-weak); }
+:root[data-ui=studio] #main .dsv-inspector { border-left:1px solid var(--line-weak); }
+:root[data-ui=studio] #main .dsv-inspector>h2 { min-height:54px; display:flex; align-items:center; font-size:15px; border-bottom:1px solid var(--line-weak); }
+:root[data-ui=studio] #main .dsv-section { display:flex; flex-direction:column; gap:12px; padding:20px 0; border-bottom:1px solid var(--line-weak); }
+:root[data-ui=studio] #main .dsv-section h2 { font-size:14px; font-weight:600; }
+:root[data-ui=studio] #main .dsv-section :is(p,pre) { font-size:13px; line-height:1.75; color:var(--muted); }
+:root[data-ui=studio] #main .dsv-section>strong { font-size:14px; font-weight:500; }
+:root[data-ui=studio] #main .dsv-preserve { white-space:pre-wrap; overflow-wrap:anywhere; }
+:root[data-ui=studio] #main .dsv-section audio { width:100%; max-height:42px; margin:0; }
+:root[data-ui=studio] #main .dsv-lyrics { white-space:pre-wrap; font-family:inherit; overflow-wrap:anywhere; }
+:root[data-ui=studio] #main .dsv-center { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; padding:18px 24px 16px; gap:14px; }
+:root[data-ui=studio] #main .dsv-timeline { flex:none; padding:16px; border:1px solid var(--line-weak); border-radius:14px; background:var(--surface); }
+:root[data-ui=studio] #main :is(.dsv-timeline,.dsv-script,.dsv-result)>header { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+:root[data-ui=studio] #main :is(.dsv-timeline,.dsv-result)>header h2 { font-size:14px; font-weight:600; }
+:root[data-ui=studio] #main :is(.dsv-timeline,.dsv-script)>header>span { font-size:12px; color:var(--muted); }
+:root[data-ui=studio] #main .dsv-scene-track { display:flex; gap:4px; min-width:0; margin-top:20px; }
+:root[data-ui=studio] #main .dsv-scene-track button { min-width:20px; flex-basis:0; border:1px solid var(--line); border-radius:6px; min-height:30px; color:var(--muted); background:var(--surface-3); font-size:12px; cursor:pointer; }
+:root[data-ui=studio] #main .dsv-scene-track button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent-ink); border-color:var(--accent); }
+:root[data-ui=studio] #main .dsv-time-ruler { display:flex; justify-content:space-between; gap:12px; margin-top:8px; color:var(--muted); font-size:12px; }
+:root[data-ui=studio] #main .dsv-scene-stage { display:grid; grid-template-columns:260px minmax(0,1fr); flex:1; min-height:200px; gap:18px; overflow:hidden; }
+:root[data-ui=studio] #main .dsv-scenes { display:flex; flex-direction:column; gap:6px; overflow:auto; min-width:0; min-height:0; }
+:root[data-ui=studio] #main .dsv-scenes>button { display:grid; gap:6px; width:100%; min-height:70px; padding:12px; text-align:left; border:1px solid transparent; border-radius:10px; color:var(--ink); background:transparent; cursor:pointer; }
+:root[data-ui=studio] #main .dsv-scenes>button strong { font-size:14px; font-weight:500; }
+:root[data-ui=studio] #main .dsv-scenes>button small { font-size:12px; color:var(--muted); }
+:root[data-ui=studio] #main .dsv-scenes>button[aria-pressed=true] { border-color:var(--accent); background:var(--accent-soft); }
+:root[data-ui=studio] #main .dsv-scene-preview { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; min-width:0; min-height:0; padding:16px; overflow:hidden; border:1px solid var(--line-weak); border-radius:14px; background:var(--background); }
+:root[data-ui=studio] #main .dsv-workspace .dsv-scene-preview video { width:100%; height:100%; max-height:100%; object-fit:contain; margin:0; min-height:0; }
+:root[data-ui=studio] #main .dsv-scene-preview>p { color:var(--muted); font-size:12px; line-height:1.6; }
+:root[data-ui=studio] #main .dsv-result { flex:none; display:flex; flex-direction:column; gap:10px; padding:14px 16px; border:1px solid var(--line-weak); border-radius:14px; background:var(--surface); }
+:root[data-ui=studio] #main .dsv-result>header>div { display:flex; gap:5px; margin-left:auto; }
+:root[data-ui=studio] #main .dsv-result>header .button { font-size:12px; min-height:30px; background:transparent; border-color:transparent; }
+:root[data-ui=studio] #main .dsv-result-media { min-width:0; }
+:root[data-ui=studio] #main .dsv-workspace .dsv-result-media video { width:100%; height:170px; object-fit:contain; margin:0; max-height:170px; }
+:root[data-ui=studio] #main .dsv-workspace .dsv-result-media audio { width:100%; margin:0; max-height:44px; }
+:root[data-ui=studio] #main .dsv-empty { color:var(--muted); font-size:13px; line-height:1.7; }
+:root[data-ui=studio] #main .dsv-view-note { padding:20px 0; color:var(--muted); font-size:12px; line-height:1.7; }
+:root[data-ui=studio] #main .dsv-takes { margin:0; padding:0; list-style:none; display:grid; gap:8px; }
+:root[data-ui=studio] #main .dsv-takes>li { display:flex; justify-content:space-between; gap:8px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:13px; }
+:root[data-ui=studio] #main .dsv-takes>li>span { color:var(--success); font-size:12px; }
+:root[data-ui=studio] #main .dsv-footer { display:flex; align-items:center; gap:14px; min-height:64px; flex:none; padding:12px 24px; border-top:1px solid var(--line-weak); background:var(--surface); }
+:root[data-ui=studio] #main .dsv-footer>span { font-size:14px; }
+:root[data-ui=studio] #main .dsv-footer>small { margin-left:auto; font-size:12px; color:var(--muted); }
+:root[data-ui=studio] #main [data-saved-director-kind=radio] .dsv-columns { grid-template-columns:320px minmax(0,1fr) 380px; }
+:root[data-ui=studio] #main .dsv-cast-list { display:grid; gap:12px; }
+:root[data-ui=studio] #main :is(.dsv-cast,.dsv-line) { --cast-color:var(--muted); }
+:root[data-ui=studio] #main :is(.dsv-cast,.dsv-line)[data-tone="1"] { --cast-color:var(--info); }
+:root[data-ui=studio] #main :is(.dsv-cast,.dsv-line)[data-tone="2"] { --cast-color:var(--warning); }
+:root[data-ui=studio] #main :is(.dsv-cast,.dsv-line)[data-tone="3"] { --cast-color:var(--success); }
+:root[data-ui=studio] #main .dsv-cast { display:grid; gap:7px; padding:14px; border:1px solid var(--line); border-left:3px solid var(--cast-color); border-radius:12px; background:var(--surface-2); }
+:root[data-ui=studio] #main .dsv-cast>strong { font-size:14px; }
+:root[data-ui=studio] #main .dsv-cast>span { font-size:12px; color:var(--muted); }
+:root[data-ui=studio] #main .dsv-script { display:flex; flex-direction:column; gap:20px; flex:1; min-width:0; min-height:0; overflow:hidden; }
+:root[data-ui=studio] #main .dsv-script>header h2 { font-size:22px; font-weight:600; }
+:root[data-ui=studio] #main .dsv-lines { display:flex; flex-direction:column; gap:8px; min-width:0; min-height:0; overflow:auto; }
+:root[data-ui=studio] #main .dsv-line { display:flex; gap:20px; align-items:flex-start; min-width:0; padding:14px 12px; border:1px solid transparent; border-radius:11px; color:var(--ink); background:transparent; text-align:left; cursor:pointer; }
+:root[data-ui=studio] #main .dsv-line>strong { width:74px; flex:none; padding-top:2px; color:var(--cast-color); font-size:13px; font-weight:550; }
+:root[data-ui=studio] #main .dsv-line>span { display:grid; gap:7px; min-width:0; font-size:15px; line-height:1.7; white-space:pre-wrap; }
+:root[data-ui=studio] #main .dsv-line small { font-size:12px; color:var(--muted); }
+:root[data-ui=studio] #main .dsv-line[aria-pressed=true] { border-color:var(--accent); background:var(--accent-soft); }
+:root[data-ui=studio] #main .dsv-scene-note { padding:12px; font-size:13px; font-style:italic; color:var(--muted); line-height:1.6; }
+:root[data-ui=studio][data-ui-viewport=compact] #main :is(.dsv-columns,[data-saved-director-kind=radio] .dsv-columns) { grid-template-columns:230px minmax(0,1fr); }
+:root[data-ui=studio][data-ui-viewport=compact] #main .dsv-inspector { display:none; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .dsv-scene-stage { grid-template-columns:180px minmax(0,1fr); gap:10px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .dsv-center { padding-inline:16px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-workspace { overflow:auto; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-header { flex-wrap:wrap; padding-inline:16px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-header>div { flex-wrap:wrap; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main :is(.dsv-columns,[data-saved-director-kind=radio] .dsv-columns) { display:flex; flex-direction:column; flex:none; overflow:visible; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-context { overflow:visible; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-center { overflow:visible; min-height:500px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-lines { overflow:visible; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-inspector { display:block; overflow:visible; border-left:0; border-top:1px solid var(--line-weak); }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-scene-stage { display:flex; flex-direction:column; overflow:visible; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-scenes { max-height:220px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-scene-preview { min-height:280px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-footer { align-items:flex-start; flex-direction:column; gap:5px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .dsv-footer>small { margin:0; }

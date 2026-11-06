@@ -4,7 +4,7 @@ registerMessages('shell', {
   en: {
     navHome:'Home',homeWorkspace:'Resume a saved work, explore your library, or start something new.',navRecords:'Records',searchShort:'Search',searchNavigate:'Search and navigate',searchHint:'Find assets, workspaces and settings',searchNoResults:'No matching workspaces or assets.',searchAssets:'Assets',searchWorkspaces:'Workspaces',
     navEdit:'Edit', editLabel:'Image and video editing', imageEditorTitle:'Image editor', videoEditorTitle:'Video editor', imageEditor:'Edit an existing image and save a new result.', videoEditor:'Finish your video with framing, titles, captions, watermarks and color.',
-    navCharacterAssets:'Character references', characterAssets:'Browse each character’s approved references and previous generated images.',
+    navAudioAssets:'Music & voice',modelLibraryTabs:'Model library sections',navCharacterAssets:'Character references', characterAssets:'Browse each character’s approved references and previous generated images.',
     navProduction: 'Production materials', productionAssets: 'Explore each work’s saved story, references, scenes and results.',
     documentTitle: 'Assets · AWIW',
     navSynavique:'SYNAVIQUE', navSynaviqueChat:'Conversation', synaviqueLabel:'AI collaboration', synaviqueChat:'Discuss with your locally signed-in Codex and Claude CLIs. Conversations stay in the local database.',
@@ -48,7 +48,7 @@ registerMessages('shell', {
   ko: {
     navHome:'홈',homeWorkspace:'저장한 작업을 이어가거나 라이브러리를 둘러보고 새 작업을 시작하세요.',navRecords:'기록',searchShort:'검색',searchNavigate:'검색 · 이동',searchHint:'자산·작업 공간·설정 찾기',searchNoResults:'일치하는 작업 공간이나 자산이 없어요.',searchAssets:'자산',searchWorkspaces:'작업 공간',
     navEdit:'편집', editLabel:'이미지와 영상 편집', imageEditorTitle:'이미지 편집', videoEditorTitle:'영상 편집', imageEditor:'기존 이미지를 편집하고 새 결과로 저장하세요.', videoEditor:'화면 구성·제목·자막·워터마크·색감으로 영상을 마무리하세요.',
-    navCharacterAssets:'캐릭터 레퍼런스', characterAssets:'캐릭터별로 승인된 참조와 이전 생성 이미지를 살펴보세요.',
+    navAudioAssets:'음악·음성',modelLibraryTabs:'모델 라이브러리 분류',navCharacterAssets:'캐릭터 레퍼런스', characterAssets:'캐릭터별로 승인된 참조와 이전 생성 이미지를 살펴보세요.',
     navProduction: '제작 자료', productionAssets: '작품별로 저장된 이야기와 참조, 장면과 결과를 살펴봅니다.',
     documentTitle: '자산 · AWIW',
     navSynavique:'시나비크', navSynaviqueChat:'공동 대화', synaviqueLabel:'AI 협업', synaviqueChat:'로컬 CLI에 로그인한 Codex와 Claude가 함께 대화합니다. 기록은 웹앱의 DB에 보관합니다.',

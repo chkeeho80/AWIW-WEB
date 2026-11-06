@@ -3,7 +3,7 @@ import './locales/shell.js';
 
 // Route IDs stay independent of the current display language.
 export const categories = [
-  {id:'assets',name:'navAssets',label:'assetsLabel',leaves:[['models','navModels','models'],['components','navComponents','components'],['images','navImages','imageAssets'],['videos','navVideos','videoAssets'],['music','navMusic','musicAssets'],['prompts','navPrompts','savedPrompts'],['characters','navCharacterAssets','characterAssets'],['production','navProduction','productionAssets']]},
+  {id:'assets',name:'navAssets',label:'assetsLabel',leaves:[['models','navModels','models'],['components','navComponents','components'],['images','navImages','imageAssets'],['videos','navVideos','videoAssets'],['music','navAudioAssets','musicAssets'],['prompts','navPrompts','savedPrompts'],['characters','navCharacterAssets','characterAssets'],['production','navProduction','productionAssets']]},
   {id:'composer',name:'navComposer',label:'promptsLabel',leaves:[['prompt','navPrompt','compose'],['image','navImage','imageComposer'],['video','navVideo','videoComposer'],['music','navMusic','musicComposer'],['voice','navVoice','voiceComposer'],['character-studio','navCharacterStudio','characterStudio']]},
   {id:'director',name:'navDirector',label:'directorLabel',leaves:[['film','navFilm','directorFilm'],['ai-influencer','navAiInfluencer','aiInfluencer'],['music-video','navMusicVideo','musicVideoComposer'],['radio','navRadio','radioComposer']]},
   {id:'edit',name:'navEdit',label:'editLabel',leaves:[['image','navImage','imageEditor'],['video','navVideo','videoEditor']]},
@@ -32,7 +32,8 @@ export const leafName = leaf => t('shell.' + leaf[1]);
 
 export function navigationTitles(category, leaf) {
   const categoryTitle = categoryName(category), pageTitle = leafName(leaf);
-  const headerTitle = category.id==='edit'&&['image','video'].includes(leaf[0])?t('shell.'+leaf[0]+'EditorTitle'):pageTitle;
+  const headerTitle = category.id==='edit'&&['image','video'].includes(leaf[0])?t('shell.'+leaf[0]+'EditorTitle')
+    :category.id==='settings'?categoryTitle:['tasks','activity'].includes(category.id)?t('shell.navRecords'):pageTitle;
   const parts = ['tasks', 'activity'].includes(category.id) ? [pageTitle] : [pageTitle, categoryTitle];
   return {categoryTitle, pageTitle, headerTitle, documentTitle: [...parts, 'AWIW'].join(' · ')};
 }

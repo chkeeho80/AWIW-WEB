@@ -57,7 +57,8 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   const characterConnection=()=>characterSync||(characterSync=createCharacterStudioSync({api:createCharacterStudioApi({fetcher}),localStore:createCharacterStudioStore({storage}),storage}));
   // Normalizing an old work for display must not silently migrate its saved draft.
   const snapshot=()=>({...snapshotExtras,draft:JSON.stringify(draft)===appliedDraft?copy(originalDraft):copy(draft)});
-  const workTools=()=>renderComposerIconButton({icon:'image',label:tr('studio'),className:'composer-control-bare',attributes:'data-ai-action="studio"'})
+  const workTools=()=>`<button type="button" class="button aii-work-ai-create" data-ai-action="ai-create"${readOnly||busy()||running(productionView().production.status)||!works?.hasCurrent()?' disabled':''}>${icon('wand-sparkles')}<span>${esc(tr('aiCreate'))}</span></button>`
+    +renderComposerIconButton({icon:'image',label:tr('studio'),className:'composer-control-bare',attributes:'data-ai-action="studio"'})
     +renderComposerIconButton({icon:'rotate-ccw',label:tr('reset'),disabled:busy(),className:'composer-control-bare',attributes:'data-ai-action="reset"'})+(works?.renderSaveButton()||'');
   function persist(){try{works?.capture();storageError='';}catch(cause){storageError=cause.message;}paintStatus();return !storageError;}
   async function api(path,body,{method=body===undefined?'GET':'POST',signal=events?.signal}={}){

@@ -1,0 +1,131 @@
+/* Director family. Scoped here so the Library's production map keeps its owner. */
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create,.ai-influencer) { --panel-collapsed-width:44px; --composer-collapsed-width:44px; background:var(--background); }
+:root[data-ui=studio] #main .ff-workspace { padding:0; gap:0; }
+:root[data-ui=studio] #main .ff-workspace>.cd-studio-heading { display:none; }
+:root[data-ui=studio] #main .ff-body { grid-template-columns:var(--ff-chat-size,380px) minmax(0,1fr) var(--ff-detail-region-size,420px); gap:0; padding:0; }
+:root[data-ui=studio] #main .ff-body[data-chat-collapsed=true] { grid-template-columns:44px minmax(0,1fr) var(--ff-detail-region-size,420px); }
+:root[data-ui=studio] #main .ff-body[data-ff-detail-region-collapsed=true] { grid-template-columns:var(--ff-chat-size,380px) minmax(0,1fr) 44px; }
+:root[data-ui=studio] #main .ff-body[data-chat-collapsed=true][data-ff-detail-region-collapsed=true] { grid-template-columns:44px minmax(0,1fr) 44px; }
+:root[data-ui=studio] #main .ff-body[data-film-view=results] { grid-template-columns:var(--ff-chat-size,380px) minmax(0,1fr); }
+:root[data-ui=studio] #main .ff-body[data-chat-collapsed=true][data-film-view=results] { grid-template-columns:44px minmax(0,1fr); }
+:root[data-ui=studio] #main .ff-body.ff-no-chat { grid-template-columns:minmax(0,1fr); }
+:root[data-ui=studio] #main :is(.ff-center,.ff-material-details) { grid-column:auto; grid-row:auto; border:0; border-radius:0; max-height:none; background:var(--background); }
+:root[data-ui=studio] #main .ff-center { border-inline:1px solid var(--line-weak); }
+:root[data-ui=studio] #main .ff-chat-shell { grid-column:auto; grid-row:auto; }
+:root[data-ui=studio] #main .ff-chat-toggle { top:11px; right:12px; }
+:root[data-ui=studio] #main .ff-chat-divider { width:8px; left:calc(100% - 4px); }
+:root[data-ui=studio] #main .ff-view-tabs { min-height:48px; padding:6px 18px; align-items:center; border-color:var(--line-weak); }
+:root[data-ui=studio] #main .ff-view-tabs .button { background:transparent; border-color:transparent; color:var(--muted); font-size:13px; }
+:root[data-ui=studio] #main .ff-view-tabs [aria-pressed=true] { color:var(--ink); background:var(--surface-3); }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .director-film-chat { border:0; border-radius:0; padding:12px 20px 14px; background:var(--surface); gap:12px; }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fc-heading { min-height:28px; padding-bottom:6px; }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fc-heading h2 { font-size:14px; }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fc-message-body { font-size:14px; line-height:1.65; }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fc-message[data-role=user] { padding:12px 14px; margin-left:28px; border-radius:12px; background:var(--surface-3); }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fc-message:not([data-role=user]) { padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fc-editor { margin-top:auto; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fc-editor textarea { border:0; padding:4px 0; background:transparent; font-size:13px; }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fc-target { background:transparent; color:var(--muted); padding:0; font-size:12px; }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fc-approval-settings { border-color:var(--line-weak); }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .director-film-canvas { background:var(--background); }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fm-toolbar { min-height:44px; padding:6px 18px; border-color:var(--line-weak); }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fm-toolbar .button { min-height:28px; padding:4px 8px; border-color:transparent; background:transparent; font-size:12px; }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fm-viewport { background-image:none; min-height:180px; }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fm-node { background:var(--surface-2); border-radius:10px; }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fm-node[aria-pressed=true] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fm-node-top { font-size:12px; border-color:var(--line-weak); }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fm-node-body strong { font-size:13px; }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fm-node-body small { font-size:12px; }
+:root[data-ui=studio] #main :is(.ff-workspace,.ai-influencer-create) .fm-map-help { padding:10px 18px; border-color:var(--line-weak); font-size:12px; }
+:root[data-ui=studio] #main :is(.ff-detail-region-panel,.aic-detail-region-panel) { display:flex; height:100%; min-height:0; min-width:0; overflow:hidden; }
+:root[data-ui=studio] #main :is(.ff-detail-region-main,.aic-detail-region-main) { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; border:0; border-radius:0; background:var(--surface); }
+:root[data-ui=studio] #main :is(.ff-detail-region-heading,.aic-detail-region-heading) { display:flex; align-items:center; min-height:48px; gap:8px; padding:10px 18px; border-bottom:1px solid var(--line-weak); font-size:14px; }
+:root[data-ui=studio] #main :is(.ff-detail-region-heading-actions,.aic-detail-region-heading-actions) { margin-left:auto; }
+:root[data-ui=studio] #main :is(.ff-detail-region-content,.aic-detail-region-content) { flex:1; min-height:0; overflow:auto; }
+:root[data-ui=studio] #main :is([data-ff-material-detail],[data-aic-detail]) { width:100%; min-width:0; padding:20px; }
+:root[data-ui=studio] #main :is(.ff-detail-region-rail,.aic-detail-region-rail) { display:flex; flex:0 0 0; flex-direction:column; align-items:center; background:var(--surface); }
+:root[data-ui=studio] #main [data-ff-detail-region-collapsed=true]>.ff-detail-region-rail,
+:root[data-ui=studio] #main [data-aic-detail-region-collapsed=true]>.aic-detail-region-rail { flex:1; border-radius:0; border-inline-start:1px solid var(--line-weak); background:var(--surface); }
+:root[data-ui=studio] #main :is(.ff-detail-region-toggle,.aic-detail-region-toggle) { display:grid; place-items:center; width:30px; height:30px; flex:0 0 30px; margin-top:12px; border:1px solid var(--line); border-radius:8px; color:var(--muted); background:transparent; cursor:pointer; }
+:root[data-ui=studio] #main :is(.ff-detail-region-label,.aic-detail-region-label) { writing-mode:vertical-rl; padding:14px 0; font-size:12px; color:var(--muted); }
+:root[data-ui=studio] #main .ff-detail-region-resize { width:7px; min-height:0; flex:1; cursor:col-resize; }
+:root[data-ui=studio] #main .ai-influencer-create { gap:0; }
+:root[data-ui=studio] #main .aic-heading { min-height:0; padding:8px 20px; border-bottom:1px solid var(--line-weak); }
+:root[data-ui=studio] #main .aic-heading :is(h1,span,p) { display:none; }
+:root[data-ui=studio] #main .aic-heading>div:last-child { margin-left:auto; }
+:root[data-ui=studio] #main .aic-state { min-height:0; padding:5px 20px; font-size:12px; }
+:root[data-ui=studio] #main .aic-body { padding:0; grid-template-columns:var(--aii-chat-region-size,380px) minmax(0,1fr); }
+:root[data-ui=studio] #main .aic-body[data-aii-chat-region-collapsed=true] { grid-template-columns:44px minmax(0,1fr); column-gap:0; }
+:root[data-ui=studio] #main .aic-workspace { grid-template-columns:minmax(0,1fr) var(--aic-detail-region-size,420px); column-gap:0; }
+:root[data-ui=studio] #main .aic-workspace[data-aic-detail-region-collapsed=true] { grid-template-columns:minmax(0,1fr) 44px; }
+:root[data-ui=studio] #main .aic-map-column { display:flex; flex-direction:column; min-width:0; min-height:0; border-inline:1px solid var(--line-weak); }
+:root[data-ui=studio] #main .aic-map { flex:1; border:0; border-radius:0; }
+:root[data-ui=studio] #main :is(.aii-chat-region-main,.aii-chat-region-panel) { border:0; border-radius:0; }
+:root[data-ui=studio] #main .aii-chat-region-panel[data-aii-chat-region-collapsed=true]>.aii-chat-region-rail { border-radius:0; background:var(--surface); }
+:root[data-ui=studio] #main .aic-cast-summary { display:flex; align-items:center; justify-content:space-between; gap:20px; min-height:84px; margin:20px 24px 4px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; }
+:root[data-ui=studio] #main .aic-character-name { display:flex; align-items:center; gap:12px; min-width:0; }
+:root[data-ui=studio] #main .aic-character-name>img { width:44px; height:56px; object-fit:cover; object-position:top; border-radius:8px; }
+:root[data-ui=studio] #main .aic-character-name>div { display:grid; gap:4px; }
+:root[data-ui=studio] #main .aic-character-name strong { font-size:14px; }
+:root[data-ui=studio] #main .aic-character-name span { color:var(--muted); font-size:12px; }
+:root[data-ui=studio] #main .aic-reference-strip { display:flex; gap:7px; flex-wrap:wrap; }
+:root[data-ui=studio] #main .aic-reference-strip img { width:38px; height:52px; object-fit:cover; object-position:top; border-radius:6px; }
+/* The manual editor shares the stage/inspector arrangement without changing
+   its saved draft, typed generation operation or AI Create route. */
+:root[data-ui=studio] #main .ai-influencer .aii-body { padding:0; }
+:root[data-ui=studio] #main .ai-influencer .aii-heading { min-height:42px; padding:6px 20px; border-bottom:1px solid var(--line-weak); }
+:root[data-ui=studio] #main .ai-influencer .aii-work-ai-create { display:inline-flex; align-items:center; gap:7px; min-height:34px; padding:6px 12px; font-size:13px; white-space:nowrap; }
+:root[data-ui=studio] #main .aii-heading :is(h1,.studio-kicker),:root[data-ui=studio] #main .aii-heading-actions>p { display:none; }
+:root[data-ui=studio] #main .aii-heading-actions { margin-left:auto; }
+:root[data-ui=studio] #main .ai-influencer .aii-castbar { margin:0; padding:12px 24px; border:0; border-bottom:1px solid var(--line-weak); border-radius:0; background:var(--background); }
+:root[data-ui=studio] #main .ai-influencer .aii-workspace { grid-template-columns:minmax(0,1fr) 420px; gap:0; }
+:root[data-ui=studio] #main .ai-influencer .aii-editor { grid-column:2; grid-row:1; padding:0 20px 20px; background:var(--surface); border-left:1px solid var(--line-weak); }
+:root[data-ui=studio] #main .ai-influencer .aii-preview { grid-column:1; grid-row:1; border:0; border-radius:0; }
+:root[data-ui=studio] #main .ai-influencer :is(.aii-scene-card,.aii-output-card) { padding:20px 0; border:0; border-bottom:1px solid var(--line-weak); border-radius:0; background:transparent; gap:14px; }
+:root[data-ui=studio] #main .ai-influencer :is(.aii-help,.aii-section-heading>span,.aii-model-state,.aii-result-actions>span) { font-size:12px; }
+:root[data-ui=studio] #main .ai-influencer .field>span { font-size:12px; }
+:root[data-ui=studio] #main .ai-influencer .aii-section-heading h2 { font-size:14px; }
+:root[data-ui=studio] #main .ai-influencer .aii-output-grid { grid-template-columns:minmax(0,1fr); }
+:root[data-ui=studio] #main .ai-influencer .aii-voice-row { grid-template-columns:minmax(0,1fr); }
+:root[data-ui=studio] #main .ai-influencer .aii-video-stage { background:var(--background); padding:24px; }
+:root[data-ui=studio] #main .ai-influencer .aii-execution { min-height:64px; padding:10px 24px; border-top:1px solid var(--line-weak); background:var(--surface); }
+:root[data-ui=studio] #main .ai-influencer .aii-execution .button.primary { min-height:42px; padding-inline:22px; font-size:14px; }
+:root[data-ui=studio] #main .ai-influencer .aii-take-strip button { min-width:110px; max-width:180px; }
+:root[data-ui=studio] #main .ai-influencer .aii-take-strip button>span { font-size:12px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main :is(.ff-body,.ff-body[data-chat-collapsed=true],.ff-body[data-ff-detail-region-collapsed=true],.ff-body[data-chat-collapsed=true][data-ff-detail-region-collapsed=true]) { grid-template-columns:44px minmax(0,1fr) 44px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .ff-body:not([data-chat-collapsed=true]) { grid-template-columns:minmax(230px,30%) minmax(0,1fr) 44px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .ff-material-details:has([data-ff-detail-region-collapsed=false]) { position:absolute; right:0; top:0; bottom:0; width:min(420px,80%); z-index:8; border-left:1px solid var(--line); box-shadow:-12px 0 40px var(--shadow); }
+:root[data-ui=studio][data-ui-viewport=compact] #main .ff-body { position:relative; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .ai-influencer .aii-workspace { grid-template-columns:minmax(0,1fr) minmax(280px,42%); }
+/* At enlarged UI sizes the inspector overlays the map instead of consuming
+   its last remaining track. Selection and saved collapse preferences stay
+   owned by the existing region controller. */
+:root[data-ui=studio][data-ui-viewport=compact] #main .aic-body { grid-template-columns:minmax(230px,32%) minmax(0,1fr); }
+:root[data-ui=studio][data-ui-viewport=compact] #main .aic-body[data-aii-chat-region-collapsed=true] { grid-template-columns:44px minmax(0,1fr); }
+:root[data-ui=studio][data-ui-viewport=compact] #main .aic-workspace,
+:root[data-ui=studio][data-ui-viewport=compact] #main .aic-workspace[data-aic-detail-region-collapsed=true] { position:relative; grid-template-columns:minmax(0,1fr) 44px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .aic-detail-region-panel[data-aic-detail-region-collapsed=false] { position:absolute; inset:0 0 0 auto; width:min(420px,90%); z-index:8; border-left:1px solid var(--line); box-shadow:-12px 0 40px var(--shadow); }
+:root[data-ui=studio][data-ui-viewport=compact] #main .aic-cast-summary { margin:12px 12px 4px; padding:10px; gap:12px; flex-wrap:wrap; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .aic-reference-strip img { width:30px; height:42px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .aic-detail-region-resize { display:none; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ff-body { display:flex; overflow:auto; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ff-chat-shell { flex:0 0 360px; min-height:360px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ff-body[data-chat-collapsed=true] .ff-chat-shell { flex-basis:44px; min-height:44px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ff-center { flex:0 0 520px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ff-material-details { flex:0 0 auto; min-height:44px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ai-influencer .aii-workspace { display:flex; flex-direction:column; overflow:auto; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ai-influencer .aii-preview { min-height:460px; flex:none; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ai-influencer .aii-editor { overflow:visible; flex:none; border-left:0; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ai-influencer-create { overflow:auto; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .aic-body { display:flex; flex:1 1 auto; flex-direction:column; gap:12px; padding:12px; overflow:auto; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .aii-chat-region-panel { flex:none; width:100%; height:440px; min-height:0; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .aii-chat-region-panel[data-aii-chat-region-collapsed=true] { height:44px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .aic-workspace { display:flex; flex:none; flex-direction:column; gap:12px; min-height:0; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .aic-map-column { flex:none; height:560px; min-height:0; border:1px solid var(--line); }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .aic-cast-summary { margin:10px 10px 4px; padding:10px; gap:12px; flex-wrap:wrap; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .aic-detail-region-panel { flex:none; height:440px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .aic-detail-region-panel[data-aic-detail-region-collapsed=true] { height:44px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main :is(.aii-chat-region-panel,.aic-detail-region-panel)[data-aii-chat-region-collapsed=true]>.aii-chat-region-rail,
+:root[data-ui=studio][data-ui-viewport=mobile] #main .aic-detail-region-panel[data-aic-detail-region-collapsed=true]>.aic-detail-region-rail { flex-direction:row; min-height:44px; gap:10px; padding-inline:8px; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main :is(.aii-chat-region-label,.aic-detail-region-label) { writing-mode:horizontal-tb; padding:0; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main :is(.aii-chat-region-resize,.aic-detail-region-resize) { display:none; }

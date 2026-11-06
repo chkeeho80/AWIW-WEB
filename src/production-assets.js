@@ -13,14 +13,21 @@ const statuses = new Set(['planned', 'pending', 'running', 'succeeded', 'complet
 
 export { productionMediaUrl };
 
+// Only the recorded historical state is excluded. A pending or ungenerated
+// current shot remains part of the current plan.
+export function productionCurrentGraph(value={},currentOnly=false){
+  const nodes=(value.nodes||[]).filter(node=>!currentOnly||node.status!=='historical'),ids=new Set(nodes.map(node=>node.id));
+  return {...value,nodes,edges:(value.edges||[]).filter(edge=>ids.has(edge.source)&&ids.has(edge.target))};
+}
+
 export function createProductionAssets({ icon = () => '', escapeHtml = escapeText, openMedia = () => {}, fetcher = (...args) => fetch(...args), confirmWorkChange = null } = {}) {
   const text = (key, values) => t(`productionAssets.${key}`, values), h = escapeHtml;
   const navigation = createAssetNavigationPanel({ key: 'production-materials', externalResize: true });
-  const inspector = createWorkbenchRegionPanel({ key: 'production-materials', label: () => text('details'), prefix: 'pa-inspector', direction: 'right', defaultWidth: 330, min: 260, max: 520, maxRatio: .5 });
+  const inspector = createWorkbenchRegionPanel({ key: 'production-materials', label: () => text('details'), prefix: 'pa-inspector', direction: 'right', defaultWidth: 420, min: 260, max: 520, maxRatio: .5,collapsed:true });
   let root = null, win = null, events = null, listController = null, detailController = null, searchTimer = null;
   let listSequence = 0, detailSequence = 0, items = [], total = 0, query = '', listBusy = false, listError = false;
   let workId = '', payload = null, graph = null, selectedId = '', detailKey = '', currentGraphId = null;
-  let lastWorkId = '', canvas = null, trashed = false, lastTrashed = false, mountEpoch = 0;
+  let lastWorkId = '', canvas = null, trashed = false, lastTrashed = false, mountEpoch = 0,currentOnly=false;
   let mutationBusy = false, mutationWorkId = '', mutationKind = '', mutationError = null, mutationBlockedId = '';
   let pendingConfirmation = null;
   const mediaPreview = createProductionMediaPreview({ getRoot: () => root, labels: key => text({ preview: 'expand', close: 'close', error: 'mediaError' }[key]) });
@@ -165,6 +172,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     const stage = element('[data-pa-stage]'); if (!stage) return;
     stage.innerHTML = `<div class="pa-empty"><span class="pa-empty-mark" aria-hidden="true">${icon('assets') || '◇'}</span><h2>${h(title)}</h2>${detail ? `<p>${h(detail)}</p>` : ''}${retry ? button(text('retry'), 'retry-work') : ''}</div>`;
     element('[data-pa-detail]').innerHTML = `<p class="pa-hint">${h(text('selectNode'))}</p>`;
+    inspector.setCollapsed(true,{persist:false});
     element('[data-pa-canvas-toolbar]').hidden = true;
     element('[data-pa-partial]').hidden = true;
   }
@@ -174,7 +182,8 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     const canMutate = Number.isSafeInteger(payload?.work.revision) && payload.work.revision >= 0;
     const errorKey = mutationError?.id === workId ? mutationError.key : '';
     const disabled = mutationBusy || !canMutate || mutationBlockedId === workId;
-    header.innerHTML = payload ? `<div class="pa-map-title"><span class="pa-eyebrow">${h(text(deleted ? 'trash' : 'savedWork'))}</span><h2>${h(payload.work.title || text('savedWork'))}</h2></div><div class="pa-work-actions"><span class="pa-work-state">${h(statusText(payload.work.status))} · ${h(text('nodeCount', { count: graph?.nodes.length || 0 }))}</span>${button(text(busy ? deleted ? 'restoring' : 'movingToTrash' : deleted ? 'restore' : 'moveToTrash'), 'change-trash', `${disabled ? 'disabled' : ''}${busy ? ' aria-busy="true"' : ''}`)}${deleted ? button(text('permanentDelete'), 'permanent-delete', `${disabled ? 'disabled' : ''} data-pa-permanent-delete`) : ''}</div>${errorKey ? `<div class="pa-mutation-error" role="alert"><span>${h(text(errorKey))}</span>${button(text('refreshWork'), 'refresh-work', mutationBusy ? 'disabled' : '')}</div>` : ''}` : `<div><span class="pa-eyebrow">${h(text(trashed ? 'trash' : 'works'))}</span><h2>${h(text('title'))}</h2></div>`;
+    const openWork=payload?.work.kind==='film'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(workId)?`<a class="button" href="#director/film?project=${encodeURIComponent(workId)}">${h(getLocale()==='ko'?'필름에서 작품 열기':'Open work in Film')}</a>`:'';
+    header.innerHTML = payload ? `<div class="pa-map-title"><span class="pa-eyebrow">${h(text(deleted ? 'trash' : 'savedWork'))}</span><h2>${h(payload.work.title || text('savedWork'))}</h2></div><div class="pa-work-actions"><span class="pa-work-state">${h(statusText(payload.work.status))} · ${h(text('nodeCount', { count: graph?.nodes.length || 0 }))}</span>${button(text(busy ? deleted ? 'restoring' : 'movingToTrash' : deleted ? 'restore' : 'moveToTrash'), 'change-trash', `${disabled ? 'disabled' : ''}${busy ? ' aria-busy="true"' : ''}`)}${deleted ? button(text('permanentDelete'), 'permanent-delete', `${disabled ? 'disabled' : ''} data-pa-permanent-delete`) : ''}${openWork}</div>${errorKey ? `<div class="pa-mutation-error" role="alert"><span>${h(text(errorKey))}</span>${button(text('refreshWork'), 'refresh-work', mutationBusy ? 'disabled' : '')}</div>` : ''}` : `<div><span class="pa-eyebrow">${h(text(trashed ? 'trash' : 'works'))}</span><h2>${h(text('title'))}</h2></div>`;
   }
   function mediaMarkup(node) {
     const url = productionMediaUrl(node.mediaUrl), thumbnail = productionMediaUrl(node.thumbnailUrl);
@@ -191,7 +200,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     const key = node ? JSON.stringify(node) : '';
     if (detailKey === key && detail.childNodes.length) return;
     releaseMedia(detail); closePreview(); detailKey = key;
-    if (!node) { detail.innerHTML = `<p class="pa-hint">${h(text('selectNode'))}</p>`; return; }
+    if (!node) { detail.innerHTML = `<p class="pa-hint">${h(text('selectNode'))}</p>`;inspector.setCollapsed(true,{persist:false});return; }
     const fullText = typeof node.details?.text === 'string' ? node.details.text : '';
     const facts = (Array.isArray(node.details?.facts) ? node.details.facts : []).filter(fact => fact && typeof fact.label === 'string' && ['string', 'number', 'boolean'].includes(typeof fact.value));
     const media = productionMediaUrl(node.mediaUrl) || (node.mediaType === 'image' ? productionMediaUrl(node.thumbnailUrl) : ''), hasAsset = typeof node.assetId === 'string' && node.assetId.length > 0;
@@ -204,7 +213,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
   }
   function selectNode(id, focus = false) {
     const node = graph?.nodes.find(item => item.id === id); if (!node) return;
-    selectedId = id;
+    selectedId = id;inspector.setCollapsed(false,{persist:false});
     root.querySelectorAll('[data-pa-node]').forEach(card => card.setAttribute('aria-pressed', String(card.dataset.paNode === id)));
     renderDetail(); if (focus) canvas?.focusNode(node); rememberView();
   }
@@ -219,7 +228,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
         return `<path d="M ${x} ${y} C ${x + middle} ${y},${endX - middle} ${endY},${endX} ${endY}" class="pa-edge"/>${edge.label ? `<text x="${(x + endX) / 2}" y="${(y + endY) / 2 - 8}">${h(edge.label)}</text>` : ''}`;
       }).join('')}</svg>
       ${graph.columns.map(column => `<span class="pa-column" style="left:${column.x}px">${h(kindText(column.kind))}</span>`).join('')}
-      ${graph.nodes.map(node => { const thumbnail = productionMediaUrl(node.thumbnailUrl); return `<button type="button" class="pa-node" data-pa-node="${h(node.id)}" data-kind="${h(knownKinds.has(node.kind) ? node.kind : 'other')}" aria-pressed="${node.id === selectedId}" style="left:${node.x}px;top:${node.y}px;width:${node.width}px;height:${node.height}px"><span class="pa-node-top"><span>${h(kindText(node.kind))}</span><span class="pa-node-dot" data-status="${h(statuses.has(node.status) ? node.status : 'unknown')}" title="${h(statusText(node.status))}"></span></span><span class="pa-node-body">${thumbnail ? `<img src="${h(thumbnail)}" alt="" loading="lazy">` : ''}<span><strong>${h(node.title || kindText(node.kind))}</strong><span class="pa-node-summary">${h(node.summary || '')}</span></span></span><span class="pa-node-footer">${h(statusText(node.status))}<span aria-hidden="true">↗</span></span></button>`; }).join('')}
+      ${graph.nodes.map(node => { const thumbnail = productionMediaUrl(node.thumbnailUrl); return `<button type="button" class="pa-node" data-pa-node="${h(node.id)}" data-kind="${h(knownKinds.has(node.kind) ? node.kind : 'other')}" data-status="${h(statuses.has(node.status)?node.status:'unknown')}" aria-pressed="${node.id === selectedId}" style="left:${node.x}px;top:${node.y}px;width:${node.width}px;height:${node.height}px"><span class="pa-node-top"><span>${h(kindText(node.kind))}</span><span class="pa-node-dot" data-status="${h(statuses.has(node.status) ? node.status : 'unknown')}" title="${h(statusText(node.status))}"></span></span><span class="pa-node-body">${thumbnail ? `<img src="${h(thumbnail)}" alt="" loading="lazy">` : ''}<span><strong>${h(node.title || kindText(node.kind))}</strong><span class="pa-node-summary">${h(node.summary || '')}</span></span></span><span class="pa-node-footer">${h(statusText(node.status))}<span aria-hidden="true">↗</span></span></button>`; }).join('')}
     </div></div><div class="pa-canvas-caption"><span id="pa-canvas-help">${h(text('canvasHelp'))}</span><span class="sr-only">${h(text('keyboardHelp'))}</span></div>`;
     const toolbar = element('[data-pa-canvas-toolbar]'); toolbar.hidden = !graph.nodes.length;
     canvas = createProductionAssetsCanvas({ getViewport: () => element('[data-pa-viewport]'), getLayer: () => element('[data-pa-layer]'), onChange: view => {
@@ -229,7 +238,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     canvas.setBounds(graph); canvas.mount();
     if (saved?.view) canvas.setView(saved.view); else canvas.fit();
     currentGraphId = workId;
-    selectedId = graph.nodes.some(node => node.id === saved?.selectedId) ? saved.selectedId : graph.nodes.some(node => node.id === selectedId) ? selectedId : graph.nodes[0]?.id || '';
+    selectedId = graph.nodes.some(node => node.id === saved?.selectedId) ? saved.selectedId : graph.nodes.some(node => node.id === selectedId) ? selectedId : '';
     if (selectedId) selectNode(selectedId); else renderDetail();
     const partial = element('[data-pa-partial]'); partial.hidden = !payload.graph.truncated && graph.nodes.length >= Number(payload.graph.totalNodes || graph.nodes.length);
     partial.textContent = text('partial', { shown: graph.nodes.length, total: Number(payload.graph.totalNodes) || graph.nodes.length });
@@ -252,7 +261,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
       }
       if (mutationError?.id === id) mutationError = null;
       if (mutationBlockedId === id) mutationBlockedId = '';
-      payload = data; graph = layoutProductionGraph(data.graph); renderGraph();
+      payload = data; graph = layoutProductionGraph(productionCurrentGraph(data.graph,currentOnly)); renderGraph();
     } catch {
       if (!root || root !== mounted || request !== detailSequence) return;
       stageMessage(text('error'), '', true);
@@ -361,6 +370,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     else if (action === 'zoom-out') canvas?.zoomBy(1 / 1.2);
     else if (action === 'fit') canvas?.fit();
     else if (action === 'reset') canvas?.reset();
+    else if (action === 'current-only') {currentOnly=!currentOnly;const toggle=element('[data-pa-action="current-only"]');toggle?.setAttribute('aria-pressed',String(currentOnly));if(payload){rememberView();graph=layoutProductionGraph(productionCurrentGraph(payload.graph,currentOnly));renderGraph();}}
     else if (action === 'focus') canvas?.focusNode(graph?.nodes.find(item => item.id === selectedId));
     else if (action === 'expand') openPreview(event.target.closest('button'));
     else if (action === 'open-asset') {
@@ -387,7 +397,7 @@ export function createProductionAssets({ icon = () => '', escapeHtml = escapeTex
     target.innerHTML = `<section class="production-assets"><header class="pa-heading studio-heading"><div><span class="studio-kicker">${h(text('kicker'))}</span><h1>${h(text('title'))}</h1></div><p>${h(text('description'))}</p></header>
       <div class="pa-layout" ${navigation.layoutAttributes()}>
       ${navigation.render({ id: 'pa-work-navigation', label: text(trashed ? 'trash' : 'works'), icon, escapeHtml: h, className: 'pa-navigation', headerActions: `<button type="button" class="panel-header-toggle pa-navigation-refresh" data-pa-action="refresh" aria-label="${h(text('refresh'))}" title="${h(text('refresh'))}"><img class="icon" src="/public/icons/refresh-cw.svg" alt=""></button>`, content: `<label class="pa-search"><span class="sr-only">${h(text('search'))}</span><input type="search" data-pa-search placeholder="${h(text('search'))}" value="${h(query)}" maxlength="200"></label><div id="pa-work-list" class="pa-work-list" data-pa-works></div><div class="pa-list-feedback" data-pa-list-feedback></div>`, actions: `<div class="pa-list-summary"><span class="pa-work-count" data-pa-work-count></span><button type="button" class="button" data-pa-action="more" data-pa-more hidden>${h(text('more'))}</button></div><button type="button" class="pa-trash-navigation" data-pa-mode="${trashed ? 'active' : 'trash'}" aria-controls="pa-work-list"></button>` })}
-      ${navigation.renderResizeGap({ id: 'pa-work-navigation' })}<div class="pa-workspace" ${inspector.layoutAttributes()}><div class="pa-map"><header class="pa-map-heading" data-pa-work-heading></header><div class="pa-canvas-toolbar" data-pa-canvas-toolbar hidden>${button('−', 'zoom-out', `aria-label="${h(text('zoomOut'))}"`)}<output data-pa-zoom>100%</output>${button('+', 'zoom-in', `aria-label="${h(text('zoomIn'))}"`)}<span></span>${button(text('fit'), 'fit')}${button(text('reset'), 'reset')}</div><div class="pa-partial" data-pa-partial hidden></div><div class="pa-stage" data-pa-stage></div></div>${inspector.render({ id: 'pa-selected-material', content: '<div data-pa-detail></div>', railToggleContent: '<img class="icon" src="/public/icons/chevron-left.svg" alt="">' })}</div></div></section>`;
+      ${navigation.renderResizeGap({ id: 'pa-work-navigation' })}<div class="pa-workspace" ${inspector.layoutAttributes()}><div class="pa-map"><header class="pa-map-heading" data-pa-work-heading></header><div class="pa-canvas-toolbar" data-pa-canvas-toolbar hidden>${button('−', 'zoom-out', `aria-label="${h(text('zoomOut'))}"`)}<output data-pa-zoom>100%</output>${button('+', 'zoom-in', `aria-label="${h(text('zoomIn'))}"`)}<span></span>${button(text('fit'), 'fit')}${button(text('reset'), 'reset')}${button(getLocale()==='ko'?'현재 계획만':'Current plan only','current-only',`aria-pressed="${currentOnly}"`)}</div><div class="pa-partial" data-pa-partial hidden></div><div class="pa-stage" data-pa-stage></div></div>${inspector.render({ id: 'pa-selected-material', content: '<div data-pa-detail></div>', railToggleContent: '<img class="icon" src="/public/icons/chevron-left.svg" alt="">' })}</div></div></section>`;
     navigation.mount(root, { signal }); inspector.mount(root, { signal });
     root.addEventListener('click', click, { signal });
     root.addEventListener('dblclick', event => { const node = event.target.closest('[data-pa-node]'); if (node) selectNode(node.dataset.paNode, true); }, { signal });

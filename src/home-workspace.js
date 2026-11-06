@@ -44,7 +44,8 @@ function previewMarkup(row){
   return renderIcon(row.kind==='video'||row.kind==='film'?'video':row.kind==='music'||row.kind==='voice'?'music':'image',{size:36});
 }
 
-export function createHomeWorkspace({openMedia,start,fetcher=(...args)=>fetch(...args),storage=globalThis.localStorage}={}) {
+export function createHomeWorkspace({openMedia,start,fetcher=(...args)=>fetch(...args),storage}={}) {
+  if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   let root,controller,serial=0,kind='video',media=[],works=[],jobs=[],environments=[],errors=new Set(),loading=new Set();
   const workSources={video:[],director:[]},imagePreviews=new Map();
   const projectWorks=()=>homeWorkRows({...workSources,cached:readCachedWorks(storage)}).map(row=>imagePreviews.has(row.id)?{...row,...imagePreviews.get(row.id)}:row);

@@ -3,7 +3,8 @@ import './locales/ai-influencer-create.js';
 import { createComposerWorkSession } from './composer-work-session.js';
 import { createWorkbenchRegionPanel } from './workbench-region-panel.js';
 import { createAiInfluencerChat } from './ai-influencer-chat.js';
-import { createDirectorFilmCanvas } from './director-film-canvas.js';
+import { createDirectorFilmCanvas, directorCanvasMediaUrl } from './director-film-canvas.js';
+import { readableTakeLabel } from './director-take-label.js';
 import { createInfluencerDraft } from './ai-influencer-settings.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
 
@@ -28,12 +29,12 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
   workStore, fetcher = (...args) => fetch(...args), chatOptions = {}, pollMs = 3000, idleRefreshMs = 15000,
   readOnly = globalThis.document?.querySelector('meta[name="awiw-character-preview"]')?.content === 'read-only'} = {}) {
   let host, refs = {}, events, works, snapshot = {draft:createInfluencerDraft()}, ready = false, epoch = 0;
-  let projection = null, selecting = false, selectionWriting = false, needsRead = false, notice = '', timer, changedTimer, recovery;
+  let projection = null, selecting = false, selectionWriting = false, needsRead = false, notice = '', timer, changedTimer, recovery, inspectedNode = '';
   const hasRecovery = () => Array.isArray(projection?.recoveryRequired) && projection.recoveryRequired.length > 0;
   const chatPanel = createWorkbenchRegionPanel({key:'ai-influencer-chat', prefix:'aii-chat', label:() => tr('chat'),
     defaultWidth:350, min:260, max:720, maxRatio:.7});
   const detailPanel = createWorkbenchRegionPanel({key:'ai-influencer-details', prefix:'aic-detail', label:() => tr('details'),
-    direction:'right', defaultWidth:290, min:240, max:520, maxRatio:.55});
+    direction:'right', defaultWidth:420, min:300, max:560, maxRatio:.55, collapsed:true});
   const chat = createAiInfluencerChat({...chatOptions, fetcher, readOnly,
     beforeWrite:async ({workId}) => flushCurrent(workId),
     onChanged:workId => {
@@ -47,7 +48,9 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
     readCanvas:async (workId, {signal}) => {
       const value = await request('/api/ai-influencer/works/' + encodeURIComponent(workId) + '/canvas', undefined, {signal});
       if (!Array.isArray(value.graph?.nodes)) return value;
+      let takeNumber=0;
       return {...value, graph:{...value.graph, nodes:value.graph.nodes.map(node => {
+        if(node.kind==='video-take')return {...node,title:readableTakeLabel(node.title,tr('takeName',{number:++takeNumber}))};
         if (node.kind !== 'reference') return node;
         return {...node, ...(referenceRoles.has(node.provenance?.role) ? {title:tr('role_' + node.provenance.role)} : {}),
           ...(node.status === 'planned' ? {summary:tr('referencePlanned')} : referenceApprovals.has(node.approval) ? {summary:tr('referenceApproval_' + node.approval)} : {})};
@@ -55,7 +58,9 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
     },
     onSelect:selection => {
       chat.setTarget(selection);
-      if (selection) detailPanel.setCollapsed(false);
+      const id=selection?.target?.nodeId||'';
+      if(!id||id!==inspectedNode)detailPanel.setCollapsed(!id,{persist:false});
+      inspectedNode=id;
       if (selection?.openChat) chatPanel.setCollapsed(false);
     },
     getNodeActions:node => node.actions?.select ? [{id:'select', label:tr('selectCandidate'), primary:true,
@@ -136,7 +141,15 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
     refs.status.dataset.active = String(Boolean(active || selecting));
     refs.notice.textContent = notice || (hasRecovery() ? tr('recovery') : '');
     refs.notice.hidden = !refs.notice.textContent;
+    paintCast();
     refs.manual.disabled = selecting || !works?.hasCurrent();
+  }
+  function paintCast() {
+    if(!refs.cast)return;
+    const nodes=projection?.graph?.nodes||[],character=nodes.find(node=>node.kind==='selected-character'),references=nodes.filter(node=>node.kind==='reference'&&directorCanvasMediaUrl(node.thumbnailUrl));
+    refs.cast.hidden=!character;
+    const markup=character?`<div class="aic-character-name">${directorCanvasMediaUrl(character.thumbnailUrl)?`<img src="${escape(character.thumbnailUrl)}" alt="">`:''}<div><strong>${escape(character.title||tr('kind_selected-character'))}</strong><span>${escape(tr('approvedReferences',{count:references.filter(node=>node.approval==='approved').length}))}</span></div></div><div class="aic-reference-strip">${references.slice(0,9).map(node=>`<img src="${escape(node.thumbnailUrl)}" alt="${escape(node.title)}" title="${escape(node.title)}" loading="lazy">`).join('')}</div>`:'';
+    if(refs.cast.dataset.markup!==markup){refs.cast.innerHTML=markup;refs.cast.dataset.markup=markup;}
   }
   function paintWork() {
     if (!host || !ready) return;
@@ -168,13 +181,13 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
       <div class="aic-empty" data-aic-empty><h2>${escape(tr('empty'))}</h2><p>${escape(tr('emptyHelp'))}</p><button type="button" class="button primary" data-work-action="new">${escape(tr('newWork'))}</button></div>
       <div class="aic-body" data-aic-body ${chatPanel.layoutAttributes()} hidden>
         ${chatPanel.render({id:'aic-chat-content', heading:false, content:'<div data-aic-chat></div>'})}
-        <div class="aic-workspace" ${detailPanel.layoutAttributes()}><section class="aic-map" data-aic-map></section>
+        <div class="aic-workspace" ${detailPanel.layoutAttributes()}><section class="aic-map-column"><div class="aic-cast-summary" data-aic-cast hidden></div><section class="aic-map" data-aic-map></section></section>
           ${detailPanel.render({id:'aic-selected-material', content:'<div data-aic-detail></div>'})}
         </div>
       </div></section>`;
     const find = selector => host.querySelector(selector);
     refs = {workbar:find('[data-aic-workbar]'), title:find('[data-aic-title]'), manual:find('[data-aic-manual]'),
-      status:find('[data-aic-status]'), notice:find('[data-aic-notice]'), body:find('[data-aic-body]'), empty:find('[data-aic-empty]')};
+      status:find('[data-aic-status]'), notice:find('[data-aic-notice]'), cast:find('[data-aic-cast]'), body:find('[data-aic-body]'), empty:find('[data-aic-empty]')};
     const loader = createWorkspaceLoading({document:doc, label:tr('loading')}); refs.empty.replaceChildren(loader);
     chat.mount(find('[data-aic-chat]'));
     find('.fc-tools').insertAdjacentHTML('beforeend', chatPanel.headerToggle({id:'aic-chat-content'}));
@@ -205,7 +218,7 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
   function unmount() {
     epoch++; ready = false; clearTimeout(timer); clearTimeout(changedTimer); recovery = null;
     canvas.unmount(); chat.unmount(); chatPanel.dispose(); detailPanel.dispose();
-    works?.unmount(); events?.abort(); host = null; refs = {}; projection = null; selecting = false; selectionWriting = false;
+    works?.unmount(); events?.abort(); host = null; refs = {}; projection = null; selecting = false; selectionWriting = false; inspectedNode = '';
   }
   function showHome() { if (!host || selecting || works?.showHome() === false) return false; paintWork(); return true; }
   return {mount, unmount, showHome};
