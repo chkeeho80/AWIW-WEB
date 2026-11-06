@@ -285,7 +285,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if(state.random!==(current.random!==false))current.random=state.random;
     }state.dirty=fingerprint(state.project)!==baseline;
       const local=transientRecord();
-      if(local&&userEdit&&state.dirty)local.touched=true;
+      const pendingDraft=Boolean(local&&current&&(payloadFingerprint(state.draft)!==payloadFingerprint(restoreDraft(current.settings))||state.random!==(current.random!==false)));
+      if(local&&userEdit&&(state.dirty||pendingDraft))local.touched=true;
+      if(local?.touched&&pendingDraft)state.dirty=true;
       // Catalog hydration and current execution bindings are not user edits.
       // Keep an untouched default editor transient even if defaults normalize.
       if(local&&!local.touched&&!commitRestoredSettings){baseline=fingerprint(state.project);baselineAuthoring=authoringFingerprint(state.project);state.dirty=false;}
