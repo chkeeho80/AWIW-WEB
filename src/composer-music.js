@@ -125,13 +125,14 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   };
   function persist() {
     if (workSession && !hasWork()) return;
+    workSession?.capture();
+    if(workSession?.isTransient())return;
     try {
       if (!storage?.setItem) throw new Error('Storage unavailable');
       state.engineDrafts[state.draft.recipeId] = musicEngineSnapshot(state.draft,state.durationAuto);
       storage.setItem(STORAGE, JSON.stringify(workSnapshot()));
       state.storageError = false;
     } catch { state.storageError = true; }
-    workSession?.capture();
     const label = host?.querySelector('[data-cm-storage]');
     if (label) { label.textContent = tr(state.storageError ? 'storageError' : 'local'); label.dataset.state = state.storageError ? 'error' : 'saved'; }
   }
@@ -176,7 +177,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     if(previousEnvironment!==state.environmentId)state.catalog=null;
     if(host){syncDraft();paintResults();await refresh();}
   }
-  workSession=createComposerWorkSession({kind:'music',storage,store:workStore,hasLegacyWork:!!(saved?.draft && typeof saved.draft==='object' && !Array.isArray(saved.draft)),getSnapshot:workSnapshot,applySnapshot:applyWorkSnapshot,createSnapshot:()=>({...newComposerEnvironment(state.environments,state.environmentId),draft:restoreMusicDraft({...state.draft,style:'',lyrics:'',folder:'',taskType:'text2music',sourceAssetId:'',sourceRevision:'',repaintingStart:0,repaintingEnd:0}),engineDrafts:clone(state.engineDrafts),durationAuto:state.durationAuto,aceTempoAuto:state.aceTempoAuto,aceLanguageAuto:state.aceLanguageAuto,materials:restoreMaterials(),sound:restoreMusicSound(),styleLocked:false,random:state.random,writingAi:{direction:'',runIds:[],selectedRunId:''},jobIds:[],selectedJobId:''}),duplicateSnapshot:value=>({...value,writingAi:{...value.writingAi,runIds:[],selectedRunId:'',uncertain:false},jobIds:[],selectedJobId:'',generationUncertain:false}),isBusy:()=>hasWork()&&(state.submitting||state.uncertain||state.canceling||state.releasing||state.sourceLoading||state.jobs.some(active)||!!(state.loading&&state.jobIds.length)||writingAi.isBusy()),toast,onChange:()=>{paintToolbar();resumeAsset();}});
+  workSession=createComposerWorkSession({kind:'music',deferEmptyWork:true,hasAuthoredContent:value=>Boolean(value.draft?.lyrics?.trim()||value.materials?.theme?.trim()||value.materials?.keyphrase?.trim()||value.jobIds?.length||value.draft?.sourceAssetId||value.writingAi?.runIds?.length),isAuthoringAction:target=>['random-song','random-style','random-materials','shuffle-field','section','duration-recommend','ai-apply','reuse'].includes(target.closest('[data-cm-action]')?.dataset.cmAction),storage,store:workStore,hasLegacyWork:!!(saved?.draft && typeof saved.draft==='object' && !Array.isArray(saved.draft)),getSnapshot:workSnapshot,applySnapshot:applyWorkSnapshot,createSnapshot:()=>({...newComposerEnvironment(state.environments,state.environmentId),draft:restoreMusicDraft({...state.draft,style:'',lyrics:'',folder:'',taskType:'text2music',sourceAssetId:'',sourceRevision:'',repaintingStart:0,repaintingEnd:0}),engineDrafts:clone(state.engineDrafts),durationAuto:state.durationAuto,aceTempoAuto:state.aceTempoAuto,aceLanguageAuto:state.aceLanguageAuto,materials:restoreMaterials(),sound:restoreMusicSound(),styleLocked:false,random:state.random,writingAi:{direction:'',runIds:[],selectedRunId:''},jobIds:[],selectedJobId:''}),duplicateSnapshot:value=>({...value,writingAi:{...value.writingAi,runIds:[],selectedRunId:'',uncertain:false},jobIds:[],selectedJobId:'',generationUncertain:false}),isBusy:()=>hasWork()&&(state.submitting||state.uncertain||state.canceling||state.releasing||state.sourceLoading||state.jobs.some(active)||!!(state.loading&&state.jobIds.length)||writingAi.isBusy()),toast,onChange:()=>{paintToolbar();resumeAsset();}});
   workSession.restoreLocal();
   function syncWriting() {
     if (!host || !hasWork()) return;
@@ -673,7 +674,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     host.addEventListener('click', event => { const control = event.target.closest('[data-cm-action]'); if (control) void action(control.dataset.cmAction, control.dataset.value).catch(showError); }, {signal});
     host.addEventListener('keydown',event=>{const title=event.target.closest('[data-composer-title][data-cm-action][role=button]');if(title&&['Enter',' '].includes(event.key)){event.preventDefault();title.click();}},{signal});
     host.addEventListener('error', event => { if (event.target.matches('audio') && !event.target.closest('[data-cm-start]')) host.querySelector('[data-cm-playback-error]')?.replaceChildren(tr('playbackError')); }, {signal, capture:true});
-    void workSession.mount(host,options).then(()=>{if(host===element){sessionReady=true;resumeAsset();void refresh();}});
+    void workSession.mount(host,options).then(async()=>{if(host!==element)return;if(!pendingAsset&&!hasWork())await workSession.createWork({transient:true});if(host===element){sessionReady=true;resumeAsset();void refresh();}});
     timer = setInterval(async () => {
       if (!host || !hasWork() || host.ownerDocument.hidden) return;
       if (state.starting) {
@@ -696,7 +697,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     }
     state.engineDrafts[state.draft.recipeId]=musicEngineSnapshot(state.draft,state.durationAuto);state.draft=restoreMusicDraft(data.settings);state.durationAuto=false;if(ace()){state.aceTempoAuto=false;state.aceLanguageAuto=false;}state.sound=restoreMusicSound(undefined,state.draft.style);state.random=false;state.writingUndo=null;
     if (data.environmentId && state.environments.some(item=>item.id===data.environmentId)) {state.environmentId=data.environmentId;state.executionBinding=composerEnvironmentBinding(state.environments,data.environmentId);}
-    persist();navigate('composer','music');if(host){syncDraft();void refresh();}toast(tr('settingsCopied'));return true;
+    workSession.capture({userEdit:true});persist();navigate('composer','music');if(host){syncDraft();void refresh();}toast(tr('settingsCopied'));return true;
   }
   return {render, mount, unmount, openAsset};
 }

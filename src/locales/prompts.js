@@ -1,5 +1,6 @@
 import { registerMessages } from '../i18n.js';
 const rows = [
+  ['transientDraft','Start editing to save automatically','편집을 시작하면 자동 저장됩니다'],
   ['manualPrompts','Manually saved','직접 저장'],['generatedPrompts','Automatically saved','생성 시 자동 저장'],['generatedPrompt','Generation prompt','생성 프롬프트'],['refreshArchive','Refresh','새로고침'],
   ['generatedHelp','Prompts are saved automatically when generation completes. Existing drafts and manually saved prompts stay separate.','생성이 완료되면 실제 사용한 프롬프트가 자동으로 저장돼요. 기존 초안과 직접 저장한 프롬프트는 그대로 보존돼요.'],
   ['generatedEmpty','Prompts used in successful image, video, music, voice and radio generations will appear here automatically.','이미지·영상·음악·음성·라디오 생성이 완료되면 실제 사용한 프롬프트가 여기에 자동으로 모여요.'],

@@ -1,5 +1,9 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('composerWork',{
+  en:{unmodified:'Autosaves when you start editing'},
+  ko:{unmodified:'편집을 시작하면 자동 저장돼요'},
+});
+registerMessages('composerWork',{
   en:{'ai-influencer':'AI Influencer',createImage:'Image generation',editImage:'AI image editing',basicImage:'Basic editing & color',video:'Video',prompt:'Prompt',durationSeconds:'{seconds} s',tagsFormat:'Tags',naturalFormat:'Natural language',finalStage:'Final',draftStage:'Draft'},
   ko:{'ai-influencer':'AI 인플루언서',createImage:'이미지 생성',editImage:'AI 이미지 편집',basicImage:'기본 편집·후보정',video:'영상',prompt:'프롬프트',durationSeconds:'{seconds}초',tagsFormat:'태그',naturalFormat:'자연어',finalStage:'최종본',draftStage:'초안'},
 });

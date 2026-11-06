@@ -90,7 +90,7 @@ Object.assign(en,{
   referenceEngine:'Reference-view model · FLUX.3',referenceEngineHelp:'The selected face guides a new view. The face candidate model does not control this step.',
   viewSettings:'Prompt & generation settings',referenceSettingsTitle:'Create reference · {view}',editablePrompt:'Prompt sent for this view',resetViewPrompt:'Restore suggested prompt',promptEditHelp:'Your edited prompt is sent exactly as shown. Keep identity, framing and viewpoint instructions that you want to preserve.',generateViewNow:'Generate this view',
   addLora:'Add LoRA',removeLora:'Remove LoRA',loraModelWeight:'Model',loraClipWeight:'Text encoder',candidateLoraHelp:'Choose LoRAs compatible with the selected face candidate model.',referenceLoraHelp:'Choose FLUX.3-compatible LoRAs. These settings belong only to this reference view.',referenceLoraUnavailable:'This environment does not currently support LoRAs for FLUX.3 reference views.',
-  saveCharacter:'Save character',sharedLoading:'Reading characters from AWIW…',sharedSaving:'Saving to AWIW…',sharedSaved:'Saved in AWIW · shared across browsers',sharedSaveError:'The character could not be saved in AWIW.',saveError:'AWIW save failed.',retrySharedSave:'Preserve both versions & retry',cacheWarning:'Browser recovery cache unavailable',
+  saveCharacter:'Save character',transientDraft:'Start editing to save automatically',sharedLoading:'Reading characters from AWIW…',sharedSaving:'Saving to AWIW…',sharedSaved:'Saved in AWIW · shared across browsers',sharedSaveError:'The character could not be saved in AWIW.',saveError:'AWIW save failed.',retrySharedSave:'Preserve both versions & retry',cacheWarning:'Browser recovery cache unavailable',
   storageHelp:'Characters are saved automatically in this AWIW app and appear in other browsers connected to the same app. Export keeps a separate backup.',limit:'AWIW can keep up to 64 characters in this collection. Export a backup before reorganizing.',
 });
 Object.assign(ko,{
@@ -101,7 +101,7 @@ Object.assign(ko,{
   referenceEngine:'참조 뷰 생성 모델 · FLUX.3',referenceEngineHelp:'선택한 기준 얼굴을 참조해 새 시점을 만듭니다. 얼굴 후보에서 선택한 모델과 별도 단계입니다.',
   viewSettings:'프롬프트·생성 설정',referenceSettingsTitle:'참조 뷰 만들기 · {view}',editablePrompt:'이 시점 생성에 사용할 프롬프트',resetViewPrompt:'추천 프롬프트로 되돌리기',promptEditHelp:'화면에서 수정한 프롬프트를 그대로 사용합니다. 유지할 얼굴·구도·시점 지시는 남겨두세요.',generateViewNow:'이 설정으로 시점 생성',
   addLora:'LoRA 추가',removeLora:'LoRA 제거',loraModelWeight:'모델 강도',loraClipWeight:'텍스트 인코더 강도',candidateLoraHelp:'선택한 얼굴 후보 모델에 맞는 LoRA를 선택하세요.',referenceLoraHelp:'FLUX.3에 맞는 LoRA를 선택하세요. 이 참조 뷰에만 적용되는 설정입니다.',referenceLoraUnavailable:'현재 환경에서 FLUX.3 참조 뷰의 LoRA 적용을 지원하지 않습니다.',
-  saveCharacter:'캐릭터 저장',sharedLoading:'AWIW에서 캐릭터를 읽는 중…',sharedSaving:'AWIW에 저장 중…',sharedSaved:'AWIW에 저장됨 · 다른 브라우저에서도 사용 가능',sharedSaveError:'캐릭터를 AWIW에 저장하지 못했어요.',saveError:'AWIW에 저장하지 못했어요.',retrySharedSave:'양쪽 버전을 보존하고 다시 저장',cacheWarning:'브라우저 복구 캐시 사용 불가',
+  saveCharacter:'캐릭터 저장',transientDraft:'편집을 시작하면 자동 저장됩니다',sharedLoading:'AWIW에서 캐릭터를 읽는 중…',sharedSaving:'AWIW에 저장 중…',sharedSaved:'AWIW에 저장됨 · 다른 브라우저에서도 사용 가능',sharedSaveError:'캐릭터를 AWIW에 저장하지 못했어요.',saveError:'AWIW에 저장하지 못했어요.',retrySharedSave:'양쪽 버전을 보존하고 다시 저장',cacheWarning:'브라우저 복구 캐시 사용 불가',
   storageHelp:'캐릭터는 이 AWIW 앱에 자동저장됩니다. 같은 앱에 연결한 다른 브라우저에서도 볼 수 있습니다. 내보내기는 별도 백업입니다.',limit:'이 AWIW 모음에는 캐릭터를 최대 64개 보관할 수 있습니다. 정리 전에는 백업을 내보내세요.',
 });
 Object.assign(en,{

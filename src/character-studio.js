@@ -35,12 +35,14 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   const mediaPreview=createProductionMediaPreview({getRoot:()=>host,labels:key=>tr({preview:'viewLarger',close:'closePreview',error:'previewError'}[key])});
   let environments=[], catalog=null, editCatalog=null, catalogEnvironmentId='',connectionError='', selectedAsset='', activeGroup='identity',sourceTarget='',sourceSelection=0;
   let sharedReady=readOnly,sharedStatus={phase:'loading'},saveTimer=null,dirty=false,editVersion=0,generationRole='',loraTarget='candidate',workQuery='',syncPaintNeeded=false,syncRefreshNeeded=false,syncPaintTimer=null;
-  let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false,versionFocusId='',editOpening=false,home=true,pendingOpenId='',presentationEpoch=0,reviewRole='';
+  let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false,versionFocusId='',editOpening=false,home=true,pendingOpenId='',presentationEpoch=0,reviewRole='',entryInitialized=false;
   const jobWaiters=new Map(),appliedEditTokens=new Set();
   const profilePanel=createWorkbenchRegionPanel({key:'character-profile',label:()=>ex('profile'),defaultWidth:300,min:280,max:440,maxRatio:.38});
   const generationPanel=createWorkbenchRegionPanel({key:'character-generation',label:()=>tr('generationPanel'),prefix:'character-generation',defaultWidth:340,min:300,max:480,maxRatio:.58});
   let pointerActive=false,deferredFullPaint=false,deferredResultPaint=false;
   const manualRequests=new Map(),contentSignature=row=>JSON.stringify(Object.fromEntries(Object.keys(row).filter(key=>!['saveKind','savedAt'].includes(key)).sort().map(key=>[key,row[key]])));
+  // Untouched entry/New forms are presentation state, never shared characters.
+  const transientIds=new Set();
   try { collection=store.load(); } catch(error) { collection={items:[],openIds:[],activeId:''}; storageError=error.message; initialLoadFailed=true; }
   let localBaseline=structuredClone(collection);
   const liveItems = () => collection.items.filter(item=>!characterIsDeleted(item));
@@ -75,6 +77,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function applySharedState(state,{pending=false}={}) {
     const before=JSON.stringify({items:collection.items.map(contentSignature),openIds:collection.openIds,activeId:collection.activeId});
     const activeId=collection.activeId,environmentId=effectiveEnvironment(current()),selection=selectedAsset,existing=new Map(collection.items.map(row=>[row.id,row]));
+    const transient=collection.items.filter(row=>transientIds.has(row.id)&&!state.items.some(value=>value.id===row.id)),transientOpen=collection.openIds.filter(id=>transient.some(row=>row.id===id));
+    for(const row of state.items)transientIds.delete(row.id);
     // Generation and polling retain draft/job objects across awaits. Reconcile
     // their contents without detaching those owners from the live collection.
     collection.items=state.items.map(row=>{
@@ -88,7 +92,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       for(const key of Object.keys(draft))if(!Object.hasOwn(row,key))delete draft[key];
       Object.assign(draft,structuredClone(row),{jobs:nextJobs});return draft;
     });
-    collection.openIds=[...state.openIds];collection.activeId=state.activeId;
+    collection.items.push(...transient);collection.openIds=[...state.openIds,...transientOpen];collection.activeId=transient.some(row=>row.id===activeId)?activeId:state.activeId;
     selectedAsset=activeId===collection.activeId&&current()?.candidates.some(row=>row.assetId===selection)?selection:current()?.canonicalId||'';
     if(sharedReady&&environmentId!==effectiveEnvironment(current())){catalog=null;editCatalog=null;catalogEnvironmentId='';syncRefreshNeeded=true;if(loading){loadEpoch++;loading=false;}}
     initialLoadFailed=false;storageError='';dirty=pending;
@@ -269,10 +273,11 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
 
   function persist({immediate=false,touch=true,manual=false,touchId=collection.activeId}={}) {
     const target=liveItems().find(row=>row.id===touchId),savedAt=new Date().toISOString();
+    if(target&&(touch||manual))transientIds.delete(target.id);
     if(target&&touch){target.updatedAt=savedAt;target.saveKind='auto';delete target.savedAt;manualRequests.delete(target.id);}
     if(manual&&target)manualRequests.set(target.id,{savedAt,signature:contentSignature(target)});
     const version=++editVersion;dirty=true;clearTimeout(saveTimer);
-    const snapshot=structuredClone(collection);
+    const snapshot=structuredClone(collection);snapshot.items=snapshot.items.filter(row=>!transientIds.has(row.id));snapshot.openIds=snapshot.openIds.filter(id=>snapshot.items.some(row=>row.id===id));if(!snapshot.openIds.includes(snapshot.activeId))snapshot.activeId=snapshot.openIds[0]||'';
     for(const [id,request] of manualRequests){const row=snapshot.items.find(item=>item.id===id);if(!row||request.signature!==contentSignature(row)){manualRequests.delete(id);continue;}row.saveKind='manual';row.savedAt=request.savedAt;}
     const acknowledge=saved=>{
       for(const row of saved?.state?.items||[]){if(!characterIsDeleted(row))continue;const local=collection.items.find(item=>item.id===row.id);if(local)Object.assign(local,row);else collection.items.push(row);}
@@ -294,6 +299,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(readOnly)return tr('previewReadOnly');
     if(!sharedReady)return tr('sharedLoading');
     if(dirty||sharedStatus.phase==='saving')return tr('sharedSaving');
+    if(transientIds.has(collection.activeId))return tr('transientDraft');
     const active=pending()[0];if(active)return tr('job_'+active.job.status)||active.job.status;
     return tr('sharedSaved')+(sharedStatus.cacheWarning?' · '+tr('cacheWarning'):'');
   }
@@ -480,7 +486,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function paintLibrary({force=false}={}) {
     const dialog=host?.querySelector('[data-work-picker]'),list=dialog?.querySelector('[data-work-list]');if(!list||!dialog.open&&!force)return;
     const query=workQuery.trim().toLocaleLowerCase();
-    const items=(libraryMode==='trash'?collection.items.filter(row=>characterIsDeleted(row)&&!characterIsPurged(row)):liveItems()).filter(item=>[named(item),item.candidatePrompt,buildCandidatePrompt(item.appearance),tr(item.canonicalId?'identitySelected':'draft')].join(' ').toLocaleLowerCase().includes(query)).sort((a,b)=>String(b.savedAt||b.updatedAt).localeCompare(String(a.savedAt||a.updatedAt)));
+    const items=(libraryMode==='trash'?collection.items.filter(row=>characterIsDeleted(row)&&!characterIsPurged(row)):liveItems()).filter(item=>!transientIds.has(item.id)&&[named(item),item.candidatePrompt,buildCandidatePrompt(item.appearance),tr(item.canonicalId?'identitySelected':'draft')].join(' ').toLocaleLowerCase().includes(query)).sort((a,b)=>String(b.savedAt||b.updatedAt).localeCompare(String(a.savedAt||a.updatedAt)));
     const input=dialog.querySelector('[data-work-query]');if(input&&input.value!==workQuery)input.value=workQuery;
     const controls=dialog.querySelector('[data-work-list-controls]');if(controls)controls.innerHTML=(libraryMode==='trash'?'<strong>'+esc(ex('trash'))+'</strong>':renderSavedWorkControls())+'<p class="cs-muted">'+esc(ex(libraryMode==='trash'?'trashHelp':'libraryHelp'))+'</p>';
     list.innerHTML=items.map(item=>{const view=characterVersionView(item,collection.items);return renderSavedWorkRow({id:item.id,title:named(item),saveKind:item.saveKind,date:new Date(item.saveKind==='manual'?item.savedAt:item.updatedAt).toLocaleString(getLocale()),description:{icon:'image',metadata:characterVersionNeedsRepresentative(item,collection.items)?ex('versionSource'):tr(item.canonicalId?'identitySelected':'draft'),summary:tr('savedCharacterSummary',{candidates:view.candidates.filter(row=>!row.versionSource).length,references:CHARACTER_REFERENCE_ROLES.filter(role=>view.references[role]?.approved).length})},disabled:busy(),openDisabled:busy()||libraryMode==='trash',openAttributes:'data-cs-action="activate" data-id="'+esc(item.id)+'"',deleteAttributes:libraryMode==='works'?'data-cs-action="delete" data-id="'+esc(item.id)+'"':'',actionsHtml:libraryMode==='trash'?workButtonWithId('restore',ex('restore'),'rotate-ccw',item.id)+workButtonWithId('purge',ex('purge'),'trash-2',item.id):''});}).join('')||'<p class="composer-saved-work-empty">'+esc(workText(query?'noMatches':'empty'))+'</p>';
@@ -489,7 +495,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   }
   function workButtonWithId(action,label,iconName,id){return renderComposerIconButton({icon:iconName,label,disabled:busy(),className:'composer-control-bare',attributes:'data-cs-action="'+action+'" data-id="'+esc(id)+'"'});}
   function startView() {
-    const items=liveItems().map(item=>{const portrait=item.candidates.find(row=>row.assetId===item.canonicalId)||item.candidates.at(-1);return {...item,title:named(item),thumbnailAssetId:portrait?.assetId};});
+    const items=liveItems().filter(item=>!transientIds.has(item.id)).map(item=>{const portrait=item.candidates.find(row=>row.assetId===item.canonicalId)||item.candidates.at(-1);return {...item,title:named(item),thumbnailAssetId:portrait?.assetId};});
     return renderComposerStart({kind:'character',title:tr('startTitle'),description:tr('startHelp'),choices:[{label:tr('createCharacter'),description:tr('createCharacterHelp'),icon:'plus',attributes:'data-cs-action="new"',disabled:busy()}],openAttributes:'data-cs-action="library"',openDisabled:busy(),contentHtml:renderComposerRecentWorks({items,kind:'character',icon:'image',disabled:busy(),attributesFor:item=>`data-cs-action="activate" data-id="${esc(item.id)}"`})});
   }
   function paint() {
@@ -535,12 +541,13 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     }catch(error){if(epoch===loadEpoch){connectionError=error.message;catalog=null;editCatalog=null;}}
     finally{if(epoch===loadEpoch){loading=false;paint();schedule();}}
   }
-  function addDraft(variant=false) {
-    if(busy())return;
+  function addDraft(variant=false,{entry=false}={}) {
+    if(busy()&&!entry)return;
+    collection.items=collection.items.filter(row=>!transientIds.has(row.id));collection.openIds=collection.openIds.filter(id=>!transientIds.has(id));transientIds.clear();
     if(liveItems().length>=64)throw new Error(tr('limit'));
     const previous=current(),draft=variant?createCharacterVariant(previous,{name:(named(previous)+' · '+tr('version')).slice(0,160)}):createCharacterDraft();
     if(variant){draft.versionEdit={role:'canonical',prompt:''};versionFocusId=draft.id;profilePanel.setCollapsed(false);}
-    collection.items.push(draft);collection.openIds.push(draft.id);showCharacter(draft.id);persist();void refresh();return draft;
+    collection.items.push(draft);collection.openIds.push(draft.id);showCharacter(draft.id);if(variant)void persist();else transientIds.add(draft.id);void refresh();return draft;
   }
   function candidateSettings(draft) {
     const r=recipe();if(!r?.available)throw new Error(tr('unavailable'));
@@ -726,8 +733,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(added.length)showCharacter(added[0].id);selectedAsset=current()?.canonicalId||'';persist({touch:false});await refresh();
   }
   function mount(target,{characterId='',restoreCurrent=false}={}) {
-    const previousHome=home;unmount();host=target;events=new AbortController();const signal=events.signal;
-    const query=new URLSearchParams((host.ownerDocument.defaultView.location.hash||'').split('?')[1]||''),queryId=restoreCurrent?'':query.get('characterId')||query.get('work')||'',entryId=characterId||pendingOpenId||queryId,entryIntent=presentationEpoch;pendingOpenId='';home=entryId?true:restoreCurrent?previousHome:true;paint();
+    const previousHome=home,restoreEntry=restoreCurrent&&entryInitialized;unmount();host=target;events=new AbortController();const signal=events.signal;
+    const query=new URLSearchParams((host.ownerDocument.defaultView.location.hash||'').split('?')[1]||''),queryId=query.get('characterId')||query.get('work')||'',entryId=characterId||pendingOpenId||queryId,entryIntent=presentationEpoch;pendingOpenId='';home=entryId?true:restoreEntry?previousHome:true;paint();
     bindComposerRecentImages(host,{signal});
     profilePanel.mount(host,{signal});
     generationPanel.mount(host,{signal});
@@ -798,7 +805,11 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
         // replacing a local draft created while the read was in flight.
         if(!initialLoadFailed&&!collection.items.length){collection=saved.state;selectedAsset=current()?.canonicalId||'';}
       }
-      if(entryId&&entryIntent===presentationEpoch)showCharacter(entryId);await refresh();
+      if(entryIntent!==presentationEpoch)return;
+      entryInitialized=true;
+      if(entryId)showCharacter(entryId);
+      else if(!restoreEntry||!current()){addDraft(false,{entry:true});return;}
+      await refresh();
     }catch(error){if(readOnly&&(own!==loadEpoch||!visible()))return;storageError=error.message;paint();}})();
   }
   function unmount() {mediaPreview.close();permanentDeletion.unmount();presentationEpoch++;if(referenceQueue?.isRunning())referenceQueue.cancel();profilePanel.dispose();generationPanel.dispose();pointerActive=false;deferredFullPaint=false;deferredResultPaint=false;clearTimeout(saveTimer);clearTimeout(syncPaintTimer);if(dirty&&sharedReady)void(readOnly?persist({immediate:true,touch:false}):sync.flush()).catch(()=>{});loadEpoch++;sourceSelection++;sourceTarget='';clearTimeout(timer);events?.abort();sourcePicker.unmount();loraPicker.unmount();host=null;}
