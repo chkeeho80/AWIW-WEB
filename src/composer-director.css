@@ -52,8 +52,7 @@ body.composer-page #director-composer-content { display:flex;flex-direction:colu
 .cd-film-records .cd-summary { background:transparent; }
 .cd-film-records > summary { font-size:12px;font-weight:600; }
 .cd-film-record > p { white-space:pre-wrap; }
-.ff-workspace .ff-empty,.ff-workspace .ff-legacy { min-width:0;min-height:0;overflow:auto; }
-.ff-workspace .ff-empty { display:flex;flex:1 1 0;align-items:center;flex-direction:column;padding:24px 0; }
+.ff-workspace .ff-legacy { min-width:0;min-height:0;overflow:auto; }
 .ff-empty-content { width:min(100%,500px);margin:auto 0;display:grid;gap:12px;text-align:center; }
 .ff-empty-content h2 { margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em; }
 .ff-empty-content p { margin:0;font-size:13px;line-height:1.75;overflow-wrap:anywhere; }

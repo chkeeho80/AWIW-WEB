@@ -58,11 +58,11 @@ export function createDirectorSavedWorkspace({kind,fetcher=(...args)=>fetch(...a
     finally{if(host&&own===epoch){loading=false;openingId='';paint();}}
   }
   function mount(target){
-    unmount();host=target;const Controller=host.ownerDocument.defaultView.AbortController;events=new Controller();controller=new Controller();const {signal}=events;
+    unmount();host=target;host.classList.add('composer-start-host');const Controller=host.ownerDocument.defaultView.AbortController;events=new Controller();controller=new Controller();const {signal}=events;
     bindDirectorStartThumbnails(host,{signal});
     host.addEventListener('click',event=>{const control=event.target.closest('[data-dp-action]');if(!control||control.disabled)return;const action=control.dataset.dpAction;if(action==='open')void open(control.dataset.dpProject);else if(action==='close')host.querySelector('[data-dp-picker]')?.close();else if(action==='back'){selected=null;void refresh();}else if(action==='list')void refresh({showList:true});else if(action==='refresh')void refresh();else if(action==='asset'&&identifier(control.dataset.dpAsset))navigate('assets/videos?asset='+encodeURIComponent(control.dataset.dpAsset));},{signal});
     const wanted=new URLSearchParams(host.ownerDocument.defaultView.location.hash.split('?')[1]||'').get('work');void refresh({wanted:identifier(wanted)?wanted:''});
   }
-  function unmount(){epoch++;events?.abort();controller?.abort();recentAudio?.cancel();stopMedia();host=null;selected=null;items=[];loading=false;openingId='';error='';}
+  function unmount(){epoch++;events?.abort();controller?.abort();recentAudio?.cancel();stopMedia();host?.classList.remove('composer-start-host');host=null;selected=null;items=[];loading=false;openingId='';error='';}
   return {mount,unmount};
 }

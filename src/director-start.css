@@ -1,6 +1,5 @@
-.director-start {display:flex;flex:1 1 auto;min-width:0;min-height:0;width:100%;}
 .director-start .composer-start {width:100%;}
-.director-saved-workspace {display:flex;flex-direction:column;min-height:100%;gap:18px;padding:24px;}
+.director-saved-workspace {display:flex;flex-direction:column;flex:1 1 0;min-width:0;min-height:0;overflow:auto;box-sizing:border-box;gap:18px;padding:24px;}
 .director-saved-workspace .director-saved-content {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(240px,1fr);gap:20px;}
 .director-saved-workspace :is(video,audio,img) {display:block;max-width:100%;max-height:65dvh;margin:auto;}
 .director-saved-workspace pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:12px;line-height:1.8;}
@@ -8,4 +7,3 @@
 @media(max-width:760px){.director-saved-workspace{padding:16px;}.director-saved-workspace .director-saved-content{grid-template-columns:minmax(0,1fr);}}
 
 .ff-workspace > [data-cd-workbar][hidden],.ff-workspace > .cd-studio-heading[hidden] {display:none!important;}
-.ff-workspace .ff-empty {padding-top:0;padding-bottom:0;}

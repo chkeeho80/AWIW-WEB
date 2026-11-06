@@ -76,6 +76,10 @@ body.composer-page .composer-saved-work-actions .composer-icon-button { flex:0 0
 .composer-saved-work-actions .composer-saved-work-restore:is(:hover,:focus-visible) { color:var(--accent); background:var(--accent-soft); }
 .composer-saved-work-dialog .composer-saved-work-empty { padding:28px 12px; margin:0; font-size:12px; color:var(--muted); text-align:center; }
 @media(max-width:580px) { .composer-work-dialog.composer-saved-work-dialog { padding:14px; }.composer-saved-work-controls { align-items:flex-start; }.composer-saved-work-controls p { max-width:65%; } }
+/* Landing hosts fill the same workspace frame even when a route has no editor.
+   Authoring padding and gaps belong to the open work, not the home screen. */
+body.composer-page .composer-start-host { display:flex; flex-direction:column; flex:1 1 0; width:100%; min-width:0; min-height:0; overflow:hidden; gap:0; padding:0; box-sizing:border-box; background:var(--background); }
+.composer-start-host[hidden] { display:none!important; }
 .composer-start { flex:1 1 auto; display:grid; place-items:center; min-width:0; min-height:0; overflow:auto; padding:28px; box-sizing:border-box; background:var(--background); }
 .composer-start[hidden] { display:none!important; }
 .composer-start-copy { width:min(100%,680px); padding-block:12px; }

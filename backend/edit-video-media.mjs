@@ -12,6 +12,25 @@ const tool = name => process.env[`AWIW_${name.toUpperCase()}_PATH`] || (() => { 
 const hex = value => value.replace('#', '0x');
 export const escapeVideoFilterPath = value => String(value).replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "'\\''").replaceAll('[', '\\[').replaceAll(']', '\\]');
 
+// Only this owner emits ASS syntax. Literal backslashes are separated from
+// following text (as in FFmpeg's plain-text ASS encoder), and braces use
+// libass literal escapes. User SRT cannot introduce styling or positioning.
+const literalAssText = value => value.replaceAll('\\', '\\\u2060').replaceAll('{', '\\{').replaceAll('}', '\\}').replaceAll('\n', '\\N');
+function subtitleDocument(cues, subs, face, size, start, duration) {
+  const stamp = value => { const cs = Math.round(Math.max(0, value) * 100); return `${Math.floor(cs / 360000)}:${String(Math.floor(cs / 6000) % 60).padStart(2, '0')}:${String(Math.floor(cs / 100) % 60).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`; };
+  const rgb = subs.color.slice(1), colour = '&H00' + rgb.slice(4, 6) + rgb.slice(2, 4) + rgb.slice(0, 2);
+  const family = String(face.family || face.name).replace(/[\r\n,]/g, ' ');
+  const position = subs.position ? `{\\an2\\pos(${Math.round(subs.position.x * size.width)},${Math.round(subs.position.y * size.height)})}` : '';
+  const events = cues.flatMap(cue => {
+    const from = Math.max(0, cue.start - start), to = Math.min(duration, cue.end - start);
+    return to <= from ? [] : [`Dialogue: 0,${stamp(from)},${stamp(to)},Default,,0,0,0,,${position}${literalAssText(cue.text)}`];
+  });
+  if (!events.length) return null;
+  // Script dimensions, font size, outline and margins all use output pixels.
+  // With no explicit position this matches the prior bottom-centred SRT style.
+  return `[Script Info]\nScriptType: v4.00+\nPlayResX: ${size.width}\nPlayResY: ${size.height}\nScaledBorderAndShadow: yes\nYCbCr Matrix: None\nWrapStyle: 0\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,${family},${subs.fontSize * (face.assScale || 1)},${colour},${colour},&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,${subs.outline},0,2,10,10,${Math.round(subs.margin * size.height)},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${events.join('\n')}\n`;
+}
+
 // FreeType drawtext sizes the EM; libass sizes the ascender/descender line box.
 // Reading the registered font's own metrics keeps one UI pixel size consistent
 // across titles and subtitles instead of assuming every font has a 1:1 box.
@@ -130,23 +149,10 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
       const cues = parseVideoEditSrt(settings.subtitles.srt), subs = settings.subtitles;
       const face = fonts.find(item => item.id === subs.font) || (subs.font === 'default' ? fonts[0] : null);
       if (!face) throw fail(503, 'The selected subtitle font is unavailable.');
-      const timestamp = value => { const ms = Math.round(Math.max(0, value) * 1000); return [Math.floor(ms / 3600000), Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60].map(item => String(item).padStart(2, '0')).join(':') + ',' + String(ms % 1000).padStart(3, '0'); };
-      const blocks = [];
-      for (const cue of cues) {
-        const from = cue.start - selection.start - offset, to = cue.end - selection.start - offset;
-        if (to <= 0 || from >= seconds) continue;
-        // The owner creates a complete SRT document, so subtitle text can never
-        // change the file type or introduce another media input/URL.
-        blocks.push(`${blocks.length + 1}\n${timestamp(Math.max(0, from))} --> ${timestamp(Math.min(seconds, to))}\n${cue.text}\n`);
-      }
-      if (blocks.length) {
-        const filename = path.join(scratchDirectory, 'subtitles.srt'); await fs.writeFile(filename, blocks.join('\n'), { flag: 'wx', mode: 0o600 });
-        const rgb = subs.color.slice(1), assColor = '&H00' + rgb.slice(4, 6) + rgb.slice(2, 4) + rgb.slice(0, 2);
-        // FFmpeg's generated SRT ASS track defaults to 384×288. Override its
-        // script resolution as well as style values so size, outline and margin
-        // are all expressed in this output's pixels, including portrait video.
-        const style = `PlayResX=${size.width},PlayResY=${size.height},FontName=${face.family || face.name},FontSize=${subs.fontSize * (face.assScale || 1)},PrimaryColour=${assColor},OutlineColour=&H00000000,BorderStyle=1,Outline=${subs.outline},Shadow=0,Alignment=2,MarginV=${Math.round(subs.margin * size.height)}`;
-        filters.push(`subtitles=filename='${escapeVideoFilterPath(filename)}':charenc=UTF-8:fontsdir='${escapeVideoFilterPath(path.dirname(face.path))}':force_style='${style}'`);
+      const document = subtitleDocument(cues, subs, face, size, selection.start + offset, seconds);
+      if (document) {
+        const filename = path.join(scratchDirectory, 'subtitles.ass'); await fs.writeFile(filename, document, { flag: 'wx', mode: 0o600 });
+        filters.push(`subtitles=filename='${escapeVideoFilterPath(filename)}':charenc=UTF-8:fontsdir='${escapeVideoFilterPath(path.dirname(face.path))}'`);
       }
     }
     const args = ['-v', 'error', '-nostdin', '-n', '-threads', '2', '-filter_complex_threads', '1', '-protocol_whitelist', 'file,pipe', '-ss', String(selection.start + offset), '-i', source.path];

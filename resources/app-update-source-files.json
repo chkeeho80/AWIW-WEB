@@ -2481,20 +2481,20 @@
     },
     {
       "path": "backend/edit-video-media.mjs",
-      "sha256": "1c9f0acc3de877eb5e9f1ad0e2aaeff8ad696227380af96ffd4b5b4e244ac64f",
-      "size": 17415,
+      "sha256": "6a3fba53b5911d4750bb3e3818ed9ea264cbdd6b8222630cf5f1adc5aa24ea8e",
+      "size": 18247,
       "text": true
     },
     {
       "path": "backend/edit-video-settings.mjs",
-      "sha256": "090605c248041528f7c6d34aa43615367f8017c86fcef0a8d1abcf7005831d6d",
-      "size": 9986,
+      "sha256": "c1243a97e1ad3772da142354a89c25320158b86b6fb38289e488cdbf92b279a2",
+      "size": 10412,
       "text": true
     },
     {
       "path": "backend/edit-video.mjs",
-      "sha256": "47166b42a9eafd40f9eb52a87605a38f94612c85c6d13deadcafe5b4240e483e",
-      "size": 44384,
+      "sha256": "2fe75fa1346bc196e3ee8862ff4bb8191b5384cea000c10b2a9ee02f7de0c677",
+      "size": 45213,
       "text": true
     },
     {
@@ -3339,14 +3339,14 @@
     },
     {
       "path": "docs/api.en.md",
-      "sha256": "0cb9878a6cec7b5b2ff861883a9b4177a94516a0ac0c5fe1de16c2b8f2402087",
-      "size": 6675,
+      "sha256": "6adfb41101a7bc87cadcfbc4e7ce4d7a8afaf7b99c0eecc544e237f7f70efcbc",
+      "size": 7200,
       "text": true
     },
     {
       "path": "docs/api.md",
-      "sha256": "73598e5c383271bdc8a95a0ab9f86332f1c855a90363accf3fe603872ca0f755",
-      "size": 7572,
+      "sha256": "6d13d5551cb0cb98df4d78b3ab2591529a325d8faa740bfd7995dadf941ba24b",
+      "size": 8193,
       "text": true
     },
     {
@@ -3405,14 +3405,14 @@
     },
     {
       "path": "docs/composers.en.md",
-      "sha256": "c24134eeba8e6db845fd8fe2146a49a814dfc5f2765327ecb67da694548d1337",
-      "size": 12032,
+      "sha256": "adddbaa4fce67909b643dca7f797ee2fb03248ffc6d704b8d043af4e25785637",
+      "size": 12471,
       "text": true
     },
     {
       "path": "docs/composers.md",
-      "sha256": "f809bd3c6be06e1e715c94505dde9d8ab0a4f1cbd1c5482905cfab5222f76767",
-      "size": 14529,
+      "sha256": "569417ee2eaea4c30c80ed697f3cc82d73da5013595849965e307e3bbac5373e",
+      "size": 15088,
       "text": true
     },
     {
@@ -3783,8 +3783,8 @@
     },
     {
       "path": "mcp/app-video-edit-tools.mjs",
-      "sha256": "3ccde7ed5397cb9985ef4d64345d0e4ee21e6bea21e0c9f70fa71522f3f9e8fe",
-      "size": 10299,
+      "sha256": "0b203c86be88926c931fdf64fd9ce73470b3d50e6656dfcf9afad1692e5dd436",
+      "size": 10514,
       "text": true
     },
     {
@@ -8691,8 +8691,8 @@
     },
     {
       "path": "src/composer-director.css",
-      "sha256": "e1456b585b9d8705adb84083023e8f3dfc3704aca276126f52b1dd749ab993b0",
-      "size": 40106,
+      "sha256": "03dd769747e1c47687e75de4e70ee0f93d9db98c9b04d3f551163365052c4155",
+      "size": 39973,
       "text": true
     },
     {
@@ -8739,8 +8739,8 @@
     },
     {
       "path": "src/composer-image.js",
-      "sha256": "b2b57923f970a6f59ce9fa35433ca3e42028321bb66c82e7b89d919d210cabe2",
-      "size": 123302,
+      "sha256": "4f23f27783b86e912be02261c0d10b8338b21d01db93578344fb599f3731e4e5",
+      "size": 123438,
       "text": true
     },
     {
@@ -9087,8 +9087,8 @@
     },
     {
       "path": "src/composer-workbar.css",
-      "sha256": "4df6c47950193ffd6a691e85661b86ee1af09149d5d8c6cd8bd42ed508bde457",
-      "size": 16345,
+      "sha256": "70c89cc2b4b5feefae14577f8fe84c6e27f23a73c3a9f36ceb4b0bd19a74546c",
+      "size": 16781,
       "text": true
     },
     {
@@ -9141,26 +9141,26 @@
     },
     {
       "path": "src/director-film-workspace.js",
-      "sha256": "cf3262d11c147b161c6b8f360de4bb163559a9e3af091845e9d66e6d3fa698b2",
-      "size": 42570,
+      "sha256": "fb02704f7f1ef95c38bc9ebe46299aae33aa0cc7362c6011c1534967f7eaa241",
+      "size": 42698,
       "text": true
     },
     {
       "path": "src/director-saved-workspace.js",
-      "sha256": "2d39418dbf6f690f43220ca9cfeac3e7caa42698af55bff04ad285999930b08c",
-      "size": 7390,
+      "sha256": "beaac2eaf6102c56e486a638e0cc857aba2565d64b72bb12c1c2513a9a60c732",
+      "size": 7478,
       "text": true
     },
     {
       "path": "src/director-start.css",
-      "sha256": "829eac9bb6b02599eb0b86c5f482cb251366002bd0cc9c2284137dd8e3461876",
-      "size": 1006,
+      "sha256": "9f1bcae7f066b58e83847cd856527ab9943f53e6b7b2073573ecaa8814df333e",
+      "size": 922,
       "text": true
     },
     {
       "path": "src/director-start.js",
-      "sha256": "7f5b492a5b55d79fd4c70b4cafa3563bce5d09d26c44a0150d9c354847000c0e",
-      "size": 2529,
+      "sha256": "4d8aabbc3cbcdbaeaea1229699923bdde610731261dfcbec11e360ce4744de18",
+      "size": 2549,
       "text": true
     },
     {
@@ -9194,27 +9194,33 @@
       "text": true
     },
     {
+      "path": "src/edit-video-preview.js",
+      "sha256": "4ce0d8a68fc298ea8289181d68e593be80b7ee1febfae4451e6cabc0cda6dcc0",
+      "size": 14480,
+      "text": true
+    },
+    {
       "path": "src/edit-video-state.js",
-      "sha256": "c6f77374eeb77fe1ccb1f6f05e9fe0669cc111c1ba1ce4511f9c257a38afef10",
-      "size": 3684,
+      "sha256": "f37038a8ed859e12ef13abfe6b8690753424390b1638ec7f874cb91d5e614bce",
+      "size": 6717,
       "text": true
     },
     {
       "path": "src/edit-video-view.js",
-      "sha256": "c37aa4e632bcb9766a32f7facad1850470843ae361a1409827eee812526d4a2d",
-      "size": 16927,
+      "sha256": "bcf26112b5f5e6ee212a9061ebb0b0cbf9f65a9534055a425b9c7e2bdde34d43",
+      "size": 19174,
       "text": true
     },
     {
       "path": "src/edit-video.css",
-      "sha256": "d26fefe88d3436257d6eabf6f836a39ab93596a18d43f36ff18fd3909832601b",
-      "size": 9178,
+      "sha256": "49188679429c645b0d6a0685a5dd148a1d5faa53978db335239082084aa0ffe8",
+      "size": 13134,
       "text": true
     },
     {
       "path": "src/edit-video.js",
-      "sha256": "0a702d631c037ea6ffd59a322bc2467c3ad2d391412f96070c7f2d2b9d3504ec",
-      "size": 41815,
+      "sha256": "4facc5666c7a2c7429653aeb5914715214041b0790129736d469499d443e7f4f",
+      "size": 46549,
       "text": true
     },
     {
@@ -9393,14 +9399,14 @@
     },
     {
       "path": "src/image-postprocessing.css",
-      "sha256": "40386ec85535e2aaa1198b8d7ffcbc1425dec1f277e7c52a4775a6b4b041b2c5",
-      "size": 12697,
+      "sha256": "4f1ace667f7d22a96965248129f408bb24a7758aa9beb73ca323e41ddac5dd5c",
+      "size": 16534,
       "text": true
     },
     {
       "path": "src/image-postprocessing.js",
-      "sha256": "c7d60adf5304f6b5ec806407050201e7733f0176813722c77d02b5cc3d9365c7",
-      "size": 34745,
+      "sha256": "c24db4bcd57c82cfd2e17397f86c054f6cdb159cea19b38cfda7bb0333b2dc88",
+      "size": 35209,
       "text": true
     },
     {
@@ -9711,8 +9717,8 @@
     },
     {
       "path": "src/locales/edit-video.js",
-      "sha256": "333e4ad221ab4ccce7696101c89959207ed366a49b600a1edef0d8dd54bf9c53",
-      "size": 15648,
+      "sha256": "16ea8eaf92ce77dbac19e423d2861eb2ecbc6faf6e798141a1e0e097321b5ed6",
+      "size": 18884,
       "text": true
     },
     {

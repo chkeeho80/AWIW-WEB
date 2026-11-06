@@ -94,6 +94,8 @@ Music Video and Radio Drama currently provide start screens for browsing existin
 - Brightness, contrast, saturation, gamma, a fixed RGB transform, and before/after playback comparison.
 - Original-audio mute, gain, fades, and MP4 or WebM output.
 
+In **Edit preview**, drag the crop handles or move a title, watermark, or caption directly on the picture. Captions appear at their original-source times; selecting a cue moves to that moment. Resetting caption position restores the original bottom-center alignment and bottom margin. This browser preview updates placement immediately. Check final font rendering, wrapping, color, and audio edits in the encoded **Make preview** result.
+
 **Save work**, **Make preview**, **Full export**, and **Save result** are separate operations. Preview start is relative to the trimmed edit and previews are limited to 30 seconds. Save the current settings, make a preview, and inspect actual picture and sound. If settings change, check whether a retained preview still matches them. Save a completed full export to Assets. A chosen destination applies only to that result; the original is never overwritten.
 
 Saving detects a work changed in another window. Reload its saved version or preserve the current draft before deciding which changes to apply. Watch progress or stop a running render. If a browser connection is lost, retrieve the already-submitted job before starting another.

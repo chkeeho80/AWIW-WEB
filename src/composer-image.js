@@ -289,6 +289,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(!empty)recentController?.abort();
     if(start){start.hidden=!empty;paintHome(start,empty?startView():'');}
     host.querySelector('.ci-workspace').dataset.emptyWorkspace=String(empty);
+    const workbar=host.querySelector('[data-composer-workbar]');if(workbar)workbar.hidden=editing()&&empty;
     const modes=host.querySelector('.composer-work-modes');if(modes)modes.hidden=true;
     const editWorkSave=host.querySelector('[data-ci-edit-work-save]');if(editWorkSave)editWorkSave.hidden=empty||!editorVisible||!choosingSource;
     if(empty){host.querySelector('[data-ci-create]').hidden=true;host.querySelector('[data-ci-edit-pane]').hidden=true;host.querySelector('[data-ci-action="change-image"]').hidden=true;host.querySelector('[data-ci-action="resume-edit"]').hidden=true;workSession.paint();return;}
@@ -698,7 +699,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   function render(){
     return `<section class="ci-workspace" data-studio-page="${editing()?'image-edit':'image'}" data-image-workspace="${workspace}">
       ${workSession.render({toolsHtml:`${iconButton('change-image',tr('changeImage'),'image',{className:'composer-control-bare'})}${iconButton('resume-edit',tr('resumeEdit'),'move-right',{className:'composer-control-bare'})}${editing()?`<span class="ci-edit-work-save" data-ci-edit-work-save${!workSession.hasCurrent()||!choosingSource?' hidden':''}>${workSession.renderSaveButton()}</span>`:''}`})}
-      <div data-ci-start${workSession.hasCurrent()?' hidden':''}>${workSession.hasCurrent()?'':startView()}</div>
+      <div class="composer-start-host" data-ci-start${workSession.hasCurrent()?' hidden':''}>${workSession.hasCurrent()?'':startView()}</div>
       <div id="ci-create-pane" class="ci-create-pane" role="region" aria-label="${tr('studioTitle')}" data-ci-create hidden></div>
       <div id="ci-edit-pane" class="ci-edit-pane" role="region" aria-label="${tr('editTitle')}" data-ci-edit-pane hidden></div>
       <dialog class="ci-source-confirm" data-ci-source-confirm aria-labelledby="ci-source-confirm-title"><h2 id="ci-source-confirm-title">${tr('changeImage')}</h2><p></p><div>${button('cancel-source',tr('cancel'))}${button('confirm-source',tr('replaceSource'),{primary:true})}</div></dialog>

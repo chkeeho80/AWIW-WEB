@@ -22,7 +22,7 @@ export function renderDirectorStart({kind='film',items=[],openAttributes,newAttr
   if(!kinds.has(kind)||!['ff','ai','dp'].includes(workActionPrefix)||!identifier(workAction)||!Number.isSafeInteger(limit)||limit<1||limit>60)throw new TypeError('Choose a supported Director start view.');
   const content=renderComposerRecentWorks({items:directorStartItems(items).slice(0,Math.min(limit,COMPOSER_RECENT_LIMIT)),kind:'director-'+kind,icon:icons[kind],disabled,
     attributesFor:item=>workAttributes?workAttributes(item):`data-${workActionPrefix}-action="${workAction}" data-${workActionPrefix}-project="${esc(item.id)}"`});
-  return `<div class="director-start" data-director-start="${esc(kind)}">${renderComposerStart({kind:'director-'+kind,title:tr(kind+'Title'),description:tr(kind+'Description'),openAttributes,openDisabled:disabled,toolsHtml,statusHtml,choices:[{label:tr('new'),description:tr(allowNew?kind+'NewHelp':'preparing'),icon:icons[kind],attributes:newAttributes||`data-${workActionPrefix}-action="new"`,disabled:disabled||!allowNew}],contentHtml:content})}</div>`;
+  return `<div class="composer-start-host director-start" data-director-start="${esc(kind)}">${renderComposerStart({kind:'director-'+kind,title:tr(kind+'Title'),description:tr(kind+'Description'),openAttributes,openDisabled:disabled,toolsHtml,statusHtml,choices:[{label:tr('new'),description:tr(allowNew?kind+'NewHelp':'preparing'),icon:icons[kind],attributes:newAttributes||`data-${workActionPrefix}-action="new"`,disabled:disabled||!allowNew}],contentHtml:content})}</div>`;
 }
 export function bindDirectorStartThumbnails(host,{signal}={}){
   return bindComposerRecentImages(host,{signal});

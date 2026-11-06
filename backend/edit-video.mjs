@@ -119,8 +119,9 @@ export async function createVideoEditService({ directory, outputDirectory, resol
     if (found.length && found[0].id !== 'default') found.unshift({ ...found[0], id: 'default' });
     return found;
   }
+  const bundledFontPath = path.join(fontsDirectory || fileURLToPath(new URL('../resources/fonts/', import.meta.url)), 'NotoSansCJKkr-Regular.otf');
   async function catalog() { open(); return { schemaVersion: 1, defaults: structuredClone(VIDEO_EDIT_DEFAULTS), limits: VIDEO_EDIT_LIMITS, outputDirectory: output.root,
-    fonts: (await fonts()).map(({ id, name }) => ({ id, name })), features: { crop: true, letterbox: true, title: true, watermark: true, subtitles: true, srt: true, color: true, colorTransform: true, colorMatch: typeof colorMatch === 'function', automaticSubtitles: false, audio: true, preview: true, export: true, originalPreserved: true } }; }
+    fonts: (await fonts()).map(({ id, name, family, assScale, path: filename }) => ({ id, name, family, assScale, ...(id === 'default' && filename === bundledFontPath ? { url: '/api/edit-video/fonts/default/file' } : {}) })), features: { crop: true, letterbox: true, title: true, watermark: true, subtitles: true, srt: true, color: true, colorTransform: true, colorMatch: typeof colorMatch === 'function', automaticSubtitles: false, audio: true, preview: true, export: true, originalPreserved: true } }; }
   async function copyAsset(resolved, destination, maxBytes) {
     await resolved.assertCurrent(); const handle = await fs.open(resolved.path, constants.O_RDONLY | (constants.O_NOFOLLOW || 0)); let target;
     try {
@@ -334,6 +335,13 @@ export async function createVideoEditService({ directory, outputDirectory, resol
     if (!pathname?.startsWith('/api/edit-video')) return null;
     const base = '/api/edit-video', tail = pathname.slice(base.length); let match;
     if (method === 'GET' && tail === '/capabilities') return { data: await catalog() };
+    if (method === 'GET' && (match = /^\/fonts\/([^/]+)\/file$/.exec(tail))) {
+      // Only the shipped open-licensed font is downloadable. System fonts keep
+      // their local family name; a caller cannot turn this into a font/path API.
+      const face = match[1] === 'default' && (await fonts()).find(item => item.id === 'default' && item.path === bundledFontPath);
+      if (!face) throw fail(404, 'This preview font is not bundled with AWIW.');
+      return { file: await openFile(face.path, 'font/otf') };
+    }
     if (tail === '/works' && method === 'GET') return { data: await listWorks({ trash: query.get('trash') === 'true' }) };
     if (tail === '/works' && method === 'POST') return { status: 201, data: await createWork(body) };
     if (tail === '/sources' && method === 'POST') return { status: 201, data: await putSource(body) };

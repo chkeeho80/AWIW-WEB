@@ -103,6 +103,8 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
   };
   const hdrReady = () => Boolean(hdrCapabilities?.available && hdrCapabilities.environmentId === environmentId());
   function decorateViewControls(){
+    const tools=host?.querySelector('.FIE_tools-bar-wrapper'),selected=host?.querySelector('.FIE_tab[aria-selected="true"] .FIE_tab-label');
+    if(tools){const name=selected?.textContent?.trim()||tr('finetune');if(tools.dataset.ippToolGroup!==name)tools.dataset.ippToolGroup=name;}
     const zoomOut=host?.querySelector('.FIE_topbar-zoom-out-btn'),label=host?.querySelector('.FIE_topbar-zoom-label');
     if(!zoomOut||!label)return;
     const group=zoomOut.parentElement;
@@ -149,7 +151,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
       <header class="ipp-header"><h2>${esc(tr('title'))}</h2><div class="ipp-source" data-ipp-source></div><button type="button" class="button" data-ipp-action="back">${esc(tr('back'))}</button></header>
       <p class="ipp-source-notice" data-ipp-hdr-source-note role="note" hidden></p>
       <div class="ipp-layout"><main class="ipp-main"><div class="ipp-editor" data-ipp-editor></div><div class="ipp-empty" data-ipp-empty>${esc(tr('empty'))}</div><div class="ipp-preview" data-ipp-preview hidden><div class="ipp-preview-heading"><p>${esc(tr('previewHelp'))}</p><button class="button" type="button" data-ipp-action="editing">${esc(tr('returnToEditing'))}</button></div><p class="ipp-preview-stale" data-ipp-stale hidden>${esc(tr('previewStale'))}</p><img data-ipp-preview-image alt="${esc(tr('preview'))}"></div></main>
-      <aside class="ipp-sidebar" aria-label="${esc(tr('finishingSettings'))}"><section><h3>${esc(tr('lut'))}</h3><p>${esc(tr('lutHelp'))}</p><div class="ipp-lut-controls"><label><select data-ipp-lut aria-label="${esc(tr('lut'))}"></select></label><label class="button ipp-lut-import" title="${esc(tr('importLut'))}">${esc(tr('importLutShort'))}<input type="file" data-ipp-lut-file aria-label="${esc(tr('importLut'))}" accept=".cube"></label><label class="ipp-strength"><span>${esc(tr('strength'))}<output data-ipp-strength-value>100%</output></span><input type="range" data-ipp-strength min="0" max="100" step="1" value="100"></label><button type="button" class="button" data-ipp-action="preview">${esc(tr('preview'))}</button></div></section>${outputControls()}<section class="ipp-result" data-ipp-result hidden></section></aside></div>
+      <aside class="ipp-sidebar" aria-label="${esc(tr('finishingSettings'))}"><div class="ipp-sidebar-heading composer-panel-header">${esc(tr('finishingSettings'))}</div><div class="ipp-sidebar-content"><section><h3>${esc(tr('lut'))}</h3><p>${esc(tr('lutHelp'))}</p><div class="ipp-lut-controls"><label><select data-ipp-lut aria-label="${esc(tr('lut'))}"></select></label><label class="button ipp-lut-import" title="${esc(tr('importLut'))}">${esc(tr('importLutShort'))}<input type="file" data-ipp-lut-file aria-label="${esc(tr('importLut'))}" accept=".cube"></label><label class="ipp-strength"><span>${esc(tr('strength'))}<output data-ipp-strength-value>100%</output></span><input type="range" data-ipp-strength min="0" max="100" step="1" value="100"></label><button type="button" class="button" data-ipp-action="preview">${esc(tr('preview'))}</button></div></section>${outputControls()}<section class="ipp-result" data-ipp-result hidden></section></div></aside></div>
       <p class="ipp-error" role="alert" data-ipp-error hidden></p><footer class="ipp-footer"><p>${esc(tr('saveHelp'))}</p><div class="ipp-footer-actions"><span class="ipp-status" role="status" aria-live="polite" data-ipp-status></span>${renderSaveButton()}<button type="button" class="button primary" data-ipp-action="save">${esc(tr('save'))}</button></div></footer></section>`;
   }
   function paint() {
@@ -269,7 +271,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
       editor.render();
       viewPan.mount();
       const Observer=host.ownerDocument.defaultView?.MutationObserver;
-      if(Observer){toolbarObserver=new Observer(decorateViewControls);toolbarObserver.observe(host.querySelector('[data-ipp-editor]'),{childList:true,subtree:true});}
+      if(Observer){toolbarObserver=new Observer(decorateViewControls);toolbarObserver.observe(host.querySelector('[data-ipp-editor]'),{childList:true,subtree:true,attributes:true,attributeFilter:['aria-selected']});}
       const initialized=await viewport.start(designState,{sourceUrl:source.url});
       if(!sourceCurrent(own,revision))return;
       if(!initialized)throw new Error(tr('imageNotReady'));

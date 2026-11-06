@@ -177,13 +177,13 @@ export function createDirectorFilmWorkspace({escapeHtml=escape,toast=()=>{},navi
     if(!host)return;
     const project=state.project,external=isExternalDirectorWork(project),entryLoading=state.loading&&!project;
     initialLoader.hidden=!entryLoading;host.querySelector('[data-ff-loading-host]').hidden=!entryLoading;
-    host.querySelector('.ff-workspace').setAttribute('aria-busy',String(state.loading));
+    const workspace=host.querySelector('.ff-workspace');workspace.setAttribute('aria-busy',String(state.loading));workspace.classList.toggle('composer-start-host',!project);
     paintWorkbar();paintList();
     host.querySelector('[data-ff-body]').hidden=!project;
     host.querySelector('[data-cd-workbar]').hidden=!project;host.querySelector('.cd-studio-heading').hidden=!project;
     if(layoutWorkId!==project?.id){if(layoutWorkId)filmViews.set(layoutWorkId,filmView);layoutWorkId=project?.id||'';filmView=requestedLink?.deliveryId&&requestedLink.projectId===project?.id?'results':filmViews.get(layoutWorkId)||(external?'map':'results');}
     chat.update(external?project:null);canvas.update(external?project:null);paintFilmLayout();
-    const empty=host.querySelector('[data-ff-empty]');empty.hidden=Boolean(project)||state.loading;
+    const empty=host.querySelector('[data-ff-empty]');empty.classList.add('composer-start-host');empty.hidden=Boolean(project)||state.loading;
     if(!project&&!state.loading){const markup=renderDirectorStart({kind:'film',items:state.projects,openAttributes:'data-ff-action="open-list"',newAttributes:'data-ff-action="new"',workActionPrefix:'ff',disabled:createBusy});if(empty.dataset.markup!==markup){empty.innerHTML=markup;empty.dataset.markup=markup;}}
     host.querySelector('[data-cd-external-authoring]').hidden=!external||fullProjectId!==project?.id;host.querySelector('[data-ff-legacy]').hidden=!project||external;
     const error=host.querySelector('[data-ff-error]');error.hidden=!state.error;error.querySelector('span').textContent=state.error;

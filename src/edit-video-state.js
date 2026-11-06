@@ -1,7 +1,10 @@
 const copy=value=>JSON.parse(JSON.stringify(value));
 
 export const videoEditIdentifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value);
-export const videoEditFingerprint=value=>JSON.stringify(value||{});
+export const videoEditFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
+  if(key!=='subtitles'||!item||item.position!==null)return item;
+  const {position:_position,...legacy}=item;return legacy;
+});
 
 export function videoEditMediaUrl(value){
   if(typeof value!=='string'||value.length>1200||/[\\\u0000-\u0020]/.test(value))return '';
@@ -51,6 +54,46 @@ export function videoEditFieldValue(element){
 }
 
 export function setVideoEditField(settings,path,value){
-  const parts=String(path).split('.');if(parts.length!==2||!Object.hasOwn(settings,parts[0])||!settings[parts[0]]||!Object.hasOwn(settings[parts[0]],parts[1]))return false;
+  const parts=String(path).split('.');
+  if(parts.length===3&&parts[0]==='subtitles'&&parts[1]==='position'&&['x','y'].includes(parts[2])&&settings?.subtitles){
+    settings.subtitles.position={x:.5,y:1-settings.subtitles.margin,...settings.subtitles.position,[parts[2]]:value};return true;
+  }
+  if(parts.length!==2||!Object.hasOwn(settings,parts[0])||!settings[parts[0]]||!Object.hasOwn(settings[parts[0]],parts[1]))return false;
   settings[parts[0]][parts[1]]=value;return true;
+}
+
+const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+const even=value=>Math.max(2,Math.floor(value/2)*2);
+
+// Crop coordinates belong to the unscaled source. Overlay positions belong to
+// the complete output canvas, including contain padding and letterbox bars.
+export function videoEditPreviewGeometry(source,settings,bounds,{cropMode=false}={}){
+  const sw=Number(source.width)||16,sh=Number(source.height)||9;
+  const width=cropMode?sw:settings.canvas.width||even(sw),height=cropMode?sh:settings.canvas.height||even(sh);
+  const scale=Math.min(Math.max(1,bounds.width)/width,Math.max(1,bounds.height)/height);
+  const frame={left:(bounds.width-width*scale)/2,top:(bounds.height-height*scale)/2,width:width*scale,height:height*scale,scale,outputWidth:width,outputHeight:height};
+  const crop=settings.crop,cw=even(sw*crop.width),ch=even(sh*crop.height),cx=Math.floor(sw*crop.x/2)*2,cy=Math.floor(sh*crop.y/2)*2;
+  const fit=cropMode?1:(settings.canvas.fit==='cover'?Math.max(width/cw,height/ch):Math.min(width/cw,height/ch));
+  return {frame,clip:cropMode?{left:0,top:0,width:frame.width,height:frame.height}:{left:(width-cw*fit)/2*scale,top:(height-ch*fit)/2*scale,width:cw*fit*scale,height:ch*fit*scale},media:{left:cropMode?0:((width-cw*fit)/2-cx*fit)*scale,top:cropMode?0:((height-ch*fit)/2-cy*fit)*scale,width:sw*fit*scale,height:sh*fit*scale},crop:{left:crop.x*frame.width,top:crop.y*frame.height,width:crop.width*frame.width,height:crop.height*frame.height}};
+}
+
+export function moveVideoEditCrop(crop,handle,dx,dy){
+  let {x,y,width,height}=crop;const right=x+width,bottom=y+height;
+  if(handle==='move'){x=clamp(x+dx,0,1-width);y=clamp(y+dy,0,1-height);}
+  else{
+    if(handle.includes('w')){x=clamp(x+dx,0,right-.01);width=right-x;}
+    if(handle.includes('e'))width=clamp(width+dx,.01,1-x);
+    if(handle.includes('n')){y=clamp(y+dy,0,bottom-.01);height=bottom-y;}
+    if(handle.includes('s'))height=clamp(height+dy,.01,1-y);
+  }
+  return {x,y,width,height};
+}
+
+export function videoEditCaptionCues(srt){
+  const time=part=>{const match=/^(\d{1,3}):(\d{2}):(\d{2})[,.](\d{3})$/.exec(part);return match?Number(match[1])*3600+Number(match[2])*60+Number(match[3])+Number(match[4])/1000:NaN;};
+  return String(srt||'').replace(/\r\n?/g,'\n').trim().split(/\n[\t ]*\n/).map(block=>{
+    const lines=block.split('\n');if(/^\d+$/.test(lines[0]?.trim()))lines.shift();
+    const match=/^\s*(\S+)\s*-->\s*(\S+)\s*$/.exec(lines.shift()||'');
+    return match?{start:time(match[1]),end:time(match[2]),text:lines.join('\n')}:null;
+  }).filter(cue=>cue&&Number.isFinite(cue.start)&&cue.end>cue.start&&cue.text.trim());
 }
