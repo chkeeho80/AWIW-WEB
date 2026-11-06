@@ -97,7 +97,7 @@
 .creation-workbench .cv-orientation > .button { min-width:0; padding-inline:10px; }
 .creation-workbench .cv-timing-help { max-width:310px; line-height:1.5; }
 .creation-workbench .cv-section h2 { font-size:13px; }
-.creation-workbench .cv-generation-prompt { padding-top:10px!important; border-top:1px solid var(--line)!important; grid-template-columns:minmax(0,1fr); gap:10px; }
+.creation-workbench:not([data-video-layout=v2]) .cv-generation-prompt { padding-top:10px!important; border-top:1px solid var(--line)!important; grid-template-columns:minmax(0,1fr); gap:10px; }
 .creation-workbench .cv-generation-prompt textarea[data-cv-field=prompt] { min-height:100px; resize:vertical; }
 .creation-workbench .cv-ideas-panel { background:transparent; padding:0; border:0; border-radius:0; }
 .creation-workbench .cv-fields > .cv-generation-audio { padding-top:12px; border-top:1px solid var(--line); gap:8px; }

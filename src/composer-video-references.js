@@ -37,6 +37,17 @@ function sourceUrl(source, id) {
   return match?.[2] === id ? url : '';
 }
 
+export function renderVideoReferenceSummary({draft, sources = {}, esc}) {
+  const soundtracks=(draft?.referenceVideoSourceIds||[]).filter(id=>own(sources,id)?.hasAudio).length;
+  return Object.entries(VIDEO_REFERENCE_FIELDS).flatMap(([kind, field]) => (draft?.[field] || []).map((id, index) => {
+    const source = own(sources, id), url = sourceUrl(source, id);
+    const label = `${kind === 'image' ? 'Picture' : kind === 'video' ? 'Video' : 'Audio'} ${index + 1 + (kind === 'audio' ? soundtracks : 0)}`;
+    const media = url && kind === 'image' ? `<img src="${esc(url)}" alt="" loading="lazy">`
+      : url && kind === 'video' ? `<video src="${esc(url)}#t=0.01" muted playsinline preload="metadata" aria-hidden="true"></video>` : '';
+    return `<span class="cv-reference-chip" title="${esc(source?.name || label)}">${media}<span>${esc(label)}</span></span>`;
+  })).join('');
+}
+
 export function renderVideoReferenceInputs({ draft, sources = {}, errors = {}, error = '', disabled = false, esc, tr, button, choices }) {
   const restored = restoreVideoReferences(draft), ids = restored.referenceSourceIds || [];
   const full = !canAddVideoReference(draft), multimodal = draft.recipeId === 'fasth3-omni';

@@ -1,3 +1,5 @@
+import { logicalRect, logicalViewport } from './ui-geometry.js';
+
 const controllers = new WeakMap();
 let nextId = 0;
 
@@ -109,9 +111,9 @@ function createPicker(select, document, window) {
   }
   function position() {
     if (!opened) return;
-    const box = button.getBoundingClientRect(), viewport = window.visualViewport;
-    const originX = viewport?.offsetLeft || 0, originY = viewport?.offsetTop || 0;
-    const width = viewport?.width || window.innerWidth, height = viewport?.height || window.innerHeight;
+    const box = logicalRect(button), viewport = logicalViewport(window);
+    const originX = viewport.left, originY = viewport.top;
+    const {width,height} = viewport;
     const margin = 8, gap = 5, right = originX + width, bottom = originY + height;
     if (box.bottom < originY || box.top > bottom || box.right < originX || box.left > right || !select.isConnected) { close(); return; }
     const below = Math.max(0, bottom - box.bottom - margin - gap), above = Math.max(0, box.top - originY - margin - gap);
@@ -238,6 +240,7 @@ function createPicker(select, document, window) {
   listen(document, 'focusin', event => { if (opened && !wrapper.contains(event.target) && !list.contains(event.target)) close(); });
   listen(document, 'scroll', event => { if (opened && !list.contains(event.target)) position(); }, true);
   listen(window, 'resize', position);
+  listen(window, 'awiw:uiscalechange', position);
   if (window.visualViewport) { listen(window.visualViewport, 'resize', position); listen(window.visualViewport, 'scroll', position); }
   listen(select, 'change', sync);
   listen(select, 'input', sync);

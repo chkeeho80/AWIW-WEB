@@ -1,4 +1,5 @@
 import { subscribePanelSizeReset, panelSizePreferenceKey, readPanelSizePreference, clearPanelSizePreference } from './panel-size-preferences.js';
+import { readUiScale } from './ui-geometry.js';
 
 /** Keep width calculations aligned with the shared CSS panel tracks. */
 export function readPanelGeometry(host) {
@@ -30,10 +31,11 @@ export function bindComposerSplitters(host, {key = '', splitters = [], onResize,
     element?.addEventListener(type, handler);
     removeListeners.push(() => element?.removeEventListener(type, handler));
   };
-  const desktop = () => !view || view.innerWidth >= breakpoint;
+  const uiScale = () => readUiScale(view);
+  const desktop = () => !view || view.innerWidth / uiScale() >= breakpoint;
   const collapsed = record => record.options.isCollapsed?.() === true || Boolean(record.handle.closest?.('[hidden]') || record.panel.closest?.('[hidden]'));
   const limits = record => {
-    const width = host.getBoundingClientRect().width;
+    const width = host.getBoundingClientRect().width / uiScale();
     const configuredMin = typeof record.options.min === 'function' ? record.options.min() : record.options.min;
     const requestedMin = Number(configuredMin) || 240;
     const configuredMax = typeof record.options.max === 'function' ? record.options.max() : record.options.max;
@@ -43,7 +45,7 @@ export function bindComposerSplitters(host, {key = '', splitters = [], onResize,
     return {min: Math.min(Math.ceil(requestedMin), max), max};
   };
   const measured = record => {
-    const width = record.panel.getBoundingClientRect().width;
+    const width = record.panel.getBoundingClientRect().width / uiScale();
     // An opt-in scrollbar extends into the existing gap, outside the saved panel track.
     const outset = record.panel.classList?.contains('shell-balanced-scroll') ? parseFloat(record.panel.style.getPropertyValue('--shell-scroll-outset')) || 0 : 0;
     return Math.max(0, width - outset);
@@ -145,7 +147,7 @@ export function bindComposerSplitters(host, {key = '', splitters = [], onResize,
     listen(handle, 'pointermove', event => {
       if (dragging?.record !== record || event.pointerId !== dragging.pointerId) return;
       if (!desktop() || collapsed(record)) { finishDrag(event); return; }
-      setWidth(record, dragging.width + (event.clientX - dragging.x) * (options.direction || 1), false, true);
+      setWidth(record, dragging.width + (event.clientX - dragging.x) / uiScale() * (options.direction || 1), false, true);
       refresh();
     });
     listen(handle, 'pointerup', finishDrag);
@@ -167,6 +169,7 @@ export function bindComposerSplitters(host, {key = '', splitters = [], onResize,
     });
   }
   listen(view, 'resize', () => { if (!desktop()) finishDrag(); refresh(); });
+  listen(view, 'awiw:uiscalechange', () => { finishDrag(); refresh(); });
   listen(view, 'blur', () => finishDrag());
   const observer = view?.ResizeObserver ? new view.ResizeObserver(refresh) : null;
   observer?.observe(host);

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f5f7" />
     <script src="/src/theme-init.js"></script>
+    <script src="/src/ui-scale.js"></script>
     <title data-i18n="shell.documentTitle">Assets · AWIW</title>
     <link rel="icon" type="image/png" href="/public/brand/awiw-favicon.png" />
     <link rel="icon" type="image/png" href="/public/brand/awiw-favicon-light.png" media="(prefers-color-scheme: dark)" />
@@ -114,13 +115,19 @@
     <link rel="stylesheet" href="/src/global-task-status.css" />
     <link rel="stylesheet" href="/src/app-updates.css" />
     <link rel="stylesheet" href="/src/edit-workbench.css" />
+    <link rel="preload" href="/public/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/design-v2.css" />
+    <link rel="stylesheet" href="/src/ui-scale.css" />
+    <link rel="stylesheet" href="/src/home-workspace.css" />
+    <link rel="stylesheet" href="/src/shell-navigation-v2.css" />
+    <link rel="stylesheet" href="/src/video-studio-v2.css" />
     <script type="module" src="/src/app.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main" data-i18n="shell.skip">Skip to workspace</a>
     <div class="app-shell">
       <aside class="sidebar" id="sidebar" aria-label="Main navigation" data-i18n-aria-label="shell.navigation">
-        <a class="brand" href="#assets" aria-label="AWIW home" data-i18n-aria-label="shell.home">
+        <a class="brand" href="#home/overview" aria-label="AWIW home" data-i18n-aria-label="shell.home">
           <img class="brand-wordmark brand-light" src="/public/brand/awiw-wordmark.png" width="909" height="244" alt="" draggable="false" fetchpriority="high" />
           <img class="brand-wordmark brand-dark" src="/public/brand/awiw-wordmark-light.png" width="909" height="244" alt="" draggable="false" fetchpriority="high" />
           <img class="brand-compact brand-light" src="/public/brand/awiw-compact.png" width="131" height="107" alt="" draggable="false" />
@@ -129,6 +136,7 @@
         <button type="button" class="sidebar-toggle" aria-controls="navigation utility-navigation" aria-expanded="true"></button>
         <nav id="navigation" aria-label="Workspaces" data-i18n-aria-label="shell.workspaces"></nav>
         <div class="sidebar-bottom">
+          <button class="global-task-status" id="global-task-status" hidden type="button"></button>
           <div id="comfy-status"></div>
           <section id="resource-monitor"></section>
           <nav id="utility-navigation" aria-label="Utilities" data-i18n-aria-label="shell.utilities"></nav>
@@ -137,7 +145,7 @@
       <div class="shell-main" id="shell-main">
         <header class="app-header" id="app-header">
           <div class="header-leading"><button class="icon-button mobile-menu" data-action="toggle-nav" aria-label="Open navigation" data-i18n-aria-label="shell.openNavigation" aria-expanded="false"></button><span class="breadcrumb" id="breadcrumb"></span><nav id="section-navigation" class="section-navigation" aria-label="Workspace navigation" data-i18n-aria-label="shell.subnavigation"></nav></div>
-          <div class="header-trailing"><button class="asset-activity" id="asset-activity" hidden type="button"></button><button class="global-task-status" id="global-task-status" hidden type="button"></button></div>
+          <div class="header-trailing"><button class="asset-activity" id="asset-activity" hidden type="button"></button></div>
         </header>
         <main id="main" tabindex="-1">
           <section class="workspace workspace-primary"><div id="page-heading"></div><div id="workspace-content"></div></section>

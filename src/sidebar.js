@@ -1,10 +1,14 @@
 // A desktop display preference; mobile navigation remains a separate drawer.
+export function sidebarMobileViewport(win=window) {
+  const logicalWidth=Number(win.awiwUiScale?.snapshot()?.logicalWidth);
+  return (Number.isFinite(logicalWidth)&&logicalWidth>0?logicalWidth:win.innerWidth)<=720;
+}
 export function createSidebar({icon,translate}) {
   const key='awiw.sidebar-collapsed',root=document.documentElement;
   const sidebar=document.querySelector('#sidebar'),button=sidebar.querySelector('.sidebar-toggle');
   const desktop=matchMedia('(min-width: 721px)');
-  let collapsed=true,tipTarget=null,tipTitle=null;
-  try { collapsed=localStorage.getItem(key)!=='false'; } catch {}
+  let collapsed=false,tipTarget=null,tipTitle=null,wasMobile=sidebarMobileViewport();
+  try { collapsed=localStorage.getItem(key)==='true'; } catch {}
   const tooltip=document.createElement('div');
   tooltip.id='sidebar-tooltip';tooltip.className='sidebar-tooltip';tooltip.role='tooltip';tooltip.hidden=true;
   document.body.append(tooltip);
@@ -28,14 +32,15 @@ export function createSidebar({icon,translate}) {
     hideTooltip();
   }
   function showTooltip(target) {
-    if(!desktop.matches||!collapsed||!target)return;
+    if(sidebarMobileViewport()||!collapsed||!target)return;
     hideTooltip();
     tipTarget=target;tooltip.textContent=target.getAttribute('aria-label');tooltip.hidden=false;
     tipTitle=target.getAttribute('title');target.removeAttribute('title');
     tooltipObserver.observe(target,{attributes:true,attributeFilter:['aria-label','title']});
-    const bounds=target.getBoundingClientRect();
-    tooltip.style.left=(sidebar.getBoundingClientRect().right+10)+'px';
-    tooltip.style.top=Math.max(8,Math.min(innerHeight-tooltip.offsetHeight-8,bounds.top+(bounds.height-tooltip.offsetHeight)/2))+'px';
+    const bounds=target.getBoundingClientRect(),scale=window.awiwUiScale?.snapshot()?.scale||1;
+    tooltip.style.left=((sidebar.getBoundingClientRect().right+10)/scale)+'px';
+    const height=tooltip.getBoundingClientRect().height;
+    tooltip.style.top=(Math.max(8,Math.min(innerHeight-height-8,bounds.top+(bounds.height-height)/2))/scale)+'px';
   }
   button.addEventListener('click',()=>{
     collapsed=!collapsed;
@@ -52,12 +57,15 @@ export function createSidebar({icon,translate}) {
   sidebar.addEventListener('focusout',hideTooltip);
   sidebar.addEventListener('scroll',hideTooltip,{passive:true});
   document.addEventListener('keydown',event=>{if(event.key==='Escape')hideTooltip();});
-  window.addEventListener('resize',hideTooltip,{passive:true});
-  desktop.addEventListener('change',()=>{
+  function viewportChanged(){
+    const mobile=sidebarMobileViewport();
     // Keep keyboard focus visible when the desktop navigation becomes a drawer.
-    if(!desktop.matches&&sidebar.contains(document.activeElement))document.querySelector('.mobile-menu').focus();
-    hideTooltip();
-  });
+    if(mobile&&!wasMobile&&sidebar.contains(document.activeElement))document.querySelector('.mobile-menu')?.focus();
+    wasMobile=mobile;refresh();
+  }
+  window.addEventListener('resize',viewportChanged,{passive:true});
+  window.addEventListener('awiw:uiscalechange',viewportChanged);
+  desktop.addEventListener('change',viewportChanged);
   refresh();
   return {refresh};
 }

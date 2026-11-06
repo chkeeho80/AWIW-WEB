@@ -3,6 +3,7 @@ import './locales/comfy-launcher.js';
 import { createFolderPicker } from './folder-picker.js';
 import { formatComfyLogEntries } from './comfy-launcher-log-format.js';
 import { createComfyRegionPanel } from './comfy-region-panel.js';
+import { logicalRect, logicalViewport } from './ui-geometry.js';
 export { cleanComfyOutput, classifyComfyOutput, formatComfyLogLines, formatComfyLogEntries } from './comfy-launcher-log-format.js';
 const tr = (key, values) => t('comfyLauncher.' + key, values);
 const defaults = () => ({ memory:'automatic',manager:'disabled',attention:'automatic',previewMethod:'default',disableSmartMemory:false,outputDirectory:'',modelsDirectory:'',extraModelPathsConfigs:[],advancedArguments:'' });
@@ -127,9 +128,10 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   function fitLayout() {
     const layout=host?.querySelector('.comfy-launcher-runtime');
     if(!layout?.getBoundingClientRect||!layout.style)return;
-    const viewport=globalThis.visualViewport?.height||globalThis.innerHeight;
-    if(!Number.isFinite(viewport))return;
-    const height=Math.max(0,Math.floor(viewport-layout.getBoundingClientRect().top));
+    const view=host?.ownerDocument?.defaultView||globalThis.window||globalThis;
+    const viewport=logicalViewport(view).height;
+    if(!viewport)return;
+    const height=Math.max(0,Math.floor(viewport-logicalRect(layout,view).top));
     const value=height+'px';
     if(layout.style.getPropertyValue('--cl-available-height')!==value)layout.style.setProperty('--cl-available-height',value);
   }
@@ -293,7 +295,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     else {input(event);if(target.dataset?.clField==='extraModelPathsConfigs')paint();}
   }
   function unmount(){epoch++;controller?.abort();optionsRegion.dispose();picker.cancel();layoutObserver?.disconnect();layoutObserver=null;clearInterval(timer);timer=null;host=null;refreshTask=null;runtimeMutation=null;capabilityRefreshRequested=false;}
-  function mount(nextHost){unmount();host=nextHost;envId=getEnvironment()?.id||'';Object.assign(state,{loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,preview:null,logRunId:'',notice:'',picking:false,modelRoot:'',overrideOpen:false,yamlOpen:false});controller=new AbortController();const signal=controller.signal;host.addEventListener('click',click,{signal});host.addEventListener('input',input,{signal});host.addEventListener('change',change,{signal});host.addEventListener('toggle',event=>{const kind=event.target.dataset?.clDetails;if(kind==='paths')state.pathsOpen=event.target.open;if(kind==='advanced')state.advancedOpen=event.target.open;if(kind==='yaml')state.yamlOpen=event.target.open;if(kind==='override')state.overrideOpen=event.target.open;},{signal,capture:true});paint();optionsRegion.mount(host,{signal});if(globalThis.ResizeObserver){layoutObserver=new ResizeObserver(fitLayout);layoutObserver.observe(host);}globalThis.addEventListener?.('resize',fitLayout,{signal});void refresh({initial:true});timer=setInterval(()=>{if(host?.isConnected&&!state.busy&&!globalThis.document?.hidden)void refresh();},1200);timer.unref?.();return()=>unmount();}
+  function mount(nextHost){unmount();host=nextHost;envId=getEnvironment()?.id||'';Object.assign(state,{loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,preview:null,logRunId:'',notice:'',picking:false,modelRoot:'',overrideOpen:false,yamlOpen:false});controller=new AbortController();const signal=controller.signal;host.addEventListener('click',click,{signal});host.addEventListener('input',input,{signal});host.addEventListener('change',change,{signal});host.addEventListener('toggle',event=>{const kind=event.target.dataset?.clDetails;if(kind==='paths')state.pathsOpen=event.target.open;if(kind==='advanced')state.advancedOpen=event.target.open;if(kind==='yaml')state.yamlOpen=event.target.open;if(kind==='override')state.overrideOpen=event.target.open;},{signal,capture:true});paint();optionsRegion.mount(host,{signal});if(globalThis.ResizeObserver){layoutObserver=new ResizeObserver(fitLayout);layoutObserver.observe(host);}globalThis.addEventListener?.('resize',fitLayout,{signal});globalThis.addEventListener?.('awiw:uiscalechange',fitLayout,{signal});void refresh({initial:true});timer=setInterval(()=>{if(host?.isConnected&&!state.busy&&!globalThis.document?.hidden)void refresh();},1200);timer.unref?.();return()=>unmount();}
   function refreshEnvironment(){
     const slot=host?.querySelector('[data-cl-environment]');if(!slot)return;
     const disclosures=new Map([...slot.querySelectorAll('.comfy-registration')].map((row,index)=>[row.dataset.comfyDisclosure||String(index),row.open]));

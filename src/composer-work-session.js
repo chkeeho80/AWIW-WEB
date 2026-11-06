@@ -16,6 +16,16 @@ const validState=value=>value && Array.isArray(value.items) && value.items.filte
   && new Set(value.items.map(item=>item.id)).size===value.items.length && value.openIds.every(key=>value.items.some(item=>item.id===key&&!composerWorkIsDeleted(item)))
   && (value.openIds.includes(value.activeId)||(!value.openIds.length&&value.activeId===''));
 
+export function composerWorkEntry(hash='',kind='') {
+  const [route,query='']=String(hash).replace(/^#/,'').split('?'),params=new URLSearchParams(query);
+  const expected=kind==='image'?['composer/image','edit/image']:['composer/'+kind];
+  if(!expected.includes(route))return null;
+  const work=params.get('work');
+  if(work&&/^[A-Za-z0-9_-]{1,100}$/.test(work))return {work};
+  if(['image','music','voice'].includes(kind)&&params.get('newWork')==='1')return {idea:(params.get('idea')||'').slice(0,2000)};
+  return null;
+}
+
 // A domain adapter supplies authoring snapshots. Results stay in their existing
 // asset/job stores; closing a tab never removes either a work or an output.
 export function createComposerWorkSession({kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,legacyWorkId,legacyTitle,duplicateSnapshot=copy,isBusy=()=>false,toast=()=>{},onChange=()=>{},acceptsWork=()=>true}) {
@@ -146,7 +156,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     root.addEventListener('input',event=>{if(event.target.matches('[data-work-query]')){workQuery=event.target.value;paintPicker();}},{signal:controller.signal});
     root.insertAdjacentHTML('beforeend',renderWorkDialogs()+renderRecoveryDialog());
     root.querySelector('[data-work-rename] form').addEventListener('submit',event=>{event.preventDefault();void rename().catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});},{signal:controller.signal});
-    if(loaded){notify();return;}
+    if(loaded){notify();await applyRequestedEntry(own);return;}
     loading=true;notify();
     try{
       await restoreLocal();
@@ -159,6 +169,24 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
       loaded=true;writeCache();if(dirty)await flush();
     }catch(cause){if(own===lifecycle){serverError=cause.code==='WORK_MERGE_LIMIT'?workText('mergeLimit'):cause.message;loaded=true;writeCache();}}
     finally{if(own===lifecycle){loading=false;notify();}}
+    if(own===lifecycle)await applyRequestedEntry(own);
+  }
+  async function applyRequestedEntry(own){
+    const win=root?.ownerDocument.defaultView,entry=composerWorkEntry(win?.location.hash,kind);
+    if(!entry||own!==lifecycle||blocked())return;
+    const hash=win.location.hash;let applied=false;
+    if(entry.work)applied=await select(entry.work);
+    else{
+      const snapshot=await createSnapshot();if(own!==lifecycle||!snapshot||typeof snapshot!=='object')return;
+      const field=kind==='image'?'prompt':kind==='voice'?'text':'style';
+      snapshot.draft={...snapshot.draft,[field]:entry.idea};
+      applied=await createWork({snapshot});
+    }
+    if(applied&&own===lifecycle&&win.location.hash===hash){
+      const [route,query='']=hash.split('?'),params=new URLSearchParams(query);
+      for(const key of ['work','newWork','idea'])params.delete(key);
+      win.history.replaceState(win.history.state,'',route+(params.size?'?'+params:''));
+    }
   }
   function unmount(){
     lifecycle++;loading=false;pickerRefreshPromise=null;

@@ -37,12 +37,12 @@ body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-contro
   position:relative; border:0; border-radius:0; background:transparent;
   box-shadow:none; color:var(--muted);
 }
-body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare)::before {
+body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare.composer-icon-button)::before {
   content:""; position:absolute; width:18px; height:18px;
   background:currentColor;
   mask:var(--composer-control-icon) center / contain no-repeat;
 }
-body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare) img { opacity:0; }
+body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare.composer-icon-button) img { opacity:0; }
 body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare):is(:hover,:focus-visible,[aria-pressed=true],[aria-expanded=true]) {
   color:var(--accent); background:transparent;
 }

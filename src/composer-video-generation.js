@@ -3,7 +3,7 @@ import { videoDurationOptions, videoFrameLimits, videoFpsLimits } from './compos
 import { videoDecodingSelection } from './composer-video-decoding.js';
 
 // Presentation only: the composer owns drafts, projects and generation requests.
-export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', guideSource = '', audio, loras, recommendation, lengthGuidance, storageWarning, samplingInfo, runtimeSettings, outputFolder, disabled, tr, esc, button, number, check, choices }) {
+export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, loras, recommendation, lengthGuidance, storageWarning, samplingInfo, runtimeSettings, outputFolder, postprocess, disabled, tr, esc, button, number, check, choices }) {
   const limits = { ...r?.limits, frames: videoFrameLimits(r, d), fps: videoFpsLimits(r, d) }, duration = videoDurationOptions(r, d);
   const nativeRange = r?.durationLimits?.scope === 'technical-node-range' || ['ltx23', 'wan22'].includes(r?.family || ({ ltx23: 'ltx23', 'wan22-i2v': 'wan22' })[r?.id]);
   const recipes = videoComposerModelRecipes(videoComposerCatalog(catalog)), modes = videoComposerInputModes(r, catalog);
@@ -22,45 +22,52 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
   const decodingControls=decodingProfiles.length?`<div class="cv-stack" data-cv-decoding><label class="field"><span>${tr('decodingProfile')}</span><select data-cv-field="decodingProfileId">${!decoding.supported?`<option value="${esc(decoding.id)}" selected disabled>${esc(decoding.id)} · ${tr('missing')}</option>`:''}${decodingProfiles.map(item=>`<option value="${esc(item.id)}"${item.id===decoding.id?' selected':''}>${tr(item.id==='standard'?'decodingStandard':'decodingFast')}${item.id!=='standard'&&item.available===false?' · '+tr('setup'):''}</option>`).join('')}</select></label><p class="cv-muted cv-small">${tr(decoding.fast?'decodingFastHelp':'decodingStandardHelp')}</p>${!decoding.supported?`<p class="cv-error cv-small">${tr('decodingUnavailable')}</p>`:''}${decoding.fast?`${decoding.missing?`<p class="cv-error cv-small">${tr('decodingMissing')}</p>`:''}${button('decoding-hub',tr(decoding.missing?'downloadDecoder':'decoderInHub'),{text:true})}`:''}</div>`:'';
   const missingSamplingLora=samplingProfiles.some(item=>item.loraRequired&&!item.matchingLoras?.length);
   const samplingControls=r?.id==='fasth3-omni'?`<div class="cv-stack" data-cv-sampling><span class="cv-tag">${esc(tr('fastSamplingHelp'))}</span><p class="cv-error cv-small" data-cv-sampling-reason${samplingInfo?.reason?'':' hidden'}>${esc(samplingInfo?.reason||'')}</p>${samplingInfo?.repairable?button('apply-sampling-profile',tr('applySamplingProfile'),{text:true}):''}</div>`:samplingProfiles.length?`<div class="cv-stack" data-cv-sampling><label class="field"><span>${tr('samplingProfile')}</span><select data-cv-field="samplingProfileId">${!sampling?`<option value="${esc(samplingId)}" selected disabled>${esc(samplingId)} · ${tr('missing')}</option>`:''}${samplingProfiles.map(item=>`<option value="${esc(item.id)}"${item.id===samplingId?' selected':''}${item.available===false?' disabled':''}>${esc(item.name||item.id)}${item.available===false?' · '+tr('samplingProfileUnavailable'):''}</option>`).join('')}</select></label><p class="cv-muted cv-small">${tr('samplingProfileHelp')}</p><p class="cv-error cv-small" data-cv-sampling-reason${samplingInfo?.reason?'':' hidden'}>${esc(samplingInfo?.reason||'')}</p>${button('apply-sampling-profile',tr('applySamplingProfile'),{text:true,attributes:samplingInfo?.repairable?'':'hidden'})}${missingSamplingLora?button('sampling-hub',tr('prepareAcceleration'),{text:true}):''}</div>`:'';
-  return `<fieldset class="cv-fields"${disabled ? ' disabled' : ''}>
+  const inputCount = ['referenceSourceIds','referenceVideoSourceIds','referenceAudioSourceIds'].reduce((count,key)=>count+(d[key]?.length||0),0);
+  const sourcePanel = `${scene?.continuation ? `<section class="cv-section cv-scene-title"><p class="cv-muted">${tr('continuationHelp')}</p>${scene.staleContinuation ? `<p class="cv-error">${tr('staleContinuation')}</p>` : ''}${button('detach-continuation', tr('detachContinuation'))}${lastSource?`<div class="cv-ending-frame"><h2>${tr('endingImage')}</h2>${lastSource}</div>`:''}</section>` : d.mode === 'image' ? `<section class="cv-section cv-generation-source"><h2>${tr('source')}</h2><div data-cv-source>${source}</div>${lastSource?`<div class="cv-ending-frame"><h2>${tr('endingImage')}</h2>${lastSource}</div>`:''}</section>` : ''}
+    ${d.mode === 'reference' ? references : ''}
+    ${d.mode === 'reference' && guideSource ? `<section class="cv-section cv-generation-source"><h2>${tr('referenceGuide')}</h2>${guideSource}</section>` : ''}`;
+  const promptPanel = `<section class="cv-section cv-generation-prompt studio-workarea-card">
+      <header class="studio-workarea-heading"><span class="studio-kicker studio-workarea-kicker">${tr('studioWritingKicker')}</span></header>
+      <label class="field"><span>${tr('prompt')}</span><textarea data-cv-field="prompt" maxlength="16000" placeholder="${tr('promptPlaceholder')}" required>${esc(d.prompt)}</textarea></label>
+      <div data-cv-ai-assistant></div>
+    </section>`;
+  return `<fieldset class="cv-fields cv-inspector-fields"${disabled ? ' disabled' : ''}>
     <div class="video-materials-column">
     <section class="cv-section cv-generation-model studio-workarea-card">
       <header class="studio-workarea-heading"><span class="studio-kicker studio-workarea-kicker">${tr('studioMaterialsKicker')}</span></header>
       <label class="field"><span>${tr('model')}</span><select data-cv-field="recipeId" required>${!recipes.some(item => item.id === (d.recipeId === 'minimax-h3-ref2va' ? 'minimax-h3' : d.recipeId)) && d.recipeId ? `<option value="${esc(d.recipeId)}" selected disabled>${esc(d.recipeId)} · ${tr('missing')}</option>` : ''}${groups || `<option value="">${tr('noRecipes')}</option>`}</select></label>
       ${modes.length > 1 ? choices('mode', tr('mode'), modes.map(value => ({ value, label: tr(value === 'reference' ? r?.id==='fasth3-omni'?'multimodalReferenceVideo':'referenceVideo' : value === 'image' ? 'i2v' : 't2v') })), d.mode) : `<span class="cv-tag">${tr(d.mode === 'reference' ? r?.id==='fasth3-omni'?'multimodalReferenceVideo':'referenceVideo' : d.mode === 'image' ? 'i2v' : 't2v')}</span>`}
-      <div data-cv-model-choice>${modelChoice.html}</div>
-      ${samplingControls}
-      ${decodingControls}
+      <span class="cv-model-ready" data-video-ready="${modelChoice.current.ready?'true':'false'}">${tr(modelChoice.current.ready?'modelFilesReady':'chooseModelFiles')}</span>
+      <details class="cv-model-technical" data-cv-detail="model-technical"${missingModel?' open':''}><summary>${tr('technicalSettings')}</summary><div class="cv-stack">
+      <div data-cv-model-choice>${modelChoice.html}</div>${samplingControls}${decodingControls}
+      </div></details>
       ${r && !r.available ? `<div class="cv-requirements"><strong>${tr('unavailable')}</strong>${r.reason ? `<p class="cv-muted">${esc(r.reason)}</p>` : ''}${missing.length&&r.family!=='h3' ? `<ul>${missing.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}${button('hub', tr('hub'))}</div>` : ''}${setupLinks}
       <div data-cv-storage-warning>${storageWarning}</div>
     </section>
-    ${scene?.continuation ? `<section class="cv-section cv-scene-title"><p class="cv-muted">${tr('continuationHelp')}</p>${scene.staleContinuation ? `<p class="cv-error">${tr('staleContinuation')}</p>` : ''}${button('detach-continuation', tr('detachContinuation'))}${lastSource?`<div class="cv-ending-frame"><h2>${tr('endingImage')}</h2>${lastSource}</div>`:''}</section>` : d.mode === 'image' ? `<section class="cv-section cv-generation-source"><h2>${tr('source')}</h2><div data-cv-source>${source}</div>${lastSource?`<div class="cv-ending-frame"><h2>${tr('endingImage')}</h2>${lastSource}</div>`:''}</section>` : ''}
-    ${d.mode === 'reference' ? references : ''}
-    ${d.mode === 'reference' && guideSource ? `<section class="cv-section cv-generation-source"><h2>${tr('referenceGuide')}</h2>${guideSource}</section>` : ''}
     ${loras}
     </div>
     <div class="video-direction-column">
-    <section class="cv-section cv-generation-prompt studio-workarea-card">
-      <header class="studio-workarea-heading"><span class="studio-kicker studio-workarea-kicker">${tr('studioWritingKicker')}</span></header>
-      <label class="field"><span>${tr('prompt')}</span><textarea data-cv-field="prompt" maxlength="16000" placeholder="${tr('promptPlaceholder')}" required>${esc(d.prompt)}</textarea></label>
-      <div data-cv-ai-assistant></div>
-    </section>
     <section class="cv-section cv-generation-timing">
       <h2>${tr('timing')}</h2>
       <div class="field cv-timing-orientation"><span>${tr('orientation')}</span><div class="cv-workspace-switch cv-orientation" role="group" aria-label="${tr('orientation')}">${button('shape', tr('shapeLandscape'), { value: 'landscape', text: true, attributes: `aria-pressed="${d.width > d.height}"` })}${button('shape', tr('shapePortrait'), { value: 'portrait', text: true, attributes: `aria-pressed="${d.height > d.width}"` })}</div></div>
       <div class="cv-timing-row">${number('width', tr('width'), d.width, limits.width?.min || 256, limits.width?.max || 1280, limits.width?.step || 32)}${number('height', tr('height'), d.height, limits.height?.min || 256, limits.height?.max || 1280, limits.height?.step || 32)}</div>
       <div class="cv-timing-row">${number('duration', tr('seconds'), Number((d.frames / d.fps).toFixed(2)), duration.minSeconds ?? '', duration.inputMaxSeconds ?? duration.maxSeconds ?? '', 'any', !limits.frames || !limits.fps)}${fixedFps?`<label class="field"><span>${tr('fps')}</span><input type="number" data-cv-field="fps" value="${esc(d.fps)}" min="${limits.fps.min}" max="${limits.fps.max}" readonly aria-readonly="true"></label>`:number('fps', tr('fps'), d.fps, limits.fps?.min ?? '', limits.fps?.max ?? '', 1, !limits.fps)}</div>
-      <p class="cv-muted cv-small" data-cv-frame-label>${tr(duration.current.valid?'frameCount':'requestedFrameCount', { frames: d.frames, seconds: Number((d.frames / d.fps).toFixed(2)) })}</p>
+      <details class="cv-duration-details" data-cv-detail="duration-details"><summary>${tr('durationDetails')}</summary><div class="cv-stack"><p class="cv-muted cv-small" data-cv-frame-label>${tr(duration.current.valid?'frameCount':'requestedFrameCount', { frames: d.frames, seconds: Number((d.frames / d.fps).toFixed(2)) })}</p>
       <div class="cv-duration-controls"><p class="cv-muted cv-small" data-cv-duration-range>${duration.valid?tr(nativeRange?'nativeDurationInput':'supportedDuration',{min:Number(duration.minSeconds.toFixed(2)),max:Number(duration.maxSeconds.toFixed(2)),fps:d.fps}):tr('durationInputUnavailable')}</p><p class="cv-muted cv-small" data-cv-duration-adjustment role="status" hidden></p></div>
       <details class="cv-model-rules" data-cv-detail="model-rules"><summary>${tr('modelInputRules')}</summary><div class="cv-stack"><p class="cv-muted cv-small cv-timing-help">${!limits.frames||!limits.fps?tr('durationInputUnavailable'):fixedFps?tr('fixedFpsHelp',{fps:d.fps,step:limits.frames.step,offset:limits.frames.offset}):tr('fpsHelp')}</p>${limits.maxPixels?`<p class="cv-muted cv-small">${tr('resolutionLimit',{grid:limits.width.step,pixels:limits.maxPixels.toLocaleString(),edge:limits.width.max})}</p>`:''}${r?.durationNote&&limits.frames&&!nativeRange?`<p class="cv-muted cv-small" title="${esc(r.durationNote)}">${tr('durationRange',{min:Number((limits.frames.min/d.fps).toFixed(2)),max:Number((limits.frames.max/d.fps).toFixed(2))})}</p>`:''}</div></details>
       <div data-cv-length-guidance>${lengthGuidance||''}</div>
-      ${r?.id==='fasth3-omni'?`<p class="cv-muted cv-small">${esc(tr('fastDurationHelp'))}</p>`:''}
+      ${r?.id==='fasth3-omni'?`<p class="cv-muted cv-small">${esc(tr('fastDurationHelp'))}</p>`:''}</div></details>
     </section>
     ${audio ? `<section class="cv-section cv-generation-audio"><h2>${tr('audio')}</h2>${audio}</section>` : ''}
-    ${outputFolder||''}
+    ${postprocess||''}
+    ${outputFolder?`<details class="cv-save-details" data-cv-detail="save-folder"><summary>${tr('saveFolder')}</summary>${outputFolder}</details>`:''}
     </div>
   </fieldset>
-  <div class="cv-settings-entry">
+  <fieldset class="cv-fields cv-prompt-fields" data-cv-prompt-fields${disabled ? ' disabled' : ''}>
+    ${sourcePanel.trim()?`<details class="cv-dock-materials" data-cv-detail="references"${!inputCount&&d.mode==='reference'?' open':''}><summary><span>${tr(d.mode==='reference'?'referenceMaterials':'source')}</span>${referenceSummary}<span class="cv-reference-count">${d.mode==='reference'?`${inputCount} / ${d.recipeId==='fasth3-omni'?12:9}`:''}</span></summary><div class="cv-dock-materials-body">${sourcePanel}</div></details>`:''}
+    <div class="video-direction-column cv-dock-direction">${promptPanel}</div>
+  </fieldset>
+  <div class="cv-settings-entry">${button('open-settings',tr('allSettings'),{attributes:'aria-haspopup="dialog"'})}
     <div><strong>${tr('settingsSummary')}</strong><span data-cv-config-summary>${esc(d.width)} × ${esc(d.height)} · ${esc(d.fps)} fps · ${esc(d.steps)} ${tr('steps')} · ${esc(d.output.format.toUpperCase())}</span></div>
   </div>
   <dialog class="cv-settings-drawer" data-workbench-drawer aria-labelledby="cv-settings-title">

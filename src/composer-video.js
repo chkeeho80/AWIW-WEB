@@ -1,3 +1,5 @@
+import { videoRecentWorkItem } from './composer-recent-video.js';
+export { videoRecentWorkItem } from './composer-recent-video.js';
 import { createComposerHomePainter } from './composer-home-dom.js';
 import {renderVideoEditorLink} from './video-edit-entry.js';
 import { VIDEO_MODEL_FIELDS as MODEL_FIELDS, resetVideoSources, restoreVideoDraft, videoFrameConstraints as frameConstraints, videoSamplingInfo, videoRecipeDraft } from './composer-video-settings.js';
@@ -5,6 +7,8 @@ import { videoProjectPayload as projectPayload, videoPayloadFingerprint as paylo
 import { createSingleVideoControls } from './composer-video-single.js';
 import { isReadOnlyVideoProject, videoArchiveItems, renderVideoArchive } from './composer-video-archive.js';
 import { renderVideoComposerShell } from './composer-video-shell.js';
+import { placeVideoPromptDock } from './composer-video-layout.js';
+import { logicalRect } from './ui-geometry.js';
 export { restoreVideoDraft, videoFrameCount } from './composer-video-settings.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
@@ -29,7 +33,7 @@ import { createVideoUpscale } from './composer-video-upscale.js';
 import { createVideoAudioTrack } from './composer-video-audio.js';
 import { videoGenerationView } from './composer-video-generation.js';
 import { samplingProfileLoras } from './composer-video-sampling.js';
-import { restoreVideoReferences, moveVideoReference, renderVideoReferenceInputs, VIDEO_REFERENCE_FIELDS, videoReferenceMediaType, isVideoReferenceRole, videoReferenceIds, videoReferenceTotal, canAddVideoReference } from './composer-video-references.js';
+import { restoreVideoReferences, moveVideoReference, renderVideoReferenceInputs, renderVideoReferenceSummary, VIDEO_REFERENCE_FIELDS, videoReferenceMediaType, isVideoReferenceRole, videoReferenceIds, videoReferenceTotal, canAddVideoReference } from './composer-video-references.js';
 import { createVideoReferenceRangePicker } from './composer-video-reference-range.js';
 import { videoModelChoices, videoModelFields, selectVideoModelChoice, videoComposerCatalog, videoComposerModelRecipes, videoComposerInputModes, videoComposerRecipeForMode } from './composer-video-models.js';
 import { videoDecodingSelection, selectVideoDecodingProfile } from './composer-video-decoding.js';
@@ -54,18 +58,6 @@ export function safeVideoMediaUrl(value) {
   return value;
 }
 
-export function videoRecentWorkItem(project) {
-  if(project?.preview?.type==='video'&&typeof project.preview.src==='string')return {...project,preview:project.preview};
-  const records=(project?.exports||[]).filter(row=>row?.status==='complete'&&!row.deletedAt).slice().reverse();
-  for(const row of records){
-    const assetId=row.saveStatus==='saved'&&row.outputAvailable!==false&&typeof row.assetId==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(row.assetId)?row.assetId:'';
-    if(assetId)return {...project,preview:{type:'video',src:`/api/gallery/images/${encodeURIComponent(assetId)}/file`,poster:`/api/gallery/images/${encodeURIComponent(assetId)}/thumbnail`,assetId,provenance:'result'}};
-    const prefix=`/api/comfy/environments/${encodeURIComponent(project.environmentId||'')}/video/project-exports/${encodeURIComponent(row.id||'')}`;
-    const src=row.fileAvailable===false?'':row.previewUrl===prefix+'/preview'?row.previewUrl:row.url===prefix+'/file'?row.url:'';
-    if(src)return {...project,preview:{type:'video',src,provenance:'result'}};
-  }
-  return {...project,preview:null,previewStatus:project?.previewStatus||(['running','stopping'].includes(project?.run?.status)?'pending':records.length?'unavailable':'no-result')};
-}
 
 export function completedVideoDurationMs(job) {
   if(job?.status!=='complete')return null;
@@ -91,7 +83,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
 
   const outputPicker=folderPicker||createFolderPicker({esc,icon});
   const resultAssets=new Map();
-  let pendingSettings=null, openingResultKey='', resultAssetError=null,entryHome=true,entryHandoff=false,entryListPromise=null,entryListLoaded=false,nextHomeEnvironmentCheck=0;
+  let pendingSettings=null, pendingProjectId='', pendingHomeIdea='', openingResultKey='', resultAssetError=null,entryHome=true,entryHandoff=false,entryListPromise=null,entryListLoaded=false,nextHomeEnvironmentCheck=0;
   const renderHome=createComposerHomePainter();
   let imageAssetTarget=null, previewChoice=0;
   const referenceSources = new Map(), referenceErrors = new Map(), recipeInputSelections = new Map();
@@ -157,7 +149,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const recipes=videoComposerModelRecipes(state.catalog),disabled=state.loading||state.projectTransition||noticeTransition;
     const configurations=videoStartConfigurations(state.catalog,{existingWork:Boolean(state.project)});
     const preparation=preparationHint();
-    const statusHtml=`${state.loading?`<p class="cv-muted cv-small" data-cv-home-preparing>${esc(tr('checking'))}</p>`:!recipes.length?`<p class="cv-muted cv-small">${esc(preparation?preparation.title+' · '+preparation.detail:tr(state.environments.length?'offlineHelp':'registerHelp'))}</p>`:''}${savedListLoading?`<p class="cv-muted cv-small" data-cv-home-loading>${esc(tr('loadingProjects'))}</p>`:savedListError?`<p class="cv-error" data-cv-home-list-error>${esc(savedListError)}</p>`:''}${configurations.length?`<p class="cv-muted cv-small">${tr('installedConfigurations')}</p><div class="cv-actions">${configurations.map(item=>button('start-video-configuration',tr('startWithConfiguration',{name:item.name}),{value:item.id,disabled})).join('')}</div>`:''}`;
+    const statusHtml=`${pendingHomeIdea?`<p class="cv-home-idea">${esc(pendingHomeIdea)}</p>`:''}${state.loading?`<p class="cv-muted cv-small" data-cv-home-preparing>${esc(tr('checking'))}</p>`:!recipes.length?`<p class="cv-muted cv-small">${esc(preparation?preparation.title+' · '+preparation.detail:tr(state.environments.length?'offlineHelp':'registerHelp'))}</p>`:''}${savedListLoading?`<p class="cv-muted cv-small" data-cv-home-loading>${esc(tr('loadingProjects'))}</p>`:savedListError?`<p class="cv-error" data-cv-home-list-error>${esc(savedListError)}</p>`:''}${configurations.length?`<p class="cv-muted cv-small">${tr('installedConfigurations')}</p><div class="cv-actions">${configurations.map(item=>button('start-video-configuration',tr('startWithConfiguration',{name:item.name}),{value:item.id,disabled})).join('')}</div>`:''}`;
     const recent=state.projects.map(videoRecentWorkItem);
     return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='reference'?item.id==='fasth3-omni'?'multimodalReferenceVideo':'referenceVideo':mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',openDisabled:state.projectTransition,toolsHtml:`${!state.catalog?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml,contentHtml:renderComposerRecentWorks({kind:'video',items:recent,icon:'video',disabled:row=>state.projectTransition||row.environmentRegistered===false,attributesFor:row=>`data-cv-action="select-project" data-value="${esc(row.id)}"`})});
   }
@@ -247,10 +239,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     return data;
   };
   const actionIcons = { 'save-project':'save', 'new-project':'plus', 'rename-project':'action-rename', 'duplicate-project':'copy', 'choose-reference-asset':'library-big', 'choose-reference-file':'folder-open', 'reference-up':'chevron-up', 'reference-down':'chevron-down', 'reference-remove':'x', 'choose-guide-image-asset':'library-big', 'choose-guide-image':'folder-open', 'remove-guide-image':'x', 'choose-image-asset':'library-big', 'choose-image':'folder-open', 'remove-image':'x', 'choose-last-image-asset':'library-big', 'choose-last-image':'folder-open', 'remove-last-image':'x', 'model-files':'action-open-library', 'open-settings':'sliders-horizontal', 'close-settings':'x', 'upscale-clip':'scan', refresh:'action-refresh', reuse:'action-reuse-settings', workflow:'workflow', 'rename-clip':'action-rename', 'remove-history':'x', 'remove-take':'x', 'add-lora':'plus', 'remove-lora':'x', 'lora-advanced':'sliders-horizontal', 'toggle-input':'panel-right' };
+  const namedActions = new Set(['save-project','rename-project','duplicate-project','choose-reference-asset','choose-reference-file','choose-image-asset','choose-image','choose-last-image-asset','choose-last-image','choose-guide-image-asset','choose-guide-image','model-files','open-settings','upscale-clip','refresh','reuse','workflow','add-lora']);
   const button = (action, label, { primary = false, disabled = false, value, accessibleLabel, attributes = '', text = false, className = '' } = {}) => {
     const data = `data-cv-action="${action}"${value !== undefined ? ` data-value="${esc(value)}"` : ''}${attributes ? ' ' + attributes : ''}`;
-    const actionIcon = action === 'shape' ? value === 'portrait' ? 'rectangle-vertical' : 'rectangle-horizontal' : action === 'toggle-input' ? inputCollapsed ? 'chevron-right' : 'chevron-left' : actionIcons[action];
-    return !primary && !text && actionIcon ? renderComposerIconButton({ icon:actionIcon,label:accessibleLabel || label,attributes:data,disabled,className }) : `<button type="button" class="button${primary ? ' primary' : ''}${className ? ' '+esc(className) : ''}" ${data}${accessibleLabel ? ` aria-label="${esc(accessibleLabel)}" title="${esc(accessibleLabel)}"` : ''}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+    const actionIcon = action === 'shape' ? value === 'portrait' ? 'rectangle-vertical' : 'rectangle-horizontal' : action === 'toggle-input' ? inputCollapsed ? 'chevron-left' : 'chevron-right' : actionIcons[action];
+    return !primary && !text && !namedActions.has(action) && actionIcon ? renderComposerIconButton({ icon:actionIcon,label:accessibleLabel || label,attributes:data,disabled,className }) : `<button type="button" class="button${primary ? ' primary' : ''}${className ? ' '+esc(className) : ''}" ${data}${accessibleLabel ? ` aria-label="${esc(accessibleLabel)}" title="${esc(accessibleLabel)}"` : ''}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
   };
   const number = (key, label, value, min, max, step = 1, disabled = false, attributes = '') => `<label class="field"><span>${esc(label)}</span><input type="number" data-cv-field="${key}" value="${esc(value)}" min="${min}" max="${max}" step="${step}" required${disabled?' disabled':''}${attributes?' '+attributes:''}></label>`;
   const check = (key, label, value) => `<label class="cv-check"><input type="checkbox" data-cv-field="${key}"${value ? ' checked' : ''}>${esc(label)}</label>`;
@@ -302,14 +295,16 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     host.querySelector('[data-cv-input-divider]').hidden=readonly;
     const toggle=host.querySelector('[data-cv-action=toggle-input]');toggle.hidden=readonly;toggle.setAttribute('aria-pressed',String(inputCollapsed));toggle.setAttribute('aria-expanded',String(!inputCollapsed));
     toggle.setAttribute('aria-label',tr(inputCollapsed?'showInput':'hideInput'));toggle.title=tr(inputCollapsed?'showInput':'hideInput');toggle.dataset.composerTooltip=toggle.title;
-    toggle.querySelector('img').src='/public/icons/'+(inputCollapsed?'chevron-right':'chevron-left')+'.svg';
+    toggle.querySelector('img').src='/public/icons/'+(inputCollapsed?'chevron-left':'chevron-right')+'.svg';
     host.querySelector('.cv-form').hidden=readonly||collapsed;
+    const promptDock=host.querySelector('[data-cv-prompt-dock]');if(promptDock)promptDock.hidden=readonly;
     host.querySelector('.cv-submit').hidden=readonly;
     const play=host.querySelector('[data-cv-action=archive-play]');play.hidden=!readonly||!state.project?.timeline?.length;play.textContent=tr(state.playing?'legacyPause':'legacyPlay');play.disabled=!archiveItems().length;
     const settings=host.querySelector('[data-cv-action=open-settings]');if(settings)settings.hidden=readonly||blocked||empty;
     const archive=host.querySelector('[data-cv-archive]');archive.hidden=!readonly;
     const tools=host.querySelector('[data-cv-single-tools]');tools.hidden=readonly||!videoFile(state.selected);
     const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readonly;
+    const globalHistory=host.querySelector('[data-cv-global-history]');if(globalHistory)globalHistory.hidden=readonly;
     host.querySelector('[data-cv-studio-heading]').hidden=blocked||empty;
     host.querySelector('.cv-editing-grid').hidden=blocked||empty;
     regionControls?.refresh();
@@ -322,7 +317,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     soundtrack.sync();
   }
   function revealInvalidField(field) {
-    if (!field?.closest('.cv-form')) return;
+    if (field?.form?.id!=='cv-form' && !field?.closest('.cv-form')) return;
     inputCollapsed = false;
     writeStorage();paintWorkspaceView();
     openWorkbenchDrawer(field.closest('.cv-settings-drawer'));
@@ -393,11 +388,15 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
 
   function paintCandidates(){
-    const list=host?.querySelector('[data-cv-candidates-list]');if(!list)return;
-    if(readOnlyProject()){list.replaceChildren();return;}
-    const next=document.createElement('div');next.className='cv-run-list';
-    next.innerHTML=candidateEntries().map(({key,job,owner,name,status})=>'<div class="cv-take" data-cv-candidate-key="'+esc(key)+'"'+(owner?' data-cv-take-id="'+esc(job.promptId)+'" data-cv-candidates':'')+'><button type="button" class="cv-candidate" data-cv-action="'+(owner?'candidate':'select-job')+'" data-value="'+esc(job.promptId)+'" aria-pressed="'+String(state.selectedId===job.promptId)+'">'+thumb(job)+'<strong>'+esc(name)+'</strong><span>'+esc(tr(status))+'</span>'+generationTimeView(job,true)+'</button><div class="cv-candidate-actions">'+button('rename-clip',tr('renameClip'),{value:key,disabled:busyProject()||state.conflict})+(owner&&!active(job)?button('remove-take',tr('removeTake'),{value:job.promptId,disabled:busyProject()||state.conflict||takeIsLinked(owner.id,job.promptId)}):!owner&&['complete','failed','canceled','interrupted'].includes(job.status)?button('remove-history',tr('removeHistory'),{value:job.promptId,disabled:busyProject()||state.conflict||takeIsLinked(null,job.promptId)}):'')+'</div></div>').join('')||'<p class="cv-muted cv-small">'+tr('noCandidates')+'</p>';
-    patchAssetCards(list,next,'data-cv-candidate-key');
+    if(!host)return;
+    const entries=candidateEntries();
+    for(const [selector,currentWork] of [['[data-cv-candidates-list]',true],['[data-cv-global-candidates-list]',false]]){
+      const list=host.querySelector(selector);if(!list)continue;
+      if(readOnlyProject()){list.replaceChildren();continue;}
+      const next=document.createElement('div');next.className='cv-run-list';
+      next.innerHTML=entries.filter(row=>Boolean(row.owner)===currentWork).map(({key,job,owner,name,status})=>'<div class="cv-take" data-cv-candidate-key="'+esc(key)+'"'+(owner?' data-cv-take-id="'+esc(job.promptId)+'" data-cv-candidates':'')+'><button type="button" class="cv-candidate" data-cv-action="'+(owner?'candidate':'select-job')+'" data-value="'+esc(job.promptId)+'" aria-pressed="'+String(state.selectedId===job.promptId)+'">'+thumb(job)+'<strong>'+esc(name)+'</strong><span>'+esc(tr(status))+'</span>'+generationTimeView(job,true)+'</button><div class="cv-candidate-actions">'+button('rename-clip',tr('renameClip'),{value:key,disabled:busyProject()||state.conflict})+(owner&&!active(job)?button('remove-take',tr('removeTake'),{value:job.promptId,disabled:busyProject()||state.conflict||takeIsLinked(owner.id,job.promptId)}):!owner&&['complete','failed','canceled','interrupted'].includes(job.status)?button('remove-history',tr('removeHistory'),{value:job.promptId,disabled:busyProject()||state.conflict||takeIsLinked(null,job.promptId)}):'')+'</div></div>').join('')||'<p class="cv-muted cv-small">'+tr('noCandidates')+'</p>';
+      patchAssetCards(list,next,'data-cv-candidate-key');
+    }
   }
   function sourceJob(source,info,latest){
     if(!source)return null;
@@ -474,7 +473,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(entryHome){
       if(entryListLoaded&&!entryListPromise)return;
       if(!entryListPromise){const own=epoch,pending=refreshSavedProjects().finally(()=>{if(entryListPromise===pending){entryListPromise=null;if(own===epoch)entryListLoaded=true;}});entryListPromise=pending;}
-      await entryListPromise;return;
+      await entryListPromise;
+      if(pendingProjectId){const id=pendingProjectId;pendingProjectId='';if(state.projects.some(item=>item.id===id))await selectProject(id);}
+      return;
     }
     if(state.project)return;
     const list=await api(route('/video/projects'));state.projects=list.items||[];
@@ -720,7 +721,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     host.querySelector('[data-cv-project-name]').disabled=readOnlyProject()||busyProject()||!state.project;
     for(const control of host.querySelectorAll('[data-cv-action=reuse]'))control.disabled=readOnlyProject()||busyProject();
     const exportControl=host.querySelector('[data-cv-action=export]');if(exportControl)exportControl.disabled=!(readOnlyProject()?archiveItems().length:videoFile(state.selected))||busyProject()||(!readOnlyProject()&&(state.conflict||soundtrack.busy()));
-    const clipUpscale=host.querySelector('[data-cv-action=upscale-clip]');if(clipUpscale)clipUpscale.disabled=!upscalePreview()||busyProject()||state.conflict||upscaleSubmitting;
+    for(const clipUpscale of host.querySelectorAll('[data-cv-action=upscale-clip]'))clipUpscale.disabled=!upscalePreview()||busyProject()||state.conflict||upscaleSubmitting;
     if(!upscaleSubmitting){const context=upscaleContext();upscaleDialog.setContext(upscaleReview?.epoch===epoch&&upscaleReview.projectId===context.projectId&&upscaleReview.environmentId===context.environmentId&&upscaleReview.context.executionEnvironmentId===context.executionEnvironmentId?{...upscaleReview.context,disabled:context.disabled}:context);}
     enhanceContextChoices();
     videoAI.sync();
@@ -799,7 +800,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function audioView(){
     const r=recipe(),d=state.draft,support=r?.audioSupport,hasAudio=r?.family==='h3'||d.recipeId==='minimax-h3'||d.recipeId==='ltx23'||r?.id==='ltx23'||support?.available;
     if(!hasAudio&&!d.generateAudio)return `<p class="cv-muted cv-small cv-audio-mode">${tr('silentPreset')}</p>`;
-    return `<div class="cv-audio-controls" data-cv-audio data-enabled="${d.generateAudio}"><div class="cv-section-heading"><label class="cv-check"><input type="checkbox" data-cv-field="generateAudio"${d.generateAudio?' checked':''}${!support?.available&&!d.generateAudio?' disabled':''}>${tr('generateAudio')}</label><span class="cv-tag" data-cv-audio-mode data-video-studio-state="${d.generateAudio?'enabled':''}">${tr(d.generateAudio?'audioEnabled':'silentVideo')}</span></div><p class="cv-muted cv-small cv-audio-description">${tr(d.generateAudio?'audioPromptHelp':'audioOffHelp')}</p>${support?.reason||!support?.available?`<p class="${state.catalog?'cv-error':'cv-muted'}">${esc(composerHint(support)||tr(state.catalog?'audioUnavailable':'audioAvailabilityUnknown'))}</p>`:''}${d.generateAudio||needsReferenceAudioVae()?`${choices('models.audioVae',tr('audioVaeName'),r?.models?.audioVaes||[],d.models.audioVae)}<p class="cv-muted cv-small">${tr(needsReferenceAudioVae()&&!d.generateAudio?'referenceAudioVaeHelp':'audioVaeHelp')}</p>${state.catalog&&!(r?.models?.audioVaes||[]).length?button('hub',tr('hub')):''}`:''}</div>`;
+    return `<div class="cv-audio-controls" data-cv-audio data-enabled="${d.generateAudio}"><div class="cv-section-heading"><label class="cv-check"><input type="checkbox" data-cv-field="generateAudio"${d.generateAudio?' checked':''}${!support?.available&&!d.generateAudio?' disabled':''}>${tr('generateAudio')}</label><span class="cv-tag" data-cv-audio-mode data-video-studio-state="${d.generateAudio?'enabled':''}">${tr(d.generateAudio?'audioEnabled':'silentVideo')}</span></div><p class="cv-muted cv-small cv-audio-description">${tr(d.generateAudio?'audioPromptHelp':'audioOffHelp')}</p>${support?.reason||!support?.available?`<p class="${state.catalog?'cv-error':'cv-muted'}">${esc(composerHint(support)||tr(state.catalog?'audioUnavailable':'audioAvailabilityUnknown'))}</p>`:''}${d.generateAudio||needsReferenceAudioVae()?`<details class="cv-audio-model" data-cv-detail="audio-model"><summary>${tr('audioSettings')}</summary><div class="cv-stack">${choices('models.audioVae',tr('audioVaeName'),r?.models?.audioVaes||[],d.models.audioVae)}<p class="cv-muted cv-small">${tr(needsReferenceAudioVae()&&!d.generateAudio?'referenceAudioVaeHelp':'audioVaeHelp')}</p>${state.catalog&&!(r?.models?.audioVaes||[]).length?button('hub',tr('hub')):''}</div></details>`:''}</div>`;
   }
   function sourceView(role='first') {
     const fields=sourceFields(role),last=role==='last',guide=role==='guide',source=state[fields.value],error=state[fields.error],url = safeVideoMediaUrl(source?.url);
@@ -826,9 +827,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     return videoGenerationView({ draft: { ...d, random: state.random }, recipe: r, catalog: state.catalog, scene: scene(),
       controls: '', modelFields, modelChoice: modelChoiceView(), source: sourceView(), lastSource:supportsEndingImage()?sourceView('last'):'',
       references:state.draft.mode==='reference'?renderVideoReferenceInputs({draft:state.draft,sources:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceSource(id)])),errors:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceErrors.get(referenceKey(id))])),error:referenceError,disabled:noticeBlocked()||!state.project||busyProject()||state.uploading||state.loading||state.conflict||state.submitting,esc,tr,button,choices}):'',guideSource:state.draft.mode==='reference'&&state.draft.guideSourceId?sourceView('guide'):'',audio: audioView(),
+      referenceSummary:renderVideoReferenceSummary({draft:state.draft,sources:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceSource(id)])),esc}),
       loras: loraView(), recommendation: recommendationView(), storageWarning: storageWarningView(), samplingInfo:samplingInfo(d),
       lengthGuidance:state.catalog?renderVideoDurationGuidance(lengthGuidance(false),{esc}):'',
       runtimeSettings: `<section class="cv-runtime-settings"><div data-cv-context>${contextView()}</div><div data-cv-memory>${memoryView()}</div></section>`,
+      postprocess:`<section class="cv-section cv-generation-post"><h2>${tr('aiUpscale')}</h2>${button('upscale-clip',tr('upscaleCurrentTake'),{disabled:!upscalePreview()||busyProject()||state.conflict||upscaleSubmitting})}</section>`,
       outputFolder: outputFolderView(), disabled: state.submitting || busyProject(), tr, esc, button, number, check, choices });
   }
   function outputFolderView() {
@@ -840,47 +843,47 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function paintForm() {
     const form = host?.querySelector('.cv-form'); if (!form) return;
     if(entryHome){if(assistantMounted){videoAI.unmount();assistantMounted=false;}paintToolbar();return;}
-    if(readOnlyProject()){if(assistantMounted){videoAI.unmount();assistantMounted=false;}form.replaceChildren();paintToolbar();return;}
+    if(readOnlyProject()){if(assistantMounted){videoAI.unmount();assistantMounted=false;}form.replaceChildren();placeVideoPromptDock(host);paintToolbar();return;}
     activateNotice();
     const context = state.environmentId + ':' + (state.project?.id || '') + ':' + state.sceneId;
-    if (formContext) detailStates.set(formContext, Object.fromEntries([...form.querySelectorAll('[data-cv-detail]')].map(item => [item.dataset.cvDetail, item.open])));
+    if (formContext) detailStates.set(formContext, Object.fromEntries([...host.querySelectorAll('[data-cv-detail]')].map(item => [item.dataset.cvDetail, item.open])));
     const scroll = host.querySelector('.cv-inspector').scrollTop;
-    const loraScroll = form.querySelector('.cv-lora-list')?.scrollTop || 0;
-    const sameContext = context === formContext, drawer = form.querySelector('.cv-settings-drawer');
-    const oldDuration=form.querySelector('[data-cv-field=duration]');
+    const loraScroll = host.querySelector('.cv-lora-list')?.scrollTop || 0;
+    const sameContext = context === formContext, drawer = host.querySelector('.cv-settings-drawer');
+    const oldDuration=host.querySelector('[data-cv-field=duration]');
     const preservedDuration=sameContext&&oldDuration&&(!oldDuration.validity.valid||Number.isFinite(oldDuration.valueAsNumber)
       &&requestedVideoFrameCount(oldDuration.valueAsNumber,state.draft.fps,frameConstraints(recipe(),state.draft))===state.draft.frames)?oldDuration.value:null;
     const wasDrawerOpen = Boolean(drawer?.open), drawerOpen = wasDrawerOpen && sameContext;
     const drawerScroll = drawer?.querySelector('.cv-drawer-body')?.scrollTop || 0;
-    const focused = form.contains(document.activeElement) ? document.activeElement : null;
+    const focused = host.contains(document.activeElement) ? document.activeElement : null;
     const selection = focused && typeof focused.selectionStart==='number' ? [focused.selectionStart,focused.selectionEnd,focused.selectionDirection] : null;
-    const assistantSlot = form.querySelector('[data-cv-ai-assistant]');
+    const assistantSlot = host.querySelector('[data-cv-ai-assistant]');
     const assistantFocus = assistantSlot?.contains(focused) ? focused : null;
     const nativeChoice = focused?.closest('.choice-picker')?.previousElementSibling;
     const focusedField = focused?.dataset.cvField || nativeChoice?.dataset.cvField;
     const focusedAction = focused?.dataset.cvAction, focusedValue = focused?.dataset.value;
     const focusedSummary = focused?.tagName === 'SUMMARY' ? focused.closest('[data-cv-detail]')?.dataset.cvDetail : null;
     if (drawer?.open) drawer.close();
-    form.innerHTML = formView(); formContext = context;
-    if(preservedDuration!==null&&form.querySelector('[data-cv-field=duration]'))form.querySelector('[data-cv-field=duration]').value=preservedDuration;
+    form.innerHTML = formView(); placeVideoPromptDock(host); formContext = context;
+    if(preservedDuration!==null&&host.querySelector('[data-cv-field=duration]'))host.querySelector('[data-cv-field=duration]').value=preservedDuration;
     paintDurationControls();paintLengthGuidance();
     // Keep helper inputs and running jobs attached when model/source changes rebuild the video form.
-    const nextAssistant=form.querySelector('[data-cv-ai-assistant]');
+    const nextAssistant=host.querySelector('[data-cv-ai-assistant]');
     if(readOnlyProject()||noticeBlocked()||emptyWorkspace()){if(assistantMounted){videoAI.unmount();assistantMounted=false;}}
     else if(assistantSlot&&assistantMounted)nextAssistant?.replaceWith(assistantSlot);
     else if(nextAssistant){videoAI.mount(host);assistantMounted=true;}
     const previous = detailStates.get(context);
-    for (const item of form.querySelectorAll('[data-cv-detail]')) if (previous && Object.hasOwn(previous, item.dataset.cvDetail)) item.open = previous[item.dataset.cvDetail];
+    for (const item of host.querySelectorAll('[data-cv-detail]')) if (previous && Object.hasOwn(previous, item.dataset.cvDetail)) item.open = previous[item.dataset.cvDetail];
     while (detailStates.size > 96) detailStates.delete(detailStates.keys().next().value);
     host.querySelector('.cv-inspector').scrollTop = scroll;
-    if(sameContext&&form.querySelector('.cv-lora-list'))form.querySelector('.cv-lora-list').scrollTop=loraScroll;
+    if(sameContext&&host.querySelector('.cv-lora-list'))host.querySelector('.cv-lora-list').scrollTop=loraScroll;
     if (drawerOpen && !noticeBlocked() && !emptyWorkspace()) {
-      const nextDrawer = form.querySelector('.cv-settings-drawer'); openWorkbenchDrawer(nextDrawer);
+      const nextDrawer = host.querySelector('.cv-settings-drawer'); openWorkbenchDrawer(nextDrawer);
       nextDrawer.querySelector('.cv-drawer-body').scrollTop = drawerScroll;
     }
     paintToolbar(); hydrateLoras(); inspectStorage();
     if (focused && sameContext) {
-      const control = assistantFocus?.isConnected ? assistantFocus : focusedField ? [...form.querySelectorAll('[data-cv-field]')].find(field=>field.dataset.cvField===focusedField) : focusedAction ? [...form.querySelectorAll('[data-cv-action]')].find(control=>control.dataset.cvAction===focusedAction&&control.dataset.value===focusedValue) : focusedSummary ? [...form.querySelectorAll('[data-cv-detail]')].find(detail=>detail.dataset.cvDetail===focusedSummary)?.querySelector('summary') : null;
+      const control = assistantFocus?.isConnected ? assistantFocus : focusedField ? [...host.querySelectorAll('[data-cv-field]')].find(field=>field.dataset.cvField===focusedField) : focusedAction ? [...host.querySelectorAll('[data-cv-action]')].find(control=>control.dataset.cvAction===focusedAction&&control.dataset.value===focusedValue) : focusedSummary ? [...host.querySelectorAll('[data-cv-detail]')].find(detail=>detail.dataset.cvDetail===focusedSummary)?.querySelector('summary') : null;
       const target = control?.hidden && control.nextElementSibling?.matches('.choice-picker') ? control.nextElementSibling.querySelector('.choice-picker-trigger') : control;
       target?.focus({preventScroll:true});
       if(selection&&typeof target?.setSelectionRange==='function')target.setSelectionRange(...selection);
@@ -912,7 +915,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const relative=[file.subfolder,file.filename].filter(Boolean).join('/');
     const manualError=resultAssetError?.key===target.key?resultAssetError.message:'';
     const registrationError=manualError||(!receipt&&target.registration?.status==='failed'?target.registration.error:'');
-    return `<div class="cv-result-save" data-cv-result-save><strong>${tr(receipt?.path?'savedVideo':'outputVideo')}</strong><code>${esc(receipt?.path||file.localPath||relative)}</code><p class="cv-muted cv-small">${tr(target.assetId?'assetVideoHelp':'savedVideoHelp')}</p>${button('open-result-asset',tr(openingResultKey===target.key?'openingAsset':registrationError?'retryResultAsset':'openResultAsset'),{text:true,disabled:Boolean(openingResultKey),attributes:'aria-busy="'+(openingResultKey===target.key)+'"'})}${renderVideoEditorLink(target.assetId||receipt?.assetId)}${registrationError?`<p class="cv-error" role="alert">${manualError?'':tr('assetRegistrationFailed')+' '}${esc(registrationError)}</p>`:''}</div>`;
+    return `<div class="cv-result-save" data-cv-result-save><details class="cv-result-file"><summary>${tr(receipt?.path?'savedVideo':'outputVideo')}</summary><code>${esc(receipt?.path||file.localPath||relative)}</code><p class="cv-muted cv-small">${tr(target.assetId?'assetVideoHelp':'savedVideoHelp')}</p></details>${button('open-result-asset',tr(openingResultKey===target.key?'openingAsset':registrationError?'retryResultAsset':'openResultAsset'),{text:true,disabled:Boolean(openingResultKey),attributes:'aria-busy="'+(openingResultKey===target.key)+'"'})}${renderVideoEditorLink(target.assetId||receipt?.assetId)}${registrationError?`<p class="cv-error" role="alert">${manualError?'':tr('assetRegistrationFailed')+' '}${esc(registrationError)}</p>`:''}</div>`;
   }
   function resultSettingsView(job) {
     const settings=job?.settings;if(!settings)return '';
@@ -940,13 +943,13 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const media = file ? `<video data-cv-duration-key="${esc(mediaDurationKey(file))}" data-asset-media-key="${esc(job.promptId + ':' + file.url)}" src="${esc(file.url)}" controls playsinline preload="metadata" aria-label="${esc(displayName)}"></video>` : referenceUrl ? `<div class="cv-reference-preview"><img data-cv-reference-key="${esc(referenceKey)}" src="${esc(referenceUrl)}" alt="${esc(state.source.name || tr('source'))}"></div>` : `<div class="cv-empty">${icon('video')}<h3>${tr(active(job) ? 'waiting' : job?.status === 'failed' ? 'failed' : job?.status === 'complete' ? 'noFiles' : 'emptyTitle')}</h3><p class="cv-muted">${tr(active(job) ? 'background' : 'emptyHelp')}</p></div>`;
     const ratio=referenceUrl?mediaRatios.get(referenceKey)||Number(state.source.width)/Number(state.source.height):mediaRatios.get(mediaDurationKey(file))||Number(file?.width)/Number(file?.height)||Number(job?.settings?.width)/Number(job?.settings?.height)||(!file&&!referenceUrl?Number(state.draft.width)/Number(state.draft.height):0);
     const layout = videoMediaLayout({ratio}), downloadLabel = tr('download') + (downloadFile && downloadFile !== file ? ' · ' + (downloadFile.filename || '').split('.').pop().toUpperCase() : '');
-    const download = downloadFile ? renderComposerIconLink({icon:'download',label:downloadLabel,href:downloadFile.url,download:downloadFile.filename || 'video.mp4'}) : '';
-    return `<div class="cv-stage" data-cv-orientation="${layout.orientation}" style="--cv-media-ratio:${layout.ratio}">${media}</div>${referenceUrl?`<p class="cv-reference-caption">${tr('inputPreviewCaption')}</p>`:''}${generationTimeView(job)}${resultSaveView()}<div data-cv-preview-audio>${resultAudioView(file)}</div>${state.playbackError?`<p class="cv-muted cv-small" role="status">${esc(state.playbackError)}</p>`:''}<div class="cv-actions cv-result-tools">${download}${!readOnlyProject()&&file&&job?.status==='complete'?button('upscale-clip',tr('aiUpscale'),{disabled:busyProject()||state.conflict||upscaleSubmitting}):''}${!readOnlyProject()&&job?.settings ? button('reuse', tr('reuse')) : ''}${job?.graph || job?.prompt ? button('workflow', tr('workflow')) : ''}</div>${deliveryWarning?`<p class="cv-muted cv-small" role="status">${esc(typeof deliveryWarning==='string'?deliveryWarning:deliveryWarning.message||'')}</p>`:''}${deliveryError?`<p class="cv-error" role="alert">${tr('conversionFailed')} ${esc(typeof deliveryError==='string'?deliveryError:deliveryError.message||'')}</p>`:''}${job?.error ? `<p class="cv-error" role="alert">${esc(typeof job.error === 'string' ? job.error : job.error.message)}</p>` : ''}${resultSettingsView(job)}`;
+    const download = downloadFile ? renderComposerIconLink({icon:'download',label:downloadLabel,href:downloadFile.url,download:downloadFile.filename || 'video.mp4'}).replace('</a>',`<span>${esc(downloadLabel)}</span></a>`) : '';
+    return `<div class="cv-stage" data-cv-orientation="${layout.orientation}" style="--cv-media-ratio:${layout.ratio}">${media}</div>${referenceUrl?`<p class="cv-reference-caption">${tr('inputPreviewCaption')}</p>`:''}${state.playbackError?`<p class="cv-muted cv-small" role="status">${esc(state.playbackError)}</p>`:''}<div class="cv-result-toolbar"><div class="cv-actions cv-result-tools">${download}${!readOnlyProject()&&file&&job?.status==='complete'?button('upscale-clip',tr('aiUpscale'),{disabled:busyProject()||state.conflict||upscaleSubmitting}):''}</div><details class="cv-result-more"><summary>${tr('resultDetails')}</summary><div class="cv-result-more-body"><div class="cv-actions">${!readOnlyProject()&&job?.settings ? button('reuse', tr('reuse')) : ''}${job?.graph || job?.prompt ? button('workflow', tr('workflow')) : ''}</div>${resultSaveView()}<div data-cv-preview-audio>${resultAudioView(file)}</div>${resultSettingsView(job)}</div></details></div>${deliveryWarning?`<p class="cv-muted cv-small" role="status">${esc(typeof deliveryWarning==='string'?deliveryWarning:deliveryWarning.message||'')}</p>`:''}${deliveryError?`<p class="cv-error" role="alert">${tr('conversionFailed')} ${esc(typeof deliveryError==='string'?deliveryError:deliveryError.message||'')}</p>`:''}${job?.error ? `<p class="cv-error" role="alert">${esc(typeof job.error === 'string' ? job.error : job.error.message)}</p>` : ''}`;
   }
   function paintResults() {
     if (!host) return;
     if(noticeBlocked()||emptyWorkspace()){
-      for(const selector of ['[data-cv-result]','[data-cv-candidates-list]','[data-cv-trim-panel]','[data-cv-exports]'])host.querySelector(selector)?.replaceChildren();
+      for(const selector of ['[data-cv-result]','[data-cv-candidates-list]','[data-cv-global-candidates-list]','[data-cv-trim-panel]','[data-cv-exports]'])host.querySelector(selector)?.replaceChildren();
       paintWorkspaceView();return;
     }
     const errors = host.querySelector('[data-cv-result-error]'), runError=state.project?.run?.error,error = state.uncertain ? tr('networkHelp') : state.historyError|| (typeof runError==='string'?runError:runError?.message||'');
@@ -954,13 +957,14 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if (errors.innerHTML !== errorHtml) errors.innerHTML = errorHtml;
     paintExecution();
     const result = host.querySelector('[data-cv-result]'), template = document.createElement('div'); template.innerHTML = resultView();
-    if (result.querySelector('details')?.open && template.querySelector('details')) template.querySelector('details').open = true;
+    for(const selector of ['.cv-result-more','.cv-result-file','.cv-result-settings']){const current=result.querySelector(selector),next=template.querySelector(selector);if(current&&next)next.open=current.open;}
     // Stable media and its stage remain attached while background jobs progress.
     const stage = result.querySelector('.cv-stage'), nextStage = template.querySelector('.cv-stage');
     const media=stage?.querySelector('video,.cv-reference-preview img'),nextMedia=nextStage?.querySelector('video,.cv-reference-preview img');
     patchAssetWorkspace(result, template, { gridSelector: '.cv-run-list', cardAttribute: 'data-value', preserveSelectors: media&&media.tagName===nextMedia?.tagName&&media.getAttribute('src')===nextMedia.getAttribute('src') ? ['.cv-stage'] : [] });
     const attachedStage = result.querySelector('.cv-stage'); paintMediaLayout(attachedStage, attachedStage?.style.getPropertyValue('--cv-media-ratio'));
     paintCandidates();
+    const generationTime=host.querySelector('[data-cv-result-time]');if(generationTime)generationTime.innerHTML=generationTimeView(state.selected,true);
     const previewName=host.querySelector('[data-cv-preview-name]');previewName.textContent=state.selected?(state.previewSource?sourceName(state.previewSource,state.selected.name):sourceName(jobSource(state.selected),state.selected.name)):'';previewName.title=previewName.textContent;
     const player=host.querySelector('.cv-stage video');if(player)player.setAttribute('aria-label',previewName.textContent||tr('result'));
     enhanceContextChoices();
@@ -990,9 +994,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     noticeTransition=isH3({recipeId:id});state.projectTransition=true;paintToolbar();
     try{
       if(isH3({recipeId:id})&&(!await checkNotice({key:approvalKey,isCurrent:current})||!current()))return false;
-      const draft=restoreDraft({...selected.defaults,...configuration?.settings,recipeId:id,mode:configuration?.settings.mode||(selected.modes?.includes('text')?'text':selected.modes?.[0]||'text'),prompt:'',negativePrompt:'',sourceId:'',lastSourceId:''});
+      const draft=restoreDraft({...selected.defaults,...configuration?.settings,recipeId:id,mode:configuration?.settings.mode||(selected.modes?.includes('text')?'text':selected.modes?.[0]||'text'),prompt:pendingHomeIdea||'',negativePrompt:'',sourceId:'',lastSourceId:''});
       const created=await api(route('/video/projects'),{name:tr('untitledVideo'),draft,random:true});if(!current())return false;
-      acceptProject(created);if(isH3({recipeId:id})&&modelNotice.retargetApproved(approvalKey,noticeKey()))noticeActivation=noticeKey();state.projects=[state.project,...state.projects.filter(item=>item.id!==state.project.id)];openedProjectIds[environmentId]=[state.project.id];state.conflict=false;state.saveError='';state.error='';persist();paintProjectHeader();paintForm();paintResults();paintClipTools();return true;
+      acceptProject(created);pendingHomeIdea='';if(isH3({recipeId:id})&&modelNotice.retargetApproved(approvalKey,noticeKey()))noticeActivation=noticeKey();state.projects=[state.project,...state.projects.filter(item=>item.id!==state.project.id)];openedProjectIds[environmentId]=[state.project.id];state.conflict=false;state.saveError='';state.error='';persist();paintProjectHeader();paintForm();paintResults();paintClipTools();return true;
     }finally{if(own===epoch&&token===projectRead){noticeTransition=false;state.projectTransition=false;paintForm();paintResults();paintClipTools();}}
   }
   async function applyRecipe(id) {
@@ -1667,9 +1671,10 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
   function mount(element,{restoreCurrent=false}={}) {
     unmount();
-    if(!restoreCurrent){entryHome=!(entryHandoff||pendingSettings||pendingImage||pendingVideo);if(entryHome){archiveRecovery=false;state.project=null;state.sceneId='';state.clipId='';state.previewSource=null;state.selected=null;state.selectedId='';state.source=null;state.lastSource=null;state.guideSource=null;state.dirty=false;state.conflict=false;state.saveError='';baseline='';baselineAuthoring='';}}
+    if(!restoreCurrent){const params=new URLSearchParams(element.ownerDocument.defaultView.location.hash.split('?')[1]||'');const id=params.get('project');pendingProjectId=typeof id==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(id)?id:'';pendingHomeIdea=params.get('newWork')==='1'?String(params.get('idea')||'').trim().slice(0,2000):'';}
+    if(!restoreCurrent){entryHome=Boolean(pendingHomeIdea)||!(entryHandoff||pendingSettings||pendingImage||pendingVideo);if(entryHome){archiveRecovery=false;state.project=null;state.sceneId='';state.clipId='';state.previewSource=null;state.selected=null;state.selectedId='';state.source=null;state.lastSource=null;state.guideSource=null;state.dirty=false;state.conflict=false;state.saveError='';baseline='';baselineAuthoring='';}}
     entryHandoff=false;entryListPromise=null;entryListLoaded=false;nextHomeEnvironmentCheck=Date.now()+15000;
-    state.loading=true; host = element; controller = new AbortController(); host.innerHTML = render(); const signal = controller.signal;
+    state.loading=true; host = element; controller = new AbortController(); host.innerHTML = render(); placeVideoPromptDock(host); const signal = controller.signal;
     bindComposerRecentThumbnails(host,{signal});
     modelNotice.mount(host.querySelector('[data-cv-model-notice-dialog]'));
     imageAssetPicker.mount(host.querySelector('[data-cv-dialogs]'));
@@ -1683,9 +1688,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     regionControls = bindComposerSplitters(editingGrid, {
       // Studio uses its own geometry preferences. Older narrow input widths
       // belong to the previous layout and must not override this composition.
-      key:'awiw.composer.video.studio.regions.v1',
+      key:'awiw.composer.video.studio.regions.v2',
       splitters:[
-        {selector:'[data-cv-resize-input]',panel:'#cv-input-column',variable:'--cv-input-width',min:460,max:()=>Math.max(0,editingGrid.getBoundingClientRect().width-dividerWidth()-280),maxRatio:.7,direction:1,preservePreferredWidth:true,isCollapsed:()=>inputCollapsed || readOnlyProject() || !host.querySelector('#cv-input-column').getBoundingClientRect().width}
+        {selector:'[data-cv-resize-input]',panel:'#cv-input-column',variable:'--cv-input-width',min:300,max:()=>Math.max(0,logicalRect(editingGrid).width-dividerWidth()-460),maxRatio:.45,direction:-1,preservePreferredWidth:true,isCollapsed:()=>inputCollapsed || readOnlyProject() || !host.querySelector('#cv-input-column').getBoundingClientRect().width}
       ],
       onResize:()=>refreshWorkbench(),
     });

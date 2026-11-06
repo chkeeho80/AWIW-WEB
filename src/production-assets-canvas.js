@@ -1,3 +1,5 @@
+import { readUiScale } from './ui-geometry.js';
+
 const kinds = ['request', 'story', 'reference', 'shot', 'take', 'sound', 'assembly', 'result'];
 const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
 
@@ -43,9 +45,10 @@ export function layoutProductionGraph(graph = {}, { kinds: requestedKinds = kind
 export function createProductionAssetsCanvas({ getViewport, getLayer, onChange = () => {}, minScale = .2, maxScale = 2.5 } = {}) {
   let viewport, events, observer, drag = null, space = false, autoFit = false;
   let bounds = { width: 400, height: 300 }, view = { x: 28, y: 28, scale: 1 };
+  const uiScale = () => readUiScale(viewport?.ownerDocument?.defaultView);
   const size = () => {
     const rect = viewport?.getBoundingClientRect?.();
-    return { width: rect?.width || viewport?.clientWidth || 960, height: rect?.height || viewport?.clientHeight || 600 };
+    return { width: rect?.width ? rect.width / uiScale() : viewport?.clientWidth || 960, height: rect?.height ? rect.height / uiScale() : viewport?.clientHeight || 600 };
   };
   function paint() {
     const layer = getLayer?.();
@@ -93,7 +96,7 @@ export function createProductionAssetsCanvas({ getViewport, getLayer, onChange =
     viewport.addEventListener('wheel', event => {
       if (control(event.target) || !Number.isFinite(event.deltaY) || !event.deltaY) return;
       const rect = viewport.getBoundingClientRect(), unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height || 600 : 1;
-      event.preventDefault(); zoomBy(Math.exp(clamp(-event.deltaY * unit * .002, -2, 2)), { x: event.clientX - rect.left, y: event.clientY - rect.top });
+      event.preventDefault(); zoomBy(Math.exp(clamp(-event.deltaY * unit * .002, -2, 2)), { x: (event.clientX - rect.left) / uiScale(), y: (event.clientY - rect.top) / uiScale() });
     }, { ...options, passive: false });
     viewport.addEventListener('pointerdown', event => {
       if (event.isPrimary === false || drag || control(event.target) || ![0, 1].includes(event.button)) return;
@@ -104,12 +107,13 @@ export function createProductionAssetsCanvas({ getViewport, getLayer, onChange =
     }, options);
     win.document.addEventListener('pointermove', event => {
       if (!drag || drag.id !== event.pointerId) return;
-      event.preventDefault(); view.x += event.clientX - drag.x; view.y += event.clientY - drag.y;
+      event.preventDefault(); view.x += (event.clientX - drag.x) / uiScale(); view.y += (event.clientY - drag.y) / uiScale();
       drag.x = event.clientX; drag.y = event.clientY; autoFit = false; paint();
     }, options);
     const up = event => { if (drag?.id === event.pointerId) finish(); };
     win.document.addEventListener('pointerup', up, options); win.document.addEventListener('pointercancel', up, options);
     viewport.addEventListener('lostpointercapture', up, options); win.addEventListener('blur', finish, options);
+    win.addEventListener('awiw:uiscalechange', () => { finish(); if(autoFit)fit(); }, options);
     viewport.addEventListener('keydown', event => {
       if (control(event.target)) return;
       if (event.code === 'Space') { event.preventDefault(); space = true; return; }

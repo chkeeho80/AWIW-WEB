@@ -1,4 +1,5 @@
 import { iconPath, renderIcon } from './icons.js';
+import { logicalRect, logicalViewport } from './ui-geometry.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
@@ -55,11 +56,11 @@ export function mountComposerTooltips(doc = document, signal) {
     tooltip.hidden = true;
   };
   const position = element => {
-    const anchor = element.getBoundingClientRect();
-    const bounds = tooltip.getBoundingClientRect();
-    const x = Math.min(Math.max(8, anchor.left + (anchor.width - bounds.width) / 2), Math.max(8, view.innerWidth - bounds.width - 8));
+    const anchor = logicalRect(element);
+    const bounds = logicalRect(tooltip),viewport=logicalViewport(view);
+    const x = Math.min(Math.max(8, anchor.left + (anchor.width - bounds.width) / 2), Math.max(8, viewport.width - bounds.width - 8));
     const above = anchor.top - bounds.height - 8;
-    const y = above >= 8 ? above : Math.min(anchor.bottom + 8, view.innerHeight - bounds.height - 8);
+    const y = above >= 8 ? above : Math.min(anchor.bottom + 8, viewport.height - bounds.height - 8);
     tooltip.style.left = `${x}px`;
     tooltip.style.top = `${Math.max(8, y)}px`;
   };
@@ -96,6 +97,7 @@ export function mountComposerTooltips(doc = document, signal) {
   listen(doc, 'scroll', dismiss, true);
   listen(doc, 'keydown', event => { if (event.key === 'Escape') dismiss(); });
   listen(view, 'resize', dismiss);
+  listen(view, 'awiw:uiscalechange', dismiss);
   listen(view, 'hashchange', dismiss);
   const cleanup = () => {
     listeners.forEach(remove => remove());

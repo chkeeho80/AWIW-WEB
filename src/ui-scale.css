@@ -1,0 +1,15 @@
+/* Scale the existing pixel-based UI as one surface. Logical viewport variables
+   keep fixed-height workspaces inside the visible browser area at every size. */
+:root { --awiw-ui-scale:1; --awiw-viewport-width:100vw; --awiw-viewport-height:100dvh; }
+html[data-ui-scale] { zoom:var(--awiw-ui-scale); }
+html[data-ui-scale] body { min-height:var(--awiw-viewport-height); }
+html[data-ui-scale] .app-shell { min-height:var(--awiw-viewport-height); }
+html[data-ui-scale] .sidebar { height:var(--awiw-viewport-height); }
+html[data-ui-scale] body:is(.composer-page,.settings-page,.asset-library-page,.comfy-category-page,.civitai-workbench-page),
+html[data-ui-scale] body:is(.composer-page,.settings-page,.asset-library-page,.comfy-category-page,.civitai-workbench-page) .app-shell { height:var(--awiw-viewport-height); min-height:0; }
+html[data-ui-scale] body dialog[open] { max-height:calc(var(--awiw-viewport-height) - 32px); max-width:calc(var(--awiw-viewport-width) - 32px); }
+.settings-ui-scale-options { display:inline-flex; gap:4px; padding:4px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2,var(--surface)); }
+.settings-ui-scale-options button { min-width:52px; height:32px; padding:0 10px; border-radius:6px; color:var(--muted); font-size:13px; }
+.settings-ui-scale-options button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent-ink,var(--accent)); font-weight:600; }
+.settings-ui-scale-options button:hover { color:var(--ink); }
+.settings-ui-scale-status { margin-block:8px 0; color:var(--muted); font-size:12px; line-height:1.5; }

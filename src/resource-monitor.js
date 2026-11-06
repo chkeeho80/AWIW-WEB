@@ -1,5 +1,6 @@
 import {getLocale,t} from './i18n.js';
 import './locales/resource-monitor.js';
+import {logicalRect,logicalViewport} from './ui-geometry.js';
 
 const key='awiw.resources-collapsed', gpuKey='awiw.resources-gpu';
 const tr=(name,values)=>t(`resources.${name}`,values);
@@ -38,9 +39,9 @@ export function createResourceMonitor({element,fetchImpl=globalThis.fetch,interv
   }
   function positionPreview(){
     if(!previewOpen)return;
-    const bounds=button.getBoundingClientRect(),sidebar=element.closest('.sidebar')?.getBoundingClientRect();
-    preview.style.left=`${Math.max(8,Math.min((sidebar?.right||bounds.right)+10,win.innerWidth-preview.offsetWidth-8))}px`;
-    preview.style.top=`${Math.max(8,Math.min(win.innerHeight-preview.offsetHeight-8,bounds.top+(bounds.height-preview.offsetHeight)/2))}px`;
+    const bounds=logicalRect(button),sidebar=element.closest('.sidebar'),side=sidebar?logicalRect(sidebar):null,viewport=logicalViewport(win);
+    preview.style.left=`${Math.max(8,Math.min((side?.right||bounds.right)+10,viewport.width-preview.offsetWidth-8))}px`;
+    preview.style.top=`${Math.max(8,Math.min(viewport.height-preview.offsetHeight-8,bounds.top+(bounds.height-preview.offsetHeight)/2))}px`;
   }
   function showPreview(event){
     if(disposed||restoringFocus||!narrow()||event?.pointerType==='touch')return;
@@ -132,12 +133,12 @@ export function createResourceMonitor({element,fetchImpl=globalThis.fetch,interv
   const observer=new win.MutationObserver(layout);observer.observe(doc.documentElement,{attributes:true,attributeFilter:['class']});
   button.addEventListener('click',toggle);button.addEventListener('pointerenter',showPreview);button.addEventListener('pointerleave',leavePreview);button.addEventListener('focus',showPreview);button.addEventListener('blur',focusOut);
   preview.addEventListener('pointerenter',cancelLeave);preview.addEventListener('pointerleave',leavePreview);preview.addEventListener('focusin',cancelLeave);preview.addEventListener('focusout',focusOut);
-  select.addEventListener('change',changeGpu);doc.addEventListener('visibilitychange',visibility);doc.addEventListener('click',outside);doc.addEventListener('keydown',escape);win.addEventListener('resize',layout);win.addEventListener('scroll',scroll,true);win.addEventListener('awiw:languagechange',paint);
+  select.addEventListener('change',changeGpu);doc.addEventListener('visibilitychange',visibility);doc.addEventListener('click',outside);doc.addEventListener('keydown',escape);win.addEventListener('resize',layout);win.addEventListener('awiw:uiscalechange',layout);win.addEventListener('scroll',scroll,true);win.addEventListener('awiw:languagechange',paint);
   paint();void refresh();
   return {refresh,dispose(){
     disposed=true;clearTimeout(timer);request?.abort();observer.disconnect();hidePreview();preview.remove();
     button.removeEventListener('click',toggle);button.removeEventListener('pointerenter',showPreview);button.removeEventListener('pointerleave',leavePreview);button.removeEventListener('focus',showPreview);button.removeEventListener('blur',focusOut);select.removeEventListener('change',changeGpu);
     preview.removeEventListener('pointerenter',cancelLeave);preview.removeEventListener('pointerleave',leavePreview);preview.removeEventListener('focusin',cancelLeave);preview.removeEventListener('focusout',focusOut);
-    doc.removeEventListener('visibilitychange',visibility);doc.removeEventListener('click',outside);doc.removeEventListener('keydown',escape);win.removeEventListener('resize',layout);win.removeEventListener('scroll',scroll,true);win.removeEventListener('awiw:languagechange',paint);
+    doc.removeEventListener('visibilitychange',visibility);doc.removeEventListener('click',outside);doc.removeEventListener('keydown',escape);win.removeEventListener('resize',layout);win.removeEventListener('awiw:uiscalechange',layout);win.removeEventListener('scroll',scroll,true);win.removeEventListener('awiw:languagechange',paint);
   }};
 }

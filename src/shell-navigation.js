@@ -10,6 +10,7 @@ export const categories = [
   {id:'comfy',name:'navComfy',label:'comfyLabel',leaves:[['launcher','navLauncher','launcher'],['workspace','navWorkspace','workspace'],['model-hub','navModelHub','modelHub'],['updates','navUpdates','comfyUpdates'],['custom-nodes','navCustomNodes','nodes'],['console','navConsole','console']]},
   {id:'civitai',name:'navCivitai',label:'civitaiLabel',leaves:[['curate','navCurate','curate'],['search','navSearch','search'],['studio','navStudio','studio'],['updates','navUpdates','civitaiUpdates']]},
   {id:'synavique',name:'navSynavique',label:'synaviqueLabel',leaves:[['chat','navSynaviqueChat','synaviqueChat']]},
+  {id:'home',name:'navHome',label:'homeWorkspace',leaves:[['overview','navHome','homeWorkspace']]},
   {id:'tasks',name:'tasksTitle',utility:true,leaves:[['all','tasksTitle','tasks']]},
   {id:'activity',name:'activityTitle',utility:true,leaves:[['all','activityTitle','activity']]},
   {id:'settings',name:'navSettings',utility:true,leaves:[['general','navGeneral','general'],['ai-connections','navAiConnections','aiConnections'],['civitai','navCivitai','civitaiSettings'],['downloads','navDownloads','downloads'],['updates','navAppUpdates','appUpdates']]},
@@ -22,7 +23,8 @@ export function canonicalWorkspaceRoute(value = '') {
 }
 
 export function navigationGroups(items = categories) {
-  return { workspaces: items.filter(category => !category.utility), utilities: items.filter(category => category.utility) };
+  const order = ['home','assets','composer','edit','director','civitai','comfy','synavique'];
+  return { workspaces: items.filter(category => !category.utility).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id)), utilities: items.filter(category => category.utility) };
 }
 
 export const categoryName = category => t('shell.' + category.name);
@@ -30,6 +32,7 @@ export const leafName = leaf => t('shell.' + leaf[1]);
 
 export function navigationTitles(category, leaf) {
   const categoryTitle = categoryName(category), pageTitle = leafName(leaf);
+  const headerTitle = category.id==='edit'&&['image','video'].includes(leaf[0])?t('shell.'+leaf[0]+'EditorTitle'):pageTitle;
   const parts = ['tasks', 'activity'].includes(category.id) ? [pageTitle] : [pageTitle, categoryTitle];
-  return {categoryTitle, pageTitle, documentTitle: [...parts, 'AWIW'].join(' · ')};
+  return {categoryTitle, pageTitle, headerTitle, documentTitle: [...parts, 'AWIW'].join(' · ')};
 }
