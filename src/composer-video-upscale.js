@@ -20,6 +20,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
   let target = 'clip', model = '', vae = '', loading = false, submitting = false, error = '';
   const current = own => own === epoch && modal?.isConnected;
   const engine = () => catalog?.engines?.find(value => value.id === 'seedvr2');
+  const needsAwiwNode = () => names(engine()?.missingNodes).includes('Anythingwhatiwant_UpscaleStudio');
   const modelNames = () => names(engine()?.models), vaeNames = () => names(engine()?.vaes);
   const hasSequence = () => Boolean(context.timeline?.length);
   const hasClip = () => sourcePresent(context.preview?.source);
@@ -89,7 +90,8 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     modal.querySelector('[data-vu-action=refresh]').disabled = submitting || loading || !executionEnvironment(context);
     modal.querySelector('[data-vu-action=close]').disabled = submitting;
     let setup=modal.querySelector('[data-vu-action=hub]');
-    if(!setup){setup=modal.ownerDocument.createElement('button');setup.type='button';setup.className='button';setup.dataset.vuAction='hub';setup.textContent=tr('modelHub');modal.querySelector('.cv-upscale-catalog').append(setup);}
+    if(!setup){setup=modal.ownerDocument.createElement('button');setup.type='button';setup.className='button';setup.dataset.vuAction='hub';modal.querySelector('.cv-upscale-catalog').append(setup);}
+    setup.textContent=tr(needsAwiwNode()?'nodeSetup':'modelHub');
     setup.hidden=loading||ready();setup.disabled=submitting||loading||!executionEnvironment(context);
     modal.setAttribute('aria-busy', String(busy()));
   }
@@ -162,7 +164,12 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
         if (control.dataset.vuAction === 'close') close();
         if (control.dataset.vuAction === 'refresh') void loadCatalog();
         if (control.dataset.vuAction === 'submit') void submit();
-        if (control.dataset.vuAction === 'hub') {const environmentId=executionEnvironment(context);close({restoreFocus:false});navigate('comfy',modelHubTarget({environmentId,bundleId:'seedvr2',returnTo:'composer/video'}));}
+        if (control.dataset.vuAction === 'hub') {
+          const environmentId=executionEnvironment(context),nodeSetup=needsAwiwNode();
+          close({restoreFocus:false});
+          const target=nodeSetup?'workspace?'+new URLSearchParams({setup:'nodes',environmentId,returnTo:'composer/video'}):modelHubTarget({environmentId,bundleId:'seedvr2',returnTo:'composer/video'});
+          navigate('comfy',target);
+        }
       } else if (event.target === dialog && !submitting) {
         const box = dialog.getBoundingClientRect();
         if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();

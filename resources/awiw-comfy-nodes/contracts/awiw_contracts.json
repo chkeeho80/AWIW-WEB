@@ -1,8 +1,8 @@
 {
-  "contract_version": 15,
+  "contract_version": 16,
   "description": "Validation-only snapshot of the node-only Anythingwhatiwant pack and persisted workflow contracts.",
   "pack": {
-    "version": "0.1.7",
+    "version": "0.1.8",
     "python_entry": "__init__.py",
     "web_directory": "./web",
     "registration": {
@@ -2719,7 +2719,6 @@
           "workflow_values": "concrete_inputs_and_native_expansion",
           "inputs": {
             "required": {
-              "image": "IMAGE",
               "core_model": {
                 "combo": "dynamic",
                 "value_type": "STRING"
@@ -2768,11 +2767,20 @@
               "tile_size": {
                 "default": 0,
                 "min": 0
+              },
+              "video_chunk_frames": {
+                "default": 9,
+                "min": 5,
+                "max": 129,
+                "step": 4
               }
             },
             "optional": {
+              "image": "IMAGE",
               "seed_value": "INT",
-              "seed": "INT"
+              "seed": "INT",
+              "video": "VIDEO",
+              "video_chunk_frames": "INT"
             },
             "hidden": {},
             "socketless": [
@@ -2788,20 +2796,24 @@
               "color_correction",
               "tile_size",
               "tile_overlap",
-              "seed_value"
+              "seed_value",
+              "video_chunk_frames"
             ],
             "force_input": [
               "image",
-              "seed"
+              "seed",
+              "video"
             ],
             "advanced": []
           },
           "outputs": {
             "types": [
-              "IMAGE"
+              "IMAGE",
+              "VIDEO"
             ],
             "names": [
-              "image"
+              "image",
+              "video"
             ]
           },
           "function": "execute",

@@ -9,7 +9,7 @@ const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.c
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const MAX_UPLOAD = 64 * 1024 * 1024;
 
-// Native Comfy execution is shared with the other composers. Only this service's
+// AWIW Upscale Studio execution is shared with the Comfy canvas. Only this service's
 // recorded window job can be canceled; an unrelated running prompt is never interrupted.
 export function createComfyVideoUpscaleService({ getEnvironment, request, check, submit, getJob, resolveOutput, cancelJob, validateExecutionBinding, pollMs = 1000, timeoutMs = 1200000 } = {}) {
   const pending = new Set(), sessions = new Map(); let closed = false, closing;
@@ -29,7 +29,7 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
     if (!plain(value) || Object.keys(value).some(key => !['engine', 'model', 'vae', 'scale'].includes(key)) || value.engine !== 'seedvr2' || value.scale !== 2) throw fail(400, 'Choose SeedVR2 with 2× upscaling.');
     const { schemas } = await inspect(id), info = inspectVideoUpscaleCatalog({ schemas });
     const engine = info.engines?.find(item => item.id === value.engine);
-    if (!engine?.ready) throw withComposerHint(fail(409, 'SeedVR2 native nodes and compatible model files must be installed before upscaling.'), engine);
+    if (!engine?.ready) throw withComposerHint(fail(409, 'AWIW Upscale Studio video support, native SeedVR2 nodes and compatible model files must be installed before upscaling.'), engine);
     if (!engine.models.includes(value.model) || !engine.vaes.includes(value.vae)) throw withComposerHint(fail(400, 'Choose installed SeedVR2 model and VAE files.'), { reasonCode: 'videoUpscaleSelectFiles' });
     return structuredClone(value);
   }

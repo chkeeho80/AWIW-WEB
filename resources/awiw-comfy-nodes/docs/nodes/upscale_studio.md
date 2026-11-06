@@ -1,6 +1,6 @@
 # Upscale Studio
 
-설치된 ComfyUI 내장 SeedVR2 모델로 이미지 또는 IMAGE 배치를 확대하는 AWIW 노드입니다.
+설치된 ComfyUI 내장 SeedVR2 모델로 이미지·IMAGE 배치 또는 영상을 확대하는 AWIW 노드입니다.
 외부 SeedVR2 확장을 호출하거나 모델·노드를 자동 다운로드하지 않습니다.
 
 ## 빠른 사용법
@@ -9,6 +9,15 @@
 2. `CORE MODEL`과 `CORE VAE`에 설치된 내장 SeedVR2 파일을 선택합니다.
 3. `2×`, `4×`, `CUSTOM` 중 배율을 고르고 최대 긴 변 크기를 지정합니다.
 4. 필요하면 샘플링, VAE 타일, 색상 보정과 로컬 시드를 조정합니다.
+
+영상은 `Load Video` 등의 **VIDEO 출력**을 새 `video` 입력에 연결합니다. 이미지와 영상은
+동시에 연결하지 않습니다. 영상 연결이 있으면 주변 이미지 노드의 무선 자동 연결은 사용하지 않습니다.
+업스케일한 영상은 두 번째 `video` 출력에서 `Save Video` 등에 연결합니다. 원래 FPS와 오디오를
+유지하며, 첫 번째 `image` 출력은 업스케일된 프레임을 제공합니다. 입력 파일을 덮어쓰지 않습니다.
+
+`Video chunk frames`는 시간축 샘플링 구간의 최대 프레임 수입니다. 기본값 9이며 5, 9, 13 …
+129 중에서 고를 수 있습니다. 큰 값은 더 많은 GPU 메모리를 사용합니다. 인접 구간은 SeedVR2의
+시간축 latent overlap/merge로 결합합니다. 오디오를 새로 생성하거나 영상 전환을 편집하는 기능은 아닙니다.
 
 명시적인 이미지 연결이 우선합니다. 미연결 상태에서는 저장된 수동 IMAGE 출력,
 유일한 Image Refiner 출력, 유일한 VAE Decode Studio 출력 순서로 소스를 찾습니다.
@@ -28,6 +37,9 @@ Seed Memory를 무선 연결할 수 있으며, 명시적인 시드 연결이 항
 - VAE: 등록된 `vae` 목록에서 `seedvr` 또는 `ema_vae` 이름의 비-GGUF 파일.
 - 기본 추론: 1 step, CFG 1, Euler, Simple. One-step 증류 모델의 정상 레시피입니다.
 - IMAGE 배치는 한 장씩 독립 처리한 뒤 원래 순서와 개수로 다시 결합합니다.
+- VIDEO는 연속 프레임으로 처리하며 `SeedVR2TemporalChunk → SeedVR2Conditioning / KSampler → SeedVR2TemporalMerge`
+  경로를 사용합니다. VAE 인코딩·디코딩에는 내장 메모리 관리가 계속 적용됩니다.
+- 영상 입력에는 기본 SeedVR2 노드 외에 ComfyUI 기본 `SeedVR2TemporalChunk`, `SeedVR2TemporalMerge`, `CreateVideo`가 필요합니다.
 - Attention과 메모리 정책은 ComfyUI 실행 설정을 따릅니다.
 - 실제 safetensors 헤더와 GPU·로더의 FP8 지원이 확인된 경우에만 로컬 FP8 로딩을
   선택합니다. 명시적 모델 정밀도 정책이나 지원되지 않는 환경에서는 `default`를 유지합니다.
@@ -56,6 +68,8 @@ Seed Memory를 무선 연결할 수 있으며, 명시적인 시드 연결이 항
 
 설정은 표준 `widgets_values`로 저장됩니다. 이미지 소스의 정확한 선택과 무선 연결
 상태는 해당 프런트엔드 속성을 따릅니다.
+기존 이미지 워크플로의 입력·첫 번째 출력 슬롯과 저장된 13개 설정 순서는 보존합니다.
+영상 프레임 설정은 마지막에 추가되며 이전 워크플로를 열면 기본값 9를 사용합니다.
 
 확장 그래프를 준비한 단계에서는 실행 중으로 표시합니다. 해당 생성의 성공 신호를
 받은 후에만 DONE과 마지막 시드를 표시하며, 내부 실행 실패·중단은 별도로 안내합니다.

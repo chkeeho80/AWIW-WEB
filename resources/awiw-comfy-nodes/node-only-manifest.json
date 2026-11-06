@@ -1,19 +1,19 @@
 {
   "profile": "node-only",
   "manifest_version": 1,
-  "version": "0.1.7",
+  "version": "0.1.8",
   "canonical_node_count": 22,
   "preserved_user_prompt_files": [],
   "files": [
     {
       "path": "README.md",
-      "bytes": 4789,
-      "sha256": "047441d2cbfa9632933a3643d676d88b6b7e0b4251486d8faff3e02b1142763b"
+      "bytes": 5145,
+      "sha256": "042678149a872cb85ed69d92f0b3a1359122fea6ec4ff8b2d485e8d860211fb0"
     },
     {
       "path": "__init__.py",
       "bytes": 5913,
-      "sha256": "ae28219d06b04791ccb84718f742e703090d432dbc0aab1cbdb23ec8654bd584"
+      "sha256": "11a10ebe919bd0589e41854d2cf7a307a9be396ab2c1b79e5e91315f8319118e"
     },
     {
       "path": "_awiw_core/__init__.py",
@@ -72,8 +72,8 @@
     },
     {
       "path": "_awiw_core/upscale_migration.py",
-      "bytes": 4743,
-      "sha256": "add5aa828a6930924124c19834639cf5f0c7284133fad90fa95dc9645e447987"
+      "bytes": 4797,
+      "sha256": "16e7fa3084e6f89417b5dc7dda573ab05ce61e47c6f6489f7934767692b9ad86"
     },
     {
       "path": "_awiw_core/v3.py",
@@ -87,8 +87,8 @@
     },
     {
       "path": "contracts/awiw_contracts.json",
-      "bytes": 83692,
-      "sha256": "9b8a50fd84b0a591a22ca3ba305ab94bcf0940662e4fea8e24f007f86d8336fb"
+      "bytes": 84037,
+      "sha256": "8c25794aa91d5fc64175f64e6eb43880fc709a570af9382950193fb408d49bd2"
     },
     {
       "path": "contracts/native_v3_migration.json",
@@ -227,8 +227,8 @@
     },
     {
       "path": "docs/nodes/upscale_studio.md",
-      "bytes": 4398,
-      "sha256": "2d76b8d36592a894208fa37eba445f5830b3ec315aa133dfcda7334298d34fac"
+      "bytes": 5920,
+      "sha256": "bb1bd8bad3daf57be2959e3a82d6cd078312873acdb8fd46863714e883bd65d7"
     },
     {
       "path": "docs/nodes/vae_decode_studio.md",
@@ -347,8 +347,8 @@
     },
     {
       "path": "features/UpscaleStudio/__init__.py",
-      "bytes": 30113,
-      "sha256": "0b40e0d73cc94b88aa30ec756b95ce09dcf1c0c466d6460445800a1e306aac8a"
+      "bytes": 32899,
+      "sha256": "3ccb831af166233abb173182ccba435071e89715e4770bca82e1a961eb89e298"
     },
     {
       "path": "features/VAEDecodeStudio/__init__.py",
@@ -457,8 +457,8 @@
     },
     {
       "path": "nodes/upscale_studio.py",
-      "bytes": 7120,
-      "sha256": "673cd8b499ecb332f700fec018cfd1647982e4431498451b6e3e90c57e714fcd"
+      "bytes": 8153,
+      "sha256": "c172cc93def77dceaa7ab149e5a58e15aab4316859a1a1fe4bbbdc59958d9e3e"
     },
     {
       "path": "nodes/vae_decode_studio.py",
@@ -612,8 +612,8 @@
     },
     {
       "path": "web/UpscaleStudio/upscale_studio.js",
-      "bytes": 38600,
-      "sha256": "adc1f5a38b479a47c78899bb1c100a3e9c146154bed07e68a96d23d4fe072aef"
+      "bytes": 40126,
+      "sha256": "558af2c1a007afa542da9017ecb1923dfeb87b7b14fa37b64c568225bd010e44"
     },
     {
       "path": "web/VAEDecodeStudio/vae_decode_studio.js",
@@ -642,8 +642,8 @@
     },
     {
       "path": "web/WorkflowTemplates/workflow_recipes.js",
-      "bytes": 54524,
-      "sha256": "6c342adafea236980ab2ea21ef553a71989f63e941b6e207e673e8f2efc725ac"
+      "bytes": 54688,
+      "sha256": "5d781c4fd46101abc18f5f7d459a0d7f9f4c86920c5dfa57f2774f8cfd8e5466"
     },
     {
       "path": "web/WorkflowTemplates/workflow_templates.js",
@@ -717,8 +717,8 @@
     },
     {
       "path": "web/_awiw_core/upscale_migration.js",
-      "bytes": 4159,
-      "sha256": "d7ff8fe3f44698cfe99f238a1ed4d81d98f9b5ed90cce4b6ea29fab28528c889"
+      "bytes": 4223,
+      "sha256": "e329e9675f753b827aedd7d9547603d15c87fcace3530e532dff25808b671591"
     },
     {
       "path": "web/_awiw_core/v3_execution.js",
@@ -752,8 +752,8 @@
     },
     {
       "path": "web/_awiw_core/wireless_autolink.js",
-      "bytes": 78396,
-      "sha256": "c68a143b055297f69db60a2d4d467e840675f21a502f0e11ca522219014dae7a"
+      "bytes": 78680,
+      "sha256": "365a26bad800cec177032605512f18be85150cbd5ceb652a8c086b6120789d73"
     },
     {
       "path": "web/_awiw_core/wireless_selection.js",

@@ -52,14 +52,17 @@ def create_upscale_studio(api: Any) -> type:
                 node_id=NODE_ID,
                 display_name=DISPLAY_NAME,
                 category="Anythingwhatiwant/Image",
+                search_aliases=["seedvr2", "video upscale", "image upscale"],
                 description=(
-                    "Upscale Studio uses installed native SeedVR2 nodes, model "
-                    "and VAE. Models are never downloaded automatically."
+                    "Upscale images or a video with installed native SeedVR2. "
+                    "Connect image OR video. The video output keeps source FPS and audio. "
+                    "Models are never downloaded automatically."
                 ),
                 enable_expand=True,
                 inputs=[
                     io.Image.Input(
                         "image",
+                        optional=True,
                         extra_dict={"forceInput": True},
                     ),
                     io.Combo.Input(
@@ -183,8 +186,25 @@ def create_upscale_studio(api: Any) -> type:
                         optional=True,
                         force_input=True,
                     ),
+                    io.Video.Input(
+                        "video",
+                        optional=True,
+                        extra_dict={"forceInput": True},
+                        tooltip="Connect a VIDEO instead of image. Source FPS and audio are preserved.",
+                    ),
+                    io.Int.Input(
+                        "video_chunk_frames",
+                        display_name="Video chunk frames",
+                        default=9,
+                        min=5,
+                        max=129,
+                        step=4,
+                        optional=True,
+                        socketless=True,
+                        tooltip="Maximum pixel frames per temporal sampling chunk (5, 9, 13, …). Larger chunks use more VRAM. Video only.",
+                    ),
                 ],
-                outputs=[io.Image.Output("image")],
+                outputs=[io.Image.Output("image"), io.Video.Output("video")],
             )
 
         @classmethod

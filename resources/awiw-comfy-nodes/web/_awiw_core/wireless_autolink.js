@@ -594,6 +594,10 @@ export function wirelessRulesForGraphNode(node, typeRegistry = null) {
 
 
 function targetRuleEnabled(apiNode, inputName) {
+    // An explicit VIDEO is the source. A nearby image branch must not be
+    // silently attached as a second source when queuing the shared upscaler.
+    if (isUpscaleStudioNodeId(classType(apiNode)) && inputName === "image"
+        && apiNode?.inputs?.video != null) return false;
     if (isPromptEncoderNodeId(classType(apiNode)) && inputName === "lora_prompt"
         && apiNode?.inputs?.lora_prompt_enabled === false) return false;
     // Positive prompt auto-routing is opt-in as one unit. When disabled the

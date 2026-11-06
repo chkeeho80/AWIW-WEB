@@ -1,6 +1,6 @@
 import { registerMessages } from '../i18n.js';
 
-registerMessages('videoUpscale',{en:{modelHub:'Prepare SeedVR2 models'},ko:{modelHub:'SeedVR2 모델 준비'}});
+registerMessages('videoUpscale',{en:{modelHub:'Prepare SeedVR2 models',nodeSetup:'Prepare AWIW nodes'},ko:{modelHub:'SeedVR2 모델 준비',nodeSetup:'AWIW 노드 준비'}});
 
 registerMessages('videoUpscale', {
   en: {

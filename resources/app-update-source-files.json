@@ -1443,8 +1443,8 @@
     },
     {
       "path": "backend/comfy-video-output-cache.mjs",
-      "sha256": "a16eab24487cb6de7d68349446859e532afabd13bed236e3ce7452385bf82aa4",
-      "size": 7075,
+      "sha256": "ae07eecaf2a4283f0961d0f75b96b06b12efd6a1592e3958738fcd852e5f98c5",
+      "size": 7674,
       "text": true
     },
     {
@@ -1551,14 +1551,14 @@
     },
     {
       "path": "backend/comfy-video-upscale-service.mjs",
-      "sha256": "b68ca08001b7a93cbcd217ecc426a34af7b7b87bceed13020acd50551650cd4b",
-      "size": 9338,
+      "sha256": "4d4ce28b46db9efc0bc4ee9b868afe6c6abea5f89391467c63d93fe7119b1166",
+      "size": 9377,
       "text": true
     },
     {
       "path": "backend/comfy-video-upscale-workflow.mjs",
-      "sha256": "7eae388c98d0c480239c716758a24875410e851eab4948d6c069817a0b6008e3",
-      "size": 13104,
+      "sha256": "556739640803770e8a4ce1b72041b7ce5ba6ad7ceeaecf5ba8690154bdc0f2ba",
+      "size": 14574,
       "text": true
     },
     {
@@ -6777,7 +6777,7 @@
     },
     {
       "path": "resources/awiw-comfy-nodes/__init__.py",
-      "sha256": "ae28219d06b04791ccb84718f742e703090d432dbc0aab1cbdb23ec8654bd584",
+      "sha256": "11a10ebe919bd0589e41854d2cf7a307a9be396ab2c1b79e5e91315f8319118e",
       "size": 5913,
       "text": false
     },
@@ -6849,8 +6849,8 @@
     },
     {
       "path": "resources/awiw-comfy-nodes/_awiw_core/upscale_migration.py",
-      "sha256": "add5aa828a6930924124c19834639cf5f0c7284133fad90fa95dc9645e447987",
-      "size": 4743,
+      "sha256": "16e7fa3084e6f89417b5dc7dda573ab05ce61e47c6f6489f7934767692b9ad86",
+      "size": 4797,
       "text": false
     },
     {
@@ -6867,8 +6867,8 @@
     },
     {
       "path": "resources/awiw-comfy-nodes/contracts/awiw_contracts.json",
-      "sha256": "9b8a50fd84b0a591a22ca3ba305ab94bcf0940662e4fea8e24f007f86d8336fb",
-      "size": 83692,
+      "sha256": "8c25794aa91d5fc64175f64e6eb43880fc709a570af9382950193fb408d49bd2",
+      "size": 84037,
       "text": false
     },
     {
@@ -7029,8 +7029,8 @@
     },
     {
       "path": "resources/awiw-comfy-nodes/docs/nodes/upscale_studio.md",
-      "sha256": "2d76b8d36592a894208fa37eba445f5830b3ec315aa133dfcda7334298d34fac",
-      "size": 4398,
+      "sha256": "bb1bd8bad3daf57be2959e3a82d6cd078312873acdb8fd46863714e883bd65d7",
+      "size": 5920,
       "text": false
     },
     {
@@ -7185,8 +7185,8 @@
     },
     {
       "path": "resources/awiw-comfy-nodes/features/UpscaleStudio/__init__.py",
-      "sha256": "0b40e0d73cc94b88aa30ec756b95ce09dcf1c0c466d6460445800a1e306aac8a",
-      "size": 30113,
+      "sha256": "3ccb831af166233abb173182ccba435071e89715e4770bca82e1a961eb89e298",
+      "size": 32899,
       "text": false
     },
     {
@@ -7197,7 +7197,7 @@
     },
     {
       "path": "resources/awiw-comfy-nodes/node-only-manifest.json",
-      "sha256": "81e4779d612904ff66e970df5d65ed99cc395d5f7a6b764866b3fd2aee8ef7ce",
+      "sha256": "6f0f44e73aab28aab00a63618562514c84366e52be1dcd3e05017d161d7f75b2",
       "size": 26494,
       "text": false
     },
@@ -7317,8 +7317,8 @@
     },
     {
       "path": "resources/awiw-comfy-nodes/nodes/upscale_studio.py",
-      "sha256": "673cd8b499ecb332f700fec018cfd1647982e4431498451b6e3e90c57e714fcd",
-      "size": 7120,
+      "sha256": "c172cc93def77dceaa7ab149e5a58e15aab4316859a1a1fe4bbbdc59958d9e3e",
+      "size": 8153,
       "text": false
     },
     {
@@ -7329,8 +7329,8 @@
     },
     {
       "path": "resources/awiw-comfy-nodes/README.md",
-      "sha256": "047441d2cbfa9632933a3643d676d88b6b7e0b4251486d8faff3e02b1142763b",
-      "size": 4789,
+      "sha256": "042678149a872cb85ed69d92f0b3a1359122fea6ec4ff8b2d485e8d860211fb0",
+      "size": 5145,
       "text": false
     },
     {
@@ -7407,8 +7407,8 @@
     },
     {
       "path": "resources/awiw-comfy-nodes/web/_awiw_core/upscale_migration.js",
-      "sha256": "d7ff8fe3f44698cfe99f238a1ed4d81d98f9b5ed90cce4b6ea29fab28528c889",
-      "size": 4159,
+      "sha256": "e329e9675f753b827aedd7d9547603d15c87fcace3530e532dff25808b671591",
+      "size": 4223,
       "text": false
     },
     {
@@ -7449,8 +7449,8 @@
     },
     {
       "path": "resources/awiw-comfy-nodes/web/_awiw_core/wireless_autolink.js",
-      "sha256": "c68a143b055297f69db60a2d4d467e840675f21a502f0e11ca522219014dae7a",
-      "size": 78396,
+      "sha256": "365a26bad800cec177032605512f18be85150cbd5ceb652a8c086b6120789d73",
+      "size": 78680,
       "text": false
     },
     {
@@ -7641,8 +7641,8 @@
     },
     {
       "path": "resources/awiw-comfy-nodes/web/UpscaleStudio/upscale_studio.js",
-      "sha256": "adc1f5a38b479a47c78899bb1c100a3e9c146154bed07e68a96d23d4fe072aef",
-      "size": 38600,
+      "sha256": "558af2c1a007afa542da9017ecb1923dfeb87b7b14fa37b64c568225bd010e44",
+      "size": 40126,
       "text": false
     },
     {
@@ -8487,14 +8487,14 @@
     },
     {
       "path": "src/comfy-node-connections-data.js",
-      "sha256": "9c8bfce06b356563c81b65cec63df532561016a1d79cfa82da9fc7bce59c6a85",
-      "size": 25399,
+      "sha256": "e1a44de2867a8662cd72a829a43feae7a117ba8df0ccbf63b90f90420d043afa",
+      "size": 25838,
       "text": true
     },
     {
       "path": "src/comfy-node-guide-data.js",
-      "sha256": "086439707f525a8705dbee06feff98d72999b8a59714482393fdf136f1acfff0",
-      "size": 40406,
+      "sha256": "0bc7dd61db8009b21827ec87b531e9f5fd0709c21f0360d81c91e697141dee5c",
+      "size": 41313,
       "text": true
     },
     {
@@ -9021,8 +9021,8 @@
     },
     {
       "path": "src/composer-video-upscale.js",
-      "sha256": "cb8938613ea1879b9122184817c5aa85eefd47d171367dbe502b31fbcfb3892e",
-      "size": 15445,
+      "sha256": "2bfc4952ffa1ab6bc0c66a3a8eaf56fac5ffb3024abcf225d5fc956d9c5d676e",
+      "size": 15782,
       "text": true
     },
     {
@@ -9615,8 +9615,8 @@
     },
     {
       "path": "src/locales/composer-hints.js",
-      "sha256": "f0e2cc05ee39f9257c102b850302be603149cfccfe8d2aa02f6c1e23d3095bfa",
-      "size": 12204,
+      "sha256": "f79514f48cefcc81140c30f7dc97bdd7272a171faaf0faa36cc95b8cbd73f780",
+      "size": 12434,
       "text": true
     },
     {
@@ -9693,8 +9693,8 @@
     },
     {
       "path": "src/locales/composer-video-upscale.js",
-      "sha256": "722217c30e0215ca209e9a791c6c403950760d9486f2985d499b8328a6843835",
-      "size": 6870,
+      "sha256": "008d902a1ccfecdbee506b7ce2855a78c10b1f379c3941281d5768968137636f",
+      "size": 6932,
       "text": true
     },
     {

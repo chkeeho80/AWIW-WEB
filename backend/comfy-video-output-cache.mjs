@@ -70,7 +70,15 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
     if (job.status !== 'complete') throw fail(409, 'Wait for this scene to finish before using its video.');
     const file = job.files?.[fileIndex], extension = extname(file?.filename || '').toLowerCase();
     const mimeType = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' }[extension];
-    if (!file || !mimeType || !isGeneratedVideoOutput(file)) throw fail(404, 'This job does not contain the selected generated video output.');
+    // Upscale windows are deliberately emitted by native VideoTrim into temp,
+    // not promoted to user assets. Only the ephemeral cache may consume that
+    // exact recorded terminal output; ordinary timeline inputs remain output-only.
+    const allowed = ephemeral
+      ? job.origin === 'composer-video-upscale' && job.outputNodeId != null && file?.nodeId != null
+        && String(file.nodeId) === String(job.outputNodeId) && file.type === 'temp' && !file.subfolder
+        && file.role !== 'reference' && /^ComfyUI_temp_video_[A-Za-z0-9_]+\.mp4$/.test(file.filename || '')
+      : isGeneratedVideoOutput(file);
+    if (!file || !mimeType || !allowed) throw fail(404, 'This job does not contain the selected generated video output.');
     const key = createHash('sha256').update(JSON.stringify([environmentId, promptId, file])).digest('hex'), path = join(rootReal, key);
     if (!pending.has(key)) {
       const operation = download(environment, file, path); pending.set(key, operation);

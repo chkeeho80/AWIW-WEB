@@ -42,7 +42,7 @@ const SETTING_NAMES = new Set([
     "core_model", "core_vae",
     "scale_mode", "custom_scale", "max_edge", "steps", "cfg",
     "sampler_name", "scheduler", "color_correction", "tile_size",
-    "tile_overlap", "seed_value",
+    "tile_overlap", "seed_value", "video_chunk_frames",
 ]);
 const AUTO_IMAGE_SOURCE = prioritizedImageAuto([
     IMAGE_REFINER_NODE_IDS,
@@ -172,7 +172,7 @@ function installStyles() {
         }
         .awiw-upscale-v3-source-host .awiw-v3-panel__field { gap:0; }
         .awiw-upscale-v3-source-host select { height:27px; padding:0 8px; font-size:9px; }
-        .awiw-upscale-v3-source-host .awiw-v3-panel__notice { display:none; }
+        .awiw-upscale-v3-source-host .awiw-v3-image-source .awiw-v3-panel__notice { display:none; }
 
         .awiw-v3-panel[data-awiw-v3-identity="upscale"] .awiw-v3-panel__primary-fields {
             grid-template-columns:minmax(0,1fr);
@@ -653,9 +653,15 @@ function basename(value, fallback = "—") {
 
 
 function sourceBlocked(state) {
+    if (videoSourceActive(state)) return false;
     return ["missing", "missing-selection", "ambiguous"].includes(
         state.source?.resolve?.()?.status ?? "missing",
     );
+}
+
+
+function videoSourceActive(state) {
+    return (state.node?.inputs ?? []).some((input) => input?.name === "video" && input.link != null);
 }
 
 
@@ -678,6 +684,8 @@ function installPreviewPanel(node) {
     installNodeHooks(node, state);
     exposePreviewSubgraphControls(node, state);
     const sourceHost = element("div", "awiw-upscale-v3-source-host");
+    const videoNotice = element("p", "awiw-v3-panel__notice awiw-upscale-v3-video-notice", "For video, connect the VIDEO input and use the VIDEO output. Source FPS and audio are kept.");
+    videoNotice.dataset.visible = "true";
     const seedView = createV3SeedStatusView();
     state.seedView = seedView;
     const scaleRail = createScaleRail(state);
@@ -707,7 +715,7 @@ function installPreviewPanel(node) {
         },
         overview: (values) => {
             seedContext(state, values);
-            const source = v3ImageSourcePresentation(
+            const source = videoSourceActive(state) ? { badge: "VIDEO", label: "Wired VIDEO · source FPS and audio preserved", tone: "success" } : v3ImageSourcePresentation(
                 state.source?.resolve?.(),
                 { empty: "No Image Refiner or VAE Decode image" },
             );
@@ -819,6 +827,15 @@ function installPreviewPanel(node) {
                 ],
             },
             {
+                title: "Video temporal context",
+                note: "Connect VIDEO instead of IMAGE. Adjacent frames are sampled together; smaller chunks use less VRAM.",
+                noteLayout: "stacked",
+                className: "awiw-upscale-v3-section",
+                fields: [{ name: "video_chunk_frames", label: "Video chunk frames", wide: true,
+                    disabled: () => !videoSourceActive(state),
+                    hint: "5, 9, 13, … frames · video only" }],
+            },
+            {
                 title: "Seed fallback",
                 note: "Locked whenever a WIRED, AUTO, or SELECTED Seed source is active",
                 noteLayout: "stacked",
@@ -857,7 +874,14 @@ function installPreviewPanel(node) {
         empty: "No Image Refiner or VAE Decode image",
         onChange() { invalidateExecution(state); },
     });
-    sourceHost.replaceChildren(state.source.root);
+    sourceHost.replaceChildren(state.source.root, videoNotice);
+    panel.addSyncHook(() => {
+        const video = videoSourceActive(state);
+        state.source.root.hidden = video;
+        videoNotice.textContent = video
+            ? "Wired VIDEO · use the VIDEO output to keep source FPS and audio. IMAGE output exposes the restored frames."
+            : "For video, connect the VIDEO input instead of image. The VIDEO output keeps source FPS and audio.";
+    });
     panel.layout.invalidate("source-picker-mounted");
     panel.addDisposeHook(() => {
         if (state.panel === panel) state.panel = null;

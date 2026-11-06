@@ -166,10 +166,12 @@ export const NODE_CONNECTIONS = Object.freeze({
     '갈래가 여러 개면 출처를 지정하거나 직접 연결하세요. Polish에는 확산 생성 입력이 필요 없지만 생성형 모드에는 호환 모델과 conditioning이 필요합니다.',
   ]),
   UpscaleStudio:bi([
-    'Auto prefers Image Refiner over VAE Decode Studio within the same scope. Choose an exact IMAGE source to upscale a different branch or an external node’s result.',
+    'For images, Auto prefers Image Refiner over VAE Decode Studio within the same scope. Choose an exact IMAGE source to upscale a different branch or an external node’s result.',
+    'For video, connect a VIDEO source and use the VIDEO output. It keeps the source frame rate and audio while processing neighboring frames together. Connect either image or video, not both.',
     'Seed Memory can supply the seed. The SeedVR2 model and VAE files are selected in this node; they are not taken from Model Studio’s generation model.',
   ],[
-    'Auto는 같은 범위의 VAE Decode Studio보다 Image Refiner를 우선합니다. 다른 갈래나 외부 노드 결과를 확대하려면 IMAGE 출처를 직접 고르세요.',
+    '이미지의 Auto는 같은 범위의 VAE Decode Studio보다 Image Refiner를 우선합니다. 다른 갈래나 외부 노드 결과를 확대하려면 IMAGE 출처를 직접 고르세요.',
+    '영상은 VIDEO 출처를 연결하고 VIDEO 출력을 사용하세요. 인접 프레임을 함께 처리하며 원본 프레임 속도와 오디오를 유지해요. image와 video 중 하나만 연결하세요.',
     'Seed Memory에서 시드를 받을 수 있어요. SeedVR2 모델과 VAE 파일은 이 노드에서 선택하며 Model Studio의 생성용 모델을 그대로 쓰는 것이 아닙니다.',
   ]),
   GenerationArchive:bi([

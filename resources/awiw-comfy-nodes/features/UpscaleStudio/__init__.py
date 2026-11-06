@@ -1,4 +1,4 @@
-"""One-node image upscaling with ComfyUI's native SeedVR2 nodes.
+"""Image and video upscaling with ComfyUI's native SeedVR2 nodes.
 
 Upscale Studio builds a native execution graph from installed models and never
 imports an optional external SeedVR2 extension or downloads model files.
@@ -41,6 +41,7 @@ CORE_NODE_IDS = (
 )
 CORE_AUTO_VAE_NODE_IDS = ("VAEEncode", "VAEDecode")
 CORE_TILED_VAE_NODE_IDS = ("VAEEncodeTiled", "VAEDecodeTiled")
+CORE_VIDEO_NODE_IDS = ("SeedVR2TemporalChunk", "SeedVR2TemporalMerge", "CreateVideo")
 
 _MODEL_SUFFIXES = {".safetensors", ".sft", ".pt", ".pth", ".bin", ".gguf"}
 
@@ -589,6 +590,7 @@ def _core_graph(
     loaded_model: Any | None = None,
     loaded_vae: Any | None = None,
     id_prefix: str = "",
+    video_chunk_frames: int | None = None,
 ) -> Any:
     node_id = lambda value: f"{id_prefix}{value}" if id_prefix else value
     if loaded_model is None:
@@ -630,11 +632,23 @@ def _core_graph(
         vae=loaded_vae,
         **vae_tile_inputs,
     )
+    latent = encoded.out(0)
+    temporal_chunks = None
+    if video_chunk_frames is not None:
+        temporal_chunks = graph.node(
+            "SeedVR2TemporalChunk",
+            id=node_id("core_temporal_chunks"),
+            latent=latent,
+            temporal_overlap=1,
+            chunking_mode="manual",
+            **{"chunking_mode.frames_per_chunk": video_chunk_frames},
+        )
+        latent = temporal_chunks.out(0)
     conditioned = graph.node(
         "SeedVR2Conditioning",
         id=node_id("core_conditioning"),
         model=loaded_model,
-        vae_conditioning=encoded.out(0),
+        vae_conditioning=latent,
     )
     sampled = graph.node(
         "KSampler",
@@ -647,13 +661,21 @@ def _core_graph(
         scheduler=scheduler,
         positive=conditioned.out(0),
         negative=conditioned.out(1),
-        latent_image=encoded.out(0),
+        latent_image=latent,
         denoise=1.0,
     )
+    sampled_latent = sampled.out(0)
+    if temporal_chunks is not None:
+        sampled_latent = graph.node(
+            "SeedVR2TemporalMerge",
+            id=node_id("core_temporal_merge"),
+            latents=sampled_latent,
+            temporal_overlap=temporal_chunks.out(1),
+        ).out(0)
     decoded = graph.node(
         "VAEDecodeTiled" if tile_size else "VAEDecode",
         id=node_id("core_decode"),
-        samples=sampled.out(0),
+        samples=sampled_latent,
         vae=loaded_vae,
         **vae_tile_inputs,
     )
@@ -748,7 +770,7 @@ def _core_image_batch_graph(
 
 def _expand_upscale_studio(
     *,
-    image: Any,
+    image: Any = None,
     core_model: Any,
     core_vae: Any,
     scale_mode: Any,
@@ -764,6 +786,8 @@ def _expand_upscale_studio(
     seed_value: Any = 0,
     seed: Any | None = None,
     backend: Any = None,
+    video: Any = None,
+    video_chunk_frames: Any = 9,
     **legacy_inputs: Any,
 ) -> dict[str, Any]:
     """Build the native graph; old native-only inputs remain compatible."""
@@ -780,6 +804,23 @@ def _expand_upscale_studio(
     if unknown:
         raise TypeError("Unsupported Upscale Studio input: " + ", ".join(sorted(unknown)))
 
+    if image is not None and video is not None:
+        raise ValueError("Upscale Studio: connect image OR video, not both.")
+    if image is None and video is None:
+        raise ValueError("Upscale Studio: connect an image or a video.")
+    video_components = None
+    if video is not None:
+        missing_video_nodes = _missing_runtime_nodes(CORE_VIDEO_NODE_IDS)
+        if missing_video_nodes:
+            raise RuntimeError("Upscale Studio video requires native ComfyUI nodes: " + ", ".join(missing_video_nodes))
+        chunk_frames = int(video_chunk_frames)
+        if not 5 <= chunk_frames <= 129 or (chunk_frames - 1) % 4:
+            raise ValueError("video_chunk_frames must be 4n+1 from 5 to 129 (5, 9, 13, …).")
+        video_components = video.get_components()
+        image = video_components.images
+        frame_rate = float(video_components.frame_rate)
+        if not math.isfinite(frame_rate) or not 1 <= frame_rate <= 120:
+            raise ValueError("Upscale Studio video frame rate must be between 1 and 120 FPS.")
     plan = _scale_plan(image, scale_mode, custom_scale, max_edge)
     batch_size = int(plan.get("batch_size", 1))
     actual_seed = max(
@@ -816,7 +857,13 @@ def _expand_upscale_studio(
         "tile_overlap": local_overlap,
         "weight_dtype": str(weight_dtype_decision["weight_dtype"]),
     }
-    if batch_size > 1:
+    if video is not None:
+        output = _core_graph(graph, video_chunk_frames=chunk_frames, **core_arguments)
+        video_inputs = {"images": output, "fps": frame_rate}
+        if video_components.audio is not None:
+            video_inputs["audio"] = video_components.audio
+        output_video = graph.node("CreateVideo", id="core_video", **video_inputs).out(0)
+    elif batch_size > 1:
         output = _core_image_batch_graph(graph, batch_size=batch_size, **core_arguments)
     else:
         output = _core_graph(graph, **core_arguments)
@@ -826,6 +873,9 @@ def _expand_upscale_studio(
         "status": "prepared",
         "backend": resolved_backend,
         "batch_size": batch_size,
+        "media_type": "video" if video is not None else "image",
+        **({"frame_count": batch_size, "fps": frame_rate, "video_chunk_frames": chunk_frames,
+            "audio_preserved": video_components.audio is not None} if video is not None else {}),
         "actual_seed": actual_seed,
         "backend_seed": actual_seed,
         "seed_source": "local" if seed is None else "linked",
@@ -850,7 +900,8 @@ def _expand_upscale_studio(
                 else "The requested scale is used without limiting."
             )
             + (
-                f" The {batch_size}-image batch preserves source order."
+                f" Video preserves {batch_size} frames, source FPS and audio; temporal sampling uses up to {chunk_frames} frames per chunk."
+                if video is not None else f" The {batch_size}-image batch preserves source order."
                 if batch_size > 1
                 else ""
             )
@@ -858,6 +909,6 @@ def _expand_upscale_studio(
     }
     return {
         "ui": {"upscale_studio_status": [status]},
-        "result": (output,),
+        "result": (output, output_video if video is not None else None),
         "expand": graph.finalize(),
     }
