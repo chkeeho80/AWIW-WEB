@@ -21,10 +21,12 @@ export const filerobotKoreanMessages = {
 
 registerMessages('imagePostprocessing', {
   en: {
+    viewActualHelp:'Actual size: one image pixel per display pixel.',
+    tools:'Image tools',toolTransform:'Crop',toolTransformFull:'Crop, rotate and flip',toolColor:'Color',toolLut:'LUT',property:'Property',flipHorizontal:'Flip horizontal',flipVertical:'Flip vertical',changeImage:'Choose another image',savedShort:'Saved',
     title: 'Basic editing & finishing', back: 'Back', help: 'Crop, rotate, resize and adjust color. Save a new image while keeping the original.',
     empty: 'Choose an image to start editing.', loading: 'Opening image…', loadingEditor: 'Loading editing tools…',
     lut: 'LUT color look', lutHelp: 'Apply a local .cube color look after your adjustments.',
-    finishingSettings:'Color look & output', importLutShort:'Import .cube', savedPixels:'Output',viewScale:'View',viewFit:'Fit',viewActual:'100%',viewPan:'Move view',viewPanHelp:'Drag to move the view. Also available with Space + drag or the middle mouse button.',viewHelp:'View zoom only. Saved pixel dimensions are set in Resize.',cropViewHelp:'Wheel to zoom · Space + drag to move · Drag handles to crop',
+    finishingSettings:'Color look & output', importLutShort:'Import .cube', savedPixels:'Output',viewScale:'View',viewFit:'Fit',viewActual:'1:1',viewPan:'Move view',viewPanHelp:'Drag to move the view. Also available with Space + drag or the middle mouse button.',viewHelp:'View zoom only. Saved pixel dimensions are set in Resize.',cropViewHelp:'Wheel to zoom · Space + drag to move · Drag handles to crop',
     lutNone: 'No LUT', importLut: 'Import .cube LUT', strength: 'Strength', preview: 'Preview LUT', returnToEditing: 'Return to editing',
     previewHelp: 'This preview includes the current crop and color adjustments.', previewStale: 'The image changed. Preview again to see the current adjustments.',
     save: 'Save as new image', saving: 'Saving new image…', previewing: 'Preparing preview…', importing: 'Importing LUT…',
@@ -45,10 +47,12 @@ registerMessages('imagePostprocessing', {
     hdrBackground: 'Transparency background', hdrBackgroundHelp: 'Transparent areas are filled with this background for HDR AVIF.',
   },
   ko: {
+    viewActualHelp:'실제 크기: 이미지 한 픽셀을 화면 한 픽셀로 표시해요.',
+    tools:'이미지 도구',toolTransform:'크롭',toolTransformFull:'크롭·회전·반전',toolColor:'색보정',toolLut:'LUT',property:'보정 항목',flipHorizontal:'좌우 반전',flipVertical:'상하 반전',changeImage:'다른 이미지 선택',savedShort:'저장됨',
     title: '기본 편집·후보정', back: '뒤로', help: '크롭·회전·크기 조절과 색보정을 할 수 있어요. 원본은 남겨 두고 새 이미지로 저장해요.',
     empty: '편집할 이미지를 선택하세요.', loading: '이미지를 여는 중…', loadingEditor: '편집 도구를 불러오는 중…',
     lut: 'LUT 색감', lutHelp: '색보정한 이미지에 로컬 .cube 색감을 적용해요.',
-    finishingSettings:'색감·저장 설정', importLutShort:'.cube 가져오기',savedPixels:'저장 크기',viewScale:'보기',viewFit:'화면 맞춤',viewActual:'100%',viewPan:'화면 이동',viewPanHelp:'드래그로 화면을 옮겨요. Space+드래그나 마우스 가운데 버튼으로도 이동할 수 있어요.',viewHelp:'화면의 보기 배율이에요. 저장할 픽셀 크기는 크기 조절에서 설정하세요.',cropViewHelp:'휠로 확대·축소 · Space+드래그로 이동 · 핸들로 영역 선택',
+    finishingSettings:'색감·저장 설정', importLutShort:'.cube 가져오기',savedPixels:'저장 크기',viewScale:'보기',viewFit:'화면 맞춤',viewActual:'1:1',viewPan:'화면 이동',viewPanHelp:'드래그로 화면을 옮겨요. Space+드래그나 마우스 가운데 버튼으로도 이동할 수 있어요.',viewHelp:'화면의 보기 배율이에요. 저장할 픽셀 크기는 크기 조절에서 설정하세요.',cropViewHelp:'휠로 확대·축소 · Space+드래그로 이동 · 핸들로 영역 선택',
     lutNone: 'LUT 사용 안 함', importLut: '.cube LUT 가져오기', strength: '강도', preview: 'LUT 미리보기', returnToEditing: '편집 화면으로',
     previewHelp: '현재 크롭과 색보정까지 반영한 미리보기예요.', previewStale: '이미지가 바뀌었어요. 현재 편집 내용을 보려면 다시 미리보기 하세요.',
     save: '새 이미지로 저장', saving: '새 이미지를 저장하는 중…', previewing: '미리보기를 준비하는 중…', importing: 'LUT를 가져오는 중…',

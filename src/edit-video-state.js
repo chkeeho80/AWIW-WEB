@@ -43,6 +43,16 @@ export function appendVideoEditCaption(srt,{start,end,text}){
   return (source?source+'\n\n':'')+(count+1)+'\n'+videoEditSrtTimestamp(start)+' --> '+videoEditSrtTimestamp(end)+'\n'+text.trim();
 }
 
+export function changeVideoEditCaption(srt,index,caption){
+  const cues=videoEditCaptionCues(srt);if(index>=cues.length)return null;
+  if(caption!==null){
+    if(!caption||!Number.isFinite(caption.start)||!Number.isFinite(caption.end)||caption.start<0||caption.end<=caption.start||caption.end>3600||!String(caption.text||'').trim())return null;
+    const next={start:caption.start,end:caption.end,text:String(caption.text).trim()};
+    if(index<0)cues.push(next);else cues[index]=next;
+  }else if(index>=0)cues.splice(index,1);else return null;
+  return cues.sort((a,b)=>a.start-b.start).map((cue,at)=>(at+1)+'\n'+videoEditSrtTimestamp(cue.start)+' --> '+videoEditSrtTimestamp(cue.end)+'\n'+cue.text).join('\n\n');
+}
+
 export function videoEditFieldValue(element){
   if(element.type==='checkbox')return element.checked;
   if(element.dataset.evNullable!==undefined&&element.value==='')return null;

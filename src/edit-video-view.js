@@ -3,6 +3,7 @@ import {renderComposerWorkbar,renderSavedWorkRow,workEscape as esc} from './comp
 import {renderComposerIconButton} from './composer-controls.js';
 import {renderComposerStart} from './composer-start.js';
 import {renderComposerRecentWorks} from './composer-recent.js';
+import {renderIcon} from './icons.js';
 import {videoEditRecentItem,videoEditMediaUrl,videoEditFingerprint,videoEditCaptionCues} from './edit-video-state.js';
 import './locales/edit-video.js';
 
@@ -18,23 +19,24 @@ function field(path,label,value,{type='number',min,max,step='any',nullable=false
   if(options)input='<select'+attrs+'>'+options.map(([key,text])=>'<option value="'+esc(key)+'"'+(String(key)===String(value??'')?' selected':'')+'>'+esc(text)+'</option>').join('')+'</select>';
   else if(type==='textarea')input='<textarea'+attrs+' rows="'+rows+'">'+esc(value)+'</textarea>';
   else input='<input type="'+type+'"'+attrs+' value="'+esc(displayed)+'"'+(min!==undefined?' min="'+min+'"':'')+(max!==undefined?' max="'+max+'"':'')+(type==='number'?' step="'+step+'"':'')+'>';
+  if(type==='color')input='<span class="ev-color-control">'+input+'<output data-ev-color-value="'+path+'">'+esc(String(value).toUpperCase())+'</output></span>';
   if(slider&&type==='number'&&Number.isFinite(min)&&Number.isFinite(max))input='<span class="ev-adjustment">'+input+'<input type="range"'+attrs+' aria-label="'+esc(label)+'" value="'+esc(displayed===''?max:displayed)+'" min="'+min+'" max="'+max+'" step="'+(step==='any'?(percent?0.1:0.01):step)+'"></span>';
   return '<label class="field ev-field"><span>'+esc(label)+'</span>'+input+'</label>';
 }
 const row=(...parts)=>'<div class="ev-field-row">'+parts.join('')+'</div>';
-const section=(id,label,content,{open=false,enabled}={})=>'<details class="ev-section" data-ev-section="'+id+'"'+(open?' open':'')+'><summary><span>'+esc(label)+'</span>'+(enabled?'<span class="ev-enabled-dot" aria-label="'+esc(tr('enable'))+'"></span>':'')+'</summary><div class="ev-section-body">'+content+'</div></details>';
+const section=(id,label,content)=>'<section class="ev-section" data-ev-section="'+id+'" aria-label="'+esc(label)+'"><div class="ev-section-body">'+content+'</div></section>';
 const percent=(path,label,value,options={})=>field(path,label,value,{percent:true,min:0,max:100,step:.1,slider:true,...options});
 const font=(path,value,fonts)=>field(path,tr('font'),value,{options:fonts.map(item=>[item.id,item.name])});
 const enabled=(path,value)=>field(path,tr('enable'),value,{type:'checkbox'});
 const note=text=>'<p class="ev-help">'+esc(text)+'</p>';
-const positions=(prefix,value)=>row(percent(prefix+'.x',tr('x'),value.x),percent(prefix+'.y',tr('y'),value.y));
+const positions=(prefix,value)=>'<details class="ev-advanced"><summary>'+esc(tr('positionNumbers'))+'</summary>'+row(percent(prefix+'.x',tr('x'),value.x),percent(prefix+'.y',tr('y'),value.y))+'</details>';
 const timeInput=(name,label,value)=>'<label class="field ev-field"><span>'+esc(label)+'</span><input type="number" data-ev-'+name+' value="'+esc(value)+'" min="0" step="0.01"></label>';
 
 export function renderVideoEditCaptionList(state){
   const {trim,subtitles}=state.draft,end=trim.end??state.work.source.duration;
-  const cues=videoEditCaptionCues(subtitles.srt).filter(cue=>cue.end>trim.start&&cue.start<end);
+  const cues=videoEditCaptionCues(subtitles.srt).map((cue,index)=>({...cue,index})).filter(cue=>cue.end>trim.start&&cue.start<end);
   const time=seconds=>Math.floor(seconds/60)+':'+(seconds%60).toFixed(2).padStart(5,'0');
-  return cues.length?'<p class="ev-help">'+esc(tr('captionSeekHelp'))+'</p><div class="ev-caption-cues">'+cues.map((cue,index)=>button('caption-cue',(index+1)+' · '+time(Math.max(trim.start,cue.start))+' '+cue.text.replace(/\n/g,' '),{extra:'data-ev-time="'+Math.max(trim.start,cue.start)+'"'})).join('')+'</div>':'<p class="ev-help">'+esc(tr('noCaptionInRange'))+'</p>';
+  return cues.length?'<div class="ev-caption-cues">'+cues.map(cue=>button('caption-cue',(cue.index+1)+' · '+time(Math.max(trim.start,cue.start))+' '+cue.text.replace(/\n/g,' '),{extra:'data-ev-cue-index="'+cue.index+'" data-ev-time="'+Math.max(trim.start,cue.start)+'"'})).join('')+'</div>':'<p class="ev-help">'+esc(tr('noCaptionInRange'))+'</p>';
 }
 
 export function renderVideoEditHome(state){
@@ -48,33 +50,32 @@ export function renderVideoEditHome(state){
 
 export function renderVideoEditSettings(state){
   const value=state.draft,source=state.work.source,fonts=state.capabilities?.fonts?.length?state.capabilities.fonts:[{id:'default',name:'Default'}],f=field;
-  const trim=section('trim',tr('trim'),f('trim.start',tr('start'),value.trim.start,{min:0,max:source.duration,step:.01,slider:true})+f('trim.end',tr('end'),value.trim.end,{nullable:true,min:0,max:source.duration,step:.01,slider:true})+'<div class="ev-buttons">'+button('trim-start-here',tr('setStartHere'))+button('trim-end-here',tr('setEndHere'))+'</div>'+note(tr('fullLength')),{open:true});
+  const trim=section('trim',tr('trim'),'<details class="ev-advanced"><summary>'+esc(tr('trimNumbers'))+'</summary>'+f('trim.start',tr('start'),value.trim.start,{min:0,max:source.duration,step:.01,slider:true})+f('trim.end',tr('end'),value.trim.end,{nullable:true,min:0,max:source.duration,step:.01,slider:true})+'<div class="ev-buttons">'+button('trim-start-here',tr('setStartHere'))+button('trim-end-here',tr('setEndHere'))+'</div></details>'+note(tr('trimOnTimeline')));
   const frame=section('frame',tr('frame'),
     '<label class="field ev-field"><span>'+esc(tr('canvas'))+'</span><select data-ev-canvas><option value="original"'+(!value.canvas.width?' selected':'')+'>'+esc(tr('sameSize'))+'</option><option value="portrait">'+esc(tr('portrait'))+'</option><option value="landscape">'+esc(tr('landscape'))+'</option><option value="square">'+esc(tr('square'))+'</option><option value="custom"'+(value.canvas.width?' selected':'')+'>'+esc(tr('custom'))+'</option></select></label>'+
-    row(f('canvas.width',tr('width'),value.canvas.width,{min:64,max:4096,step:2,nullable:true}),f('canvas.height',tr('height'),value.canvas.height,{min:64,max:4096,step:2,nullable:true}))+
-    row(f('canvas.fit',tr('fit'),value.canvas.fit,{options:[['contain',tr('contain')],['cover',tr('cover')]]}),f('canvas.background',tr('background'),value.canvas.background,{type:'color'}))+
-    '<div class="ev-buttons">'+button('crop-tool',tr('cropOnVideo'))+button('reset-crop',tr('resetCrop'))+'</div>'+note(tr('cropHelp'))+
+    '<details class="ev-advanced"><summary>'+esc(tr('customSize'))+'</summary>'+row(f('canvas.width',tr('width'),value.canvas.width,{min:64,max:4096,step:2,nullable:true}),f('canvas.height',tr('height'),value.canvas.height,{min:64,max:4096,step:2,nullable:true}))+'</details>'+
+    row(f('canvas.fit',tr('fit'),value.canvas.fit,{options:[['contain',tr('fitInside')],['cover',tr('fillFrame')]]}),f('canvas.background',tr('background'),value.canvas.background,{type:'color'}))+
+    '<div class="ev-buttons">'+button('crop-tool',tr('cropOnVideo'))+button('move-tool',tr('doneCrop'))+button('reset-crop',tr('resetCrop'))+'</div>'+
     '<details class="ev-advanced"><summary>'+esc(tr('cropNumbers'))+'</summary>'+row(percent('crop.x',tr('left'),value.crop.x,{max:99}),percent('crop.y',tr('top'),value.crop.y,{max:99}))+row(percent('crop.width',tr('cropWidth'),value.crop.width,{min:1}),percent('crop.height',tr('cropHeight'),value.crop.height,{min:1}))+'</details>');
   const bars=section('letterbox',tr('letterbox'),enabled('letterbox.enabled',value.letterbox.enabled)+row(percent('letterbox.size',tr('barSize'),value.letterbox.size,{max:45}),f('letterbox.color',tr('color'),value.letterbox.color,{type:'color'})),{enabled:value.letterbox.enabled});
   const title=section('title',tr('textTitle'),enabled('title.enabled',value.title.enabled)+f('title.text',tr('text'),value.title.text,{type:'textarea',rows:2})+
-    row(font('title.font',value.title.font,fonts),f('title.fontSize',tr('fontSize'),value.title.fontSize,{min:8,max:256,step:1,slider:true}))+positions('title',value.title)+note(tr('dragTextHelp'))+
+    font('title.font',value.title.font,fonts)+f('title.fontSize',tr('fontSize'),value.title.fontSize,{min:8,max:256,step:1,slider:true})+positions('title',value.title)+
     row(f('title.color',tr('color'),value.title.color,{type:'color'}),percent('title.backgroundOpacity',tr('titleBackground'),value.title.backgroundOpacity)),{enabled:value.title.enabled});
   const logo=state.logo?.id===value.watermark.imageSourceId?state.logo:null,logoName=logo?.name||value.watermark.imageSourceId||tr('noLogo');
   const watermark=section('watermark',tr('watermark'),enabled('watermark.enabled',value.watermark.enabled)+
     f('watermark.type',tr('watermark'),value.watermark.type,{options:[['text',tr('textWatermark')],['image',tr('imageWatermark')]]})+
     '<div data-ev-watermark-text'+(value.watermark.type!=='text'?' hidden':'')+'>'+f('watermark.text',tr('text'),value.watermark.text,{type:'textarea',rows:2})+
-    row(font('watermark.font',value.watermark.font,fonts),f('watermark.fontSize',tr('fontSize'),value.watermark.fontSize,{min:8,max:256,step:1,slider:true}))+f('watermark.color',tr('color'),value.watermark.color,{type:'color'})+'</div>'+
+    font('watermark.font',value.watermark.font,fonts)+f('watermark.fontSize',tr('fontSize'),value.watermark.fontSize,{min:8,max:256,step:1,slider:true})+f('watermark.color',tr('color'),value.watermark.color,{type:'color'})+'</div>'+
     '<div data-ev-watermark-image'+(value.watermark.type!=='image'?' hidden':'')+'><div class="ev-source-chip">'+(videoEditMediaUrl(logo?.url)?'<img src="'+esc(logo.url)+'" alt="'+esc(tr('selectedLogo'))+'">':'')+'<span>'+esc(logoName)+'</span></div><div class="ev-buttons">'+button('logo-assets',tr('logoAssets'))+button('logo-file',tr('logoFile'))+'</div>'+percent('watermark.width',tr('logoWidth'),value.watermark.width,{min:2})+'</div>'+
     positions('watermark',value.watermark)+percent('watermark.opacity',tr('opacity'),value.watermark.opacity),{enabled:value.watermark.enabled});
-  const captions=section('captions',tr('captions'),enabled('subtitles.enabled',value.subtitles.enabled)+note(tr('captionsHelp'))+
+  const captions=section('captions',tr('captions'),enabled('subtitles.enabled',value.subtitles.enabled)+'<div class="ev-caption-selected"><strong data-ev-caption-selection>'+esc(tr('newCaption'))+'</strong>'+button('new-caption',tr('newCaption'))+'</div>'+
     '<div class="ev-field-row">'+timeInput('caption-start',tr('captionStart'),state.caption.start)+timeInput('caption-end',tr('captionEnd'),state.caption.end)+'</div>'+
     '<label class="field ev-field"><span>'+esc(tr('captionText'))+'</span><textarea data-ev-caption-text rows="2">'+esc(state.caption.text)+'</textarea></label>'+
-    '<div class="ev-buttons">'+button('add-caption',tr('addCaption'))+button('srt-file',tr('importSrt'))+'</div><div data-ev-caption-list>'+renderVideoEditCaptionList(state)+'</div>'+
-    f('subtitles.srt',tr('srt'),value.subtitles.srt,{type:'textarea',rows:6,extra:'spellcheck="false"'})+
-    row(font('subtitles.font',value.subtitles.font,fonts),f('subtitles.fontSize',tr('fontSize'),value.subtitles.fontSize,{min:8,max:256,step:1,slider:true}))+
-    row(f('subtitles.color',tr('color'),value.subtitles.color,{type:'color'}),f('subtitles.outline',tr('outline'),value.subtitles.outline,{min:0,max:8,step:1,slider:true}))+
-    row(percent('subtitles.position.x',tr('x'),value.subtitles.position?.x??.5),percent('subtitles.position.y',tr('y'),value.subtitles.position?.y??1-value.subtitles.margin))+
-    '<div data-ev-caption-margin'+(value.subtitles.position?' hidden':'')+'>'+percent('subtitles.margin',tr('bottomMargin'),value.subtitles.margin,{max:40})+'</div>'+button('reset-caption-position',tr('resetCaptionPosition'))+note(tr('dragCaptionHelp')),{enabled:value.subtitles.enabled});
+    '<div class="ev-buttons">'+button('add-caption',tr('addCaption'))+button('update-caption',tr('updateCaption'))+button('delete-caption',tr('deleteCaption'))+'</div><div class="ev-inspector-divider"></div>'+
+    font('subtitles.font',value.subtitles.font,fonts)+row(f('subtitles.fontSize',tr('fontSize'),value.subtitles.fontSize,{min:8,max:256,step:1,slider:true}),f('subtitles.outline',tr('outline'),value.subtitles.outline,{min:0,max:8,step:1,slider:true}))+f('subtitles.color',tr('color'),value.subtitles.color,{type:'color'})+
+    '<details class="ev-advanced"><summary>'+esc(tr('positionNumbers'))+'</summary>'+row(percent('subtitles.position.x',tr('x'),value.subtitles.position?.x??.5),percent('subtitles.position.y',tr('y'),value.subtitles.position?.y??1-value.subtitles.margin))+
+    '<div data-ev-caption-margin'+(value.subtitles.position?' hidden':'')+'>'+percent('subtitles.margin',tr('bottomMargin'),value.subtitles.margin,{max:40})+'</div>'+button('reset-caption-position',tr('resetCaptionPosition'))+'</details>'+
+    '<details class="ev-advanced"><summary>'+esc(tr('srtAdvanced'))+'</summary><div class="ev-buttons">'+button('srt-file',tr('importSrt'))+'</div><div data-ev-caption-list>'+renderVideoEditCaptionList(state)+'</div>'+f('subtitles.srt',tr('srt'),value.subtitles.srt,{type:'textarea',rows:5,extra:'spellcheck="false"'})+'</details>',{enabled:value.subtitles.enabled});
   const colors=section('color',tr('basicColor'),f('color.brightness',tr('brightness'),value.color.brightness,{min:-.5,max:.5,step:.01,slider:true})+f('color.contrast',tr('contrast'),value.color.contrast,{min:.5,max:2,step:.01,slider:true})+
     f('color.saturation',tr('saturation'),value.color.saturation,{min:0,max:2,step:.01,slider:true})+f('color.gamma',tr('gamma'),value.color.gamma,{min:.5,max:2,step:.01,slider:true})+
     (value.colorTransform?'<p class="ev-help" data-ev-match-applied>'+esc(tr('matchApplied'))+'</p>':'')+button('reset-color',tr('resetColor'))+
@@ -97,17 +98,17 @@ export function renderVideoEditWorkspace(state){
   const toolbar=renderComposerWorkbar({kind:'edit-video',tabs:state.tabs,activeId:work?.id||'',newAttributes:'data-ev-action="new"',openAttributes:'data-ev-action="open"',
     tabAttributes:id=>'data-ev-action="open-work" data-ev-id="'+esc(id)+'"',closeAttributes:id=>'data-ev-action="close-work" data-ev-id="'+esc(id)+'"',toolsHtml:work?tools:'',disabled:state.loading||state.importing});
   if(!work)return renderVideoEditHome(state);
-  return toolbar+'<section class="ev-workspace"><header class="studio-heading"><div><h1>'+esc(tr('title'))+'</h1><span class="studio-kicker">EDIT / VIDEO</span></div><p>'+esc(tr('description'))+'</p></header>'+
-    '<div class="ev-layout'+(state.collapsed?' is-collapsed':'')+'" data-ev-layout><aside class="ev-settings panel" data-ev-settings><header class="ev-panel-header"><h2>'+esc(tr('settings'))+'</h2>'+iconButton('collapse','chevron-left',tr('collapse'))+'</header>'+
+  const navigation=[['source','folder-open','sourceTool'],['frame','scan','frameTool'],['text','feather','textTool'],['captions','file','captions'],['color','sliders-horizontal','colorTool'],['audio','music','audio'],['output','download','output']];
+  return toolbar+'<section class="ev-workspace">'+
+    '<div class="ev-layout'+(state.collapsed?' is-collapsed':'')+'" data-ev-layout><nav class="ev-toolrail" aria-label="'+esc(tr('editTools'))+'">'+navigation.map(([key,icon,label])=>'<button type="button" data-ev-action="select-tool" data-ev-panel="'+key+'" aria-pressed="'+(state.panel===key)+'">'+renderIcon(icon,{size:19})+'<span>'+esc(tr(label))+'</span></button>').join('')+'</nav><aside class="ev-settings panel" data-ev-settings><header class="ev-panel-header"><h2 data-ev-inspector-title>'+esc(tr('frame'))+'</h2>'+iconButton('collapse','chevron-left',tr('collapse'))+'</header>'+
     '<button class="ev-expand" type="button" data-ev-action="collapse" title="'+esc(tr('expand'))+'" aria-label="'+esc(tr('expand'))+'"><span aria-hidden="true">›</span><span>'+esc(tr('settings'))+'</span></button>'+
-    '<div class="ev-settings-scroll"><section class="ev-source"><strong>'+esc(work.source?.name||tr('source'))+'</strong><small>'+esc(tr('sourceSize',{width:work.source?.width||'—',height:work.source?.height||'—',duration:Number(work.source?.duration||0).toFixed(2)}))+'</small><div class="ev-buttons">'+button('source-assets',tr('assets'))+button('source-file',tr('file'))+'</div></section>'+
+    '<div class="ev-inspector-tabs" data-ev-inspector-tabs></div><div class="ev-settings-scroll"><section class="ev-source" data-ev-section="source"><div class="ev-buttons">'+button('source-assets',tr('assets'))+button('source-file',tr('file'))+'</div><small>'+esc(tr('sourceHelp'))+'</small></section>'+
     renderVideoEditSettings(state)+'</div></aside><div class="composer-region-splitter ev-splitter" data-ev-splitter aria-label="'+esc(tr('settings'))+'"></div>'+
-    '<section class="ev-preview panel"><header class="ev-panel-header"><div class="ev-compare">'+['before','edit','after'].map(mode=>'<button class="button" type="button" data-ev-action="'+mode+'" aria-pressed="'+(state.compare===mode)+'">'+esc(tr(mode==='before'?'original':mode==='edit'?'editPreview':'processed'))+'</button>').join('')+'</div><div class="ev-preview-tools">'+iconButton('larger','scan',tr('viewLarger'))+'</div></header>'+
-    '<div class="ev-direct-tools" data-ev-direct-tools><div class="ev-buttons">'+button('move-tool',tr('arrangeOnVideo'))+button('crop-tool',tr('cropOnVideo'))+'</div><span data-ev-tool-help></span></div><p class="ev-live-notice" data-ev-preview-status></p>'+
+    '<section class="ev-preview panel"><header class="ev-panel-header"><div class="ev-canvas-heading"><h1>'+esc(tr('title'))+'</h1><div class="ev-compare">'+['before','edit','after'].map(mode=>'<button class="button" type="button" data-ev-action="'+mode+'" aria-pressed="'+(state.compare===mode)+'">'+esc(tr(mode==='before'?'original':mode==='edit'?'editPreview':'processed'))+'</button>').join('')+'</div></div><div class="ev-preview-tools"><span class="ev-view-badge" data-ev-view-badge></span>'+iconButton('preview-help','circle-info',tr('previewHelp'),false,'data-ev-preview-status')+iconButton('larger','scan',tr('viewLarger'))+'</div></header>'+
     '<div class="ev-video-stage" data-ev-stage></div><div class="ev-player-error" role="status" data-ev-player-error hidden></div>'+
-    '<footer class="ev-preview-footer"><div class="ev-field-row">'+timeInput('preview-start',tr('previewStart'),state.previewStart)+timeInput('preview-duration',tr('previewDuration'),state.previewDuration)+'</div><p class="ev-help">'+esc(tr('actualPreview'))+'</p><div class="ev-result-actions" data-ev-result-actions></div></footer></section></div>'+
+    '<div class="ev-timing"><div data-ev-timeline></div></div></section></div>'+
     '<div class="ev-message" role="alert" data-ev-error hidden></div><div class="ev-message" role="status" data-ev-recovery hidden></div>'+
-    '<footer class="ev-action-dock"><div><span data-ev-save-state></span><small>'+esc(tr('keepOriginal'))+'</small></div><div class="ev-job-progress" data-ev-progress hidden><span data-ev-progress-label></span><progress max="1"></progress>'+button('stop',tr('stop'))+'</div><div class="ev-buttons">'+button('preview',tr('preview'))+button('export',tr('export'),{primary:true})+'</div></footer></section>';
+    '<footer class="ev-action-dock"><div><span data-ev-save-state title="'+esc(tr('keepOriginal'))+'"></span></div><div class="ev-job-progress" data-ev-progress hidden><span data-ev-progress-label></span><progress max="1"></progress>'+button('stop',tr('stop'))+'</div><div class="ev-result-actions" data-ev-result-actions></div><div class="ev-buttons"><details class="ev-preview-range"><summary>'+esc(tr('previewRange'))+'</summary><div>'+timeInput('preview-start',tr('previewStart'),state.previewStart)+timeInput('preview-duration',tr('previewDuration'),state.previewDuration)+'</div></details>'+button('preview',tr('preview'))+button('export',tr('export'),{primary:true})+'</div></footer></section>';
 }
 
 export function videoEditResultState(state){

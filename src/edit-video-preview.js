@@ -7,7 +7,7 @@ const px=value=>Math.round(value*1000)/1000+'px';
 
 /** Browser editing aid. It never changes or replaces an encoded render result.
  * Source crop and output overlay coordinates are deliberately separate. */
-export function createVideoEditPreview({stage,media,getState,onEdit,labels}){
+export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=>{},playbackHost,compactPlayback=false,labels}){
   const doc=stage.ownerDocument,view=doc.defaultView,controller=new view.AbortController(),signal=controller.signal;
   let geometry=null,drag=null,destroyed=false,resize=null,loadedCues='',cues=[],lastCaption=null,colorStamp='',fontPending=new Set();
   const familyById=new Map(),captionExtras=new Map(),filterId='ev-live-'+Math.random().toString(36).slice(2);
@@ -27,7 +27,8 @@ export function createVideoEditPreview({stage,media,getState,onEdit,labels}){
   const playback=doc.createElement('div');playback.className='ev-live-playback';playback.dataset.evLivePlayback='';
   const play=doc.createElement('button');play.type='button';play.className='button';play.textContent=labels('play');play.dataset.evPlay='';
   const seek=doc.createElement('input');seek.type='range';seek.min='0';seek.step='.01';seek.dataset.evSeek='';seek.setAttribute('aria-label',labels('playhead'));
-  const time=doc.createElement('span');time.className='ev-live-time';playback.append(play,seek,time);stage.after(playback);
+  if(compactPlayback){seek.hidden=true;seek.disabled=true;seek.tabIndex=-1;}
+  const time=doc.createElement('span');time.className='ev-live-time';playback.append(play,seek,time);if(playbackHost)playbackHost.append(playback);else stage.after(playback);
   play.addEventListener('click',()=>{if(media.paused)void media.play()?.catch(()=>{});else media.pause();},{signal});
   seek.addEventListener('input',()=>{media.currentTime=Number(seek.value);updateTime();},{signal});
   for(const event of ['timeupdate','seeked','play','pause','loadedmetadata'])media.addEventListener(event,()=>{update();updateTime();},{signal});
@@ -98,14 +99,15 @@ export function createVideoEditPreview({stage,media,getState,onEdit,labels}){
     }else{mark.classList.remove('is-image');mark.style.zIndex='';mark.textContent=settings.watermark.text;mark.hidden=mark.hidden||!settings.watermark.text.trim();}
     place(mark,settings.watermark);
     if(loadedCues!==settings.subtitles.srt){loadedCues=settings.subtitles.srt;cues=videoEditCaptionCues(loadedCues);}
-    const activeCues=cues.filter(cue=>media.currentTime>=cue.start&&media.currentTime<cue.end),separate=Boolean(settings.subtitles.position);
+    const activeCues=cues.map((cue,index)=>({...cue,index})).filter(cue=>media.currentTime>=cue.start&&media.currentTime<cue.end),separate=Boolean(settings.subtitles.position);
     const active=separate?activeCues[0]?.text||'':activeCues.map(cue=>cue.text).join('\n');
     if(lastCaption!==active){lastCaption=active;caption.textContent=active||labels('captionPosition');}
+    caption.dataset.evCueIndex=String(activeCues[0]?.index??-1);
     caption.hidden=cropMode||!settings.subtitles.enabled||!active;place(caption,settings.subtitles,{captionMode:true});
     const remaining=new Set(captionExtras.keys());
     if(separate)for(let index=1;index<activeCues.length;index++){
       let element=captionExtras.get(index);if(!element){element=doc.createElement('div');element.className='ev-live-text ev-live-caption';element.dataset.evDrag='caption';element.setAttribute('aria-label',labels('dragCaption'));frame.insertBefore(element,crop);captionExtras.set(index,element);}
-      remaining.delete(index);element.textContent=activeCues[index].text;element.hidden=cropMode||!settings.subtitles.enabled;place(element,settings.subtitles,{captionMode:true});
+      remaining.delete(index);element.dataset.evCueIndex=String(activeCues[index].index);element.textContent=activeCues[index].text;element.hidden=cropMode||!settings.subtitles.enabled;place(element,settings.subtitles,{captionMode:true});
     }
     for(const index of remaining){captionExtras.get(index).remove();captionExtras.delete(index);}
     updateTime();
@@ -124,6 +126,7 @@ export function createVideoEditPreview({stage,media,getState,onEdit,labels}){
   frame.addEventListener('pointerdown',event=>{
     const target=event.target.closest('[data-ev-drag]');if(!target||event.button!==0||drag)return;
     event.preventDefault();const state=getState(),kind=target.dataset.evDrag,group=kind.startsWith('crop:')?'crop':kind==='caption'?'subtitles':kind;
+    onSelect(kind,target);
     const rect=frame.getBoundingClientRect(),elementRect=target.getBoundingClientRect();
     const decoration=kind==='title'?16*geometry.frame.scale:0;
     drag={kind,group,target,pointerId:event.pointerId,x:event.clientX,y:event.clientY,original:copy(state.settings),rect:{width:rect.width||geometry.frame.width,height:rect.height||geometry.frame.height},elementSize:{width:Math.max(0,(elementRect.width||target.offsetWidth)-decoration),height:Math.max(0,(elementRect.height||target.offsetHeight)-decoration)},latest:{[group]:copy(state.settings[group])}};

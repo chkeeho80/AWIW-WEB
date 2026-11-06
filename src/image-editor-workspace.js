@@ -10,19 +10,21 @@ const dataUrl=blob=>new Promise((resolve,reject)=>{const reader=new FileReader()
 // never needs a running Comfy installation; crossing modes imports a new source.
 export function createImageEditorWorkspace(options={}) {
   const fetcher=options.fetcher||((...args)=>fetch(...args));
-  let host,controller,mode='basic',environment={},revision=0,switching=false,error='',aiBasicKey='',basicAiSource='';
+  let host,controller,modeControls,mode='basic',environment={},revision=0,switching=false,error='',aiBasicKey='',basicAiSource='';
   const changed=()=>{paint();options.onStateChange?.();};
   const basic=createImagePostprocessing({...options,getExecutionEnvironment:()=>environment,onStateChange:changed});
   const ai=createImageEditor({...options,onStateChange:changed});
   const selected=()=>mode==='ai'?ai:basic;
   function paint(){
     if(!host)return;
+    const modes=modeControls,heading=host.querySelector(mode==='basic'?'.ipp-header':'.ie-header');if(modes&&heading&&modes.parentElement!==heading){heading.append(modes);modes.classList.add('is-docked');}
     for(const button of host.querySelectorAll('[data-image-edit-kind]')){button.setAttribute('aria-selected',String(button.dataset.imageEditKind===mode));button.disabled=switching||!selected().getSessionState().canChangeSource;}
     host.querySelector('[data-image-basic]').hidden=mode!=='basic';host.querySelector('[data-image-ai]').hidden=mode!=='ai';
     const issue=host.querySelector('[data-image-edit-kind-error]');issue.hidden=!error;issue.textContent=error;
   }
   async function switchMode(next){
     if(next===mode||switching||!getSessionState().canChangeSource)return;
+    basic.closeOutputSettings?.();
     const previousMode=mode;switching=true;error='';paint();const own=revision;
     try{
       if(next==='ai'){
@@ -59,10 +61,10 @@ export function createImageEditorWorkspace(options={}) {
   function mount(element){
     unmount();host=element;controller=new AbortController();
     host.innerHTML=`<div class="image-editor-workspace"><div class="image-editor-kinds" role="tablist" aria-label="${label('Image editing tools','이미지 편집 도구')}"><button type="button" class="button" role="tab" data-image-edit-kind="basic">${label('Basic editing & color','기본 편집·후보정')}</button><button type="button" class="button" role="tab" data-image-edit-kind="ai">${label('AI editing','AI 편집')}</button></div><p data-image-edit-kind-error role="alert" hidden></p><div data-image-basic></div><div data-image-ai></div></div>`;
-    basic.mount(host.querySelector('[data-image-basic]'));ai.mount(host.querySelector('[data-image-ai]'));
+    modeControls=host.querySelector('.image-editor-kinds');basic.mount(host.querySelector('[data-image-basic]'));ai.mount(host.querySelector('[data-image-ai]'));
     host.addEventListener('click',event=>{const button=event.target.closest('[data-image-edit-kind]');if(button)void switchMode(button.dataset.imageEditKind);},{signal:controller.signal});paint();
   }
-  function unmount(){revision++;switching=false;controller?.abort();basic.unmount();ai.unmount();host=null;}
+  function unmount(){revision++;switching=false;controller?.abort();basic.unmount();ai.unmount();host=null;modeControls=null;}
   function getSessionState(){const state=selected().getSessionState(),other=mode==='ai'?basic:ai;return {...state,canChangeSource:!switching&&state.canChangeSource&&other.getSessionState().canChangeSource,dirty:state.dirty||other.getSessionState().dirty};}
   async function open(value={}){
     if(value.editPrompt!==undefined&&(typeof value.editPrompt!=='string'||value.editPrompt.length>4000||value.editPrompt.includes('\0')))return false;

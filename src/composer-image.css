@@ -11,6 +11,7 @@
 .ci-create-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: var(--composer-workbench-gap,12px); }
 .ci-create-pane > [data-ci-dialogs] { display: contents; }
 .ci-edit-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: var(--composer-workbench-gap,12px); }
+.ci-workspace[data-image-workspace=edit] .ci-edit-pane:has([data-ci-editor]:not([hidden])) { gap:0; }
 .ci-edit-work-save { display: inline-flex; align-items: center; gap: 8px; }
 .ci-edit-landing { min-height: 0; overflow: hidden; flex: 1; display: flex; flex-direction: column; gap: var(--composer-workbench-gap,12px); scrollbar-gutter: auto; }
 .ci-edit-landing > [data-ci-source-picker] { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }

@@ -85,6 +85,10 @@ Music Video and Radio Drama currently provide start screens for browsing existin
 
 **Edit → Image** reuses the existing basic and AI image editing tools. Choose supported crop, size, rotation, color, and other controls, compare with the original, then save a separate result. Generation and editing work are distinguished in their respective saved-work lists. Character edits retain their original character context and return through the existing apply-to-character flow.
 
+Choose Crop, Color, Filters, Resize, or LUT on the left to display its controls. `1:1` shows actual image pixels; the adjacent percentage reports the current viewing zoom. Output format is beside the save-result action. Viewing zoom does not change the saved pixel dimensions.
+
+For AI editing, describe the change in the left inspector and select its area on the image to the right. Expand editing ideas, methods, and optional guide settings when needed. Collapse or resize the settings panel to adjust the workspace.
+
 **Edit → Video** retains these controls in one saved project:
 
 - Import an asset or external video and select the source range.
@@ -95,6 +99,8 @@ Music Video and Radio Drama currently provide start screens for browsing existin
 - Original-audio mute, gain, fades, and MP4 or WebM output.
 
 In **Edit preview**, drag the crop handles or move a title, watermark, or caption directly on the picture. Captions appear at their original-source times; selecting a cue moves to that moment. Resetting caption position restores the original bottom-center alignment and bottom margin. This browser preview updates placement immediately. Check final font rendering, wrapping, color, and audio edits in the encoded **Make preview** result.
+
+The left tool rail opens one inspector at a time. The timeline below shows the actual source clip and timed captions. Drag its trim handles to choose the retained range, or seek using the ruler. Selecting a caption block opens that moment and its caption editor together. The timeline edits one source video; it does not arrange multiple clips.
 
 **Save work**, **Make preview**, **Full export**, and **Save result** are separate operations. Preview start is relative to the trimmed edit and previews are limited to 30 seconds. Save the current settings, make a preview, and inspect actual picture and sound. If settings change, check whether a retained preview still matches them. Save a completed full export to Assets. A chosen destination applies only to that result; the original is never overwritten.
 
