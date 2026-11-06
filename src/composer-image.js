@@ -134,7 +134,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const recentPreviews=new Map(),recentJobs=new Map();let recentHydration,recentController,recentRetry;
   const executionNoticeMarkup=new WeakMap();
   let pendingImage=saved?.pendingImage||null,pendingNeedsConfirmation=saved?.pendingNeedsConfirmation===true,editorVisible=saved?.editorVisible===true,editorStarted=false,choosingSource=saved?.choosingSource!==false,sourceOpening=false,sourceRevision=0;
-  let resolveSourceConfirmation=null,editSourceError='';
+  let resolveSourceConfirmation=null,editSourceError='',sourceOpeningCharacter=null;
   let workSession,applyingWork=false,mountingWork=false,unmounting=false,editorRestored=false,pendingEntry=null,entryPromise=null,workRevision=0,refreshQueued=false,paintedFormContext='';
   let retainedEditorState=saved?.editor||null,editorMounted=false,editorPreparing=false,editorReadyPromise=null,createDomReady=false,editDomReady=false,sourcePickerMounted=false,nextHomeCheck=0;
   const paintHome=createComposerHomePainter();
@@ -149,11 +149,13 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const remix=createImageRemixAssistant({fetcher,escapeHtml:esc,icon,pollMs,getContext:()=>({workId:workSession?.getActiveId()||'',environmentId:state.environmentId,prompt:state.draft.prompt,negativePrompt:state.draft.negativePrompt,disabled:editorVisible||state.submitting||state.uncertain||state.loading||Boolean(executionJob())}),applyPrompt:value=>{if(!workSession.hasCurrent()||editorVisible||state.submitting||state.uncertain)return false;cleanupUndo=null;state.draft.prompt=value.prompt;state.draft.negativePrompt=value.negativePrompt;persist();updatePromptFields();return true;},onChange:()=>{if(!applyingWork)persist();},onBusyChange:()=>{workSession?.paint();paintConnection();}});
   remix.restoreState(saved?.remix);
   let remixHost=null;
-  function snapshot(){return clone({...(['edit-image','create-image'].includes(workWorkspace)?{workspace:workWorkspace}:{}),draft:state.draft,random:state.random,preserveModelSelection,environmentId:state.environmentId,executionBinding:state.executionBinding,remix:remix.exportState(),loraLabels,loraAdvancedByName,cleanupNewlines,upscaleManualTileSize,collapsedColumns,...(loraViewPreference===null?{}:{loraAdvanced:loraViewPreference}),editorVisible,choosingSource,editor:editorMounted&&editorRestored?editor.exportState():retainedEditorState,characterEdit,selectedId:state.selectedId,file:state.file,jobIds:workJobIds,historyEnvironmentId,jobEnvironments:state.jobEnvironments,imageUncertain:state.uncertain||state.submitting,...(pendingImage&&!pendingImage.imageDataUrl?{pendingImage}:{}),pendingNeedsConfirmation});}
+  // The picker is transient navigation. A work with a source (or an admitted
+  // AI operation) must reopen its editor instead of saving an empty chooser.
+  function snapshot(){const editState=!sourceOpening&&editorMounted&&editorRestored?editor.exportState():retainedEditorState;return clone({...(['edit-image','create-image'].includes(workWorkspace)?{workspace:workWorkspace}:{}),draft:state.draft,random:state.random,preserveModelSelection,environmentId:state.environmentId,executionBinding:state.executionBinding,remix:remix.exportState(),loraLabels,loraAdvancedByName,cleanupNewlines,upscaleManualTileSize,collapsedColumns,...(loraViewPreference===null?{}:{loraAdvanced:loraViewPreference}),editorVisible,choosingSource:!retainedSource(editState)&&!retainedAiPending(editState),editor:editState,characterEdit:sourceOpening?sourceOpeningCharacter:characterEdit,selectedId:state.selectedId,file:state.file,jobIds:workJobIds,historyEnvironmentId,jobEnvironments:state.jobEnvironments,imageUncertain:state.uncertain||state.submitting,...(pendingImage&&!pendingImage.imageDataUrl?{pendingImage}:{}),pendingNeedsConfirmation});}
   // Keep the full saved edit outside unmounted owners. Reusing an old AI
   // owner would briefly resume its previous job when mounting the next work.
-  function suspendEditor(){if(editorMounted&&editorRestored)retainedEditorState=editor.exportState();editor.unmount();editorMounted=false;editorPreparing=false;editorReadyPromise=null;editorRestored=false;editor=createEditor();}
-  function retainedSource(){const value=retainedEditorState;return value?.workspaceVersion===1?(value.mode==='ai'?value.ai?.source:value.basic?.source):value?.source;}
+  function suspendEditor(){if(editorMounted&&editorRestored&&!sourceOpening)retainedEditorState=editor.exportState();editor.unmount();editorMounted=false;editorPreparing=false;editorReadyPromise=null;editorRestored=false;editor=createEditor();}
+  function retainedSource(value=retainedEditorState){return value?.workspaceVersion===1?(value.mode==='ai'?value.ai?.source:value.basic?.source):value?.source;}
   function retainedAiPending(value=retainedEditorState){const ai=value?.workspaceVersion===1?value.ai:value;return ai?.uncertain===true||Boolean(ai?.source&&typeof ai.job?.promptId==='string'&&ai.job.promptId)||Boolean(ai?.source&&ai.guideJob?.sourceId===ai.source.id&&typeof ai.guideJob?.promptId==='string'&&ai.guideJob.promptId);}
   function editorSession(){
     if(editorMounted)return editor.getSessionState();
@@ -166,7 +168,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     value=value&&typeof value==='object'?value:{};workRevision++;applyingWork=true;
     try{
       suspendEditor();workWorkspace=value.workspace;retainedEditorState=value.editor?clone(value.editor):null;
-      finishSourceConfirmation(false);sourcePicker.cancelPendingRead();sourcePicker.closeAssets({restoreFocus:false});pendingImage=value.pendingImage||null;pendingNeedsConfirmation=value.pendingNeedsConfirmation===true;sourceOpening=false;sourceRevision++;
+      finishSourceConfirmation(false);sourcePicker.cancelPendingRead();sourcePicker.closeAssets({restoreFocus:false});pendingImage=value.pendingImage||null;pendingNeedsConfirmation=value.pendingNeedsConfirmation===true;sourceOpening=false;sourceOpeningCharacter=null;sourceRevision++;
       characterEdit=restoreCharacterEditSession(value.characterEdit);characterEditBusy=false;characterEditError='';
       cleanupUndo=null;state.draft=restoreImageDraft(value.draft);state.random=value.random!==false;preserveModelSelection=value.preserveModelSelection===true;state.environmentId=typeof value.environmentId==='string'?value.environmentId:'';state.executionBinding=composerExecutionBinding(value.executionBinding);state.catalog=null;state.selected=null;state.selectedId=typeof value.selectedId==='string'?value.selectedId:'';state.file=Number.isInteger(value.file)&&value.file>=0?value.file:0;
       remix.restoreState(value.remix);
@@ -179,12 +181,11 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       for(const key of Object.keys(loraLabels))delete loraLabels[key];Object.assign(loraLabels,Object.fromEntries(Object.entries(value.loraLabels||{}).filter(([key,label])=>key.length<1400&&typeof label==='string').slice(-256)));
       loraViewPreference=typeof value.loraAdvanced==='boolean'?value.loraAdvanced:null;for(const key of Object.keys(loraAdvancedByName))delete loraAdvancedByName[key];Object.assign(loraAdvancedByName,Object.fromEntries(Object.entries(value.loraAdvancedByName||{}).filter(([key,advanced])=>key.length<1400&&typeof advanced==='boolean').slice(-256)));host?.querySelector('[data-ci-model-settings][open]')?.close();
       for(const name of Object.keys(collapsedColumns))collapsedColumns[name]=value.collapsedColumns?.[name]===true;if(collapsedColumns.settings&&collapsedColumns.result)collapsedColumns.result=false;
-      loraController?.abort();loraController=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();columnFocus.clear();resultHtml='';editorVisible=editing();choosingSource=value.choosingSource!==false;editSourceError='';
+      loraController?.abort();loraController=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();columnFocus.clear();resultHtml='';editorVisible=editing();editorStarted=Boolean(retainedSource());choosingSource=!editorStarted&&!retainedAiPending();editSourceError='';
       // Filerobot needs the restored edit pane's measured size. Show it before
       // awaiting canvas readiness rather than relying on a later connection poll.
       paintEditorMode();
-      editorStarted=Boolean(retainedSource());if(editorVisible&&!choosingSource)await ensureEditorReady();
-      if(editorStarted&&value.choosingSource===undefined)choosingSource=false;
+      if(editorVisible&&!choosingSource)await ensureEditorReady();
       if(host){paintForm();paintResults();paintConnection();if(editorVisible&&pendingImage)void loadPendingImage();if(!mountingWork)void refresh({silent:true});}
     }finally{applyingWork=false;}
   }
@@ -343,7 +344,12 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       if(!accepted){pendingImage=null;choosingSource=!editorSession().hasSource;paintEditorMode();return false;}
     }
     const own=epoch,revision=++sourceRevision;
+    const previousCharacter=characterEdit;sourceOpeningCharacter=previousCharacter;
     if(characterEdit&&value.assetId!==characterEdit.context.sourceAssetId){characterEdit={...characterEdit,canceled:true};characterEditError='';}
+    // Source admission is transactional for the work. Native owners may clear
+    // their other mode during import, so keep the prior full draft until success.
+    const previous=editorMounted&&editorRestored?editor.exportState():retainedEditorState;
+    retainedEditorState=previous;
     sourceOpening=true;editorStarted=true;choosingSource=false;editSourceError='';
     sourcePicker.closeAssets({restoreFocus:false});paintEditorMode();
     const request=value.assetId?{assetId:value.assetId}:value.sourceId?{sourceId:value.sourceId}:value.imageDataUrl?{imageDataUrl:value.imageDataUrl,name:value.name}:{promptId:value.promptId,fileIndex:value.fileIndex};
@@ -351,7 +357,14 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(!await ensureEditorReady()||own!==epoch||revision!==sourceRevision)return false;
     const opened=await editor.open({environmentId,executionBinding:state.executionBinding,request,...(editPrompt?{editPrompt}:{})});
     if(own!==epoch||revision!==sourceRevision)return false;
-    sourceOpening=false;if(pendingImage===value)pendingImage=null;
+    if(!opened&&previous){
+      const problem=host.querySelector('[data-ci-editor] .ipp-error:not([hidden]),[data-ci-editor] .ie-status [role=alert]')?.textContent;
+      await editor.restoreState(previous);
+      if(own!==epoch||revision!==sourceRevision)return false;
+      editSourceError=problem||t('imageEditSource.openFailed');
+    }
+    if(!opened)characterEdit=previousCharacter;
+    sourceOpening=false;sourceOpeningCharacter=null;if(pendingImage===value)pendingImage=null;
     // Import errors stay in the shared editor, with Change image available.
     paintEditorMode();persist();return opened;
   }
@@ -940,7 +953,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(name==='workflow'&&state.selected){const job=state.selected;return openWorkflow({name:job.name||'Image',environmentId:composerJobEnvironment(state,job.promptId),workflow:job.graph||job.prompt,format:job.graph?'comfy-ui':'comfy-api'});}
     if(name==='stop'){state.canceling=true;paintResults();try{await api(path('/cancel',composerJobEnvironment(state,value)),{promptId:value});toast(tr('cancelRequested'));await poll();}finally{if(own===epoch){state.canceling=false;paintResults();}}}
   }
-  function unmount(){unmounting=true;recentController?.abort();clearTimeout(recentRetry);if(host&&!applyingWork)persist();workSession.unmount();finishSourceConfirmation(false);sourceRevision++;sourceOpening=false;if(editorMounted||editorPreparing)suspendEditor();sourcePicker.unmount();sourcePickerMounted=false;createDomReady=false;editDomReady=false;remix.unmount();remixHost=null;picker.cancel();loraPicker.unmount();host?.querySelector('[data-ci-model-settings][open]')?.close();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();layoutObserver?.disconnect();layoutObserver=null;splitters?.dispose();splitters=null;clearInterval(timer);host=null;polling=false;checking=false;liveChecking=false;environmentStamp='';loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';unmounting=false;}
+  function unmount(){unmounting=true;recentController?.abort();clearTimeout(recentRetry);if(host&&!applyingWork)persist();workSession.unmount();finishSourceConfirmation(false);sourceRevision++;if(editorMounted||editorPreparing)suspendEditor();if(sourceOpening)characterEdit=sourceOpeningCharacter;sourceOpening=false;sourceOpeningCharacter=null;sourcePicker.unmount();sourcePickerMounted=false;createDomReady=false;editDomReady=false;remix.unmount();remixHost=null;picker.cancel();loraPicker.unmount();host?.querySelector('[data-ci-model-settings][open]')?.close();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();layoutObserver?.disconnect();layoutObserver=null;splitters?.dispose();splitters=null;clearInterval(timer);host=null;polling=false;checking=false;liveChecking=false;environmentStamp='';loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';unmounting=false;}
   function mount(element,options={}){unmount();workspace=options.workspace==='edit'?'edit':'create';editorVisible=editing();if(!options.restoreCurrent||!workSession.hasCurrent())workSession.showHome();mountingWork=true;state.loading=true;host=element;controller=new AbortController();host.innerHTML=render();const signal=controller.signal;
     paintEditorMode();
     // Reflow all columns before splitter bounds inspect peer widths from the previous viewport.

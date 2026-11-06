@@ -71,7 +71,12 @@ export function createImageEditorWorkspace(options={}) {
     const own=++revision;switching=false;environment={environmentId:value.environmentId,executionBinding:value.executionBinding};basic.setExecutionEnvironment?.(environment);error='';aiBasicKey='';basicAiSource='';
     const request=value.request||{};
     if(value.editPrompt?.trim()){mode='ai';paint();await basic.restoreState(null);if(own!==revision)return false;const result=await ai.open(value);if(own!==revision)return false;paint();changed();return result;}
-    if(request.assetId||request.dataUrl||request.imageDataUrl){mode='basic';paint();await ai.restoreState(null);if(own!==revision)return false;const result=await basic.open({request});if(own!==revision)return false;paint();changed();return result;}
+    if(request.assetId||request.dataUrl||request.imageDataUrl){
+      // Cancel an old hidden Basic canvas before revealing it. Otherwise its
+      // deferred initialization can race this explicit source admission as busy.
+      await basic.restoreState(null);if(own!==revision)return false;
+      mode='basic';paint();await ai.restoreState(null);if(own!==revision)return false;const result=await basic.open({request});if(own!==revision)return false;paint();changed();return result;
+    }
     mode='ai';const result=await ai.open(value);if(own!==revision)return false;paint();changed();return result;
   }
   function exportState(){return {workspaceVersion:1,mode,basic:basic.exportState(),ai:ai.exportState(),environment,aiBasicKey,basicAiSource};}
