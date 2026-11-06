@@ -1,4 +1,4 @@
-.resource-monitor { min-width:0; margin:0 0 10px; border:1px solid var(--line); border-radius:9px; background:var(--surface-2); font-size:11px; font-variant-numeric:tabular-nums; }
+.resource-monitor { min-width:0; margin:0 0 10px; border:1px solid var(--line); border-radius:9px; background:var(--surface-2); font-size:12px; font-variant-numeric:tabular-nums; }
 .resource-monitor-toggle { display:flex; align-items:center; gap:6px; width:100%; min-height:37px; padding:7px 9px; border:0; border-radius:8px; background:transparent; color:var(--muted); text-align:left; }
 .resource-monitor-toggle:hover { background:var(--surface-hover); }
 .resource-monitor-icon { position:relative; flex:0 0 19px; height:19px; }
@@ -20,8 +20,8 @@
 .resource-monitor-details { min-width:0; padding:0 9px 9px; }
 .resource-monitor-memory { margin:0; display:grid; gap:8px; }
 .resource-monitor-memory>div { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px; align-items:baseline; }
-.resource-monitor dt { font-size:10px; color:var(--muted); }
-.resource-monitor dd { min-width:0; margin:0; text-align:right; color:var(--ink); font-size:10px; white-space:nowrap; }
+.resource-monitor dt { font-size:12px; color:var(--muted); }
+.resource-monitor dd { min-width:0; margin:0; text-align:right; color:var(--ink); font-size:12px; white-space:nowrap; }
 .resource-monitor-track { grid-column:1/-1; height:3px; border-radius:3px; background:var(--line); overflow:hidden; }
 .resource-monitor-track>span { display:block; height:100%; background:var(--accent); border-radius:inherit; transition:width 400ms ease; }
 .resource-monitor-memory [data-pressure="elevated"] .resource-monitor-track>span { background:var(--warning,#956413); }
@@ -33,10 +33,10 @@
 .resource-monitor-loads [data-load="elevated"] :is(dt,dd) { color:var(--warning,#956413); }
 .resource-monitor-loads [data-load="high"] :is(dt,dd) { color:var(--danger,#b73d3d); }
 .resource-monitor-loads>div:last-child { flex-direction:row-reverse; gap:3px; }
-.resource-monitor-gpu-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:10px; }
+.resource-monitor-gpu-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:12px; }
 .resource-monitor [data-resource-picker] { display:block; }
-.resource-monitor select { width:100%; min-width:0; padding:3px 4px; font-size:10px; border-radius:4px; background:var(--surface); color:var(--ink); border:1px solid var(--line); }
-.resource-monitor-status:not(.sr-only) { display:block; margin-top:3px; font-size:10px; color:var(--muted); overflow-wrap:anywhere; }
+.resource-monitor select { width:100%; min-width:0; padding:3px 4px; font-size:12px; border-radius:4px; background:var(--surface); color:var(--ink); border:1px solid var(--line); }
+.resource-monitor-status:not(.sr-only) { display:block; margin-top:3px; font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
 .resource-monitor[data-pressure="high"] .resource-monitor-status { color:var(--danger,#b73d3d); }
 .resource-monitor[data-pressure="elevated"] .resource-monitor-status { color:var(--warning,#956413); }
 .resource-monitor[data-collapsed="true"] .resource-monitor-title { display:none; }

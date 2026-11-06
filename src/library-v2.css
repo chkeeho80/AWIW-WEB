@@ -185,9 +185,10 @@
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-main>.asset-browse-controls>.gallery-filter-row { flex:1 1 auto; justify-content:flex-end; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-filter-row .asset-control-label { display:none; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-scope .asset-navigation-primary { display:none; }
-:root[data-ui=studio] body[data-workspace=assets] #main .model-library-tabs { flex:none; display:flex; gap:22px; padding:0 24px; min-height:44px; border-bottom:1px solid var(--line-weak); align-items:stretch; background:var(--background); }
-:root[data-ui=studio] body[data-workspace=assets] #main .model-library-tabs a { display:flex; align-items:center; color:var(--muted); font-size:13px; text-decoration:none; border-bottom:2px solid transparent; }
-:root[data-ui=studio] body[data-workspace=assets] #main .model-library-tabs a[aria-current=page] { color:var(--ink); border-bottom-color:var(--accent); }
+:root[data-ui=studio] #model-library-header-tabs:not([hidden]) { display:flex; flex:none; min-width:0; }
+:root[data-ui=studio] .app-header .model-library-tabs { display:flex; align-items:center; gap:8px; min-width:0; }
+:root[data-ui=studio] .app-header .model-library-tabs a { display:flex; flex:none; align-items:center; min-height:34px; padding:0 12px; border:0; border-radius:8px; color:var(--muted); font-size:13px; line-height:20px; text-decoration:none; white-space:nowrap; }
+:root[data-ui=studio] .app-header .model-library-tabs a[aria-current=page] { color:var(--ink); background:var(--surface-3); font-weight:500; }
 :root[data-ui=studio] body[data-workspace=assets] #main .asset-grid { gap:14px; }
 :root[data-ui=studio] body[data-workspace=assets] #main .asset-card { border:1px solid var(--line); border-radius:10px; box-shadow:none; background:var(--surface-2); }
 :root[data-ui=studio] body[data-workspace=assets] #main .asset-card .asset-name { font-size:13px; font-weight:500; }
@@ -520,6 +521,7 @@
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .real-models .library-tools>.search-field { position:fixed; top:12px; left:calc(var(--sidebar-width) + 186px); right:270px; z-index:26; height:36px; background:var(--surface-2); border-color:var(--line); border-radius:12px; }
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .real-models .library-tools>.model-header-manage { position:fixed; top:13px; right:108px; z-index:26; }
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .real-models .library-tools>[data-m-action=selection-mode] { position:fixed; top:13px; right:28px; z-index:26; }
+:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .real-models .library-tools>:is(.model-header-manage,[data-m-action=selection-mode]) { min-height:34px; height:34px; padding:6px 12px; line-height:20px; }
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .real-models .asset-navigation-primary { display:none; }
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .real-models .asset-browse-controls { flex-wrap:nowrap; }
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .real-models .asset-browse-controls>.library-tools { flex:0 0 auto; min-height:0; margin:0; padding:0; justify-content:flex-end; }
@@ -588,10 +590,7 @@
 :root[data-ui=studio][data-studio-page=models] body.asset-library-page #main .real-models .model-quick-actions { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 20px; }
 :root[data-ui=studio][data-studio-page=models] body.asset-library-page #main .real-models .model-quick-actions>.button { min-height:34px; padding:7px 12px; font-size:13px; line-height:1.4; white-space:nowrap; }
 :root[data-ui=studio][data-studio-page=models] body.asset-library-page #main .real-models .model-quick-empty { display:flex; flex:1; align-items:center; justify-content:center; text-align:center; }
-:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .model-library-tabs { position:fixed; top:12px; left:calc(var(--sidebar-width) + 90px); z-index:26; gap:8px; padding:0; min-height:34px; border:0; }
-:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .model-library-tabs a { padding:0 12px; border:0; border-radius:8px; font-size:13px; }
-:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .model-library-tabs a[aria-current=page] { background:var(--surface-3); }
-:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .real-models .library-tools>.search-field { left:calc(var(--sidebar-width) + 310px); right:310px; }
+:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=models] body.asset-library-page #main .real-models .library-tools>.search-field { left:calc(var(--sidebar-width) + var(--model-library-header-width,260px) + 52px); right:310px; max-width:520px; }
 :root[data-ui=studio][data-ui-viewport=compact][data-studio-page=models] body.asset-library-page #main .real-models .asset-browser { --asset-navigation-size:200px; grid-template-columns:var(--asset-navigation-size) var(--panel-divider-width) minmax(0,1fr) 300px; }
 :root[data-ui=studio][data-ui-viewport=compact][data-studio-page=models] body.asset-library-page #main .real-models .asset-browser[data-asset-navigation-collapsed=true] { grid-template-columns:var(--panel-collapsed-width) var(--panel-divider-width) minmax(0,1fr) 300px; }
 :root[data-ui=studio][data-ui-viewport=compact][data-studio-page=models] body.asset-library-page #main .real-models .model-quick { padding:16px; }

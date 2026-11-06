@@ -5,7 +5,7 @@ import { createModelFileActions } from './model-actions.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { createComponentBrowserView } from './components-browser.js';
-import { createAssetNavigationPanel, renderAssetNavigationActions } from './asset-navigation-panel.js';
+import { createAssetNavigationPanel } from './asset-navigation-panel.js';
 import { bindComposerSplitters } from './composer-regions.js';
 import './locales/components.js';
 
@@ -124,11 +124,9 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
   }
   function render() {
     const canHash = !liveJob() && state.items.some(item => item.availability === 'available' && hashState(item) !== 'fingerprint');
-    const actions = renderAssetNavigationActions({
-      primary: button('manage', tr('folders'), { iconName: 'folder' }),
-      tools: `${button('refresh', tr('refresh'), { disabled: state.loading })}${canHash ? button('start-hashes', tr('startHashes'), { disabled: state.busy }) : ''}`,
-    });
-    return `<div class="components-workspace"><header class="studio-assets-heading studio-components-heading"><div><span class="studio-kicker">${text('studioKicker')}</span><h1>${text('studioTitle')}</h1></div><p>${text('studioDescription')}</p></header>${browserView.renderBrowser({ actions, status: `${!state.manager ? warning(state.actionError) : ''}${progress()}`, inspectorCollapsed })}${manager()}</div>`;
+    const actions = canHash ? `<div class="components-preparation-actions">${button('start-hashes', tr('startHashes'), { disabled: state.busy })}</div>` : '';
+    const headerActions = `<div class="components-header-actions" role="group" aria-label="${text('actions')}">${button('refresh', tr('refresh'), { disabled: state.loading })}${button('manage', tr('folders'), { iconName: 'folder' })}</div>`;
+    return `<div class="components-workspace">${headerActions}${browserView.renderBrowser({ actions, status: `${!state.manager ? warning(state.actionError) : ''}${progress()}`, inspectorCollapsed })}${manager()}</div>`;
   }
   function bindInspector() {
     const layout = root?.querySelector('.components-browser-content');
@@ -342,6 +340,14 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
       else if (kind === 'batch-remove-records' && state.selectionMode && selectionMissing()) recordRemoval.open(selectedAssets());
       else if (kind === 'toggle-inspector') toggleInspector();
       else if (kind === 'kind' && kinds.concat('all').includes(value)) { state.kind = value; state.offset = 0; state.selectedIds.clear(); resetListPosition(); void reload(); }
+      else if (kind === 'source' && state.sources.some(source => source.id === value)) { state.sourceId = value; state.offset = 0; state.selectedIds.clear(); resetListPosition(); void reload(); }
+      else if (kind === 'copy-hash') {
+        const item = state.items.find(item => item.id === value);
+        if (item?.id === state.selectedId && item.hashStatus === 'ready' && /^[a-f\d]{64}$/i.test(item.hash || '')) {
+          const token = epoch;
+          void Promise.resolve().then(() => navigator.clipboard.writeText(item.hash)).then(() => { if (current(token)) toast(tr('hashCopied')); }).catch(() => { if (current(token)) toast(tr('copyFailed')); });
+        }
+      }
       else if (kind === 'open') openModel(value);
       else if (kind === 'files') { const item = state.items.find(item => item.id === value); if (item?.availability === 'available') fileActions.open(item, state.sources); }
       else if (kind === 'remove-record') { const item = state.items.find(item => item.id === value); if (item?.availability === 'missing' && state.selectedId === value) recordRemoval.open(item); }

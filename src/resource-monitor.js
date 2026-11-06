@@ -27,7 +27,7 @@ export function createResourceMonitor({element,fetchImpl=globalThis.fetch,interv
   const find=selector=>element.querySelector(selector)||preview.querySelector(selector),button=find('button'),details=find('#resource-monitor-details'),select=find('select');
   const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
   const attribute=(node,name,value)=>{if(node.getAttribute(name)!==value)node.setAttribute(name,value);};
-  const narrow=()=>doc.documentElement.classList.contains('sidebar-collapsed')&&win.matchMedia('(min-width:721px)').matches;
+  const narrow=()=>doc.documentElement.classList.contains('sidebar-collapsed')&&win.matchMedia('(min-width:721px)').matches&&logicalViewport(win).width>720;
   const store=(name,value)=>{try{win.localStorage.setItem(name,value);}catch{}};
   function cancelLeave(){clearTimeout(leaveTimer);leaveTimer=null;}
   function hidePreview(returnFocus=false){

@@ -63,10 +63,11 @@ body.asset-library-page #components-content {
 .components-table-wrap { min-width: 0; max-width: 100%; }
 .components-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: 12px; }
 .components-table th { position: sticky; top: 0; z-index: 1; font-size: 10px; font-weight: 550; color: var(--muted); padding: 10px 12px; background: var(--surface-2, var(--background)); border-bottom: 1px solid var(--line); }
-.components-table th:nth-child(1) { width: 51%; }
-.components-table th:nth-child(2) { width: 18%; }
-.components-table th:nth-child(3) { width: 12%; }
-.components-table th:nth-child(4) { width: 19%; }
+.components-table th:nth-child(1) { width: 36%; }
+.components-table th:nth-child(2) { width: 13%; }
+.components-table th:nth-child(3) { width: 11%; }
+.components-table th:nth-child(4) { width: 21%; }
+.components-table th:nth-child(5) { width: 19%; }
 .components-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; min-width: 0; }
 .components-table tr:last-child td { border-bottom: 0; }
 .components-table tbody tr { cursor: pointer; }
@@ -181,6 +182,7 @@ body.asset-library-page #components-content {
   .components-table tbody tr.is-selected { box-shadow: inset 3px 0 var(--accent); }
   .components-type { grid-column: 1; }
   .components-size { grid-column: 2; grid-row: 2; text-align: right; }
+  .components-location { grid-column: 1 / -1; overflow-wrap:anywhere; color:var(--muted); }
   .components-state { grid-column: 1 / -1; }
   .components-pagination { gap: 4px; padding-inline: 8px; }
 }

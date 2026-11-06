@@ -171,6 +171,17 @@ function componentsPreferenceChanged(next,previous) {
   const tabs=$('[data-model-library-tabs]');if(tabs)tabs.outerHTML=renderModelLibraryTabs({active:state.leaf,componentsVisible:next.visible});
   localModels.refreshLibraryScope();
 }
+function measureModelLibraryHeader() {
+  const tabs=$('#model-library-header-tabs');
+  if(!tabs||tabs.hidden)return;
+  const width=$('#breadcrumb').offsetWidth+tabs.offsetWidth+16;
+  document.documentElement.style.setProperty('--model-library-header-width',Math.ceil(width)+'px');
+}
+if(typeof ResizeObserver==='function'){
+  const modelLibraryHeaderObserver=new ResizeObserver(measureModelLibraryHeader);
+  modelLibraryHeaderObserver.observe($('#breadcrumb'));
+  modelLibraryHeaderObserver.observe($('#model-library-header-tabs'));
+}
 const sidebar = createSidebar({icon,translate:t});
 const resourceMonitor = createResourceMonitor({element:$('#resource-monitor')});
 const comfyStatus = createComfyStatus({element:$('#comfy-status')});
@@ -213,7 +224,12 @@ function renderRoute({restoreCurrent=false}={}) {
   document.body.classList.toggle('director-page',category.id==='director');
   document.body.dataset.workspace=category.id;
   document.body.dataset.workspaceLeaf=leaf[0];
-  $('#breadcrumb').innerHTML = '<strong>'+escapeHtml(headerTitle)+'</strong>';
+  const modelLibraryRoute=category.id==='assets'&&['models','components'].includes(leaf[0]);
+  $('#breadcrumb').innerHTML = '<strong>'+escapeHtml(modelLibraryRoute?t('shell.navModels'):headerTitle)+'</strong>';
+  const modelLibraryHeader=$('#model-library-header-tabs');
+  modelLibraryHeader.hidden=!modelLibraryRoute;
+  modelLibraryHeader.innerHTML=modelLibraryRoute?renderModelLibraryTabs({active:leaf[0],componentsVisible:componentPreferences.get().visible}):'';
+  measureModelLibraryHeader();
   document.documentElement.style.setProperty('--studio-title-space', Math.min(260, Math.ceil($('#breadcrumb strong').offsetWidth) + 52) + 'px');
   $('#section-navigation').innerHTML = sectionNavigation(category);
   $('#section-navigation').hidden=activityPage;
@@ -224,8 +240,8 @@ function renderRoute({restoreCurrent=false}={}) {
   $('#page-heading').innerHTML = '<h1>'+escapeHtml(pageTitle)+'</h1>';
   const host=$('#workspace-content');
   if(category.id==='home'){host.innerHTML='<div id="home-content"></div>';homeWorkspace.mount($('#home-content'));}
-  else if(liveModels) {host.innerHTML=renderModelLibraryTabs({active:'models',componentsVisible:componentPreferences.get().visible})+'<div id="models-content">'+localModels.render()+'</div>';localModels.mount($('#models-content'));}
-  else if(category.id==='assets'&&leaf[0]==='components') {host.innerHTML=renderModelLibraryTabs({active:'components',componentsVisible:componentPreferences.get().visible})+'<div id="components-content">'+localComponents.render()+'</div>';localComponents.mount($('#components-content'));}
+  else if(liveModels) {host.innerHTML='<div id="models-content">'+localModels.render()+'</div>';localModels.mount($('#models-content'));}
+  else if(category.id==='assets'&&leaf[0]==='components') {host.innerHTML='<div id="components-content">'+localComponents.render()+'</div>';localComponents.mount($('#components-content'));}
   else if(category.id==='assets'&&leaf[0]==='prompts') {host.innerHTML='<div id="prompt-content"></div>';prompts.mount($('#prompt-content'),'saved');}
   else if(category.id==='assets'&&leaf[0]==='production') {host.innerHTML='<div id="production-assets-content"></div>';productionAssets.mount($('#production-assets-content'));}
   else if(category.id==='assets'&&leaf[0]==='characters') {host.innerHTML='<div id="character-assets-content"></div>';characterAssets.mount($('#character-assets-content'));}
