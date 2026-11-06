@@ -1,19 +1,19 @@
 {
   "profile": "node-only",
   "manifest_version": 1,
-  "version": "0.1.8",
+  "version": "0.1.9",
   "canonical_node_count": 22,
   "preserved_user_prompt_files": [],
   "files": [
     {
       "path": "README.md",
-      "bytes": 5145,
-      "sha256": "042678149a872cb85ed69d92f0b3a1359122fea6ec4ff8b2d485e8d860211fb0"
+      "bytes": 5485,
+      "sha256": "569e1a0d2228391a233a780cac969f462e67d220cab1917dcb0019f7ed6e4112"
     },
     {
       "path": "__init__.py",
       "bytes": 5913,
-      "sha256": "11a10ebe919bd0589e41854d2cf7a307a9be396ab2c1b79e5e91315f8319118e"
+      "sha256": "5daab7fe1c4b30fc1139357a2ec5f5c3feb718a22b218a9ee38a367664c94d41"
     },
     {
       "path": "_awiw_core/__init__.py",
@@ -88,7 +88,7 @@
     {
       "path": "contracts/awiw_contracts.json",
       "bytes": 84037,
-      "sha256": "8c25794aa91d5fc64175f64e6eb43880fc709a570af9382950193fb408d49bd2"
+      "sha256": "3dff46e9e0b8e071502f4573151e8f41578c6057139f1cee76319867e6c4f216"
     },
     {
       "path": "contracts/native_v3_migration.json",
@@ -227,8 +227,8 @@
     },
     {
       "path": "docs/nodes/upscale_studio.md",
-      "bytes": 5920,
-      "sha256": "bb1bd8bad3daf57be2959e3a82d6cd078312873acdb8fd46863714e883bd65d7"
+      "bytes": 6488,
+      "sha256": "331497660df75ae641958a1ca0a65bff0d1f748c16b3fc840361ef6038af5338"
     },
     {
       "path": "docs/nodes/vae_decode_studio.md",
@@ -347,8 +347,8 @@
     },
     {
       "path": "features/UpscaleStudio/__init__.py",
-      "bytes": 32899,
-      "sha256": "3ccb831af166233abb173182ccba435071e89715e4770bca82e1a961eb89e298"
+      "bytes": 33451,
+      "sha256": "78b1dc51144f799cb1e043ca9648a376402faf9ffce622397677da4563686c10"
     },
     {
       "path": "features/VAEDecodeStudio/__init__.py",
@@ -457,8 +457,8 @@
     },
     {
       "path": "nodes/upscale_studio.py",
-      "bytes": 8153,
-      "sha256": "c172cc93def77dceaa7ab149e5a58e15aab4316859a1a1fe4bbbdc59958d9e3e"
+      "bytes": 8150,
+      "sha256": "6cf65c20a68b90be84a3ac1d529fc7d8480937621f6fca877919d9048749be08"
     },
     {
       "path": "nodes/vae_decode_studio.py",
@@ -612,8 +612,8 @@
     },
     {
       "path": "web/UpscaleStudio/upscale_studio.js",
-      "bytes": 40126,
-      "sha256": "558af2c1a007afa542da9017ecb1923dfeb87b7b14fa37b64c568225bd010e44"
+      "bytes": 40221,
+      "sha256": "9293d4ebe9d0172e8ce5ad808382a73f241f902c5ee25cbc4726f6f00757165d"
     },
     {
       "path": "web/VAEDecodeStudio/vae_decode_studio.js",

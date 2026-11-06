@@ -828,12 +828,12 @@ function installPreviewPanel(node) {
             },
             {
                 title: "Video temporal context",
-                note: "Connect VIDEO instead of IMAGE. Adjacent frames are sampled together; smaller chunks use less VRAM.",
+                note: "0 keeps the whole clip together. Optional manual chunks use less sampling memory. Video starting point: VAE tile 512, overlap 128, color correction None; existing settings are kept.",
                 noteLayout: "stacked",
                 className: "awiw-upscale-v3-section",
                 fields: [{ name: "video_chunk_frames", label: "Video chunk frames", wide: true,
                     disabled: () => !videoSourceActive(state),
-                    hint: "5, 9, 13, … frames · video only" }],
+                    hint: "0 = Whole clip · optional 5, 9, 13, … frames" }],
             },
             {
                 title: "Seed fallback",

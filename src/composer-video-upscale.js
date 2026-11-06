@@ -70,8 +70,10 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     modal.querySelector('[data-vu-mixed]').hidden = target !== 'sequence' || !(context.timeline || []).some(value => {
       const next = dimensions(value.sourceInfo); return size && next && (next.width !== size.width || next.height !== size.height);
     });
-    const frames = engine()?.limits?.windowFrames;
-    modal.querySelector('[data-vu-memory]').textContent = Number.isSafeInteger(frames) && frames > 0 ? tr('memory', { frames }) : tr('memoryUnknown');
+    const limits = engine()?.limits || {}, frames = limits.windowFrames;
+    modal.querySelector('[data-vu-memory]').textContent = limits.maxWorkingBytes > 0
+      ? tr('memoryWhole', { gib: Number((limits.maxWorkingBytes / 1073741824).toFixed(1)) })
+      : Number.isSafeInteger(frames) && frames > 0 ? tr('memory', { frames }) : tr('memoryUnknown');
     modal.querySelector('[data-vu-release]').textContent = tr(context.autoReleaseMemory === false ? 'releaseOff' : 'releaseOn');
     const status = modal.querySelector('[data-vu-status]'); status.textContent = tr(loading ? 'checking' : ready() ? 'ready' : 'unavailable'); status.dataset.ready = String(!loading && ready());
     const message = error || blocker(), alert = modal.querySelector('[data-vu-error]'); alert.textContent = message; alert.hidden = !message;

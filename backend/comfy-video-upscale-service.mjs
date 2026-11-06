@@ -1,16 +1,16 @@
 import { lstat, open, realpath } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { inspectVideoUpscaleCatalog, compileVideoUpscaleWorkflow } from './comfy-video-upscale-workflow.mjs';
+import { inspectVideoUpscaleCatalog, compileVideoUpscaleWorkflow, VIDEO_UPSCALE_LIMITS } from './comfy-video-upscale-workflow.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
-const MAX_UPLOAD = 64 * 1024 * 1024;
+const MAX_UPLOAD = VIDEO_UPSCALE_LIMITS.maxStagedBytes;
 
 // AWIW Upscale Studio execution is shared with the Comfy canvas. Only this service's
-// recorded window job can be canceled; an unrelated running prompt is never interrupted.
+// recorded clip job can be canceled; an unrelated running prompt is never interrupted.
 export function createComfyVideoUpscaleService({ getEnvironment, request, check, submit, getJob, resolveOutput, cancelJob, validateExecutionBinding, pollMs = 1000, timeoutMs = 1200000 } = {}) {
   const pending = new Set(), sessions = new Map(); let closed = false, closing;
   function guard(signal) {
@@ -53,10 +53,10 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
     const { environment, schemas, inputName } = session;
     await idle(environment); guard(signal);
     const info = await lstat(value.inputPath), actual = await realpath(value.inputPath);
-    if (!info.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > MAX_UPLOAD) throw fail(413, 'The staged video window exceeds its upload budget.');
+    if (!info.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > MAX_UPLOAD) throw fail(413, 'The lossless video selection exceeds the 64 MiB upload budget. Select a shorter range or a smaller source video.');
     const handle = await open(actual, 'r'); let bytes;
     try {
-      if (fingerprint(await handle.stat()) !== fingerprint(info)) throw fail(409, 'The staged video window changed.');
+      if (fingerprint(await handle.stat()) !== fingerprint(info)) throw fail(409, 'The staged video clip changed.');
       bytes = await handle.readFile();
     } finally { await handle.close(); }
     guard(signal);
@@ -68,7 +68,7 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
     formData.set('type', 'input'); formData.set('subfolder', 'awiw_video_upscale_inputs'); formData.set('overwrite', 'true');
     await assertSessionBinding(id, session); guard(signal);
     const uploaded = await request(environment, 'upload/image', { method: 'POST', formData });
-    if (uploaded?.name !== inputName || uploaded.subfolder !== 'awiw_video_upscale_inputs' || uploaded.type !== 'input') throw fail(502, 'ComfyUI did not confirm the video window upload.');
+    if (uploaded?.name !== inputName || uploaded.subfolder !== 'awiw_video_upscale_inputs' || uploaded.type !== 'input') throw fail(502, 'ComfyUI did not confirm the video clip upload.');
     guard(signal);
     await assertSessionBinding(id, session); guard(signal);
     const accepted = await submit(environment, { prompt: prepared.prompt, graph: prepared.graph, name: prepared.name,
@@ -79,19 +79,19 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
     try {
       for (;;) {
         guard(signal);
-        if (Date.now() - started > timeoutMs) throw fail(408, 'This video upscale window exceeded its time limit.');
+        if (Date.now() - started > timeoutMs) throw fail(408, 'This video upscale clip exceeded its time limit. Select a shorter range before retrying.');
         await assertSessionBinding(id, session); guard(signal);
         job = await getJob(id, session.promptId);
         if (job.status === 'complete' && job.outputsFinalized !== false) break;
-        if (['failed', 'canceled', 'interrupted'].includes(job.status)) throw fail(422, typeof job.error === 'string' ? job.error : job.error?.message || 'The native video upscale window failed.');
+        if (['failed', 'canceled', 'interrupted'].includes(job.status)) throw fail(422, typeof job.error === 'string' ? job.error : job.error?.message || 'The native video upscale clip failed.');
         await delay(signal);
       }
       const index = (job.files || []).findIndex(file => String(file.nodeId) === String(prepared.outputNodeId) && file.type === 'temp' && /^ComfyUI_temp_video_[A-Za-z0-9_]+\.mp4$/i.test(file.filename || ''));
-      if (index < 0) throw fail(502, 'ComfyUI did not return the processed video window.');
+      if (index < 0) throw fail(502, 'ComfyUI did not return the processed video clip.');
       await assertSessionBinding(id, session); guard(signal);
       return await resolveOutput(id, session.promptId, index);
     } catch (error) {
-      // Do not let the next window overwrite a file still being read by a native job.
+      // Do not let the next clip overwrite a file still being read by a native job.
       if (session.promptId && !['complete', 'failed', 'canceled'].includes(job?.status)) {
         await assertSessionBinding(id, session).then(() => cancelJob(id, session.promptId)).catch(() => {});
       }

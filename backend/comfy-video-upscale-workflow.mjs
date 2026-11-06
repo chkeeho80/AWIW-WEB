@@ -2,7 +2,16 @@ import { graphFor, choices, definitions, kind } from './comfy-composer-graph.mjs
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 
-export const VIDEO_UPSCALE_LIMITS = Object.freeze({ maxSide: 2048, maxPixels: 2097152, maxFrames: 9, windowFrames: 9, maxFps: 60, maxSeed: 0xffffffff });
+export const VIDEO_UPSCALE_LIMITS = Object.freeze({ maxSide: 2048, maxPixels: 2097152, maxFrames: 216000,
+  maxDuration: 3600, maxWorkingBytes: 4 * 1024 ** 3, maxStagedBytes: 64 * 1024 ** 2,
+  memoryEstimate: 'float32 RGB: source plus four output-size buffers', maxFps: 60, maxSeed: 0xffffffff });
+export const VIDEO_UPSCALE_PROCESSING = Object.freeze({ mode: 'whole-clip', nativeTemporalChunkFrames: 0,
+  vaeTileSize: 512, vaeTileOverlap: 128, colorCorrection: 'none' });
+// This is an AWIW host working-set budget, not a model duration or VRAM limit.
+// Keep the full decoded source, resized input, padded input, decoded output and
+// final postprocessed RGB output bounded even when sampling is spatially tiled.
+export const estimateVideoUpscaleWorkingBytes = ({ sourceWidth, sourceHeight, width, height, frames }) =>
+  frames * 3 * Float32Array.BYTES_PER_ELEMENT * (sourceWidth * sourceHeight + 4 * width * height);
 export const VIDEO_UPSCALE_RECIPE_ID = 'seedvr2';
 export const VIDEO_UPSCALE_NODE_ID = 'Anythingwhatiwant_UpscaleStudio';
 const documentation = 'https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_seedvr.py';
@@ -11,7 +20,7 @@ const plain = value => Boolean(value && typeof value === 'object' && !Array.isAr
 const leaf = value => value.split(/[\\/]/).at(-1).toLowerCase();
 const safeModelPath = value => typeof value === 'string' && value.length <= 500 && !/[<>:"|?*\x00-\x1f]/.test(value)
   && !value.split(/[\\/]/).some(part => !part || part === '.' || part === '..');
-const seedModel = value => safeModelPath(value) && /^seedvr2_(?:3b|7b)_(?:ema_)?(?:fp8_e4m3fn|fp16|bf16)\.safetensors$/.test(leaf(value));
+const seedModel = value => safeModelPath(value) && /^seedvr2_(?:(?:3b|7b)_(?:ema_)?(?:fp8_e4m3fn|fp16|bf16)|3b_int8_convrot)\.safetensors$/.test(leaf(value));
 // An unrelated VAE can expose identical generic sockets. Require the explicit
 // SeedVR2 filename; the ambiguous ema_vae_fp16 alias is not selected silently.
 const seedVae = value => safeModelPath(value) && /^seedvr2_ema_vae_(?:fp16|bf16)\.safetensors$/.test(leaf(value));
@@ -21,7 +30,6 @@ const nativeModules = {
   SeedVR2Preprocess: 'comfy_extras.nodes_seedvr', VAEEncodeTiled: 'nodes',
   SeedVR2Conditioning: 'comfy_extras.nodes_seedvr', KSampler: 'nodes', VAEDecodeTiled: 'nodes',
   SeedVR2PostProcessing: 'comfy_extras.nodes_seedvr', CreateVideo: 'comfy_extras.nodes_video', VideoTrim: 'comfy_extras.nodes_video',
-  SeedVR2TemporalChunk: 'comfy_extras.nodes_seedvr', SeedVR2TemporalMerge: 'comfy_extras.nodes_seedvr',
 };
 const contracts = {
   LoadVideo: { file: 'COMBO' }, GetVideoComponents: { video: 'VIDEO' },
@@ -34,18 +42,17 @@ const contracts = {
   VAEDecodeTiled: { samples: 'LATENT', vae: 'VAE', tile_size: 'INT', overlap: 'INT', temporal_size: 'INT', temporal_overlap: 'INT' },
   SeedVR2PostProcessing: { images: 'IMAGE', original_resized_images: 'IMAGE', color_correction_method: 'COMBO' },
   CreateVideo: { images: 'IMAGE', fps: 'FLOAT' }, VideoTrim: { video: 'VIDEO', trim: 'VIDEO_EDIT', strict_duration: 'BOOLEAN' },
-  SeedVR2TemporalChunk: { latent: 'LATENT', temporal_overlap: 'INT', chunking_mode: 'COMFY_DYNAMICCOMBO_V3' },
-  SeedVR2TemporalMerge: { latents: 'LATENT', temporal_overlap: 'INT' },
 };
 const outputs = {
   LoadVideo: ['VIDEO'], GetVideoComponents: ['IMAGE', 'AUDIO', 'FLOAT'], UNETLoader: ['MODEL'], VAELoader: ['VAE'],
   ImageScaleBy: ['IMAGE'], SeedVR2Preprocess: ['IMAGE'], VAEEncodeTiled: ['LATENT'], SeedVR2Conditioning: ['CONDITIONING', 'CONDITIONING'],
   KSampler: ['LATENT'], VAEDecodeTiled: ['IMAGE'], SeedVR2PostProcessing: ['IMAGE'], CreateVideo: ['VIDEO'], VideoTrim: ['VIDEO'],
-  SeedVR2TemporalChunk: ['LATENT', 'INT'], SeedVR2TemporalMerge: ['LATENT'],
 };
-const tileInputs = Object.freeze({ tile_size: 1024, overlap: 128, temporal_size: 4096, temporal_overlap: 8 });
+const tileInputs = Object.freeze({ tile_size: 512, overlap: 128, temporal_size: 64, temporal_overlap: 8 });
 const upscaleInputs = Object.freeze({ scale_mode: '2x', custom_scale: 2, max_edge: 0,
-  steps: 1, cfg: 1, sampler_name: 'euler', scheduler: 'simple', color_correction: 'lab', tile_size: 1024, tile_overlap: 128, video_chunk_frames: 9 });
+  steps: 1, cfg: 1, sampler_name: 'euler', scheduler: 'simple', color_correction: VIDEO_UPSCALE_PROCESSING.colorCorrection,
+  tile_size: VIDEO_UPSCALE_PROCESSING.vaeTileSize, tile_overlap: VIDEO_UPSCALE_PROCESSING.vaeTileOverlap,
+  video_chunk_frames: VIDEO_UPSCALE_PROCESSING.nativeTemporalChunkFrames });
 const accepts = (spec, value) => {
   const menu = choices(spec), type = kind(spec), options = spec?.[1] || {};
   if (menu) return Array.isArray(menu) && menu.includes(value);
@@ -60,20 +67,14 @@ function compatible(type, schema) {
     || Object.keys(schema.input.required || {}).some(name => !Object.hasOwn(contract, name))
     || !Object.entries(contract).every(([name, expected]) => kind(input[name]) === expected)
     || !outputs[type].every((output, index) => schema.output[index] === output)
-    || schema.output_is_list?.some((value, index) => Boolean(value) !== (type === 'SeedVR2TemporalChunk' && index === 0))) return false;
-  if (type === 'SeedVR2TemporalChunk') {
-    const manual = input.chunking_mode[1]?.options?.find(option => option.key === 'manual');
-    return schema.output_is_list?.[0] === true && accepts(input.temporal_overlap, 1)
-      && accepts(definitions({ input: manual?.inputs }).frames_per_chunk, 9);
-  }
-  if (type === 'SeedVR2TemporalMerge') return schema.is_input_list === true;
+    || schema.output_is_list?.some(Boolean)) return false;
   if (type === 'VideoTrim') return schema.output_node === true && input.trim[1]?.socketless === true
     && input.trim[1]?.features?.includes('trim');
   const fixed = {
     ImageScaleBy: { upscale_method: 'lanczos', scale_by: 2 },
     VAEEncodeTiled: tileInputs, VAEDecodeTiled: tileInputs,
     KSampler: { steps: 1, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1 },
-    SeedVR2PostProcessing: { color_correction_method: 'lab' },
+    SeedVR2PostProcessing: { color_correction_method: 'none' },
   }[type] || {};
   if (!Object.entries(fixed).every(([name, value]) => accepts(input[name], value))) return false;
   if (type === 'CreateVideo') return !input.codec || accepts(input.codec, 'none');
@@ -115,7 +116,8 @@ export function inspectVideoUpscaleCatalog({ schemas = {} } = {}) {
       : missingNodes.length ? `Update ComfyUI for compatible native video restoration nodes: ${missingNodes.join(', ')}.`
       : !models.length ? 'Choose an installed native SeedVR2 3B or 7B model.'
         : !vaes.length ? 'Install the explicitly named SeedVR2 VAE before restoring video.' : '',
-    nodeType: VIDEO_UPSCALE_NODE_ID, nodeMode: 'video', vaeMode: 'tiled', temporalWindows: true, audioHandledByFinalAssembly: true, documentation };
+    nodeType: VIDEO_UPSCALE_NODE_ID, nodeMode: 'video', vaeMode: 'tiled', temporalWindows: false,
+    processing: { ...VIDEO_UPSCALE_PROCESSING }, audioHandledByFinalAssembly: true, documentation };
   return { ...engine, engines: [structuredClone(engine)] };
 }
 
@@ -132,8 +134,9 @@ function normalize(settings, sourceVideo, catalog) {
     || ![sourceVideo.width, sourceVideo.height, sourceVideo.frameCount].every(Number.isSafeInteger)
     || sourceVideo.width < 2 || sourceVideo.height < 2 || sourceVideo.width > 4096 || sourceVideo.height > 4096
     || sourceVideo.width * sourceVideo.height > 8388608 || sourceVideo.frameCount < 1 || sourceVideo.frameCount > VIDEO_UPSCALE_LIMITS.maxFrames
-    || !Number.isFinite(sourceVideo.fps) || sourceVideo.fps < 1 || sourceVideo.fps > VIDEO_UPSCALE_LIMITS.maxFps) {
-    throw fail('invalid_video_upscale_source', 'Use a registered video window with at most nine frames and a valid frame rate.');
+    || !Number.isFinite(sourceVideo.fps) || sourceVideo.fps < 1 || sourceVideo.fps > VIDEO_UPSCALE_LIMITS.maxFps
+    || sourceVideo.frameCount / sourceVideo.fps > VIDEO_UPSCALE_LIMITS.maxDuration) {
+    throw fail('invalid_video_upscale_source', 'Use a registered video clip with a valid frame count and frame rate, within one hour.');
   }
   const width = settings.width ?? sourceVideo.width * scale, height = settings.height ?? sourceVideo.height * scale, seed = settings.seed ?? 0;
   if (![width, height].every(Number.isSafeInteger) || width < 2 || height < 2 || width % 2 || height % 2
@@ -141,6 +144,10 @@ function normalize(settings, sourceVideo, catalog) {
     || Math.max(width, height) > VIDEO_UPSCALE_LIMITS.maxSide || width * height > VIDEO_UPSCALE_LIMITS.maxPixels
     || !Number.isSafeInteger(seed) || seed < 0 || seed > VIDEO_UPSCALE_LIMITS.maxSeed) {
     throw fail('invalid_video_upscale_settings', 'Keep output within 2048 pixels per side and 2 megapixels, with even dimensions and a valid 32-bit seed.');
+  }
+  const estimated = estimateVideoUpscaleWorkingBytes({ sourceWidth: sourceVideo.width, sourceHeight: sourceVideo.height, width, height, frames: sourceVideo.frameCount });
+  if (!Number.isSafeInteger(estimated) || estimated > VIDEO_UPSCALE_LIMITS.maxWorkingBytes) {
+    throw Object.assign(fail('video_upscale_memory_limit', 'This selection exceeds AWIW’s 4 GiB decoded-video working-set budget. Select a shorter range or a smaller video; it will not be split into independent frame windows.'), { statusCode: 413 });
   }
   return { engine, scale, model, vae, width, height, seed };
 }
@@ -150,7 +157,7 @@ export function compileVideoUpscaleWorkflow({ schemas = {}, settings = {}, sourc
   const prompt = {}, add = (class_type, inputs, title) => {
     const id = String(Object.keys(prompt).length + 1); prompt[id] = { class_type, inputs, _meta: { title } }; return [id, 0];
   };
-  const video = add('LoadVideo', { file: sourceVideo.filename }, 'Bounded video restoration window');
+  const video = add('LoadVideo', { file: sourceVideo.filename }, 'Bounded full video restoration clip');
   // The public node owns SeedVR2 frame processing for both the canvas and the
   // app. Keep this route on its explicit VIDEO input so IMAGE batches retain
   // their independent-image behavior. Original clip audio is assembled later.
@@ -159,7 +166,7 @@ export function compileVideoUpscaleWorkflow({ schemas = {}, settings = {}, sourc
   // A no-op native trim renders this newly created VIDEO to ComfyUI's temp
   // folder. The job owner must copy the exact outputNodeId's temporary MP4
   // immediately, before a restart cleans temp; chunk files are not user assets.
-  const saved = add('VideoTrim', { video: [restored[0], 1], trim: {}, strict_duration: false }, 'Temporary restored video window');
+  const saved = add('VideoTrim', { video: [restored[0], 1], trim: {}, strict_duration: false }, 'Temporary restored video clip');
   validatePrompt(prompt);
   // LoadVideo lists only input-root files. Extend this compilation's menu with
   // the server-staged private subpath; shared environment schemas stay intact.
@@ -169,7 +176,8 @@ export function compileVideoUpscaleWorkflow({ schemas = {}, settings = {}, sourc
   else fileSpec[1].options = [...new Set([...choices(fileSpec), sourceVideo.filename])];
   const graph = graphFor(prompt, graphSchemas);
   graph.extra.awiw_composer = { version: 1, kind: 'video-upscale', recipeId: VIDEO_UPSCALE_RECIPE_ID,
-    settings: structuredClone(value), sourceWindow: { width: sourceVideo.width, height: sourceVideo.height, fps: sourceVideo.fps, frameCount: sourceVideo.frameCount } };
+    settings: structuredClone(value), processing: { ...VIDEO_UPSCALE_PROCESSING },
+    sourceClip: { width: sourceVideo.width, height: sourceVideo.height, fps: sourceVideo.fps, frameCount: sourceVideo.frameCount } };
   return { prompt, graph, name: 'AWIW · SeedVR2 video restoration', recipeId: VIDEO_UPSCALE_RECIPE_ID,
     settings: value, outputNodeId: saved[0] };
 }

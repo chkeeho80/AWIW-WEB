@@ -34,6 +34,7 @@ ComfyUI의 V3 노드 API와 Nodes 2.0 대응 프런트엔드를 사용합니다.
 - Model Studio의 비활성 checkpoint 이름이 diffusion 실행 정보에 섞이던 문제 수정.
 - LoRA 파일 교체 시 캐시 갱신과 빈 스택의 불필요한 가중치 참조 해제.
 - 0.1.2: Upscale Studio를 ComfyUI 내장 SeedVR2 실행으로 정리하고, 이전 설정의 안전한 변환과 외부 방식의 모델 재선택 안내를 추가했습니다.
+- 0.1.9: 영상 업스케일의 기본값을 시간축 분할 없는 전체 영상 처리로 바꿨습니다. Video chunk frames 0은 전체 영상, 5·9·13 등은 선택적인 수동 구간입니다. 기존에 저장된 수동 값과 이미지 설정은 보존하며, 영상의 VAE 타일·색상 보정 기준 설정을 안내합니다.
 - 0.1.8: Upscale Studio에 VIDEO 입력·출력을 추가했습니다. 내장 SeedVR2로 연속 프레임을 확대하고 원래 FPS·오디오를 유지합니다. Video chunk frames로 시간축 샘플링 구간 크기를 조절할 수 있으며 기존 이미지·IMAGE 배치 처리와 저장된 설정은 유지합니다.
 - 0.1.7: Generation Archive가 Model Studio의 실제 연결 출력과 이동 복구된 모델명을 추적합니다. 모델 종류에 맞는 폴더에서만 해시를 찾고, 기본 custom sampler의 guider 연결에서 모델과 프롬프트를 읽습니다.
 - 0.1.6: Prompt Generator는 지원이 확인된 Qwen·Gemma 조합에서 ComfyUI 0.38의 시스템 지시문 입력을 사용합니다. 별도 생각 과정 출력은 최종 프롬프트에서 제외하고 실행 상태에 기록합니다. 구버전·수동 템플릿·미확인 모델 조합은 기존 입력 결합을 유지합니다.

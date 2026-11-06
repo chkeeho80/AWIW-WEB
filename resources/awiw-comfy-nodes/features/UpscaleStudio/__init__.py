@@ -41,7 +41,8 @@ CORE_NODE_IDS = (
 )
 CORE_AUTO_VAE_NODE_IDS = ("VAEEncode", "VAEDecode")
 CORE_TILED_VAE_NODE_IDS = ("VAEEncodeTiled", "VAEDecodeTiled")
-CORE_VIDEO_NODE_IDS = ("SeedVR2TemporalChunk", "SeedVR2TemporalMerge", "CreateVideo")
+CORE_VIDEO_NODE_IDS = ("CreateVideo",)
+CORE_VIDEO_CHUNK_NODE_IDS = ("SeedVR2TemporalChunk", "SeedVR2TemporalMerge")
 
 _MODEL_SUFFIXES = {".safetensors", ".sft", ".pt", ".pth", ".bin", ".gguf"}
 
@@ -591,6 +592,7 @@ def _core_graph(
     loaded_vae: Any | None = None,
     id_prefix: str = "",
     video_chunk_frames: int | None = None,
+    video_mode: bool = False,
 ) -> Any:
     node_id = lambda value: f"{id_prefix}{value}" if id_prefix else value
     if loaded_model is None:
@@ -623,7 +625,7 @@ def _core_graph(
     # controls are user-adjustable here. Auto forwards none of these arguments.
     vae_tile_inputs = {
         "tile_size": tile_size, "overlap": tile_overlap,
-        "temporal_size": 4096, "temporal_overlap": 8,
+        "temporal_size": 64 if video_mode else 4096, "temporal_overlap": 8,
     } if tile_size else {}
     encoded = graph.node(
         "VAEEncodeTiled" if tile_size else "VAEEncode",
@@ -787,7 +789,7 @@ def _expand_upscale_studio(
     seed: Any | None = None,
     backend: Any = None,
     video: Any = None,
-    video_chunk_frames: Any = 9,
+    video_chunk_frames: Any = 0,
     **legacy_inputs: Any,
 ) -> dict[str, Any]:
     """Build the native graph; old native-only inputs remain compatible."""
@@ -810,12 +812,15 @@ def _expand_upscale_studio(
         raise ValueError("Upscale Studio: connect an image or a video.")
     video_components = None
     if video is not None:
-        missing_video_nodes = _missing_runtime_nodes(CORE_VIDEO_NODE_IDS)
+        chunk_frames = int(video_chunk_frames)
+        if (isinstance(video_chunk_frames, float) and not video_chunk_frames.is_integer()) or (
+            chunk_frames != 0 and (not 5 <= chunk_frames <= 129 or (chunk_frames - 1) % 4)
+        ):
+            raise ValueError("video_chunk_frames must be 0 (whole clip) or 4n+1 from 5 to 129 (5, 9, 13, …).")
+        video_nodes = CORE_VIDEO_NODE_IDS + (CORE_VIDEO_CHUNK_NODE_IDS if chunk_frames else ())
+        missing_video_nodes = _missing_runtime_nodes(video_nodes)
         if missing_video_nodes:
             raise RuntimeError("Upscale Studio video requires native ComfyUI nodes: " + ", ".join(missing_video_nodes))
-        chunk_frames = int(video_chunk_frames)
-        if not 5 <= chunk_frames <= 129 or (chunk_frames - 1) % 4:
-            raise ValueError("video_chunk_frames must be 4n+1 from 5 to 129 (5, 9, 13, …).")
         video_components = video.get_components()
         image = video_components.images
         frame_rate = float(video_components.frame_rate)
@@ -858,7 +863,7 @@ def _expand_upscale_studio(
         "weight_dtype": str(weight_dtype_decision["weight_dtype"]),
     }
     if video is not None:
-        output = _core_graph(graph, video_chunk_frames=chunk_frames, **core_arguments)
+        output = _core_graph(graph, video_mode=True, video_chunk_frames=chunk_frames or None, **core_arguments)
         video_inputs = {"images": output, "fps": frame_rate}
         if video_components.audio is not None:
             video_inputs["audio"] = video_components.audio
@@ -875,6 +880,7 @@ def _expand_upscale_studio(
         "batch_size": batch_size,
         "media_type": "video" if video is not None else "image",
         **({"frame_count": batch_size, "fps": frame_rate, "video_chunk_frames": chunk_frames,
+            "temporal_mode": "manual" if chunk_frames else "whole",
             "audio_preserved": video_components.audio is not None} if video is not None else {}),
         "actual_seed": actual_seed,
         "backend_seed": actual_seed,
@@ -900,7 +906,9 @@ def _expand_upscale_studio(
                 else "The requested scale is used without limiting."
             )
             + (
-                f" Video preserves {batch_size} frames, source FPS and audio; temporal sampling uses up to {chunk_frames} frames per chunk."
+                (f" Video preserves {batch_size} frames, source FPS and audio; "
+                 + (f"manual temporal sampling uses up to {chunk_frames} frames per chunk."
+                    if chunk_frames else "the complete clip is sampled together without temporal chunks."))
                 if video is not None else f" The {batch_size}-image batch preserves source order."
                 if batch_size > 1
                 else ""

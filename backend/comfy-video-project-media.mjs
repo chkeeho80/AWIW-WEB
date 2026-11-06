@@ -8,6 +8,7 @@ import { normalizeAudioTrack, AUDIO_TRACK_MAX_SECONDS, isAudioSourceRevision } f
 import { audioMixPlan } from './comfy-video-audio-filter.mjs';
 import { normalizeAudioCues, audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
 import { normalizeVideoColorTransform, videoColorTransformFilter } from './comfy-video-color-transform.mjs';
+import { VIDEO_UPSCALE_PROCESSING } from './comfy-video-upscale-workflow.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -566,7 +567,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           const duration = copyMp4 || direct ? first.duration : inputs.reduce((sum, input) => sum + Math.max(1, Math.round((input.trimEnd - input.trimStart) * fps)) / fps, 0);
           audioMixPlan(trackSettings, { audioDuration: trackInput.duration, videoDuration: duration, originalHasAudio: withOriginalAudio });
         }
-        let joined = first.path;
+        let joined = first.path, copiedUpscaleVideo = false;
         if (copyMp4) {
           await first.assertCurrent();
           joined = path.join(scratch, 'assembled.mp4');
@@ -593,7 +594,22 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
             // Independent short segments need monotonic decode timestamps: B
             // frame reordering can shorten two-frame clips during stream concat.
             const colorFilter = input.colorFilter;
-            await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', processed?.path || input.path, '-ss', String(processed ? 0 : input.trimStart), '-t', String(processed ? duration : input.trimEnd - input.trimStart), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps}${colorFilter ? ',' + colorFilter : ''}`, '-frames:v', String(frames), '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-bf', '0', '-pix_fmt', 'yuv420p', ...(colorFilter ? input.colorOptions : []), '-threads', '2', '-video_track_timescale', '90000', '-movflags', '+faststart', '-n', path.join(scratch, filename)], signal);
+            const processedInfo = processed ? await inspect(processed.path, signal) : null;
+            // A single compatible native result needs neither canvas fitting
+            // nor a second lossy encode. Mixed sequences retain normalization
+            // until their stream headers and timestamps can be made uniform.
+            const copyProcessed = processedInfo && inputs.length === 1 && !colorFilter && !input.colorTransform && !processedInfo.hdr
+              && processedInfo.copyVideo && processedInfo.container.split(',').includes('mp4')
+              && processedInfo.width === width && processedInfo.height === height && processedInfo.frameCount === frames
+              && Math.abs(processedInfo.fps - fps) < .000001 && Math.abs(processedInfo.duration - duration) < .000001;
+            if (copyProcessed) {
+              await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', processed.path,
+                '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-map_metadata:s', '-1', '-map_chapters', '-1',
+                '-c:v', 'copy', '-video_track_timescale', '90000', '-movflags', '+faststart', '-n', path.join(scratch, filename)], signal);
+              copiedUpscaleVideo = true;
+            } else {
+              await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', processed?.path || input.path, '-ss', String(processed ? 0 : input.trimStart), '-t', String(processed ? duration : input.trimEnd - input.trimStart), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps}${colorFilter ? ',' + colorFilter : ''}`, '-frames:v', String(frames), '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-bf', '0', '-pix_fmt', 'yuv420p', ...(colorFilter ? input.colorOptions : []), '-threads', '2', '-video_track_timescale', '90000', '-movflags', '+faststart', '-n', path.join(scratch, filename)], signal);
+            }
             await input.assertCurrent(); manifest.push(`file '${filename}'`, `duration ${duration}`);
             if (withOriginalAudio) {
               // PCM segments avoid codec priming gaps at each edit. Audio follows
@@ -612,7 +628,12 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           joined = path.join(scratch, 'assembled.mp4');
           const audioInput = withOriginalAudio ? ['-protocol_whitelist', 'file,pipe', '-f', 'concat', '-safe', '1', '-i', audioList] : [];
           const audioOutput = withOriginalAudio ? ['-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2'] : ['-an'];
-          await execute(ffmpegPath, ['-v', 'error', '-nostdin', '-protocol_whitelist', 'file,pipe', '-f', 'concat', '-safe', '1', '-i', list, ...audioInput, '-map', '0:v:0', ...audioOutput, '-c:v', 'copy', '-t', String(assembledDuration), '-threads', '2', '-map_metadata', '-1', '-movflags', '+faststart', '-n', joined], signal);
+          // The concat demuxer can prepend H.264 SPS/PPS to the first packet.
+          // An unchanged single upscale needs no concat and can retain its
+          // exact encoded packet payload while the original audio is restored.
+          const videoInput = copiedUpscaleVideo ? [...inputOptions, '-i', path.join(scratch, 'clip-0000.mp4')]
+            : ['-protocol_whitelist', 'file,pipe', '-f', 'concat', '-safe', '1', '-i', list];
+          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...videoInput, ...audioInput, '-map', '0:v:0', ...audioOutput, '-c:v', 'copy', '-t', String(assembledDuration), '-threads', '2', '-map_metadata', '-1', '-movflags', '+faststart', '-n', joined], signal);
         }
         let actual = direct ? { width: first.width, height: first.height, fps: first.fps, duration: first.duration, hasAudio: first.hasAudio } : await inspect(joined, signal), encoded = joined;
         if (trackInput) {
@@ -670,7 +691,8 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         const name = typeof body.name === 'string' ? body.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim().slice(0, 120) : '';
         const hasPreview = format === 'avi' || format === 'webp';
         const record = { version: 1, id, projectId: body.projectId, environmentId, name: name || 'Video project', filename: `${name || 'Video project'}.${format}`, format, extension: format, status: 'complete', mimeType: FORMATS[format], width: actual.width, height: actual.height, fps: actual.fps, duration: actual.duration, hasAudio: Boolean(actual.hasAudio), ...(actual.animationFrames ? { animationFrames: actual.animationFrames } : {}), hasPreview, ...(hasPreview ? { previewHasAudio } : {}), createdAt: new Date().toISOString(), ...(body.assemblyKey ? { assemblyKey: body.assemblyKey } : {}),
-          ...(settings ? { executionEnvironmentId, ...(body.executionBinding ? { executionBinding: structuredClone(body.executionBinding) } : {}), upscale: { ...settings, windowFrames: 9 } } : {}),
+          ...(settings ? { executionEnvironmentId, ...(body.executionBinding ? { executionBinding: structuredClone(body.executionBinding) } : {}),
+            upscale: { ...settings, processing: { ...VIDEO_UPSCALE_PROCESSING }, videoEncoding: copiedUpscaleVideo ? 'stream-copy' : 'normalized-h264' } } : {}),
           ...(body.musicVideo ? { musicVideo: structuredClone(body.musicVideo) } : {}),
           ...(trackInput ? { audioTrack: { ...trackSettings, sourceInfo: audioInfo(trackInput) } } : {}),
           ...(audioMix ? { audioMix, audioTimeMap: cueMixPlan.timeMap, audioMixMeasurement: { outputSampleRate: cueMixPlan.outputSampleRate,
