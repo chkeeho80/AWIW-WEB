@@ -417,12 +417,19 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     return new URLSearchParams({ q: state.query, group: state.group, sourceId: state.sourceId, ...(state.folder ? { folder: state.folder } : {}), status: state.status, metadata: state.metadata, family: state.base, sort: state.sort, view: 'summary', scope: getLibraryScope() === 'models' ? 'models' : 'all', purpose:state.purpose, ...(excludeOther ? { excludeOther: 'true' } : {}) });
   }
   function resetModelRange() {
-    if(state.quickView){state.quickView=false;state.selected='';state.detail=null;state.related=null;state.relatedLoading=false;state.relatedError='';++detailSequence;++relatedSequence;clearTimeout(relatedTimer);relatedTimer=null;}
     state.selectedIds.clear();
     const scroller=root?.querySelector('.asset-library-scroll');if(scroller)scroller.scrollTop=0;
     ++listSequence; listRequest?.controller.abort(); listRequest = null; appendRequest = null;
     state.rangeLimit = state.limit; state.items = []; state.total = 0;
     state.listError = ''; state.listLoading = false; state.listRetry = 'refresh';
+  }
+  function ensureQuickPreview(preferredId='') {
+    if(!root||state.selected&&!state.quickView)return;
+    if(state.items.some(item=>item.id===state.selected))return;
+    const item=state.items.find(item=>item.id===preferredId)||state.items[0];
+    if(item){void selectModel(item.id,{item,quick:true,history:false,automatic:true});return;}
+    if(state.selected){++detailSequence;++relatedSequence;clearTimeout(relatedTimer);relatedTimer=null;videos.pauseAll();}
+    Object.assign(state,{selected:'',quickView:false,detail:null,detailLoading:false,detailError:'',related:null,relatedLoading:false,relatedError:'',previewChoice:null,openingPreview:null});
   }
   async function loadModels({ quiet = false, append = false } = {}) {
     if (quiet && (queryTimer || composingQuery)) return;
@@ -459,6 +466,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         state.facets = { total: Number.isInteger(facets?.total) ? facets.total : null, libraryTotal: Number.isInteger(facets?.libraryTotal) ? facets.libraryTotal : null, purposes: facets?.purposes || [], groups: facets?.groups || [], bases: facets?.bases || [], statuses: facets?.statuses || [], familyGroups: facets?.familyGroups || [], folders: facets?.folders || [] };
         state.listError = '';
         for (const item of state.items) if (['ready', 'error'].includes(item.hashStatus)) state.hashPending.delete(item.id);
+        ensureQuickPreview();
       } catch (error) {
         if (active(token) && sequence === listSequence && !isAbort(error)) state.listError = error.message;
       } finally {
@@ -604,7 +612,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     }));
   }
   function needsMainPolling() { return !!state.syncJob || state.sources.some(s => isSourceRunning(s) || isCivitaiSourceRunning(s) || s.watchEnabled) || state.hashPending.size > 0 || state.detail?.hashStatus === 'hashing'; }
-  function needsEnrichmentPolling() { return !!state.selected && state.detailTab === 'file' && !!state.detail?.hash && !state.detail?.remoteOnly && Number(state.detail?.hashProfileVersion || 0) < 2 && ['pending', 'running'].includes(state.detail?.hashEnrichment?.status); }
+  function needsEnrichmentPolling() { return !!state.selected && !state.quickView && state.detailTab === 'file' && !!state.detail?.hash && !state.detail?.remoteOnly && Number(state.detail?.hashProfileVersion || 0) < 2 && ['pending', 'running'].includes(state.detail?.hashEnrichment?.status); }
   function needsPolling() { return needsMainPolling() || needsEnrichmentPolling(); }
   function schedulePoll() {
     clearTimeout(pollTimer); pollTimer = null;
@@ -764,11 +772,12 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   function selectModel(id,options={}) {
     if(!id||typeof id!=='string')return Promise.resolve();
     if(id.startsWith('civitai:')&&!/^civitai:[1-9]\d*$/.test(id)){toast(tr('invalidDetail'));return Promise.resolve();}
+    if(options.quick===true&&state.quickView&&state.selected===id){refresh();return Promise.resolve();}
     modelDownloads.close(); resetClassification();
     ++closeSequence;++detailSequence;++relatedSequence;
     clearTimeout(relatedTimer);relatedTimer=null;
     videos.pauseAll();
-    if(!state.selected&&root&&!(options.restoring&&listPosition))listPosition=captureListPosition();
+    if((!state.selected||state.quickView)&&root&&!options.automatic&&!(options.restoring&&listPosition))listPosition=captureListPosition();
     const origin=motion.capture(options.origin||null);
     state.openingPreview=origin?.src?{src:origin.src,width:Math.max(1,Math.round(origin.rect?.width||1)),height:Math.max(1,Math.round(origin.rect?.height||1))}:null;
     state.previewOpen=false;state.previewChoice=null;state.selected=id;state.quickView=options.quick===true;quickOrigin=state.quickView?options.origin||null:null;
@@ -779,18 +788,18 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     pendingEnter=!root;
     if(options.history!==false)onDetailChange({type:'model',id},options);
     if(!root)return Promise.resolve();
-    refresh();const rect=root.getBoundingClientRect?.();if(rect?.top<0)window.scrollTo?.({left:0,top:(window.scrollY||0)+rect.top-16,behavior:'instant'});
+    refresh();const rect=root.getBoundingClientRect?.();if(!options.automatic&&rect?.top<0)window.scrollTo?.({left:0,top:(window.scrollY||0)+rect.top-16,behavior:'instant'});
     if(!state.quickView)motion.enter();return Promise.all([loadDetail(id),loadRelated(id)]);
   }
   async function closeDetail(options={}){
     if(!state.selected)return;
     modelDownloads.close();
     videos.pauseAll();
-    const closing=++closeSequence,id=state.selected,wasQuick=state.quickView;++detailSequence;++relatedSequence;
-    clearTimeout(relatedTimer);relatedTimer=null;
-    const clear=()=>{if(closeSequence!==closing||state.selected!==id)return;resetClassification();state.previewOpen=false;state.previewChoice=null;state.openingPreview=null;state.selected='';state.quickView=false;state.detail=null;state.detailError='';state.detailLoading=false;state.related=null;state.relatedLoading=false;state.relatedError='';refresh();schedulePoll();restoreListPosition();};
+    const closing=++closeSequence,id=state.selected,wasQuick=state.quickView,keepCurrent=state.items.some(item=>item.id===id);let closed=false;
+    if(!keepCurrent){++detailSequence;++relatedSequence;clearTimeout(relatedTimer);relatedTimer=null;}
+    const clear=()=>{if(closeSequence!==closing||state.selected!==id)return;closed=true;resetClassification();state.previewOpen=false;state.previewChoice=null;state.openingPreview=null;if(keepCurrent)state.quickView=true;else{state.selected='';state.quickView=false;state.detail=null;state.detailError='';state.detailLoading=false;state.related=null;state.relatedLoading=false;state.relatedError='';ensureQuickPreview();}refresh();schedulePoll();restoreListPosition();};
     if(root&&!wasQuick)await motion.leave(clear);else clear();
-    if(closeSequence===closing&&!state.selected&&options.history!==false)onDetailChange(null,options);
+    if(closed&&!(state.selected&&!state.quickView)&&options.history!==false)onDetailChange(null,options);
   }
   function changeFilter(key, value) { state[key] = value; clearTimeout(queryTimer); queryTimer = null; resetModelRange(); loadModels(); }
   async function copy(value) { try { await navigator.clipboard.writeText(String(value)); toast(tr('copied'), {kind:'success'}); } catch { toast(tr('copyFailed'), {kind:'error'}); } }
@@ -885,8 +894,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       if (d.mFolderSelect) { const [sourceId,folder]=JSON.parse(d.mFolderSelect),source=state.sources.find(item=>item.id===sourceId);if(source){const purposeChanged=state.purpose!=='all';Object.assign(state,{scope:'folders',purpose:'all',group:'all',base:'all',sourceId});modelFolderAncestorKeys(source,folder).forEach(key=>state.expandedModelFolders.add(key));changeFilter('folder',folder);if(purposeChanged)void loadSources({quiet:true});}return; }
       if (d.mView) { state.view = d.mView === 'small' ? 'small' : 'large'; refresh(); return; }
       switch (d.mAction) {
-        case 'quick-details': if(state.selected&&state.quickView){state.quickView=false;onDetailChange({type:'model',id:state.selected},{origin:quickOrigin});refresh();motion.enter();}break;
-        case 'close-quick': closeDetail({history:false});break;
+        case 'quick-details': if(state.selected&&state.quickView){listPosition=captureListPosition();state.quickView=false;onDetailChange({type:'model',id:state.selected},{origin:quickOrigin});refresh();motion.enter();}break;
         case 'use-generation-model': useAsGenerationModel(d.value); break;
         case 'save-classification': void saveClassification(); break;
         case 'reload-classification': void loadClassification(state.selected, { preserveDraft: true }); break;
@@ -971,7 +979,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     const mountedEpoch=epoch,savedPosition=listPosition;let interrupted=false;
     const interruptRestore=()=>{interrupted=true;};
     for(const name of ['wheel','touchstart','pointerdown','keydown'])window.addEventListener?.(name,interruptRestore,{signal,passive:true});
-    const restoreMountedList=()=>{if(active(mountedEpoch)&&!state.selected&&!interrupted&&listPosition===savedPosition)restoreListPosition();};
+    const restoreMountedList=()=>{if(active(mountedEpoch)&&(!state.selected||state.quickView)&&!interrupted&&listPosition===savedPosition)restoreListPosition();};
     // Route rendering resets the window after mount. Restore in the next
     // microtask and once data settles, unless the user has started interacting.
     queueMicrotask(restoreMountedList);
@@ -979,7 +987,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   }
   function unmount() {
     resetClassification();
-    if(root&&!state.selected)listPosition=captureListPosition();
+    if(root&&(!state.selected||state.quickView))listPosition=captureListPosition();
     videos.dispose();
     modelDownloads.close();
     assetDelete.close();assetMove.close();assetRecordRemoval.close();provenance.dispose();fileActions.close();if(!pendingEnter)motion.dispose();
