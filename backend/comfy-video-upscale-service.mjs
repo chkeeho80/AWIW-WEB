@@ -1,12 +1,11 @@
 import { lstat, open, realpath } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { inspectVideoUpscaleCatalog, compileVideoUpscaleWorkflow, VIDEO_UPSCALE_LIMITS } from './comfy-video-upscale-workflow.mjs';
+import { inspectVideoUpscaleCatalog, compileVideoUpscaleWorkflow, normalizeVideoUpscaleSelection, VIDEO_UPSCALE_LIMITS, VIDEO_UPSCALE_RTX_NODE } from './comfy-video-upscale-workflow.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const MAX_UPLOAD = VIDEO_UPSCALE_LIMITS.maxStagedBytes;
 
 // AWIW Upscale Studio execution is shared with the Comfy canvas. Only this service's
@@ -21,17 +20,18 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
   async function inspect(id) {
     guard(); const environment = getEnvironment(id), connection = await check(environment);
     if (connection.connection !== 'connected') throw withComposerHint(fail(409, 'Start the selected ComfyUI environment before AI upscaling.'), { reasonCode: 'videoUpscaleEnvironment' });
-    return { environment, schemas: await request(environment, 'object_info') };
+    const schemas = await request(environment, 'object_info');
+    // Read the selected Comfy server, including remote installations. Host GPU
+    // detection must never stand in for that server's CUDA/RTX capabilities.
+    const systemStats = schemas[VIDEO_UPSCALE_RTX_NODE] ? await request(environment, 'system_stats').catch(() => null) : null;
+    return { environment, schemas, systemStats };
   }
   async function catalog(id) { return inspectVideoUpscaleCatalog(await inspect(id)); }
   async function validate(id, value) {
     guard();
-    if (!plain(value) || Object.keys(value).some(key => !['engine', 'model', 'vae', 'scale'].includes(key)) || value.engine !== 'seedvr2' || value.scale !== 2) throw fail(400, 'Choose SeedVR2 with 2× upscaling.');
-    const { schemas } = await inspect(id), info = inspectVideoUpscaleCatalog({ schemas });
-    const engine = info.engines?.find(item => item.id === value.engine);
-    if (!engine?.ready) throw withComposerHint(fail(409, 'AWIW Upscale Studio video support, native SeedVR2 nodes and compatible model files must be installed before upscaling.'), engine);
-    if (!engine.models.includes(value.model) || !engine.vaes.includes(value.vae)) throw withComposerHint(fail(400, 'Choose installed SeedVR2 model and VAE files.'), { reasonCode: 'videoUpscaleSelectFiles' });
-    return structuredClone(value);
+    const info = inspectVideoUpscaleCatalog(await inspect(id));
+    try { return normalizeVideoUpscaleSelection(value, info); }
+    catch (error) { if (error.code === 'video_upscale_setup_required') error.statusCode = 409; throw error; }
   }
   async function idle(environment) {
     const queue = await request(environment, 'queue');
@@ -50,7 +50,7 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
     guard(value.signal); const session = sessions.get(id);
     if (!session) throw fail(409, 'Begin a video upscale session before processing frames.');
     const signal = value.signal ? AbortSignal.any([session.controller.signal, value.signal]) : session.controller.signal;
-    const { environment, schemas, inputName } = session;
+    const { environment, schemas, systemStats, inputName } = session;
     await idle(environment); guard(signal);
     const info = await lstat(value.inputPath), actual = await realpath(value.inputPath);
     if (!info.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > MAX_UPLOAD) throw fail(413, 'The lossless video selection exceeds the 64 MiB upload budget. Select a shorter range or a smaller source video.');
@@ -62,7 +62,8 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
     guard(signal);
     const staged = 'awiw_video_upscale_inputs/' + inputName;
     const sourceVideo = { filename: staged, width: value.sourceWidth, height: value.sourceHeight, fps: value.fps, frameCount: value.frameCount };
-    const prepared = compileVideoUpscaleWorkflow({ schemas, sourceVideo, settings: { ...value.settings, width: value.width, height: value.height, seed: 0 }, filenamePrefix: 'AWIW/Video/Upscale/' + session.id });
+    const prepared = compileVideoUpscaleWorkflow({ schemas, systemStats, sourceVideo,
+      settings: { ...value.settings, width: value.width, height: value.height, ...(value.settings?.engine === 'rtx-vsr' ? {} : { seed: 0 }) } });
     const formData = new FormData();
     formData.set('image', new Blob([bytes], { type: 'video/x-matroska' }), inputName);
     formData.set('type', 'input'); formData.set('subfolder', 'awiw_video_upscale_inputs'); formData.set('overwrite', 'true');
@@ -73,7 +74,7 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
     await assertSessionBinding(id, session); guard(signal);
     const accepted = await submit(environment, { prompt: prepared.prompt, graph: prepared.graph, name: prepared.name,
       ...(session.executionBinding ? { executionBinding: session.executionBinding } : {}),
-      videoUpscale: { recipeId: 'seedvr2-video-upscale', settings: prepared.settings, outputNodeId: prepared.outputNodeId } });
+      videoUpscale: { recipeId: prepared.recipeId + '-video-upscale', settings: prepared.settings, outputNodeId: prepared.outputNodeId } });
     session.promptId = accepted.prompt_id;
     const started = Date.now(); let job;
     try {

@@ -42,7 +42,7 @@ const SETTING_NAMES = new Set([
     "core_model", "core_vae",
     "scale_mode", "custom_scale", "max_edge", "steps", "cfg",
     "sampler_name", "scheduler", "color_correction", "tile_size",
-    "tile_overlap", "seed_value", "video_chunk_frames",
+    "tile_overlap", "seed_value", "video_chunk_frames", "engine", "rtx_quality", "rtx_strength",
 ]);
 const AUTO_IMAGE_SOURCE = prioritizedImageAuto([
     IMAGE_REFINER_NODE_IDS,
@@ -63,9 +63,27 @@ function isCanonicalNode(node) {
 
 
 function reselectRequired(node, values) {
+    if (isRTX(values, node)) return false;
     return Boolean(node.properties?.[RESELECT_REQUIRED_PROPERTY])
         || values.core_model === REMOVED_EXTERNAL_MODEL
         || values.core_vae === REMOVED_EXTERNAL_MODEL;
+}
+
+
+function isRTX(values = {}, node = null) {
+    return String(values.engine ?? (node?.widgets ?? []).find(widget => widget?.name === "engine")?.value ?? "seedvr2") === "rtx-vsr";
+}
+
+
+function checkRTXAvailability(state) {
+    if (state.rtxAvailability !== "unchecked") return;
+    state.rtxAvailability = "checking";
+    if (typeof api.fetchApi !== "function") { state.rtxAvailability = "unknown"; return; }
+    Promise.resolve().then(() => api.fetchApi("/object_info/RTXVideoSuperResolution"))
+        .then(response => { if (!response.ok) throw new Error("RTX node unavailable"); return response.json(); })
+        .then(result => { state.rtxAvailability = result?.RTXVideoSuperResolution ? "available" : "missing"; })
+        .catch(() => { state.rtxAvailability = "missing"; })
+        .finally(() => { if (!state.panel?.disposed) state.panel?.sync(); });
 }
 
 
@@ -113,6 +131,7 @@ function nativeModelControl(state, name, label) {
     return {
         name,
         label,
+        disabled: values => isRTX(values, state.node),
         readValue: (_values, node, widget) => reselectRequired(node, modelValues(node))
             && !state.reselectedModels.has(name) ? REMOVED_EXTERNAL_MODEL : widget.value,
         writeValue: (value, _values, panel) => writeNativeModelSelection(state, name, value, panel),
@@ -356,9 +375,11 @@ function firstValue(output, name, fallback = null) {
 function parseExecution(output) {
     const raw = firstValue(output, "upscale_studio_status", null);
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-    if (raw.backend && String(raw.backend).trim().toLowerCase() !== "core") return null;
+    if (raw.backend && !["core", "rtx-vsr"].includes(String(raw.backend).trim().toLowerCase())) return null;
     return {
         status: String(raw.status ?? "complete"),
+        backend: String(raw.backend ?? "core"),
+        quality: String(raw.quality ?? ""),
         model: String(raw.model ?? ""),
         vae: String(raw.vae ?? ""),
         vaeMode: ["auto", "tiled"].includes(raw.vae_mode) ? raw.vae_mode : "",
@@ -400,6 +421,7 @@ function stateFor(node) {
         writingModel: null,
         serializationInstalled: false,
         serializationWidgets: new WeakSet(),
+        rtxAvailability: "unchecked",
     };
     NODE_STATES.set(node, state);
     return state;
@@ -527,10 +549,12 @@ function finishExecution(state, event, outcome) {
     state.running = false;
     if (outcome === "success" && state.pendingExecution) {
         state.lastExecution = { ...state.pendingExecution, status: "complete" };
-        storeV3LastSeed(state.node, state.lastExecution.actualSeed, {
-            signature: state.seedExecutionSignature,
-            source: state.lastExecution.seedSource,
-        });
+        if (state.lastExecution.backend !== "rtx-vsr") {
+            storeV3LastSeed(state.node, state.lastExecution.actualSeed, {
+                signature: state.seedExecutionSignature,
+                source: state.lastExecution.seedSource,
+            });
+        }
     } else if (outcome !== "success") {
         state.lastExecution = null;
         state.seedExecutionSignature = "";
@@ -697,17 +721,20 @@ function installPreviewPanel(node) {
         node,
         canvas: app.canvas,
         title: "Upscale Studio",
-        subtitle: "Restore detail with native ComfyUI SeedVR2.",
+        subtitle: "Upscale with SeedVR2 or optional NVIDIA RTX VSR.",
         identity: "upscale",
         minimumWidth: 300,
         configurePresentation: "integrated",
         primaryFields: [
+            { name: "engine", label: "Engine" },
             nativeModelControl(state, "core_model", "Diffusion model"),
             nativeModelControl(state, "core_vae", "VAE"),
         ],
         status: (values) => {
             const seed = seedContext(state, values);
             if (reselectRequired(node, values)) return "RESELECT MODELS";
+            if (isRTX(values, node) && !state.running && !state.lastExecution && state.rtxAvailability !== "available")
+                return state.rtxAvailability === "checking" ? "CHECKING RTX" : "CHECK RTX";
             if (state.running) return "UPSCALING";
             if (state.executionFailure) return state.executionFailure === "interrupted" ? "CANCELLED" : "FAILED";
             if (state.lastExecution) return "DONE";
@@ -719,6 +746,19 @@ function installPreviewPanel(node) {
                 state.source?.resolve?.(),
                 { empty: "No Image Refiner or VAE Decode image" },
             );
+            if (isRTX(values, node)) {
+                return {
+                    eyebrow: "UPSCALE · NVIDIA RTX VSR",
+                    badge: state.executionFailure ? "FAILED" : state.running ? "WORKING" : state.lastExecution ? "DONE" : state.rtxAvailability === "available" ? "RTX VSR" : "CHECK RTX",
+                    title: state.executionFailure ? "No completed RTX result was confirmed" : state.lastExecution?.targetSize || `${requestedScale(values)}× · ${String(values.rtx_quality ?? "ULTRA")}`,
+                    meta: [state.rtxAvailability === "missing"
+                        ? "Install the official ComfyUI Nvidia VFX Nodes and runtime in this Comfy environment."
+                        : state.rtxAvailability === "available" ? "Uses the installed official RTX Video Super Resolution node · 8-bit RGB."
+                            : "Checking the official RTX node in this Comfy environment; hardware/runtime readiness is not yet confirmed.",
+                        `STRENGTH ${Number(values.rtx_strength ?? 1)} · output dimensions must be divisible by 8`,
+                        "SeedVR2 model, VAE, seed and temporal chunk settings are not used.", source.label],
+                };
+            }
             const scale = requestedScale(values);
             const edge = Number(values.max_edge) || 0;
             const policy = "COMFY CORE · native SeedVR2";
@@ -797,8 +837,17 @@ function installPreviewPanel(node) {
                 sync(values) { scaleRail.sync(values); },
             },
         ],
-        configureLabel: (values) => `Configure · Comfy Core · ${requestedScale(values)}× · ${String(values.color_correction ?? "lab")}`,
+        configureLabel: (values) => isRTX(values, node) ? `Configure · RTX VSR · ${String(values.rtx_quality ?? "ULTRA")}` : `Configure · Comfy Core · ${requestedScale(values)}× · ${String(values.color_correction ?? "lab")}`,
         sections: [
+            {
+                title: "NVIDIA RTX VSR",
+                note: "Optional official extension. ULTRA is the general mode; HIGHBITRATE_ULTRA is intended for clean sources. Requires supported NVIDIA RTX hardware and its installed runtime.",
+                noteLayout: "stacked",
+                fields: [
+                    { name: "rtx_quality", label: "RTX quality", disabled: values => !isRTX(values, node) },
+                    { name: "rtx_strength", label: "RTX strength", disabled: values => !isRTX(values, node) },
+                ],
+            },
             {
                 title: "Core one-pass recipe",
                 note: "SeedVR2 distilled default: 1 step · CFG 1. Sampler and scheduler remain explicit.",
@@ -832,7 +881,7 @@ function installPreviewPanel(node) {
                 noteLayout: "stacked",
                 className: "awiw-upscale-v3-section",
                 fields: [{ name: "video_chunk_frames", label: "Video chunk frames", wide: true,
-                    disabled: () => !videoSourceActive(state),
+                    disabled: values => !videoSourceActive(state) || isRTX(values, node),
                     hint: "0 = Whole clip · optional 5, 9, 13, … frames" }],
             },
             {
@@ -863,6 +912,13 @@ function installPreviewPanel(node) {
         migrationNotice.hidden = !required;
         migrationNotice.dataset.visible = String(required);
         syncV3SeedStatusView(seedView, seedPresentation(state, values));
+        const rtx = isRTX(values, node);
+        seedView.root.hidden = rtx;
+        for (const name of ["steps", "cfg", "sampler_name", "scheduler", "color_correction", "tile_size", "tile_overlap", "seed_value"]) {
+            const control = panel.controls?.get(name)?.control;
+            if (rtx && control) control.disabled = true;
+        }
+        if (rtx) checkRTXAvailability(state);
     });
     state.source = createV3ImageSourcePicker({
         node,

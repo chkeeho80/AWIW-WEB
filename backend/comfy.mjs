@@ -3,7 +3,7 @@ import { resolve, join, extname } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
-import { createComfyTransport, validateComfyUrl } from './comfy-transport.mjs';
+import { createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
 import { createComfyImageHdr } from './comfy-image-hdr.mjs';
 import { createComposerModelPurposeFilter } from './composer-model-purpose-filter.mjs';
 import { filterImageModelInputs } from './comfy-image-workflow.mjs';
@@ -35,6 +35,7 @@ import { createComfyStateCommit } from './comfy-state-commit.mjs';
 import { prepareComfyLoraTransfer } from './comfy-lora-transfer.mjs';
 import { createComfyNodePack } from './comfy-node-pack.mjs';
 import { createComfyNodePackService } from './comfy-node-pack-service.mjs';
+import { createComfyNvidiaVfxService } from './comfy-nvidia-vfx-service.mjs';
 import { createComfyImageService, imageOutputLocation } from './comfy-image-service.mjs';
 import { createComfyImageMcp } from './comfy-image-mcp.mjs';
 import { createComfyImageEditService } from './comfy-image-edit-service.mjs';
@@ -87,13 +88,13 @@ const nativeTextRecipes = {
 
 export async function createComfyService({ dataDir, appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, radioAudioAssets, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task() }) {
   const lifecycle = createServiceLifecycle({ order: [
-    'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
+    'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
     'video-job-assets', 'music-job-assets', 'radio-job-assets', 'video-projects', 'video-delivery', 'director-film-media', 'video-project-media', 'video-audio-sources', 'video-storage', 'image-edits',
     'music', 'music-sources', 'radio', 'image-remix-runtime', 'video-ideas-runtime', 'video-prompt', 'video', 'video-sources', 'observation', 'resources', 'runtime', 'terminal',
     'management', 'model-notices', 'state',
   ] });
   const factories = { management: createComfyManagement, runtime: createComfyRuntime, managedSetup: createComfyManagedSetup, terminal: createComfyTerminal,
-    nodePack: createComfyNodePackService, image: createComfyImageService, imageEdits: createComfyImageEditService,
+    nodePack: createComfyNodePackService, nvidiaVfx: createComfyNvidiaVfxService, image: createComfyImageService, imageEdits: createComfyImageEditService,
     music: createComfyMusicService, musicSources: createComfyMusicSources, radio: createComfyRadioService, video: createComfyVideoService, videoPrompt: createComfyVideoPromptService,
     videoIdeasRuntime: createVideoIdeasComfyRuntime, imageRemixRuntime: createVideoIdeasComfyRuntime,
     videoSources: createComfyVideoSources, videoAudioSources: createVideoAudioSources, videoStorage: createVideoStorageInspector,
@@ -236,8 +237,10 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       return {...result,...(result.job?{job:{...result.job,executionBinding:lease.binding}}:{})};
     }catch(error){
       // A lost native acknowledgement may still own a live GPU job. Retain the
-      // durable reservation until its owner can be reconciled; never resubmit.
-      if(!dispatched)await lease.release({status:'failed'});
+      // durable reservation unless the transport confirmed native validation
+      // rejected it before queue admission; never resubmit an uncertain job.
+      const nativeRejected = isComfyPromptRejection(error);
+      if(!dispatched || nativeRejected)await lease.release({status:'failed',...(nativeRejected?{source:'native-validation-rejected'}:{})});
       throw error;
     }
   }
@@ -629,8 +632,9 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     const nodes = await Promise.all(entries.filter(e => !e.name.startsWith('.') && e.name !== '__pycache__').map(async e => ({ name: e.name, directory: e.isDirectory(), disabled: e.name.endsWith('.disabled'), hasRequirements: await stat(join(root, 'custom_nodes', e.name, 'requirements.txt')).then(s => s.isFile()).catch(() => false), hasInstallScript: await stat(join(root, 'custom_nodes', e.name, 'install.py')).then(s => s.isFile()).catch(() => false) })));
     return { root, nodes, available: true, version: await readFile(join(root, 'comfyui_version.py'), 'utf8').then(text => text.match(/__version__\s*=\s*["']([^"']+)/)?.[1] || '').catch(() => '') };
   }
-  let runtime, terminal, nodePackService, catalog, managedSetup;
+  let runtime, terminal, nodePackService, catalog, managedSetup, nvidiaVfx;
   const nodePackBusy = id => Boolean(nodePackService?.busy(id));
+  const nvidiaVfxBusy = id => Boolean(nvidiaVfx?.busy(id)), nvidiaRuntimeActions = new Set();
   async function inspectUpdateRuntime(item) {
     const id = item.id, activity = runtime?.activity(id);
     const blockedUpdate = (code, message, kind = 'runtime') => ({ canStopForUpdate: false, blocker: { kind, code, message } });
@@ -661,27 +665,43 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     return { canStopForUpdate: true, runId: current.runtime.id };
   }
   const management = await lifecycle.start('management', () => factories.management({ dir, recoveryDir:join(resolve(dataDir),'recovery','comfy'), getEnv: env, saveEnvironments: save, log, onActivity,
-    isEnvironmentBusy: id => Boolean(sharedMutationBusy(id) || catalog?.environmentBusy(id) || runtime?.isActive(id) || terminal?.isBusy(id) || nodePackBusy(id) || videoProjects?.busy(id)),
+    isEnvironmentBusy: id => Boolean(sharedMutationBusy(id) || catalog?.environmentBusy(id) || runtime?.isActive(id) || terminal?.isBusy(id) || nodePackBusy(id) || nvidiaVfxBusy(id) || videoProjects?.busy(id)),
     getEnvironmentActivity: id => ({ runtime: runtime?.activity(id) || { state: 'stopped', owned: false, pid: null }, consoleBusy: Boolean(terminal?.isBusy(id)), maintenanceBusy: nodePackBusy(id) }),
     inspectUpdateRuntime,
     stopUpdateRuntime: (item, { runId }) => runtime.operations.stopRuntime({ environmentId: item.id, runId, view: 'summary' }) }));
-  const maintenanceBusy = id => nodePackBusy(id) || management.hasActiveAction(id) || Boolean(managedSetup?.isAcceleratorBusy?.(id)) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status));
-  const managementBusy = id => Boolean(catalog?.environmentBusy(id)) || maintenanceBusy(id) || sharedMutationBusy(id);
+  const maintenanceBusy = (id, includeNvidia = true) => nodePackBusy(id) || includeNvidia && nvidiaVfxBusy(id) || management.hasActiveAction(id) || Boolean(managedSetup?.isAcceleratorBusy?.(id)) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status));
+  const managementBusy = (id, includeNvidia = true) => Boolean(catalog?.environmentBusy(id)) || maintenanceBusy(id, includeNvidia) || sharedMutationBusy(id);
   runtime = await lifecycle.start('runtime', () => factories.runtime({ dir, appRoot, getEnv: env, log, onActivity,
     isClosing: () => stopping || lifecycle.closing,
-    isEnvironmentBusy: id => managementBusy(id) || Boolean(terminal?.isBusy(id)) || Boolean(videoProjects?.busy(id)) }));
+    isEnvironmentBusy: id => managementBusy(id, !nvidiaRuntimeActions.has(id)) || Boolean(terminal?.isBusy(id)) || Boolean(videoProjects?.busy(id)) }));
   terminal = await lifecycle.start('terminal', () => factories.terminal({ dir, getEnv: env, log, isEnvironmentBusy: managementBusy }));
   const catalogExternalBusy = id => maintenanceBusy(id) || sharedMutationBusy(id) || runtime.isActive(id) || terminal.isActive(id) || externalEnvironmentBusy(id)
     || Boolean(videoProjects?.busy(id) || managedSetup?.isEnvironmentBusy?.(id));
   const environmentBusy = id => Boolean(catalog?.environmentBusy(id)) || catalogExternalBusy(id);
   // Node-pack guards run again after acquiring their own root reservation.
   // Observe other owners here without treating that reservation as a conflict.
-  const nodePackExternalBusy = id => Boolean(catalog?.environmentBusy(id) || management.hasActiveAction(id)
+  const nodePackExternalBusy = id => Boolean(catalog?.environmentBusy(id) || nvidiaVfxBusy(id) || management.hasActiveAction(id)
     || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status))
     || sharedMutationBusy(id) || runtime.isActive(id) || terminal.isActive(id) || externalEnvironmentBusy(id) || videoProjects?.busy(id));
   nodePackService = await lifecycle.start('node-pack', () => factories.nodePack({
     pack: createComfyNodePack({bundleDir: fileURLToPath(new URL('../resources/awiw-comfy-nodes', import.meta.url)),recoveryDir:join(resolve(dataDir),'recovery','awiw-nodes')}),
     getEnvironment: env, getEnvironments:()=>state.environments, request, isBusy: nodePackExternalBusy, runtimeActive: id => runtime.isActive(id), onActivity,
+  }));
+  const nvidiaRuntimeAction = async (method, body) => {
+    nvidiaRuntimeActions.add(body.environmentId);
+    try { return await runtime.operations[method](body); } finally { nvidiaRuntimeActions.delete(body.environmentId); }
+  };
+  nvidiaVfx = await lifecycle.start('nvidia-vfx', () => factories.nvidiaVfx({
+    getEnvironment: env, getEnvironments: () => state.environments, request,
+    cacheDir: join(resolve(dataDir), 'comfy', 'optional-nvidia-vfx'), onActivity,
+    readRuntime: body => runtime.operations.readRuntime(body),
+    stopRuntime: body => nvidiaRuntimeAction('stopRuntime', body), startRuntime: body => nvidiaRuntimeAction('startRuntime', body),
+    isBusy: id => Boolean(sharedMutationBusy(id) || catalog?.environmentBusy(id) || nodePackBusy(id) || terminal?.isBusy(id)
+      || management.hasActiveAction(id) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status))
+      || managedSetup?.isEnvironmentBusy?.(id) || managedSetup?.isAcceleratorBusy?.(id) || externalEnvironmentBusy(id)
+      || pendingSubmissions.get(id)?.count || videoProjects?.busy(id) || videoUpscale?.busy(id)
+      || videoService?.isPreparing?.(id) || videoPromptService?.isPreparing?.(id) || videoIdeasRuntime?.isPreparing?.(id)
+      || imageRemixRuntime?.isPreparing?.(id) || musicService?.isPreparing?.(id) || radioService?.isPreparing?.(id)),
   }));
   const modelPurposeFilter = createComposerModelPurposeFilter({
     getContext: id => ({ environment: publicEnv(env(id)), launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }),
@@ -1166,6 +1186,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     }
     if (lifecycle.closing && path.startsWith('/api/comfy')) throw fail(503, 'ComfyUI services are shutting down.');
     if (!path.startsWith('/api/comfy')) return null;
+    const nvidiaVfxResult = await nvidiaVfx.handle({ method, path, body }); if (nvidiaVfxResult) return nvidiaVfxResult;
     const setupResult = await managedSetup.handle({ method, path, query, body, signal }); if (setupResult) return setupResult;
     const noticeResult = await modelNotices.handle({ method, path, body }); if (noticeResult) return noticeResult;
     const environmentResult = await environmentMcpHttp({ method, path, query, body, signal }); if (environmentResult) return environmentResult;
@@ -1290,7 +1311,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     },
     listEnvironments: environments.list,
     getModelHubEnvironment: id => ({ environment: environments.get(id), launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }),
-    activityJobs: ({activeOnly=false}={}) => [...state.jobs, ...management.jobs(), ...(managedSetup?.activityJobs?.() || [])]
+    activityJobs: ({activeOnly=false}={}) => [...state.jobs, ...management.jobs(), ...(managedSetup?.activityJobs?.() || []), ...(nvidiaVfx?.activityJobs?.() || [])]
       .filter(job=>!activeOnly||['submitting','unknown','queued','running'].includes(job.status))
       .map(job => ({ ...(activeOnly&&job.kind==='execution'?composerJobSnapshot(job):job),
       environmentName: state.environments.find(item => item.id === job.environmentId)?.name || job.environmentName || 'Removed environment' })),

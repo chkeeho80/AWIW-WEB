@@ -10,6 +10,8 @@ if __package__ == "nodes":
         DEFAULT_TILE_SIZE,
         MAX_SEED,
         SCALE_MODES,
+        UPSCALE_ENGINES,
+        RTX_QUALITY_OPTIONS,
         _core_model_options,
         _core_vae_options,
         _expand_upscale_studio,
@@ -22,6 +24,8 @@ else:
         DEFAULT_TILE_SIZE,
         MAX_SEED,
         SCALE_MODES,
+        UPSCALE_ENGINES,
+        RTX_QUALITY_OPTIONS,
         _core_model_options,
         _core_vae_options,
         _expand_upscale_studio,
@@ -54,7 +58,7 @@ def create_upscale_studio(api: Any) -> type:
                 category="Anythingwhatiwant/Image",
                 search_aliases=["seedvr2", "video upscale", "image upscale"],
                 description=(
-                    "Upscale images or a video with installed native SeedVR2. "
+                    "Upscale images or a video with native SeedVR2 or an optional official RTX VSR node. "
                     "Connect image OR video. The video output keeps source FPS and audio. "
                     "Models are never downloaded automatically."
                 ),
@@ -70,6 +74,7 @@ def create_upscale_studio(api: Any) -> type:
                         display_name="Core model",
                         options=core_models,
                         default=core_models[0],
+                        optional=True,
                         socketless=True,
                     ),
                     io.Combo.Input(
@@ -77,6 +82,7 @@ def create_upscale_studio(api: Any) -> type:
                         display_name="Core VAE",
                         options=core_vaes,
                         default=core_vaes[0],
+                        optional=True,
                         socketless=True,
                     ),
                     io.Combo.Input(
@@ -84,6 +90,7 @@ def create_upscale_studio(api: Any) -> type:
                         display_name="Scale",
                         options=list(SCALE_MODES),
                         default="4x",
+                        optional=True,
                         socketless=True,
                     ),
                     io.Float.Input(
@@ -94,6 +101,7 @@ def create_upscale_studio(api: Any) -> type:
                         max=8.0,
                         step=0.05,
                         round=0.01,
+                        optional=True,
                         socketless=True,
                     ),
                     io.Int.Input(
@@ -103,6 +111,7 @@ def create_upscale_studio(api: Any) -> type:
                         min=0,
                         max=32768,
                         step=64,
+                        optional=True,
                         socketless=True,
                     ),
                     io.Int.Input(
@@ -112,6 +121,7 @@ def create_upscale_studio(api: Any) -> type:
                         min=1,
                         max=1000,
                         step=1,
+                        optional=True,
                         socketless=True,
                     ),
                     io.Float.Input(
@@ -122,6 +132,7 @@ def create_upscale_studio(api: Any) -> type:
                         max=100.0,
                         step=0.1,
                         round=0.01,
+                        optional=True,
                         socketless=True,
                     ),
                     io.Combo.Input(
@@ -129,6 +140,7 @@ def create_upscale_studio(api: Any) -> type:
                         display_name="Sampler",
                         options=samplers,
                         default=_preferred_default(samplers, "euler"),
+                        optional=True,
                         socketless=True,
                     ),
                     io.Combo.Input(
@@ -136,6 +148,7 @@ def create_upscale_studio(api: Any) -> type:
                         display_name="Scheduler",
                         options=schedulers,
                         default=_preferred_default(schedulers, "simple"),
+                        optional=True,
                         socketless=True,
                     ),
                     io.Combo.Input(
@@ -143,6 +156,7 @@ def create_upscale_studio(api: Any) -> type:
                         display_name="Color correction",
                         options=list(COLOR_CORRECTION_METHODS),
                         default="lab",
+                        optional=True,
                         socketless=True,
                     ),
                     io.Int.Input(
@@ -156,6 +170,7 @@ def create_upscale_studio(api: Any) -> type:
                             "0 = Auto: let ComfyUI select VAE memory handling. "
                             "Use 64 or more for manual tiled encoding and decoding."
                         ),
+                        optional=True,
                         socketless=True,
                     ),
                     io.Int.Input(
@@ -166,6 +181,7 @@ def create_upscale_studio(api: Any) -> type:
                         max=1024,
                         step=8,
                         tooltip="Used only with a manual VAE tile size; ignored in Auto mode.",
+                        optional=True,
                         socketless=True,
                     ),
                     io.Int.Input(
@@ -202,6 +218,32 @@ def create_upscale_studio(api: Any) -> type:
                         optional=True,
                         socketless=True,
                         tooltip="0 = whole clip (default, no temporal splitting). Optional manual chunks: 5, 9, 13, … 129. Video only.",
+                    ),
+                    io.Combo.Input(
+                        "engine",
+                        display_name="Engine",
+                        options=list(UPSCALE_ENGINES),
+                        default="seedvr2",
+                        optional=True,
+                        socketless=True,
+                    ),
+                    io.Combo.Input(
+                        "rtx_quality",
+                        display_name="RTX quality",
+                        options=list(RTX_QUALITY_OPTIONS),
+                        default="ULTRA",
+                        optional=True,
+                        socketless=True,
+                    ),
+                    io.Float.Input(
+                        "rtx_strength",
+                        display_name="RTX strength",
+                        default=1.0,
+                        min=0.0,
+                        max=1.0,
+                        step=0.01,
+                        optional=True,
+                        socketless=True,
                     ),
                 ],
                 outputs=[io.Image.Output("image"), io.Video.Output("video")],

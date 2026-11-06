@@ -32,7 +32,7 @@ def migrate_upscale_workflow_node(node, graph):
     values = node.get("widgets_values")
     if values is not None and not isinstance(values, list):
         raise ValueError("Upscale Studio: unrecognized saved settings; no settings were guessed.")
-    if values and len(values) not in (len(OLD_WIDGETS), len(CURRENT_WIDGETS), len(CURRENT_WIDGETS) + 1):
+    if values and len(values) not in (len(OLD_WIDGETS), len(CURRENT_WIDGETS), len(CURRENT_WIDGETS) + 1, len(CURRENT_WIDGETS) + 4):
         raise ValueError("Upscale Studio: unrecognized saved widget order; no settings were guessed.")
     sockets = node.get("inputs")
     links = graph.get("links", [])
@@ -61,7 +61,7 @@ def migrate_upscale_workflow_node(node, graph):
                 name: deepcopy(old[name]) for name in OLD_WIDGETS if name in REMOVED_INPUTS
             }
     current_values = node.get("widgets_values")
-    if isinstance(current_values, list) and len(current_values) in (len(CURRENT_WIDGETS), len(CURRENT_WIDGETS) + 1) and RESELECT_VALUE in current_values[:2]:
+    if isinstance(current_values, list) and len(current_values) in (len(CURRENT_WIDGETS), len(CURRENT_WIDGETS) + 1, len(CURRENT_WIDGETS) + 4) and RESELECT_VALUE in current_values[:2]:
         node.setdefault("properties", {})["awiw_upscale_studio_reselect_required"] = True
     if not isinstance(sockets, list):
         return

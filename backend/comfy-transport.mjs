@@ -5,6 +5,12 @@ const fail = (statusCode, message, details) => Object.assign(new Error(message),
 const loopback = host => host === 'localhost' || host === '::1' || /^127\./.test(host);
 const forbidden = host => /^(169\.254\.|0\.|224\.|ff|fe[89ab]|::ffff:)/i.test(host) || ['169.254.169.254', 'metadata.google.internal', '0.0.0.0', '::'].includes(host);
 const RELAY_VIDEO_MAX_BYTES = 512 * 1024 ** 2;
+// Only the transport can establish that the native prompt endpoint refused a
+// workflow before queue admission. Caller-shaped errors and lost replies are
+// deliberately not evidence that a GPU reservation can be released.
+const promptRejections = new WeakSet();
+const promptRejectionTypes = new Set(['invalid_prompt_id', 'no_prompt', 'missing_node_type', 'prompt_no_outputs', 'prompt_outputs_failed_validation']);
+export const isComfyPromptRejection = error => error instanceof Error && promptRejections.has(error);
 
 export async function validateComfyUrl(value, { resolveDns = true, lookupImpl = lookup } = {}) {
   let url; try { url = new URL(value); } catch { throw fail(400, 'Enter a valid ComfyUI HTTP or HTTPS address.'); }
@@ -79,6 +85,10 @@ export function createComfyTransport({ isClosing = () => false, log = () => {}, 
         const message = payload?.error?.message || payload?.error || `ComfyUI returned HTTP ${response.status}.`;
         const error = fail(response.status === 400 ? 400 : 502, typeof message === 'string' ? message : JSON.stringify(message), payload?.node_errors);
         error.upstreamStatus = response.status;
+        if (method === 'POST' && path === 'prompt' && response.status === 400
+          && promptRejectionTypes.has(payload?.error?.type)
+          && payload?.node_errors && typeof payload.node_errors === 'object' && !Array.isArray(payload.node_errors)
+          && !Object.hasOwn(payload, 'prompt_id')) promptRejections.add(error);
         if (reportErrors) log(item.id, 'error', error.message, payload?.node_errors);
         throw error;
       }

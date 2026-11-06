@@ -23,6 +23,9 @@ EXTERNAL_REMOVED_MESSAGE = (
 
 SCALE_MODES = ("2x", "4x", "custom")
 COLOR_CORRECTION_METHODS = ("lab", "wavelet", "adain", "none")
+UPSCALE_ENGINES = ("seedvr2", "rtx-vsr")
+RTX_QUALITY_OPTIONS = ("ULTRA", "HIGHBITRATE_ULTRA")
+RTX_NODE_ID = "RTXVideoSuperResolution"
 DEFAULT_TILE_SIZE = 0  # Native automatic VAE memory handling for new nodes.
 
 NO_CORE_MODEL = "No native SeedVR2 diffusion model installed"
@@ -770,34 +773,82 @@ def _core_image_batch_graph(
     return combined
 
 
+def _expand_rtx_upscale(*, image: Any, plan: dict[str, Any], video_components: Any,
+                       frame_rate: float | None, quality: Any, strength: Any) -> dict[str, Any]:
+    """Delegate to an already installed official RTX node, without importing its SDK."""
+    if RTX_NODE_ID not in _runtime_node_mappings():
+        raise RuntimeError("RTX Video Super Resolution is unavailable. Install the official ComfyUI Nvidia VFX Nodes and its runtime in this Comfy environment; SeedVR2 remains available separately.")
+    selected_quality = str(quality)
+    if selected_quality not in RTX_QUALITY_OPTIONS or selected_quality not in _runtime_input_options(RTX_NODE_ID, "quality", []):
+        raise ValueError("Choose an installed RTX upscaling quality: ULTRA or HIGHBITRATE_ULTRA.")
+    if "8-bit RGB" not in _runtime_input_options(RTX_NODE_ID, "image_encoding", []):
+        raise RuntimeError("The installed RTX node does not provide the required 8-bit RGB input contract.")
+    actual_strength = float(strength)
+    if not math.isfinite(actual_strength) or not 0 <= actual_strength <= 1:
+        raise ValueError("rtx_strength must be between 0 and 1.")
+    width, height = int(plan["target_width"]), int(plan["target_height"])
+    if not 1 <= plan["effective_scale"] <= 4 or min(width, height) < 8 or max(width, height) > 8192 or width % 8 or height % 8:
+        raise ValueError("RTX upscaling needs a 1–4× effective scale and output dimensions divisible by 8, between 8 and 8192 pixels. Choose a compatible size; output is not silently rounded or resized.")
+    graph = _graph_builder_class()()
+    output = graph.node(RTX_NODE_ID, id="rtx_super_resolution", images=image,
+        resize_type="scale by multiplier", quality=selected_quality, strength=actual_strength,
+        image_encoding="8-bit RGB", **{"resize_type.scale": float(plan["effective_scale"])}).out(0)
+    output_video = None
+    if video_components is not None:
+        video_inputs = {"images": output, "fps": frame_rate}
+        if video_components.audio is not None:
+            video_inputs["audio"] = video_components.audio
+        output_video = graph.node("CreateVideo", id="rtx_video", **video_inputs).out(0)
+    status = {"status": "prepared", "backend": "rtx-vsr", "engine": "rtx-vsr",
+        "media_type": "video" if video_components is not None else "image", "batch_size": int(plan["batch_size"]),
+        "model": "RTX Video Super Resolution", "vae": "Not used", "vae_mode": "not-used",
+        "quality": selected_quality, "strength": actual_strength, "image_encoding": "8-bit RGB",
+        "actual_seed": None, "seed_source": "not-used", "attention": "NVIDIA Video Effects",
+        "scale_mode": "custom" if plan["requested_scale"] not in (2, 4) else f"{int(plan['requested_scale'])}x",
+        "requested_scale": round(float(plan["requested_scale"]), 4), "effective_scale": round(float(plan["effective_scale"]), 4),
+        "max_edge": int(plan["max_edge"]), "input_size": f"{plan['input_width']} x {plan['input_height']}",
+        "target_size": f"{width} x {height}",
+        "message": "The installed official RTX node processes the source frames. SeedVR2 models, VAE, temporal chunks and seed are not used.",
+        **({"frame_count": int(plan["batch_size"]), "fps": frame_rate,
+            "audio_preserved": video_components.audio is not None} if video_components is not None else {})}
+    return {"ui": {"upscale_studio_status": [status]}, "result": (output, output_video), "expand": graph.finalize()}
+
+
 def _expand_upscale_studio(
     *,
     image: Any = None,
-    core_model: Any,
-    core_vae: Any,
-    scale_mode: Any,
-    custom_scale: Any,
-    max_edge: Any,
-    steps: Any,
-    cfg: Any,
-    sampler_name: Any,
-    scheduler: Any,
-    color_correction: Any,
-    tile_size: Any,
-    tile_overlap: Any,
+    core_model: Any = None,
+    core_vae: Any = None,
+    scale_mode: Any = "4x",
+    custom_scale: Any = 4.0,
+    max_edge: Any = 4096,
+    steps: Any = 1,
+    cfg: Any = 1.0,
+    sampler_name: Any = "euler",
+    scheduler: Any = "simple",
+    color_correction: Any = "lab",
+    tile_size: Any = DEFAULT_TILE_SIZE,
+    tile_overlap: Any = 128,
     seed_value: Any = 0,
     seed: Any | None = None,
     backend: Any = None,
     video: Any = None,
     video_chunk_frames: Any = 0,
+    engine: Any = "seedvr2",
+    rtx_quality: Any = "ULTRA",
+    rtx_strength: Any = 1.0,
     **legacy_inputs: Any,
 ) -> dict[str, Any]:
     """Build the native graph; old native-only inputs remain compatible."""
 
     # API prompts saved before removal may still carry these obsolete fields.
     # Never inspect their paths, devices, extension schemas or model contents.
-    _legacy_backend(backend)
-    _reject_removed_selection(core_model, core_vae)
+    selected_engine = str(engine or "seedvr2").strip().casefold()
+    if selected_engine not in UPSCALE_ENGINES:
+        raise ValueError("engine must be seedvr2 or rtx-vsr.")
+    if selected_engine == "seedvr2":
+        _legacy_backend(backend)
+        _reject_removed_selection(core_model, core_vae)
     obsolete = {
         "external_model", "external_vae", "external_device",
         "external_offload_device", "cache_model", "blocks_to_swap", "attention_mode",
@@ -812,10 +863,10 @@ def _expand_upscale_studio(
         raise ValueError("Upscale Studio: connect an image or a video.")
     video_components = None
     if video is not None:
-        chunk_frames = int(video_chunk_frames)
-        if (isinstance(video_chunk_frames, float) and not video_chunk_frames.is_integer()) or (
+        chunk_frames = int(video_chunk_frames) if selected_engine == "seedvr2" else 0
+        if selected_engine == "seedvr2" and ((isinstance(video_chunk_frames, float) and not video_chunk_frames.is_integer()) or (
             chunk_frames != 0 and (not 5 <= chunk_frames <= 129 or (chunk_frames - 1) % 4)
-        ):
+        )):
             raise ValueError("video_chunk_frames must be 0 (whole clip) or 4n+1 from 5 to 129 (5, 9, 13, …).")
         video_nodes = CORE_VIDEO_NODE_IDS + (CORE_VIDEO_CHUNK_NODE_IDS if chunk_frames else ())
         missing_video_nodes = _missing_runtime_nodes(video_nodes)
@@ -828,6 +879,10 @@ def _expand_upscale_studio(
             raise ValueError("Upscale Studio video frame rate must be between 1 and 120 FPS.")
     plan = _scale_plan(image, scale_mode, custom_scale, max_edge)
     batch_size = int(plan.get("batch_size", 1))
+    if selected_engine == "rtx-vsr":
+        return _expand_rtx_upscale(image=image, plan=plan, video_components=video_components,
+            frame_rate=frame_rate if video is not None else None,
+            quality=rtx_quality, strength=rtx_strength)
     actual_seed = max(
         0,
         min(MAX_SEED, int(seed_value if seed is None else seed)),

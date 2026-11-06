@@ -8,7 +8,7 @@ import { normalizeAudioTrack, AUDIO_TRACK_MAX_SECONDS, isAudioSourceRevision } f
 import { audioMixPlan } from './comfy-video-audio-filter.mjs';
 import { normalizeAudioCues, audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
 import { normalizeVideoColorTransform, videoColorTransformFilter } from './comfy-video-color-transform.mjs';
-import { VIDEO_UPSCALE_PROCESSING } from './comfy-video-upscale-workflow.mjs';
+import { VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing } from './comfy-video-upscale-workflow.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -550,6 +550,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         const fps = body.fps === undefined ? Math.min(60, inputs[0].fps) : Number(body.fps);
         if (!Number.isFinite(fps) || fps < 1 || fps > 60 || width * height > 8388608) throw fail(400, 'Choose up to 60 FPS and at most 8 megapixels for the export.');
         if (settings && (Math.max(width, height) > 2048 || width * height > 2097152)) throw fail(413, 'AI video upscaling currently supports a longest side of 2048 pixels and 2 megapixels per frame.');
+        if (settings?.engine === VIDEO_UPSCALE_RTX_ENGINE && (width % 8 || height % 8)) throw fail(400, 'RTX VSR requires exact output dimensions divisible by 8. Choose a source whose width and height are divisible by 4; automatic rounding is not used.');
         const report = progress => body.onProgress?.({ ...progress, clipCount: inputs.length });
         await report({ stage: 'preparing' });
         if (format === 'webp') validateAnimatedWebpExport({ width, height, fps, durations: inputs.map(input => input.trimEnd - input.trimStart) });
@@ -700,7 +701,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         const hasPreview = format === 'avi' || format === 'webp';
         const record = { version: 1, id, projectId: body.projectId, environmentId, name: name || 'Video project', filename: `${name || 'Video project'}.${format}`, format, extension: format, status: 'complete', mimeType: FORMATS[format], width: actual.width, height: actual.height, fps: actual.fps, duration: actual.duration, hasAudio: Boolean(actual.hasAudio), ...(actual.animationFrames ? { animationFrames: actual.animationFrames } : {}), hasPreview, ...(hasPreview ? { previewHasAudio } : {}), createdAt: new Date().toISOString(), ...(body.assemblyKey ? { assemblyKey: body.assemblyKey } : {}),
           ...(settings ? { executionEnvironmentId, ...(body.executionBinding ? { executionBinding: structuredClone(body.executionBinding) } : {}),
-            upscale: { ...settings, processing: { ...VIDEO_UPSCALE_PROCESSING }, videoEncoding: copiedUpscaleVideo ? 'stream-copy' : 'normalized-h264' } } : {}),
+            upscale: { ...settings, processing: videoUpscaleProcessing(settings.engine), videoEncoding: copiedUpscaleVideo ? 'stream-copy' : 'normalized-h264' } } : {}),
           ...(body.musicVideo ? { musicVideo: structuredClone(body.musicVideo) } : {}),
           ...(trackInput ? { audioTrack: { ...trackSettings, sourceInfo: audioInfo(trackInput) } } : {}),
           ...(audioMix ? { audioMix, audioTimeMap: cueMixPlan.timeMap, audioMixMeasurement: { outputSampleRate: cueMixPlan.outputSampleRate,

@@ -17,7 +17,7 @@ function migrateUpscaleWorkflowNode(node, graph) {
     if (values != null && !Array.isArray(values)) {
         throw new Error("Upscale Studio: unrecognized saved settings; no settings were guessed.");
     }
-    if (values?.length && ![OLD_WIDGETS.length, CURRENT_WIDGETS.length, CURRENT_WIDGETS.length + 1].includes(values.length)) {
+    if (values?.length && ![OLD_WIDGETS.length, CURRENT_WIDGETS.length, CURRENT_WIDGETS.length + 1, CURRENT_WIDGETS.length + 4].includes(values.length)) {
         throw new Error("Upscale Studio: unrecognized saved widget order; no settings were guessed.");
     }
     const sockets = node.inputs;
@@ -48,7 +48,7 @@ function migrateUpscaleWorkflowNode(node, graph) {
         }
         node.widgets_values = CURRENT_WIDGETS.map(name => old[name]);
     }
-    if ([CURRENT_WIDGETS.length, CURRENT_WIDGETS.length + 1].includes(node.widgets_values?.length) && node.widgets_values.slice(0, 2).includes(UPSCALE_RESELECT_VALUE)) {
+    if ([CURRENT_WIDGETS.length, CURRENT_WIDGETS.length + 1, CURRENT_WIDGETS.length + 4].includes(node.widgets_values?.length) && node.widgets_values.slice(0, 2).includes(UPSCALE_RESELECT_VALUE)) {
         node.properties ??= {};
         node.properties.awiw_upscale_studio_reselect_required = true;
     }

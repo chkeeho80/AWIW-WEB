@@ -14,18 +14,23 @@ let serial = 0;
 
 // This dialog reviews an export request. The composer owns saving the project,
 // source revisions, submission and ongoing export progress.
-export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onSubmit = async () => false, navigate = () => {} } = {}) {
+export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onSubmit = async () => false, navigate = () => {}, setupPollMs = 1000 } = {}) {
   const esc = escapeHtml, titleId = 'video-upscale-' + ++serial;
   let modal = null, opener = null, context = {}, catalog = null, controller = null, epoch = 0;
-  let target = 'clip', model = '', vae = '', loading = false, submitting = false, error = '';
+  let setup = null, setupController = null, setupTimer = null, setupLoading = false, setupPosting = false, setupReview = false, setupError = '';
+  let target = 'clip', engineId = 'seedvr2', model = '', vae = '', quality = 'ULTRA', strength = 1, loading = false, submitting = false, error = '';
   const current = own => own === epoch && modal?.isConnected;
-  const engine = () => catalog?.engines?.find(value => value.id === 'seedvr2');
+  const engine = () => catalog?.engines?.find(value => value.id === engineId);
+  const rtx = () => engineId === 'rtx-vsr';
+  const rtxHardwareBlocked = () => engine()?.hardware?.status === 'unsupported' || engine()?.reasonCode === 'videoUpscaleRtxHardware';
   const needsAwiwNode = () => names(engine()?.missingNodes).includes('Anythingwhatiwant_UpscaleStudio');
   const modelNames = () => names(engine()?.models), vaeNames = () => names(engine()?.vaes);
+  const qualityNames = () => names(engine()?.qualities).filter(value => ['ULTRA', 'HIGHBITRATE_ULTRA'].includes(value));
   const hasSequence = () => Boolean(context.timeline?.length);
   const hasClip = () => sourcePresent(context.preview?.source);
-  const ready = () => catalog?.ready === true && engine()?.ready === true;
-  const busy = () => loading || submitting;
+  const ready = () => engine()?.ready === true;
+  const preparing = () => setupPosting || setup?.status === 'running';
+  const busy = () => loading || submitting || preparing();
   const selectedClips = () => target === 'sequence' ? context.timeline || [] : [context.preview].filter(Boolean);
   function sizeIssue() {
     const limits = engine()?.limits || {};
@@ -34,6 +39,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
         return tr('tooFast', { name: clip.name || clip.sourceInfo?.filename || tr('selectedVideo'), fps: clip.sourceInfo.fps, maxFps: limits.maxFps });
       const size = dimensions(clip.sourceInfo); if (!size) continue;
       const width = size.width * 2, height = size.height * 2;
+      if (rtx() && (width % 8 || height % 8)) return tr('rtxAlignment', { name: clip.name || tr('selectedVideo'), ...size });
       if (Number.isFinite(limits.maxSide) && Math.max(width, height) > limits.maxSide || Number.isFinite(limits.maxPixels) && width * height > limits.maxPixels)
         return tr('tooLarge', { name: clip.name || clip.sourceInfo?.filename || tr('selectedVideo'), width, height });
     }
@@ -43,19 +49,22 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     if (!executionEnvironment(context)) return tr('noEnvironment');
     if (!context.projectId) return tr('noProject');
     if (context.disabled) return context.disabledReason || tr('disabled');
+    if (preparing()) return tr('rtxSetupRunning');
     if (target === 'sequence' ? !hasSequence() : !hasClip()) return tr(target === 'sequence' ? context.singleVideo ? 'singleNoSequence' : 'noSequence' : 'noClip');
     if (loading) return '';
-    if (!ready()) return composerHint(catalog) || composerHint(engine()) || tr('unavailable');
-    if (!modelNames().includes(model) || !vaeNames().includes(vae)) return tr('selectionRequired');
+    if (!ready()) return composerHint(engine()) || (!rtx() ? composerHint(catalog) : '') || tr(rtx() ? 'rtxUnavailable' : 'unavailable');
+    if (rtx() ? !qualityNames().includes(quality) || !Number.isFinite(strength) || strength < 0 || strength > 1 : !modelNames().includes(model) || !vaeNames().includes(vae)) return tr(rtx() ? 'rtxSelectionRequired' : 'selectionRequired');
     if (Array.isArray(engine()?.limits?.scales) && !engine().limits.scales.includes(2)) return tr('unavailable');
     return sizeIssue();
   }
   const button = (action, label, primary = false) => `<button type="button" class="button${primary ? ' primary' : ''}" data-vu-action="${action}">${esc(label)}</button>`;
   function shell() {
-    return `<header><div><h2 id="${titleId}">${esc(tr('title'))}</h2><p>${esc(tr('help'))}</p></div>${button('close', tr('close'))}</header><fieldset class="cv-upscale-targets"><legend>${esc(tr('target'))}</legend><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="sequence"><span><strong data-vu-sequence-label></strong><small data-vu-sequence-help></small></span></label><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="clip"><span><strong data-vu-clip-label></strong><small data-vu-clip-help></small></span></label></fieldset><div class="cv-upscale-size"><strong>${esc(tr('scale'))}</strong><span data-vu-dimensions></span><small>${esc(tr('output'))}</small><small data-vu-mixed hidden>${esc(tr('mixedSizes'))}</small></div><div class="cv-upscale-description"><p data-vu-temporal></p><p class="cv-upscale-memory" data-vu-memory></p><p class="cv-upscale-memory" data-vu-release></p></div><div class="cv-upscale-catalog"><span data-vu-status role="status" aria-live="polite"></span>${button('refresh', tr('refresh'))}</div><p class="cv-upscale-error" data-vu-error role="alert" hidden></p><p class="cv-upscale-missing" data-vu-missing hidden></p><details class="cv-upscale-models" data-vu-models><summary>${esc(tr('advanced'))}</summary><div data-vu-model-fields></div></details><footer><p data-vu-original></p>${button('submit', tr('submit'), true)}</footer>`;
+    return `<header><div><h2 id="${titleId}">${esc(tr('title'))}</h2><p>${esc(tr('help'))}</p></div>${button('close', tr('close'))}</header><div class="cv-upscale-engine"><label class="field"><span>${esc(tr('engine'))}</span><select data-vu-field="engine"><option value="seedvr2">${esc(tr('seedvrEngine'))}</option><option value="rtx-vsr">NVIDIA RTX VSR</option></select></label><p data-vu-engine-help></p></div><fieldset class="cv-upscale-targets"><legend>${esc(tr('target'))}</legend><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="sequence"><span><strong data-vu-sequence-label></strong><small data-vu-sequence-help></small></span></label><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="clip"><span><strong data-vu-clip-label></strong><small data-vu-clip-help></small></span></label></fieldset><div class="cv-upscale-size"><strong>${esc(tr('scale'))}</strong><span data-vu-dimensions></span><small>${esc(tr('output'))}</small><small data-vu-mixed hidden>${esc(tr('mixedSizes'))}</small></div><div class="cv-upscale-description"><p data-vu-temporal></p><p class="cv-upscale-memory" data-vu-memory></p><p class="cv-upscale-memory" data-vu-release></p></div><div class="cv-upscale-catalog"><span data-vu-status role="status" aria-live="polite"></span>${button('refresh', tr('refresh'))}</div><p class="cv-upscale-error" data-vu-error role="alert" hidden></p><p class="cv-upscale-missing" data-vu-missing hidden></p><section class="cv-upscale-rtx" data-vu-rtx hidden><label class="field"><span>${esc(tr('rtxQuality'))}</span><select data-vu-field="quality"></select></label><label class="field"><span class="cv-upscale-strength-label">${esc(tr('rtxStrength'))}<output data-vu-strength-value>1.00</output></span><input type="range" min="0" max="1" step="0.05" value="1" data-vu-field="strength"></label></section><details class="cv-upscale-setup" data-vu-rtx-setup hidden><summary>${esc(tr('rtxSetup'))}</summary><p data-vu-setup-help>${esc(tr('rtxSetupHelp'))}</p><a data-vu-official-guide href="https://github.com/Comfy-Org/ComfyUI_Nvidia_VFX_Nodes#installation" target="_blank" rel="noopener noreferrer">${esc(tr('rtxOfficialGuide'))}</a></details><details class="cv-upscale-models" data-vu-models><summary>${esc(tr('advanced'))}</summary><div data-vu-model-fields></div></details><footer><p data-vu-original></p><div class="cv-upscale-footer-actions">${button('rtx-review-cancel', tr('rtxReviewCancel'))}${button('rtx-prepare', tr('rtxPrepare'), true)}${button('submit', tr('submit'), true)}</div></footer>`;
   }
   function paint() {
     if (!modal) return;
+    const engineSelect = modal.querySelector('[data-vu-field=engine]'); engineSelect.value = engineId; engineSelect.disabled = busy() || Boolean(context.disabled);
+    modal.querySelector('[data-vu-engine-help]').textContent = tr(rtx() ? 'rtxHelp' : 'seedvrHelp');
     const sequence = modal.querySelector('[data-vu-target=sequence]'), clip = modal.querySelector('[data-vu-target=clip]');
     sequence.checked = target === 'sequence'; sequence.disabled = busy() || Boolean(context.disabled) || !hasSequence();
     clip.checked = target === 'clip'; clip.disabled = busy() || Boolean(context.disabled) || !hasClip();
@@ -63,7 +72,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     modal.querySelector('[data-vu-clip-label]').textContent = tr(context.singleVideo ? 'singleClip' : 'clip');
     modal.querySelector('[data-vu-sequence-help]').textContent = hasSequence() ? tr(context.singleVideo ? 'singleSequenceHelp' : 'sequenceHelp', { count: context.timeline.length }) : tr(context.singleVideo ? 'singleNoSequence' : 'noSequence');
     modal.querySelector('[data-vu-clip-help]').textContent = hasClip() ? context.singleVideo ? tr('singleClipHelp') : context.preview.name || tr('clipHelp') : tr('noClip');
-    modal.querySelector('[data-vu-temporal]').textContent = tr(context.singleVideo ? 'singleTemporal' : 'temporal');
+    modal.querySelector('[data-vu-temporal]').textContent = tr(rtx() ? 'rtxTemporal' : context.singleVideo ? 'singleTemporal' : 'temporal');
     modal.querySelector('[data-vu-original]').textContent = tr(context.singleVideo ? 'singleOriginal' : 'original');
     const first = selectedClips()[0], size = dimensions(first?.sourceInfo);
     modal.querySelector('[data-vu-dimensions]').textContent = size ? tr('dimensions', { ...size, outputWidth: size.width * 2, outputHeight: size.height * 2 }) : tr('dimensionsPending');
@@ -75,11 +84,41 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
       ? tr('memoryWhole', { gib: Number((limits.maxWorkingBytes / 1073741824).toFixed(1)) })
       : Number.isSafeInteger(frames) && frames > 0 ? tr('memory', { frames }) : tr('memoryUnknown');
     modal.querySelector('[data-vu-release]').textContent = tr(context.autoReleaseMemory === false ? 'releaseOff' : 'releaseOn');
-    const status = modal.querySelector('[data-vu-status]'); status.textContent = tr(loading ? 'checking' : ready() ? 'ready' : 'unavailable'); status.dataset.ready = String(!loading && ready());
-    const message = error || blocker(), alert = modal.querySelector('[data-vu-error]'); alert.textContent = message; alert.hidden = !message;
+    const status = modal.querySelector('[data-vu-status]'); status.textContent = tr(preparing() ? 'rtxSetupRunning' : loading ? 'checking' : ready() ? rtx() ? 'rtxReady' : 'ready' : rtx() ? 'rtxUnavailable' : 'unavailable'); status.dataset.ready = String(!loading && !preparing() && ready());
+    const message = error || blocker(), setupReason = composerHint(engine()) || tr('rtxUnavailable'), setupBlocker = rtx() && !ready() && !error && message === setupReason;
+    const alert = modal.querySelector('[data-vu-error]'); alert.textContent = message; alert.hidden = !message || setupBlocker || preparing();
     const missing = names(engine()?.missingNodes), missingRow = modal.querySelector('[data-vu-missing]');
-    missingRow.textContent = missing.length ? tr('missingNodes', { nodes: missing.join(', ') }) : ''; missingRow.hidden = !missing.length;
+    missingRow.textContent = missing.length ? tr('missingNodes', { nodes: missing.join(', ') }) : ''; missingRow.hidden = !missing.length || rtx();
     const models = modelNames(), vaes = vaeNames();
+    modal.querySelector('[data-vu-models]').hidden = rtx();
+    modal.querySelector('[data-vu-rtx]').hidden = !rtx() || !ready() || preparing();
+    modal.querySelector('.cv-upscale-description').hidden = rtx() && (!ready() || preparing());
+    modal.querySelector('[data-vu-rtx-setup]').hidden = !rtx();
+    const guide = modal.querySelector('[data-vu-rtx-setup]');
+    guide.querySelector('summary').textContent = tr(ready() && setup?.installed ? 'rtxDetails' : 'rtxSetup');
+    if (rtx() && (!ready() || preparing() || setupReview)) guide.open = true;
+    else if (ready() && setup?.installed && guide.dataset.ready !== 'true') guide.open = false;
+    guide.dataset.ready = String(ready() && setup?.installed === true);
+    if (!guide.querySelector('[data-vu-setup-status]')) guide.insertAdjacentHTML('beforeend', `<p data-vu-setup-status role="status" aria-live="polite"></p><p class="cv-upscale-error" data-vu-setup-error role="alert" hidden></p>${button('rtx-review', tr('rtxSetup'))}${button('rtx-launcher', tr('rtxLauncher'))}<div class="cv-upscale-setup-review" data-vu-setup-review hidden><ul data-vu-setup-review-text><li data-vu-review-download></li><li data-vu-review-restart></li><li data-vu-review-scope></li></ul><a href="https://pypi.org/project/nvidia-vfx/0.2.0.0/#description" target="_blank" rel="noopener noreferrer">${esc(tr('rtxRuntimeTerms'))}</a></div>`);
+    const setupStatus = modal.querySelector('[data-vu-setup-status]');
+    setupStatus.textContent = setupLoading && !preparing() ? tr('rtxSetupChecking') : setup?.status === 'running' ? setup.message || tr('rtxSetupRunning') : setup?.installed ? tr(setup.requiresRestart && !ready() ? 'rtxRestartRequired' : 'rtxInstalled') : setup?.message || (setupBlocker ? setupReason : '');
+    const setupAlert = modal.querySelector('[data-vu-setup-error]'); setupAlert.textContent = setupError || setup?.error?.message || (typeof setup?.error === 'string' ? setup.error : ''); setupAlert.hidden = !setupAlert.textContent;
+    const review = modal.querySelector('[data-vu-setup-review]'); review.hidden = !setupReview;
+    modal.querySelector('[data-vu-setup-help]').hidden = setupReview || preparing(); modal.querySelector('[data-vu-official-guide]').hidden = setupReview || preparing();
+    modal.querySelector('[data-vu-review-download]').textContent = tr('rtxReviewDownload', { mb: Math.ceil(Number(setup?.downloadBytes) / 1000000) || 436 });
+    modal.querySelector('[data-vu-review-restart]').textContent = tr('rtxReviewRestart');
+    modal.querySelector('[data-vu-review-scope]').textContent = tr('rtxReviewScope');
+    const prepareButton = modal.querySelector('[data-vu-action=rtx-review]'); prepareButton.hidden = Boolean(setup?.installed) || setupReview; prepareButton.disabled = !setup?.canPrepare || rtxHardwareBlocked() || setupLoading || busy();
+    const launcherButton = modal.querySelector('[data-vu-action=rtx-launcher]'); launcherButton.hidden = !setup?.installed || !setup?.requiresRestart || ready(); launcherButton.disabled = busy();
+    modal.querySelector('[data-vu-action=rtx-prepare]').disabled = !setupReview || !setup?.canPrepare || rtxHardwareBlocked() || busy();
+    modal.querySelector('[data-vu-action=rtx-review-cancel]').disabled = preparing();
+    modal.querySelector('[data-vu-action=rtx-prepare]').hidden = !setupReview;
+    modal.querySelector('[data-vu-action=rtx-review-cancel]').hidden = !setupReview;
+    const qualitySelect = modal.querySelector('[data-vu-field=quality]'), qualities = qualityNames(), qualityMarkup = qualities.map(value => `<option value="${esc(value)}">${esc(tr(value === 'HIGHBITRATE_ULTRA' ? 'rtxClean' : 'rtxStandard'))}</option>`).join('');
+    if (qualitySelect.dataset.markup !== qualityMarkup) { qualitySelect.innerHTML = qualityMarkup; qualitySelect.dataset.markup = qualityMarkup; }
+    qualitySelect.value = quality; qualitySelect.disabled = busy() || Boolean(context.disabled) || !ready();
+    const strengthInput = modal.querySelector('[data-vu-field=strength]'); strengthInput.value = String(strength); strengthInput.disabled = busy() || Boolean(context.disabled) || !ready();
+    modal.querySelector('[data-vu-strength-value]').textContent = strength.toFixed(2);
     const fields = modal.querySelector('[data-vu-model-fields]');
     const markup = `<label class="field"><span>${esc(tr('model'))}</span><select data-vu-field="model"><option value="">${esc(tr('chooseModel'))}</option>${models.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('')}</select></label><label class="field"><span>${esc(tr('vae'))}</span><select data-vu-field="vae"><option value="">${esc(tr('chooseVae'))}</option>${vaes.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('')}</select></label>`;
     if (fields.dataset.markup !== markup) { fields.innerHTML = markup; fields.dataset.markup = markup; }
@@ -88,17 +127,17 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
       if (field.value !== value) field.value = value;
       field.disabled = busy() || Boolean(context.disabled) || !ready();
     }
-    const submit = modal.querySelector('[data-vu-action=submit]'); submit.disabled = busy() || Boolean(blocker()); submit.textContent = tr(submitting ? 'submitting' : 'submit');
-    modal.querySelector('[data-vu-action=refresh]').disabled = submitting || loading || !executionEnvironment(context);
+    const submit = modal.querySelector('[data-vu-action=submit]'); submit.disabled = busy() || Boolean(blocker()); submit.textContent = tr(submitting ? 'submitting' : 'submit'); submit.hidden = setupReview || preparing();
+    modal.querySelector('[data-vu-action=refresh]').disabled = busy() || !executionEnvironment(context);
     modal.querySelector('[data-vu-action=close]').disabled = submitting;
-    let setup=modal.querySelector('[data-vu-action=hub]');
-    if(!setup){setup=modal.ownerDocument.createElement('button');setup.type='button';setup.className='button';setup.dataset.vuAction='hub';modal.querySelector('.cv-upscale-catalog').append(setup);}
-    setup.textContent=tr(needsAwiwNode()?'nodeSetup':'modelHub');
-    setup.hidden=loading||ready();setup.disabled=submitting||loading||!executionEnvironment(context);
+    let setupButton=modal.querySelector('[data-vu-action=hub]');
+    if(!setupButton){setupButton=modal.ownerDocument.createElement('button');setupButton.type='button';setupButton.className='button';setupButton.dataset.vuAction='hub';modal.querySelector('.cv-upscale-catalog').append(setupButton);}
+    setupButton.textContent=tr(needsAwiwNode()?'nodeSetup':rtx()?'rtxSetup':'modelHub');
+    setupButton.hidden=loading||ready()||rtx()&&!needsAwiwNode();setupButton.disabled=submitting||loading||!executionEnvironment(context);
     modal.setAttribute('aria-busy', String(busy()));
   }
   async function loadCatalog() {
-    if (!modal || submitting) return false;
+    if (!modal || submitting || preparing()) return false;
     const own = epoch, environmentId = executionEnvironment(context);
     controller?.abort(); controller = new AbortController(); const signal = controller.signal;
     if (!environmentId) { catalog = null; loading = false; error = ''; paint(); return false; }
@@ -110,17 +149,43 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
       if (!response.ok) throw new Error(composerHint(data?.error, 'message') || tr('loadFailed'));
       if (!data || typeof data.ready !== 'boolean' || !Array.isArray(data.engines)) throw new Error(tr('loadFailed'));
       catalog = data;
-      const availableModels = modelNames(), availableVaes = vaeNames(), defaults = engine()?.defaults || {};
+      const seedEngine = catalog.engines.find(value => value.id === 'seedvr2'), availableModels = names(seedEngine?.models), availableVaes = names(seedEngine?.vaes), defaults = seedEngine?.defaults || {};
       if (!availableModels.includes(model)) model = availableModels.includes(defaults.model) ? defaults.model : '';
       if (!availableVaes.includes(vae)) vae = availableVaes.includes(defaults.vae) ? defaults.vae : '';
+      const rtxEngine = catalog.engines.find(value => value.id === 'rtx-vsr'), qualities = names(rtxEngine?.qualities);
+      if (!qualities.includes(quality)) quality = qualities.includes(rtxEngine?.defaults?.quality) ? rtxEngine.defaults.quality : qualities[0] || 'ULTRA';
       return true;
     } catch (problem) { if (current(own) && !signal.aborted) { catalog = null; error = problem.message || tr('loadFailed'); } return false; }
     finally { if (current(own) && !signal.aborted) { loading = false; paint(); } }
   }
+  async function loadRtxSetup({ prepare = false } = {}) {
+    if (!modal || !executionEnvironment(context) || setupPosting || prepare && (!setupReview || !setup?.canPrepare || rtxHardwareBlocked() || busy())) return false;
+    const own = epoch, environmentId = executionEnvironment(context), wasRunning = setup?.status === 'running';
+    clearTimeout(setupTimer); setupTimer = null; setupController?.abort(); setupController = new AbortController();
+    const signal = setupController.signal;
+    setupLoading = !prepare; setupPosting = prepare; setupError = ''; if (prepare) setupReview = false; paint();
+    let complete = false;
+    try {
+      const response = await fetcher(`/api/comfy/environments/${encodeURIComponent(environmentId)}/video/upscale/rtx-setup${prepare ? '/prepare' : ''}`, { signal, ...(prepare ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: '{}' } : {}) });
+      const data = await response.json();
+      if (!current(own) || signal.aborted || environmentId !== executionEnvironment(context)) return false;
+      if (!response.ok) throw new Error(composerHint(data?.error, 'message') || tr('rtxSetupFailed'));
+      if (!data || typeof data.canPrepare !== 'boolean' || !['idle', 'running', 'complete', 'failed'].includes(data.status)) throw new Error(tr('rtxSetupFailed'));
+      setup = data; complete = data.status === 'complete' && (wasRunning || prepare);
+      return true;
+    } catch (problem) { if (current(own) && !signal.aborted) setupError = problem.message || tr('rtxSetupFailed'); return false; }
+    finally {
+      if (current(own) && !signal.aborted) {
+        setupLoading = false; setupPosting = false; paint();
+        if (complete) void loadCatalog();
+        if (setup?.status === 'running') setupTimer = setTimeout(() => void loadRtxSetup(), Math.max(25, setupPollMs));
+      }
+    }
+  }
   async function submit() {
     if (!modal || busy() || blocker()) return false;
     const own = epoch, contextIdentity = identity(context);
-    const payload = { target, upscale: { engine: 'seedvr2', model, vae, scale: 2 }, format: 'mp4' };
+    const payload = { target, upscale: rtx() ? { engine: 'rtx-vsr', quality, strength, scale: 2 } : { engine: 'seedvr2', model, vae, scale: 2 }, format: 'mp4' };
     submitting = true; error = ''; paint();
     try {
       const result = await onSubmit(payload);
@@ -131,7 +196,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     finally { if (current(own)) { submitting = false; paint(); } }
   }
   function close({ restoreFocus = true } = {}) {
-    epoch++; controller?.abort(); controller = null; loading = false; submitting = false;
+    epoch++; controller?.abort(); controller = null; setupController?.abort(); setupController = null; clearTimeout(setupTimer); setupTimer = null; loading = false; submitting = false; setupLoading = false; setupPosting = false;
     const dialog = modal, focus = opener; modal = null; opener = null;
     if (dialog) { try { dialog.close(); } catch {} dialog.remove(); }
     if (restoreFocus && focus?.isConnected) focus.focus({ preventScroll: true });
@@ -146,7 +211,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
   function open({ host = globalThis.document?.body, context: next = {}, target: requestedTarget } = {}) {
     close({ restoreFocus: false });
     if (!host?.isConnected) return false;
-    context = next || {}; target = requestedTarget === 'clip' && hasClip() ? 'clip' : requestedTarget === 'sequence' && hasSequence() ? 'sequence' : hasSequence() ? 'sequence' : 'clip'; catalog = null; model = ''; vae = ''; error = '';
+    context = next || {}; target = requestedTarget === 'clip' && hasClip() ? 'clip' : requestedTarget === 'sequence' && hasSequence() ? 'sequence' : hasSequence() ? 'sequence' : 'clip'; catalog = null; engineId = 'seedvr2'; model = ''; vae = ''; quality = 'ULTRA'; strength = 1; error = ''; setup = null; setupReview = false; setupError = '';
     opener = host.ownerDocument.activeElement;
     modal = host.ownerDocument.createElement('dialog'); const dialog = modal;
     dialog.className = 'cv-upscale-dialog'; dialog.setAttribute('aria-labelledby', titleId); dialog.innerHTML = shell(); host.append(dialog);
@@ -156,18 +221,31 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
       if (busy()) return;
       if (event.target.dataset.vuTarget && !event.target.disabled) { target = event.target.dataset.vuTarget; error = ''; paint(); }
       const field = event.target.dataset.vuField;
+      if (field === 'engine' && ['seedvr2', 'rtx-vsr'].includes(event.target.value)) { engineId = event.target.value; if (rtx()) void loadRtxSetup(); }
       if (field === 'model' && modelNames().includes(event.target.value)) model = event.target.value;
       if (field === 'vae' && vaeNames().includes(event.target.value)) vae = event.target.value;
+      if (field === 'quality' && qualityNames().includes(event.target.value)) quality = event.target.value;
+      if (field === 'strength' && Number.isFinite(Number(event.target.value))) strength = Math.min(1, Math.max(0, Number(event.target.value)));
       if (field) { error = ''; paint(); }
+    });
+    dialog.addEventListener('input', event => {
+      if (busy() || event.target.dataset.vuField !== 'strength') return;
+      const value = Number(event.target.value); if (!Number.isFinite(value)) return;
+      strength = Math.min(1, Math.max(0, value)); modal.querySelector('[data-vu-strength-value]').textContent = strength.toFixed(2);
     });
     dialog.addEventListener('click', event => {
       const control = event.target.closest('[data-vu-action]');
       if (control && !control.disabled) {
         if (control.dataset.vuAction === 'close') close();
-        if (control.dataset.vuAction === 'refresh') void loadCatalog();
+        if (control.dataset.vuAction === 'refresh') { void loadCatalog(); if (rtx()) void loadRtxSetup(); }
         if (control.dataset.vuAction === 'submit') void submit();
+        if (control.dataset.vuAction === 'rtx-review') { setupReview = true; paint(); }
+        if (control.dataset.vuAction === 'rtx-review-cancel') { setupReview = false; paint(); }
+        if (control.dataset.vuAction === 'rtx-prepare') void loadRtxSetup({ prepare: true });
+        if (control.dataset.vuAction === 'rtx-launcher') { const environmentId=executionEnvironment(context); close({restoreFocus:false});navigate('comfy','launcher?'+new URLSearchParams({environmentId,returnTo:'composer/video'})); }
         if (control.dataset.vuAction === 'hub') {
           const environmentId=executionEnvironment(context),nodeSetup=needsAwiwNode();
+          if(rtx()&&!nodeSetup){const guide=modal.querySelector('[data-vu-rtx-setup]');guide.open=true;guide.scrollIntoView?.({block:'nearest'});if(!setup&&!setupLoading)void loadRtxSetup();return;}
           close({restoreFocus:false});
           const target=nodeSetup?'workspace?'+new URLSearchParams({setup:'nodes',environmentId,returnTo:'composer/video'}):modelHubTarget({environmentId,bundleId:'seedvr2',returnTo:'composer/video'});
           navigate('comfy',target);

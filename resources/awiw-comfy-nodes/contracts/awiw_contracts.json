@@ -1,8 +1,8 @@
 {
-  "contract_version": 17,
+  "contract_version": 18,
   "description": "Validation-only snapshot of the node-only Anythingwhatiwant pack and persisted workflow contracts.",
   "pack": {
-    "version": "0.1.9",
+    "version": "0.1.10",
     "python_entry": "__init__.py",
     "web_directory": "./web",
     "registration": {
@@ -2718,7 +2718,33 @@
           "factory": "nodes.upscale_studio:create_upscale_studio",
           "workflow_values": "concrete_inputs_and_native_expansion",
           "inputs": {
-            "required": {
+            "required": {},
+            "widget_options": {
+              "tile_size": {
+                "default": 0,
+                "min": 0
+              },
+              "video_chunk_frames": {
+                "default": 0,
+                "min": 0,
+                "max": 129,
+                "step": 1
+              },
+              "engine": {
+                "default": "seedvr2"
+              },
+              "rtx_quality": {
+                "default": "ULTRA"
+              },
+              "rtx_strength": {
+                "default": 1.0,
+                "min": 0.0,
+                "max": 1.0,
+                "step": 0.01
+              }
+            },
+            "optional": {
+              "image": "IMAGE",
               "core_model": {
                 "combo": "dynamic",
                 "value_type": "STRING"
@@ -2761,26 +2787,24 @@
                 ]
               },
               "tile_size": "INT",
-              "tile_overlap": "INT"
-            },
-            "widget_options": {
-              "tile_size": {
-                "default": 0,
-                "min": 0
-              },
-              "video_chunk_frames": {
-                "default": 0,
-                "min": 0,
-                "max": 129,
-                "step": 1
-              }
-            },
-            "optional": {
-              "image": "IMAGE",
+              "tile_overlap": "INT",
               "seed_value": "INT",
               "seed": "INT",
               "video": "VIDEO",
-              "video_chunk_frames": "INT"
+              "video_chunk_frames": "INT",
+              "engine": {
+                "combo": [
+                  "seedvr2",
+                  "rtx-vsr"
+                ]
+              },
+              "rtx_quality": {
+                "combo": [
+                  "ULTRA",
+                  "HIGHBITRATE_ULTRA"
+                ]
+              },
+              "rtx_strength": "FLOAT"
             },
             "hidden": {},
             "socketless": [
@@ -2797,7 +2821,10 @@
               "tile_size",
               "tile_overlap",
               "seed_value",
-              "video_chunk_frames"
+              "video_chunk_frames",
+              "engine",
+              "rtx_quality",
+              "rtx_strength"
             ],
             "force_input": [
               "image",

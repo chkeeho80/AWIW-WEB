@@ -75,6 +75,31 @@ and current model list. A compatible custom model may be selected manually even
 when an official default file is absent; manual selection does not guarantee
 compatibility. A filename match alone is insufficient.
 
+## Optional NVIDIA RTX video upscaling
+
+From a completed Video Composer result, open **AI video upscale → NVIDIA RTX VSR**.
+**SeedVR2 remains the default**. Preparing or selecting RTX does not replace
+existing work settings, and RTX does not require SeedVR2 model or VAE files.
+
+On first use, review the setup information and NVIDIA runtime terms in that
+dialog, then choose **Download and restart ComfyUI**. Automatic preparation needs
+local Windows x64, that ComfyUI installation's own Python 3.12+ venv, CUDA 13+
+PyTorch, and a supported NVIDIA RTX GPU. It preserves the existing Torch build;
+it does not upgrade CUDA 12 or CPU environments, overwrite a different installed
+SDK, or replace modified extension files.
+
+Preparation separately downloads the official extension and NVIDIA VFX runtime
+and checks their pinned sizes and SHA-256 values. Only an idle, AWIW-owned
+ComfyUI process is restarted, using its original preset. Remote, externally
+started, or incompatible-venv installations use the [official installation instructions](https://github.com/Comfy-Org/ComfyUI_Nvidia_VFX_Nodes#installation).
+Closing the dialog after starting preparation does not cancel it; follow Tasks.
+
+The NVIDIA runtime has separate proprietary terms and is not included in AWIW's
+source, node pack, or normal distribution. Node and hardware readiness does not
+establish video quality. Unsupported or failed RTX execution reports an error
+without silently switching to SeedVR2. Current app exports preserve FPS and use
+exact 2× SDR upscaling, requiring source width and height divisible by four.
+
 ## Creation features
 
 ### Images and editing

@@ -585,7 +585,10 @@ const SCHEMAS = [
       "VAE tile size",
       "Tile overlap",
       "Local seed",
-      "Video chunk frames"
+      "Video chunk frames",
+      "Engine",
+      "RTX quality",
+      "RTX strength"
     ]
   }
 ];
@@ -639,9 +642,9 @@ const CONTENT = {
     bilingual(['Polish does not run diffusion and cannot invent semantic detail.', 'Object Fix requires the supported SAM3 checkpoint. Optional depth guidance also needs compatible assets.', 'Refine creates new detail; exact preservation of every texture is not guaranteed.'], ['Polish는 확산 생성을 하지 않으며 원본에 없는 의미적 디테일을 만들지 않습니다.', 'Object Fix에는 지원되는 SAM3 체크포인트가 필요합니다. 선택적 깊이 가이드도 호환 자산이 필요합니다.', 'Refine은 새로운 디테일을 생성하므로 모든 질감이 원본과 같음을 보장하지 않습니다.']),
     ['VAEDecodeStudio','UpscaleStudio','GenerationArchive']),
   UpscaleStudio: detail('core',
-    bilingual('Enlarge images or videos with installed native ComfyUI SeedVR2 models.', '설치된 ComfyUI 내장 SeedVR2 모델로 이미지나 영상을 확대합니다.'),
+    bilingual('Enlarge images or videos with native SeedVR2 or optional official NVIDIA RTX VSR.', '내장 SeedVR2 또는 선택형 공식 NVIDIA RTX VSR로 이미지나 영상을 확대합니다.'),
     bilingual(['Connect an image or a VIDEO source and select an installed SeedVR2 model/VAE.', 'Select 2×, 4× or a custom scale and set the maximum edge.', 'Use IMAGE output for images or VIDEO output for video, then connect the matching save node.'], ['이미지 또는 VIDEO 출처 중 하나를 연결하고 설치된 SeedVR2 모델·VAE를 선택합니다.', '2배·4배·사용자 배율과 최대 긴 변 크기를 설정합니다.', '이미지는 IMAGE, 영상은 VIDEO 출력을 사용하고 각각의 저장 노드에 연결합니다.']),
-    bilingual(['No model or extension is downloaded automatically.', 'Image batches are processed independently. A VIDEO input processes neighboring frames together and keeps the source frame rate and audio.', 'Video chunk frames 0 keeps the whole clip together (default). Optional 5, 9, 13, … chunks reduce sampling memory. For the video starting recipe, select VAE tiles 512, overlap 128 and color correction none; existing image settings are kept.', 'VAE tile size 0 uses native automatic memory handling; 64 or more preserves manual tiles. Overlap applies only to manual tiles.', 'Maximum edge can reduce the requested scale while preserving aspect ratio; 0 disables the cap. SeedVR2 crops the final dimensions to even pixels.', 'Resolution Studio’s ordinary resize does not perform this AI restoration.'], ['모델이나 확장을 자동으로 다운로드하지 않습니다.', '이미지 배치는 각각 독립적으로 처리합니다. VIDEO 입력은 인접 프레임을 함께 처리하며 원본 프레임 속도와 오디오를 유지합니다.', 'Video chunk frames 0은 전체 영상 처리 기본값입니다. 필요할 때만 5·9·13 등의 수동 구간을 선택합니다. 영상 기준 설정은 VAE 타일 512·Overlap 128·색상 보정 none이며 기존 이미지 설정은 유지합니다.', 'VAE 타일 크기 0은 내장 자동 메모리 처리를 사용합니다. 64 이상은 수동 타일이며 Overlap은 이때만 적용됩니다.', '최대 긴 변 제한을 넘으면 비율을 유지하며 실제 배율을 줄입니다. 0은 제한을 끕니다. 최종 크기는 SeedVR2가 짝수 픽셀로 자릅니다.', 'Resolution Studio의 일반 리사이즈와 달리 AI 복원을 수행합니다.']),
+    bilingual(['No model, extension or SDK is downloaded automatically. Engine defaults to SeedVR2; RTX VSR needs its separately installed official extension.', 'Image batches are processed independently. A VIDEO input processes neighboring frames together and keeps the source frame rate and audio.', 'Video chunk frames 0 keeps the whole clip together (default). Optional 5, 9, 13, … chunks reduce sampling memory. For the video starting recipe, select VAE tiles 512, overlap 128 and color correction none; existing image settings are kept.', 'VAE tile size 0 uses native automatic memory handling; 64 or more preserves manual tiles. Overlap applies only to manual tiles.', 'Maximum edge can reduce the requested scale while preserving aspect ratio; 0 disables the cap. SeedVR2 crops the final dimensions to even pixels.', 'Resolution Studio’s ordinary resize does not perform this AI restoration.'], ['모델·확장·SDK를 자동으로 다운로드하지 않습니다. 기본 엔진은 SeedVR2이며 RTX VSR은 별도로 설치된 공식 확장이 필요합니다.', '이미지 배치는 각각 독립적으로 처리합니다. VIDEO 입력은 인접 프레임을 함께 처리하며 원본 프레임 속도와 오디오를 유지합니다.', 'Video chunk frames 0은 전체 영상 처리 기본값입니다. 필요할 때만 5·9·13 등의 수동 구간을 선택합니다. 영상 기준 설정은 VAE 타일 512·Overlap 128·색상 보정 none이며 기존 이미지 설정은 유지합니다.', 'VAE 타일 크기 0은 내장 자동 메모리 처리를 사용합니다. 64 이상은 수동 타일이며 Overlap은 이때만 적용됩니다.', '최대 긴 변 제한을 넘으면 비율을 유지하며 실제 배율을 줄입니다. 0은 제한을 끕니다. 최종 크기는 SeedVR2가 짝수 픽셀로 자릅니다.', 'Resolution Studio의 일반 리사이즈와 달리 AI 복원을 수행합니다.']),
     ['ImageRefiner','SeedMemory','GenerationArchive']),
   SeedMemory: detail('utility',
     bilingual('Reuse a fixed seed, generate a new seed per run, and recall recent accepted seeds.', '고정 시드·실행마다 새 시드·최근 사용 시드 재사용을 한곳에서 다룹니다.'),

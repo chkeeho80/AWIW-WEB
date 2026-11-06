@@ -2,7 +2,7 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { VIDEO_UPSCALE_LIMITS, VIDEO_UPSCALE_PROCESSING, estimateVideoUpscaleWorkingBytes } from './comfy-video-upscale-workflow.mjs';
+import { VIDEO_UPSCALE_LIMITS, VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing, estimateVideoUpscaleWorkingBytes } from './comfy-video-upscale-workflow.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -90,6 +90,9 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
     const fit = Math.min(1, width / (input.width * 2), height / (input.height * 2));
     const sourceWidth = Math.max(2, Math.floor(input.width * fit / 2) * 2), sourceHeight = Math.max(2, Math.floor(input.height * fit / 2) * 2);
     const targetWidth = sourceWidth * 2, targetHeight = sourceHeight * 2;
+    if (settings.engine === VIDEO_UPSCALE_RTX_ENGINE && (targetWidth % 8 || targetHeight % 8)) {
+      throw fail(400, 'RTX VSR requires output dimensions divisible by 8 (source dimensions divisible by 4 for exact 2×). Choose a compatible video; dimensions are not rounded automatically.');
+    }
     const workingBytes = estimateVideoUpscaleWorkingBytes({ sourceWidth, sourceHeight, width: targetWidth, height: targetHeight, frames });
     if (!Number.isSafeInteger(workingBytes) || workingBytes > Math.min(VIDEO_UPSCALE_LIMITS.maxWorkingBytes, maxWorkingBytes)) {
       throw fail(413, 'This selection exceeds AWIW’s decoded-video working-set budget (up to 4 GiB, estimated RGB tensors). Select a shorter range or a smaller video; independent frame windows are not used.');
@@ -140,7 +143,7 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
         await original.assertCurrent(); check(own); await guard();
         await fs.unlink(normalized);
         completed = true; return { path: output, width: targetWidth, height: targetHeight, frames, duration, fps,
-          workingBytes, processing: { ...VIDEO_UPSCALE_PROCESSING }, pixelGeometry: 'square-rgb-frames' };
+          workingBytes, processing: videoUpscaleProcessing(settings.engine), pixelGeometry: 'square-rgb-frames' };
       } finally {
         if (made && !completed) { await guard(); await fs.rm(folder, { recursive: true, force: true }); }
       }
