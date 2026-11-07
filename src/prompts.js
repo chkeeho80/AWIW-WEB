@@ -189,7 +189,7 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     const isFinal=ui.composeView==='output', draft=collection.draft;
     const text=isFinal?draft.final?.text||'':composeDraftOutput(draft).positive;
     const idleDetail=tr('textLength',{count:Array.from(text).length})+' · '+tr('selectedCount',{count:(draft.materials||[]).filter(item=>item.enabled).length});
-    paintComposerExecution(dock,{...view,title:view.active ? view.title : view.state==='failed' ? tr('executionFailed') : tr(isFinal?'finalTab':'draftTab'),detail:view.active||view.state==='failed'?view.detail:idleDetail,progressLabel:tr('aiProgress')});
+    paintComposerExecution(dock,{...view,title:view.active ? view.title : view.state==='failed' ? tr('executionFailed') : idleDetail,detail:view.active||view.state==='failed'?view.detail:'',progressLabel:tr('aiProgress')});
     const cancel=dock.querySelector('[data-p-execution-cancel]'); cancel.hidden=!view.active; cancel.disabled=!view.canCancel; cancel.dataset.pAiAction=view.cancelAction || 'cancel'; cancel.dataset.pAiValue=view.runId;
     for(const control of dock.querySelectorAll('[data-p-action=finalize]'))control.disabled=view.active || !composeDraftOutput(draft).positive.trim();
   }
@@ -323,7 +323,10 @@ export function createPrompts({ icon, escapeHtml, toast, navigate, openSource, o
     const draftText=root.querySelector('[data-p-scroll="draft-text"]');if(draftText?.style.height)ui.draftTextHeight=draftText.style.height;
     const scrolls = [...root.querySelectorAll('[data-p-scroll]')].map(node => [node.dataset.pScroll, node.scrollTop, node.scrollLeft]);
     for (const detail of root.querySelectorAll('[data-p-disclosure]')) ui.disclosures[detail.dataset.pDisclosure] = detail.open;
-    root.innerHTML = render(ui.leaf); bindRoot(root, ui.leaf);
+    root.innerHTML = render(ui.leaf);
+    const composition=root.querySelector('[data-writing-layout="v2"] .p-composition-materials'),execution=root.querySelector('[data-p-execution]');
+    if(composition&&execution)composition.append(execution);
+    bindRoot(root, ui.leaf);
     for (const node of root.querySelectorAll('[data-p-scroll]')) { const saved = scrolls.find(([key]) => key === node.dataset.pScroll); if (saved) { node.scrollTop = saved[1]; node.scrollLeft = saved[2]; } }
     const navigationContent = root.querySelector('.asset-navigation-content');
     if (navigationContent && navigationScroll !== undefined) navigationContent.scrollTop = navigationScroll;

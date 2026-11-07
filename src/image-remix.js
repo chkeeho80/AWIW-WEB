@@ -1,6 +1,7 @@
 import { t, getLocale } from './i18n.js';
 import './locales/image-remix.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
+import { bindImageRemixPanelLayout } from './image-remix-layout.js';
 
 const categories = ['subject', 'composition', 'background', 'lighting', 'color', 'style', 'mood'];
 const defaults = { subject: 'keep', composition: 'keep', background: 'change', lighting: 'change', color: 'change', style: 'keep', mood: 'change' };
@@ -30,7 +31,7 @@ export function restoreImageRemix(value) {
 
 export function createImageRemixAssistant({ fetcher = (...args) => fetch(...args), escapeHtml, icon = () => '', getContext = () => ({}), applyPrompt = () => false, onChange = () => {}, onBusyChange = () => {}, pollMs = 2000 } = {}) {
   const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])));
-  let state = restoreImageRemix(), host, events, requests, timer, info, error = '', checking = false, importing = false, submitting = false, polling = false, canceling = false, choosingSource = false, unresolved = false, pickerMounted = false, lifecycle = 0, read = 0, contextKey = '', applied = false;
+  let state = restoreImageRemix(), host, events, requests, timer, info, panelLayout, error = '', checking = false, importing = false, submitting = false, polling = false, canceling = false, choosingSource = false, unresolved = false, pickerMounted = false, lifecycle = 0, read = 0, contextKey = '', applied = false;
   const context = () => getContext() || {};
   const key = () => JSON.stringify([context().workId || '', context().environmentId || '']);
   const ownRun = () => active(state.analysisRun) ? state.analysisRun : active(state.remixRun) ? state.remixRun : null;
@@ -77,7 +78,7 @@ export function createImageRemixAssistant({ fetcher = (...args) => fetch(...args
     if (opened) mountPicker();
     else { picker.unmount(); pickerMounted = false; host.querySelector('[data-im-picker]').innerHTML = ''; }
     if (changed) onChange();
-    if (opened) void refresh();
+    if (opened) {panelLayout?.refresh();void refresh();}
   }
   function setOpen(value) {
     if (!host) { state.opened = Boolean(value); return; }
@@ -174,10 +175,10 @@ export function createImageRemixAssistant({ fetcher = (...args) => fetch(...args
     const undo = state.undo; if (undo && (context().prompt !== undo.after.prompt || context().negativePrompt !== undo.after.negativePrompt)) { state.undo = null; onChange(); }
     paint();
   }
-  function unmount() { lifecycle++; read++; picker.unmount(); pickerMounted = false; events?.abort(); requests?.abort(); clearInterval(timer); host = null; checking = importing = submitting = polling = canceling = false; unresolved = false; info = null; }
+  function unmount() { lifecycle++; read++; picker.unmount(); pickerMounted = false; panelLayout?.dispose();panelLayout=null;events?.abort(); requests?.abort(); clearInterval(timer); host = null; checking = importing = submitting = polling = canceling = false; unresolved = false; info = null; }
   function mount(element) {
     unmount(); host = element; if (!host) return;
-    const Controller = host.ownerDocument.defaultView?.AbortController || globalThis.AbortController; events = new Controller(); requests = new AbortController(); contextKey = key(); host.innerHTML = render(); mountPicker();
+    const Controller = host.ownerDocument.defaultView?.AbortController || globalThis.AbortController; events = new Controller(); requests = new AbortController(); contextKey = key(); host.innerHTML = render();panelLayout=bindImageRemixPanelLayout(host,{signal:events.signal}); mountPicker();
     host.querySelector('[data-im-panel]').addEventListener('toggle', panelToggled, { signal: events.signal });
     host.addEventListener('change', event => { const kind = event.target.dataset.imModel; if (!kind || busy() || disabled()) return; state[kind + 'ModelId'] = modelId(event.target.value); state.undo = null; applied = false; changed(); }, { signal: events.signal });
     host.addEventListener('input', event => { if (event.target.matches('[data-im-idea]') && !busy() && !disabled()) { state.idea = text(event.target.value, 2000); applied = false; changed(); } }, { signal: events.signal });

@@ -406,17 +406,16 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const options=()=>state.catalog?.options||{};
   function isLoraAdvanced(row){return loraAdvancedByName[loraKey(row.name)]??(loraViewPreference===false?false:row.strengthModel!==row.strengthClip);}
   function loraWeights(row,index){
-    if(requiredLora(row))return `<div id="ci-lora-weights-${index}" class="ci-lora-weights"><span class="muted small">${esc(tr('requiredLoraWeights',{model:row.strengthModel,text:row.strengthClip}))}</span></div>`;
-    if(isLoraAdvanced(row))return `<div id="ci-lora-weights-${index}" class="ci-lora-weights">${number(`loras.${index}.strengthModel`,tr('loraModel'),row.strengthModel,-20,20,.05,tr('strengthModel'))}${number(`loras.${index}.strengthClip`,tr('loraText'),row.strengthClip,-20,20,.05,tr('strengthClip'))}</div>`;
-    const mixed=row.strengthModel!==row.strengthClip;
-    return `<div id="ci-lora-weights-${index}" class="ci-lora-weights is-linked"><label class="field"><span>${tr('loraWeight')}</span><input type="number" data-ci-field="loras.${index}.weight" form="ci-generation-form" value="${esc(row.strengthModel)}" min="-20" max="20" step="0.05" title="${tr('loraLinkedHelp')}" required ${mixed?`aria-describedby="ci-lora-mixed-${index}"`:''}></label></div>`;
+    const fixed=requiredLora(row),mixed=row.strengthModel!==row.strengthClip;
+    const help=fixed?tr('requiredLoraWeights',{model:row.strengthModel,text:row.strengthClip}):[mixed?tr('loraMixedValues',{model:row.strengthModel,text:row.strengthClip}):'',tr('loraLinkedHelp')].filter(Boolean).join(' · ');
+    return `<div id="ci-lora-weights-${index}" class="ci-lora-weights is-linked"><label class="field"><span class="sr-only">${tr('loraWeight')}</span><input type="number" data-ci-field="loras.${index}.weight" form="ci-generation-form" aria-label="${esc(tr('loraWeight')+' · '+row.name)}" value="${esc(row.strengthModel)}" min="-20" max="20" step="0.05" title="${esc(help)}" required ${fixed?'disabled':''} ${mixed?`aria-describedby="ci-lora-mixed-${index}"`:''}></label></div>`;
   }
   function loraIdentity(name){
     const info=loraPresentations.get(loraKey(name)),filename=name.replaceAll('\\','/').split('/').pop();
-    const title=info?.displayName||loraLabels[state.environmentId+'|'+name.replaceAll('\\','/').toLowerCase()]||filename;
+    const title=(info?.displayName||loraLabels[state.environmentId+'|'+name.replaceAll('\\','/').toLowerCase()]||filename).replace(/\.(safetensors|gguf|pt|pth|ckpt)$/i,'');
     const subtitle=[info?.version,info?.base].filter(Boolean).join(' · '),preview=safeComposerLoraPreviewUrl(info?.previewUrl);
-    const index=state.draft.loras.findIndex(row=>row.name===name),row=state.draft.loras[index],mixed=row&&!isLoraAdvanced(row)&&row.strengthModel!==row.strengthClip;
-    return `<span class="ci-lora-thumb" aria-hidden="true"><span>${icon('image')||'LoRA'}</span>${preview?`<img src="${esc(preview)}" alt="" loading="lazy">`:''}</span><div class="ci-lora-name"><strong title="${esc(title)}">${esc(title)}</strong>${subtitle?`<span class="ci-lora-subtitle">${esc(subtitle)}</span>`:''}<small title="${esc(name)}">${esc(name)}</small>${mixed?`<span id="ci-lora-mixed-${index}" class="ci-lora-mixed">${tr('loraMixedValues',{model:row.strengthModel,text:row.strengthClip})}</span>`:''}</div>`;
+    const index=state.draft.loras.findIndex(row=>row.name===name),row=state.draft.loras[index],mixed=row&&row.strengthModel!==row.strengthClip;
+    return `<span class="ci-lora-thumb" aria-hidden="true"><span>${icon('image')||'LoRA'}</span>${preview?`<img src="${esc(preview)}" alt="" loading="lazy">`:''}</span><div class="ci-lora-name"><strong title="${esc([title,name,subtitle].filter(Boolean).join('\n'))}">${esc(title)}</strong>${mixed?`<span id="ci-lora-mixed-${index}" class="ci-lora-mixed sr-only">${tr('loraMixedValues',{model:row.strengthModel,text:row.strengthClip})}</span>`:''}</div>`;
   }
   function paintLoraIdentity(name){
     for(const slot of host?.querySelectorAll('[data-ci-lora-name]')||[])if(slot.dataset.ciLoraName===name)slot.innerHTML=loraIdentity(name);
@@ -464,7 +463,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const d=state.draft;
     return `<section class="ci-section ci-loras ${d.loras.length?'has-loras':'is-empty'}"><div class="ci-section-heading"><h2>${tr('loras')} <span class="ci-count">${tr('loraCount',{count:d.loras.length})}</span></h2><div class="ci-lora-actions">${iconButton('add-lora',tr('addLora'),'plus',{className:'composer-control-bare',disabled:!state.catalog||state.submitting||d.loras.length>=64})}</div></div>
       ${(recipe()?.requiredLoras||[]).map(row=>`<p class="muted small" data-ci-required-lora>${esc(tr('requiredLora',{name:row.name}))}</p>`).join('')}
-      ${d.loras.length?`<div class="ci-lora-list" aria-label="${tr('loras')}">${d.loras.map((row,index)=>`<div class="ci-lora"><div class="ci-lora-identity" data-ci-lora-name="${esc(row.name)}">${loraIdentity(row.name)}</div>${loraWeights(row,index)}${iconButton('lora-advanced',tr('loraAdvanced')+' '+row.name,'sliders-horizontal',{value:index,className:'ci-lora-advanced composer-control-bare',attributes:`aria-pressed="${isLoraAdvanced(row)}" aria-controls="ci-lora-weights-${index}"`,disabled:state.submitting||requiredLora(row)})}${iconButton('remove-lora',tr('remove')+' '+row.name,'x',{value:index,className:'ci-remove composer-control-bare',disabled:requiredLora(row)})}<div class="ci-lora-triggers" data-ci-triggers="${index}">${triggerView(row,index)}</div></div>`).join('')}</div>`:''}
+      ${d.loras.length?`<div class="ci-lora-list" aria-label="${tr('loras')}">${d.loras.map((row,index)=>`<div class="ci-lora"><div class="ci-lora-identity" data-ci-lora-name="${esc(row.name)}">${loraIdentity(row.name)}</div>${loraWeights(row,index)}${iconButton('remove-lora',tr('remove')+' '+row.name,'x',{value:index,className:'ci-remove composer-control-bare',disabled:requiredLora(row)})}<div class="ci-lora-triggers" data-ci-triggers="${index}">${triggerView(row,index)}</div></div>`).join('')}</div>`:''}
     </section>`;
   }
   const modelKeys=['modelName','clipName1','clipName2','vaeName'];
@@ -478,14 +477,17 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   function modelSetupMissing(){return unavailableModelSelection()||incompleteSavedModels()||recipe()?.setupRequired===true&&modelFields().some(field=>!state.draft[field.key]);}
   function modelFieldLabel(field){return tr(field.key==='modelName'?(field.kind==='checkpoint'?'model':'diffusionModel'):field.key==='vaeName'?'vae':field.key==='clipName2'?'textEncoder2':'textEncoder1');}
   function selectedModelFile(field){return state.draft[field.key]||(preserveModelSelection?'':field.selected||'');}
-  function modelFileSummary(){
+  function modelFileNames(){
     const chosen=modelFields().map(field=>selectedModelFile(field)).filter(Boolean);
-    const names=chosen.length?chosen:(recipe()?.components||[]).map(item=>item.name).filter(Boolean);
+    return chosen.length?chosen:(recipe()?.components||[]).map(item=>item.name).filter(Boolean);
+  }
+  function modelFileSummary(){
+    const names=modelFileNames();
     return `<p class="ci-model-file-summary" data-ci-model-summary title="${esc(names.join(' · '))}">${esc(names.map(name=>name.replaceAll('\\','/').split('/').pop()).join(' · ')||tr('modelSettingsHelp'))}</p>`;
   }
   function modelSettingsFields(){
     const r=recipe(),fields=modelFields();
-    return `<div class="ci-model-settings-intro"><strong>${esc(r?.name||tr('modelSection'))}</strong><p>${tr('modelSettingsHelp')}</p>${r?.setupRequired?`<p class="ci-model-setup-note">${tr('manualModelSetup')}</p>`:''}<p class="ci-model-compatibility">${tr('modelCompatibility')}</p></div><fieldset ${state.submitting?'disabled':''}>${fields.map(field=>`<label class="field"><span>${esc(modelFieldLabel(field))}</span><select data-ci-field="${field.key}" form="ci-generation-form" title="${esc(selectedModelFile(field))}" ${field.key==='modelName'||r?.setupRequired?'required':''}>${selectOptions(field.choices,selectedModelFile(field),r?.setupRequired||preserveModelSelection&&!state.draft[field.key]&&!field.optional&&field.type!=='embedded'?tr('chooseModelFile'):field.optional||field.type==='embedded'?tr('embedded'):field.key==='modelName'&&r?.modelSelection?'—':undefined)}</select></label>`).join('')}${!fields.length&&r?.components?.length?`<ul class="ci-component-list">${r.components.map(item=>`<li><strong>${esc(item.label)}</strong><span>${esc(item.name||item.status)}</span></li>`).join('')}</ul>`:''}</fieldset>`;
+    return `<div class="ci-model-settings-intro">${modelFileSummary()}<p>${tr('modelSettingsHelp')}</p>${r?.setupRequired?`<p class="ci-model-setup-note">${tr('manualModelSetup')}</p>`:''}<p class="ci-model-compatibility">${tr('modelCompatibility')}</p></div><fieldset ${state.submitting?'disabled':''}>${fields.map(field=>`<label class="field"><span>${esc(modelFieldLabel(field))}</span><select data-ci-field="${field.key}" form="ci-generation-form" title="${esc(selectedModelFile(field))}" ${field.key==='modelName'||r?.setupRequired?'required':''}>${selectOptions(field.choices,selectedModelFile(field),r?.setupRequired||preserveModelSelection&&!state.draft[field.key]&&!field.optional&&field.type!=='embedded'?tr('chooseModelFile'):field.optional||field.type==='embedded'?tr('embedded'):field.key==='modelName'&&r?.modelSelection?'—':undefined)}</select></label>`).join('')}${!fields.length&&r?.components?.length?`<ul class="ci-component-list">${r.components.map(item=>`<li><strong>${esc(item.label)}</strong><span>${esc(item.name||item.status)}</span></li>`).join('')}</ul>`:''}</fieldset>`;
   }
   function paintModelSettings(){
     const slot=host?.querySelector('[data-ci-model-settings-fields]');if(!slot)return;
@@ -515,8 +517,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     return `<form id="ci-generation-form" class="ci-form"><fieldset ${state.submitting?'disabled':''}>
       <section class="studio-ingredients" aria-label="${tr('studioIngredients')}">
       <section class="ci-section ci-model studio-workarea-card">${paneHeader('studioMaterials','studioIngredients','studioIngredientsHelp','layers')}<div class="ci-section-heading"><h2>${tr('modelSection')}</h2><div class="ci-model-actions">${r?.available?`<span class="ci-model-status" data-studio-state="${modelSetupMissing()?'setup':'ready'}" role="status">${tr(modelSetupMissing()?'manualModelNeeded':'ready')}</span>`:''}${iconButton('refresh',tr('refresh'),'action-refresh',{className:'ci-refresh-models composer-control-bare',disabled:state.loading||state.submitting})}</div></div>
-        <label class="field"><span>${tr('preset')}</span><select data-ci-field="recipeId">${recipeOptions}</select></label>
-        <div class="ci-model-config">${modelFileSummary()}${button('model-settings',tr('modelSettings'),{disabled:!state.catalog||state.submitting,attributes:'aria-expanded="false" aria-controls="ci-model-settings-fields"'})}</div>
+        <div class="ci-model-choice"><label class="field"><span class="sr-only">${tr('preset')}</span><select data-ci-field="recipeId" title="${esc([r?.name,...modelFileNames()].filter(Boolean).join('\n'))}">${recipeOptions}</select></label>${iconButton('model-settings',tr('modelSettings'),'settings-2',{className:'ci-model-settings-toggle composer-control-bare',disabled:!state.catalog||state.submitting,attributes:'aria-expanded="false" aria-controls="ci-model-settings-fields"'})}</div>
         <details class="ci-model-settings-inline" data-ci-model-settings data-ci-details="model-files"><summary class="sr-only" tabindex="-1">${tr('modelSettings')}</summary><div class="ci-model-files-heading"><h3>${tr('modelSettings')}</h3>${iconButton('close-model-settings',tr('close'),'x',{className:'composer-control-bare'})}</div><div id="ci-model-settings-fields" data-ci-model-settings-fields>${modelSettingsFields()}</div></details>
         ${state.catalog&&d.recipeId&&(!r||!r.available||unavailableModelSelection()||incompleteSavedModels())?`<p class="ci-error">${esc(r&&!r.available?composerHint(r)||tr('unavailable'):tr('invalidStored'))}</p><div>${button('hub',tr('hub'))}${button('nodes',tr('nodes'))}</div>`:''}
       </section>
@@ -528,8 +529,8 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       </section>
       <div class="studio-settings-grid ci-settings-controls"><details class="ci-prompt-options" data-ci-details="prompt-options"><summary>${tr('negative')} · ${tr('cleanup')}</summary><div data-ci-prompt-options>${r?.supportsNegativePrompt===false?`<p class="muted small">${tr('noNegative')}</p>`:''}</div></details>
       <section class="ci-section ci-generation"><div class="ci-section-heading"><h2>${tr('generation')}</h2><div class="ci-presets">${['square','portrait','landscape'].map(key=>button('size',tr(key),{value:key})).join('')}</div></div>
-        <div class="ci-generation-grid">${number('width',tr('width'),d.width,512,2048,64)}${number('height',tr('height'),d.height,512,2048,64)}<div class="ci-seed-setting">${number('generation.seed',tr('seed'),d.generation.seed,0,2 ** 50)}${check('random',tr('random'),state.random)}</div></div>
-        <div class="ci-sampling-grid"><div class="ci-sampling-values">${number('generation.steps',tr('steps'),d.generation.steps,1,1000)}${number('generation.cfg',tr('cfg'),d.generation.cfg,0,100,.1)}</div><div class="ci-sampling-options">${choice('generation.sampler',tr('sampler'),o.samplers,d.generation.sampler)}${choice('generation.scheduler',tr('scheduler'),o.schedulers,d.generation.scheduler)}</div></div>
+        <div class="ci-generation-grid">${number('width',tr('width'),d.width,512,2048,64)}${number('height',tr('height'),d.height,512,2048,64)}${number('generation.steps',tr('steps'),d.generation.steps,1,1000)}${number('generation.cfg',tr('cfg'),d.generation.cfg,0,100,.1)}${choice('generation.sampler',tr('sampler'),o.samplers,d.generation.sampler)}${choice('generation.scheduler',tr('scheduler'),o.schedulers,d.generation.scheduler)}</div>
+        <div class="ci-seed-setting">${number('generation.seed',tr('seed'),d.generation.seed,0,2 ** 50)}${check('random',tr('random'),state.random)}</div>
       </section>
       <details class="ci-section ci-output" data-ci-details="save-output"><summary><span>${tr('saveOutput')}</span><small>${esc(d.output.format.toUpperCase())}</small>${icon('chevron-down')}</summary><div class="ci-save-controls"><div class="ci-save-main">${choice('output.format',tr('format'),['png','jpeg','webp'],d.output.format)}${d.output.format==='png'?number('output.pngCompression',tr('compression'),d.output.pngCompression,0,9):number('output.quality',tr('quality'),d.output.quality,1,100)}</div>${check('output.embedWorkflow',tr('embed'),d.output.embedWorkflow)}<details class="studio-folder-disclosure" data-ci-details="folder"><summary>${tr('studioSaveLocation')}</summary>${outputFolderView()}</details></div></details>
       <section class="studio-finishing"><div class="studio-card-head"><span>${icon('sparkles')}${tr('studioFinishing')}</span><small>${tr('studioOptional')}</small></div>
@@ -832,7 +833,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       const row=state.draft.loras[Number(loraField[1])];if(!row||!Number.isFinite(value))return;
       if(loraField[2]==='weight'){
         row.strengthModel=value;row.strengthClip=value;
-        field.removeAttribute('aria-describedby');field.closest('.ci-lora')?.querySelector('.ci-lora-mixed')?.remove();
+        field.title=tr('loraLinkedHelp');field.removeAttribute('aria-describedby');field.closest('.ci-lora')?.querySelector('.ci-lora-mixed')?.remove();
       }else row[loraField[2]]=value;
     }else if(key==='random')state.random=value;
     else{const bits=key.split('.');let target=state.draft;while(bits.length>1){target=target[bits.shift()];if(!target)return;}target[bits[0]]=value;}
@@ -842,7 +843,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       const overlap=host?.querySelector('[data-ci-field="upscale.tileOverlap"]');if(overlap)overlap.max=String(Math.min(1024,value-8));
       persist();
     }
-    if(modelKeys.includes(key)){field.title=String(value);const summary=host?.querySelector('[data-ci-model-summary]'),template=document.createElement('div');template.innerHTML=modelFileSummary();if(summary)summary.replaceWith(template.firstElementChild);const status=host?.querySelector('.ci-model-status');if(status){status.textContent=tr(modelSetupMissing()?'manualModelNeeded':'ready');status.dataset.studioState=modelSetupMissing()?'setup':'ready';}paintExecution();}
+    if(modelKeys.includes(key)){field.title=String(value);const summary=host?.querySelector('[data-ci-model-summary]'),template=document.createElement('div');template.innerHTML=modelFileSummary();if(summary)summary.replaceWith(template.firstElementChild);const recipeField=host?.querySelector('[data-ci-field=recipeId]');if(recipeField)recipeField.title=[recipe()?.name,...modelFileNames()].filter(Boolean).join('\n');const status=host?.querySelector('.ci-model-status');if(status){status.textContent=tr(modelSetupMissing()?'manualModelNeeded':'ready');status.dataset.studioState=modelSetupMissing()?'setup':'ready';}paintExecution();}
     if(key==='width'||key==='height')paintShape();
     if(key==='prompt'||key==='negativePrompt'){cleanupUndo=null;updatePromptFields();remix.sync();}
     if(key==='upscale.target'){const summary=host?.querySelector('[data-ci-upscale-target]');if(summary)summary.textContent=String(value).toUpperCase();}

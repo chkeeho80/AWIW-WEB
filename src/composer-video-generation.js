@@ -3,7 +3,7 @@ import { videoDurationOptions, videoFrameLimits, videoFpsLimits } from './compos
 import { videoDecodingSelection } from './composer-video-decoding.js';
 
 // Presentation only: the composer owns drafts, projects and generation requests.
-export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, loras, recommendation, lengthGuidance, storageWarning, samplingInfo, runtimeSettings, outputFolder, postprocess, disabled, tr, esc, button, number, check, choices }) {
+export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, loras, recommendation, lengthGuidance, storageWarning, samplingInfo, runtimeSettings, outputFolder, disabled, tr, esc, button, number, check, choices }) {
   const limits = { ...r?.limits, frames: videoFrameLimits(r, d), fps: videoFpsLimits(r, d) }, duration = videoDurationOptions(r, d);
   const nativeRange = r?.durationLimits?.scope === 'technical-node-range' || ['ltx23', 'wan22'].includes(r?.family || ({ ltx23: 'ltx23', 'wan22-i2v': 'wan22' })[r?.id]);
   const recipes = videoComposerModelRecipes(videoComposerCatalog(catalog)), modes = videoComposerInputModes(r, catalog);
@@ -44,7 +44,6 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
       ${r && !r.available ? `<div class="cv-requirements"><strong>${tr('unavailable')}</strong>${r.reason ? `<p class="cv-muted">${esc(r.reason)}</p>` : ''}${missing.length&&r.family!=='h3' ? `<ul>${missing.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}${button('hub', tr('hub'))}</div>` : ''}${setupLinks}
       <div data-cv-storage-warning>${storageWarning}</div>
     </section>
-    ${loras}
     </div>
     <div class="video-direction-column">
     <section class="cv-section cv-generation-timing">
@@ -59,17 +58,13 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
       ${r?.id==='fasth3-omni'?`<p class="cv-muted cv-small">${esc(tr('fastDurationHelp'))}</p>`:''}</div></details>
     </section>
     ${audio ? `<section class="cv-section cv-generation-audio"><h2>${tr('audio')}</h2>${audio}</section>` : ''}
-    ${postprocess||''}
-    ${outputFolder?`<details class="cv-save-details" data-cv-detail="save-folder"><summary>${tr('saveFolder')}</summary>${outputFolder}</details>`:''}
     </div>
   </fieldset>
+  <details class="cv-inspector-advanced" data-cv-detail="inspector-advanced"><summary><strong>${tr('allSettings')}</strong><span data-cv-config-summary>${esc(d.width)} × ${esc(d.height)} · ${esc(d.fps)} fps · ${esc(d.steps)} ${tr('steps')} · ${esc(d.output.format.toUpperCase())}</span></summary><div class="cv-advanced-body"><fieldset class="cv-fields cv-advanced-fields"${disabled ? ' disabled' : ''}>${loras}${outputFolder?`<details class="cv-save-details" data-cv-detail="save-folder"><summary>${tr('saveFolder')}</summary>${outputFolder}</details>`:''}</fieldset><div class="cv-settings-entry">${button('open-settings',tr('technicalSettings'),{attributes:'aria-haspopup="dialog"'})}</div></div></details>
   <fieldset class="cv-fields cv-prompt-fields" data-cv-prompt-fields${disabled ? ' disabled' : ''}>
     ${sourcePanel.trim()?`<details class="cv-dock-materials" data-cv-detail="references"><summary><span class="cv-materials-trigger"><img class="icon" src="/public/icons/plus.svg" alt=""><span>${tr(d.mode==='reference'?'referenceMaterials':'source')}</span></span>${referenceSummary}<span class="cv-reference-count">${d.mode==='reference'?`${inputCount} / ${d.recipeId==='fasth3-omni'?12:9}`:''}</span><img class="icon cv-materials-chevron" src="/public/icons/chevron-up.svg" alt=""></summary><div class="cv-dock-materials-body"><header class="cv-materials-heading"><h2>${tr(d.mode==='reference'?'referenceMaterials':'source')}</h2>${button('close-materials',tr('close'))}</header>${sourcePanel}</div></details>`:''}
     <div class="video-direction-column cv-dock-direction">${promptPanel}</div>
   </fieldset>
-  <div class="cv-settings-entry">${button('open-settings',tr('allSettings'),{attributes:'aria-haspopup="dialog"'})}
-    <div><strong>${tr('settingsSummary')}</strong><span data-cv-config-summary>${esc(d.width)} × ${esc(d.height)} · ${esc(d.fps)} fps · ${esc(d.steps)} ${tr('steps')} · ${esc(d.output.format.toUpperCase())}</span></div>
-  </div>
   <dialog class="cv-settings-drawer" data-workbench-drawer aria-labelledby="cv-settings-title">
     <header class="cv-drawer-heading"><div><p>${tr('createVideo')}</p><h2 id="cv-settings-title">${tr('allSettings')}</h2></div>${button('close-settings',tr('close'))}</header>
     <div class="cv-drawer-body workbench-scroll" tabindex="0" aria-label="${tr('allSettings')}">

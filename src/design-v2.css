@@ -100,6 +100,12 @@
   height:60px; min-height:60px; z-index:25; padding:0; gap:10px;
   border:0; border-radius:0; background:var(--background);
 }
+/* The document row overlays the shared header. Match its edge, including
+   Character's older toolbar rule, so it cannot cover or duplicate the rule. */
+:root[data-ui=studio] body.composer-page #main .composer-workbar {
+  box-sizing:border-box; height:60px; min-height:60px; padding:0;
+  border:0; border-bottom:1px solid var(--line-weak);
+}
 :root[data-ui=studio] .composer-work-tabs { height:38px; gap:5px; }
 :root[data-ui=studio] .composer-work-tab { min-width:80px; max-width:240px; height:32px; background:transparent; border-radius:8px; }
 :root[data-ui=studio] .composer-work-tab.is-active { background:var(--surface-3); color:var(--ink); }

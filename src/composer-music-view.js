@@ -31,7 +31,7 @@ export function renderMusicAuthor({state, esc, button, lockControl, materialSele
   <section class="cm-card cm-sound-card">
     <div class="cm-heading composer-panel-header"><h2>${tr('style')}</h2>${button('random-style',tr('randomStyle'))}</div>
     <div class="cm-ingredient"><label class="field"><span class="sr-only">${tr('stylePreset')}</span><select data-cm-style-preset><option value="">${tr('customStyle')}</option>${musicStyles.map(style => `<option value="${style.id}">${esc(musicStyleName(style))}</option>`).join('')}</select></label>${lockControl('preset',true)}</div>
-    <details data-cm-style-details data-cm-manual-style${state.sound.preset === 'custom' ? ' open' : ' hidden'}><summary>${tr('editStyle')}</summary><label class="field"><span class="sr-only">${tr('style')}</span><textarea data-cm-field="style" rows="3" maxlength="10000" placeholder="${esc(tr('stylePlaceholder'))}" required>${esc(state.sound.preset === 'custom' ? state.sound.customStyle : state.draft.style)}</textarea></label></details>
+    <details class="cm-manual-style" data-cm-style-details data-cm-manual-style open${state.sound.preset === 'custom' ? '' : ' hidden'}><summary class="sr-only">${tr('editStyle')}</summary><label class="field"><span class="sr-only">${tr('style')}</span><textarea data-cm-field="style" rows="3" maxlength="10000" placeholder="${esc(tr('stylePlaceholder'))}" required>${esc(state.sound.preset === 'custom' ? state.sound.customStyle : state.draft.style)}</textarea></label></details>
     <details data-cm-details="sound"><summary>${tr('soundOptions')}</summary><div class="cm-stack">
       <div class="cm-two">${['instruments','tempo'].map(soundField).join('')}</div>
       <p class="cm-muted" data-cm-sound-custom>${tr('customSoundHelp')}</p><p class="cm-muted">${tr('soundHelp')}</p>
@@ -53,7 +53,6 @@ export function renderMusicGeneration({state, esc, button, number, select, rende
   return `<section class="cm-card cm-generation-card">
     <div class="cm-heading composer-panel-header"><h2>${tr('musicEngine')}</h2><div class="cm-actions">${button('refresh',tr('refresh'))}${button('hub',tr('hub'))}</div><span class="sr-only" data-cm-engine-name>${esc(musicRecipeName(state.draft.recipeId))}</span></div>
     <label class="field cm-engine-picker"><span class="sr-only">${tr('musicEngine')}</span><select data-cm-recipe required></select></label>
-    <details class="cm-engine-files"><summary data-cm-checkpoint-summary>${tr('engineCheckpoint',{engine:musicRecipeName(state.draft.recipeId)})}</summary><label class="field"><span data-cm-checkpoint-label>${tr('checkpoint')}</span><select data-cm-field="checkpoint" required></select></label></details>
     <section class="cm-repaint" data-cm-edit-mode hidden>
       <label class="field"><span>${tr('musicTask')}</span><select data-cm-field="taskType"><option value="text2music">${tr('taskNew')}</option><option value="repaint">${tr('taskRepaint')}</option></select></label>
       <div class="cm-stack" data-cm-repaint-fields hidden>
@@ -68,6 +67,7 @@ export function renderMusicGeneration({state, esc, button, number, select, rende
     </section>
     ${renderDuration()}
     <details data-cm-details="generation"><summary>${tr('advanced')}</summary><div class="cm-stack">
+      <details class="cm-engine-files"><summary data-cm-checkpoint-summary>${tr('engineCheckpoint',{engine:musicRecipeName(state.draft.recipeId)})}</summary><label class="field"><span data-cm-checkpoint-label>${tr('checkpoint')}</span><select data-cm-field="checkpoint" required></select></label></details>
       <p class="cm-muted" data-cm-engine-help></p>
       <div data-cm-yue-only>${select('planning',['full','melody','off'],state.draft.planning)}<p class="cm-muted">${tr('planningHelp')}</p></div>
       <div class="cm-two">${number('steps',tr('steps'),1,10000)}${number('seed',tr('seed'),0,Number.MAX_SAFE_INTEGER)}</div>

@@ -14,3 +14,18 @@
 .im-cards{display:flex;flex-direction:column;gap:8px}.im-card{border:1px solid var(--border);border-radius:7px;padding:9px;min-width:0}.im-card header{display:flex;align-items:start;gap:7px;justify-content:space-between}.im-card h4{font-size:12px;margin:0;overflow-wrap:anywhere}.im-card p{margin:7px 0}.im-card .im-tags{color:var(--muted);font-size:10px}.im-card.is-stale{opacity:.72}.im-error{color:var(--danger,#c44)}
 .im-body [hidden]{display:none!important}
 @media(min-width:900px){.im-models{grid-template-columns:1fr 1fr}}
+
+/* The stage overlay supplies a measured logical height. Keep <details>'
+   content box from sizing the scrolling body to its entire contents. */
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-remix.im-scroll-panel {
+  max-height:var(--im-panel-height,calc(var(--awiw-viewport-height,100dvh) - 120px));
+  margin:0 0 var(--im-bottom-offset,0px); min-width:0; box-sizing:border-box;
+}
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-remix.im-scroll-panel[open] { display:block; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-remix.im-scroll-panel::details-content { min-height:0; max-height:inherit; overflow:hidden; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-scroll-panel .im-panel-frame { display:flex; flex-direction:column; min-width:0; min-height:0; max-height:var(--im-panel-height,calc(var(--awiw-viewport-height,100dvh) - 120px)); overflow:hidden; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-scroll-panel .im-panel-header { flex:0 0 auto; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-scroll-panel .im-body {
+  flex:0 1 auto; min-height:0; max-height:var(--im-body-height,calc(var(--awiw-viewport-height,100dvh) - 176px));
+  box-sizing:border-box; overflow-x:hidden; overflow-y:auto; scrollbar-gutter:stable; overscroll-behavior:contain;
+}

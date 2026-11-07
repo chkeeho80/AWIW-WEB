@@ -51,6 +51,14 @@
   border-radius:0; background:transparent; box-shadow:none; gap:12px;
 }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector :is(.studio-workarea-heading,.cv-settings-entry > div) { display:none; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector-advanced { padding-top:16px; border:0; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector-advanced>summary { display:list-item; color:var(--ink); font-size:14px; cursor:pointer; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector-advanced>summary strong { font-weight:600; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector-advanced>summary [data-cv-config-summary] { display:block; margin-top:8px; color:var(--muted); font-size:12px; font-weight:400; line-height:1.6; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-advanced-body { display:grid; gap:16px; padding-top:16px; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-advanced-fields { display:grid; gap:16px; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-advanced-body :is(.cv-section,.cv-settings-entry) { margin:0; padding:0; border:0; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-advanced-body .cv-settings-entry>.button { width:auto; justify-self:start; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-model { order:0; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-model-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:24px; padding-right:24px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-model-heading h2 { flex:none; margin:0; }
@@ -241,3 +249,4 @@
   :root[data-ui=studio][data-studio-page=video][data-ui-viewport=mobile] #main .video-studio[data-video-layout=v2] .cv-inspector { flex:none; overflow:visible; max-height:none; margin-top:12px; border:1px solid var(--line); border-radius:12px; order:1; }
   :root[data-ui=studio][data-studio-page=video][data-ui-viewport=mobile] #main .video-studio[data-video-layout=v2] .cv-input-divider { display:none; }
   :root[data-ui=studio][data-studio-page=video][data-ui-viewport=mobile] #main .video-studio[data-video-layout=v2] .cv-dock-materials-body { position:static; max-height:340px; margin-top:8px; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-empty-label {font-size:13px;font-weight:500;color:var(--muted);}
