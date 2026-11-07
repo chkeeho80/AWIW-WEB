@@ -167,7 +167,11 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
   function syncWorkbench(){
     if(!host)return;
     const selectedTool=host.querySelector('.ipp-workspace')?.dataset.ippTool||'color',context={source,designState:nativeState||designState,photoAdjustments,filterStrength,filterName:filters.getState().label,lutId,lutStrength,lutName:imageLutName(selectedLut())||lutId,tr};
-    host.querySelector('.ipp-workspace').dataset.ippViewMode=previewVisible?'lut-preview':reviewMode;
+    const workspace=host.querySelector('.ipp-workspace');
+    workspace.dataset.ippViewMode=previewVisible?'lut-preview':reviewMode;
+    workspace.dataset.ippHasImage=String(Boolean(source));
+    const instructionKey=({transform:'transformRequiresImage',color:'colorRequiresImage',filters:'filtersRequireImage',lut:'lutRequiresImage',resize:'resizeRequiresImage'})[selectedTool]||'imageRequired';
+    const emptyTool=host.querySelector('[data-ipp-empty-tool-note]');emptyTool.hidden=Boolean(source);emptyTool.textContent=source?'':tr(instructionKey);
     const markup=renderImagePostprocessingSummary({...context,selectedTool,busy:Boolean(busy),escapeHtml:esc}),slot=host.querySelector('[data-ipp-summary]');
     if(slot&&slot.innerHTML!==markup)slot.innerHTML=markup;
     for(const row of imagePostprocessingSummaryRows(context)){const button=host.querySelector('.ipp-tool[data-ipp-tool="'+row.id+'"]');if(button)button.dataset.changed=String(row.changed);}
@@ -177,7 +181,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     crop.sync(nativeState||undefined,source);resize.sync(nativeState||undefined,source);filters.sync(nativeState||undefined);
     host.querySelector('[data-ipp-resize-diagram]').hidden=selectedTool!=='resize'||!source;
     for(const button of host.querySelectorAll('[data-ipp-view]')){button.disabled=Boolean(busy||pendingWrites()||!source||!ready||button.dataset.ippView!=='edit'&&!review.getState().canCompare);button.setAttribute('aria-pressed',String(!previewVisible&&button.dataset.ippView===reviewMode));}
-    const lutTab=host.querySelector('[data-ipp-action="show-lut-preview"]');lutTab.hidden=selectedTool!=='lut'&&!previewVisible;lutTab.disabled=Boolean(busy||!preview);lutTab.setAttribute('aria-pressed',String(previewVisible));
+    const lutTab=host.querySelector('[data-ipp-action="show-lut-preview"]');lutTab.hidden=!source||selectedTool!=='lut'&&!previewVisible;lutTab.disabled=Boolean(busy||!preview);lutTab.setAttribute('aria-pressed',String(previewVisible));
     for(const button of host.querySelectorAll('.ipp-canvas-toolbar [data-ipp-action]')){
       const action=button.dataset.ippAction,native=action==='undo'?host.querySelector('.FIE_topbar-undo-button'):action==='redo'?host.querySelector('.FIE_topbar-redo-button'):null;
       button.disabled=Boolean(busy||!ready||!source||action==='show-lut-preview'&&!preview||((action==='undo'||action==='redo')&&pendingWrites())||(native&&(native.disabled||native.getAttribute('aria-disabled')==='true')));
@@ -187,9 +191,9 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     review.setMode(previewVisible?'edit':reviewMode);
     const lutList=host.querySelector('[data-ipp-lut-list]'),lutMarkup=renderImageLutList({items:luts,selectedId:lutId,tr,escapeHtml:esc});if(lutList.innerHTML!==lutMarkup)lutList.innerHTML=lutMarkup;
     for(const canvas of lutList.querySelectorAll('[data-ipp-lut-swatch]'))paintImageLutRamp(canvas,luts.find(row=>row.id===canvas.dataset.ippLutSwatch)?.swatch);
-    for(const button of lutList.querySelectorAll('button'))button.disabled=Boolean(busy);
+    for(const button of lutList.querySelectorAll('button'))button.disabled=Boolean(busy||pendingWrites()||!source||!ready);
     const previewStatus=host.querySelector('[data-ipp-lut-preview-status]');previewStatus.textContent=preview?tr(previewStale?'lutOlder':'lutLatest'):'';previewStatus.dataset.stale=String(previewStale);
-    const ramp=host.querySelector('[data-ipp-lut-ramp-overlay]'),rampLut=luts.find(row=>row.id===(previewVisible?preview?.lutId:lutId));ramp.hidden=selectedTool!=='lut'||!rampLut?.swatch?.length;
+    const ramp=host.querySelector('[data-ipp-lut-ramp-overlay]'),rampLut=luts.find(row=>row.id===(previewVisible?preview?.lutId:lutId));ramp.hidden=!source||selectedTool!=='lut'||!rampLut?.swatch?.length;
     if(!ramp.hidden){host.querySelector('[data-ipp-lut-ramp-title]').textContent=imageLutName(rampLut);paintImageLutRamp(host.querySelector('[data-ipp-lut-before-ramp]'),[[0,0,0],[255,255,255]]);paintImageLutRamp(host.querySelector('[data-ipp-lut-after-ramp]'),rampLut.swatch,previewVisible?preview.lutStrength:lutStrength);}
   }
   function getSessionState() { return { hasSource: Boolean(source), sourceId: source?.id || '', environmentId: '', dirty, canChangeSource: !busy&&!pendingWrites(), loading: busy === 'loading', busy: Boolean(busy||pendingWrites()) }; }
@@ -239,11 +243,11 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     if (lutId && !selectedLut()) options.push({ id: lutId, name: lutId });
     const optionHTML = options.map(row => `<option value="${esc(row.id)}" ${row.id === lutId ? 'selected' : ''}>${esc(imageLutName(row))}</option>`).join('');
     if (select.innerHTML !== optionHTML) select.innerHTML = optionHTML;
-    select.disabled = Boolean(busy); select.value = lutId;
-    const strength = host.querySelector('[data-ipp-strength]'); strength.value = String(Math.round(lutStrength * 100)); strength.disabled = Boolean(busy || !lutId);
+    select.disabled = Boolean(busy||pendingWrites()||!source||!ready); select.value = lutId;
+    const strength = host.querySelector('[data-ipp-strength]'); strength.value = String(Math.round(lutStrength * 100)); strength.disabled = Boolean(busy || pendingWrites() || !source || !ready || !lutId);
     host.querySelector('[data-ipp-strength-value]').textContent = Math.round(lutStrength * 100) + '%';
-    host.querySelector('[data-ipp-lut-file]').disabled = Boolean(busy);
-    host.querySelector('[data-ipp-action="preview"]').disabled = Boolean(busy || !source || !ready || !lutId);
+    host.querySelector('[data-ipp-lut-file]').disabled = Boolean(busy||pendingWrites()||!source||!ready);
+    host.querySelector('[data-ipp-action="preview"]').disabled = Boolean(busy || pendingWrites() || !source || !ready || !lutId);
     host.querySelector('[data-ipp-action="save"]').disabled = Boolean(busy || pendingWrites() || !source || !ready || outputFormat === 'hdr-avif' && (hdrChecking || !hdrReady()));
     host.querySelector('[data-ipp-action="save"]').textContent = tr(outputFormat === 'hdr-avif' ? busy === 'saving' ? 'hdrSaving' : 'hdrSave' : busy === 'saving' ? 'saving' : 'save');
     const message = host.querySelector('[data-ipp-error]'); message.hidden = !error; message.textContent = error;
@@ -253,9 +257,9 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     host.querySelector('[data-ipp-preview]').hidden = !previewVisible;
     const previewImage = host.querySelector('[data-ipp-preview-image]'); if (preview && previewImage.getAttribute('src') !== preview.dataUrl) previewImage.src = preview.dataUrl;
     host.querySelector('[data-ipp-stale]').hidden = !previewStale;
-    const format = host.querySelector('[data-ipp-output]'); format.value = outputFormat; format.disabled = Boolean(busy);
+    const format = host.querySelector('[data-ipp-output]'); format.value = outputFormat; format.disabled = Boolean(busy||!source||!ready);
     const outputLabel=host.querySelector('[data-ipp-output-label]');if(outputLabel)outputLabel.textContent=outputFormat==='hdr-avif'?'HDR AVIF':'PNG';
-    for(const button of host.querySelectorAll('[data-ipp-format]')){button.disabled=Boolean(busy);button.setAttribute('aria-pressed',String(button.dataset.ippFormat===outputFormat));}
+    for(const button of host.querySelectorAll('[data-ipp-format]')){button.disabled=Boolean(busy||!source||!ready);button.setAttribute('aria-pressed',String(button.dataset.ippFormat===outputFormat));}
     host.querySelector('[data-ipp-hdr]').hidden = outputFormat !== 'hdr-avif';
     const nits = host.querySelector('[data-ipp-nits]');
     if (nits !== host.ownerDocument.activeElement) nits.value = String(targetNits);
@@ -266,9 +270,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     host.querySelector('[data-ipp-action="hdr-refresh"]').disabled = Boolean(busy || hdrChecking);
     const result = host.querySelector('[data-ipp-result]'); result.hidden = !saved;
     decorateViewControls();
-    const emptyTool=host.querySelector('[data-ipp-empty-tool-note]'),tool=host.querySelector('.ipp-workspace')?.dataset.ippTool;
-    emptyTool.hidden=true;
-    emptyTool.textContent='';
+    const tool=host.querySelector('.ipp-workspace')?.dataset.ippTool;
     host.querySelector('[data-ipp-property-title]').title=!source?tr(({transform:'transformRequiresImage',color:'colorRequiresImage',filters:'filtersRequireImage',resize:'resizeRequiresImage'})[tool]||'imageRequired'):'';
     if (saved && result.dataset.assetId !== saved.assetId) {
       result.dataset.assetId = saved.assetId;
@@ -406,7 +408,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     finally { if (sourceCurrent(own, revision)) { busy = ''; paint(); notify(); } }
   }
   async function importLut(file) {
-    if (!file || busy) return;
+    if (!file || busy || pendingWrites() || !source || !ready) return;
     if (!/\.cube$/i.test(file.name) || file.size > 10 * 1024 * 1024) { error = tr('lutError'); paint(); return; }
     const own = epoch, revision = sourceRevision; busy = 'import'; error = ''; paint();
     try {
@@ -456,14 +458,14 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
       const flip=event.target.closest('[data-ipp-flip]');if(flip){tools.flip(flip.dataset.ippFlip);return;}
       const action = event.target.closest('[data-ipp-action]')?.dataset.ippAction;
       const mode=event.target.closest('button[data-ipp-view]')?.dataset.ippView;if(mode&&!busy&&!pendingWrites()&&source&&ready){previewVisible=false;if(review.setMode(mode))reviewMode=mode;paint();return;}
-      const format=event.target.closest('[data-ipp-format]')?.dataset.ippFormat;if(format&&!busy){outputFormat=format==='hdr-avif'?'hdr-avif':'png';changed();if(outputFormat==='hdr-avif')void checkHdrCapabilities();return;}
+      const format=event.target.closest('[data-ipp-format]')?.dataset.ippFormat;if(format&&!busy&&source&&ready){outputFormat=format==='hdr-avif'?'hdr-avif':'png';changed();if(outputFormat==='hdr-avif')void checkHdrCapabilities();return;}
       if(action==='reset-color'&&!busy)adjustments.reset();
       if(action==='undo'&&!busy&&!pendingWrites())host.querySelector('.FIE_topbar-undo-button')?.click();
       if(action==='redo'&&!busy&&!pendingWrites())host.querySelector('.FIE_topbar-redo-button')?.click();
       if(action==='reset-crop'&&!busy)void crop.reset();
       if(action==='reset-filter'&&!busy)void filters.reset();
       if(action==='reset-size'&&!busy)void resize.reset();
-      const lutRow=event.target.closest('[data-ipp-lut-id]');if(lutRow&&!busy){lutId=lutRow.dataset.ippLutId;changed();return;}
+      const lutRow=event.target.closest('[data-ipp-lut-id]');if(lutRow&&!busy&&!pendingWrites()&&source&&ready){lutId=lutRow.dataset.ippLutId;changed();return;}
       if(action==='show-lut-preview'&&!busy&&preview){previewVisible=true;paint();return;}
       if (action === 'back' && !busy) onBack();
       if ((action === 'add-assets' || action === 'add-file') && !busy) onAddSource(action === 'add-assets' ? 'assets' : 'file');
@@ -479,13 +481,13 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     }, { signal });
     host.addEventListener('change', event => {
       if(event.target.matches('[data-ipp-native-tool]'))tools.chooseProperty(Number(event.target.value));
-      if (event.target.matches('[data-ipp-lut]')) { lutId = event.target.value; changed(); }
+      if (event.target.matches('[data-ipp-lut]')&&!busy&&!pendingWrites()&&source&&ready) { lutId = event.target.value; changed(); }
       if (event.target.matches('[data-ipp-lut-file]')) { const file = event.target.files?.[0]; event.target.value = ''; void importLut(file); }
-      if (event.target.matches('[data-ipp-output]')) { outputFormat = event.target.value === 'hdr-avif' ? 'hdr-avif' : 'png'; changed(); if (outputFormat === 'hdr-avif') void checkHdrCapabilities(); }
+      if (event.target.matches('[data-ipp-output]')&&!busy&&source&&ready) { outputFormat = event.target.value === 'hdr-avif' ? 'hdr-avif' : 'png'; changed(); if (outputFormat === 'hdr-avif') void checkHdrCapabilities(); }
       if (event.target.matches('[data-ipp-nits]')) { const value = Number(event.target.value); targetNits = Number.isFinite(value) ? Math.round(Math.max(100, Math.min(2000, value))) : 650; changed(); event.target.value = String(targetNits); }
       if (event.target.matches('[data-ipp-hdr-background]')) { hdrBackground = /^#[a-fA-F0-9]{6}$/.test(event.target.value) ? event.target.value.toLowerCase() : '#ffffff'; changed(); }
     }, { signal });
-    host.addEventListener('input', event => { if (event.target.matches('[data-ipp-strength]')) { lutStrength = Number(event.target.value) / 100; changed(); } }, { signal });
+    host.addEventListener('input', event => { if (event.target.matches('[data-ipp-strength]')&&!busy&&!pendingWrites()&&source&&ready) { lutStrength = Number(event.target.value) / 100; changed(); } }, { signal });
     paint(); void loadLuts(); if (source) void startEditor(); if (outputFormat === 'hdr-avif') void checkHdrCapabilities();
     return this;
   }

@@ -6,7 +6,7 @@ import {renderComposerExecution} from './composer-execution.js';
 export function imagePostprocessingWorkbench({tr,esc,renderSaveButton,outputControls}) {
   const icon=(action,name,label)=>renderComposerIconButton({icon:name,label:tr(label),attributes:`data-ipp-action="${action}"`});
   const view=(mode,label)=>`<button type="button" class="button" data-ipp-view="${mode}" aria-pressed="${mode==='edit'}">${esc(tr(label))}</button>`;
-  return `<section class="ipp-workspace edit-workbench" data-ipp-layout="14b" aria-busy="false">
+  return `<section class="ipp-workspace edit-workbench" data-ipp-layout="14b" data-ipp-has-image="false" aria-busy="false">
     <header class="ipp-header"><div class="ipp-source" data-ipp-source></div></header>
     <p class="ipp-source-notice" data-ipp-hdr-source-note role="note" hidden></p>
     <div class="ipp-layout">

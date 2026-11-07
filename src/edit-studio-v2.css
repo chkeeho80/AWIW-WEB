@@ -36,8 +36,7 @@
 :root[data-ui=studio] #main .image-editor-workspace .ipp-main:has([data-ipp-empty-source]:not([hidden])) { display:grid; grid-template-columns:var(--ipp-inspector) 18px minmax(0,1fr); grid-template-rows:var(--ipp-tools-height) auto minmax(0,1fr); }
 :root[data-ui=studio] #main .image-editor-workspace .ipp-main:has([data-ipp-empty-source]:not([hidden]))::before { content:''; position:absolute; inset:0 auto 0 0; box-sizing:border-box; width:var(--ipp-inspector); background:var(--surface); border-right:1px solid var(--line); pointer-events:none; }
 :root[data-ui=studio] #main .image-editor-workspace .ipp-main:has([data-ipp-empty-source]:not([hidden])) .ipp-properties-heading { position:relative; inset:auto; grid-column:1; grid-row:2; width:auto; min-height:60px; border-right:1px solid var(--line); }
-:root[data-ui=studio] #main .image-editor-workspace .ipp-empty-tool-note,
-:root[data-ui=studio] #main .image-editor-workspace .ipp-main:has([data-ipp-empty-source]:not([hidden])) .ipp-lut-inspector { position:relative; grid-column:1; grid-row:3; inset:auto; width:auto; margin:0; padding:4px 18px 18px; border:0; border-right:1px solid var(--line); background:var(--surface); color:var(--muted); font-size:13px; line-height:1.6; text-align:left; }
+:root[data-ui=studio] #main .image-editor-workspace .ipp-empty-tool-note { position:relative; grid-column:1; grid-row:3; inset:auto; width:auto; margin:0; padding:4px 18px 18px; border:0; border-right:1px solid var(--line); background:var(--surface); color:var(--muted); font-size:13px; line-height:1.6; text-align:left; }
 :root[data-ui=studio] #main .image-editor-workspace .ipp-main:has([data-ipp-empty-source]:not([hidden])) .ipp-editor { display:none; }
 :root[data-ui=studio] #main .image-editor-workspace .ipp-main:has([data-ipp-empty-source]:not([hidden])) .ipp-empty { position:relative; inset:auto; grid-column:3; grid-row:1/4; margin:16px 18px 14px 0; border:1px solid var(--line); border-radius:14px; }
 :root[data-ui=studio] #main .image-editor-workspace :is(.ipp-empty-source,.ie-empty-source) { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; max-width:380px; margin:auto; text-align:center; }
@@ -276,6 +275,9 @@
 :root[data-ui=studio] #main .ipp-review-histogram canvas { display:block; width:184px; height:52px; }
 :root[data-ui=studio] #main .ipp-review-histogram-note { font-size:11px; color:var(--muted); }
 :root[data-ui=studio] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-preview { z-index:7; }
+/* No document is not a loading thumbnail or a partially arranged inspector. */
+:root[data-ui=studio] #main .image-editor-workspace .ipp-workspace[data-ipp-layout="14b"][data-ipp-has-image=false] :is(.ipp-owned-inspector,.ipp-adjustments,.ipp-lut-inspector,.ipp-color-reset,.ipp-tool-reset,.ipp-lut-import) { display:none; }
+:root[data-ui=studio] #main .image-editor-workspace .ipp-workspace[data-ipp-layout="14b"] .ipp-empty-tool-note { position:absolute; z-index:3; inset:var(--ipp-properties-head) auto 0 0; box-sizing:border-box; width:var(--ipp-inspector); margin:0; padding:10px 18px 18px; border:0; border-right:1px solid var(--line); background:var(--surface); color:var(--muted); font-size:13px; line-height:1.7; }
 /* 14c–14f: owned inspectors use the same native document as the canvas/export. */
 :root[data-ui=studio] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-property-choices,
 :root[data-ui=studio] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-flips { display:none; }

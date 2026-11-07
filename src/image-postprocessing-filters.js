@@ -83,6 +83,11 @@ export function createImagePostprocessingFilters({getEditor=()=>null,getCatalog=
   }
   function updateCatalog(){
     const next=normalizeCatalog(getCatalog()),key=next.map(row=>row.id+'\0'+row.label).join('\n');catalog=next;
+    if(host&&!isReady()){
+      const grid=host.querySelector('[data-ipp-filter-grid]');if(grid?.children.length)grid.replaceChildren();
+      const status=host.querySelector('[data-ipp-filter-preview-status]');if(status?.textContent)status.textContent='';
+      catalogKey='';thumbnailKey='';return;
+    }
     if(!host||key===catalogKey)return;
     catalogKey=key;thumbnailKey='';
     const grid=host.querySelector('[data-ipp-filter-grid]');
