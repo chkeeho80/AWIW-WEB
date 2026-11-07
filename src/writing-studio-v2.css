@@ -154,13 +154,13 @@
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-writing {flex:none;min-height:0;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-writing textarea {box-sizing:border-box;flex:none;width:100%;height:clamp(220px,34vh,360px);min-height:220px;max-height:360px;resize:vertical;font-size:16px;line-height:1.8;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);box-shadow:none;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-writing textarea:focus {outline:0;border-color:var(--border-strong);}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-output {display:flex;flex-direction:column;gap:18px;flex:none;min-height:0;max-height:none;overflow:visible;padding:0;}
+:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-output {display:flex;flex-direction:column;gap:10px;flex:none;min-height:0;max-height:none;overflow:visible;padding:0;container:voice-takes / inline-size;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history {max-height:none;overflow:visible;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history-card {border:0;padding:0;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history-card>.composer-panel-header {display:none;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history-card:has(.cvoice-history>p):not(:has(.cvoice-error:not(:empty))) {display:none;}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history button {min-height:62px;padding:10px 12px;border-radius:9px;}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history button[aria-pressed=true] {border-color:var(--accent);background:var(--accent-soft);}
+:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history-item>[data-voice-action=select] {min-height:62px;padding:10px 12px;border-radius:9px;}
+:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history-item>[data-voice-action=select][aria-pressed=true] {border-color:var(--accent);background:var(--accent-soft);}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-panel>.cvoice-model-heading {display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:32px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-model-heading h2 {flex:none;margin:0;font-size:14px;font-weight:600;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-model-heading>[data-voice-action=model-settings] {flex:none;margin-left:auto;width:32px;min-width:32px;height:32px;min-height:32px;padding:7px;border:1px solid transparent;border-radius:8px;background:var(--action-fill);color:var(--on-accent);}
@@ -183,13 +183,13 @@
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-model>.cvoice-actions:empty {display:none;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup-card .cvoice-panel-body {gap:16px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result {gap:12px;}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-card:has(audio) [data-voice-result] {padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
+:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-card:has(audio) [data-voice-result] {padding:0;border:0;background:transparent;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-title {font-size:14px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] :is(.cvoice-model-help,.cvoice-preset-help)>summary {font-size:12px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] :is(.cvoice-model-help,.cvoice-preset-help)[open] p {padding-top:5px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-name input {height:32px;min-height:32px;padding:5px 9px;font-size:13px;line-height:20px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-empty {padding:12px 16px;text-align:left;border:1px dashed var(--line);border-radius:10px;font-size:12px;}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history :is(strong,small) {font-size:12px;}
+:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history-item :is(strong,small) {font-size:12px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup>.composer-execution {position:static;flex:none;min-height:88px;height:auto;width:100%;padding:12px 22px;flex-direction:column;align-items:stretch;gap:8px;border:0;border-top:1px solid var(--line);}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup>.composer-execution .composer-execution-marker {display:none;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup>.composer-execution .composer-execution-actions {width:100%;margin:0;}

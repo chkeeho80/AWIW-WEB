@@ -71,6 +71,36 @@ body.composer-page .cvoice-panel > .composer-panel-header { margin:0; padding:0;
 .cvoice-workspace .cvoice-player-controls>.cvoice-play { width:36px; height:36px; color:var(--ink); background:var(--surface-2); }
 .cvoice-player-controls .icon { width:16px; height:16px; }
 .cvoice-take-player>.cvoice-error:not(:empty) { margin:6px 0 0; }
+.cvoice-audio-take { position:relative; min-width:0; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
+.cvoice-audio-take[data-selected=true] { border-color:color-mix(in srgb,var(--accent) 38%,var(--line)); background:color-mix(in srgb,var(--accent) 3%,var(--surface-2)); }
+.cvoice-player-controls.cvoice-take-row { grid-template-columns:36px minmax(100px,140px) minmax(100px,1fr) 28px auto; gap:12px; }
+.cvoice-workspace .cvoice-take-row>.cvoice-take-identity { display:grid; gap:3px; min-width:0; width:auto; margin:0; padding:0; border:0; border-radius:0; background:transparent; color:var(--ink); text-align:left; }
+.cvoice-take-identity strong { display:flex; align-items:center; gap:6px; min-width:0; font-size:14px; font-weight:600; line-height:1.4; }
+.cvoice-take-identity small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--muted); font-size:11px; line-height:1.4; }
+.cvoice-take-saved { display:inline-flex; flex:none; color:var(--success); }
+.cvoice-take-saved .icon { width:12px; height:12px; }
+.cvoice-take-row .music-waveform-view { display:grid; grid-template-columns:minmax(60px,1fr) auto; align-items:center; gap:12px; }
+.cvoice-take-row .music-waveform-plot { height:34px; }
+.cvoice-take-row .music-waveform-times { justify-content:flex-end; gap:0; font-size:11px; white-space:nowrap; }
+.cvoice-take-row .music-waveform-times>[data-mw-position]::after { content:' / '; white-space:pre; opacity:.6; }
+.cvoice-take-row .music-waveform-help { grid-column:1/-1; }
+.cvoice-take-row .music-waveform-plot canvas { color:var(--muted); }
+.cvoice-audio-take[data-selected=true] .music-waveform-plot canvas,.cvoice-audio-take [data-playing=true] .music-waveform-plot canvas { color:var(--accent); }
+.cvoice-take-actions { display:flex; align-items:center; gap:4px; }
+.cvoice-workspace :is(.cvoice-take-actions>.button,.cvoice-take-row>.cvoice-mute) { display:inline-flex; align-items:center; justify-content:center; flex:none; width:28px; min-width:28px; height:28px; min-height:28px; margin:0; padding:6px; border-color:transparent; background:transparent; color:var(--muted); }
+.cvoice-workspace :is(.cvoice-take-actions>.button,.cvoice-take-row>.cvoice-mute):hover:not(:disabled) { color:var(--ink); background:var(--surface-hover); border-color:var(--line); }
+.cvoice-workspace .cvoice-take-details { position:static; }
+.cvoice-workspace .cvoice-take-details>summary { display:flex; align-items:center; justify-content:center; box-sizing:border-box; width:28px; height:28px; margin:0; padding:6px; border:1px solid transparent; border-radius:7px; color:var(--muted); list-style:none; }
+.cvoice-take-details>summary::-webkit-details-marker { display:none; }
+.cvoice-workspace .cvoice-take-details[open]>summary { margin:0; color:var(--ink); background:var(--surface-hover); border-color:var(--line); }
+.cvoice-take-details-panel { position:absolute; z-index:3; top:calc(100% + 6px); right:0; box-sizing:border-box; width:min(400px,100%); max-height:260px; overflow:auto; display:grid; gap:10px; padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--surface); box-shadow:0 8px 24px rgb(0 0 0 / .2); }
+.cvoice-take-details-panel>p { margin:0; }
+.cvoice-take-details-panel .cvoice-settings-preview { font-size:11px; }
+@container voice-takes (max-width:680px) {
+  .cvoice-player-controls.cvoice-take-row { grid-template-columns:36px minmax(80px,1fr) 28px auto; gap:8px 10px; }
+  .cvoice-take-row>[data-voice-waveform] { grid-column:1/-1; grid-row:2; }
+  .cvoice-take-row .music-waveform-plot { height:28px; }
+}
 .cvoice-history-item { padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
 .cvoice-history .cvoice-history-item>button { margin:0 0 6px; padding:0; border:0; background:transparent; }
 .cvoice-history-item .music-waveform-plot canvas { color:var(--muted); }

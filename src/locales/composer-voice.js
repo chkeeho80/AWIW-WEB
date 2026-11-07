@@ -2,6 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('composerVoice', {
   en: {
+    takeTitle:'Take {number}',
     speakerPreviewWorking:'Preparing voice sample…',
     modelSettings:'Model settings',settingsDone:'Done',saveFolderHelp:'Audio is saved to the library when you save a take. Choose a folder inside the Voice output location.',
     modelHelpTitle:'About this model',voiceHelpTitle:'Voice & accent',saveOptions:'Save options',emptyTakes:'No takes yet',emptyTakesHelp:'Generate speech to listen here.',
@@ -54,6 +55,7 @@ registerMessages('composerVoice', {
     speaker_sohee:'Sohee · Korean', speaker_ryan:'Ryan · English', speaker_aiden:'Aiden · English', speaker_vivian:'Vivian · Chinese', speaker_serena:'Serena · Chinese', speaker_uncle_fu:'Uncle Fu · Chinese', speaker_dylan:'Dylan · Chinese', speaker_eric:'Eric · Chinese', speaker_ono_anna:'Ono Anna · Japanese',
   },
   ko: {
+    takeTitle:'테이크 {number}',
     speakerPreviewWorking:'목소리 샘플 준비 중…',
     modelSettings:'모델 설정',settingsDone:'완료',saveFolderHelp:'테이크에서 자산으로 저장을 누르면 이 폴더에 음성이 저장돼요. Voice 출력 위치 안의 폴더를 선택하세요.',
     modelHelpTitle:'모델 안내',voiceHelpTitle:'목소리·억양 안내',saveOptions:'저장 옵션',emptyTakes:'아직 테이크가 없어요',emptyTakesHelp:'생성한 음성을 여기서 들어보세요.',
