@@ -54,10 +54,10 @@ const state = {category:'assets',leaf:'models',navOpen:false,lastLeaves:{}};
 const componentPreferences = createComponentPreferences({onChange:componentsPreferenceChanged});
 const visibleLeaves = category => category.id === 'assets' ? libraryNavigationLeaves(assetLeavesWithComponents(category.leaves, componentPreferences.get().visible)) : category.leaves;
 let mountedRoute='',mountedUtilityQuery='',homeNavigationHash='';
-// Create keeps the current editor while this application window is running.
+// Create and Edit keep the current work while this application window is running.
 // A fresh application document starts each category with a clean editor;
 // durable saved works remain available from the work picker.
-const visitedCreateRoutes=new Set();
+const visitedWorkRoutes=new Set();
 const assetNavigation=createAssetNavigation({location,history,capture:captureAssetOrigin,apply:applyAssetRoute});
 const showModel=(id,options={})=>assetNavigation.show({type:'model',id},options);
 let mediaNavigationSequence=0;
@@ -216,9 +216,9 @@ function renderRoute({restoreCurrent=false}={}) {
   const changed = state.category !== category.id || state.leaf !== leaf[0];
   state.category=category.id; state.leaf=leaf[0]; state.lastLeaves[category.id]=leaf[0]; state.navOpen=false;
   mountedRoute=category.id+'/'+leaf[0];
-  if(category.id==='composer'){
-    restoreCurrent=restoreCurrent||visitedCreateRoutes.has(mountedRoute);
-    visitedCreateRoutes.add(mountedRoute);
+  if(category.id==='composer'||category.id==='edit'){
+    restoreCurrent=restoreCurrent||visitedWorkRoutes.has(mountedRoute);
+    visitedWorkRoutes.add(mountedRoute);
   }
   document.documentElement.dataset.studioPage = ({'synavique/chat':'synavique-chat','composer/prompt':'prompt-composer','composer/image':'image','edit/image':'image','edit/video':'video-edit','composer/video':'video','director/film':'director','composer/character-studio':'character-studio','director/ai-influencer':'ai-influencer','composer/music':'music','composer/voice':'voice','director/music-video':'music-video','director/radio':'radio','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/prompts':'prompts-library','assets/production':'production-materials','assets/characters':'character-references','comfy/launcher':'comfy-launcher','comfy/workspace':'comfy-workspace','comfy/model-hub':'comfy-model-hub','comfy/updates':'comfy-updates','comfy/custom-nodes':'comfy-nodes','comfy/console':'comfy-console','civitai/curate':'civitai-curate','civitai/search':'civitai-search','civitai/studio':'civitai-studio','civitai/updates':'civitai-updates','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/downloads':'settings-downloads','settings/updates':'settings-updates'})[mountedRoute] || '';
   const utilityParams=new URLSearchParams(location.hash.split('?')[1]||'');
