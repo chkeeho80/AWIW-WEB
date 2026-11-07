@@ -14,7 +14,7 @@ let serial = 0;
 
 // Choosing a source transfers only its registered identity or local file bytes.
 // The shared editor owns import, capability checks and generation.
-export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onChoose = () => {}, onError = () => {}, dialogContainer, assetsOnly = false, assetMediaType = 'image', getMessage } = {}) {
+export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onChoose = () => {}, onError = () => {}, onAssetsClose = () => {}, dialogContainer, assetsOnly = false, assetMediaType = 'image', getMessage } = {}) {
   if (!Object.hasOwn(assetFormats, assetMediaType) || assetMediaType !== 'image' && !assetsOnly) throw new Error('Choose a supported asset media type.');
   const tr = (key, values) => getMessage?.(key, values) ?? defaultText(key, values);
   const esc = escapeHtml, limit = 24, titleId = 'image-edit-assets-' + ++serial;
@@ -82,7 +82,7 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
   function closeAssets({ restoreFocus = true } = {}) {
     dialogRevision++; requestId++; requestController?.abort(); requestController = null; clearTimeout(timer); timer = null; loading = false;
     const dialog = modal, focus = opener; modal = null; opener = null;
-    if (dialog) { try { dialog.close(); } catch {} dialog.remove(); }
+    if (dialog) { try { dialog.close(); } catch {} dialog.remove(); onAssetsClose(); }
     if (restoreFocus && focus?.isConnected) focus.focus({ preventScroll: true });
   }
   async function choose(value, fromAssets = false) {

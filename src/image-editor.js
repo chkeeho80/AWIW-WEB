@@ -10,6 +10,8 @@ import { renderComposerIconButton, renderComposerIconLink } from './composer-con
 import { bindComposerSplitters } from './composer-regions.js';
 import { imageEditNeedsPreparation, imageEditPromptAssistance, imageEditMemoryGuide, imageEditErrorMessage } from './image-edit-assistance.js';
 import { createImageEditGuidance } from './image-edit-guidance.js';
+import { createImageEditReferencePicker } from './image-edit-reference-picker.js';
+import { renderIcon } from './icons.js';
 import { modelHubTarget } from './composer-hints.js';
 
 const tr = (key, values) => t('imageEditor.' + key, values);
@@ -115,6 +117,12 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   const guideAdmissions=new Set(),guideRetirements=new Map();
   let maskExpansion=3,feather=1,contextPadding=null,steps=null,seed=null,regionPreview=null,regionBusy=false,regionError='',regionRevision=0;
   const guidance = createImageEditGuidance({ fetcher, pollMs, notify:paintGuidance });
+  let referencePickerMounted=false;
+  const referenceAssets=createImageEditReferencePicker({fetcher,escapeHtml:esc,icon:renderIcon,dialogContainer:()=>host?.querySelector('.ie-workspace'),
+    getMessage:key=>{const keys={assetsTitle:'chooseReferenceAsset',assetsDescription:'referenceAssetHelp',choose:'useReferenceAsset',choosing:'referenceAssetOpening'};return keys[key]?tr(keys[key]):undefined;},
+    onChoose:(row,context)=>{if(!context.current()||source?.id!==context.sourceId||environmentId!==context.environmentId)return false;referenceRevision++;reference={...copy(row),environmentId:context.environmentId};invalidatePreparation(true);error='';paintControls();return true;},
+    onError:issue=>{if(host&&issue){error=typeof issue==='string'?issue:issue.message;paintControls();}},
+    onPending:pending=>{if(!referencePickerMounted||!host)return;if(pending){busy='uploading';error='';}else if(busy==='uploading')busy='';paintControls();}});
   let lastGuidanceState='idle';
   function exportState() {
     if (pendingRestore) return copy(pendingRestore);
@@ -269,7 +277,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     const block=disabled(),available=guideAvailable(),removing=!guided()&&operation==='remove',guideBlock=block||removing||Boolean(guideBusy&&!guideJob),enabled=guided()||guideEnabled;
     const options=catalog?.structureGuide?.modes||[{mode:'canny',available:guideAvailable()}];
     const setup=!removing&&(enabled||guideMode==='canny')?guideSetup():'';
-    return `<section class="ie-edit-options ie-guide-section"><div class="ie-option-row"><h3>${tr(guided()||guideMode!=='canny'?'generationGuideTitle':'guideTitle')}</h3>${guided()?'':`<label class="ie-check"><input type="checkbox" data-ie-field="guideEnabled" ${guideEnabled?'checked':''} ${guideBlock||!guideUsable()?'disabled':''}>${tr(guideMode==='canny'?'guideUse':'guideUseStructure')}</label>`}</div>
+    return `<section class="ie-edit-options ie-guide-section" data-ie-guide-kind="${guided()?'guided':'optional'}"><div class="ie-option-row"><h3>${tr(guided()||guideMode!=='canny'?'generationGuideTitle':'guideTitle')}</h3>${guided()?'':`<label class="ie-check"><input type="checkbox" data-ie-field="guideEnabled" ${guideEnabled?'checked':''} ${guideBlock||!guideUsable()?'disabled':''}>${tr(guideMode==='canny'?'guideUse':'guideUseStructure')}</label>`}</div>
       ${removing?`<p class="muted small" data-ie-guide-remove-notice>${tr('guideRemoveNotice')}</p>`:`<p class="muted small">${tr(guided()?'guidedHelp':'guideHelp')}</p>`}
       ${enabled||guideJob||guideBusy?`<label class="field"><span>${tr('guideModeLabel')}</span><select data-ie-field="guideMode" ${guideBlock||guideBusy||guideJob?'disabled':''}>${options.map(row=>`<option value="${esc(row.mode)}" ${row.mode===guideMode?'selected':''}>${esc(tr('guideMode_'+row.mode))}${row.available===true?'':' · '+esc(tr('guideOption_'+guideReadiness(row)))}</option>`).join('')}</select></label>
       <p class="muted small">${tr('guideHelp_'+guideMode)}</p>
@@ -277,7 +285,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       ${!removing&&guideCapability()?.modelProvisioning==='extractor-managed'?`<p class="muted small" data-ie-guide-provisioning>${tr('guideManagedModels')}</p>`:''}
       `:''}
       ${setup&&!available&&!currentGuide()?`<div data-ie-guide-unavailable>${setup}</div>`:setup}${guideNextStep()}
-      ${enabled?`<div class="ie-numeric-grid">${guideMode==='canny'?`<label class="field"><span>${tr('guideLow')}</span><input type="number" data-ie-field="lowThreshold" min="${thresholdLimit('lowThreshold').min}" max="${thresholdLimit('lowThreshold').max}" step="${thresholdLimit('lowThreshold').step}" value="${Number.isFinite(lowThreshold)?lowThreshold:''}" ${guideBlock?'disabled':''}></label><label class="field"><span>${tr('guideHigh')}</span><input type="number" data-ie-field="highThreshold" min="${thresholdLimit('highThreshold').min}" max="${thresholdLimit('highThreshold').max}" step="${thresholdLimit('highThreshold').step}" value="${Number.isFinite(highThreshold)?highThreshold:''}" ${guideBlock?'disabled':''}></label>`:''}<label class="field"><span>${tr('controlStrength')}</span><input type="number" data-ie-field="controlStrength" min=".05" max="1" step=".05" value="${Number.isFinite(controlStrength)?controlStrength:''}" ${block?'disabled':''}></label></div>`:''}
+      ${enabled?`<div class="ie-numeric-grid">${guideMode==='canny'?`<label class="field"><span>${tr('guideLow')}</span><input type="number" data-ie-field="lowThreshold" min="${thresholdLimit('lowThreshold').min}" max="${thresholdLimit('lowThreshold').max}" step="${thresholdLimit('lowThreshold').step}" value="${Number.isFinite(lowThreshold)?lowThreshold:''}" ${guideBlock?'disabled':''}></label><label class="field"><span>${tr('guideHigh')}</span><input type="number" data-ie-field="highThreshold" min="${thresholdLimit('highThreshold').min}" max="${thresholdLimit('highThreshold').max}" step="${thresholdLimit('highThreshold').step}" value="${Number.isFinite(highThreshold)?highThreshold:''}" ${guideBlock?'disabled':''}></label>`:''}<label class="field ie-guide-strength"><span>${tr('controlStrength')}</span><div><input type="range" data-ie-field="controlStrengthRange" min=".05" max="1" step=".05" value="${Number.isFinite(controlStrength)?controlStrength:1}" ${block?'disabled':''} aria-label="${tr('controlStrength')}"><input type="number" data-ie-field="controlStrength" min=".05" max="1" step=".05" value="${Number.isFinite(controlStrength)?controlStrength:''}" ${block?'disabled':''}></div></label></div>`:''}
       ${enabled||guideJob||guideBusy?`<div class="ie-control-actions">${button('extract-guide',guideBusy?'guideExtracting':guideMode==='canny'?'guideExtract':'guideMapExtract',guideBlock||!available||!source||!validThresholds()||guideBusy||Boolean(guideJob))}${guideCapability()?.importAvailable?`<label class="button ie-file-label">${tr('guideImport')}<input type="file" data-ie-field="guideFile" accept="image/png,image/jpeg,image/webp,image/avif" ${guideBlock||guideBusy||guideJob?'disabled':''}></label>`:''}${guideJob?`${button('cancel-guide','cancelGuide',guideChecking)}${!guideBusy?button('check-guide','checkJob',guideChecking):''}`:''}</div>
       ${removing?'':`<p class="ie-help" data-ie-guide-status role="status">${esc(guideError||guideStatusText())}</p>`}
       ${currentGuide()?`<figure class="ie-guide-preview"><img data-ie-guide-preview src="${esc(guide.url)}" alt="${tr(guided()||guideMode!=='canny'?'guideMapPreview':'guidePreview')}"><figcaption>${tr(removing?'guideRemovePreviewHelp':guided()?'guidedPreviewHelp':'guidePreviewHelp')}</figcaption></figure>`:''}`:''}</section>`;
@@ -325,10 +333,21 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   }
   function paintResults(){
     const list=host?.querySelector('[data-ie-results-list]'),actions=host?.querySelector('[data-ie-result-actions]');
-    if(list)list.innerHTML=`${source?`<button type="button" class="ie-result-card" data-ie-action="view-source" aria-pressed="${!candidate||compare}"><img src="${esc(source.url)}" alt=""><span><strong>${tr('original')}</strong><small>${esc(source.name||tr('image'))}</small></span></button>`:`<p class="muted small">${tr('resultsEmpty')}</p>`}${candidate?`<button type="button" class="ie-result-card" data-ie-action="view-result" aria-pressed="${!compare}"><img src="${esc(candidate.url)}" alt=""><span><strong>${tr('result')}</strong><small>${esc(engine)}${Number.isSafeInteger(seed)?' · '+esc(tr('seed'))+' '+seed:''}</small></span></button>`:''}${comparisonControls()}`;
+    const resultEngine=candidateDraft?.engine||engine,resultSeed=candidateDraft?.seed??seed;
+    if(list)list.innerHTML=`${source?`<div class="ie-results-source-heading">${tr('original')}</div><button type="button" class="ie-result-card" data-ie-action="view-source" aria-pressed="${!candidate||compare}"><img src="${esc(source.url)}" alt=""><span><strong>${esc(source.name||tr('image'))}</strong><small>${source.width} × ${source.height}</small></span></button>`:''}
+      <div class="ie-results-takes-heading"><h4>${tr('resultTakes')}</h4><span>${new Set([...comparisonResults.map(row=>row.result.id),...(candidate?[candidate.id]:[])]).size}</span></div>
+      ${candidate?`<button type="button" class="ie-result-card" data-ie-action="view-result" aria-pressed="${!compare}"><img src="${esc(candidate.url)}" alt=""><span><strong>${tr('latestResult')}</strong><small>${esc(resultEngine)}${Number.isSafeInteger(resultSeed)?' · '+esc(tr('seed'))+' '+resultSeed:''}</small><small>${candidate.width} × ${candidate.height}</small></span></button>`:''}${comparisonControls()}
+      ${!candidate&&!comparisonResults.length?`<section class="ie-results-empty">${renderIcon('image',{size:28})}<h4>${tr('resultEmptyTitle')}</h4><p>${tr(source?'resultEmptyHelp':'sourceFirst')}</p>${source?button('focus-instruction','describeEdit'):button('add-assets','chooseFromAssets')}</section>`:''}
+      <section class="ie-result-summary"><h4>${tr('currentEdit')}</h4><dl><div><dt>${tr('editingMethod')}</dt><dd data-ie-summary-engine></dd></div><div><dt>${tr('selection')}</dt><dd data-ie-summary-area></dd></div><div><dt>${tr('resultSize')}</dt><dd>${source?source.width+' × '+source.height:'—'}</dd></div></dl><p data-ie-result-progress role="status"></p></section>`;
     if(actions)actions.innerHTML=resultActions();
     const save=host?.querySelector('[data-ie-work-save]');if(save)save.innerHTML=renderSaveButton();
     const views=host?.querySelector('[data-ie-canvas-views]');if(views)views.innerHTML=`${button('view-source','original',!source,`aria-pressed="${!candidate||compare}"`)}${button('view-result','result',!candidate,`aria-pressed="${Boolean(candidate&&!compare)}"`)}`;
+    paintResultSummary();
+  }
+  function paintResultSummary(){
+    if(!host)return;
+    const engineLabel=tr(moss()?'mossChoice':flux3()?'flux3Choice':engine==='native-inpaint'?'nativeChoice':'qwenReferenceChoice');
+    for(const [selector,value] of [['[data-ie-summary-engine]',engineLabel],['[data-ie-summary-area]',tr(guided()?'guidedScopeShort':moss()||wholeImage?'wholeImageShort':hasMask?'selectionShort':'selectionEmptyShort')],['[data-ie-result-progress]',job?tr('resultJobStatus',{status:job.status||'queued'}):'']]){const node=host.querySelector(selector);if(node&&node.textContent!==value)node.textContent=value;}
   }
   function captureDisclosures() {
     for (const detail of host?.querySelectorAll('details[data-ie-disclosure]') || []) disclosures.set(detail.dataset.ieDisclosure, detail.open);
@@ -349,7 +368,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   function openSettings(name) {
     const dialog=[...host.querySelectorAll('dialog[data-ie-dialog]')].find(item=>item.dataset.ieDialog===name);
     if(!dialog)return;
-    for(const other of host.querySelectorAll('dialog[open]'))if(other!==dialog)other.close();
+    for(const other of host.querySelectorAll('dialog[open]'))if(other!==dialog&&!other.contains(dialog))other.close();
     if(!dialog.open)dialog.showModal();
   }
   function unwrapDetails(node) {
@@ -372,24 +391,47 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     const pinned=slot.querySelector('[data-ie-action="moss-current-models"]');if(pinned){const note=pinned.previousElementSibling;engineBody.append(...[note,pinned].filter(Boolean));}
     engineBody.insertAdjacentHTML('beforeend',`<div class="ie-control-actions">${button('refresh','refresh',Boolean(busy||job||!environmentId))}${button('hub','setup')}</div>`);
     dialogs.push(settingsDialog('engine-settings',tr('settingsPanel'),[engineBody]));
-    if(referenceArea)dialogs.push(settingsDialog('reference-settings',tr('referenceOptional'),[referenceArea]));
+    if(referenceArea){
+      const choices=document.createElement('div');choices.className='ie-reference-choices';
+      choices.innerHTML=`<button type="button" class="button" data-ie-action="reference-assets" ${block||!source?'disabled':''}>${renderIcon('grid-2x2',{size:16})}${tr('chooseFromAssets')}</button>`;
+      const file=referenceArea.querySelector('.ie-file-label');if(file){if(file.firstChild?.nodeType===3)file.firstChild.textContent=tr('browseFiles');choices.append(file);}else choices.insertAdjacentHTML('beforeend',`<label class="button ie-file-label">${renderIcon('folder',{size:16})}${tr('browseFiles')}<input type="file" data-ie-field="referenceFile" accept="image/png,image/jpeg,image/webp,image/avif" ${block?'disabled':''}></label>`);
+      referenceArea.querySelector('.ie-reference-content')?.prepend(choices);dialogs.push(settingsDialog('reference-settings',tr('referenceOptional'),[referenceArea]));
+    }
     if(region)dialogs.push(settingsDialog('area-settings',tr('refineArea'),[region]));
     if(help)dialogs.push(settingsDialog('editing-help',tr('editingHelp'),[help]));
     const what=document.createElement('section');what.className='ie-authoring-group ie-task-step';
     const icon=name=>`<img class="icon" src="/public/icons/${name}.svg" alt="" aria-hidden="true">`;
     const method=(action,value,key,img,pressed,off=false)=>`<button type="button" class="button ie-method-card" data-ie-action="${action}" data-value="${value}" ${pressed===null?'':`aria-pressed="${pressed}"`} ${block||!source||off?'disabled':''}>${icon(img)}<span>${tr(key)}</span></button>`;
     what.innerHTML=`<h3 class="ie-step-heading">${tr('stepWhat')}${renderComposerIconButton({icon:'circle-help',label:tr('editingHelp'),attributes:'data-ie-action="open-dialog" data-value="editing-help"',disabled:!help})}</h3><div class="ie-method-cards">${['modify','add','remove'].map((name,index)=>method('operation',name,name,['pencil','plus','x'][index],!guided()&&operation===name,moss()&&name!=='modify')).join('')}${method('guided-method','','guidedModeShort','scan',guided(),!guidedAvailable())}${method('open-dialog','reference-settings','referenceShort','image',null,!referenceArea)}${method('editing-ideas','','editingIdeasShort','sparkles',null)}</div>`;
-    const analysis=slot.querySelector('[data-ie-guidance]')||document.createElement('div');analysis.dataset.ieGuidance='';analysis.innerHTML=guidance.markup();what.append(analysis);
+    const analysis=slot.querySelector('[data-ie-guidance]')||document.createElement('div');analysis.dataset.ieGuidance='';analysis.innerHTML=guidance.markup();
+    const ideaPreview=document.createElement('div');ideaPreview.dataset.ieIdeaPreview='';what.append(ideaPreview);
+    dialogs.push(settingsDialog('editing-ideas',tr('editingIdeasShort'),[analysis]));
     const where=document.createElement('section');where.className='ie-authoring-group ie-selection-toolbar';where.dataset.ieSelectionTools='';where.innerHTML=`<h3 class="ie-step-heading">${tr('stepWhere')}${!guided()&&!moss()?renderComposerIconButton({icon:'sliders-horizontal',label:tr('refineArea'),attributes:'data-ie-action="open-dialog" data-value="area-settings"'}):''}</h3>${selectionControls()}`;
     const selectionHelp=where.querySelector('.ie-selection-help');if(selectionHelp){dialogs.push(settingsDialog('selection-help',tr('selectionHelpTitle'),[selectionHelp]));where.querySelector('.ie-selection-bottom')?.insertAdjacentHTML('beforeend',renderComposerIconButton({icon:'circle-help',label:tr('selectionHelpTitle'),attributes:'data-ie-action="open-dialog" data-value="selection-help"'}));}
-    if(guide){for(const p of guide.querySelectorAll(':scope > p.muted'))p.remove();where.append(guide);}
+    if(guide){
+      const help=document.createElement('div');help.className='ie-guide-help-content';
+      help.innerHTML=`<p>${esc(tr('guidedHelp'))}</p><p>${esc(tr('guideHelp_'+guideMode))}</p>`;
+      for(const node of [...guide.querySelectorAll(':scope > .ie-guide-setup,:scope > [data-ie-guide-unavailable],:scope > p.muted')])help.append(node);
+      dialogs.push(settingsDialog('guide-settings',tr('generationGuideTitle'),[help]));
+      guide.querySelector(':scope > .ie-option-row')?.insertAdjacentHTML('beforeend',renderComposerIconButton({icon:'circle-help',label:tr('generationGuideTitle'),attributes:'data-ie-action="open-dialog" data-value="guide-settings"'}));
+      if(guided()){where.querySelector('.ie-step-heading').firstChild.textContent=tr('generationGuideTitle');where.querySelector('.ie-guided-canvas-help')?.remove();}
+      if((guided()||guideEnabled)&&!currentGuide())guide.insertAdjacentHTML('beforeend',`<div class="ie-guide-placeholder">${renderIcon('scan',{size:25})}<span>${esc(tr('guideMapRequired'))}</span></div>`);
+      where.append(guide);
+    }
     const how=document.createElement('section');how.className='ie-authoring-group ie-control-section';how.innerHTML=`<h3 class="ie-step-heading">${tr('stepHow')}</h3>`;
     if(instruction)how.append(instruction);if(scene){scene.querySelector(':scope > p')?.remove();how.append(scene);}if(assistance){assistance.hidden=!source;how.append(assistance);}
     for(const conflict of slot.querySelectorAll('[data-ie-reference-conflict],[data-ie-whole-image-conflict]'))how.append(conflict);
     if(reference)how.insertAdjacentHTML('beforeend',`<button type="button" class="ie-reference-attached button" data-ie-action="open-dialog" data-value="reference-settings"><img src="${esc(reference.url)}" alt=""><span>${esc(reference.name||tr('referenceShort'))}</span></button>`);
     const areaHint=section?.querySelector('.ie-method-next');if(areaHint)where.append(areaHint);
-    const setup=host.querySelector('[data-ie-dock-setup]');if(setup){setup.innerHTML=`<div class="ie-engine-summary"><span>${esc(tr(moss()?'mossChoice':flux3()?'flux3Choice':engine==='native-inpaint'?'nativeChoice':'qwenReferenceChoice'))}</span><small class="ie-model-readiness" data-ready="${engineAvailable()}">${tr(engineAvailable()?'modelReadyShort':'modelNotReadyShort')}</small>${renderComposerIconButton({icon:'sliders-horizontal',label:tr('settingsPanel'),className:'ie-settings-button',attributes:'data-ie-action="open-dialog" data-value="engine-settings"'})}</div>${imageEditMemoryGuide({assessment:resourceAssessment,engine,busy:Boolean(busy||uncertain||job),tr,esc,compact:true})}`;unwrapDetails(setup);}
+    const modelChoice=document.createElement('section');modelChoice.className='ie-editing-model';modelChoice.innerHTML=`<div class="ie-engine-summary"><label for="ie-edit-engine">${tr('editingMethod')}</label><small class="ie-model-readiness" data-ready="${engineAvailable()}">${tr(engineAvailable()?'modelReadyShort':'modelNotReadyShort')}</small>${renderComposerIconButton({icon:'sliders-horizontal',label:tr('settingsPanel'),className:'ie-settings-button',attributes:'data-ie-action="open-dialog" data-value="engine-settings"'})}</div><select id="ie-edit-engine" data-ie-field="editEngine" ${block||guideActivity()||!source?'disabled':''}>${[['reference-edit','qwenReferenceChoice',referenceAvailable()],['native-inpaint','nativeChoice',nativeAvailable()],['flux3-reference-edit','flux3Choice',true],['moss-reference-edit','mossChoice',true]].map(([id,key,available])=>`<option value="${id}" ${engine===id?'selected':''} ${available?'':'disabled'}>${esc(tr(key))}</option>`).join('')}</select>`;
+    engineBody.querySelector('.ie-engine-choices')?.remove();
+    const setup=host.querySelector('[data-ie-dock-setup]');if(setup){setup.replaceChildren(modelChoice);setup.insertAdjacentHTML('beforeend',imageEditMemoryGuide({assessment:resourceAssessment,engine,busy:Boolean(busy||uncertain||job),tr,esc,compact:true}));unwrapDetails(setup);}
     slot.replaceChildren(what,where,how,...dialogs);unwrapDetails(slot);
+    paintIdeaPreview();
+  }
+  function paintIdeaPreview(){
+    const preview=host?.querySelector('[data-ie-idea-preview]'),recommendations=host?.querySelector('[data-ie-guidance] .ie-guidance-recommendations');if(!preview)return;
+    preview.replaceChildren();if(recommendations)preview.append(recommendations.cloneNode(true));preview.hidden=!recommendations;
   }
   function paintGuidanceDisclosure(){
     const snapshot=guidance.snapshot(),stop=host?.querySelector('[data-ie-guidance-stop]'),status=host?.querySelector('[data-ie-guidance-compact]');
@@ -400,7 +442,8 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   function paintGuidance() {
     const slot = host?.querySelector('[data-ie-guidance]'); if (!slot) return;
     const controls = host.querySelector('.ie-settings-scroll'), scrollTop = controls?.scrollTop || 0;
-    captureDisclosures(); slot.innerHTML = guidance.markup(); paintGuidanceDisclosure(); restoreDisclosures();
+    const openDialogs=[...slot.querySelectorAll('dialog[open]')].map(dialog=>dialog.dataset.ieDialog);
+    captureDisclosures(); slot.innerHTML = guidance.markup(); paintGuidanceDisclosure(); paintIdeaPreview();restoreDisclosures();for(const name of openDialogs)openSettings(name);
     if (controls) controls.scrollTop = scrollTop;
     const state=guidance.snapshot().state,finished=lastGuidanceState==='analyzing'&&state!=='analyzing';lastGuidanceState=state;
     if(finished&&!busy&&state!=='idle')void refreshPreparationStatus();
@@ -415,6 +458,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     if(mossStatus&&['moss_update_required','moss_components_missing','moss_components_ambiguous','moss_model_incompatible','moss_edit_lora_missing','moss_edit_lora_ambiguous'].includes(mossReason))mossStatus.textContent=tr(mossReason);
     compactControls(slot);
     if(!source)for(const input of slot.querySelectorAll('input,textarea,select'))input.disabled=true;
+    referenceAssets.update({environmentId,sourceId:source?.id,blocked:disabled()||operation==='remove'||moss()||guided()});
     if(!environmentId)slot.insertAdjacentHTML('afterbegin',`<div class="ie-environment-notice"><p class="ie-help">${tr('environmentMissing')}</p>${button('launcher','launcher')}</div>`);
     restoreDisclosures();if(scrollHost)scrollHost.scrollTop=scrollTop;if(openDialog)openSettings(openDialog);
     const hint=host.querySelector('.ie-canvas-heading small');if(hint){hint.hidden=guided()||moss();hint.textContent=tr('canvasHelp');}
@@ -422,7 +466,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   }
   function comparisonControls() {
     if(!candidate&&!comparisonResults.length)return '';
-    return `<section class="ie-edit-options ie-engine-comparison" data-ie-comparison>${candidate?`<button type="button" class="ie-engine-compare-action" data-ie-action="try-engine" title="${esc(tr('engineComparisonHelp'))}" ${busy||job||uncertain?'disabled':''}><img class="icon" src="/public/icons/layers.svg" alt="" aria-hidden="true"><span>${tr('engineComparison')}</span><img class="icon" src="/public/icons/chevron-right.svg" alt="" aria-hidden="true"></button>`:''}${comparisonResults.map((row,index)=>`<button type="button" class="ie-result-card ie-comparison-card" data-ie-action="comparison-result" data-value="${index}" title="${esc(row.instruction)}" ${busy||job||uncertain?'disabled':''}><img src="${esc(row.result.url)}" alt=""><span><strong>${esc(row.engine)}</strong><small>${esc(row.instruction)}</small></span></button>`).join('')}</section>`;
+    return `<section class="ie-edit-options ie-engine-comparison" data-ie-comparison>${comparisonResults.map((row,index)=>row.result.id===candidate?.id?'':`<button type="button" class="ie-result-card ie-comparison-card" data-ie-action="comparison-result" data-value="${index}" title="${esc(row.instruction)}" ${busy||job||uncertain?'disabled':''}><img src="${esc(row.result.url)}" alt=""><span><strong>${tr('savedTake',{number:index+1})}</strong><small>${esc(row.draft?.engine||row.engine)}${Number.isSafeInteger(row.draft?.seed)?' · '+esc(tr('seed'))+' '+row.draft.seed:''}</small><small>${esc(row.instruction)}</small></span></button>`).join('')}${candidate?`<button type="button" class="ie-engine-compare-action" data-ie-action="try-engine" title="${esc(tr('engineComparisonHelp'))}" ${busy||job||uncertain?'disabled':''}><img class="icon" src="/public/icons/layers.svg" alt="" aria-hidden="true"><span>${tr('engineComparison')}</span><img class="icon" src="/public/icons/chevron-right.svg" alt="" aria-hidden="true"></button>`:''}</section>`;
   }
   function preserveComparisonCandidate() {
     if(!candidate||comparisonResults.some(row=>row.result.id===candidate.id))return;
@@ -446,6 +490,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   function paintStatus() {
     if (!host) return;
     paintNextSteps();
+    paintResultSummary();
     const slot=host.querySelector('[data-ie-status]'),node=job?.progress?.node||{},percent=Number.isFinite(job?.progress?.percent)?Math.min(100,Math.max(0,job.progress.percent)):null;
     const markup=`${error?`<p class="ie-error" role="alert">${esc(error)}</p>${job?.promptId&&!busy?button('check-job','checkJob'):''}`:''}${uncertain?`<p class="ie-error">${tr('uncertain')}</p>${button('workspace','checkComfy')}${button('resume','resume')}`:''}`;
     if(slot.innerHTML!==markup)slot.innerHTML=markup;
@@ -872,9 +917,11 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     catch(issue){if(isCurrent(own)&&issue.name!=='AbortError'){error=issue.message;paintControls();}}
   }
   async function action(name,value) {
-    if(name==='close-dialog'){host.querySelector('dialog[open]')?.close();return;}
+    if(name==='close-dialog'){const dialogs=[...host.querySelectorAll('dialog[open]')],dialog=dialogs.find(row=>row.dataset.ieDialog===value)||dialogs.at(-1);dialog?.close();return;}
     if(name==='open-dialog'||name==='prompt-settings'||name==='memory-settings'){openSettings(name==='open-dialog'?value:name);return;}
-    if(name==='editing-ideas'){host.querySelector('[data-ie-guidance]')?.scrollIntoView({block:'nearest'});host.querySelector('[data-ie-action="analyze-guidance"]')?.focus();return;}
+    if(name==='editing-ideas'){openSettings('editing-ideas');return;}
+    if(name==='focus-instruction'){host.querySelector('.ie-instruction')?.scrollIntoView({block:'nearest'});host.querySelector('.ie-instruction textarea')?.focus({preventScroll:true});return;}
+    if(name==='reference-assets'&&!disabled()&&source&&!moss()&&!guided()&&operation!=='remove'){host.querySelector('[data-ie-dialog="reference-settings"]')?.close();referenceAssets.openAssets();return;}
     if(name==='back'){onBack();return;}
     if((name==='add-assets'||name==='add-file')&&!busy&&!job&&!uncertain){onAddSource(name==='add-assets'?'assets':'file');return;}
     if(name==='hub'){const selection=value==='selection';navigate('comfy',modelHubTarget({environmentId,bundleId:selection?'sam3-selection':moss()?'moss-image-edit':flux3()?'flux3-image-klein':engine==='native-inpaint'||guided()?'qwen-image-2.1-fun-union':'qwen-image-2.1',returnTo:'edit/image'}));return;}
@@ -928,7 +975,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     }
     if(name==='apply'&&candidate){const next=(candidate.environmentId||environmentId)===environmentId?candidate:await reusableSource(candidate);accepted.push(source);if(accepted.length>20)accepted.shift();changeSource(next);return;}
     if(name==='discard'){candidate=null;compare=false;paintSource();paintControls();return;}
-    if(name==='retry'){candidate=null;compare=false;paintSource();paintControls();await generate();return;}
+    if(name==='retry'){preserveComparisonCandidate();candidate=null;compare=false;paintSource();paintControls();await generate();return;}
     if(name==='undo-accepted'&&accepted.length){const row=accepted.at(-1),next=(row.environmentId||environmentId)===environmentId?row:await reusableSource(row);accepted.pop();changeSource(next);return;}
     if(candidate)return;
     if(name==='moss-current-models'&&moss()){mossSettings=null;mossSettingsInvalid=false;paintControls();return;}
@@ -954,7 +1001,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     if(field==='contextAutomatic'){contextPadding=event.target.checked?null:128;invalidatePreparation(true);invalidateRegionPreview();paintControls();return true;}
     if(field==='seedRandom'){seed=event.target.checked?null:0;paintControls();return true;}
     if(['lowThreshold','highThreshold'].includes(field)){if(field==='lowThreshold')lowThreshold=number;else highThreshold=number;invalidateGuide();}
-    else if(field==='controlStrength')controlStrength=number;
+    else if(field==='controlStrength'||field==='controlStrengthRange'){controlStrength=number;for(const input of host.querySelectorAll('[data-ie-field="controlStrength"],[data-ie-field="controlStrengthRange"]'))if(input!==event.target)input.value=Number.isFinite(number)?String(number):'';}
     else if(['maskExpansion','feather','contextPadding'].includes(field)){if(field==='maskExpansion')maskExpansion=number;else if(field==='feather')feather=number;else contextPadding=number;invalidatePreparation(true);invalidateRegionPreview();}
     else if(field==='steps')steps=number;
     else if(field==='seed')seed=number;
@@ -966,14 +1013,14 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     const reset=host.querySelector('[data-ie-action="reset-steps"]');if(reset)reset.disabled=disabled()||steps===null;
     paintActions();paintStatus();return true;
   }
-  function unmount() { guidance.deactivate();if(['generating','segmenting'].includes(busy)&&!job){uncertain=true;busy='';}if(['loading','uploading','preparing','checking-resources','releasing-models'].includes(busy))busy='';referenceRevision++;epoch++;controller?.abort();splitters?.dispose();splitters=null;clearTimeout(timer);clearTimeout(guideTimer);guideChecking=false;guideBusy=Boolean(guideJob);regionBusy=false;regionPreview=null;drawing=null;checking=false;host=null; }
+  function unmount() { referencePickerMounted=false;referenceAssets.unmount();guidance.deactivate();if(['generating','segmenting'].includes(busy)&&!job){uncertain=true;busy='';}if(['loading','uploading','preparing','checking-resources','releasing-models'].includes(busy))busy='';referenceRevision++;epoch++;controller?.abort();splitters?.dispose();splitters=null;clearTimeout(timer);clearTimeout(guideTimer);guideChecking=false;guideBusy=Boolean(guideJob);regionBusy=false;regionPreview=null;drawing=null;checking=false;host=null; }
   function mount(element, { loading = false, restoring = false } = {}) {
-    unmount();if(loading)busy='loading';host=element;controller=new AbortController();host.innerHTML=shell();const signal=controller.signal;
+    unmount();if(loading)busy='loading';host=element;controller=new AbortController();host.innerHTML=shell();const referenceHost=host.ownerDocument.createElement('div');referenceHost.hidden=true;host.querySelector('.ie-workspace').append(referenceHost);referenceAssets.mount(referenceHost);referencePickerMounted=true;const signal=controller.signal;
     splitters=bindComposerSplitters(host.querySelector('.ie-layout'),{key:'awiw.composer.image.edit.regions.v1',splitters:[{selector:'[data-ie-resize]',panel:'.ie-settings',variable:'--ie-settings-width',min:280,maxRatio:.7,direction:1,isCollapsed:()=>false}],onResize:()=>paintRegionLayout()});
     paintRegionLayout();
-    host.addEventListener('click',event=>{const control=event.target.closest('[data-ie-action]');if(!control||control.disabled)return;const own=epoch;void action(control.dataset.ieAction,control.dataset.value).catch(issue=>{if(issue.name!=='AbortError'&&isCurrent(own)){error=issue.message;paintControls();}});},{signal});
+    host.addEventListener('click',event=>{const control=event.target.closest('[data-ie-action]');if(!control||control.disabled)return;const own=epoch;void action(control.dataset.ieAction,control.dataset.ieAction==='close-dialog'?control.closest('dialog')?.dataset.ieDialog:control.dataset.value).catch(issue=>{if(issue.name!=='AbortError'&&isCurrent(own)){error=issue.message;paintControls();}});},{signal});
     host.addEventListener('input',event=>{if(disabled()||editOptionInput(event))return;const field=event.target.dataset.ieField;if(['replacementPrompt','scenePrompt','generationPrompt'].includes(field)){if(field==='generationPrompt')generationPrompt=event.target.value;else if(field==='replacementPrompt')replacementPrompt=event.target.value;else scenePrompt=event.target.value;invalidatePreparation();paintPreparation();}if(['preparedReplacementPrompt','preparedScenePrompt'].includes(field)&&prepared){manualReplacementPrompt=prepared.prepared.replacementPrompt;manualScenePrompt=prepared.prepared.scenePrompt;if(field==='preparedReplacementPrompt')manualReplacementPrompt=event.target.value;else manualScenePrompt=event.target.value;prepared.prepared={replacementPrompt:manualReplacementPrompt,scenePrompt:manualScenePrompt};preparedEdited=true;preparedAccepted=false;}if(['manualReplacementPrompt','manualScenePrompt'].includes(field)){if(field==='manualReplacementPrompt')manualReplacementPrompt=event.target.value;else manualScenePrompt=event.target.value;prepared=null;preparedAccepted=false;preparedEdited=false;host.querySelector('[data-ie-prepared-preview]')?.remove();}if(['replacementPrompt','scenePrompt','generationPrompt','manualReplacementPrompt','manualScenePrompt','preparedReplacementPrompt','preparedScenePrompt'].includes(field)){host.querySelector('[data-ie-action=generate]').disabled=!canGenerate();host.querySelector('[data-ie-blocker]').textContent=generationBlocker()?tr(generationBlocker()):'';paintStatus();}if(field==='brushSize'){brushSize=Number(event.target.value);host.querySelector('[data-ie-brush-value]').textContent=brushSize;paintStatus();}},{signal});
-    host.addEventListener('change',event=>{if(event.target.dataset.ieField==='referenceFile')void uploadReference(event.target.files?.[0]);if(event.target.dataset.ieField==='guideFile')void uploadGuide(event.target.files?.[0]);if(event.target.dataset.ieField==='guideMode'&&!disabled()&&!guideBusy&&!guideJob&&guideModes.includes(event.target.value)){guideMode=event.target.value;invalidateGuide();paintControls();}if(event.target.dataset.ieField==='guidanceModel')guidance.chooseModel(event.target.value);},{signal});
+    host.addEventListener('change',event=>{if(event.target.dataset.ieField==='editEngine')void action('engine',event.target.value);if(event.target.dataset.ieField==='referenceFile')void uploadReference(event.target.files?.[0]);if(event.target.dataset.ieField==='guideFile')void uploadGuide(event.target.files?.[0]);if(event.target.dataset.ieField==='guideMode'&&!disabled()&&!guideBusy&&!guideJob&&guideModes.includes(event.target.value)){guideMode=event.target.value;invalidateGuide();paintControls();}if(event.target.dataset.ieField==='guidanceModel')guidance.chooseModel(event.target.value);},{signal});
     host.addEventListener('error',event=>{if(event.target.matches?.('[data-ie-guide-preview]')&&host.contains(event.target)){guide=null;guideError=tr('guidePreviewFailed');paintControls();}},{signal,capture:true});
     const image=host.querySelector('[data-ie-image]');
     image.addEventListener('error',()=>{error=tr('sourceLoadError');paintStatus();},{signal});
