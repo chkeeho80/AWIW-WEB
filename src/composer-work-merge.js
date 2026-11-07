@@ -71,7 +71,15 @@ export function mergeComposerWorks({baseline,local,remote,createId=()=>globalThi
   const keepLocal=!preferRemote&&(preferLocal||protectActive||localChanged||tabsChanged||mapped.has(local.activeId));
   let activeId=keepLocal?localActive:remote.activeId;
   const localOpen=local.openIds.map(key=>mapped.get(key)||key),remoteOpen=remote.openIds;
-  let openIds=[...new Set(keepLocal?(localOpen.length?[...localOpen,...(preserveOpenTabs?[]:remoteOpen)]:[]):remoteOpen)].filter(key=>liveItems.some(item=>item.id===key&&!composerWorkIsDeleted(item)));
+  // A tab removed since the shared baseline was closed locally. An older
+  // server tab list must not reopen it when another local work arrives during
+  // recovery; genuinely new remote tabs can still join the workspace.
+  const closedLocally=new Set((baseline?.openIds||[]).filter(key=>!local.openIds.includes(key)));
+  // A newly created work may already be saved remotely when its response is
+  // lost. It has no ancestor yet, but its local closed state is still known.
+  for(const item of local.items)if(!ancestors.has(item.id)&&!local.openIds.includes(item.id))closedLocally.add(item.id);
+  const incomingOpen=preserveOpenTabs?[]:remoteOpen.filter(key=>!closedLocally.has(key));
+  let openIds=[...new Set(keepLocal?(localOpen.length?[...localOpen,...incomingOpen]:[]):remoteOpen)].filter(key=>liveItems.some(item=>item.id===key&&!composerWorkIsDeleted(item)));
   if(activeId&&liveItems.some(item=>item.id===activeId&&!composerWorkIsDeleted(item))&&!openIds.includes(activeId))openIds.unshift(activeId);
   if(!liveItems.some(item=>item.id===activeId&&!composerWorkIsDeleted(item)))activeId=openIds[0]||'';
   if(openIds.length>16){openIds=openIds.slice(0,16);if(!openIds.includes(activeId))openIds[15]=activeId;}

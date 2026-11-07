@@ -84,6 +84,13 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     applying=true;let finish;applyBarrier=new Promise(resolve=>{finish=resolve;});
     return ()=>{applying=false;try{capture();schedule();}finally{finish();}};
   }
+  function installSnapshot(work){
+    // Adapters install authoring synchronously, then await catalog/media
+    // readiness. Inputs already belong to this work during that wait, so a
+    // reload or navigation must be able to cache them before readiness ends.
+    const pending=applySnapshot(copy(work.snapshot));appliedWorkId=work.id;
+    return pending;
+  }
   async function reconcile(remote,{own,adoptRemote=false,protectActive=false,preserveWorkspace=false,baseline=committed?.state}={}){
     if(!Number.isSafeInteger(remote?.revision)||!validState(remote?.state))throw new Error(workText('unavailable'));
     if(applying)await applyBarrier;
@@ -106,7 +113,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     dirty=!sameComposerWorkState(state,remote.state);serverError=preserveWorkspace?writeError:'';writeCache();
     if(!home&&current()&&(appliedWorkId!==current().id||!sameComposerWorkState(previousSnapshot,current().snapshot))){
       const finish=beginApply();paint();
-      try{await applySnapshot(copy(current().snapshot));appliedWorkId=current()?.id||'';}finally{finish();}
+      try{await installSnapshot(current());}finally{finish();}
       if(own!==undefined&&own!==lifecycle)return false;
     }
     notify();return true;
@@ -156,7 +163,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   async function restoreLocal(){
     if(home)return;
     if(restorePromise)return restorePromise;
-    restorePromise=(async()=>{if(!hadCache||!current()||appliedWorkId===current().id)return;const finish=beginApply();try{await applySnapshot(copy(current().snapshot));appliedWorkId=current()?.id||'';}finally{finish();}})();
+    restorePromise=(async()=>{if(!hadCache||!current()||appliedWorkId===current().id)return;const finish=beginApply();try{await installSnapshot(current());}finally{finish();}})();
     return restorePromise;
   }
   async function mount(element,{restoreCurrent=false}={}){
@@ -263,11 +270,11 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     if(blocked()){toast(workText('busy'));return false;}
     capture();
     const target=draftWork?.id===workId?draftWork:state.items.find(item=>item.id===workId&&!composerWorkIsDeleted(item)&&accepts(item));if(!target)return false;
-    if(target===draftWork){capture();draftActive=true;home=false;const finish=beginApply();try{await applySnapshot(copy(target.snapshot));appliedWorkId=workId;return true;}finally{finish();notify();}}
+    if(target===draftWork){capture();draftActive=true;home=false;const finish=beginApply();try{await installSnapshot(target);return true;}finally{finish();notify();}}
     if(!state.openIds.includes(workId)&&state.openIds.length>=16){toast(workText('limit'));return false;}
     capture();const previous=state.activeId,previousOpen=[...state.openIds],previousHome=home,previousApplied=appliedWorkId,previousDraftActive=draftActive;draftActive=false;state.activeId=workId;home=false;appliedWorkId='';if(!state.openIds.includes(workId))state.openIds.push(workId);const finish=beginApply();dirty=true;stateVersion++;writeCache();paint();
-    try{await applySnapshot(copy(target.snapshot));appliedWorkId=workId;if(!root)explicitOpenPending=true;changed();return true;}
-    catch(cause){state.activeId=previous;state.openIds=previousOpen;home=previousHome;draftActive=previousDraftActive;appliedWorkId=previousApplied;const prior=current();if(prior&&!home)await applySnapshot(copy(prior.snapshot));writeCache();throw cause;}
+    try{await installSnapshot(target);if(!root)explicitOpenPending=true;changed();return true;}
+    catch(cause){state.activeId=previous;state.openIds=previousOpen;home=previousHome;draftActive=previousDraftActive;appliedWorkId=previousApplied;const prior=current();if(prior&&!home)await installSnapshot(prior);writeCache();throw cause;}
     finally{finish();notify();}
   }
   async function add(snapshot,title){
@@ -284,11 +291,20 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     if(own!==lifecycle||blocked())return false;
     if(!transient)return add(next,title);
     if(hasAuthoredContent(next)&&(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128)){toast(workText('limit'));return false;}
-    capture();const previousDraft=draftWork,previousActive=draftActive,previousHome=home,previousApplied=appliedWorkId;
-    draftWork={id:id(),title:title.slice(0,160),snapshot:copy(next),updatedAt:now(),saveKind:'auto'};draftActive=true;home=false;appliedWorkId='';
+    capture();const previousDraft=draftWork,previousActive=draftActive,previousHome=home,previousApplied=appliedWorkId,previousId=state.activeId,previousOpen=[...state.openIds];
+    const created={id:id(),title:title.slice(0,160),snapshot:copy(next),updatedAt:now(),saveKind:'auto'};
+    draftWork=created;draftActive=true;home=false;appliedWorkId='';
     const finish=beginApply();paint();
-    try{await applySnapshot(copy(next));appliedWorkId=draftWork.id;return true;}
-    catch(cause){draftWork=previousDraft;draftActive=previousActive;home=previousHome;appliedWorkId=previousApplied;throw cause;}
+    try{await installSnapshot(draftWork);return true;}
+    catch(cause){
+      const promoted=state.items.some(item=>item.id===created.id);
+      // Preserve text already captured from the failed new editor as a closed
+      // saved work, while restoring both identity and authoring of the prior one.
+      state.activeId=previousId;state.openIds=previousOpen;draftWork=previousDraft;draftActive=previousActive;home=previousHome;appliedWorkId=previousApplied;
+      try{const prior=current();if(prior&&!home)await installSnapshot(prior);}
+      finally{if(promoted){stateVersion++;dirty=true;}writeCache();}
+      throw cause;
+    }
     finally{finish();notify();}
   }
   async function confirmSave(){
