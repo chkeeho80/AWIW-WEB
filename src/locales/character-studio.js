@@ -112,8 +112,8 @@ Object.assign(ko,{
 });
 Object.assign(en,{viewLarger:'View larger',closePreview:'Close preview',previewError:'The image could not be loaded. The original record is preserved.'});
 Object.assign(ko,{viewLarger:'크게 보기',closePreview:'미리보기 닫기',previewError:'이미지를 불러오지 못했어요. 원본 기록은 그대로 보존됩니다.'});
-Object.assign(en,{generationPanel:'Generation settings',promptHelp:'About this prompt'});
-Object.assign(ko,{generationPanel:'생성 설정',promptHelp:'프롬프트 안내'});
+Object.assign(en,{generationPanel:'Generation settings',promptHelp:'About this prompt',imageModel:'Image model',modelSettings:'Model settings',setupNeeded:'Setup needed',resolution:'Resolution',candidatePromptLabel:'Prompt',done:'Done'});
+Object.assign(ko,{generationPanel:'생성 설정',promptHelp:'프롬프트 안내',imageModel:'이미지 모델',modelSettings:'모델 설정',setupNeeded:'준비 필요',resolution:'해상도',candidatePromptLabel:'프롬프트',done:'완료'});
 Object.assign(en,{referenceNeedsFace:'Choose a representative image in Candidates before creating reference views. Review each result for character consistency.'});
 Object.assign(ko,{referenceNeedsFace:'얼굴 후보에서 대표 기준 이미지를 선택한 뒤 참조를 만드세요. 각 결과의 캐릭터 일관성을 확인하세요.'});
 Object.assign(en,{openCharacterAssets:'Open Character assets',candidateArchive:'Other candidates · {count}'});

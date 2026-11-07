@@ -9,11 +9,11 @@ registerMessages('workbenchRegions', {
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 /** Presentation-only regions share resizing while retaining category-specific preferences. */
-export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', storagePrefix = 'awiw.workbench-region', defaultWidth = 280, min = 184, max = 640, maxRatio = .7, direction = 'left', breakpoint = 761, collapsed: initialCollapsed = false }) {
+export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', storagePrefix = 'awiw.workbench-region', defaultWidth = 280, min = 184, max = 640, maxRatio = .7, direction = 'left', breakpoint = 761, collapsed: initialCollapsed = false, collapsible = true }) {
   if (!/^[a-z][a-z0-9-]*$/.test(prefix)) throw new TypeError('Use a valid region prefix.');
   const storageKey = `${storagePrefix}.${key}`, attr = `data-${prefix}-region`, cls = `${prefix}-region`;
-  let collapsed = initialCollapsed, root = null, binding = null, layout = null, panel = null, events = null;
-  try {
+  let collapsed = collapsible ? initialCollapsed : false, root = null, binding = null, layout = null, panel = null, events = null;
+  if(collapsible)try {
     const saved = globalThis.localStorage?.getItem(`${storageKey}.collapsed`);
     if (saved !== null && saved !== undefined) collapsed = saved === 'true';
   } catch {}
@@ -27,13 +27,14 @@ export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', s
   }
 
   function headerToggle({ id, attributes = '' }) {
+    if(!collapsible)return '';
     return `<button type="button" class="${cls}-header-toggle panel-header-toggle" ${attr}-toggle ${attributes} aria-expanded="${!collapsed}" aria-label="${escape(message(collapsed ? 'show' : 'hide'))}" title="${escape(message(collapsed ? 'show' : 'hide'))}" aria-controls="${escape(id)}"><img class="icon" src="/public/icons/chevron-${side}.svg" alt=""></button>`;
   }
 
   function render({ id, content, actions = '', className = '', heading = true, headerContent = '', headerToggleAttributes = '', contentAttributes = '', railToggleContent = '' }) {
     const title = escape(name());
     const handle = `<div class="${cls}-resize" ${attr}-resize role="separator" aria-orientation="vertical" aria-label="${escape(message('resize'))}" title="${escape(message('resize'))}" aria-controls="${escape(id)}" ${collapsed ? 'hidden' : ''}></div>`;
-    const rail = `<div class="${cls}-rail panel-resize-gap">${handle}<button type="button" class="${cls}-toggle" ${attr}-toggle aria-expanded="${!collapsed}" aria-label="${escape(message(collapsed ? 'show' : 'hide'))}" title="${escape(message(collapsed ? 'show' : 'hide'))}" aria-controls="${escape(id)}" ${collapsed ? '' : 'hidden'}>${railToggleContent || `<span aria-hidden="true">${side === 'left' ? '›' : '‹'}</span>`}</button><span class="${cls}-label" aria-hidden="true" ${collapsed ? '' : 'hidden'}>${title}</span></div>`;
+    const rail = `<div class="${cls}-rail panel-resize-gap">${handle}${collapsible?`<button type="button" class="${cls}-toggle" ${attr}-toggle aria-expanded="${!collapsed}" aria-label="${escape(message(collapsed ? 'show' : 'hide'))}" title="${escape(message(collapsed ? 'show' : 'hide'))}" aria-controls="${escape(id)}" ${collapsed ? '' : 'hidden'}>${railToggleContent || `<span aria-hidden="true">${side === 'left' ? '›' : '‹'}</span>`}</button><span class="${cls}-label" aria-hidden="true" ${collapsed ? '' : 'hidden'}>${title}</span>`:''}</div>`;
     const body = `<div class="${cls}-main" ${collapsed ? 'hidden' : ''}>${heading ? `<header class="${cls}-heading">${headerContent || `<strong>${title}</strong><div class="${cls}-heading-actions">${actions}</div>`}${headerToggle({ id, attributes: headerToggleAttributes })}</header>` : ''}<div id="${escape(id)}" class="${cls}-content" ${contentAttributes} ${collapsed ? 'hidden' : ''}>${content}</div></div>`;
     return `<section class="${cls}-panel ${escape(className)}" ${attr}-panel ${attr}-key="${escape(key)}" ${attr}-side="${side}" ${attr}-collapsed="${collapsed}" aria-label="${title}">${side === 'right' ? rail + body : body + rail}</section>`;
   }
@@ -79,8 +80,8 @@ export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', s
   }
 
   function setCollapsed(value,{persist=true}={}) {
-    collapsed = Boolean(value);
-    if(persist)try { globalThis.localStorage?.setItem(`${storageKey}.collapsed`, String(collapsed)); } catch {}
+    collapsed = collapsible && Boolean(value);
+    if(collapsible&&persist)try { globalThis.localStorage?.setItem(`${storageKey}.collapsed`, String(collapsed)); } catch {}
     restore();
   }
 
@@ -95,7 +96,7 @@ export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', s
     events.signal.addEventListener('abort', () => signal?.removeEventListener('abort', onAbort), { once: true });
     if (signal?.aborted) { dispose(); return; }
     root.addEventListener('click', event => {
-      if (event.defaultPrevented) return;
+      if (!collapsible || event.defaultPrevented) return;
       const toggle = event.target.closest?.(selector('toggle'));
       if (toggle?.closest(selector('key'))?.getAttribute(`${attr}-key`) === key) setCollapsed(!collapsed);
     }, { signal: events.signal });
