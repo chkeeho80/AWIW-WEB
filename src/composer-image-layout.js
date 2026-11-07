@@ -9,6 +9,8 @@ export function placeImagePromptDock(host) {
   const negative=prompt.querySelector('.ci-negative')?.closest('label');
   const cleanup=prompt.querySelector('.ci-prompt-tools');
   if(options){if(negative)options.append(negative);if(cleanup)options.append(cleanup);}
+  const remix=prompt.querySelector('[data-ci-remix]'),overlay=host.querySelector('[data-ci-remix-overlay]');
+  if(remix&&overlay)overlay.replaceChildren(remix);
   const fields=host.ownerDocument.createElement('fieldset');fields.className='ci-prompt-fields';
   fields.disabled=Boolean(form.querySelector('fieldset')?.disabled);fields.append(prompt);
   for(const control of fields.querySelectorAll('input,textarea,select,button'))control.setAttribute('form',form.id);

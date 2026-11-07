@@ -2,7 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('imageRemix', {
   en: {
-    title: 'AI Remix', help: 'Read a reference image, choose what to keep, then apply a new prompt.',
+    title: 'AI Remix', help: 'Read a reference image, choose what to keep, then apply a new prompt.', close: 'Close AI Remix', aiModels: 'AI models', pixelHelp: 'Remix creates a new prompt. To change the original pixels, use Edit.',
     source: 'Reference image', choose: 'Choose image', replace: 'Change image', original: 'The original image stays unchanged.',
     analysisModel: 'Image analysis AI', remixModel: 'Remix writing AI', chooseModel: 'Choose a model', managed: 'AWIW AI', native: 'ComfyUI text encoders',
     experimental: 'Compatibility is unverified for this ComfyUI model. Select it explicitly to try it.',
@@ -20,7 +20,7 @@ registerMessages('imageRemix', {
     drop: 'Or drop one image here', analysisStale: 'The analysis belongs to an earlier model. Analyze again before remixing.',
   },
   ko: {
-    title: 'AI 리믹스', help: '참조 이미지를 분석하고 유지할 요소를 고른 뒤 새 프롬프트를 적용합니다.',
+    title: 'AI 리믹스', help: '참조 이미지를 분석하고 유지할 요소를 고른 뒤 새 프롬프트를 적용합니다.', close: 'AI 리믹스 닫기', aiModels: 'AI 모델', pixelHelp: '리믹스는 새 프롬프트를 만듭니다. 원본 이미지 자체를 바꾸려면 편집을 사용하세요.',
     source: '참조 이미지', choose: '이미지 선택', replace: '이미지 변경', original: '원본 이미지는 그대로 보존됩니다.',
     analysisModel: '이미지 분석 AI', remixModel: '리믹스 작성 AI', chooseModel: '모델 선택', managed: 'AWIW AI', native: 'ComfyUI 텍스트 인코더',
     experimental: '이 ComfyUI 모델의 호환성은 확인되지 않았습니다. 직접 선택해 시험할 수 있습니다.',

@@ -1,6 +1,7 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('composerVideo',{
   en:{
+    processedResults:'Processed results',
     referenceMaterials:'Reference materials',referenceVideos:'Video references',referenceAudios:'Audio references',referenceAudioMark:'Audio',referenceRemoveShort:'Remove',referenceIncludesSound:'Soundtrack included',referenceAudioVaeHelp:'The audio VAE is used to read your references. The generated video remains silent.',
     referenceMultimodalHelp:'Up to 9 images, 3 videos and 3 audio clips, with 12 files in total. Add an image or video to establish the scene.',
     referenceVideosHelp:'Use <Video 1>, <Video 2>… in the prompt. Choose 2–15 seconds per clip, up to 15 seconds of video in total. Available soundtracks are included.',
@@ -12,6 +13,7 @@ registerMessages('composerVideo',{
     multimodalReferenceVideo:'Reference materials to video',fastSamplingHelp:'8 steps · VSA acceleration',fastDurationHelp:'Lengths above 15 seconds use the extended range, up to about 30 seconds. Quality and memory use depend on your scene and hardware.'
   },
   ko:{
+    processedResults:'후처리 결과',
     referenceMaterials:'참조 자료',referenceVideos:'참조 영상',referenceAudios:'참조 오디오',referenceAudioMark:'오디오',referenceRemoveShort:'제거',referenceIncludesSound:'영상 소리 포함',referenceAudioVaeHelp:'참조 자료의 소리를 읽기 위해 오디오 VAE를 사용해요. 생성 결과는 무음으로 저장돼요.',
     referenceMultimodalHelp:'이미지 최대 9장·영상 최대 3개·오디오 최대 3개, 전체 합계 12개를 참조해요. 이미지나 영상을 하나 이상 추가하세요.',
     referenceVideosHelp:'프롬프트에서 <Video 1>, <Video 2>…로 구분해요. 각 2~15초, 영상 구간 합계 15초까지 사용할 수 있어요. 원본에 소리가 있으면 함께 참조해요.',

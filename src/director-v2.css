@@ -97,6 +97,13 @@
 :root[data-ui=studio][data-ui-viewport=compact] #main .ff-material-details:has([data-ff-detail-region-collapsed=false]) { position:absolute; right:0; top:0; bottom:0; width:min(420px,80%); z-index:8; border-left:1px solid var(--line); box-shadow:-12px 0 40px var(--shadow); }
 :root[data-ui=studio][data-ui-viewport=compact] #main .ff-body { position:relative; }
 :root[data-ui=studio][data-ui-viewport=compact] #main .ai-influencer .aii-workspace { grid-template-columns:minmax(0,1fr) minmax(280px,42%); }
+/* V2 assigns the preview and inspector to explicit desktop columns. At a
+   narrow page container use a real vertical stack, not an implicit grid. */
+@container (max-width:760px) {
+  :root[data-ui=studio][data-ui-viewport] #main .ai-influencer .aii-workspace { display:flex; flex-direction:column; grid-template-columns:none; grid-template-rows:none; min-height:0; overflow:auto; gap:12px; }
+  :root[data-ui=studio][data-ui-viewport] #main .ai-influencer .aii-preview { order:0; flex:0 0 460px; width:100%; min-height:460px; grid-column:auto; grid-row:auto; }
+  :root[data-ui=studio][data-ui-viewport] #main .ai-influencer .aii-editor { order:1; flex:none; width:100%; min-height:0; overflow:visible; grid-column:auto; grid-row:auto; border-left:0; padding:0 16px 20px; }
+}
 /* At enlarged UI sizes the inspector overlays the map instead of consuming
    its last remaining track. Selection and saved collapse preferences stay
    owned by the existing region controller. */

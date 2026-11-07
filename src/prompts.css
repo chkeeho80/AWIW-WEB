@@ -287,6 +287,9 @@ body.reduce-motion :is(.p-compose-grid,.p-materials-slot,.materials-panel) {tran
 .p-material-text-example {display:flex;align-items:center;min-height:104px;padding:16px 13px;text-align:left;font-size:12px;line-height:1.65;color:var(--muted);background:var(--surface-2);}
 .p-random-dialog {width:min(680px,calc(100vw - 32px));max-height:80dvh;overflow:hidden;}
 .p-random-controls {display:flex;gap:20px;flex-wrap:wrap;padding-bottom:12px;}
+.p-shuffle-locks {padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:12px;}
+.p-shuffle-locks>summary {cursor:pointer;font-size:13px;}
+.p-shuffle-locks>div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:8px 0;}
 .p-random-entries {max-height:48dvh;overflow:auto;}
 .p-random-entries article {display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:14px 0;}
 .p-random-entries article>div:first-child {min-width:0;}

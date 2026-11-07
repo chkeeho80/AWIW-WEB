@@ -111,7 +111,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   const select = (key, values, selected, material = false) => `<label class="field"><span>${tr(key)}</span><select data-cm-${material ? 'material' : 'field'}="${key}">${material ? `<option value="">${tr('choose')}</option>` : ''}${values.map(value => `<option value="${value}"${value === selected ? ' selected' : ''}>${tr(`${key}_${value}`)}</option>`).join('')}</select></label>`;
   const lockControl = (key, sound = false) => {
     const label = `${tr(sound ? ['vocalist','vocals'].includes(key) ? 'keepVoice' : 'keepShuffle' : 'keep')} · ${tr(sound ? key === 'preset' ? 'stylePreset' : `sound_${key}` : key)}`;
-    return `<label class="cm-lock" title="${esc(label)}"><input type="checkbox" aria-label="${esc(label)}" data-cm-${sound ? 'sound-lock' : 'lock'}="${key}"${(sound ? state.sound.locks : state.materials.locks)[key] ? ' checked' : ''}><span>${tr('keep')}</span></label>`;
+    return `<label class="cm-lock" title="${esc(label)}" data-composer-tooltip="${esc(label)}"><input type="checkbox" aria-label="${esc(label)}" data-cm-${sound ? 'sound-lock' : 'lock'}="${key}"${(sound ? state.sound.locks : state.materials.locks)[key] ? ' checked' : ''}><span>${tr('keep')}</span></label>`;
   };
   const materialSelect = key => `<div class="cm-ingredient">${select(key,materialChoices[key],state.materials[key],true)}${lockControl(key)}</div>`;
   const folderValidity = value => /^(?:[A-Za-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)|[\u0000-\u001f]/.test(value) ? tr('invalidFolder') : '';
@@ -199,7 +199,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   }
   function renderAuthor() { return renderMusicAuthor({state,esc,button,lockControl,materialSelect,headerToggle:headerCollapse('idea')}); }
   function renderDuration() {
-    return `<section class="cm-duration" aria-label="${tr('songLength')}"><div class="cm-heading"><strong>${tr('songLength')}</strong><label class="cm-check"><input type="checkbox" data-cm-duration-auto${state.durationAuto ? ' checked' : ''}>${tr('durationAuto')}</label></div><div class="cm-duration-estimate" data-cm-duration-estimate></div><div data-cm-duration-fields>${number('maxDuration', tr('duration'), .04, 900, .01)}</div><p class="cm-duration-warning" data-cm-duration-warning role="status"></p><details><summary>${tr('durationHow')}</summary><p class="cm-muted" data-cm-duration-help>${tr('durationHelp')}</p><p class="cm-muted" data-cm-duration-method>${tr('durationMethod')}</p></details></section>`;
+    return `<section class="cm-duration" aria-label="${tr('songLength')}"><div class="cm-heading"><strong>${tr('songLength')}</strong><label class="cm-check"><input type="checkbox" data-cm-duration-auto${state.durationAuto ? ' checked' : ''}>${tr('durationAuto')}</label></div><div data-cm-duration-fields>${number('maxDuration', tr('duration'), .04, 900, .01)}</div><p class="cm-duration-warning" data-cm-duration-warning role="status"></p><details><summary>${tr('durationHow')}</summary><div class="cm-duration-estimate" data-cm-duration-estimate></div><p class="cm-muted" data-cm-duration-help>${tr('durationHelp')}</p><p class="cm-muted" data-cm-duration-method>${tr('durationMethod')}</p></details></section>`;
   }
   function durationEstimate() {
     return estimateMusicDuration({...state.draft,bpm:ace() ? state.draft.bpm : undefined,limits:recipe()?.limits?.maxDuration});
@@ -300,7 +300,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     // while the same controls, selected engine and draft stay attached to it.
     side.querySelector('.cm-listen-card').before(columns.querySelector('.cm-generation-card'));
     const remaining=other=>Math.max(0,logicalRect(columns).width-logicalRect(columns.querySelector(other)).width-300-readPanelGeometry(columns).dividerWidth*2);
-    splitters=bindComposerSplitters(columns,{key:'awiw.composer.music.regions',storage,splitters:[{selector:'[data-cm-region-resize="idea"]',panel:'.cm-author',variable:'--cm-idea-width',min:300,max:()=>remaining('.cm-side'),direction:1,isCollapsed:()=>regions.ideaCollapsed},{selector:'[data-cm-region-resize="listen"]',panel:'.cm-side',variable:'--cm-listen-width',min:220,max:()=>remaining('.cm-author'),direction:-1,isCollapsed:()=>regions.listenCollapsed}]});
+    splitters=bindComposerSplitters(columns,{key:'awiw.composer.music.regions',storage,onResize:(options,value)=>{if(options.variable==='--cm-listen-width'){const frame=host?.querySelector('.cm-workspace');if(value===null)frame?.style.removeProperty(options.variable);else frame?.style.setProperty(options.variable,value+'px');}},splitters:[{selector:'[data-cm-region-resize="idea"]',panel:'.cm-author',variable:'--cm-idea-width',min:300,max:()=>remaining('.cm-side'),direction:1,isCollapsed:()=>regions.ideaCollapsed},{selector:'[data-cm-region-resize="listen"]',panel:'.cm-side',variable:'--cm-listen-width',min:220,max:()=>remaining('.cm-author'),direction:-1,isCollapsed:()=>regions.listenCollapsed}]});
   }
   function clearWorkbench() {
     writingAi.unmount();writingMounted=false;splitters?.dispose();splitters=null;
@@ -432,6 +432,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     host.querySelector('[data-cm-engine-name]').textContent = musicRecipeName(current);
     host.querySelector('[data-cm-engine-help]').textContent = tr(ace() ? 'engineHelpAce' : 'engineHelpYue');
     host.querySelector('[data-cm-checkpoint-label]').textContent = tr('engineCheckpoint',{engine:musicRecipeName(current)});
+    host.querySelector('[data-cm-checkpoint-summary]').textContent = tr('engineCheckpoint',{engine:musicRecipeName(current)});
     host.querySelector('[data-cm-field=maxDuration]').previousElementSibling.textContent = tr(ace() ? 'durationAce' : 'duration');
     for (const slot of host.querySelectorAll('[data-cm-yue-only],[data-cm-ace-only]')) {
       slot.hidden = slot.hasAttribute('data-cm-yue-only') ? ace() : !ace();

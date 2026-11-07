@@ -35,9 +35,9 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
     <div class="video-materials-column">
     <section class="cv-section cv-generation-model studio-workarea-card">
       <header class="studio-workarea-heading"><span class="studio-kicker studio-workarea-kicker">${tr('studioMaterialsKicker')}</span></header>
-      <label class="field"><span>${tr('model')}</span><select data-cv-field="recipeId" required>${!recipes.some(item => item.id === (d.recipeId === 'minimax-h3-ref2va' ? 'minimax-h3' : d.recipeId)) && d.recipeId ? `<option value="${esc(d.recipeId)}" selected disabled>${esc(d.recipeId)} · ${tr('missing')}</option>` : ''}${groups || `<option value="">${tr('noRecipes')}</option>`}</select></label>
+      <div class="cv-model-heading"><h2>${tr('model')}</h2><span class="cv-model-ready" data-video-ready="${modelChoice.current.ready?'true':'false'}">${tr(modelChoice.current.ready?'modelFilesReady':'chooseModelFiles')}</span></div>
+      <label class="field cv-model-selector"><span>${tr('model')}</span><select data-cv-field="recipeId" required>${!recipes.some(item => item.id === (d.recipeId === 'minimax-h3-ref2va' ? 'minimax-h3' : d.recipeId)) && d.recipeId ? `<option value="${esc(d.recipeId)}" selected disabled>${esc(d.recipeId)} · ${tr('missing')}</option>` : ''}${groups || `<option value="">${tr('noRecipes')}</option>`}</select></label>
       ${modes.length > 1 ? choices('mode', tr('mode'), modes.map(value => ({ value, label: tr(value === 'reference' ? r?.id==='fasth3-omni'?'multimodalReferenceVideo':'referenceVideo' : value === 'image' ? 'i2v' : 't2v') })), d.mode) : `<span class="cv-tag">${tr(d.mode === 'reference' ? r?.id==='fasth3-omni'?'multimodalReferenceVideo':'referenceVideo' : d.mode === 'image' ? 'i2v' : 't2v')}</span>`}
-      <span class="cv-model-ready" data-video-ready="${modelChoice.current.ready?'true':'false'}">${tr(modelChoice.current.ready?'modelFilesReady':'chooseModelFiles')}</span>
       <details class="cv-model-technical" data-cv-detail="model-technical"${missingModel?' open':''}><summary>${tr('technicalSettings')}</summary><div class="cv-stack">
       <div data-cv-model-choice>${modelChoice.html}</div>${samplingControls}${decodingControls}
       </div></details>
@@ -64,7 +64,7 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
     </div>
   </fieldset>
   <fieldset class="cv-fields cv-prompt-fields" data-cv-prompt-fields${disabled ? ' disabled' : ''}>
-    ${sourcePanel.trim()?`<details class="cv-dock-materials" data-cv-detail="references"${!inputCount&&d.mode==='reference'?' open':''}><summary><span>${tr(d.mode==='reference'?'referenceMaterials':'source')}</span>${referenceSummary}<span class="cv-reference-count">${d.mode==='reference'?`${inputCount} / ${d.recipeId==='fasth3-omni'?12:9}`:''}</span></summary><div class="cv-dock-materials-body">${sourcePanel}</div></details>`:''}
+    ${sourcePanel.trim()?`<details class="cv-dock-materials" data-cv-detail="references"><summary><span class="cv-materials-trigger"><img class="icon" src="/public/icons/plus.svg" alt=""><span>${tr(d.mode==='reference'?'referenceMaterials':'source')}</span></span>${referenceSummary}<span class="cv-reference-count">${d.mode==='reference'?`${inputCount} / ${d.recipeId==='fasth3-omni'?12:9}`:''}</span><img class="icon cv-materials-chevron" src="/public/icons/chevron-up.svg" alt=""></summary><div class="cv-dock-materials-body"><header class="cv-materials-heading"><h2>${tr(d.mode==='reference'?'referenceMaterials':'source')}</h2>${button('close-materials',tr('close'))}</header>${sourcePanel}</div></details>`:''}
     <div class="video-direction-column cv-dock-direction">${promptPanel}</div>
   </fieldset>
   <div class="cv-settings-entry">${button('open-settings',tr('allSettings'),{attributes:'aria-haspopup="dialog"'})}
