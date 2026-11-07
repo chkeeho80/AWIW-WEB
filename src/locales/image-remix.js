@@ -2,7 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('imageRemix', {
   en: {
-    title: 'AI Remix', help: 'Read a reference image, choose what to keep, then apply a new prompt.', close: 'Close AI Remix', aiModels: 'AI models', pixelHelp: 'Remix creates a new prompt. To change the original pixels, use Edit.',
+    title: 'AI Remix', help: 'Read a reference image, choose what to keep, then apply a new prompt.', close: 'Close AI Remix', aiModels: 'AI models', pixelHelp: 'Creates a new prompt. Use Edit to change image pixels.',
     source: 'Reference image', choose: 'Choose image', replace: 'Change image', original: 'The original image stays unchanged.',
     analysisModel: 'Image analysis AI', remixModel: 'Remix writing AI', chooseModel: 'Choose a model', managed: 'AWIW AI', native: 'ComfyUI text encoders',
     experimental: 'Compatibility is unverified for this ComfyUI model. Select it explicitly to try it.',
@@ -17,10 +17,10 @@ registerMessages('imageRemix', {
     stale: 'These ideas belong to earlier settings. Request new ideas to apply one.', changeRequired: 'Choose at least one thing to change.',
     error: 'Could not complete this AI request.', applied: 'Prompt applied. Use Generate when you are ready.',
     assetHelp: 'Use an existing image as a remix reference.', fileHelp: 'Read a local image as a remix reference.', pickerTitle: 'Choose a remix reference', pickerHelp: 'Choose from Assets or a local file.',
-    drop: 'Or drop one image here', analysisStale: 'The analysis belongs to an earlier model. Analyze again before remixing.',
+    drop: 'Or drop an image', analysisStale: 'The analysis belongs to an earlier model. Analyze again before remixing.',
   },
   ko: {
-    title: 'AI 리믹스', help: '참조 이미지를 분석하고 유지할 요소를 고른 뒤 새 프롬프트를 적용합니다.', close: 'AI 리믹스 닫기', aiModels: 'AI 모델', pixelHelp: '리믹스는 새 프롬프트를 만듭니다. 원본 이미지 자체를 바꾸려면 편집을 사용하세요.',
+    title: 'AI 리믹스', help: '참조 이미지를 분석하고 유지할 요소를 고른 뒤 새 프롬프트를 적용합니다.', close: 'AI 리믹스 닫기', aiModels: 'AI 모델', pixelHelp: '새 프롬프트 작성 · 이미지 자체 수정은 편집에서',
     source: '참조 이미지', choose: '이미지 선택', replace: '이미지 변경', original: '원본 이미지는 그대로 보존됩니다.',
     analysisModel: '이미지 분석 AI', remixModel: '리믹스 작성 AI', chooseModel: '모델 선택', managed: 'AWIW AI', native: 'ComfyUI 텍스트 인코더',
     experimental: '이 ComfyUI 모델의 호환성은 확인되지 않았습니다. 직접 선택해 시험할 수 있습니다.',
@@ -35,6 +35,6 @@ registerMessages('imageRemix', {
     stale: '이전 조건으로 만든 아이디어입니다. 새 아이디어를 요청한 뒤 적용하세요.', changeRequired: '변경할 요소를 하나 이상 선택하세요.',
     error: 'AI 요청을 완료하지 못했습니다.', applied: '프롬프트를 적용했습니다. 준비되면 생성 버튼을 누르세요.',
     assetHelp: '기존 이미지를 리믹스 참조로 사용합니다.', fileHelp: '로컬 이미지를 리믹스 참조로 읽습니다.', pickerTitle: '리믹스 참조 이미지 선택', pickerHelp: '자산 또는 로컬 파일에서 선택하세요.',
-    drop: '또는 이미지 한 장을 여기에 놓으세요', analysisStale: '이전 모델로 분석한 내용입니다. 리믹스 전에 다시 분석하세요.',
+    drop: '또는 이미지 드롭', analysisStale: '이전 모델로 분석한 내용입니다. 리믹스 전에 다시 분석하세요.',
   },
 });

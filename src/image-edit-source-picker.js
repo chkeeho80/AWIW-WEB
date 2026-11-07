@@ -25,10 +25,14 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
   const current = own => own === epoch && host?.isConnected;
   const dialogCurrent = (own, revision) => current(own) && modal?.isConnected && revision === dialogRevision;
   const button = (action, label, disabled = false) => `<button type="button" class="button" data-ies-action="${action}" ${disabled ? 'disabled' : ''}>${esc(label)}</button>`;
+  const sourceChoice = (action, symbol) => {
+    const label = tr(action), help = tr(action === 'assets' ? 'assetsHelp' : 'fileHelp');
+    return `<button type="button" class="ies-choice" data-ies-action="${action}" aria-label="${esc(label)}" title="${esc(label)}" ${busy() ? 'disabled' : ''}><span class="ies-choice-icon" aria-hidden="true">${icon(symbol)}</span><span class="ies-choice-copy"><strong>${esc(label)}</strong><small>${esc(help)}</small></span></button>`;
+  };
 
   function render() {
     if (assetsOnly) return '';
-    return `<section class="ies-landing" data-ies-landing><div class="ies-intro"><h2>${esc(tr('title'))}</h2><p>${esc(tr('help'))}</p></div><div class="ies-choices"><button type="button" class="ies-choice" data-ies-action="assets" ${busy() ? 'disabled' : ''}><span class="ies-choice-icon" aria-hidden="true">${icon('grid-2x2')}</span><span class="ies-choice-copy"><strong>${esc(tr('assets'))}</strong><small>${esc(tr('assetsHelp'))}</small></span></button><button type="button" class="ies-choice" data-ies-action="file" ${busy() ? 'disabled' : ''}><span class="ies-choice-icon" aria-hidden="true">${icon('folder')}</span><span class="ies-choice-copy"><strong>${esc(tr('file'))}</strong><small>${esc(tr('fileHelp'))}</small></span></button></div><div class="ies-drop" data-ies-drop><strong>${esc(tr('drop'))}</strong><span>${esc(tr('formats'))}</span></div><input type="file" data-ies-file accept="image/png,image/jpeg,image/webp,image/avif,.png,.jpg,.jpeg,.webp,.avif" hidden><p class="ies-status" data-ies-status role="status" aria-live="polite"></p><p class="ies-error" data-ies-error role="alert" hidden></p><p class="ies-original">${esc(tr('original'))}</p></section>`;
+    return `<section class="ies-landing" data-ies-landing><div class="ies-intro"><h2>${esc(tr('title'))}</h2><p>${esc(tr('help'))}</p></div><div class="ies-choices">${sourceChoice('assets','grid-2x2')}${sourceChoice('file','folder')}</div><div class="ies-drop" data-ies-drop title="${esc(tr('formats'))}"><strong>${esc(tr('drop'))}</strong><span>${esc(tr('formats'))}</span></div><input type="file" data-ies-file accept="image/png,image/jpeg,image/webp,image/avif,.png,.jpg,.jpeg,.webp,.avif" hidden><p class="ies-status" data-ies-status role="status" aria-live="polite"></p><p class="ies-error" data-ies-error role="alert" hidden></p><p class="ies-original">${esc(tr('original'))}</p></section>`;
   }
   function paintLanding() {
     if (!host) return;
