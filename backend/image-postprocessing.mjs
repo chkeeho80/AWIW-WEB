@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { crc32 } from 'node:zlib';
 import sharp from 'sharp';
 import { readImageMetadata } from './gallery-metadata.mjs';
-import { parseCubeLut, LUT_MAX_BYTES } from './image-postprocessing-lut.mjs';
+import { parseCubeLut, cubeLutNeutralRamp, LUT_MAX_BYTES } from './image-postprocessing-lut.mjs';
 import { managedOutputDirectory, verifiedCharacterOutput } from './generation-output-folders.mjs';
 import { normalizeImageTransformRequest, renderImageTransforms } from './image-postprocessing-transforms.mjs';
 
@@ -162,10 +162,14 @@ export async function createImagePostprocessingService({ directory, outputDirect
     await storage.check(); await fs.writeFile(join(storage.path, id + '.png'), image.buffer, { flag: 'wx' }); await storage.check();
     db.prepare('INSERT INTO sources VALUES(?,?)').run(id, JSON.stringify(record)); return sourceDto({ id, ...record });
   }
-  const lutDto = item => ({ id: item.id, name: item.name, title: item.title, size: item.size, digest: item.digest });
+  const lutSwatches=new Map();
+  const lutDto = item => {
+    if(!lutSwatches.has(item.digest))lutSwatches.set(item.digest,cubeLutNeutralRamp(item));
+    return { id: item.id, name: item.name, title: item.title, size: item.size, digest: item.digest, swatch:lutSwatches.get(item.digest),...(item.createdAt?{createdAt:item.createdAt}:{}) };
+  };
   async function addLut(body = {}) {
-    assertOpen(); const parsed = parseCubeLut(body.content, body.name), id = 'lut_' + parsed.digest;
-    db.prepare('INSERT INTO luts VALUES(?,?) ON CONFLICT(id) DO NOTHING').run(id, JSON.stringify(parsed)); return lutDto({ id, ...parsed });
+    assertOpen(); const parsed = {...parseCubeLut(body.content, body.name),createdAt:new Date().toISOString()}, id = 'lut_' + parsed.digest;
+    db.prepare('INSERT INTO luts VALUES(?,?) ON CONFLICT(id) DO NOTHING').run(id, JSON.stringify(parsed)); return lutDto(getLut(id));
   }
   function getLut(id) {
     if (!lutPattern.test(String(id))) throw fail(404, 'The selected LUT is unavailable.');

@@ -1,23 +1,26 @@
 import {getLocale} from './i18n.js';
+import {normalizePhotoAdjustments,photoAdjustmentsFromState,photoAdjustmentStatePatch,photoAdjustmentAttribute} from './image-postprocessing-photo.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const text=(en,ko)=>getLocale()==='ko'?ko:en;
-const copy=value=>({...value});
+const legacyKeys=['brightness','contrast','hue','saturation','value','blurRadius','warmth'];
 
-// These are the actual ranges/defaults in the pinned Filerobot 4.9.1 controls,
-// not the additional photographic adjustments illustrated by the mockup.
 export const imageAdjustmentFields=Object.freeze([
-  {key:'brightness',group:'light',tool:'Brightness',filter:'Brighten',min:-1,max:1,step:.05,label:['Brightness','밝기']},
-  {key:'contrast',group:'light',tool:'Contrast',filter:'Contrast',min:-100,max:100,step:1,label:['Contrast','대비']},
-  {key:'value',group:'light',tool:'HueSaturationValue',filter:'HSV',min:-2,max:2,step:.1,label:['Value','명도']},
-  {key:'warmth',group:'color',tool:'Warmth',filter:'Warmth',min:0,max:200,step:1,label:['Warmth','색온도']},
-  {key:'hue',group:'color',tool:'HueSaturationValue',filter:'HSV',min:0,max:259,step:1,label:['Hue','색조']},
-  {key:'saturation',group:'color',tool:'HueSaturationValue',filter:'HSV',min:-2,max:10,step:.5,label:['Saturation','채도']},
-  {key:'blurRadius',nativeKey:'blur',group:'texture',tool:'Blur',filter:'Blur',min:0,max:100,step:1,label:['Blur','흐림']},
-].map(field=>Object.freeze(field)));
+  {key:'exposure',group:'light',label:['Exposure','노출']},
+  {key:'brightness',group:'light',label:['Brightness','밝기']},
+  {key:'contrast',group:'light',label:['Contrast','대비']},
+  {key:'highlights',group:'light',label:['Highlights','하이라이트']},
+  {key:'shadows',group:'light',label:['Shadows','그림자']},
+  {key:'temperature',group:'color',label:['Temperature','색온도']},
+  {key:'tint',group:'color',label:['Tint','틴트']},
+  {key:'saturation',group:'color',label:['Saturation','채도']},
+  {key:'vibrance',group:'color',label:['Vibrance','생동감']},
+  {key:'sharpness',group:'texture',label:['Sharpness','선명도']},
+  {key:'vignette',group:'texture',label:['Vignette','비네트']},
+].map(field=>Object.freeze({...field,min:-100,max:100,step:1})));
 
 const fields=new Map(imageAdjustmentFields.map(field=>[field.key,field]));
-const valueFor=(state,key)=>Number.isFinite(state?.finetunesProps?.[key])?state.finetunesProps[key]:0;
+const valueFor=(state,key)=>photoAdjustmentsFromState(state)[key]||0;
 const finiteValue=(field,value)=>{
   if(typeof value==='string'&&!value.trim())return null;
   const number=typeof value==='number'?value:Number(value);
@@ -27,14 +30,17 @@ const finiteValue=(field,value)=>{
 };
 const display=value=>Number.isFinite(value)?String(Math.round(value*1000)/1000):'0';
 const label=field=>field.label[getLocale()==='ko'?1:0];
-const filterName=filter=>typeof filter==='string'?filter:filter?.finetuneName||filter?.name||'';
+export function imageAdjustmentValues(state){return photoAdjustmentsFromState(state);}
 
-export function imageAdjustmentValues(state){return Object.fromEntries(imageAdjustmentFields.map(field=>[field.key,valueFor(state,field.key)]));}
-
-export function createImagePostprocessingAdjustments({getRoot=()=>null,getEditor=()=>null,isReady=()=>Boolean(getEditor()),isBusy=()=>false,onChange=()=>{},onPending=()=>{},onError=()=>{}}={}){
+export function createImagePostprocessingAdjustments({getEditor=()=>null,isReady=()=>Boolean(getEditor()),isBusy=()=>false,onChange=()=>{},onPending=()=>{},onError=()=>{}}={}){
   let host=null,events=null,state=null,sourceKey='',serial=0,queue=Promise.resolve(),disposed=false;
   const desired=new Map(),pendingItems=new Set(),pendingReads=new Set();
   const allowed=()=>!disposed&&host&&isReady()&&!isBusy();
+  function sourceIdentity(value){
+    const raw=typeof value==='string'?value:typeof value?.src==='string'?value.src:'';
+    if(!raw)return '';
+    try{return new URL(raw,host?.ownerDocument?.baseURI).href;}catch{return raw;}
+  }
   function beginPending(token){const wasPending=pendingItems.size>0;pendingItems.add(token);if(!wasPending)onPending(true);}
   function endPending(token){if(pendingItems.delete(token)&&!pendingItems.size)onPending(false);}
   function invalidate(){
@@ -48,8 +54,8 @@ export function createImagePostprocessingAdjustments({getRoot=()=>null,getEditor
   }
   function sync(next){
     if(next?.finetunesProps){
-      const replaced=Boolean(sourceKey&&next.imgSrc&&sourceKey!==next.imgSrc);
-      if(next.imgSrc)sourceKey=next.imgSrc;state=next;if(replaced)invalidate();
+      const nextSource=sourceIdentity(next.imgSrc),replaced=Boolean(sourceKey&&nextSource&&sourceKey!==nextSource);
+      if(nextSource)sourceKey=nextSource;state=next;if(replaced)invalidate();
     }
     if(!host)return;
     const enabled=Boolean(allowed());
@@ -62,15 +68,15 @@ export function createImagePostprocessingAdjustments({getRoot=()=>null,getEditor
         if(control!==host.ownerDocument.activeElement||control.type==='range')control.value=display(value);
       }
     }
-    const reset=host.querySelector('[data-ipp-adjust-reset]');if(reset)reset.disabled=!enabled||imageAdjustmentFields.every(field=>valueFor(state,field.key)===0&&!desired.get(field.key));
+    const reset=host.querySelector('[data-ipp-adjust-reset]');if(reset)reset.disabled=!enabled||imageAdjustmentFields.every(field=>valueFor(state,field.key)===0&&!desired.get(field.key))&&legacyKeys.every(key=>!state?.finetunesProps?.[key]);
   }
   function observe(next){if(next&&typeof next==='object')sync(next);}
-  function readNative(own=serial){
+  function readNative(own=serial,establishSource=false){
     return new Promise(resolve=>{
       const editor=getEditor();if(!editor?.updateState){resolve(null);return;}
       let timer;const settle=value=>{clearTimeout(timer);pendingReads.delete(settle);resolve(value);};
       pendingReads.add(settle);timer=setTimeout(()=>settle(null),1000);
-      editor.updateState(current=>{if(own!==serial||disposed){settle(null);return null;}observe(current);settle(current);return null;});
+      editor.updateState(current=>{if(own!==serial||disposed){settle(null);return null;}if(establishSource)sourceKey='';observe(current);settle(current);return null;});
     });
   }
   function nextFrame(){return new Promise(resolve=>{
@@ -78,32 +84,11 @@ export function createImagePostprocessingAdjustments({getRoot=()=>null,getEditor
     const done=()=>{clearTimeout(timer);if(frame)view?.cancelAnimationFrame?.(frame);resolve();};
     const timer=setTimeout(done,32);if(view?.requestAnimationFrame)frame=view.requestAnimationFrame(done);
   });}
-  async function waitForNative(field,own){
-    const selector='.FIE_'+(field.nativeKey||field.key)+'-option-wrapper input:not([type="range"]):not([type="hidden"])';
-    for(let attempt=0;attempt<24&&own===serial&&!disposed;attempt++){
-      const input=getRoot()?.querySelector(selector);if(input)return input;
-      await nextFrame();
-    }
-    return null;
-  }
   async function apply(field,value,own){
     if(!allowed()||own!==serial)return false;
     const editor=getEditor(),current=await readNative(own);if(!current||own!==serial)return false;
     if(valueFor(current,field.key)===value)return true;
-    if(value===0||current.finetunes?.some(filter=>filterName(filter)===field.filter)){
-      editor.updateState(latest=>({finetunesProps:{...latest.finetunesProps,[field.key]:value},isDesignState:true}));
-    }else{
-      // First activation must pass through the native control: it owns the
-      // filter function, initialization and history. Later edits can use the
-      // public updateState callback with that same function-bearing state.
-      editor.updateState({tabId:'Finetune',toolId:field.tool});
-      const input=await waitForNative(field,own);if(!input||own!==serial)return false;
-      const view=input.ownerDocument.defaultView,setter=Object.getOwnPropertyDescriptor(view.HTMLInputElement.prototype,'value')?.set;
-      if(!setter)return false;
-      setter.call(input,String(value));
-      input.dispatchEvent(new view.Event('input',{bubbles:true}));
-      input.dispatchEvent(new view.Event('change',{bubbles:true}));
-    }
+    editor.updateState(latest=>photoAdjustmentStatePatch(latest,{...photoAdjustmentsFromState(latest),[field.key]:value}));
     for(let attempt=0;attempt<24&&own===serial&&!disposed;attempt++){
       await nextFrame();const actual=await readNative(own);if(actual&&Math.abs(valueFor(actual,field.key)-value)<.000001){onChange(actual);return true;}
     }
@@ -122,10 +107,23 @@ export function createImagePostprocessingAdjustments({getRoot=()=>null,getEditor
     if(!allowed())return false;
     invalidate();
     getEditor().updateState(current=>{
-      if(imageAdjustmentFields.every(field=>valueFor(current,field.key)===0))return null;
-      const finetunesProps=copy(current.finetunesProps);for(const field of imageAdjustmentFields)finetunesProps[field.key]=0;
-      return {finetunesProps,isDesignState:true};
+      if(imageAdjustmentFields.every(field=>valueFor(current,field.key)===0)&&legacyKeys.every(key=>!current.finetunesProps?.[key]))return null;
+      const patch=photoAdjustmentStatePatch(current,{});for(const key of legacyKeys)patch.finetunesProps[key]=0;return patch;
     });return true;
+  }
+  async function restore(requested){
+    if(disposed||!host||!getEditor()?.updateState)return false;
+    invalidate();sourceKey='';const own=serial,token={},values=normalizePhotoAdjustments(requested);beginPending(token);
+    try{
+      const editor=getEditor(),current=await readNative(own,true);if(!current||own!==serial)return false;
+      editor.updateState(latest=>photoAdjustmentStatePatch(latest,values,{record:false}));
+      for(let attempt=0;attempt<24&&own===serial&&!disposed;attempt++){
+        await nextFrame();const actual=await readNative(own);
+        if(actual?.finetunesProps?.[photoAdjustmentAttribute]&&JSON.stringify(photoAdjustmentsFromState(actual))===JSON.stringify(values))return true;
+      }
+      if(own===serial&&!disposed)onError();return false;
+    }catch(error){if(own===serial&&!disposed)onError(error);return false;}
+    finally{endPending(token);sync();}
   }
   function mount(element){
     dispose();disposed=false;host=element;events=new AbortController();if(!host)return;
@@ -136,5 +134,5 @@ export function createImagePostprocessingAdjustments({getRoot=()=>null,getEditor
     host.addEventListener('click',event=>{if(event.target.closest('[data-ipp-adjust-reset]'))reset();},{signal:events.signal});sync();
   }
   function dispose(){disposed=true;invalidate();events?.abort();events=null;host=null;state=null;sourceKey='';}
-  return {markup,mount,observe,sync,set,reset,dispose,pending:()=>pendingItems.size>0,values:()=>imageAdjustmentValues(state)};
+  return {markup,mount,observe,sync,set,reset,restore,dispose,pending:()=>pendingItems.size>0,values:()=>imageAdjustmentValues(state),exportValues:snapshot=>photoAdjustmentsFromState(snapshot||state)};
 }

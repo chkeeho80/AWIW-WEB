@@ -4,13 +4,13 @@ export const iconNames = Object.freeze([
   'activity', 'arrow-up-right', 'box', 'brush', 'check',
   'chevron-down', 'chevron-left', 'chevron-right', 'chevron-up', 'circle-alert', 'circle-help', 'circle-info',
   'command', 'compass', 'copy', 'copy-check', 'director-board', 'download', 'feather', 'file',
-  'folder', 'folder-open', 'grid-2x2', 'history', 'image', 'layers', 'library-big',
+  'flip-horizontal', 'flip-vertical', 'folder', 'folder-open', 'grid-2x2', 'history', 'image', 'layers', 'library-big', 'link',
   'list', 'list-todo', 'menu', 'move-right', 'music', 'network', 'panel-left',
   'panel-right', 'pause', 'pencil', 'play', 'plug-zap', 'plus', 'radio',
   'rectangle-horizontal', 'rectangle-vertical', 'redo-2', 'refresh-cw',
   'remove-formatting', 'rotate-ccw', 'save', 'scan', 'search', 'settings', 'settings-2',
   'shuffle', 'sliders-horizontal', 'sparkles', 'square', 'star', 'trash-2',
-  'undo-2', 'upload', 'video', 'volume-2', 'volume-x', 'wand-sparkles', 'workflow', 'x',
+  'undo-2', 'unlink', 'upload', 'video', 'volume-2', 'volume-x', 'wand-sparkles', 'workflow', 'x',
 ]);
 
 const assets = new Set(iconNames);

@@ -111,6 +111,24 @@ function fitFactor(state, crop) {
   return Math.min(Math.max(1, state.canvasWidth - gutter * 2) / (output.width * base), Math.max(1, state.canvasHeight - gutter * 2) / (output.height * base));
 }
 
+function viewportMetrics(state, crop = state.adjustments?.crop) {
+  const cropping = state.toolId === 'Crop';
+  // The native editor retains its first canvas dimensions and changes
+  // canvasScale when the available area changes. Both scale and the current
+  // pixel box matter: reusing an earlier centered zoom would retain the old
+  // x/y translation. Color adjustments do not change this coordinate frame.
+  return JSON.stringify([
+    state.canvasWidth, state.canvasHeight, state.canvasScale,
+    state.shownImageDimensions?.width, state.shownImageDimensions?.height,
+    state.originalImage?.width, state.originalImage?.height,
+    cropping, state.adjustments?.rotation || 0,
+    // A crop drag works on the complete source; fit only changes to the crop
+    // result after leaving Crop, never while its handles are being dragged.
+    cropping || crop?.noEffect ? null : [crop?.width, crop?.height],
+    cropping ? null : [state.resize?.width, state.resize?.height],
+  ]);
+}
+
 function boundedPan(state, factor, x, y) {
   const size = workingImageSize(state), base = scaleAtOne(state);
   if (!size || !positive(base)) return null;
@@ -167,7 +185,7 @@ const normalizedUrl = (value, base) => { try { return new URL(value, base).href;
  * start() resolves after the actual vendor image/canvas has been initialized.
  */
 export function createImagePostprocessingViewport({ getEditor, getHost, onViewChange = () => {}, onReady = () => {}, onError = () => {}, timeoutMs = 20_000 } = {}) {
-  let active = false, ready = false, revision = 0, cropSnapshot = null, measuredShown = null, initialFit = true, expectedSource = '', frame = null, refreshTimer = null, refreshRevision = 0, timer = null, startupTimer = null;
+  let active = false, ready = false, revision = 0, cropSnapshot = null, measuredShown = null, viewMode = 'fit', appliedMetrics = '', expectedSource = '', frame = null, refreshTimer = null, refreshRevision = 0, timer = null, startupTimer = null;
   let resizeObserver, mutationObserver, resolveStart, latestView = '', pendingPublication = null, publicationQueued = false, host;
   const view = () => host?.ownerDocument?.defaultView || globalThis;
   function publish(value, own, measurement) {
@@ -181,6 +199,8 @@ export function createImagePostprocessingViewport({ getEditor, getHost, onViewCh
       if (pending.measurement) {
         measuredShown = pending.measurement.shown;
         cropSnapshot = pending.measurement.cropSnapshot;
+        viewMode = pending.measurement.viewMode;
+        appliedMetrics = pending.measurement.metrics;
       }
       const key = JSON.stringify(pending.value);
       if (key !== latestView) { latestView = key; onViewChange(pending.value); }
@@ -217,15 +237,17 @@ export function createImagePostprocessingViewport({ getEditor, getHost, onViewCh
       const crop = rebased || state.adjustments?.crop;
       const resulting = { ...state, ...(rebased ? { adjustments: { ...state.adjustments, crop: rebased } } : {}) };
       const viewState = imagePostprocessingViewState(resulting, true);
+      const metrics = viewportMetrics(resulting, crop), changedViewport = metrics !== appliedMetrics;
+      const nextMode = command === 'fit' ? 'fit' : command === 'actual' ? 'actual' : command === 'zoom' || command === 'pan' ? 'custom' : viewMode;
       let zoom = null;
-      if (viewState.canZoom && (command === 'fit' || !ready && initialFit)) zoom = absoluteZoom(state, fitFactor(state, crop));
-      else if (viewState.canZoom && command === 'actual') {
+      if (viewState.canZoom && nextMode === 'fit' && (command === 'fit' || !ready || changedViewport)) zoom = absoluteZoom(resulting, fitFactor(resulting, crop));
+      else if (viewState.canZoom && nextMode === 'actual' && (command === 'actual' || changedViewport)) {
         zoom = absoluteZoom(state, 1 / scaleAtOne(state));
       }
       else if (viewState.canZoom && command === 'zoom') zoom = relativeZoom(resulting, value.multiplier, value.anchor);
       else if (viewState.canZoom && command === 'pan') zoom = relativePan(resulting, value.dx, value.dy);
       if (zoom) resulting.zoom = { ...state.zoom, ...zoom };
-      publish(imagePostprocessingViewState(resulting, true), own, { shown: liveShown, cropSnapshot: imagePostprocessingCropSnapshot(resulting) });
+      publish(imagePostprocessingViewState(resulting, true), own, { shown: liveShown, cropSnapshot: imagePostprocessingCropSnapshot(resulting), viewMode: viewState.canZoom ? nextMode : viewMode, metrics });
       accepted = viewState.canZoom;
       return rebased || zoom ? {
         ...(rebased ? { adjustments: { ...state.adjustments, crop: rebased } } : {}),
@@ -259,10 +281,10 @@ export function createImagePostprocessingViewport({ getEditor, getHost, onViewCh
     clearTimeout(refreshTimer); refreshTimer = null;
     clearTimeout(timer); timer = null; clearTimeout(startupTimer); startupTimer = null;
     const done = resolveStart; resolveStart = null; done?.(false);
-    pendingPublication = null; latestView = ''; measuredShown = null; host = null;
+    pendingPublication = null; latestView = ''; measuredShown = null; appliedMetrics = ''; host = null;
   }
   function start(savedDesignState, { sourceUrl = savedDesignState?.imgSrc || '', fit = true } = {}) {
-    dispose(); active = true; host = getHost?.(); cropSnapshot = imagePostprocessingCropSnapshot(savedDesignState); initialFit = fit; expectedSource = sourceUrl;
+    dispose(); active = true; host = getHost?.(); cropSnapshot = imagePostprocessingCropSnapshot(savedDesignState); viewMode = fit ? 'fit' : 'custom'; expectedSource = sourceUrl;
     const own = revision;
     const promise = new Promise(resolve => { resolveStart = resolve; });
     const Resize = view().ResizeObserver, Mutation = view().MutationObserver;

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const FILEROBOT_CROP_ZOOM_BASE_SHA256 = 'ae0cb92ce35605b7e103e5403be71f20328509b7b9f354c7d84da7e3e1af1e16';
-export const FILEROBOT_CROP_ZOOM_OUTPUT_SHA256 = 'abe2c2dc847bffef17d48cb6f234fe64e258ad384af7323742bd426a33b4353d';
+export const FILEROBOT_CROP_ZOOM_OUTPUT_SHA256 = '549399a8d1db3cbc5ce841593a727ce276d042fab2307359c6ed170018f31997';
 export const FILEROBOT_CROP_ZOOM_FILENAME = 'filerobot-4.9.1.awiw-crop-zoom.min.js';
 const digest = value => createHash('sha256').update(value).digest('hex');
 
@@ -23,6 +23,11 @@ export function awiwCropZoomBoundBox(oldBox, newBox, viewport, bound) {
 }
 
 export const FILEROBOT_CROP_ZOOM_PATCHES = [
+  {
+    id: 'read-only-native-filter-catalog',
+    before: 'nv.TABS=OC,nv.TOOLS=kC,nv}));',
+    after: 'nv.TABS=OC,nv.TOOLS=kC,Object.defineProperty(nv,"AWIW_FILTERS",{value:Object.freeze(Pz.map(function(item){var ids={Invert:"Invert",Sepia:"Sepia",Solarize:"Solarize",Inkwell:"Grayscale"};return Object.freeze({id:item.filterFn?item.filterFn.filterName||item.filterFn.name||ids[item.label]:"Original",label:item.label,filterFn:item.filterFn})}))}),nv}));',
+  },
   {
     id: 'stage-zoom-and-input-gate',
     before: 'v=(y=v.config).previewPixelRatio,y=y.disableZooming,b=(Dx.pixelRatio=v,1),w=!y&&d!==kC.CROP',
@@ -60,7 +65,7 @@ export function buildFilerobotCropZoom(original) {
   counts['geometry-helper-injection'] = source.split(anchor).length - 1;
   if (counts['geometry-helper-injection'] !== 1) throw new Error('Filerobot helper injection expected exactly one strict-mode anchor.');
   source = source.replace(anchor, anchor + awiwCropZoomBoundBox.toString().replace(/\r\n?/g, '\n'));
-  source = `/* AWIW opt-in crop zoom patch; awiwCropZoom:true. Original Filerobot v4.9.1 MIT notice follows. Baseline SHA256 ${sourceSha256}. */\n` + source;
+  source = `/* AWIW read-only built-in filter catalog export for Basic filter thumbnails and strength. Native functions are unchanged. */\n/* AWIW opt-in crop zoom patch; awiwCropZoom:true. Original Filerobot v4.9.1 MIT notice follows. Baseline SHA256 ${sourceSha256}. */\n` + source;
   const outputSha256 = digest(source);
   if (FILEROBOT_CROP_ZOOM_OUTPUT_SHA256 && outputSha256 !== FILEROBOT_CROP_ZOOM_OUTPUT_SHA256) throw new Error('Filerobot patched output hash differs from the reviewed output.');
   return { source, sourceSha256, outputSha256, counts };
