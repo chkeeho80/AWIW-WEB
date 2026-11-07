@@ -33,9 +33,10 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card.is-reviewing {border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-select {display:flex;flex:1;flex-direction:column;width:100%;min-width:0;min-height:0;padding:0;margin:0;border:0;border-radius:inherit;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-select:focus-visible {outline:2px solid var(--accent);outline-offset:-2px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-select:disabled {cursor:default;opacity:1;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-caption {order:1;display:flex;flex:none;align-items:center;justify-content:space-between;gap:6px;height:42px;min-height:42px;max-height:42px;padding:8px 10px;border:0;flex-wrap:nowrap;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-caption strong {flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-select:hover>.cs-reference-caption {background:var(--surface-hover);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-select:not(:disabled):hover>.cs-reference-caption {background:var(--surface-hover);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-state {flex:none;font-size:11px;line-height:1.5;white-space:nowrap;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-image {order:0;height:clamp(150px,calc((var(--awiw-viewport-height,100dvh) - 420px) / 2.8),260px);background:var(--studio-preview,var(--background));}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-select>.cs-reference-image>img {display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;}
