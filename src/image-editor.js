@@ -415,8 +415,20 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       dialogs.push(settingsDialog('guide-settings',tr('generationGuideTitle'),[help]));
       guide.querySelector(':scope > .ie-option-row')?.insertAdjacentHTML('beforeend',renderComposerIconButton({icon:'circle-help',label:tr('generationGuideTitle'),attributes:'data-ie-action="open-dialog" data-value="guide-settings"'}));
       if(guided()){where.querySelector('.ie-step-heading').firstChild.textContent=tr('generationGuideTitle');where.querySelector('.ie-guided-canvas-help')?.remove();}
-      if((guided()||guideEnabled)&&!currentGuide())guide.insertAdjacentHTML('beforeend',`<div class="ie-guide-placeholder">${renderIcon('scan',{size:25})}<span>${esc(tr('guideMapRequired'))}</span></div>`);
-      where.append(guide);
+      if(guided()&&!currentGuide())guide.insertAdjacentHTML('beforeend',`<div class="ie-guide-placeholder">${renderIcon('scan',{size:25})}<span>${esc(tr('guideMapRequired'))}</span></div>`);
+      if(guided())where.append(guide);
+      else {
+        const selector=guide.querySelector('[data-ie-field="guideMode"]');selector?.closest('label')?.remove();
+        const choices=catalog?.structureGuide?.modes||[{mode:'canny',available:guideAvailable()}];
+        const picker=document.createElement('label');picker.className='field ie-selection-guide-type';
+        picker.innerHTML=`<span>${tr('guideModeLabel')}</span><select data-ie-field="selectionGuide" ${block||operation==='remove'||guideActivity()?'disabled':''}><option value="off" ${!guideEnabled?'selected':''}>${tr('guideOff')}</option>${choices.map(row=>`<option value="${esc(row.mode)}" ${guideEnabled&&row.mode===guideMode?'selected':''}>${esc(tr('guideMode_'+row.mode))}${row.available===true?'':' · '+esc(tr('guideOption_'+guideReadiness(row)))}</option>`).join('')}</select>`;
+        const heading=guide.querySelector(':scope > .ie-option-row');heading?.replaceWith(picker);
+        const introduction=document.createElement('p');introduction.className='ie-selection-guide-help';introduction.textContent=tr('selectionGuideHelp');
+        const more=renderComposerIconButton({icon:'circle-help',label:tr('guideDetails'),attributes:'data-ie-action="open-dialog" data-value="guide-settings"'});
+        guide.dataset.ieGuideDialog='true';guide.insertAdjacentHTML('beforeend',`<div class="ie-selection-guide-details">${more}</div>`);
+        dialogs.push(settingsDialog('selection-guide',tr('selectionGuideTitle'),[introduction,guide]));
+        if(operation!=='remove')where.insertAdjacentHTML('beforeend',`<button type="button" class="button ie-selection-guide-button" data-ie-action="open-dialog" data-value="selection-guide" ${block?'disabled':''}>${renderIcon('scan',{size:15})}<span>${tr('generationGuideTitle')}</span><small data-enabled="${guideEnabled}">${esc(guideEnabled?tr('guideMode_'+guideMode):tr('guideOff'))}</small>${renderIcon('chevron-right',{size:14})}</button>`);
+      }
     }
     const how=document.createElement('section');how.className='ie-authoring-group ie-control-section';how.innerHTML=`<h3 class="ie-step-heading">${tr('stepHow')}</h3>`;
     if(instruction)how.append(instruction);if(scene){scene.querySelector(':scope > p')?.remove();how.append(scene);}if(assistance){assistance.hidden=!source;how.append(assistance);}
@@ -958,7 +970,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
         operation=value;guideEnabled=false;
       }else return;
       if(previousMode!==generationMode||previousContext!==JSON.stringify(instructionContext())){invalidatePreparation();invalidateRegionPreview();}
-      paintControls();focusMethodStep(value);return;
+      host.querySelector('[data-ie-dialog="editing-ideas"]')?.close();paintControls();focusMethodStep(value);return;
     }
     if(name==='refresh-preparation'){await refreshPreparationStatus();return;}
     if(name==='check-resources'){await checkResources();return;}
@@ -1020,7 +1032,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     paintRegionLayout();
     host.addEventListener('click',event=>{const control=event.target.closest('[data-ie-action]');if(!control||control.disabled)return;const own=epoch;void action(control.dataset.ieAction,control.dataset.ieAction==='close-dialog'?control.closest('dialog')?.dataset.ieDialog:control.dataset.value).catch(issue=>{if(issue.name!=='AbortError'&&isCurrent(own)){error=issue.message;paintControls();}});},{signal});
     host.addEventListener('input',event=>{if(disabled()||editOptionInput(event))return;const field=event.target.dataset.ieField;if(['replacementPrompt','scenePrompt','generationPrompt'].includes(field)){if(field==='generationPrompt')generationPrompt=event.target.value;else if(field==='replacementPrompt')replacementPrompt=event.target.value;else scenePrompt=event.target.value;invalidatePreparation();paintPreparation();}if(['preparedReplacementPrompt','preparedScenePrompt'].includes(field)&&prepared){manualReplacementPrompt=prepared.prepared.replacementPrompt;manualScenePrompt=prepared.prepared.scenePrompt;if(field==='preparedReplacementPrompt')manualReplacementPrompt=event.target.value;else manualScenePrompt=event.target.value;prepared.prepared={replacementPrompt:manualReplacementPrompt,scenePrompt:manualScenePrompt};preparedEdited=true;preparedAccepted=false;}if(['manualReplacementPrompt','manualScenePrompt'].includes(field)){if(field==='manualReplacementPrompt')manualReplacementPrompt=event.target.value;else manualScenePrompt=event.target.value;prepared=null;preparedAccepted=false;preparedEdited=false;host.querySelector('[data-ie-prepared-preview]')?.remove();}if(['replacementPrompt','scenePrompt','generationPrompt','manualReplacementPrompt','manualScenePrompt','preparedReplacementPrompt','preparedScenePrompt'].includes(field)){host.querySelector('[data-ie-action=generate]').disabled=!canGenerate();host.querySelector('[data-ie-blocker]').textContent=generationBlocker()?tr(generationBlocker()):'';paintStatus();}if(field==='brushSize'){brushSize=Number(event.target.value);host.querySelector('[data-ie-brush-value]').textContent=brushSize;paintStatus();}},{signal});
-    host.addEventListener('change',event=>{if(event.target.dataset.ieField==='editEngine')void action('engine',event.target.value);if(event.target.dataset.ieField==='referenceFile')void uploadReference(event.target.files?.[0]);if(event.target.dataset.ieField==='guideFile')void uploadGuide(event.target.files?.[0]);if(event.target.dataset.ieField==='guideMode'&&!disabled()&&!guideBusy&&!guideJob&&guideModes.includes(event.target.value)){guideMode=event.target.value;invalidateGuide();paintControls();}if(event.target.dataset.ieField==='guidanceModel')guidance.chooseModel(event.target.value);},{signal});
+    host.addEventListener('change',event=>{if(event.target.dataset.ieField==='editEngine')void action('engine',event.target.value);if(event.target.dataset.ieField==='referenceFile')void uploadReference(event.target.files?.[0]);if(event.target.dataset.ieField==='guideFile')void uploadGuide(event.target.files?.[0]);if(event.target.dataset.ieField==='guideMode'&&!disabled()&&!guideBusy&&!guideJob&&guideModes.includes(event.target.value)){guideMode=event.target.value;invalidateGuide();paintControls();}if(event.target.dataset.ieField==='selectionGuide'&&!disabled()&&!guideActivity()&&operation!=='remove'&&!guided()&&engine==='native-inpaint'){const value=event.target.value;if(value==='off'){guideEnabled=false;paintControls();}else if(guideModes.includes(value)){if(guideMode!==value){guideMode=value;invalidateGuide();}guideEnabled=true;paintControls();}}if(event.target.dataset.ieField==='guidanceModel')guidance.chooseModel(event.target.value);},{signal});
     host.addEventListener('error',event=>{if(event.target.matches?.('[data-ie-guide-preview]')&&host.contains(event.target)){guide=null;guideError=tr('guidePreviewFailed');paintControls();}},{signal,capture:true});
     const image=host.querySelector('[data-ie-image]');
     image.addEventListener('error',()=>{error=tr('sourceLoadError');paintStatus();},{signal});

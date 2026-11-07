@@ -87,16 +87,23 @@ export function createImageEditGuidanceService({ runtime, textEncoderRuntime, re
     try {
       check(signal); update(run, { status: 'running', phase: 'analyzing' }); let repair = '';
       for (let attempt = 0; attempt < 2; attempt++) {
+        let output;
         try {
-          const output = await runtime.generate({ modelId: model.id, messages: imageEditGuidanceMessages(prepared.dataUrl, run.input.language, repair),
-            schema: imageEditGuidanceSchema, maxTokens: 1000, cpuOnly: true, unloadAfter: true, signal,
+          output = await runtime.generate({ modelId: model.id, messages: imageEditGuidanceMessages(prepared.dataUrl, run.input.language, repair),
+            schema: imageEditGuidanceSchema, maxTokens: 1000, samplingProfile:'grounded', cpuOnly: true, unloadAfter: true, signal,
             beforeLoad: async ({ modelBytes, signal }) => { await admission(run.input.environmentId, model, signal, modelBytes); await assertSource(run, signal); } });
           check(signal); const analysis = normalizeImageEditGuidance(output, { language: run.input.language, requireSubjects: true }); await assertSource(run, signal); check(signal);
           update(run, { analysis }); finish(run, 'complete'); return;
         } catch (error) {
           check(signal);
           if (!error.retryableOutput && error.code !== 'invalid-ai-output' || attempt === 1) throw error;
-          repair = String(error.message || 'Invalid analysis').slice(0, 500); update(run, { phase: 'repairing', repairAttempts: run.repairAttempts + 1 });
+          // Keep the rejected candidate private to this one bounded retry. The
+          // exact response explains what needs correcting; it is not a new
+          // instruction, persisted receipt, public error or replacement image.
+          let previous = typeof error.rejectedOutput === 'string' ? error.rejectedOutput : '';
+          if (!previous) { try { previous = JSON.stringify(output ?? error.rejectedValue) || ''; } catch {} }
+          repair = { issue:String(error.message || 'Invalid analysis').slice(0, 500), previous:previous.slice(0, 8000) };
+          update(run, { phase: 'repairing', repairAttempts: run.repairAttempts + 1 });
         }
       }
     } catch (error) {

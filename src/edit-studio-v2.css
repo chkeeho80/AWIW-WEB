@@ -226,6 +226,16 @@
 :root[data-ui=studio] #main .image-editor-workspace .ie-guide-section .ie-help { margin:7px 0; font-size:11px; }
 :root[data-ui=studio] #main .image-editor-workspace .ie-guide-section .ie-guide-preview { margin:12px 0 0; }
 :root[data-ui=studio] #main .image-editor-workspace .ie-guide-section .ie-guide-preview img { width:100%; max-height:160px; background:var(--background); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-selection-guide-button { display:flex; align-items:center; gap:8px; width:100%; min-height:34px; margin-top:12px; padding:7px 10px; font-size:12px; background:transparent; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-selection-guide-button > span { flex:1; text-align:left; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-selection-guide-button > .icon { flex:none; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-selection-guide-button small { max-width:48%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:11px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-selection-guide-button small[data-enabled=true] { color:var(--accent); }
+:root[data-ui=studio] #main .image-editor-workspace [data-ie-dialog=selection-guide] { width:min(520px,calc(100vw - 40px)); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-selection-guide-help { margin:0 0 18px; color:var(--muted); font-size:12px; line-height:1.65; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guide-section[data-ie-guide-dialog=true] { border:0; margin:0; padding:0; background:transparent; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-selection-guide-type { margin:0; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-selection-guide-details { display:flex; justify-content:flex-end; margin-top:10px; }
 :root[data-ui=studio] #main .image-editor-workspace .ie-results-source-heading { padding:0 10px 6px; font-size:11px; color:var(--muted); }
 :root[data-ui=studio] #main .image-editor-workspace .ie-result-card strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 :root[data-ui=studio] #main .image-editor-workspace .ie-result-card small { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-size:11px; }
