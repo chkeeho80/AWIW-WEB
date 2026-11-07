@@ -3,7 +3,7 @@ import { videoDurationOptions, videoFrameLimits, videoFpsLimits } from './compos
 import { videoDecodingSelection } from './composer-video-decoding.js';
 
 // Presentation only: the composer owns drafts, projects and generation requests.
-export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, audioModels = '', loras, recommendation, lengthGuidance, storageWarning, samplingInfo, runtimeSettings, outputFolder, disabled, tr, esc, button, number, check, choices }) {
+export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, audioModels = '', loras, recommendation, lengthGuidance, storageWarning, samplingInfo, modelActions = '', runtimeSettings, outputFolder, disabled, tr, esc, button, number, check, choices }) {
   const limits = { ...r?.limits, frames: videoFrameLimits(r, d), fps: videoFpsLimits(r, d) }, duration = videoDurationOptions(r, d);
   const nativeRange = r?.durationLimits?.scope === 'technical-node-range' || ['ltx23', 'wan22'].includes(r?.family || ({ ltx23: 'ltx23', 'wan22-i2v': 'wan22' })[r?.id]);
   const recipes = videoComposerModelRecipes(videoComposerCatalog(catalog)), modes = videoComposerInputModes(r, catalog);
@@ -52,6 +52,12 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
 
     </section>
     ${audio ? `<section class="cv-section cv-generation-audio">${audio}</section>` : ''}
+    <section class="cv-section cv-generation-output"><h2>${tr('output')}</h2>
+      <div class="cv-output-options">${choices('output.format',tr('fileFormat'),['mp4','webm','avi','webp'].map(value=>({value,label:tr('format_'+value)})),d.output.format)}${check('output.embedWorkflow',tr('embedWorkflow'),d.output.embedWorkflow)}</div>
+      <p class="cv-muted cv-small" data-cv-output-format-help${d.output.format==='webp'?'':' hidden'}>${d.output.format === 'webp' ? tr('webpAudioHelp') : ''}</p>
+      ${outputFolder || ''}
+      <p class="cv-muted cv-small" data-cv-workflow-help${d.output.format==='mp4'?' hidden':''}>${tr('workflowFormatHelp')}</p>
+    </section>
   </fieldset>
   <fieldset class="cv-fields cv-prompt-fields" data-cv-prompt-fields${disabled ? ' disabled' : ''}>
     ${sourcePanel.trim()?`<details class="cv-dock-materials" data-cv-detail="references"><summary><span class="cv-materials-trigger"><img class="icon" src="/public/icons/plus.svg" alt=""><span>${tr(d.mode==='reference'?'addReferences':'addStartingImage')}</span></span>${referenceSummary}<span class="cv-reference-count">${d.mode==='reference'?`${inputCount} / ${d.recipeId==='fasth3-omni'?12:9}`:''}</span><img class="icon cv-materials-chevron" src="/public/icons/chevron-up.svg" alt=""></summary><div class="cv-dock-materials-body"><header class="cv-materials-heading"><h2>${tr(d.mode==='reference'?'referenceMaterials':'source')}</h2>${button('close-materials',tr('close'))}</header>${sourcePanel}</div></details>`:referenceMode?`<div class="cv-reference-entry">${button('reference-mode',tr(referenceMode==='reference'?'addReferences':'addStartingImage'),{value:referenceMode,disabled})}<span>${tr(referenceMode==='reference'?'referenceVideo':'i2v')}</span></div>`:''}
@@ -61,17 +67,12 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
     <header class="cv-drawer-heading"><h2 id="cv-settings-title">${tr('allSettings')}</h2>${button('close-settings',tr('close'),{className:'composer-control-bare'})}</header>
     <div class="cv-drawer-body workbench-scroll" tabindex="0" aria-label="${tr('allSettings')}">
       <fieldset class="cv-settings-fields cv-settings-grid"${disabled ? ' disabled' : ''}>
-        <section class="cv-settings-card cv-settings-wide"><header class="cv-settings-card-heading"><h3>${tr('files')}</h3><div>${r?.compatibilityNote ? `<span class="cv-settings-help" role="note" tabindex="0" title="${esc(r.compatibilityNote)}" aria-label="${esc(r.compatibilityNote)}"><img class="icon" src="/public/icons/circle-info.svg" alt=""></span>` : ''}${button('hub',tr('hub'),{text:true})}</div></header><div class="cv-model-files-grid">${modelFields}</div><div data-cv-model-choice>${modelChoice.html}</div></section>
+        <section class="cv-settings-card cv-settings-wide"><header class="cv-settings-card-heading"><h3>${tr('files')}</h3><div>${r?.compatibilityNote ? `<span class="cv-settings-help" role="note" tabindex="0" title="${esc(r.compatibilityNote)}" aria-label="${esc(r.compatibilityNote)}"><img class="icon" src="/public/icons/circle-info.svg" alt=""></span>` : ''}<div data-cv-context>${modelActions}</div>${button('hub',tr('hub'),{text:true})}</div></header><div class="cv-model-files-grid">${modelFields}</div><div data-cv-model-choice>${modelChoice.html}</div></section>
         <section class="cv-settings-card"><h3>${tr('advanced')}</h3>${samplingControls}
-          <div class="${r?.supportsCfg===false?'cv-single':'cv-two'}">${number('steps',tr('steps'),d.steps,sampling?.fixedSteps?sampling.steps:limits.steps?.min||2,sampling?.fixedSteps?sampling.steps:limits.steps?.max||60,1,false,sampling?.fixedSteps?'readonly aria-readonly="true"':'')}${r?.supportsCfg!==false?number('cfg',tr('cfg'),d.cfg,limits.cfg?.min??1,limits.cfg?.max||10,.1):''}</div>
-          <div class="cv-seed-row">${number('seed',tr('seed'),d.seed,0,Number.MAX_SAFE_INTEGER)}${check('random',tr('random'),d.random)}</div>
+          <div class="cv-sampling-values${r?.supportsCfg!==false?' cv-sampling-with-cfg':''}">${number('steps',tr('steps'),d.steps,sampling?.fixedSteps?sampling.steps:limits.steps?.min||2,sampling?.fixedSteps?sampling.steps:limits.steps?.max||60,1,false,sampling?.fixedSteps?'readonly aria-readonly="true"':'')}${r?.supportsCfg!==false?number('cfg',tr('cfg'),d.cfg,limits.cfg?.min??1,limits.cfg?.max||10,.1):''}${number('seed',tr('seed'),d.seed,0,Number.MAX_SAFE_INTEGER)}${check('random',tr('random'),d.random)}</div>
         </section>
         <section class="cv-settings-card"><h3>${tr('decodingAndAudio')}</h3>${decodingControls}${audioModels || `<p class="cv-muted cv-small">${tr('silentPreset')}</p>`}</section>
-        <section class="cv-settings-card"><h3>${tr('runtimeOptions')}</h3>${runtimeSettings || ''}${recommendation || ''}</section>
-        <section class="cv-settings-card"><h3>${tr('output')}</h3>${choices('output.format',tr('fileFormat'),['mp4','webm','avi','webp'].map(value=>({value,label:tr('format_'+value)})),d.output.format)}
-          <p class="cv-muted cv-small" data-cv-output-format-help>${d.output.format === 'webp' ? tr('webpAudioHelp') : ''}</p>${outputFolder || ''}
-          ${check('output.embedWorkflow',tr('embedWorkflow'),d.output.embedWorkflow)}<p class="cv-muted cv-small" data-cv-workflow-help${d.output.format==='mp4'?' hidden':''}>${tr('workflowFormatHelp')}</p>
-        </section>
+        <section class="cv-settings-card cv-settings-wide"><h3>${tr('runtimeOptions')}</h3><div class="cv-execution-settings">${runtimeSettings || ''}${recommendation || ''}</div></section>
         ${r?.supportsNegativePrompt!==false ? `<section class="cv-settings-card cv-settings-wide"><h3>${tr('negative')}</h3><textarea class="cv-negative" data-cv-field="negativePrompt" aria-label="${tr('negative')}" maxlength="16000" placeholder="${tr('negativePlaceholder')}">${esc(d.negativePrompt)}</textarea></section>` : ''}
         <section class="cv-settings-card cv-settings-wide cv-duration-settings"><h3>${tr('durationDetails')}</h3>
           ${number('frames',tr('frames'),d.frames,limits.frames?.min??'',limits.frames?.max??'',limits.frames?.step||8,!limits.frames)}

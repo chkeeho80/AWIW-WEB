@@ -887,7 +887,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     }).join('')}</div></section>`;
   }
   function hydrateLoras(){if(loraHydrating||!host||!state.catalog)return;loraHydrating=true;const own=epoch,environmentId=state.generationEnvironmentId;const worker=async()=>{while(own===epoch&&environmentId===state.generationEnvironmentId){const row=state.draft.loras.find(item=>!loraAttempted.has(loraKey(item.name)));if(!row)return;const name=row.name,key=loraKey(name);loraAttempted.add(key);try{const info=await resolveComposerLoraAsset({name,environmentId,fetcher,signal:controller.signal});if(own!==epoch||environmentId!==state.generationEnvironmentId)return;if(info){loraPresentations.set(key,info);for(const slot of host.querySelectorAll('[data-cv-lora-name]'))if(slot.dataset.cvLoraName===name)slot.innerHTML=loraIdentity(name);paintLoraTriggers();}}catch(error){if(error.name==='AbortError')return;}}};void Promise.all([worker(),worker()]).finally(()=>{if(own===epoch){loraHydrating=false;if(environmentId!==state.generationEnvironmentId)hydrateLoras();}});}
-  const outputFormatHelp=format=>tr('formatHelp')+(format==='webp'?' '+tr('webpAudioHelp'):'');
+  const outputFormatHelp=format=>format==='webp'?tr('webpAudioHelp'):'';
   const exportFormatHelp=format=>format==='webp'?tr('webpHelp')+' '+(state.project?.audioTrack?t('videoAudio.webp'):tr('webpAudioHelp')):state.project?.audioTrack?t('videoAudio.exportHelp'):tr('exportAudioHelp');
   function audioView(modelsOnly=false){
     const r=recipe(),d=state.draft,support=r?.audioSupport,hasAudio=r?.family==='h3'||d.recipeId==='minimax-h3'||d.recipeId==='ltx23'||r?.id==='ltx23'||support?.available;
@@ -923,14 +923,14 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       referenceSummary:renderVideoReferenceSummary({draft:state.draft,sources:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceSource(id)])),esc}),
       loras: loraView(), recommendation: recommendationView(), storageWarning: storageWarningView(), samplingInfo:samplingInfo(d),
       lengthGuidance:state.catalog?renderVideoDurationGuidance(lengthGuidance(false),{esc,expanded:true}):'',
-      runtimeSettings: `<section class="cv-runtime-settings"><div data-cv-context>${contextView()}</div><div data-cv-memory>${memoryView()}</div></section>`,
+      modelActions: contextView(), runtimeSettings: `<section class="cv-runtime-settings"><div data-cv-memory>${memoryView()}</div></section>`,
       outputFolder: outputFolderView(), disabled: state.submitting || busyProject(), tr, esc, button, number, check, choices });
   }
   function outputFolderView() {
     const output=state.catalog?.options?.output||{},root=output.root||'',folder=state.draft.output.folder;
     const automatic='AWIW/Video/'+(state.draft.recipeId||'…')+'/YYYY-MM-DD',relative=folder||automatic;
     const destination=root?root.replace(/[\\/]$/,'')+(root.includes('\\')?'\\':'/')+relative.replace(/[\\/]/g,root.includes('\\')?'\\':'/'):relative;
-    return `<section class="cv-section cv-generation-save"><div class="field"><label for="cv-output-folder">${tr('saveFolder')}</label><div class="cv-output-folder-input"><input id="cv-output-folder" type="text" data-cv-field="output.folder" value="${esc(folder)}" maxlength="180" placeholder="${tr('automaticFolder')}" spellcheck="false" aria-describedby="cv-output-help">${button('browse-output',tr('browseOutput'),{text:true,disabled:!root||!output.browseable})}</div></div><code data-cv-output-path>${esc(destination)}</code><p id="cv-output-help" class="cv-muted cv-small">${tr('saveFolderHelp')}</p></section>`;
+    return `<section class="cv-section cv-generation-save"><div class="field"><label for="cv-output-folder">${tr('saveFolder')}</label><div class="cv-output-folder-input"><input id="cv-output-folder" type="text" data-cv-field="output.folder" value="${esc(folder)}" maxlength="180" placeholder="${tr('automaticFolder')}" spellcheck="false" aria-describedby="cv-output-help">${button('browse-output',tr('browseOutput'),{text:true,disabled:!root||!output.browseable})}</div></div><code data-cv-output-path title="${esc(destination)}">${esc(destination)}</code><p id="cv-output-help" class="sr-only">${tr('saveFolderHelp')}</p></section>`;
   }
   function paintForm() {
     const form = host?.querySelector('.cv-form'); if (!form) return;
@@ -1431,14 +1431,14 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       seconds.min = durationOptions.minSeconds??''; seconds.max = durationOptions.inputMaxSeconds??durationOptions.maxSeconds??'';
       paintDurationControls(key==='duration'?value:undefined);
     }
-    if(key==='output.folder'){const template=document.createElement('div');template.innerHTML=outputFolderView();host.querySelector('[data-cv-output-path]').textContent=template.querySelector('[data-cv-output-path]').textContent;}
+    if(key==='output.folder'){const template=document.createElement('div');template.innerHTML=outputFolderView();const path=host.querySelector('[data-cv-output-path]'),text=template.querySelector('[data-cv-output-path]').textContent;path.textContent=text;path.title=text;}
     if (key.startsWith('models.')) {paintToolbar();const selection=host.querySelector('[data-cv-model-choice]');if(selection)selection.innerHTML=modelChoiceView().html;const warning=host.querySelector('[data-cv-storage-warning]');if(warning)warning.innerHTML=storageWarningView();inspectStorage();}
     if (['width','height'].includes(key)) {
       for (const shape of host.querySelectorAll('[data-cv-action=shape]')) shape.setAttribute('aria-pressed', String(shape.dataset.value === 'portrait' ? state.draft.height > state.draft.width : state.draft.width > state.draft.height));
       paintToolbar();
     }
     if(key==='prompt'){paintToolbar();paintLoraTriggers();}
-    if(key==='output.format'){const help=host.querySelector('[data-cv-workflow-help]');if(help)help.hidden=value==='mp4';const formatHelp=host.querySelector('[data-cv-output-format-help]');if(formatHelp)formatHelp.textContent=outputFormatHelp(value);}
+    if(key==='output.format'){const help=host.querySelector('[data-cv-workflow-help]');if(help)help.hidden=value==='mp4';const formatHelp=host.querySelector('[data-cv-output-format-help]');if(formatHelp){formatHelp.textContent=outputFormatHelp(value);formatHelp.hidden=!formatHelp.textContent;}}
     if(key==='generateAudio'){paintForm();inspectStorage();}
     if (key === 'mode') paintForm();
     paintSamplingGuidance();paintLengthGuidance();paintToolbar();
