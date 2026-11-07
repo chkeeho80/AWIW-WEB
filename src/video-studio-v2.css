@@ -78,7 +78,7 @@
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(.cv-input-heading,.cv-result-heading) h2 { margin:0; font-size:14px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-form { display:block; min-width:0; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector-fields {
-  display:flex; flex-direction:column; align-items:stretch; gap:18px; width:100%; min-width:0; padding:0; margin:0; border:0;
+  display:flex; flex-direction:column; align-items:stretch; gap:16px; width:100%; min-width:0; padding:0; margin:0; border:0;
 }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector-fields > :is(.video-materials-column,.video-direction-column) { display:contents; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-section {
@@ -113,10 +113,6 @@
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-audio { order:3; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-output { order:4; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-post { order:3; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-loras { order:1; gap:8px; margin:0; padding:0 0 8px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-loras>.cv-section-heading { min-height:32px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-loras [data-cv-action=add-lora] { flex:0 0 32px; width:32px; min-width:32px; height:32px; min-height:32px; padding:6px; border:0; background:transparent; color:var(--muted); box-shadow:none; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-loras [data-cv-action=add-lora]:is(:hover,:focus-visible):not(:disabled) { background:var(--surface-hover); color:var(--ink); }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(.field,.cv-check) { font-size:13px; line-height:1.5; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(select,input:not([type=checkbox]):not([type=radio]),.choice-picker-trigger) { min-height:36px; height:36px; font-size:13px; border-radius:8px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] h2 { font-size:14px; }

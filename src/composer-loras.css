@@ -1,0 +1,93 @@
+/* Model and LoRA controls are one stack: the 47px heading plus its section
+   border makes the same 48px empty row in both creation inspectors. */
+:root[data-ui=studio] #main :is(.ci-workspace[data-image-layout=v2][data-image-workspace=create],.video-studio[data-video-layout=v2]) .creation-model-stack[data-composer-model-stack] {
+  display:block;
+  order:0;
+  min-width:0;
+  gap:0;
+  padding:0;
+  margin:0;
+}
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .creation-model-stack[data-composer-model-stack] [data-ci-loras] {
+  min-width:0;
+  padding:0;
+  margin:0;
+}
+:root[data-ui=studio] #main :is(.ci-workspace[data-image-layout=v2][data-image-workspace=create],.video-studio[data-video-layout=v2]) .creation-model-stack[data-composer-model-stack] .creation-loras {
+  display:block;
+  min-width:0;
+  gap:0;
+  padding:0;
+  margin:0;
+  border:0;
+  border-bottom:1px solid var(--line);
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+:root[data-ui=studio] #main :is(.ci-workspace[data-image-layout=v2][data-image-workspace=create],.video-studio[data-video-layout=v2]) .creation-model-stack[data-composer-model-stack] .creation-loras-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:nowrap;
+  box-sizing:border-box;
+  height:47px;
+  min-height:47px;
+  max-height:47px;
+  gap:8px;
+  padding:0;
+  margin:0;
+}
+:root[data-ui=studio] #main :is(.ci-workspace[data-image-layout=v2][data-image-workspace=create],.video-studio[data-video-layout=v2]) .creation-model-stack[data-composer-model-stack] .creation-loras-heading h2 {
+  display:flex;
+  align-items:center;
+  min-width:0;
+  gap:6px;
+  padding:0;
+  margin:0;
+  font-size:14px;
+  line-height:20px;
+  font-weight:600;
+}
+:root[data-ui=studio] #main :is(.ci-workspace[data-image-layout=v2][data-image-workspace=create],.video-studio[data-video-layout=v2]) .creation-model-stack[data-composer-model-stack] .creation-lora-count {
+  padding:0;
+  margin:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  color:var(--muted);
+  font-size:11px;
+  line-height:20px;
+  font-weight:400;
+  white-space:nowrap;
+}
+:root[data-ui=studio] #main :is(.ci-workspace[data-image-layout=v2][data-image-workspace=create],.video-studio[data-video-layout=v2]) .creation-model-stack[data-composer-model-stack] .creation-loras-heading .composer-icon-button {
+  flex:0 0 32px;
+  box-sizing:border-box;
+  width:32px;
+  min-width:32px;
+  height:32px;
+  min-height:32px;
+  padding:6px;
+  border:0;
+  border-radius:6px;
+  background:transparent;
+  color:var(--muted);
+  box-shadow:none;
+}
+:root[data-ui=studio] #main :is(.ci-workspace[data-image-layout=v2][data-image-workspace=create],.video-studio[data-video-layout=v2]) .creation-model-stack[data-composer-model-stack] .creation-loras-heading .composer-icon-button:is(:hover,:focus-visible):not(:disabled) {
+  background:var(--surface-hover);
+  color:var(--ink);
+}
+:root[data-ui=studio] #main :is(.ci-workspace[data-image-layout=v2][data-image-workspace=create],.video-studio[data-video-layout=v2]) .creation-model-stack[data-composer-model-stack] .creation-lora-list {
+  display:grid;
+  min-width:0;
+  gap:8px;
+  padding:0 0 10px;
+  margin:0;
+}
+:root[data-ui=studio] #main :is(.ci-workspace[data-image-layout=v2][data-image-workspace=create],.video-studio[data-video-layout=v2]) .creation-model-stack[data-composer-model-stack] .creation-lora-list:empty {
+  display:none;
+  padding:0;
+  margin:0;
+}

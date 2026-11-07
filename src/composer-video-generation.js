@@ -34,6 +34,7 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
       <div data-cv-ai-assistant></div>
     </section>`;
   return `<fieldset class="cv-fields cv-inspector-fields"${disabled ? ' disabled' : ''}>
+    <div class="creation-model-stack" data-composer-model-stack>
     <section class="cv-section cv-generation-model studio-workarea-card">
       <header class="studio-workarea-heading"><span class="studio-kicker studio-workarea-kicker">${tr('studioMaterialsKicker')}</span></header>
       <div class="cv-model-heading"><h2>${tr('model')}</h2><span class="cv-model-ready creation-model-readiness" data-ready="${modelChoice.current.ready?'true':'false'}" data-video-ready="${modelChoice.current.ready?'true':'false'}" role="status">${modelChoice.current.ready?'Ready':tr('chooseModelFiles')}</span><button type="button" class="button cv-model-settings-toggle" data-cv-action="open-settings" aria-haspopup="dialog" aria-label="${tr('allSettings')}" title="${tr('allSettings')}"><img class="icon" src="/public/icons/sliders-horizontal.svg" alt=""></button></div>
@@ -45,6 +46,7 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
       <div data-cv-storage-warning>${storageWarning}</div>
     </section>
     ${loras}
+    </div>
     <section class="cv-section cv-generation-timing">
       <h2>${tr('timing')}</h2>
       <div class="field cv-timing-orientation"><span>${tr('orientation')}</span><div class="cv-workspace-switch cv-orientation" role="group" aria-label="${tr('orientation')}">${button('shape', tr('shapeLandscape'), { value: 'landscape', text: true, attributes: `aria-pressed="${d.width > d.height}"` })}${button('shape', tr('shapePortrait'), { value: 'portrait', text: true, attributes: `aria-pressed="${d.height > d.width}"` })}</div></div>

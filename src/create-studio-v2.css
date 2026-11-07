@@ -40,11 +40,6 @@
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-section { min-width:0; display:flex; flex-direction:column; gap:8px; padding:0 0 16px; margin:0; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; box-shadow:none; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-section h2 { font-size:14px; font-weight:600; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model { order:0; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-loras] { order:1; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-loras { gap:8px; margin:0; padding:0 0 8px; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-loras>.ci-section-heading { min-height:32px; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-lora-actions>[data-ci-action=add-lora] { flex:0 0 32px; width:32px; min-width:32px; height:32px; min-height:32px; padding:6px; border:0; background:transparent; color:var(--muted); box-shadow:none; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-lora-actions>[data-ci-action=add-lora]:is(:hover,:focus-visible):not(:disabled) { background:var(--surface-hover); color:var(--ink); }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-generation { order:2; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-upscale-section { order:3; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-refiner-section { order:4; }
