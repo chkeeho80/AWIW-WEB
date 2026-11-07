@@ -5,8 +5,8 @@ export const imagePostprocessingTools=Object.freeze([
   {id:'transform',icon:'scan',label:'toolTransform',fullLabel:'toolTransformFull',tab:0,tabId:'Adjust',toolId:'Crop'},
   {id:'color',icon:'sliders-horizontal',label:'toolColor',tab:1,tabId:'Finetune',toolId:'Brightness'},
   {id:'filters',icon:'image',label:'filters',tab:2,tabId:'Filters',toolId:'Filters'},
-  {id:'resize',icon:'square',label:'resize',tab:3,tabId:'Resize',toolId:'Resize'},
   {id:'lut',icon:'layers',label:'toolLut'},
+  {id:'resize',icon:'square',label:'resize',tab:3,tabId:'Resize',toolId:'Resize'},
 ]);
 export function imagePostprocessingToolRail(tr){return '<nav class="ipp-tool-rail" aria-label="'+escape(tr('tools'))+'">'+imagePostprocessingTools.map(tool=>'<button type="button" class="ipp-tool" data-ipp-tool="'+tool.id+'" aria-label="'+escape(tr(tool.fullLabel||tool.label))+'" title="'+escape(tr(tool.fullLabel||tool.label))+'" aria-pressed="'+(tool.id==='color')+'">'+renderIcon(tool.icon,{size:18})+'<span>'+escape(tr(tool.label))+'</span></button>').join('')+'</nav>';}
 
