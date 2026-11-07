@@ -7,12 +7,12 @@ export function videoMediaLayout({ ratio, width, height } = {}) {
 }
 
 // Presentation only: generation, project ownership and persistence stay in the composer.
-export function videoExecutionDock({ tr, button }) {
+export function videoExecutionDock({ tr, button, showExport = true }) {
   return renderComposerExecution({
     label:tr('execution'), className:'cv-execution', attributes:'data-cv-execution', titleAttributes:'data-cv-execution-title',
     detailAttributes:'data-cv-execution-detail', markerAttributes:'data-cv-execution-icon',
     elapsedAttributes:'data-cv-elapsed', progressAttributes:'data-cv-progress',
-    actions:`${button('launcher',tr('launcher')).replace('<button ','<button hidden ')}${button('stop-project',tr('stopSequence'))}<button type="button" class="button" data-cv-action="stop" hidden>${tr('stop')}</button><div class="cv-actions" data-cv-video-actions>${button('export',tr('exportVideo'))}</div><div class="cv-submit"><button type="submit" form="cv-form" class="button primary" aria-describedby="cv-generation-reason" disabled>${tr('generateScene')}</button><small id="cv-generation-reason" class="sr-only" data-cv-generation-reason role="status" hidden></small></div>`
+    actions:`${button('launcher',tr('launcher')).replace('<button ','<button hidden ')}${button('stop-project',tr('stopSequence'))}<button type="button" class="button" data-cv-action="stop" hidden>${tr('stop')}</button>${showExport?`<div class="cv-actions" data-cv-video-actions>${button('export',tr('exportVideo'))}</div>`:''}<div class="cv-submit"><button type="submit" form="cv-form" class="button primary" aria-describedby="cv-generation-reason" disabled>${tr('generateScene')}</button><small id="cv-generation-reason" class="sr-only" data-cv-generation-reason role="status" hidden></small></div>`
   });
 }
 const text = (host, selector, value) => { const node = host.querySelector(selector); if (node && node.textContent !== value) node.textContent = value; };

@@ -19,7 +19,7 @@ function formatDate(value) {
 
 // Presentation only. The composer supplies current hardware and condition-matched
 // evidence; this renderer never picks settings or submits a generation request.
-export function renderVideoDurationGuidance(guidance, { esc = fallbackEscape } = {}) {
+export function renderVideoDurationGuidance(guidance, { esc = fallbackEscape, expanded = false } = {}) {
   if (!guidance || typeof guidance !== 'object') return '';
   const tr = (key, values) => t('composerVideoGuidance.' + key, values);
   const txt = (key, values) => esc(tr(key, values));
@@ -60,7 +60,7 @@ export function renderVideoDurationGuidance(guidance, { esc = fallbackEscape } =
   return `<aside class="cv-duration-guidance" data-cv-duration-guidance data-status="${esc(status)}" aria-label="${txt('title')}">
     <div class="cv-duration-guidance-request"><strong>${request}</strong><span>${txt('status_' + status)}</span></div>
     ${outside || adjusted}${modelAdvisory}
-    <details class="cv-duration-guidance-details" data-cv-detail="duration-guidance"><summary><span>${txt('title')}</span>${recommendationLabel?`<span class="cv-duration-guidance-start">${esc(recommendationLabel)}</span>`:''}</summary>
+    <${expanded?'section':'details'} class="cv-duration-guidance-details"${expanded?'':' data-cv-detail="duration-guidance"'}>${expanded?`<h4>${txt('title')}</h4>`:`<summary><span>${txt('title')}</span>${recommendationLabel?`<span class="cv-duration-guidance-start">${esc(recommendationLabel)}</span>`:''}</summary>`}
       <div class="cv-duration-guidance-body">
         <p class="cv-duration-guidance-machine">${esc(machine)}</p>${!recommendationLabel?`<p>${txt('noDurationAdvice')}</p>`:''}
         <dl class="cv-duration-guidance-facts">
@@ -79,6 +79,6 @@ export function renderVideoDurationGuidance(guidance, { esc = fallbackEscape } =
         ${notes.length ? `<ul class="cv-duration-guidance-notes">${notes.map(code => `<li>${txt('note_' + code)}</li>`).join('')}</ul>` : ''}
         <button type="button" class="button" data-cv-action="guidance-refresh">${txt('refresh')}</button>
       </div>
-    </details>
+    </${expanded?'section':'details'}>
   </aside>`;
 }

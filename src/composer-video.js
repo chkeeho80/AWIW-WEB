@@ -320,20 +320,16 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     activateNotice();
     const root=host.querySelector('.cv-workspace'), readonly=readOnlyProject(), blocked=noticeBlocked(), empty=emptyWorkspace();
     root.dataset.view='single';root.dataset.videoReadonly=String(readonly);
-    const collapsed=!readonly&&inputCollapsed&&host.ownerDocument.defaultView.innerWidth>999;
+    const collapsed=false;
     root.dataset.inputCollapsed=String(collapsed);root.dataset.modelNoticeBlocked=String(blocked);root.dataset.emptyWorkspace=String(empty);
     const emptyStage=host.querySelector('.cv-stage:has(.cv-empty)');
     if(emptyStage)paintMediaLayout(emptyStage,Number(state.draft.width)/Number(state.draft.height));
     const input=host.querySelector('.cv-inspector');input.hidden=readonly;input.dataset.collapsed=String(collapsed);input.tabIndex=collapsed?-1:0;
-    host.querySelector('.cv-input-heading').hidden=collapsed;
-    const rail=host.querySelector('[data-cv-input-rail]');rail.hidden=!collapsed;rail.setAttribute('aria-expanded',String(!collapsed));
     host.querySelector('[data-cv-input-divider]').hidden=readonly;
-    const toggle=host.querySelector('[data-cv-action=toggle-input]');toggle.hidden=readonly;toggle.setAttribute('aria-pressed',String(inputCollapsed));toggle.setAttribute('aria-expanded',String(!inputCollapsed));
-    toggle.setAttribute('aria-label',tr(inputCollapsed?'showInput':'hideInput'));toggle.title=tr(inputCollapsed?'showInput':'hideInput');toggle.dataset.composerTooltip=toggle.title;
-    toggle.querySelector('img').src='/public/icons/'+(inputCollapsed?'chevron-left':'chevron-right')+'.svg';
     host.querySelector('.cv-form').hidden=readonly||collapsed;
     const promptDock=host.querySelector('[data-cv-prompt-dock]');if(promptDock)promptDock.hidden=readonly;
     host.querySelector('.cv-submit').hidden=readonly;
+    const exportActions=host.querySelector('[data-cv-video-actions]');if(exportActions)exportActions.hidden=!readonly;
     const play=host.querySelector('[data-cv-action=archive-play]');play.hidden=!readonly||!state.project?.timeline?.length;play.textContent=tr(state.playing?'legacyPause':'legacyPlay');play.disabled=!archiveItems().length;
     const settings=host.querySelector('[data-cv-action=open-settings]');if(settings)settings.hidden=readonly||blocked||empty;
     const archive=host.querySelector('[data-cv-archive]');archive.hidden=!readonly;
@@ -846,7 +842,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const slot=host?.querySelector('[data-cv-length-guidance]');if(!slot)return;
     const input=host.querySelector('[data-cv-field=duration]'),guidance=lengthGuidance();
     input?.setCustomValidity(guidance.status==='outside-preset'?t('composerVideoGuidance.status_outside-preset'):'');
-    const markup=state.catalog?renderVideoDurationGuidance(guidance,{esc}):'';
+    const markup=state.catalog?renderVideoDurationGuidance(guidance,{esc,expanded:true}):'';
     if(guidanceMarkup.get(slot)===markup){const refresh=slot.querySelector('[data-cv-action=guidance-refresh]');if(refresh)refresh.disabled=guidanceRefreshing;return;}
     const opened=slot.querySelector('details')?.open,focused=slot.contains(document.activeElement)?document.activeElement:null;
     const action=focused?.dataset.cvAction,summary=focused?.tagName==='SUMMARY';
@@ -893,10 +889,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function hydrateLoras(){if(loraHydrating||!host||!state.catalog)return;loraHydrating=true;const own=epoch,environmentId=state.generationEnvironmentId;const worker=async()=>{while(own===epoch&&environmentId===state.generationEnvironmentId){const row=state.draft.loras.find(item=>!loraAttempted.has(loraKey(item.name)));if(!row)return;const name=row.name,key=loraKey(name);loraAttempted.add(key);try{const info=await resolveComposerLoraAsset({name,environmentId,fetcher,signal:controller.signal});if(own!==epoch||environmentId!==state.generationEnvironmentId)return;if(info){loraPresentations.set(key,info);for(const slot of host.querySelectorAll('[data-cv-lora-name]'))if(slot.dataset.cvLoraName===name)slot.innerHTML=loraIdentity(name);paintLoraTriggers();}}catch(error){if(error.name==='AbortError')return;}}};void Promise.all([worker(),worker()]).finally(()=>{if(own===epoch){loraHydrating=false;if(environmentId!==state.generationEnvironmentId)hydrateLoras();}});}
   const outputFormatHelp=format=>tr('formatHelp')+(format==='webp'?' '+tr('webpAudioHelp'):'');
   const exportFormatHelp=format=>format==='webp'?tr('webpHelp')+' '+(state.project?.audioTrack?t('videoAudio.webp'):tr('webpAudioHelp')):state.project?.audioTrack?t('videoAudio.exportHelp'):tr('exportAudioHelp');
-  function audioView(){
+  function audioView(modelsOnly=false){
     const r=recipe(),d=state.draft,support=r?.audioSupport,hasAudio=r?.family==='h3'||d.recipeId==='minimax-h3'||d.recipeId==='ltx23'||r?.id==='ltx23'||support?.available;
     if(!hasAudio&&!d.generateAudio)return `<p class="cv-muted cv-small cv-audio-mode">${tr('silentPreset')}</p>`;
-    return `<div class="cv-audio-controls" data-cv-audio data-enabled="${d.generateAudio}"><div class="cv-section-heading"><label class="cv-check"><input type="checkbox" data-cv-field="generateAudio"${d.generateAudio?' checked':''}${!support?.available&&!d.generateAudio?' disabled':''}>${tr('generateAudio')}</label><span class="cv-tag" data-cv-audio-mode data-video-studio-state="${d.generateAudio?'enabled':''}">${tr(d.generateAudio?'audioEnabled':'silentVideo')}</span></div><p class="cv-muted cv-small cv-audio-description">${tr(d.generateAudio?'audioPromptHelp':'audioOffHelp')}</p>${support?.reason||!support?.available?`<p class="${state.catalog?'cv-error':'cv-muted'}">${esc(composerHint(support)||tr(state.catalog?'audioUnavailable':'audioAvailabilityUnknown'))}</p>`:''}${d.generateAudio||needsReferenceAudioVae()?`<details class="cv-audio-model" data-cv-detail="audio-model"><summary>${tr('audioSettings')}</summary><div class="cv-stack">${choices('models.audioVae',tr('audioVaeName'),r?.models?.audioVaes||[],d.models.audioVae)}<p class="cv-muted cv-small">${tr(needsReferenceAudioVae()&&!d.generateAudio?'referenceAudioVaeHelp':'audioVaeHelp')}</p>${state.catalog&&!(r?.models?.audioVaes||[]).length?button('hub',tr('hub')):''}</div></details>`:''}</div>`;
+    if(modelsOnly)return d.generateAudio||needsReferenceAudioVae()?`<div class="cv-stack cv-audio-model">${choices('models.audioVae',tr('audioVaeName'),r?.models?.audioVaes||[],d.models.audioVae)}${needsReferenceAudioVae()&&!d.generateAudio?`<p class="cv-muted cv-small">${tr('referenceAudioVaeHelp')}</p>`:''}${state.catalog&&!(r?.models?.audioVaes||[]).length?button('hub',tr('hub')):''}</div>`:'';
+    return `<div class="cv-audio-controls" data-cv-audio data-enabled="${d.generateAudio}"><div class="cv-section-heading"><label class="cv-check" title="${esc(tr(d.generateAudio?'audioPromptHelp':'audioOffHelp'))}"><input type="checkbox" data-cv-field="generateAudio"${d.generateAudio?' checked':''}${!support?.available&&!d.generateAudio?' disabled':''}>${tr('generateAudio')}</label></div>${support?.reason||!support?.available?`<p class="${state.catalog?'cv-error':'cv-muted'}">${esc(composerHint(support)||tr(state.catalog?'audioUnavailable':'audioAvailabilityUnknown'))}</p>`:''}</div>`;
   }
   function sourceView(role='first') {
     const fields=sourceFields(role),last=role==='last',guide=role==='guide',source=state[fields.value],error=state[fields.error],url = safeVideoMediaUrl(source?.url);
@@ -922,10 +919,10 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     }).join('');
     return videoGenerationView({ draft: { ...d, random: state.random }, recipe: r, catalog: state.catalog, scene: scene(),
       controls: '', modelFields, modelChoice: modelChoiceView(), source: sourceView(), lastSource:supportsEndingImage()?sourceView('last'):'',
-      references:state.draft.mode==='reference'?renderVideoReferenceInputs({draft:state.draft,sources:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceSource(id)])),errors:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceErrors.get(referenceKey(id))])),error:referenceError,disabled:noticeBlocked()||!state.project||busyProject()||state.uploading||state.loading||state.conflict||state.submitting,esc,tr,button,choices}):'',guideSource:state.draft.mode==='reference'&&state.draft.guideSourceId?sourceView('guide'):'',audio: audioView(),
+      references:state.draft.mode==='reference'?renderVideoReferenceInputs({draft:state.draft,sources:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceSource(id)])),errors:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceErrors.get(referenceKey(id))])),error:referenceError,disabled:noticeBlocked()||!state.project||busyProject()||state.uploading||state.loading||state.conflict||state.submitting,esc,tr,button,choices}):'',guideSource:state.draft.mode==='reference'&&state.draft.guideSourceId?sourceView('guide'):'',audio: audioView(),audioModels:audioView(true),
       referenceSummary:renderVideoReferenceSummary({draft:state.draft,sources:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceSource(id)])),esc}),
       loras: loraView(), recommendation: recommendationView(), storageWarning: storageWarningView(), samplingInfo:samplingInfo(d),
-      lengthGuidance:state.catalog?renderVideoDurationGuidance(lengthGuidance(false),{esc}):'',
+      lengthGuidance:state.catalog?renderVideoDurationGuidance(lengthGuidance(false),{esc,expanded:true}):'',
       runtimeSettings: `<section class="cv-runtime-settings"><div data-cv-context>${contextView()}</div><div data-cv-memory>${memoryView()}</div></section>`,
       outputFolder: outputFolderView(), disabled: state.submitting || busyProject(), tr, esc, button, number, check, choices });
   }
@@ -1074,7 +1071,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     return `<dialog class="cv-work-open-dialog composer-work-dialog composer-saved-work-dialog" aria-labelledby="cv-open-work-title"><div class="composer-saved-work-body"><header><h2 id="cv-open-work-title">${workText('open')}</h2>${renderComposerIconButton({icon:'x',label:workText('cancel'),className:'composer-control-bare',attributes:'data-cv-action="close-projects"'})}</header><label class="composer-saved-work-search"><span class="sr-only">${workText('search')}</span>${icon('search')}<input type="search" data-cv-work-query placeholder="${workText('search')}" aria-label="${workText('search')}"></label><select data-cv-project aria-label="${tr('project')}" aria-hidden="true" tabindex="-1" hidden></select><div data-cv-saved-controls></div><div class="composer-work-dialog-list cv-project-list" data-cv-project-list role="group" aria-label="${tr('savedProjects')}"></div><p class="cv-muted cv-small" data-cv-projects-empty>${tr('noSavedProjects')}</p></div></dialog><dialog class="cv-work-name-dialog composer-work-dialog" aria-labelledby="cv-work-name-title"><h2 id="cv-work-name-title">${tr('renameProject')}</h2><label class="field"><span>${tr('projectName')}</span><input data-cv-project-name maxlength="160" placeholder="${tr('untitledVideo')}" aria-label="${tr('projectName')}" required></label><div class="cv-actions">${button('close-project-name',tr('close'))}${button('confirm-project-name',tr('saveProject'),{primary:true})}</div></dialog>`;
   }
   function projectDockView(){
-    return videoExecutionDock({tr,button,icon}).replace('<div class="composer-execution-actions">',`<div class="composer-execution-actions">${button('save-project',workText('save'),{disabled:true,attributes:'data-cv-storage'})}`);
+    return videoExecutionDock({tr,button}).replace('<div class="composer-execution-actions">',`<div class="composer-execution-actions">${renderComposerIconButton({icon:'save',label:workText('save'),disabled:true,className:'composer-control-bare cv-save-icon',attributes:'data-cv-action="save-project" data-cv-storage'})}`);
   }
   function render() {
     return renderVideoComposerShell({ inputCollapsed, workbarView, noticeView, formView, resultView, projectDockView, projectPickerView, tr, button, icon, exportFormatHelp, esc });
@@ -1596,7 +1593,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       }else host.querySelector('[data-cv-action=toggle-input]')?.focus({preventScroll:true});return;
     }
 
-    if(name==='open-settings'){if(inputCollapsed){inputCollapsed=false;writeStorage();paintWorkspaceView();}openWorkbenchDrawer(host.querySelector('.cv-settings-drawer'));refreshWorkbench();return;}
+    if(name==='open-settings'){const drawer=host.querySelector('.cv-settings-drawer');openWorkbenchDrawer(drawer);const body=drawer?.querySelector('.cv-drawer-body');if(body)body.scrollTop=0;refreshWorkbench();return;}
     if(name==='close-settings'){closeWorkbenchDrawer(host.querySelector('.cv-settings-drawer'));return;}
     if(name==='model-files'){openWorkbenchDrawer(host.querySelector('.cv-settings-drawer'));const details=host.querySelector('[data-cv-detail=models]');if(details){details.open=true;details.scrollIntoView?.({block:'nearest'});}return;}
     if(name==='use-model-preset'){if(busyProject()||state.conflict)return;const models=selectVideoModelChoice(recipe(),state.draft,'catalog-default');if(models){state.draft.models=models;persist({userEdit:true});paintForm();}return;}
@@ -1798,7 +1795,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       // belong to the previous layout and must not override this composition.
       key:'awiw.composer.video.studio.regions.v2',
       splitters:[
-        {selector:'[data-cv-resize-input]',panel:'#cv-input-column',variable:'--cv-input-width',min:300,max:()=>Math.max(0,logicalRect(editingGrid).width-dividerWidth()-460),maxRatio:.45,direction:-1,preservePreferredWidth:true,isCollapsed:()=>inputCollapsed || readOnlyProject() || !host.querySelector('#cv-input-column').getBoundingClientRect().width}
+        {selector:'[data-cv-resize-input]',panel:'#cv-input-column',variable:'--cv-input-width',min:300,max:()=>Math.max(0,logicalRect(editingGrid).width-dividerWidth()-460),maxRatio:.45,direction:-1,preservePreferredWidth:true,isCollapsed:()=>readOnlyProject() || !host.querySelector('#cv-input-column').getBoundingClientRect().width}
       ],
       onResize:()=>refreshWorkbench(),
     });

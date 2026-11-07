@@ -1,6 +1,7 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('composerVideo',{
   en:{
+    runtimeOptions:'Execution',decodingAndAudio:'Decoding & audio',settingsDone:'Done',
     addReferences:'Add references',addStartingImage:'Add starting image',advancedOptions:'More options',
     processedResults:'Processed results',
     referenceMaterials:'Reference materials',referenceVideos:'Video references',referenceAudios:'Audio references',referenceAudioMark:'Audio',referenceRemoveShort:'Remove',referenceIncludesSound:'Soundtrack included',referenceAudioVaeHelp:'The audio VAE is used to read your references. The generated video remains silent.',
@@ -14,6 +15,7 @@ registerMessages('composerVideo',{
     multimodalReferenceVideo:'Reference materials to video',fastSamplingHelp:'8 steps · VSA acceleration',fastDurationHelp:'Lengths above 15 seconds use the extended range, up to about 30 seconds. Quality and memory use depend on your scene and hardware.'
   },
   ko:{
+    runtimeOptions:'실행 환경',decodingAndAudio:'디코딩 · 오디오',settingsDone:'완료',
     addReferences:'레퍼런스 추가',addStartingImage:'시작 이미지 추가',advancedOptions:'추가 설정',
     processedResults:'후처리 결과',
     referenceMaterials:'참조 자료',referenceVideos:'참조 영상',referenceAudios:'참조 오디오',referenceAudioMark:'오디오',referenceRemoveShort:'제거',referenceIncludesSound:'영상 소리 포함',referenceAudioVaeHelp:'참조 자료의 소리를 읽기 위해 오디오 VAE를 사용해요. 생성 결과는 무음으로 저장돼요.',
