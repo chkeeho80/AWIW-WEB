@@ -182,6 +182,7 @@
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-model>.cvoice-actions {justify-content:flex-end;margin:0;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-model>.cvoice-actions:empty {display:none;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup-card .cvoice-panel-body {gap:16px;}
+:root[data-ui=studio] body.composer-page #main .cvoice-workspace[data-writing-layout=v2] section.composer-output-settings.cvoice-save-settings {padding:16px 0 0;border-top:1px solid var(--line);border-bottom:0;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result {gap:12px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-card:has(audio) [data-voice-result] {padding:0;border:0;background:transparent;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-title {font-size:14px;}
