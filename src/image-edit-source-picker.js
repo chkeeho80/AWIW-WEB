@@ -14,7 +14,7 @@ let serial = 0;
 
 // Choosing a source transfers only its registered identity or local file bytes.
 // The shared editor owns import, capability checks and generation.
-export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onChoose = () => {}, assetsOnly = false, assetMediaType = 'image', getMessage } = {}) {
+export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onChoose = () => {}, onError = () => {}, dialogContainer, assetsOnly = false, assetMediaType = 'image', getMessage } = {}) {
   if (!Object.hasOwn(assetFormats, assetMediaType) || assetMediaType !== 'image' && !assetsOnly) throw new Error('Choose a supported asset media type.');
   const tr = (key, values) => getMessage?.(key, values) ?? defaultText(key, values);
   const esc = escapeHtml, limit = 24, titleId = 'image-edit-assets-' + ++serial;
@@ -58,7 +58,7 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
     modal.querySelector('[data-ies-pages]').innerHTML = `<span>${esc(tr('range', { first: total ? offset + 1 : 0, last: Math.min(offset + pageCount, total), total }))}</span><div>${button('previous', tr('previous'), loading || busy() || offset === 0)}${button('next', tr('next'), loading || busy() || offset + limit >= total)}</div>`;
     modal.querySelector('[data-ies-search]').disabled = busy();
   }
-  function report(message) { error = message; paintLanding(); }
+  function report(message) { error = message; paintLanding(); onError(message); }
   async function loadAssets() {
     if (!modal) return;
     clearTimeout(timer); timer = null;
@@ -154,17 +154,18 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
   function openFile() {
     if (!host || busy()) return false;
     const input = host.querySelector('[data-ies-file]'); if (!input) return false;
-    error = ''; paintLanding(); input.value = ''; input.click(); return true;
+    error = ''; onError(''); paintLanding(); input.value = ''; input.click(); return true;
   }
   function openAssets() {
     if (!host?.isConnected || busy()) return false;
     closeAssets({ restoreFocus: false });
-    error = ''; paintLanding(); opener = host.ownerDocument.activeElement;
+    error = ''; onError(''); paintLanding(); opener = host.ownerDocument.activeElement;
     query = ''; offset = 0; total = 0; pageCount = 0; items = []; assetError = '';
     modal = host.ownerDocument.createElement('dialog'); const dialog = modal;
     dialog.className = 'ies-dialog'; dialog.setAttribute('aria-labelledby', titleId);
     dialog.innerHTML = `<header><div><h2 id="${titleId}">${esc(tr('assetsTitle'))}</h2><p>${esc(tr('assetsDescription'))}</p></div>${button('close', tr('close'))}</header><input type="search" data-ies-search placeholder="${esc(tr('search'))}" aria-label="${esc(tr('search'))}"><div class="ies-error-row" data-ies-asset-error hidden><p class="ies-error" role="alert"></p>${button('retry', tr('retry'))}</div><div class="ies-grid" data-ies-list></div><footer data-ies-pages></footer>`;
-    host.append(dialog);
+    const container=typeof dialogContainer==='function'?dialogContainer(host):dialogContainer;
+    (container?.ownerDocument===host.ownerDocument&&container.isConnected?container:host).append(dialog);
     dialog.addEventListener('cancel', event => { event.preventDefault(); closeAssets(); });
     dialog.addEventListener('close', () => { if (modal === dialog) closeAssets(); });
     dialog.addEventListener('error', event => { if (event.target.matches?.('.ies-thumb img')) event.target.remove(); }, true);

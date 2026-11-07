@@ -115,9 +115,9 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const formContext=()=>JSON.stringify({work:workSession?.getActiveId()||'',environment:state.environmentId,catalog:state.catalog,recipe:state.draft.recipeId,locale:getLocale()});
   let editorEnvironmentCheck={key:'',ready:false,succeeded:false};
   let characterEdit=restoreCharacterEditSession(saved?.characterEdit),characterEditPresent=Object.hasOwn(saved||{},'characterEdit'),characterEditBusy=false,characterEditError='';
-  function createEditor(){let owner;owner=createImageEditor({fetcher,escapeHtml:esc,navigate,...(loadEditorBitmap?{loadBitmap:loadEditorBitmap}:{}),...(loadBasicEditor?{loadEditor:loadBasicEditor}:{}),getWorkTitle:()=>host?.querySelector('.composer-work-tab-button[aria-selected="true"]')?.title||'',renderSaveButton:()=>workSession?.renderSaveButton()||'',getSaveContext:()=>characterEditSaveBinding(characterEdit,workSession?.getActiveId()),getCharacterContext:()=>characterEditOutputContext(characterEdit),onSaved:(asset,binding)=>{if(editor!==owner)return;const next=recordCharacterEditSaved(characterEdit,asset,binding,workSession?.getActiveId());if(next){characterEdit=next;characterEditError='';persist();paintCharacterEdit();}},onBack:()=>{choosingSource=true;paintEditorMode();persist();},onStateChange:()=>{if(editor!==owner||!editorMounted)return;paintEditorMode();if(!applyingWork&&editorRestored)persist();}});return owner;}
+  function createEditor(){let owner;owner=createImageEditor({fetcher,escapeHtml:esc,navigate,...(loadEditorBitmap?{loadBitmap:loadEditorBitmap}:{}),...(loadBasicEditor?{loadEditor:loadBasicEditor}:{}),getModeHost:()=>host?.querySelector('[data-ci-edit-modes]'),getWorkTitle:()=>host?.querySelector('.composer-work-tab-button[aria-selected="true"]')?.title||'',renderSaveButton:()=>workSession?.renderSaveButton()||'',getSaveContext:()=>characterEditSaveBinding(characterEdit,workSession?.getActiveId()),getCharacterContext:()=>characterEditOutputContext(characterEdit),onSaved:(asset,binding)=>{if(editor!==owner)return;const next=recordCharacterEditSaved(characterEdit,asset,binding,workSession?.getActiveId());if(next){characterEdit=next;characterEditError='';persist();paintCharacterEdit();}},onBack:()=>{choosingSource=true;paintEditorMode();persist();},onAddSource:kind=>{if(mountingWork||editorPreparing||sourceOpening||!editorSession().canChangeSource)return;if(kind==='assets')sourcePicker.openAssets();else sourcePicker.openFile();},onStateChange:()=>{if(editor!==owner||!editorMounted)return;paintEditorMode();if(!applyingWork&&editorRestored)persist();}});return owner;}
   let editor=createEditor();
-  const sourcePicker=createImageEditSourcePicker({escapeHtml:esc,icon,fetcher,toast,onChoose:value=>beginImageEdit(value,{activate:editorVisible})});
+  const sourcePicker=createImageEditSourcePicker({escapeHtml:esc,icon,fetcher,toast,dialogContainer:element=>element.ownerDocument.body,onError:message=>{editSourceError=message;paintEditorMode();},onChoose:value=>beginImageEdit(value,{activate:editorVisible})});
   const remix=createImageRemixAssistant({fetcher,escapeHtml:esc,icon,pollMs,getContext:()=>({workId:workSession?.getActiveId()||'',environmentId:state.environmentId,prompt:state.draft.prompt,negativePrompt:state.draft.negativePrompt,disabled:editorVisible||state.submitting||state.uncertain||state.loading||Boolean(executionJob())}),applyPrompt:value=>{if(!workSession.hasCurrent()||editorVisible||state.submitting||state.uncertain)return false;cleanupUndo=null;state.draft.prompt=value.prompt;state.draft.negativePrompt=value.negativePrompt;persist();updatePromptFields();return true;},onChange:()=>{if(!applyingWork)persist();paintRemixToggle();},onBusyChange:()=>{workSession?.paint();paintConnection();}});
   remix.restoreState(saved?.remix);
   let remixHost=null;
@@ -284,8 +284,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     change.disabled=mountingWork||editorPreparing||sourceOpening||!session.canChangeSource;
     const sourceLabel=session.hasSource?tr('changeImage'):(getLocale()==='ko'?'이미지 추가':'Add image');change.setAttribute('aria-label',sourceLabel);change.title=sourceLabel;change.dataset.composerTooltip=sourceLabel;
     host.querySelector('[data-ci-action="resume-edit"]').hidden=empty||!editorVisible||!choosingSource;
-    const environmentReady=Boolean(state.environmentId&&state.environments.some(row=>row.id===state.environmentId));
-    if(sourcePickerMounted)sourcePicker.setBusy(empty||mountingWork||editorPreparing||(!environmentReady&&editor.requiresExecutionEnvironment?.())||sourceOpening||!session.canChangeSource);
+    if(sourcePickerMounted)sourcePicker.setBusy(empty||mountingWork||editorPreparing||sourceOpening||!session.canChangeSource);
     const message=host.querySelector('[data-ci-source-error]');if(message){message.textContent=editSourceError;message.hidden=!editSourceError;}
     if(empty){const characterReturn=host.querySelector('[data-character-edit-return]');if(characterReturn)characterReturn.hidden=true;}else paintCharacterEdit();
     paintLayout();
@@ -351,7 +350,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(editorSession().dirty&&!await confirmSourceChange(value))return null;
     if(own!==epoch)return false;
     sourcePicker.cancelPendingRead();
-    pendingImage={...value};pendingNeedsConfirmation=false;choosingSource=true;editSourceError='';if(activate)setEditorMode(true);else paintEditorMode();
+    pendingImage={...value};pendingNeedsConfirmation=false;choosingSource=!editing();editSourceError='';if(activate)setEditorMode(true);else paintEditorMode();
     if(!host||(state.loading||!state.environmentId)&&editor.requiresExecutionEnvironment?.(value)!==false)return true;
     return loadPendingImage();
   }
@@ -695,7 +694,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   function render(){
     return `<section class="ci-workspace" data-image-layout="v2" data-studio-page="${editing()?'image-edit':'image'}" data-image-workspace="${workspace}">
-      ${workSession.render({toolsHtml:`${iconButton('change-image',tr('changeImage'),'image',{className:'composer-control-bare'})}${iconButton('resume-edit',tr('resumeEdit'),'move-right',{className:'composer-control-bare'})}${editing()?`<span class="ci-edit-work-save" data-ci-edit-work-save${!workSession.hasCurrent()||!choosingSource?' hidden':''}>${workSession.renderSaveButton()}</span>`:''}`})}
+      ${workSession.render({toolsHtml:`${editing()?'<span class="ci-edit-modes" data-ci-edit-modes></span>':''}${iconButton('change-image',tr('changeImage'),'image',{className:'composer-control-bare'})}${iconButton('resume-edit',tr('resumeEdit'),'move-right',{className:'composer-control-bare'})}${editing()?`<span class="ci-edit-work-save" data-ci-edit-work-save${!workSession.hasCurrent()||!choosingSource?' hidden':''}>${workSession.renderSaveButton()}</span>`:''}`})}
       <div class="composer-start-host" data-ci-start${editing()||workSession.hasCurrent()?' hidden':''}>${editing()||workSession.hasCurrent()?'':startView()}</div>
       <div id="ci-create-pane" class="ci-create-pane" role="region" aria-label="${tr('studioTitle')}" data-ci-create hidden></div>
       <div id="ci-edit-pane" class="ci-edit-pane" role="region" aria-label="${tr('editTitle')}" data-ci-edit-pane hidden></div>
@@ -773,7 +772,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   async function syncEditorEnvironment({force=false}={}){
     // Opening a source supplies its engine explicitly. An empty, hidden editor
     // does not need to reload its catalog during every availability check.
-    const session=editorSession();if(!editorMounted||!workSession.hasCurrent()||!session.hasSource||!session.canChangeSource)return;
+    const session=editorSession();if(!editorMounted||!workSession.hasCurrent()||!session.canChangeSource)return;
     const key=JSON.stringify([workRevision,sourceRevision,state.environmentId,state.executionBinding]),ready=Boolean(state.catalog);
     if(!force&&editorEnvironmentCheck.key===key&&(editorEnvironmentCheck.succeeded||editorEnvironmentCheck.ready===ready))return;
     // A failed offline read may retry when the engine becomes ready, or when

@@ -1,6 +1,9 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('imageEditor', {
   en: {
+    stepWhat:'What to change',stepWhere:'Where',stepHow:'How',refineArea:'Refine the area',
+    addImage:'Add an image',chooseFromAssets:'Choose from assets',browseFiles:'Browse files',sourceFirst:'Add an image to select an area and create an edit.',
+    resultsEmpty:'Edited images and engine comparisons appear here.',
     chooseAnotherImage:'Choose another image',modelReadiness:'Model readiness',memoryShort_ready:'Ready',memoryShort_caution:'Review caution',memoryShort_blocked:'Editing paused',memoryShort_unknown:'Not fully checked',
     guideRemoveNotice:'Remove does not use a structure guide because it could preserve the object being removed.',guideRemovePreviewHelp:'Remembered guide map. It is not applied to Remove.',removeWholeImageConflict:'Select only the object to remove, leaving surrounding scene content to fill its place.',
     guidePreviewFailed:'The guide map could not be displayed. Extract or import it again before using it.',
@@ -45,6 +48,9 @@ registerMessages('imageEditor', {
     title:'Edit image',back:'Back to create',image:'Image',original:'Original',result:'Edited result',loading:'Opening image…',selection:'Select an area',selectionHelp:'Click an object to select it. Add or exclude points, or paint the exact area yourself.',include:'Select +',exclude:'Exclude −',paint:'Brush +',erase:'Brush −',brushSize:'Brush size',undoSelection:'Undo selection',clear:'Clear selection',selectionReady:'The highlighted area will be edited.',selectionEmpty:'Select or paint the area to change.',selectionMissing:'Automatic selection is not installed.',brushAvailable:'You can still use the brush.',setup:'Open Model Hub',change:'Make a change',remove:'Remove',replace:'Replace',replacement:'What should replace this area?',replacementPlaceholder:'A small ceramic vase with white flowers…',removeHelp:'Remove the selected object and fill its place using the surrounding image. Include its shadow or reflection with Brush + when needed.',editingMissing:'Qwen Image 2.1 editing is not ready.',generate:'Create edit',saveHelp:'Each result is saved as a new PNG. Your original stays intact.',review:'Review the result',showOriginal:'Show original',showResult:'Show result',apply:'Use as next image',retry:'Try again',discard:'Keep original',undoAccepted:'Undo applied edit',undoAcceptedHelp:'Return to the previous source. Saved results remain available.',canvasHelp:'Highlighted area = change · Outside = keep',canvasLabel:'Image selection canvas',selecting:'Selecting the object…',generating:'Editing image…',cancel:'Stop this job',progress:'Editing progress',checkJob:'Check job again',failed:'The job failed. You can adjust the selection and try again.',canceled:'The job was canceled.',requestError:'The image editing request failed.',sourceError:'The source image response is incomplete.',maskError:'The selection mask does not match this image.',imageError:'The selection image could not be loaded.',uncertain:'The connection ended before the job was confirmed. It may still be running. Check ComfyUI before sending another request.',environmentMissing:'Register and start ComfyUI in Launcher, then open this image again.',
   },
   ko: {
+    stepWhat:'무엇을 할까요',stepWhere:'어디를',stepHow:'어떻게',refineArea:'영역 다듬기',
+    addImage:'이미지 추가',chooseFromAssets:'자산에서 선택',browseFiles:'파일 불러오기',sourceFirst:'이미지를 추가하면 영역을 선택하고 편집할 수 있어요.',
+    resultsEmpty:'편집 결과와 엔진 비교 이미지가 여기에 표시돼요.',
     chooseAnotherImage:'다른 이미지 선택',modelReadiness:'모델 준비 상태',memoryShort_ready:'준비됨',memoryShort_caution:'주의 확인',memoryShort_blocked:'편집 일시 중지',memoryShort_unknown:'일부 미확인',
     guideRemoveNotice:'지우기에는 구조 가이드를 사용하지 않아요. 지울 대상의 형태를 유지하는 조건이 될 수 있기 때문이에요.',guideRemovePreviewHelp:'기억된 가이드 지도예요. 지우기에는 적용하지 않아요.',removeWholeImageConflict:'지울 대상만 선택해 주세요. 빈자리를 채울 주변 장면이 남아 있어야 해요.',
     guidePreviewFailed:'가이드 지도를 표시하지 못했어요. 사용하기 전에 다시 추출하거나 불러오세요.',

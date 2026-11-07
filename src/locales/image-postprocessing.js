@@ -21,6 +21,8 @@ export const filerobotKoreanMessages = {
 
 registerMessages('imagePostprocessing', {
   en: {
+    addImage:'Add an image',addFromAssets:'Choose from assets',addFromFile:'Browse files',imageRequired:'Add an image to use these editing tools.',
+    transformRequiresImage:'Add an image to crop, rotate or flip it.',colorRequiresImage:'Add an image to adjust brightness, contrast and color.',filtersRequireImage:'Add an image to preview and apply filters.',resizeRequiresImage:'Add an image to set its output dimensions.',
     viewActualHelp:'Actual size: one image pixel per display pixel.',
     tools:'Image tools',toolTransform:'Crop',toolTransformFull:'Crop, rotate and flip',toolColor:'Color',toolLut:'LUT',property:'Property',flipHorizontal:'Flip horizontal',flipVertical:'Flip vertical',changeImage:'Choose another image',savedShort:'Saved',
     title: 'Basic editing & finishing', back: 'Back', help: 'Crop, rotate, resize and adjust color. Save a new image while keeping the original.',
@@ -47,6 +49,8 @@ registerMessages('imagePostprocessing', {
     hdrBackground: 'Transparency background', hdrBackgroundHelp: 'Transparent areas are filled with this background for HDR AVIF.',
   },
   ko: {
+    addImage:'이미지 추가',addFromAssets:'자산에서 선택',addFromFile:'파일 불러오기',imageRequired:'이미지를 추가하면 편집 도구를 사용할 수 있어요.',
+    transformRequiresImage:'이미지를 추가하면 크롭·회전·반전을 설정할 수 있어요.',colorRequiresImage:'이미지를 추가하면 밝기·대비·색상을 조절할 수 있어요.',filtersRequireImage:'이미지를 추가하면 필터를 미리 보고 적용할 수 있어요.',resizeRequiresImage:'이미지를 추가하면 저장할 이미지 크기를 설정할 수 있어요.',
     viewActualHelp:'실제 크기: 이미지 한 픽셀을 화면 한 픽셀로 표시해요.',
     tools:'이미지 도구',toolTransform:'크롭',toolTransformFull:'크롭·회전·반전',toolColor:'색보정',toolLut:'LUT',property:'보정 항목',flipHorizontal:'좌우 반전',flipVertical:'상하 반전',changeImage:'다른 이미지 선택',savedShort:'저장됨',
     title: '기본 편집·후보정', back: '뒤로', help: '크롭·회전·크기 조절과 색보정을 할 수 있어요. 원본은 남겨 두고 새 이미지로 저장해요.',
