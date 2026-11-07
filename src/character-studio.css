@@ -240,9 +240,6 @@
 .character-studio .cs-reference-footer > p { flex:1 1 210px; }
 .character-studio .cs-execution { display:flex; flex:0 0 54px; align-items:center; min-width:0; height:54px; min-height:54px; gap:14px; padding:8px var(--studio-frame-inset,24px); border-top:1px solid var(--line); background:var(--studio-chrome,var(--surface)); }
 .character-studio .cs-execution > div { display:flex; align-items:center; min-width:0; gap:7px; }
-.character-studio [data-cs-status] { min-width:0; max-width:460px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:11px; }
-.character-studio .cs-status-dot { flex:0 0 6px; width:6px; height:6px; border-radius:50%; background:var(--accent); }
-.character-studio .cs-status-dot.is-error { background:var(--danger); }
 .character-studio .cs-summary { min-width:0; margin-left:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:10px; }
 .character-studio .cs-library-dialog { width:min(560px,calc(100vw - 32px)); max-height:calc(100dvh - 48px); padding:18px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); }
 .character-studio .cs-library-dialog:not([open]) { display:none; }
@@ -281,7 +278,6 @@
   .character-studio .cs-pane-heading { align-items:flex-start; flex-wrap:wrap; }
   .character-studio .cs-reference-image { height:180px; }
   .character-studio .cs-summary { display:none; }
-  .character-studio [data-cs-status] { max-width:none; }
 }
 .character-studio .cs-output-size { display:grid; gap:8px; margin-block:12px; }
 .character-studio .cs-size-pair { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
