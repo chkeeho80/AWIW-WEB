@@ -1,6 +1,6 @@
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createVideoAudioSources, VIDEO_AUDIO_UPLOAD_LIMIT, VIDEO_AUDIO_UPLOAD_JSON_LIMIT } from './comfy-video-audio-sources.mjs';
 import { voiceAudioGeneration } from './voice-assets.mjs';
@@ -8,6 +8,8 @@ import { createVoicePresets } from './voice-presets.mjs';
 import { normalizeVoiceRequest, ttsModelId, TTS_DEFAULT, TTS_SMALL, TTS_REFERENCE } from './voice-request.mjs';
 import { voiceTranscriptionTiming } from './voice-transcription-timing.mjs';
 import { withStartupState } from './saved-work-startup.mjs';
+import { createVoicePreviews } from './voice-previews.mjs';
+import { createGalleryWaveforms, waveformBins } from './gallery-waveform.mjs';
 
 export const VOICE_SOURCE_JSON_LIMIT = VIDEO_AUDIO_UPLOAD_JSON_LIMIT;
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -104,7 +106,7 @@ export { normalizeVoiceRequest };
 
 // Voice is intentionally independent of Radio's cast/script contract. Its
 // immutable runs contain one utterance or one transcription and its source.
-export async function createVoiceService({ directory, outputDirectory, runtime, resolveAudioAsset, indexMusicAsset, saveTranscript, presetDirectory, beforeRun = async () => {}, clock = () => Date.now(), onActivity = () => {} } = {}) {
+export async function createVoiceService({ directory, outputDirectory, runtime, resolveAudioAsset, indexMusicAsset, saveTranscript, presetDirectory, beforeRun = async () => {}, beforePreview = async () => {}, waveformOptions = {}, clock = () => Date.now(), onActivity = () => {} } = {}) {
   if (typeof runtime?.inspect !== 'function' || typeof runtime?.synthesize !== 'function' || typeof runtime?.transcribe !== 'function') throw new TypeError('Voice requires speech synthesis and transcription runtime adapters.');
   const storage = await directoryAnchor(directory), outputs = await directoryAnchor(outputDirectory), results = await directoryAnchor(path.join(storage.root, 'results'));
   const uploads = await createVideoAudioSources({ directory: path.join(storage.root, 'sources') });
@@ -132,6 +134,10 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
   const store = createAtomicStateStore({ path: statePath, initialState: state });
   let closed = false, draining = null, setupTask = null, setupController = null, setupState = { status: 'idle' };
   const controllers = new Map(), saves = new Map(), pending = new Set(), admittedSubmissions = new Map();
+  const previews = await createVoicePreviews({ directory: await directoryAnchor(path.join(storage.root, 'previews')), runtime, beforePreview,
+    isVoiceBusy: () => Boolean(setupTask) || state.runs.some(active), clock });
+  const waveformScratch = await directoryAnchor(path.join(storage.root, 'waveforms'));
+  const waveforms = createGalleryWaveforms({ ...waveformOptions, scratchDir: waveformScratch.root, validateScratch: waveformScratch.guard });
   const stamp = () => new Date(clock()).toISOString();
   async function persist() { await storage.guard(); await store.save(withStartupState('voice', state, state.runs.some(active))); }
   const observe = run => { try { onActivity({ kind: 'voice', data: publicRun(run) }); } catch { /* History observers do not invalidate creation. */ } };
@@ -248,9 +254,9 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
         return publicRun(existing);
       }
     }
-    if (setupTask) throw fail(409, 'Wait for Voice runtime preparation to finish before generating.');
+    if (setupTask || previews.busy()) throw fail(409, 'Wait for Voice runtime or speaker preview preparation to finish before generating.');
     const input = normalizeVoiceRequest(body), catalog = await runtime.inspect();
-    if (setupTask) throw fail(409, 'Wait for Voice runtime preparation to finish before generating.');
+    if (setupTask || previews.busy()) throw fail(409, 'Wait for Voice runtime or speaker preview preparation to finish before generating.');
     const selected = input.kind === 'tts' ? ttsProfile(catalog, input.settings.modelId) : input.settings.modelId === 'whisper-large-v3-turbo' ? catalog.whisper : catalog.stt || catalog.asr;
     if (!selected?.ready) throw fail(409, selected?.reason || 'Install the selected Voice model from Model Hub before generating.');
     if (input.kind === 'tts') {
@@ -269,6 +275,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     if (closed) throw fail(503, 'Voice is shutting down.');
     await admission.assertExecutionAdmission?.();
     if (closed) throw fail(503, 'Voice is shutting down.');
+    if (previews.busy()) throw fail(409, 'Wait for speaker preview preparation to finish before generating.');
     state.runs.push(run);
     try { await persist(); } catch (error) { state.runs.splice(state.runs.indexOf(run), 1); throw error; }
     observe(run); drain(); return publicRun(run);
@@ -376,7 +383,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     if (body.kind === 'stt' && !['qwen3-asr-0.6b', 'whisper-large-v3-turbo'].includes(modelId)) throw fail(400, 'Choose a supported transcription runtime.');
     if (typeof runtime.setup !== 'function') throw fail(503, 'Voice runtime installation is unavailable.');
     if (setupTask) { if (setupState.kind !== body.kind || setupState.settings.modelId !== modelId) throw fail(409, 'Wait for the current Voice runtime setup to finish.'); return structuredClone(setupState); }
-    if (state.runs.some(active)) throw fail(409, 'Wait for Voice generation to finish before preparing its runtime.');
+    if (state.runs.some(active) || previews.busy()) throw fail(409, 'Wait for Voice generation or speaker preview preparation to finish before preparing its runtime.');
     const inventory=await runtime.inspect(),profile=body.kind==='tts'
       ? (Array.isArray(inventory.ttsModels)?inventory.ttsModels.find(item=>item.modelId===modelId||item.id===modelId):null)||inventory[modelId==='cosyvoice3-0.5b'?'cosy':modelId==='qwen3-tts-0.6b-custom-voice'?'tts06':'tts']
       : inventory[modelId==='whisper-large-v3-turbo'?'whisper':'stt']||inventory.asr;
@@ -384,7 +391,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     // must still share one operation, and new generation cannot be overlooked.
     if(closed)throw fail(503,'Voice is shutting down.');
     if(setupTask){if(setupState.kind!==body.kind||setupState.settings.modelId!==modelId)throw fail(409,'Wait for the current Voice runtime setup to finish.');return structuredClone(setupState);}
-    if(state.runs.some(active))throw fail(409,'Wait for Voice generation to finish before preparing its runtime.');
+    if(state.runs.some(active)||previews.busy())throw fail(409,'Wait for Voice generation or speaker preview preparation to finish before preparing its runtime.');
     const prerequisite=profile?.runtimePrerequisite;
     if(profile?.runtimeReady!==true&&prerequisite?.ready===false&&prerequisite.code===prerequisiteCode&&prerequisite.action==='openLauncher')
       throw Object.assign(fail(409,'Voice preparation needs a local ComfyUI Python runtime. Open Launcher to check ComfyUI preparation.'),{code:prerequisiteCode,action:'openLauncher',prerequisite});
@@ -412,10 +419,43 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     });
     return structuredClone(setupState);
   }
-  async function catalog() { const value = await runtime.inspect(); return { ...value, voicePresets: await presets.list(), setup: structuredClone(setupState), setupStatus: structuredClone(setupState), outputDirectory: outputs.root, output: { root: outputs.root, browseable: true, maxSubfolderLength: 180, formats: ['wav'] }, inputLimitBytes: VIDEO_AUDIO_UPLOAD_LIMIT, maxTranscriptionSeconds: 600, maxSpeechCharacters: 3000, referenceMinSeconds: 3, referenceMaxSeconds: 30, activeRunCount: state.runs.filter(active).length }; }
-  async function handle({ method, path: route, body = {},query = {} }) {
+  async function catalog() { const value = await previews.decorate(await runtime.inspect()); return { ...value, voicePresets: (await presets.list()).map(preset => ({ ...preset, ...(preset.ready ? { sampleUrl: `/api/voice/presets/${preset.id}/file` } : {}) })), setup: structuredClone(setupState), setupStatus: structuredClone(setupState), outputDirectory: outputs.root, output: { root: outputs.root, browseable: true, maxSubfolderLength: 180, formats: ['wav'] }, inputLimitBytes: VIDEO_AUDIO_UPLOAD_LIMIT, maxTranscriptionSeconds: 600, maxSpeechCharacters: 3000, referenceMinSeconds: 3, referenceMaxSeconds: 30, activeRunCount: state.runs.filter(active).length }; }
+  async function measuredWaveform(kind, id, query, signal) {
+    const entries = query instanceof URLSearchParams ? [...query] : Object.entries(query);
+    if (entries.some(([key]) => key !== 'bins') || entries.length > 1) throw fail(400, 'Choose waveform bins only.');
+    const bins = waveformBins(entries[0]?.[1]);
+    const opened = kind === 'runs' ? await openResult(findRun(id)) : await openSource(id);
+    try {
+      const initial = await opened.handle.stat(), expected = signature(initial), revision = createHash('sha256').update(kind + ':' + id + ':' + expected).digest('hex');
+      const assertCurrent = async () => {
+        const current = kind === 'runs' ? await openResult(findRun(id)) : await openSource(id);
+        try { if (signature(await current.handle.stat()) !== expected) throw fail(409, 'The Voice audio changed while preparing its waveform.'); }
+        finally { await current.handle.close(); }
+      };
+      return await waveforms.read({ handle: opened.handle, size: initial.size, revision, assertCurrent, bins, signal });
+    } finally { await opened.handle.close(); }
+  }
+  async function handle({ method, path: route, body = {},query = {}, signal }) {
     if (!route.startsWith('/api/voice/')) return null;
     if (route === '/api/voice/catalog' && method === 'GET') return { data: await track(catalog) };
+    if (route === '/api/voice/previews') {
+      if (method !== 'POST') throw fail(405, 'Use POST to prepare a speaker preview.');
+      return { status: 202, data: { preview: await track(() => previews.request(structuredClone(body))) } };
+    }
+    const preview = /^\/api\/voice\/previews\/([a-f0-9]{64})(?:\/(file))?$/.exec(route);
+    if (preview) {
+      if (preview[2] && ['GET', 'HEAD'].includes(method)) return { file: await track(() => previews.open(preview[1])) };
+      if (!preview[2] && method === 'GET') return { data: { preview: previews.get(preview[1]) } };
+      if (!preview[2] && method === 'DELETE') return { data: { preview: previews.cancel(preview[1]) } };
+      throw fail(405, 'Use a supported speaker preview action.');
+    }
+    const preset = /^\/api\/voice\/presets\/([a-z-]+)\/file$/.exec(route);
+    if (preset && ['GET', 'HEAD'].includes(method)) return { file: await track(() => presets.open(preset[1])) };
+    const waveform = /^\/api\/voice\/(runs|sources)\/([^/]+)\/waveform$/.exec(route);
+    if (waveform) {
+      if (method !== 'GET') throw fail(405, 'Use GET to read an audio waveform.');
+      return { data: await track(() => measuredWaveform(waveform[1], waveform[2], query, signal)) };
+    }
     if (route === '/api/voice/setup' && method === 'POST') {
       try{return {status:202,data:{setup:await track(()=>setup(body))}};}
       catch(error){const detail=publicSetupPrerequisite(error);if(detail)return {status:409,data:{error:detail}};throw error;}
@@ -460,6 +500,6 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     throw fail(404, 'Voice action was not found.');
   }
   await persist();
-  return { handle, catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun), isBusy: () => Boolean(setupTask) || state.runs.some(active),
-    close() { if (closed) return Promise.resolve(); closed = true; setupController?.abort(); for (const controller of controllers.values()) controller.abort(); return Promise.allSettled([...pending, ...(draining ? [draining] : []), ...(setupTask ? [setupTask] : [])]).then(async () => { for (const run of state.runs) if (run.status === 'queued') { run.status = 'cancelled'; run.phase = 'cancelled'; run.updatedAt = stamp(); } await persist(); await store.flush(); await uploads.close(); }); } };
+  return { handle, catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun).concat(previews.active()), activePreviews: previews.active, isBusy: () => Boolean(setupTask) || state.runs.some(active) || previews.busy(),
+    close() { if (closed) return Promise.resolve(); closed = true; setupController?.abort(); for (const controller of controllers.values()) controller.abort(); return Promise.allSettled([previews.close(), waveforms.close(), ...pending, ...(draining ? [draining] : []), ...(setupTask ? [setupTask] : [])]).then(async () => { for (const run of state.runs) if (run.status === 'queued') { run.status = 'cancelled'; run.phase = 'cancelled'; run.updatedAt = stamp(); } await persist(); await store.flush(); await uploads.close(); }); } };
 }

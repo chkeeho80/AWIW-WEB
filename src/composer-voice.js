@@ -15,6 +15,8 @@ import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js'
 import { logicalRect } from './ui-geometry.js';
 import { composerWorkIsDeleted } from './composer-work-merge.js';
 import { createVoiceMicrophone } from './voice-microphone.js';
+import { createVoiceTakePlayers } from './voice-take-player.js';
+import { createVoiceSpeakerPicker } from './voice-speaker-picker.js';
 
 const STORAGE = 'awiw.composer.voice.v1';
 const TTS_MODEL = 'qwen3-tts-custom-voice';
@@ -99,10 +101,15 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   const micBusy=()=>micHandling||['requesting','recording','processing'].includes(micState.status);
   const current=()=>state.jobs.find(item=>item.id===state.selectedJobId)||null;
   const setup=()=>state.catalog?.setupStatus||state.catalog?.setup;
-  const busy=()=>state.submitting||state.uploading||state.settingUp||setup()?.status==='running'||state.saving||state.cancelling||micBusy()||state.jobs.some(active);
+  const busy=()=>speakerPicker.isBusy()||state.submitting||state.uploading||state.settingUp||setup()?.status==='running'||state.saving||state.cancelling||micBusy()||state.jobs.some(active);
   const hasWork=()=>workSession?.hasCurrent()===true;
   const paintHome=createComposerHomePainter();
   const recentAudio=createComposerRecentAudio({kind:'voice',fetcher,onPreview:(id,preview,options)=>{if(host&&!hasWork())updateComposerRecentPreview(host,id,preview,options);}});
+  const takePlayers=createVoiceTakePlayers({getRoot:()=>host,request:path=>request(path),labels:Object.fromEntries(Object.entries({waveform:'waveformLabel',preparing:'waveformPreparing',unavailable:'waveformUnavailable',seek:'waveformSeek',play:'playTake',pause:'pauseTake',mute:'mute',unmute:'unmute',playbackError:'playbackError'}).map(([key,value])=>[key,()=>tr(value)]))});
+  const speakerPicker=createVoiceSpeakerPicker({fetcher,onSelect:id=>{
+    const field=host?.querySelector('[data-voice-field=speaker]');if(!field||busy())return;
+    field.value=id;field.dispatchEvent(new host.ownerDocument.defaultView.Event('change',{bubbles:true}));
+  },onStateChange:()=>{const own=epoch;queueMicrotask(()=>{if(host&&own===epoch)paint();});}});
   const ttsRuntime=()=>{
     const entries=Array.isArray(state.catalog?.ttsModels)?state.catalog.ttsModels:object(state.catalog?.ttsModels)?Object.values(state.catalog.ttsModels):[];
     return entries.find(item=>item.modelId===state.draft.model||item.id===state.draft.model)||(state.draft.model===TTS_MODEL?state.catalog?.tts:state.draft.model===TTS_SMALL_MODEL?state.catalog?.tts06:state.catalog?.cosy);
@@ -142,6 +149,8 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     try{if(!storage?.setItem)throw Error('Storage unavailable');storage.setItem(STORAGE,JSON.stringify(snapshot()));state.storageError=false;}catch{state.storageError=true;}
   }
   async function applySnapshot(value) {
+    takePlayers.dispose();
+    speakerPicker.unmount();
     outputPicker.cancel?.();host?.querySelector('[data-voice-model-settings][open]')?.close();
     micEpoch++;micHandling=false;microphone?.cancel();
     stopReferenceAsr();
@@ -150,7 +159,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     state.referenceAsr=restoreReferenceAsr(value?.referenceAsr);state.referenceTextVersion=Number.isSafeInteger(value?.referenceTextVersion)?value.referenceTextVersion:0;state.referenceChoice=COSY_PRESETS.includes(value?.referenceChoice)?value.referenceChoice:value?.referenceChoice==='custom'?'custom':state.reference?.presetId||(state.reference?'custom':'auto');
     state.textSource=restoreTextSource(value?.textSource);
     mediaKey=resultKey=historyKey=modelKey=sourceKey=referenceKey=referenceAsrKey=referencePresetKey='';
-    if(host){syncInputs();paint();await Promise.allSettled([refresh(),poll(),pollReferenceAsr()]);}
+    if(host){speakerPicker.mount(host.querySelector('[data-voice-speaker-picker]'));syncInputs();paint();await Promise.allSettled([refresh(),poll(),pollReferenceAsr()]);}
   }
   workSession=createComposerWorkSession({kind:'voice',deferEmptyWork:true,onLastClose:()=>workSession.createWork({snapshot:createSnapshot('tts'),transient:true}),hasAuthoredContent:value=>Boolean(value.draft?.text?.trim()||value.source||value.referenceChoice==='custom'&&value.reference||value.jobIds?.length||value.transcript?.trim()),isAuthoringAction:target=>['mode','reuse','remove-source','remove-reference','reference-asr-apply'].includes(target.closest('[data-voice-action]')?.dataset.voiceAction),storage,store:workStore,hasLegacyWork:!!saved?.draft,getSnapshot:snapshot,applySnapshot,createSnapshot:()=>createSnapshot(),duplicateSnapshot:value=>({...value,referenceAsr:null,jobIds:[],selectedJobId:'',transcripts:{},transcript:value.transcript||'',transcriptEdited:!!value.transcript}),isBusy:busy,toast,onChange:()=>{paint();resumeAsset();}});
 
@@ -176,7 +185,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     return renderComposerOutputFolder({id:'voice-output-folder',value:folder,fieldAttributes:'data-voice-field="folder"',pathAttributes:'data-voice-output-path',browseAttributes:'data-voice-action="browse-output"',resetAttributes:'data-voice-action="reset-output"',canBrowse:Boolean(root)&&!busy()&&!state.saving,destination,help:tr('saveFolderHelp'),className:'cvoice-output-folder'});
   }
   function outputSettingsView(){
-    return `<div data-voice-tts>${renderComposerOutputSettings({className:'cvoice-save-settings',format:`<label class="field"><span>${esc(composerOutputText('format'))}</span><select data-voice-field="format" disabled><option value="wav">WAV</option></select></label>`,folder:outputFolderView()})}</div>`;
+    return `<div data-voice-tts>${renderComposerOutputSettings({className:'cvoice-save-settings',format:`<div class="cvoice-fixed-format"><span>${esc(composerOutputText('format'))}</span><output aria-label="${esc(composerOutputText('format'))}">WAV</output></div>`,folder:outputFolderView()})}</div>`;
   }
   function paintOutputFolder(){
     const current=host?.querySelector('[data-voice-output-path]');if(!current)return;
@@ -197,7 +206,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
         <aside class="cvoice-region cvoice-setup" id="voice-setup-region"><div class="cvoice-setup-scroll"><section class="cvoice-panel cvoice-setup-card"><header class="composer-panel-header cvoice-model-heading"><h2 data-voice-settings-heading>${esc(tr('voiceModel'))}</h2><span class="cvoice-readiness creation-model-readiness" data-voice-runtime-chip data-ready="false" role="status">${esc(tr('refreshing'))}</span>${button('model-settings',tr('modelSettings'),{icon:'sliders-horizontal',className:'cvoice-model-settings-toggle',attributes:'aria-haspopup="dialog" aria-expanded="false" aria-controls="voice-model-settings"'})}</header><div class="cvoice-panel-body">
           <div data-voice-model-notice></div>
           <div class="cvoice-stack" data-voice-tts><section class="cvoice-settings-group cvoice-language-group" aria-label="${esc(tr('modelLanguage'))}"><label class="field"><span class="sr-only">${esc(tr('speechModel'))}</span><select data-voice-field="model">${[TTS_MODEL,TTS_SMALL_MODEL,COSY_MODEL].map(value=>option(value,ttsLabel(value),state.draft.model)).join('')}</select></label><label class="field"><span class="sr-only">${esc(tr('language'))}</span><select data-voice-field="language">${languages}</select></label></section>
-          <section class="cvoice-settings-group cvoice-speaker-group" aria-labelledby="voice-speaker-heading"><h3 id="voice-speaker-heading" class="cvoice-settings-heading" aria-label="${esc(tr('speaker'))}">${esc(tr('speaker'))}<span class="cvoice-inline-help" role="note" tabindex="0" title="${esc(tr('voiceHelp'))}" aria-label="${esc(tr('voiceHelp'))}">${renderIcon('circle-info',{size:14})}</span></h3><label class="field" data-voice-preset><span class="sr-only">${esc(tr('speaker'))}</span><select data-voice-field="speaker">${VOICES.map(value=>option(value,tr('speaker_'+value),state.draft.speaker)).join('')}</select></label>
+          <section class="cvoice-settings-group cvoice-speaker-group" aria-labelledby="voice-speaker-heading"><h3 id="voice-speaker-heading" class="cvoice-settings-heading" aria-label="${esc(tr('speaker'))}">${esc(tr('speaker'))}<span class="cvoice-inline-help" role="note" tabindex="0" title="${esc(tr('voiceHelp'))}" aria-label="${esc(tr('voiceHelp'))}">${renderIcon('circle-info',{size:14})}</span></h3><div data-voice-speaker-picker data-voice-preset></div><label class="field sr-only" data-voice-preset aria-hidden="true"><span class="sr-only">${esc(tr('speaker'))}</span><select data-voice-field="speaker" tabindex="-1">${VOICES.map(value=>option(value,tr('speaker_'+value),state.draft.speaker)).join('')}</select></label>
           <div class="cvoice-stack cvoice-reference" data-voice-reference hidden><label class="field"><span>${esc(tr('cosyVoice'))}</span><select data-voice-reference-preset></select></label><p class="cvoice-muted" data-voice-reference-preset-help></p><div data-voice-reference-custom><div class="cvoice-actions">${button('reference-upload',tr('upload'))}${button('reference-pick',tr('pickAsset'))}<input data-voice-reference-file type="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg,.opus,.aac" hidden></div><p class="cvoice-muted">${esc(tr('referenceHelp'))}</p><p class="cvoice-muted">${esc(tr('referenceGenderHelp'))}</p></div><div data-voice-reference-preview></div><div class="cvoice-reference-asr" data-voice-reference-asr aria-live="polite"></div><details data-voice-reference-script open><summary>${esc(tr('referenceScript'))}</summary><label class="field"><span>${esc(tr('referenceText'))}</span><textarea data-voice-field="referenceText" rows="3" maxlength="3000" placeholder="${esc(tr('referenceTextPlaceholder'))}">${esc(state.draft.referenceText)}</textarea><span>${esc(tr('referenceTextHelp'))}</span></label></details></div>
           </section><section class="cvoice-settings-group cvoice-delivery-group"><label class="field" data-voice-instruction><span>${esc(tr('instruct'))}<span class="cvoice-inline-help" role="note" tabindex="0" title="${esc(tr('instructHelp'))}" aria-label="${esc(tr('instructHelp'))}">${renderIcon('circle-info',{size:14})}</span></span><textarea aria-label="${esc(tr('instruct'))}" data-voice-field="instruct" rows="3" maxlength="500" placeholder="${esc(tr('instructPlaceholder'))}">${esc(state.draft.instruct)}</textarea></label></section></div>
           <div class="cvoice-stack" data-voice-stt hidden><label class="field"><span>${esc(tr('transcriptionModel'))}</span><select data-voice-field="sttModel">${option(ASR_MODEL,'Qwen3-ASR · 0.6B',state.draft.sttModel)}${option(WHISPER_MODEL,'Whisper · large-v3-turbo',state.draft.sttModel)}</select></label><div class="cvoice-microphone" data-voice-microphone><div class="cvoice-actions">${button('microphone-record',tr('microphoneRecord'))}${button('microphone-stop',tr('microphoneStop'))}${button('microphone-cancel',tr('microphoneCancel'))}</div><p class="cvoice-muted" data-voice-mic-status role="status"></p><p class="cvoice-muted">${esc(tr('microphoneHelp'))}</p><p class="cvoice-error" data-voice-mic-error role="alert"></p></div><div class="cvoice-actions">${button('upload',tr('upload'))}${button('pick',tr('pickAsset'))}<input data-voice-file type="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg,.opus,.aac" hidden></div><p class="cvoice-muted">${esc(tr('sourceHelp'))}</p><div data-voice-source></div><label class="field"><span>${esc(tr('language'))}</span><select data-voice-field="sttLanguage">${option('Auto',tr('Auto'),state.draft.sttLanguage)}${LANGUAGES.map(value=>option(value,tr(value),state.draft.sttLanguage)).join('')}</select></label></div>
@@ -223,11 +232,14 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     host.querySelector('.cvoice-workspace').insertAdjacentHTML('beforeend',renderWorkbench());
     const columns=host.querySelector('.cvoice-body');
     columns.querySelector('.cvoice-setup').append(host.querySelector('[data-composer-execution]'));
+    speakerPicker.mount(host.querySelector('[data-voice-speaker-picker]'));
     const remaining=()=>Math.max(260,logicalRect(columns).width-460-readPanelGeometry(columns).dividerWidth);
     splitters=bindComposerSplitters(columns,{key:'awiw.composer.voice.regions',storage,onResize:(options,value)=>{const frame=host?.querySelector('.cvoice-workspace');if(value===null)frame?.style.removeProperty(options.variable);else frame?.style.setProperty(options.variable,value+'px');},splitters:[{selector:'[data-voice-region-resize="setup"]',panel:'.cvoice-setup',variable:'--cvoice-setup-width',min:260,max:remaining,direction:-1,preservePreferredWidth:true}]});
     microphone=microphoneFactory({getWindow:()=>host?.ownerDocument.defaultView,maxSeconds:120,onState:value=>{micState=value;if(host?.querySelector('[data-voice-microphone]')){paint();if(value.status==='idle'&&value.stopReason&&!micHandling)void finishMicrophone().catch(fail);}}});micState=microphone.getState();
   }
   function clearWorkbench() {
+    takePlayers.dispose();
+    speakerPicker.unmount();
     outputPicker.cancel?.();host?.querySelector('[data-voice-model-settings][open]')?.close();
     for(const node of host.querySelectorAll('.cvoice-scroll,[data-composer-execution],.cvoice-picker,.cvoice-model-settings'))node.remove();
     micEpoch++;microphone?.cancel();microphone=null;micState={status:'idle',supported:false,elapsedSeconds:0};
@@ -240,6 +252,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     host.querySelector('[data-voice-transcript]').value=state.transcript;
   }
   function blocker() {
+    if(speakerPicker.isBusy())return tr('speakerPreviewWorking');
     if(micBusy())return tr(micState.status==='requesting'?'microphoneRequesting':micState.status==='recording'?'microphoneRecording':'microphonePreparing',{time:Math.floor(micState.elapsedSeconds||0)});
     if(state.submitting)return tr('submitting');
     if(state.uploading)return tr('uploading');
@@ -300,7 +313,8 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const progress=generating?.progress,progressValue=typeof progress==='number'?progress:progress?.value,progressMax=typeof progress==='number'?1:progress?.max;
     const setupRun=setup(),installing=state.settingUp||setupRun?.status==='running';
     paintComposerExecution(host,{state:state.error?'failed':generating?generating.status:micBusy()||installing?'running':reason?'blocked':current()?.status==='complete'?'complete':'ready',active:!!generating||state.submitting||installing||micBusy(),title:generating?phase(generating):reason||tr('ready'),detail:state.error||(installing?setupRun?.message:''),elapsedMs:Number.isFinite(started)&&generating?Date.now()-started:null,value:installing?setupRun?.progress:progressValue,max:installing?1:progressMax,progressLabel:tr(state.mode)});
-    paintMicrophone();paintModel();paintOutputFolder();paintSource();paintReferencePresets();paintReference();paintReferenceAsr();paintResult();paintHistory();
+    paintMicrophone();paintModel();paintOutputFolder();paintSource();paintReferencePresets();paintReference();paintReferenceAsr();paintResult();paintHistory();takePlayers.sync();
+    speakerPicker.update({modelId:state.mode==='tts'?state.draft.model:'',speakers:ttsRuntime()?.voices||VOICES,selected:state.draft.speaker,ready:!state.loading&&ttsRuntime()?.ready===true,busy:busy()});
   }
   function microphoneError(code) {
     return tr(({UNSUPPORTED:'microphoneUnsupported',INSECURE_CONTEXT:'microphoneUnsupported',PERMISSION_DENIED:'microphoneDenied',DEVICE_NOT_FOUND:'microphoneMissing',DEVICE_UNAVAILABLE:'microphoneBusy',EMPTY_AUDIO:'microphoneEmpty'}[code])||'microphoneFailed');
@@ -472,6 +486,9 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const running=referenceActive(tracker),missing=tracker?.status==='unavailable'&&runtime?.ready!==true,candidate=tracker?.status==='complete'&&tracker.recognizedText&&!tracker.applied;
     slot.innerHTML=`<p class="cvoice-muted">${esc(tr(running?'referenceAsrRunning':missing?'referenceAsrMissing':tracker?.applied?'referenceAsrApplied':candidate?'referenceAsrEdited':tracker?.status==='cancelled'?'referenceAsrCancelled':tracker?.status==='failed'?'referenceAsrFailed':'referenceAsrHelp'))}${tracker&&!missing?' · '+esc(asrName(tracker.modelId)):''}</p>${missing?`<p class="cvoice-muted">${esc(preparationReason(runtime))}</p>`:''}${tracker?.fallback?`<p class="cvoice-muted">${esc(tr('referenceAsrFallback',{model:asrName(tracker.modelId)}))}</p>`:''}${running?`<progress aria-label="${esc(tr('referenceAsrRunning'))}"${Number.isFinite(tracker.progress)?` max="1" value="${Math.max(0,Math.min(1,tracker.progress))}"`:''}></progress><p class="cvoice-muted">${esc(phase(tracker))}</p>`:''}${tracker?.error?`<p class="cvoice-error">${esc(tracker.error)}</p>`:''}${candidate?`<label class="field"><span>${esc(tr('referenceAsrCandidate'))}</span><textarea readonly rows="3" data-voice-reference-recognized>${esc(tracker.recognizedText)}</textarea></label>`:''}<div class="cvoice-actions">${running?button('reference-asr-cancel',tr('cancel')):button('reference-asr-retry',tr('referenceAsrRetry'),{disabled:busy()||state.loading||missing})}${candidate?button('reference-asr-apply',tr('referenceAsrApply'),{disabled:tracker.recognizedText.length>3000}):''}${missing?button('reference-asr-hub',tr('modelHub'),{disabled:state.loading||busy()})+(prerequisite?button('launcher',tr('openLauncher'),{disabled:state.loading||busy()}):canPrepareRuntime(runtime)?button('reference-asr-setup',tr('prepareRuntime'),{disabled:state.loading||busy()}):''):''}</div>`;
   }
+  function takePlayer(job,url){
+    return `<div class="cvoice-take-player" data-voice-take-player="${esc(job.id)}" data-duration="${Number(job.result?.duration)||0}"><audio controls preload="metadata" src="${esc(url)}" aria-label="${esc(tr('playTake'))}"></audio><div class="cvoice-player-controls"><button type="button" class="button composer-icon-button cvoice-play" data-voice-play aria-label="${esc(tr('playTake'))}">${renderIcon('play',{size:16})}</button><div data-voice-waveform></div><button type="button" class="button composer-icon-button cvoice-mute" data-voice-mute aria-label="${esc(tr('mute'))}">${renderIcon('volume-2',{size:16})}</button></div><p class="cvoice-error" data-voice-playback-error role="status"></p></div>`;
+  }
   function paintResult() {
     const job=current(),slot=host.querySelector('[data-voice-result]');
     if(!job){const emptyKey='empty:'+state.mode;if(resultKey!==emptyKey){slot.innerHTML=`<div class="cvoice-empty"><strong>${esc(tr(state.mode==='tts'?'emptyTakes':'emptyResult'))}</strong><p>${esc(tr(state.mode==='tts'?'emptyTakesHelp':'emptyResultHelp'))}</p></div>`;resultKey=emptyKey;}return;}
@@ -480,7 +497,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     if(structure!==resultKey){
       const audio=slot.querySelector('audio'),sameAudio=audio&&mediaKey===url;
       const saved=hasSavedResult(job),savedWork=Boolean(job.saved?.workId);
-      slot.innerHTML=`<div class="cvoice-result"><div class="cvoice-result-meta"><span class="cvoice-result-title">${esc(tr(job.kind))} · ${esc(phase(job))} · ${esc(resultModel(job))}</span>${Number.isFinite(job.result?.duration)?`<span class="cvoice-muted">${esc(tr('duration',{seconds:Math.round(job.result.duration*100)/100}))}</span>`:''}${job.result?.audioProcessing?.type==='loudness-normalization'?`<span class="cvoice-muted" data-voice-volume>${esc(tr(job.result.audioProcessing.status==='applied'?'volumeMatched':job.result.audioProcessing.status==='silence-preserved'?'volumeSilence':'volumePeakOnly'))}</span>`:''}${job.source?.name?`<span class="cvoice-muted">${esc(tr('filename',{name:job.source.name}))}</span>`:''}${saved?`<span class="cvoice-saved-tag">${esc(tr(savedWork?'savedWork':'saved'))}</span>`:''}</div><div data-voice-audio>${url?`<audio controls preload="metadata" src="${esc(url)}"></audio>`:''}</div>${job.kind==='stt'&&job.result?.text?`<div class="cvoice-transcript-preview" data-voice-transcript-preview></div>`:''}${job.error?`<p class="cvoice-error">${esc(typeof job.error==='string'?job.error:job.error.message||tr('error'))}</p>`:''}${job.status==='complete'?`<div class="cvoice-result-actions">${saved?'':`<label class="field cvoice-result-name"><span class="sr-only">${esc(tr('resultName'))}</span><input data-voice-result-name maxlength="160" value="${esc(state.resultName)}" placeholder="${esc(tr('resultNamePlaceholder'))}"></label>` }<div class="cvoice-actions">${saved?'':button('save-result',tr(state.saving?'saving':job.kind==='tts'?'saveAudio':'saveText'),{disabled:state.saving})}${saved?button('show-asset',tr(savedWork?'showWork':'showAsset'),{icon:'action-open-library'}):''}${button('reuse',tr('reuse'),{icon:'action-reuse-settings',disabled:busy()})}</div></div>`:''}<details><summary>${esc(tr('originalSettings'))}</summary><pre class="cvoice-settings-preview">${esc(JSON.stringify(job.settings||{},null,2))}</pre></details></div>`;
+      slot.innerHTML=`<div class="cvoice-result"><div class="cvoice-result-meta"><span class="cvoice-result-title">${esc(tr(job.kind))} · ${esc(phase(job))} · ${esc(resultModel(job))}</span>${Number.isFinite(job.result?.duration)?`<span class="cvoice-muted">${esc(tr('duration',{seconds:Math.round(job.result.duration*100)/100}))}</span>`:''}${job.result?.audioProcessing?.type==='loudness-normalization'?`<span class="cvoice-muted" data-voice-volume>${esc(tr(job.result.audioProcessing.status==='applied'?'volumeMatched':job.result.audioProcessing.status==='silence-preserved'?'volumeSilence':'volumePeakOnly'))}</span>`:''}${job.source?.name?`<span class="cvoice-muted">${esc(tr('filename',{name:job.source.name}))}</span>`:''}${saved?`<span class="cvoice-saved-tag">${esc(tr(savedWork?'savedWork':'saved'))}</span>`:''}</div><div data-voice-audio>${url?takePlayer(job,url):''}</div>${job.kind==='stt'&&job.result?.text?`<div class="cvoice-transcript-preview" data-voice-transcript-preview></div>`:''}${job.error?`<p class="cvoice-error">${esc(typeof job.error==='string'?job.error:job.error.message||tr('error'))}</p>`:''}${job.status==='complete'?`<div class="cvoice-result-actions">${saved?'':`<label class="field cvoice-result-name"><span class="sr-only">${esc(tr('resultName'))}</span><input data-voice-result-name maxlength="160" value="${esc(state.resultName)}" placeholder="${esc(tr('resultNamePlaceholder'))}"></label>` }<div class="cvoice-actions">${saved?'':button('save-result',tr(state.saving?'saving':job.kind==='tts'?'saveAudio':'saveText'),{disabled:state.saving})}${saved?button('show-asset',tr(savedWork?'showWork':'showAsset'),{icon:'action-open-library'}):''}${button('reuse',tr('reuse'),{icon:'action-reuse-settings',disabled:busy()})}</div></div>`:''}<details><summary>${esc(tr('originalSettings'))}</summary><pre class="cvoice-settings-preview">${esc(JSON.stringify(job.settings||{},null,2))}</pre></details></div>`;
       if(sameAudio)slot.querySelector('audio')?.replaceWith(audio);mediaKey=url;resultKey=structure;
     }
     const preview=slot.querySelector('[data-voice-transcript-preview]');if(preview)preview.textContent=state.transcripts[job.id]?.text??job.result.text;
@@ -488,7 +505,10 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   function paintHistory() {
     const items=state.jobs.filter(item=>state.jobIds.includes(item.id)&&(state.mode!=='tts'||item.id!==state.selectedJobId));
     const key=JSON.stringify([items.map(item=>[item.id,item.kind,item.status,item.settings?.text?.slice(0,60),item.source?.name]),state.selectedJobId]);if(key===historyKey)return;historyKey=key;
-    host.querySelector('[data-voice-history]').innerHTML=items.length?items.map(job=>`<button type="button" data-voice-action="select" data-value="${esc(job.id)}" aria-pressed="${job.id===state.selectedJobId}"><strong>${esc(job.kind==='tts'?bounded(job.settings?.text,70):job.source?.name||tr('stt'))}</strong><small>${esc(tr(job.kind))} · ${esc(phase(job))} · ${esc(resultModel(job))}</small></button>`).join(''):`<p class="cvoice-muted">${esc(tr('noHistory'))}</p>`;
+    host.querySelector('[data-voice-history]').innerHTML=items.length?items.map(job=>{
+      const url=job.kind==='tts'&&job.status==='complete'?safeVoiceMediaUrl(job.result?.url||`/api/voice/runs/${encodeURIComponent(job.id)}/file`):'';
+      return `<article class="cvoice-history-item"><button type="button" data-voice-action="select" data-value="${esc(job.id)}" aria-pressed="${job.id===state.selectedJobId}"><strong>${esc(job.kind==='tts'?bounded(job.settings?.text,70):job.source?.name||tr('stt'))}</strong><small>${esc(tr(job.kind))} · ${esc(phase(job))} · ${esc(resultModel(job))}</small></button>${url?takePlayer(job,url):''}</article>`;
+    }).join(''):`<p class="cvoice-muted">${esc(tr('noHistory'))}</p>`;
   }
   async function refresh() {
     if(refreshing||!host||!hasWork())return;
@@ -642,10 +662,13 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     host.addEventListener('input',changed,options);
     host.addEventListener('change',event=>{if(event.target.matches('[data-voice-file],[data-voice-reference-file]')){void readFile(event.target.files?.[0],event.target.matches('[data-voice-reference-file]')?'reference':'source').catch(fail);event.target.value='';}else changed(event);},options);
     host.addEventListener('play',event=>{if(event.target.tagName==='AUDIO')for(const audio of host.querySelectorAll('audio'))if(audio!==event.target)audio.pause();},{...options,capture:true});
+    host.addEventListener('scroll',()=>takePlayers.sync(),{...options,capture:true,passive:true});
     void workSession.mount(host,mountOptions).then(async()=>{if(host!==element)return;if(!pendingAsset&&!hasWork())await workSession.createWork({snapshot:createSnapshot('tts'),transient:true});if(host!==element)return;sessionReady=true;resumeAsset();if(hasWork())await Promise.allSettled([refresh(),poll(),pollReferenceAsr()]);});
     timer=setInterval(()=>{if(host&&!host.ownerDocument.hidden){void poll();void pollReferenceAsr();if(setup()?.status==='running'||runtimePrerequisite(model())?.status==='preparing')void refresh();}},pollMs);
   }
   function unmount() {
+    takePlayers.dispose();
+    speakerPicker.unmount();
     outputPicker.cancel?.();host?.querySelector('[data-voice-model-settings][open]')?.close();
     recentAudio.cancel();
     micEpoch++;micHandling=false;microphone?.cancel();microphone=null;micState={status:'idle',supported:false,elapsedSeconds:0};

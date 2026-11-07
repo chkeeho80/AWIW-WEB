@@ -6,11 +6,11 @@ export const iconNames = Object.freeze([
   'command', 'compass', 'copy', 'copy-check', 'director-board', 'download', 'feather', 'file',
   'folder', 'folder-open', 'grid-2x2', 'history', 'image', 'layers', 'library-big',
   'list', 'list-todo', 'menu', 'move-right', 'music', 'network', 'panel-left',
-  'panel-right', 'pencil', 'play', 'plug-zap', 'plus', 'radio',
+  'panel-right', 'pause', 'pencil', 'play', 'plug-zap', 'plus', 'radio',
   'rectangle-horizontal', 'rectangle-vertical', 'redo-2', 'refresh-cw',
   'remove-formatting', 'rotate-ccw', 'save', 'scan', 'search', 'settings', 'settings-2',
   'shuffle', 'sliders-horizontal', 'sparkles', 'square', 'star', 'trash-2',
-  'undo-2', 'upload', 'video', 'wand-sparkles', 'workflow', 'x',
+  'undo-2', 'upload', 'video', 'volume-2', 'volume-x', 'wand-sparkles', 'workflow', 'x',
 ]);
 
 const assets = new Set(iconNames);

@@ -1,6 +1,6 @@
 // Paint only measured peaks returned by the registered-file waveform owner.
 // The list reads visible rows in a small queue; nothing is inferred or generated.
-export function createGalleryAudioWaveforms({getRoot,request,unavailableText=()=> 'Waveform unavailable'}={}){
+export function createGalleryAudioWaveforms({getRoot,request,pathForId=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/waveform?bins=192',unavailableText=()=> 'Waveform unavailable'}={}){
   const cache=new Map(),pending=new Set();let running=0,epoch=0;
   const key=node=>node.dataset.audioWaveformKey;
   function draw(node,value){
@@ -28,7 +28,7 @@ export function createGalleryAudioWaveforms({getRoot,request,unavailableText=()=
       if(value){if(node.dataset.waveformState!=='ready'||node.dataset.waveformColor!==getComputedStyle(node).color)draw(node,value);continue;}
       if(pending.has(id)||node.dataset.waveformState==='unavailable'||running>=2)continue;
       pending.add(id);running++;const own=epoch;
-      request('/api/gallery/images/'+encodeURIComponent(node.dataset.audioWaveform)+'/waveform?bins=192')
+      request(pathForId(node.dataset.audioWaveform))
         .then(value=>{
           if(!Array.isArray(value?.peaks)||!value.peaks.length||value.peaks.length>512||!value.peaks.every(p=>Number.isFinite(p)&&p>=0&&p<=1)||!Number.isFinite(value.duration)||value.duration<0)throw Error('Waveform unavailable');
           if(own!==epoch)return;if(cache.size>=160)cache.delete(cache.keys().next().value);cache.set(id,value);

@@ -41,6 +41,9 @@
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-section h2 { font-size:14px; font-weight:600; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model { order:0; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-loras] { order:1; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-loras.is-empty:not(:has([data-ci-required-lora])) { gap:0; margin:-6px 0; padding:0; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-loras.is-empty:not(:has([data-ci-required-lora]))>.ci-section-heading { min-height:28px; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-loras.is-empty:not(:has([data-ci-required-lora])) .ci-lora-actions>.button { width:28px; min-width:28px; height:28px; min-height:28px; padding:6px; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-generation { order:2; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-upscale-section { order:3; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-refiner-section { order:4; }

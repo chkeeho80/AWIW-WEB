@@ -11,12 +11,13 @@ const time = value => {
 
 // This view reads the existing registered-file waveform endpoint. It never
 // imports an asset, decodes audio, changes a draft, or replaces the audio owner.
-export function createMusicWaveformView({ getRoot, request, onRangeChange = () => {}, labels = {} } = {}) {
+export function createMusicWaveformView({ getRoot, request, waveformPath, onRangeChange = () => {}, labels = {} } = {}) {
   let root, audio, observer, events, disposed = false, value = {}, previewRange = null;
   const text = (key, fallback) => typeof labels[key] === 'function' ? labels[key]() : labels[key] || fallback;
   const waveforms = createGalleryAudioWaveforms({
     getRoot: () => disposed ? null : root,
     request: path => request(path.replace('?bins=192','?bins=72')),
+    ...(waveformPath ? { pathForId: waveformPath } : {}),
     unavailableText: () => text('unavailable', 'Waveform unavailable'),
   });
   const duration = () => positive(value.sourceDuration) ? value.sourceDuration

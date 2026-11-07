@@ -114,6 +114,8 @@
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-output { order:4; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-post { order:3; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-loras { order:1; display:block; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-loras:has(>.cv-lora-list:empty):not(:has(>.cv-error)) { gap:0; margin:-6px 0; padding:0; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-loras:has(>.cv-lora-list:empty):not(:has(>.cv-error))>.cv-section-heading { min-height:28px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(.field,.cv-check) { font-size:13px; line-height:1.5; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(select,input:not([type=checkbox]):not([type=radio]),.choice-picker-trigger) { min-height:36px; height:36px; font-size:13px; border-radius:8px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] h2 { font-size:14px; }
