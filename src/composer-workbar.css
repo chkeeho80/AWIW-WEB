@@ -51,10 +51,15 @@ body.composer-page :is(.composer-work-mode,.composer-mode-control):is([aria-sele
 .composer-work-dialog.composer-saved-work-dialog header { flex:none; display:flex; align-items:center; justify-content:space-between; margin:0; gap:12px; }
 .composer-work-dialog.composer-saved-work-dialog h2 { margin:0; font-size:14px; font-weight:600; }
 .composer-work-dialog.composer-saved-work-dialog header .composer-icon-button { width:32px; min-width:32px; height:32px; min-height:32px; padding:0; border:0; background:transparent; box-shadow:none; }
-.composer-saved-work-dialog .composer-saved-work-search { display:flex; flex:none; align-items:center; gap:8px; margin:0; padding:0 10px; height:36px; box-sizing:border-box; border:1px solid var(--line); border-radius:5px; background:var(--background); color:var(--muted); }
-body.composer-page .composer-work-dialog.composer-saved-work-dialog .composer-saved-work-search input { flex:1; width:100%; min-width:0; height:100%; padding:0; border:0; border-radius:0; background:transparent; color:var(--ink); font:inherit; font-size:12px; outline:0; box-shadow:none; }
-.composer-saved-work-search:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
-.composer-saved-work-controls { display:flex; align-items:center; gap:10px; justify-content:space-between; flex:none; min-height:28px; }
+.composer-saved-work-dialog .composer-saved-work-search { display:flex; flex:none; align-items:center; gap:8px; margin:0; padding:0 10px; height:36px; box-sizing:border-box; border:1px solid var(--line); border-radius:8px; background:var(--background); color:var(--muted); }
+.composer-work-dialog.composer-saved-work-dialog .composer-saved-work-search>input[type=search],
+:root[data-ui=studio] body #main .composer-work-dialog.composer-saved-work-dialog .composer-saved-work-search>input[type=search] { flex:1 1 0; width:100%; min-width:0; max-width:none; height:100%; min-height:0; margin:0; padding:0; border:0; border-radius:0; background:transparent; color:var(--ink); font:inherit; font-size:13px; outline:0; box-shadow:none; }
+:root[data-ui=studio] #main .composer-saved-work-dialog .composer-saved-work-search { background:var(--surface-2); }
+.composer-saved-work-search>.icon { width:16px; height:16px; flex:none; }
+.composer-saved-work-search:focus-within { border-color:var(--accent); outline:0; box-shadow:none; }
+.composer-saved-work-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; justify-content:space-between; flex:none; min-height:28px; }
+.composer-saved-work-controls>label { display:inline-flex; align-items:center; flex:none; gap:7px; }
+.composer-saved-work-controls input[type=checkbox] { flex:none; width:14px; height:14px; margin:0; }
 .composer-saved-work-controls p { margin:0; color:var(--muted); font-size:11px; line-height:1.6; }
 .composer-saved-work-toggle { flex:none; padding:5px 0 5px 8px; border:0; background:transparent; color:var(--muted); font:inherit; font-size:11px; cursor:pointer; }
 .composer-saved-work-toggle:is(:hover,:focus-visible) { color:var(--accent); }

@@ -30,13 +30,13 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-tags {gap:6px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-tags .button {padding:5px 12px;background:var(--studio-button,var(--surface));}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-assistant-card {flex:none;max-height:38%;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:12px 16px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai {grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 12px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai>.cm-heading {display:contents;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai>.cm-heading h3 {font-size:13px;font-weight:600;color:var(--ink);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai [data-cm-ai-runtime] {grid-column:1/-1;order:3;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai>.cm-actions {justify-content:flex-end;flex-wrap:wrap;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai>:is(details,.cm-error,[data-cm-ai-progress],.cm-ai-candidates) {grid-column:1/-1;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai [data-cm-ai-runtime]:has(.cm-tag) {justify-self:end;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai {display:flex;flex-direction:column;align-items:stretch;gap:8px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ai-toolbar {display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ai-toolbar h3 {display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ai-toolbar h3 .icon {width:16px;height:16px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ai-toolbar>.cm-actions {margin-left:auto;justify-content:flex-end;flex-wrap:wrap;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ai-availability {font-size:12px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ai-details>summary {padding:0;font-size:12px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai [data-cm-ai-runtime] .cm-tag {display:none;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-assistant-card:has(.cm-writing-ai:empty) {display:none;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-theme textarea {min-height:64px;height:68px;}
@@ -59,6 +59,8 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration-warning:empty {display:none;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-empty {border:0;background:transparent;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-preview {padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--background);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-preview:has(audio) {border-color:var(--accent);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-vocal-help>summary {font-size:12px;color:var(--muted);}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-record-name {font-size:12px;color:var(--muted);font-weight:400;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2]>.composer-execution {position:absolute;right:0;bottom:0;width:calc(var(--cm-listen-width,420px) + 2px);min-height:88px;height:auto;padding:12px 20px;flex-direction:column;align-items:stretch;gap:8px;border-left:1px solid var(--line);border-top:0;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2]>.composer-execution .composer-execution-marker {display:none;}
@@ -96,8 +98,6 @@
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history-card:has(.cvoice-history>p):not(:has(.cvoice-error:not(:empty))) {display:none;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history button {min-height:62px;padding:10px 12px;border-radius:9px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-model {padding-bottom:14px;}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-runtime-title {display:flex;align-items:center;justify-content:space-between;gap:10px;}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-runtime-title strong {font-size:13px;font-weight:500;color:var(--muted);}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-readiness {padding:4px 9px;border-radius:20px;background:var(--surface-2,var(--background));font-size:12px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-readiness[data-ready=true] {color:var(--success,var(--accent));background:var(--success-soft,var(--accent-soft));}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-runtime-details {border:0;padding:0;}
@@ -107,6 +107,11 @@
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup-card .cvoice-panel-body {gap:18px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result {gap:12px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-card:has(audio) [data-voice-result] {padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
+:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-card:has(audio) [data-voice-result] {border-color:var(--accent);}
+:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-title {font-size:14px;}
+:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] :is(.cvoice-model-help,.cvoice-preset-help)>summary {font-size:12px;}
+:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] :is(.cvoice-model-help,.cvoice-preset-help)[open] p {padding-top:5px;}
+:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-save-options>.field {margin-top:8px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-empty {padding:12px 16px;text-align:left;border:1px dashed var(--line);border-radius:10px;font-size:12px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history :is(strong,small) {font-size:12px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2]>.composer-execution {position:absolute;right:0;bottom:0;width:calc(var(--cvoice-setup-width,420px) + 2px);min-height:88px;height:auto;padding:12px 22px;flex-direction:column;align-items:stretch;gap:8px;border-left:1px solid var(--line);border-top:0;}
@@ -164,6 +169,7 @@
 :root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-compose-assistance .p-ai-idea>summary {padding:12px 0;background:transparent;color:var(--ink);}
 :root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-materials {align-self:stretch;padding:22px 20px;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;background:var(--surface);box-shadow:none;}
 :root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-heading h2 {font-size:16px;}
+:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-count[data-active="0"] {color:var(--muted);background:transparent;border:0;padding:0;}
 :root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-selected-material {min-height:68px;background:var(--studio-input,var(--surface));border-radius:8px;}
 :root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-material-name {font-size:13px;}
 :root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-search {display:grid;gap:8px;margin-top:14px;}

@@ -177,7 +177,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     if(previousEnvironment!==state.environmentId)state.catalog=null;
     if(host){syncDraft();paintResults();await refresh();}
   }
-  workSession=createComposerWorkSession({kind:'music',deferEmptyWork:true,hasAuthoredContent:value=>Boolean(value.draft?.lyrics?.trim()||value.materials?.theme?.trim()||value.materials?.keyphrase?.trim()||value.jobIds?.length||value.draft?.sourceAssetId||value.writingAi?.runIds?.length),isAuthoringAction:target=>['random-song','random-style','random-materials','shuffle-field','section','duration-recommend','ai-apply','reuse'].includes(target.closest('[data-cm-action]')?.dataset.cmAction),storage,store:workStore,hasLegacyWork:!!(saved?.draft && typeof saved.draft==='object' && !Array.isArray(saved.draft)),getSnapshot:workSnapshot,applySnapshot:applyWorkSnapshot,createSnapshot:()=>({...newComposerEnvironment(state.environments,state.environmentId),draft:restoreMusicDraft({...state.draft,style:'',lyrics:'',folder:'',taskType:'text2music',sourceAssetId:'',sourceRevision:'',repaintingStart:0,repaintingEnd:0}),engineDrafts:clone(state.engineDrafts),durationAuto:state.durationAuto,aceTempoAuto:state.aceTempoAuto,aceLanguageAuto:state.aceLanguageAuto,materials:restoreMaterials(),sound:restoreMusicSound(),styleLocked:false,random:state.random,writingAi:{direction:'',runIds:[],selectedRunId:''},jobIds:[],selectedJobId:''}),duplicateSnapshot:value=>({...value,writingAi:{...value.writingAi,runIds:[],selectedRunId:'',uncertain:false},jobIds:[],selectedJobId:'',generationUncertain:false}),isBusy:()=>hasWork()&&(state.submitting||state.uncertain||state.canceling||state.releasing||state.sourceLoading||state.jobs.some(active)||!!(state.loading&&state.jobIds.length)||writingAi.isBusy()),toast,onChange:()=>{paintToolbar();resumeAsset();}});
+  workSession=createComposerWorkSession({kind:'music',deferEmptyWork:true,onLastClose:()=>workSession.createWork({transient:true}),hasAuthoredContent:value=>Boolean(value.draft?.lyrics?.trim()||value.materials?.theme?.trim()||value.materials?.keyphrase?.trim()||value.jobIds?.length||value.draft?.sourceAssetId||value.writingAi?.runIds?.length),isAuthoringAction:target=>['random-song','random-style','random-materials','shuffle-field','section','duration-recommend','ai-apply','reuse'].includes(target.closest('[data-cm-action]')?.dataset.cmAction),storage,store:workStore,hasLegacyWork:!!(saved?.draft && typeof saved.draft==='object' && !Array.isArray(saved.draft)),getSnapshot:workSnapshot,applySnapshot:applyWorkSnapshot,createSnapshot:()=>({...newComposerEnvironment(state.environments,state.environmentId),draft:restoreMusicDraft({...state.draft,style:'',lyrics:'',folder:'',taskType:'text2music',sourceAssetId:'',sourceRevision:'',repaintingStart:0,repaintingEnd:0}),engineDrafts:clone(state.engineDrafts),durationAuto:state.durationAuto,aceTempoAuto:state.aceTempoAuto,aceLanguageAuto:state.aceLanguageAuto,materials:restoreMaterials(),sound:restoreMusicSound(),styleLocked:false,random:state.random,writingAi:{direction:'',runIds:[],selectedRunId:''},jobIds:[],selectedJobId:''}),duplicateSnapshot:value=>({...value,writingAi:{...value.writingAi,runIds:[],selectedRunId:'',uncertain:false},jobIds:[],selectedJobId:'',generationUncertain:false}),isBusy:()=>hasWork()&&(state.submitting||state.uncertain||state.canceling||state.releasing||state.sourceLoading||state.jobs.some(active)||!!(state.loading&&state.jobIds.length)||writingAi.isBusy()),toast,onChange:()=>{paintToolbar();resumeAsset();}});
   workSession.restoreLocal();
   function syncWriting() {
     if (!host || !hasWork()) return;
@@ -357,7 +357,13 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     if (generate.textContent !== generateLabel) generate.textContent = generateLabel;
     const release = host.querySelector('[data-cm-action=release]'), releaseLabel = tr(state.releasing ? 'releasingMemory' : 'releaseMemory'); release.disabled = !state.catalog || state.releasing || state.submitting || state.jobs.some(active); if (release.textContent !== releaseLabel) release.textContent = releaseLabel;
     host.querySelector('[data-cm-recipe]').disabled = state.submitting;
+    paintHistoryVisibility();
     paintExecution();
+  }
+  function paintHistoryVisibility() {
+    const card=host?.querySelector('.cm-history-card');if(!card)return;
+    card.hidden=!state.jobs.length&&!state.historyError&&!state.loading;
+    if(!state.jobs.length){const markup=state.historyError&&!state.loading?'':`<p class="cm-muted">${esc(tr(state.loading?'refreshingTakes':'noHistory'))}</p>`;if(markup!==historyHtml){host.querySelector('[data-cm-history]').innerHTML=markup;historyHtml=markup;}}
   }
   async function resolveSource(assetId,{initialize=false,force=false}={}) {
     if(!assetId||!state.environmentId)return;
@@ -499,8 +505,9 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     const fileIndex=file?job.files.indexOf(file):-1,registration=job?.assetRegistrations?.[fileIndex];
     if(registration?.status==='failed'&&!job.error)host.querySelector('[data-cm-result-error]').textContent=tr('assetNotLinked',{error:registration.error});
     const history = state.jobs.length ? state.jobs.map(item => `<button type="button" class="cm-history-row" data-cm-action="select" data-value="${esc(item.promptId)}" aria-pressed="${item.promptId === state.selectedId}"><span>${esc(item.name || item.files?.[0]?.filename || item.settings?.style || tr('record'))}</span><small><span>${esc(statusText(item))}</span>${item.settings ? `<span>${esc(musicRecipeName(item.settings.recipeId))}</span>` : ''}<span>${esc(Number.isSafeInteger(item.settings?.seed) ? tr('usedSeed', {seed:item.settings.seed}) : '')}</span></small></button>`).join('') : `<p class="cm-muted">${tr('noHistory')}</p>`;
-    if (history !== historyHtml) { const slot = host.querySelector('[data-cm-history]'), top = slot.scrollTop; slot.innerHTML = history; slot.scrollTop = top; historyHtml = history; }
+    if (state.jobs.length && history !== historyHtml) { const slot = host.querySelector('[data-cm-history]'), top = slot.scrollTop; slot.innerHTML = history; slot.scrollTop = top; historyHtml = history; }
     host.querySelector('[data-cm-history-error]').textContent = state.historyError;
+    paintHistoryVisibility();
   }
   async function loadJob(id) {
     const read = ++detailsRead, value = await api(route('/music/jobs/' + encodeURIComponent(id),composerJobEnvironment(state,id)));

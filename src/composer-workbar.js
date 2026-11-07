@@ -79,7 +79,7 @@ export function renderSavedWorkRow({id='',title='',saveKind='auto',date='',delet
   if(deleted)return '';
   const kind=saveKind==='manual'?'manual':'auto',label=title||workText('untitled');
   const metadata=`<span class="composer-saved-work-meta"><span class="composer-saved-work-badge" data-save-kind="${kind}">${workEscape(workText(kind==='manual'?'manualSaved':'autosaved'))}</span>${date?`<time>${workEscape(date)}</time>`:''}${detail?`<span>${workEscape(detail)}</span>`:''}</span>`;
-  const contents=`${description?`<span class="composer-saved-work-description">${renderIcon(description.icon||'file-text',{size:15})}<span>${workEscape(description.metadata||'')}</span></span>`:''}<strong>${workEscape(label)}</strong>${description?.summary?`<span class="composer-saved-work-excerpt">${workEscape(description.summary)}</span>`:''}${metadata}`;
+  const contents=`${description?`<span class="composer-saved-work-description">${renderIcon(description.icon||'file',{size:15})}<span>${workEscape(description.metadata||'')}</span></span>`:''}<strong>${workEscape(label)}</strong>${description?.summary?`<span class="composer-saved-work-excerpt">${workEscape(description.summary)}</span>`:''}${metadata}`;
   const main=`<button type="button" class="composer-work-dialog-row composer-saved-work-open" ${openAttributes}${openDisabled?' disabled':''}>${contents}</button>`;
   const control=deleteAttributes&&renderComposerIconButton({icon:'trash-2',label:workText('deleteWork',{title:label}),disabled,attributes:deleteAttributes,className:'composer-control-bare composer-saved-work-delete'});
   return `<div class="composer-saved-work-row" data-saved-work="${workEscape(id)}">${main}<div class="composer-saved-work-actions">${control||''}${actionsHtml}</div></div>`;

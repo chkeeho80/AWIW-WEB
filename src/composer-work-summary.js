@@ -28,7 +28,7 @@ export function describeSavedWork(kind,value={}) {
   const promptFormat=kind==='prompt'&&snapshot.authoring_format?workText(snapshot.authoring_format==='tags'?'tagsFormat':'naturalFormat'):'';
   const promptStage=kind==='prompt'&&snapshot.savedView?workText(snapshot.savedView==='final'?'finalStage':'draftStage'):'';
   const metadata=[mode,kind==='voice'?(snapshot.mode==='stt'?'STT':'TTS'):'',model,promptFormat,promptStage,dimensions,duration>0?workText('durationSeconds',{seconds:Math.round(duration*10)/10}):''].filter(Boolean).join(' · ');
-  return {icon:kind==='music'||kind==='radio'||kind==='voice'?'music':kind==='video'||kind==='ai-influencer'?'video':kind==='prompt'?'file-text':'image',metadata:short(metadata,180),summary:short(summary),searchText:text(summary).slice(0,65536)};
+  return {icon:kind==='music'||kind==='radio'||kind==='voice'?'music':kind==='video'||kind==='ai-influencer'?'video':kind==='prompt'?'file':'image',metadata:short(metadata,180),summary:short(summary),searchText:text(summary).slice(0,65536)};
 }
 
 export function savedWorkMatches(kind,value,query='') {

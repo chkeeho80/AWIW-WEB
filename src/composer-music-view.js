@@ -30,15 +30,15 @@ export function renderMusicAuthor({state, esc, button, lockControl, materialSele
   </section>
   <section class="cm-card cm-sound-card">
     <div class="cm-heading composer-panel-header"><h2>${tr('style')}</h2>${button('random-style',tr('randomStyle'))}</div>
-    <div class="cm-ingredient"><label class="field"><span>${tr('stylePreset')}</span><select data-cm-style-preset><option value="">${tr('customStyle')}</option>${musicStyles.map(style => `<option value="${style.id}">${esc(musicStyleName(style))}</option>`).join('')}</select></label>${lockControl('preset',true)}</div>
+    <div class="cm-ingredient"><label class="field"><span class="sr-only">${tr('stylePreset')}</span><select data-cm-style-preset><option value="">${tr('customStyle')}</option>${musicStyles.map(style => `<option value="${style.id}">${esc(musicStyleName(style))}</option>`).join('')}</select></label>${lockControl('preset',true)}</div>
     <details data-cm-style-details data-cm-manual-style${state.sound.preset === 'custom' ? ' open' : ' hidden'}><summary>${tr('editStyle')}</summary><label class="field"><span class="sr-only">${tr('style')}</span><textarea data-cm-field="style" rows="3" maxlength="10000" placeholder="${esc(tr('stylePlaceholder'))}" required>${esc(state.sound.preset === 'custom' ? state.sound.customStyle : state.draft.style)}</textarea></label></details>
     <details data-cm-details="sound"><summary>${tr('soundOptions')}</summary><div class="cm-stack">
       <div class="cm-two">${['instruments','tempo'].map(soundField).join('')}</div>
-      <p class="cm-muted">${tr('voiceSelectionHelp')}</p><p class="cm-muted" data-cm-sound-custom>${tr('customSoundHelp')}</p><p class="cm-muted">${tr('soundHelp')}</p>
+      <p class="cm-muted" data-cm-sound-custom>${tr('customSoundHelp')}</p><p class="cm-muted">${tr('soundHelp')}</p>
       <label class="cm-check"><input type="checkbox" data-cm-style-lock${state.styleLocked ? ' checked' : ''}>${tr('keepStyle')}</label>
       <details class="cm-style-request"><summary>${tr('styleRequest')}</summary><p data-cm-style-preview></p></details>
     </div></details><p class="cm-error" role="alert" data-cm-style-error></p>
-  </section><section class="cm-card cm-vocal-card"><div class="cm-heading composer-panel-header"><h2>${tr('vocalSection')}</h2></div><div class="cm-two">${soundField('vocalist')}${soundField('vocals')}</div><p class="cm-muted">${tr('voiceSelectionHelp')}</p></section>`;
+  </section><section class="cm-card cm-vocal-card"><div class="cm-heading composer-panel-header"><h2>${tr('vocalSection')}</h2></div><div class="cm-two">${soundField('vocalist')}${soundField('vocals')}</div><details class="cm-vocal-help"><summary>${tr('voiceHelpTitle')}</summary><p class="cm-muted">${tr('voiceSelectionHelp')}</p></details></section>`;
   const lyrics = `<section class="cm-card cm-lyrics-card">
     <div class="cm-heading composer-panel-header cm-lyrics-heading">${renderMusicWorkareaHeading('lyrics','studioWritingKicker')}<div class="cm-tags cm-editor-tools" aria-label="${tr('sections')}"><span class="cm-muted">${tr('sections')}</span>${['Verse','Chorus','Bridge','Outro'].map(tag => button('section',tr(tag.toLowerCase()),false,tag)).join('')}</div><span class="cm-muted" data-cm-count></span></div>
     <label class="field"><span class="sr-only">${tr('lyrics')}</span><textarea data-cm-field="lyrics" rows="7" maxlength="50000" placeholder="${esc(tr('lyricsPlaceholder'))}" required>${esc(state.draft.lyrics)}</textarea></label>

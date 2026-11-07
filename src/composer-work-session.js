@@ -28,7 +28,7 @@ export function composerWorkEntry(hash='',kind='') {
 
 // A domain adapter supplies authoring snapshots. Results stay in their existing
 // asset/job stores; closing a tab never removes either a work or an output.
-export function createComposerWorkSession({kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,legacyWorkId,legacyTitle,duplicateSnapshot=copy,isBusy=()=>false,toast=()=>{},onChange=()=>{},acceptsWork=()=>true,deferEmptyWork=false,hasAuthoredContent=()=>false,isAuthoringAction=()=>false}) {
+export function createComposerWorkSession({kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,legacyWorkId,legacyTitle,duplicateSnapshot=copy,isBusy=()=>false,toast=()=>{},onChange=()=>{},onLastClose,acceptsWork=()=>true,deferEmptyWork=false,hasAuthoredContent=()=>false,isAuthoringAction=()=>false}) {
   const key='awiw.composer.works.'+kind+'.v1';
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   let cached,cacheError='';
@@ -283,7 +283,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     const own=lifecycle,next=snapshot===undefined?await createSnapshot():snapshot;
     if(own!==lifecycle||blocked())return false;
     if(!transient)return add(next,title);
-    if(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128){toast(workText('limit'));return false;}
+    if(hasAuthoredContent(next)&&(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128)){toast(workText('limit'));return false;}
     capture();const previousDraft=draftWork,previousActive=draftActive,previousHome=home,previousApplied=appliedWorkId;
     draftWork={id:id(),title:title.slice(0,160),snapshot:copy(next),updatedAt:now(),saveKind:'auto'};draftActive=true;home=false;appliedWorkId='';
     const finish=beginApply();paint();
@@ -366,11 +366,13 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     if(name==='duplicate'){if(home||!current())return;return add(await duplicateSnapshot(copy(current().snapshot)),workText('copy',{title:current().title}));}
     if(name==='activate'||name==='choose'){if(await select(workId))root?.querySelector('[data-work-picker]')?.close();return;}
     if(name==='close'){
-      if(draftWork?.id===workId){capture();if(draftWork){if(draftNeedsRecovery){toast(serverError,{kind:'error'});return;}const wasActive=draftActive;draftWork=null;draftActive=false;if(wasActive){if(state.activeId)await select(state.activeId);else{home=true;appliedWorkId='';}}notify();return;}}
+      if(draftWork?.id===workId){capture();if(draftWork){if(draftNeedsRecovery){toast(serverError,{kind:'error'});return;}const wasActive=draftActive;draftWork=null;draftActive=false;if(wasActive){const next=state.openIds.find(key=>key===state.activeId&&accepts(state.items.find(item=>item.id===key)))||state.openIds.find(key=>accepts(state.items.find(item=>item.id===key)));if(next)await select(next);else{home=true;appliedWorkId='';}}if(!current()&&onLastClose)await onLastClose();notify();return;}}
       capture();const index=state.openIds.indexOf(workId);if(index<0)return;
       const remaining=state.openIds.filter(key=>key!==workId);
       if(workId===state.activeId){if(remaining.length){const matching=remaining.filter(key=>accepts(state.items.find(item=>item.id===key))),next=matching[Math.min(index,matching.length-1)];if(home||!next){state.activeId=next||remaining[0];if(!next){home=true;appliedWorkId='';}}else if(!await select(next))return;}else state.activeId='';}
-      state.openIds=state.openIds.filter(key=>key!==workId);changed();
+      state.openIds=state.openIds.filter(key=>key!==workId);
+      // Closing a saved tab is durable even if its replacement editor cannot load.
+      try{if(!current()&&onLastClose)await onLastClose();}finally{changed();}
     }
   }
   function showHome(){if(applying)return false;capture();home=true;explicitOpenPending=false;notify();return true;}
