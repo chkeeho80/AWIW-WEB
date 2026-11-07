@@ -6,6 +6,8 @@
   --shell-scroll-outset-budget:0px;
 }
 #main .shell-balanced-scroll {
+  /* Measuring an auto gutter can remove its own overflow, then add it back. */
+  scrollbar-gutter:stable!important;
   padding-inline-end:max(0px,calc(var(--shell-scroll-inset) - var(--shell-scrollbar-size)))!important;
 }
 /* Only these zero-margin callers may place their bar into a budgeted outer gap. */
