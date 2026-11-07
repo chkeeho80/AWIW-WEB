@@ -23,12 +23,30 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-results {grid-column:2;grid-row:1;display:flex;flex-direction:column;min-width:0;min-height:0;border:0;background:transparent;container:none;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-results>.cs-pane-heading {display:none;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-character-workspace {display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1fr);gap:0;padding:0;overflow:hidden;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed] .cs-character-workspace[data-cs-result-stage=candidates] {grid-template-columns:minmax(0,1fr);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidates-pane {display:flex;flex-direction:column;min-width:0;min-height:0;padding:20px 0 0;overflow:hidden;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidates-heading {display:flex;flex:none;align-items:center;justify-content:space-between;gap:12px;min-width:0;margin:0 20px 16px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidates-heading h3 {min-width:0;margin:0;font-size:20px;line-height:1.4;font-weight:600;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidates-heading small {margin-left:8px;color:var(--muted);font-size:12px;font-weight:400;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidates-scroll {display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:0 20px 20px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-grid {display:grid;flex:none;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));align-content:start;align-items:stretch;gap:14px;min-width:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-card {display:flex;flex-direction:column;width:100%;max-width:240px;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--surface);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-image {display:grid;place-items:center;flex:none;width:100%;height:260px;min-height:260px;padding:0;margin:0;overflow:hidden;border:0;border-radius:0;background:var(--background);cursor:zoom-in;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-image>img {display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-caption {display:flex;flex:none;flex-direction:column;justify-content:center;gap:4px;min-width:0;height:56px;min-height:56px;padding:8px 10px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-caption strong {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:18px;font-weight:600;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-caption small {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11px;line-height:16px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-actions {display:flex;flex:none;align-items:center;gap:6px;min-width:0;height:50px;min-height:50px;padding:8px 10px;border-top:1px solid var(--line);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-actions>.button {flex:1;min-width:0;height:32px;min-height:32px;padding:6px 8px;font-size:12px;line-height:18px;white-space:nowrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-actions>.button>span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-actions>.composer-icon-button {flex:0 0 28px;width:28px;min-width:28px;height:28px;min-height:28px;padding:6px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-empty {display:flex;flex:1;min-width:0;min-height:240px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-pane {display:flex;flex-direction:column;min-height:0;padding:20px 0 0;border:0;container:character-references / inline-size;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 20px 16px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-heading h3 {margin:0;font-size:20px;font-weight:600;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-progress {margin:0;font-size:12px;color:var(--muted);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-scroll {flex:1;display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0;width:100%;overflow:auto;scrollbar-gutter:stable;padding:0 20px 16px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] :is(.cs-reference-grid--base,.cs-reference-grid--body) {grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-grid--base {grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card {position:relative;display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card.is-reviewing {border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-select {display:flex;flex:1;flex-direction:column;width:100%;min-width:0;min-height:0;padding:0;margin:0;border:0;border-radius:inherit;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;}
@@ -40,10 +58,6 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-state {flex:none;font-size:11px;line-height:1.5;white-space:nowrap;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-image {order:0;height:clamp(150px,calc((var(--awiw-viewport-height,100dvh) - 420px) / 2.8),260px);background:var(--studio-preview,var(--background));}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-select>.cs-reference-image>img {display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=false] .cs-reference-card[data-reference-has-image=false] .cs-reference-image {height:112px;min-height:0;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=false] .cs-reference-pane {min-height:0;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-section {border-color:var(--line);padding-top:10px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-section>summary {font-size:12px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-pane {display:flex;flex-direction:column;flex:none;min-width:0;min-height:0;max-height:none;overflow:visible;padding:16px 18px 12px;border:0;gap:10px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-heading {margin:0;font-size:13px;font-weight:600;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-stage {display:block;flex:none;min-height:0;max-height:none;}
@@ -132,6 +146,7 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-setup-footer {padding:10px 18px;border-top:1px solid var(--line);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] :is(input:not([type=checkbox],[type=range]),select,textarea) {border-radius:8px;font-size:13px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .button {border-radius:7px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .button.primary>.icon {filter:none;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-pane {display:none;flex-direction:column;gap:14px;min-width:0;min-height:0;padding:20px;border-left:1px solid var(--line);background:var(--surface);overflow:auto;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-pane>header {display:flex;align-items:center;justify-content:space-between;gap:10px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-pane h2 {margin:0;font-size:16px;font-weight:600;}
@@ -160,7 +175,6 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-empty {display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-empty .icon {width:32px;height:32px;}
 /* The reference stage keeps its full height after the initial face is chosen. */
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-has-candidates=false] .cs-identity-pane {display:none;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] {grid-template-columns:minmax(280px,var(--workbench-region-size,320px)) minmax(0,1fr);grid-template-rows:minmax(0,1fr);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] .cs-results {grid-row:1/-1;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] .cs-character-workspace {grid-template-columns:minmax(0,1fr) 400px;}
@@ -203,10 +217,10 @@
   :root[data-ui=studio] #main .character-studio[data-character-layout=v2] :is(.cs-model-settings>header,.cs-model-settings-body,.cs-model-settings>footer) {padding-inline:16px;}
 }
 @container character-references (max-width:760px) {
-  :root[data-ui=studio] #main .character-studio[data-character-layout=v2] :is(.cs-reference-grid--base,.cs-reference-grid--body) {grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+  :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-grid--base {grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
 }
 @container character-references (max-width:400px) {
-  :root[data-ui=studio] #main .character-studio[data-character-layout=v2] :is(.cs-reference-grid--base,.cs-reference-grid--body) {grid-template-columns:repeat(2,minmax(0,1fr));}
+  :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-grid--base {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
 :root[data-ui=studio][data-ui-viewport=compact] #main .character-studio[data-character-layout=v2] .cs-workspace {grid-template-columns:280px minmax(0,1fr);padding-inline:12px;}
 :root[data-ui=studio][data-ui-viewport=compact] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=false] {grid-template-columns:280px minmax(0,1fr);grid-template-rows:minmax(360px,1fr) minmax(200px,.8fr);}
@@ -219,8 +233,9 @@
 :root[data-ui=studio][data-ui-viewport=compact] #main .character-studio[data-character-layout=v2] .cs-reference-pane {min-height:700px;overflow:visible;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .cs-workspace {display:flex;flex-direction:column;padding:12px;gap:14px;overflow:auto;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] .cs-character-workspace {display:flex;flex-direction:column;}
-:root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] :is(.cs-setup,.cs-generation,.cs-results,.cs-character-workspace,.cs-reference-pane,.cs-review-pane) {display:flex;flex:none;flex-direction:column;overflow:visible;min-height:0;max-height:none;}
+:root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] :is(.cs-setup,.cs-generation,.cs-results,.cs-character-workspace,.cs-reference-pane,.cs-review-pane,.cs-candidates-pane) {display:flex;flex:none;flex-direction:column;overflow:visible;min-height:0;max-height:none;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .cs-reference-scroll {overflow:visible;}
+:root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .cs-candidates-scroll {flex:none;overflow:visible;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .cs-progress-steps {overflow:auto;gap:20px;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .cs-progress-steps li {min-width:140px;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .workbench-region-rail {display:none;}
