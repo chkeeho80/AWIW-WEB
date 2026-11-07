@@ -12,7 +12,7 @@ const identifier = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9
 // late result from another image from changing the current editor.
 export function createImageEditGuidance({ fetcher, notify = () => {}, pollMs = 1200 } = {}) {
   let context = {}, key = '', revision = 0, attached = false, status = null, modelId = '', run = null;
-  let state = 'idle', error = '', notice = '', selected = '', timer, getController, pendingStart = null, started = false, autoQueued = null;
+  let state = 'idle', error = '', notice = '', selected = '', timer, getController, pendingStart = null, started = false;
   const retirements = new Set();
   const ownedRuns = new Map();
   const base = env => `/api/comfy/environments/${encodeURIComponent(env)}/image/edit/guidance`;
@@ -23,10 +23,12 @@ export function createImageEditGuidance({ fetcher, notify = () => {}, pollMs = 1
     && value.source?.id === context.source?.id && value.source?.environmentId === context.environmentId
     && /^[a-f0-9]{64}$/.test(value.source.sha256 || '')
     && value.source.width === context.source.width && value.source.height === context.source.height;
-  const available = method => ['remove','modify','add'].includes(method) ? context.catalog?.editing?.available === true
+  const recommendationScopeReady = () => !['flux3-reference-edit','moss-reference-edit'].includes(context.engine);
+  const available = method => recommendationScopeReady() && (['remove','modify','add'].includes(method) ? context.catalog?.editing?.available === true
     : methods.includes(method) && context.catalog?.editing?.nativeGuidedGeneration?.available === true && context.catalog?.structureGuide?.modes?.some(row=>row.mode===method&&(row.available===true||row.importAvailable===true))
-      || method === 'canny' && context.catalog?.editing?.nativeInpaint?.available === true && context.catalog?.structureGuide?.available === true && context.catalog.structureGuide.mode === 'canny';
+      || method === 'canny' && context.catalog?.editing?.nativeInpaint?.available === true && context.catalog?.structureGuide?.available === true && context.catalog.structureGuide.mode === 'canny');
   const methodReadiness = method => {
+    if (!recommendationScopeReady()) return 'engine';
     if (['remove','modify','add'].includes(method)) return available(method) ? '' : 'unavailable';
     if (!available(method)) return 'unavailable';
     const capability=context.catalog?.structureGuide?.modes?.find(row=>row.mode===method)||(method==='canny'?context.catalog?.structureGuide:null);
@@ -69,31 +71,30 @@ export function createImageEditGuidance({ fetcher, notify = () => {}, pollMs = 1
         throw issue;
       }
     })();
-    entry.task=task;retirements.add(task);const done=()=>{retirements.delete(task);entry.task=null;};task.then(done,done);return task;
+    entry.task=task;retirements.add(task);const done=()=>{retirements.delete(task);entry.task=null;if(attached)notify();};task.then(done,done);return task;
   }
   function invalidate(cancelPrevious = true) {
     const oldRun = run, oldEnv = context.environmentId;
-    revision++; clearTimeout(timer); getController?.abort(); run = null; selected = ''; notice = ''; error = ''; state = 'idle'; autoQueued = null;
+    revision++; clearTimeout(timer); getController?.abort(); run = null; selected = ''; notice = ''; error = ''; state = 'idle';
     // Keep a quick POST admission alive until its ID arrives, then cancel it
     // when obsolete. Aborting before admission would lose ownership of the run.
     if(cancelPrevious)void retire(oldEnv, oldRun).catch(() => {});
   }
-  async function loadStatus(auto = false) {
-    if (!context.environmentId || !context.source || !attached) return;
+  async function loadStatus() {
+    if (!context.environmentId || !context.source || !attached || active(run)) return;
     const own = revision, env = context.environmentId; state = 'loading'; error = ''; notify();
     getController?.abort(); getController = new AbortController();
     try {
-      if(auto&&pendingStart)await pendingStart.catch(()=>{});
+      if(pendingStart)await pendingStart.catch(()=>{});
       await Promise.all([...ownedRuns.values()].map(item=>retire(item.env,item.value)));
       if(!current(own))return;
       const next = await request(env, '/status', undefined, getController.signal);
       if (!current(own)) return;
       status = next;
       if (!status.models?.some(model => model.id === modelId)) modelId = next.analysisModelId || status.models?.find(model => model.available && model.canAnalyze)?.id || '';
-      state = 'idle'; notify();
-      if (auto && next.available && next.analysisModelId===modelId && !selectedModel()?.experimental && selectedModel()?.available && selectedModel()?.canAnalyze && !context.blocked) {
-        if(pendingStart)autoQueued=revision;else await analyze(false);
-      }
+      // Availability checks never admit inference. Keep an already accepted,
+      // source-bound report visible while refreshing its model availability.
+      state = run?.status==='complete'&&bound(run)?'complete':'idle'; notify();
     } catch (issue) {
       if (current(own) && issue.name !== 'AbortError') { status = null; state = 'failed'; error = tr('unavailable'); notify(); }
     }
@@ -103,8 +104,9 @@ export function createImageEditGuidance({ fetcher, notify = () => {}, pollMs = 1
     const nextKey = next.source ? `${next.environmentId}:${next.source.id}:${getLocale()}` : '';
     if (key !== nextKey) { invalidate(); key = nextKey; status = null; started = false; }
     context = next;
+    if(selected&&!available(selected)){selected='';notice='';}
     if(selected && (['remove','modify','add'].includes(selected)?next.generationMode==='guided'||next.operation!==selected:next.generationMode==='guided'?next.guideMode!==selected:next.engine!=='native-inpaint'||next.operation!=='modify'||!next.guideEnabled))selected='';
-    if (nextKey && !started && !next.blocked && next.catalog) { started = true; void loadStatus(true); }
+    if (nextKey && !started && !next.blocked && next.catalog) { started = true; void loadStatus(); }
   }
   function accept(value) {
     if (!identifier(value?.id) || !bound(value)) throw new Error(tr('failed'));
@@ -132,7 +134,7 @@ export function createImageEditGuidance({ fetcher, notify = () => {}, pollMs = 1
   async function analyze(refresh = true) {
     if (context.blocked || active(run) || pendingStart || !context.source || !attached) return;
     const statusRevision=revision,sourceKey=key,chosenModel=modelId;
-    if (refresh) await loadStatus(false);
+    if (refresh) await loadStatus();
     if(!current(statusRevision)||key!==sourceKey||modelId!==chosenModel||active(run)||pendingStart)return;
     if (!attached || context.blocked || (!status?.available&&status?.code!=='edit_guidance_model_unavailable') || !selectedModel()?.available || !selectedModel()?.canAnalyze) { notify(); return; }
     const own = ++revision, env = context.environmentId, body = { sourceId:context.source.id, modelId, language:getLocale() };
@@ -143,7 +145,7 @@ export function createImageEditGuidance({ fetcher, notify = () => {}, pollMs = 1
       if (!current(own)) { await retire(env, data.run); return; }
       accept(data.run); if (active(run)) void poll(own);
     } catch (issue) { if (current(own) && issue.name !== 'AbortError') { state = 'failed'; error = issue.message || tr('failed'); notify(); } }
-    finally { if (pendingStart === task) pendingStart = null; if(autoQueued===revision&&attached){autoQueued=null;void loadStatus(true);} }
+    finally { if (pendingStart === task) pendingStart = null; if(attached)notify(); }
   }
   async function cancel() {
     const value = run, env = context.environmentId, admission = pendingStart;
@@ -164,19 +166,30 @@ export function createImageEditGuidance({ fetcher, notify = () => {}, pollMs = 1
   function markup() {
     if (!context.source) return '';
     const busy = state === 'loading' || state === 'analyzing', analysis = state === 'complete' && bound(run) ? run.analysis : null, model = selectedModel();
-    const control = renderComposerIconButton({icon:busy?'x':'rotate-ccw',label:tr(busy?'cancel':analysis?'reanalyze':'analyze'),disabled:state==='loading'||(!busy&&(context.blocked||!model?.available||!model?.canAnalyze)),attributes:`data-ie-action="${busy?'cancel-guidance':'analyze-guidance'}"`});
+    const disabled=state==='loading'||!busy&&(context.blocked||pendingStart||retirements.size||!model?.available||!model?.canAnalyze);
+    const control = `<button type="button" class="button ie-guidance-analyze" data-ie-action="${busy?'cancel-guidance':'analyze-guidance'}"${disabled?' disabled':''}>${esc(tr(busy?'cancel':analysis?'reanalyze':'analyze'))}</button>`;
+    const refresh=renderComposerIconButton({icon:'refresh-cw',label:tr('refresh'),disabled:busy||context.blocked||Boolean(pendingStart)||retirements.size>0,attributes:'data-ie-action="refresh-guidance"'});
+    const helpButton=renderComposerIconButton({icon:'circle-info',label:tr('allHelp'),attributes:'data-ie-action="open-dialog" data-value="guidance-help"'});
+    const resultButton=analysis?renderComposerIconButton({icon:'circle-info',label:tr('resultsTitle'),attributes:'data-ie-action="open-dialog" data-value="guidance-results"'}):'';
     const help = method => `<div class="ie-guidance-help-row" data-ie-guidance-method="${method}"><dt>${esc(tr(method+'Title'))}${readinessLabel(method)}</dt><dd>${esc(tr(method+'Help'))}</dd></div>`;
-    return `<section class="ie-guidance" data-ie-guidance-state="${state}" data-ie-guidance-run="${esc(run?.id||'')}" data-ie-guidance-source="${esc(context.source.id)}" aria-label="${esc(tr('title'))}"><div class="ie-guidance-heading"><h3>${esc(tr('title'))}</h3>${control}</div>
-      <p class="ie-guidance-summary" role="status">${esc(busy?tr(state==='loading'?'loading':'analyzing'):analysis?analysis.summary:notice||tr('intro'))}</p>
+    const chip=item=>{
+      const label=tr(item.method+'Title'),readiness=methodReadiness(item.method),description=[item.reason,readiness?tr('readiness_'+readiness):''].filter(Boolean).join(' · '),attributes=`data-ie-guidance-method="${item.method}" data-ie-guidance-readiness="${readiness}" title="${esc(description)}" aria-label="${esc(label+': '+description)}"`;
+      return available(item.method)?`<button type="button" class="button ie-guidance-chip" data-ie-action="use-guidance" data-value="${item.method}" aria-pressed="${selected===item.method}" ${attributes}${context.blocked?' disabled':''}>${esc(label)}</button>`:`<span class="ie-guidance-chip is-unavailable" ${attributes}>${esc(label)}</span>`;
+    };
+    const cautions=Array.isArray(analysis?.cautions)?analysis.cautions.filter(item=>typeof item==='string'):[];
+    return `<section class="ie-guidance" data-ie-guidance-state="${state}" data-ie-guidance-run="${esc(run?.id||'')}" data-ie-guidance-source="${esc(context.source.id)}" aria-label="${esc(tr('title'))}"><div class="ie-guidance-heading"><h3>${esc(tr('title'))}</h3><div class="ie-guidance-heading-actions">${resultButton}${control}</div></div>
+      <div class="ie-guidance-model-row"><select data-ie-field="guidanceModel" aria-label="${esc(tr('model'))}" ${context.blocked||state==='loading'?'disabled':''}>${(status?.groups||[{models:status?.models||[]}]).map(group=>`<optgroup label="${esc(group.label||'Local AI')}">${(group.models||[]).map(item=>`<option value="${esc(item.id)}" ${item.id===modelId?'selected':''}>${esc(item.name||item.id)}${item.experimental?' · '+esc(tr('experimental')):''}</option>`).join('')}</optgroup>`).join('')}</select>${refresh}${helpButton}</div>
+      ${busy||analysis||notice?`<p class="ie-guidance-summary" role="status">${esc(busy?tr(state==='loading'?'loading':'analyzing'):analysis?analysis.summary:notice)}</p>`:''}
       ${error?`<p class="ie-guidance-error" role="status">${esc(error)}</p>`:''}
       ${!busy&&!analysis&&!error&&status?.code?`<p class="ie-guidance-note" role="status">${esc(tr('error_'+status.code)===('imageEditGuidance.error_'+status.code)?status.reason||tr('unavailable'):tr('error_'+status.code))}</p>`:''}
-      ${analysis?`<div class="ie-guidance-recommendations">${analysis.recommendations.map(item=>`<article data-ie-guidance-method="${item.method}"><div><h4>${esc(tr(item.method+'Title'))}</h4>${readinessLabel(item.method)}<p>${esc(item.reason)}</p></div>${available(item.method)?`<button type="button" class="button" data-ie-action="use-guidance" data-value="${item.method}" aria-pressed="${selected===item.method}" ${context.blocked?'disabled':''}>${esc(tr(selected===item.method?'selected':'use'))}</button>`:''}<p class="ie-guidance-effect">${esc(tr(item.method+'Help'))}</p></article>`).join('')}</div>${analysis.cautions?.length?`<p class="ie-guidance-caution">${analysis.cautions.map(esc).join(' · ')}</p>`:''}`:''}
+      ${analysis?`<div class="ie-guidance-recommendations">${analysis.recommendations.map(chip).join('')}</div>`:''}
+      ${analysis&&!recommendationScopeReady()?`<p class="ie-guidance-note" data-ie-guidance-scope>${esc(tr('scopeHelp'))}</p>`:''}
       ${notice&&analysis?`<p class="ie-guidance-note" role="status">${esc(notice)}</p>`:''}
-      <details class="ie-guidance-model" data-ie-disclosure="guidance-model"><summary>${esc(tr('modelOptions'))}${model?` · ${esc(model.name)}`:''}</summary><label class="field"><span>${esc(tr('model'))}</span><select data-ie-field="guidanceModel" ${context.blocked||state==='loading'?'disabled':''}>${(status?.groups||[{models:status?.models||[]}]).map(group=>`<optgroup label="${esc(group.label||'Local AI')}">${(group.models||[]).map(item=>`<option value="${esc(item.id)}" ${item.id===modelId?'selected':''}>${esc(item.name||item.id)}${item.experimental?' · '+esc(tr('experimental')):''}</option>`).join('')}</optgroup>`).join('')}</select></label><p>${esc(model?.reason||(!model?tr('noModel'):tr(context.generationMode==='guided'?'manualGuided':'manual')))}</p><button type="button" class="button" data-ie-action="refresh-guidance" ${busy?'disabled':''}>${esc(tr('refresh'))}</button></details>
-      <details class="ie-guidance-tools" data-ie-disclosure="guidance-tools"><summary>${esc(tr('allHelp'))}</summary><dl>${methods.map(help).join('')}</dl></details>
+      ${analysis?`<dialog class="ie-dialog ie-guidance-results-dialog" data-ie-dialog="guidance-results" aria-labelledby="ie-guidance-results-title"><header class="ie-dialog-heading"><h3 id="ie-guidance-results-title">${esc(tr('resultsTitle'))}</h3>${renderComposerIconButton({icon:'x',label:tr('closeResults'),attributes:'data-ie-action="close-dialog" data-value="guidance-results"'})}</header><p class="ie-guidance-result-summary">${esc(analysis.summary)}</p><div class="ie-guidance-result-recommendations">${analysis.recommendations.map(item=>`<article data-ie-guidance-method="${item.method}"><h4>${esc(tr(item.method+'Title'))}${readinessLabel(item.method)}</h4><p>${esc(item.reason)}</p></article>`).join('')}</div>${cautions.length?`<section class="ie-guidance-result-cautions"><h4>${esc(tr('cautionsTitle'))}</h4><ul>${cautions.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}</dialog>`:''}
+      <dialog class="ie-dialog ie-guidance-help-dialog" data-ie-dialog="guidance-help" aria-labelledby="ie-guidance-help-title"><header class="ie-dialog-heading"><h3 id="ie-guidance-help-title">${esc(tr('allHelp'))}</h3>${renderComposerIconButton({icon:'x',label:tr('close'),attributes:'data-ie-action="close-dialog" data-value="guidance-help"'})}</header><p>${esc(tr('intro'))}</p><p class="ie-guidance-model-advice">${esc(model?.reason||(!model?tr('noModel'):tr(context.generationMode==='guided'?'manualGuided':'manual')))}</p><dl>${methods.map(help).join('')}</dl></dialog>
     </section>`;
   }
   function deactivate() { attached = false; invalidate(); key=''; status=null; started=false; }
-  return { update, markup, analyze, cancel, chooseModel, chooseMethod, deactivate, refresh:()=>loadStatus(false),
+  return { update, markup, analyze, cancel, chooseModel, chooseMethod, deactivate, refresh:()=>loadStatus(),
     stopForGeneration:()=>state==='analyzing'||active(run)||pendingStart||ownedRuns.size?cancel():Promise.resolve(), snapshot:()=>({state,sourceId:context.source?.id,modelId,selected,run:run?structuredClone(run):null}) };
 }

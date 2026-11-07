@@ -111,6 +111,92 @@
 :root[data-ui=studio] #main .image-editor-workspace .ie-result-actions .button { min-height:34px; padding:7px 9px; white-space:normal; border-radius:8px; font-size:12px; }
 :root[data-ui=studio] #main .image-editor-workspace :is(.ie-controls,.ipp-lut-controls) :is(input:not([type=checkbox]):not([type=range]),select) { min-height:34px; font-size:13px; border-radius:8px; }
 :root[data-ui=studio] #main .image-editor-workspace :is(.ie-help,.ie-mask-summary,.ie-controls p,.ipp-field) { font-size:12px; line-height:1.55; }
+/* AI authoring: three exposed groups, compact execution, secondary dialogs. */
+:root[data-ui=studio] #main .image-editor-workspace .ie-authoring-group { display:block; margin:0; padding:0; border:0; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-authoring-group + .ie-authoring-group { margin-top:18px; padding-top:18px; border-top:1px solid var(--line); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-step-heading { justify-content:space-between; margin:0 0 12px; min-height:22px; font-size:14px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-step-heading .composer-icon-button { width:24px; height:24px; min-height:24px; padding:3px; border:0; background:transparent; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-method-cards { margin:0; gap:7px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-method-cards .ie-method-card { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:7px; min-height:64px; padding:10px 5px; font-size:12px; white-space:normal; line-height:1.4; border:1px solid var(--line); background:var(--surface); color:var(--muted); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-method-card > .icon { width:17px; height:17px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-method-cards .ie-method-card[aria-pressed=true] { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance { margin:12px 0 0; padding:10px 0 0; border-top:1px solid var(--line); border-bottom:0; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-heading h3 { font-size:12px; color:var(--muted); font-weight:500; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-heading .button:not(.composer-icon-button) { min-height:30px; padding:5px 10px; font-size:12px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-model-row { display:flex; align-items:center; gap:5px; margin-top:8px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-model-row select { flex:1; min-width:0; width:100%; min-height:30px; padding:4px 8px; font-size:12px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-model-row .composer-icon-button { flex:none; width:28px; height:28px; min-height:28px; padding:5px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-summary { margin:7px 0 0; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-heading-actions { display:flex; align-items:center; gap:5px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-heading-actions .composer-icon-button { width:26px; height:26px; min-height:26px; padding:4px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-recommendations { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-chip { display:inline-flex; align-items:center; min-height:28px; padding:5px 8px; border:1px solid var(--line); border-radius:7px; background:var(--surface); font-size:11px; line-height:1.4; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-chip[aria-pressed=true] { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-chip.is-unavailable { color:var(--muted); opacity:.65; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-results-dialog > :is(p,div,section) { margin:16px 20px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-results-dialog h4 .ie-guidance-availability { display:block; max-width:none; margin-top:4px; font-size:11px; font-weight:400; color:var(--muted); text-align:left; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-results-dialog article + article { margin-top:18px; padding-top:16px; border-top:1px solid var(--line); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-selection-row { display:grid; gap:10px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-tools { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-tools .button { min-width:0; min-height:32px; padding:6px 4px; font-size:11px; white-space:nowrap; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-brush { display:grid; grid-template-columns:auto minmax(0,1fr) 25px; gap:10px; align-items:center; max-width:none; min-width:0; width:100%; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-brush input { margin:0; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-brush output { text-align:right; font-size:12px; color:var(--muted); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-selection-bottom .composer-icon-button { min-height:28px; height:28px; width:28px; padding:5px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-selection-bottom .ie-mask-summary { flex:1; margin:0; font-size:11px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-instruction { display:block; margin:0; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-instruction > span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-instruction textarea { min-height:104px; margin:0; padding:10px 12px; font-size:13px; line-height:1.6; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guide-section { padding-top:10px; margin-top:10px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guide-section > .ie-option-row { flex-wrap:nowrap; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guide-section .field { margin-top:8px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-scene { margin:10px 0 0; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-scene > h4 { display:none; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-language-assist { margin-top:10px; padding-top:10px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-assistance-status-row { display:flex; align-items:center; justify-content:space-between; gap:7px; flex-wrap:wrap; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-assistance-status { font-size:11px; color:var(--muted); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-assistance-actions { display:flex; align-items:center; gap:4px; margin-left:auto; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-assistance-icon { width:28px; height:28px; min-height:28px; display:inline-flex; align-items:center; justify-content:center; padding:4px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-assistance-actions .ie-prepare-button { min-height:28px; padding:5px 8px; font-size:11px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-prepared-preview { margin-top:10px; background:var(--background); border-color:var(--line); padding:10px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-prepared-preview .field { margin-top:0; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-prepared-review-row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-prepared-review-row .button { min-height:28px; padding:5px 8px; font-size:11px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-reference-attached { display:flex; gap:8px; align-items:center; width:100%; padding:6px; margin-top:10px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-reference-attached img { width:32px; height:32px; object-fit:cover; border-radius:4px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-reference-attached span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-dock-setup { flex:none; display:grid; gap:8px; padding:12px 18px 0; border-top:1px solid var(--line); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-engine-summary { display:flex; align-items:center; gap:7px; font-size:12px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-settings-button { margin-left:auto; width:28px; height:28px; min-height:28px; padding:5px; background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-settings-button .icon { filter:none; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-model-readiness { color:var(--muted); font-size:10px; white-space:nowrap; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-model-readiness[data-ready=true] { border-radius:20px; padding:3px 7px; color:var(--success-ink,#8edcaf); background:var(--success-soft,#194232); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-memory-summary { display:flex; align-items:center; gap:8px; width:100%; padding:7px 9px; min-height:30px; color:var(--muted); font-size:11px; border:1px solid var(--line); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-memory-summary strong { margin-left:auto; color:var(--ink); font-size:11px; font-weight:500; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-generation-dock { border-top:0; padding-top:10px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-generation-dock[data-active=false]:not([data-state=failed]):not([data-state=disconnected]) :is(.composer-execution-marker,.composer-execution-heading) { display:none; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-generation-dock .creation-dock-status:has([data-composer-detail][hidden]):not(:has(.ie-status > *)) { display:none; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-guidance-help-dialog > :is(p,dl) { margin:16px 20px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-dialog .ie-numeric-grid { display:grid; grid-template-columns:110px minmax(0,1fr) minmax(0,1fr); align-items:center; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-dialog .ie-numeric-grid .field { max-width:none; min-width:0; margin:0; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-generation-dock .composer-execution-main > .composer-execution-title { display:none; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-canvas-views { display:flex; gap:4px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-canvas-views .button { padding:5px 10px; min-height:28px; font-size:12px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-canvas-views .button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); border-color:transparent; }
+:root[data-ui=studio] #main .image-editor-workspace :is(.ie-dialog,.ie-assistance-dialog) { box-sizing:border-box; width:min(680px,calc(100vw - 48px)); max-width:none; max-height:calc(100dvh - 80px); padding:0; margin:auto; border:1px solid var(--line); border-radius:14px; color:var(--ink); background:var(--surface); box-shadow:0 20px 60px #0006; }
+:root[data-ui=studio] #main .image-editor-workspace :is(.ie-dialog,.ie-assistance-dialog)::backdrop { background:#0008; }
+:root[data-ui=studio] #main .image-editor-workspace :is(.ie-dialog,.ie-assistance-dialog) > header { display:flex; justify-content:space-between; align-items:center; gap:14px; padding:16px 20px; border-bottom:1px solid var(--line); }
+:root[data-ui=studio] #main .image-editor-workspace :is(.ie-dialog,.ie-assistance-dialog) h3 { font-size:15px; margin:0; }
+:root[data-ui=studio] #main .image-editor-workspace :is(.ie-dialog,.ie-assistance-dialog) h4 { font-size:13px; margin:0 0 10px; }
+:root[data-ui=studio] #main .image-editor-workspace :is(.ie-dialog-body,.ie-assistance-dialog-body) { padding:20px; overflow:auto; max-height:calc(100dvh - 225px); font-size:13px; line-height:1.6; }
+:root[data-ui=studio] #main .image-editor-workspace :is(.ie-dialog,.ie-assistance-dialog) footer { display:flex; justify-content:flex-end; padding:12px 20px; border-top:1px solid var(--line); }
+:root[data-ui=studio] #main .image-editor-workspace :is(.ie-dialog,.ie-assistance-dialog) .field { display:grid; gap:7px; margin-top:12px; }
+:root[data-ui=studio] #main .image-editor-workspace :is(.ie-dialog,.ie-assistance-dialog) :is(input:not([type=checkbox]),select,textarea) { width:100%; box-sizing:border-box; min-width:0; font-size:13px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-engine-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-engine-choices .button { min-height:44px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-engine-choices [aria-pressed=true] { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
+:root[data-ui=studio] #main .image-editor-workspace .ie-dialog .ie-edit-options { margin-top:18px; padding-top:16px; }
+:root[data-ui=studio] #main .image-editor-workspace .ie-dialog .ie-reference > h4 { display:none; }
 @media(max-width:1400px) {
   :root[data-ui=studio] #main .image-editor-workspace .ie-layout { --ie-settings-width:340px; --ie-results-width:270px; }
   :root[data-ui=studio] #main .image-editor-workspace .ipp-workspace { --ipp-inspector:340px; }
