@@ -1,6 +1,7 @@
 import { t, getLocale } from './i18n.js';
 import { musicStyles, musicStyleName, musicThemeIdeas, musicSoundChoices } from './music-writing-materials.js';
 import { musicRecipeName } from './music-engine-drafts.js';
+import { composerOutputText, renderComposerOutputSettings } from './composer-output-settings.js';
 
 const tr = (key,values) => t(`composerMusic.${key}`,values);
 const helpIcon = (key,esc) => `<span class="cm-inline-help" role="note" tabindex="0" title="${esc(tr(key))}" aria-label="${esc(tr(key))}"><img class="icon" src="/public/icons/circle-info.svg" alt=""></span>`;
@@ -47,7 +48,7 @@ export function renderMusicAuthor({state, esc, button, lockControl, materialSele
   return { setup, lyrics };
 }
 
-export function renderMusicGeneration({state, esc, button, number, select, renderDuration}) {
+export function renderMusicGeneration({state, esc, button, number, select, renderDuration, outputFolder}) {
   const aceChoice = key => `<label class="field"><span>${tr(`ace_${key}`)}</span><select data-cm-field="${key}"></select></label>`;
   return `<section class="cm-card cm-generation-card">
     <div class="cm-heading composer-panel-header cm-engine-heading"><h2>${tr('musicEngine')}</h2><span class="cm-engine-ready creation-model-readiness" data-cm-engine-ready role="status"></span><span class="sr-only" data-cm-engine-name>${esc(musicRecipeName(state.draft.recipeId))}</span></div>
@@ -62,10 +63,7 @@ export function renderMusicGeneration({state, esc, button, number, select, rende
         <p class="cm-error" data-cm-repaint-error role="alert"></p>
       </div>
     </section>
-    <section class="cm-output-settings" aria-label="${esc(tr('generation'))}">
-      <label class="field"><span class="cm-label-with-help">${tr('format')}${helpIcon('formatHelp',esc)}</span><select data-cm-field="format" required aria-label="${esc(tr('format'))}"></select></label>
-      <label class="field"><span class="cm-label-with-help">${tr('folder')}${helpIcon('folderHelp',esc)}</span><input data-cm-field="folder" value="${esc(state.draft.folder)}" maxlength="180" placeholder="${esc(tr('folderPlaceholder'))}" aria-label="${esc(tr('folder'))}"></label>
-    </section>
+    ${renderComposerOutputSettings({className:'cm-output-settings',format:`<label class="field"><span class="cm-label-with-help">${esc(composerOutputText('format'))}${helpIcon('formatHelp',esc)}</span><select data-cm-field="format" required aria-label="${esc(composerOutputText('format'))}"></select></label>`,folder:outputFolder})}
     <details class="cm-generation-options" data-cm-details="generation"><summary>${tr('advanced')}</summary><div class="cm-stack">
       <section class="cm-engine-files"><header class="cm-settings-card-heading"><h3 data-cm-checkpoint-summary>${tr('engineCheckpoint',{engine:musicRecipeName(state.draft.recipeId)})}</h3><div class="cm-actions">${button('refresh',tr('refresh'))}${button('hub',tr('hub'))}</div></header><label class="field"><span class="sr-only" data-cm-checkpoint-label>${tr('checkpoint')}</span><select data-cm-field="checkpoint" required></select></label><p class="cm-muted" data-cm-engine-help></p></section>
       <div class="cm-sampling-values">${number('steps',tr('steps'),1,10000)}${number('seed',tr('seed'),0,Number.MAX_SAFE_INTEGER)}<label class="cm-check"><input type="checkbox" data-cm-field="random"${state.random ? ' checked' : ''}>${tr('random')}</label></div>

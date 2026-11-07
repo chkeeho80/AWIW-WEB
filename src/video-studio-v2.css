@@ -111,14 +111,9 @@
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-timing-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-timing { order:2; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-audio { order:3; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-output { order:4; gap:10px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-output-options { display:grid; grid-template-columns:minmax(100px,1fr) auto; align-items:end; gap:12px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-output-options>.cv-check { min-height:36px; white-space:nowrap; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-output>.cv-generation-save { padding:0; margin:0; border:0; order:0; gap:6px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-output [data-cv-output-path] { display:block; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--muted); font-size:11px; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-output { order:4; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-post { order:3; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-loras { order:1; display:block; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-generation-save { order:5; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(.field,.cv-check) { font-size:13px; line-height:1.5; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(select,input:not([type=checkbox]):not([type=radio]),.choice-picker-trigger) { min-height:36px; height:36px; font-size:13px; border-radius:8px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] h2 { font-size:14px; }

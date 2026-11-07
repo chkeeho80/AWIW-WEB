@@ -20,6 +20,7 @@ import { createComposerLoraPicker } from './composer-lora-picker.js';
 import { resolveComposerLoraAsset, safeComposerLoraPreviewUrl } from './composer-lora-assets.js';
 import { hasPromptTrigger, insertPromptTriggers, relativeOutputFolder } from './composer-prompt-tools.js';
 import { createFolderPicker } from './folder-picker.js';
+import { composerOutputText, renderComposerOutputFolder } from './composer-output-settings.js';
 import { requestedVideoFrameCount, videoDurationOptions, videoFrameLimits, videoFpsLimits } from './composer-video-duration.js';
 import { videoDurationGuidance } from './composer-video-guidance.js';
 import { renderVideoDurationGuidance } from './composer-video-guidance-view.js';
@@ -930,7 +931,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const output=state.catalog?.options?.output||{},root=output.root||'',folder=state.draft.output.folder;
     const automatic='AWIW/Video/'+(state.draft.recipeId||'…')+'/YYYY-MM-DD',relative=folder||automatic;
     const destination=root?root.replace(/[\\/]$/,'')+(root.includes('\\')?'\\':'/')+relative.replace(/[\\/]/g,root.includes('\\')?'\\':'/'):relative;
-    return `<section class="cv-section cv-generation-save"><div class="field"><label for="cv-output-folder">${tr('saveFolder')}</label><div class="cv-output-folder-input"><input id="cv-output-folder" type="text" data-cv-field="output.folder" value="${esc(folder)}" maxlength="180" placeholder="${tr('automaticFolder')}" spellcheck="false" aria-describedby="cv-output-help">${button('browse-output',tr('browseOutput'),{text:true,disabled:!root||!output.browseable})}</div></div><code data-cv-output-path title="${esc(destination)}">${esc(destination)}</code><p id="cv-output-help" class="sr-only">${tr('saveFolderHelp')}</p></section>`;
+    return renderComposerOutputFolder({id:'cv-output-folder',value:folder,fieldAttributes:'data-cv-field="output.folder"',pathAttributes:'data-cv-output-path',browseAttributes:'data-cv-action="browse-output"',resetAttributes:'data-cv-action="reset-output"',canBrowse:Boolean(root&&output.browseable),destination,help:tr('saveFolderHelp'),className:'cv-generation-save'});
   }
   function paintForm() {
     const form = host?.querySelector('.cv-form'); if (!form) return;
@@ -1431,7 +1432,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       seconds.min = durationOptions.minSeconds??''; seconds.max = durationOptions.inputMaxSeconds??durationOptions.maxSeconds??'';
       paintDurationControls(key==='duration'?value:undefined);
     }
-    if(key==='output.folder'){const template=document.createElement('div');template.innerHTML=outputFolderView();const path=host.querySelector('[data-cv-output-path]'),text=template.querySelector('[data-cv-output-path]').textContent;path.textContent=text;path.title=text;}
+    if(key==='output.folder'){const template=document.createElement('div');template.innerHTML=outputFolderView();const path=host.querySelector('[data-cv-output-path]'),text=template.querySelector('[data-cv-output-path]').textContent;path.textContent=text;path.title=text;host.querySelector('[data-cv-action="reset-output"]').disabled=!state.draft.output.folder;}
     if (key.startsWith('models.')) {paintToolbar();const selection=host.querySelector('[data-cv-model-choice]');if(selection)selection.innerHTML=modelChoiceView().html;const warning=host.querySelector('[data-cv-storage-warning]');if(warning)warning.innerHTML=storageWarningView();inspectStorage();}
     if (['width','height'].includes(key)) {
       for (const shape of host.querySelectorAll('[data-cv-action=shape]')) shape.setAttribute('aria-pressed', String(shape.dataset.value === 'portrait' ? state.draft.height > state.draft.width : state.draft.width > state.draft.height));
@@ -1551,11 +1552,12 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(name==='browse-output'){
       const output=state.catalog?.options?.output;if(!output?.browseable||!output.root||busyProject())return;
       const projectId=state.project?.id,environmentId=state.generationEnvironmentId;
-      const folder=await outputPicker.choose({initialPath:output.root,title:tr('chooseOutputFolder'),signal:controller.signal});
-      if(!folder||own!==epoch||projectId!==state.project?.id||environmentId!==state.generationEnvironmentId)return;
+      const folder=await outputPicker.choose({initialPath:output.root,title:composerOutputText('chooseFolder'),signal:controller.signal});
+      if(!folder||own!==epoch||projectId!==state.project?.id||environmentId!==state.generationEnvironmentId||output.root!==state.catalog?.options?.output?.root)return;
       const relative=relativeOutputFolder(output.root,folder);if(relative===null)throw new Error(tr('outsideOutput'));if(relative==='.')throw new Error(tr('chooseOutputSubfolder'));
       const field=host.querySelector('[data-cv-field="output.folder"]');field.value=relative;setField(field);return;
     }
+    if(name==='reset-output'){if(busyProject())return;const field=host.querySelector('[data-cv-field="output.folder"]');if(field){field.value='';setField(field);}return;}
     if(name==='focus-output-folder'){closeWorkbenchDrawer(host.querySelector('.cv-settings-drawer'));host.querySelector('[data-cv-field="output.folder"]')?.focus();return;}
     if(name==='delete-project')return changeSavedProject(value);
     if(name==='select-project'){await selectProject(value);if(state.project?.id===value){host.querySelector('.cv-work-open-dialog').close();host.querySelector(`.composer-work-tab-button[data-value="${value}"]`)?.focus();}return;}

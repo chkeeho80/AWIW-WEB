@@ -86,9 +86,6 @@
 .ci-sampling-values,.ci-sampling-options { display: flex; flex-wrap: wrap; align-items: start; min-width: 0; gap: 10px; max-width: 100%; }
 .ci-sampling-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; max-width: 370px; }
 .ci-sampling-options .field { width: 100%; max-width: 180px; min-width: 0; }
-.ci-save-main { display: flex; align-items: start; flex-wrap: wrap; gap: 10px 12px; }
-.ci-save-main > .field { width: 120px; max-width: 100%; }
-.ci-save-main > .ci-number-field { width: 120px; }
 .ci-processing-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .ci-processing-label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
 .ci-processing-heading .ci-switch { flex: 0 0 auto; }
@@ -154,14 +151,6 @@
 .ci-prompt-tools > label { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); margin-right: auto; white-space: nowrap; }
 .ci-prompt-tools select { width: auto; padding: 5px 7px; font-size: 11px; }
 .ci-prompt-tools .button { padding: 6px 9px; font-size: 11px; }
-.ci-output-folder { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; min-width: 0; max-width: 740px; }
-.ci-folder-label { display: flex; align-items: center; gap: 6px; min-height: 32px; }
-.ci-folder-label > label { font-size: 12px; color: var(--muted); }
-.ci-folder-input { display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; gap: 6px; }
-.ci-folder-input > input { min-width: 0; width: 100%; }
-.ci-folder-actions { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 6px; }
-.ci-folder-actions > .button { flex: 0 0 auto; min-height: 32px; padding: 5px 9px; font-size: 11px; }
-.ci-output-folder code { font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; color: var(--ink); }
 .ci-lora .button.ci-remove { grid-column: 4; grid-row: 1; width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 4px; color: var(--danger-ink, #b54848); }
 .ci-remove:hover { background: var(--surface-hover); }
 .ci-submit { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px 12px; min-width:0; }

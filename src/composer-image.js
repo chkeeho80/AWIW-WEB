@@ -18,6 +18,7 @@ import { createImageRemixAssistant } from './image-remix.js';
 import { patchAssetWorkspace } from './asset-dom.js';
 import { renderComposerExecution, paintComposerExecution } from './composer-execution.js';
 import { renderComposerIconButton, renderComposerIconLink } from './composer-controls.js';
+import { composerOutputText, renderComposerOutputSettings, renderComposerOutputFolder } from './composer-output-settings.js';
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
 import { createComposerWorkSession } from './composer-work-session.js';
 import { imageWorkSupportsWorkspace } from './image-workspace-kind.js';
@@ -431,7 +432,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   function outputFolderView(){
     const output=options().output||{},root=output.root||'',subfolder=state.draft.output.subfolder,auto=(recipe()?.defaultOutputSubfolder||`AWIW/${state.draft.recipeId||'…'}/YYYY-MM-DD`).replace('%date:yyyy-MM-dd%','YYYY-MM-DD'),relative=subfolder==='.'?'':subfolder||auto;
     const separator=root.includes('\\')?'\\':'/',destination=root?root.replace(/[\\/]+$/,'')+(relative?separator+relative.replaceAll('/',separator):''):tr('comfyOutput')+(relative?' / '+relative:'');
-    return `<div class="ci-output-folder"><div class="field"><div class="ci-folder-label"><label for="ci-output-subfolder">${tr('saveFolder')}</label>${iconButton('output-folder-help',tr('saveFolderHelp'),'circle-help',{className:'composer-control-bare',attributes:'aria-describedby="ci-output-help"'})}</div><div class="ci-folder-input"><input id="ci-output-subfolder" type="text" data-ci-field="output.subfolder" value="${esc(subfolder)}" maxlength="${output.maxSubfolderLength||180}" placeholder="${tr('automaticFolder')}" spellcheck="false" aria-describedby="ci-output-help"><div class="ci-folder-actions">${button('browse-output',tr('browseFolder'),{disabled:!root||!output.browseable})}${button('reset-output',tr('automatic'),{disabled:!subfolder})}</div></div></div><span id="ci-output-help" class="sr-only">${tr('saveFolderHelp')}</span><code data-ci-output-path>${esc(destination)}</code></div>`;
+    return renderComposerOutputFolder({id:'ci-output-subfolder',value:subfolder,fieldAttributes:'data-ci-field="output.subfolder"',pathAttributes:'data-ci-output-path',browseAttributes:'data-ci-action="browse-output"',resetAttributes:'data-ci-action="reset-output"',canBrowse:Boolean(root&&output.browseable),destination,help:tr('saveFolderHelp'),maxLength:output.maxSubfolderLength||180,className:'ci-output-folder'});
   }
   function updatePromptFields(){for(const key of ['prompt','negativePrompt']){const field=host?.querySelector(`[data-ci-field="${key}"]`);if(field&&field.value!==state.draft[key])field.value=state.draft[key];}paintTriggers();const undo=host?.querySelector('[data-ci-action="undo-cleanup"]');if(undo)undo.disabled=!cleanupUndo;}
   function hydrateLoras(){
@@ -532,7 +533,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
         <div class="ci-generation-grid">${number('width',tr('width'),d.width,512,2048,64)}${number('height',tr('height'),d.height,512,2048,64)}${number('generation.steps',tr('steps'),d.generation.steps,1,1000)}${number('generation.cfg',tr('cfg'),d.generation.cfg,0,100,.1)}${choice('generation.sampler',tr('sampler'),o.samplers,d.generation.sampler)}${choice('generation.scheduler',tr('scheduler'),o.schedulers,d.generation.scheduler)}</div>
         <div class="ci-seed-setting">${number('generation.seed',tr('seed'),d.generation.seed,0,2 ** 50)}${check('random',tr('random'),state.random)}</div>
       </section>
-      <details class="ci-section ci-output" data-ci-details="save-output"><summary><span>${tr('saveOutput')}</span><small>${esc(d.output.format.toUpperCase())}</small>${icon('chevron-down')}</summary><div class="ci-save-controls"><div class="ci-save-main">${choice('output.format',tr('format'),['png','jpeg','webp'],d.output.format)}${d.output.format==='png'?number('output.pngCompression',tr('compression'),d.output.pngCompression,0,9):number('output.quality',tr('quality'),d.output.quality,1,100)}</div>${check('output.embedWorkflow',tr('embed'),d.output.embedWorkflow)}<details class="studio-folder-disclosure" data-ci-details="folder"><summary>${tr('studioSaveLocation')}</summary>${outputFolderView()}</details></div></details>
+      ${renderComposerOutputSettings({className:'ci-section ci-output',format:`<label class="field"><span>${composerOutputText('format')}</span><select data-ci-field="output.format">${['png','jpeg','webp'].map(value=>`<option value="${value}"${value===d.output.format?' selected':''}>${value.toUpperCase()}</option>`).join('')}</select></label>`,detail:d.output.format==='png'?number('output.pngCompression',tr('compression'),d.output.pngCompression,0,9):number('output.quality',tr('quality'),d.output.quality,1,100),folder:outputFolderView(),options:check('output.embedWorkflow',tr('embed'),d.output.embedWorkflow)})}
       <section class="studio-finishing"><div class="studio-card-head"><span>${icon('sparkles')}${tr('studioFinishing')}</span><small>${tr('studioOptional')}</small></div>
       ${upscaleControls()}
       <section class="ci-section ci-refiner-section"><div class="ci-processing-heading"><h2>${tr('optionalPolish')}</h2><label class="ci-check ci-switch"><input type="checkbox" role="switch" data-ci-field="includeRefiner" aria-label="${esc(tr('refine'))}" ${d.includeRefiner?'checked':''} ${r?.processing?.refiner?.available===false&&!d.includeRefiner?'disabled':''}><span>${tr(d.includeRefiner?'enabled':'disabled')}</span></label></div>${r?.processing?.refiner?.available===false?`<p class="muted small">${esc(composerHint(r.processing.refiner))}</p>`:''}${d.includeRefiner?`${number('refiner.strength',tr('strength'),d.refiner.strength,0,2,.05)}<p class="muted small">${tr('refineHelp')}</p>`:''}</section>
@@ -849,7 +850,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(key==='upscale.target'){const summary=host?.querySelector('[data-ci-upscale-target]');if(summary)summary.textContent=String(value).toUpperCase();}
     if(key==='output.subfolder'){
       const output=host?.querySelector('.ci-output-folder'),template=document.createElement('div');template.innerHTML=outputFolderView();
-      if(output){output.querySelector('[data-ci-output-path]').textContent=template.querySelector('[data-ci-output-path]').textContent;output.querySelector('[data-ci-action="reset-output"]').disabled=!state.draft.output.subfolder;}
+      if(output){const path=output.querySelector('[data-ci-output-path]'),text=template.querySelector('[data-ci-output-path]').textContent;path.textContent=text;path.title=text;output.querySelector('[data-ci-action="reset-output"]').disabled=!state.draft.output.subfolder;}
     }
   }
   async function action(name,value){
@@ -906,11 +907,12 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     }
     if(name==='browse-output'){
       const output=options().output;if(!output?.root||!output.browseable)return;
-      const selected=await picker.choose({initialPath:output.root,title:tr('chooseOutputFolder'),signal:controller.signal});if(own!==epoch||!selected)return;
+      const workId=workSession.getActiveId(),environmentId=state.environmentId;
+      const selected=await picker.choose({initialPath:output.root,title:composerOutputText('chooseFolder'),signal:controller.signal});if(own!==epoch||!selected||workId!==workSession.getActiveId()||environmentId!==state.environmentId||output.root!==options().output?.root)return;
       const relative=relativeOutputFolder(output.root,selected);if(relative===null)throw new Error(tr('outsideOutput'));
-      state.error='';state.draft.output.subfolder=relative;persist();paintForm();return;
+      state.error='';state.draft.output.subfolder=relative;persist();workSession.capture({userEdit:true});paintForm();return;
     }
-    if(name==='reset-output'){state.error='';state.draft.output.subfolder='';persist();paintForm();return;}
+    if(name==='reset-output'){state.error='';state.draft.output.subfolder='';persist();workSession.capture({userEdit:true});paintForm();return;}
     if(name==='lora-advanced'){const index=Number(value),row=state.draft.loras[index];if(!row)return;loraAdvancedByName[loraKey(row.name)]=!isLoraAdvanced(row);persist();paintLoras();host?.querySelector(`[data-ci-action="lora-advanced"][data-value="${index}"]`)?.focus();return;}
     if(name==='add-lora'){return loraPicker.open({host:host.querySelector('[data-ci-dialogs]'),environmentId:state.environmentId,files:options().loras||[],focusReturn:()=>host?.querySelector('[data-ci-action="add-lora"]')?.focus()});}
     if(name==='enlarge'){

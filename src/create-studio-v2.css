@@ -52,12 +52,6 @@
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .studio-finishing .ci-processing-heading h2 { font-size:13px; font-weight:400; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .studio-finishing .ci-upscale-summary { font-size:11px; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-output { order:5; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] details.ci-output { display:block; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-output>summary { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; font-weight:600; list-style:none; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-output>summary>.icon { width:16px; height:16px; color:var(--muted); }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-output[open]>summary>.icon { transform:rotate(180deg); }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-output>summary small { margin-left:auto; color:var(--muted); font-size:12px; font-weight:400; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-save-controls { display:grid; gap:12px; padding-top:14px; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-prompt-options { order:6; font-size:12px; color:var(--muted); }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-prompt-options > div { display:grid; gap:10px; padding-top:12px; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] :is(input:not([type=checkbox]),select) { height:32px; font-size:13px; border-radius:8px; }

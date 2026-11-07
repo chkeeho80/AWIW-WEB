@@ -1,6 +1,7 @@
 import { videoComposerCatalog, videoComposerModelRecipes, videoComposerInputModes } from './composer-video-models.js';
 import { videoDurationOptions, videoFrameLimits, videoFpsLimits } from './composer-video-duration.js';
 import { videoDecodingSelection } from './composer-video-decoding.js';
+import { composerOutputText, renderComposerOutputSettings } from './composer-output-settings.js';
 
 // Presentation only: the composer owns drafts, projects and generation requests.
 export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, audioModels = '', loras, recommendation, lengthGuidance, storageWarning, samplingInfo, modelActions = '', runtimeSettings, outputFolder, disabled, tr, esc, button, number, check, choices }) {
@@ -52,12 +53,7 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
 
     </section>
     ${audio ? `<section class="cv-section cv-generation-audio">${audio}</section>` : ''}
-    <section class="cv-section cv-generation-output"><h2>${tr('output')}</h2>
-      <div class="cv-output-options">${choices('output.format',tr('fileFormat'),['mp4','webm','avi','webp'].map(value=>({value,label:tr('format_'+value)})),d.output.format)}${check('output.embedWorkflow',tr('embedWorkflow'),d.output.embedWorkflow)}</div>
-      <p class="cv-muted cv-small" data-cv-output-format-help${d.output.format==='webp'?'':' hidden'}>${d.output.format === 'webp' ? tr('webpAudioHelp') : ''}</p>
-      ${outputFolder || ''}
-      <p class="cv-muted cv-small" data-cv-workflow-help${d.output.format==='mp4'?' hidden':''}>${tr('workflowFormatHelp')}</p>
-    </section>
+    ${renderComposerOutputSettings({className:'cv-section cv-generation-output',format:choices('output.format',composerOutputText('format'),['mp4','webm','avi','webp'].map(value=>({value,label:tr('format_'+value)})),d.output.format),folder:outputFolder||'',options:check('output.embedWorkflow',tr('embedWorkflow'),d.output.embedWorkflow),notes:`<p class="cv-muted cv-small" data-cv-output-format-help${d.output.format==='webp'?'':' hidden'}>${d.output.format==='webp'?tr('webpAudioHelp'):''}</p><p class="cv-muted cv-small" data-cv-workflow-help${d.output.format==='mp4'?' hidden':''}>${tr('workflowFormatHelp')}</p>`})}
   </fieldset>
   <fieldset class="cv-fields cv-prompt-fields" data-cv-prompt-fields${disabled ? ' disabled' : ''}>
     ${sourcePanel.trim()?`<details class="cv-dock-materials" data-cv-detail="references"><summary><span class="cv-materials-trigger"><img class="icon" src="/public/icons/plus.svg" alt=""><span>${tr(d.mode==='reference'?'addReferences':'addStartingImage')}</span></span>${referenceSummary}<span class="cv-reference-count">${d.mode==='reference'?`${inputCount} / ${d.recipeId==='fasth3-omni'?12:9}`:''}</span><img class="icon cv-materials-chevron" src="/public/icons/chevron-up.svg" alt=""></summary><div class="cv-dock-materials-body"><header class="cv-materials-heading"><h2>${tr(d.mode==='reference'?'referenceMaterials':'source')}</h2>${button('close-materials',tr('close'))}</header>${sourcePanel}</div></details>`:referenceMode?`<div class="cv-reference-entry">${button('reference-mode',tr(referenceMode==='reference'?'addReferences':'addStartingImage'),{value:referenceMode,disabled})}<span>${tr(referenceMode==='reference'?'referenceVideo':'i2v')}</span></div>`:''}

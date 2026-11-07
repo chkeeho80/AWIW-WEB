@@ -104,7 +104,6 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>details {grid-column:2;grid-row:2;min-width:0;align-self:center;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>details>summary {font-size:11px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>details[open] {grid-column:1/-1;grid-row:3;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-output-settings {display:grid;grid-template-columns:106px minmax(0,1fr);gap:12px;padding-top:12px;border-top:1px solid var(--line);}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-repaint-exact {font-size:12px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-repaint-exact[open] {display:grid;gap:10px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-label-with-help {display:flex;align-items:center;gap:6px;}
