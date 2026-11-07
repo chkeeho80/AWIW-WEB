@@ -51,9 +51,6 @@
 .ci-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ci-section-heading .button { font-size: 11px; padding: 6px 10px; }
 .ci-model .ci-section-heading { min-height: 32px; flex-wrap: nowrap; }
-.ci-model-status { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; color: var(--muted); font-size: 11px; }
-.ci-model-status::before { content: ''; width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--accent); }
-.ci-model-actions .button.ci-refresh-models { width: 32px; min-width: 32px; height: 32px; min-height: 32px; flex: 0 0 32px; padding: 0; align-self: center; }
 .ci-count { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 5px; }
 .ci-section h2, .ci-results h2 { font-size: 15px; margin: 0; font-weight: 650; }
 .ci-section p { margin: 0; line-height: 1.6; }
@@ -171,7 +168,7 @@
 .ci-submit .primary { min-width: 160px; min-height: 40px; justify-content: center; font-weight: 650; }
 .ci-submit small { font-size: 11px; color: var(--muted); }
 .ci-submit .ci-error { flex-basis:100%; margin:0; }
-.ci-run-controls,.ci-model-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.ci-run-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .ci-dock-notices { flex-basis:100%; }
 .ci-dock-notices:empty { display:none; }
 .ci-form fieldset :is(input,select,textarea,button,summary) { scroll-margin-block: 12px; }
@@ -256,17 +253,33 @@
 @media(prefers-reduced-motion:reduce) { .ci-progress progress::-webkit-progress-value { transition: none; } }
 html[data-reduce-motion=true] .ci-progress progress::-webkit-progress-value { transition: none; }
 
-.ci-model-config { display: flex; align-items: start; gap: 8px; min-width: 0; }
-.ci-model-file-summary { flex: 1; min-width: 0; color: var(--muted); font-size: 11px; line-height: 1.6; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.ci-model-config > .button { flex: 0 0 auto; height: 32px; min-height: 32px; padding: 4px 8px; font-size: 11px; white-space: nowrap; }
-.ci-model-settings { box-sizing: border-box; position: fixed; inset: 0 0 0 auto; margin: 0; width: min(520px,calc(100vw - 24px)); max-width: none; height: 100dvh; max-height: 100dvh; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--ink); }
+.ci-model-settings { box-sizing: border-box; position: fixed; inset: 0; margin: auto; width: min(800px,calc(var(--awiw-viewport-width,100vw) - 48px)); max-width: none; height: fit-content; max-height: calc(var(--awiw-viewport-height,100dvh) - 48px); padding: 0; overflow: hidden; border: 1px solid var(--border-strong,var(--line)); border-radius: 14px; background: var(--surface); color: var(--ink); }
 .ci-model-settings::backdrop { background: #0009; }
 .ci-model-settings[open] { display: flex; flex-direction: column; }
-.ci-model-settings > .ci-dialog-header { flex: 0 0 54px; padding: 0 16px; border-bottom: 1px solid var(--line); }
-.ci-model-settings [data-ci-model-settings-fields] { overflow: auto; min-height: 0; padding: 16px; display: grid; align-content: start; gap: 16px; }
-.ci-model-settings-intro { display: grid; gap: 6px; }
-.ci-model-settings-intro strong { font-size: 14px; }
+.ci-model-settings > .ci-dialog-header { box-sizing: border-box; flex: none; min-height: 60px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.ci-model-settings > .ci-dialog-header h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.ci-model-settings > .ci-dialog-header .button { flex: none; width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 6px; }
+.ci-model-settings [data-ci-model-settings-fields] { flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; min-height: 0; padding: 20px; display: grid; align-content: start; gap: 18px; }
+.ci-model-settings-intro { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.ci-model-settings-intro strong { min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .ci-model-settings-intro p { margin: 0; font-size: 12px; line-height: 1.7; color: var(--muted); }
-.ci-model-settings fieldset { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 16px; }
+.ci-model-settings-help { display: inline-flex; align-items: center; flex: none; color: var(--muted); }
+.ci-model-settings-help .icon { width: 16px; height: 16px; }
+.ci-model-settings fieldset { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 14px 16px; }
+.ci-model-settings .ci-model-files-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.ci-model-files-grid > .field:has(select:is([data-ci-field=modelName],[data-ci-field=vaeName])),
+.ci-model-files-grid > .field:only-child,
+.ci-model-files-grid > .ci-component-list,
+.ci-model-files-grid:not(:has(select[data-ci-field=clipName2])) > .field:has(select[data-ci-field=clipName1]),
+.ci-model-files-grid:not(:has(select[data-ci-field=clipName1])) > .field:has(select[data-ci-field=clipName2]) { grid-column: 1 / -1; }
 .ci-model-settings .field { display: grid; gap: 6px; min-width: 0; font-size: 12px; }
 .ci-model-settings .field > span { color: var(--muted); }
+.ci-model-settings .field select { width: 100%; min-width: 0; height: 38px; padding: 8px 10px; text-overflow: ellipsis; }
+.ci-model-settings .choice-picker { min-width: 0; max-width: 100%; }
+.ci-model-settings > .ci-dialog-footer { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.ci-model-settings > .ci-dialog-footer .button { min-width: 100px; min-height: 36px; }
+@media (max-width: 600px) {
+  .ci-model-settings { width: calc(var(--awiw-viewport-width,100vw) - 24px); max-height: calc(var(--awiw-viewport-height,100dvh) - 24px); }
+  .ci-model-settings .ci-model-files-grid { grid-template-columns: minmax(0,1fr); }
+  .ci-model-settings > .ci-dialog-header,.ci-model-settings [data-ci-model-settings-fields],.ci-model-settings > .ci-dialog-footer { padding-inline: 16px; }
+}

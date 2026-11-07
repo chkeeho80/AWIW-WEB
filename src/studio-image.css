@@ -38,14 +38,8 @@
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model { background:linear-gradient(150deg,var(--studio-card),var(--studio-card)); border-color:var(--border-strong); position:relative; gap:14px; }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model h2 { color:var(--ink)!important; }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model .ci-section-heading { min-height:24px; }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model-actions { gap:7px; }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model-status { font-size:10px; min-height:26px; color:var(--muted); }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model-status::before { background:var(--muted); }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model .field>span { color:var(--muted); }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model select { border-color:var(--border-strong); background:var(--studio-card-alt); color:var(--ink); height:41px; font-weight:600; }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model-config { display:flex; flex-direction:column; align-items:stretch; gap:10px; }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model-file-summary { font-size:12px!important; color:var(--muted)!important; -webkit-line-clamp:2; }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model-config > .button { align-self:flex-start; color:var(--muted); background:var(--studio-button); border-color:var(--border-strong); height:31px; padding:0 10px; }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model .ci-refresh-models { width:26px; height:26px; min-width:26px; min-height:26px; }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) [data-ci-loras] { min-width:0; }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-loras { background:var(--studio-card); padding:16px 13px; border-color:var(--line); border-radius:14px; }
@@ -217,9 +211,6 @@
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model h2, :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-output h2 { color:var(--ink)!important; }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model select,
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model select:hover:not(:disabled) { color:var(--studio-selection-ink); background:var(--studio-selection-fill); border-color:transparent; border-radius:4px; }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model-status { color:var(--ink); padding:3px 7px; min-height:22px; border-radius:6px; background:var(--studio-button); }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model-status[data-studio-state=ready] { background:var(--studio-ready-fill); }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-model-status[data-studio-state=ready]::before { background:var(--studio-green); }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-loras [data-ci-action=add-lora] { color:var(--studio-ai-ink); background:var(--studio-ai-fill); border:1px solid var(--studio-ai-border); }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-loras [data-ci-action=add-lora]:hover:not(:disabled) { background:var(--studio-ai-hover); }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .ci-lora-thumb { color:var(--muted); }

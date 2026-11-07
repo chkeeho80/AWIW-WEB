@@ -236,8 +236,6 @@
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] [data-cv-run-state]:empty { display:none; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(.cv-model-technical,.cv-duration-details,.cv-audio-model) { font-size:12px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(.cv-model-technical,.cv-duration-details,.cv-audio-model) > summary { min-height:22px; color:var(--muted); font-weight:400; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-model-ready { max-width:70%; padding:3px 8px; border-radius:999px; font-size:11px; line-height:1.4; text-align:right; color:var(--muted); background:var(--surface-2); }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-model-ready[data-video-ready=true] { color:var(--success); background:var(--success-bg,var(--surface-2)); }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-entry { display:flex; flex-direction:column; gap:8px; margin:0; padding:0; border:0; border-radius:0; background:transparent; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-entry > .button { justify-content:flex-start; width:100%; padding:8px 0; border:0; background:transparent; font-weight:600; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-settings-entry > div { display:flex; flex-direction:column; align-items:flex-start; gap:4px; font-size:12px; line-height:1.5; color:var(--muted); }

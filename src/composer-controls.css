@@ -13,6 +13,22 @@
 .button.composer-icon-button img { width:18px;height:18px;pointer-events:none;opacity:.84; }
 .composer-icon-button:hover img,.composer-icon-button:focus-visible img { opacity:1; }
 .composer-icon-button:focus-visible { outline:2px solid var(--accent);outline-offset:3px; }
+.creation-model-readiness {
+  display:inline-flex;
+  align-items:center;
+  max-width:70%;
+  padding:3px 8px;
+  border-radius:999px;
+  font-size:11px;
+  line-height:1.4;
+  white-space:nowrap;
+  color:var(--muted);
+  background:var(--surface-2);
+}
+.creation-model-readiness[data-ready=true] {
+  color:var(--success);
+  background:var(--success-bg,var(--surface-2));
+}
 .composer-icon-button[aria-expanded="true"],.composer-icon-button[aria-pressed="true"] { background:var(--accent-soft);border-color:var(--accent); }
 .composer-tooltip {
   position:fixed;

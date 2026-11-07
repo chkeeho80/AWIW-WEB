@@ -50,7 +50,7 @@ export function renderMusicAuthor({state, esc, button, lockControl, materialSele
 export function renderMusicGeneration({state, esc, button, number, select, renderDuration}) {
   const aceChoice = key => `<label class="field"><span>${tr(`ace_${key}`)}</span><select data-cm-field="${key}"></select></label>`;
   return `<section class="cm-card cm-generation-card">
-    <div class="cm-heading composer-panel-header cm-engine-heading"><h2>${tr('musicEngine')}</h2><span class="cm-engine-ready" data-cm-engine-ready role="status"></span><span class="sr-only" data-cm-engine-name>${esc(musicRecipeName(state.draft.recipeId))}</span></div>
+    <div class="cm-heading composer-panel-header cm-engine-heading"><h2>${tr('musicEngine')}</h2><span class="cm-engine-ready creation-model-readiness" data-cm-engine-ready role="status"></span><span class="sr-only" data-cm-engine-name>${esc(musicRecipeName(state.draft.recipeId))}</span></div>
     <div class="cm-engine-duration"><label class="field cm-engine-picker"><span class="sr-only">${tr('musicEngine')}</span><select data-cm-recipe required></select></label>${renderDuration()}</div>
     <section class="cm-repaint" data-cm-edit-mode hidden>
       <label class="field"><span>${tr('musicTask')}</span><select data-cm-field="taskType"><option value="text2music">${tr('taskNew')}</option><option value="repaint">${tr('taskRepaint')}</option></select></label>

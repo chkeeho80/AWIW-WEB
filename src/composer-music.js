@@ -430,7 +430,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     const control = host.querySelector('[data-cm-recipe]'); if (control.innerHTML !== options) control.innerHTML = options;
     host.querySelector('[data-cm-engine-name]').textContent = musicRecipeName(current);
     const readiness=host.querySelector('[data-cm-engine-ready]'),prepared=Boolean(recipe()?.ready&&recipe()?.models?.includes(state.draft.checkpoint));
-    if(readiness){readiness.textContent=tr(prepared?'engineReady':'engineUnavailable');readiness.dataset.ready=String(prepared);}
+    if(readiness){readiness.textContent=prepared?'Ready':tr('engineUnavailable');readiness.dataset.ready=String(prepared);}
     host.querySelector('[data-cm-engine-help]').textContent = tr(ace() ? 'engineHelpAce' : 'engineHelpYue');
     host.querySelector('[data-cm-checkpoint-label]').textContent = tr('engineCheckpoint',{engine:musicRecipeName(current)});
     host.querySelector('[data-cm-checkpoint-summary]').textContent = tr('engineCheckpoint',{engine:musicRecipeName(current)});
