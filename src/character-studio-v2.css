@@ -12,24 +12,26 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-progress-steps li.is-complete>span {color:var(--success,var(--accent));background:var(--success-soft,var(--accent-soft));border-color:transparent;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace {display:grid;grid-template-columns:minmax(280px,var(--workbench-region-size,320px)) minmax(0,1fr) 400px;grid-template-rows:minmax(0,1fr);gap:0;max-width:none;margin:0;padding:0;overflow:hidden;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-generation-workspace {display:contents;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-setup {grid-column:1;grid-row:1;min-height:0;border:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-setup {position:relative;grid-column:1;grid-row:1;min-height:0;overflow:visible;border:0;border-right:1px solid var(--line);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-generation {grid-column:3;grid-row:1;min-height:0;display:flex;flex-direction:column;border:0;border-left:1px solid var(--line);overflow:hidden;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] :is(.cs-setup>.workbench-region-main,.cs-generation>.character-generation-region-main) {border:0;border-right:1px solid var(--line);background:var(--surface);border-radius:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] :is(.cs-setup>.workbench-region-main,.cs-generation>.character-generation-region-main) {border:0;background:var(--surface);border-radius:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-setup>.workbench-region-rail {position:absolute;inset-block:0;inset-inline-end:-4px;z-index:5;display:flex;width:8px;min-width:8px;max-width:8px;min-height:0;padding:0;margin:0;border:0;background:transparent;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-setup>.workbench-region-rail>.workbench-region-resize {position:absolute;inset:0;width:100%;height:100%;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-generation>.character-generation-region-rail {display:none;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-results {grid-column:2;grid-row:1;display:flex;flex-direction:column;min-width:0;min-height:0;border:0;background:transparent;container:none;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-results>.cs-pane-heading {display:none;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-character-workspace {display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1fr);gap:0;padding:0;overflow:hidden;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-pane {display:flex;flex-direction:column;min-height:0;padding:20px 24px 0;container:character-references / inline-size;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-pane {display:flex;flex-direction:column;min-height:0;padding:20px 0 0;border:0;container:character-references / inline-size;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 20px 16px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-heading h3 {margin:0;font-size:20px;font-weight:600;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-progress {margin:0;font-size:12px;color:var(--muted);}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-scroll {flex:1;display:flex;flex-direction:column;gap:14px;min-height:0;overflow:auto;padding:0 0 16px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-scroll {flex:1;display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0;width:100%;overflow:auto;scrollbar-gutter:stable;padding:0 20px 16px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] :is(.cs-reference-grid--base,.cs-reference-grid--body) {grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card {position:relative;display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card.is-reviewing {border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card>header {order:1;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:42px;padding:8px 10px;border:0;flex-wrap:wrap;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card>header strong {font-size:12px;font-weight:600;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-state {font-size:11px;line-height:1.5;white-space:normal;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card>header {order:1;display:flex;align-items:center;justify-content:space-between;gap:6px;height:42px;min-height:42px;max-height:42px;padding:8px 10px;border:0;flex-wrap:nowrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card>header strong {flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-state {flex:none;font-size:11px;line-height:1.5;white-space:nowrap;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-image {order:0;height:clamp(150px,calc((var(--awiw-viewport-height,100dvh) - 420px) / 2.8),260px);background:var(--studio-preview,var(--background));}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=false] .cs-reference-card:not(:has(.cs-reference-open)) .cs-reference-image {height:112px;min-height:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=false] .cs-reference-pane {min-height:0;}
@@ -77,6 +79,24 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-loras [data-cs-action=add-lora] {display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;min-width:32px;height:32px;min-height:32px;padding:6px;border:0;background:transparent;color:var(--muted);box-shadow:none;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-loras [data-cs-action=add-lora]:hover:not(:disabled) {background:var(--surface-hover);color:var(--ink);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-loras [data-cs-action=add-lora]>span {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-row[data-cs-lora-row] {display:grid;grid-template-columns:minmax(0,1fr) 58px 28px 28px;align-items:center;gap:6px 8px;min-width:0;margin:0;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-identity {grid-column:1;grid-row:1;display:flex;align-items:center;gap:8px;min-width:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-thumb {display:grid;place-items:center;flex:0 0 32px;width:32px;height:40px;border-radius:5px;overflow:hidden;background:var(--surface-3);color:var(--muted);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-thumb>img {width:100%;height:100%;object-fit:cover;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-thumb>.icon {width:20px;height:20px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-name {display:grid;gap:2px;min-width:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-name>strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;min-width:0;overflow:hidden;overflow-wrap:anywhere;font-size:12px;line-height:1.4;font-weight:600;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-name>small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10px;line-height:1.4;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-weight {grid-column:2;grid-row:1;min-width:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-row[data-cs-lora-row] label {display:grid;gap:4px;min-width:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-row[data-cs-lora-row] label>span {color:var(--muted);font-size:10px;line-height:1.4;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-row[data-cs-lora-row] input {width:58px;min-width:0;height:30px;min-height:30px;padding:4px 5px;font-size:12px;text-align:center;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-row[data-cs-lora-row] :is(.cs-lora-advanced,.cs-lora-remove) {grid-row:1;flex:0 0 28px;width:28px;min-width:28px;height:28px;min-height:28px;padding:6px;border:0;background:transparent;color:var(--muted);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-advanced {grid-column:3;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-remove {grid-column:4;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-advanced[aria-expanded=true] {background:var(--accent-soft);color:var(--accent);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-expert {grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:58px minmax(0,1fr);align-items:center;gap:6px 10px;min-width:0;margin-left:40px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-lora-expert>small {margin:0;color:var(--muted);font-size:11px;line-height:1.5;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-generation-scroll .cs-prompt {flex:none;margin:0;padding:16px 0 0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-prompt-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-prompt-heading>label {min-width:0;color:var(--muted);font-size:12px;line-height:1.5;}
@@ -92,6 +112,19 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-pane .cs-result-actions {display:flex;justify-content:flex-start;align-items:center;gap:8px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-pane .cs-result-actions>a.button {min-height:28px;padding:2px 0;border:0;background:transparent;font-size:12px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-profile-summary>strong {font-size:16px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-meta {display:grid;gap:5px;min-width:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-meta [data-cs-name] {width:100%;height:32px;min-height:32px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;font-size:20px;font-weight:600;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-meta [data-cs-name]:focus {border-bottom:1px solid var(--line);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-meta :is(p,small) {margin:0;color:var(--muted);font-size:12px;line-height:1.6;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-meta small {font-size:11px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-pane .cs-result-actions {flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px;min-height:28px;margin:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-result-actions .cs-confirmed-identity {display:inline-flex;justify-content:center;flex:none;width:24px;height:24px;padding:0;color:var(--success,var(--accent));}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-result-actions .cs-candidate-history-link {display:inline-flex;flex:none;align-items:center;justify-content:center;gap:5px;min-height:28px;padding:4px 8px;border-radius:6px;background:var(--surface-2);font-size:11px;line-height:16px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-pane .cs-result-actions>a.cs-identity-asset-link {display:inline-flex;flex:0 0 28px;align-items:center;justify-content:center;width:28px;min-width:28px;height:28px;min-height:28px;padding:6px;margin-left:auto;border:0;background:transparent;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-asset-link>.icon {width:16px;height:16px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-original-settings-button {display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:36px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font-size:12px;text-align:left;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-original-settings-button>span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-original-settings-button>.icon {flex:none;width:16px;height:16px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-setup-footer {padding:10px 18px;border-top:1px solid var(--line);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] :is(input:not([type=checkbox],[type=range]),select,textarea) {border-radius:8px;font-size:13px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .button {border-radius:7px;}
@@ -108,7 +141,9 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-compare-zoom input {width:100%;height:22px;padding:0;accent-color:var(--accent);border:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-compare-zoom output {font-size:11px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-actions>.button.primary {grid-column:1 / -1;min-height:42px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-actions>.button {display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;justify-content:start;gap:8px;min-width:0;height:38px;min-height:38px;max-height:38px;padding:0 12px;text-align:left;font-size:12px;line-height:18px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-actions>.button>.icon {width:16px;height:16px;margin:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-actions>.button>span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-history {display:grid;gap:10px;padding-top:16px;border-top:1px solid var(--line);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-history>header {display:flex;align-items:center;justify-content:space-between;gap:8px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-history h3 {margin:0;font-size:13px;}
@@ -117,19 +152,17 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-history img {width:100%;height:100%;object-fit:contain;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-empty {display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-empty .icon {width:32px;height:32px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-execution {flex-basis:64px;height:64px;min-height:64px;background:var(--surface);}
-/* Appearance is a full-height form. Once an identity is chosen, its initial
-   generation controls become a compact reference section below the portrait. */
+/* The reference stage keeps its full height after the initial face is chosen. */
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-has-candidates=false] .cs-identity-pane {display:none;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] {grid-template-columns:minmax(280px,var(--workbench-region-size,320px)) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] {grid-template-columns:minmax(280px,var(--workbench-region-size,320px)) minmax(0,1fr);grid-template-rows:minmax(0,1fr);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] .cs-results {grid-row:1/-1;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] .cs-character-workspace {grid-template-columns:minmax(0,1fr) 400px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] .cs-review-pane {display:flex;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] .cs-portrait-open {height:clamp(260px,36dvh,390px);min-height:260px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-initial-generation {grid-column:1;grid-row:2;min-width:0;border-top:1px solid var(--line);border-right:1px solid var(--line);background:var(--surface);}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-initial-generation>summary {padding:14px 18px;font-size:12px;color:var(--muted);cursor:pointer;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-initial-generation>.cs-generation {max-height:42dvh;border:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-state.is-approved {color:var(--success,var(--accent));background:var(--success-soft,var(--accent-soft));padding:3px 7px;border-radius:16px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card>header .cs-reference-state.is-approved.cs-reference-status-icon {display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;width:20px;min-width:20px;height:20px;min-height:20px;padding:0;border:0;border-radius:50%;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card>header .cs-reference-status-icon::before {content:'';width:14px;height:14px;background:currentColor;mask:url('/public/icons/check.svg') center / contain no-repeat;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-card>header .cs-reference-status-icon>.icon {display:none;width:14px;height:14px;}
 /* Model preparation is a bounded, centered surface, with a scrolling body
    rather than stretching the dialog or the creation inspector. */
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings {box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(800px,calc(var(--awiw-viewport-width,100vw) - 48px));max-width:none;height:fit-content;max-height:calc(var(--awiw-viewport-height,100dvh) - 48px);padding:0;overflow:hidden;border:1px solid var(--border-strong,var(--line));border-radius:14px;background:var(--surface);color:var(--ink);}
@@ -156,11 +189,14 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-requirements dd {min-width:0;margin:0;overflow-wrap:anywhere;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings>footer {display:flex;flex:none;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:12px 20px;border-top:1px solid var(--line);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings>footer .button {min-height:36px;min-width:100px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-original-settings-body>.cs-model-heading {min-height:32px;padding:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-original-settings-body>.cs-generation-scroll {flex:none;overflow:visible;scrollbar-gutter:auto;padding:12px 0 0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-work-status {display:inline-flex;align-items:center;justify-content:center;flex:none;width:20px;height:28px;}
 @media (max-width:600px) {
   :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings {width:calc(var(--awiw-viewport-width,100vw) - 24px);max-height:calc(var(--awiw-viewport-height,100dvh) - 24px);}
   :root[data-ui=studio] #main .character-studio[data-character-layout=v2] :is(.cs-model-settings>header,.cs-model-settings-body,.cs-model-settings>footer) {padding-inline:16px;}
 }
-@container character-references (max-width:650px) {
+@container character-references (max-width:760px) {
   :root[data-ui=studio] #main .character-studio[data-character-layout=v2] :is(.cs-reference-grid--base,.cs-reference-grid--body) {grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
 }
 @container character-references (max-width:400px) {
