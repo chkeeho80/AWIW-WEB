@@ -2,6 +2,7 @@ import { registerMessages } from '../i18n.js';
 registerMessages('imageEditor', {
   en: {
     stepWhat:'What to change',stepWhere:'Where',stepHow:'How',refineArea:'Refine the area',
+    wholeImageShort:'Whole image',selectionShort:'Area selected',selectionEmptyShort:'Select an area',guidedScopeShort:'Structure guide',
     addImage:'Add an image',chooseFromAssets:'Choose from assets',browseFiles:'Browse files',sourceFirst:'Add an image to select an area and create an edit.',
     resultsEmpty:'Edited images and engine comparisons appear here.',
     chooseAnotherImage:'Choose another image',modelReadiness:'Model readiness',memoryShort_ready:'Ready',memoryShort_caution:'Review caution',memoryShort_blocked:'Editing paused',memoryShort_unknown:'Not fully checked',
@@ -50,6 +51,7 @@ registerMessages('imageEditor', {
   ko: {
     stepWhat:'무엇을 할까요',stepWhere:'어디를',stepHow:'어떻게',refineArea:'영역 다듬기',
     addImage:'이미지 추가',chooseFromAssets:'자산에서 선택',browseFiles:'파일 불러오기',sourceFirst:'이미지를 추가하면 영역을 선택하고 편집할 수 있어요.',
+    wholeImageShort:'전체 이미지',selectionShort:'영역 선택됨',selectionEmptyShort:'영역 선택',guidedScopeShort:'구조 가이드',
     resultsEmpty:'편집 결과와 엔진 비교 이미지가 여기에 표시돼요.',
     chooseAnotherImage:'다른 이미지 선택',modelReadiness:'모델 준비 상태',memoryShort_ready:'준비됨',memoryShort_caution:'주의 확인',memoryShort_blocked:'편집 일시 중지',memoryShort_unknown:'일부 미확인',
     guideRemoveNotice:'지우기에는 구조 가이드를 사용하지 않아요. 지울 대상의 형태를 유지하는 조건이 될 수 있기 때문이에요.',guideRemovePreviewHelp:'기억된 가이드 지도예요. 지우기에는 적용하지 않아요.',removeWholeImageConflict:'지울 대상만 선택해 주세요. 빈자리를 채울 주변 장면이 남아 있어야 해요.',

@@ -82,3 +82,28 @@
 .ie-selection-bottom { flex:1 1 300px;gap:6px;margin:0; }.ie-selection-bottom .ie-control-actions { gap:4px; }.ie-selection-bottom .button { min-height:30px;padding:5px 8px;font-size:11px; }.ie-selection-bottom .ie-mask-summary { flex:1 1 160px;font-size:10px; }.ie-selection-help { font-size:11px; }
 .ie-viewport { background:var(--studio-preview,var(--surface-subtle,var(--surface))); }
 @media(max-width:999px) { .ie-header p { max-width:45ch; }.ie-selection-toolbar { gap:6px; }.ie-selection-row { flex:1 1 100%; }.ie-brush { flex:1;max-width:200px; } }
+
+/* Shared workbench actions stay compact; explanatory copy is available on
+   demand instead of competing with the edit instruction and media. */
+.ie-brush { display:grid;grid-template-columns:max-content minmax(0,1fr) 28px;align-items:center;gap:10px;flex:1 1 100%;min-width:0;max-width:none; }
+.ie-brush span { white-space:nowrap; }
+.ie-brush input[type=range] { width:100%;min-width:0;margin:0; }
+.ie-brush output { color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;text-align:right; }
+.ie-selection-bottom .ie-mask-summary { flex:1 1 auto;font-size:12px; }
+.ie-selection-help > summary { display:grid;place-items:center;list-style:none;box-sizing:border-box;width:28px;height:28px;padding:0;border-radius:6px; }
+.ie-selection-help > summary::-webkit-details-marker { display:none; }
+.ie-selection-help > summary .icon { width:16px;height:16px; }
+.ie-selection-help[open] > summary { margin-left:auto; }
+.ie-selection-help[open] { width:100%; }
+.ie-area-refinement { flex-basis:100%;width:100%; }
+.ie-engine-comparison { display:flex;flex-direction:column;gap:8px; }
+.ie-engine-compare-action { display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;min-height:42px;padding:9px 10px;border:1px dashed var(--line);border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-size:12px;text-align:left;cursor:pointer; }
+.ie-engine-compare-action > .icon { width:16px;height:16px;flex:none; }
+.ie-engine-compare-action > .icon:last-child { margin-left:auto; }
+.ie-engine-compare-action:hover:not(:disabled) { background:var(--surface-hover,var(--accent-soft));color:var(--ink); }
+.ie-engine-compare-action:disabled { opacity:.45;cursor:default; }
+.ie-comparison-card small { overflow:hidden;white-space:nowrap;text-overflow:ellipsis; }
+.ie-review-primary { display:flex; }
+.ie-review-primary > [data-ie-action=apply] { width:100%; }
+.ie-review-utilities { display:flex;justify-content:flex-start; }
+.ie-review-utilities .composer-icon-button { width:32px;height:32px;flex:0 0 32px;min-width:32px;min-height:32px;padding:0; }

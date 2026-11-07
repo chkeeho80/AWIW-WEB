@@ -1,4 +1,8 @@
 import {registerMessages} from '../i18n.js';
+registerMessages('editVideo',{
+  en:{startShort:'Start',endShort:'End',previewStartShort:'Start (s)',previewDurationShort:'Length (s)'},
+  ko:{startShort:'시작',endShort:'끝',previewStartShort:'시작(초)',previewDurationShort:'길이(초)'}
+});
 
 registerMessages('editVideo',{
   en:{appliedEdits:'Applied edits',summaryHint:'Select to edit',off:'Off',upscale:'Upscale',captionCount:'{count} captions',previewNone:'No rendered preview yet.',previewStale:'Settings changed after rendering',lastRender:'Last render'},

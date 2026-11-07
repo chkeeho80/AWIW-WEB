@@ -107,7 +107,7 @@
 .ipp-editor .FIE_main-container { display:flex;align-items:stretch;flex:1;min-height:0;height:0;width:100%; }
 .ipp-editor .FIE_editor-content { display:grid;grid-template-columns:var(--ipp-inspector) minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100%;min-height:0;min-width:0;width:100%;overflow:hidden; }
 .ipp-editor .FIE_tools-bar-wrapper { grid-column:1;grid-row:1;display:flex;flex-direction:column;align-self:stretch;gap:14px;width:100%;max-width:none;min-width:0;height:100%;max-height:none;box-sizing:border-box;margin:0;padding:calc(var(--ipp-properties-head) - 40px + 16px) 16px 16px;overflow:auto;border-right:1px solid var(--line);background:var(--surface); }
-.ipp-workspace:not([data-ipp-tool=filters]) .FIE_tools-bar { display:none; }
+.ipp-workspace:not([data-ipp-tool=filters]):not([data-ipp-tool=resize]) .FIE_tools-bar { display:none; }
 .ipp-workspace[data-ipp-tool=lut] .FIE_tools-bar-wrapper { visibility:hidden; }
 .ipp-editor .FIE_tools-bar { order:0;flex:none;min-height:0;height:auto;width:100%;padding:0;box-shadow:none;background:transparent;overflow:visible; }
 .ipp-editor .FIE_tools-wrapper { width:100%;overflow:visible; }
@@ -121,9 +121,10 @@
 .ipp-editor .FIE_tool-options-wrapper :is(.FIE_brightness-option,.FIE_contrast-option,.FIE_hue-option,.FIE_saturation-option,.FIE_value-option,.FIE_blur-option,.FIE_warmth-option) { flex:1;min-width:0;width:auto!important; }
 .ipp-editor .FIE_carousel-prev-button,.ipp-editor .FIE_carousel-next-button { display:none; }
 .ipp-editor .FIE_canvas-container { grid-column:2;grid-row:1;width:100%;height:100%;min-width:0;min-height:0;box-sizing:border-box;padding:24px;overflow:hidden;background:var(--background); }
-.ipp-editor .FIE_resize-tool-options { display:grid;grid-template-columns:minmax(0,1fr) 28px;gap:14px 8px;width:100%; }
-.ipp-editor .FIE_resize-width-option,.ipp-editor .FIE_resize-height-option { grid-column:1;min-width:0;width:100%; }
-.ipp-editor .FIE_resize-ratio-locker { grid-column:2;grid-row:1/3;align-self:center; }
+.ipp-editor .FIE_resize-tool-options { display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);gap:12px 8px;width:100%;max-width:none;align-items:end; }
+.ipp-workspace[data-ipp-tool=resize] .FIE_tools-items { grid-template-columns:minmax(0,1fr); }
+.ipp-editor .FIE_resize-width-option,.ipp-editor .FIE_resize-height-option { min-width:0;width:100%;max-width:none; }
+.ipp-editor .FIE_resize-ratio-locker { grid-column:2;grid-row:1;align-self:end;justify-self:center;width:28px;min-width:28px;max-width:28px;padding:0;margin-bottom:0; }
 .ipp-editor .FIE_resize-reset-button { grid-column:1/-1;justify-self:start; }
 .ipp-editor .SfxInput-Base:focus-visible { outline:0; }
 .ipp-editor .SfxInput-root { background-color:var(--surface);border-color:var(--line);color:var(--ink); }

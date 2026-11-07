@@ -62,8 +62,9 @@
 .ev-match-proposal{padding:10px;border-radius:7px;border:1px solid var(--line);font-size:10px;color:var(--muted);line-height:1.5}
 .ev-match-proposal pre{overflow:auto;max-height:120px;font-size:10px;white-space:pre-wrap}
 .ev-preview{display:flex;flex-direction:column}
-.ev-compare{display:flex;gap:4px}
-.ev-compare .button[aria-pressed=true]{background:var(--accent-soft,var(--hover));color:var(--accent);border-color:var(--accent)}
+.ev-compare{display:flex;gap:0;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--background,var(--bg))}
+.ev-compare .button{border-color:transparent;background:transparent;color:var(--muted);border-radius:5px}
+.ev-compare .button[aria-pressed=true]{background:var(--surface-2,var(--hover));color:var(--ink);border-color:transparent}
 .ev-preview-status{font-size:10px;color:var(--muted);text-align:right}
 .ev-preview-tools{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .ev-view-badge{font-size:10px;line-height:1.4;color:var(--muted);padding:3px 7px;background:var(--surface-2,var(--hover));border-radius:4px}
@@ -143,6 +144,34 @@
 .ev-preview-range-inline .ev-field>span{font-size:11px}
 .ev-stale-chip{border-radius:999px;padding:4px 8px;font-size:11px;white-space:nowrap;background:var(--warning-bg,#3A2E12);color:var(--warning,#F2C25A)}
 .ev-preview-card .is-stale{color:var(--warning,#F2C25A)}
+.ev-settings>.ev-panel-header>.ev-inspector-tabs{padding:0;gap:2px;margin-left:auto;min-width:0;flex:0 1 auto}
+.ev-settings>.ev-panel-header>.ev-inspector-tabs[hidden]{display:none}
+.ev-settings>.ev-panel-header>.ev-inspector-tabs button{flex:none;padding:4px 8px;min-height:28px;white-space:nowrap}
+.ev-caption-columns,.ev-caption-row{display:grid;grid-template-columns:52px 52px minmax(0,1fr) 25px 25px;gap:5px;align-items:center;min-width:0}
+.ev-caption-columns{font-size:11px;color:var(--muted);margin-bottom:6px}
+.ev-caption-cues{max-height:266px;margin:0;gap:6px}
+.ev-caption-row>input,.ev-caption-row>textarea{width:100%;min-width:0;box-sizing:border-box;min-height:34px;padding:6px;border:1px solid var(--line);border-radius:7px;background:var(--input,var(--bg));color:var(--ink);font:inherit;font-size:12px}
+.ev-caption-row>textarea{height:34px;resize:vertical;line-height:20px}
+.ev-caption-row>input[type=number]{appearance:textfield;font-variant-numeric:tabular-nums}
+.ev-caption-row>input::-webkit-inner-spin-button,.ev-caption-row>input::-webkit-outer-spin-button{appearance:none;margin:0}
+.ev-caption-row[aria-current=true]>input,.ev-caption-row[aria-current=true]>textarea{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+.ev-caption-row .button.composer-icon-button{width:25px;height:28px;min-height:28px;min-width:25px;padding:3px;border-color:transparent;border-radius:5px}
+.ev-caption-row .button.composer-icon-button .icon{width:14px;height:14px}
+.ev-caption-row [data-ev-action=save-inline-caption]:not(:disabled){color:var(--accent)}
+.ev-section .button.ev-caption-new{display:inline-flex;align-items:center;justify-content:flex-start;gap:5px;justify-self:start;width:auto;min-height:28px;padding:3px 0;color:var(--muted);font-size:12px;border:0;background:transparent}
+.ev-section .button.ev-caption-new:hover{color:var(--ink)}
+.ev-caption-draft{display:grid;gap:8px;padding:0 0 3px}
+.ev-caption-draft-fields{display:grid;grid-template-columns:55px 55px minmax(0,1fr) 28px;gap:6px;align-items:end}
+.ev-caption-draft-fields .button.composer-icon-button{width:28px;min-width:28px;height:34px;min-height:34px;padding:4px;color:var(--accent)}
+.ev-caption-draft-fields .ev-field{font-size:11px;gap:5px}
+.ev-caption-draft-fields textarea{min-height:36px;height:36px;resize:vertical;line-height:1.35;padding:7px}
+.ev-caption-draft-fields input{padding-inline:6px}
+.ev-caption-style-row{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:8px;align-items:end}
+.ev-preview-range-inline{gap:0}
+.ev-last-render{min-height:58px;padding:9px;gap:9px}
+.ev-last-render>span{gap:3px}
+.ev-preview-card{gap:10px}
+.ev-preview-range-inline .ev-field>span{white-space:nowrap}
 .ev-result-actions{display:flex;justify-content:flex-end;gap:6px;margin-left:auto}
 .ev-result-actions:empty{display:none}
 .ev-player-error{font-size:11px;color:var(--muted);padding:8px 14px}

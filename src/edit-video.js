@@ -1,7 +1,7 @@
 import {createVideoEditComparison} from './edit-video-comparison.js';
 import {workEscape as esc,paintComposerWorkbar} from './composer-workbar.js';
 import {renderComposerWorkbar} from './composer-workbar.js';
-import {renderComposerIconButton} from './composer-controls.js';
+import {renderComposerIconButton,renderComposerIconLink} from './composer-controls.js';
 import {paintComposerExecution} from './composer-execution.js';
 import {bindComposerRecentThumbnails} from './composer-recent.js';
 import {bindComposerSplitters} from './composer-regions.js';
@@ -26,7 +26,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   let retained={};try{retained=JSON.parse(storage?.getItem(STORAGE)||'{}')||{};}catch{}
   let host=null,events=null,requests=null,epoch=0,loadSerial=0,saveTimer=null,pollTimer=null,savePromise=null,uploadController=null,uploadIdActive='',pickerTarget=null,pendingAsset=null,region=null,mediaKey='',recentCleanup=null,deleteId='',matchSerial=0,matchController=null,livePreview=null,timeline=null,entryInitialized=false;
   const details=new Map(),history=createVideoEditHistory();
-  const state={work:null,draft:null,works:[],trash:[],tabs:[],capabilities:null,loading:false,dirty:false,saving:false,error:'',conflict:false,importing:false,importPercent:0,job:null,jobSettings:'',compare:'edit',tool:'arrange',panel:'frame',subtools:{frame:'frame',text:'title'},selectedCue:-1,collapsed:retained.collapsed===true,caption:{start:0,end:2,text:''},reference:null,logo:null,matchSourceTime:0,matchReferenceTime:0,matching:false,proposal:null,previewStart:0,previewDuration:4,folder:typeof retained.folder==='string'?retained.folder:'',history,recovery:null};
+  const state={work:null,draft:null,works:[],trash:[],tabs:[],capabilities:null,loading:false,dirty:false,saving:false,error:'',conflict:false,importing:false,importPercent:0,job:null,jobSettings:'',compare:'edit',tool:'arrange',panel:'frame',subtools:{frame:'frame',text:'title'},selectedCue:-1,creatingCaption:false,collapsed:retained.collapsed===true,caption:{start:0,end:2,text:''},reference:null,logo:null,matchSourceTime:0,matchReferenceTime:0,matching:false,proposal:null,previewStart:0,previewDuration:4,folder:typeof retained.folder==='string'?retained.folder:'',history,recovery:null};
   let opened=(retained.opened||[]).filter(videoEditIdentifier).slice(-16),cache=retained.drafts&&typeof retained.drafts==='object'?retained.drafts:{},jobs=retained.jobs&&typeof retained.jobs==='object'?retained.jobs:{};
   const outputPicker=folderPicker||createFolderPicker({icon});
   const current=own=>host&&epoch===own;
@@ -41,7 +41,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     if(state.work?.transient){opened=opened.filter(key=>key!==state.work.id);delete cache[state.work.id];}
     invalidateMatch();clearTimeout(pollTimer);loadSerial++;
     state.work={id:'evd_'+id(),name:tr('newWork'),revision:0,sourceId:null,source:emptySource(),settings:copy(state.capabilities.defaults),transient:true};
-    Object.assign(state,{draft:copy(state.work.settings),dirty:false,saving:false,loading:false,error:'',conflict:false,recovery:null,reference:null,logo:null,job:null,jobSettings:'',compare:'edit',tool:'arrange',panel:'frame',selectedCue:-1,caption:{start:0,end:2,text:''},proposal:null});
+    Object.assign(state,{draft:copy(state.work.settings),dirty:false,saving:false,loading:false,error:'',conflict:false,recovery:null,reference:null,logo:null,job:null,jobSettings:'',compare:'edit',tool:'arrange',panel:'frame',selectedCue:-1,creatingCaption:false,caption:{start:0,end:2,text:''},proposal:null});
     history.reset(state.draft);opened.push(state.work.id);syncTabs();
   }
   function invalidateMatch(){matchSerial++;matchController?.abort();matchController=null;state.matching=false;state.proposal=null;}
@@ -159,14 +159,18 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   }
   function syncCaptionEditor(){
     if(!host)return;const selected=state.selectedCue>=0;
-    for(const control of host.querySelectorAll('[data-ev-cue-index]'))control.setAttribute('aria-pressed',String(Number(control.dataset.evCueIndex)===state.selectedCue));
-    for(const [selector,value]of [['[data-ev-caption-start]',state.caption.start],['[data-ev-caption-end]',state.caption.end],['[data-ev-caption-text]',state.caption.text]]){const input=host.querySelector(selector);if(input&&input!==host.ownerDocument.activeElement)input.value=String(value);}
+    for(const control of host.querySelectorAll('[data-ev-cue-index]')){
+      const active=Number(control.dataset.evCueIndex)===state.selectedCue;
+      if(control.classList.contains('ev-caption-row'))control.setAttribute('aria-current',String(active));else control.setAttribute('aria-pressed',String(active));
+    }
+    for(const [selector,value]of [['[data-ev-caption-start]',state.caption.start],['[data-ev-caption-end]',state.caption.end],['[data-ev-caption-text]',state.caption.text]]){const input=host.querySelector(selector);if(input&&(input!==host.ownerDocument.activeElement||!state.creatingCaption))input.value=String(value);}
     const heading=host.querySelector('[data-ev-caption-selection]');if(heading)heading.textContent=selected?tr('selectedCaption',{number:state.selectedCue+1}):tr('newCaption');
     for(const action of ['update-caption','delete-caption']){const control=host.querySelector('[data-ev-action='+action+']');if(control)control.hidden=!selected;}
     const add=host.querySelector('[data-ev-action=add-caption]');if(add)add.hidden=selected;
+    const draft=host.querySelector('[data-ev-caption-draft]');if(draft)draft.hidden=!state.creatingCaption||selected;
   }
   function selectCaption(cue,seek=true){
-    if(!cue)return;state.selectedCue=Number.isInteger(cue.index)?cue.index:-1;state.caption={start:cue.start,end:cue.end,text:cue.text};selectPanel('captions');syncCaptionEditor();if(seek)seekSourceTime(Math.max(state.draft.trim.start,cue.start));
+    if(!cue)return;state.creatingCaption=false;state.selectedCue=Number.isInteger(cue.index)?cue.index:-1;state.caption={start:cue.start,end:cue.end,text:cue.text};selectPanel('captions');syncCaptionEditor();if(seek)seekSourceTime(Math.max(state.draft.trim.start,cue.start));
   }
   function restoreCaptionEditor(position){
     if(state.selectedCue<0)return;
@@ -229,8 +233,8 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     const job=state.job,result=job?.result,saved=job?.saved;
     if(job?.status!=='succeeded'||!videoEditMediaUrl(result?.url)){target.replaceChildren();return;}
     const assetId=saved?.assetId||job.assetId;
-    const markup='<a class="button" href="'+esc(result.url)+'" download>'+esc(tr('download'))+'</a>'+
-      (assetId?button('result-asset',tr('openAsset'),'data-ev-id="'+esc(assetId)+'"'):job.mode==='export'||result.mode==='export'?button('save-asset',tr('saveAsset')):'');
+    const markup=renderComposerIconLink({icon:'download',label:tr('download'),href:result.url,download:'',className:'composer-control-bare'})+
+      (assetId?renderComposerIconButton({icon:'folder-open',label:tr('openAsset'),className:'composer-control-bare',attributes:'data-ev-action="result-asset" data-ev-id="'+esc(assetId)+'"'}):job.mode==='export'||result.mode==='export'?button('save-asset',tr('saveAsset')):'');
     if(target.innerHTML!==markup)target.innerHTML=markup;
   }
   function patchProposal(){
@@ -267,7 +271,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
       const local=cache[workId],result=local?.transient?{work:{id:workId,name:local.name,revision:0,sourceId:null,settings:local.settings,transient:true}}:await api('/works/'+encodeURIComponent(workId));if(!current(own)||serial!==loadSerial)return false;
       const work=result.work;if(!work||work.id!==workId||!work.settings||work.sourceId&&!work.source)throw new Error(tr('sourceMissing'));
       if(state.work?.transient&&!state.dirty&&state.work.id!==work.id){opened=opened.filter(key=>key!==state.work.id);delete cache[state.work.id];}
-      state.work=presentWork(work);state.draft=copy(work.settings);state.dirty=work.transient===true;state.recovery=null;state.logo=null;state.reference=null;state.matchSourceTime=0;state.matchReferenceTime=0;state.proposal=null;state.job=null;state.jobSettings='';state.compare='edit';state.tool='arrange';state.selectedCue=-1;
+      state.work=presentWork(work);state.draft=copy(work.settings);state.dirty=work.transient===true;state.recovery=null;state.logo=null;state.reference=null;state.matchSourceTime=0;state.matchReferenceTime=0;state.proposal=null;state.job=null;state.jobSettings='';state.compare='edit';state.tool='arrange';state.selectedCue=-1;state.creatingCaption=false;
       const recover=cache[work.id];if(recover?.settings){if(recover.revision===work.revision){state.draft=copy(recover.settings);state.dirty=work.transient===true||videoEditFingerprint(state.draft)!==videoEditFingerprint(work.settings);}else state.recovery=copy(recover);}
       history.reset(state.draft);opened=[...opened.filter(key=>key!==work.id),work.id].slice(-16);syncTabs();paint();
       const prior=work.latestJob||jobs[work.id];
@@ -479,7 +483,12 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     else if(name==='save-asset')await saveAsset();
     else if(name==='result-asset')navigate('assets/videos?asset='+encodeURIComponent(control.dataset.evId));
     else if(name==='srt-file')host.querySelector('[data-ev-srt-file]').click();
-    else if(name==='new-caption'){const start=Math.min(sourceTime(),state.work.source.duration-.1);state.selectedCue=-1;state.caption={start,end:Math.min(state.work.source.duration,start+2),text:''};syncCaptionEditor();}
+    else if(name==='new-caption'){const start=Math.max(0,Math.min(sourceTime(),state.work.source.duration-.1));state.creatingCaption=true;state.selectedCue=-1;state.caption={start,end:Math.min(state.work.source.duration,start+2),text:''};syncCaptionEditor();host.querySelector('[data-ev-caption-text]')?.focus();}
+    else if(name==='save-inline-caption'||name==='delete-inline-caption'){
+      const row=control.closest('[data-ev-cue-index]'),index=Number(row?.dataset.evCueIndex),cue=videoEditCaptionCues(state.draft.subtitles.srt)[index];if(!row||!cue)return;
+      state.selectedCue=index;state.caption={start:Number(row.querySelector('[data-ev-inline-caption=start]').value),end:Number(row.querySelector('[data-ev-inline-caption=end]').value),text:row.querySelector('[data-ev-inline-caption=text]').value};
+      await action(name==='save-inline-caption'?'update-caption':'delete-caption',control);
+    }
     else if(['add-caption','update-caption','delete-caption'].includes(name)){
       const index=name==='add-caption'?-1:state.selectedCue,next=changeVideoEditCaption(state.draft.subtitles.srt,index,name==='delete-caption'?null:state.caption);
       if(next===null){state.error=tr('captionInvalid');patch();return;}const start=state.caption.start;state.draft.subtitles.srt=next;state.draft.subtitles.enabled=Boolean(next);
@@ -487,7 +496,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
         const cues=videoEditCaptionCues(next),text=state.caption.text.trim();state.selectedCue=cues.findIndex(cue=>Math.abs(cue.start-state.caption.start)<.001&&Math.abs(cue.end-state.caption.end)<.001&&cue.text===text);
         if(state.selectedCue>=0)state.caption={...cues[state.selectedCue]};
       }else{state.selectedCue=-1;state.caption={start:state.caption.end,end:Math.min(state.work.source.duration,state.caption.end+2),text:''};}
-      changed('caption-edit');syncCaptionEditor();if(name!=='delete-caption')seekSourceTime(start);
+      state.creatingCaption=false;changed('caption-'+name+'-'+index);syncCaptionEditor();if(name!=='delete-caption')seekSourceTime(start);
     }
     else if(name==='caption-cue'){const index=Number(control.dataset.evCueIndex),cue=videoEditCaptionCues(state.draft.subtitles.srt)[index];if(cue)selectCaption({...cue,index});}
     else if(name==='reset-color'){state.draft.color=copy(state.capabilities.defaults.color);state.draft.colorTransform=null;state.proposal=null;changed('color-reset');paint();}
@@ -506,7 +515,10 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   }
   function fieldInput(event){
     const element=event.target;if(!state.draft)return;
-    if(element.matches('[data-ev-field]')){
+    if(element.matches('[data-ev-inline-caption]')){
+      const row=element.closest('[data-ev-cue-index]'),save=row?.querySelector('[data-ev-action=save-inline-caption]');if(save)save.disabled=false;
+    }
+    else if(element.matches('[data-ev-field]')){
       const value=videoEditFieldValue(element),path=element.dataset.evField;
       if(value!==undefined&&setVideoEditField(state.draft,path,value)){
         if(path==='subtitles.srt')state.selectedCue=-1;
@@ -562,7 +574,10 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     host.addEventListener('click',event=>{const control=event.target.closest('[data-ev-action]');if(control&&!control.disabled)void action(control.dataset.evAction,control).catch(problem=>{if(host){state.error=problem.message;patch();}});},{signal});
     host.addEventListener('input',fieldInput,{signal});
     host.addEventListener('pointerdown',event=>{const popup=host.querySelector('.ev-preview-range[open]');if(popup&&!popup.contains(event.target))popup.open=false;},{signal});
-    host.addEventListener('keydown',event=>{if(event.key==='Escape'){const popup=host.querySelector('.ev-preview-range[open]');if(popup){popup.open=false;event.preventDefault();}}},{signal});
+    host.addEventListener('keydown',event=>{
+      if(event.key==='Enter'&&event.target.matches('[data-ev-inline-caption]')){event.preventDefault();const save=event.target.closest('[data-ev-cue-index]')?.querySelector('[data-ev-action=save-inline-caption]');if(save&&!save.disabled)void action('save-inline-caption',save).catch(problem=>{state.error=problem.message;patch();});}
+      if(event.key==='Escape'){const popup=host.querySelector('.ev-preview-range[open]');if(popup){popup.open=false;event.preventDefault();}}
+    },{signal});
     host.addEventListener('change',event=>{
       if(event.target.matches('input[type=file]'))void filesChanged(event);
       else if(event.target.matches('[data-ev-canvas]')){

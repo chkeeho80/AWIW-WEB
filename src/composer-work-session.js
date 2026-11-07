@@ -226,10 +226,10 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   }
   function renderCurrentTools(){return !home&&current()?renderComposerIconButton({icon:'action-rename',label:workText('rename'),className:'composer-control-bare',disabled:blocked(),attributes:'data-work-action="rename" data-work-current-tool'})
       +renderComposerIconButton({icon:'copy',label:workText('duplicate'),className:'composer-control-bare',disabled:blocked(),attributes:'data-work-action="duplicate" data-work-current-tool'}):'';}
-  function render({modesHtml='',toolsHtml=''}={}){
+  function render({modesHtml='',toolsHtml='',modesLeading}={}){
     const tools=renderCurrentTools()+toolsHtml;
     const tabs=state.openIds.map(key=>state.items.find(item=>item.id===key)).filter(accepts);if(draftWork&&accepts(draftWork))tabs.push(draftWork);
-    const markup=renderComposerWorkbar({kind,tabs,activeId:home?'':current()?.id||'',modesHtml,toolsHtml:tools,disabled:blocked()});
+    const markup=renderComposerWorkbar({kind,tabs,activeId:home?'':current()?.id||'',modesHtml,modesLeading,toolsHtml:tools,disabled:blocked()});
     return home?markup.replace('<nav class="composer-work-modes"','<nav class="composer-work-modes" hidden'):markup;
   }
   function getSaveStatus(){

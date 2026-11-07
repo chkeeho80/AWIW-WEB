@@ -694,7 +694,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   function render(){
     return `<section class="ci-workspace" data-image-layout="v2" data-studio-page="${editing()?'image-edit':'image'}" data-image-workspace="${workspace}">
-      ${workSession.render({toolsHtml:`${editing()?'<span class="ci-edit-modes" data-ci-edit-modes></span>':''}${iconButton('change-image',tr('changeImage'),'image',{className:'composer-control-bare'})}${iconButton('resume-edit',tr('resumeEdit'),'move-right',{className:'composer-control-bare'})}${editing()?`<span class="ci-edit-work-save" data-ci-edit-work-save${!workSession.hasCurrent()||!choosingSource?' hidden':''}>${workSession.renderSaveButton()}</span>`:''}`})}
+      ${workSession.render({modesHtml:editing()?'<span class="ci-edit-modes" data-ci-edit-modes></span>':'',modesLeading:editing()||undefined,toolsHtml:`${iconButton('change-image',tr('changeImage'),'image',{className:'composer-control-bare'})}${iconButton('resume-edit',tr('resumeEdit'),'move-right',{className:'composer-control-bare'})}${editing()?`<span class="ci-edit-work-save" data-ci-edit-work-save${!workSession.hasCurrent()||!choosingSource?' hidden':''}>${workSession.renderSaveButton()}</span>`:''}`})}
       <div class="composer-start-host" data-ci-start${editing()||workSession.hasCurrent()?' hidden':''}>${editing()||workSession.hasCurrent()?'':startView()}</div>
       <div id="ci-create-pane" class="ci-create-pane" role="region" aria-label="${tr('studioTitle')}" data-ci-create hidden></div>
       <div id="ci-edit-pane" class="ci-edit-pane" role="region" aria-label="${tr('editTitle')}" data-ci-edit-pane hidden></div>
