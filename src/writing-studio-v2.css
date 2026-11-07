@@ -45,7 +45,7 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-theme textarea {min-height:64px;height:68px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-idea-grid {grid-template-columns:1fr;gap:14px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-idea-grid>.cm-two {gap:10px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] :is(.cm-vocal-card>.cm-two,.cm-sound-card [data-cm-details=sound] .cm-two) {grid-template-columns:1fr;gap:14px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-sound-card [data-cm-details=sound] .cm-two {grid-template-columns:1fr;gap:14px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-generation-card .cm-duration-estimate {background:var(--studio-input,var(--surface));padding:10px 12px;border:1px solid var(--line);border-radius:8px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock {top:0;min-width:22px;min-height:22px;justify-content:center;gap:0;border-radius:5px;opacity:0;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] :is(.cm-ingredient:hover,.cm-ingredient:focus-within)>.cm-lock,
@@ -77,6 +77,83 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-columns[data-cm-idea-collapsed=true][data-cm-listen-collapsed=true] {grid-template-columns:32px 14px minmax(340px,1fr) 14px 32px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-columns[data-cm-idea-collapsed=true]>.cm-author,
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-columns[data-cm-listen-collapsed=true]>.cm-side {padding:0;}
+
+/* Music authoring: keep the writing surface clear and everyday controls visible. */
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-author-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-vocal-card>.cm-author-pair {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-card {gap:12px;padding-block:18px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock {opacity:1;min-width:24px;min-height:20px;padding:0 2px;gap:0;color:var(--muted);background:transparent;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock>input {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock>span {position:static;width:auto;height:auto;overflow:visible;clip-path:none;font-size:11px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock:has(input:focus-visible) {outline:2px solid var(--accent);outline-offset:2px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-sound-card>.cm-ingredient>.cm-lock {top:-36px;right:36px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-heading {flex-wrap:nowrap;align-items:flex-start;gap:12px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-toolbar {display:flex;align-items:center;gap:8px 16px;flex:1;flex-wrap:wrap;min-width:0;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-heading .cm-editor-tools {flex-wrap:wrap;gap:6px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-tags .button {min-height:28px;padding:3px 10px;border-radius:16px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-heading {flex-wrap:nowrap;gap:8px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-ready {font-size:11px;color:var(--muted);white-space:nowrap;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-ready[data-ready=true] {color:var(--success);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-toggle {margin-left:auto;flex:none;width:32px;min-width:32px;height:32px;padding:7px;border:1px solid var(--line);background:var(--surface-2);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-toggle:hover {border-color:var(--accent);color:var(--accent);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-toggle>.icon {width:16px;height:16px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-duration {display:grid;grid-template-columns:minmax(0,1fr) 116px;align-items:end;gap:8px 12px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-duration>.cm-engine-picker {grid-column:1;grid-row:1;align-self:end;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-duration>.cm-duration {display:contents;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>[data-cm-duration-fields] {grid-column:2;grid-row:1;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>[data-cm-duration-fields]>.field {display:flex;flex-direction:column;align-items:stretch;gap:6px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>[data-cm-duration-fields] input {width:100%;max-width:100%;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>.cm-heading {grid-column:1;grid-row:2;min-height:24px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>.cm-heading>strong {display:none;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>.cm-heading:has(>.cm-check[hidden]) {display:none;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>[data-cm-duration-warning] {grid-column:1/-1;grid-row:4;font-size:12px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>details {grid-column:2;grid-row:2;min-width:0;align-self:center;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>details>summary {font-size:11px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration>details[open] {grid-column:1/-1;grid-row:3;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-output-settings {display:grid;grid-template-columns:106px minmax(0,1fr);gap:12px;padding-top:12px;border-top:1px solid var(--line);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-repaint-exact {font-size:12px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-repaint-exact[open] {display:grid;gap:10px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-label-with-help {display:flex;align-items:center;gap:6px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-inline-help {display:inline-flex;align-items:center;color:var(--muted);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-inline-help .icon {width:13px;height:13px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history-card {padding:0;border:0;gap:8px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history-card>.cm-heading {display:none;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-version-count {font-size:12px;color:var(--muted);margin-left:auto;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history {max-height:180px;gap:8px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history-row {padding:8px 10px;min-height:44px;gap:4px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history-row[aria-pressed=true] {background:var(--surface-2);border-color:var(--accent);color:var(--ink);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history-row>small {font-size:11px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-listen-card [data-cm-result-status]:empty {display:none;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-preview:has(.cm-empty) {padding:14px;min-height:72px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-empty {min-height:0;padding:0;font-size:12px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-record-name {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-record-settings dl {grid-template-columns:110px minmax(0,1fr);gap:8px 12px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-record-settings :is(dt,dd) {margin:0;min-width:0;font-size:12px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-assistant-card {max-height:42%;padding:10px 14px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai>.cm-error:empty,
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai>:is([data-cm-ai-progress],[data-cm-ai-results]):empty {display:none;}
+
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-modal {inset:0;margin:auto;padding:0;width:min(1040px,calc(var(--awiw-viewport-width,100vw) - 48px));max-width:none;max-height:calc(var(--awiw-viewport-height,100dvh) - 48px);border:1px solid var(--border-strong);border-radius:14px;background:var(--surface);color:var(--ink);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-modal[open] {display:flex;flex-direction:column;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-heading {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;border-bottom:1px solid var(--line);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-heading h2 {margin:0;font-size:18px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-tools {display:flex;align-items:center;gap:8px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-body {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-height:0;overflow:auto;padding:18px 20px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-card {display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-wide {grid-column:1/-1;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-card h3 {font-size:14px;margin:0;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-card-heading {display:flex;align-items:center;justify-content:space-between;gap:14px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-card .cm-muted {font-size:12px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-body:has([data-cm-yue-only][hidden])>.cm-settings-card:has(.cm-sampling-values) {grid-column:1/-1;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-sampling-values {display:grid;grid-template-columns:90px minmax(120px,240px) auto;align-items:end;gap:12px;justify-content:start;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-sampling-values>.cm-check {min-height:38px;white-space:nowrap;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ace-fields {grid-template-columns:repeat(4,minmax(0,1fr));}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-footer {display:flex;flex:none;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-footer>.button {min-width:100px;background:var(--action-fill);color:var(--on-accent);border-color:transparent;}
+@media(max-width:800px) {
+  :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-body {grid-template-columns:minmax(0,1fr);}
+  :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ace-fields {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
 
 /* Voice: script and real audio takes share the main column; model/voice lives right. */
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-settings-group {display:grid;gap:10px;padding-top:16px;border-top:1px solid var(--line);}

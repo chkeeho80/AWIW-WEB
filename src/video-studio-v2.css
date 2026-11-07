@@ -105,7 +105,7 @@
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-model-settings-toggle:hover { background:var(--action-hover); }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-model-settings-toggle>.icon { width:16px; height:16px; filter:none; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-model-choice[data-matches-preset=true][data-model-ready=true] { display:none; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-model-ready { margin-left:auto; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-model-ready { margin-left:0; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-timing-orientation { justify-self:stretch; align-self:stretch; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-timing-orientation > span { font-size:12px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-timing-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }

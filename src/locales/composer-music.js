@@ -2,6 +2,8 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('composerMusic', {
   en: {
+    allSettings:'All settings',settingsDone:'Done',closeSettings:'Close',engineReady:'Ready',lengthSeconds:'Length (s)',totalLengthSeconds:'Total length (s)',durationGuide:'Length guide',exactInterval:'Exact interval & details',voiceDefault:'Model default',
+    waveformUnavailable:'Waveform unavailable',waveformLabel:'Audio waveform',waveformPreparing:'Reading waveform…',waveformSeek:'Seek in audio',waveformStart:'Edit start',waveformEnd:'Edit end',waveformRange:'Selected edit interval',takeCount:'Takes: {count}',
     refreshingTakes:'Refreshing…',
     voiceHelpTitle:'About vocal choices',aiSetupNeeded:'Setup needed',
     vocalSection:'Vocals',
@@ -38,6 +40,8 @@ registerMessages('composerMusic', {
     result:'Listen', emptyTitle:'No recordings yet', emptyHelp:'Generate to listen here.', noFiles:'This record has no saved audio.', playbackError:'This browser could not play the audio. You can still download the file.', download:'Download audio', reuse:'Use these settings', workflow:'Open in Workspace', history:'Takes', noHistory:'No takes in this work yet.', historyError:'Could not refresh music history.', usedSeed:'Seed {seed}', record:'Music generation', queued:'Queued', running:'Generating', complete:'Completed', failed:'Failed', canceled:'Canceled', interrupted:'Interrupted', unknown:'Status unavailable', stop:'Stop this generation', cancelRequested:'Cancellation requested', progress:'Current step', stepCount:'{value} / {max}', stage_queued:'Waiting in queue', stage_loading:'Loading the model', stage_planning:'Planning the music', 'stage_music-tokens':'Generating music tokens', stage_encoding:'Encoding lyrics and style', 'stage_preparing-sampling':'Preparing audio sampling', stage_sampling:'Sampling the audio', stage_decoding:'Decoding the audio', stage_saving:'Saving the audio', stage_preparing:'Preparing the workflow', stage_running:'Running the workflow', runningNode:'Processing: {node}', networkHelp:'The submission could not be confirmed. It may still be running. Check the submitted jobs before trying again.', reconnect:'Check submitted jobs', elapsed:'Elapsed {time}', background:'Runs in ComfyUI in the background.', settingsCopied:'The recording’s settings are now in your draft.', unavailableFormat:'Unavailable format',
   },
   ko: {
+    allSettings:'전체 설정',settingsDone:'완료',closeSettings:'닫기',engineReady:'준비됨',lengthSeconds:'길이(초)',totalLengthSeconds:'전체 길이(초)',durationGuide:'길이 안내',exactInterval:'정확한 구간 · 상세',voiceDefault:'모델 기본값',
+    waveformUnavailable:'파형을 불러올 수 없습니다',waveformLabel:'오디오 파형',waveformPreparing:'파형 읽는 중…',waveformSeek:'오디오 재생 위치',waveformStart:'편집 시작',waveformEnd:'편집 끝',waveformRange:'선택한 편집 구간',takeCount:'테이크 {count}개',
     refreshingTakes:'새로고침 중…',
     voiceHelpTitle:'보컬 선택 안내',aiSetupNeeded:'AI 준비 필요',
     vocalSection:'보컬',
