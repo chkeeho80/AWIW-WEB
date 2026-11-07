@@ -15,7 +15,8 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-columns {flex:1;width:100%;max-width:none;height:auto;min-height:0;grid-template-columns:minmax(0,var(--cm-idea-width,320px)) 14px minmax(340px,1fr) 14px minmax(0,var(--cm-listen-width,420px));}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] :is(.cm-author,.cm-side) {display:flex;flex-direction:column;gap:0;padding:0 20px;overflow:auto;border-inline:1px solid var(--line);background:var(--surface);}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-author {border-inline-start:0;background:transparent;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-side {padding-inline:20px;border-inline-end:0;padding-bottom:104px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-side {padding:0;border-inline-end:0;overflow:hidden;scrollbar-gutter:auto;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-side-scroll {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:0 20px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-card {flex:none;display:flex;flex-direction:column;gap:14px;padding:18px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-card>details {border:0;padding-top:0;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-manual-style {margin:0;padding:0;border:0;}
@@ -25,8 +26,14 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing {display:flex;flex-direction:column;gap:14px;overflow:hidden;padding:22px 24px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-card {flex:1;min-height:200px;overflow:hidden;padding:0;border:0;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-card .studio-workarea-heading h2 {font-size:22px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-card>.field {display:flex;flex:1;min-height:0;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics] {height:100%;min-height:180px;resize:none;padding:8px 0;font-size:17px;line-height:1.9;border:0;border-radius:0;background:transparent;box-shadow:none;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-editor {position:relative;flex:1;min-height:180px;overflow:hidden;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-editor>.field {display:flex;height:100%;min-height:0;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] :is(textarea[data-cm-field=lyrics],[data-cm-lyrics-highlight]) {box-sizing:border-box;margin:0;padding:8px 0;font-family:inherit;font-size:17px;line-height:1.75;font-weight:400;letter-spacing:normal;tab-size:8;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics] {position:relative;z-index:1;height:100%;min-height:180px;resize:none;border:0;border-radius:0;background:transparent;box-shadow:none;color:transparent;caret-color:var(--ink);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics]::selection {color:var(--ink);background:var(--accent-soft);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] [data-cm-lyrics-highlight] {position:absolute;top:0;left:0;color:var(--ink);pointer-events:none;border:0;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyric-section {color:var(--accent);font-weight:600;}
+@media(forced-colors:active) { :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics] {color:CanvasText;} :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] [data-cm-lyrics-highlight] {display:none;} }
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics]:focus {outline:0;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-heading {justify-content:flex-start;align-items:center;gap:14px;flex-wrap:wrap;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-heading [data-cm-count] {margin-left:auto;font-size:12px;}
@@ -47,13 +54,6 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-idea-grid>.cm-two {gap:10px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-sound-card [data-cm-details=sound] .cm-two {grid-template-columns:1fr;gap:14px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-generation-card .cm-duration-estimate {background:var(--studio-input,var(--surface));padding:10px 12px;border:1px solid var(--line);border-radius:8px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock {top:0;min-width:22px;min-height:22px;justify-content:center;gap:0;border-radius:5px;opacity:0;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] :is(.cm-ingredient:hover,.cm-ingredient:focus-within)>.cm-lock,
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock:has(input:checked) {opacity:1;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock:has(input:checked) {background:var(--accent-soft);color:var(--accent);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock input {width:13px;height:13px;accent-color:var(--accent);cursor:pointer;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock>span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ingredient>.field>span:first-child {padding-right:26px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-files {font-size:12px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-files>label {margin-top:10px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration {padding-top:0;border-top:0;}
@@ -62,41 +62,35 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-duration-warning:empty {display:none;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-empty {border:0;background:transparent;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-preview {padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--background);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-preview:has(audio) {border-color:var(--accent);}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-vocal-help>summary {font-size:12px;color:var(--muted);}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-record-name {font-size:12px;color:var(--muted);font-weight:400;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2]>.composer-execution {position:absolute;right:0;bottom:0;width:calc(var(--cm-listen-width,420px) + 2px);min-height:88px;height:auto;padding:12px 20px;flex-direction:column;align-items:stretch;gap:8px;border-left:1px solid var(--line);border-top:0;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2]>.composer-execution .composer-execution-marker {display:none;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2]>.composer-execution .composer-execution-actions {width:100%;margin:0;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2]>.composer-execution .button.primary {flex:1;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2]:has(.cm-columns[data-cm-listen-collapsed=true])>.composer-execution {position:static;width:100%;min-height:64px;flex-direction:row;border-left:0;border-top:1px solid var(--line);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-side>.composer-execution {position:static;flex:none;width:100%;min-height:88px;height:auto;padding:12px 20px;flex-direction:column;align-items:stretch;gap:8px;border:0;border-top:1px solid var(--line);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-side>.composer-execution .composer-execution-marker {display:none;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-side>.composer-execution .composer-execution-actions {width:100%;margin:0;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-side>.composer-execution .button.primary {flex:1;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history {max-height:240px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history-row {padding:10px 12px;min-height:58px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-columns[data-cm-idea-collapsed=true] {grid-template-columns:32px 14px minmax(340px,1fr) 14px minmax(0,var(--cm-listen-width,420px));}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-columns[data-cm-listen-collapsed=true] {grid-template-columns:minmax(0,var(--cm-idea-width,320px)) 14px minmax(340px,1fr) 14px 32px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-columns[data-cm-idea-collapsed=true][data-cm-listen-collapsed=true] {grid-template-columns:32px 14px minmax(340px,1fr) 14px 32px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-columns[data-cm-idea-collapsed=true]>.cm-author,
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-columns[data-cm-listen-collapsed=true]>.cm-side {padding:0;}
 
 /* Music authoring: keep the writing surface clear and everyday controls visible. */
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-author-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-vocal-card>.cm-author-pair {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-card {gap:12px;padding-block:18px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock {opacity:1;min-width:24px;min-height:20px;padding:0 2px;gap:0;color:var(--muted);background:transparent;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock>input {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock {top:0;opacity:1;min-height:20px;padding:0;gap:4px;color:var(--muted);background:transparent;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock:has(input:checked) {color:var(--accent);background:transparent;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock>input {position:static;width:12px;height:12px;overflow:visible;clip-path:none;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ingredient>.field>span:first-child {padding-right:58px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock>span {position:static;width:auto;height:auto;overflow:visible;clip-path:none;font-size:11px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-author-pair .cm-lock>span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-author-pair .cm-ingredient>.field>span:first-child {padding-right:20px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lock:has(input:focus-visible) {outline:2px solid var(--accent);outline-offset:2px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-sound-card>.cm-ingredient>.cm-lock {top:-36px;right:36px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-heading {flex-wrap:nowrap;align-items:flex-start;gap:12px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-toolbar {display:flex;align-items:center;gap:8px 16px;flex:1;flex-wrap:wrap;min-width:0;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-heading .cm-editor-tools {flex-wrap:wrap;gap:6px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-tags .button {min-height:28px;padding:3px 10px;border-radius:16px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-heading {flex-wrap:nowrap;gap:8px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-heading {justify-content:flex-start;flex-wrap:nowrap;gap:8px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-ready {font-size:11px;color:var(--muted);white-space:nowrap;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-ready[data-ready=true] {color:var(--success);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-toggle {margin-left:auto;flex:none;width:32px;min-width:32px;height:32px;padding:7px;border:1px solid var(--line);background:var(--surface-2);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-toggle:hover {border-color:var(--accent);color:var(--accent);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-toggle>.icon {width:16px;height:16px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-duration {display:grid;grid-template-columns:minmax(0,1fr) 116px;align-items:end;gap:8px 12px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-duration>.cm-engine-picker {grid-column:1;grid-row:1;align-self:end;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-engine-duration>.cm-duration {display:contents;}
@@ -124,6 +118,7 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history-row[aria-pressed=true] {background:var(--surface-2);border-color:var(--accent);color:var(--ink);}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history-row>small {font-size:11px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-listen-card [data-cm-result-status]:empty {display:none;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-listen-card {border-bottom:0;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-preview:has(.cm-empty) {padding:14px;min-height:72px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-empty {min-height:0;padding:0;font-size:12px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-record-name {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
@@ -133,27 +128,12 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai>.cm-error:empty,
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-writing-ai>:is([data-cm-ai-progress],[data-cm-ai-results]):empty {display:none;}
 
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-modal {inset:0;margin:auto;padding:0;width:min(1040px,calc(var(--awiw-viewport-width,100vw) - 48px));max-width:none;max-height:calc(var(--awiw-viewport-height,100dvh) - 48px);border:1px solid var(--border-strong);border-radius:14px;background:var(--surface);color:var(--ink);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-modal[open] {display:flex;flex-direction:column;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-heading {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;border-bottom:1px solid var(--line);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-heading h2 {margin:0;font-size:18px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-tools {display:flex;align-items:center;gap:8px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-body {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-height:0;overflow:auto;padding:18px 20px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-card {display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-wide {grid-column:1/-1;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-card h3 {font-size:14px;margin:0;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-card-heading {display:flex;align-items:center;justify-content:space-between;gap:14px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-card .cm-muted {font-size:12px;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-body:has([data-cm-yue-only][hidden])>.cm-settings-card:has(.cm-sampling-values) {grid-column:1/-1;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-sampling-values {display:grid;grid-template-columns:90px minmax(120px,240px) auto;align-items:end;gap:12px;justify-content:start;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-sampling-values>.cm-check {min-height:38px;white-space:nowrap;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ace-fields {grid-template-columns:repeat(4,minmax(0,1fr));}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-footer {display:flex;flex:none;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-footer>.button {min-width:100px;background:var(--action-fill);color:var(--on-accent);border-color:transparent;}
-@media(max-width:800px) {
-  :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-body {grid-template-columns:minmax(0,1fr);}
-  :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ace-fields {grid-template-columns:repeat(2,minmax(0,1fr));}
-}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-generation-options>.cm-stack {gap:14px;padding-top:4px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-card-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-settings-card-heading h3 {margin:0;font-size:12px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-sampling-values {display:grid;grid-template-columns:110px minmax(0,1fr);align-items:end;gap:8px 12px;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-sampling-values>.cm-check {grid-column:1/-1;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-ace-fields {grid-template-columns:repeat(2,minmax(0,1fr));}
 
 /* Voice: script and real audio takes share the main column; model/voice lives right. */
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-settings-group {display:grid;gap:10px;padding-top:16px;border-top:1px solid var(--line);}
@@ -284,10 +264,8 @@
 
 /* Logical viewport tiers also apply when the user chooses 150% UI scale. */
 :root[data-ui=studio][data-ui-viewport=compact] #main .cm-workspace[data-writing-layout=v2] .cm-scroll {overflow:auto;}
-:root[data-ui=studio][data-ui-viewport=compact] #main .cm-workspace[data-writing-layout=v2]>.composer-execution,
-:root[data-ui=studio][data-ui-viewport=mobile] #main .cm-workspace[data-writing-layout=v2]>.composer-execution {position:static;width:100%;min-height:64px;flex-direction:row;align-items:center;border-left:0;border-top:1px solid var(--line);}
-:root[data-ui=studio][data-ui-viewport=compact] #main .cm-workspace[data-writing-layout=v2] .cm-side,
-:root[data-ui=studio][data-ui-viewport=mobile] #main .cm-workspace[data-writing-layout=v2] .cm-side {padding-bottom:20px;}
+:root[data-ui=studio][data-ui-viewport=compact] #main .cm-workspace[data-writing-layout=v2] .cm-side-scroll,
+:root[data-ui=studio][data-ui-viewport=mobile] #main .cm-workspace[data-writing-layout=v2] .cm-side-scroll {overflow:visible;padding:0;}
 :root[data-ui=studio][data-ui-viewport=compact] #main .cm-workspace[data-writing-layout=v2] .cm-columns {display:flex;flex-direction:column;height:auto;overflow:visible;gap:16px;}
 :root[data-ui=studio][data-ui-viewport=compact] #main .cm-workspace[data-writing-layout=v2] :is(.cm-author,.cm-side,.cm-writing) {flex:none;overflow:visible;min-height:0;padding:14px;border:1px solid var(--line);border-radius:12px;}
 :root[data-ui=studio][data-ui-viewport=compact] #main .cm-workspace[data-writing-layout=v2] .cm-writing {order:-1;min-height:550px;}
