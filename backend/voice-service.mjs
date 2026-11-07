@@ -29,6 +29,46 @@ const text = (value, maximum, label, fallback = '') => {
   return value;
 };
 const filename = value => text(value, 160, 'Voice output name', 'Voice recording').replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/[. ]+$/g, '').trim().slice(0, 100) || 'Voice recording';
+function outputFolder(value = '') {
+  if (typeof value !== 'string' || value.length > 180) throw fail(400, 'Choose a relative Voice save folder up to 180 characters.');
+  if (!value) return '';
+  const folder = value.replaceAll('\\', '/'), parts = folder.split('/');
+  if (parts.some(part => !part || part === '.' || part === '..' || /[<>:"|?*\x00-\x1f]/.test(part) || /[. ]$/.test(part)
+    || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) throw fail(400, 'Choose a relative subfolder inside the Voice output folder.');
+  return folder;
+}
+function validCopyTarget(value, { optionalFolder = false } = {}) {
+  if (!plain(value) || typeof value.filename !== 'string' || path.basename(value.filename) !== value.filename
+    || /[\\/\x00-\x1f]/.test(value.filename) || !value.filename.toLowerCase().endsWith('.wav')) return false;
+  try { return optionalFolder && value.folder === undefined || outputFolder(value.folder) === value.folder; } catch { return false; }
+}
+async function copyResultBytes(input, output, existing = false) {
+  const before = await input.stat(), previous = await output.stat();
+  if (existing && (!previous.isFile() || previous.size !== before.size)) throw fail(409, 'The pinned Voice output already contains a different file. Its file was preserved.');
+  const buffer = Buffer.alloc(1024 * 1024), compare = existing ? Buffer.alloc(buffer.length) : null;
+  let offset = 0;
+  while (offset < before.size) {
+    const { bytesRead } = await input.read(buffer, 0, Math.min(buffer.length, before.size - offset), offset);
+    if (!bytesRead) throw fail(409, 'The generated speech changed while saving.');
+    let completed = 0;
+    while (completed < bytesRead) {
+      if (existing) {
+        const next = await output.read(compare, completed, bytesRead - completed, offset + completed);
+        if (!next.bytesRead) throw fail(409, 'The pinned Voice output is incomplete. Its file was preserved.');
+        completed += next.bytesRead;
+      } else {
+        const next = await output.write(buffer, completed, bytesRead - completed, offset + completed);
+        if (!next.bytesWritten) throw fail(500, 'Voice audio saving did not complete.');
+        completed += next.bytesWritten;
+      }
+    }
+    if (existing && !buffer.subarray(0, bytesRead).equals(compare.subarray(0, bytesRead))) throw fail(409, 'The pinned Voice output already contains a different file. Its file was preserved.');
+    offset += bytesRead;
+  }
+  if (signature(await input.stat()) !== signature(before)) throw fail(409, 'The generated speech changed while saving.');
+  if (existing && signature(await output.stat()) !== signature(previous)) throw fail(409, 'The pinned Voice output changed while checking.');
+  if (!existing) await output.sync();
+}
 const active = run => ['queued', 'running'].includes(run.status);
 function ttsProfile(catalog, modelId) {
   const profiles = Array.isArray(catalog.ttsModels) ? catalog.ttsModels : [];
@@ -77,8 +117,12 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     const loaded = JSON.parse(await fs.readFile(statePath, 'utf8'));
     if (loaded.version !== 1 || !Array.isArray(loaded.runs) || !Array.isArray(loaded.sources)) throw fail(409, 'Voice history needs recovery before it can be replaced.');
     // Never accept recovered filesystem paths: all private result names derive
-    // from UUIDs, and durable names must remain directly under the output root.
-    if (loaded.runs.some(run => !uuid(run.id) || !['tts', 'stt'].includes(run.kind) || !plain(run.settings) || run.copy && (typeof run.copy.filename !== 'string' || path.basename(run.copy.filename) !== run.copy.filename))
+    // from UUIDs. Durable leaf names and optional relative folders are checked
+    // separately, including records pinned before an interrupted asset save.
+    if (loaded.runs.some(run => !uuid(run.id) || !['tts', 'stt'].includes(run.kind) || !plain(run.settings)
+      || run.copy && !validCopyTarget(run.copy, { optionalFolder: true })
+      || run.saveTarget && (run.kind !== 'tts' || !validCopyTarget(run.saveTarget)
+        || run.copy && (run.copy.filename !== run.saveTarget.filename || (run.copy.folder || '') !== run.saveTarget.folder)))
       || loaded.sources.some(source => !uuid(source.id) || !uuid(source.uploadId))) throw fail(409, 'Voice history contains an invalid record.');
     const { _awiwStartup, ...savedState } = loaded;
     void _awiwStartup;
@@ -97,9 +141,10 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
   function publicSource(source) { const { uploadId, ...value } = source; return { ...structuredClone(value), url: `/api/voice/sources/${source.id}/file` }; }
   function publicRun(run) {
     const { copy, ...value } = run;
+    delete value.saveTarget;
     const result = value.result ? { ...value.result, ...(run.kind === 'tts' ? { url: `/api/voice/runs/${run.id}/file` } : {}) } : undefined;
     if (result) delete result.signature;
-    return structuredClone({ ...value, ...(result ? { result } : {}), ...(value.source ? { source: publicSource(value.source) } : {}), ...(value.referenceSource ? { referenceSource: publicSource(value.referenceSource) } : {}), ...(copy ? { outputPath: path.join(outputs.root, copy.filename), saveFolder: outputs.root } : {}) });
+    return structuredClone({ ...value, ...(result ? { result } : {}), ...(value.source ? { source: publicSource(value.source) } : {}), ...(value.referenceSource ? { referenceSource: publicSource(value.referenceSource) } : {}), ...(copy ? { outputPath: path.join(outputs.root, copy.folder || '', copy.filename), saveFolder: path.join(outputs.root, copy.folder || '') } : {}) });
   }
   const savedResult = run => ({run:publicRun(run),...(run.saved?.type==='voice-work'?{work:structuredClone(run.saved)}:{asset:structuredClone(run.saved)})});
   async function sourceFile(source) { const file = await uploads.resolve('voice', source.uploadId); if (file.revision !== source.revision) throw fail(409, 'The selected Voice audio changed. Import its current version.'); return file; }
@@ -253,10 +298,11 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
   async function save(id, body) {
     const run = findRun(id);
     if (run.operation === 'setup') throw fail(400, 'Runtime preparation does not create an audio or transcript asset.');
-    if (!plain(body) || Object.keys(body).some(key => !['name', 'text'].includes(key))) throw fail(400, 'Provide a Voice result name and optional edited transcription.');
+    if (!plain(body) || Object.keys(body).some(key => !['name', 'text', 'folder'].includes(key))) throw fail(400, 'Provide a Voice result name, optional save folder or edited transcription.');
     if (run.status !== 'complete') throw fail(409, 'Complete the Voice run before saving its result.');
     if (run.saved) return savedResult(run);
     if (run.kind === 'stt') {
+      if (body.folder !== undefined) throw fail(400, 'Transcriptions are saved as Voice works, without an audio output folder.');
       if (typeof saveTranscript !== 'function') throw fail(503, 'Voice work saving is unavailable. The transcription remains in this work.');
       const transcript = text(body.text ?? run.result.text, 64000, 'transcript text').trim();
       if (!transcript) throw fail(400, 'Enter transcription text before saving.');
@@ -270,22 +316,48 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     } else {
       if (typeof indexMusicAsset !== 'function') throw fail(503, 'Audio asset registration is unavailable. Generated speech remains available in this work.');
       await outputs.guard();
+      const requestedFolder = outputFolder(body.folder);
+      const targetSpec = run.saveTarget || (run.copy
+        ? { folder: run.copy.folder || '', filename: run.copy.filename }
+        : { folder: requestedFolder, filename: `${filename(body.name || run.settings.text.slice(0, 50))} - ${run.id.slice(0, 8)}.wav` });
+      const destination = targetSpec.folder ? await directoryAnchor(path.join(outputs.root, ...targetSpec.folder.split('/'))) : outputs;
+      await outputs.guard(); await destination.guard();
+      if (!run.saveTarget) { run.saveTarget = targetSpec; await persist(); }
       if (!run.copy) {
-        const opened = await openResult(run), targetName = `${filename(body.name || run.settings.text.slice(0, 50))} - ${run.id.slice(0, 8)}.wav`, target = outputs.owned(targetName);
-        let created = false;
+        const opened = await openResult(run), targetName = targetSpec.filename, target = destination.owned(targetName);
+        let created = null, copiedSignature;
         try {
-          const output = await fs.open(target, 'wx', 0o600); created = true;
+          let output, existing = false;
           try {
-            const before = await opened.handle.stat(), buffer = Buffer.alloc(1024 * 1024); let offset = 0;
-            while (offset < before.size) { const { bytesRead } = await opened.handle.read(buffer, 0, Math.min(buffer.length, before.size - offset), offset); if (!bytesRead) throw fail(409, 'The generated speech changed while saving.'); let written = 0; while (written < bytesRead) { const result = await output.write(buffer, written, bytesRead - written, offset + written); if (!result.bytesWritten) throw fail(500, 'Voice audio saving did not complete.'); written += result.bytesWritten; } offset += bytesRead; }
-            if (signature(await opened.handle.stat()) !== signature(before)) throw fail(409, 'The generated speech changed while saving.');
-            await output.sync();
-          } finally { await output.close(); }
-          await outputs.guard(); run.copy = { filename: targetName, signature: signature(await fs.lstat(target)) }; await persist();
-        } catch (error) { if (created && !run.copy) await fs.unlink(target).catch(() => {}); throw error; }
+            try { output = await fs.open(target, 'wx', 0o600); created = await output.stat(); }
+            catch (error) {
+              if (error.code !== 'EEXIST') throw error;
+              // The copy may have been published just before its receipt write
+              // was interrupted. Adopt only exact bytes, never overwrite it.
+              const previous = await fs.lstat(target);
+              if (!previous.isFile() || previous.isSymbolicLink()) throw fail(409, 'The pinned Voice output is not a regular file. Its file was preserved.');
+              output = await fs.open(target, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+              if (signature(await output.stat()) !== signature(previous)) throw fail(409, 'The pinned Voice output changed while opening.');
+              existing = true;
+            }
+            await copyResultBytes(opened.handle, output, existing);
+            copiedSignature = signature(await output.stat());
+          } finally { await output?.close(); }
+          await outputs.guard(); await destination.guard();
+          const copied = await fs.lstat(target);
+          if (!copied.isFile() || copied.isSymbolicLink() || signature(copied) !== copiedSignature) throw fail(409, 'The pinned Voice output changed while saving.');
+          run.copy = { filename: targetName, ...(targetSpec.folder ? { folder: targetSpec.folder } : {}), signature: signature(copied) }; await persist();
+        } catch (error) {
+          if (created && !run.copy) {
+            const current = await fs.lstat(target).catch(() => null);
+            if (current?.isFile() && !current.isSymbolicLink() && current.dev === created.dev && current.ino === created.ino) await fs.unlink(target).catch(() => {});
+          }
+          throw error;
+        }
         finally { await opened.handle.close(); }
       }
-      const target = outputs.owned(run.copy.filename), info = await fs.lstat(target);
+      await outputs.guard(); await destination.guard();
+      const target = destination.owned(run.copy.filename), info = await fs.lstat(target);
       if (!info.isFile() || info.isSymbolicLink() || signature(info) !== run.copy.signature) throw fail(409, 'The saved Voice recording changed. Its file was preserved.');
       const provenance = voiceAudioGeneration(run, run.referenceSource ? publicSource(run.referenceSource) : null);
       const indexed = await indexMusicAsset(target, { musicGeneration: provenance, outputRoot: outputs.root });
@@ -340,7 +412,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     });
     return structuredClone(setupState);
   }
-  async function catalog() { const value = await runtime.inspect(); return { ...value, voicePresets: await presets.list(), setup: structuredClone(setupState), setupStatus: structuredClone(setupState), outputDirectory: outputs.root, inputLimitBytes: VIDEO_AUDIO_UPLOAD_LIMIT, maxTranscriptionSeconds: 600, maxSpeechCharacters: 3000, referenceMinSeconds: 3, referenceMaxSeconds: 30, activeRunCount: state.runs.filter(active).length }; }
+  async function catalog() { const value = await runtime.inspect(); return { ...value, voicePresets: await presets.list(), setup: structuredClone(setupState), setupStatus: structuredClone(setupState), outputDirectory: outputs.root, output: { root: outputs.root, browseable: true, maxSubfolderLength: 180, formats: ['wav'] }, inputLimitBytes: VIDEO_AUDIO_UPLOAD_LIMIT, maxTranscriptionSeconds: 600, maxSpeechCharacters: 3000, referenceMinSeconds: 3, referenceMaxSeconds: 30, activeRunCount: state.runs.filter(active).length }; }
   async function handle({ method, path: route, body = {},query = {} }) {
     if (!route.startsWith('/api/voice/')) return null;
     if (route === '/api/voice/catalog' && method === 'GET') return { data: await track(catalog) };
