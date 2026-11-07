@@ -15,7 +15,7 @@ import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js'
 import { logicalRect } from './ui-geometry.js';
 import { mountWorkbenchInteractions } from './workbench-interactions.js';
 import { createMusicWaveformView } from './music-waveform-view.js';
-import { mountMusicLyricsEditor } from './music-lyrics-editor.js';
+import { mountMusicLyricsEditor, renderMusicLyrics } from './music-lyrics-editor.js';
 import { createComposerWorkSession, workText } from './composer-work-session.js';
 import { renderComposerStart, composerStartText } from './composer-start.js';
 import { createComposerRecentAudio } from './composer-recent-audio.js';
@@ -496,7 +496,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     if (actions !== resultActionsHtml) { host.querySelector('[data-cm-result-actions]').innerHTML = actions; resultActionsHtml = actions; }
     const details=host.querySelector('[data-cm-record-settings]'),settings=job?.settings;
     details.hidden=!settings;
-    const settingsHtml=settings?`<p class="cm-muted">${esc(tr('recordSettingsHelp'))}</p><dl><dt>${esc(tr('musicEngine'))}</dt><dd>${esc(musicRecipeName(settings.recipeId))}</dd><dt>${esc(tr('engineCheckpoint',{engine:musicRecipeName(settings.recipeId)}))}</dt><dd>${esc(settings.checkpoint || '—')}</dd><dt>${esc(tr('seed'))} / ${esc(tr('steps'))}</dt><dd>${esc(settings.seed ?? '—')} / ${esc(settings.steps ?? '—')}</dd><dt>${esc(tr(settings.recipeId==='ace-step-1.5'?'durationAce':'duration'))}</dt><dd>${esc(settings.maxDuration ?? '—')}</dd>${settings.recipeId==='ace-step-1.5'?`<dt>BPM / ${esc(tr('ace_language'))}</dt><dd>${esc(settings.bpm)} / ${esc(settings.language)}</dd>`:''}<dt>${esc(tr('style'))}</dt><dd>${esc(settings.style || '')}</dd><dt>${esc(tr('lyrics'))}</dt><dd class="cm-record-lyrics">${esc(settings.lyrics || tr('instrumentalRecord'))}</dd></dl>`:'';
+    const settingsHtml=settings?`<p class="cm-muted">${esc(tr('recordSettingsHelp'))}</p><dl><dt>${esc(tr('musicEngine'))}</dt><dd>${esc(musicRecipeName(settings.recipeId))}</dd><dt>${esc(tr('engineCheckpoint',{engine:musicRecipeName(settings.recipeId)}))}</dt><dd>${esc(settings.checkpoint || '—')}</dd><dt>${esc(tr('seed'))} / ${esc(tr('steps'))}</dt><dd>${esc(settings.seed ?? '—')} / ${esc(settings.steps ?? '—')}</dd><dt>${esc(tr(settings.recipeId==='ace-step-1.5'?'durationAce':'duration'))}</dt><dd>${esc(settings.maxDuration ?? '—')}</dd>${settings.recipeId==='ace-step-1.5'?`<dt>BPM / ${esc(tr('ace_language'))}</dt><dd>${esc(settings.bpm)} / ${esc(settings.language)}</dd>`:''}<dt>${esc(tr('style'))}</dt><dd>${esc(settings.style || '')}</dd><dt>${esc(tr('lyrics'))}</dt><dd class="cm-record-lyrics">${renderMusicLyrics(settings.lyrics || tr('instrumentalRecord'))}</dd></dl>`:'';
     const repaintHtml=settings?.taskType==='repaint'?`<dl class="cm-repaint-provenance"><dt>${esc(tr('taskRepaint'))}</dt><dd>${esc(tr('repaintRecord',{source:settings.sourceAssetId,start:settings.repaintingStart,end:settings.repaintingEnd,total:settings.maxDuration}))}</dd></dl>`:'';
     const detailsBody=host.querySelector('[data-cm-record-settings-body]');if(detailsBody.innerHTML!==settingsHtml+repaintHtml)detailsBody.innerHTML=settingsHtml+repaintHtml;
     const fileIndex=file?job.files.indexOf(file):-1,registration=job?.assetRegistrations?.[fileIndex];

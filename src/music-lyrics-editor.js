@@ -1,6 +1,13 @@
 const sectionLine = /^[ \t]*\[[^\[\]\r\n]+\][ \t]*$/;
 const escape = value => value.replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
 
+// All lyric surfaces share the same escaped section markup. Line-ending
+// normalization is presentation only; it never writes back to authored text.
+export function renderMusicLyrics(value = '') {
+  return String(value).replace(/\r\n?/g,'\n').split('\n').map(line => sectionLine.test(line)
+    ? `<span class="cm-lyric-section">${escape(line)}</span>` : escape(line)).join('\n');
+}
+
 // The textarea remains the sole editor. This aria-hidden mirror only paints
 // section headings; it never changes values, selection, input events or undo.
 export function mountMusicLyricsEditor({ textarea, highlight, signal } = {}) {
@@ -13,10 +20,10 @@ export function mountMusicLyricsEditor({ textarea, highlight, signal } = {}) {
   }
   function sync() {
     if (!attached()) return;
-    const value = textarea.value;
+    const placeholder = textarea.value === '', value = textarea.value || textarea.placeholder;
+    highlight.classList.toggle('is-placeholder',placeholder);
     if (value !== previousValue) {
-      highlight.innerHTML = value.split('\n').map(line => sectionLine.test(line)
-        ? `<span class="cm-lyric-section">${escape(line)}</span>` : escape(line)).join('\n');
+      highlight.innerHTML = renderMusicLyrics(value);
       previousValue = value;
     }
     const width = textarea.clientWidth;

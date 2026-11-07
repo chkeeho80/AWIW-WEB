@@ -32,8 +32,10 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics] {position:relative;z-index:1;height:100%;min-height:180px;resize:none;border:0;border-radius:0;background:transparent;box-shadow:none;color:transparent;caret-color:var(--ink);}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics]::selection {color:var(--ink);background:var(--accent-soft);}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] [data-cm-lyrics-highlight] {position:absolute;top:0;left:0;color:var(--ink);pointer-events:none;border:0;}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] [data-cm-lyrics-highlight].is-placeholder {color:var(--muted);}
+:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics]::placeholder {color:transparent;opacity:1;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyric-section {color:var(--accent);font-weight:600;}
-@media(forced-colors:active) { :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics] {color:CanvasText;} :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] [data-cm-lyrics-highlight] {display:none;} }
+@media(forced-colors:active) { :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics] {color:CanvasText;} :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics]::placeholder {color:GrayText;} :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] [data-cm-lyrics-highlight] {display:none;} }
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] textarea[data-cm-field=lyrics]:focus {outline:0;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-heading {justify-content:flex-start;align-items:center;gap:14px;flex-wrap:wrap;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-lyrics-heading [data-cm-count] {margin-left:auto;font-size:12px;}
