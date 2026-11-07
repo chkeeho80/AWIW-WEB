@@ -143,9 +143,13 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
   function initializeTransientRecipe(){
     if(!transientRecord()||state.draft.recipeId||!state.catalog)return;
-    const selected=videoComposerModelRecipes(state.catalog).find(item=>item.available)||videoComposerModelRecipes(state.catalog)[0];
+    const recipes=videoComposerModelRecipes(state.catalog);
+    const initialDraft=item=>restoreDraft({...item.defaults,recipeId:item.id,mode:item.modes?.includes('text')?'text':item.modes?.[0]||'text',prompt:'',negativePrompt:''});
+    // Inventory presence does not mean the catalog's exact default files are selected.
+    // Prefer a runnable default only while choosing this untouched work's first model.
+    const selected=recipes.find(item=>videoModelChoices(item,initialDraft(item)).current.ready)||recipes.find(item=>item.available)||recipes[0];
     if(!selected)return;
-    state.draft=restoreDraft({...selected.defaults,recipeId:selected.id,mode:selected.modes?.includes('text')?'text':selected.modes?.[0]||'text',prompt:'',negativePrompt:''});
+    state.draft=initialDraft(selected);
     scene().settings=clone(state.draft);baseline=fingerprint(state.project);baselineAuthoring=authoringFingerprint(state.project);
     if(pendingHomeIdea){state.draft.prompt=pendingHomeIdea;pendingHomeIdea='';persist({userEdit:true});}
   }
@@ -334,7 +338,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const settings=host.querySelector('[data-cv-action=open-settings]');if(settings)settings.hidden=readonly||blocked||empty;
     const archive=host.querySelector('[data-cv-archive]');archive.hidden=!readonly;
     const tools=host.querySelector('[data-cv-single-tools]');tools.hidden=readonly||!videoFile(state.selected);
-    const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readonly||!candidateEntries().length&&!state.historyError&&!state.project?.run&&!state.uncertain;
+    const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readonly||!candidateEntries().some(row=>row.owner);
     const globalHistory=host.querySelector('[data-cv-global-history]');if(globalHistory)globalHistory.hidden=readonly;
     host.querySelector('[data-cv-studio-heading]').hidden=blocked||empty;
     host.querySelector('.cv-editing-grid').hidden=blocked||empty;
@@ -421,7 +425,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function paintCandidates(){
     if(!host)return;
     const entries=candidateEntries();
-    const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readOnlyProject()||!entries.length&&!state.historyError&&!state.project?.run&&!state.uncertain;
+    const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readOnlyProject()||!entries.some(row=>row.owner);
     for(const [selector,currentWork] of [['[data-cv-candidates-list]',true],['[data-cv-global-candidates-list]',false]]){
       const list=host.querySelector(selector);if(!list)continue;
       if(readOnlyProject()){list.replaceChildren();continue;}
@@ -576,7 +580,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     return renderComposerWorkbar({kind:'video',tabs,activeId:state.project?.id||'',titleLabel:tr('openProjects'),disabled:state.submitting||removingTake||state.projectTransition,
       newAttributes: 'data-cv-action="new-project"'+(!state.environmentId||state.loading?' disabled':''),openAttributes:'data-cv-action="open-projects" aria-haspopup="dialog"',
       tabAttributes:id=>'data-cv-action="select-project" data-value="'+esc(id)+'"',closeAttributes:id=>'data-cv-action="close-project" data-value="'+esc(id)+'"',
-      toolsHtml:readOnlyProject()?button('refresh',tr('refresh'),{className:'composer-control-bare',disabled:state.loading}):state.project?button('rename-project',tr('renameProject'),{className:'composer-control-bare',disabled:busyProject(),attributes:'aria-haspopup="dialog"'})+button('duplicate-project',tr('duplicateProject'),{className:'composer-control-bare',disabled:busyProject()||state.conflict})+button('open-settings',tr('allSettings'),{className:'composer-control-bare',attributes:'aria-haspopup="dialog"'}):''});
+      toolsHtml:readOnlyProject()?button('refresh',tr('refresh'),{className:'composer-control-bare',disabled:state.loading}):state.project?button('rename-project',tr('renameProject'),{className:'composer-control-bare',disabled:busyProject(),attributes:'aria-haspopup="dialog"'})+button('duplicate-project',tr('duplicateProject'),{className:'composer-control-bare',disabled:busyProject()||state.conflict}):''});
   }
   function patchSavedRow(current,next){
     if(current.nodeType===3){if(current.nodeValue!==next.nodeValue)current.nodeValue=next.nodeValue;return;}
@@ -904,7 +908,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const info = videoModelChoices(recipe(), state.draft);
     const preset = info.choices.find(item => item.id === 'catalog-default');
     const status = info.current.ready ? 'modelFilesReady' : 'chooseModelFiles';
-    info.html = '<div class="cv-model-choice"><span><strong>' + tr(info.matchesPreset ? 'catalogModelPreset' : 'manualModelSelection') + '</strong><small data-video-studio-state="' + (info.current.ready?'ready':'') + '">' + tr(status) + '</small></span><div class="cv-actions">' +
+    info.html = '<div class="cv-model-choice" data-matches-preset="'+info.matchesPreset+'" data-model-ready="'+info.current.ready+'"><span><strong>' + tr(info.matchesPreset ? 'catalogModelPreset' : 'manualModelSelection') + '</strong><small data-video-studio-state="' + (info.current.ready?'ready':'') + '">' + tr(status) + '</small></span><div class="cv-actions">' +
       (!info.matchesPreset && preset.ready ? button('use-model-preset', tr('useCatalogPreset')) : '') + button('model-files', tr('modelSettings'),{text:true,attributes:'aria-haspopup="dialog"'}) + '</div></div>';
     return info;
   }
@@ -1061,7 +1065,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     enhanceContextChoices();
     const trim=host.querySelector('[data-cv-trim-panel]');if(!trim.contains(document.activeElement))trim.innerHTML=trimView();
     paintExports();
-    const info=host.querySelector('[data-cv-run-state]');info.textContent=state.project?.run?tr('runState',{status:tr(state.project.run.status==='stopping'?'stopping':state.project.run.status),scene:state.project.scenes.find(item=>item.id===state.project.run.currentSceneId)?.name||''}):'';
+    const info=host.querySelector('[data-cv-run-state]');if(info)info.textContent=state.project?.run?tr('runState',{status:tr(state.project.run.status==='stopping'?'stopping':state.project.run.status),scene:state.project.scenes.find(item=>item.id===state.project.run.currentSceneId)?.name||''}):'';
     host.querySelector('[data-cv-action=archive-play]').textContent=tr(state.playing?'legacyPause':'legacyPlay');
     paintWorkspaceView();
     soundtrack.paint();
@@ -1527,6 +1531,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(readOnlyProject()&&!['new-project','choose-video-model','start-video-configuration','other-model-work','select-project','open-projects','close-projects','close-project','archive-clip','archive-play','export','confirm-export','close-export','cancel-export','open-result-asset','gallery','refresh','launcher','stop-project','stop','recover','workflow'].includes(name)){toast(tr('legacyReadOnlyHelp'));return;}
 
     const own = epoch;
+    if(name==='reference-mode'){if(!['image','reference'].includes(value)||!await applyInputMode(value))return;await flushSave();if(!host||state.draft.mode!==value)return;const materials=host.querySelector('.cv-dock-materials');if(materials)materials.open=true;return;}
     if(name==='close-materials'){const materials=host?.querySelector('.cv-dock-materials');if(materials){materials.open=false;materials.querySelector('summary')?.focus({preventScroll:true});}return;}
     if(name==='open-result-asset')return openResultAsset();
     if(name==='choose-video-model')return createModelWork(value);
