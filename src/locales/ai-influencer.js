@@ -2,6 +2,13 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('aiInfluencer', {
   en: {
+    manualEditor:'Manual editor',creativeAi:'Creative AI',activity:'Activity',currentScene:'Current scene',sceneEmpty:'Describe the action in the scene settings.',
+    workspaceView:'Workspace view',sceneView:'Scene',materialsView:'Production materials',selectedMaterial:'Selected material',
+    generationRequests:'Generation history',generationRequest:'Request {number}',noGenerationRequests:'Generated takes will appear here.',
+    newTake:'New take',takesPreserved:'Each generation adds a take. Previous results stay available.',addScene:'Add scene',notAvailable:'Not available yet',multiSceneUnavailable:'This short currently has one editable scene. Generation requests remain in its history.',
+    readyBadge:'Ready',modelMissing:'Not ready',automaticEnvironment:'Automatic environment',referencesNeedReview:'{count} references need review',
+    referenceState_approved:'Approved · sent to video',referenceState_unreviewed:'Not reviewed',referenceState_stale:'Needs review again',referenceState_missing:'Not created',
+    roleShort_portrait:'Face',roleShort_front:'Upper front',roleShort_back:'Upper back',roleShort_fullbody:'Full front',roleShort_fullbodyBack:'Full back',roleShort_profileLeft:'Left',roleShort_profileRight:'Right',roleShort_bodyFront:'Body front',roleShort_bodyBack:'Body back',
     aiCreate:'AI Create',
     environmentHelp:'Shows the currently selected environment. Review execution settings in Video Composer.',
     error_RECIPE_UNAVAILABLE:'H3 Ref2VA must be available in the selected environment.',error_REFERENCE_MODE_UNSUPPORTED:'H3 Ref2VA must support multiple reference images.',error_AUDIO_MODEL_REQUIRED:'Choose a video model with its required audio components available.',error_INPUT_INVALID:'Check the scene text and video settings.',error_SOURCE_REQUIRED:'Choose a character reference image.',
@@ -20,6 +27,13 @@ registerMessages('aiInfluencer', {
     error_MODEL_UNAVAILABLE:'Choose an available H3 Ref2VA reference video model.',error_PORTRAIT_UNSUPPORTED:'This model does not support the requested 9:16 size. Choose another model; the aspect ratio will stay 9:16.',error_DURATION_UNSUPPORTED:'The selected model does not support this length. Choose another length or model.',error_AUDIO_UNAVAILABLE:'Scene sound, speech and singing need native audio support. Prepare the video model’s audio components before continuing.',
   },
   ko: {
+    manualEditor:'직접 편집',creativeAi:'제작 AI와 대화',activity:'활동',currentScene:'현재 장면',sceneEmpty:'오른쪽에서 행동과 연출을 적어주세요.',
+    workspaceView:'작업 화면',sceneView:'장면',materialsView:'제작 자료',selectedMaterial:'선택한 자료',
+    generationRequests:'생성 이력',generationRequest:'생성 요청 {number}',noGenerationRequests:'생성한 테이크가 여기에 쌓여요.',
+    newTake:'새 테이크',takesPreserved:'기존 테이크는 보존하고 새 테이크로 추가해요.',addScene:'장면 추가',notAvailable:'준비 중',multiSceneUnavailable:'현재 숏폼은 한 장면을 편집합니다. 각 생성 요청은 이력에 보관돼요.',
+    readyBadge:'Ready',modelMissing:'준비 필요',automaticEnvironment:'환경 자동 선택',referencesNeedReview:'참조 {count}장 · 검수 필요',
+    referenceState_approved:'승인됨 · 영상에 전달',referenceState_unreviewed:'검수 전',referenceState_stale:'다시 검수 필요',referenceState_missing:'생성 전',
+    roleShort_portrait:'얼굴',roleShort_front:'상체 앞',roleShort_back:'상체 뒤',roleShort_fullbody:'전신 앞',roleShort_fullbodyBack:'전신 뒤',roleShort_profileLeft:'왼쪽',roleShort_profileRight:'오른쪽',roleShort_bodyFront:'신체 앞',roleShort_bodyBack:'신체 뒤',
     aiCreate:'AI로 만들기',
     environmentHelp:'현재 선택된 환경을 표시합니다. 최종 실행 설정은 영상 컴포저에서 확인하세요.',
     error_RECIPE_UNAVAILABLE:'선택한 환경에서 H3 Ref2VA를 사용할 수 있어야 합니다.',error_REFERENCE_MODE_UNSUPPORTED:'H3 Ref2VA의 다중 참조 생성이 지원되어야 합니다.',error_AUDIO_MODEL_REQUIRED:'필요한 소리 구성요소가 준비된 영상 모델을 선택하세요.',error_INPUT_INVALID:'장면 내용과 영상 설정을 확인하세요.',error_SOURCE_REQUIRED:'캐릭터 참조 이미지를 선택하세요.',
