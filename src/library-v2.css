@@ -286,12 +286,10 @@
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-live>.studio-heading { display:none; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-shell { --civitai-region-default:250px; gap:0; overflow:hidden; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-sidebar .civitai-region-main { border:0; border-right:1px solid var(--line-weak); border-radius:0; background:var(--background); }
-:root[data-ui=studio] body[data-workspace=civitai] #main .curate-sidebar .civitai-region-heading { min-height:44px; height:44px; flex-basis:44px; padding:8px 14px; border:0; }
-:root[data-ui=studio] body[data-workspace=civitai] #main .curate-sidebar .civitai-region-heading :is(h2,h3,.civitai-region-title) { margin:0; font-size:12px; font-weight:500; color:var(--muted); }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-main { border:0; border-radius:0; background:var(--background); container-type:inline-size; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-browse-grid { display:grid; grid-template-columns:minmax(0,1fr) 400px; flex:1 1 0; min-height:0; min-width:0; overflow:hidden; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-layout { padding:16px 22px 0; gap:14px; border:0; min-height:0; min-width:0; container-type:inline-size; container-name:curate-feed; }
-:root[data-ui=studio] body[data-workspace=civitai] #main .curate-library-scroll { padding:2px 14px 18px; }
+:root[data-ui=studio] body[data-workspace=civitai] #main .curate-library-scroll { padding:14px 14px 18px; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-library-scroll section { padding:17px 0 8px; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-library-section h3 { font-size:12px; text-transform:none; letter-spacing:0; font-weight:500; }
 :root[data-ui=studio] body[data-workspace=civitai] #main :is(.curate-draft-link,.curate-library-row>button:first-child,.curate-collection-link strong) { font-size:13px; }
@@ -318,8 +316,13 @@
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-filterbar :is(label,.curate-filter-field) { display:flex; flex:1 1 125px; min-width:0; flex-direction:column; gap:6px; font-size:12px; color:var(--subtle); }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-filterbar .curate-filter-term { flex:1.2 1 160px; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-filterbar :is(input,select) { width:100%; max-width:none; height:34px; padding:6px 10px; }
-:root[data-ui=studio] body[data-workspace=civitai] #main .curate-filter-field>.button { width:100%; min-width:0; justify-content:space-between; background:var(--studio-input); font-weight:400; text-align:left; }
+:root[data-ui=studio] body[data-workspace=civitai] #main .curate-filter-field>.button { width:100%; min-width:0; height:34px; min-height:34px; justify-content:space-between; gap:8px; background:var(--studio-input); font-weight:400; text-align:left; white-space:nowrap; }
+:root[data-ui=studio] body[data-workspace=civitai] #main .curate-filter-field>.button>span { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:root[data-ui=studio] body[data-workspace=civitai] #main .curate-filter-field>.button>.icon { flex:0 0 auto; }
+:root[data-ui=studio] body[data-workspace=civitai] #main .curate-filterbar :is(label,.curate-filter-field)>span { white-space:nowrap; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-filter-actions { display:flex; flex:0 0 auto; gap:8px; align-items:center; }
+:root[data-ui=studio] body[data-workspace=civitai] #main .curate-filter-actions>.button { height:34px; min-height:34px; white-space:nowrap; }
+:root[data-ui=studio] body[data-workspace=civitai] #main .curate-filter-actions>.curate-icon-button { width:34px; min-width:34px; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-filter-actions>[data-curate=save] { border-color:transparent; background:transparent; color:var(--muted); }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-quick-preview { display:flex; flex-direction:column; min-height:0; min-width:0; overflow:hidden; border-left:1px solid var(--line-weak); padding:0; background:var(--surface); }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-quick-toolbar { display:flex; flex:0 0 auto; align-items:center; gap:6px; min-height:48px; padding:8px 16px; border-bottom:1px solid var(--line-weak); }
