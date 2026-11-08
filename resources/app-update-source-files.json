@@ -1676,6 +1676,12 @@
       "text": true
     },
     {
+      "path": "backend/director-chat-permissions.mjs",
+      "sha256": "d145c8c964d8034570a6f996ffbe9a20965e8a8b16edc5d740a7d8f95e0a6ca9",
+      "size": 2567,
+      "text": true
+    },
+    {
       "path": "backend/director-chat-queue.mjs",
       "sha256": "8c4eaffb14e5e45c7210ac564fe6f52c682208f71563698172996aed5425389c",
       "size": 2095,
@@ -1683,14 +1689,14 @@
     },
     {
       "path": "backend/director-chat-tools.mjs",
-      "sha256": "8559b452842611c0f2083a40822f2df46c5ea8524bd85982088670e2313faebf",
-      "size": 9112,
+      "sha256": "7c8cad246141e0bf18a41e181f64040b6d34b6b22a489d779a67ce2cc0184d09",
+      "size": 9238,
       "text": true
     },
     {
       "path": "backend/director-chat.mjs",
-      "sha256": "bc4b19ccb49e8f30aa61e7dcce8db41f5800975de48a0275c90e431519004acb",
-      "size": 64872,
+      "sha256": "925c5a54683dca3f8df330c0611f707f71a76d97ba095e87f6bc0e2b1a84a137",
+      "size": 64860,
       "text": true
     },
     {
@@ -3207,8 +3213,8 @@
     },
     {
       "path": "backend/synavique-codex-interactive.mjs",
-      "sha256": "cfaa35b1005c0784d543b14a1257df2948277dd8c63bbdffb0b732a5beeb20f9",
-      "size": 31390,
+      "sha256": "4ee5eabf0f39da8fad80ef2ba6675d9d1be30a8a0a3ac1c0d30e6437421a73ff",
+      "size": 31525,
       "text": true
     },
     {
@@ -3249,8 +3255,8 @@
     },
     {
       "path": "backend/synavique-providers.mjs",
-      "sha256": "0c1bd07cd009dfdc4f975b74993703778784a06c97155d04e81db25e2bc346bb",
-      "size": 42255,
+      "sha256": "04b0b4027a51cc5f032c26459b6ba6fe2f82ac968b0a9bd9bfb2effc1fdff4d2",
+      "size": 42483,
       "text": true
     },
     {
@@ -9291,32 +9297,32 @@
     },
     {
       "path": "src/director-film-canvas.css",
-      "sha256": "23dcd357c9d6286a6f8e78c0f26477a449dbc7b0ef47b0999b413d829fa02835",
-      "size": 9453,
+      "sha256": "819e467bcaf3a0cb8c8c3e479a9f6fd83c70d5b1a83ac2d51154ab2cfd3929ff",
+      "size": 13572,
       "text": true
     },
     {
       "path": "src/director-film-canvas.js",
-      "sha256": "9cac7818ee49fb0efb3904f7b8e1cbe58a7d0e7be550ca8403db01c0fedf7d98",
-      "size": 28552,
+      "sha256": "52c8f9fdb852ab2c006ee7dca587a6cf09e65b97eac406d5e343517ce49b4a86",
+      "size": 31534,
       "text": true
     },
     {
       "path": "src/director-film-chat.css",
-      "sha256": "ed8f68f5b2fec7dd51959274ae1940fc4872e255fa68af9905a8cdd035619cfb",
-      "size": 7661,
+      "sha256": "22b3311ccbedcc0f54c8fa1b6b0aeb0eae6b08a83b585e0d2f2fadfdc46edc17",
+      "size": 7918,
       "text": true
     },
     {
       "path": "src/director-film-chat.js",
-      "sha256": "5c479e130f2f8d406aba069491cb6e99f595ff6f52aa42f38ccec2815d383a0e",
-      "size": 39414,
+      "sha256": "3a86544ee572db89cf7c4e372801c2b1a9e57916e7abea4430ec43ce508a4140",
+      "size": 40238,
       "text": true
     },
     {
       "path": "src/director-film-workspace.js",
-      "sha256": "cb41db2b57c916393646087bdd65332d07b762d35abf20c842eec0eb223615a7",
-      "size": 51753,
+      "sha256": "83504e6a178f7887c4ff2b793505ab3c09a500d7c692dc2c92c97004e4a1a90d",
+      "size": 50898,
       "text": true
     },
     {
@@ -9363,8 +9369,8 @@
     },
     {
       "path": "src/director-v2.css",
-      "sha256": "efa04e2af3f5afc9dcc9cae318fed4c4b336d741f1afcd1d8ee046e3a4faa4c2",
-      "size": 31985,
+      "sha256": "57b1b19bc9422334b1127e366ec11ab3ffdd67760827ddc00896525b60a8cd3c",
+      "size": 30697,
       "text": true
     },
     {
@@ -10065,14 +10071,14 @@
     },
     {
       "path": "src/locales/director-film-chat.js",
-      "sha256": "8b1165b68322b370a276c3bbc23ab8f87179a6422324cab6cc6d8671f87676c4",
-      "size": 15878,
+      "sha256": "4e9e7199dcd305dd22ceb3e350b9d7e3b7deeb48e796aec6774c6b7329914303",
+      "size": 17040,
       "text": true
     },
     {
       "path": "src/locales/director-film-workspace.js",
-      "sha256": "b42aab66251512275eacc952bc2d151f9c6e7db0ac69eaed3f8538d58e4837dc",
-      "size": 9488,
+      "sha256": "d45cc425c0e6005f0861ec9bdc50593211f5ad82f4fdc67cdd92a7eda8bb1f90",
+      "size": 9543,
       "text": true
     },
     {

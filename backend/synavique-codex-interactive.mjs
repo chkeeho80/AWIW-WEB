@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sanitizeActivityText, classifyMcpFailure } from './synavique-activity.mjs';
 import { SYNAVIQUE_APP_SERVER, synaviqueCodexAppApprovalTools } from './synavique-app-permissions.mjs';
+import {directorCodexApprovalTools} from './director-chat-permissions.mjs';
 
 const MAX_OUTPUT = 8 * 1024 * 1024, MAX_LINE = 1024 * 1024, MAX_TEXT = 2 * 1024 * 1024;
 // The bound Director bridge can return 4,000,000-byte native media results.
@@ -335,7 +336,7 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
         ...(settings.models?.codex ? { model: settings.models.codex } : {}),
         // This override belongs only to this temporary thread. Native login
         // and persisted MCP settings remain unchanged; no built-ins are removed.
-        ...(directorProfile ? { config: { mcp_servers: { [directorProfile.serverName]: { ...directorConfig, enabled: true, required: true } } } }
+        ...(directorProfile ? { config: { mcp_servers: { [directorProfile.serverName]: { ...directorConfig, enabled: true, required: true,tools:directorCodexApprovalTools(directorProfile,settings) } } } }
           : appProfile ? { config: { mcp_servers: { [appProfile.serverName]: { ...appConfig, enabled: true, required: true,
             tools: synaviqueCodexAppApprovalTools(settings) } } } } : {}) };
       const thread = await call(sessionId ? 'thread/resume' : 'thread/start', { ...options, ...(sessionId ? { threadId: sessionId, excludeTurns: true } : ephemeral ? { ephemeral: true } : {}) });

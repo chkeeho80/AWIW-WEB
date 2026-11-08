@@ -7,7 +7,7 @@ registerMessages('directorFilmWorkspace', {
 
 registerMessages('directorFilmWorkspace', {
   en: {
-    requestTakePrompt:'Create a new take for this selected scene. Keep its references and the other clips unchanged.',
+    workActions:'Film actions',requestTakePrompt:'Create a new take for this selected scene. Keep its references and the other clips unchanged.',
     productionComplete:'Production complete',productionRunning:'In production',savedWork:'Saved work',unsavedWork:'Not saved yet',sceneCount:'{count} scenes',productionMaterials:'Open production materials',phase_story:'Story',phase_references:'References',phase_shots:'Scene plans',phase_takes:'Generated clips',phase_reviews:'Checks',phase_finishing:'Sound · assembly',phase_results:'Result',recordCount:'{count} records',loadedProgress:'Counts describe the currently loaded owner records. Saved reviews are not newly validated checks.',loadedProgressTruncated:'Only loaded records are counted; the map has more retained records.',stitchedPreview:'Assembled preview',playPreview:'Play',noStitchedPreview:'No assembled preview yet',clipCoverage:'{ready}/{total} scenes have saved clips',legendSaved:'Saved',legendRunning:'In progress',legendAttention:'Needs attention',legendRetained:'Retained · not revalidated',legendLinked:'Lime = selected material and its direct connections',
     subtitle: 'Direct a film in its dedicated AI chat and follow its story, production map and saved results.',
     newWork: 'New film', newHelp: 'Save a title and an optional starting idea. Production starts when you ask the AI.',
@@ -17,7 +17,7 @@ registerMessages('directorFilmWorkspace', {
     permanentUnconfirmed: 'Permanent deletion was not confirmed complete. The saved state was refreshed; review the remaining work before taking further action.',
   },
   ko: {
-    requestTakePrompt:'선택한 장면의 새 테이크를 만들어 줘. 기존 참조와 다른 클립은 그대로 유지해 줘.',
+    workActions:'작품 도구',requestTakePrompt:'선택한 장면의 새 테이크를 만들어 줘. 기존 참조와 다른 클립은 그대로 유지해 줘.',
     productionComplete:'제작 완료',productionRunning:'제작 중',savedWork:'저장된 작업',unsavedWork:'아직 저장 안 됨',sceneCount:'장면 {count}개',productionMaterials:'제작 자료에서 보기',phase_story:'이야기',phase_references:'참조',phase_shots:'장면 계획',phase_takes:'생성 클립',phase_reviews:'검수',phase_finishing:'소리 · 조립',phase_results:'결과',recordCount:'기록 {count}',loadedProgress:'현재 읽은 자료의 수를 표시해요. 저장된 검수는 새로 검증한 결과가 아니에요.',loadedProgressTruncated:'읽어 온 자료만 집계했어요. 표시 범위 밖에 보존된 기록이 더 있어요.',stitchedPreview:'이어 붙인 미리보기',playPreview:'재생',noStitchedPreview:'아직 이어 붙인 결과가 없어요',clipCoverage:'장면 {ready}/{total}개 클립 저장됨',legendSaved:'저장됨',legendRunning:'진행 중',legendAttention:'확인 필요',legendRetained:'보존된 기록 · 재검증 전',legendLinked:'라임 = 선택한 자료와 직접 이어진 자료',
     subtitle: '작품 전용 AI 채팅으로 제작을 지시하고 이야기·제작 지도·저장 결과를 확인하세요.',
     newWork: '새 작품', newHelp: '제목과 시작 아이디어를 저장하세요. AI에게 요청하기 전에는 제작을 시작하지 않아요.',

@@ -112,7 +112,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     const providers = await providerReady();
     const current = await project(id), room = roomFor(id);
     return { projectId: id, revision: current.revision, stage: executionMode === 'production' ? 'work-conversation' : 'connection-preview',
-      conversation: room ? { id: room.id, provider: room.provider, createdAt: room.createdAt, appApprovalSupported: Boolean(appProfileFactory) && executionMode === 'production', appApproval: synaviqueAppApprovalMode(room.settings) } : null,
+      conversation: room ? { id: room.id, provider: room.provider, createdAt: room.createdAt, appApprovalSupported: executionMode === 'production', appApproval: synaviqueAppApprovalMode(room.settings) } : null,
       messages: room ? messages(room) : [], running: publicRun(runs.get(id)), providers,
       queue: directorChatQueueSummary(room ? store.listPromptMessages(room.id) : []) };
   }
@@ -302,7 +302,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
           }
           return value.data;
         } });
-      const result = await executeProvider({ provider: room.provider, settings: room.settings, sessionId: null, freshSession: true,
+      const result = await executeProvider({ provider: room.provider, settings: run.settings, sessionId: null, freshSession: true,
         cwd: room.settings.projectPath, prompt: prompt(room, current, content, binding, mode, run.completeWork) + (run.continuationTurn && !decisionTurn ?
           '\n\nServer continuation of the SAME original user request, not a new user instruction: an owned operation finished or this explicitly complete-work request made verified production progress. Read awiw_app_director_film_get for the current exact work, retrieve actual current media evidence before judgment, then follow its existing workflow within the original request and permissions. A receipt, ASR transcript or completion event is not viewing, listening, review pass or acceptance. Preserve originals and failed records. Do not repeat an operation or claim new user approval.' : '') + (decisionTurn ?
           '\n\nONE bounded next-action DECISION turn for the SAME complete-work request: the prior response made no new production progress. This is not new progress, permission, a budget reset or a new user request. Use the already retained current judgments and observations to choose and write one concrete supported next action: an edit, targeted correction, or explicitly story-consistent replanning within the original request and existing limits. Preserve uncertainty and failed records; do not turn uncertain into pass, repeat the unchanged whole-media sequence, bypass a generation limit/source check/approval, or claim new authority. Read only genuinely missing necessary detail. If no supported action is possible, report the exact constraint and stop. Another unchanged response will pause; this one decision opportunity is not renewed by later progress.' : ''), attachments: [],
@@ -573,7 +573,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       updateQueue(room, user, 'needs-review', { reason: checked.reason || 'target-version-changed' }); emit(id, room, 'changed'); return null;
     }
     if (closed || runs.has(id)) return null;
-    const run = { id: randomUUID(), provider: room.provider, controller: new AbortController(), promise: null, broker: null, chain };
+    const run = { id: randomUUID(), provider: room.provider, settings:structuredClone(room.settings), controller: new AbortController(), promise: null, broker: null, chain };
     runs.set(id, run);
     let admitted, assistant;
     try {
@@ -684,7 +684,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
       if (method === 'GET' && !action) return { status: 200, data: await snapshot(id) };
       if (method === 'POST' && !action) return { status: 200, data: await open(id, body) };
       if (action === 'approvals' && !interactionId) {
-        if (!appProfileFactory || executionMode !== 'production') throw fail('DIRECTOR_CHAT_APPROVAL_UNSUPPORTED', 'This work connection requires individual native approvals.');
+        if (executionMode !== 'production') throw fail('DIRECTOR_CHAT_APPROVAL_UNSUPPORTED', 'This work connection requires individual native approvals.');
         if (method === 'POST') return { status: 200, data: await approvals(id, body) };
         await project(id); const room = roomFor(id);
         if (!room) throw fail('DIRECTOR_CHAT_NOT_CONNECTED', 'Connect a director first.');

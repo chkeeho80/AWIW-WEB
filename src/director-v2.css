@@ -3,11 +3,7 @@
 :root[data-ui=studio] #main .ff-workspace { padding:0; gap:0; }
 :root[data-ui=studio] #main .ff-workspace>.cd-studio-heading { display:none; }
 :root[data-ui=studio] #main .ff-body { grid-template-columns:var(--ff-chat-size,380px) minmax(0,1fr) var(--ff-detail-region-size,420px); gap:0; padding:0; }
-:root[data-ui=studio] #main .ff-body[data-chat-collapsed=true] { grid-template-columns:44px minmax(0,1fr) var(--ff-detail-region-size,420px); }
-:root[data-ui=studio] #main .ff-body[data-ff-detail-region-collapsed=true] { grid-template-columns:var(--ff-chat-size,380px) minmax(0,1fr) 44px; }
-:root[data-ui=studio] #main .ff-body[data-chat-collapsed=true][data-ff-detail-region-collapsed=true] { grid-template-columns:44px minmax(0,1fr) 44px; }
 :root[data-ui=studio] #main .ff-body[data-film-view=results] { grid-template-columns:var(--ff-chat-size,380px) minmax(0,1fr); }
-:root[data-ui=studio] #main .ff-body[data-chat-collapsed=true][data-film-view=results] { grid-template-columns:44px minmax(0,1fr); }
 :root[data-ui=studio] #main .ff-body.ff-no-chat { grid-template-columns:minmax(0,1fr); }
 :root[data-ui=studio] #main :is(.ff-center,.ff-material-details) { grid-column:auto; grid-row:auto; border:0; border-radius:0; max-height:none; background:var(--background); }
 :root[data-ui=studio] #main .ff-center { border-inline:1px solid var(--line-weak); }
@@ -49,51 +45,42 @@
 :root[data-ui=studio] #main :is(.ff-detail-region-toggle,.aic-detail-region-toggle) { display:grid; place-items:center; width:30px; height:30px; flex:0 0 30px; margin-top:12px; border:1px solid var(--line); border-radius:8px; color:var(--muted); background:transparent; cursor:pointer; }
 :root[data-ui=studio] #main :is(.ff-detail-region-label,.aic-detail-region-label) { writing-mode:vertical-rl; padding:14px 0; font-size:12px; color:var(--muted); }
 :root[data-ui=studio] #main .ff-detail-region-resize { width:7px; min-height:0; flex:1; cursor:col-resize; }
-:root[data-ui=studio][data-ui-viewport=compact] #main :is(.ff-body,.ff-body[data-chat-collapsed=true],.ff-body[data-ff-detail-region-collapsed=true],.ff-body[data-chat-collapsed=true][data-ff-detail-region-collapsed=true]) { grid-template-columns:44px minmax(0,1fr) 44px; }
-:root[data-ui=studio][data-ui-viewport=compact] #main .ff-body:not([data-chat-collapsed=true]) { grid-template-columns:minmax(230px,30%) minmax(0,1fr) 44px; }
-:root[data-ui=studio][data-ui-viewport=compact] #main .ff-material-details:has([data-ff-detail-region-collapsed=false]) { position:absolute; right:0; top:0; bottom:0; width:min(420px,80%); z-index:8; border-left:1px solid var(--line); box-shadow:-12px 0 40px var(--shadow); }
 :root[data-ui=studio][data-ui-viewport=compact] #main .ff-body { position:relative; }
 /* V2 assigns the preview and inspector to explicit desktop columns. At a
    narrow page container use a real vertical stack, not an implicit grid. */
 
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-body { display:flex; overflow:auto; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-chat-shell { flex:0 0 360px; min-height:360px; }
-:root[data-ui=studio][data-ui-viewport=mobile] #main .ff-body[data-chat-collapsed=true] .ff-chat-shell { flex-basis:44px; min-height:44px; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-center { flex:0 0 520px; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-material-details { flex:0 0 auto; min-height:44px; }
 /* Film 11th mock: one document header, a work-bound chat and a readable map. */
 :root[data-ui=studio] #main .ff-workspace>[data-cd-workbar] { height:0; min-height:0; flex:0 0 0; width:100%; margin:0; }
 :root[data-ui=studio] #main .ff-workspace .ff-workbar { display:flex; align-items:center; gap:12px; overflow:visible; }
-:root[data-ui=studio] #main .ff-workspace .ff-work-menu { position:relative; flex:0 1 auto; min-width:100px; max-width:280px; }
+:root[data-ui=studio] #main .ff-workspace .ff-work-menu { position:relative; flex:0 1 auto; min-width:100px; max-width:min(360px,40vw); }
 :root[data-ui=studio] #main .ff-work-menu>summary { display:flex; align-items:center; gap:10px; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-3); font-size:13px; list-style:none; cursor:pointer; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 :root[data-ui=studio] #main .ff-work-menu>summary::-webkit-details-marker { display:none; }
 :root[data-ui=studio] #main .ff-work-menu>summary .icon { width:12px; height:12px; margin-left:auto; flex:none; }
-:root[data-ui=studio] #main .ff-document-menu { position:absolute; top:calc(100% + 8px); left:0; z-index:30; width:min(560px,75vw); padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:0 12px 35px var(--shadow); }
+:root[data-ui=studio] #main .ff-document-menu { position:absolute; top:calc(100% + 8px); left:0; z-index:30; width:min(350px,calc(100vw - 32px)); padding:8px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:0 12px 35px var(--shadow); }
 :root[data-ui=studio] body.composer-page #main .ff-workbar .ff-document-menu .composer-workbar { position:static; height:auto; min-height:38px; width:100%; margin:0; padding:0; border:0; background:transparent; flex-wrap:wrap; }
 :root[data-ui=studio] #main .ff-document-menu .composer-work-tabs { height:auto; min-height:38px; max-height:230px; flex:1 0 100%; display:flex; flex-direction:column; overflow:auto; }
 :root[data-ui=studio] #main .ff-document-menu .composer-work-tab { width:100%; max-width:none; flex:none; }
 :root[data-ui=studio] #main .ff-document-menu .composer-work-tab-button { flex:1; text-align:left; }
 :root[data-ui=studio] #main .ff-document-menu .composer-workbar-tools { margin-left:auto; }
-:root[data-ui=studio] #main .ff-document-menu>.button { margin-top:8px; width:100%; }
+:root[data-ui=studio] #main .ff-document-menu .ff-menu-action { display:flex; align-items:center; gap:10px; width:100%; min-height:34px; padding:7px 10px; margin:0; border:0; background:transparent; text-align:left; justify-content:flex-start; font-size:13px; }
 :root[data-ui=studio] #main .ff-work-status { display:inline-flex; align-items:center; flex:none; padding:3px 9px; border-radius:999px; background:var(--surface-3); color:var(--muted); font-size:12px; white-space:nowrap; }
 :root[data-ui=studio] #main .ff-work-status.is-running { background:var(--studio-blue-soft,#152640); color:var(--studio-blue,#7fb2ff); }
 :root[data-ui=studio] #main .ff-header-actions { display:flex; align-items:center; gap:3px; margin-left:auto; min-width:0; }
-:root[data-ui=studio] #main .ff-header-actions>.button { min-height:32px; padding:5px 10px; border-color:transparent; background:transparent; color:var(--muted); white-space:nowrap; font-size:12px; }
-:root[data-ui=studio] #main .ff-header-actions>.ff-new-work { border-color:var(--line); background:var(--surface-3); color:var(--ink); }
-:root[data-ui=studio] #main .ff-workspace .ff-body { grid-template-columns:var(--ff-chat-size,390px) minmax(0,1fr) var(--ff-detail-region-size,380px); }
-:root[data-ui=studio] #main .ff-workspace .ff-body[data-ff-detail-region-collapsed=true] { grid-template-columns:var(--ff-chat-size,390px) minmax(0,1fr) 44px; }
-:root[data-ui=studio] #main .ff-workspace .ff-body[data-chat-collapsed=true] { grid-template-columns:44px minmax(0,1fr) var(--ff-detail-region-size,380px); }
-:root[data-ui=studio] #main .ff-workspace .ff-body[data-chat-collapsed=true][data-ff-detail-region-collapsed=true] { grid-template-columns:44px minmax(0,1fr) 44px; }
+:root[data-ui=studio] #main .ff-header-actions>:is(.button,.composer-icon-button) { width:32px; height:32px; min-height:32px; padding:6px; border-color:transparent; background:transparent; color:var(--muted); }
+:root[data-ui=studio] #main .ff-workspace .ff-body { grid-template-columns:clamp(250px,var(--ff-chat-size,320px),32%) minmax(240px,1fr) clamp(280px,var(--ff-detail-region-size,360px),34%); }
 :root[data-ui=studio] #main .ff-workspace .ff-body[data-film-view=results] { grid-template-columns:var(--ff-chat-size,390px) minmax(0,1fr); }
-:root[data-ui=studio] #main .ff-workspace .ff-body[data-chat-collapsed=true][data-film-view=results] { grid-template-columns:44px minmax(0,1fr); }
 :root[data-ui=studio] #main .ff-workspace .ff-body.ff-no-chat { grid-template-columns:minmax(0,1fr); }
 :root[data-ui=studio] #main .ff-workspace .ff-center { padding:14px 20px 12px; gap:12px; }
 :root[data-ui=studio] #main .ff-workspace .ff-view-tabs { display:none; }
-:root[data-ui=studio] #main .ff-phases { display:flex; gap:14px; padding:12px 16px; flex:none; border:1px solid var(--line-weak); border-radius:12px; background:var(--surface); overflow:auto; }
-:root[data-ui=studio] #main .ff-phase { flex:1; min-width:70px; display:grid; gap:8px; }
-:root[data-ui=studio] #main .ff-phase>div { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; white-space:nowrap; }
-:root[data-ui=studio] #main .ff-phase strong { font-weight:500; color:var(--ink); }
-:root[data-ui=studio] #main .ff-phase span { color:var(--muted); font-size:11px; }
+:root[data-ui=studio] #main .ff-phases { display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:10px 14px; padding:12px 16px; flex:none; border:1px solid var(--line-weak); border-radius:12px; background:var(--surface); overflow:auto; }
+:root[data-ui=studio] #main .ff-phase { min-width:0; display:grid; gap:8px; }
+:root[data-ui=studio] #main .ff-phase>div { display:flex; align-items:flex-start; justify-content:space-between; gap:5px; min-width:0; font-size:12px; }
+:root[data-ui=studio] #main .ff-phase strong { min-width:0; font-weight:500; line-height:1.35; color:var(--ink); overflow-wrap:anywhere; }
+:root[data-ui=studio] #main .ff-phase span { flex:none; color:var(--muted); font-size:11px; white-space:nowrap; }
 :root[data-ui=studio] #main .ff-phase progress { appearance:none; width:100%; height:4px; border:0; border-radius:3px; overflow:hidden; background:var(--line); }
 :root[data-ui=studio] #main .ff-phase progress::-webkit-progress-bar { background:var(--line); }
 :root[data-ui=studio] #main .ff-phase progress::-webkit-progress-value { background:var(--success,#6fd39a); }
@@ -104,9 +91,6 @@
 :root[data-ui=studio] #main .ff-workspace .fm-toolbar { padding:0; min-height:32px; flex-wrap:nowrap; gap:4px; border:0; }
 :root[data-ui=studio] #main .ff-workspace .fm-map-title { font-size:15px; font-weight:600; white-space:nowrap; margin:0 8px 0 0; }
 :root[data-ui=studio] #main .ff-workspace .fm-toolbar>.button { padding:3px 7px; font-size:12px; white-space:nowrap; min-height:28px; margin:0; }
-:root[data-ui=studio] #main .ff-workspace .fm-toolbar [data-fm-action=refresh],:root[data-ui=studio] #main .ff-workspace .fm-toolbar [data-fm-action=reset] { font-size:0; width:26px; padding:0; }
-:root[data-ui=studio] #main .ff-workspace .fm-toolbar [data-fm-action=refresh]::before,:root[data-ui=studio] #main .ff-workspace .fm-toolbar [data-fm-action=reset]::before { content:''; width:14px; height:14px; display:block; background:currentColor; mask:url('/public/icons/refresh-cw.svg') center/contain no-repeat; }
-:root[data-ui=studio] #main .ff-workspace .fm-toolbar [data-fm-action=reset]::before { mask-image:url('/public/icons/rotate-ccw.svg'); }
 :root[data-ui=studio] #main .ff-workspace .fm-toolbar-hint { margin-left:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--muted); }
 :root[data-ui=studio] #main .ff-workspace .fm-viewport { border:1px solid var(--line-weak); border-radius:14px; background-color:var(--surface-low,var(--background)); background-image:radial-gradient(var(--line-weak) .8px,transparent .9px); background-size:22px 22px; }
 :root[data-ui=studio] #main .ff-workspace .fm-column { top:15px; width:152px; padding-bottom:10px; border-bottom:1px solid var(--line-weak); font-size:12px; }
@@ -204,13 +188,11 @@
 :root[data-ui=studio] #main .ff-workspace .fm-film-detail .fm-detail-actions { margin-top:auto; margin-bottom:0; display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-top:8px; }
 :root[data-ui=studio] #main .ff-workspace .fm-film-detail .fm-detail-actions>.button { min-height:34px; font-size:12px; justify-content:center; }
 :root[data-ui=studio] #main .ff-workspace .fm-film-detail .fm-detail-actions>.fm-discuss-primary { grid-column:1/-1; border-color:color-mix(in srgb,var(--accent) 50%,var(--line)); color:var(--accent); }
-:root[data-ui=studio][data-ui-viewport=compact] #main .ff-workspace .ff-body { grid-template-columns:minmax(230px,30%) minmax(0,1fr) 44px; position:relative; }
-:root[data-ui=studio][data-ui-viewport=compact] #main .ff-workspace .ff-body[data-chat-collapsed=true] { grid-template-columns:44px minmax(0,1fr) 44px; }
+:root[data-ui=studio][data-ui-viewport=compact] #main .ff-workspace .ff-body { grid-template-columns:minmax(230px,27%) minmax(240px,1fr) minmax(280px,30%); position:relative; }
 :root[data-ui=studio][data-ui-viewport=compact] #main .ff-header-actions>a,:root[data-ui=studio][data-ui-viewport=compact] #main .ff-work-status { display:none; }
 :root[data-ui=studio][data-ui-viewport=compact] #main .ff-workspace .fm-toolbar-hint { display:none; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-body { display:flex; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-center { padding:12px; min-height:600px; }
-:root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-header-actions [data-ff-action=show-trash] { display:none; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-workbar { gap:6px; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-work-menu { min-width:80px; max-width:130px; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-header-actions>.button { font-size:11px; padding-inline:5px; }
@@ -228,3 +210,16 @@
 :root[data-ui=studio] #main .ff-workspace .fm-detail-scroll { flex:1; min-height:0; overflow:auto; padding:16px 18px; display:flex; flex-direction:column; gap:12px; }
 :root[data-ui=studio] #main .ff-workspace .fm-film-detail>.fm-detail-actions { flex:0 0 auto; margin:0; padding:12px 18px 16px; border-top:1px solid var(--line-weak); background:var(--surface); }
 :root[data-ui=studio] #main .ff-workspace .fm-checks-preview .fm-check-card>span { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+
+/* Document menu and always-visible Film panels. */
+:root[data-ui=studio] #main .ff-work-menu>summary>span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:root[data-ui=studio] #main .ff-document-menu .ff-menu-action:hover { background:var(--surface-3); }
+:root[data-ui=studio] #main .ff-menu-action>.icon { width:16px; height:16px; flex:none; }
+:root[data-ui=studio] #main .ff-document-menu .ff-open-works { flex:none; margin:7px 0; padding:7px 0; border-block:1px solid var(--line-weak); gap:2px; }
+:root[data-ui=studio] #main .ff-document-menu .composer-work-tab { display:flex; align-items:center; border-radius:6px; min-height:34px; height:auto; }
+:root[data-ui=studio] #main .ff-document-menu .composer-work-tab-button { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:7px 10px; font-size:13px; }
+:root[data-ui=studio] #main .ff-document-menu .composer-work-tab .composer-icon-button { width:28px; height:28px; min-height:28px; flex:none; }
+:root[data-ui=studio] #main .ff-menu-maintenance { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+:root[data-ui=studio] #main .ff-workspace .ff-chat-shell .fc-heading { padding-right:0; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-body { flex-direction:column; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-material-details { min-height:540px; max-height:none; }

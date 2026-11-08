@@ -10,6 +10,7 @@ import { inspectCommandRule } from '../src/synavique-command-policy.js';
 import { runInteractiveClaude } from './synavique-claude-interactive.mjs';
 import { runInteractiveCodex } from './synavique-codex-interactive.mjs';
 import { SYNAVIQUE_APP_SERVER, synaviqueClaudeAppApprovalTools, synaviqueClaudeAppAskTools } from './synavique-app-permissions.mjs';
+import {directorClaudeApprovedTools,directorClaudeAskTools} from './director-chat-permissions.mjs';
 
 const NAMES = { codex: 'Codex', claude: 'Claude Code' };
 const MAX_OUTPUT = 8 * 1024 * 1024;
@@ -561,9 +562,9 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
         // is changed. Built-ins are absent, not merely described as read-only.
         args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
           '--permission-mode', 'manual', '--permission-prompts', 'host', '--input-format', 'stream-json', '--permission-prompt-tool', 'stdio',
-          '--tools', '', '--allowedTools', '', '--restricted', '--setting-sources', '', '--disable-slash-commands',
+          '--tools', '', '--allowedTools', directorClaudeApprovedTools(directorProfile,settings).join(','), '--restricted', '--setting-sources', '', '--disable-slash-commands',
           '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { [directorProfile.serverName]: directorConfig } }),
-          '--no-session-persistence', '--no-chrome', '--settings', JSON.stringify({ disableAllHooks: true, enabledPlugins: {} })];
+          '--no-session-persistence', '--no-chrome', '--settings', JSON.stringify({ disableAllHooks: true, enabledPlugins: {},permissions:{ask:directorClaudeAskTools(directorProfile,settings)} })];
       } else if (appConfig) {
         // Add this run's application connection while retaining the user's
         // other native servers/plugins. No persisted CLI configuration changes.

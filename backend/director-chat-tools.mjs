@@ -6,6 +6,7 @@ import { createDirectorProductionExecutor, DIRECTOR_EXECUTOR_READ_TOOLS } from '
 import { directorEvidenceResult } from '../mcp/director-media-results.mjs';
 import { mediaResultEnvelope } from '../mcp/media-results.mjs';
 import { directorChatEvidenceProgress } from './director-chat-continuation.mjs';
+import {directorRememberedApproval} from './director-chat-permissions.mjs';
 
 const profiles = new WeakMap();
 const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
@@ -83,7 +84,7 @@ export async function createDirectorChatTools({ projectId, request, isCurrent, o
   const address = server.address();
   if (!address || typeof address === 'string') { server.close(); throw new Error('The scoped Director listener is unavailable.'); }
   const profile = Object.freeze({ kind: mode === 'production' ? 'director-production-v1' : 'director-readonly-v1', mode, projectId, serverName: 'awiw_director', toolNames: Object.freeze(entries.map(tool => tool.name)),
-    toolAccess: Object.freeze(entries.map(tool => Object.freeze({ name: tool.name, readOnly: tool.annotations?.readOnlyHint === true }))) });
+    toolAccess: Object.freeze(tools.map(tool => Object.freeze({ name: tool.name, readOnly: tool.annotations?.readOnlyHint === true,rememberedApproval:directorRememberedApproval(tool) }))) });
   const state = { closed: false, config: { command: process.execPath, args: [fileURLToPath(new URL('../mcp/director-chat-stdio.mjs', import.meta.url))], env: { AWIW_DIRECTOR_BRIDGE_URL: `http://127.0.0.1:${address.port}`, AWIW_DIRECTOR_BRIDGE_TOKEN: token } } };
   profiles.set(profile, state);
   let closing;
