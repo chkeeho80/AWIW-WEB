@@ -157,7 +157,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     const progressLabel=measured?tr(state.importing?'importProgress':'processing',{percent:Math.round(amount*100)}):tr(state.importing?'importing':'queued');
     const failed=state.conflict||state.job?.status==='failed'||Boolean(state.error&&state.job?.status!=='canceled');
     const title=busy?progressLabel:state.job?.status==='canceled'?tr('stopped'):failed?state.conflict?tr('conflict'):state.error:state.work.transient&&!state.dirty?tr('chooseSource'):tr(state.saving?'saving':state.dirty?'unsaved':'savedState');
-    paintComposerExecution(host,{state:failed?'failed':busy?'running':state.job?.status==='succeeded'?'complete':'ready',active:busy,title,detail:tr('keepOriginal'),value:measured?Math.max(0,Math.min(1,amount)):null,max:1,progressLabel});
+    paintComposerExecution(host,{state:failed?'failed':busy?'running':state.job?.status==='succeeded'?'complete':'ready',active:busy,title,detail:'',value:measured?Math.max(0,Math.min(1,amount)):null,max:1,progressLabel});
     const stop=host.querySelector('[data-composer-execution] [data-ev-action=stop]');if(stop){stop.hidden=!busy;stop.disabled=admitting||state.job?.status==='stopping';}
     const upscale=videoEditUpscaleStatus(state);
     for(const action of ['preview','export']){const control=host.querySelector('[data-ev-action='+action+']');if(control)control.disabled=!hasSource()||busy||state.loading||state.conflict||state.saving||state.draft.upscale?.enabled&&!(action==='preview'?upscale.previewReady:upscale.exportReady);}

@@ -271,16 +271,18 @@
 /* Video: tool grid and controls / actual preview / applied-edit summary. */
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] { height:calc(var(--awiw-viewport-height,100dvh) - 60px); min-height:0; flex:1; container:video-editor / inline-size; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .edit-workbench-body { width:100%; max-width:none; margin:0; padding:0; gap:0; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-layout { --ev-settings-width:390px; --ev-summary-width:310px; grid-template-columns:var(--ev-settings-width) 12px minmax(0,1fr) var(--ev-summary-width); gap:0; padding:0; background:var(--background); border:0; border-radius:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-layout { --ev-settings-width:360px; --ev-summary-width:280px; grid-template-columns:var(--ev-settings-width) 10px minmax(0,1fr) var(--ev-summary-width); gap:0; padding:0; background:var(--background); border:0; border-radius:0; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-layout.is-collapsed { grid-template-columns:44px 12px minmax(0,1fr) var(--ev-summary-width); }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-settings { grid-column:1; grid-row:1; border:0; border-right:1px solid var(--line); border-radius:0; background:var(--surface); }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-tool-grid { padding:16px 18px; border-bottom:1px solid var(--line); }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-tool-grid > button { min-height:58px; font-size:12px; line-height:1.4; border-radius:10px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-tool-grid { padding:10px 12px; border-bottom:1px solid var(--line); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-tool-grid > button { height:44px; min-height:44px; padding:5px 2px; gap:3px; font-size:11px; line-height:1.25; border-radius:7px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-tool-grid > button .icon { width:16px; height:16px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .is-collapsed .ev-tool-grid { display:none; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-settings-scroll { padding:14px 18px 20px; scrollbar-gutter:auto; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-settings > .ev-panel-header { min-height:48px; padding:14px 18px 0; border:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-settings-scroll { padding:12px; scrollbar-gutter:auto; }
+/* The selected tool is already named in the grid; do not repeat it above its controls. */
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-settings > .ev-panel-header { display:none; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-settings h2 { font-size:14px; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-section { padding:0; background:transparent; border:0; border-radius:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-section { margin:0; padding:0; background:transparent; border:0; border-radius:0; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] :is(.ev-help,.ev-field>span,.ev-settings small) { font-size:12px; line-height:1.55; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-splitter { grid-column:2; grid-row:1; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview { grid-column:3; grid-row:1; display:flex; flex-direction:column; min-width:0; min-height:0; padding:16px 18px 14px 6px; border:0; border-radius:0; background:transparent; overflow:hidden; }
@@ -290,16 +292,19 @@
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-timing { flex:none; border:1px solid var(--line); border-radius:14px; background:var(--surface); margin-top:12px; padding:12px 14px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-timeline { padding:0; border:0; background:transparent; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-timeline-header { border:0; padding:0 0 8px; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary { grid-column:4; grid-row:1; min-width:0; padding:18px 16px; border-left:1px solid var(--line); background:var(--surface); overflow:auto; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-action-dock { flex:none; min-height:64px; margin:0; padding:12px 24px; border-top:1px solid var(--line); border-radius:0; background:var(--surface); }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-field :is(input:not([type=checkbox]),select) { min-height:36px; border-radius:8px; font-size:13px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary { grid-column:4; grid-row:1; min-width:0; padding:12px; border-left:1px solid var(--line); background:var(--surface); overflow:auto; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-action-dock { flex:none; height:auto; min-height:52px; margin:0; padding:8px 16px; border-top:1px solid var(--line); border-radius:0; background:var(--surface); box-sizing:border-box; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-action-dock .composer-execution-actions .button { height:34px; min-height:34px; padding:6px 10px; box-sizing:border-box; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-action-dock .primary { min-width:136px; min-height:34px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-field { gap:4px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-field :is(input:not([type=checkbox]),select) { min-height:32px; padding:6px 8px; border-radius:6px; font-size:13px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-field textarea { min-height:38px; padding:7px 8px; line-height:1.4; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-compare .button { min-height:30px; padding:5px 10px; font-size:12px; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-tool-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-tool-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-tool-grid > button { min-width:0; white-space:nowrap; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-settings-scroll { padding:12px 18px 20px; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-section + .ev-section { margin-top:16px; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-section-body { padding:0; gap:14px; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-setting-card { display:grid; gap:10px; min-width:0; padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--background); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-section:not([hidden]) ~ .ev-section:not([hidden]) { margin-top:12px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-section-body { padding:0; gap:10px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-setting-card { display:grid; gap:8px; min-width:0; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--background); }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-setting-card > header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-setting-card h3 { margin:0; font-size:13px; font-weight:600; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-group-label { margin:0; font-size:12px; line-height:1.4; font-weight:600; }
@@ -317,12 +322,15 @@
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-switch > input:focus-visible + .ev-switch-track { outline:2px solid var(--accent); outline-offset:3px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-setting-card > header .ev-switch > span:first-child { display:none; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-value-table { display:grid; gap:0; margin:0; font-size:12px; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-value-table > div { display:grid; grid-template-columns:70px minmax(0,1fr); gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-value-table > div { display:grid; grid-template-columns:64px minmax(0,1fr); gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-value-table > div:last-child { border-bottom:0; padding-bottom:0; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-value-table dt { color:var(--muted); }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-value-table dd { min-width:0; margin:0; text-align:right; overflow-wrap:anywhere; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-card { display:grid; gap:7px; min-width:0; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-poster { position:relative; height:120px; border-radius:9px; overflow:hidden; background:var(--background); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-card { display:grid; grid-template-columns:64px minmax(0,1fr); gap:10px; min-width:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-copy { display:grid; align-content:start; gap:5px; min-width:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-card > .ev-value-table { grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:12px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-card > .ev-value-table > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 6px; padding:4px 0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-poster { position:relative; height:86px; border-radius:6px; overflow:hidden; background:var(--background); }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-poster img { width:100%; height:100%; object-fit:contain; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-poster > span { position:absolute; left:8px; bottom:7px; padding:2px 5px; border-radius:4px; background:var(--surface); color:var(--ink); font-size:11px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-name { font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -342,7 +350,12 @@
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] [data-ev-section=source] .ev-setting-card > .ev-help { margin:0; line-height:1.5; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-audio-source > span { display:flex; flex-direction:column; gap:4px; min-width:0; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-poster > .icon { position:absolute; left:50%; top:50%; width:28px; height:28px; transform:translate(-50%,-50%); }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-empty { min-height:100px; display:grid; place-content:center; justify-items:center; gap:10px; color:var(--muted); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-empty { grid-column:1/-1; min-height:54px; display:grid; place-content:center; justify-items:center; gap:6px; color:var(--muted); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-toolbar { display:flex; align-items:center; gap:6px; padding-block:6px; border-block:1px solid var(--line); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-toolbar > span { flex:1; min-width:0; font-size:12px; color:var(--muted); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-toolbar > div { display:flex; align-items:center; gap:6px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-toolbar .button { width:30px; height:30px; min-height:30px; min-width:30px; padding:6px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-toolbar .icon { width:16px; height:16px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-ratio-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-ratio-choice { display:grid; justify-items:center; gap:6px; padding:8px 2px; min-height:52px; font:inherit; font-size:11px; color:var(--muted); background:var(--background); border:1px solid var(--line); border-radius:8px; cursor:pointer; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] :is(.ev-ratio-choice,.ev-choice)[aria-pressed=true] { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
@@ -351,20 +364,38 @@
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-choice[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-fps-choices .ev-choice { white-space:nowrap; font-size:11px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-fps-choices .ev-choice:first-child { flex:1.7; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-fps-custom { width:54px; flex:0 0 54px; align-self:stretch; margin:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-fps-custom > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-fps-custom input { height:100%; width:100%; min-height:31px; border:0; border-left:1px solid var(--line); border-radius:0; text-align:center; padding-inline:3px; font-size:12px; appearance:textfield; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-fps-custom input::-webkit-inner-spin-button { appearance:none; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] :is(.ev-four-fields,.ev-three-fields,.ev-font-size-row) { display:grid; gap:8px; min-width:0; align-items:end; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-four-fields { grid-template-columns:repeat(4,minmax(0,1fr)); }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-three-fields { grid-template-columns:repeat(3,minmax(0,1fr)); }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-font-size-row { grid-template-columns:minmax(0,1fr) 64px; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-row { display:grid; grid-template-columns:78px minmax(0,1fr) 58px; gap:9px; min-height:36px; align-items:center; color:var(--muted); font-size:12px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-font-style-row { grid-template-columns:minmax(0,1fr) 58px 48px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-font-style-row .ev-color-control input { width:40px; height:32px; padding:3px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-font-style-row .ev-color-control output { display:none; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-field-copy > span { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-compact-row { display:grid; grid-template-columns:80px minmax(0,1fr); gap:8px; align-items:center; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-compact-row > .ev-group-label { margin:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] label.ev-compact-row > input[type=number] { width:96px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-position-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) 28px; gap:7px; align-items:end; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-position-fields:has([data-ev-caption-margin][hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)) 28px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-position-fields > .button { grid-column:-2/-1; width:28px; height:32px; min-height:32px; padding:5px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-row { display:grid; grid-template-columns:74px minmax(0,1fr) 42px; gap:8px; min-height:30px; align-items:center; color:var(--muted); font-size:12px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-control { position:relative; min-width:0; display:flex; align-items:center; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-control.is-centered::before { content:''; position:absolute; width:1px; height:8px; background:var(--muted); left:50%; top:calc(50% - 4px); pointer-events:none; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-row input[type=range] { appearance:none; width:100%; min-width:0; min-height:18px; height:18px; margin:0; padding:0; border:0; background:transparent; cursor:pointer; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-row input[type=range]::-webkit-slider-runnable-track { height:4px; border-radius:3px; background:var(--line); }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-row input[type=range]::-webkit-slider-thumb { appearance:none; width:15px; height:15px; margin-top:-5.5px; border-radius:50%; background:var(--ink); }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-value { min-width:0; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-value input[type=number] { min-height:28px; width:58px; padding:3px; border:1px solid transparent; background:transparent; text-align:right; color:var(--ink); font-size:12px; appearance:textfield; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-value input[type=number] { min-height:28px; width:42px; padding:3px; border:1px solid transparent; background:transparent; text-align:right; color:var(--ink); font-size:12px; appearance:textfield; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-value output { display:none; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-slider-value input::-webkit-inner-spin-button { appearance:none; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-watermark-position-fields { grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr)); align-items:end; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-watermark-position-fields .ev-slider-row { grid-template-columns:minmax(0,1fr) 32px; grid-template-rows:auto 32px; gap:4px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-watermark-position-fields .ev-slider-row > span:first-child { grid-column:1/-1; line-height:1.55; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-watermark-position-fields .ev-slider-value input { width:32px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-audio-source { display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--background); font-size:12px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-audio-source small { color:var(--muted); font-size:11px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-audio-envelope { margin:0; padding:9px; border:1px solid var(--line); border-radius:9px; background:var(--background); color:#85b5f1; }
@@ -377,7 +408,9 @@
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary > header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary > header h2 { margin:0; font-size:14px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary > header > span { color:var(--muted); font-size:11px; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary-row { grid-template-columns:96px minmax(0,1fr); gap:8px; padding:10px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary-row { grid-template-columns:88px minmax(0,1fr); min-height:30px; gap:8px; padding:6px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary-rows { gap:2px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary-row > span { font-size:12px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary-row > span { min-width:0; white-space:normal; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary-row strong { font-size:12px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-last-render { display:flex; width:100%; min-width:0; gap:10px; padding:9px; }
@@ -386,6 +419,17 @@
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-last-render :is(strong,small) { white-space:normal; overflow-wrap:anywhere; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-render-state { display:inline-block; margin:0 0 8px; color:var(--muted); font-size:11px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-render-state.is-current { color:var(--success); }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview-card { position:relative; gap:9px; padding:10px; margin-top:8px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview-card h3 { padding-right:68px; font-size:12px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview-card .ev-render-state { position:absolute; right:10px; top:10px; max-width:68px; text-align:right; line-height:1.4; margin:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview-card [data-ev-preview-receipt] { gap:4px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview-card .ev-last-render { min-height:48px; padding:0; border:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview-card .ev-last-render > img { width:64px; height:46px; flex-basis:64px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview-range-inline { padding-top:8px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview-range-inline .ev-field { display:flex; align-items:center; gap:5px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview-range-inline .ev-field > span { flex:1; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview-range-inline input { width:52px; min-height:30px; padding:5px; font-size:12px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2]:has([data-ev-stage] .ev-empty [data-ev-action=source-assets]) .ev-timing { display:none; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-timing { padding:10px 13px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-original-note { font-size:11px; color:var(--muted); }
 @container video-editor (max-width:1200px) {

@@ -1,6 +1,6 @@
-.ev-upscale-controls { display:flex;flex-direction:column;gap:15px;min-width:0; }
+.ev-upscale-controls { display:flex;flex-direction:column;gap:10px;min-width:0; }
 .ev-upscale-controls > header { display:flex;align-items:center;justify-content:space-between;gap:10px; }
-.ev-upscale-controls > header h3 { margin:0;font-size:15px; }
+.ev-upscale-controls > header h3 { margin:0;font-size:13px; }
 .ev-upscale-controls > header .button { min-height:28px;padding:3px 8px;font-size:12px; }
 .ev-upscale-help,.ev-upscale-issue { margin:0;color:var(--muted);font-size:12px;line-height:1.55; }
 .ev-upscale-engines { display:flex;gap:0; }
@@ -12,7 +12,7 @@
 .ev-upscale-scale > span { color:var(--muted); }
 .ev-upscale-scale strong { display:grid;place-items:center;padding:5px 12px;border:1px solid var(--accent);border-radius:20px;color:var(--accent);font-weight:500; }
 .ev-upscale-scale > button { margin-left:auto; }
-.ev-upscale-dimensions { display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px; }
+.ev-upscale-dimensions { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px; }
 .ev-upscale-dimensions > div { display:flex;flex-direction:column;gap:4px; }
 .ev-upscale-dimensions small { color:var(--muted);font-size:12px; }
 .ev-upscale-dimensions strong { font-size:16px; }
