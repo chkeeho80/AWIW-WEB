@@ -3,6 +3,7 @@ import {productionPreviewMediaUrl} from './production-media-preview.js';
 const targetValid=node=>typeof node?.id==='string'&&node.chatTarget?.nodeId===node.id&&/^[a-f0-9]{64}$/i.test(node.chatTarget.bindingDigest);
 const activeStatuses=new Set(['accepted','pending','queued','preparing','prepared','submitting','running','generating','stopping']);
 const defaults={chatLiveMaterials:'Current production materials',chatCandidates:'Character candidates',chatChooseCandidate:'Use this character',chatSelectedCandidate:'Selected',chatProduction:'Production requests',chatRecovery:'Some saved requests need recovery. Check the original request before trying again.',chatStopProduction:'Stop this generation',chatQuickPrompts:'Quick requests',quickCandidates:'More candidates',quickDialogue:'Refine dialogue',quickReferences:'Prepare references',chatPromptCandidates:'Show me more character candidates.',chatPromptDialogue:'Refine the dialogue for this scene.',chatPromptReferences:'Prepare the reference views for the selected character.'};
+Object.assign(defaults,{quickNextCut:'Add next cut',chatPromptNextCut:'Plan the next cut for this short using the same character and continuing the story.',quickJoin:'Join this short',chatPromptJoin:'Check the adopted takes for every cut, then join them in the current cut order and save this short.'});
 
 /** Live saved materials, never attributed to a particular historical message.
  * The existing chat and production owners retain every mutation boundary. */
@@ -46,7 +47,7 @@ export function createInfluencerChatMaterials({translate,onSelect=()=>{},onChoos
       if(record.image.getAttribute('src')!==url)record.image.src=url;
       record.name.textContent=name;record.preview.title=item.title||name;record.preview.setAttribute('aria-label',item.title||name);record.preview.setAttribute('aria-pressed',String(selectedId===item.id));
       record.card.classList.toggle('is-selected',selectedId===item.id);record.card.classList.toggle('is-canonical',item.status==='selected');record.selected.textContent=tr('chatSelectedCandidate');record.selected.hidden=item.status!=='selected';
-      record.choose.hidden=item.actions?.select!==true;record.choose.disabled=readOnly||Boolean(state.busy);record.choose.title=tr('chatChooseCandidate');
+      record.choose.hidden=item.actions?.select!==true||item.status==='selected';record.choose.disabled=readOnly||Boolean(state.busy);record.choose.title=tr('chatChooseCandidate');
     });
     candidates.hidden=!rows.length;
     const active=(projection?.activeRequests||[]).filter(row=>activeStatuses.has(row.status)),owner=productionOwner();
@@ -68,7 +69,7 @@ export function createInfluencerChatMaterials({translate,onSelect=()=>{},onChoos
     productionSection=make('div','aiic-chat-production');productionSection.setAttribute('role','status');productionLabel=make('span');progress=make('progress');progress.max=100;progress.setAttribute('aria-label',tr('chatProduction'));stop=button(tr('chatStopProduction'),'stop');stop.prepend(icon('square'));productionSection.append(productionLabel,progress,stop);
     recovery=make('p','aiic-chat-recovery',tr('chatRecovery'));recovery.setAttribute('role','status');errorNode=make('p','aiic-chat-error');errorNode.setAttribute('role','status');section.append(candidates,productionSection,recovery,errorNode);log.append(section);
     quick=make('nav','aiic-quick-prompts');quick.setAttribute('aria-label',tr('chatQuickPrompts'));
-    for(const[key,label]of [['chatPromptCandidates','quickCandidates'],['chatPromptDialogue','quickDialogue'],['chatPromptReferences','quickReferences']]){const chip=button(tr(label),'prompt');chip.dataset.aiicPrompt=key;quick.append(chip);}editor.before(quick);
+    for(const[key,label]of [['chatPromptNextCut','quickNextCut'],['chatPromptDialogue','quickDialogue'],['chatPromptJoin','quickJoin']]){const chip=button(tr(label),'prompt');chip.dataset.aiicPrompt=key;quick.append(chip);}editor.before(quick);
     section.addEventListener('click',event=>{
       const control=event.target.closest('[data-aiic-action]');if(!control||!section.contains(control)||control.disabled)return;
       if(control.dataset.aiicAction==='stop'){const owner=productionOwner();if(owner&&!readOnly&&!state.busy&&owner.status!=='stopping')onStop(owner.requestId);return;}

@@ -63,7 +63,8 @@ const draftDefaults = () => ({ version: 1, name: '', characterId: '', referenceR
   refImageSize: 'match', preset: 'talkWalk', location: '', action: '', dialogue: '', voiceMode: 'none', duration: '10',
   environmentId: '', recipeId: INFLUENCER_RECIPE_ID, width: 576, height: 1024, generateAudio: true,
   samplingProfileId: 'base', seed: 0, random: false, steps: null, cfg: null, fps: null,
-  decodingProfileId: 'standard', memoryMode: 'balanced', output: { format: 'mp4', folder: '', embedWorkflow: true }, promptOverride: '' });
+  decodingProfileId: 'standard', memoryMode: 'balanced', output: { format: 'mp4', folder: '', embedWorkflow: true }, promptOverride: '',
+  wardrobe: '', locationAssetId: '', timeOfDay: '', lighting: '', shotSize: 'medium', endShotSize: '', cameraAngle: 'eye-level', cameraMotion: 'static', showSafeArea: true, timeline: [] });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
 /** Presentation derived from retained fields, never an automatic draft rewrite. */
@@ -91,14 +92,48 @@ export function normalizeInfluencerDraft(value) {
   const next = draftDefaults();
   const fields = { name: 160, characterId: 200, referenceRole: 100, refImageSize: 20, preset: 100,
     location: 2000, action: 2000, dialogue: 2000, duration: 40, environmentId: 200, recipeId: 200,
-    samplingProfileId: 200, decodingProfileId: 200, memoryMode: 30, promptOverride: 16000 };
+    samplingProfileId: 200, decodingProfileId: 200, memoryMode: 30, promptOverride: 16000,
+    wardrobe: 1000, locationAssetId: 200 };
   for (const [key, maximum] of Object.entries(fields)) if (value[key] !== undefined) {
     if (typeof value[key] !== 'string' || value[key].length > maximum || value[key].includes('\0')) throw fail('INPUT_INVALID', 'Invalid scene field: ' + key + '.');
     next[key] = value[key];
   }
-  for (const key of ['includeBodyReferences', 'generateAudio', 'random']) if (value[key] !== undefined) {
+  for (const key of ['includeBodyReferences', 'generateAudio', 'random', 'showSafeArea']) if (value[key] !== undefined) {
     if (typeof value[key] !== 'boolean') throw fail('INPUT_INVALID', 'Invalid scene option: ' + key + '.');
     next[key] = value[key];
+  }
+  const choices = { timeOfDay: ['', 'morning', 'day', 'sunset', 'night'], lighting: ['', 'window', 'studio', 'soft', 'natural'],
+    shotSize: ['closeup', 'bust', 'medium', 'full'], endShotSize: ['', 'closeup', 'bust', 'medium', 'full'],
+    cameraAngle: ['eye-level', 'high-angle', 'low-angle', 'profile45'], cameraMotion: ['static', 'push-in', 'pull-back', 'sideways', 'handheld'] };
+  for (const [key, allowed] of Object.entries(choices)) if (value[key] !== undefined) {
+    if (!allowed.includes(value[key])) throw fail('INPUT_INVALID', 'Invalid framing option: ' + key + '.');
+    next[key] = value[key];
+  }
+  if (value.locationAssetId && !identifier(value.locationAssetId)) throw fail('INPUT_INVALID', 'Choose a location image asset.');
+  if (value.timeline !== undefined) {
+    if (!Array.isArray(value.timeline) || value.timeline.length > 64) throw fail('INPUT_INVALID', 'Use up to 64 timed segments per cut.');
+    const seen = new Set();
+    next.timeline = value.timeline.map(row => {
+      if (!plain(row) || !identifier(row.id) || seen.has(row.id) || !['action', 'dialogue', 'camera', 'sound'].includes(row.track)
+        || !numeric(row.start, { max: 600 }) || !numeric(row.end, { max: 600 }) || row.end <= row.start
+        || typeof row.text !== 'string' || row.text.length > 2000 || row.text.includes('\0')) throw fail('INPUT_INVALID', 'Use unique timed segments with valid start and end times.');
+      seen.add(row.id); return { id: row.id, track: row.track, start: row.start, end: row.end, text: row.text };
+    });
+  }
+  if (value.cutPlan !== undefined) {
+    const plan = value.cutPlan;
+    if (!plain(plan) || plan.version !== 1 || !identifier(plan.activeCutId) || !Array.isArray(plan.items) || !plan.items.length || plan.items.length > 32) throw fail('INPUT_INVALID', 'Use a cut plan with up to 32 cuts.');
+    const seen = new Set();
+    const items = plan.items.map(row => {
+      if (!plain(row) || !identifier(row.id) || seen.has(row.id) || typeof row.title !== 'string' || row.title.length > 160
+        || !plain(row.draft) || row.draft.cutPlan !== undefined || !plain(row.trim)
+        || !numeric(row.trim.start, { max: 600 }) || row.trim.end !== null && (!numeric(row.trim.end, { max: 600 }) || row.trim.end <= row.trim.start)
+        || row.retiredAt !== undefined && (typeof row.retiredAt !== 'string' || !Number.isFinite(Date.parse(row.retiredAt)))) throw fail('INPUT_INVALID', 'Check the saved cut plan.');
+      seen.add(row.id);
+      return { id: row.id, title: row.title, draft: normalizeInfluencerDraft(row.draft), trim: { ...row.trim }, ...(row.retiredAt ? { retiredAt: row.retiredAt } : {}) };
+    });
+    if (!items.some(row => row.id === plan.activeCutId && !row.retiredAt)) throw fail('INPUT_INVALID', 'Choose an active cut.');
+    next.cutPlan = { version: 1, activeCutId: plan.activeCutId, items };
   }
   if (value.voiceMode === undefined) next.voiceMode = next.dialogue.trim() ? next.preset === 'pianoSong' ? 'singing' : 'speech' : 'none';
   else if (INFLUENCER_VOICE_MODES.includes(value.voiceMode)) next.voiceMode = value.voiceMode;
@@ -174,40 +209,54 @@ export function selectInfluencerReferences(character, { includeBodyReferences = 
 
 function promptReferences(references, includeBodyReferences) {
   if (!Array.isArray(references)) throw fail('INPUT_INVALID', 'Use the selected approved character references.');
-  const rows = references.filter(row => row?.approved === true && (!bodyRole(row.role) || includeBodyReferences === true));
-  if (rows.length > 9 || rows.some(row => ![...CHARACTER_BASE_REFERENCE_ROLES, ...CHARACTER_BODY_REFERENCE_ROLES].includes(row?.role))) throw fail('INPUT_INVALID', 'Use up to nine approved primary character references.');
+  const rows = references.filter(row => row?.role === 'location' || row?.approved === true && (!bodyRole(row.role) || includeBodyReferences === true));
+  if (rows.length > 9 || rows.filter(row => row.role === 'location').length > 1 || rows.some(row => ![...CHARACTER_BASE_REFERENCE_ROLES, ...CHARACTER_BODY_REFERENCE_ROLES, 'location'].includes(row?.role))) throw fail('INPUT_INVALID', 'Use up to nine references in total, including the optional location image.');
   return rows;
 }
 
 /** H3 reference-image prompt. Picture numbering follows exactly the native referenceSourceIds order. */
-export function buildInfluencerPrompt({ preset, action, location, dialogue, voiceMode, generateAudio = true, width = 576, height = 1024, duration = '10', includeBodyReferences = false, promptOverride } = {}, references = []) {
-  const selected = presetFor(preset), movement = text(action, 4000, 'action') || selected.prompt;
+export function buildInfluencerPrompt({ preset, action, location, dialogue, voiceMode, generateAudio = true, width = 576, height = 1024, duration = '10', includeBodyReferences = false, promptOverride,
+  wardrobe = '', timeOfDay = '', lighting = '', shotSize = '', endShotSize = '', cameraAngle = '', cameraMotion = '', timeline = [] } = {}, references = []) {
+  const selected = presetFor(preset);let movement = text(action, 4000, 'action') || selected.prompt;
   const place = text(location, 1000, 'location'), line = text(dialogue, 3000, 'dialogue');
   const rows = promptReferences(references, includeBodyReferences), seconds = Number(duration);
   if (!(Number.isFinite(seconds) && seconds > 0 && seconds <= 120)) throw fail('DURATION_UNSUPPORTED', 'Use a positive requested duration within the live recipe bounds.');
   const delivery = voiceMode ?? (line ? selected.id === 'pianoSong' ? 'singing' : 'speech' : 'none');
   if (!INFLUENCER_VOICE_MODES.includes(delivery)) throw fail('INPUT_INVALID', 'Choose no voice, speech or singing.');
   if (generateAudio === false && delivery !== 'none' && line) throw fail('VOICE_AUDIO_REQUIRED', 'Enable scene sound to speak or sing the supplied words.');
+  const events = normalizeInfluencerDraft({ version: 1, timeline }).timeline || [];
+  if (!text(action, 4000, 'action') && events.some(row => row.track === 'action' && row.text.trim())) movement = 'Perform the ordered action in cut_timeline once, without restarting the whole sequence at a time boundary.';
+  if (events.some(row => row.end > seconds)) throw fail('TIMELINE_RANGE', 'A timed segment extends past this cut. Adjust its end time or increase the cut duration.');
+  const spoken = events.filter(row => row.track === 'dialogue' && row.text.trim());
+  if (spoken.length && (generateAudio === false || delivery === 'none')) throw fail('VOICE_AUDIO_REQUIRED', 'Choose speech or singing for timed dialogue.');
+  if (generateAudio === false && events.some(row => row.track === 'sound' && row.text.trim())) throw fail('VOICE_AUDIO_REQUIRED', 'Enable scene sound for timed sounds.');
+  const timed = events.filter(row => row.text.trim()).sort((a, b) => a.start - b.start || a.end - b.end).map(row => {
+    const content = row.track === 'dialogue' ? `<Subject 1> ${delivery === 'singing' ? 'sings' : 'speaks'} these exact words: <d>[${/[\uac00-\ud7af\u1100-\u11ff]/u.test(row.text) ? 'Korean' : 'English'}] ${row.text.trim()}</d>` : row.text.trim();
+    return `[${row.start.toFixed(2)}-${row.end.toFixed(2)} seconds · ${row.track}] ${content}`;
+  }).join('\n');
+  const timing = timed ? '\n\ncut_timeline:\nFollow these ordered events within the same continuous shot. Times are relative to this cut; do not repeat the whole action at each time boundary. Only words inside <d> are dialogue; all other text is production direction.\n' + timed : '';
   const override = text(promptOverride, 16000, 'complete prompt');
-  if (override) return override;
+  if (override) return override + timing;
   if (!numeric(width, { integer: true, min: 1, max: 8192 }) || !numeric(height, { integer: true, min: 1, max: 8192 })) throw fail('INPUT_INVALID', 'Use valid output dimensions.');
   const gcd = (left, right) => right ? gcd(right, left % right) : left;
   const divisor = gcd(width, height), ratio = `${width / divisor}:${height / divisor}`;
   const aspect = width === height ? 'square 1:1' : `${width > height ? 'landscape' : 'vertical'} ${ratio}`;
-  const identity = rows.length ? rows.map((row, index) => `<Picture ${index + 1}> shows this same person: ${roleNames[row.role]}.${bodyRole(row.role) ? ' Use this image for body shape and skin, not scene clothing.' : ''}`).join(' ') : 'Choose approved references of one character before creating the video work.';
-  const speech = line && delivery !== 'none' ? delivery === 'singing'
+  const identity = rows.length ? rows.map((row, index) => row.role === 'location' ? `<Picture ${index + 1}> is a reference for the location, objects and atmosphere only. Do not copy a person from it or use it as facial identity.` : `<Picture ${index + 1}> shows this same person: ${roleNames[row.role]}.${bodyRole(row.role) ? ' Use this image for body shape and skin, not scene clothing.' : ''}`).join(' ') : 'Choose approved references of one character before creating the video work.';
+  const speech = !spoken.length && line && delivery !== 'none' ? delivery === 'singing'
     ? `<Subject 1> (S1) sings these exact original lyrics${selected.id === 'pianoSong' ? ' while playing' : ''}: <d>[${/[\uac00-\ud7af\u1100-\u11ff]/u.test(line) ? 'Korean' : 'English'}] ${line}</d>. The singing voice comes from the visible character.`
     : `<Subject 1> (S1) speaks this exact line naturally: <d>[${/[\uac00-\ud7af\u1100-\u11ff]/u.test(line) ? 'Korean' : 'English'}] ${line}</d>. The speaking voice comes from the visible character.` : '';
-  const clothing = 'Follow any scene clothing described below. Where no clothing change is specified, use the clothing in the approved clothed references.';
+  const clothing = text(wardrobe, 1000, 'wardrobe') ? 'Scene clothing: ' + wardrobe.trim() + '. Keep this outfit consistent throughout this cut.' : 'Follow any scene clothing described below. Where no clothing change is specified, use the clothing in the approved clothed references.';
+  const framingNames = { closeup: 'face close-up', bust: 'upper-body shot', medium: 'medium shot', full: 'full-body shot' };
+  const filming = [shotSize && `Start framing: ${framingNames[shotSize] || shotSize}.`, endShotSize && `End framing: ${framingNames[endShotSize] || endShotSize}.`, cameraAngle && `Camera angle: ${cameraAngle}.`, cameraMotion && `Camera movement: ${cameraMotion}.`, timeOfDay && `Time of day: ${timeOfDay}.`, lighting && `Lighting: ${lighting}.`].filter(Boolean).join(' ');
   const bodyScope = rows.some(row => bodyRole(row.role)) ? 'The body reference images define anatomy, proportions and natural skin only. They do not specify an unclothed scene; use the scene clothing.' : '';
   return [
     'subject_definitions:\n<Subject 1> is the same adult character in every selected reference image. ' + identity + ' Preserve the facial identity, apparent age, eyes, nose, lips, jaw, hairstyle, hair color, skin details and coherent body proportions. These are identity references, not a required first frame.',
     `summary:\n[reference generation] Create one continuous ${seconds}-second ${aspect} scene featuring only <Subject 1>. ${movement}`,
     'retention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - retain the same character throughout the action. ' + clothing + (bodyScope ? ' ' + bodyScope : ''),
-    'detailed_description:\n[Shot 1] ' + (place ? `Location and atmosphere: ${place}. ` : 'Use one coherent setting suited to the action. ') + movement + ' ' + clothing + ' Keep the face recognizable through movement, natural physical contact, coherent hands and stable object geometry. Use a clear composition matching the requested aspect ratio with enough space for the described action. Keep one continuous take, without cuts, identity changes, added people, captions, watermark or logo.' + (speech ? '\n' + speech : ''),
-    'overall_soundscape:\n' + (generateAudio === false ? 'N/A. Silent output.' : speech ? 'Coherent diegetic sound from the visible action and character. No additional narrator or unrelated voiceover.' : 'Natural ambience and sound from the visible action, including explicitly requested nonverbal vocal sounds. Do not add spoken dialogue, sung lyrics or unrelated voiceover.'),
+    'detailed_description:\n[Shot 1] ' + (place ? `Location and atmosphere: ${place}. ` : 'Use one coherent setting suited to the action. ') + movement + ' ' + clothing + ' ' + filming + ' Keep the face recognizable through movement, natural physical contact, coherent hands and stable object geometry. Use a clear composition matching the requested aspect ratio with enough space for the described action. Keep one continuous take, without cuts, identity changes, added people, captions, watermark or logo.' + (speech ? '\n' + speech : ''),
+    'overall_soundscape:\n' + (generateAudio === false ? 'N/A. Silent output.' : speech || spoken.length ? 'Coherent diegetic sound from the visible action and character. No additional narrator or unrelated voiceover.' : 'Natural ambience and sound from the visible action, including explicitly requested nonverbal vocal sounds. Do not add spoken dialogue, sung lyrics or unrelated voiceover.'),
     'non_diegetic_music:\nN/A',
-  ].join('\n\n');
+  ].join('\n\n') + timing;
 }
 
 function supportsDimension(range, value) {

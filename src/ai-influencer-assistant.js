@@ -20,12 +20,13 @@ export function createInfluencerAssistant({fetcher,aiMode=false,readOnly=false,c
     readCanvas:async(workId,{signal})=>{
       const response=await fetcher('/api/ai-influencer/works/'+encodeURIComponent(workId)+'/canvas',{signal,headers:{'X-AWIW-Request':'1'}}),value=await response.json();
       if(!response.ok)throw new Error(value?.error?.message||tr('error'));
-      let number=0;const requestNumbers=new Map();
-      if(aiMode)for(const node of value.graph?.nodes||[])if(node.kind==='video-take')requestNumbers.set(node.provenance?.requestId,++number);
+      let number=0;const requestNumbers=new Map(),cutNumbers=new Map();
+      if(aiMode)for(const node of value.graph?.nodes||[])if(node.kind==='video-take'){const cut=node.provenance?.cutId||'legacy',index=(cutNumbers.get(cut)||0)+1;cutNumbers.set(cut,index);requestNumbers.set(node.provenance?.requestId,index);}
       number=0;
       return !Array.isArray(value.graph?.nodes)?value:{...value,graph:{...value.graph,nodes:value.graph.nodes.map(node=>{
-        if(node.kind==='video-take'){const fallback=tr('takeName',{number:++number});return {...node,title:aiMode&&['Video request','Video take'].includes(node.title)?fallback:readableTakeLabel(node.title,fallback)};}
-        if(aiMode&&node.kind==='result'&&['Video result','Selected video result'].includes(node.title))return {...node,title:tr('resultName',{number:requestNumbers.get(node.provenance?.requestId)||''})};
+        if(aiMode&&node.kind==='scene'){const targets=new Set(value.graph.edges.filter(edge=>edge.source===node.id).map(edge=>edge.target)),takes=value.graph.nodes.filter(other=>targets.has(other.id)&&other.kind==='video-take'),active=takes.find(other=>['queued','preparing','prepared','submitting','running','stopping'].includes(other.status));return {...node,status:active?.status||(takes.some(other=>other.status==='complete')?'complete':node.status)};}
+        if(node.kind==='video-take'){const fallback=node.provenance?.cutNumber?tr('cutTake',{cut:node.provenance.cutNumber,take:requestNumbers.get(node.provenance.requestId)||1}):tr('takeName',{number:++number});return {...node,title:aiMode&&['Video request','Video take'].includes(node.title)?fallback:readableTakeLabel(node.title,fallback)};}
+        if(aiMode&&node.kind==='result'&&['Video result','Selected video result'].includes(node.title))return {...node,title:node.provenance?.cutNumber?tr('cutTake',{cut:node.provenance.cutNumber,take:requestNumbers.get(node.provenance.requestId)||1}):tr('resultName',{number:requestNumbers.get(node.provenance?.requestId)||''})};
         return node.kind==='reference'?{...node,...(roles.has(node.provenance?.role)?{title:tr('role_'+node.provenance.role)}:{}),...(node.status==='planned'?{summary:tr('referencePlanned')}:approvals.has(node.approval)?{summary:tr('referenceApproval_'+node.approval)}:{})}:node;
       })}};
     },

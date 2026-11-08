@@ -204,6 +204,30 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     if(result.width!==processed.width||result.height!==processed.height||Math.abs(result.fps-processed.fps)>.0001||Math.abs(result.duration-processed.duration)>Math.max(.1,1/processed.fps))throw fail(422,'The final upscale must preserve its exact processed size, frame rate and duration.');
     return result;
   }
+  // Timeline assembly uses the same bounded subprocess owner as editing. A
+  // caller supplies only verified local sources and typed trim/output values.
+  async function assemble({clips,outputFile,width,height,fps=24,format='mp4',preview=false,signal,onProgress=()=>{}}){
+    if(!Array.isArray(clips)||!clips.length||clips.length>32||!['mp4','webm'].includes(format)||![width,height].every(value=>Number.isSafeInteger(value)&&value>=2&&value<=4096&&value%2===0)||!Number.isFinite(fps)||fps<1||fps>60)throw fail(400,'Choose a bounded video timeline and supported output size.');
+    const rows=clips.map(clip=>{const start=clip.start??0,end=clip.end??clip.duration,duration=end-start;if(!path.isAbsolute(clip.path)||clip.path.includes('\0')||!Number.isFinite(start)||start<0||!Number.isFinite(duration)||duration<=0||duration>600||end>clip.duration+.001||clip.hdr)throw fail(400,'Choose readable SDR cuts with a non-empty trim inside each source.');return {...clip,start,end,duration};});
+    const duration=rows.reduce((sum,row)=>sum+row.duration,0);if(duration>600)throw fail(400,'Assemble a timeline up to ten minutes.');
+    const hasAudio=rows.some(row=>row.hasAudio),args=['-v','error','-nostdin','-n','-threads','2','-filter_complex_threads','1'],filters=[],labels=[];
+    for(const row of rows)args.push('-protocol_whitelist','file,pipe','-i',row.path);
+    rows.forEach((row,index)=>{
+      filters.push(`[${index}:v:0]trim=start=${row.start}:duration=${row.duration},setpts=PTS-STARTPTS,fps=${fps},scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p,settb=AVTB[v${index}]`);labels.push(`[v${index}]`);
+      if(hasAudio){
+        if(row.hasAudio)filters.push(`[${index}:a:0]atrim=start=${row.start}:duration=${row.duration},asetpts=PTS-STARTPTS,aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=${row.duration}[a${index}]`);
+        else filters.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${row.duration},asetpts=PTS-STARTPTS[a${index}]`);
+        labels.push(`[a${index}]`);
+      }
+    });
+    filters.push(`${labels.join('')}concat=n=${rows.length}:v=1:a=${hasAudio?1:0}[outv]${hasAudio?'[outa]':''}`);args.push('-filter_complex',filters.join(';'),'-map','[outv]');
+    if(hasAudio)args.push('-map','[outa]','-c:a',format==='webm'?'libopus':'aac','-b:a','192k','-ar','48000','-ac','2');else args.push('-an');
+    args.push('-sn','-dn','-map_metadata','-1','-t',String(duration),'-r',String(fps));
+    if(format==='webm')args.push('-c:v','libvpx-vp9','-crf','25','-b:v','0','-row-mt','1');else args.push('-c:v','libx264','-preset',preview?'veryfast':'medium','-crf','20','-movflags','+faststart');
+    args.push('-progress','pipe:1','-nostats',outputFile);await execute(ffmpegPath,args,{signal,progress:time=>onProgress(Math.min(.99,time/duration))});
+    const result=await probe(outputFile,signal);if(result.width!==width||result.height!==height||Math.abs(result.fps-fps)>.01||Math.abs(result.duration-duration)>Math.max(.2,2/fps)||result.hasAudio!==hasAudio)throw fail(422,'The assembled timeline did not preserve its expected size, duration or audio streams.');
+    return {...result,format};
+  }
   const close = () => { closed = true; for (const stop of processes) stop(fail(499, 'Video editing was stopped.')); };
-  return { probe, poster, render, finishUpscale, execute, close, ffmpegPath };
+  return { probe, poster, render, finishUpscale, assemble, execute, close, ffmpegPath };
 }

@@ -2,6 +2,8 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('aiInfluencerCreate', {
   en: {
+    cutTake:'Cut {cut} · Take {take}',quickNextCut:'Add next cut',chatPromptNextCut:'Plan the next cut for this short. Keep the same character and make its action and dialogue follow the current story.',quickJoin:'Join this short',chatPromptJoin:'Check the adopted takes for every cut, then join them in the current cut order and save this short.',
+    previousSettings:'Made before the latest cut changes',usedReference:'References recorded for this take',fact_model:'Model',fact_duration:'Duration',fact_size:'Size',fact_sound:'Sound',fact_references:'References',sound_silent:'Silent',sound_none:'Scene sound',sound_speech:'Speech',sound_singing:'Singing',role_location:'Location',
     title:'AI Create', description:'Create with your AI. Follow the actual materials as they arrive.', manual:'Manual editor',
     mapTitle:'Materials for this short', manualHint:'To change settings yourself, use Manual editor.',
     adoptTake:'Use this take', adopted:'Selected take',
@@ -29,6 +31,8 @@ registerMessages('aiInfluencerCreate', {
     referenceApproval_stale:'Needs review again', referenceApproval_rejected:'Rejected',
   },
   ko: {
+    cutTake:'컷 {cut} · 테이크 {take}',quickNextCut:'다음 컷 구성',chatPromptNextCut:'현재 이야기에서 이어질 다음 컷을 이 숏폼에 구성해줘. 같은 캐릭터를 유지하고 앞 컷을 이어갈 동작과 대사를 적어줘.',quickJoin:'전체 이어 붙이기',chatPromptJoin:'모든 컷의 채택 테이크를 확인하고 현재 컷 순서대로 이어 붙여 이 숏폼을 저장해줘.',
+    previousSettings:'현재 컷 설정을 바꾸기 전 테이크입니다',usedReference:'이 테이크 생성에 사용한 참조',fact_model:'모델',fact_duration:'길이',fact_size:'크기',fact_sound:'소리',fact_references:'참조',sound_silent:'무음',sound_none:'장면 소리',sound_speech:'대사',sound_singing:'노래',role_location:'장소',
     title:'AI로 만들기', description:'AI와 이야기하고 실제 제작 자료가 이어지는 과정을 확인하세요.', manual:'직접 편집',
     mapTitle:'이 숏폼의 제작 자료',manualHint:'설정을 직접 바꾸려면 ‘직접 편집’을 이용하세요.',
     adoptTake:'이 테이크 채택',adopted:'채택된 테이크',

@@ -42,6 +42,8 @@ async function anchor(directory, create = true) {
     const stat = await fs.lstat(target); if (!stat.isDirectory() || stat.isSymbolicLink() || stat.dev !== initial.dev || stat.ino !== initial.ino || key(await fs.realpath(target)) !== key(root)) throw fail(409, 'The editing folder moved. Restore it before continuing.');
   } };
 }
+// Shared trusted media owners use the same non-redirected storage boundary.
+export {anchor as createVideoEditStorageAnchor};
 
 // This owner uses registered-original snapshots and private uploads. It never
 // accepts an input path, URL, FFmpeg option or arbitrary filter from a caller.

@@ -1,4 +1,18 @@
 @import './ai-influencer.css';
+.aii-ai-mode .aiic-node.is-compact-candidate{display:grid;grid-template-columns:38px minmax(0,1fr);column-gap:7px;align-items:center;}
+.aii-ai-mode .aiic-node.is-compact-candidate .aiic-card-preview{grid-row:1/3;width:38px;height:58px;}
+.aii-ai-mode .aiic-node.is-compact-candidate .aiic-card-title strong{font-size:11px;}
+.aii-ai-mode .aiic-joined{display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:12px;}
+.aii-ai-mode .aiic-joined>strong{font-size:13px;white-space:nowrap;}
+.aii-ai-mode .aiic-joined>span{font-size:11px;color:var(--muted);white-space:nowrap;}
+.aii-ai-mode .aiic-joined-segments{display:flex;flex:1;gap:4px;min-width:36px;}
+.aii-ai-mode .aiic-joined-segments button{min-width:18px;height:14px;padding:0;border:1px dashed var(--line);border-radius:4px;background:var(--surface-2);font-size:9px;line-height:1;color:var(--muted);}
+.aii-ai-mode .aiic-joined-segments button.is-ready{border-style:solid;border-color:var(--accent);background:var(--accent);color:var(--on-accent,#10120a);}
+.aii-ai-mode .aiic-joined>.button{padding:5px 12px;min-height:28px;}
+.aii-ai-mode .aiic-version-warning{padding:7px 10px;margin-bottom:12px;border-radius:7px;color:var(--warning);background:var(--warning-soft,var(--surface-3));font-size:12px;line-height:1.5;}
+.aii-ai-mode .aiic-recorded-dialogue{margin:12px 0;padding:10px 12px;border-left:2px solid var(--accent);background:var(--surface-2);font-size:13px;line-height:1.6;}
+.aii-ai-mode .aiic-detail-facts dd{max-width:210px;overflow-wrap:anywhere;text-align:right;}
+.aii-ai-mode .aiic-technical-record{margin-top:16px;color:var(--muted);font-size:11px;}
 .aii-ai-mode .aiic-node[data-selected=true] .aiic-card-title::before{content:'';display:block;flex:0 0 11px;width:11px;height:11px;background:var(--success);mask:url('/public/icons/check.svg') center/contain no-repeat;}
 
 .aii-refresh.aii-ai-mode .aii-shell{display:grid;grid-template-columns:470px minmax(0,1fr);overflow:hidden;}

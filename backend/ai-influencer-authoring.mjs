@@ -11,7 +11,11 @@ const copy=value=>structuredClone(value);
 const fail=(statusCode,code,message)=>Object.assign(new Error(message),{statusCode,code:'INFLUENCER_'+code});
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const summary=character=>({id:character.id,name:character.name||'',canonicalId:character.canonicalId||'',referenceCount:selectInfluencerReferences(character).length,bodyReferenceCount:selectInfluencerReferences(character,{includeBodyReferences:true}).length});
-const referenceRows=(character,draft)=>selectInfluencerReferences(character,draft).map((row,index)=>({picture:index+1,role:row.role,assetId:row.assetId,canonicalId:row.canonicalId||character.canonicalId,approved:true}));
+const referenceRows=(character,draft)=>{
+  const rows=selectInfluencerReferences(character,draft).map((row,index)=>({picture:index+1,role:row.role,assetId:row.assetId,canonicalId:row.canonicalId||character.canonicalId,approved:true}));
+  if(draft?.locationAssetId)rows.push({picture:rows.length+1,role:'location',assetId:draft.locationAssetId,canonicalId:'',approved:false});
+  return rows;
+};
 const environmentSummary=row=>row?Object.fromEntries(['id','name','runtimeState','connection','defaultForNewWork','currentForNewWork'].filter(key=>row[key]!==undefined).map(key=>[key,row[key]])):null;
 const recipeSummary=recipe=>recipe?Object.fromEntries(['id','name','family','available','modes','limits','supportsCfg','audioSupport','models','samplingProfiles','decodingProfiles','defaults','missing','reason','blockers'].filter(key=>recipe[key]!==undefined).map(key=>[key,copy(recipe[key])])):null;
 const errorSummary=error=>({code:String(error?.code||'INFLUENCER_PREPARATION_UNAVAILABLE').slice(0,100),message:String(error?.message||'The current preparation state is unavailable.').slice(0,1000)});
@@ -35,6 +39,17 @@ export function createAiInfluencerAuthoring({composerWorks,characterStudio,video
     }
     const updated=audioMode===undefined?next:applyInfluencerAudioMode(next,audioMode),normalized=normalizeInfluencerDraft(updated);
     if((isNew||fields.width!==undefined||fields.height!==undefined)&&normalized.width*16!==normalized.height*9)throw fail(400,'PORTRAIT_REQUIRED','Choose portrait 9:16 dimensions for this short video.');
+    if(updated.cutPlan){
+      // The original whole-work tool edits its active scene. Keep its alias and
+      // authoritative cut together; unrelated cuts and immutable takes remain.
+      const plan=copy(updated.cutPlan),active=plan.items.find(row=>row.id===plan.activeCutId&&!row.retiredAt),{cutPlan:_plan,...scene}=normalized;
+      if(!active)throw fail(404,'CUT_NOT_FOUND','The active cut is no longer available.');
+      active.draft={...active.draft,...scene};
+      // These are the manual editor's common cast/wardrobe controls. An exact
+      // named-cut patch remains independently scoped in the cuts owner.
+      for(const cut of plan.items)if(!cut.retiredAt)for(const key of ['characterId','wardrobe'])if(Object.hasOwn(fields,key))cut.draft[key]=normalized[key];
+      updated.cutPlan=plan;normalizeInfluencerDraft(updated);
+    }
     return updated;
   }
   async function authoring(workId){
@@ -68,7 +83,8 @@ export function createAiInfluencerAuthoring({composerWorks,characterStudio,video
     return {version:1,workKind:'ai-influencer',revision,defaults,patchFields:Object.keys(influencerDraftPatchSchema.shape),
       audioModes:INFLUENCER_AUDIO_MODES.map(id=>({id,generateAudio:id!=='silent',voiceMode:['speech','singing'].includes(id)?id:'none'})),
       actionExamples:copy(INFLUENCER_ACTION_EXAMPLES),presets:copy(INFLUENCER_PRESETS),referenceRoles:copy(CHARACTER_REFERENCE_ROLES),referenceLimit:9,
-      referencePolicy:'Only approved current-canonical Character images are included, in the displayed Picture order. includeBodyReferences explicitly adds approved body views. Selecting an image preview does not change this list.',
+      referencePolicy:'Approved current-canonical Character images are included in displayed Picture order. includeBodyReferences adds approved body views. An optional location image follows the Character views as setting context, with at most nine images in total. Selecting a preview does not change this list.',
+      cutPolicy:'work_update edits the active cut while keeping its top-level scene alias synchronized. Its characterId and wardrobe controls apply to all nonretired cuts, matching the common manual controls. Use cuts_update to change one explicitly named cut independently. Legacy drafts remain single-scene drafts until an explicit cut-plan operation.',
       referenceDetailModes:['match','max'],portraitPresets:copy(INFLUENCER_PORTRAIT_PRESETS),outputFormats:copy(INFLUENCER_OUTPUT_FORMATS),
       outputFolderPolicy:'Relative subfolder inside the selected native Video output root; no absolute path, traversal or folder creation until the native owner generates.',
       environmentSelection:'Production uses the common current/default execution environment; saved environmentId is a fallback, not a separate per-work runtime switch. An explicit catalog environmentId only inspects that environment.',
@@ -109,7 +125,7 @@ export function createAiInfluencerAuthoring({composerWorks,characterStudio,video
     const work=await authoring(workId),ctx=await context(work.normalizedDraft||{}),blockers=[...ctx.blockers];let draft=null,settings=null,duration=null;
     if(work.validationError)blockers.push(work.validationError);
     else{try{draft=prepareInfluencerProductionDraft(work.draft);}catch(error){blockers.push(errorSummary(error));}}
-    if(!work.references.length)blockers.push({code:'INFLUENCER_REFERENCES_REQUIRED',message:'Choose a Character with approved current reference images; inspect and approve references through the existing Character tools.'});
+    if(!work.references.some(row=>row.role!=='location'&&row.approved))blockers.push({code:'INFLUENCER_REFERENCES_REQUIRED',message:'Choose a Character with approved current reference images; inspect and approve references through the existing Character tools.'});
     if(ctx.recipe&&draft&&work.references.length){try{settings=buildInfluencerSettings(ctx.recipe,draft,work.references.map((_,index)=>'pending-'+index),work.references);duration=influencerDurationOptions(ctx.recipe,draft);}catch(error){blockers.push(errorSummary(error));}}
     return {...work,ready:!blockers.length,blockers,environment:ctx.environment,effectiveEnvironmentId:ctx.effectiveEnvironmentId,recipe:recipeSummary(ctx.recipe),settings,duration,
       referenceSourcesPrepared:false,settingsPreviewOnly:true,next:!blockers.length?{tool:'awiw_influencer_production_generate',workId,revision:work.revision,requestId:'Supply one new stable lowercase UUID, then reuse it to recover.'}:null};

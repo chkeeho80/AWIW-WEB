@@ -4,7 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { composerSchemas } from '../mcp/composer-tools.mjs';
 import { nativeEditRequestSchema } from './native-composer-contracts.mjs';
-import { CHARACTER_BASE_REFERENCE_ROLES, characterIsDeleted } from '../src/character-studio-state.js';
+import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, characterIsDeleted } from '../src/character-studio-state.js';
+import { getInfluencerCutPlan, influencerGenerationDraft } from '../src/ai-influencer-cuts.js';
 import { parseCharacterMcp } from './character-mcp-contracts.mjs';
 import { influencerIntentDigest } from './ai-influencer-intent.mjs';
 
@@ -22,13 +23,13 @@ const nodeId = (kind, identity) => kind + '_' + hash(identity).slice(0, 24);
 const dataOf = result => result?.data ?? result;
 const collectionPath = '/api/composer/works/ai-influencer';
 const safeStatus = value => ['pending', 'queued', 'preparing', 'prepared', 'submitting', 'running', 'stopping', 'complete', 'failed', 'canceled', 'cancelled', 'uncertain', 'unknown'].includes(value) ? value : 'unknown';
-const entryFields = new Set(['entryId', 'key', 'receiptFingerprint', 'roomId', 'runId', 'provider', 'callId', 'toolName', 'ownerKind', 'action', 'requestId', 'environmentId', 'characterId', 'role', 'nativeInterface', 'requestFingerprint', 'receiptStatus', 'createdAt', 'status', 'nativeId', 'assetId', 'sourceAssetId', 'ownerFingerprint', 'canonicalId', 'lifecycleVersion', 'sourceCharacterId', 'errorCode']);
+const entryFields = new Set(['entryId', 'key', 'receiptFingerprint', 'roomId', 'runId', 'provider', 'callId', 'toolName', 'ownerKind', 'action', 'requestId', 'environmentId', 'characterId', 'cutId', 'role', 'nativeInterface', 'requestFingerprint', 'receiptStatus', 'createdAt', 'status', 'nativeId', 'assetId', 'sourceAssetId', 'ownerFingerprint', 'canonicalId', 'lifecycleVersion', 'sourceCharacterId', 'errorCode']);
 function validEntry(entry) {
   return plain(entry) && !Object.keys(entry).some(key => !entryFields.has(key)) && validId(entry.entryId) && validHash(entry.key) && validHash(entry.receiptFingerprint)
-    && ['codex', 'claude', 'user'].includes(entry.provider) && ['image-edit', 'character', 'authoring', 'influencer-production', 'character-selection'].includes(entry.ownerKind)
+    && ['codex', 'claude', 'user'].includes(entry.provider) && ['image-edit', 'character', 'authoring', 'influencer-production', 'influencer-assembly', 'character-selection'].includes(entry.ownerKind)
     && ['pending', 'confirmed', 'failed', 'recovery-required'].includes(entry.receiptStatus)
     && ['roomId', 'runId', 'callId', 'action'].every(key => validId(entry[key]))
-    && ['requestId', 'environmentId', 'characterId', 'role', 'nativeId', 'assetId', 'sourceAssetId', 'canonicalId', 'sourceCharacterId', 'errorCode', 'toolName'].every(key => entry[key] === undefined || validId(entry[key]))
+    && ['requestId', 'environmentId', 'characterId', 'cutId', 'role', 'nativeId', 'assetId', 'sourceAssetId', 'canonicalId', 'sourceCharacterId', 'errorCode', 'toolName'].every(key => entry[key] === undefined || validId(entry[key]))
     && ['requestFingerprint', 'ownerFingerprint'].every(key => entry[key] === undefined || validHash(entry[key]))
     && (entry.nativeInterface === undefined || typeof entry.nativeInterface === 'boolean')
     && (entry.status === undefined || safeStatus(entry.status) === entry.status)
@@ -38,7 +39,7 @@ function validEntry(entry) {
 
 /** A bounded binding journal. Generation, approval and saving stay with their owners. */
 export async function createAiInfluencerWorkspace({ dataDir, composerWorks, characterStudio, readAsset, requestOwner,
-  readComposerReceipt = () => null, readProductionState = () => null, storeFactory = createAtomicStateStore,
+  readComposerReceipt = () => null, readProductionState = () => null, readAssemblyState = () => null, storeFactory = createAtomicStateStore,
   maxWorks = 256, maxEntries = 512, maxBytes = 16 * 1024 * 1024 } = {}) {
   if (!composerWorks?.handle || !characterStudio?.get || typeof readAsset !== 'function' || typeof requestOwner !== 'function') throw new TypeError('Use the existing Influencer, Character and media owners.');
   await mkdir(dataDir, { recursive: true });
@@ -92,7 +93,7 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
     const receipt = operation.resultReceipt;
     if (validId(receipt?.assetId) && receipt.projectId === operation.projectId && receipt.environmentId === operation.environmentId && receipt.runId === operation.runId) return receipt.assetId;
     if (receipt) return null;
-    const selection = retained?.selection;
+    const selection = retained?.selections?.[operation.cutId || 'legacy'] || retained?.selection;
     return validId(operation.runId) && selection?.requestId === operation.requestId && selection.projectId === operation.projectId && selection.environmentId === operation.environmentId && selection.runId === operation.runId ? selection.assetId : null;
   };
   function classify(request) {
@@ -122,8 +123,8 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
       ...(requestFingerprint ? { requestFingerprint } : {}),
       };
     }
-    match = /^\/api\/ai-influencer\/works\/([^/]+)\/(authoring|production(?:\/(generate|stop|select))?)$/.exec(path);
-    if (match && method === 'POST') return { ownerKind: match[2] === 'authoring' ? 'authoring' : 'influencer-production', action: match[3] || match[2], explicitWorkId: match[1], requestId: validId(body.requestId) ? body.requestId : null };
+    match = /^\/api\/ai-influencer\/works\/([^/]+)\/(authoring|cuts|assembly(?:\/(stop))?|production(?:\/(generate|stop|select|generate-remaining|stop-remaining))?)$/.exec(path);
+    if (match && method === 'POST') return { ownerKind: ['authoring','cuts'].includes(match[2]) ? 'authoring' : match[2].startsWith('assembly')?'influencer-assembly':'influencer-production', action: match[2]==='cuts'?'cuts-'+body.action:match[3]||match[4]||match[2], explicitWorkId: match[1], requestId: validId(body.requestId) ? body.requestId : null, ...(validId(body.cutId)?{cutId:body.cutId}:{}) };
     return null;
   }
   function identity(locator, callId) {
@@ -153,6 +154,7 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
         ...(validId(context.toolName || request.toolName) ? { toolName: context.toolName || request.toolName } : {}),
         ownerKind: locator.ownerKind, action: locator.action, ...(locator.requestId ? { requestId: locator.requestId } : {}), ...(locator.environmentId ? { environmentId: locator.environmentId } : {}),
         ...(locator.characterId ? { characterId: locator.characterId } : {}), ...(locator.role ? { role: locator.role } : {}), ...(locator.nativeInterface ? { nativeInterface: true } : {}),
+        ...(locator.cutId ? {cutId:locator.cutId} : {}),
         ...(locator.requestFingerprint ? { requestFingerprint: locator.requestFingerprint } : {}),
         receiptStatus: 'pending', createdAt: new Date().toISOString() });
     });
@@ -201,15 +203,27 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
     if (value.workId !== info.workId) throw fail(409, 'RECEIPT_CONFLICT', 'This owner reply belongs to another Influencer work.');
     if (locator.ownerKind === 'authoring') {
       const receipt = value.writeReceipt;
+      const cutWrite=locator.action.startsWith('cuts-'),authoringRevision=receipt?.authoringRevision;
       if (!Number.isSafeInteger(value.revision) || value.revision < info.beforeRevision || info.body.revision !== info.beforeRevision
         || receipt?.version !== 1 || receipt.workId !== info.workId || receipt.beforeRevision !== info.beforeRevision || receipt.beforeDigest !== info.beforeDigest
-        || ![info.beforeRevision, info.beforeRevision + 1].includes(receipt.revision) || !validHash(receipt.afterDigest) || receipt.afterDigest !== current.intentDigest
+        || (cutWrite?(![info.beforeRevision,info.beforeRevision+1].includes(authoringRevision)||![authoringRevision,authoringRevision+1].includes(receipt.revision)):![info.beforeRevision,info.beforeRevision+1].includes(receipt.revision)) || !validHash(receipt.afterDigest) || receipt.afterDigest !== current.intentDigest
         || hash(value.draft) !== hash(current.item.snapshot?.draft) || value.title !== current.item.title) throw fail(409, 'INTENT_CONFLICT', 'The work changed before its own authoring write could be confirmed.');
       return { status: 'complete', acceptedIntent: { beforeDigest: info.beforeDigest, afterDigest: current.intentDigest } };
     }
-    const retained = await readProductionState(info.workId), operation = retained?.requests?.find(row => row.requestId === locator.requestId);
+    if(locator.ownerKind==='influencer-assembly'){
+      const retained=await readAssemblyState(info.workId),job=retained?.jobs?.find(row=>row.requestId===locator.requestId);
+      if(!job||job.workId!==info.workId||value.job?.workId!==info.workId||value.job?.id!==job.id||value.job?.requestId!==job.requestId||value.job?.snapshotDigest!==job.snapshotDigest||locator.action==='assembly'&&(job.snapshotDigest!==info.body.snapshotDigest||job.mode!==info.body.mode||job.workRevision!==info.body.revision))throw fail(409,'RECEIPT_CONFLICT','Recover the exact retained assembly request.');
+      return {status:safeStatus(job.status==='succeeded'?'complete':job.status),nativeId:job.id,...(validId(job.saved?.assetId)&&await asset(job.saved.assetId)?{assetId:job.saved.assetId}:{})};
+    }
+    const retained = await readProductionState(info.workId), operation = retained?.requests?.find(row => row.requestId === locator.requestId&&(!locator.cutId||row.cutId===locator.cutId));
+    if(locator.cutId&&value.cutId!==locator.cutId)throw fail(409,'RECEIPT_CONFLICT','This production reply belongs to another cut.');
+    if(['generate-remaining','stop-remaining'].includes(locator.action)){
+      const batch=retained?.batches?.find(row=>row.requestId===locator.requestId);
+      if(!batch||value.batch?.requestId!==batch.requestId)throw fail(409,'RECEIPT_CONFLICT','Recover this work’s exact retained cut sequence.');
+      return {status:safeStatus(batch.status),...(validId(batch.currentRequestId)?{nativeId:batch.currentRequestId}:{})};
+    }
     if (locator.action !== 'select' && (!operation || value.requestId !== locator.requestId)) throw fail(409, 'RECEIPT_CONFLICT', 'Recover this work’s original production request.');
-    const selected = retained?.selection;
+    const effectiveCutId=locator.cutId||(validId(value.cutId)?value.cutId:null),selected=effectiveCutId?retained?.selections?.[effectiveCutId]||(effectiveCutId==='legacy'?retained?.selection:null):retained?.selection;
     if (locator.action === 'select' && (!selected || selected.assetId !== info.body.assetId)) throw fail(409, 'RECEIPT_CONFLICT', 'The selected video receipt is not retained by this work.');
     const resultAssetId = productionAsset(retained, operation);
     return { status: safeStatus(operation?.phase || value.status), ...(validId(operation?.environmentId) ? { environmentId: operation.environmentId } : {}),
@@ -252,11 +266,19 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
     function link(source, target, relation, label = relation) { if (source && target && source !== target) edges.push({ id: nodeId('edge', [source, target, relation]), source, target, relation, kind: relation, label }); }
     async function media(assetId) { if (!mediaCache.has(assetId)) mediaCache.set(assetId, await asset(assetId)); const value = mediaCache.get(assetId); return value ? { assetId, mediaType: value.mediaType, mediaUrl: '/api/gallery/images/' + encodeURIComponent(assetId) + '/file', thumbnailUrl: '/api/gallery/images/' + encodeURIComponent(assetId) + '/thumbnail' } : {}; }
     const root = add({ id: nodeId('request', workId), kind: 'request', title: clean(current.item.title || 'Short video'), status: 'saved', summary: 'Your short-video work', details: { facts: [] } }, { workId, intentDigest: current.intentDigest });
+    const plan = getInfluencerCutPlan(current.item.snapshot.draft), sceneByCut = new Map();
+    for (const [index, cut] of plan.items.filter(row => !row.retiredAt).entries()) {
+      const draft = cut.draft, scene = add({ id: cut.id === 'legacy' ? nodeId('scene', workId) : nodeId('scene', [workId, cut.id]), kind: 'scene', title: clean(cut.title || `Cut ${index + 1}`), status: 'planned',
+        summary: clean(draft.action || draft.location, 300), provenance: { ownerKind: 'authoring', cutId: cut.id, cutNumber: index + 1 },
+        details: { text: [draft.location, draft.action, draft.dialogue].filter(Boolean).map(value => clean(value, 2000)).join('\n\n'), facts: [{ label: 'Duration', value: draft.duration + ' s' }, { label: 'Sound', value: draft.generateAudio === false ? 'Silent' : draft.voiceMode || 'Scene sound' }], timeline: copy(draft.timeline || []) } },
+      { workId, cutId: cut.id, intentDigest: current.intentDigest });
+      sceneByCut.set(cut.id, scene);link(root.id, scene.id, 'planned-from');
+    }
     for (const entry of journal.entries) {
       // Production requests also exist when submitted from the manual editor.
       // Render their retained owner records once below, rather than drawing a
       // new take for each chat control call or hiding non-chat generations.
-      if (entry.ownerKind === 'influencer-production') continue;
+      if (['influencer-production','influencer-assembly'].includes(entry.ownerKind)) continue;
       let facts = entry;
       if (entry.ownerKind === 'image-edit') {
         const actual = await readComposerReceipt({ kind: 'image-edit', environmentId: entry.environmentId, requestId: entry.requestId, nativeInterface: Boolean(entry.nativeInterface) });
@@ -291,11 +313,16 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
     for (const [requestId, operation] of operations) {
       const entry = productionEntries.get(requestId), owned = operation && retained?.projects?.some(project => project.projectId === operation.projectId && project.environmentId === operation.environmentId);
       const value = owned ? await media(productionAsset(retained, operation)) : {}, status = safeStatus(operation?.phase || entry?.status || (entry?.receiptStatus === 'pending' ? 'pending' : 'unknown'));
-      const source = { workId, ownerKind: 'influencer-production', requestId, environmentId: operation?.environmentId || null, projectId: operation?.projectId || null, nativeId: operation?.runId || null, assetId: value.assetId || null };
+      const cutId = operation?.cutId || 'legacy', cut = plan.items.find(row => row.id === cutId), scene = sceneByCut.get(cutId), staleSettings = Boolean(operation?.draft && cut && hash(influencerGenerationDraft(operation.draft)) !== hash(influencerGenerationDraft(cut.draft)));
+      const usedReferences = [];
+      for (const reference of operation?.references || []) usedReferences.push({ role: reference.role, assetId: reference.assetId, ...await media(reference.assetId) });
+      const recorded = operation?.draft ? { draft: copy(operation.draft), ...(operation.recipeReceipt ? { recipe: copy(operation.recipeReceipt) } : {}), usedReferences } : null;
+      const source = { workId, ownerKind: 'influencer-production', cutId, requestId, environmentId: operation?.environmentId || null, projectId: operation?.projectId || null, nativeId: operation?.runId || null, assetId: value.assetId || null };
       const take = add({ id: nodeId('video-take', [workId, requestId]), kind: 'video-take', title: 'Video request', status, ...value,
-        provenance: { ownerKind: 'influencer-production', requestId },
-        details: { facts: [{ label: 'Request', value: requestId }, { label: 'Result', value: value.assetId ? 'Saved video' : entry?.receiptStatus === 'failed' ? 'Request refused' : status === 'complete' ? 'No verified saved video' : 'No saved video yet' }] } }, source);
+        provenance: { ownerKind: 'influencer-production', requestId, cutId, ...(scene ? { cutNumber: scene.provenance.cutNumber } : {}) },
+        details: { staleSettings, ...(recorded ? { recorded } : {}), facts: [{ label: 'Request', value: requestId }, { label: 'Result', value: value.assetId ? 'Saved video' : entry?.receiptStatus === 'failed' ? 'Request refused' : status === 'complete' ? 'No verified saved video' : 'No saved video yet' }] } }, source);
       link(root.id, take.id, 'generated-from');
+      if(scene)link(scene.id,take.id,'generated-from');
       productionTakes.push({ take, operation, value, source });
     }
     for (const characterId of linkedCharacters) {
@@ -320,7 +347,7 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
         link(candidateNode.id, selectedNode.id, candidate.assetId === character.canonicalId ? 'selected-as' : 'candidate-of');
         if (generated) link(generated, candidateNode.id, 'candidate-of');
       }
-      for (const role of CHARACTER_BASE_REFERENCE_ROLES) {
+      for (const role of [...CHARACTER_BASE_REFERENCE_ROLES, ...CHARACTER_BODY_REFERENCE_ROLES.filter(role => character.references?.[role])]) {
         const reference = character.references?.[role], value = await media(reference?.assetId), belongs = reference && (reference.canonicalId === character.canonicalId || ['portrait', 'front'].includes(role) && reference.assetId === character.canonicalId && !reference.canonicalId);
         const generated = assetNodes.get(reference?.assetId);
         const referenceNode = add({ id: nodeId('reference', [character.id, role]), kind: 'reference', title: role, status: reference ? value.assetId ? 'saved' : 'unavailable' : 'planned', ...value,
@@ -333,17 +360,14 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
         if (generated && generated !== referenceNode.id) link(generated, referenceNode.id, 'produced-from');
       }
     }
-    const draft = current.item.snapshot?.draft || {}, scene = add({ id: nodeId('scene', workId), kind: 'scene', title: 'Short-video scene', status: 'draft',
-      summary: clean(draft.action || draft.location, 300), provenance: { ownerKind: 'authoring' },
-      details: { text: [draft.location, draft.action, draft.dialogue].filter(Boolean).map(value => clean(value, 2000)).join('\n\n'), facts: [{ label: 'Sound', value: draft.generateAudio === false ? 'Silent' : draft.voiceMode || 'Scene sound' }] } }, { workId, intentDigest: current.intentDigest });
-    link(selected ? nodeId('selected-character', selected.id) : root.id, scene.id, 'produced-from');
-    const selection = retained?.selection;
+    for(const scene of sceneByCut.values())link(selected ? nodeId('selected-character', selected.id) : root.id, scene.id, 'produced-from');
     for (const { take, operation, value, source } of productionTakes) {
       if (!value.assetId) continue;
+      const selection = retained?.selections?.[source.cutId] || (source.cutId === 'legacy' ? retained?.selection : null);
       const selected = selection?.assetId === value.assetId && selection.projectId === operation.projectId && selection.environmentId === operation.environmentId;
       const result = add({ id: nodeId('result', [workId, source.requestId]), kind: 'result', title: selected ? 'Selected video result' : 'Video result', status: 'complete', ...value,
-        selected, provenance: { ownerKind: 'influencer-production', requestId: source.requestId },
-        details: { facts: [{ label: 'Source', value: 'Video from this take' }, { label: 'Request', value: source.requestId }, { label: 'Work selection', value: selected ? 'Selected' : 'Retained take' }] } }, source);
+        selected, provenance: { ownerKind: 'influencer-production', requestId: source.requestId, cutId: source.cutId, ...(take.provenance.cutNumber ? { cutNumber: take.provenance.cutNumber } : {}) },
+        details: { ...take.details, facts: [{ label: 'Source', value: 'Video from this take' }, { label: 'Request', value: source.requestId }, { label: 'Work selection', value: selected ? 'Selected' : 'Retained take' }] } }, source);
       link(take.id, result.id, 'produced-from');
     }
     const whole = { schemaVersion: 1, projectId: workId, projectRevision: current.revision, nodeId: null, kind: 'work', title: clean(current.item.title), bindingDigest: current.intentDigest, intentDigest: current.intentDigest,
@@ -352,7 +376,7 @@ export async function createAiInfluencerWorkspace({ dataDir, composerWorks, char
     const graphRevision = hash({ intent: current.intentDigest, journalRevision: journal.revision, nodes, edges });
     const recoveryRequired = journal.entries.filter(entry => entry.receiptStatus === 'recovery-required' || entry.receiptStatus === 'pending').map(entry => ({ entryId: entry.entryId, ownerKind: entry.ownerKind, requestId: entry.requestId || null }));
     return { public: { schemaVersion: 1, workId, projectId: workId, revision: current.revision, work: { id: workId, title: current.item.title || '', revision: current.revision, intentDigest: current.intentDigest },
-      graphRevision, version: graphRevision, graph: { nodes, edges, totalNodes: nodes.length, truncated: false }, activeRequests,
+      graphRevision, version: graphRevision, graph: { nodes, edges, totalNodes: nodes.length, truncated: false }, cuts: plan.items.filter(row=>!row.retiredAt).map(row=>({id:row.id,title:row.title,duration:Number(row.draft.duration),trim:row.trim,selectedAssetId:retained?.selections?.[row.id]?.assetId||(row.id==='legacy'?retained?.selection?.assetId:null)||null})),activeCutId:plan.activeCutId,activeRequests,
       recoveryRequired, hasRecoveryRequired: recoveryRequired.length > 0 }, bindings, whole };
   }
   const get = async workId => (await projection(workId)).public;

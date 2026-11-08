@@ -442,7 +442,7 @@ export async function createComfyVideoProjects({
     const original = clone(project);
     project.runs ||= [];
     if(project.influencer||project.workspace==='ai-influencer'){
-      if(project.workspace!=='ai-influencer'||!plain(project.influencer)||project.influencer.version!==1||!ID.test(project.influencer.workId||'')||Object.keys(project.influencer).some(key=>!['version','workId'].includes(key))||project.scenes.length!==1||project.musicVideo||project.directorVerification||project.externalDirector)throw fail(503,'The saved Influencer video origin is invalid. Its file has been preserved.');
+      if(project.workspace!=='ai-influencer'||!plain(project.influencer)||project.influencer.version!==1||!ID.test(project.influencer.workId||'')||project.influencer.cutId!==undefined&&!ID.test(project.influencer.cutId)||Object.keys(project.influencer).some(key=>!['version','workId','cutId'].includes(key))||project.scenes.length!==1||project.musicVideo||project.directorVerification||project.externalDirector)throw fail(503,'The saved Influencer video origin is invalid. Its file has been preserved.');
     }
     if (project.externalDirector || project.workspace === 'director-external') {
       validateExternalDirectorVideoMetadata(project.externalDirector);
@@ -756,7 +756,7 @@ export async function createComfyVideoProjects({
       : await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     return lock('collection', () => referenceMutation(async () => {
       if(internal?.influencer){
-        const previous=[...projects.values()].find(project=>project.influencer?.workId===internal.influencer.workId&&project.environmentId===environmentId);
+        const previous=[...projects.values()].find(project=>project.influencer?.workId===internal.influencer.workId&&project.environmentId===environmentId&&(project.influencer?.cutId||'legacy')===(internal.influencer.cutId||'legacy'));
         if(previous){if(previous.deletedAt)throw fail(409,'This Influencer video project was deleted. Restore it explicitly before generating.');return dto(previous);}
       }
       if (internal?.externalDirector) {
@@ -793,7 +793,7 @@ export async function createComfyVideoProjects({
     return create(environmentId, body, { musicVideo });
   }
   async function createInfluencerVideo(environmentId,body,influencer){
-    if(!plain(influencer)||Object.keys(influencer).some(key=>!['version','workId'].includes(key))||influencer.version!==1||!ID.test(influencer.workId||''))throw fail(400,'Provide one exact Influencer work origin.');
+    if(!plain(influencer)||Object.keys(influencer).some(key=>!['version','workId','cutId'].includes(key))||influencer.version!==1||!ID.test(influencer.workId||'')||influencer.cutId!==undefined&&!ID.test(influencer.cutId))throw fail(400,'Provide one exact Influencer work origin.');
     if(body.scenes&&body.scenes.length!==1)throw fail(400,'An Influencer work owns one independent video scene.');
     return create(environmentId,body,{influencer});
   }

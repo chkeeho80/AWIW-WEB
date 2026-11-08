@@ -163,6 +163,10 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
     } else if(event.kind==='video-ai'){
       const state=status(j.status),controls=[];if(['queued','running'].includes(state))controls.push(control('cancel','Cancel','취소','/api/video/ideas/runs/'+j.id+'/cancel'));
       item={id:activityId('video-ai:'+j.id),domain:'prompts',action:'video-ai',titleEn:'Video concept suggestions',titleKo:'영상 구상 후보',target:'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,'candidates'),route:route('composer','video'),controls,detail:{facts:[fact('Phase','단계',j.phase)],errors:errors(j.error)}};
+    } else if(event.kind==='influencer-assembly'){
+      const current=status(j.status==='succeeded'?'complete':j.status==='stopping'?'running':j.status),controls=[];
+      if(['queued','running'].includes(current))controls.push(control('cancel','Stop assembly','컷 연결 중지','/api/ai-influencer/works/'+encodeURIComponent(j.workId)+'/assembly/stop',{requestId:j.requestId}));
+      item={id:activityId('influencer-assembly:'+j.id),domain:'comfy',action:'video-edit',titleEn:j.mode==='preview'?'Influencer preview assembly':'Influencer final assembly',titleKo:j.mode==='preview'?'인플루언서 미리보기 연결':'인플루언서 최종 영상 연결',target:j.workId,status:current,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:ACTIVE.has(current)?null:j.updatedAt,progress:progress(Math.round((j.progress||0)*100),100,'percent'),route:'#director/ai-influencer?work='+encodeURIComponent(j.workId),controls,detail:{facts:[fact('Work','작업',j.workId),fact('Snapshot','구성',j.snapshotDigest),...(j.saved?.path?[fact('Output','출력',j.saved.path)]:[])],errors:errors(j.error)}};
     } else if(event.kind==='image-remix'){
       const state=status(j.status),controls=[];if(['queued','running'].includes(state))controls.push(control('cancel','Cancel','취소','/api/image/remix/runs/'+j.id+'/cancel'));
       const analyzing=j.kind==='analysis';

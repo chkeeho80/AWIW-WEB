@@ -57,8 +57,8 @@
     },
     {
       "path": "backend/activity.mjs",
-      "sha256": "eb52f27795b82a5b74b85419df3fc84fab93c40097cbaa7314aa0220af6d3a15",
-      "size": 38638,
+      "sha256": "7fe3933d26c96408f319306150b7759189d7ad73f9b26eceb48a9d453babafb6",
+      "size": 39741,
       "text": true
     },
     {
@@ -68,15 +68,33 @@
       "text": true
     },
     {
+      "path": "backend/ai-influencer-assembly.mjs",
+      "sha256": "d5fe937659daf06a25fd00fe5c6840f3aaeab5b3b2fe6f3055c9f46512c55dab",
+      "size": 19298,
+      "text": true
+    },
+    {
       "path": "backend/ai-influencer-authoring.mjs",
-      "sha256": "3d8e639161f8398924ce50de11c7f2174e9409e4fef2098f7fa8d26c824bf194",
-      "size": 15536,
+      "sha256": "b93552c2f0559980fa317d0ff64b3b300d91ff3dcaba470b462d354810084fba",
+      "size": 17035,
       "text": true
     },
     {
       "path": "backend/ai-influencer-chat.mjs",
-      "sha256": "b98fffb76161ce81ae91cea3c9e63bb0ffa68a4b758ddb1c517f4be3d086dc67",
-      "size": 7417,
+      "sha256": "3ea75d06887d5b2d7af290e759433fd9b845936c9a84c19500329276e0e558be",
+      "size": 7809,
+      "text": true
+    },
+    {
+      "path": "backend/ai-influencer-cut-contracts.mjs",
+      "sha256": "06ff2278bc3481d090d797726aeae2ddb68bef28bd978740d96ab4b62db9fea1",
+      "size": 2655,
+      "text": true
+    },
+    {
+      "path": "backend/ai-influencer-cuts.mjs",
+      "sha256": "6cdd54c27642e174a7e2731936484b98b002adc1add90c621bee042a65f60c82",
+      "size": 5902,
       "text": true
     },
     {
@@ -87,20 +105,20 @@
     },
     {
       "path": "backend/ai-influencer-mcp-contracts.mjs",
-      "sha256": "345f288fb33388f18b322448e4740c0271510865c8c3dbbf0e4af08c4de7d138",
-      "size": 3841,
+      "sha256": "3b377f9f5d84026d987dc0949c76ed33b98814d6d2d801aa3cc23379f15e7cbc",
+      "size": 4829,
       "text": true
     },
     {
       "path": "backend/ai-influencer-production.mjs",
-      "sha256": "01b9d8a8f92f7804cd1fe7c6c104535273924449ba580831c2da01f48ec305c7",
-      "size": 25912,
+      "sha256": "ecfc6a57e1da76c5c83346c88c718f2b12a220692d840c40ea763d90c9638ae1",
+      "size": 46202,
       "text": true
     },
     {
       "path": "backend/ai-influencer-workspace.mjs",
-      "sha256": "201b3a8598a2954c2db143f4b00e2918fda427ccb7b3b56a67cf730498f95fad",
-      "size": 45934,
+      "sha256": "180da6e7c8c01fde4fdcc7a63233e333df12980e2c4109066f9775190b8664e4",
+      "size": 50237,
       "text": true
     },
     {
@@ -1485,8 +1503,8 @@
     },
     {
       "path": "backend/comfy-video-projects.mjs",
-      "sha256": "dc5bc5116a5c499f9cd36335e53800de21ac20f763310078b0c17b99e868b0b5",
-      "size": 160758,
+      "sha256": "0006e3d9502d216c545deff80f547a665ab6c5e5bff1bf311a867643773e7e49",
+      "size": 160985,
       "text": true
     },
     {
@@ -2499,8 +2517,8 @@
     },
     {
       "path": "backend/edit-video-media.mjs",
-      "sha256": "c8ea3378523bc5f74deb0496d36c0323b0a9b8304a8e0f3bc6d046bd3b2ce5b1",
-      "size": 20150,
+      "sha256": "dcedc7bfedf2ada04ca1850d43ab616316d27a61644412292269740632981816",
+      "size": 23443,
       "text": true
     },
     {
@@ -2523,8 +2541,8 @@
     },
     {
       "path": "backend/edit-video.mjs",
-      "sha256": "e574d96741ffbca53941e90e4db9ceffdee2995614579c09efdf392ac126634d",
-      "size": 50239,
+      "sha256": "4d43cd637ee5cd1b23725516394a56d3acfd85c9a87739e6dd99e2c8be668d4f",
+      "size": 50365,
       "text": true
     },
     {
@@ -3285,8 +3303,8 @@
     },
     {
       "path": "backend/task-control.mjs",
-      "sha256": "3155aad5b9504b3040a91e937841db8185af61c6a1b0f6d9a984a34d0c46eb17",
-      "size": 4579,
+      "sha256": "5562ea031ec00998749caaec74d5799254274d4b96d0bbc8f5c56342879dcfd8",
+      "size": 4862,
       "text": true
     },
     {
@@ -3801,8 +3819,8 @@
     },
     {
       "path": "mcp/app-influencer-tools.mjs",
-      "sha256": "3d2033058627f05c8ba4f874a24dcea31e3a6d320fe7f7faec1807da1be56895",
-      "size": 7556,
+      "sha256": "1434b0a8228cb86c1d4023d21b00945ca39006ca26cf0ac78ff7d3732f2a9902",
+      "size": 11901,
       "text": true
     },
     {
@@ -8073,8 +8091,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "1e1f9274bd2ab93facad63268f9d4072af02733d1f5bc5d7f4dbe247f1bfd9c9",
-      "size": 82930,
+      "sha256": "31f47b891e64b20f14bad21ce163e30cad8aeca42bed533ed7a44bd71aa32ff5",
+      "size": 84043,
       "text": true
     },
     {
@@ -8109,26 +8127,26 @@
     },
     {
       "path": "src/ai-influencer-ai-canvas.js",
-      "sha256": "8a1acbc852f3fe478a8f3e65113f90fb12cadc52592104b7a48f4d986c76ba42",
-      "size": 27551,
+      "sha256": "426b9b38b5b1d43ec0bca7652a1212b18880b55d4aa50f4c5ffc1d664c08fafd",
+      "size": 29255,
       "text": true
     },
     {
       "path": "src/ai-influencer-ai-chat-materials.js",
-      "sha256": "86880e9d06f97d3d2d136aa4bfd3a1136aedfbe4dd1d8cdf94ca8b4c893f3797",
-      "size": 9230,
+      "sha256": "392d89a560f4708c4a1d7ad3294c86748f443781d00cd5ef99ea037c79a7cd9f",
+      "size": 9542,
       "text": true
     },
     {
       "path": "src/ai-influencer-ai-view.js",
-      "sha256": "8ba53243126a6cb57b35a44ab4d7ac8841327cd37a4bbf2cff4149d05d387e2b",
-      "size": 800,
+      "sha256": "b4c24f3b1f9a0d3affdfa7105a6b8a298ffa0e6143ddcd75a04b5753bd02a379",
+      "size": 1960,
       "text": true
     },
     {
       "path": "src/ai-influencer-assistant.js",
-      "sha256": "0e0c41c121af216b465cf9908095c2b570185a9ecf750f06c908de4c471e42b9",
-      "size": 6772,
+      "sha256": "556791a935d2dc2fa52b750f7205fe574cc539cf46452a20920214c39e5b483f",
+      "size": 7605,
       "text": true
     },
     {
@@ -8139,8 +8157,8 @@
     },
     {
       "path": "src/ai-influencer-create.css",
-      "sha256": "1f1308916adc9c342765a79b4870e5921dda91f58892fec1baac598d858f980d",
-      "size": 18967,
+      "sha256": "3fb596f843b7714a51fbb7f53ac835dc5e47d818fdbb779a9b1e1870112887f4",
+      "size": 20683,
       "text": true
     },
     {
@@ -8150,27 +8168,33 @@
       "text": true
     },
     {
+      "path": "src/ai-influencer-cuts.js",
+      "sha256": "3f3ee96959ce7181e9705f4d0c5870387bd6877e1d95a7679e36e2cde949aea7",
+      "size": 2570,
+      "text": true
+    },
+    {
       "path": "src/ai-influencer-settings.js",
-      "sha256": "fb049402b08bf142ff5c485b2710dcdc48ada7abe2101ebdc43d1c2442226efc",
-      "size": 23722,
+      "sha256": "f358f87dfebe14ba22c53bcf6b97a23eb66b9f5f3f0a993fc327388ad88b6d33",
+      "size": 29595,
       "text": true
     },
     {
       "path": "src/ai-influencer-view.js",
-      "sha256": "916ce0414d0433e6d6aeae55bf8077417cc45ff036d17e0e9558f3070b19e3a0",
-      "size": 26493,
+      "sha256": "401e48da22d5a3d90e02908bbba1609c6a832d180b830693a2f3318b1326593a",
+      "size": 47322,
       "text": true
     },
     {
       "path": "src/ai-influencer.css",
-      "sha256": "4e8edd3c567043f4d7a8ecaa00f86fa5100aab45c5d981bf3a2715612b1919db",
-      "size": 37379,
+      "sha256": "5d2d8c9f95d4e43e225bdcc6065659d021a4222d97626bb72f20d6df6cf1ecc0",
+      "size": 61865,
       "text": true
     },
     {
       "path": "src/ai-influencer.js",
-      "sha256": "643321eb6fe7edc360c4b66f61fe0fb9ddc4d8b900845bef96cf7ced7812c8c1",
-      "size": 37667,
+      "sha256": "235217fd9083473bd143ab912cff038c0a8af03267164477233036c0fa58923c",
+      "size": 55911,
       "text": true
     },
     {
@@ -9843,14 +9867,14 @@
     },
     {
       "path": "src/locales/ai-influencer-create.js",
-      "sha256": "031d8866cfd3d4f91ad9d0ff3dd9ab5b4c966fc05e07b20d7607c798055bf514",
-      "size": 7012,
+      "sha256": "e7fb8068433e4cc40d1e79ec17e9e7411ec6893bd59581fb0f4cc5ac6d72b7b1",
+      "size": 8481,
       "text": true
     },
     {
       "path": "src/locales/ai-influencer.js",
-      "sha256": "e4ea59214c4645b5df60022f82d3fc33f3dd77666fb01b2705be8c6dbe6f4612",
-      "size": 27101,
+      "sha256": "e1c014b8d8382a335c45ca28c59763b15649463bcec175f1191baa07d614550b",
+      "size": 32195,
       "text": true
     },
     {
@@ -10431,8 +10455,8 @@
     },
     {
       "path": "src/production-media-preview.js",
-      "sha256": "d0a846184690bbbb94c48f7a3f2d7a1101b4d1a5896fac0cc4f1a54aa1ecda60",
-      "size": 7967,
+      "sha256": "89ce6a85d1ca3920b861374a75386db5faf9d0e8aa24397c25e2361ad1b80b58",
+      "size": 8131,
       "text": true
     },
     {
