@@ -6,7 +6,7 @@ import {renderComposerRecentWorks} from './composer-recent.js';
 import {renderComposerExecution} from './composer-execution.js';
 import {renderIcon} from './icons.js';
 import {renderVideoEditInspector} from './edit-video-controls.js';
-import {videoEditRecentItem,videoEditMediaUrl,videoEditFingerprint,videoEditCaptionCues} from './edit-video-state.js';
+import {videoEditRecentItem,videoEditMediaUrl,videoEditFingerprint,videoEditRenderFingerprint,videoEditCaptionCues} from './edit-video-state.js';
 import './locales/edit-video.js';
 
 export const editVideoText=(key,values)=>t('editVideo.'+key,values);
@@ -107,7 +107,7 @@ export function renderVideoEditWorkspace(state){
 
 export function videoEditResultState(state){
   const result=state.job?.result;
-  const current=videoEditFingerprint({sourceId:state.work?.sourceId,settings:state.draft});
+  const current=videoEditRenderFingerprint({sourceId:state.work?.sourceId,settings:state.draft});
   const sourceUrl=result&&/^[A-Za-z0-9_-]{1,200}$/.test(state.job?.sourceId||'')?'/api/edit-video/sources/'+encodeURIComponent(state.job.sourceId)+'/file':videoEditMediaUrl(state.work?.source?.url);
   const beforeUrl=videoEditMediaUrl(result?.beforeUrl);
   return {result,url:videoEditMediaUrl(result?.url),stale:Boolean(state.jobSettings&&current!==state.jobSettings),sourceUrl,comparisonUrl:beforeUrl||sourceUrl,comparisonStart:beforeUrl?0:result?.sourceStart||0};

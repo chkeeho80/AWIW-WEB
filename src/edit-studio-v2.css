@@ -286,7 +286,9 @@
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] :is(.ev-help,.ev-field>span,.ev-settings small) { font-size:12px; line-height:1.55; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-splitter { grid-column:2; grid-row:1; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview { grid-column:3; grid-row:1; display:flex; flex-direction:column; min-width:0; min-height:0; padding:16px 18px 14px 6px; border:0; border-radius:0; background:transparent; overflow:hidden; }
-:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview > .ev-panel-header { flex:none; min-height:30px; padding:0 0 12px; border:0; background:transparent; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview > .ev-panel-header { flex:none; flex-wrap:wrap; row-gap:6px; min-height:30px; padding:0 0 12px; border:0; background:transparent; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-canvas-heading { flex:1 1 390px; flex-wrap:wrap; gap:4px 10px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview-tools { flex:none; margin-left:auto; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-canvas-heading > h1 { display:none; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-video-stage { flex:1; min-height:220px; padding:14px; border:1px solid var(--line); border-radius:14px; background:var(--background); }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-timing { flex:none; border:1px solid var(--line); border-radius:14px; background:var(--surface); margin-top:12px; padding:12px 14px; }
@@ -356,6 +358,21 @@
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-toolbar > div { display:flex; align-items:center; gap:6px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-toolbar .button { width:30px; height:30px; min-height:30px; min-width:30px; padding:6px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-source-toolbar .icon { width:16px; height:16px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-trim-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-trim-point { display:grid; grid-template-columns:minmax(0,1fr) 26px; gap:4px; align-items:center; min-width:0; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-inline-trim { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:6px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-inline-trim > span { white-space:nowrap; font-size:12px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-trim-point .button { width:26px; height:30px; min-width:26px; min-height:30px; padding:5px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-trim-point .icon { width:15px; height:15px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-letterbox-inline { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:12px; align-items:center; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-letterbox-inline .ev-field { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:6px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-letterbox-inline .ev-field > span:first-child { white-space:nowrap; font-size:12px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-letterbox-inline .ev-color-control { gap:6px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-letterbox-inline .ev-color-control input { width:30px; min-height:30px; height:30px; padding:3px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-letterbox-inline .ev-color-control output { font-size:10px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-caption-file-actions { display:flex; align-items:center; gap:5px; margin-left:auto; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-caption-file-actions .button { width:30px; min-width:30px; height:30px; min-height:30px; padding:6px; }
+:root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-caption-file-actions .icon { width:16px; height:16px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-ratio-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-ratio-choice { display:grid; justify-items:center; gap:6px; padding:8px 2px; min-height:52px; font:inherit; font-size:11px; color:var(--muted); background:var(--background); border:1px solid var(--line); border-radius:8px; cursor:pointer; }
 :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] :is(.ev-ratio-choice,.ev-choice)[aria-pressed=true] { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
@@ -442,6 +459,7 @@
   :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-layout,
   :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-layout.is-collapsed { grid-template-columns:minmax(250px,300px) minmax(0,1fr); grid-template-rows:minmax(460px,1fr) auto; overflow:auto; }
   :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-settings { grid-column:1; grid-row:1/3; max-height:none; }
+  :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] :is(.ev-trim-fields,.ev-letterbox-inline) { grid-template-columns:minmax(0,1fr); }
   :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-preview { grid-column:2; grid-row:1; min-height:460px; }
   :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-summary { grid-column:2; grid-row:2; border-top:1px solid var(--line); }
   :root[data-ui=studio] #main .ev-workspace[data-edit-layout=v2] .ev-splitter { display:none; }

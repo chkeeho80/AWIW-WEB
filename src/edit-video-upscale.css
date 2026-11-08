@@ -10,7 +10,7 @@
 .ev-upscale-engines .button[aria-pressed=true] { background:var(--accent-soft);color:var(--accent);border-color:var(--accent); }
 .ev-upscale-scale { display:flex;align-items:center;gap:12px;font-size:12px; }
 .ev-upscale-scale > span { color:var(--muted); }
-.ev-upscale-scale strong { display:grid;place-items:center;padding:5px 12px;border:1px solid var(--accent);border-radius:20px;color:var(--accent);font-weight:500; }
+.ev-upscale-scale strong { display:block;padding:0;border:0;color:var(--ink);font-size:13px;font-weight:600; }
 .ev-upscale-scale > button { margin-left:auto; }
 .ev-upscale-dimensions { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px; }
 .ev-upscale-dimensions > div { display:flex;flex-direction:column;gap:4px; }

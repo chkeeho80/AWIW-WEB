@@ -9,6 +9,14 @@ export const videoEditFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
   const {position:_position,...legacy}=item;return legacy;
 });
 
+// Saved preferences remain authored changes even while their engine is off.
+// Render comparisons only include the optional upscale when it affects pixels.
+export const videoEditRenderFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
+  if(key==='upscale'&&!item?.enabled)return undefined;
+  if(key!=='subtitles'||!item||item.position!==null)return item;
+  const {position:_position,...legacy}=item;return legacy;
+});
+
 export function videoEditMediaUrl(value){
   if(typeof value!=='string'||value.length>1200||/[\\\u0000-\u0020]/.test(value))return '';
   return /^\/api\/edit-video\/(?:sources|jobs)\/[A-Za-z0-9_-]{1,200}\/(?:file|poster)$/.test(value)||/^\/api\/edit-video\/jobs\/[A-Za-z0-9_-]{1,200}\/before$/.test(value)||/^\/api\/gallery\/images\/[A-Za-z0-9_-]{1,200}\/(?:file|thumbnail)$/.test(value)?value:'';
