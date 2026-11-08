@@ -1,16 +1,16 @@
 /* Curate keeps its native feed, library and detail scroll nodes and saved widths. */
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-live { background:transparent; color:var(--ink); font-size:13px; }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-shell { overflow:visible; }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-sidebar { background:transparent; overflow:visible; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-shell { overflow:hidden; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-sidebar { background:transparent; overflow:hidden; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-sidebar .civitai-region-main {
-  border:1px solid var(--line); border-radius:12px; background:var(--studio-card); overflow:hidden;
+  border:0; border-right:1px solid var(--line-weak); border-radius:0; background:var(--background); overflow:hidden;
 }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-sidebar .civitai-region-heading {
   height:48px; min-height:48px; flex-basis:48px; padding:7px 12px; gap:8px; background:transparent; border:0;
 }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-sidebar :is(.curate-library,.civitai-region-content) { background:transparent; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-main {
-  flex:1 1 0; border:1px solid var(--line); border-radius:12px; background:var(--studio-card); container-type:inline-size; container-name:curate-main;
+  flex:1 1 0; border:0; border-radius:0; background:var(--background); container-type:inline-size; container-name:curate-main;
 }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-live .button {
   min-height:34px; padding:7px 11px; border:1px solid var(--line); border-radius:7px;
@@ -35,14 +35,7 @@
   width:30px; min-width:30px; height:30px; min-height:30px; padding:6px; border:0; background:var(--studio-button);
 }
 
-/* One card boundary surrounds the library; the existing 12 px resize gap is external. */
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-region-tabs {
-  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; padding:3px; border:0; box-shadow:none; border-radius:8px; background:var(--studio-mode-well); font-size:12px;
-}
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-region-tabs>button { flex:1; min-width:0; height:28px; padding:4px 8px; border:0; box-shadow:none; border-radius:4px; background:var(--studio-mode-rest); color:var(--muted); font-size:11px; }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-region-tabs>button[aria-pressed=true] { background:var(--studio-selection-fill); color:var(--studio-selection-ink); box-shadow:none; }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-region-tabs>button:disabled { color:var(--subtle); opacity:.65; cursor:default; }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-region-tabs [data-curate-filter-count] { font-size:10px; opacity:.8; }
+/* The library is a flat navigation column; filter authoring opens separately. */
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library-scroll { padding:4px 12px 12px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library-scroll section { padding:19px 0 14px; border-bottom:0; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library-section { margin:0 5px 9px; }
@@ -63,7 +56,7 @@
   background:var(--studio-selection-fill); color:var(--studio-selection-ink); border:0; box-shadow:none;
 }
 
-/* Filters are an editable sidebar, with a persistent action shelf. */
+/* The filter dialog preserves the native scroll body and action shelf. */
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-rules-scroll { padding:8px 12px 14px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-rule-fields { padding:0; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-rule-fields>.small { margin:9px 0 14px; font-size:11px; line-height:1.65; }
@@ -165,6 +158,25 @@
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-collection-dialog-body { padding:20px; font-size:12px; line-height:1.6; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-collection-search-results>article { background:var(--studio-card-alt); border-radius:8px; padding:10px; gap:12px; }
 
+/* Advanced feed controls keep their real inputs inside one usable dialog. */
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog { width:min(900px,calc(100vw - 40px)); height:min(880px,calc(100dvh - 48px)); max-height:min(880px,calc(100dvh - 48px)); margin:auto; padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); box-shadow:0 28px 90px var(--shadow); }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog[open] { display:flex; flex-direction:column; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog::backdrop { background:var(--overlay-scrim,#0009); }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog>header { display:flex; flex:0 0 auto; min-height:58px; justify-content:space-between; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog>header h2 { margin:0; font-size:17px; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filter-dialog-body { display:flex; flex:1 1 0; min-width:0; min-height:0; overflow:hidden; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filter-dialog-body>.curate-rules { height:100%; flex:1 1 0; min-height:0; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .curate-rules-scroll { padding:18px 20px; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .curate-rule-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 20px; padding:0; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .curate-rule-fields>:is(.curate-selector,.small,.curate-rule-pair) { grid-column:1/-1; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .curate-rule-fields>.field:first-child { grid-column:1/-1; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .curate-rule-fields>.small { margin:0; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .curate-selector { margin:0; padding:16px 0 0; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .field { margin:0; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .curate-filter-footer { padding:14px 20px; background:var(--surface); }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .curate-filter-primary { display:flex; justify-content:flex-end; gap:8px; }
+:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .curate-filter-primary>.button { width:auto; min-width:110px; padding:7px 14px; font-size:12px; }
+
 /* The shared creator picker mounts to body, outside the Curate workbench. */
 :root[data-ui=studio][data-studio-page=civitai-curate] .creator-feed-dialog {
   border-color:var(--line); background:var(--studio-card); color:var(--ink); font-family:inherit; font-size:13px; line-height:1.6; box-shadow:0 28px 90px var(--shadow);
@@ -205,12 +217,13 @@
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-detail-visual { height:46dvh; min-height:260px; }
   :root[data-ui=studio][data-studio-page=civitai-curate] #main :is(.curate-detail-info,.curate-detail-related) { overflow:visible; max-height:none; border-left:0; border-top:1px solid var(--line); }
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-results-toolbar h2 { max-width:100%; }
-  :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-card-caption { flex-wrap:wrap; }
 }
 @media(max-width:760px) {
+  :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog { width:calc(100vw - 24px); height:calc(100dvh - 24px); max-height:calc(100dvh - 24px); }
+  :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .curate-rule-fields { grid-template-columns:minmax(0,1fr); }
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-sidebar:not([data-civitai-region-collapsed=true]) { height:220px; flex-basis:220px; }
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-sidebar .civitai-region-heading { height:40px; min-height:40px; flex-basis:40px; padding:4px 10px; }
-  :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-main { margin-top:10px; }
+  :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-main { margin-top:0; }
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library-scroll { padding:3px 10px 10px; }
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library-scroll section { padding:13px 0 10px; }
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-results>.curate-results-toolbar { padding:10px 12px 8px; min-height:52px; }
