@@ -32,7 +32,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   const request = async (action, body, method) => { const generation = epoch; const path = route(action) + (['management', 'jobs'].includes(action) ? '?includeCompletedOutput=0' : ''); const result = await api(path, body, method); if (generation !== epoch) throw new DOMException('The selected environment changed.', 'AbortError'); return result; };
   const button = (label, action, value = '', disabled = false, primary = false, pressed) => `<button type="button" class="button${primary ? ' primary' : ''}" data-cm="${action}" data-value="${esc(value)}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`} ${disabled || state.busy ? 'disabled' : ''}>${label}</button>`;
   const status = value => `<span class="status-pill cm-status-${esc(value)}">${esc(tr(value))}</span>`;
-  const activityLink = () => `<a class="button cm-activity-link" href="#activity/all?domain=comfy&amp;scope=${leaf === 'updates' ? 'comfy-updates' : 'comfy-nodes'}">${tr('activityHistory')}</a>`;
+  const activityLink = () => `<a title="${esc(tr('outputInActivity'))}" class="button cm-activity-link" href="#activity/all?domain=comfy&amp;scope=${leaf === 'updates' ? 'comfy-updates' : 'comfy-nodes'}">${tr('activityHistory')}</a>`;
   function receiveJobs(records) {
     state.progressReadError = false;
     const before = new Map(state.jobs.map(job => [job.id, job.status]));
@@ -43,7 +43,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     // Observe live work, without turning a screen visit into a second history viewer.
     for (const job of state.jobs) if (active(job)){state.followedJobs.add(job.id);state.historyClosed=false;}
   }
-  const field = (label, name, value = '', type = 'text') => `<label class="field"><span>${tr(label)}</span><input name="${name}" type="${type}" value="${esc(value)}" required></label>`;
+  const field = (label, name, value = '', type = 'text') => `<label class="field"><span>${tr(label)}</span><input name="${name}" type="${type}" value="${esc(value)}" placeholder="${esc(tr(label))}" required></label>`;
   const link = value => { try { const u = new URL(value); return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(value)}</a>` : esc(value); } catch { return esc(value || '—'); } };
   const current = () => state.data?.nodes?.find(node => node.id === state.selected);
   const operation = () => state.operation || state.plan?.operation || state.data?.operation || {canReview:true,canApply:true,blocker:null};
@@ -57,7 +57,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   const availableRows = () => (state.data?.check?.rows||[]).filter(row=>row.id!=='core'&&rowReviewable(row));
   function versionLabel(version, revision) {
     const hash = /^[a-f0-9]{7,64}$/i.test(revision || '') ? String(revision) : '';
-    return `<span class="cm-version-identity"><span>${esc(version || tr('versionNotDeclared'))}</span>${hash ? ` <span class="cm-version-revision" title="${esc(tr('revision') + ': ' + hash)}">(${esc(hash.slice(0, 8))})</span>` : ''}</span>`;
+    return `<span class="cm-version-identity" data-declared="${Boolean(version)}" title="${esc((version || tr('versionNotDeclared'))+(hash?' · '+tr('revision')+': '+hash:''))}"><span>${esc(version || tr('versionNotDeclared'))}</span>${hash ? ` <span class="cm-version-revision" title="${esc(tr('revision') + ': ' + hash)}">(${esc(hash.slice(0, 8))})</span>` : ''}</span>`;
   }
   function updateVersions(row) {
     // Older operation records only contain display strings. Never present a
@@ -103,8 +103,13 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     if(!tracked.length&&!untracked.length)return '';
     return `<details class="cm-local-changes" data-cm-expansion="${esc('local-' + (row.id || row.name || 'core'))}"><summary>${tr(tracked.length?'localFiles':'preservedLocalFiles',{count:tracked.length+untracked.length})}</summary>${tracked.length?`<h4>${tr('trackedFiles')}</h4><pre>${esc(tracked.map(item).join('\n'))}</pre>`:''}${untracked.length?`<h4>${tr('untrackedFiles')}</h4><p class="muted small">${tr('untrackedPreservationHelp')}</p><pre>${esc(untracked.map(item).join('\n'))}</pre>`:''}${row.changesTruncated?`<p class="muted small">${tr('filesTruncated')}</p>`:''}</details>`;
   }
-  function updateReason(row) {
+  function updateReason(row,{compact=false}={}) {
     if(!row)return '';
+    if(compact){
+      const keys={not_git:'reasonLocalSource',git_metadata_invalid:'reasonCheckoutIncomplete',git_unavailable:'reasonGitUnavailable',git_inspection_failed:'reasonCheckoutUnchecked',linked_directory:'nodeLinkedFolder',detached_head:'reasonDetachedShort',not_tracking_origin:'reasonTrackingShort',non_official_core:'reasonUnofficialShort',diverged:'reasonDivergedShort',version_unknown:'reasonVersionUnknownShort',check_failed:'reasonCheckFailedShort',local_changes:'nodeModifiedFiles'};
+      if(rowReviewable(row)&&row.untrackedChanges?.length&&!row.trackedChanges?.length)return tr('reasonAdditionalPreserved');
+      return keys[row.reasonCode]?tr(keys[row.reasonCode]):row.remoteCheck?.status==='failed'?tr('reasonCheckFailedShort'):row.message?tr('reasonDetails'):'';
+    }
     const remoteFailure=row.reasonCode!=='check_failed'&&row.remoteCheck?.status==='failed'
       ?tr('reasonRemoteCheckFailed')+(row.remoteCheck.message?' '+String(row.remoteCheck.message).slice(0,800):''):'';
     const withRemote=message=>[message,remoteFailure].filter(Boolean).join(' ');
@@ -130,12 +135,15 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     const value=packState,known=value&&value.state!=='unknown',version=value?.installedVersion||'',target=value?.bundleVersion||'';
     const ready=known&&value.runtime==='running'&&value.loaded===true;
     const label=value?.checking?'waiting':value?.state==='update-available'?'available':ready?'packLoaded':value?.state==='missing'?'packMissing':known?'packPresent':'notChecked';
-    return '<section class="cm-awiw-card'+(compact?' compact':'')+'"><span class="cm-awiw-symbol">'+icon('box')+'</span><div><strong>'+tr('awiwNodes')+(version?' <small>'+esc(version)+'</small>':'')+'</strong><p>'+esc(value?.reason||tr('awiwPackHelp'))+(target&&target!==version?' · '+esc(tr('bundleVersion')+' '+target):'')+'</p></div><span class="status-pill '+(ready?'success':'')+'">'+esc(tr(label))+'</span>'+button(tr('packInspect'),'node-pack')+'</section>';
+    const versions=[version,target&&target!==version?'→ '+target:''].filter(Boolean).join(' ');
+    const reason=value?.reason||'';
+    return '<section class="cm-awiw-card'+(compact?' compact':'')+'"><span class="cm-awiw-symbol">'+icon('box')+'</span><div><strong>'+tr('awiwNodes')+(versions?' <small>'+esc(versions)+'</small>':'')+'</strong>'+(reason?'<p title="'+esc(reason)+'">'+esc(reason)+'</p>':'')+'</div><span class="status-pill '+(ready?'success':'')+'" title="'+esc(tr('awiwPackHelp'))+'">'+esc(tr(label))+'</span>'+button(tr('packInspect'),'node-pack')+'</section>';
   }
   function paintPack() {for(const card of host?.querySelectorAll?.('.cm-awiw-card')||[]){const holder=card.ownerDocument.createElement('template');holder.innerHTML=packCard(card.classList.contains('compact'));card.replaceWith(holder.content.firstElementChild);}}
   function historyPanel(){
-    const owned=[...state.jobs].reverse().filter(job=>classifyComfyJobWorkspace(job)===leaf);
-    return '<header class="cm-history-heading"><h3>'+tr('lastOperation')+'</h3>'+activityLink()+'</header>'+jobs(leaf,{latest:true})+(owned.length?'<section class="cm-previous-operations"><h4>'+tr('previousOperations')+'</h4>'+owned.slice(0,8).map(job=>'<button type="button" data-cm="history-job" data-value="'+esc(job.id)+'" aria-pressed="'+(state.selectedJob===job.id)+'"><span>'+esc(job.name)+'</span>'+status(job.status)+'<small>'+esc(job.startedAt?new Date(job.startedAt).toLocaleDateString():'')+'</small></button>').join('')+'</section>':'<p class="cm-empty">'+tr('noJobs')+'</p>');
+    const {owned,visible}=visibleJobs(leaf,{latest:true});
+    const ids=new Set(visible.map(job=>job.id)),previous=owned.filter(job=>!ids.has(job.id));
+    return '<header class="cm-history-heading"><h3>'+tr('lastOperation')+'</h3>'+activityLink()+'</header>'+jobs(leaf,{latest:true,compact:true})+(previous.length?'<section class="cm-previous-operations"><h4>'+tr('previousOperations')+'</h4>'+previous.slice(0,8).map(job=>'<button type="button" data-cm="history-job" data-value="'+esc(job.id)+'" aria-pressed="'+(state.selectedJob===job.id)+'"><span title="'+esc(job.name)+'">'+esc(job.name)+'</span><span class="cm-operation-stamp">'+status(job.status)+(job.startedAt?'<time datetime="'+esc(job.startedAt)+'">'+esc(new Date(job.startedAt).toLocaleDateString())+'</time>':'')+'</span></button>').join('')+'</section>':!owned.length?'<p class="cm-empty">'+tr('noJobs')+'</p>':'');
   }
   const layout=createComfyManagerLayout({state,tr,esc,icon,button,status,current,versionLabel,updateVersions,nodeFlags,fileState:comfyNodeFileState,filterPackages:filterComfyPackages,rowReviewable,availableRows,availability,updateReason,localChanges,operationNotice,canReview,activityLink,history:historyPanel,pack:packCard});
   const installed=()=>layout.installed({detail:state.mode==='install'?install():null});
@@ -225,7 +233,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     const stage = job ? jobStage(job) || tr(job.status === 'queued' ? 'queued' : 'waiting') : tr('applying');
     return `<div class="cm-update-progress"><div class="cm-update-progress-heading"><span role="status">${esc(stage)}</span>${clock ? `<span class="cm-job-elapsed">${esc(tr('elapsed', { time: clock }))}</span>` : ''}</div><progress aria-label="${esc(tr('liveProgress'))}"></progress></div>`;
   }
-  function dependencyResult(job) {
+  function dependencyResult(job,{compact=false}={}) {
     const check = job.dependencyCheck;
     if (!check) return job.status === 'failed' && ['core-update', 'nodes-update', 'git-update', 'node-registry-install', 'node-dependencies'].includes(job.kind)
       ? `<p class="cm-legacy-check muted small">${tr('dependencyLegacy')}</p>` : '';
@@ -235,27 +243,31 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     const baselineOnly = check.phase === 'before' && ['passed', 'warning'].includes(known);
     const title = baselineOnly ? tr('dependencyBaselineRecorded') : known === 'checking' ? tr(check.phase === 'before' ? 'stageDependenciesBefore' : 'stageDependenciesAfter') : tr('dependency' + known[0].toUpperCase() + known.slice(1));
     const help = baselineOnly ? tr('dependencyBaselineHelp') : known === 'warning' ? tr('dependencyWarningHelp') : known === 'failed' ? tr('dependencyFailedHelp') : known === 'unverified' ? tr(check.phase === 'before' ? 'dependencyUnverifiedBefore' : 'dependencyUnverifiedAfter') : known === 'passed' ? tr('dependencyPassedHelp') : '';
-    return `<section class="cm-dependency-result cm-dependency-${baselineOnly ? 'checking' : known}" aria-label="${tr('dependencyResult')}"><strong>${title}</strong>${help ? `<p>${help}</p>` : ''}${!baselineOnly&&check.phase==='after'?`<div class="cm-dependency-counts">${[['introduced','dependencyNewCount'],['unchanged','dependencyExistingCount'],['resolved','dependencyResolvedCount']].map(([key,label])=>`<div data-conflicts="${key}" data-count="${Array.isArray(check[key])?check[key].length:'unknown'}"><small>${tr(label)}</small><strong>${Array.isArray(check[key])?check[key].length:'—'}</strong></div>`).join('')}</div>`:''}${baselineOnly ? details('before', 'dependencyBaseline') : details('introduced', 'dependencyIntroduced', true) + details('unchanged', 'dependencyUnchanged') + details('resolved', 'dependencyResolved')}${known === 'unverified' ? details('before', 'dependencyBaseline') : ''}${check.error ? `<p class="cm-dependency-error">${esc(check.error)}</p>` : ''}</section>`;
+    return `<section class="cm-dependency-result cm-dependency-${baselineOnly ? 'checking' : known}" aria-label="${tr('dependencyResult')}"><strong>${title}</strong>${help ? compact?`<details class="cm-dependency-explanation" data-cm-detail="${esc(job.id)}:verification"><summary>${tr('verificationScope')}</summary><p>${help}</p></details>`:`<p>${help}</p>` : ''}${!baselineOnly&&check.phase==='after'?`<div class="cm-dependency-counts">${[['introduced','dependencyNewCount'],['unchanged','dependencyExistingCount'],['resolved','dependencyResolvedCount']].map(([key,label])=>`<div data-conflicts="${key}" data-count="${Array.isArray(check[key])?check[key].length:'unknown'}"><small>${tr(label)}</small><strong>${Array.isArray(check[key])?check[key].length:'—'}</strong></div>`).join('')}</div>`:''}${baselineOnly ? details('before', 'dependencyBaseline') : details('introduced', 'dependencyIntroduced', true) + details('unchanged', 'dependencyUnchanged') + details('resolved', 'dependencyResolved')}${known === 'unverified' ? details('before', 'dependencyBaseline') : ''}${check.error ? `<p class="cm-dependency-error">${esc(check.error)}</p>` : ''}</section>`;
   }
   function jobRecovery(job) {
     if (!job.recovery && !job.backup) return '';
     const labels = { restored: 'recoveryRestored', blocked: 'recoveryBlocked', retained: 'recoveryRetained', preparing: 'recoveryPreparing', copying: 'stageBackup', ready: 'recoveryReady', 'not-needed': 'recoveryNotNeeded' };
     if (!active(job)) for (const state of ['preparing', 'copying', 'ready']) labels[state] = 'recoveryUnconfirmed';
-    return `<div class="cm-job-recovery ${job.recovery === 'blocked' ? 'cm-recovery-blocked' : ''}">${job.recovery ? `<p>${esc(labels[job.recovery] ? tr(labels[job.recovery]) : job.recovery)}</p>` : ''}${job.backup ? `<details data-cm-detail="${esc(job.id)}:backup"><summary>${tr('backup')}</summary><code>${esc(job.backup)}</code></details>` : ''}</div>`;
+    return `<div class="cm-job-recovery ${job.recovery === 'blocked' ? 'cm-recovery-blocked' : ''}">${job.backup ? `<details data-cm-detail="${esc(job.id)}:backup"><summary>${job.recovery?esc(labels[job.recovery] ? tr(labels[job.recovery]) : job.recovery):tr('backup')}</summary><code>${esc(job.backup)}</code></details>` : job.recovery ? `<span>${esc(labels[job.recovery] ? tr(labels[job.recovery]) : job.recovery)}</span>` : ''}</div>`;
   }
-  function jobs(workspace = leaf,{latest=false}={}) {
+  function visibleJobs(workspace,{latest=false}={}) {
     const ordered = [...state.jobs].reverse();
     const owned = ordered.filter(job => classifyComfyJobWorkspace(job) === workspace);
     const live = owned.filter(active);
     const selected=owned.find(job=>job.id===state.selectedJob);
     const visible=live.length?live:selected?[selected]:owned.filter(job=>state.followedJobs.has(job.id)&&!state.dismissedJobs.has(job.id)).slice(0,1);if(latest&&!state.historyClosed&&!visible.length){const last=owned.find(job=>!state.dismissedJobs.has(job.id));if(last)visible.push(last);}
+    return {ordered,owned,live,visible};
+  }
+  function jobs(workspace = leaf,{latest=false,compact=false}={}) {
+    const {ordered,owned,live,visible}=visibleJobs(workspace,{latest});
     const updateRunning = workspace === 'custom-nodes' && ordered.some(job => active(job) && classifyComfyJobWorkspace(job) === 'updates');
-    const current = visible.length ? `<section class="cm-current-operation" aria-label="${tr('currentOperation')}"><div class="cm-current-heading"><h3>${tr(live.length ? 'currentOperation' : 'operationResult')}</h3>${live.length ? '' : button(tr('closeResult'), 'close-result', visible[0].id)}</div>${visible.map(job => {
+    const current = visible.length ? `<section class="cm-current-operation" aria-label="${tr(live.length?'currentOperation':'operationResult')}">${compact?'':`<div class="cm-current-heading"><h3>${tr(live.length ? 'currentOperation' : 'operationResult')}</h3>${live.length ? '' : button(tr('closeResult'), 'close-result', visible[0].id)}</div>`}${visible.map(job => {
       const withWarnings = job.status === 'complete' && job.dependencyCheck?.status === 'warning' && job.dependencyCheck?.phase === 'after';
       const label = withWarnings ? 'completeWithWarnings' : job.status === 'failed' ? 'operationFailed' : job.status;
       const stage = jobStage(job);
       const explained = ['dependency_conflicts', 'dependency_check_unverified'].includes(job.errorCode) && job.dependencyCheck && job.recovery !== 'blocked';
-      return `<details class="cm-job" data-cm-detail="${esc(job.id)}" open><summary><strong>${esc(job.name)}</strong><span class="status-pill cm-status-${withWarnings ? 'warning' : esc(job.status)}">${esc(tr(label))}</span></summary>${active(job) && workspace === 'updates' ? jobProgress(job) : stage ? `<p class="cm-job-stage">${tr('progress')}: ${esc(stage)}</p>` : ''}${dependencyResult(job)}${job.error && !explained ? `<p class="cm-error"><strong>${tr('failureReason')}</strong><br>${esc(job.error)}</p>` : ''}${jobRecovery(job)}${active(job) ? `<details class="cm-job-log" data-cm-detail="${esc(job.id)}:log"${workspace === 'updates' ? ' open' : ''}><summary>${tr('commandLog')}</summary><pre role="log" data-cm-log="${esc(job.id)}">${esc(job.output || tr(workspace === 'updates' ? 'waitingCommandOutput' : 'emptyCommandLog'))}</pre></details>` : `<p class="muted small">${tr('outputInActivity')}</p>`}${job.canCancel && active(job) ? button(tr('cancel'), 'cancel-job', job.id) : ''}</details>`;
+      return `<details class="cm-job" data-cm-detail="${esc(job.id)}" open><summary><strong>${esc(job.name)}</strong><span class="status-pill cm-status-${withWarnings ? 'warning' : esc(job.status)}" title="${esc(tr(label))}">${esc(tr(compact&&withWarnings?'completeWarningsShort':label))}</span>${compact&&!active(job)?`<button type="button" class="button cm-close-operation" data-cm="close-result" data-value="${esc(job.id)}" aria-label="${tr('closeResult')}" title="${tr('closeResult')}"${state.busy?' disabled':''}>${icon('x')}</button>`:''}</summary>${active(job) && workspace === 'updates' ? jobProgress(job) : stage ? `<p class="cm-job-stage">${tr('progress')}: ${esc(stage)}</p>` : ''}${dependencyResult(job,{compact})}${job.error && !explained ? `<details class="cm-error cm-operation-error" data-cm-detail="${esc(job.id)}:error"><summary>${tr('failureReason')}</summary><pre>${esc(job.error)}</pre></details>` : ''}${jobRecovery(job)}${active(job) ? `<details class="cm-job-log" data-cm-detail="${esc(job.id)}:log"${workspace === 'updates' ? ' open' : ''}><summary>${tr('commandLog')}</summary><pre role="log" data-cm-log="${esc(job.id)}">${esc(job.output || tr(workspace === 'updates' ? 'waitingCommandOutput' : 'emptyCommandLog'))}</pre></details>` : compact?'':`<p class="muted small">${tr('outputInActivity')}</p>`}${job.canCancel && active(job) ? button(tr('cancel'), 'cancel-job', job.id) : ''}</details>`;
     }).join('')}</section>` : '';
     const restoredTargets = new Set(ordered.filter(job => job.kind === 'node-restore' && job.status === 'complete').map(job => job.target));
     const recoverable = workspace === 'custom-nodes' ? owned.filter(job => job.kind === 'node-remove' && job.status === 'complete' && job.backup && !restoredTargets.has(job.backup)) : [];

@@ -22,11 +22,11 @@
 .comfy-capabilities-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}.comfy-capabilities-dialog h2{font-size:17px;margin:0}.comfy-capabilities-dialog .comfy-capability-list{display:grid;gap:10px}.comfy-capabilities-dialog .comfy-capability-list>div{padding:10px;border-bottom:1px solid var(--line)}
 .comfy-capabilities-dialog .comfy-capability-list dd{margin:5px 0}.comfy-capabilities-dialog .comfy-capability-toggle{border:0;background:transparent;color:var(--ink);font:inherit;cursor:pointer}.comfy-capabilities-dialog::backdrop{background:#0008}
 :root[data-ui=studio][data-studio-page=comfy-launcher] .cl-environments{
- & .comfy-launcher-environment{margin:0;padding:0;border:0;background:transparent}
+ & .comfy-launcher-environment{display:flex;flex-direction:column;min-height:100%;margin:0;padding:0;border:0;background:transparent}
  & .comfy-environment-list-heading,& .comfy-environment-details>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;font-size:12px;color:var(--muted)}
  & .comfy-environment-cards{display:grid;gap:10px}
  & .comfy-environment-card{display:grid;gap:8px;width:100%;padding:14px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);cursor:pointer}
- & .comfy-environment-card[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--background))}
+ & .comfy-environment-card[aria-pressed=true]{outline:0;box-shadow:none;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);background:color-mix(in srgb,var(--accent) 7%,var(--background))}
  & .comfy-environment-card>span{display:flex;align-items:center;gap:7px;min-width:0}
  & .comfy-environment-card strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
  & .comfy-environment-card i{width:8px;height:8px;flex:none;border-radius:50%;background:var(--subtle)}
@@ -156,3 +156,20 @@
   :root[data-ui=studio][data-studio-page^=comfy-] .comfy-studio-heading { flex-basis:58px; min-height:58px; height:58px; }
   :root[data-ui=studio][data-studio-page^=comfy-] .comfy-studio-heading p { display:none; }
 }
+
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-environments [data-cl-environment]{height:100%}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-footnote{margin-top:auto;padding:12px;border:1px solid var(--line-weak);border-radius:10px;color:var(--subtle);font-size:11px;line-height:1.65}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-dialog{width:min(680px,calc(var(--awiw-viewport-width,100vw) - 48px));padding:0;max-height:calc(var(--awiw-viewport-height,100dvh) - 64px)}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-dialog>header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line-weak)}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-dialog h2{font-size:16px;margin:0}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-dialog-body{padding:20px;font-size:12px}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-dialog-body .comfy-registration-facts{display:grid;gap:12px;margin:0 0 18px}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-dialog-body .comfy-registration-facts>div{display:grid;grid-template-columns:90px minmax(0,1fr);gap:12px}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-dialog-body dd{margin:0;overflow-wrap:anywhere}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-dialog-body .comfy-registration-actions{display:flex;gap:8px;margin-bottom:18px}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-dialog-body :is(.comfy-builtin-summary,.comfy-registration){margin-top:18px}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-dialog-body .comfy-registration{padding-top:16px;border-top:1px solid var(--line-weak)}
+
+:root[data-ui=studio][data-studio-page=comfy-launcher] .comfy-environment-dialog-actions{display:flex;align-items:center;gap:6px}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-global-actions .mh-header-actions a{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:32px;height:32px;min-height:32px;padding:0;border:0;background:transparent}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-global-actions .mh-header-actions a .icon{width:17px;min-width:17px;height:17px}

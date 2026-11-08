@@ -22,12 +22,12 @@
  & .cl-runtime-location {display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px;color:var(--subtle);font:11px/1.5 'Cascadia Code',Consolas,monospace}
  & .cl-actions {display:flex;align-items:center;flex-wrap:wrap;gap:7px}
  & .cl-metrics {display:grid;grid-template-columns:1.6fr 1.1fr 1.1fr 1.1fr 1.1fr;gap:10px;flex:none}
- & .cl-metric {display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0;min-height:86px;padding:12px 14px;box-sizing:border-box;border:1px solid var(--line-weak);border-radius:12px;background:var(--surface)}
+ & .cl-metric {display:grid;grid-template-rows:16px 22px 14px;align-content:start;gap:5px;min-width:0;min-height:86px;padding:12px 14px;box-sizing:border-box;border:1px solid var(--line-weak);border-radius:12px;background:var(--surface)}
  & .cl-metric>span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--subtle)}
  & .cl-metric strong {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
  & .cl-metric small {color:var(--subtle);font-size:11px;font-weight:400}
  & .cl-metric .cl-metric-empty {font-size:11px;font-weight:400;color:var(--subtle)}
- & .cl-metric progress {appearance:none;width:100%;height:4px;border:0;border-radius:99px;overflow:hidden;background:var(--surface-3)}
+ & .cl-metric progress {align-self:center;appearance:none;width:100%;height:4px;border:0;border-radius:99px;overflow:hidden;background:var(--surface-3)}
  & .cl-metric progress::-webkit-progress-bar {background:var(--surface-3)}
  & .cl-metric progress::-webkit-progress-value {background:var(--info);border-radius:99px}
  & .cl-logs {display:flex;flex:1 1 0;flex-direction:column;min-width:0;min-height:0;padding:0;border:1px solid var(--line-weak);border-radius:12px;background:var(--background);overflow:hidden}
@@ -43,11 +43,11 @@
  & .cl-startup-step {display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:11px;white-space:nowrap}
  & .cl-startup-step i {width:7px;height:7px;flex:none;border-radius:50%;background:var(--success)}
  & .cl-startup-step time {color:var(--subtle);font-size:10px;font-variant-numeric:tabular-nums}
- & .cl-log-tools {display:flex;align-items:center;flex-wrap:wrap;gap:7px;flex:none;padding:7px 12px;border-bottom:1px solid var(--line-weak);background:transparent}
- & .cl-log-tools :is(input:not([type=checkbox]),select) {width:auto;max-width:130px;min-width:0;height:28px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2);font-size:11px;color:var(--muted)}
+ & .cl-log-tools {display:flex;align-items:center;flex-wrap:wrap;gap:10px;flex:none;min-height:26px;margin:0;padding:3px 12px;border-bottom:1px solid var(--line-weak);background:transparent}
+ & .cl-log-tools :is(input:not([type=checkbox]),select) {width:auto;max-width:130px;min-width:0;height:24px;min-height:0;padding:2px 4px;border:0;border-radius:4px;background:transparent;font-size:11px;color:var(--muted)}
  & .cl-log-tools input[data-cl-log-filter] {flex:1;min-width:70px}
  & .cl-log-tools [data-cl-stream]{max-width:110px}
- & .cl-log-tools .cl-checkbox{gap:5px;font-size:11px;white-space:nowrap}
+ & .cl-log-tools .cl-checkbox{min-height:0;gap:5px;font-size:11px;white-space:nowrap}
  & .cl-log-tools a{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  & .cl-log-tools a {margin-left:auto;color:var(--subtle);font-size:11px;text-decoration:none}
  & .cl-checkbox {display:flex;align-items:center;gap:7px;margin:0;color:var(--muted);font-size:12px}
@@ -70,10 +70,10 @@
  & :is(input:not([type=checkbox]),select,textarea) {box-sizing:border-box;min-width:0;width:100%;height:34px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink);font-family:inherit;font-size:12px;line-height:1.5;box-shadow:none}
  & textarea {height:auto;min-height:70px;resize:vertical}
  & .cl-preset-bar {display:block;margin:0 0 8px}
- & .cl-preset-bar>.field {display:grid;grid-template-columns:65px minmax(0,1fr);align-items:center;gap:10px}
+ & .cl-preset-bar>.field {display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,1.25fr);align-items:center;gap:10px}
  & .cl-dirty {display:block;margin:5px 0;color:var(--warning);font-size:11px}
  & .cl-dirty:empty {display:none}
- & .cl-option-grid {display:flex;flex-direction:column;gap:10px;margin:14px 0}
+ & .cl-option-grid {display:flex;flex-direction:column;gap:10px;margin:12px 0 0}
  & .cl-option-grid>.field {display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,1.25fr);align-items:center;gap:12px;padding:0;border:0}
  & [data-cl-changed]>span {position:relative;color:var(--ink)}
  & [data-cl-changed]>span::before {content:'';display:inline-block;width:5px;height:5px;margin-right:5px;border-radius:50%;background:var(--accent);vertical-align:middle}
@@ -116,6 +116,44 @@
  & [data-cl-error]:empty,& [data-cl-runtime-notices]:empty {display:none}
  & .cl-review {padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
  & .cl-review pre {white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 'Cascadia Code',Consolas,monospace}
+ & .cl-options-heading,& .cl-folder-summary>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+ & .cl-options-heading h3,& .cl-folder-summary h3{font-size:13px;font-weight:600}
+ & .cl-icon-button{width:26px;min-height:26px;padding:4px;border:0;background:transparent;color:var(--subtle)}
+ & .cl-icon-button .icon{width:15px;height:15px}
+ & .cl-folder-summary{padding-top:18px;margin-top:18px;border-top:1px solid var(--line-weak)}
+ & .cl-folder-summary ul{display:grid;gap:10px;margin:0 0 12px;padding:0;list-style:none}
+ & .cl-folder-summary li{display:flex;align-items:flex-start;gap:9px;min-width:0}
+ & .cl-folder-summary li>.icon{width:15px;height:15px;margin-top:3px;flex:none;color:var(--subtle)}
+ & .cl-folder-summary li>span{display:grid;gap:4px;min-width:0}
+ & .cl-folder-summary strong{font-size:11px;font-weight:500;color:var(--muted)}
+ & .cl-folder-summary code{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:11px/1.5 'Cascadia Code',Consolas,monospace;color:var(--subtle)}
+ & .cl-add-folder{width:100%;border-style:dashed;background:transparent;color:var(--muted);font-size:11px}
+ & .cl-text-button{display:flex;align-items:center;gap:7px;width:100%;padding:6px 0;border:0;background:transparent;color:var(--subtle);font-size:11px;text-align:left;cursor:pointer}
+ & .cl-text-button>.icon{width:13px;height:13px;flex:none}
+ & .cl-text-button>.icon:last-child{margin-left:auto}
+ & .cl-settings-links{display:grid;gap:3px;margin-top:12px}
+ & .cl-configuration-summary small{max-height:34px;overflow:auto}
+ & .cl-history-row{align-items:center;min-height:28px;font-variant-numeric:tabular-nums}
+ & .cl-history-row span[data-state=running]{color:var(--success)}
+ & .cl-history-row span[data-state=failed]{color:var(--danger)}
+ & .cl-settings-dialog{box-sizing:border-box;width:min(820px,calc(var(--awiw-viewport-width,100vw) - 48px));max-height:calc(var(--awiw-viewport-height,100dvh) - 64px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:0 24px 80px #0006;overflow:hidden}
+ & .cl-settings-dialog[open]{display:flex;flex-direction:column}
+ & .cl-settings-dialog::backdrop{background:var(--overlay-scrim,#0008)}
+ & .cl-settings-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;padding:16px 20px;border-bottom:1px solid var(--line-weak)}
+ & .cl-settings-dialog h2{font-size:16px}
+ & .cl-settings-dialog h3{font-size:13px;margin-bottom:12px}
+ & .cl-settings-body{min-height:0;overflow:auto;padding:20px;font-size:12px;line-height:1.6}
+ & .cl-settings-body .muted{font-size:11px;line-height:1.6;margin:8px 0 12px}
+ & .cl-settings-dialog>footer{display:flex;justify-content:flex-end;flex:none;padding:12px 20px;border-top:1px solid var(--line-weak)}
+ & .cl-advanced-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+ & .cl-advanced-grid section{min-width:0}
+ & .cl-advanced-grid .cl-checkbox{margin:14px 0}
+ & .cl-command-review{margin-top:18px;padding-top:16px;border-top:1px solid var(--line-weak)}
+ & .cl-command-review .cl-review{margin-top:12px}
+ & .cl-path-settings .cl-model-links{max-height:none}
+ & .cl-path-settings .cl-model-path-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+ & .cl-path-settings .cl-model-path-heading h3{margin:0}
+
 }
 @media(max-width:1650px){:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-studio-frame{grid-template-columns:270px minmax(0,1fr) 330px;& .cl-stage{padding:18px 20px}& .cl-metrics{gap:7px;grid-template-columns:repeat(5,minmax(0,1fr))}& .cl-metric{padding:10px;min-height:78px}& .cl-metric strong{font-size:13px}& .cl-runtime-heading{align-items:flex-start;flex-wrap:wrap}& .cl-runtime-title h2{font-size:20px}& .cl-controls-scroll{padding:16px}& .cl-configuration-footer{padding:14px 16px}}}
 @media(max-width:1500px){:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-studio-frame{& .cl-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}& .cl-runtime-heading>div:first-child{width:100%}& .cl-runtime-heading>.cl-actions{width:100%}& .cl-log-heading>.cl-actions{gap:2px}& .cl-level-filters{gap:4px}& .cl-level-filters button{padding:4px 8px}& .cl-log-tools{gap:6px}& .cl-log-tools a{max-width:65px}}}

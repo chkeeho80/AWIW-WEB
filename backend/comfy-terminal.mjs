@@ -9,6 +9,7 @@ import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createComfyTerminalHttpHandler } from './comfy-terminal-http.mjs';
 import { createComfyTerminalMcpOperations } from './comfy-terminal-mcp-operations.mjs';
 import { createComfyTerminalMcpHttpHandler } from './comfy-terminal-mcp-http.mjs';
+import {beginTerminalCommand,terminalCommandOutput,finishTerminalCommand,restoreTerminalCommands,TERMINAL_COMMAND_LIMIT,TERMINAL_COMMAND_OUTPUT_LIMIT} from './comfy-terminal-command-records.mjs';
 
 const exec = promisify(execFile);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -66,6 +67,9 @@ export async function createComfyTerminal({ dir, getEnv, log = () => {}, isEnvir
     session.outputStart = session.outputEnd - session.output.length;
     session.sequence = (session.sequence || 0) + 1; schedulePersist();
   }
+  function completeCommand(runtime,details={}){
+    if(finishTerminalCommand(runtime.commandRecord,details)){runtime.commandRecord=null;runtime.session.sequence++;schedulePersist();}
+  }
   function notice(session, text) {
     const runtime = processes.get(session.id);
     if (runtime?.child.notice && runtime.child.exitCode === null) runtime.child.notice(text);
@@ -89,21 +93,23 @@ export async function createComfyTerminal({ dir, getEnv, log = () => {}, isEnvir
     session.outputStart = session.outputEnd - session.output.length;
     session.outputTruncated ??= session.outputStart > 0;
     session.history = (session.history || []).slice(-HISTORY_LIMIT);
+    restoreTerminalCommands(session);
     if (ACTIVE.has(session.status)) { session.status = 'ended'; session.endedAt = new Date().toISOString(); session.endReason = 'server-restarted'; notice(session, 'AWIW restarted. This recorded shell session is no longer running.'); }
   }
   await persist();
   const isActive = environmentId => recordAdmissions.has(environmentId) || creating.has(environmentId) || sessions.some(session => !session.removedAt && session.environmentId === environmentId && ACTIVE.has(session.status));
   const isBusy = environmentId => recordAdmissions.has(environmentId) || creating.has(environmentId) || [...commandAdmissions].some(session => session.environmentId === environmentId)
     || sessions.some(session => !session.removedAt && session.environmentId === environmentId && ['starting', 'running', 'interrupting'].includes(session.status));
-  const capabilities = { persistentShell: true, interactiveInput: true, fullScreenTerminal: false, shell: windows ? 'cmd.exe' : 'sh', interruptMayRestart: windows, transcriptLimit: OUTPUT_LIMIT, historyLimit: HISTORY_LIMIT };
+  const capabilities = { persistentShell: true, interactiveInput: true, fullScreenTerminal: false, shell: windows ? 'cmd.exe' : 'sh', interruptMayRestart: windows, transcriptLimit: OUTPUT_LIMIT, historyLimit: HISTORY_LIMIT,commandRecords:true,commandRecordLimit:TERMINAL_COMMAND_LIMIT,commandOutputLimit:TERMINAL_COMMAND_OUTPUT_LIMIT };
   function publicSession(session, after, full = true) {
-    const { output, history, environmentSnapshot, marker, ...summary } = session;
+    const { output, history, environmentSnapshot, marker,commands,commandRecordsVersion,legacyOutput,legacyOutputTruncated,commandsDropped,...summary } = session;
     const runtime = processes.get(session.id), live = Boolean(runtime && !runtime.stopping && !sessionTransitions.has(session.id) && !commandAdmissions.has(session) && ACTIVE.has(session.status));
     Object.assign(summary, { canInput: live && session.status === 'running', canCommand: live && session.status === 'ready', canInterrupt: live && session.status === 'running', canEnd: live,
       canRemove: !session.removedAt && session.status === 'ended' && !processes.has(session.id) && !sessionTransitions.has(session.id), canRestore: Boolean(session.removedAt) });
     if (!full) return summary;
     const cursor = after == null ? NaN : Number(after), delta = Number.isSafeInteger(cursor) && cursor >= session.outputStart && cursor <= session.outputEnd;
-    return { ...summary, history, output: delta ? output.slice(cursor - session.outputStart) : output, outputIsDelta: delta, outputStart: delta ? cursor : session.outputStart, retainedFrom: session.outputTruncated ? Math.max(1, session.outputStart) : 0 };
+    return { ...summary, history, output: delta ? output.slice(cursor - session.outputStart) : output, outputIsDelta: delta, outputStart: delta ? cursor : session.outputStart, retainedFrom: session.outputTruncated ? Math.max(1, session.outputStart) : 0,
+      commandRecordsVersion:1,commands:commandRecordsVersion===1&&Array.isArray(commands)?commands:[],legacyOutput:commandRecordsVersion===1?String(legacyOutput||''):output,legacyOutputTruncated:Boolean(commandRecordsVersion===1?legacyOutputTruncated:session.outputTruncated),commandsDropped:commandsDropped||0 };
   }
   function snapshot(environmentId, sessionId, after) {
     const visible = sessions.filter(session => session.environmentId === environmentId && !session.removedAt);
@@ -153,7 +159,7 @@ export async function createComfyTerminal({ dir, getEnv, log = () => {}, isEnvir
     const venv = dirname(dirname(session.python));
     if ((await stat(join(venv, 'pyvenv.cfg')).catch(() => null))?.isFile()) environment.VIRTUAL_ENV = venv;
     const marker = `__AWIW_${randomUUID().replaceAll('-', '')}_`, endMarker = '_AWIW_END__';
-    environment[windows ? 'PROMPT' : 'PS1'] = marker + (windows ? '$P' : '$(pwd)') + endMarker;
+    environment[windows ? 'PROMPT' : 'PS1'] = marker + (windows ? '$P' : '$?;$(pwd)') + endMarker;
     if (!windows) { environment.PS2 = '> '; delete environment.ENV; delete environment.BASH_ENV; }
     const executable = windows ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe') : '/bin/sh';
     let child;
@@ -172,28 +178,32 @@ export async function createComfyTerminal({ dir, getEnv, log = () => {}, isEnvir
       for (;;) {
         const begin = buffer.indexOf(marker);
         if (begin >= 0) {
-          if (begin) append(session, buffer.slice(0, begin));
+          if (begin){const output=buffer.slice(0,begin);append(session,output);terminalCommandOutput(session,runtime.commandRecord,cleanOutput(output),{append:true});}
           const finish = buffer.indexOf(endMarker, begin + marker.length);
           if (finish < 0) { buffer = buffer.slice(begin); if (buffer.length > 8192) { append(session, buffer); buffer = ''; } break; }
-          session.cwd = buffer.slice(begin + marker.length, finish).trim() || session.cwd;
+          const receipt=buffer.slice(begin+marker.length,finish).trim(),separator=receipt.indexOf(';'),code=separator>=0?receipt.slice(0,separator):'';
+          session.cwd = (separator>=0?receipt.slice(separator+1):receipt)||session.cwd;
           buffer = buffer.slice(finish + endMarker.length);
           if (!runtime.stopping) {
+            completeCommand(runtime,{exitCode:/^-?\d+$/.test(code)?Number(code):null});
             session.status = 'ready'; session.currentCommand = ''; session.sequence++; schedulePersist();
           }
           continue;
         }
         let keep = 0;
         if (!flush) for (let length = Math.min(marker.length - 1, buffer.length); length > 0; length--) if (marker.startsWith(buffer.slice(-length))) { keep = length; break; }
-        append(session, buffer.slice(0, buffer.length - keep)); buffer = keep ? buffer.slice(-keep) : ''; break;
+        const output=buffer.slice(0,buffer.length-keep);append(session,output);terminalCommandOutput(session,runtime.commandRecord,cleanOutput(output),{append:true});buffer = keep ? buffer.slice(-keep) : ''; break;
       }
       runtime.buffers[stream] = buffer;
     }
     if (windows) {
       const previousOutput = session.output;
       child.on('snapshot', (text, truncated) => replaceScreen(session, previousOutput + text, truncated));
+      child.on('command-output',value=>{if(processes.get(session.id)!==runtime||runtime.commandRecord?.id!==value?.id)return;terminalCommandOutput(session,runtime.commandRecord,cleanOutput(String(value.output||'')),{truncated:value.truncated===true});session.sequence++;schedulePersist();});
+      child.on('command-complete',value=>{if(processes.get(session.id)!==runtime||runtime.commandRecord?.id!==value?.id)return;if(value.cwd)session.cwd=value.cwd;completeCommand(runtime,{exitCode:value.exitCode,status:session.status==='interrupting'?'interrupted':Number.isSafeInteger(value.exitCode)?undefined:'unknown',reason:value.exitCode==null?'exit-unreported':undefined});if(!runtime.stopping){session.status='ready';session.currentCommand='';session.sequence++;schedulePersist();}});
       child.on('prompt', path => {
         session.cwd = path || session.cwd;
-        if (!runtime.stopping) { session.status = 'ready'; session.currentCommand = ''; session.sequence++; schedulePersist(); }
+        if (!runtime.stopping) {completeCommand(runtime,{status:session.status==='interrupting'?'interrupted':'unknown',reason:'exit-unreported'}); session.status = 'ready'; session.currentCommand = ''; session.sequence++; schedulePersist(); }
       });
     } else {
       for (const stream of ['stdout', 'stderr']) child[stream].on('data', chunk => consume(stream, runtime.decoders[stream].write(chunk)));
@@ -203,6 +213,7 @@ export async function createComfyTerminal({ dir, getEnv, log = () => {}, isEnvir
     child.on('close', (code, signal) => {
       if (!windows) for (const stream of ['stdout', 'stderr']) consume(stream, runtime.decoders[stream].end(), true);
       if (processes.get(session.id) === runtime) processes.delete(session.id);
+      completeCommand(runtime,{status:runtime.stopping||runtime.restarting?'interrupted':'unknown',reason:runtime.stopping?'session-ended':signal?'signal:'+signal:'shell-exited'});
       if (!runtime.restarting) { session.status = 'ended'; session.endedAt = new Date().toISOString(); session.endReason ||= signal ? `signal:${signal}` : `exit:${code}`; session.currentCommand = ''; notice(session, `Shell ended${code == null ? '' : ` (exit ${code})`}.`); }
       schedulePersist(); finish();
     });
@@ -336,7 +347,9 @@ export async function createComfyTerminal({ dir, getEnv, log = () => {}, isEnvir
           const command = validateCommand(body.command);
           // A closed stdin can throw synchronously. Do not leave a phantom
           // running command/history entry when no input reached the shell.
-          writeInput(runtime, command + (windows ? '\r' : '\n'));
+          const pending=beginTerminalCommand(session,command);runtime.commandRecord=pending.record;
+          try{if(windows&&runtime.child.runCommand)runtime.child.runCommand(command,pending.record.id);else writeInput(runtime,command+(windows?'\r':'\n'));}
+          catch(error){pending.rollback();runtime.commandRecord=null;throw error;}
           session.status = 'running'; session.currentCommand = command; session.history.push(command); session.history = session.history.slice(-HISTORY_LIMIT);
           if (!windows) append(session, `\n${session.cwd}> ${command}\n`);
         } finally { commandAdmissions.delete(session); }

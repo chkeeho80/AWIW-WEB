@@ -4,6 +4,11 @@ registerMessages('comfyLauncher', {
   ko: { configurationTitle:'실행 설정',remoteTitle:'원격 연결',remoteHelp:'로컬 설치 폴더가 없는 환경입니다. 주소와 접근 토큰을 관리할 수 있으며 실행 설정은 원격 컴퓨터에서 관리합니다.',remoteTokenSaved:'접근 토큰 저장됨',remoteNoToken:'저장된 접근 토큰 없음',remoteEdit:'연결 수정',workspace:'작업 공간 열기',registered:'등록된 환경',metricsGpu:'GPU 메모리',metricsRam:'시스템 메모리',metricsComfy:'ComfyUI',metricsPython:'Python · PyTorch',metricsProcess:'실행',noMeasurement:'확인된 정보 없음',outputTitle:'실행 출력',startupPython:'Python 확인',startupNodes:'커스텀 노드 출력',startupPaths:'모델 폴더',startupReady:'서버 열림',warnings:'경고',errors:'오류',recentRuns:'최근 실행',noHistory:'기록된 실행 없음',nextStart:'다음 시작부터 적용',changedCount:'지금 실행과 다른 설정 {count}개',unchanged:'지금 실행과 동일',resetDraft:'되돌리기',presetActions:'프리셋 관리',viewNodeWarnings:'커스텀 노드에서 보기',optionGuidance:'옵션 안내',runningConfiguration:'현재 실행 설정' }
 });
 const rows = [
+ ['advancedShort','Advanced','고급 설정'],
+ ['modelFoldersTitle','Model folders','모델 폴더'],
+ ['updateNotChecked','Updates not checked','업데이트 확인 전'],
+ ['manageFolders','Manage model folders','모델 폴더 관리'],
+ ['moreFolders','{count} more folders','외 {count}개 폴더'],
  ['stream','Stream','출력 스트림'],['allStreams','All streams','전체 스트림'],['followShort','Follow','따라가기'],
  ['sage2','SageAttention 2','SageAttention 2'],
  ['sageSetupRequired','Installation / GPU check required','설치 / GPU 확인 필요'],

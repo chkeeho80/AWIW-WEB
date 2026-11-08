@@ -47,9 +47,9 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
   }
   const route = action => `/environments/${encodeURIComponent(environment.id)}/${action}`;
   function render() {
-    const actions=[['check','check','check'],['reload','reload','rotate-ccw'],['fullscreen','fullscreen','square']];
-    const actionMarkup=items=>items.map(([action,label,symbol])=>`<button type="button" class="button" data-canvas="${action}" title="${esc(tr(label))}" aria-label="${esc(tr(label))}" ${['reload','fullscreen'].includes(action)&&!frames.has(environment?.id)?'hidden':''}>${icon(symbol)}<span>${esc(tr(label))}</span></button>`).join('');
-    return `<div class="comfy-canvas-toolbar"><button type="button" class="button comfy-node-pack-trigger" data-canvas="nodes" data-node-state="unknown" title="${esc(tr('nodes'))}" aria-label="${esc(tr('nodes'))}">${icon('box')}<span data-canvas-nodes-label>${esc(tr('nodes'))}</span></button><span data-canvas-status role="status" class="comfy-canvas-connection" data-state="${status}" title="${esc(error||tr(status))}">${esc(error||tr(status==='ready'?'connectedShort':status))}</span><span data-canvas-timer></span><div class="comfy-canvas-actions" role="group" aria-label="${esc(tr('canvasTools'))}">${actionMarkup(actions)}</div></div><div data-canvas-workflow-import></div><div data-canvas-lora></div>`;
+    const actions=[['reload','reload','rotate-ccw'],['fullscreen','fullscreen','square']];
+    const actionMarkup=items=>items.map(([action,label,symbol])=>`<button type="button" class="button" data-canvas="${action}" title="${esc(tr(label))}" aria-label="${esc(tr(label))}" ${['reload','fullscreen'].includes(action)&&!frames.has(environment?.id)?'hidden':''}>${icon(symbol)}</button>`).join('');
+    return `<div class="comfy-canvas-toolbar"><button type="button" class="button comfy-node-pack-trigger" data-canvas="nodes" data-node-state="unknown" title="${esc(tr('nodes'))}" aria-label="${esc(tr('nodes'))}">${icon('box')}<span data-canvas-nodes-label>${esc(tr('nodes'))}</span></button><span data-canvas-status role="status" class="comfy-canvas-connection" data-state="${status}" title="${esc(error||tr(status))}"><span class="comfy-status-text">${esc(error||tr(status==='ready'?'connectedShort':status))}</span></span><span data-canvas-timer></span><div class="comfy-canvas-actions" role="group" aria-label="${esc(tr('canvasTools'))}">${actionMarkup(actions)}</div></div><div data-canvas-workflow-import></div><div data-canvas-lora></div>`;
   }
   function ensureSurface(){
     if(!surface){surface=document.createElement('section');surface.className='comfy-canvas-surface';surface.setAttribute('aria-label',tr('title'));document.getElementById('workspace-content').insertAdjacentElement('afterend',surface);}
@@ -76,7 +76,7 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
     const displayState=reload?.phase==='loading'?'reloading':reload?.phase==='unconfirmed'?'reloadUnconfirmed':reload?.phase==='failed'?'reloadFailed':status;
     const message=reload?tr(displayState):error||tr(status==='ready'?'connectedShort':status);
     const node=headerHost?.querySelector('[data-canvas-status]')||host?.querySelector('[data-canvas-status]');
-    if(node){node.textContent=message;node.className='comfy-canvas-connection';node.dataset.state=reload?displayState:error?'offline':status;node.title=message;}
+    if(node){const text=node.querySelector('.comfy-status-text');if(text)text.textContent=message;else node.textContent=message;node.setAttribute('aria-label',message);node.className='comfy-canvas-connection';node.dataset.state=reload?displayState:error?'offline':status;node.title=message;}
     for(const action of ['reload','fullscreen']){const button=headerHost?.querySelector(`[data-canvas="${action}"]`)||host?.querySelector(`[data-canvas="${action}"]`);if(button){button.hidden=!frame;if(action==='reload')button.disabled=reload?.phase==='loading';}}
     const offline=surface?.querySelector('[data-canvas-offline]');if(offline){offline.hidden=Boolean(frame);offline.querySelector('[data-canvas-offline-message]').textContent=error||tr(status==='checking'?'checking':'offline');}
   }

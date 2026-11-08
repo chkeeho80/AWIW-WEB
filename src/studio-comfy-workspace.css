@@ -8,7 +8,12 @@
  & .comfy-canvas-toolbar .button{min-height:30px;padding:5px 8px;white-space:nowrap;font-size:12px;border:0;background:transparent;color:var(--muted)}
  & .comfy-canvas-toolbar .button .icon{width:14px;height:14px}
  & .comfy-node-pack-trigger{max-width:220px;overflow:hidden;text-overflow:ellipsis;border-radius:7px!important;background:var(--info-bg,var(--surface-2))!important;color:var(--info,var(--muted))!important}
- & .comfy-canvas-connection{max-width:110px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .comfy-canvas-connection{display:flex;align-items:center;justify-content:center;width:16px;max-width:16px;height:24px;overflow:hidden;flex:none}
+ & .comfy-canvas-connection::before{margin:0;width:7px;height:7px;flex:none}
+ & .comfy-status-text{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ & .comfy-canvas-actions>.button{width:30px;height:30px;min-height:30px;padding:6px}
+ & .comfy-node-pack-trigger{justify-content:flex-start;gap:6px}
+ & .comfy-node-pack-trigger::after{content:none}
  & .comfy-canvas-surface{display:grid;grid-template-columns:minmax(0,1fr) 340px;flex:1;min-height:0;width:100%;margin:0;border:0;border-radius:0;background:var(--background);overflow:hidden}
  & .comfy-canvas-surface[hidden]{display:none}
  & .comfy-native-canvas{grid-column:1;grid-row:1;min-width:0;min-height:0;height:100%;width:100%;border:0}

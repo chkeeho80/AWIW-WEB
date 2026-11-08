@@ -1,6 +1,7 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('comfyTerminal', {
   en: {
+    fullTranscript:'Full session transcript',legacyOutput:'Earlier session output',legacyHelp:'This output predates structured command records. Its command boundaries and exit codes are not inferred.',recordsDropped:'Earlier command records omitted ({count})',record_running:'Running',record_completed:'Completed',record_failed:'Failed',record_interrupted:'Interrupted',record_unknown:'Completion unconfirmed',unknownExit:'The shell did not report a verified command exit code.',commandExit:'Exit code {code}',commandDuration:'{seconds}s',recordTruncated:'Earlier output trimmed',
     sessionInfo:'This session',environment:'Environment',shell:'Shell',pythonExecutable:'Python',started:'Started',retainedCommands:'Commands retained',liveCommand:'Current command',replyMode:'Reply to running command',userPermissions:'Commands run with your local user permissions.',sessionOutput:'Session transcript',insert:'Insert',
 
     sessionActions: 'Session controls',
@@ -15,6 +16,7 @@ registerMessages('comfyTerminal', {
     templateHelp: 'Templates and saved commands fill the input; they run only when you press Run.', loading: 'Loading console…', error: 'Console request failed.', endedHelp: 'This transcript is retained. Open a new session to run commands.', truncated: 'Earlier output was trimmed to keep this transcript bounded.', reset: 'The shell restarted during an interrupt; its working folder was retained, but shell variables were reset.',
   },
   ko: {
+    fullTranscript:'세션 전체 출력',legacyOutput:'이전 세션 출력',legacyHelp:'명령별 기록 기능 이전의 출력입니다. 명령 경계나 종료 코드를 추정하지 않습니다.',recordsDropped:'이전 명령 기록 {count}개 생략',record_running:'실행 중',record_completed:'완료',record_failed:'실패',record_interrupted:'중단됨',record_unknown:'완료 확인 안 됨',unknownExit:'셸이 확인된 명령 종료 코드를 보고하지 않았습니다.',commandExit:'종료 코드 {code}',commandDuration:'{seconds}초',recordTruncated:'이전 출력 일부 생략',
     sessionInfo:'이 세션',environment:'환경',shell:'셸',pythonExecutable:'Python',started:'시작',retainedCommands:'보관된 명령',liveCommand:'현재 명령',replyMode:'실행 중인 명령에 응답',userPermissions:'명령은 이 PC의 현재 사용자 권한으로 실행됩니다.',sessionOutput:'세션 출력',insert:'넣기',
 
     sessionActions: '세션 관리',

@@ -14,7 +14,7 @@ const tr=(key,values)=>t(`comfy.${key}`,values);
 export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},components={},onEnvironmentsChanged=()=>{},onEnvironmentSelected=()=>{}}={}) {
   const esc=escapeHtml||(value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
   const state={environments:[],environmentId:'',loaded:false,editing:false,error:'',capabilities:null,capabilitiesOpen:false,capabilitiesBusy:false,migration:null,migrationSource:'',migrationResult:null,migrationSelected:[],migrationBusy:false,builtin:null};
-  let host,leaf='launcher',epoch=0,events,requests,active,choicePickers,builtinTimer,hubTarget={},nodeToolsRequested=false,autoSetupJob='',entryLoading=false,headerPortal=null,headerChoices=null,onComfyClick=null,capabilityDialog=null,remoteDialog=null;
+  let host,leaf='launcher',epoch=0,events,requests,active,choicePickers,builtinTimer,hubTarget={},nodeToolsRequested=false,autoSetupJob='',entryLoading=false,headerPortal=null,headerChoices=null,onComfyClick=null,capabilityDialog=null,remoteDialog=null,environmentDialog=null;
   const current=()=>state.environments.find(item=>item.id===state.environmentId);
   const api=async(path,body,method=body?'POST':'GET')=>{
     const own=epoch;
@@ -132,9 +132,18 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     const slot=host?.querySelector('[data-comfy-metadata-resume]');
     if(slot)slot.innerHTML=metadataResume();
   }
+  function closeEnvironmentDetails(){const dialog=environmentDialog;environmentDialog=null;dialog?.close?.();dialog?.remove();}
+  function openEnvironmentDetails({migration=false}={}){
+    if(!host||!current())return;
+    closeEnvironmentDetails();
+    environmentDialog=host.ownerDocument.createElement('dialog');environmentDialog.className='comfy-capabilities-dialog comfy-environment-dialog';
+    environmentDialog.innerHTML=`<header><h2>${esc(current().name)}</h2><div class="comfy-environment-dialog-actions"><button type="button" class="button" data-comfy="check" title="${esc(tr('connect'))}" aria-label="${esc(tr('connect'))}">${icon('refresh-cw')}</button><button type="button" class="button" data-comfy="close-environment-details" aria-label="${esc(tr('cancelAction'))}">${icon('x')||'×'}</button></div></header><div class="comfy-environment-dialog-body">${registration()}<div class="comfy-environment-default">${current().defaultForNewWork?`<small class="muted">${tr('defaultEnvironmentHelp')}</small>`:button(tr('useDefaultEnvironment'),'default-env',current().id)}</div>${state.builtin?`<div class="comfy-builtin-summary"><small>${tr('builtIn')} · ${esc(tr('builtin_'+state.builtin.status))}</small>${button(tr('viewBuiltIn'),'builtin-setup')}</div>`:''}${migrationView()}</div>`;
+    host.append(environmentDialog);environmentDialog.addEventListener('close',event=>{const dialog=event.currentTarget;dialog.remove();if(environmentDialog===dialog)environmentDialog=null;},{once:true});environmentDialog.showModal?.();
+    if(migration){const disclosure=environmentDialog.querySelector('[data-comfy-disclosure="migration"]');if(disclosure)disclosure.open=true;}
+  }
   function environmentView() {
     if(!current())return '';
-    return `<section class="comfy-launcher-environment" aria-label="${tr('environments')}"><header class="comfy-environment-list-heading"><strong>${tr('registeredEnvironments')} <small>${state.environments.length}</small></strong></header><nav class="comfy-environment-cards" aria-label="${tr('selectEnvironment')}">${state.environments.map(item=>`<button type="button" class="comfy-environment-card" data-comfy="select-env" data-value="${esc(item.id)}" data-state="${esc(item.connection)}" aria-pressed="${item.id===state.environmentId}"><span><i aria-hidden="true"></i><strong>${esc(item.name)}</strong><small class="comfy-environment-kind">${tr(item.ownership==='internal'?'builtIn':item.root?'localEnvironment':'remoteEnvironment')}</small></span><small title="${esc(item.root||item.url)}">${esc(tr(item.connection||'unchecked'))} · ${esc(item.root||item.url)}</small>${item.defaultForNewWork?`<b>${tr('defaultEnvironment')}</b>`:''}</button>`).join('')}</nav><button type="button" class="comfy-new-installation" data-comfy="new-installation">${icon('plus')}<strong>${tr('newInstallation')}</strong><small>${tr('newInstallationHelp')}</small></button><section class="comfy-environment-details"><header><strong>${esc(current().name)}</strong>${button(tr('connect'),'check')}</header><div class="comfy-environment-default">${current().defaultForNewWork?`<small class="muted">${tr('defaultEnvironmentHelp')}</small>`:button(tr('useDefaultEnvironment'),'default-env',current().id)}</div><details class="comfy-registration" data-comfy-disclosure="registration"><summary>${tr('environmentDetails')}</summary><div class="comfy-registration-body">${registration()}</div></details>${state.builtin?`<div class="comfy-builtin-summary"><small>${tr('builtIn')} · ${esc(tr('builtin_'+state.builtin.status))}</small>${button(tr('viewBuiltIn'),'builtin-setup')}</div>`:''}${migrationView()}</section></section>`;
+    return `<section class="comfy-launcher-environment" aria-label="${tr('environments')}"><header class="comfy-environment-list-heading"><strong>${tr('registeredEnvironments')} <small>${state.environments.length}</small></strong><button type="button" class="button cl-icon-button" data-comfy="environment-details" title="${esc(tr('environmentDetails'))}" aria-label="${esc(tr('environmentDetails'))}">${icon('settings-2')}</button></header><nav class="comfy-environment-cards" aria-label="${tr('selectEnvironment')}">${state.environments.map(item=>`<button type="button" class="comfy-environment-card" data-comfy="select-env" data-value="${esc(item.id)}" data-state="${esc(item.connection)}" aria-pressed="${item.id===state.environmentId}"><span><i aria-hidden="true"></i><strong>${esc(item.name)}</strong><small class="comfy-environment-kind">${tr(item.ownership==='internal'?'builtIn':item.root?'localEnvironment':'remoteEnvironment')}</small></span><small title="${esc(item.root||item.url)}">${esc(tr(item.connection||'unchecked'))} · ${esc(item.root||item.url)}</small>${item.defaultForNewWork?`<b>${tr('defaultEnvironment')}</b>`:''}</button>`).join('')}</nav><button type="button" class="comfy-new-installation" data-comfy="new-installation">${icon('plus')}<strong>${tr('newInstallation')}</strong><small>${tr('newInstallationHelp')}</small></button><div class="comfy-environment-footnote">${tr('defaultEnvironmentHelp')}</div></section>`;
   }
   function capabilityView(){
     const rows=Object.entries(state.capabilities?.capabilities||{});
@@ -144,7 +153,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
   function registration() {
     const item=current();
     const facts=[[tr('root'),item.root],[tr('python'),item.python],[tr('address'),item.url]].filter(([,value])=>value);
-    return `<div class="comfy-registration-heading"><strong>${tr('installations')}</strong>${button(icon('plus')+tr('add'),'new-env')}</div><div class="comfy-registration-list">${state.environments.map(env=>`<button type="button" class="comfy-installation-row" data-comfy="select-env" data-value="${esc(env.id)}" aria-pressed="${env.id===item.id}" title="${esc(env.root||env.url)}"><strong>${esc(env.name)}</strong>${status(env)}</button>`).join('')}</div><dl class="comfy-registration-facts">${facts.map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl><div class="comfy-registration-actions">${button(tr('editRegistration'),'edit-env')}${button(tr('workspace'),'workspace')}${button(tr('remove'),'remove-env',item.id)}</div>`;
+    return `<dl class="comfy-registration-facts">${facts.map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl><div class="comfy-registration-actions">${button(tr('editRegistration'),'edit-env')}${button(tr('workspace'),'workspace')}${button(tr('remove'),'remove-env',item.id)}</div>`;
   }
   function render(nextLeaf=leaf) {
     leaf=nextLeaf;
@@ -188,7 +197,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     if(leaf==='workspace'&&nodeToolsRequested){nodeToolsRequested=false;void Promise.resolve(workspace.openNodePack?.()).catch(error=>toast(error.message));}
   }
   function select(id) {
-    closeRemoteConnection({force:true});
+    closeEnvironmentDetails();closeRemoteConnection({force:true});
     const pending=workspace.getMetadataWorkflowResume?.();
     if(pending?.environmentId&&pending.environmentId!==id)workspace.clearMetadataWorkflowResume?.();
     active?.unmount();active=null;epoch++;requests?.abort();requests=new AbortController();state.environmentId=id;state.editing=false;state.error='';state.capabilities=null;state.capabilitiesOpen=false;state.capabilitiesBusy=false;state.migration=null;state.migrationSource='';state.migrationResult=null;state.migrationSelected=[];state.migrationBusy=false;onEnvironmentSelected(id,current()?.name||'');
@@ -229,23 +238,25 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
       pollBuiltin();
     },3000);
   }
-  function unmount() {closeRemoteConnection({force:true});clearTimeout(builtinTimer);epoch++;events?.abort();choicePickers=null;headerChoices=null;requests?.abort();active?.unmount();active=null;headerPortal?.remove();headerPortal=null;capabilityDialog?.remove();capabilityDialog=null;onComfyClick=null;entryLoading=false;host?.removeAttribute('aria-busy');host=null;if(typeof document!=='undefined')document.body?.classList.remove('comfy-category-page');}
+  function unmount() {closeEnvironmentDetails();closeRemoteConnection({force:true});clearTimeout(builtinTimer);epoch++;events?.abort();choicePickers=null;headerChoices=null;requests?.abort();active?.unmount();active=null;headerPortal?.remove();headerPortal=null;capabilityDialog?.remove();capabilityDialog=null;onComfyClick=null;entryLoading=false;host?.removeAttribute('aria-busy');host=null;if(typeof document!=='undefined')document.body?.classList.remove('comfy-category-page');}
   function mount(element,nextLeaf='launcher') {
     unmount();host=element;leaf=nextLeaf;const hash=globalThis.location?.hash||globalThis.window?.location?.hash||'';nodeToolsRequested=leaf==='workspace'&&new URLSearchParams(hash.split('?')[1]||'').get('setup')==='nodes';hubTarget=leaf==='model-hub'||nodeToolsRequested?readModelHubTarget(hash):leaf==='launcher'?{returnTo:readModelHubTarget(hash).returnTo}:{};events=new AbortController();requests=new AbortController();setup.bind(host,events.signal);if(typeof document!=='undefined')document.body?.classList.add('comfy-category-page');
     choicePickers=enhanceChoicePickers(host,{selector:'[data-comfy-env]',signal:events.signal});
     host.addEventListener('change',event=>{
       if(event.target.matches('[data-comfy-env]')){select(event.target.value);paint();}
       if(event.target.matches('[data-migration-item]')){state.migrationSelected=[...host.querySelectorAll('[data-migration-item]:checked')].map(input=>input.dataset.migrationItem);updateMigrationControls();}
-      if(event.target.matches('[data-migration-source]')){state.migrationSource=event.target.value;state.migration=null;state.migrationResult=null;state.migrationSelected=[];launcher.refreshEnvironment?.();}
+      if(event.target.matches('[data-migration-source]')){state.migrationSource=event.target.value;state.migration=null;state.migrationResult=null;state.migrationSelected=[];openEnvironmentDetails({migration:true});launcher.refreshEnvironment?.();}
     },{signal:events.signal});
     onComfyClick=async event=>{
       const target=event.target.closest('[data-comfy]');if(!target)return;const {comfy:action,value}=target.dataset;
       if(action==='new-env'){state.editing=true;setup.reset();paint();return;}
       if(action==='new-installation'){state.editing=true;setup.reset();paint();try{await setup.showManaged?.({returnToEnvironment:false});paint();}catch(error){if(error.name!=='AbortError')toast(error.message);}return;}
-      if(action==='show-migration'){const disclosure=host.querySelector('[data-comfy-disclosure="migration"]');if(disclosure){disclosure.open=true;disclosure.scrollIntoView?.({block:'nearest'});}return;}
+      if(action==='environment-details'){openEnvironmentDetails();return;}
+      if(action==='close-environment-details'){closeEnvironmentDetails();return;}
+      if(action==='show-migration'){openEnvironmentDetails({migration:true});return;}
       if(action==='close-capabilities'){capabilityDialog?.close();return;}
-      if(action==='builtin-setup'){state.editing=true;setup.showManaged?.({environmentId:current()?.id});paint();return;}
-      if(action==='edit-env'){if(current()?.url&&!current()?.root){openRemoteConnection();return;}state.editing=true;setup.setEditing(current());paint();return;}
+      if(action==='builtin-setup'){closeEnvironmentDetails();state.editing=true;setup.showManaged?.({environmentId:current()?.id});paint();return;}
+      if(action==='edit-env'){closeEnvironmentDetails();if(current()?.url&&!current()?.root){openRemoteConnection();return;}state.editing=true;setup.setEditing(current());paint();return;}
       if(action==='cancel-setup'){state.editing=false;setup.reset();paint();return;}
       if(action==='select-env'){select(value);paint();return;}
       if(action==='workspace'){navigate('comfy','workspace');return;}
@@ -259,10 +270,10 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
       if(['review-import','apply-import'].includes(action)){state.migrationBusy=true;updateMigrationControls();}
       if(['check-features','refresh-features'].includes(action))state.capabilitiesBusy=true;
       try {
-        if(action==='default-env'){await useDefault(value);}
+        if(action==='default-env'){await useDefault(value);openEnvironmentDetails();}
         else if(['check-features','refresh-features'].includes(action)){state.capabilities=await executionApi(`/environments/comfy:${encodeURIComponent(state.environmentId)}/capabilities`,{});state.capabilitiesOpen=true;}
-        else if(action==='review-import'){const source=host.querySelector('[data-migration-source]')?.value;state.migrationSource=source;state.migration=await api('/migration/review',{sourceEnvironmentId:source,targetEnvironmentId:state.environmentId});state.migrationResult=null;state.migrationSelected=[];launcher.refreshEnvironment?.();host.querySelector('[data-comfy-disclosure="migration"]')?.setAttribute('open','');}
-        else if(action==='apply-import'){const items=[...host.querySelectorAll('[data-migration-item]:checked')].map(input=>({id:input.dataset.migrationItem,mode:host.querySelector(`[data-migration-mode="${input.dataset.migrationItem}"]`)?.value}));state.migrationResult=await api('/migration/apply',{reviewId:state.migration.id,items});launcher.refreshEnvironment?.();host.querySelector('.comfy-registration:last-child')?.setAttribute('open','');}
+        else if(action==='review-import'){const source=host.querySelector('[data-migration-source]')?.value;state.migrationSource=source;state.migration=await api('/migration/review',{sourceEnvironmentId:source,targetEnvironmentId:state.environmentId});state.migrationResult=null;state.migrationSelected=[];openEnvironmentDetails({migration:true});launcher.refreshEnvironment?.();host.querySelector('[data-comfy-disclosure="migration"]')?.setAttribute('open','');}
+        else if(action==='apply-import'){const items=[...host.querySelectorAll('[data-migration-item]:checked')].map(input=>({id:input.dataset.migrationItem,mode:host.querySelector(`[data-migration-mode="${input.dataset.migrationItem}"]`)?.value}));state.migrationResult=await api('/migration/apply',{reviewId:state.migration.id,items});openEnvironmentDetails({migration:true});launcher.refreshEnvironment?.();host.querySelector('.comfy-registration:last-child')?.setAttribute('open','');}
         else if(action==='check'){
           const checked=await api(`/environments/${encodeURIComponent(state.environmentId)}/check`,{});
           common.onConnection(checked);

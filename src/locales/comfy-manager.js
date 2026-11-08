@@ -1,5 +1,9 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('comfyManager',{
+ en:{reasonLocalSource:'Local source · no Git checkout',reasonCheckoutIncomplete:'Incomplete Git checkout',reasonCheckoutUnchecked:'Git inspection failed',reasonDetachedShort:'Detached checkout',reasonTrackingShort:'Different tracking source',reasonUnofficialShort:'Unofficial core source',reasonDivergedShort:'Branches diverged',reasonVersionUnknownShort:'Version not confirmed',reasonCheckFailedShort:'Update check failed',reasonAdditionalPreserved:'Additional files · preserved',reasonDetails:'View reason',verificationScope:'Verification scope',completeWarningsShort:'Complete · warnings',startupBehavior:'Startup behavior'},
+ ko:{reasonLocalSource:'로컬 소스 · Git 없음',reasonCheckoutIncomplete:'Git 정보 불완전',reasonCheckoutUnchecked:'Git 확인 실패',reasonDetachedShort:'브랜치 연결 없음',reasonTrackingShort:'추적 출처가 다름',reasonUnofficialShort:'비공식 본체 소스',reasonDivergedShort:'브랜치 변경이 갈라짐',reasonVersionUnknownShort:'버전 확인 전',reasonCheckFailedShort:'업데이트 확인 실패',reasonAdditionalPreserved:'추가 파일 · 보존',reasonDetails:'사유 보기',verificationScope:'검사 범위',completeWarningsShort:'완료 · 경고',startupBehavior:'시작 시 적용'}
+});
+registerMessages('comfyManager',{
  en:{checkFeatures:'Check features'},ko:{checkFeatures:'기능 지원 확인'}
 });
 registerMessages('comfyManager',{
