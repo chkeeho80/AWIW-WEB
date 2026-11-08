@@ -269,7 +269,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   const button = (action, label, { primary = false, disabled = false, value, accessibleLabel, attributes = '', text = false, className = '' } = {}) => {
     const data = `data-cv-action="${action}"${value !== undefined ? ` data-value="${esc(value)}"` : ''}${attributes ? ' ' + attributes : ''}`;
     const actionIcon = action === 'shape' ? value === 'portrait' ? 'rectangle-vertical' : 'rectangle-horizontal' : action === 'toggle-input' ? inputCollapsed ? 'chevron-left' : 'chevron-right' : actionIcons[action];
-    return !primary && !text && !namedActions.has(action) && actionIcon ? renderComposerIconButton({ icon:actionIcon,label:accessibleLabel || label,attributes:data,disabled,className }) : `<button type="button" class="button${primary ? ' primary' : ''}${className ? ' '+esc(className) : ''}" ${data}${accessibleLabel ? ` aria-label="${esc(accessibleLabel)}" title="${esc(accessibleLabel)}"` : ''}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+    return !primary && !text && actionIcon && (!namedActions.has(action)||className.split(/\s+/).includes('composer-control-bare')) ? renderComposerIconButton({ icon:actionIcon,label:accessibleLabel || label,attributes:data,disabled,className }) : `<button type="button" class="button${primary ? ' primary' : ''}${className ? ' '+esc(className) : ''}" ${data}${accessibleLabel ? ` aria-label="${esc(accessibleLabel)}" title="${esc(accessibleLabel)}"` : ''}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
   };
   const number = (key, label, value, min, max, step = 1, disabled = false, attributes = '') => `<label class="field"><span>${esc(label)}</span><input type="number" data-cv-field="${key}" value="${esc(value)}" min="${min}" max="${max}" step="${step}" required${disabled?' disabled':''}${attributes?' '+attributes:''}></label>`;
   const check = (key, label, value) => `<label class="cv-check"><input type="checkbox" data-cv-field="${key}"${value ? ' checked' : ''}>${esc(label)}</label>`;
@@ -463,7 +463,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   async function materializeTransient(record,{saveKind='auto'}={}){
     if(record.promise)return record.promise;
     const local=record.project,id=local.id,owner=local.environmentId||state.environmentId;
-    const request=clone(projectPayload(local));
+    const request=clone(projectPayload(local)),approvalKey=noticeKey();
     state.saving=true;state.saveError='';paintSaveState();
     record.promise=(async()=>{
       try{
@@ -478,6 +478,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
           const current=clone(projectPayload(local));
           Object.assign(local,remote,current,{scenes:current.scenes.map(row=>({...remote.scenes.find(item=>item.id===row.id),...row,candidates:remote.scenes.find(item=>item.id===row.id)?.candidates||[]}))});
         };
+        const preserveApproval=state.project===local&&noticeKey()===approvalKey;
         merge();transientProjects.delete(id);
         if(!host||state.project!==local){
           if(payloadFingerprint(latest)!==payloadFingerprint(projectPayload(remote))){
@@ -487,6 +488,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
         }
         const ids=openedProjectIds[owner]||=[];if(!ids.includes(local.id))ids.push(local.id);
         if(state.project===local){
+          const previousContext=state.environmentId+':'+id+':'+state.sceneId;
+          if(formContext===previousContext)formContext=state.environmentId+':'+local.id+':'+state.sceneId;
+          // The server identity changed, not the reviewed installation/model.
+          // Rebind its verified receipt before painting the durable work.
+          if(preserveApproval&&isH3(state.draft)&&modelNotice.retargetApproved(approvalKey,noticeKey()))noticeActivation=noticeKey();
           baseline=fingerprint(remote);baselineAuthoring=authoringFingerprint(remote);state.dirty=fingerprint(local)!==baseline;
           state.projects=[local,...state.projects.filter(item=>item.id!==id&&item.id!==local.id)];
           state.saveError='';persist();if(host){paintProjectHeader();paintToolbar();}
@@ -626,7 +632,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       await api(route('/video/projects/'+encodeURIComponent(id)+'/delete',owner),{revision});if(own!==epoch||environmentId!==state.environmentId)return;
       state.projects=state.projects.filter(row=>row.id!==id);
       openedProjectIds[owner]=(openedProjectIds[owner]||[]).filter(key=>key!==id);
-      if(state.project?.id===id){++projectRead;const next=(openedProjectIds[owner]||[]).find(key=>state.projects.some(row=>row.id===key));clearCurrentProject();if(next)await loadProject(next);}
+      if(state.project?.id===id){++projectRead;const next=(openedProjectIds[owner]||[]).find(key=>state.projects.some(row=>row.id===key));clearCurrentProject();if(next)await loadProject(next);else{newTransientProject();initializeTransientRecipe();}}
       writeStorage();paintProjectHeader();paintForm();paintClipTools();paintResults();
       changed=true;
     }finally{if(own===epoch&&transition===transitionRead){state.projectTransition=false;paintForm();paintProjectHeader();if(changed&&focusIndex>=0){const controls=[...host.querySelectorAll('[data-cv-project-list] .composer-saved-work-open')];(controls[Math.min(focusIndex,controls.length-1)]||host.querySelector('[data-cv-work-query]'))?.focus();}}}
@@ -943,6 +949,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const scroll = host.querySelector('.cv-inspector').scrollTop;
     const loraScroll = host.querySelector('.cv-lora-list')?.scrollTop || 0;
     const sameContext = context === formContext, drawer = host.querySelector('.cv-settings-drawer');
+    const promptInput=host.querySelector('[data-cv-field=prompt]');
     const oldDuration=host.querySelector('[data-cv-field=duration]');
     const preservedDuration=sameContext&&oldDuration&&(!oldDuration.validity.valid||Number.isFinite(oldDuration.valueAsNumber)
       &&requestedVideoFrameCount(oldDuration.valueAsNumber,state.draft.fps,frameConstraints(recipe(),state.draft))===state.draft.frames)?oldDuration.value:null;
@@ -958,6 +965,10 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const focusedSummary = focused?.tagName === 'SUMMARY' ? focused.closest('[data-cv-detail]')?.dataset.cvDetail : null;
     if (drawer?.open) drawer.close();
     form.innerHTML = formView(); placeVideoPromptDock(host); formContext = context;
+    // Catalog/history refreshes must not detach an actively authored prompt.
+    // A different work or an explicit replacement still receives its new value.
+    const nextPrompt=host.querySelector('[data-cv-field=prompt]');
+    if(sameContext&&promptInput&&nextPrompt&&promptInput.value===state.draft.prompt)nextPrompt.replaceWith(promptInput);
     if(preservedDuration!==null&&host.querySelector('[data-cv-field=duration]'))host.querySelector('[data-cv-field=duration]').value=preservedDuration;
     paintDurationControls();paintLengthGuidance();
     // Keep helper inputs and running jobs attached when model/source changes rebuild the video form.

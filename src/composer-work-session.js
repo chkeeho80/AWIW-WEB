@@ -52,7 +52,9 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   const manualRequests=new Map();let workQuery='';
   // Present a subset without dropping hidden work from storage or merging.
   const accepts=item=>Boolean(item&&acceptsWork(item));
-  const current=()=>draftActive?draftWork:state.items.find(item=>item.id===state.activeId&&!composerWorkIsDeleted(item)&&accepts(item));
+  // Transient and durable work obey the same workspace filter. A route change
+  // must not capture the previous workspace's draft into the new editor.
+  const current=()=>draftActive?(accepts(draftWork)?draftWork:undefined):state.items.find(item=>item.id===state.activeId&&!composerWorkIsDeleted(item)&&accepts(item));
   const blocked=()=>loading||applying||recovering||isBusy();
   const error=()=>serverError || cacheError;
   function writeCache(){

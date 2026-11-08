@@ -9201,8 +9201,8 @@
     },
     {
       "path": "src/composer-video.js",
-      "sha256": "c56fe5a4f00ee3c3ae1cb54ce60fc43a74f0bda8150f0b17a83cbb1d02e78768",
-      "size": 216093,
+      "sha256": "4938d9efd4906ad78ddf8ceb4cc0cff7a688b53662add45472f6af5462421421",
+      "size": 217202,
       "text": true
     },
     {
@@ -9225,8 +9225,8 @@
     },
     {
       "path": "src/composer-work-session.js",
-      "sha256": "70f339c9862c31a64a9acea75e568d030ca1418392a37c04cb3d5d7c6dc19467",
-      "size": 34314,
+      "sha256": "e8889bf448c62a6f4f7a53c6089e364c37c9cdd7ca129705c30cd279f7aab5d7",
+      "size": 34498,
       "text": true
     },
     {
