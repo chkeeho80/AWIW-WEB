@@ -7,6 +7,7 @@ import { MiB, RATINGS, ATTACHMENT_MIME, fail, json, stamp, hash, text, id, tags,
 import { studioImageEditingPatch } from './civitai-studio-image-editing.mjs';
 import { validateStudioPortableDocument, studioPortableExport } from './civitai-studio-portable.mjs';
 import { studioEditingFields } from './civitai-studio-editing-input.mjs';
+import { studioReferenceSnapshot } from './civitai-studio-reference-evidence.mjs';
 
 // SQLite commits publish complete local edits. File preparation is finished
 // before the transaction, so a failed import or copy leaves no partial draft.
@@ -63,7 +64,7 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
  async function snapshot(galleryId){const gallery=galleryProvider();if(!gallery)throw fail(503,'Gallery is unavailable.');const detail=await gallery.detail(text(galleryId,180,'Gallery ID'));if(detail.mediaType==='video')throw fail(400,'This Studio draft accepts images. Video publishing is not supported yet.');if(detail.mediaType&&detail.mediaType!=='image')throw fail(400,'This Studio draft accepts Gallery images only.');const meta=detail.metadata||{},raw={};for(const[k,v]of Object.entries(detail.originalMetadata?.raw||{})){let parsed;try{parsed=JSON.parse(v);}catch{continue;}if(['metadata','civitai','meta'].includes(k.toLowerCase())&&parsed&&typeof parsed==='object'&&!Array.isArray(parsed))Object.assign(raw,safeMetadata(parsed));}
   const fields={'Steps':'steps','Seed':'seed','CFG':'cfgScale','Sampler':'sampler','Scheduler':'scheduler','Denoise':'denoise','Clip skip':'clipSkip','Size':'Size'};
   for(const parameter of meta.parameters||[]){if(typeof parameter.label!=='string'||parameter.label==='__proto__')continue;raw[Object.hasOwn(fields,parameter.label)?fields[parameter.label]:parameter.label]=parameter.value;}
-  const references=meta.references||[],resources=resourceSnapshot(detail);
+  const references=studioReferenceSnapshot(detail).references,resources=resourceSnapshot(detail);
   return{galleryId:detail.id,name:detail.file,width:detail.width,height:detail.height,size:detail.size,modified:detail.modified,positive:meta.positive||'',negative:meta.negative||'',hideMeta:false,meta:raw,resources,references:safeMetadata(references),upload:null,hideApplied:false,resourcesApplied:[]};
  } async function stage(body={}){if(db.prepare('SELECT COUNT(*) AS n FROM drafts').get().n>=128)throw fail(400,'The local Studio draft limit is 128.');const draft={id:'studio_'+randomUUID(),kind:body.kind==='article'?'article':'images',title:body.title===undefined?'':text(body.title,body.kind==='article'?100:200,'Title'),detail:'',content:'',tags:[],rating:'PG',category:null,coverId:'',modelVersionId:null,images:[],remote:null,uploads:{},state:'local',revision:1,error:'',createdAt:stamp()};
   if(body.content!==undefined)draft.content=text(body.content,MiB,'Article body');

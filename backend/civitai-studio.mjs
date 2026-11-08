@@ -2,6 +2,7 @@ import { createStudioDraftLibrary } from './civitai-studio-library.mjs';
 import { createStudioMedia } from './civitai-studio-media.mjs';
 import { createStudioSubmission } from './civitai-studio-submission.mjs';
 import { createStudioResourceLibrary } from './studio-resource-library.mjs';
+import { studioDraftReferenceEvidence } from './civitai-studio-reference-evidence.mjs';
 import { createStudioHttpHandler } from './civitai-studio-http.mjs';
 import { fail,json,categoryItems,parsedTrpc } from './civitai-studio-validation.mjs';
 import { validateStudioPortableDocument } from './civitai-studio-portable.mjs';
@@ -47,7 +48,9 @@ export async function createCivitaiStudioService({dataDir,client,civitai,tokenPr
      if(lockId)locks.add(lockId);
      try{
       const result=await work(input,{signal:cancellable?signal:lifecycle.signal});
-      return file?result:structuredClone(result);
+      const published=!file&&typeof result?.id==='string'&&result.id.startsWith('studio_')&&Array.isArray(result.images)&&Number.isSafeInteger(result.revision)
+        ?await studioDraftReferenceEvidence(result,galleryProvider()):result;
+      return file?published:structuredClone(published);
      }finally{if(lockId)locks.delete(lockId);}
     };
     const call=Promise.resolve().then(()=>referenceWrite?referenceMutation(execute):execute());

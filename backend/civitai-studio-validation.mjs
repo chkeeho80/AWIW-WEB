@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { studioReferenceSnapshot } from './civitai-studio-reference-evidence.mjs';
 
 export const MiB = 1024 * 1024;
 export const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
@@ -54,33 +55,7 @@ export function selectedGalleryIds(value, draft) {
 }
 
 export function resourceSnapshot(detail) {
-  const resources = new Map();
-  const add = value => {
-    const versionId = Number(value.versionId);
-    if (!Number.isSafeInteger(versionId) || versionId < 1) return;
-    const previous = resources.get(versionId);
-    resources.set(versionId, {
-      ...previous, versionId, type: value.type || previous?.type || '',
-      weight: previous?.weight ?? null, included: true,
-      name: value.name || previous?.name || '', versionName: value.versionName || previous?.versionName || '',
-    });
-  };
-  for (const reference of detail.metadata?.references || []) {
-    add({ versionId: reference.versionId, type: reference.kind, name: reference.name });
-  }
-  for (const relation of detail.relations || []) {
-    const remote = relation.remote;
-    if (remote && ['exact', 'resource'].includes(remote.confidence)) {
-      add({ versionId: remote.versionId, type: remote.type || relation.reference?.kind, name: remote.name, versionName: remote.version });
-      continue;
-    }
-    const candidates = (relation.candidates || []).filter(candidate => ['exact', 'resource'].includes(candidate.confidence) && candidate.provider?.versionId);
-    const versions = new Set(candidates.map(candidate => candidate.provider.versionId));
-    if (versions.size === 1) {
-      add({ versionId: candidates[0].provider.versionId, type: relation.reference?.kind, name: candidates[0].name });
-    }
-  }
-  return [...resources.values()].slice(0, 20);
+  return studioReferenceSnapshot(detail).resources;
 }
 
 export function parsedTrpc(raw) {

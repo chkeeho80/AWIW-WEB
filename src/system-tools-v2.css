@@ -108,50 +108,11 @@
 :root[data-ui=studio] #main .mh-review-sidebar .button.primary { width:100%; min-height:44px; font-size:14px; }
 :root[data-ui=studio] #main .mh-hub [hidden] { display:none!important; }
 /* Civitai Studio keeps its existing rich editor and explicit submission review. */
-:root[data-ui=studio] #main .studio-live { --panel-collapsed-width:44px; background:var(--background); gap:0; }
-:root[data-ui=studio] #main .civitai-studio-heading { display:none; }
-:root[data-ui=studio] #main .studio-topbar { min-height:48px; height:48px; padding:6px 22px; background:var(--background); border-color:var(--line-weak); }
-:root[data-ui=studio] #main .studio-topbar .filter-tabs { background:transparent; }
-:root[data-ui=studio] #main .studio-topbar .filter-tabs button { height:32px; font-size:13px; border-radius:8px; }
-:root[data-ui=studio] #main .studio-topbar .filter-tabs button[aria-pressed=true] { background:var(--surface-3); color:var(--ink); }
-:root[data-ui=studio] #main .studio-current-title { color:var(--muted); font-size:13px; }
-:root[data-ui=studio] #main .studio-layout { gap:0; border:0; border-radius:0; }
-:root[data-ui=studio] #main .civitai-region-main { border:0; border-radius:0; background:var(--surface); box-shadow:none; }
-:root[data-ui=studio] #main .studio-draft-navigation>.civitai-region-main { border-right:1px solid var(--line-weak); }
-:root[data-ui=studio] #main .civitai-region-heading { min-height:48px; padding:12px 16px; border-color:var(--line-weak); }
-:root[data-ui=studio] #main .civitai-region-heading>strong { font-size:14px; }
-:root[data-ui=studio] #main .studio-draft-search { margin:12px 14px; }
-:root[data-ui=studio] #main .studio-draft-search input { font-size:13px; border-radius:8px; }
-:root[data-ui=studio] #main .studio-shelf { padding:0 10px; }
-:root[data-ui=studio] #main .studio-draft-link { min-height:74px; padding:12px; border:0; border-radius:10px; background:transparent; }
-:root[data-ui=studio] #main .studio-draft-link[aria-pressed=true] { background:var(--surface-3); }
-:root[data-ui=studio] #main .studio-draft-link strong { font-size:14px; font-weight:500; }
-:root[data-ui=studio] #main .studio-draft-link small { font-size:12px; }
-:root[data-ui=studio] #main .studio-editor-scroll>.studio-authoring-layout { background:var(--background); }
-:root[data-ui=studio] #main .studio-article-main { background:var(--background); }
-:root[data-ui=studio] #main .studio-writing-toolbar { padding:7px 24px; gap:6px; border-color:var(--line-weak); background:var(--background); }
-:root[data-ui=studio] #main .studio-writing-toolbar .button { font-size:13px; min-height:30px; }
-:root[data-ui=studio] #main .studio-writing-toolbar [data-s-action=pick-body] { background:transparent; color:var(--accent-ink); }
-:root[data-ui=studio] #main .studio-article-page { min-height:0; overflow:auto; flex:1; padding:30px 36px; }
-:root[data-ui=studio] #main .studio-article-hero { position:relative; display:block; width:100%; max-width:860px; margin:0 auto 24px; padding:0; overflow:hidden; border:0; border-radius:12px; background:var(--surface-2); cursor:pointer; }
-:root[data-ui=studio] #main .studio-article-hero img { width:100%; height:200px; object-fit:cover; display:block; }
-:root[data-ui=studio] #main .studio-article-hero>span { position:absolute; left:12px; bottom:12px; padding:4px 8px; border-radius:4px; font-size:12px; color:#fff; background:#000a; }
-:root[data-ui=studio] #main .studio-article-title { display:block; width:100%; max-width:860px; margin:0 auto 8px; padding:0; border:0; }
-:root[data-ui=studio] #main .studio-article-title .field { display:block; font-size:0; }
-:root[data-ui=studio] #main .studio-article-title input { min-height:56px; height:auto; padding:8px 0; border:0; border-radius:0; font-size:30px; font-weight:650; background:transparent; }
-:root[data-ui=studio] #main .studio-article-main .studio-rich-host { display:block; min-height:360px; overflow:visible; padding:0; background:transparent; }
-:root[data-ui=studio] #main .studio-article-main .studio-rich-editor { max-width:860px; margin:0 auto; padding:12px 0 36px; font-size:15px; line-height:1.85; }
-:root[data-ui=studio] #main .studio-article-sidebar>.civitai-region-main { border-left:1px solid var(--line-weak); }
-:root[data-ui=studio] #main .studio-article-sidebar .civitai-region-content { padding:20px; }
-:root[data-ui=studio] #main .studio-article-tags { margin-bottom:20px; padding-bottom:18px; border-bottom:1px solid var(--line-weak); }
-:root[data-ui=studio] #main .studio-article-tools { grid-template-columns:90px minmax(0,1fr); gap:12px; }
-:root[data-ui=studio] #main .studio-article-sidebar :is(h3,.studio-panel-heading h3) { font-size:14px; }
-:root[data-ui=studio] #main .studio-article-sidebar :is(.field,.studio-help,.studio-article-tools label,.studio-local-templates) { font-size:12px; }
-:root[data-ui=studio] #main .studio-article-sidebar :is(input,select) { border-radius:8px; font-size:13px; min-height:36px; }
-:root[data-ui=studio] #main .studio-cover-preview { max-height:120px; }
-:root[data-ui=studio] #main .studio-submitbar { min-height:64px; padding:10px 24px; background:var(--surface); border-color:var(--line-weak); }
-:root[data-ui=studio] #main .studio-submitbar [data-s-action=review] { min-height:42px; background:var(--action-fill); color:var(--on-accent); border-color:transparent; border-radius:8px; font-size:14px; font-weight:600; }
-:root[data-ui=studio] #main .studio-submitbar .studio-state { font-size:12px; }
+/* Studio authoring has one owner in studio-civitai-publishing.css.
+ * Preserve the shared legacy region appearance for other Civitai pages only. */
+:root[data-ui=studio]:not([data-studio-page=civitai-studio]) #main .civitai-region-main { border:0; border-radius:0; background:var(--surface); box-shadow:none; }
+:root[data-ui=studio]:not([data-studio-page=civitai-studio]) #main .civitai-region-heading { min-height:48px; padding:12px 16px; border-color:var(--line-weak); }
+:root[data-ui=studio]:not([data-studio-page=civitai-studio]) #main .civitai-region-heading>strong { font-size:14px; }
 :root[data-ui=studio] #main :is(.cm-manager,.comfy-terminal) { --border:var(--line); --text:var(--ink); }
 :root[data-ui=studio] #main .cm-manager { padding:20px 24px; gap:18px; }
 :root[data-ui=studio] #main .cm-manager :is(.cm-package-list,.cm-package-detail,.cm-registry-detail,.cm-update-list) { background:var(--surface); }
@@ -167,7 +128,6 @@
 :root[data-ui=studio][data-ui-viewport=compact] #main .mh-review-sidebar>section { margin-bottom:12px; padding-bottom:12px; }
 :root[data-ui=studio][data-ui-viewport=compact] #main .mh-detail-heading { padding-inline:18px; }
 :root[data-ui=studio][data-ui-viewport=compact] #main .mh-detail-body { padding-inline:18px; }
-:root[data-ui=studio][data-ui-viewport=compact] #main .studio-article-page { padding:24px; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .comfy-launcher-runtime { display:flex; flex-direction:column; overflow:auto; height:auto; padding:12px; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .comfy-launcher-runtime>.cl-logs { min-height:440px; flex:none; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .mh-layout { display:flex; flex-direction:column; overflow:auto; }
@@ -176,6 +136,3 @@
 :root[data-ui=studio][data-ui-viewport=mobile] #main .mh-detail:has(>.mh-detail-main) { display:flex; flex-direction:column; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .mh-detail-main { min-height:450px; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .mh-review-sidebar { min-height:300px; border-left:0; }
-:root[data-ui=studio][data-ui-viewport=mobile] #main .studio-article-page { padding:20px 16px; }
-:root[data-ui=studio][data-ui-viewport=mobile] #main .studio-article-title input { font-size:24px; }
-:root[data-ui=studio][data-ui-viewport=mobile] #main .studio-topbar { padding-inline:14px; }

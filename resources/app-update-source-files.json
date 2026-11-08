@@ -579,8 +579,8 @@
     },
     {
       "path": "backend/civitai-studio-library.mjs",
-      "sha256": "fca7221b510bb371bdaf7f872a7a0970b5ea65384eeb5026e50ad4e6e3af7baf",
-      "size": 22606,
+      "sha256": "48d2ff43c6872748fbbebab19f44df4f21976696f5719e0259f48477fd713dde",
+      "size": 22712,
       "text": true
     },
     {
@@ -605,6 +605,12 @@
       "path": "backend/civitai-studio-portable.mjs",
       "sha256": "e342ad6e0dee61fae48f27275aab40eeed009d65c35ec89d2e02c2b9d090fc88",
       "size": 5433,
+      "text": true
+    },
+    {
+      "path": "backend/civitai-studio-reference-evidence.mjs",
+      "sha256": "c3b31a331dc54474fc58d8ddcafd9aa737f9bc92b0e052e5eb8d5b41babbd415",
+      "size": 5970,
       "text": true
     },
     {
@@ -639,14 +645,14 @@
     },
     {
       "path": "backend/civitai-studio-validation.mjs",
-      "sha256": "5ee3110707da76d9be733fdad12d2c834d27cb76b930cab215c2aecd28fbc6f3",
-      "size": 8931,
+      "sha256": "e60a92c42f3137100c1ac400871ccb02d7e43ec7527a988958174c685b14155f",
+      "size": 7637,
       "text": true
     },
     {
       "path": "backend/civitai-studio.mjs",
-      "sha256": "c7851b6c430d7a951dd2f83ccc9bf75c8cd3c1ad713abbc5138fc58d6e870b7f",
-      "size": 8892,
+      "sha256": "d9c3a3517ba44ddc04399a551d502dfabd3e79539ba7f83b016ad97169755b35",
+      "size": 9224,
       "text": true
     },
     {
@@ -8499,14 +8505,14 @@
     },
     {
       "path": "src/civitai-studio-layout.js",
-      "sha256": "3ee3f915b7d0c5c2acfeb5b369e8452fdf2a15241eb9df8bf60dfb3a8020ca2c",
-      "size": 15108,
+      "sha256": "c24eaaf1619aacd1e720c7a87a99eefb20b4730332a24393a3c4dae7c7fcb79b",
+      "size": 16350,
       "text": true
     },
     {
       "path": "src/civitai-studio-view.js",
-      "sha256": "203028804539ab181d4faa8750c3dda9b11dc6e528544be717d69cf7c16f2a0c",
-      "size": 32246,
+      "sha256": "915e0c245be6cc8ca6388a6a5f655fe95a0864b445ec77ad0372592a98699442",
+      "size": 32766,
       "text": true
     },
     {
@@ -8517,8 +8523,8 @@
     },
     {
       "path": "src/civitai-studio.js",
-      "sha256": "35476c001cfb913ad907d8ee7a7679e06f2481bbba595df984328bbbc2de6f3c",
-      "size": 47326,
+      "sha256": "b051f072724ae434612d9833b5068a053292eac874763036d97b5361565f9f94",
+      "size": 48968,
       "text": true
     },
     {
@@ -10683,8 +10689,8 @@
     },
     {
       "path": "src/studio-civitai-publishing.css",
-      "sha256": "fd6ed3d74db4822e5fef62470eddbaeb919f4115634840dc5d0c6760caf36f0b",
-      "size": 54356,
+      "sha256": "9aa35dd853b5647e07fb2167e98ccd336d81403fc8f5ce05b9bdcfd543f8ca01",
+      "size": 39083,
       "text": true
     },
     {
@@ -10760,6 +10766,12 @@
       "text": true
     },
     {
+      "path": "src/studio-header-menu.js",
+      "sha256": "87d8bfb6091012011a36306916961c73d211b89a09bb8267ad31a9a3d35d6c87",
+      "size": 1997,
+      "text": true
+    },
+    {
       "path": "src/studio-headings.css",
       "sha256": "6c132e59cdbb7cb4a3c0e80bb47843512570d825f36bf00046527d2677da2582",
       "size": 2985,
@@ -10803,8 +10815,8 @@
     },
     {
       "path": "src/studio-prompt-resize.js",
-      "sha256": "041cc2dfa537319370ef9ff51214e0f5c3b3a6bbfd4ca7852a3ef3cc77b0ef9e",
-      "size": 1091,
+      "sha256": "b15b5f89d588c9c448e38db4599a54a587693d94a781bd3b8dae9dc84b75288f",
+      "size": 1616,
       "text": true
     },
     {
@@ -10835,6 +10847,12 @@
       "path": "src/studio-sidebar.css",
       "sha256": "d6dea093d878f9092e0f24b25e305aea68d3d2c40474d8ab5c72c7d5e33ace85",
       "size": 9795,
+      "text": true
+    },
+    {
+      "path": "src/studio-title-sizing.js",
+      "sha256": "b2bf964cb29041789a92ebbbc8244a5fa0108286c06f6b00bf740727d890ce60",
+      "size": 1150,
       "text": true
     },
     {
@@ -10905,8 +10923,8 @@
     },
     {
       "path": "src/system-tools-v2.css",
-      "sha256": "f4d06fb96a212967a619aee7c7172d70eac23b78936c91758cf20e1073622e46",
-      "size": 21301,
+      "sha256": "37cb2363fa468b8cf9bc462fabb3956235a377cc4e027c120f4571df3159fc15",
+      "size": 16301,
       "text": true
     },
     {
