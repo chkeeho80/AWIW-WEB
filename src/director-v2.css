@@ -67,8 +67,6 @@
 :root[data-ui=studio] #main .ff-document-menu .composer-work-tab-button { flex:1; text-align:left; }
 :root[data-ui=studio] #main .ff-document-menu .composer-workbar-tools { margin-left:auto; }
 :root[data-ui=studio] #main .ff-document-menu .ff-menu-action { display:flex; align-items:center; gap:10px; width:100%; min-height:34px; padding:7px 10px; margin:0; border:0; background:transparent; text-align:left; justify-content:flex-start; font-size:13px; }
-:root[data-ui=studio] #main .ff-work-status { display:inline-flex; align-items:center; flex:none; padding:3px 9px; border-radius:999px; background:var(--surface-3); color:var(--muted); font-size:12px; white-space:nowrap; }
-:root[data-ui=studio] #main .ff-work-status.is-running { background:var(--studio-blue-soft,#152640); color:var(--studio-blue,#7fb2ff); }
 :root[data-ui=studio] #main .ff-header-actions { display:flex; align-items:center; gap:3px; margin-left:auto; min-width:0; }
 :root[data-ui=studio] #main .ff-header-actions>:is(.button,.composer-icon-button) { width:32px; height:32px; min-height:32px; padding:6px; border-color:transparent; background:transparent; color:var(--muted); }
 :root[data-ui=studio] #main .ff-workspace .ff-body { grid-template-columns:clamp(250px,var(--ff-chat-size,320px),32%) minmax(240px,1fr) clamp(280px,var(--ff-detail-region-size,360px),34%); }
@@ -76,10 +74,10 @@
 :root[data-ui=studio] #main .ff-workspace .ff-body.ff-no-chat { grid-template-columns:minmax(0,1fr); }
 :root[data-ui=studio] #main .ff-workspace .ff-center { padding:14px 20px 12px; gap:12px; }
 :root[data-ui=studio] #main .ff-workspace .ff-view-tabs { display:none; }
-:root[data-ui=studio] #main .ff-phases { display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:10px 14px; padding:12px 16px; flex:none; border:1px solid var(--line-weak); border-radius:12px; background:var(--surface); overflow:auto; }
+:root[data-ui=studio] #main .ff-phases { display:grid; grid-template-columns:repeat(auto-fit,minmax(82px,1fr)); gap:10px 12px; padding:12px 16px; flex:none; border:1px solid var(--line-weak); border-radius:12px; background:var(--surface); overflow:auto; }
 :root[data-ui=studio] #main .ff-phase { min-width:0; display:grid; gap:8px; }
-:root[data-ui=studio] #main .ff-phase>div { display:flex; align-items:flex-start; justify-content:space-between; gap:5px; min-width:0; font-size:12px; }
-:root[data-ui=studio] #main .ff-phase strong { min-width:0; font-weight:500; line-height:1.35; color:var(--ink); overflow-wrap:anywhere; }
+:root[data-ui=studio] #main .ff-phase>div { display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0; font-size:12px; white-space:nowrap; }
+:root[data-ui=studio] #main .ff-phase strong { min-width:0; font-weight:500; line-height:1.35; color:var(--ink); overflow:hidden; text-overflow:ellipsis; }
 :root[data-ui=studio] #main .ff-phase span { flex:none; color:var(--muted); font-size:11px; white-space:nowrap; }
 :root[data-ui=studio] #main .ff-phase progress { appearance:none; width:100%; height:4px; border:0; border-radius:3px; overflow:hidden; background:var(--line); }
 :root[data-ui=studio] #main .ff-phase progress::-webkit-progress-bar { background:var(--line); }
@@ -95,10 +93,10 @@
 :root[data-ui=studio] #main .ff-workspace .fm-viewport { border:1px solid var(--line-weak); border-radius:14px; background-color:var(--surface-low,var(--background)); background-image:radial-gradient(var(--line-weak) .8px,transparent .9px); background-size:22px 22px; }
 :root[data-ui=studio] #main .ff-workspace .fm-column { top:15px; width:152px; padding-bottom:10px; border-bottom:1px solid var(--line-weak); font-size:12px; }
 :root[data-ui=studio] #main .ff-workspace .fm-node { padding:9px; gap:7px; border-radius:11px; }
-:root[data-ui=studio] #main .ff-workspace .fm-node.is-linked { border-color:color-mix(in srgb,var(--accent) 38%,var(--line)); box-shadow:inset 3px 0 var(--accent); }
+:root[data-ui=studio] #main .ff-workspace .fm-node.is-linked { border-width:1px; border-color:color-mix(in srgb,var(--accent) 38%,var(--line)); box-shadow:none; }
 :root[data-ui=studio] #main .ff-workspace .fm-node.is-retained:not([aria-pressed=true]) { opacity:.64; }
 :root[data-ui=studio] #main .ff-workspace .fm-node.is-warning { border-color:color-mix(in srgb,var(--warning,#f2c25a) 50%,var(--line)); }
-:root[data-ui=studio] #main .ff-workspace .fm-node[aria-pressed=true] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); opacity:1; }
+:root[data-ui=studio] #main .ff-workspace .fm-node[aria-pressed=true] { border-width:1px; border-color:var(--accent); box-shadow:none; opacity:1; }
 :root[data-ui=studio] #main .ff-workspace .fm-card-preview { display:block; width:100%; height:84px; object-fit:cover; border-radius:7px; background:var(--surface-3); }
 :root[data-ui=studio] #main .ff-workspace .fm-card-title { display:flex; align-items:center; gap:7px; min-width:0; width:100%; }
 :root[data-ui=studio] #main .ff-workspace .fm-card-title strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:500; }
@@ -149,10 +147,11 @@
 :root[data-ui=studio] #main .ff-workspace .fc-queue>summary { display:flex; align-items:center; gap:8px; font-size:11px; }
 :root[data-ui=studio] #main .ff-workspace .fc-queue-preview { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
 :root[data-ui=studio] #main .ff-workspace .fc-editor { border:0; border-top:1px solid var(--line-weak); border-radius:0; margin:0 -18px -16px; padding:12px 18px 16px; background:transparent; gap:8px; }
-:root[data-ui=studio] #main .ff-workspace .fc-target-bar { justify-content:space-between; }
-:root[data-ui=studio] #main .ff-workspace .fc-target { font-size:12px; max-width:75%; }
+:root[data-ui=studio] #main .ff-workspace .fc-target-bar { justify-content:space-between; flex-wrap:nowrap; min-width:0; gap:6px; }
+:root[data-ui=studio] #main .ff-workspace .fc-target { flex:1 1 auto; min-width:0; max-width:none; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 :root[data-ui=studio] #main .ff-workspace .fc-target-bar:has(.button:not([hidden])) .fc-target { color:var(--accent); padding:2px 7px; border-radius:6px; background:var(--accent-soft); }
-:root[data-ui=studio] #main .ff-workspace .fc-target-bar .button { margin-left:auto; }
+:root[data-ui=studio] #main .ff-workspace .fc-target-bar .fc-clear-target-icon { display:grid; place-items:center; flex:0 0 24px; width:24px; height:24px; min-height:24px; margin:0; padding:4px; border-color:transparent; background:transparent; }
+:root[data-ui=studio] #main .ff-workspace .fc-clear-target-icon>.icon { width:14px; height:14px; }
 :root[data-ui=studio] #main .ff-workspace .fc-composer { display:grid; gap:6px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
 :root[data-ui=studio] #main .ff-workspace .fc-editor textarea { min-height:42px; height:44px; padding:0; max-height:160px; font-size:14px; }
 :root[data-ui=studio] #main .ff-workspace .fc-continuation-control { font-size:11px; }
@@ -189,7 +188,6 @@
 :root[data-ui=studio] #main .ff-workspace .fm-film-detail .fm-detail-actions>.button { min-height:34px; font-size:12px; justify-content:center; }
 :root[data-ui=studio] #main .ff-workspace .fm-film-detail .fm-detail-actions>.fm-discuss-primary { grid-column:1/-1; border-color:color-mix(in srgb,var(--accent) 50%,var(--line)); color:var(--accent); }
 :root[data-ui=studio][data-ui-viewport=compact] #main .ff-workspace .ff-body { grid-template-columns:minmax(230px,27%) minmax(240px,1fr) minmax(280px,30%); position:relative; }
-:root[data-ui=studio][data-ui-viewport=compact] #main .ff-header-actions>a,:root[data-ui=studio][data-ui-viewport=compact] #main .ff-work-status { display:none; }
 :root[data-ui=studio][data-ui-viewport=compact] #main .ff-workspace .fm-toolbar-hint { display:none; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-body { display:flex; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-center { padding:12px; min-height:600px; }

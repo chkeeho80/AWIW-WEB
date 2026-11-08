@@ -2,6 +2,8 @@ import {registerMessages} from '../i18n.js';
 
 registerMessages('directorFilmChat', {
   en: {
+    column_story:'Story',column_reference:'References',column_shot:'Scene',column_take:'Clips',column_review:'Review',column_sound:'Sound',column_result:'Result',
+    compactTarget:'For: {title}',
     fullscreenMap:'Full screen map',exitFullscreenMap:'Exit full screen',recordedText:'Saved text',reviewValidity:'Current validity not rechecked',
     approvalPolicy:'Approval mode',approvalNeedsConnection:'Connect to configure',approvalUnavailable:'Not supported',approvalNeedsRoom:'Connect an AI to configure permissions for this conversation.',approvalUnsupported:'Remembered permissions are unavailable for this conversation. Individual approval requests still apply.',approvalReadOnly:'This conversation is read-only. Its saved permissions are preserved.',
     statusSaved:'Saved',statusRunning:'In progress',statusQueued:'Queued',statusFailed:'Failed',statusRecordedFail:'Recorded · changes needed',statusRecordedUncertain:'Recorded · uncertain',statusRecordedPass:'Recorded pass · not revalidated',statusNotGenerated:'Not generated',statusLinked:'Linked',statusPlanned:'Planned',statusUnverified:'Not verified',statusRecorded:'Recorded',takeNumber:'Take {number}',recordedStatus:'Recorded status',recordedSceneId:'Scene identity',preparedEvidence:'Prepared evidence',recordedReview:'Recorded review',recordedDecision:'Recorded decision',soundDirection:'Sound direction',generatedReference:'Generated reference',
@@ -29,6 +31,8 @@ registerMessages('directorFilmChat', {
     queueMessage:'Add to queue', queuedNotice:'Your message was saved to this film’s queue.', queueTitle:'Message queue', queue_accepted:'Queued', queue_queued:'Queued', queue_reviewing:'Working', queue_reviewed:'Handled', queue_needs_review:'Needs review', queue_paused:'Paused', queue_dismissed:'Dismissed', queue_error:'Request failed', resumeQueue:'Resume request', resumeSelected:'Review selected material', dismissQueue:'Dismiss', queueLimit:'The message queue is full. Resume or dismiss a waiting message first.', queueTarget:'Saved target: {title}'
   },
   ko: {
+    column_story:'이야기',column_reference:'참조',column_shot:'장면',column_take:'클립',column_review:'검토',column_sound:'소리',column_result:'결과',
+    compactTarget:'대상: {title}',
     fullscreenMap:'지도 전체 화면',exitFullscreenMap:'전체 화면 닫기',recordedText:'저장 원문',reviewValidity:'현재 유효성 미확인',
     approvalPolicy:'승인 방식',approvalNeedsConnection:'연결 후 설정',approvalUnavailable:'지원 안 됨',approvalNeedsRoom:'AI를 연결한 후 이 대화의 실행 승인을 설정할 수 있어요.',approvalUnsupported:'이 대화는 항상 허용 설정을 지원하지 않아요. 필요한 작업은 계속 개별 확인해요.',approvalReadOnly:'읽기 전용 대화예요. 저장된 승인 설정은 그대로 유지해요.',
     statusSaved:'저장됨',statusRunning:'진행 중',statusQueued:'대기 중',statusFailed:'실패',statusRecordedFail:'저장된 판단 · 수정 필요',statusRecordedUncertain:'저장된 판단 · 확인 필요',statusRecordedPass:'통과 기록 · 재검증 전',statusNotGenerated:'아직 생성 전',statusLinked:'연결됨',statusPlanned:'계획됨',statusUnverified:'미확인',statusRecorded:'기록됨',takeNumber:'테이크 {number}',recordedStatus:'저장된 상태',recordedSceneId:'장면 식별자',preparedEvidence:'준비된 확인 자료',recordedReview:'저장된 검수',recordedDecision:'저장된 연출 판단',soundDirection:'소리 지시',generatedReference:'생성한 참조',
