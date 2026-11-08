@@ -6,9 +6,7 @@ import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterStudioSync } from './character-studio-sync.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { createComposerWorkSession } from './composer-work-session.js';
-import { createComposerHomePainter } from './composer-home-dom.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
-import { renderDirectorStart, bindDirectorStartThumbnails } from './director-start.js';
 import { createProductionMediaPreview, productionPreviewMediaUrl } from './production-media-preview.js';
 import { createFolderPicker } from './folder-picker.js';
 import { relativeOutputFolder } from './composer-prompt-tools.js';
@@ -39,7 +37,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   let host,page,workbar,events,works,characterSync,epoch=0,setupRead=0,mountReady=false;
   let loading=false,submitting=false,characters=[],environments=[],catalog=null,error='',snapshotExtras={},setupWorkId='',castPickerOpen=false,selectedExampleId='';
   let production=null,productionKey='',selectedAssetId='',pollTimer=null,pollPromise=null,pollFailures=0;
-  const paintHome=createComposerHomePainter(),detailStates=new Map();
+  const detailStates=new Map();
   const preview=createProductionMediaPreview({getRoot:()=>host,labels:name=>tr(name==='preview'?'viewLarger':name==='close'?'closePreview':'previewError')});
   const folderPicker=createFolderPicker({icon});
   try{
@@ -48,7 +46,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
     if(expectedRaw!==null){const saved=JSON.parse(expectedRaw);draft=normalizeInfluencerDraft(saved);originalDraft=copy(saved);appliedDraft=JSON.stringify(draft);}
   }catch(cause){initialError=cause.message;storageError=initialError;}
   const busy=()=>loading||submitting;
-  const current=()=>characters.find(item=>item.id===draft.characterId)||(!draft.characterId?characters[0]:undefined);
+  const current=()=>characters.find(item=>item.id===draft.characterId);
   const executionEnvironment=()=>newComposerEnvironment(environments,draft.environmentId).environmentId||'';
   const references=()=>selectInfluencerReferences(current(),draft);
   const recipe=()=>catalog?.recipes?.find(item=>item.id===INFLUENCER_RECIPE_ID);
@@ -79,12 +77,14 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
     let legacyWorkId;
     if(expectedRaw&&!initialError){const digest=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(expectedRaw));legacyWorkId='influencer-legacy-'+[...new Uint8Array(digest)].map(value=>value.toString(16).padStart(2,'0')).join('');}
     works=createComposerWorkSession({kind:'ai-influencer',storage,store:readOnly?null:workStore,hasLegacyWork:Boolean(expectedRaw&&!initialError),legacyWorkId,legacyTitle:draft.name||tr('untitled'),getSnapshot:snapshot,
+      deferEmptyWork:true,hasAuthoredContent:value=>Boolean(value.resultAssetId||value.draft?.characterId||['name','location','action','dialogue','promptOverride'].some(key=>value.draft?.[key]?.trim())),
+      isAuthoringAction:target=>['character','preset','apply-example','reset','reset-prompt'].includes(target.closest('[data-ai-action]')?.dataset.aiAction),
       applySnapshot:async value=>{
         const activeId=works?.getActiveId();draft=normalizeInfluencerDraft(value.draft);originalDraft=copy(value.draft);appliedDraft=JSON.stringify(draft);
         snapshotExtras={...value};delete snapshotExtras.draft;setupWorkId='';castPickerOpen=false;selectedExampleId='';
         if(production?.workId!==activeId){production=null;selectedAssetId='';}render();if(host&&works.hasCurrent())await refresh();
       },
-      createSnapshot:()=>({draft:createInfluencerDraft({characterId:characters[0]?.id||'',environmentId:newComposerEnvironment(environments,draft.environmentId).environmentId||''})}),isBusy:busy,toast,onChange:workChanged});
+      createSnapshot:()=>({draft:createInfluencerDraft()}),isBusy:busy,toast,onChange:workChanged,onLastClose:()=>works.createWork()});
   }
   function productionView(){
     const savedId=snapshotExtras.resultAssetId,view=production||{},seen=new Set();
@@ -119,7 +119,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
     rememberDetails();workbar.hidden=!works.hasCurrent();workbar.innerHTML=works.hasCurrent()?works.render({toolsHtml:workTools()}):'';
     host.querySelector('.ai-influencer').classList.toggle('aii-home',!works.hasCurrent());page.dataset.workId=workId;
     if(!works.hasCurrent()){
-      clearTimeout(pollTimer);productionKey='';paintHome(page,renderDirectorStart({kind:'ai-influencer',workActionPrefix:'ai',items:works.getRecentItems().map(influencerRecentWork),openAttributes:'data-work-action="open"',newAttributes:'data-work-action="new"',disabled:!works.canCreateWork(),statusHtml:initialError?esc(initialError):''}));works.paint();return;
+      clearTimeout(pollTimer);productionKey='';page.replaceChildren(createWorkspaceLoading({document:page.ownerDocument,label:t('shell.workspaceLoading'),className:'aii-entry-loading'}));works.paint();return;
     }
     const props=viewProps(),key=mediaKey(props),workspace=same&&key===productionKey?page.querySelector('.aii-workspace'):null;
     if(workspace){
@@ -218,7 +218,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   }
   async function action(node){
     const name=node.dataset.aiAction,id=node.dataset.id||node.dataset.value;
-    if(name==='ai-create'){if(readOnly||busy()||!works?.hasCurrent())return;const workId=works.getActiveId();await flushCurrent(workId);if(host&&works.getActiveId()===workId)navigate('director/ai-influencer?view=ai&work='+encodeURIComponent(workId));return;}
+    if(name==='ai-create'){if(readOnly||busy()||!works?.hasCurrent())return;const workId=works.getActiveId();if(works.isTransient()){navigate('director/ai-influencer?view=ai&newWork=1');return;}await flushCurrent(workId);if(host&&works.getActiveId()===workId)navigate('director/ai-influencer?view=ai&work='+encodeURIComponent(workId));return;}
     if(name==='open'){if(!busy())await works.openWork(node.dataset.aiProject);return;}
     if(name==='studio'){navigate('composer','character-studio');return;}
     if(name==='copy'){await host.ownerDocument.defaultView.navigator.clipboard.writeText(prompt());toast(tr('copied'));return;}
@@ -241,19 +241,25 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
     unmount();host=target;events=new host.ownerDocument.defaultView.AbortController();const signal=events.signal;
     host.innerHTML='<div class="ai-influencer creation-workbench"><div data-ai-workbar></div><div class="aii-body"><main data-ai-page></main></div></div>';
     page=host.querySelector('[data-ai-page]');workbar=host.querySelector('[data-ai-workbar]');
-    bindDirectorStartThumbnails(host,{signal});render();
+    render();
     host.addEventListener('click',event=>{const node=event.target.closest('[data-ai-action]');if(node&&!node.disabled)void action(node).catch(cause=>{error=cause.message;toast(error,{kind:'error'});paintStatus();});},{signal});
     host.addEventListener('input',event=>{const node=event.target;if(readOnly||busy()||!node.matches('[data-ai-field]')||node.tagName==='SELECT'||node.type==='checkbox')return;setField(node);},{signal});
     host.addEventListener('change',event=>{const node=event.target;if(readOnly||busy()||!node.matches('[data-ai-field]')||node.disabled)return;if(node.tagName==='SELECT'||node.type==='checkbox'){const environment=node.dataset.aiField==='environmentId';setField(node);if(environment)void refresh();}else if(node.type==='number')render();},{signal});
     host.ownerDocument.addEventListener('visibilitychange',()=>{if(host?.ownerDocument.visibilityState==='hidden')clearTimeout(pollTimer);else void readProduction();},{signal});
-    const parameters=new URLSearchParams((host.ownerDocument.defaultView.location.hash||'').split('?')[1]||''),requestedCharacter=parameters.get('characterId'),requestedWork=parameters.get('work')||parameters.get('workId'),own=epoch;
-    return prepareWorks().then(async()=>{if(own!==epoch||!host)return;await works.mount(host,{restoreCurrent});if(own!==epoch||!host)return;mountReady=true;render();
-      if(!restoreCurrent&&identifier(requestedWork)){if(workStore)await works.recover();if(!await works.openWork(requestedWork))toast(tr('workUnavailable'),{kind:'error'});}
-      else if(!restoreCurrent&&identifier(requestedCharacter))await works.createWork({snapshot:{draft:createInfluencerDraft({characterId:requestedCharacter})},title:tr('untitled')});
-      else if(works.hasCurrent()&&setupWorkId!==works.getActiveId())await refresh();if(own===epoch&&host)render();
+    const win=host.ownerDocument.defaultView,entryHash=win.location.hash,parameters=new URLSearchParams(entryHash.split('?')[1]||''),requestedCharacter=parameters.get('characterId')||parameters.get('character'),requestedWork=parameters.get('work')||parameters.get('workId'),own=epoch;
+    return prepareWorks().then(async()=>{if(own!==epoch||!host)return;await works.mount(host,{restoreCurrent});if(own!==epoch||!host)return;
+      let consumed=false;
+      if(identifier(requestedWork)){if(workStore)await works.recover();if(!await works.openWork(requestedWork))toast(tr('workUnavailable'),{kind:'error'});}
+      else if(identifier(requestedCharacter))consumed=await works.createWork({snapshot:{draft:createInfluencerDraft({characterId:requestedCharacter})},title:tr('untitled')});
+      else if(parameters.get('newWork')==='1')consumed=await works.createWork();
+      if(own!==epoch||!host)return;if(!works.hasCurrent())await works.createWork();
+      if(works.hasCurrent()&&setupWorkId!==works.getActiveId())await refresh();if(own===epoch&&host){
+        if(consumed&&win.location.hash===entryHash){for(const key of ['characterId','character','newWork'])parameters.delete(key);win.history.replaceState(win.history.state,'',entryHash.split('?')[0]+(parameters.size?'?'+parameters:''));}
+        mountReady=true;render();
+      }
     }).catch(cause=>{if(own===epoch&&host){error=cause.message;page.textContent=error;}});
   }
   function unmount(){epoch++;setupRead++;clearTimeout(pollTimer);pollPromise=null;setupWorkId='';mountReady=false;preview.close();folderPicker.cancel();works?.unmount();events?.abort();loading=false;submitting=false;host=null;page=null;workbar=null;}
-  function showHome(){if(!host||busy())return false;if(works?.showHome()===false)return false;render();return true;}
+  function showHome(){if(!host||busy())return false;if(works?.showHome()===false)return false;void works.createWork().catch(cause=>{error=cause.message;render();});return true;}
   return {mount,unmount,showHome};
 }

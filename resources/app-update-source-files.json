@@ -8115,8 +8115,8 @@
     },
     {
       "path": "src/ai-influencer-create.js",
-      "sha256": "06e3d26ca396671cb998736987bf900fff25ff6f62c1263756382c498e62f615",
-      "size": 15096,
+      "sha256": "b4ba6e65b490ee9e016b3861fbfcde0a63af784965338eee51eac2db1321dc9d",
+      "size": 16528,
       "text": true
     },
     {
@@ -8139,8 +8139,8 @@
     },
     {
       "path": "src/ai-influencer.js",
-      "sha256": "858cfc3fa070aeb3bdd9a84eccc1ea1ba790a5457ed2263cf7dea286f063b848",
-      "size": 27934,
+      "sha256": "0cfe2920e2f03e23cd786661a94acfa754b8a1a2c1364b8fc353384e6eecc009",
+      "size": 28376,
       "text": true
     },
     {
@@ -8163,8 +8163,8 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "982763e525fa6bb50c9b9613ef4a3617436b69e1459be4a7b1dfee27f9fc3844",
-      "size": 32234,
+      "sha256": "4a18a40f0efc14332f9d974099411c63be1e6d0d6ec5c256acc85ec9111e75b9",
+      "size": 32415,
       "text": true
     },
     {
@@ -9303,32 +9303,32 @@
     },
     {
       "path": "src/director-film-chat.js",
-      "sha256": "bc52de1446f2e9bd864afd2e89ea72f90e87968e803a51f85aee7dfc7341ea9d",
-      "size": 36309,
+      "sha256": "87b0d2956cb6e64251d214095099abf18064e5cfe167822f76101386f8b08309",
+      "size": 38534,
       "text": true
     },
     {
       "path": "src/director-film-workspace.js",
-      "sha256": "fa5972434295e5ab8833d3dfc6881d906409dc126c9b98ff31b063396d7d7c6a",
-      "size": 43319,
+      "sha256": "a87a2365becb001092e7eae919d0eaa4efb83fb8d7167e82319831af0942f4e4",
+      "size": 44124,
       "text": true
     },
     {
       "path": "src/director-saved-v2.css",
-      "sha256": "cd55a7a76b0635ea4a7ae1e6b7da8f46fe13fe7c55100d242fd56a8bb78f1dc8",
-      "size": 10854,
+      "sha256": "0584936434ff9c4b8fd45e2f41a7d6351eb75c4ca5d62a38fbc1035b70c99e77",
+      "size": 11383,
       "text": true
     },
     {
       "path": "src/director-saved-view.js",
-      "sha256": "3c0bfeed3a8d8e5a1b3cb63c81bdcfbc14183b44d3802fe84876ab4c0c4d7904",
-      "size": 11103,
+      "sha256": "ec27292b0414fdaef827b46d4bc1a9ff17f5c9a3192af635b1508465140e1ad6",
+      "size": 13982,
       "text": true
     },
     {
       "path": "src/director-saved-workspace.js",
-      "sha256": "3a5f3dd408d29852296b2da1232fbd0e59a2e2d16549ab94724ceb9410bc70ca",
-      "size": 7538,
+      "sha256": "2be6f82386eacb534e4b58ca85d1df342abe6050e5e7167f6070f9b7281d2b36",
+      "size": 8483,
       "text": true
     },
     {
@@ -10059,8 +10059,8 @@
     },
     {
       "path": "src/locales/director-film-workspace.js",
-      "sha256": "b7f18670ced6ae2f732900cd668829e37e6ea9b22e18e8261f3da8983161d0fd",
-      "size": 7239,
+      "sha256": "82b31a4e7ffa8f60aa8784d4a0979f65a6198c005e00305ba93cf70c47d75b92",
+      "size": 7188,
       "text": true
     },
     {

@@ -13,11 +13,11 @@ const approvalMode=value=>['ask','read','actions'].includes(value)?value:'ask';
 
 // This controller owns one work-bound view. Entering it only reads saved state;
 // opening a conversation, sending and approvals require an explicit action.
-export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventSourceFactory,readTimeoutMs=8000,reconnectDelays=[4000,8000,16000],onChanged=()=>{},onClearTarget=()=>{},apiBase='/api/director/projects',translate=defaultTr,readOnly=false,beforeWrite}={}) {
+export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventSourceFactory,readTimeoutMs=8000,reconnectDelays=[4000,8000,16000],onChanged=()=>{},onClearTarget=()=>{},apiBase='/api/director/projects',translate=defaultTr,readOnly=false,beforeWrite,ensureWork}={}) {
   if(!['/api/director/projects','/api/ai-influencer/works'].includes(apiBase))throw new TypeError('Choose a supported work chat owner.');
   const tr=translate,providerName=id=>id==='claude'?'Claude':id==='codex'?'Codex':tr('system');
   let host,refs={},listeners,reader,stream,readTimer,refreshTimer,reconnectTimer,epoch=0,serial=0,deltaRevision=0,reconnectAttempt=0;
-  let work=null,snapshot=null,messages=new Map(),messageNodes=new Map(),interactionNodes=new Map(),loading=false,nearBottom=true,connection='',error='',continueToFinal=false;
+  let work=null,snapshot=null,messages=new Map(),messageNodes=new Map(),interactionNodes=new Map(),loading=false,nearBottom=true,connection='',error='',continueToFinal=false,preparation=null;
   const drafts=new Map(),writes=new Map(),unconfirmed=new Map(),writeErrors=new Map(),targets=new Map(),approvalDrafts=new Map();
   const node=(tag,className='',value='')=>{const element=host.ownerDocument.createElement(tag);element.className=className;element.textContent=value;return element;};
   const current=(own,id)=>Boolean(host&&epoch===own&&work?.id===id&&!work.deletedAt);
@@ -28,7 +28,7 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
   const pendingCount=()=>queueItems().filter(item=>['accepted','queued','paused','needs-review'].includes(item.state)).length;
   const selectedTarget=()=>work?targets.get(work.id):null;
   const continuationAvailable=()=>apiBase==='/api/director/projects'&&snapshot?.stage==='work-conversation'&&!selectedTarget();
-  const busy=()=>Boolean(work&&writes.has(work.id));
+  const busy=()=>Boolean(work&&(writes.has(work.id)||preparation?.id===work.id));
   const ready=()=>Boolean(!readOnly&&work&&!work.deletedAt&&snapshot?.conversation&&!loading&&!busy()&&!unconfirmed.has(work.id));
   const button=(label,action)=>{const result=node('button','button',label);result.type='button';result.dataset.fcAction=action;return result;};
 
@@ -74,7 +74,10 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
     cancelRead();const own=epoch,id=work.id,sequence=serial,startedAt=deltaRevision;
     const Controller=host.ownerDocument.defaultView.AbortController;reader=new Controller();const controller=reader;let expired=false;
     readTimer=setTimeout(()=>{expired=true;controller.abort();},readTimeoutMs);loading=!snapshot;renderState();
-    try{const value=await request(url(id),undefined,{signal:controller.signal});if(!current(own,id)||sequence!==serial)return;applySnapshot(value,{startedAt});error='';if(attach&&snapshot.conversation&&!stream)openStream();}
+    try{const value=await request(work.draft?'/api/synavique/health':url(id),undefined,{signal:controller.signal});if(!current(own,id)||sequence!==serial)return;
+      // An unsaved work has no chat endpoint. Read shared CLI readiness without
+      // creating a project, conversation, message or provider run.
+      applySnapshot(work.draft?{projectId:id,revision:0,conversation:null,messages:[],running:false,providers:(Array.isArray(value.providers)?value.providers:[]).filter(item=>providers.includes(item.id)).map(item=>({id:item.id,installed:item.installed===true,authenticated:item.authenticated===true,supported:item.supported!==false,authMode:item.authMode}))}:value,{startedAt});error='';if(attach&&snapshot.conversation&&!stream)openStream();}
     catch(failure){if(current(own,id)&&sequence===serial&&(failure.name!=='AbortError'||expired))error=expired?tr('timeout'):failure.message;}
     finally{if(current(own,id)&&sequence===serial){clearTimeout(readTimer);readTimer=null;reader=null;loading=false;render();}}
   }
@@ -169,7 +172,7 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
   }
   function render(){renderState();renderMessages();renderInteractions();renderQueue();}
   async function mutate(kind,body,endpoint='',pins={}){
-    if(readOnly||!host||!work||work.deletedAt||busy()||kind!=='stop'&&unconfirmed.has(work.id)&&!pins.retry)return;
+    if(readOnly||!host||!work||work.draft||work.deletedAt||busy()||kind!=='stop'&&unconfirmed.has(work.id)&&!pins.retry)return;
     const own=epoch,id=work.id,token={kind,...body,...pins};writes.set(id,token);writeErrors.delete(id);cancelRead();error='';render();let sent=false;
     try{
       if(beforeWrite&&!pins.retry&&['open','message','queue'].includes(kind)){await beforeWrite({workId:id,kind});if(!current(own,id))return;const saved=await request(url(id));if(!current(own,id))return;applySnapshot(saved);if(Number.isSafeInteger(body.expectedRevision))body={...body,expectedRevision:snapshot.revision};}
@@ -181,15 +184,36 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
     finally{writes.delete(id);if(host&&work?.id===id){render();void refresh({attach:true});}}
   }
   function send(){if(!ready()||selectedTarget()?.stale||pendingCount()>=8||!refs.prompt.value.trim())return;const content=refs.prompt.value.trim(),requestId=host.ownerDocument.defaultView.crypto.randomUUID(),target=targetRef(selectedTarget()?.target);void mutate('message',{requestId,expectedRevision:snapshot.revision,content,...(target?{target}:{}),...(continuationAvailable()&&continueToFinal?{continuationScope:'complete-work'}:{})},'/messages');}
+  async function connect(){
+    const provider=refs.provider.value;
+    if(readOnly||!work||busy()||loading||work.deletedAt||!snapshot?.providers?.some(item=>item.id===provider&&providers.includes(item.id)&&item.supported!==false&&item.installed&&item.authenticated))return;
+    if(!work.draft){void mutate('open',{provider,expectedRevision:snapshot.revision});return;}
+    if(typeof ensureWork!=='function')return;
+    const pending={id:work.id,epoch,host};preparation=pending;cancelRead();renderState();
+    try{
+      const saved=await ensureWork({workId:pending.id,kind:'open'});
+      if(preparation!==pending||!current(pending.epoch,pending.id)||host!==pending.host)return;
+      if(!validId(saved?.id)||saved.draft||saved.deletedAt||!Number.isSafeInteger(saved.revision)||saved.revision<0)throw new Error(tr('error'));
+      // The owner may acknowledge the same transient id while saving. Film
+      // owners can instead return a newly assigned durable id. Neither path
+      // permits a late acknowledgement to attach to a different selected work.
+      preparation=null;update(saved);onChanged(saved.id);
+      const own=epoch,id=work.id;await refresh();
+      if(!current(own,id)||!snapshot||snapshot.conversation||busy()||unconfirmed.has(id))return;
+      if(!snapshot.providers?.some(item=>item.id===provider&&providers.includes(item.id)&&item.supported!==false&&item.installed&&item.authenticated))return;
+      void mutate('open',{provider,expectedRevision:snapshot.revision});
+    }catch(failure){if(preparation===pending&&current(pending.epoch,pending.id)){error=failure.message;renderState();}}
+    finally{if(preparation===pending){preparation=null;if(current(pending.epoch,pending.id))renderState();}}
+  }
   function queueAction(requestId,decision){const item=queueItems().find(entry=>entry.requestId===requestId);if(!ready()||!item||!['resume','dismiss'].includes(decision))return;if(decision==='resume'&&(running()||!['paused','needs-review'].includes(item.state)||selectedTarget()?.stale||item.state==='needs-review'&&targetRef(item.target)&&!selectedTarget()))return;const target=decision==='resume'&&item.state==='needs-review'&&targetRef(item.target)?targetRef(selectedTarget()?.target):null;void mutate('queue',{decision,expectedRevision:snapshot.revision,...(target?{target}:{})},'/queue/'+encodeURIComponent(requestId),{queueRequestId:requestId,previousState:item.state});}
   function setTarget(selection){if(!host||!work||selection&&selection.projectId!==work.id)return;if(!selection){targets.delete(work.id);}else{const target=targetRef(selection.target);if(!target)return;targets.set(work.id,{target,title:text(selection.title)||tr('wholeFilm'),kind:selection.kind,stale:Boolean(selection.stale)});}renderState();renderQueue();}
   function reply(id,decision){const record=interactionNodes.get(id),item=record?.item,run=running();if(!ready()||!item||item.runId!==run?.id)return;const body={runId:run.id,decision};if(decision==='answer'){body.answers=Object.fromEntries(record.fields.map(field=>[field.id,field.input?.value.trim()||field.choice?.value||'']));if(!record.fields.length||Object.values(body.answers).some(value=>!value)){record.error=tr('required');renderInteractions();return;}}void mutate('interaction',body,'/interactions/'+encodeURIComponent(id),{interactionId:id});}
   function update(project){
-    if(!host)return;const next=validId(project?.id)?{id:project.id,revision:project.revision,deletedAt:project.deletedAt||null}:null;
-    if(work?.id===next?.id&&work?.deletedAt===next?.deletedAt){const changed=next?.revision!==work?.revision;work=next;renderState();if(changed&&snapshot&&Number.isSafeInteger(next?.revision)&&next.revision>snapshot.revision)scheduleRefresh();return;}
-    if(work)drafts.set(work.id,refs.prompt.value);resetView();work=next;refs.prompt.value=work?drafts.get(work.id)||'':'';render();if(work&&!work.deletedAt)void refresh({attach:true});
+    if(!host)return;const next=validId(project?.id)?{id:project.id,revision:project.revision,deletedAt:project.deletedAt||null,draft:project.draft===true}:null;
+    if(work?.id===next?.id&&work?.deletedAt===next?.deletedAt&&(work?.draft===next?.draft||preparation?.id===work?.id)){const changed=next?.revision!==work?.revision;work=next;renderState();if(!preparation&&changed&&snapshot&&Number.isSafeInteger(next?.revision)&&next.revision>snapshot.revision)scheduleRefresh();return;}
+    preparation=null;if(work)drafts.set(work.id,refs.prompt.value);resetView();work=next;refs.prompt.value=work?drafts.get(work.id)||'':'';render();if(work&&!work.deletedAt)void refresh({attach:true});
   }
-  function unmount(){if(work&&refs.prompt)drafts.set(work.id,refs.prompt.value);resetView();listeners?.abort();host=null;refs={};work=null;}
+  function unmount(){preparation=null;if(work&&refs.prompt)drafts.set(work.id,refs.prompt.value);resetView();listeners?.abort();host=null;refs={};work=null;}
   function mount(element){
     unmount();host=element;host.classList.add('director-film-chat');const doc=host.ownerDocument;listeners=new doc.defaultView.AbortController();
     const heading=node('header','fc-heading'),copy=node('div','fc-heading-copy'),title=node('h2','',tr('title'));refs.summary=node('p','fc-summary');copy.append(title,refs.summary);
@@ -203,7 +227,7 @@ export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventS
     refs.editor=node('form','fc-editor');const promptLabel=node('label','sr-only',tr('prompt'));refs.prompt=node('textarea');refs.prompt.rows=2;refs.prompt.maxLength=16000;refs.prompt.placeholder=tr('placeholder');refs.prompt.setAttribute('aria-label',tr('prompt'));promptLabel.append(refs.prompt);const targetBar=node('div','fc-target-bar');refs.target=node('span','fc-target');refs.clearTarget=button(tr('clearTarget'),'clear-target');targetBar.append(refs.target,refs.clearTarget);refs.targetWarning=node('p','fc-target-warning',tr('targetChanged'));const actions=node('div','fc-actions');refs.continuation=node('label','fc-continuation-control');refs.continuation.title=tr('continueToFinalHint');refs.continuationInput=node('input');refs.continuationInput.type='checkbox';refs.continuationInput.dataset.fcContinuation='';refs.continuation.append(refs.continuationInput,node('span','',tr('continueToFinal')));refs.send=button(tr('send'),'send');refs.stop=button(tr('stop'),'stop');actions.append(refs.continuation,refs.send,refs.stop);refs.editor.append(targetBar,refs.targetWarning,promptLabel,refs.prompt,actions);
     host.replaceChildren(heading,refs.approvalSettings,refs.connection,refs.reconnect,refs.notice,refs.error,refs.retry,refs.log,refs.latest,refs.interactions,refs.queue,refs.editor);
     refs.interactions.addEventListener('click',event=>{const control=event.target.closest('[data-fc-action="approval-settings"]');if(control&&!control.disabled&&snapshot?.conversation?.appApprovalSupported)refs.approvalSettings.open=true;},{signal:listeners.signal});
-    const options={signal:listeners.signal};host.addEventListener('click',event=>{const control=event.target.closest('button');if(!control||control.disabled)return;const action=control.dataset.fcAction;if(action==='connect'){if(!snapshot?.providers?.some(item=>item.id===refs.provider.value&&providers.includes(item.id)&&item.supported!==false&&item.installed&&item.authenticated))return;void mutate('open',{provider:refs.provider.value,expectedRevision:snapshot.revision});}else if(action==='retry-request'){const pending=unconfirmed.get(work?.id);if(pending?.requestBody)void mutate(pending.kind,structuredClone(pending.requestBody),pending.endpoint||'',{...pending,retry:true});}else if(action==='send')send();else if(action==='save-approval'){if(ready()&&snapshot.conversation?.appApprovalSupported)void mutate('approval',{appApproval:approvalMode(refs.approvalMode.value)},'/approvals');}else if(action==='stop'){if(running()||pendingQueue().some(item=>['accepted','queued','reviewing'].includes(item.state)))void mutate('stop',{runId:running()?.id||null},'/stop');}else if(action==='clear-target'){setTarget(null);onClearTarget();}else if(action==='queue')queueAction(control.dataset.queueRequestId,control.dataset.decision);else if(action==='refresh')void refresh({attach:true});else if(action==='reconnect'){reconnectAttempt=0;void refresh({attach:true});}else if(action==='latest'){nearBottom=true;refs.log.scrollTop=refs.log.scrollHeight;refs.latest.hidden=true;}else if(action==='interaction')reply(control.dataset.interactionId,control.dataset.decision);else if(control.dataset.synAction==='copy-code'){const article=control.closest('[data-message-id]'),content=messageNodes.get(article?.dataset.messageId)?.codeBlocks[Number(control.dataset.codeIndex)]?.content;if(content!==undefined)void doc.defaultView.navigator.clipboard?.writeText(content).then(()=>{control.textContent=tr('copied');},()=>{control.textContent=tr('copyFailed');});}},{signal:listeners.signal});
+    const options={signal:listeners.signal};host.addEventListener('click',event=>{const control=event.target.closest('button');if(!control||control.disabled)return;const action=control.dataset.fcAction;if(action==='connect'){void connect();}else if(action==='retry-request'){const pending=unconfirmed.get(work?.id);if(pending?.requestBody)void mutate(pending.kind,structuredClone(pending.requestBody),pending.endpoint||'',{...pending,retry:true});}else if(action==='send')send();else if(action==='save-approval'){if(ready()&&snapshot.conversation?.appApprovalSupported)void mutate('approval',{appApproval:approvalMode(refs.approvalMode.value)},'/approvals');}else if(action==='stop'){if(running()||pendingQueue().some(item=>['accepted','queued','reviewing'].includes(item.state)))void mutate('stop',{runId:running()?.id||null},'/stop');}else if(action==='clear-target'){setTarget(null);onClearTarget();}else if(action==='queue')queueAction(control.dataset.queueRequestId,control.dataset.decision);else if(action==='refresh')void refresh({attach:true});else if(action==='reconnect'){reconnectAttempt=0;void refresh({attach:true});}else if(action==='latest'){nearBottom=true;refs.log.scrollTop=refs.log.scrollHeight;refs.latest.hidden=true;}else if(action==='interaction')reply(control.dataset.interactionId,control.dataset.decision);else if(control.dataset.synAction==='copy-code'){const article=control.closest('[data-message-id]'),content=messageNodes.get(article?.dataset.messageId)?.codeBlocks[Number(control.dataset.codeIndex)]?.content;if(content!==undefined)void doc.defaultView.navigator.clipboard?.writeText(content).then(()=>{control.textContent=tr('copied');},()=>{control.textContent=tr('copyFailed');});}},{signal:listeners.signal});
     refs.continuationInput.addEventListener('change',()=>{continueToFinal=continuationAvailable()&&refs.continuationInput.checked;renderState();},options);refs.prompt.addEventListener('input',()=>{if(work)drafts.set(work.id,refs.prompt.value);renderState();},options);refs.editor.addEventListener('submit',event=>{event.preventDefault();send();},options);refs.prompt.addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();send();}},options);refs.log.addEventListener('scroll',()=>{nearBottom=refs.log.scrollHeight-refs.log.scrollTop-refs.log.clientHeight<90;refs.latest.hidden=nearBottom||!messages.size;},options);render();
   }
   return {mount,update,unmount,refresh,setTarget};

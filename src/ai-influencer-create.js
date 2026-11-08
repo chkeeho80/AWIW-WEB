@@ -36,6 +36,13 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
   const detailPanel = createWorkbenchRegionPanel({key:'ai-influencer-details', prefix:'aic-detail', label:() => tr('details'),
     direction:'right', defaultWidth:420, min:300, max:560, maxRatio:.55, collapsed:true});
   const chat = createAiInfluencerChat({...chatOptions, fetcher, readOnly,
+    ensureWork:async ({workId}) => {
+      if (readOnly || !host || works?.getActiveId() !== workId) throw new Error(tr('conflict'));
+      if (works.isTransient()) await works.save();
+      await flushCurrent(workId);
+      if (!works.isAcknowledged(workId)) throw new Error(tr('conflict'));
+      return {id:workId, revision:works.getRevision(), name:works.getState().items.find(item => item.id === workId)?.title};
+    },
     beforeWrite:async ({workId}) => flushCurrent(workId),
     onChanged:workId => {
       if (workId !== works?.getActiveId() || !host) return;
@@ -85,12 +92,12 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
   function showError(error) { if (host) { notice = error.message || tr('error'); paintStatus(); } }
   function scheduleRead() {
     clearTimeout(timer);
-    if (!host || !works?.hasCurrent() || host.ownerDocument.visibilityState === 'hidden') return;
+    if (!host || !works?.hasCurrent() || !works.isAcknowledged(works.getActiveId()) || host.ownerDocument.visibilityState === 'hidden') return;
     const active = projection?.activeRequests?.length > 0;
     timer = setTimeout(() => void refreshCanvas(), active ? pollMs : idleRefreshMs);
   }
   async function refreshCanvas() {
-    if (!host || !works?.hasCurrent() || host.ownerDocument.visibilityState === 'hidden') return;
+    if (!host || !works?.hasCurrent() || !works.isAcknowledged(works.getActiveId()) || host.ownerDocument.visibilityState === 'hidden') return;
     await canvas.refresh(); scheduleRead();
   }
   async function flushCurrent(workId) {
@@ -99,7 +106,7 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
     if (!host || works.getActiveId() !== workId || ['pending','saving','error','recovered'].includes(works.getSaveStatus().phase)) throw new Error(tr('conflict'));
   }
   async function synchronize() {
-    if (!host || !works?.hasCurrent()) return;
+    if (!host || !works?.hasCurrent() || !works.isAcknowledged(works.getActiveId())) return;
     if (recovery) return recovery;
     const own = epoch;
     const pending = (async () => {
@@ -158,17 +165,20 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
     refs.body.hidden = !active; refs.empty.hidden = active;
     refs.title.textContent = item?.title || tr('title');
     if (!active || projection?.workId !== id) { projection = null; notice = ''; needsRead = false; clearTimeout(timer); }
-    const work = active && works.isAcknowledged(id) ? {id, revision:works.getRevision(), name:item?.title} : null;
-    chat.update(work); canvas.update(work); paintStatus();
+    const acknowledged = active && works.isAcknowledged(id);
+    const work = active ? {id, revision:acknowledged ? works.getRevision() : 0, name:item?.title, draft:!acknowledged} : null;
+    chat.update(work); canvas.update(acknowledged ? work : null); paintStatus();
     chatPanel.restore(); detailPanel.restore();
   }
   function prepareWorks() {
     if (works) return;
     works = createComposerWorkSession({kind:'ai-influencer', storage, store:readOnly ? null : workStore, hasLegacyWork:false,
+      deferEmptyWork:true,
+      hasAuthoredContent:value => Boolean(value.resultAssetId || value.draft?.characterId || ['name','location','action','dialogue','promptOverride'].some(key => value.draft?.[key]?.trim())),
       getSnapshot:() => copy(snapshot),
       applySnapshot:async value => { snapshot = copy(value); paintWork(); },
       createSnapshot:() => ({draft:createInfluencerDraft()}), legacyTitle:tr('untitled'),
-      isBusy:() => selectionWriting, toast, onChange:paintWork,
+      isBusy:() => selectionWriting, toast, onChange:paintWork, onLastClose:() => works.createWork(),
     });
   }
   async function mount(element, {restoreCurrent = false} = {}) {
@@ -178,7 +188,7 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
     host.innerHTML = `<section class="ai-influencer-create creation-workbench"><div data-aic-workbar></div>
       <header class="aic-heading"><div><h1 data-aic-title>${escape(tr('title'))}</h1><span>AI CREATE</span></div><div><p>${escape(tr('description'))}</p><button type="button" class="button" data-aic-manual>${icon('sliders-horizontal')}${escape(tr('manual'))}</button></div></header>
       <div class="aic-state"><span data-aic-status></span><p role="status" data-aic-notice hidden></p></div>
-      <div class="aic-empty" data-aic-empty><h2>${escape(tr('empty'))}</h2><p>${escape(tr('emptyHelp'))}</p><button type="button" class="button primary" data-work-action="new">${escape(tr('newWork'))}</button></div>
+      <div class="aic-empty" data-aic-empty></div>
       <div class="aic-body" data-aic-body ${chatPanel.layoutAttributes()} hidden>
         ${chatPanel.render({id:'aic-chat-content', heading:false, content:'<div data-aic-chat></div>'})}
         <div class="aic-workspace" ${detailPanel.layoutAttributes()}><section class="aic-map-column"><div class="aic-cast-summary" data-aic-cast hidden></div><section class="aic-map" data-aic-map></section></section>
@@ -195,6 +205,7 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
     chatPanel.mount(host, {signal:events.signal}); detailPanel.mount(host, {signal:events.signal});
     refs.manual.addEventListener('click', () => {
       const workId = works?.getActiveId();
+      if (validId(workId) && !selecting && works.isTransient()) { navigate('director/ai-influencer?newWork=1'); return; }
       if (validId(workId) && !selecting) void flushCurrent(workId).then(() => navigate(influencerCreateRoute(workId, {manual:true}))).catch(showError);
     }, {signal:events.signal});
     doc.addEventListener('visibilitychange', () => {
@@ -204,15 +215,23 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
     try {
       prepareWorks(); await works.mount(host, {restoreCurrent});
       if (!host || epoch !== own) return;
-      const params = new URLSearchParams(doc.defaultView.location.hash.split('?')[1] || ''), requested = params.get('work') || params.get('workId');
-      ready = true;
-      refs.empty.innerHTML = `<h2>${escape(tr('empty'))}</h2><p>${escape(tr('emptyHelp'))}</p><button type="button" class="button primary" data-work-action="new">${escape(tr('newWork'))}</button>`;
-      if (!restoreCurrent && validId(requested)) {
+      const entryHash = doc.defaultView.location.hash, params = new URLSearchParams(entryHash.split('?')[1] || ''), requested = params.get('work') || params.get('workId'), characterId = params.get('characterId') || params.get('character');
+      let consumed = false;
+      if (validId(requested)) {
         if (workStore) await works.recover();
         if (!host || own !== epoch) return;
         if (!await works.openWork(requested)) notice = tr('unavailable');
+      } else if (validId(characterId)) consumed = await works.createWork({snapshot:{draft:createInfluencerDraft({characterId})}});
+      else if (params.get('newWork') === '1') consumed = await works.createWork();
+      if (!host || own !== epoch) return;
+      if (!works.hasCurrent()) await works.createWork();
+      if (host && own === epoch) {
+        if (consumed && doc.defaultView.location.hash === entryHash) {
+          for (const key of ['characterId','character','newWork']) params.delete(key);
+          doc.defaultView.history.replaceState(doc.defaultView.history.state, '', entryHash.split('?')[0] + (params.size ? '?' + params : ''));
+        }
+        ready = true; paintWork();
       }
-      if (host && own === epoch) paintWork();
     } catch (failure) { if (own === epoch && host) { ready = true; paintWork(); showError(failure); } }
   }
   function unmount() {
@@ -220,6 +239,6 @@ export function createAiInfluencerCreate({icon = () => '', toast = () => {}, nav
     canvas.unmount(); chat.unmount(); chatPanel.dispose(); detailPanel.dispose();
     works?.unmount(); events?.abort(); host = null; refs = {}; projection = null; selecting = false; selectionWriting = false; inspectedNode = '';
   }
-  function showHome() { if (!host || selecting || works?.showHome() === false) return false; paintWork(); return true; }
+  function showHome() { if (!host || selecting || works?.showHome() === false) return false; void works.createWork().catch(showError); return true; }
   return {mount, unmount, showHome};
 }
