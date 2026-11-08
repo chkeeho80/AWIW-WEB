@@ -207,7 +207,51 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   }
   function originalDialogView(){const image=state.image;return `<dialog class="curate-original" aria-label="${tr('Enlarged image','확대 이미지')}">${iconButton(tr('Close','닫기'),'close-original','x')}<img src="${esc(image.previewUrl)}" alt="${esc(image.username||'Civitai')}"></dialog>`;}
 
-  function paint({ retryFailedThumbnails = false } = {}) {
+  // Keep the mounted workbench and decoded media attached. Selection and
+  // metadata updates must not rebuild the library, feed or focused inputs.
+  const dialogBindings = new WeakSet();
+  function viewNodeKey(node) {
+    if (node.nodeType !== 1) return '';
+    if (node.id) return 'id:' + node.id;
+    if (node.hasAttribute('data-curate')) return 'action:' + node.dataset.curate + ':' + (node.dataset.value || '');
+    if (node.hasAttribute('data-curate-scroll')) return 'scroll:' + node.dataset.curateScroll;
+    if (node.tagName === 'IMG') return 'image:' + node.getAttribute('src');
+    if (node.tagName === 'DIALOG') return 'dialog:' + node.className;
+    return '';
+  }
+  function patchViewNode(current, next, retryFailedThumbnails, preserveInput) {
+    if (current.nodeType !== next.nodeType || current.nodeName !== next.nodeName) { current.replaceWith(next); return; }
+    if (current.nodeType !== 1) { if (current.nodeValue !== next.nodeValue) current.nodeValue = next.nodeValue; return; }
+    if (retryFailedThumbnails && current.matches('.curate-image-card')) {
+      const image = current.querySelector('img');
+      if (image?.getAttribute('src') && image.complete === true && image.naturalWidth === 0) { current.replaceWith(next); return; }
+    }
+    const form = ['INPUT','TEXTAREA','SELECT'].includes(current.tagName);
+    const value = form ? next.value : undefined, checked = current.tagName === 'INPUT' ? next.checked : undefined;
+    if (retryFailedThumbnails || !current.isEqualNode(next)) {
+      const retained = name => current.tagName === 'DIALOG' && name === 'open'
+        || current.hasAttribute('data-civitai-region-layout') && name === 'style';
+      for (const attr of [...current.attributes]) if (!retained(attr.name) && !next.hasAttribute(attr.name)) current.removeAttribute(attr.name);
+      for (const attr of [...next.attributes]) if (!retained(attr.name) && current.getAttribute(attr.name) !== attr.value) current.setAttribute(attr.name, attr.value);
+      patchViewChildren(current, next, retryFailedThumbnails, preserveInput);
+    }
+    if (form && !preserveInput && current.value !== value) current.value = value;
+    if (checked !== undefined && current.checked !== checked) current.checked = checked;
+  }
+  function patchViewChildren(current, next, retryFailedThumbnails = false, preserveInput = false) {
+    const children = [...next.childNodes], keyed = new Map([...current.childNodes].map(node => [viewNodeKey(node), node]).filter(([key]) => key));
+    const used = new Set();
+    for (const [index, child] of children.entries()) {
+      const key = viewNodeKey(child), positional = current.childNodes[index];
+      const existing = key ? keyed.get(key) : positional && !viewNodeKey(positional) && !used.has(positional) ? positional : null;
+      if (!existing) { current.insertBefore(child, current.childNodes[index] || null); used.add(child); continue; }
+      if (current.childNodes[index] !== existing) current.insertBefore(existing, current.childNodes[index] || null);
+      patchViewNode(existing, child, retryFailedThumbnails, preserveInput);
+      used.add(current.childNodes[index]);
+    }
+    for (const node of [...current.childNodes]) if (!used.has(node)) node.remove();
+  }
+  function paint({ retryFailedThumbnails = false, preserveInput = false } = {}) {
     if (!host?.isConnected) return;
     const scrolls=['feed','rules','library','detail','info','related','quick'].map(name=>{
       const panel=host.querySelector(`[data-curate-scroll="${name}"]`);
@@ -215,22 +259,20 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       return[name,panel?.scrollTop];
     });
     if (host.ownerDocument?.createElement && host.replaceChildren) {
-      const cards = new Map([...host.querySelectorAll('.curate-image-card')].map(card => [card.dataset.value, card]));
       const template = host.ownerDocument.createElement('template'); template.innerHTML = render();
-      for (const next of template.content.querySelectorAll('.curate-image-card')) {
-        const card = retainImageCard(cards.get(next.dataset.value), next, retryFailedThumbnails);
-        if (card !== next) next.replaceWith(card);
-      }
-      // Build off-document so replacement image elements do not begin loading
-      // before matching, already decoded thumbnails have been reused.
-      host.replaceChildren(template.content);
+      patchViewChildren(host, template.content, retryFailedThumbnails, preserveInput);
     } else host.innerHTML=render();
     region.restore(host);
     for(const [name,top] of scrolls){const panel=host.querySelector(`[data-curate-scroll="${name}"]`);if(panel&&top!=null)panel.scrollTop=top;}
     if(headerNew)headerNew.disabled=state.busy||!contentRatings.configured;
-    if(state.original||state.collectionDialog||state.editor&&state.mode==='feed'&&!state.fullDetail){const dialog=host.querySelector(state.collectionDialog?'.curate-collection-dialog':state.original?'.curate-original':'.curate-filters-dialog');dialog?.showModal();dialog?.addEventListener('cancel',event=>{event.preventDefault();if(state.collectionDialog){state.collectionDialog=false;dialogEpoch++;state.collectionBusy=false;}else if(state.original)state.original=false;else setFiltersVisible(false);paint();},{once:true});}
+    if(state.original||state.collectionDialog||state.editor&&state.mode==='feed'&&!state.fullDetail){const dialog=host.querySelector(state.collectionDialog?'.curate-collection-dialog':state.original?'.curate-original':'.curate-filters-dialog');if(dialog&&!dialog.open)dialog.showModal();if(dialog&&!dialogBindings.has(dialog)){dialogBindings.add(dialog);dialog.addEventListener('cancel',event=>{event.preventDefault();if(state.collectionDialog){state.collectionDialog=false;dialogEpoch++;state.collectionBusy=false;}else if(state.original)state.original=false;else setFiltersVisible(false);paint();});}}
   }
-  function paintRelations(){const target=host?.querySelector('[data-curate-relations]');if(target)target.innerHTML=relationsView({compact:Boolean(target.closest('.curate-quick-preview'))});}
+  function paintRelations(){
+    const target=host?.querySelector('[data-curate-relations]');if(!target)return;
+    const markup=relationsView({compact:Boolean(target.closest('.curate-quick-preview'))});
+    if(host.ownerDocument?.createElement&&target.childNodes){const template=host.ownerDocument.createElement('template');template.innerHTML=markup;patchViewChildren(target,template.content);}
+    else target.innerHTML=markup;
+  }
   async function loadRelations(force=false) {
     const image=state.image;if(!image)return;const token=++detailEpoch,cached=relations.get(image.id);
     if(cached&&!force){image.resources=cached.references;state.relations=cached.items;state.relationBusy=false;paintRelations();return;}
@@ -244,11 +286,11 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     }catch(error){if(token===detailEpoch&&error.name!=='AbortError')state.relationError=error.message;}
     finally{if(token===detailEpoch){state.relationBusy=false;paintRelations();}}
   }
-  function showImage(id,{fullDetail=false}={}){const image=state.images.find(item=>item.id===Number(id));if(!image)return;if(!state.image){feedScroll=host?.querySelector('[data-curate-scroll="feed"]')?.scrollTop||0;returnImage=image.id;}state.image=image;state.fullDetail=fullDetail;state.imageBusy=false;state.imageError='';state.relations=relations.get(image.id)?.items||[];state.relationBusy=false;state.relationError='';state.original=false;paint();host?.querySelector('[data-curate="full-detail"]')?.focus?.();if(state.mode==='featured'&&image.enrichmentStatus!=='complete')void loadFeaturedImage(image);else void loadRelations();}
+  function showImage(id,{fullDetail=false}={}){const image=state.images.find(item=>item.id===Number(id));if(!image)return;if(!state.image){feedScroll=host?.querySelector('[data-curate-scroll="feed"]')?.scrollTop||0;returnImage=image.id;}state.image=image;state.fullDetail=fullDetail;state.imageBusy=false;state.imageError='';state.relations=relations.get(image.id)?.items||[];state.relationBusy=false;state.relationError='';state.original=false;paint({preserveInput:true});if(state.mode==='featured'&&image.enrichmentStatus!=='complete')void loadFeaturedImage(image);else void loadRelations();}
   function paintImageDetails() {
     const focused = globalThis.document?.activeElement;
     const action = host?.contains?.(focused) ? focused?.dataset?.curate : null, value = focused?.dataset?.value;
-    paint();
+    paint({preserveInput:true});
     if (action) [...(host?.querySelectorAll?.('[data-curate]') || [])].find(node => node.dataset.curate === action && node.dataset.value === value)?.focus?.({ preventScroll: true });
   }
   async function loadFeaturedImage(image) {
@@ -270,7 +312,13 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       if (token === detailEpoch && state.image?.id === image.id) { state.imageBusy = false; paintImageDetails(); if (!state.imageError) void loadRelations(); }
     }
   }
-  function closeImage(){detailEpoch++;state.image=null;state.fullDetail=false;state.original=false;paint();const list=host?.querySelector('[data-curate-scroll="feed"]');if(list)list.scrollTop=feedScroll;host?.querySelector(`[data-curate="image"][data-value="${returnImage}"]`)?.focus?.({preventScroll:true});}
+  function closeImage(){
+    const focused=host?.ownerDocument?.activeElement, restoreFocus=Boolean(focused?.closest?.('.curate-quick-preview,.curate-detail,.curate-original'));
+    const scroll=host?.querySelector('[data-curate-scroll="feed"]')?.scrollTop;
+    detailEpoch++;state.image=null;state.fullDetail=false;state.original=false;paint({preserveInput:true});
+    const list=host?.querySelector('[data-curate-scroll="feed"]');if(list)list.scrollTop=scroll??feedScroll;
+    if(restoreFocus&&!focused.isConnected)host?.querySelector(`[data-curate="image"][data-value="${returnImage}"]`)?.focus?.({preventScroll:true});
+  }
   function dirty() { state.dirty = true; state.cursor = null; const summary = host?.querySelector('[data-curate-filter-summary]'); if (summary) summary.innerHTML = filterSummary(); const count = host?.querySelector('[data-curate-filter-count]'); if (count) count.textContent = filterCount(); const notice = host?.querySelector('[data-curate-draft]'); if (notice) notice.textContent = draftNotice(); const restore = host?.querySelector('[data-curate="restore"]'); if (restore) { restore.disabled = !canRestore(); restore.dataset.curateBusyControl = String(!canRestore()); } host?.querySelector('[data-curate="more"]')?.remove(); }
   function cancelRemoteQuery(id) {
     if (!id) return;
@@ -702,7 +750,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       }
       if (action === 'cancel-query') { resetRequests(); paintQueryView(true); if (state.image && state.relationBusy) void loadRelations(); return; }
       if (action === 'creator-feed') { creatorPicker.open(state.image?.username, target); return; }
-      if (action === 'view' && ['large', 'small'].includes(value)) { state.view = value; try { globalThis.localStorage?.setItem('awiw.curate.view', value); } catch {} paint(); return; }
+      if (action === 'view' && ['large', 'small'].includes(value)) { state.view = value; try { globalThis.localStorage?.setItem('awiw.curate.view', value); } catch {} paint({preserveInput:true}); return; }
       if (action === 'library') { setFiltersVisible(false); region.setCollapsed(false); state.libraryOpen = false; paint(); return; }
       if (action === 'edit-collection-order') {
         if (state.busy || state.collections.length < 2) return;
@@ -730,15 +778,15 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       if (action === 'close-collection-dialog') { state.collectionDialog = false; dialogEpoch++; state.collectionBusy = false; paint(); return; }
       if (action === 'register-collection') { void registerCollection(value); return; }
       if (action === 'collection-search-more') { void searchCollections(true); return; }
-      if(action==='close-filters'){setFiltersVisible(false);paint();return;}
-      if(action==='back-preview'){state.fullDetail=false;paint();return;}
+      if(action==='close-filters'){setFiltersVisible(false);paint({preserveInput:true});return;}
+      if(action==='back-preview'){state.fullDetail=false;paint({preserveInput:true});return;}
       if(action==='editor'||action==='show-filters'){if(state.mode!=='feed')return;setFiltersVisible(true);state.fullDetail=false;paint();const dialog=host?.querySelector('.curate-filters-dialog');dialog?.querySelector(value==='creators'?'[data-curate-creator-query]':value==='resources'?'[name=identity]':value==='baseModels'?'[name=base]':'input')?.focus?.();return;}
       if(action==='image'){showImage(value);return;}
-      if(action==='full-detail'&&state.image){state.fullDetail=true;paint();return;}
+      if(action==='full-detail'&&state.image){state.fullDetail=true;paint({preserveInput:true});return;}
       if(action==='retry-image'){if(state.mode==='featured'&&state.image)void loadFeaturedImage(state.image);return;}
       if(action==='retry-resources'){void loadRelations(true);return;}
       if(action==='previous-image'||action==='next-image'){const index=state.images.findIndex(image=>image.id===state.image?.id)+(action==='previous-image'?-1:1);if(state.images[index])showImage(state.images[index].id,{fullDetail:state.fullDetail});return;}
-      if(action==='original'||action==='close-original'){state.original=action==='original';paint();return;}
+      if(action==='original'||action==='close-original'){state.original=action==='original';paint({preserveInput:true});return;}
       if(action==='copy-prompt'){void(async()=>{try{await navigator.clipboard.writeText(state.image.prompt);toast(tr('Prompt copied.','프롬프트를 복사했습니다.'),{kind:'success'});}catch{toast(tr('Could not copy the prompt. Select the text and copy it manually.','프롬프트를 복사하지 못했습니다. 텍스트를 선택해 직접 복사하세요.'),{kind:'error'});}})();return;}
       if (action === 'close-image') { closeImage(); return; }
       if (action === 'prompt') { openPrompt({ positive: state.image.prompt, negative: state.image.negativePrompt, source: `Civitai image ${state.image.id}` }); return; }
