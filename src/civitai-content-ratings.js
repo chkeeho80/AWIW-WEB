@@ -16,9 +16,10 @@ export function contentRatingSummary(prefs){
 // The server is the source of truth. Editing the dialog never changes browsing
 // until Save succeeds; an unavailable preference service has no default mask.
 export function createContentRatingControl({onChange=()=>{},fetchImpl=(...args)=>fetch(...args),documentRef=globalThis.document}={}){
-  let prefs=null,nav=null,dialog=null,trigger=null,loading=false,saving=false,error='',draft=[],dirty=false,request=null,active=false,prompted=false,sequence=0;
+  let prefs=null,nav=null,dialog=null,trigger=null,loading=false,saving=false,error='',draft=[],dirty=false,request=null,active=false,prompted=false,sequence=0,visible=false;
   function renderButton(){
     if(!nav?.isConnected)return;
+    if(!visible){nav.querySelector('[data-civitai-ratings]')?.remove();return;}
     let button=nav.querySelector('[data-civitai-ratings]');
     if(!button){button=documentRef.createElement('button');button.type='button';button.className='civitai-ratings-button';button.dataset.civitaiRatings='';button.addEventListener('click',()=>open(button));nav.append(button);}
     button.setAttribute('aria-haspopup','dialog');
@@ -59,8 +60,8 @@ export function createContentRatingControl({onChange=()=>{},fetchImpl=(...args)=
     if(saving||loading||!prefs||!draft.length)return;saving=true;error='';renderDialog();
     try{const next=await api({levels:[...draft]});publish(next);dialog.close();}catch(err){error=err.message;}finally{saving=false;renderDialog();}
   }
-  function attach(element,{enabled=true,prompt=true}={}){
-    nav=element;active=enabled&&prompt;if(!enabled){if(dialog?.open&&!saving)dialog.close();return;}
+  function attach(element,{enabled=true,prompt=true,visible:showButton=true}={}){
+    nav=element;active=enabled&&prompt;visible=enabled&&showButton;if(!enabled){renderButton();if(dialog?.open&&!saving)dialog.close();return;}
     renderButton();load();
   }
   return {attach,open,load,getPreference:()=>prefs};

@@ -242,7 +242,7 @@ function renderRoute({restoreCurrent=false}={}) {
   document.documentElement.style.setProperty('--studio-title-space', Math.min(260, Math.ceil($('#breadcrumb strong').offsetWidth) + 52) + 'px');
   $('#section-navigation').innerHTML = sectionNavigation(category);
   $('#section-navigation').hidden=activityPage;
-  contentRatings.attach($('#section-navigation'),{enabled:category.id==='civitai',prompt:leaf[0]!=='studio'});
+  contentRatings.attach($('#section-navigation'),{enabled:category.id==='civitai',prompt:leaf[0]!=='studio',visible:leaf[0]!=='studio'});
   $('#section-navigation a[aria-current="page"]')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   const liveModels=category.id==='assets'&&leaf[0]==='models';
   document.body.classList.toggle('asset-library-page',category.id==='assets');

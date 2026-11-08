@@ -334,6 +334,38 @@ export function createStudioArticleEditor(host, { content = '', images = [], onC
 
   const api = {
     dom: view.dom,
+    getBlocks() {
+      if (destroyed) return [];
+      const blocks=[];view.state.doc.forEach((node,pos,index)=>blocks.push({index,pos,size:node.nodeSize,type:node.type.name,level:node.attrs.level||null,text:node.textContent,dom:view.nodeDOM(pos)}));return blocks;
+    },
+    getSelection() {
+      if(destroyed)return null;const {from,to,empty,$from}=view.state.selection;
+      return {from,to,empty,blockIndex:$from.index(0),composing:view.composing,readOnly:locked};
+    },
+    selectBlock(index) {
+      if(destroyed||view.composing||!Number.isInteger(index)||index<0||index>=view.state.doc.childCount)return false;
+      let pos=0;for(let i=0;i<index;i++)pos+=view.state.doc.child(i).nodeSize;
+      const node=view.state.doc.child(index),selection=node.isAtom?NodeSelection.create(view.state.doc,pos):TextSelection.near(view.state.doc.resolve(pos+1));
+      view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());view.focus();return true;
+    },
+    insertBlock(kind,{afterIndex}={}) {
+      if(destroyed||locked||view.composing)return false;
+      const paragraph=()=>schema.nodes.paragraph.create(),heading=/^h([123])$/.exec(kind);
+      const node=heading?schema.nodes.heading.create({level:Number(heading[1])}):kind==='paragraph'?paragraph():kind==='quote'?schema.nodes.blockquote.create(null,paragraph()):kind==='bullet-list'||kind==='numbered-list'?schema.nodes[kind==='bullet-list'?'bullet_list':'ordered_list'].create(null,schema.nodes.list_item.create(null,paragraph())):kind==='code-block'?schema.nodes.code_block.create():kind==='horizontal-rule'?schema.nodes.horizontal_rule.create():null;
+      if(!node)return false;
+      const index=afterIndex===undefined?view.state.selection.$from.index(0):afterIndex;if(!Number.isInteger(index)||index<0||index>=view.state.doc.childCount)return false;
+      let pos=0;for(let i=0;i<=index;i++)pos+=view.state.doc.child(i).nodeSize;
+      const current=view.state.doc.child(index),replaceEmpty=current.type===schema.nodes.paragraph&&!current.content.size;
+      const start=replaceEmpty?pos-current.nodeSize:pos,tr=closeHistory(view.state.tr).replaceWith(start,pos,node);
+      tr.setSelection(node.isAtom?NodeSelection.create(tr.doc,start):TextSelection.near(tr.doc.resolve(Math.min(start+1,tr.doc.content.size))));
+      view.dispatch(tr.scrollIntoView());view.focus();return true;
+    },
+    moveBlock(index,targetIndex) {
+      if(destroyed||locked||view.composing||!Number.isInteger(index)||!Number.isInteger(targetIndex)||index<0||targetIndex<0||index>=view.state.doc.childCount||targetIndex>=view.state.doc.childCount||index===targetIndex)return false;
+      const nodes=[];view.state.doc.forEach(node=>nodes.push(node));const [moved]=nodes.splice(index,1);nodes.splice(targetIndex,0,moved);
+      const tr=closeHistory(view.state.tr).replaceWith(0,view.state.doc.content.size,Fragment.fromArray(nodes));let pos=0;for(let i=0;i<targetIndex;i++)pos+=nodes[i].nodeSize;
+      tr.setSelection(moved.isAtom?NodeSelection.create(tr.doc,pos):TextSelection.near(tr.doc.resolve(pos+1)));view.dispatch(tr.scrollIntoView());view.focus();return true;
+    },
     getMarkdown: () => serializer.serialize(view.state.doc),
     setContent(markdown) {
       if (destroyed || view.composing) return false;

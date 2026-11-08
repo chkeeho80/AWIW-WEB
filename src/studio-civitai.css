@@ -1,4 +1,11 @@
 /* Discovery and publishing share product surfaces, with their native flows intact. */
+:root[data-ui=studio]:is([data-studio-page=civitai-search],[data-studio-page=civitai-studio],[data-studio-page=civitai-updates]) body[data-workspace=civitai] #main>.workspace-primary {
+  padding:0; gap:0;
+}
+:root[data-ui=studio][data-studio-page^=civitai-] body[data-workspace=civitai] #main :is(#civitai-content,#studio-content,#updates-content) {
+  flex:1; width:100%; max-width:none; min-width:0; min-height:0;
+  margin:0; padding:0; box-sizing:border-box;
+}
 :root[data-ui=studio][data-studio-page^=civitai-] #main :is(#curate-content,#civitai-content,#studio-content,#updates-content) {
   width:100%; max-width:2400px; margin:0 auto; padding:0 24px 20px;
   box-sizing:border-box; background:transparent;

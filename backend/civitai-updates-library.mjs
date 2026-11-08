@@ -128,7 +128,8 @@ export async function createUpdatesLibrary({ dataDir, getContentRatings }) {
   }
   function brief(item, summary = false) {
     const { body, bodyHtml, ...rest } = project(item);
-    return { ...rest, bodyStale: item.bodyCached && item.bodyUpdatedAt !== item.updatedAt,
+    return { ...rest, bodyExcerpt: typeof body === 'string' ? body.replace(/\s+/g, ' ').trim().slice(0, 280) : '',
+      bodyStale: item.bodyCached && item.bodyUpdatedAt !== item.updatedAt,
       ...(summary ? updateBodySnapshot(item) : {}) };
   }
   function snapshot(input = {}, { running, archivePending = 0, archiveErrors = 0 } = {}) {
