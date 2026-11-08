@@ -8,8 +8,8 @@
  & .comfy-canvas-toolbar .button{min-height:30px;padding:5px 8px;white-space:nowrap;font-size:12px;border:0;background:transparent;color:var(--muted)}
  & .comfy-canvas-toolbar .button .icon{width:14px;height:14px}
  & .comfy-node-pack-trigger{max-width:220px;overflow:hidden;text-overflow:ellipsis;border-radius:7px!important;background:var(--info-bg,var(--surface-2))!important;color:var(--info,var(--muted))!important}
- & .comfy-canvas-connection{display:flex;align-items:center;justify-content:center;width:16px;max-width:16px;height:24px;overflow:hidden;flex:none}
- & .comfy-canvas-connection::before{margin:0;width:7px;height:7px;flex:none}
+ & .comfy-canvas-connection{position:absolute;width:1px;max-width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ & .comfy-canvas-connection::before{content:none}
  & .comfy-status-text{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  & .comfy-canvas-actions>.button{width:30px;height:30px;min-height:30px;padding:6px}
  & .comfy-node-pack-trigger{justify-content:flex-start;gap:6px}

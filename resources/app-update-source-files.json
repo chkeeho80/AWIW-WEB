@@ -1083,8 +1083,8 @@
     },
     {
       "path": "backend/comfy-management-http.mjs",
-      "sha256": "ce0d17aec3b1738170a6b261e16f96369b4d8e68e39aff9e2d78c05e59ebd9e6",
-      "size": 3519,
+      "sha256": "9bc6ed2d7a301d18680293c3621ad831575b0e8456652f2e222b77dfd3ca8597",
+      "size": 4228,
       "text": true
     },
     {
@@ -1101,8 +1101,8 @@
     },
     {
       "path": "backend/comfy-management.mjs",
-      "sha256": "4f394e2c92346a081300ed2c2d89ec9999c71e9b0997771afa6f52b0e8420f6c",
-      "size": 60039,
+      "sha256": "398450df15e45e584c1eedd4f63dfc91693b54bd57d5d5d0b66b0f5276964ccd",
+      "size": 60635,
       "text": true
     },
     {
@@ -1211,6 +1211,12 @@
       "path": "backend/comfy-music-workflow.mjs",
       "sha256": "6f84c8cc8a17c3d0770921df60a721cc41a9d26f38612bab0aa63fffa062a806",
       "size": 12252,
+      "text": true
+    },
+    {
+      "path": "backend/comfy-node-changes.mjs",
+      "sha256": "8e6a8e8533e13eea19692a69bf43bd31b22485a03bd472d74d966200e4899f22",
+      "size": 14524,
       "text": true
     },
     {
@@ -8643,8 +8649,8 @@
     },
     {
       "path": "src/comfy-manager-layout.js",
-      "sha256": "6465f01cb75041a36fd8930df9b43812e3001cc9783bf7f4bc8166e9f3411fda",
-      "size": 14316,
+      "sha256": "325fbec1f909f3e76e583b8f0f4dec8cd9b7225f61d07f265d02d4438629626d",
+      "size": 14593,
       "text": true
     },
     {
@@ -8655,8 +8661,8 @@
     },
     {
       "path": "src/comfy-manager.js",
-      "sha256": "5a99f988c4375b09831b4468a37d86561dbefbf81d34e97cb90e471a85b82a64",
-      "size": 60715,
+      "sha256": "a13391b5da3f6c44df3b7ab47ec1cc59223ce02c58338612315b15586f9387fd",
+      "size": 69913,
       "text": true
     },
     {
@@ -8667,8 +8673,8 @@
     },
     {
       "path": "src/comfy-model-hub-status.js",
-      "sha256": "80dd110703abc1e66b9ad4c49ecfbaca75e9dd83b3afeedddb9d05a2ae867731",
-      "size": 1092,
+      "sha256": "7693f8cf986c10df25043e3929c04c9e942477f771ccb2ed99fd27ebf099761d",
+      "size": 2983,
       "text": true
     },
     {
@@ -8679,8 +8685,8 @@
     },
     {
       "path": "src/comfy-model-hub.js",
-      "sha256": "c7f0640176b3672a9903cbf35d857f9bd99166fe0ded37bc7b6c7915436b46d2",
-      "size": 49070,
+      "sha256": "c6a5ace8dd9e81cc9f0b02fed2fa810076bf28453218b998fe7b9738acf48e85",
+      "size": 48864,
       "text": true
     },
     {
@@ -9969,14 +9975,14 @@
     },
     {
       "path": "src/locales/comfy-manager.js",
-      "sha256": "79d5a18235d00b07361db70500d4d730e6deaac8b45f654fb5a94425c5ff34b7",
-      "size": 36965,
+      "sha256": "70f600fa2be1c54f6e0c12d4d87d5557e9569c688b023abfe60dbe9ed597cc7b",
+      "size": 40418,
       "text": true
     },
     {
       "path": "src/locales/comfy-model-hub.js",
-      "sha256": "198e12e613d74f69fddb4dcc387c7e52c89ea2ce945e98a3e4c8d2e1696a5207",
-      "size": 24290,
+      "sha256": "6b6eda54ce5f33c510cffd5866f808480c2930489c5c2d13cecf927c4b7adbfd",
+      "size": 25979,
       "text": true
     },
     {
@@ -10749,8 +10755,8 @@
     },
     {
       "path": "src/studio-comfy-manager.css",
-      "sha256": "7e2f406d1947ed025d6cffb9e38c6d6a79238a1f5d52261db4d7d3066fb074ab",
-      "size": 57151,
+      "sha256": "b0fbc87b77359b875af2926b597ea296f344d923d73b9b86fe3f473c922db0c9",
+      "size": 66641,
       "text": true
     },
     {
@@ -10761,14 +10767,14 @@
     },
     {
       "path": "src/studio-comfy-workspace.css",
-      "sha256": "9dab6e81e9da341c99694b9f6c3542914842e51784f07c713c2d7b99b20e8a60",
-      "size": 8534,
+      "sha256": "0b3647d5f66bf66fbc027883ed009a04380233cf0073daba3415c0591d3a6a72",
+      "size": 8519,
       "text": true
     },
     {
       "path": "src/studio-comfy.css",
-      "sha256": "bff60c53de9749af161875390faa52e5e077bce8c50551e776ef5b21747cd097",
-      "size": 20082,
+      "sha256": "418df5759f25b13cb8e1a51a656cd9ad018a0c0b5cc973b6c8d1a6984df8f9e2",
+      "size": 20325,
       "text": true
     },
     {

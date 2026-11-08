@@ -5,7 +5,14 @@ const queryValue = (query, key) => query?.get ? query.get(key) : query?.[key];
 // admission, environment validation, review tokens, locks and persistence.
 export function createComfyManagementHttpHandler({ operations, assertAvailable, assertEnvironment }) {
   return async function handle({ method, path, query, body = {} }) {
-    if (/^\/api\/comfy\/environments\/[^/]+\/(?:management|jobs|review|apply|stop|diagnostic|registry|update-check|cancel-job|console)(?:\/|$)/.test(path)) assertAvailable();
+    if (/^\/api\/comfy\/environments\/[^/]+\/(?:management|jobs|review|apply|stop|diagnostic|registry|update-check|cancel-job|console|nodes)(?:\/|$)/.test(path)) assertAvailable();
+    const changes = path.match(/^\/api\/comfy\/environments\/([^/]+)\/nodes\/([^/]+)\/changes$/);
+    if (changes) {
+      if (method !== 'GET') { await assertEnvironment(changes[1]); throw fail(405, 'Use GET to read installed custom-node changes.'); }
+      if ((query?.size || Object.keys(query || {}).length) || !body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw fail(400, 'Source review only accepts an installed node ID in its URL.');
+      let nodeId; try { nodeId = decodeURIComponent(changes[2]); } catch { throw fail(400, 'Use a valid encoded installed node ID.'); }
+      return { data: await operations.getNodeChanges(changes[1], { nodeId }) };
+    }
     const sourceReview = path.match(/^\/api\/comfy\/environments\/([^/]+)\/review\/mcp\/source$/);
     if (sourceReview) {
       if (method !== 'POST') throw fail(405, 'Use POST to review selected custom-node source.');

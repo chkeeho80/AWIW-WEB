@@ -8,6 +8,10 @@ import { nodeInstallPreview } from './comfy-install-path.js';
 import { createComfyRegionPanel } from './comfy-region-panel.js';
 const tr = (key, values) => t('comfyManager.' + key, values);
 const active = job => ['running', 'queued'].includes(job.status);
+function saveSourcePatch(patch,filename){
+  const url=URL.createObjectURL(new Blob([patch],{type:'text/x-diff;charset=utf-8'}));
+  const anchor=document.createElement('a');anchor.href=url;anchor.download=filename;document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),0);
+}
 export function comfyNodeFileState(node) {
   const changes = Array.isArray(node.changes) ? node.changes : [];
   const tracked = node.trackedChanges || changes.filter(line => !line.startsWith('?? '));
@@ -21,9 +25,9 @@ export function filterComfyPackages(nodes, query = '', filter = 'all') {
   const needle = query.trim().toLowerCase();
   return nodes.filter(node => (filter === 'all' || filter === 'enabled' && !node.disabled || filter === 'disabled' && node.disabled || filter === 'reviewStatus' && (comfyNodeFileState(node).modified || comfyNodeFileState(node).unclassified || node.linked || node.conflict)) && [node.name, node.remote, node.id, node.path].some(value => String(value || '').toLowerCase().includes(needle)));
 }
-export function createComfyManager({ api, esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), icon = () => '', toast = () => {}, navigate = () => {}, chooseFolder, folderPicker, getHeaderHost=()=>null, onCapabilities=null }) {
-  let host, viewHost, packHost, headerControls, nodePack, packState=null, controller, timer, epoch = 0, readRevision = 0, polling = false, environmentId = '', leaf = 'custom-nodes', jobViewReady = false;
-  const state = { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', busy: false, busyAction:'waiting', search: '', filter: 'all', updateFilter:'all', selectedJob:'',historyClosed:false, selected: '', selection: new Set(), mode: 'installed', source: 'registry', results: [], registryState:'idle', package: null, version: null, plan: null, query: '', script: false };
+export function createComfyManager({ api, esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), icon = () => '', toast = () => {}, navigate = () => {}, chooseFolder, folderPicker, getHeaderHost=()=>null, onCapabilities=null, savePatch=saveSourcePatch }) {
+  let host, viewHost, packHost, sourceHost, sourceReturnFocus, headerControls, nodePack, packState=null, controller, timer, epoch = 0, readRevision = 0, sourceReadSerial=0, polling = false, environmentId = '', leaf = 'custom-nodes', jobViewReady = false;
+  const state = { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', busy: false, busyAction:'waiting', search: '', filter: 'all', updateFilter:'all', selectedJob:'',historyClosed:false, selected: '', selection: new Set(), mode: 'installed', source: 'registry', results: [], registryState:'idle', package: null, version: null, plan: null, sourceReview:null, query: '', script: false };
   const freshInstallDrafts = () => ({ git:{source:'',name:'',advanced:false},local:{source:'',name:'',advanced:false} });
   state.installDrafts = freshInstallDrafts(); state.picking = false;
   const picker = folderPicker || createFolderPicker({ esc, icon });
@@ -51,6 +55,14 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   const canApply = () => operation().canApply !== false && !operation().blocker;
   const canStopForUpdate = () => operation().canStopForUpdate === true && classifyComfyJobWorkspace(state.plan) === 'updates' && !canApply();
   const canApplyReviewed = () => canApply() || canStopForUpdate();
+  const sourceNode = () => state.data?.nodes?.find(node=>node.id===state.sourceReview?.nodeId);
+  const sourceRecoveryAllowed = () => Boolean(sourceNode()?.capabilities?.canRemove&&canReview()&&canApply());
+  function sourceRecoveryNotice(){
+    if(!sourceNode()?.capabilities?.canRemove)return '<p>'+tr('sourceRecoveryUnavailable')+'</p>';
+    if(canApply())return '';
+    if(operation().blocker?.kind==='runtime')return '<div class="cm-operation-notice"><span>'+tr('sourceStopFirst')+'</span>'+button(tr('goLauncher'),'go-launcher')+'</div>';
+    return operationNotice();
+  }
   const applyLabel = () => tr(canStopForUpdate() ? 'stopAndUpdate' : 'apply');
   const availability = row => row?.availability || row?.state || 'unknown';
   const rowReviewable = row => availability(row)==='available' && (row.canReview ?? row.state==='available');
@@ -89,6 +101,10 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     const batch=host?.querySelector('[data-cm="batch-update"]');if(batch)batch.disabled=state.busy||!canReview()||!state.selection.size;
     const select=host?.querySelector('[data-cm="select-updates"]');if(select)select.disabled=state.busy||!canReview()||!availableRows().length;
     for(const checkbox of host?.querySelectorAll?.('[data-cm-target]')||[])checkbox.disabled=state.busy||!canReview();
+    const source=state.sourceReview?.data,sourceReady=source?.readOnly===true&&source.nodeId===state.sourceReview?.nodeId&&Boolean(sourceNode());
+    const recovery=host?.querySelector('[data-cm="source-recovery"]');if(recovery)recovery.disabled=state.busy||!sourceReady||!sourceRecoveryAllowed();
+    const sourceUpdate=host?.querySelector('[data-cm="source-update"]');if(sourceUpdate)sourceUpdate.disabled=state.busy||!sourceReady||!source.canUpdate||!canReview();
+    const sourceReadiness=host?.querySelector('[data-cm-source-readiness]');if(sourceReadiness)sourceReadiness.innerHTML=sourceRecoveryNotice();
   }
   function paintSelection() {
     const batch=host?.querySelector('[data-cm="batch-update"]');if(batch){batch.textContent=tr('selectedUpdates',{count:state.selection.size});batch.disabled=state.busy||!canReview()||!state.selection.size;}
@@ -282,12 +298,51 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     const dependencies = evidence.length || plan.dependencies?.length ? `<details><summary>${tr('dependencies')}</summary>${plan.dependencies?.length ? `<pre>${esc(plan.dependencies.join('\n'))}</pre>` : ''}${evidence.map(file => `<strong>${esc(file.path)}</strong><pre>${esc(file.text)}</pre>`).join('')}</details>` : '';
     return `<dialog class="cm-review" aria-labelledby="cm-review-title"><div class="cm-detail-heading"><h2 id="cm-review-title">${tr('review')}</h2>${button(tr('close'), 'close-review')}</div><div class="cm-review-body"><div data-cm-review-jobs>${jobs(classifyComfyJobWorkspace(plan) || leaf)}</div><div data-cm-readiness>${operationNotice(true)}</div>${state.error?`<p class="cm-error" role="alert">${esc(state.error)}</p>`:''}<h3>${esc(plan.description)}</h3><p class="small">${tr('target')}: ${esc(plan.destination || plan.target || plan.root)}</p>${plan.archiveSha256 ? `<p class="small">${tr('exactVersion')}: ${esc(plan.version)} · ${(plan.archiveBytes / 1024 ** 2).toFixed(1)} MiB</p><code class="cm-hash">SHA-256 ${esc(plan.archiveSha256)}</code>` : ''}${plan.targets?.length?`<h4>${tr('reviewTargets',{count:plan.targets.length})}</h4>`:''}${plan.targets?.map(item => `<details class="cm-review-target"><summary>${esc(item.name)} · ${updateVersions(item)}</summary><pre>${esc((item.changed||[]).join('\n'))}</pre></details>`).join('') || ''}${dependencies}<ul>${(plan.warnings||[]).map(value => `<li>${esc(value)}</li>`).join('')}</ul>${plan.runInstallScript || plan.targets?.some(item => item.runInstallScript) ? `<p class="cm-notice">${tr('recoveryScope')}</p>` : ''}<details><summary>${tr('commands')}</summary><pre>${esc((plan.commands||[]).map(parts => parts.join(' ')).join('\n'))}</pre></details></div><div class="cm-review-footer">${button(tr('refreshReadiness'),'refresh-readiness')}${button(tr('cancel'), 'close-review')}${button(applyLabel(), 'apply', plan.id, !canApplyReviewed(), true)}</div></dialog>`;
   }
+  function sourceReview(){
+    const review=state.sourceReview;if(!review)return '';
+    const data=review.data,node=sourceNode(),tracked=data?.trackedChanges||[],untracked=data?.untrackedChanges||[],gitSource=data?.sourceKind==='git';
+    const reason=blocker=>tr(({local_changes:'sourceLocalChangesBlocker',detached_head:'sourceDetachedBlocker'})[blocker.code]||'')||blocker.message||blocker.code;
+    const blockers=(data?.blockers||[]).map(blocker=>({code:blocker.code,text:['local_changes','detached_head'].includes(blocker.code)?reason(blocker):blocker.message||blocker.code}));
+    const fileList=(label,files)=>'<section><h3>'+tr(label)+' <small>'+esc(gitSource?files.length:tr('sourceUnverified'))+'</small></h3>'+(files.length?'<ul>'+files.map(file=>'<li><code>'+esc(file)+'</code></li>').join('')+'</ul>':'')+'</section>';
+    const patch=String(data?.patch||'');
+    const patchView=patch?'<pre class="cm-source-patch" data-cm-scroll="source-patch" tabindex="0" aria-label="'+tr('sourcePatch')+'">'+patch.split('\n').map(line=>'<span data-diff="'+(/^(?:diff|index|---|\+\+\+|@@)/.test(line)?'header':line.startsWith('+')?'added':line.startsWith('-')?'removed':'context')+'">'+esc(line)+'</span>').join('\n')+'</pre>':'<p class="cm-empty">'+tr('sourceNoPatch')+'</p>';
+    const available=Boolean(data?.readOnly===true&&data.nodeId===review.nodeId&&Boolean(node));
+    return '<dialog class="cm-source-review" aria-labelledby="cm-source-title"><header class="cm-source-review-heading"><div><h2 id="cm-source-title">'+tr('sourceReviewTitle')+'</h2><span>'+esc(data?.name||node?.name||review.nodeId)+'</span></div>'+button(icon('x'),'close-source','',false,false).replace('<button ','<button aria-label="'+tr('close')+'" title="'+tr('close')+'" ')+'</header>'+
+      (review.loading?'<div class="cm-source-loading" role="status">'+tr('sourceLoading')+'</div>':review.error?'<div class="cm-source-loading"><p class="cm-error" role="alert">'+esc(review.error)+'</p>'+button(tr('refresh'),'review-source',review.nodeId)+'</div>':data?'<div class="cm-source-review-body"><aside class="cm-source-files" data-cm-scroll="source-files"><dl class="cm-source-identity"><dt>'+tr('revision')+'</dt><dd><code title="'+esc(data.head||'')+'">'+esc(data.head?.slice(0,12)||'—')+'</code></dd><dt>'+tr('source')+'</dt><dd>'+esc(gitSource?data.branch||tr('sourceDetachedShort'):tr('sourceLocalFolder'))+'</dd></dl>'+fileList('sourceTrackedFiles',tracked)+fileList('sourceUntrackedFiles',untracked)+(gitSource&&!tracked.length&&!untracked.length?'<p class="muted small">'+tr('sourceNoFiles')+'</p>':'')+(blockers.length?'<section class="cm-source-blockers"><h3>'+tr('sourceBlockedTitle')+'</h3><ul>'+blockers.map(blocker=>'<li data-blocker="'+esc(blocker.code)+'">'+esc(blocker.text)+'</li>').join('')+'</ul></section>':'')+'</aside><section class="cm-source-diff"><header><h3>'+tr('sourcePatch')+'</h3>'+button(tr('refresh'),'review-source',review.nodeId)+'</header>'+patchView+'<p class="cm-source-patch-note">'+esc(data.patchUnavailableReason||tr(data.patchTruncated||data.changesTruncated?'sourcePatchTruncated':data.patchComplete===false?'sourcePatchUnavailable':'sourcePatchScope'))+'</p></section></div>':'')+
+      '<footer class="cm-source-review-footer"><div class="cm-source-next"><p>'+tr('sourceRecoveryHelp')+'</p><div data-cm-source-readiness>'+sourceRecoveryNotice()+'</div></div><div class="cm-source-review-actions">'+button(icon('download')+tr('sourceDownloadPatch'),'save-source-patch',review.nodeId,!available||!patch||data.patchTruncated||data.patchComplete!==true,false)+button(tr('sourceRecoveryReview'),'source-recovery',review.nodeId,!available||!sourceRecoveryAllowed())+button(tr('update'),'source-update',review.nodeId,!available||!data.canUpdate||!canReview(),true)+'</div></footer></dialog>';
+  }
+  function bindSourceDialog(dialog){if(dialog){dialog.showModal();dialog.addEventListener('cancel',event=>{event.preventDefault();closeSourceReview();},{once:true});}}
+  function paintSourceReview(){
+    if(!sourceHost){paint();return;}
+    const markup=sourceReview();if(sourceHost.cmSourceMarkup===markup)return;
+    const previous=sourceHost.querySelector('.cm-source-review'),view=previous?rememberBrowserView():null;
+    previous?.close();sourceHost.innerHTML=markup;sourceHost.cmSourceMarkup=markup;bindSourceDialog(sourceHost.querySelector('.cm-source-review'));if(view&&markup)restoreBrowserView(view);
+  }
+  function closeSourceReview({repaint=true}={}){
+    sourceReadSerial++;state.sourceReview=null;sourceHost?.querySelector('.cm-source-review')?.close();
+    if(sourceHost){sourceHost.replaceChildren();sourceHost.cmSourceMarkup='';}else if(repaint)paint();
+    const focus=sourceReturnFocus;sourceReturnFocus=null;if(repaint&&focus?.isConnected&&!focus.disabled)focus.focus({preventScroll:true});
+  }
+  async function openSourceReview(nodeId){
+    if(state.plan||state.busy)return;
+    const node=state.data?.nodes?.find(item=>item.id===nodeId);if(!node){toast(tr('sourceMissingNode'));return;}
+    if(!state.sourceReview)sourceReturnFocus=host?.contains(document.activeElement)?document.activeElement:null;
+    const serial=++sourceReadSerial;state.sourceReview={nodeId,loading:true,data:null,error:''};paintSourceReview();
+    try{const data=await request('nodes/'+encodeURIComponent(nodeId)+'/changes',undefined,'GET');if(serial!==sourceReadSerial||!host?.isConnected)return;if(data?.nodeId!==nodeId||data?.readOnly!==true||!Array.isArray(data.trackedChanges)||!Array.isArray(data.untrackedChanges)||typeof data.patch!=='string'||typeof data.patchComplete!=='boolean'||!Array.isArray(data.blockers))throw new Error(tr('sourceInvalidReceipt'));state.sourceReview={nodeId,loading:false,data,error:''};}
+    catch(error){if(serial!==sourceReadSerial||!host?.isConnected||error.name==='AbortError')return;state.sourceReview={nodeId,loading:false,data:null,error:error.message||tr('sourceReadError')};}
+    if(serial===sourceReadSerial&&host?.isConnected)paintSourceReview();
+  }
+  async function downloadSourcePatch(nodeId){
+    const data=state.sourceReview?.data;if(!data||data.readOnly!==true||data.nodeId!==nodeId||nodeId!==state.sourceReview.nodeId||data.patchTruncated||data.patchComplete!==true||!data.patch||!sourceNode())return;
+    const name=String(sourceNode().name||nodeId).replace(/[^\p{L}\p{N}._-]/gu,'-').slice(0,100)||'node';
+    try{await savePatch(data.patch,name+'-local-changes.patch');}catch(error){toast(error.message||tr('error'));}
+  }
   function render() {
     if (!environmentId) return `<p class="cm-empty">${tr('noEnvironment')}</p>`;
     // Inventory can fail before updates() can render its normal controls.
     // Keep a retry on this screen instead of stranding it at "waiting".
     if (leaf === 'updates' && state.data === null) return `<div class="cm-manager" data-cm-leaf="updates"><div class="cm-update-heading cm-check-toolbar"><div><h2>${tr('updateTitle')}</h2></div><div class="cm-actions">${activityLink()}${button(tr('refreshInstalled'), 'refresh')}</div></div><div class="cm-jobs-host" data-cm-scroll="jobs">${jobs()}</div><div class="cm-updates-content" data-cm-scroll="updates"><p class="cm-update-help muted small">${tr('updateHelp')}</p>${state.error ? `<div class="cm-error" role="alert">${esc(state.error)}</div>` : `<p class="cm-empty" role="status">${tr(state.jobs.some(active) ? 'inventoryAfterUpdate' : 'waiting')}</p>`}</div></div>`;
-    return `<div class="cm-manager" data-cm-leaf="${leaf}">${state.error&&!state.plan ? `<div class="cm-error" role="alert">${esc(state.error)}</div>` : ''}${leaf==='custom-nodes'?`<div class="cm-header"><div class="segmented"></div><div class="toolbar">${activityLink()}${state.busy ? `<span role="status" class="muted small">${tr(state.busyAction)}</span>` : ''}${typeof onCapabilities==='function'?button(icon('check')+tr('checkFeatures'),'check-features'):''}${button(tr('refresh'), 'refresh')}${button(icon('plus')+tr('install'),'mode','install',false,true)}</div></div>`:''}${state.data === null ? `<div class="cm-content-empty"><p class="cm-empty" role="status">${tr('waiting')}</p></div>` : !state.data.root ? `<div class="cm-content-empty"><p class="cm-empty">${tr('noRoot')}</p></div>` : leaf === 'updates' ? updates() : installed()}${state.data?.truncated ? `<p class="cm-notice">${tr('truncated')}</p>` : ''}${review()}</div>`;
+    return `<div class="cm-manager" data-cm-leaf="${leaf}">${state.error&&!state.plan ? `<div class="cm-error" role="alert">${esc(state.error)}</div>` : ''}${leaf==='custom-nodes'?`<div class="cm-header"><div class="segmented"></div><div class="toolbar">${activityLink()}${state.busy ? `<span role="status" class="muted small">${tr(state.busyAction)}</span>` : ''}${typeof onCapabilities==='function'?button(icon('check')+tr('checkFeatures'),'check-features'):''}${button(tr('refresh'), 'refresh')}${button(icon('plus')+tr('install'),'mode','install',false,true)}</div></div>`:''}${state.data === null ? `<div class="cm-content-empty"><p class="cm-empty" role="status">${tr('waiting')}</p></div>` : !state.data.root ? `<div class="cm-content-empty"><p class="cm-empty">${tr('noRoot')}</p></div>` : leaf === 'updates' ? updates() : installed()}${state.data?.truncated ? `<p class="cm-notice">${tr('truncated')}</p>` : ''}${review()}${sourceHost?'':sourceReview()}</div>`;
   }
   function rememberJobView(container) {
     return { open: new Map([...(container?.querySelectorAll?.('[data-cm-detail]') || [])].map(node => [node.dataset.cmDetail, node.open])), scroll: new Map([...(container?.querySelectorAll?.('[data-cm-log]') || [])].map(node => [node.dataset.cmLog, node.scrollTop])) };
@@ -341,6 +396,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     const jobHost = host.querySelector('.cm-jobs-host'); if (jobHost) jobHost.cmJobsMarkup = historyPanel();
     const reviewJobs = host.querySelector('[data-cm-review-jobs]'); if (reviewJobs) reviewJobs.cmJobsMarkup = jobs(classifyComfyJobWorkspace(state.plan) || leaf);
     for (const [selector, markup] of [['[data-cm-operation]', operationNotice()], ['[data-cm-readiness]', operationNotice(true)]]) { const node = host.querySelector(selector); if (node) node.cmOperationMarkup = markup; }
+    if(sourceHost)paintSourceReview();else bindSourceDialog(host.querySelector('.cm-source-review'));
     const dialog = host.querySelector('.cm-review');
     if (dialog) { dialog.showModal(); dialog.addEventListener('cancel', event => { event.preventDefault(); state.plan = null; paint(); }, { once: true }); }
   }
@@ -385,11 +441,11 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     toast(tr('running'));
     if (leaf === 'custom-nodes' && destination === 'updates') navigate('comfy', 'updates');
   }
-  function unmount() { epoch++; controller?.abort(); nodePack?.unmount();nodePack=null;headerControls?.remove();headerControls=null;packHost=null;viewHost=null;packState=null;picker.cancel?.(); clearInterval(timer); host?.querySelector('.cm-review')?.close(); host = null; polling = false; state.busy = false; state.picking = false; jobViewReady = false; }
+  function unmount() { epoch++;sourceReadSerial++;state.sourceReview=null;host?.querySelector('.cm-source-review')?.close(); controller?.abort(); nodePack?.unmount();nodePack=null;headerControls?.remove();headerControls=null;packHost=null;viewHost=null;sourceHost=null;sourceReturnFocus=null;packState=null;picker.cancel?.(); clearInterval(timer); host?.querySelector('.cm-review')?.close(); host = null; polling = false; state.busy = false; state.picking = false; jobViewReady = false; }
   function mount(element, options = {}) {
-    unmount(); host = element; viewHost=host; if(host.ownerDocument?.createElement){viewHost=host.ownerDocument.createElement('div');viewHost.className='cm-manager-content';packHost=host.ownerDocument.createElement('div');packHost.className='cm-node-pack-host';host.replaceChildren(viewHost,packHost);} environmentId = options.environmentId || ''; leaf = options.leaf || 'custom-nodes'; controller = new AbortController();
+    unmount(); host = element; viewHost=host; if(host.ownerDocument?.createElement){viewHost=host.ownerDocument.createElement('div');viewHost.className='cm-manager-content';packHost=host.ownerDocument.createElement('div');packHost.className='cm-node-pack-host';sourceHost=host.ownerDocument.createElement('div');sourceHost.className='cm-source-review-host';host.replaceChildren(viewHost,packHost,sourceHost);} environmentId = options.environmentId || ''; leaf = options.leaf || 'custom-nodes'; controller = new AbortController();
     if (!document.querySelector('link[data-comfy-manager-style]')) { const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = new URL('./comfy-manager.css', import.meta.url).href; style.dataset.comfyManagerStyle = 'true'; document.head.append(style); }
-    Object.assign(state, { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', selection: new Set(), plan: null, package: null, version: null, selected: '', mode: 'installed',selectedJob:'',historyClosed:false,updateFilter:'all',script:false, results:[], query:'', registryState:'idle' });
+    Object.assign(state, { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', selection: new Set(), plan: null, sourceReview:null, package: null, version: null, selected: '', mode: 'installed',selectedJob:'',historyClosed:false,updateFilter:'all',script:false, results:[], query:'', registryState:'idle' });
     state.installDrafts = freshInstallDrafts();
     const listener = { signal: controller.signal };
     const headerSlot=options.getHeaderHost?.()||getHeaderHost?.();if(headerSlot?.ownerDocument){headerControls=headerSlot.ownerDocument.createElement('div');headerControls.className='cm-header-portal';headerSlot.append(headerControls);}
@@ -428,7 +484,9 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
       });
     }, listener);
     const handleManagerClick=event => { const target = event.target.closest('[data-cm]'); if (!target || target.disabled) return; const action = target.dataset.cm, value = target.dataset.value;
-      if(action==='go-launcher'){navigate('comfy','launcher');return;}if(action==='go-console'){navigate('comfy','console');return;}if(action==='go-updates'){navigate('comfy','updates');return;}
+      if(action==='review-source'){void openSourceReview(value);return;}if(action==='close-source'){closeSourceReview();return;}if(action==='save-source-patch'){void downloadSourcePatch(value);return;}
+      if(action==='source-recovery'||action==='source-update'){const data=state.sourceReview?.data;if(!data||data.nodeId!==value||data.readOnly!==true||!sourceNode()||state.busy||!canReview()||(action==='source-recovery'?!sourceRecoveryAllowed():!data.canUpdate))return;const kind=action==='source-recovery'?'node-remove':'git-update';closeSourceReview({repaint:false});void work(()=>plan({kind,name:value}),'preparingReview');return;}
+      if(action==='go-launcher'){closeSourceReview({repaint:false});navigate('comfy','launcher');return;}if(action==='go-console'){closeSourceReview({repaint:false});navigate('comfy','console');return;}if(action==='go-updates'){navigate('comfy','updates');return;}
       if(action==='check-features'){if(!state.busy&&typeof onCapabilities==='function')void Promise.resolve().then(()=>onCapabilities()).catch(error=>toast(error.message));return;}
       if(action==='node-pack'){nodePack?.open();return;}if(action==='history-job'){state.selectedJob=value;state.historyClosed=false;state.dismissedJobs.delete(value);paintJobs();return;}if(action==='show-recovery'){if(state.mode==='install'){state.mode='installed';paint();}const section=host.querySelector('.cm-recoverable');for(let parent=section;parent&&parent!==host;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;section?.scrollIntoView?.({block:'nearest'});return;}if(action==='filter'||action==='update-filter'){state[action==='filter'?'filter':'updateFilter']=value;paint();return;}
       if(action==='browse-source'){void browseSource();return;}

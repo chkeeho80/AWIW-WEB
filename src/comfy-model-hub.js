@@ -1,7 +1,7 @@
 import {t,getLocale} from './i18n.js';
 import {createFolderPicker} from './folder-picker.js';
 import {createComfyRegionPanel} from './comfy-region-panel.js';
-import {modelHubVariantStatus,modelHubDefaultVariant,modelHubBundleStatus} from './comfy-model-hub-status.js';
+import {modelHubVariantStatus,modelHubDefaultVariant,modelHubBundleFileSummary} from './comfy-model-hub-status.js';
 import './locales/comfy-model-hub.js';
 import {readModelHubTarget} from './composer-hints.js';
 
@@ -38,8 +38,8 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
   }
   const button=(action,label,disabled=false,primary=false,value='')=>`<button type="button" class="button${primary?' primary':''}" data-model-hub="${action}" data-value="${esc(value)}" ${disabled?'disabled':''}>${esc(tr(label))}</button>`;
   const badge=(status,label=status)=>`<span class="mh-badge" data-status="${esc(status||'unknown')}">${esc(tr(label||'unknown'))}</span>`;
-  const bundleBadge=bundle=>{if(bundle.runtimeAvailability){const current=bundle.runtimeAvailability,status=current.ready?'ready':current.modelReady?'runtime-missing':current.status==='unknown'?'unknown':'model-missing';return badge('voice-'+status,'voice-'+status);}const status=modelHubBundleStatus(bundle);return badge(status,'bundle-'+status);};
-  const bundleListBadge=bundle=>{if(bundle.runtimeAvailability)return bundleBadge(bundle);const status=modelHubBundleStatus(bundle),labels={verified:['Files verified','파일 확인됨'],present:['Unverified','검증 전'],'outside-paths':['Connect folder','폴더 연결'],candidates:['Check files','파일 확인'],conflict:['Different file','다른 파일'],unknown:['Not checked','확인 전'],missing:['Missing files','파일 없음'],partial:['Check files','파일 확인']};const label=labels[status]||labels.unknown;return `<span class="mh-badge" data-status="${esc(status)}" title="${esc(tr('bundle-'+status))}">${esc(uiText(...label))}</span>`;};
+  const bundleBadge=bundle=>{if(bundle.runtimeAvailability){const current=bundle.runtimeAvailability,status=current.ready?'ready':current.modelReady?'runtime-missing':current.status==='unknown'?'unknown':'model-missing';return badge('voice-'+status,'voice-'+status);}const summary=modelHubBundleFileSummary(bundle),label=summary.complete===false?tr(summary.label):summary.count||['fileStatusVerified','fileStatusIncomplete'].includes(summary.label)?tr(summary.label,{count:summary.count}):tr('bundle-'+summary.status),title=summary.complete===false?tr('fileStatusMetadataIncompleteHelp'):tr('fileStatusCoverage',summary.counts);return `<span class="mh-badge" data-status="${esc(summary.status)}" title="${esc(title)}">${esc(label)}</span>`;};
+  const bundleListBadge=bundle=>bundleBadge(bundle);
   const variantStatus=modelHubVariantStatus;
   function sources(bundle){return(bundle.sources||[]).map(source=>{const url=safeUrl(source.url);return url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(catalogText(source,'label')||source.author||tr('officialSource'))} ↗</a>`:'';}).join('');}
   function locationsView(){

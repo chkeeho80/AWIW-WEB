@@ -14,10 +14,12 @@
 :root[data-ui=studio][data-studio-page^=comfy-] [data-comfy-header-extra]{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
 :root[data-ui=studio][data-studio-page^=comfy-] [data-comfy-header-root-actions]{display:flex;align-items:center;gap:10px;margin-left:auto}
 :root[data-ui=studio][data-studio-page^=comfy-] .comfy-global-actions .button{min-height:32px;padding:6px 10px;font-size:12px;white-space:nowrap}
-:root[data-ui=studio][data-studio-page^=comfy-] .comfy-header-environment{display:flex;align-items:center;gap:8px;min-width:0;max-width:300px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-header-environment{display:flex;align-items:center;gap:6px;min-width:0;max-width:300px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
 :root[data-ui=studio][data-studio-page^=comfy-] .comfy-header-environment::before{content:'';width:7px;height:7px;flex:none;border-radius:50%;background:var(--subtle)}
 :root[data-ui=studio][data-studio-page^=comfy-] .comfy-header-environment[data-state=connected]::before{background:var(--success)}
 :root[data-ui=studio][data-studio-page^=comfy-] .comfy-header-environment :is(select,.choice-picker-trigger){min-width:0;max-width:260px;border:0;background:transparent;font-size:12px}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-header-environment .choice-picker{width:auto;flex:1;min-width:0}
+:root[data-ui=studio][data-studio-page^=comfy-] .comfy-header-environment .choice-picker-trigger{gap:8px;padding-inline:0}
 .comfy-capabilities-dialog{width:min(650px,calc(100vw - 36px));max-height:85dvh;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);overflow:auto}
 .comfy-capabilities-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}.comfy-capabilities-dialog h2{font-size:17px;margin:0}.comfy-capabilities-dialog .comfy-capability-list{display:grid;gap:10px}.comfy-capabilities-dialog .comfy-capability-list>div{padding:10px;border-bottom:1px solid var(--line)}
 .comfy-capabilities-dialog .comfy-capability-list dd{margin:5px 0}.comfy-capabilities-dialog .comfy-capability-toggle{border:0;background:transparent;color:var(--ink);font:inherit;cursor:pointer}.comfy-capabilities-dialog::backdrop{background:#0008}

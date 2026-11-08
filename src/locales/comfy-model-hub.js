@@ -1,6 +1,19 @@
 import {registerMessages} from '../i18n.js';
 
 registerMessages('comfyModelHub',{
+  en:{
+    fileStatusMetadataIncomplete:'Not checked',fileStatusMetadataIncompleteHelp:'Required-component file information is incomplete. Refresh the catalog before deciding which files are missing.',
+    fileStatusVerified:'Files verified',fileStatusMissing:'{count} missing',fileStatusUnverified:'{count} unverified',fileStatusUnchecked:'{count} unchecked',fileStatusOutside:'{count} to connect',fileStatusConflict:'{count} different',fileStatusIncomplete:'Incomplete',
+    fileStatusCoverage:'Required components: {required}; SHA256 verified: {verified}; not found: {missing}; identity unverified: {unverified}; not checked: {unknown}; folder setup needed: {outside}; different local files: {conflict}. Each required component needs one file variant. Generation readiness is checked separately.',
+  },
+  ko:{
+    fileStatusMetadataIncomplete:'조회 미완료',fileStatusMetadataIncompleteHelp:'필수 구성의 파일 정보가 완전하지 않아요. 목록을 새로고침한 뒤 누락된 파일을 확인하세요.',
+    fileStatusVerified:'파일 확인됨',fileStatusMissing:'필수 {count}개 없음',fileStatusUnverified:'{count}개 검증 전',fileStatusUnchecked:'{count}개 확인 전',fileStatusOutside:'{count}개 연결 필요',fileStatusConflict:'{count}개 다른 파일',fileStatusIncomplete:'필수 구성 미완료',
+    fileStatusCoverage:'필수 구성 {required}개 · SHA256 확인 {verified}개 · 파일 없음 {missing}개 · 동일성 검증 전 {unverified}개 · 경로 확인 전 {unknown}개 · 폴더 연결 필요 {outside}개 · 다른 파일 {conflict}개. 필수 구성마다 파일 종류 하나가 필요하며 생성 준비는 별도로 확인해요.',
+  },
+});
+
+registerMessages('comfyModelHub',{
   en:{collapseComponent:'Collapse {name}',expandComponent:'Expand {name}',fileNotes:'File notes',browseDestination:'Browse…',chooseDestinationFolder:'Choose a folder for this download',useDefaultDestination:'Use default folder',oneTimeDestinationHelp:'Browse changes this download only. Saved folders stay unchanged; package subfolders are added when needed.','routing-one-time':'Chosen for this download'},
   ko:{collapseComponent:'{name} 접기',expandComponent:'{name} 펼치기',fileNotes:'파일 안내',browseDestination:'찾아보기…',chooseDestinationFolder:'이번 다운로드에 사용할 폴더 선택',useDefaultDestination:'기본 폴더 사용',oneTimeDestinationHelp:'찾아보기는 이번 다운로드에만 적용해요. 저장된 폴더 설정은 유지하며, 필요한 패키지 하위 폴더는 자동으로 추가해요.','routing-one-time':'이번 다운로드에서 선택한 폴더'},
 });
@@ -49,8 +62,8 @@ registerMessages('comfyModelHub',{
   en:{
     speechGeneration:'Speech generation', speechRecognition:'Speech recognition',
     targetComponentsUnavailable:'The requested model files are not valid for this bundle. Choose another bundle or return to your work.',
-    missing:'Selected file not found',partial:'Some listed files need checking',unavailable:'Source check unavailable',manualVariant:'Choose this variant manually in Model Studio. This published variant is not enabled in the automatic preset.',
-    'bundle-verified':'Published files verified','bundle-present':'Published files found · check needed','bundle-outside-paths':'Files found · folder setup needed','bundle-candidates':'Possible files · check needed','bundle-conflict':'Different local files found','bundle-unknown':'Some files not checked','bundle-missing':'Listed files not found','bundle-partial':'Some listed files need checking',
+    missing:'File not found',partial:'Required files incomplete',unavailable:'Source check unavailable',manualVariant:'Choose this variant manually in Model Studio. This published variant is not enabled in the automatic preset.',
+    'bundle-verified':'Published files verified','bundle-present':'Published files found · check needed','bundle-outside-paths':'Files found · folder setup needed','bundle-candidates':'Possible files · check needed','bundle-conflict':'Different local files found','bundle-unknown':'Some files not checked','bundle-missing':'Listed files not found','bundle-partial':'Required files incomplete',
     availabilityHelp:'Status covers the published files in this bundle. Each required component needs one variant; custom models and other bundles are checked separately.',existingVariantSelected:'Selected an existing verified variant.',existingAlternatives:'Other verified variants on this PC',useExistingVariant:'Use {variant}',sourceStatusHelp:'This is the download source status. It does not change whether an existing local file is available.',matchFilenameOutside:'Filename match · outside ComfyUI paths · identity check needed',
     present:'File found · identity check pending',presentHelp:'Found by filename · use “Check existing files” to compare SHA256.',
     refresh:'Refresh list',searchedLocations:'Searched locations',locationCount:'{count} ComfyUI folders',runningPaths:'Current launch settings',presetPaths:'Saved launch preset',locationsHelp:'Checks the selected installation’s default and extra model paths, plus known hashes in your asset library. A matching file outside ComfyUI’s search paths still needs its folder configured in Launcher.',manualFolders:'Additional folders checked',manualFoldersHelp:'These folders are searched for existing files. Browsing here does not change ComfyUI’s model paths.',extraConfigurations:'Extra model path configurations',openLauncher:'Open Launcher',
@@ -60,8 +73,8 @@ registerMessages('comfyModelHub',{
   ko:{
     speechGeneration:'음성 생성', speechRecognition:'받아쓰기',
     targetComponentsUnavailable:'요청한 모델 파일 구성이 이 묶음과 맞지 않아요. 다른 묶음을 선택하거나 작업으로 돌아가세요.',
-    missing:'선택한 파일을 찾지 못함',partial:'일부 배포 파일 확인 필요',unavailable:'배포 출처 확인 불가',manualVariant:'이 파일은 Model Studio에서 직접 선택하세요. 이 배포 파일은 자동 프리셋에서 지원하지 않아요.',
-    'bundle-verified':'배포 구성 파일 확인됨','bundle-present':'배포 파일 있음 · 동일성 확인 필요','bundle-outside-paths':'파일 있음 · 폴더 연결 필요','bundle-candidates':'후보 파일 있음 · 확인 필요','bundle-conflict':'다른 로컬 파일 발견','bundle-unknown':'일부 파일 확인 전','bundle-missing':'배포 구성 파일을 찾지 못함','bundle-partial':'일부 배포 파일 확인 필요',
+    missing:'파일을 찾지 못함',partial:'필수 구성 미완료',unavailable:'배포 출처 확인 불가',manualVariant:'이 파일은 Model Studio에서 직접 선택하세요. 이 배포 파일은 자동 프리셋에서 지원하지 않아요.',
+    'bundle-verified':'배포 구성 파일 확인됨','bundle-present':'배포 파일 있음 · 동일성 확인 필요','bundle-outside-paths':'파일 있음 · 폴더 연결 필요','bundle-candidates':'후보 파일 있음 · 확인 필요','bundle-conflict':'다른 로컬 파일 발견','bundle-unknown':'일부 파일 확인 전','bundle-missing':'배포 구성 파일을 찾지 못함','bundle-partial':'필수 구성 미완료',
     availabilityHelp:'이 목록의 배포 파일을 기준으로 표시해요. 필수 구성마다 파일 종류 하나만 있으면 돼요. 커스텀 모델이나 다른 구성은 별도로 확인해요.',existingVariantSelected:'이미 있는 검증된 파일을 선택했어요.',existingAlternatives:'이 PC에 있는 다른 검증된 파일',useExistingVariant:'{variant} 사용',sourceStatusHelp:'다운로드 출처의 상태예요. 이미 있는 로컬 파일의 사용 가능 여부와는 별개예요.',matchFilenameOutside:'파일명 일치 · ComfyUI 경로 밖 · 동일성 확인 필요',
     present:'파일 발견 · 동일성 확인 전',presentHelp:'파일명으로 찾았어요 · “기존 파일 확인”으로 SHA256을 비교하세요.',
     refresh:'목록 새로고침',searchedLocations:'확인하는 폴더',locationCount:'ComfyUI 폴더 {count}개',runningPaths:'현재 실행 설정',presetPaths:'저장된 실행 프리셋',locationsHelp:'선택한 설치 환경의 기본·추가 모델 폴더와 자산에 기록된 해시를 확인해요. 동일한 파일이 있어도 ComfyUI 검색 경로 밖에 있다면 런처에서 폴더를 연결해야 해요.',manualFolders:'추가로 확인한 폴더',manualFoldersHelp:'기존 파일을 찾는 데 사용해요. 여기에서 폴더를 고른다고 ComfyUI의 모델 경로가 변경되지는 않아요.',extraConfigurations:'추가 모델 경로 설정',openLauncher:'런처 열기',

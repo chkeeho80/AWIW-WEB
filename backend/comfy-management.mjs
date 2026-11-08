@@ -20,6 +20,7 @@ import { createComfyDiagnosticOperations } from './comfy-diagnostic-operations.m
 import { createComfyDiagnosticHttpHandler } from './comfy-diagnostic-http.mjs';
 import { ensureRecoveryDirectory, moveRecoveryTree, plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { comfySourceReviewSummary, verifyComfySourceReview } from './comfy-source-review.mjs';
+import { readComfyNodeChanges } from './comfy-node-changes.mjs';
 
 const exec = promisify(execFile), fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const inside = (root, path) => { const diff = relative(root, path); return diff && !isAbsolute(diff) && diff !== '..' && !diff.startsWith('..' + sep); };
@@ -502,6 +503,12 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     jobs, getEnv, environmentOperation, run: diagnosticRunner, cancel: cancelJob,
   });
   const management = Object.freeze({
+    getNodeChanges: environmentOperation((env, body) => {
+      if (Object.keys(body).some(key => key !== 'nodeId')) throw fail(400, 'Use an exact installed custom-node ID.');
+      const record = updateChecks.find(item => item.environmentId === env.id && item.environmentSnapshot === JSON.stringify([env.root, env.python, env.url]));
+      return readComfyNodeChanges({ env, nodeId: body.nodeId, rootFor, activity: operation(env),
+        cachedCheck: record?.result?.rows?.find(row => row.id === body.nodeId) || null });
+    }),
     getInventory: environmentOperation(async (env, options) => {
       const data = env.root ? await targetInfo(env) : { root: '', nodes: [], core: null }, state = await liveOperation(env);
       return { ...data, operation: state, runtime: state.runtime, jobs: environmentJobs(env, options) };
