@@ -61,7 +61,11 @@ export function restoreVoiceDraft(value) {
   next.language = bounded(value.language,60,next.language);
   next.speaker = bounded(value.speaker || value.voice,100,next.speaker);
   next.instruct = bounded(value.instruct || value.instruction,500);
-  next.folder = bounded(value.folder,180);
+  // Older saved work represents the automatic output folder by omitting this
+  // field. Keep that representation so merely opening it preserves its manual
+  // save receipt; choosing a folder creates the field through the usual input.
+  if(Object.hasOwn(value,'folder'))next.folder = bounded(value.folder,180);
+  else delete next.folder;
   if(Number.isSafeInteger(value.seed) && value.seed >= 0 && value.seed <= 2147483647)next.seed = value.seed;
   next.sttLanguage = bounded(value.sttLanguage,60,'Auto');
   next.sttModel = sttModel(value.sttModel);
