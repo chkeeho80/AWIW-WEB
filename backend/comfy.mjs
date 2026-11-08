@@ -11,6 +11,7 @@ import { filterVideoModelInputs } from './comfy-video-workflow.mjs';
 import { handleVideoComposerProjects } from './video-composer-project-policy.mjs';
 import { composerRecentJob } from './composer-recent-job.mjs';
 import { createComfyRuntimeEnvironmentReader } from './comfy-runtime-environments.mjs';
+import {captureComfyExecutionBinding} from './comfy-execution-binding.mjs';
 import { createComfyCatalog } from './comfy-catalog.mjs';
 import { comfyEnvironmentIdentity } from './comfy-environment-operations.mjs';
 import { createComfyEnvironmentMcpHttpHandler } from './comfy-environment-mcp-http.mjs';
@@ -915,7 +916,19 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       return { ...uploaded, ...info, environmentId: ownerEnvironmentId };
     } catch (error) { await videoAudioSources.discard(ownerEnvironmentId, uploaded.source.uploadId); throw error; }
   };
-  videoService.upscale = Object.freeze({ catalog: videoUpscale.catalog, validate: videoUpscale.validate });
+  videoService.upscale = Object.freeze({ catalog: videoUpscale.catalog, validate: videoUpscale.validate,
+    // Edit supplies only its own immutable rendered file. Keep installation
+    // capture, queue admission, native processing and targeted cancellation in
+    // the same owners used by Composer; no browser path API is introduced.
+    async prepare(environmentId,settings){
+      const executionBinding=await captureComfyExecutionBinding(validateExecutionBinding,environmentId);
+      const selection=await videoUpscale.validate(environmentId,settings);
+      await captureComfyExecutionBinding(validateExecutionBinding,environmentId,executionBinding);
+      return {settings:selection,...(executionBinding?{executionBinding}:{})};
+    },
+    process:({environmentId,executionBinding,...value})=>videoUpscale.run(environmentId,
+      signal=>upscaleMedia.processClip({...value,environmentId,signal}),value.signal,{executionBinding}),
+  });
   async function cancelOwnedJob(item, promptId) {
     const job = state.jobs.find(j => j.environmentId === item.id && j.promptId === promptId);
     if (!job) throw fail(403, 'Only jobs submitted by AWIW can be canceled here.');

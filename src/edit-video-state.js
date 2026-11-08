@@ -1,14 +1,17 @@
 const copy=value=>JSON.parse(JSON.stringify(value));
+const neutralUpscaleDefaults={enabled:false,environmentId:'',engine:'seedvr2',scale:2,model:'',vae:'',quality:'ULTRA',strength:1};
+const neutralUpscale=value=>value&&typeof value==='object'&&!Array.isArray(value)&&value.enabled!==true&&Object.entries(value).every(([key,item])=>Object.hasOwn(neutralUpscaleDefaults,key)&&item===neutralUpscaleDefaults[key]);
 
 export const videoEditIdentifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value);
 export const videoEditFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
+  if(key==='upscale'&&neutralUpscale(item))return undefined;
   if(key!=='subtitles'||!item||item.position!==null)return item;
   const {position:_position,...legacy}=item;return legacy;
 });
 
 export function videoEditMediaUrl(value){
   if(typeof value!=='string'||value.length>1200||/[\\\u0000-\u0020]/.test(value))return '';
-  return /^\/api\/edit-video\/(?:sources|jobs)\/[A-Za-z0-9_-]{1,200}\/(?:file|poster)$/.test(value)||/^\/api\/gallery\/images\/[A-Za-z0-9_-]{1,200}\/(?:file|thumbnail)$/.test(value)?value:'';
+  return /^\/api\/edit-video\/(?:sources|jobs)\/[A-Za-z0-9_-]{1,200}\/(?:file|poster)$/.test(value)||/^\/api\/edit-video\/jobs\/[A-Za-z0-9_-]{1,200}\/before$/.test(value)||/^\/api\/gallery\/images\/[A-Za-z0-9_-]{1,200}\/(?:file|thumbnail)$/.test(value)?value:'';
 }
 
 export function videoEditRecentItem(work){
@@ -17,16 +20,18 @@ export function videoEditRecentItem(work){
 }
 
 export function createVideoEditHistory(limit=60){
-  let previous=[],next=[],last='',group='';
+  let previous=[],next=[],last='',snapshot=null,group='';
   return {
-    reset(value){previous=[];next=[];last=videoEditFingerprint(value);group='';},
+    reset(value){previous=[];next=[];last=videoEditFingerprint(value);snapshot=copy(value);group='';},
     capture(value,{key='',at=Date.now()}={}){
-      const stamp=videoEditFingerprint(value);if(stamp===last)return false;
-      if(!(key&&key===group&&at-this.lastAt<600))previous.push(JSON.parse(last||'{}'));
-      if(previous.length>limit)previous.shift();next=[];last=stamp;group=key;this.lastAt=at;return true;
+      const stamp=videoEditFingerprint(value);if(stamp===last){snapshot=copy(value);return false;}
+      // The comparison fingerprint omits neutral optional defaults. History
+      // still preserves complete authored snapshots for Undo/Redo.
+      if(!(key&&key===group&&at-this.lastAt<600))previous.push(copy(snapshot||{}));
+      if(previous.length>limit)previous.shift();next=[];last=stamp;snapshot=copy(value);group=key;this.lastAt=at;return true;
     },
-    undo(value){if(!previous.length)return null;next.push(copy(value));const result=previous.pop();last=videoEditFingerprint(result);group='';return copy(result);},
-    redo(value){if(!next.length)return null;previous.push(copy(value));const result=next.pop();last=videoEditFingerprint(result);group='';return copy(result);},
+    undo(value){if(!previous.length)return null;next.push(copy(value));const result=previous.pop();last=videoEditFingerprint(result);snapshot=copy(result);group='';return copy(result);},
+    redo(value){if(!next.length)return null;previous.push(copy(value));const result=next.pop();last=videoEditFingerprint(result);snapshot=copy(result);group='';return copy(result);},
     get canUndo(){return previous.length>0;},get canRedo(){return next.length>0;},
   };
 }

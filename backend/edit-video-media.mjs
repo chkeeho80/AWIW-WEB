@@ -95,7 +95,7 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     });
   }
   async function probe(filename, signal) {
-    const buffer = await execute(ffprobePath, ['-v', 'error', '-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm,avi', '-show_entries', 'stream=codec_type,codec_name,width,height,avg_frame_rate,duration,color_space,color_range,color_transfer,color_primaries:stream_side_data=rotation:format=duration', '-of', 'json', filename], { signal });
+    const buffer = await execute(ffprobePath, ['-v', 'error', '-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm,avi', '-show_entries', 'stream=codec_type,codec_name,width,height,avg_frame_rate,duration,color_space,color_range,color_transfer,color_primaries,bit_rate,sample_rate,channels,channel_layout:stream_side_data=rotation:format=duration', '-of', 'json', filename], { signal });
     let info; try { info = JSON.parse(buffer.toString('utf8')); } catch { throw fail(422, 'The imported video metadata could not be decoded.'); }
     const video = info.streams?.find(item => item.codec_type === 'video');
     if (!video || !Number.isInteger(video.width) || !Number.isInteger(video.height) || video.width < 2 || video.height < 2 || video.width * video.height > 100000000) throw fail(422, 'Choose a readable video under 100 megapixels per frame.');
@@ -103,7 +103,14 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     if (!Number.isFinite(duration) || duration <= 0 || duration > 86400 || !Number.isFinite(fps) || fps <= 0 || fps > 240) throw fail(422, 'Choose a video with a readable duration and frame rate.');
     const rotation = Number(video.side_data_list?.find(item => item.rotation !== undefined)?.rotation || 0);
     const [width, height] = Math.abs(rotation) % 180 === 90 ? [video.height, video.width] : [video.width, video.height];
-    return { width, height, duration, fps, hasAudio: info.streams.some(item => item.codec_type === 'audio'), codec: video.codec_name,
+    const audio=info.streams.find(item=>item.codec_type==='audio'),positiveInteger=value=>Number.isSafeInteger(Number(value))&&Number(value)>0?Number(value):undefined;
+    const codec=value=>typeof value==='string'&&/^[A-Za-z0-9_+-]{1,80}$/.test(value)?value:undefined;
+    return { width, height, duration, fps, hasAudio: Boolean(audio), codec: codec(video.codec_name),
+      ...(positiveInteger(video.bit_rate)?{videoBitrate:positiveInteger(video.bit_rate)}:{}),
+      ...(codec(audio?.codec_name)?{audioCodec:codec(audio.codec_name)}:{}),
+      ...(positiveInteger(audio?.sample_rate)?{audioSampleRate:positiveInteger(audio.sample_rate)}:{}),
+      ...(positiveInteger(audio?.channels)?{audioChannels:positiveInteger(audio.channels)}:{}),
+      ...(typeof audio?.channel_layout==='string'&&/^[A-Za-z0-9 .()+_-]{1,80}$/.test(audio.channel_layout)?{audioChannelLayout:audio.channel_layout}:{}),
       colorSpace: video.color_space, colorRange: video.color_range, colorTransfer: video.color_transfer, colorPrimaries: video.color_primaries,
       hdr: ['smpte2084', 'arib-std-b67'].includes(video.color_transfer) };
   }
@@ -187,6 +194,16 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     await execute(ffmpegPath, args, { signal, progress: time => onProgress(Math.max(0, Math.min(0.99, time / seconds))) });
     return { ...await probe(outputFile, signal), format: settings.output.format, mode, sourceStart: selection.start + offset };
   }
+  async function finishUpscale({processed,editedFile,outputFile,settings,signal,onProgress=()=>{}}){
+    const args=['-v','error','-nostdin','-n','-threads','2','-protocol_whitelist','file,pipe','-i',processed.path,'-i',editedFile,'-map','0:v:0','-map','1:a:0?','-c:a','copy','-sn','-dn','-map_metadata','-1','-t',String(processed.duration)];
+    if(settings.output.format==='webm')args.push('-c:v','libvpx-vp9','-crf',settings.output.quality==='high'?'20':'30','-b:v','0','-row-mt','1');
+    else args.push('-c:v','copy','-movflags','+faststart');
+    args.push('-progress','pipe:1','-nostats',outputFile);
+    await execute(ffmpegPath,args,{signal,progress:time=>onProgress(Math.min(.99,time/processed.duration))});
+    const result=await probe(outputFile,signal);
+    if(result.width!==processed.width||result.height!==processed.height||Math.abs(result.fps-processed.fps)>.0001||Math.abs(result.duration-processed.duration)>Math.max(.1,1/processed.fps))throw fail(422,'The final upscale must preserve its exact processed size, frame rate and duration.');
+    return result;
+  }
   const close = () => { closed = true; for (const stop of processes) stop(fail(499, 'Video editing was stopped.')); };
-  return { probe, poster, render, execute, close, ffmpegPath };
+  return { probe, poster, render, finishUpscale, execute, close, ffmpegPath };
 }

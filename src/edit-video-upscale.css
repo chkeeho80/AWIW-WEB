@@ -1,0 +1,27 @@
+.ev-upscale-controls { display:flex;flex-direction:column;gap:15px;min-width:0; }
+.ev-upscale-controls > header { display:flex;align-items:center;justify-content:space-between;gap:10px; }
+.ev-upscale-controls > header h3 { margin:0;font-size:15px; }
+.ev-upscale-controls > header .button { min-height:28px;padding:3px 8px;font-size:12px; }
+.ev-upscale-help,.ev-upscale-issue { margin:0;color:var(--muted);font-size:12px;line-height:1.55; }
+.ev-upscale-engines { display:flex;gap:0; }
+.ev-upscale-engines .button { flex:1;min-width:0;border-radius:0; }
+.ev-upscale-engines .button:first-child { border-radius:8px 0 0 8px; }
+.ev-upscale-engines .button:last-child { border-radius:0 8px 8px 0; }
+.ev-upscale-engines .button[aria-pressed=true] { background:var(--accent-soft);color:var(--accent);border-color:var(--accent); }
+.ev-upscale-scale { display:flex;align-items:center;gap:12px;font-size:12px; }
+.ev-upscale-scale > span { color:var(--muted); }
+.ev-upscale-scale strong { display:grid;place-items:center;padding:5px 12px;border:1px solid var(--accent);border-radius:20px;color:var(--accent);font-weight:500; }
+.ev-upscale-scale > button { margin-left:auto; }
+.ev-upscale-dimensions { display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px; }
+.ev-upscale-dimensions > div { display:flex;flex-direction:column;gap:4px; }
+.ev-upscale-dimensions small { color:var(--muted);font-size:12px; }
+.ev-upscale-dimensions strong { font-size:16px; }
+.ev-upscale-readiness { padding:3px 7px;border-radius:10px;background:var(--surface-2);color:var(--muted);font-size:11px; }
+.ev-upscale-readiness.is-ready { background:color-mix(in srgb,var(--success,#49bd8a) 15%,transparent);color:var(--success,#49bd8a); }
+.ev-upscale-advanced { padding:10px 12px;border:1px solid var(--line);border-radius:8px; }
+.ev-upscale-advanced summary { font-size:12px;cursor:pointer; }
+.ev-upscale-field { display:flex;flex-direction:column;gap:7px;min-width:0;margin:0;font-size:12px; }
+.ev-upscale-advanced .ev-upscale-field { margin-top:12px; }
+.ev-upscale-field > span { display:flex;justify-content:space-between;color:var(--muted); }
+.ev-upscale-field select { width:100%;min-width:0;min-height:34px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--input,var(--background));color:var(--ink);font:inherit; }
+.ev-upscale-preview { border-color:var(--accent)!important;color:var(--accent);font-size:12px; }

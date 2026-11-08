@@ -1,5 +1,7 @@
 @import './production-media-preview.css';
 @import './edit-video-timeline.css';
+@import './edit-video-preview-controls.css';
+@import './edit-video-upscale.css';
 .ev-workspace{display:flex;flex-direction:column;min-height:0;gap:0;height:calc(100dvh - var(--header-height,56px) - 64px);padding:0;box-sizing:border-box}
 .ev-canvas-heading{display:flex;align-items:center;gap:18px;min-width:0}
 .ev-canvas-heading h1{margin:0;font-size:13px;font-weight:600;white-space:nowrap;color:var(--ink)}

@@ -103,7 +103,7 @@ export function createGalleryWaveforms({ scratchDir, validateScratch = async () 
         }
         await output.close(); output = null; await verify(); await validateScratch();
         if (await fs.realpath(scratchDir) !== real || (await fs.lstat(scratchDir)).isSymbolicLink()) throw fail(403, 'The waveform cache moved.');
-        const inputOptions = ['-max_alloc', '67108864', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'flac,mp3,wav,ogg,mov,aac'];
+        const inputOptions = ['-max_alloc', '67108864', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'flac,mp3,wav,ogg,mov,aac,matroska,webm'];
         const probeBytes = await execute(ffprobePath, ['-v', 'error', ...inputOptions, '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate,channels,duration:format=duration', '-of', 'json', input], signal, 65536);
         let probe; try { probe = JSON.parse(probeBytes.toString('utf8')); } catch { throw fail(422, 'The audio duration could not be read.'); }
         const stream = probe.streams?.[0], streamDuration = Number(stream?.duration), duration = Number.isFinite(streamDuration) && streamDuration > 0 ? streamDuration : Number(probe.format?.duration), rate = Number(stream?.sample_rate), channels = Number(stream?.channels);

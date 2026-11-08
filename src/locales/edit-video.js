@@ -1,5 +1,9 @@
 import {registerMessages} from '../i18n.js';
 registerMessages('editVideo',{
+  en:{upscaleEnvironmentLabel:'Environment'},
+  ko:{upscaleEnvironmentLabel:'환경'}
+});
+registerMessages('editVideo',{
   en:{startShort:'Start',endShort:'End',previewStartShort:'Start (s)',previewDurationShort:'Length (s)'},
   ko:{startShort:'시작',endShort:'끝',previewStartShort:'시작(초)',previewDurationShort:'길이(초)'}
 });
@@ -43,4 +47,20 @@ registerMessages('editVideo',{en:{processed:'Rendered result',resetCaptionPositi
 registerMessages('editVideo',{
   en:{editTools:'Editing tools',textTool:'Text',positionNumbers:'Position values',trimNumbers:'Trim values',trimOnTimeline:'Drag the clip handles below the picture to trim.',customSize:'Custom dimensions',doneCrop:'Done',pictureTool:'Picture',srtAdvanced:'Import / edit SRT',newCaption:'New caption',updateCaption:'Save caption',deleteCaption:'Remove',selectedCaption:'Caption {number}',previewHelp:'About this preview',oldResult:'Earlier settings',previewRange:'Preview range',timeline:'Clip timing',timelineSource:'Source',timelineCaptions:'Captions',timelineSeek:'Seek source video',trimIn:'Trim start',trimOut:'Trim end',playhead:'Playhead',noCaptions:'No timed captions'},
   ko:{editTools:'편집 도구',textTool:'텍스트',positionNumbers:'위치 수치',trimNumbers:'구간 수치',trimOnTimeline:'아래 클립의 양쪽 손잡이를 드래그해 구간을 자르세요.',customSize:'직접 크기 입력',doneCrop:'완료',pictureTool:'화면',srtAdvanced:'SRT 가져오기 / 원문 편집',newCaption:'새 자막',updateCaption:'자막 저장',deleteCaption:'제거',selectedCaption:'자막 {number}',previewHelp:'미리보기 안내',oldResult:'이전 설정',previewRange:'미리보기 구간',timeline:'클립 시간 편집',timelineSource:'원본',timelineCaptions:'자막',timelineSeek:'원본 영상 탐색',trimIn:'구간 시작',trimOut:'구간 끝',playhead:'재생 위치',noCaptions:'시간 자막 없음'}
+});
+registerMessages('editVideo',{
+  en:{original:'Original',originalRatio:'Original',frameTool:'Frame & crop',sizeShort:'Size',durationShort:'Length',fileSize:'File',videoStream:'Video',sourceFromLibrary:'From your library',sourceFromFile:'Imported video file',sourceAudioPresent:'Audio track present',channelCount:'{count} channels',secondsSuffix:' s',horizontalShort:'Horizontal %',verticalShort:'Vertical %',backgroundShort:'Background %',captionStyle:'Appearance',basicAdjustments:'Basic adjustments',audioLevel:'Level',audioFades:'Fades',audioEnvelope:'Volume envelope',audioRenderOriginalHelp:'Audio changes apply to renders and exports. Edit preview playback uses the original audio.',customFps:'Custom frame rate',exportSummary:'Export result',appliedTools:'Applied',lastRenderSize:'Last render size',none:'None',clickToEdit:'Click to edit',onCanvas:'On canvas',audioPreviewShort:'Audio changes apply to the render',previewColorShort:'Approximate color · check the rendered result',previewCurrent:'Current'},
+  ko:{original:'원본',originalRatio:'원본',frameTool:'화면·크롭',sizeShort:'크기',durationShort:'길이',fileSize:'파일',videoStream:'영상',sourceFromLibrary:'라이브러리에서 가져온 영상',sourceFromFile:'가져온 영상 파일',sourceAudioPresent:'오디오 트랙 있음',channelCount:'{count}채널',secondsSuffix:'초',horizontalShort:'가로 %',verticalShort:'세로 %',backgroundShort:'배경 %',captionStyle:'모양',basicAdjustments:'기본 보정',audioLevel:'크기',audioFades:'페이드',audioEnvelope:'음량 곡선',audioRenderOriginalHelp:'소리 조절은 렌더와 내보내기에 반영돼요. 편집 미리보기는 원본 소리로 재생해요.',customFps:'직접 프레임 지정',exportSummary:'내보낼 결과',appliedTools:'적용',lastRenderSize:'마지막 렌더 크기',none:'없음',clickToEdit:'누르면 그 도구로',onCanvas:'화면에서 직접',audioPreviewShort:'소리는 렌더에서 반영',previewColorShort:'색감은 근사 표시 · 렌더 결과로 확인',previewCurrent:'최신'}
+});
+registerMessages('editVideo',{
+  en:{upscaleEngine:'Engine',upscaleScale:'Scale',upscaleSize:'Output size',upscaleChecking:'Checking engines…',upscaleReady:'Ready',upscaleUnavailable:'Prepare the selected engine.',upscaleEnvironment:'Choose a ComfyUI environment.',upscaleModels:'Model files',upscaleModel:'Model',upscaleVae:'VAE',upscaleStrength:'Strength',upscaleRtxQuality:'RTX quality',upscalePreview:'Upscale preview · selected range',upscaleHelp:'Applied after your other edits. Audio is preserved.',upscaleHub:'Open Model Hub',upscaleLimit:'This size or range exceeds the selected engine limits.',upscaleAlign:'RTX VSR output dimensions must be divisible by 8.',upscalePreviewLatest:'Upscaled preview',upscaleOff:'Turn off',upscaleAdvanced:'Advanced'},
+  ko:{upscaleEngine:'엔진',upscaleScale:'배율',upscaleSize:'최종 크기',upscaleChecking:'엔진 확인 중…',upscaleReady:'실행 가능',upscaleUnavailable:'선택한 엔진을 준비하세요.',upscaleEnvironment:'ComfyUI 환경을 선택하세요.',upscaleModels:'모델 파일',upscaleModel:'모델',upscaleVae:'VAE',upscaleStrength:'강도',upscaleRtxQuality:'RTX 품질',upscalePreview:'업스케일 미리 실행 · 선택 구간',upscaleHelp:'다른 편집 다음에 적용해요. 오디오는 유지돼요.',upscaleHub:'모델 허브 열기',upscaleLimit:'이 크기 또는 구간은 선택한 엔진의 처리 한도를 초과해요.',upscaleAlign:'RTX VSR 출력 가로·세로는 8의 배수여야 해요.',upscalePreviewLatest:'업스케일 미리보기',upscaleOff:'끄기',upscaleAdvanced:'고급'}
+});
+registerMessages('editVideo',{
+  en:{waveformPreparing:'Preparing waveform',waveformUnavailable:'Waveform unavailable',audioWaveform:'Measured original audio · gain and fades are previewed'},
+  ko:{waveformPreparing:'파형 준비 중',waveformUnavailable:'파형 사용 불가',audioWaveform:'원본 오디오 파형 · 볼륨·페이드 근사 표시'}
+});
+registerMessages('editVideo',{
+  en:{beforeUpscale:'Before upscale',afterUpscale:'Upscaled'},
+  ko:{beforeUpscale:'업스케일 전',afterUpscale:'업스케일 후'}
 });

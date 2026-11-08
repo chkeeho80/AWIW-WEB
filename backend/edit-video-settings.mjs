@@ -1,4 +1,5 @@
 import { normalizeVideoColorTransform } from './comfy-video-color-transform.mjs';
+import {VIDEO_EDIT_UPSCALE_DEFAULTS,normalizeVideoEditUpscale} from './edit-video-upscale.mjs';
 
 const fail = message => Object.assign(new Error(message), { statusCode: 400, code: 'video_edit_settings_invalid' });
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -27,6 +28,7 @@ export const VIDEO_EDIT_DEFAULTS = Object.freeze({
   watermark: { enabled: false, type: 'text', text: '', imageSourceId: null, width: 0.18, x: 0.95, y: 0.95, opacity: 0.75, font: 'default', fontSize: 28, color: '#FFFFFF' },
   subtitles: { enabled: false, srt: '', font: 'default', fontSize: 36, color: '#FFFFFF', margin: 0.06, outline: 2, position: null },
   audio: { muted: false, gainDb: 0, fadeIn: 0, fadeOut: 0 }, output: { format: 'mp4', quality: 'balanced', fps: null },
+  upscale: VIDEO_EDIT_UPSCALE_DEFAULTS,
 });
 
 export function parseVideoEditSrt(value) {
@@ -70,6 +72,7 @@ export function normalizeVideoEditSettings(value = {}) {
     subtitles: { enabled: bool(subs.enabled), srt: text(subs.srt, '', VIDEO_EDIT_LIMITS.srtCharacters, 'SRT subtitles'), font: font(subs.font), fontSize: number(subs.fontSize, 36, 8, 256, 'subtitle size', true), color: color(subs.color, '#FFFFFF'), margin: number(subs.margin, 0.06, 0, 0.4, 'subtitle margin'), outline: number(subs.outline, 2, 0, 8, 'subtitle outline', true), position: position ? { x: number(position.x, 0.5, 0, 1, 'subtitle x'), y: number(position.y, 0.94, 0, 1, 'subtitle y') } : null },
     audio: { muted: bool(audio.muted), gainDb: number(audio.gainDb, 0, -60, 24, 'audio gain'), fadeIn: number(audio.fadeIn, 0, 0, 30, 'audio fade in'), fadeOut: number(audio.fadeOut, 0, 0, 30, 'audio fade out') },
     output: { format: choice(output.format, 'mp4', ['mp4', 'webm'], 'output format'), quality: choice(output.quality, 'balanced', ['balanced', 'high'], 'output quality'), fps: output.fps === undefined || output.fps === null ? null : number(output.fps, null, 1, 60, 'output FPS') },
+    upscale: normalizeVideoEditUpscale(value.upscale),
   };
   if (result.trim.end !== null && result.trim.end <= result.trim.start) throw fail('The trim end must follow its start.');
   if ((result.canvas.width === null) !== (result.canvas.height === null) || result.canvas.width % 2 || result.canvas.height % 2) throw fail('Set both output dimensions to even numbers, or preserve the original size.');

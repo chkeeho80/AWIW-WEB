@@ -9,7 +9,8 @@ const px=value=>Math.round(value*1000)/1000+'px';
  * Source crop and output overlay coordinates are deliberately separate. */
 export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=>{},playbackHost,compactPlayback=false,labels}){
   const doc=stage.ownerDocument,view=doc.defaultView,controller=new view.AbortController(),signal=controller.signal;
-  let geometry=null,drag=null,destroyed=false,resize=null,loadedCues='',cues=[],lastCaption=null,colorStamp='',fontPending=new Set();
+  let geometry=null,drag=null,destroyed=false,resize=null,loadedCues='',cues=[],lastCaption=null,colorStamp='',fontPending=new Set(),selectedKind='';
+  const sourcePin=state=>JSON.stringify([state.source?.id||'',state.source?.revision||'',state.source?.width,state.source?.height]);
   const familyById=new Map(),captionExtras=new Map(),filterId='ev-live-'+Math.random().toString(36).slice(2);
   stage.classList.add('is-live');stage.replaceChildren();
   const frame=doc.createElement('div');frame.className='ev-live-frame';frame.dataset.evLiveFrame='';
@@ -18,6 +19,8 @@ export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=
     '<div class="ev-live-text ev-live-caption" data-ev-drag="caption" tabindex="0"></div><div class="ev-crop-box" data-ev-drag="crop:move">'+['nw','n','ne','e','se','s','sw','w'].map(handle=>'<button type="button" class="ev-crop-handle ev-crop-'+handle+'" data-ev-drag="crop:'+handle+'"></button>').join('')+'</div>';
   const viewport=frame.querySelector('[data-ev-live-viewport]');viewport.append(media);media.controls=false;
   const title=frame.querySelector('[data-ev-drag=title]'),mark=frame.querySelector('[data-ev-drag=watermark]'),caption=frame.querySelector('[data-ev-drag=caption]'),crop=frame.querySelector('.ev-crop-box');
+  const selected=doc.createElement('div');selected.className='ev-live-selection';selected.hidden=true;selected.dataset.evOverlaySelection='';
+  for(const corner of ['nw','ne','se','sw']){const handle=doc.createElement('button');handle.type='button';handle.className='ev-overlay-handle ev-overlay-'+corner;handle.dataset.evOverlayCorner=corner;handle.setAttribute('aria-label',labels('resizeCrop'));selected.append(handle);}frame.append(selected);
   title.setAttribute('aria-label',labels('dragTitle'));mark.setAttribute('aria-label',labels('dragWatermark'));caption.setAttribute('aria-label',labels('dragCaption'));
   for(const handle of crop.querySelectorAll('button'))handle.setAttribute('aria-label',labels('resizeCrop')+' '+handle.dataset.evDrag.split(':')[1]);
   const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','ev-live-filter');svg.setAttribute('aria-hidden','true');
@@ -79,12 +82,13 @@ export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=
   }
   function update(){
     if(destroyed)return;const state=getState(),settings=state.settings,cropMode=state.tool==='crop';
+    if(drag&&(state.disabled||sourcePin(state)!==drag.pin))finish(true,sourcePin(state)===drag.pin);
     const bounds=stage.getBoundingClientRect(),width=stage.clientWidth||bounds.width||640,height=stage.clientHeight||bounds.height||360;
     geometry=videoEditPreviewGeometry(state.source,settings,{width,height},{cropMode});const g=geometry.frame;
     Object.assign(frame.style,{left:px(g.left),top:px(g.top),width:px(g.width),height:px(g.height),background:settings.canvas.background});
     Object.assign(viewport.style,{left:px(geometry.clip.left),top:px(geometry.clip.top),width:px(geometry.clip.width),height:px(geometry.clip.height)});
     Object.assign(media.style,{left:px(geometry.media.left-geometry.clip.left),top:px(geometry.media.top-geometry.clip.top),width:px(geometry.media.width),height:px(geometry.media.height)});
-    frame.dataset.tool=state.tool;crop.hidden=!cropMode;
+    frame.dataset.tool=state.tool;frame.dataset.disabled=String(Boolean(state.disabled));crop.hidden=!cropMode;
     if(cropMode)Object.assign(crop.style,{left:px(geometry.crop.left),top:px(geometry.crop.top),width:px(geometry.crop.width),height:px(geometry.crop.height)});
     for(const bar of frame.querySelectorAll('.ev-live-bars')){bar.hidden=cropMode||!settings.letterbox.enabled;bar.style.height=px(g.height*settings.letterbox.size);bar.style.background=settings.letterbox.color;}
     colorPreview(settings);
@@ -110,36 +114,57 @@ export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=
       remaining.delete(index);element.dataset.evCueIndex=String(activeCues[index].index);element.textContent=activeCues[index].text;element.hidden=cropMode||!settings.subtitles.enabled;place(element,settings.subtitles,{captionMode:true});
     }
     for(const index of remaining){captionExtras.get(index).remove();captionExtras.delete(index);}
+    updateSelection(state,cropMode);
     updateTime();
+  }
+  function updateSelection(state,cropMode){
+    const kind=state.panel==='text'?state.subtool:state.panel==='captions'?'caption':state.panel?null:selectedKind;
+    let element=kind==='title'?title:kind==='watermark'?mark:kind==='caption'?caption:null;
+    if(kind==='caption'&&Number.isInteger(state.selectedCue)&&state.selectedCue>=0)element=[caption,...captionExtras.values()].find(node=>Number(node.dataset.evCueIndex)===state.selectedCue);
+    selected.hidden=Boolean(cropMode||state.disabled||!element||element.hidden);if(selected.hidden)return;
+    const outer=frame.getBoundingClientRect(),bounds=element.getBoundingClientRect(),scale=geometry.frame.scale;
+    const width=bounds.width||element.offsetWidth||Math.max(10,(element.textContent||'').length*(state.settings[kind==='caption'?'subtitles':kind]?.fontSize||20)*scale*.6),height=bounds.height||element.offsetHeight||(state.settings[kind==='caption'?'subtitles':kind]?.fontSize||20)*scale*1.2;
+    Object.assign(selected.style,{left:px(bounds.width?bounds.left-outer.left:parseFloat(element.style.left)||0),top:px(bounds.height?bounds.top-outer.top:parseFloat(element.style.top)||0),width:px(width),height:px(height)});
+    selected.dataset.kind=kind;
+    for(const handle of selected.children){handle.dataset.evDrag=kind+':resize-'+handle.dataset.evOverlayCorner;handle.dataset.evCueIndex=element.dataset.evCueIndex||'-1';handle.setAttribute('aria-label',(kind==='title'?labels('dragTitle'):kind==='watermark'?labels('dragWatermark'):labels('dragCaption'))+' · '+labels('resizeCrop'));}
   }
   function fieldsForDrag(kind,original,dx,dy,rect,elementSize){
     if(kind.startsWith('crop:'))return {crop:moveVideoEditCrop(original.crop,kind.split(':')[1],dx/rect.width,dy/rect.height)};
+    if(kind.includes(':resize-')){
+      const [base,action]=kind.split(':'),corner=action.slice(7),group=base==='caption'?'subtitles':base,value=original[group];
+      const wanted=Math.max(.05,1+((corner.includes('w')?-dx:dx)/Math.max(1,elementSize.width)+(corner.includes('n')?-dy:dy)/Math.max(1,elementSize.height))/2);
+      const size=base==='watermark'&&value.type==='image'?clamp(value.width*wanted,.02,1):clamp(Math.round(value.fontSize*wanted),8,256),factor=base==='watermark'&&value.type==='image'?size/value.width:size/value.fontSize;
+      const width=elementSize.width*factor,height=elementSize.height*factor,left=elementSize.left+(corner.includes('w')?elementSize.width-width:0),top=elementSize.top+(corner.includes('n')?elementSize.height-height:0);
+      if(base==='caption')return {subtitles:{...value,fontSize:size,position:{x:clamp((left+width/2)/rect.width,0,1),y:clamp((top+height)/rect.height,0,1)}}};
+      return {[group]:{...value,[base==='watermark'&&value.type==='image'?'width':'fontSize']:size,x:clamp(left/Math.max(1,rect.width-width),0,1),y:clamp(top/Math.max(1,rect.height-height),0,1)}};
+    }
     if(kind==='caption'){const position=original.subtitles.position||{x:.5,y:1-original.subtitles.margin};return {subtitles:{...original.subtitles,position:{x:clamp(position.x+dx/rect.width,0,1),y:clamp(position.y+dy/rect.height,0,1)}}};}
     const prefix=kind==='title'?'title':'watermark',value=original[prefix];
     return {[prefix]:{...value,x:clamp(value.x+dx/Math.max(1,rect.width-elementSize.width),0,1),y:clamp(value.y+dy/Math.max(1,rect.height-elementSize.height),0,1)}};
   }
-  function finish(cancel=false){
+  function finish(cancel=false,notify=true){
     if(!drag)return;const own=drag;drag=null;frame.classList.remove('is-dragging');
     try{own.target.releasePointerCapture(own.pointerId);}catch{}
-    onEdit(cancel?{[own.group]:own.original[own.group]}:own.latest,{phase:cancel?'cancel':'commit',key:'drag-'+own.kind});update();
+    if(notify&&sourcePin(getState())===own.pin)onEdit(cancel?{[own.group]:own.original[own.group]}:own.latest,{phase:cancel?'cancel':'commit',key:'drag-'+own.kind});update();
   }
   frame.addEventListener('pointerdown',event=>{
-    const target=event.target.closest('[data-ev-drag]');if(!target||event.button!==0||drag)return;
-    event.preventDefault();const state=getState(),kind=target.dataset.evDrag,group=kind.startsWith('crop:')?'crop':kind==='caption'?'subtitles':kind;
-    onSelect(kind,target);
-    const rect=frame.getBoundingClientRect(),elementRect=target.getBoundingClientRect();
-    const decoration=kind==='title'?16*geometry.frame.scale:0;
-    drag={kind,group,target,pointerId:event.pointerId,x:event.clientX,y:event.clientY,original:copy(state.settings),rect:{width:rect.width||geometry.frame.width,height:rect.height||geometry.frame.height},elementSize:{width:Math.max(0,(elementRect.width||target.offsetWidth)-decoration),height:Math.max(0,(elementRect.height||target.offsetHeight)-decoration)},latest:{[group]:copy(state.settings[group])}};
+    const target=event.target.closest('[data-ev-drag]'),state=getState();if(!target||event.button!==0||drag||state.disabled)return;
+    event.preventDefault();const kind=target.dataset.evDrag,base=kind.split(':')[0],group=base==='crop'?'crop':base==='caption'?'subtitles':base;
+    selectedKind=base;onSelect(base==='crop'?kind:base,target);
+    const element=base==='title'?title:base==='watermark'?mark:base==='caption'?[caption,...captionExtras.values()].find(node=>node.dataset.evCueIndex===target.dataset.evCueIndex)||caption:target;
+    const rect=frame.getBoundingClientRect(),elementRect=element.getBoundingClientRect();
+    const decoration=base==='title'?16*geometry.frame.scale:0;
+    drag={kind,group,pin:sourcePin(state),target,pointerId:event.pointerId,x:event.clientX,y:event.clientY,original:copy(state.settings),rect:{width:rect.width||geometry.frame.width,height:rect.height||geometry.frame.height},elementSize:{left:parseFloat(element.style.left)||0,top:parseFloat(element.style.top)||0,width:Math.max(1,(elementRect.width||element.offsetWidth)-decoration),height:Math.max(1,(elementRect.height||element.offsetHeight)-decoration)},latest:{[group]:copy(state.settings[group])}};
     onEdit(null,{phase:'begin',key:'drag-'+kind});
     try{target.setPointerCapture(event.pointerId);}catch{}frame.classList.add('is-dragging');
   },{signal});
-  view.addEventListener('pointermove',event=>{if(!drag||event.pointerId!==drag.pointerId)return;event.preventDefault();drag.latest=fieldsForDrag(drag.kind,drag.original,event.clientX-drag.x,event.clientY-drag.y,drag.rect,drag.elementSize);onEdit(drag.latest,{phase:'move',key:'drag-'+drag.kind});update();},{signal});
-  view.addEventListener('pointerup',event=>{if(drag&&event.pointerId===drag.pointerId)finish();},{signal});
+  view.addEventListener('pointermove',event=>{if(!drag||event.pointerId!==drag.pointerId)return;const state=getState();if(state.disabled||sourcePin(state)!==drag.pin){finish(true,sourcePin(state)===drag.pin);return;}event.preventDefault();drag.latest=fieldsForDrag(drag.kind,drag.original,event.clientX-drag.x,event.clientY-drag.y,drag.rect,drag.elementSize);onEdit(drag.latest,{phase:'move',key:'drag-'+drag.kind});update();},{signal});
+  view.addEventListener('pointerup',event=>{if(drag&&event.pointerId===drag.pointerId){const state=getState(),current=sourcePin(state)===drag.pin;finish(Boolean(state.disabled||!current),current);}},{signal});
   view.addEventListener('pointercancel',event=>{if(drag&&event.pointerId===drag.pointerId)finish(true);},{signal});
   frame.addEventListener('lostpointercapture',event=>{if(drag&&event.pointerId===drag.pointerId)finish(true);},{signal});
   view.addEventListener('blur',()=>finish(true),{signal});
   frame.addEventListener('keydown',event=>{if(event.key==='Escape'&&drag){event.preventDefault();finish(true);}},{signal});
   if(view.ResizeObserver){resize=new view.ResizeObserver(()=>update());resize.observe(stage);}else view.addEventListener('resize',()=>update(),{signal});
   update();
-  return {update,finish:()=>finish(),destroy(){destroyed=true;controller.abort();resize?.disconnect();stage.classList.remove('is-live');playback.remove();}};
+  return {update,finish:()=>finish(),destroy(){if(destroyed)return;destroyed=true;if(drag)finish(true,sourcePin(getState())===drag.pin);controller.abort();resize?.disconnect();stage.classList.remove('is-live');playback.remove();}};
 }
