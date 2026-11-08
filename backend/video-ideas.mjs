@@ -1,3 +1,4 @@
+import { assertCurrentVideoSettings } from './comfy-video-retired.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -58,6 +59,7 @@ export function normalizeVideoIdeasInput(body, { allowEmpty = false } = {}) {
   for (const key of ['environmentId', 'projectId', 'sceneId', 'recipeId']) if (!identity(body[key])) throw fail(400, `Choose a valid video ${key}.`);
   if (body.executionEnvironmentId !== undefined && !identity(body.executionEnvironmentId)) throw fail(400, 'Choose a valid video execution environment.');
   if (body.executionBinding !== undefined && (!object(body.executionBinding) || JSON.stringify(body.executionBinding).length > 64000)) throw fail(400, 'Choose a valid video execution binding.');
+  assertCurrentVideoSettings(body);
   if (!['text', 'image', 'reference'].includes(body.mode)) throw fail(400, 'Choose text, starting-image or reference-image video ideas.');
   if (body.referenceSourceIds !== undefined && (!Array.isArray(body.referenceSourceIds) || body.referenceSourceIds.length > 9
     || body.referenceSourceIds.some(id => !identity(id)) || new Set(body.referenceSourceIds).size !== body.referenceSourceIds.length)) throw fail(400, 'Choose up to nine different saved reference images in order. Paths and image URLs are not accepted.');
@@ -81,8 +83,8 @@ export function normalizeVideoIdeasInput(body, { allowEmpty = false } = {}) {
   if (input.sourceId && !identity(input.sourceId)) throw fail(400, 'Choose a saved starting image. Paths and image URLs are not accepted.');
   if (input.mode === 'text' && input.sourceId) throw fail(400, 'Text video ideas cannot use a stale starting image.');
   if (input.mode === 'image' && !input.sourceId) throw fail(400, 'Choose a starting image before composing image video ideas.');
-  if (input.mode === 'reference' && (!['minimax-h3-ref2va', 'fasth3-omni'].includes(input.recipeId) || !input.referenceSourceIds.length && !input.referenceVideoSourceIds.length || input.sourceId || input.lastSourceId)) throw fail(400, 'Choose one to nine saved references for MiniMax H3 Ref2VA, separate from starting and ending frames.');
-  if (input.mode !== 'reference' && ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds'].some(field => body[field]?.length)) throw fail(400, 'Image references belong to the MiniMax H3 Ref2VA recipe.');
+  if (input.mode === 'reference' && (input.recipeId !== 'fasth3-omni' || !input.referenceSourceIds.length && !input.referenceVideoSourceIds.length || input.sourceId || input.lastSourceId)) throw fail(400, 'Choose one to nine saved references for FastH3 Omni, separate from starting and ending frames.');
+  if (input.mode !== 'reference' && ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds'].some(field => body[field]?.length)) throw fail(400, 'Image references belong to the FastH3 Omni recipe.');
   if (input.lastSourceId && (!identity(input.lastSourceId) || input.mode !== 'image' || input.recipeId !== 'minimax-h3')) throw fail(400, 'Choose a saved ending image for an H3 image video scene.');
   if (!allowEmpty && !input.sourceId && !input.referenceSourceIds?.length && !input.idea.trim() && !input.prompt.trim()) throw fail(400, 'Enter a video idea or current prompt, or choose an image.');
   return input;
@@ -229,8 +231,8 @@ export function normalizeVideoIdeasOutput(output, input = {}, approachIds = APPR
 }
 
 function modelPromptGuidance(input) {
-  return ['minimax-h3', 'minimax-h3-ref2va', 'fasth3-omni'].includes(input.recipeId)
-    ? `The target video model is MiniMax H3 ${input.mode === 'reference' ? 'Ref2VA' : 'Base'}. Write one coherent prompt block connecting the subject, scene, visible motion, camera and any enabled audio. Describe how the action unfolds rather than listing quality tags or disconnected keywords. Put authored dialogue in quotes with its speaker and accompanying visible action. Keep audio cues synchronized with visible events; do not invent dialogue or music. Do not claim exact frame timing or automatic editing.`
+  return ['minimax-h3', 'fasth3-omni'].includes(input.recipeId)
+    ? `The target video model is ${input.recipeId === 'fasth3-omni' ? 'FastH3 Omni' : 'MiniMax H3 Base'}. Write one coherent prompt block connecting the subject, scene, visible motion, camera and any enabled audio. Describe how the action unfolds rather than listing quality tags or disconnected keywords. Put authored dialogue in quotes with its speaker and accompanying visible action. Keep audio cues synchronized with visible events; do not invent dialogue or music. Do not claim exact frame timing or automatic editing.`
     : '';
 }
 function mediaReferenceGuidance(input) {

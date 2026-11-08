@@ -57,7 +57,6 @@ import { createComfyVideoProjects } from './comfy-video-projects.mjs';
 import { createExternalDirectorNativePins } from './comfy-video-director-external.mjs';
 import { createDirectorMcpFilmMedia } from './director-mcp-film-media.mjs';
 import { createComfyVideoProjectMedia } from './comfy-video-project-media.mjs';
-import { createComfyVideoRelaySource } from './comfy-video-relay-source.mjs';
 import { createComfyVideoOutputCache } from './comfy-video-output-cache.mjs';
 import { createComfyVideoDelivery } from './comfy-video-delivery.mjs';
 import { createComfyVideoJobAssets } from './comfy-video-job-assets.mjs';
@@ -890,7 +889,6 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id) || imageRemixRuntime.isPreparing?.(id)
       || musicService.isPreparing?.(id) || radioService.isPreparing?.(id) || pendingSubmissions.get(id)?.count || maintenanceBusy(id)) });
   videoProjects = await factories.videoProjects({ directory: join(dir, 'video-projects'), getEnvironment: env, validateExecutionBinding, referenceMutation,
-    prepareRelayHistory: createComfyVideoRelaySource({ media: videoProjectMedia, getEnvironment: env, request }),
     generate: videoService.generate, getJob: getVideoJob, listJobs: listVideoJobs,
     cancelJob: (environmentId, promptId) => cancelOwnedJob(env(environmentId), promptId),
     sources: videoSources, media: videoProjectMedia, validateUpscale: videoUpscale.validate, releaseMemory: videoMemory.release, prepareTakeInspection: prepareDirectorInspection, onActivity, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged });

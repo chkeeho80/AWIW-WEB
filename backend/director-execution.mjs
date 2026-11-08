@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { inspectVideoCatalog } from './comfy-video-workflow.mjs';
-import { h3RelayDeliveryReceipt } from './comfy-h3-relay-workflow.mjs';
+import { assertCurrentVideoSettings, assertCurrentVideoRenderer } from './comfy-video-retired.mjs';
 import { videoTakeDuration } from './comfy-video-take-duration.mjs';
 import { normalizeDirectorReferences, directorReferenceIds } from './director-plan.mjs';
 import { directorCurrentMaterials, directorShotMaterialReferences, directorShotMaterialCharacterIds } from './director-materials.mjs';
@@ -40,8 +40,8 @@ const executionPlan = scene => {
   return generation;
 };
 const trimPlan = scene => ({ trimStart: scene.trimStart || 0, trimEnd: scene.trimEnd ?? null });
-const recipeDefinition = recipe => Object.fromEntries(['id', 'name', 'version', 'modes', 'supportsLastFrame', 'supportsReferenceImages', 'supportsGuideImage', 'guideImageSupport', 'maxReferenceImages', 'samplingProfiles', 'defaults', 'limits', 'h3Relay'].filter(key => recipe[key] !== undefined).map(key => [key, clone(recipe[key])]));
-const COMPILER_VERSION = 4;
+const recipeDefinition = recipe => Object.fromEntries(['id', 'name', 'version', 'modes', 'supportsLastFrame', 'supportsReferenceImages', 'supportsGuideImage', 'guideImageSupport', 'maxReferenceImages', 'samplingProfiles', 'defaults', 'limits'].filter(key => recipe[key] !== undefined).map(key => [key, clone(recipe[key])]));
+const COMPILER_VERSION = 5;
 const completeSettings = settings => plain(settings) && ['width', 'height', 'frames', 'fps', 'steps', 'cfg', 'seed'].every(key => Number.isFinite(settings[key]))
   && Boolean(settings.models?.primary) && typeof settings.prompt === 'string' && Boolean(settings.prompt.trim());
 const qualityRequired = project => project.story?.continuity?.version === 1 && project.plan?.storyId === project.story.id;
@@ -86,27 +86,6 @@ function generationPlan(scene, referenceIds, recipe, continuityConditioning, nat
     referenceIds: clone(referenceIds || []), recipeVersion: recipe?.version || null, samplingDefinition: samplingPlan(recipe, scene.settings),
     ...(continuityConditioning ? { continuityConditioning: clone(continuityConditioning) } : {}),
     ...(nativePromptProjection ? { nativePromptProjection: clone(nativePromptProjection) } : {}) };
-}
-function relayRenderer(recipe, settings, scene, shot, previousScene) {
-  if (recipe.id !== 'minimax-h3-ref2va' || recipe.h3Relay?.available !== true || recipe.h3Relay.version !== 1
-    || settings.samplingProfileId !== 'lightx2v-ref2va-4step' || settings.fps !== 24
-    || (settings.output?.format || 'mp4') !== 'mp4'
-    || settings.loras?.some(lora => (lora.strengthClip ?? 1) !== 0)) return null;
-  // A cut may still have a preceding-frame reference for identity/layout.
-  // It starts a fresh temporal sequence, never an inherited action history.
-  const mode = shot.connection === 'continue' && scene.continuation?.target === 'guide' ? 'continue' : 'start';
-  const deliveredFrames = Math.ceil(shot.duration * settings.fps - 1e-6);
-  if (mode === 'continue') {
-    const previousEnd = previousScene?.trimEnd ?? previousScene?.settings?.frames / previousScene?.settings?.fps;
-    const previousVisibleFrames = Math.round((previousEnd - (previousScene?.trimStart || 0)) * settings.fps);
-    if (!Number.isSafeInteger(previousVisibleFrames) || previousVisibleFrames < 18) return null;
-  }
-  // The raw Relay window includes 18 context frames on continuations. Long
-  // shots outside that capacity retain the existing native renderer before
-  // admission rather than silently switching renderers during production.
-  try { h3RelayDeliveryReceipt(deliveredFrames, mode === 'continue'); }
-  catch (error) { if (error.code === 'invalid_h3_relay_delivery_frames') return null; throw error; }
-  return { engine: 'h3-relay', mode, deliveredFrames };
 }
 function comparableSettings(settings, { random = false, continuation = null } = {}) {
   const value = clone(settings);
@@ -377,6 +356,7 @@ export function createDirectorExecution({ videoProjects, videoCatalog, prepare, 
     return id;
   }
   async function compile(project, executionEnvironmentId = project.environmentId, options = {}) {
+    assertCurrentVideoSettings({ ...project.videoSettings, recipeId: project.recipeId });
     if (!ID.test(project.environmentId || '')) throw fail(400, 'Choose a ComfyUI environment.');
     await getEnvironment(executionEnvironmentId);
     if (!plain(project.videoSettings)) throw fail(400, 'Choose video generation settings.');
@@ -567,7 +547,7 @@ export function createDirectorExecution({ videoProjects, videoCatalog, prepare, 
       // well as frame zero, rather than competing with an independently lit
       // canonical set. Canonical artifacts remain unchanged for image creation
       // and identity inspection; the projection records both source roles.
-      const locationArtifact = recipe.id === 'minimax-h3-ref2va' && openingGuideOnly && openingEvidence
+      const locationArtifact = recipe.id === 'fasth3-omni' && openingGuideOnly && openingEvidence
         ? currentMaterials.find(item => item.kind === 'location' && item.entityId === shot.locationId && selectedReferences.includes(item.id)) : null;
       const locationReferenceReplacement = locationArtifact ? { version: 1, role: 'location', entityId: locationArtifact.entityId,
         canonicalArtifactId: locationArtifact.id, originalSourceId: locationArtifact.sourceId, openingArtifactId: materials.opening.id,
@@ -616,13 +596,10 @@ export function createDirectorExecution({ videoProjects, videoCatalog, prepare, 
         trimStart: 0, trimEnd: padded ? shot.duration : null,
         continuation: frameContinuation ? { sceneId: scenes[index - 1].id } : linkedReference
           ? { sceneId: scenes[index - 1].id, target: shot.connection === 'continue' ? 'guide' : 'reference' } : null };
-      const renderer = relayRenderer(recipe, settings, scene, shot, scenes.at(-1));
-      if (renderer) scene.renderer = renderer;
       scenes.push(scene);
       shotDurations[shot.id] = { requestedDuration: shot.duration, visibleDuration: shot.duration, actualDuration: frames / fps, padded, frames, fps };
       shotReferences[shot.id] = selectedReferences;
       shotFingerprints[shot.id] = fingerprint({ compilerVersion: COMPILER_VERSION, recipeVersion: recipe.version || null, samplingDefinition, referenceIds: selectedReferences, settings, random, continuation: scene.continuation,
-        ...(renderer ? { renderer } : {}),
         ...(locationReferenceReplacement ? { locationReferenceReplacement } : {}) });
       const nativePromptProjection = automaticPrompt ? { version: DIRECTOR_NATIVE_PROMPT_VERSION, source: directorTimelineCurrent(shot) ? 'timed-shot' : 'structured-shot',
         sourcePromptDigest: shot.promptProvenance.promptDigest, compiledPromptDigest: createHash('sha256').update(prompt).digest('hex'),
@@ -998,6 +975,7 @@ export function createDirectorExecution({ videoProjects, videoCatalog, prepare, 
     if (sceneIds.some(id => fingerprint(video.scenes.find(scene => scene.id === id)?.renderer || null)
       !== fingerprint(compiled.scenes.find(scene => scene.id === id)?.renderer || null))) throw fail(409,
       'Prepare the current video renderer before generating this production.', 'director_execution_plan_changed');
+    for (const scene of video.scenes.filter(item => sceneIds.includes(item.id))) assertCurrentVideoRenderer(scene.renderer);
     // Recheck the live model and source selections for the whole batch before
     // generation; installation or source readiness may have changed since ensure.
     await validate(project, compiled, executionEnvironmentId);

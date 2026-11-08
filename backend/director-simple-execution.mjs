@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { simplePlanCurrent, renderSimpleNativeScene } from './director-simple-plan.mjs';
+import { simplePlanCurrent } from './director-simple-plan.mjs';
 import { videoTakeDuration } from './comfy-video-take-duration.mjs';
 import { DIRECTOR_MATERIAL_REFERENCE_ROLE_VERSION } from './director-materials-reference.mjs';
-import { h3RelayDeliveryReceipt } from './comfy-h3-relay-workflow.mjs';
+import { assertCurrentVideoSettings } from './comfy-video-retired.mjs';
 
 const VERSION = 'source-scenes-v1';
 const clone = value => structuredClone(value);
@@ -17,20 +17,8 @@ const check = signal => { if (signal?.aborted) throw Object.assign(fail(409, 'Di
 const fileIndex = take => take?.status === 'complete' && take.outputsFinalized !== false
   ? take.files?.findIndex(file => /\.(mp4|webm|mov)$/i.test(file.filename || '') && (!file.mimeType || file.mimeType.startsWith('video/'))) ?? -1 : -1;
 const stamp = () => new Date().toISOString();
-const planDigest = project => digest({ deliveryVersion: 7, plan: project.plan?.simplePlan, shots: project.plan?.shots,
+const planDigest = project => digest({ deliveryVersion: 8, plan: project.plan?.simplePlan, shots: project.plan?.shots,
   recipeId: project.recipeId, videoSettings: project.videoSettings, references: project.references || [] });
-
-function continuationRenderer(recipe, settings, shot, previousShot) {
-  if (!previousShot || shot.connection !== 'continue' || settings.generateAudio !== true
-    || recipe.id !== 'minimax-h3-ref2va' || recipe.h3Relay?.available !== true || recipe.h3Relay.version !== 1
-    || settings.samplingProfileId !== 'lightx2v-ref2va-4step' || settings.steps !== 4 || settings.fps !== 24
-    || (settings.output?.format || 'mp4') !== 'mp4' || settings.loras?.some(lora => (lora.strengthClip ?? 1) !== 0)) return null;
-  const deliveredFrames = Math.ceil(shot.duration * settings.fps - 1e-6);
-  if (Math.round(previousShot.duration * settings.fps) < 18) return null;
-  try { h3RelayDeliveryReceipt(deliveredFrames, true); }
-  catch (error) { if (error.code === 'invalid_h3_relay_delivery_frames') return null; throw error; }
-  return { engine: 'h3-relay', mode: 'continue', deliveredFrames };
-}
 
 function sourceReferences(project, shot, { first = false, seenCharacters = new Set(), seenLocations = new Set() } = {}) {
   const characters = (project.story?.characters || []).filter(actor => (shot.characterIds || []).includes(actor.id)
@@ -170,6 +158,7 @@ export function createDirectorSimpleExecution({ videoProjects, sources, images, 
     // Cross-installation migration remains the existing explicit asset action.
     if (environmentId !== project.environmentId) throw fail(409, 'Use this draft’s selected execution environment.', 'director_simple_environment');
     await getEnvironment(environmentId);
+    assertCurrentVideoSettings({ ...project.videoSettings, recipeId: project.recipeId });
     const catalog = await videoCatalog(environmentId), recipe = catalog.recipes?.find(item => item.id === project.recipeId);
     if (!recipe?.available) throw fail(409, recipe?.reason || 'Prepare the selected video profile.', 'director_video_setup_required');
     const base = { ...clone(recipe.defaults || {}), ...clone(project.videoSettings || {}), recipeId: recipe.id,
@@ -184,7 +173,7 @@ export function createDirectorSimpleExecution({ videoProjects, sources, images, 
     const offset = grid.offset || 0, lowest = offset + Math.ceil((grid.min - offset) / grid.step) * grid.step,
       highest = offset + Math.floor((grid.max - offset) / grid.step) * grid.step;
     const reference = recipe.supportsReferenceImages === true;
-    if (reference && project.plan.shots.length > 1 && (!recipe.supportsGuideImage || recipe.id !== 'minimax-h3-ref2va'))
+    if (reference && project.plan.shots.length > 1 && (!recipe.supportsGuideImage || recipe.id !== 'fasth3-omni'))
       throw fail(409, 'This draft sequence needs a profile with preceding-frame guidance.', 'director_guide_unavailable');
     if (!reference && !recipe.modes?.includes('image')) throw fail(409, 'This draft sequence needs an image-capable video profile.');
     const openingReferences = sourceReferences(project, project.plan.shots[0], { first: true });
@@ -196,8 +185,6 @@ export function createDirectorSimpleExecution({ videoProjects, sources, images, 
       const frames = Math.max(lowest, offset + Math.ceil((shot.duration * fps - offset) / grid.step) * grid.step);
       const settings = { ...clone(base), mode: reference ? 'reference' : 'image', prompt: shot.prompt, frames };
       const boundary = groups && firstShotIds.has(shot.id);
-      const renderer = !boundary && continuationRenderer(recipe, settings, shot, project.plan.shots[index - 1]);
-      if (renderer) settings.prompt = renderSimpleNativeScene(shot, project, 18 / settings.fps);
       const appearanceReferences = index ? sourceReferences(project, shot, { seenCharacters, seenLocations }) : [];
       for (const id of shot.characterIds || []) seenCharacters.add(id);
       if (shot.locationId) seenLocations.add(shot.locationId);
@@ -210,7 +197,6 @@ export function createDirectorSimpleExecution({ videoProjects, sources, images, 
       else { delete settings.referenceSourceIds; delete settings.refImageSize; }
       return { id: shot.id, name: shot.title || `Shot ${index + 1}`, settings, random,
         trimStart: 0, trimEnd: frames / fps > shot.duration + 1e-6 ? shot.duration : null,
-        ...(renderer ? { renderer } : {}),
         continuation: index && !boundary ? { sceneId: project.plan.shots[index - 1].id,
           ...(reference ? { target: shot.connection === 'cut' ? 'reference' : 'guide' } : {}) } : null };
     });
@@ -222,14 +208,11 @@ export function createDirectorSimpleExecution({ videoProjects, sources, images, 
   }
   async function preflightCompiled(compiled, signal) {
     if (!videoPreflight) return;
-    for (const [index, scene] of compiled.scenes.entries()) {
+    for (const scene of compiled.scenes) {
       // These inputs only compile the supported native graph. No placeholder
       // is uploaded, persisted as a source, or submitted as a generation job.
-      const renderer = scene.renderer ? { engine: 'h3-relay', runName: 'awiw_director_preflight',
-        deliveredFrames: scene.renderer.deliveredFrames, acceptedVideo: { video: 'awiw_video_inputs/preflight-history.mp4',
-          endFrame: Math.round((compiled.scenes[index - 1].trimEnd ?? compiled.scenes[index - 1].settings.frames / scene.settings.fps) * scene.settings.fps) } } : null;
       await videoPreflight(compiled.environmentId, { settings: clone(scene.settings), ...(compiled.reference ? { requireGuideImage: true } : {}) },
-        renderer ? { renderer, ...(signal ? { signal } : {}) } : signal ? { signal } : undefined);
+        signal ? { signal } : undefined);
       check(signal);
     }
   }
@@ -406,7 +389,7 @@ export function createDirectorSimpleExecution({ videoProjects, sources, images, 
       // Persist an owned empty sequence before submitting the opening job.
       // Reference cuts become valid only after that real image is imported;
       // the skeleton must not invent an input merely to satisfy continuation.
-      const skeleton = compiled.scenes.map(({ renderer, ...scene }) => ({ ...scene, continuation: null }));
+      const skeleton = compiled.scenes.map(scene => ({ ...scene, continuation: null }));
       video = await videoProjects.create(compiled.environmentId, { name: project.name || project.plan.title || 'Director draft',
         autoReleaseMemory: project.videoSettings?.autoRelease !== false, scenes: skeleton });
       record = { strategy: VERSION, ownerId: project.id, environmentId: project.environmentId, executionEnvironmentId: compiled.environmentId,
@@ -422,9 +405,7 @@ export function createDirectorSimpleExecution({ videoProjects, sources, images, 
       clone(scene.settings.referenceSourceIds || [])]));
     record.inputPolicy = compiled.groups ? 'event-scene-openings-and-within-scene-endpoint-v7' : 'authored-opening-appearance-and-displayed-endpoint-v7';
     record.continuationPolicy = Object.fromEntries(compiled.scenes.map(scene => [scene.id,
-      scene.renderer ? { mode: 'accepted-video-endpoint', sourceSceneId: scene.continuation.sceneId,
-        historyFrames: 18, deliveredFrames: scene.renderer.deliveredFrames }
-        : scene.continuation ? { mode: scene.continuation.target === 'reference' ? 'displayed-frame-reference' : 'displayed-frame-guide',
+      scene.continuation ? { mode: scene.continuation.target === 'reference' ? 'displayed-frame-reference' : 'displayed-frame-guide',
           sourceSceneId: scene.continuation.sceneId } : { mode: 'authored-opening' }]));
     record.openingAppearance = {};
     const scenes = compiled.scenes.map((scene, index) => {
@@ -442,8 +423,8 @@ export function createDirectorSimpleExecution({ videoProjects, sources, images, 
       // An additional full opening photograph also conditions the DiT and can
       // pull it back to the opening arrangement despite an appearance-only
       // prompt. With no newly introduced references, the ordinary sequence
-      // runner supplies the actual endpoint as Ref2VA's required picture.
-      const shared = !compiled.groups && index && compiled.reference && !scene.renderer ? sharedOpeningAppearance(project, project.plan.shots[index]) : null;
+      // runner supplies the actual endpoint as FastH3's required picture.
+      const shared = !compiled.groups && index && compiled.reference ? sharedOpeningAppearance(project, project.plan.shots[index]) : null;
       if (shared) {
         const ids = settings.referenceSourceIds, present = ids.includes(record.opening.sourceId);
         const boundarySlots = scene.continuation?.target === 'reference' ? 1 : 0;

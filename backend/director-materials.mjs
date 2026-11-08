@@ -54,7 +54,7 @@ export function directorMaterialInspirationReferences(project, task) {
 
 export function directorShotNeedsOpening(project, shot) {
   const index = project.plan?.shots?.findIndex(item => item.id === shot.id) ?? -1, previous = project.plan?.shots?.[index - 1];
-  return !(project.materials?.sequential === true && project.recipeId === 'minimax-h3-ref2va' && previous
+  return !(project.materials?.sequential === true && project.recipeId === 'fasth3-omni' && previous
     && shot.connection === 'continue' && directorStructuredPromptCurrent(shot) && directorContinuityStateCurrent(shot)
     && directorContinuityStateCurrent(previous) && shot.continuity.groupId === previous.continuity.groupId
     && shot.locationId === previous.locationId && !/<Reference\s+[^<>]+>|<Picture\s+\d+>/i.test(shot.prompt || ''));

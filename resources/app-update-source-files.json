@@ -860,18 +860,6 @@
       "text": true
     },
     {
-      "path": "backend/comfy-h3-relay-install.mjs",
-      "sha256": "c90f80744a58f71c1dcbe8f554722168cfb4a09878cff4c3999fe2733262f9c3",
-      "size": 2914,
-      "text": true
-    },
-    {
-      "path": "backend/comfy-h3-relay-workflow.mjs",
-      "sha256": "02273ce434b2c841b73295bc3f8696a94ebdcd9fedaa583b4b9d4618dd742a84",
-      "size": 21901,
-      "text": true
-    },
-    {
       "path": "backend/comfy-http.mjs",
       "sha256": "0e87384f12149e80669b6395f504cd5a467cd0193f90a09d570ba80711fdeb54",
       "size": 15385,
@@ -1155,8 +1143,8 @@
     },
     {
       "path": "backend/comfy-model-hub-routing.mjs",
-      "sha256": "70156783423f32575bd2a406a0525038e2f650162ea87a72c9e780b15f11fb2c",
-      "size": 4429,
+      "sha256": "e9d4d65bca775ae52ed72c369d94ee52de89f33caa495046b1c2f45c7cf89563",
+      "size": 4404,
       "text": true
     },
     {
@@ -1521,8 +1509,8 @@
     },
     {
       "path": "backend/comfy-video-projects.mjs",
-      "sha256": "0006e3d9502d216c545deff80f547a665ab6c5e5bff1bf311a867643773e7e49",
-      "size": 160985,
+      "sha256": "d50d7b9b6a4d1525880ce988d2871f28e48fcd4fdfcc2456897feee229ee182a",
+      "size": 152316,
       "text": true
     },
     {
@@ -1550,15 +1538,15 @@
       "text": true
     },
     {
-      "path": "backend/comfy-video-relay-source.mjs",
-      "sha256": "795655852c2463b4aa5b96e8abdd16776148e6e7ad981b1d2b27b5c46860f1e4",
-      "size": 4146,
+      "path": "backend/comfy-video-retired.mjs",
+      "sha256": "1023f610e2e2c0275af38b6073448125287cbe1dcc4cacfa73a2fc392dc5ab2d",
+      "size": 1116,
       "text": true
     },
     {
       "path": "backend/comfy-video-service.mjs",
-      "sha256": "ce83f33d568042a8c2b5123a0795214413e99a1e7e45241aa981aa7aff4a88b2",
-      "size": 22198,
+      "sha256": "a3bcb482d218c2e99b3bd618bdbe20ba751d4ad0d55fde892b183c755e2b1e8b",
+      "size": 20788,
       "text": true
     },
     {
@@ -1569,8 +1557,8 @@
     },
     {
       "path": "backend/comfy-video-stage.mjs",
-      "sha256": "de9ba01e63e5d6f72acff482966d185df9f512d51e77ce1291b1521b0797b92c",
-      "size": 1650,
+      "sha256": "159ba7e6bb058b5722f54c21676276ad564a60b7f8f0a1dac23985414579fe46",
+      "size": 1561,
       "text": true
     },
     {
@@ -1611,8 +1599,8 @@
     },
     {
       "path": "backend/comfy-video-workflow.mjs",
-      "sha256": "20d8379626f57b8b9fbb8355ef0e392acd570ae19c731da5f7f10966c919e9ee",
-      "size": 69717,
+      "sha256": "289cabd14a95d0ab9961a44173d1bb44a7284552c2dba6dbb40836073023ebda",
+      "size": 67772,
       "text": true
     },
     {
@@ -1641,8 +1629,8 @@
     },
     {
       "path": "backend/comfy.mjs",
-      "sha256": "b0d6a02ea3a42e5f4f455a4365dde47d47e8b033ddc8098826dcccba83f46637",
-      "size": 109472,
+      "sha256": "b5e5b34a64066885aa958b0bf4baacd8f4b993220cbff0ae87738b6819662475",
+      "size": 109280,
       "text": true
     },
     {
@@ -1851,8 +1839,8 @@
     },
     {
       "path": "backend/director-execution.mjs",
-      "sha256": "4f422f48adae7ad6f0194476ca0824cbb6d56a5f3a827bc5036b3c945be826c3",
-      "size": 101303,
+      "sha256": "662bc106e4e6463bfd024c443280492b8f501c670408f8ebcdaa965b7165fac4",
+      "size": 99805,
       "text": true
     },
     {
@@ -1875,8 +1863,8 @@
     },
     {
       "path": "backend/director-h3-native-prompt.mjs",
-      "sha256": "14b6e92d93a7c1cc5ab6cc42109245d8d48287301dbb29622bae9cad97bec383",
-      "size": 32737,
+      "sha256": "7dbc090837fa3370b8886d58bb3fdef9945bc0b108bf5091c5c1072d50bf528c",
+      "size": 32731,
       "text": true
     },
     {
@@ -1917,8 +1905,8 @@
     },
     {
       "path": "backend/director-materials.mjs",
-      "sha256": "7f8ff16bfcf49f5be9c8a6fd32e37d6f277d744d5254b6c3cfe0780c09cd2b4b",
-      "size": 33810,
+      "sha256": "47b019f13026161ee493e3383034b6f6f5f016df10a2dd76547f8522a8e7d191",
+      "size": 33804,
       "text": true
     },
     {
@@ -2319,8 +2307,8 @@
     },
     {
       "path": "backend/director-review.mjs",
-      "sha256": "60f664a677c1533f5609275c0a6ef12c344ec2768ca2ab205e4a0f1de421f718",
-      "size": 29058,
+      "sha256": "09be8ce4620e9e8eb72a5f85e91b26a1f336c10e9869f9fc3e16125a9fc3ceba",
+      "size": 29052,
       "text": true
     },
     {
@@ -2361,8 +2349,8 @@
     },
     {
       "path": "backend/director-simple-execution.mjs",
-      "sha256": "3346d7dc0af19cbae757871dc27322d7322842358bd71dbec243b95c8551bcf0",
-      "size": 49726,
+      "sha256": "c3f1a1acad02251d68aafaf2049fa6d99b98b38c07b0faf721eac68f11dc89fb",
+      "size": 47959,
       "text": true
     },
     {
@@ -3057,8 +3045,8 @@
     },
     {
       "path": "backend/music-video.mjs",
-      "sha256": "47aaf560e5a6db9013f7e52cbfb818b8f56de921dc5c95b079e26cd356e06342",
-      "size": 47318,
+      "sha256": "03d458bf1aefb91e8b1799ac774a496b1c587d71feff436919bad588d39c2dce",
+      "size": 47306,
       "text": true
     },
     {
@@ -3345,8 +3333,8 @@
     },
     {
       "path": "backend/video-ideas.mjs",
-      "sha256": "8ea816ca3c3dfbf39c7b1e8ba608d33bad7419f9d20ea93a84d357d5901a16a0",
-      "size": 68189,
+      "sha256": "c4aded9aea04c0d2d79e4109777008b29257284a6a212a1ef61c2ff63069ccd6",
+      "size": 68245,
       "text": true
     },
     {
@@ -7970,33 +7958,9 @@
       "text": false
     },
     {
-      "path": "resources/h3-relay-adapter/__init__.py",
-      "sha256": "2772afff5db7ddc67aeba46ce072ce6cda9750fae7f918cdb6340a9d51ab23a6",
-      "size": 5674,
-      "text": true
-    },
-    {
-      "path": "resources/h3-relay-adapter/endpoint.py",
-      "sha256": "a9f30664f35a56b5106c8c0404f4386f06f57367abfb60d4c9ac9f54ef22ce1d",
-      "size": 2958,
-      "text": true
-    },
-    {
-      "path": "resources/h3-relay-adapter/README.md",
-      "sha256": "6c1d0be213132faf490b7b8a98291a72c9c1383e08c0d1270011266ed025d7cb",
-      "size": 2395,
-      "text": true
-    },
-    {
-      "path": "resources/h3-relay-adapter/sequence.py",
-      "sha256": "2a6e655c1ff179311698624c1a13799bf6a707e29b447f8a60fd07987af77ec0",
-      "size": 1786,
-      "text": true
-    },
-    {
       "path": "resources/model-hub/catalog.json",
-      "sha256": "327208704f4817049ff009ced756c32f8b501d5c96dce3af391123b402f11638",
-      "size": 308585,
+      "sha256": "38f856683df967a1ec823fab9547ab6d6e6bd5c04ee2d22e8fbe5f151c91444d",
+      "size": 294196,
       "text": true
     },
     {
@@ -8193,14 +8157,14 @@
     },
     {
       "path": "src/ai-influencer-settings.js",
-      "sha256": "f358f87dfebe14ba22c53bcf6b97a23eb66b9f5f3f0a993fc327388ad88b6d33",
-      "size": 29595,
+      "sha256": "d20769ed6723828e4f95e28fdfaed63ac68e24424a3970c92a204dabba387fe7",
+      "size": 30173,
       "text": true
     },
     {
       "path": "src/ai-influencer-view.js",
-      "sha256": "401e48da22d5a3d90e02908bbba1609c6a832d180b830693a2f3318b1326593a",
-      "size": 47322,
+      "sha256": "dc0deb2cab31f3b024cfe1f5a98852b28d79edcab4188d9382fd93de85f90dee",
+      "size": 47685,
       "text": true
     },
     {
@@ -8211,8 +8175,8 @@
     },
     {
       "path": "src/ai-influencer.js",
-      "sha256": "235217fd9083473bd143ab912cff038c0a8af03267164477233036c0fa58923c",
-      "size": 55911,
+      "sha256": "d1d7e70c9b0b944f268c7fb94ed8e807bbec4e6682b87cc62c7976a7e22461bd",
+      "size": 56372,
       "text": true
     },
     {
@@ -8913,8 +8877,8 @@
     },
     {
       "path": "src/composer-director.js",
-      "sha256": "9527c9bf1bbe2af05faaefb6c2dea19b8ec874078e9c4fbaff0863b9270ecb79",
-      "size": 183303,
+      "sha256": "1d9d3ab5c79b0ed7a5b019e96823cb43de05aac0528e5865bb27c4e25fb6e5ed",
+      "size": 183602,
       "text": true
     },
     {
@@ -9159,8 +9123,8 @@
     },
     {
       "path": "src/composer-video-generation.js",
-      "sha256": "2236bac6af85444eb52561bffd2ce2c704d5b25bc0d4565325e47d8a8dbed261",
-      "size": 17243,
+      "sha256": "53136ad5559284cd2c0b2612fa191036020de80df260b9d15f78b970d04e622e",
+      "size": 17171,
       "text": true
     },
     {
@@ -9195,8 +9159,8 @@
     },
     {
       "path": "src/composer-video-models.js",
-      "sha256": "404eee5f21222b4cee4912bd348d026dd6c2fc0b0885e1cca2dff3b5a598be74",
-      "size": 5251,
+      "sha256": "994d0b20468f4a404ffa20c67a1aedf838dbe1521712b357eca454521171b3af",
+      "size": 4929,
       "text": true
     },
     {
@@ -9243,7 +9207,7 @@
     },
     {
       "path": "src/composer-video-settings.js",
-      "sha256": "2a2023e7abb8ca55f79c10aef8770679695631df347338e81dda55415451960a",
+      "sha256": "3e435951a9b758916f8bd39eb934affbce2e98d2eabda02ed3fec6cb58fdd526",
       "size": 11088,
       "text": true
     },
@@ -9297,8 +9261,8 @@
     },
     {
       "path": "src/composer-video.js",
-      "sha256": "4938d9efd4906ad78ddf8ceb4cc0cff7a688b53662add45472f6af5462421421",
-      "size": 217202,
+      "sha256": "1836b78dd7844e32ab24fa7f2fb2413c5b89dbb3d96768de291f26143e54bbb2",
+      "size": 217343,
       "text": true
     },
     {
@@ -9915,8 +9879,8 @@
     },
     {
       "path": "src/locales/ai-influencer.js",
-      "sha256": "e1c014b8d8382a335c45ca28c59763b15649463bcec175f1191baa07d614550b",
-      "size": 32195,
+      "sha256": "8b2ec8755c80361dc210b85e5ca49d3a40752634f136376ac8beee7f6472859c",
+      "size": 32602,
       "text": true
     },
     {
@@ -10047,8 +10011,8 @@
     },
     {
       "path": "src/locales/composer-director.js",
-      "sha256": "b8733e8c667d3e08cecc590c16e6a30a88889209c74a17040cabb114e9884f2c",
-      "size": 85593,
+      "sha256": "bf57c7cde39874be8e0c36de6029ed895e358020b86359fb7bd5016f02adf084",
+      "size": 85786,
       "text": true
     },
     {
@@ -10137,8 +10101,8 @@
     },
     {
       "path": "src/locales/composer-video.js",
-      "sha256": "6a0e4f20eb206d3267ca13ea65828652851f0946b767d55c48dc16cd55c5cb42",
-      "size": 54086,
+      "sha256": "0367286885a416126474fba89bd98475f50087095272ad18eb2a56f8d973e60b",
+      "size": 54436,
       "text": true
     },
     {
@@ -11049,8 +11013,8 @@
     },
     {
       "path": "src/video-ideas.js",
-      "sha256": "a832f76f640f7e3a0244d7efc52b707eb122e2a5b92940c8db48c8458afe32ee",
-      "size": 44221,
+      "sha256": "0a77a970006207722f1d92acfd3ceec8a3055c41e81a9e2d4d48c7ffe4b1fed3",
+      "size": 44384,
       "text": true
     },
     {

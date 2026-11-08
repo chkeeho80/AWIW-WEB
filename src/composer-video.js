@@ -128,7 +128,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   let guidanceRead=0,guidanceRefreshing=false;
   const guidanceCompletions=new Map();
   const guidanceMarkup=new WeakMap();
-  const isH3 = settings => ['minimax-h3','minimax-h3-ref2va','fasth3-omni'].includes(settings?.recipeId);
+  const isH3 = settings => ['minimax-h3','fasth3-omni'].includes(settings?.recipeId);
   const noticeKey = () => JSON.stringify([epoch,state.generationEnvironmentId,state.project?.id||'',state.sceneId,'minimax-h3']);
   const emptyWorkspace = () => !state.project;
   const transientRecord=()=>transientProjects.get(state.project?.id);
@@ -231,7 +231,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       lastSourceId:supportsEndingImage()?state.draft.lastSourceId:'',lastSourceReady:!state.draft.lastSourceId||Boolean(state.lastSource&&state.lastSource.id===state.draft.lastSourceId),lastSourceName:state.lastSource?.name||'',
       prompt:state.draft.prompt,durationSeconds:state.draft.frames/state.draft.fps,includeAudio:Boolean(state.draft.generateAudio),
       language:getLocale()==='ko'?'Korean':'English',continuation:Boolean(scene()?.continuation),
-      disabled:readOnlyProject()||noticeBlocked()||!state.project||state.loading||Boolean(pendingImage)||busyProject()||state.conflict||state.submitting||state.uploading}),
+      disabled:state.draft.recipeId==='minimax-h3-ref2va'||readOnlyProject()||noticeBlocked()||!state.project||state.loading||Boolean(pendingImage)||busyProject()||state.conflict||state.submitting||state.uploading}),
     applyPrompt:text=>{
       if(readOnlyProject()||noticeBlocked()||!state.project||state.loading||pendingImage||busyProject()||state.conflict||state.submitting||state.uploading||videoAI.busy())return false;
       state.draft.prompt=text;const field=host?.querySelector('[data-cv-field=prompt]');if(field)field.value=text;
@@ -762,6 +762,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const repair=host?.querySelector('[data-cv-action=apply-sampling-profile]');if(repair)repair.hidden=!info?.repairable;
   }
   function setupReason(settings,item){
+    if(settings.recipeId==='minimax-h3-ref2va')return tr('retiredRef2va');
     const selected=state.catalog?.recipes?.find(value=>value.id===settings.recipeId);
     if(!selected?.available)return composerHint(selected)||tr('unavailable');
     if(!videoDecodingSelection(selected,settings).supported)return tr('decodingUnavailable');
@@ -1119,8 +1120,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const firstSource = state.source;
     clearEndingImage();
     state.draft = videoRecipeDraft(state.draft, { id, previousRecipe:oldRecipe, recipe:r, models:recipeModelSelections.get(selectionKey(id)), decodingProfileId:recipeDecodingSelections.get(selectionKey(id)), input:recipeInputSelections.get(selectionKey(id)), firstSourceId:firstSource?.id });
+    if(scene()?.renderer?.engine==='h3-relay')delete scene().renderer;
     if (isH3({recipeId:id})) noticeActivation = noticeKey();
-    if (r?.conditioning === 'reference' && firstSource) referenceSources.set(referenceKey(firstSource.id), firstSource);
+    if (r?.modes?.includes('reference') && firstSource) referenceSources.set(referenceKey(firstSource.id), firstSource);
     referenceError='';persist({userEdit:true}); paintForm();await restoreSource();paintForm();return true;
   }
   async function applyInputMode(mode){
@@ -1731,7 +1733,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if (name === 'launcher') return navigate('comfy', 'launcher?' + new URLSearchParams({returnTo:'composer/video'}));
     if (name === 'hub') return navigate('comfy', modelHubTarget({environmentId:state.generationEnvironmentId,bundleId:state.draft.recipeId,returnTo:'composer/video'}));
     if (name === 'decoding-hub') return navigate('comfy', modelHubTarget({environmentId:state.generationEnvironmentId,bundleId:state.draft.recipeId,componentIds:['videoDecoder'],returnTo:'composer/video'}));
-    if (name === 'sampling-hub') {const reference=state.draft.recipeId==='minimax-h3-ref2va';return navigate('comfy',modelHubTarget({environmentId:state.generationEnvironmentId,bundleId:reference?'minimax-h3-ref2va':'minimax-h3-fl2va-turbo',componentIds:reference?['turbo']:['samplingLora'],returnTo:'composer/video'}));}
+    if (name === 'sampling-hub') {if(state.draft.recipeId==='minimax-h3-ref2va')return toast(tr('retiredRef2va'));return navigate('comfy',modelHubTarget({environmentId:state.generationEnvironmentId,bundleId:'minimax-h3-fl2va-turbo',componentIds:['samplingLora'],returnTo:'composer/video'}));}
     if (name === 'start') { state.starting = true; state.error = ''; paintToolbar(); try { await api(executionRoute('/runtime/start'), {}); } catch (error) { if (own === epoch) state.starting = false; throw error; } return; }
     if (name === 'recover') { await refresh(); if (state.catalog && await poll() === true) { state.uncertain = false; state.error = ''; paintToolbar(); paintResults(); } return; }
     if (name === 'shape') { const sizes = [state.draft.width, state.draft.height].sort((a, b) => a - b); [state.draft.width, state.draft.height] = value === 'portrait' ? sizes : sizes.reverse(); persist({userEdit:true}); paintForm(); return; }

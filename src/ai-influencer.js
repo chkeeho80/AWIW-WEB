@@ -83,7 +83,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   const executionEnvironment=()=>newComposerEnvironment(environments,draft.environmentId).environmentId||'';
   const references=()=>selectInfluencerReferences(current(),draft);
   const generationReferences=(scene=draft)=>[...selectInfluencerReferences(characters.find(row=>row.id===scene.characterId),scene),...(identifier(scene.locationAssetId)?[{role:'location',assetId:scene.locationAssetId,approved:false}]:[])];
-  const recipe=()=>catalog?.recipes?.find(item=>item.id===INFLUENCER_RECIPE_ID);
+  const recipe=(scene=draft)=>catalog?.recipes?.find(item=>item.id===scene.recipeId&&item.id===INFLUENCER_RECIPE_ID);
   const effectiveDraft=()=>applyInfluencerAudioMode(draft,influencerAudioMode(draft));
   const prompt=()=>{try{return buildInfluencerPrompt(effectiveDraft(),generationReferences());}catch{return draft.promptOverride||'';}};
   const characterConnection=()=>characterSync||(characterSync=createCharacterStudioSync({api:createCharacterStudioApi({fetcher}),localStore:createCharacterStudioStore({storage}),storage}));
@@ -144,7 +144,7 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   }
   function viewProps(){
     const selected=current(),rows=references(),view=productionView();
-    const durationOptions=recipe()?influencerDurationOptions(recipe(),draft):{options:[]};let validationError='';
+    const durationOptions=recipe()?influencerDurationOptions(recipe(),draft):{options:[]};let validationError=draft.recipeId==='minimax-h3-ref2va'?tr('error_RECIPE_RETIRED'):'';
     if(selected&&rows.length&&recipe()?.available)try{const nativeRows=generationReferences();buildInfluencerSettings(recipe(),effectiveDraft(),nativeRows.map((_,index)=>'preflight-'+index),nativeRows);}catch(cause){const label=tr('error_'+String(cause.code||'').replace(/^INFLUENCER_/,''));validationError=label.startsWith('aiInfluencer.')?cause.message:label;}
     if(!draft.action.trim()&&!draft.promptOverride.trim()&&!draft.timeline?.some(row=>row.track==='action'&&row.text.trim()))validationError=tr('actionRequired');
     if(draft.width*16!==draft.height*9)validationError=tr('portraitRequired');
@@ -332,6 +332,11 @@ export function createAiInfluencer({icon=()=>'',toast=()=>{},navigate=()=>{},sto
   }
   function setField(node){
     const field=node.dataset.aiField;
+    if(field==='recipeId'){
+      const selected=catalog?.recipes?.find(item=>item.id===node.value&&item.id===INFLUENCER_RECIPE_ID);
+      if(!selected||readOnly||busy())return;
+      draft={...draft,recipeId:selected.id,samplingProfileId:selected.defaults?.samplingProfileId||'fasth3-omni-8step',steps:null,cfg:null,fps:null};persist();render();return;
+    }
     if(field.startsWith('assemblyOutput.')){snapshotExtras.assemblyOutput={format:'mp4',folder:'',...snapshotExtras.assemblyOutput,[field.slice(15)]:node.value};persist();paintManualFooter();return;}
     if(field==='actionExample'){selectedExampleId=node.value;render();return;}
     if(field==='audioMode')draft=applyInfluencerAudioMode(draft,node.value);

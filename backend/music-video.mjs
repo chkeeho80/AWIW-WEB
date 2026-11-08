@@ -99,7 +99,7 @@ const planSettingsKey = work => {
     ...(digest(presentation) === digest(defaults) ? {} : { presentation }) });
 };
 const currentPromptPrefix = (work, scene) => compileMusicVideoScenePrompt('', work.presentation, scene.index,
-  { visualInput: work.settings.mode || 'text', referenceImageCount: work.settings.recipeId === 'minimax-h3-ref2va' ? work.settings.referenceSourceIds?.length || 0 : 0 });
+  { visualInput: work.settings.mode || 'text', referenceImageCount: work.settings.recipeId === 'fasth3-omni' ? work.settings.referenceSourceIds?.length || 0 : 0 });
 const baseSceneSettings = (work, scene) => ({ ...clone(work.settings), prompt: scene.prompt, frames: scene.frames, generateAudio: false,
   output: { ...clone(work.settings.output || {}), format: 'mp4' } });
 const comparableSettings = value => {
@@ -313,7 +313,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     if (active(await projectFor(work))) throw fail(409, 'Stop the current generation before making another plan.');
     await verifySource(work); check(signal); const scenes = await timings(work); check(signal);
     const value = await planner.plan({ source: clone(work.source), scenes: clone(scenes), visualDirection: work.concept, presentation: clone(work.presentation),
-      visualInput: work.settings.mode || 'text', referenceImageCount: work.settings.recipeId === 'minimax-h3-ref2va' ? work.settings.referenceSourceIds?.length || 0 : 0, ...(body.modelId ? { modelId: body.modelId } : {}) }, { signal,
+      visualInput: work.settings.mode || 'text', referenceImageCount: work.settings.recipeId === 'fasth3-omni' ? work.settings.referenceSourceIds?.length || 0 : 0, ...(body.modelId ? { modelId: body.modelId } : {}) }, { signal,
       onProgress: progress => update(work.id, next => { next.operation.progress = clone(progress); }, { bump: false }) });
     check(signal);
     if (!Array.isArray(value?.scenes) || value.scenes.length !== scenes.length || value.scenes.some((row, index) => row.id !== scenes[index].id || typeof row.prompt !== 'string' || !row.prompt.trim())) throw fail(422, 'The local writer did not return all planned visual scenes.');

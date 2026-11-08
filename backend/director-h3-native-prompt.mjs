@@ -93,7 +93,7 @@ export function directorH3NativeShotPrompt(project, shot, settings, { referenceB
   const approvedOpening = openingEvidence?.sourceId === openingSourceId && openingArtifacts.length === 1
     ? directorApprovedOpeningEvidence(project, shot, openingArtifacts[0]) : null;
   const currentOpening = approvedOpening && isDeepStrictEqual(approvedOpening, openingEvidence);
-  const firstFrameReference = settings.recipeId === 'minimax-h3-ref2va' && shot.connection === 'cut'
+  const firstFrameReference = settings.recipeId === 'fasth3-omni' && shot.connection === 'cut'
     && openingReferences.length === 1 && currentOpening ? openingReferences[0] : null;
   // Only this proved automatic first/new-set contract can treat AI supplemental
   // performance as a proposal. Exact source/speech, camera membership and typed

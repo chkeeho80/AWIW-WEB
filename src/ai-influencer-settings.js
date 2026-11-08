@@ -4,7 +4,7 @@ import { samplingProfileLoras } from './composer-video-sampling.js';
 import { videoDecodingSelection } from './composer-video-decoding.js';
 import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, CHARACTER_STORED_REFERENCE_ROLES, characterIsDeleted, characterVersionView, characterVersionNeedsRepresentative } from './character-studio-state.js';
 
-export const INFLUENCER_RECIPE_ID = 'minimax-h3-ref2va';
+export const INFLUENCER_RECIPE_ID = 'fasth3-omni';
 export const INFLUENCER_VOICE_MODES = Object.freeze(['none', 'speech', 'singing']);
 export const INFLUENCER_AUDIO_MODES = Object.freeze(['silent', 'ambient', 'speech', 'singing']);
 export const INFLUENCER_OUTPUT_FORMATS = Object.freeze(['mp4', 'webm', 'avi', 'webp']);
@@ -62,7 +62,7 @@ function presetFor(value) {
 const draftDefaults = () => ({ version: 1, name: '', characterId: '', referenceRole: 'portrait', includeBodyReferences: false,
   refImageSize: 'match', preset: 'talkWalk', location: '', action: '', dialogue: '', voiceMode: 'none', duration: '10',
   environmentId: '', recipeId: INFLUENCER_RECIPE_ID, width: 576, height: 1024, generateAudio: true,
-  samplingProfileId: 'base', seed: 0, random: false, steps: null, cfg: null, fps: null,
+  samplingProfileId: 'fasth3-omni-8step', seed: 0, random: false, steps: null, cfg: null, fps: null,
   decodingProfileId: 'standard', memoryMode: 'balanced', output: { format: 'mp4', folder: '', embedWorkflow: true }, promptOverride: '',
   wardrobe: '', locationAssetId: '', timeOfDay: '', lighting: '', shotSize: 'medium', endShotSize: '', cameraAngle: 'eye-level', cameraMotion: 'static', showSafeArea: true, timeline: [] });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -90,6 +90,10 @@ function numeric(value, { integer = false, min = 0, max = Number.MAX_SAFE_INTEGE
 export function normalizeInfluencerDraft(value) {
   if (!plain(value) || value.version !== 1) throw fail('INPUT_INVALID', 'Use a version 1 AI Influencer draft.');
   const next = draftDefaults();
+  // Missing model/profile fields in saved version-1 works belong to the old
+  // Ref2VA defaults. Reading history must never turn them into FastH3 work.
+  if (value.recipeId === undefined) next.recipeId = 'minimax-h3-ref2va';
+  if (value.samplingProfileId === undefined && value.recipeId !== INFLUENCER_RECIPE_ID) next.samplingProfileId = 'base';
   const fields = { name: 160, characterId: 200, referenceRole: 100, refImageSize: 20, preset: 100,
     location: 2000, action: 2000, dialogue: 2000, duration: 40, environmentId: 200, recipeId: 200,
     samplingProfileId: 200, decodingProfileId: 200, memoryMode: 30, promptOverride: 16000,
@@ -264,11 +268,12 @@ function supportsDimension(range, value) {
     && value >= range.min && value <= range.max && value % range.step === 0;
 }
 
-/** Compile one exact scene through the existing H3 Ref2VA recipe contract. */
+/** Compile one exact scene through the selected FastH3 reference recipe. */
 export function buildInfluencerSettings(recipe, draft = {}, referenceSourceIds, references = []) {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) throw fail('INPUT_INVALID', 'Use the current influencer scene settings.');
   const normalized = normalizeInfluencerDraft({ ...draft, version: draft.version ?? 1 });
-  if (recipe?.available !== true || recipe.id !== INFLUENCER_RECIPE_ID) throw fail('RECIPE_UNAVAILABLE', 'Choose the available H3 Ref2VA reference video model.');
+  if (normalized.recipeId === 'minimax-h3-ref2va') throw fail('RECIPE_RETIRED', 'This saved work uses retired H3 Ref2VA. Select FastH3 Omni explicitly before generating another take.');
+  if (recipe?.available !== true || recipe.id !== INFLUENCER_RECIPE_ID || normalized.recipeId !== recipe.id) throw fail('RECIPE_UNAVAILABLE', 'Choose the available FastH3 Omni reference video model.');
   if (!recipe.modes?.includes('reference')) throw fail('REFERENCE_MODE_UNSUPPORTED', 'This model must support multiple reference images.');
   const rows = promptReferences(references, normalized.includeBodyReferences);
   if (!Array.isArray(referenceSourceIds) || referenceSourceIds.length < 1 || referenceSourceIds.length > 9

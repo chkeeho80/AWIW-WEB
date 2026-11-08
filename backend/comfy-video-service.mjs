@@ -5,7 +5,7 @@ import { preflightVideoOutput } from './comfy-video-output.mjs';
 import { inspectLtxAudioModels } from './comfy-video-audio-models.mjs';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
-import { compileH3RelayWorkflow, inspectH3RelayDirectorSupport } from './comfy-h3-relay-workflow.mjs';
+import { assertCurrentVideoSettings, assertCurrentVideoRenderer } from './comfy-video-retired.mjs';
 import { videoDurationGuidance, videoResourceSnapshot } from './comfy-video-duration-guidance.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -22,18 +22,12 @@ function trustedRenderer(options) {
     || options.jobReservation !== undefined && !plain(options.jobReservation)
     || options.assertExecutionAdmission !== undefined && typeof options.assertExecutionAdmission !== 'function') throw fail(400, 'Provide trusted video execution options.');
   const renderer = options.renderer;
-  if (renderer === undefined) return undefined;
-  if (!plain(renderer) || Object.keys(renderer).some(key => !['engine', 'runName', 'continuation', 'acceptedVideo', 'deliveredFrames'].includes(key))
-    || renderer.engine !== 'h3-relay') throw fail(400, 'Choose the supported internal Director renderer.');
-  return structuredClone(renderer);
+  assertCurrentVideoRenderer(renderer);
+  return undefined;
 }
 function assertActive(options) {
   if (options?.signal?.aborted) throw options.signal.reason ?? Object.assign(Error('Video preparation canceled.'), { name: 'AbortError' });
 }
-const compilePrepared = (input, renderer) => renderer ? compileH3RelayWorkflow({ ...input, runName: renderer.runName,
-  ...(renderer.continuation === undefined ? {} : { continuation: renderer.continuation }),
-  ...(renderer.acceptedVideo === undefined ? {} : { acceptedVideo: renderer.acceptedVideo }),
-  ...(renderer.deliveredFrames === undefined ? {} : { deliveredFrames: renderer.deliveredFrames }) }) : compileVideoWorkflow(input);
 function installedModels(catalog) {
   const result = { diffusion_models: new Set(), text_encoders: new Set(), vae: new Set(), loras: new Set(catalog.options.loras || []) };
   for (const recipe of catalog.recipes) for (const [key, role] of Object.entries(modelRoles)) {
@@ -73,11 +67,8 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
     // Check the small initial selection, not every installed file. The storage
     // operation below resolves custom selections when a scene changes.
     const storage = await inspectStorage(environmentId, value.recipes.flatMap(recipe => selectedModels(recipe.defaults)));
-    const relay = inspectH3RelayDirectorSupport(schemas);
     const durationGuidance=await guidance(environmentId,connection);
-    return { ...value, recipes: value.recipes.map(recipe => recipe.id === 'minimax-h3-ref2va' ? { ...recipe,
-      h3Relay: { available: relay.available, version: 1, revision: relay.revision, reason: relay.reason } } : recipe),
-      storage, environment: connection, durationGuidance,options: { ...value.options, output: imageOutputLocation(environment, connection) } };
+    return { ...value, storage, environment: connection, durationGuidance,options: { ...value.options, output: imageOutputLocation(environment, connection) } };
   }
   async function guidance(environmentId, inspectedConnection) {
     const environment=getEnvironment(environmentId),connection=inspectedConnection??await check(environment);
@@ -129,12 +120,13 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
   // Internal admission check for automatic film materials. Placeholder inputs
   // validate the real native graph, never read/upload sources or create output.
   async function preflight(environmentId, body = {}, options) {
-    const renderer = trustedRenderer(options); assertActive(options);
+    trustedRenderer(options); assertActive(options);
     if (!plain(body) || !plain(body.settings ?? body)) throw fail(400, 'Provide Video generation settings.');
     if (body.requireGuideImage !== undefined && typeof body.requireGuideImage !== 'boolean') throw fail(400, 'Choose whether this video pipeline needs a guide image.');
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const settings = structuredClone(body.settings ?? body);
-    if (['minimax-h3', 'minimax-h3-ref2va', 'fasth3-omni'].includes(settings.recipeId) && assertModelNoticeAcknowledged) await assertModelNoticeAcknowledged('minimax-h3');
+    assertCurrentVideoSettings(settings);
+    if (['minimax-h3', 'fasth3-omni'].includes(settings.recipeId) && assertModelNoticeAcknowledged) await assertModelNoticeAcknowledged('minimax-h3');
     const inspected = await inspect(environmentId);
     const mode = settings.mode ?? inspectVideoCatalog(inspected).recipes.find(recipe => recipe.id === settings.recipeId)?.defaults?.mode;
     const original = structuredClone(settings);
@@ -145,12 +137,12 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
     assertActive(options);
     if (mode === 'reference') Object.assign(settings, normalizeVideoReferenceIds(settings, true));
     const references = mode === 'reference' ? await mediaReferences(environmentId, settings) : {};
-    const prepared = compilePrepared({ settings, schemas: inspected.schemas, ...references,
+    const prepared = compileVideoWorkflow({ settings, schemas: inspected.schemas, ...references,
       ...(mode === 'image' ? { sourceImage: 'awiw_video_inputs/preflight-start.png' } : {}),
       ...(settings.lastSourceId ? { lastSourceImage: 'awiw_video_inputs/preflight-ending.png' } : {}),
       ...(Array.isArray(settings.referenceSourceIds) ? { referenceImages: settings.referenceSourceIds.map((_, index) => `awiw_video_inputs/preflight-reference-${index}.png`) } : {}),
       ...(settings.guideSourceId !== undefined ? { guideImage: 'awiw_video_inputs/preflight-guide.png' } : {}),
-    }, renderer);
+    });
     const audioValidation = await validatePreparedAudio(environmentId, prepared);
     await captureComfyExecutionBinding(validateExecutionBinding, environmentId, binding);
     assertActive(options);
@@ -161,16 +153,16 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
       else delete admitted[key];
     }
     return withComfyExecutionBinding({ recipeId: prepared.recipeId, settings: admitted, durationSeconds: prepared.durationSeconds,
-      ...(prepared.relay ? { relay: prepared.relay, outputNodeId: prepared.outputNodeId } : {}),
       ...(audioValidation ? { audioValidation } : {}) }, binding);
   }
   async function prepare(environmentId, body = {}, options) {
-    const renderer = trustedRenderer(options); assertActive(options);
+    trustedRenderer(options); assertActive(options);
     const started = performance.now();
     if (!plain(body) || !plain(body.settings ?? body)) throw fail(400, 'Provide Video generation settings.');
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const now = new Date(), settings = structuredClone(body.settings ?? body);
-    if (['minimax-h3', 'minimax-h3-ref2va', 'fasth3-omni'].includes(settings.recipeId) && assertModelNoticeAcknowledged) await assertModelNoticeAcknowledged('minimax-h3');
+    assertCurrentVideoSettings(settings);
+    if (['minimax-h3', 'fasth3-omni'].includes(settings.recipeId) && assertModelNoticeAcknowledged) await assertModelNoticeAcknowledged('minimax-h3');
     const inspected = await inspect(environmentId);
     const catalogMs = performance.now() - started;
     let sourceImage, lastSourceImage, referenceImages, guideImage, referenceVideos = [], referenceAudios = [];
@@ -197,14 +189,14 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
         referenceImages.push(`awiw_video_inputs/reference-${index + 1}.png`);
       }
     }
-    if (settings.guideSourceId !== undefined && !renderer?.acceptedVideo) {
-      if (mode !== 'reference' || typeof settings.guideSourceId !== 'string' || !settings.guideSourceId.trim() || settings.guideSourceId.length > 200) throw fail(400, 'Choose a saved guide image for MiniMax H3 Ref2VA.');
+    if (settings.guideSourceId !== undefined) {
+      if (mode !== 'reference' || typeof settings.guideSourceId !== 'string' || !settings.guideSourceId.trim() || settings.guideSourceId.length > 200) throw fail(400, 'Choose a saved guide image for FastH3 Omni.');
       await sourceInfo(environmentId, settings.guideSourceId);
       guideImage = 'awiw_video_inputs/guide.png';
     }
     const input = { settings, schemas: inspected.schemas, connection: inspected.connection, sourceImage, lastSourceImage, referenceImages, referenceVideos, referenceAudios, guideImage, now };
     assertActive(options);
-    let prepared = compilePrepared(input, renderer);
+    let prepared = compileVideoWorkflow(input);
     const audioValidation = await validatePreparedAudio(environmentId, prepared);
     const beforeMutation = async () => {
       assertActive(options);
@@ -236,7 +228,7 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
         for (const [index, id] of (settings[field] ?? []).entries()) input[key].push({ ...({ referenceVideos, referenceAudios })[key][index], file: await upload(id) });
       }
       if (guideImage) input.guideImage = await upload(settings.guideSourceId);
-      prepared = compilePrepared(input, renderer);
+      prepared = compileVideoWorkflow(input);
     }
     assertActive(options);
     const preparationTimings = { totalMs: Math.round(performance.now() - started), catalogMs: Math.round(catalogMs), inputMs: Math.round(performance.now() - inputsStarted) };
@@ -248,8 +240,7 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
     const prepared = await prepare(environmentId, body, options); assertActive(options);
     const result = await submit(getEnvironment(environmentId), {
       prompt: prepared.prompt, graph: prepared.graph, name: prepared.name || 'Composer Video',
-      video: { settings: prepared.settings, recipeId: prepared.recipeId, preparationTimings: prepared.preparationTimings, resourceSnapshot:prepared.resourceSnapshot, ...(prepared.guideSource ? { guideSource: prepared.guideSource } : {}),
-        ...(prepared.relay ? { relay: prepared.relay, outputNodeId: prepared.outputNodeId, durationSeconds: prepared.durationSeconds } : {}) },
+      video: { settings: prepared.settings, recipeId: prepared.recipeId, preparationTimings: prepared.preparationTimings, resourceSnapshot:prepared.resourceSnapshot, ...(prepared.guideSource ? { guideSource: prepared.guideSource } : {}) },
       ...(prepared.executionBinding === undefined ? {} : { executionBinding: prepared.executionBinding }),
       // Internal MCP admission is never read from a public request body.
       ...(options?.jobReservation ? { jobReservation: options.jobReservation } : {}),
@@ -260,8 +251,7 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
         await options.assertExecutionAdmission?.();
       } } : {}),
     });
-    return { ...result, settings: prepared.settings, graph: prepared.graph, ...(prepared.guideSource ? { guideSource: prepared.guideSource } : {}),
-      ...(prepared.relay ? { relay: prepared.relay, outputNodeId: prepared.outputNodeId, durationSeconds: prepared.durationSeconds } : {}) };
+    return { ...result, settings: prepared.settings, graph: prepared.graph, ...(prepared.guideSource ? { guideSource: prepared.guideSource } : {}) };
   }
   async function handle({ method, path, body = {} }) {
     if (!/^\/api\/comfy\/environments\/[^/]+\/video\//.test(path)) return null;

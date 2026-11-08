@@ -62,11 +62,11 @@ const productionFailure = project => {
 // New work selects a complete installed recipe. Opening an existing work must
 // never apply this preference or overwrite its chosen files and sampling.
 export function directorNewVideoDefaults(catalog) {
-  const recipes = catalog?.recipes || [];
-  const h3 = recipes.find(item => item.id === 'minimax-h3-ref2va');
-  const profile = h3?.samplingProfiles?.find(item => item.id === 'lightx2v-ref2va-4step' && item.available !== false && item.matchingLoras?.length);
+  const recipes = (catalog?.recipes || []).filter(item=>item.id!=='minimax-h3-ref2va');
+  const h3 = recipes.find(item => item.id === 'fasth3-omni');
+  const profile = h3?.samplingProfiles?.find(item => item.id === 'fasth3-omni-8step' && item.available !== false);
   if (h3?.available && profile && videoModelChoices(h3,h3.defaults).current.ready) return { recipeId:h3.id,
-    videoSettings:{...clone(h3.defaults),samplingProfileId:profile.id,steps:profile.steps ?? 4,
+    videoSettings:{...clone(h3.defaults),samplingProfileId:profile.id,steps:profile.steps ?? 8,
       loras:samplingProfileLoras(h3,h3.defaults?.loras || [],profile.id),random:true} };
   const ready = recipes.find(item => item.available && videoModelChoices(item,item.defaults).current.ready);
   const recipe = ready || h3 || recipes[0];
@@ -216,8 +216,8 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     return '';
   };
   const referenceMode = () => recipe()?.supportsReferenceImages === true || recipe()?.modes?.includes('reference');
-  const recipeName = item => ['minimax-h3-ref2va','minimax-h3','ltx23','wan22-i2v'].includes(item.id) ? tr('recipe_'+item.id) : item.name || item.id;
-  const profileName = item => ['base','lightx2v-ref2va-4step'].includes(item.id) ? tr('profile_'+item.id) : item.name || item.id;
+  const recipeName = item => item.id === 'minimax-h3-ref2va' ? tr('retiredRef2va') : ['minimax-h3','ltx23','wan22-i2v'].includes(item.id) ? tr('recipe_'+item.id) : item.name || item.id;
+  const profileName = item => item.id === 'base' ? tr('profile_'+item.id) : item.name || item.id;
   const referencePrompt = text => directorReferencePrompt(text,[...(state.project?.references || []),...(state.project?.materials?.artifacts || [])],tr('referenceToken'));
   const aiStatusMessage = () => state.statusError || (state.status?.requiresModelSelection && !currentModel() ? tr('aiChooseModel') : state.status?.ready === false ? tr('aiPrepareWriter') : !state.models.length ? tr('noAI') : currentModel() ? tr('aiReady') : tr('aiChooseModel'));
   const managedStory = () => directorManagedStory(state.project);
@@ -226,7 +226,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
   const missingReferences = item => simplePlan() ? false : managedStory() ? missingShotImage(item) : referenceMode() && !(item?.referenceIds || []).some(refId => state.project?.references?.some(reference => reference.id === refId && reference.sourceId));
   const invalidSettings = () => [...host.querySelectorAll('[data-cd-setting][type=number]:not(:disabled),[data-cd-lora-weight]:not(:disabled)')].some(element => !element.checkValidity());
   const settingsSummary = settings => !settings?.width || !settings?.height ? '' : `${settings.width} × ${settings.height} · ${settings.fps} fps · ${tr('stepCount',{count:settings.steps})} · ${tr(settings.generateAudio ? 'audioOn' : 'audioOff')} · ${settings.random ? tr('randomSeed') : tr('fixedSeed',{seed:settings.seed ?? 0})}`;
-  const modelRequirement = () => !state.environments.length ? tr('noEnvironment') : state.catalogError || (!state.catalog ? tr('noCatalog') : !modelSelection().ready ? modelSelection().reason || tr('missingModels') : '');
+  const modelRequirement = () => state.project?.recipeId==='minimax-h3-ref2va'?tr('retiredRef2va'):!state.environments.length ? tr('noEnvironment') : state.catalogError || (!state.catalog ? tr('noCatalog') : !modelSelection().ready ? modelSelection().reason || tr('missingModels') : '');
   const videoRequirement = () => modelRequirement() || samplingRequirement();
   const working = () => activeAI(state.project) || activeRun(state.project) || activeProduction(state.project);
   const currentModel = () => {
@@ -238,7 +238,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
   const button = (action, text, disabled = false, extra = '') => `<button type="button" class="button${['story','confirm-story','plan','generate','export'].includes(action) ? ' primary' : ''}" data-cd-action="${action}" ${disabled ? 'disabled' : ''} ${extra}>${esc(text)}</button>`;
   const input = (key, text, value = '', options = '') => `<label class="cd-field"><span>${esc(text)}</span><input data-cd-field="${key}" value="${esc(value)}" ${options}></label>`;
   const textarea = (key, text, placeholder) => `<label class="cd-field"><span>${esc(text)}</span><textarea data-cd-field="${key}" placeholder="${esc(placeholder)}"></textarea></label>`;
-  const option = (value, label) => `<option value="${esc(value)}">${esc(label)}</option>`;
+  const option = (value, label, disabled=false) => `<option value="${esc(value)}"${disabled?' disabled':''}>${esc(label)}</option>`;
   const id = () => globalThis.crypto?.randomUUID?.() || 'director-' + Date.now() + '-' + Math.random().toString(36).slice(2);
   const route = suffix => '/api/director/projects/' + encodeURIComponent(state.project.id) + (suffix || '');
   const externalReview = createExternalDirectorReview({tr,escape:esc,request:api,requestId:id,
@@ -473,7 +473,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     for (const [action,stage] of Object.entries(stageActions)) for (const element of host.querySelectorAll(`[data-cd-action=${action}]`)) element.hidden = current !== stage;
   }
   function value(element, next) { if (!element || (host.ownerDocument.activeElement === element && element.tagName !== 'SELECT')) return; if (element.type === 'checkbox') element.checked = Boolean(next); else element.value = next ?? ''; }
-  function setOptions(element, items, current) { if (!element) return; const markup = items.map(item => option(item.id, item.name || item.label || item.id)).join(''); if (element.innerHTML !== markup && host.ownerDocument.activeElement !== element) element.innerHTML = markup; value(element,current); }
+  function setOptions(element, items, current) { if (!element) return; const markup = items.map(item => option(item.id, item.name || item.label || item.id,item.disabled)).join(''); if (element.innerHTML !== markup && host.ownerDocument.activeElement !== element) element.innerHTML = markup; value(element,current); }
   function paintFields() {
     if (!host) return;
     for (const element of host.querySelectorAll('[data-cd-field]')) {
@@ -482,7 +482,7 @@ export function createDirectorComposer({ icon = () => '', escapeHtml = escape, t
     setOptions(host.querySelector('[data-cd-field=modelId]'), [{id:'',name:tr('aiModel')},...state.models],currentModel()?.id || '');
     setOptions(host.querySelector('[data-cd-field=analysisModelId]'), [{id:'',name:tr('analysisAutomatic')},...state.models.filter(model => model.canAnalyze === true || model.vision?.installed === true)],state.project?.analysisModelId || state.status?.analysisModelId || '');
     setOptions(host.querySelector('[data-cd-field=environmentId]'), [{id:'',name:tr('environment')},...state.environments],state.generationEnvironmentId);
-    setOptions(host.querySelector('[data-cd-field=recipeId]'), [{id:'',name:tr('recipe')},...(state.catalog?.recipes || []).map(item => ({...item,name:recipeName(item)}))],state.project?.recipeId);
+    setOptions(host.querySelector('[data-cd-field=recipeId]'), [{id:'',name:tr('recipe')},...(state.project?.recipeId==='minimax-h3-ref2va'?[{id:state.project.recipeId,name:tr('retiredRef2va'),disabled:true}]:[]),...(state.catalog?.recipes || []).filter(item=>item.id!=='minimax-h3-ref2va').map(item => ({...item,name:recipeName(item)}))],state.project?.recipeId);
     host.querySelector('[data-cd-ai-requirement]').textContent = state.project?.references?.length && state.status?.analysisReady === false ? tr('analysisUnavailable') : aiStatusMessage();
     const aiSetup = host.querySelector('[data-cd-action=ai-settings]');
     const needsAiSetup = Boolean(state.statusError || state.status && (state.status.ready === false || !state.models.some(model => model.available !== false)) || state.project?.references?.length && state.status?.analysisReady === false);

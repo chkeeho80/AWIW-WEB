@@ -1,6 +1,7 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('composerVideo',{
   en:{
+    retiredModel:'Retired',retiredRef2va:'H3 Ref2VA is retired. Select FastH3 Omni explicitly before generating; saved settings and results are preserved.',
     runtimeOptions:'Execution',decodingAndAudio:'Decoding & audio',settingsDone:'Done',
     addReferences:'Add references',addStartingImage:'Add starting image',advancedOptions:'More options',
     processedResults:'Processed results',
@@ -15,6 +16,7 @@ registerMessages('composerVideo',{
     multimodalReferenceVideo:'Reference materials to video',fastSamplingHelp:'8 steps · VSA acceleration',fastDurationHelp:'Lengths above 15 seconds use the extended range, up to about 30 seconds. Quality and memory use depend on your scene and hardware.'
   },
   ko:{
+    retiredModel:'지원 종료',retiredRef2va:'H3 Ref2VA 지원이 종료됐어요. 새로 생성하려면 FastH3 Omni를 직접 선택하세요. 저장된 설정과 결과는 보존돼요.',
     runtimeOptions:'실행 환경',decodingAndAudio:'디코딩 · 오디오',settingsDone:'완료',
     addReferences:'레퍼런스 추가',addStartingImage:'시작 이미지 추가',advancedOptions:'추가 설정',
     processedResults:'후처리 결과',

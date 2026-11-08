@@ -14,7 +14,9 @@ const modelId = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-
 const modelCredit = value => modelId(value?.id) ? { id: value.id, name: text(value.name, 240) || value.id } : null;
 const hasImages = value => ['image', 'reference'].includes(value?.mode);
 const referenceIds = value => Array.isArray(value?.referenceSourceIds) ? value.referenceSourceIds : [];
-const validReferences = value => value?.recipeId === 'minimax-h3-ref2va' && referenceIds(value).length > 0 && referenceIds(value).length <= 9
+// The retired ID remains readable only so saved idea history survives. Its
+// composer context is disabled; new reference work uses FastH3.
+const validReferences = value => ['fasth3-omni','minimax-h3-ref2va'].includes(value?.recipeId) && referenceIds(value).length > 0 && referenceIds(value).length <= 9
   && referenceIds(value).every(opaque) && new Set(referenceIds(value)).size === referenceIds(value).length && !value.sourceId && !value.lastSourceId;
 const identity = value => value && [value.environmentId, value.projectId, value.sceneId, value.recipeId].every(opaque) && ['text', 'image', 'reference'].includes(value.mode)
   && (!value.sourceId || opaque(value.sourceId)) && (!value.lastSourceId || value.mode==='image'&&opaque(value.lastSourceId)) && (value.mode !== 'reference' || validReferences(value))

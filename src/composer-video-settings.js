@@ -126,7 +126,7 @@ export function videoRecipeDraft(draft, { id, previousRecipe, recipe, models, de
   next.decodingProfileId = recipe.family === 'h3' ? previousRecipe?.family === 'h3' ? oldDecoding : decodingProfileId || 'standard' : 'standard';
   if (recipe.family === 'h3' && previousRecipe?.family === 'h3') next.models.videoDecoder = oldDecoder || '';
   if (recipe.family !== 'h3') next.models.videoDecoder = '';
-  if (recipe.conditioning === 'reference') {
+  if (recipe.modes?.includes('reference')) {
     next.sourceId = '';
     delete next.referenceVideoSourceIds;
     delete next.referenceAudioSourceIds;

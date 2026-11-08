@@ -10,7 +10,7 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
   const recipes = videoComposerModelRecipes(videoComposerCatalog(catalog)), modes = videoComposerInputModes(r, catalog);
   const groups = ['available', 'chooseModelFiles', 'setup'].map(group => {
     const list = recipes.filter(item => (!item.available ? 'setup' : item.setupRequired ? 'chooseModelFiles' : 'available') === group);
-    return list.length ? `<optgroup label="${tr(group)}">${list.map(item => `<option value="${esc(item.id)}"${item.id === d.recipeId || d.recipeId === 'minimax-h3-ref2va' && item.id === 'minimax-h3' ? ' selected' : ''}>${esc(item.name || item.id)}</option>`).join('')}</optgroup>` : '';
+    return list.length ? `<optgroup label="${tr(group)}">${list.map(item => `<option value="${esc(item.id)}"${item.id === d.recipeId ? ' selected' : ''}>${esc(item.name || item.id)}</option>`).join('')}</optgroup>` : '';
   }).join('');
   const missing = [...(r?.missingNodes || []), ...(r?.requirements || []).filter(item => typeof item === 'string' || item?.available === false || item?.missing).map(item => typeof item === 'string' ? item : item.label || item.name || item.role || item.kind)].filter(Boolean);
   const missingModel = r && (!r.available || modelChoice.current.missingFields.length);
@@ -38,7 +38,7 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
     <section class="cv-section cv-generation-model studio-workarea-card">
       <header class="studio-workarea-heading"><span class="studio-kicker studio-workarea-kicker">${tr('studioMaterialsKicker')}</span></header>
       <div class="cv-model-heading"><h2>${tr('model')}</h2><span class="cv-model-ready creation-model-readiness" data-ready="${modelChoice.current.ready?'true':'false'}" data-video-ready="${modelChoice.current.ready?'true':'false'}" role="status">${modelChoice.current.ready?'Ready':tr('chooseModelFiles')}</span><button type="button" class="button cv-model-settings-toggle" data-cv-action="open-settings" aria-haspopup="dialog" aria-label="${tr('allSettings')}" title="${tr('allSettings')}"><img class="icon" src="/public/icons/sliders-horizontal.svg" alt=""></button></div>
-      <label class="field cv-model-selector"><span>${tr('model')}</span><select data-cv-field="recipeId" required>${!recipes.some(item => item.id === (d.recipeId === 'minimax-h3-ref2va' ? 'minimax-h3' : d.recipeId)) && d.recipeId ? `<option value="${esc(d.recipeId)}" selected disabled>${esc(d.recipeId)} · ${tr('missing')}</option>` : ''}${groups || `<option value="">${tr('noRecipes')}</option>`}</select></label>
+      <label class="field cv-model-selector"><span>${tr('model')}</span><select data-cv-field="recipeId" required>${!recipes.some(item => item.id === d.recipeId) && d.recipeId ? `<option value="${esc(d.recipeId)}" selected disabled>${esc(d.recipeId)} · ${tr(d.recipeId==='minimax-h3-ref2va'?'retiredModel':'missing')}</option>` : ''}${groups || `<option value="">${tr('noRecipes')}</option>`}</select></label>
       ${modes.length > 1 ? choices('mode', tr('mode'), modes.map(value => ({ value, label: tr(value === 'reference' ? r?.id==='fasth3-omni'?'multimodalReferenceVideo':'referenceVideo' : value === 'image' ? 'i2v' : 't2v') })), d.mode) : `<span class="cv-tag">${tr(d.mode === 'reference' ? r?.id==='fasth3-omni'?'multimodalReferenceVideo':'referenceVideo' : d.mode === 'image' ? 'i2v' : 't2v')}</span>`}
 
       ${samplingInfo?.reason ? `<p class="cv-error cv-small">${esc(samplingInfo.reason)}</p>` : ''}

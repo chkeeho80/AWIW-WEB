@@ -2,6 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('aiInfluencer', {
   en: {
+    retiredModel:'H3 Ref2VA · retired',error_RECIPE_RETIRED:'This saved work uses retired H3 Ref2VA. Select FastH3 Omni in model settings before generating a new take.',
     cutTitle:'Cut title',clearLocationImage:'Remove location image',
     wardrobeCustom:'Custom outfit…',stopRemaining:'Stop remaining cuts',stopAssembly:'Stop joining',
     previousSettings:'Previous settings',takeAdopted:'Adopted',compositionOnly:'Planned',segmentRangeInvalid:'The segment must fit within this cut.',assemblyFormat:'Choose MP4 or WebM to join and save a short.',
@@ -15,7 +16,7 @@ registerMessages('aiInfluencer', {
     roleShort_portrait:'Face',roleShort_front:'Upper front',roleShort_back:'Upper back',roleShort_fullbody:'Full front',roleShort_fullbodyBack:'Full back',roleShort_profileLeft:'Left',roleShort_profileRight:'Right',roleShort_bodyFront:'Body front',roleShort_bodyBack:'Body back',
     aiCreate:'AI Create',
     environmentHelp:'Shows the currently selected environment. Review execution settings in Video Composer.',
-    error_RECIPE_UNAVAILABLE:'H3 Ref2VA must be available in the selected environment.',error_REFERENCE_MODE_UNSUPPORTED:'H3 Ref2VA must support multiple reference images.',error_AUDIO_MODEL_REQUIRED:'Choose a video model with its required audio components available.',error_INPUT_INVALID:'Check the scene text and video settings.',error_SOURCE_REQUIRED:'Choose a character reference image.',
+    error_RECIPE_UNAVAILABLE:'FastH3 Omni must be available in the selected environment.',error_REFERENCE_MODE_UNSUPPORTED:'FastH3 Omni must support multiple reference images.',error_AUDIO_MODEL_REQUIRED:'Choose a video model with its required audio components available.',error_INPUT_INVALID:'Check the scene text and video settings.',error_SOURCE_REQUIRED:'Choose a character reference image.',
     referenceSize:'Reference image detail',referenceSize_match:'Match output size',referenceSize_max:'Keep more detail · max',referenceSizeHelp:'Choose how H3 resizes reference images internally. Match follows the output size; max retains more reference detail. Original files and the 9:16 output size stay unchanged. Max may require more processing time and memory.',
     includeBodyReferences:'Include nude body references',bodyReferencesHelp:'Include approved front and back body images for body shape and skin only. Scene clothing remains separate.',bodyReferencesUnavailable:'No approved body reference is available. Only the approved basic references will be sent.',referencesChanged:'Character references or approvals changed. Refresh and review the current selection before continuing.',
     workUnavailable:'This saved work is unavailable. Open another saved work or start a new one.',title:'AI Influencer',description:'Cast your character. Give them something to do.',untitled:'New short video',name:'Video name',namePlaceholder:'Name this short video',
@@ -24,13 +25,14 @@ registerMessages('aiInfluencer', {
     location:'Location & atmosphere',locationPlaceholder:'A sunny city street, natural daylight…',action:'Action details',actionPlaceholder:'Describe movement, expression and camera framing…',dialogue:'Spoken words or lyrics',dialoguePlaceholder:'Write what the character should say or sing…',audioHelp:'Scene sound is generated with the video, even without dialogue. Review speech and singing in the result.',
     reference:'References sent to the video',referenceCount:'{count} selected',referenceHelp:'Every approved image shown here is sent in Picture order. Choosing a preview does not change this list.',role_portrait:'Face portrait',role_front:'Front',role_back:'Back',role_fullbodyBack:'Full-body back',role_profileLeft:'Left profile',role_profileRight:'Right profile',role_bodyFront:'Body front',role_bodyBack:'Body back',role_left:'Left three-quarter',role_right:'Right three-quarter',role_fullbody:'Full body',
     preview:'Character reference',previewHelp:'Identity reference preview · these images do not fix the first frame',portrait:'Vertical short video',format:'9:16 · 576 × 1024',duration:'Requested length',seconds:'{count} seconds',
-    production:'Video setup',environment:'Execution environment',model:'Video model',noEnvironment:'No environment available',noModel:'H3 Ref2VA is unavailable',unavailable:'Unavailable',
-    continue:'Create in Video Composer',continueHelp:'Approved references, the scene prompt and 9:16 output open in H3 Ref2VA as a new video work. Generation starts when you run it there.',
+    production:'Video setup',environment:'Execution environment',model:'Video model',noEnvironment:'No environment available',noModel:'FastH3 Omni is unavailable',unavailable:'Unavailable',
+    continue:'Create in Video Composer',continueHelp:'Approved references, the scene prompt and 9:16 output open in FastH3 Omni as a new video work. Generation starts when you run it there.',
     prompt:'Scene prompt',copy:'Copy prompt',copied:'Scene prompt copied',reset:'Reset scene',saved:'Draft saved in this browser',readOnly:'Screen preview · video submission is disabled',loading:'Reading available models…',busy:'Preparing your video work…',
     storageError:'The draft could not be saved.',conflict:'This draft changed in another tab. Reload before continuing.',characterError:'The character collection could not be read.',missingCharacter:'Choose a character with a selected reference face.',missingReference:'Approve at least one current primary reference in Character Studio.',sourceError:'The character image could not be prepared.',handoffDeclined:'Video Composer could not accept this work. Check its current work before continuing.',
-    error_MODEL_UNAVAILABLE:'Choose an available H3 Ref2VA reference video model.',error_PORTRAIT_UNSUPPORTED:'This model does not support the requested 9:16 size. Choose another model; the aspect ratio will stay 9:16.',error_DURATION_UNSUPPORTED:'The selected model does not support this length. Choose another length or model.',error_AUDIO_UNAVAILABLE:'Scene sound, speech and singing need native audio support. Prepare the video model’s audio components before continuing.',
+    error_MODEL_UNAVAILABLE:'Choose an available FastH3 Omni reference video model.',error_PORTRAIT_UNSUPPORTED:'This model does not support the requested 9:16 size. Choose another model; the aspect ratio will stay 9:16.',error_DURATION_UNSUPPORTED:'The selected model does not support this length. Choose another length or model.',error_AUDIO_UNAVAILABLE:'Scene sound, speech and singing need native audio support. Prepare the video model’s audio components before continuing.',
   },
   ko: {
+    retiredModel:'H3 Ref2VA · 지원 종료',error_RECIPE_RETIRED:'이 작업은 지원이 종료된 H3 Ref2VA를 사용해요. 새 테이크를 생성하려면 모델 설정에서 FastH3 Omni를 선택하세요.',
     cutTitle:'컷 이름',clearLocationImage:'장소 이미지 해제',
     wardrobeCustom:'옷차림 직접 쓰기…',stopRemaining:'남은 컷 생성 중지',stopAssembly:'이어 붙이기 중지',
     previousSettings:'이전 설정',takeAdopted:'채택',compositionOnly:'구성만',segmentRangeInvalid:'시간 구간을 이 컷의 길이 안에 맞추세요.',assemblyFormat:'숏폼을 이어 붙여 저장하려면 MP4 또는 WebM을 선택하세요.',
@@ -44,7 +46,7 @@ registerMessages('aiInfluencer', {
     roleShort_portrait:'얼굴',roleShort_front:'상체 앞',roleShort_back:'상체 뒤',roleShort_fullbody:'전신 앞',roleShort_fullbodyBack:'전신 뒤',roleShort_profileLeft:'왼쪽',roleShort_profileRight:'오른쪽',roleShort_bodyFront:'신체 앞',roleShort_bodyBack:'신체 뒤',
     aiCreate:'AI로 만들기',
     environmentHelp:'현재 선택된 환경을 표시합니다. 최종 실행 설정은 영상 컴포저에서 확인하세요.',
-    error_RECIPE_UNAVAILABLE:'선택한 환경에서 H3 Ref2VA를 사용할 수 있어야 합니다.',error_REFERENCE_MODE_UNSUPPORTED:'H3 Ref2VA의 다중 참조 생성이 지원되어야 합니다.',error_AUDIO_MODEL_REQUIRED:'필요한 소리 구성요소가 준비된 영상 모델을 선택하세요.',error_INPUT_INVALID:'장면 내용과 영상 설정을 확인하세요.',error_SOURCE_REQUIRED:'캐릭터 참조 이미지를 선택하세요.',
+    error_RECIPE_UNAVAILABLE:'선택한 환경에서 FastH3 Omni를 사용할 수 있어야 합니다.',error_REFERENCE_MODE_UNSUPPORTED:'FastH3 Omni의 다중 참조 생성이 지원되어야 합니다.',error_AUDIO_MODEL_REQUIRED:'필요한 소리 구성요소가 준비된 영상 모델을 선택하세요.',error_INPUT_INVALID:'장면 내용과 영상 설정을 확인하세요.',error_SOURCE_REQUIRED:'캐릭터 참조 이미지를 선택하세요.',
     referenceSize:'참조 이미지 디테일',referenceSize_match:'출력 크기에 맞춤 · match',referenceSize_max:'더 많은 디테일 유지 · max',referenceSizeHelp:'H3 내부의 참조 이미지 리사이즈 방식을 선택합니다. match는 출력 크기에 맞추고 max는 더 많은 참조 디테일을 유지합니다. 원본 파일과 9:16 출력 크기는 유지됩니다. max는 처리 시간과 메모리 사용량이 늘어날 수 있습니다.',
     includeBodyReferences:'누드 신체 참조 포함',bodyReferencesHelp:'승인된 신체 정면·후면을 체형과 피부 참조로만 포함합니다. 장면의 복장은 별도로 유지합니다.',bodyReferencesUnavailable:'승인된 신체 참조가 없어 기본 참조만 전달됩니다. 캐릭터 스튜디오에서 신체 참조를 승인할 수 있습니다.',referencesChanged:'참조 이미지나 승인이 변경되었습니다. 새로고침한 뒤 현재 선택을 확인하세요.',
     workUnavailable:'이 저장 작업을 열 수 없어요. 다른 작업을 고르거나 새로 시작하세요.',title:'AI 인플루언서',description:'만든 캐릭터가 주인공이 되는 짧은 영상.',untitled:'새 숏폼 영상',name:'영상 이름',namePlaceholder:'이번 영상의 이름을 지어주세요',
@@ -53,11 +55,11 @@ registerMessages('aiInfluencer', {
     location:'장소와 분위기',locationPlaceholder:'햇살 좋은 도심 거리, 자연스러운 낮의 분위기…',action:'행동과 연출',actionPlaceholder:'동작, 표정, 카메라 구도 등을 구체적으로 적어주세요…',dialogue:'대사 또는 노랫말',dialoguePlaceholder:'캐릭터가 말하거나 노래할 내용을 적어주세요…',audioHelp:'대사가 없어도 장면의 소리를 영상과 함께 생성합니다. 실제 발화와 노래는 결과에서 확인하세요.',
     reference:'영상에 전달할 참조',referenceCount:'{count}장 선택',referenceHelp:'표시된 승인 참조를 Picture 순서대로 함께 전달합니다. 미리보기 선택은 전달 목록을 바꾸지 않습니다.',role_portrait:'얼굴 클로즈업',role_front:'상체 정면',role_back:'상체 후면',role_fullbodyBack:'전신 후면',role_profileLeft:'왼쪽 완전 측면',role_profileRight:'오른쪽 완전 측면',role_bodyFront:'신체 정면',role_bodyBack:'신체 후면',role_left:'왼쪽 사선',role_right:'오른쪽 사선',role_fullbody:'전신',
     preview:'캐릭터 참조',previewHelp:'동일 인물 참조 미리보기 · 첫 프레임을 고정하지 않습니다',portrait:'세로 숏폼',format:'9:16 · 576 × 1024',duration:'희망 길이',seconds:'{count}초',
-    production:'영상 제작 설정',environment:'실행 환경',model:'영상 모델',noEnvironment:'실행 환경이 없습니다',noModel:'사용 가능한 H3 Ref2VA 참조 영상 모델이 없습니다',unavailable:'사용 불가',
-    continue:'영상 컴포저에서 만들기',continueHelp:'승인된 참조와 장면 프롬프트, 9:16 출력 설정으로 H3 Ref2VA 영상 작업을 엽니다. 생성은 영상 컴포저에서 실행합니다.',
+    production:'영상 제작 설정',environment:'실행 환경',model:'영상 모델',noEnvironment:'실행 환경이 없습니다',noModel:'사용 가능한 FastH3 Omni 참조 영상 모델이 없습니다',unavailable:'사용 불가',
+    continue:'영상 컴포저에서 만들기',continueHelp:'승인된 참조와 장면 프롬프트, 9:16 출력 설정으로 FastH3 Omni 영상 작업을 엽니다. 생성은 영상 컴포저에서 실행합니다.',
     prompt:'장면 프롬프트',copy:'프롬프트 복사',copied:'장면 프롬프트를 복사했습니다',reset:'장면 초기화',saved:'이 브라우저에 초안 저장됨',readOnly:'화면 미리보기 · 영상 작업 전달은 비활성화되어 있습니다',loading:'사용 가능한 모델을 읽는 중…',busy:'영상 작업을 준비하는 중…',
     storageError:'초안을 저장하지 못했습니다.',conflict:'다른 탭에서 이 초안을 수정했습니다. 새로고침한 뒤 이어가세요.',characterError:'캐릭터 목록을 읽지 못했습니다.',missingCharacter:'기준 얼굴을 정한 캐릭터를 선택하세요.',missingReference:'캐릭터 스튜디오에서 현재 기준 얼굴의 참조 이미지를 하나 이상 승인하세요.',sourceError:'캐릭터 이미지를 준비하지 못했습니다.',handoffDeclined:'영상 컴포저가 작업을 받지 못했습니다. 진행 중인 작업을 확인한 뒤 이어가세요.',
-    error_MODEL_UNAVAILABLE:'사용 가능한 H3 Ref2VA 참조 영상 모델을 선택하세요.',error_PORTRAIT_UNSUPPORTED:'이 모델은 지정한 9:16 크기를 지원하지 않습니다. 다른 모델을 선택하세요. 영상 비율은 9:16으로 유지됩니다.',error_DURATION_UNSUPPORTED:'선택한 모델이 이 길이를 지원하지 않습니다. 길이나 모델을 바꿔주세요.',error_AUDIO_UNAVAILABLE:'장면 소리와 대사·노래에 필요한 오디오 지원이 없습니다. 영상 모델의 소리 구성요소를 준비한 뒤 이어가세요.',
+    error_MODEL_UNAVAILABLE:'사용 가능한 FastH3 Omni 참조 영상 모델을 선택하세요.',error_PORTRAIT_UNSUPPORTED:'이 모델은 지정한 9:16 크기를 지원하지 않습니다. 다른 모델을 선택하세요. 영상 비율은 9:16으로 유지됩니다.',error_DURATION_UNSUPPORTED:'선택한 모델이 이 길이를 지원하지 않습니다. 길이나 모델을 바꿔주세요.',error_AUDIO_UNAVAILABLE:'장면 소리와 대사·노래에 필요한 오디오 지원이 없습니다. 영상 모델의 소리 구성요소를 준비한 뒤 이어가세요.',
   },
 });
 

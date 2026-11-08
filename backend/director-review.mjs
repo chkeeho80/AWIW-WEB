@@ -68,7 +68,7 @@ export function directorDeterministicReview(project, plan) {
     previousBeat = beatIndex;
     if (['startState', 'action', 'endState'].some(key => !shot[key]?.trim())) add('causality', 'A shot is missing its opening state, concrete action or resulting state.', [shot.id], 'Describe the complete visible state transition.');
     if ((shot.characterIds || []).some(id => !story.characters.some(character => character.id === id)) || shot.locationId && !story.locations.some(location => location.id === shot.locationId)) add('identity', 'The shot introduces an unknown character or location.', [shot.id], 'Use the confirmed story entities.');
-    if (project.recipeId === 'minimax-h3-ref2va') {
+    if (project.recipeId === 'fasth3-omni') {
       const anchors = [...story.characters.filter(character => shot.characterIds?.includes(character.id)), ...story.locations.filter(location => location.id === shot.locationId)].flatMap(entity => entity.referenceIds || []);
       if (anchors.some(id => !shot.referenceIds?.includes(id))) add('references', 'This shot omits a reference belonging to a visible recurring subject or location.', [shot.id], 'Select the corresponding entity reference images.');
     }

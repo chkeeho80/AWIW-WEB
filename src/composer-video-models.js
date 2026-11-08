@@ -17,26 +17,22 @@ const profileFamily = videoRecipeFamily;
 // Every recipe here renders one video. Reference conditioning changes the
 // ingredients of that video, independently of Director sequencing.
 export function videoComposerCatalog(catalog) {
-  return { ...catalog, recipes: [...(catalog?.recipes ?? [])] };
+  return { ...catalog, recipes: (catalog?.recipes ?? []).filter(recipe => recipe.id !== 'minimax-h3-ref2va') };
 }
 
 export function videoComposerModelRecipes(catalog) {
   const recipes = catalog?.recipes ?? [];
-  return recipes.filter(recipe => recipe.id !== 'minimax-h3-ref2va' || !recipes.some(item => item.id === 'minimax-h3'));
+  return recipes.filter(recipe => recipe.id !== 'minimax-h3-ref2va');
 }
 
-export function videoComposerInputModes(recipe, catalog) {
-  const modes = [...(recipe?.modes ?? ['text'])];
-  if (['minimax-h3', 'minimax-h3-ref2va'].includes(recipe?.id)) {
-    return ['text', 'image', 'reference'].filter(mode => (catalog?.recipes ?? []).some(item =>
-      item.id === (mode === 'reference' ? 'minimax-h3-ref2va' : 'minimax-h3') && item.modes?.includes(mode)));
-  }
-  return modes;
+export function videoComposerInputModes(recipe) {
+  if (recipe?.id === 'minimax-h3-ref2va') return [];
+  return [...(recipe?.modes ?? ['text'])];
 }
 
 export function videoComposerRecipeForMode(recipe, mode, catalog) {
-  const id = ['minimax-h3', 'minimax-h3-ref2va'].includes(recipe?.id)
-    ? mode === 'reference' ? 'minimax-h3-ref2va' : 'minimax-h3' : recipe?.id;
+  if (recipe?.id === 'minimax-h3-ref2va') return undefined;
+  const id = recipe?.id;
   return catalog?.recipes?.find(item => item.id === id && item.modes?.includes(mode));
 }
 

@@ -13,7 +13,7 @@ import {
   videoSceneInspectionFingerprint as inspectionSceneFingerprint,
   videoCandidateInspectionFingerprint as inspectionCandidateFingerprint,
 } from './comfy-video-project-records.mjs';
-import { h3RelayDeliveryReceipt } from './comfy-h3-relay-workflow.mjs';
+import { assertCurrentVideoSettings, assertCurrentVideoRenderer } from './comfy-video-retired.mjs';
 import { videoTakeDuration } from './comfy-video-take-duration.mjs';
 import { normalizeH3ContextWindowsShape } from './comfy-video-context-windows.mjs';
 import { createExternalDirectorVideoBridge, validateExternalDirectorVideoMetadata,
@@ -102,35 +102,13 @@ function inspectionFailureDiagnostics(error) {
   }
   return diagnostics;
 }
-function relayPredecessor(project, scene) {
-  // Ordinary sequences bind history to recorded media, without issuing a
-  // visual verdict or borrowing the legacy Director inspector's authority.
-  const current = project.scenes.find(item => item.id === scene.id), continuation = current?.continuation;
-  if (!continuation || current.renderer?.mode !== 'continue') throw fail(409, 'Choose the current owned preceding take for Relay continuity.');
-  const clip = continuation.timelineId ? project.timeline.find(item => item.id === continuation.timelineId) : null;
-  const source = continuation.sceneId ? project.scenes.find(item => item.id === continuation.sceneId) : null;
-  const candidate = source ? candidateFor(source) : project.scenes.flatMap(item => item.candidates).find(item => item.promptId === clip?.source?.promptId);
-  if (!candidate || candidate.status !== 'complete' || candidate.outputsFinalized === false || (!source && (!clip || clip.source.kind !== 'job')))
-    throw fail(409, 'Relay continuity needs a completed recorded preceding take.');
-  const { fileIndex } = videoFile(candidate), owner = candidate.environmentId || project.environmentId;
-  if (clip && (clip.source.fileIndex !== fileIndex || (clip.source.environmentId || project.environmentId) !== owner))
-    throw fail(409, 'The Relay timeline source does not match its owned recorded take.');
-  return { owner, trim: trimRange(source || clip, videoTakeDuration(candidate)),
-    value: source ? { promptId: candidate.promptId, fileIndex } : { source: clone(clip.source), ...(clip.sourceInfo?.revision ? { sourceRevision: clip.sourceInfo.revision } : {}) },
-    fingerprint: digest({ scene: inspectionSceneFingerprint(current), candidate: inspectionCandidateFingerprint(candidate),
-      ...(source ? { selected: source.selectedCandidateId, trim: trimRange(source) }
-        : { clip: { id: clip.id, source: clip.source, sourceRevision: clip.sourceInfo?.revision, ...trimRange(clip) } }) }) };
-}
-function relayPrerequisiteFingerprint(project, scene) {
-  try { return relayPredecessor(project, scene).fingerprint; } catch { return undefined; }
-}
 function applyContinuationFrame(settings, continuation, sourceId) {
   if (!continuation.target) { Object.assign(settings, { mode: 'image', sourceId }); return; }
-  if (settings.recipeId !== 'minimax-h3-ref2va' || settings.mode && settings.mode !== 'reference') throw fail(400, 'Frame-guided reference continuity needs the H3 reference profile.');
+  if (settings.recipeId !== 'fasth3-omni' || settings.mode && settings.mode !== 'reference') throw fail(400, 'Frame-guided reference continuity needs FastH3 Omni.');
   settings.mode = 'reference';
   if (continuation.target === 'guide') {
     settings.guideSourceId = sourceId;
-    // Ref2VA still requires a picture reference. With no explicit identity
+    // Native reference conditioning still requires a picture reference. With no explicit identity
     // reference, use the actual displayed endpoint rather than an old opening.
     if (Array.isArray(settings.referenceSourceIds) && !settings.referenceSourceIds.length) settings.referenceSourceIds.push(sourceId);
   }
@@ -265,7 +243,7 @@ function appendTake(scene, candidate) {
 // rewrites the settings or input dependency of an existing generated result.
 export async function createComfyVideoProjects({
   directory, getEnvironment, generate, getJob, listJobs, cancelJob, media, sources,
-  releaseMemory, prepareTakeInspection, prepareRelayHistory, validateUpscale,
+  releaseMemory, prepareTakeInspection, validateUpscale,
   validateExecutionBinding, onActivity, assertModelNoticeAcknowledged,
   pollMs = 1500, persistRename = rename,
   loadDirectorVerification = () => import('./comfy-video-director-verification.mjs'),
@@ -721,7 +699,8 @@ export async function createComfyVideoProjects({
       if (row.continuation) {
         if (!plain(row.continuation)) throw fail(400, 'The continuation source is invalid.');
         if (row.continuation.target !== undefined && !['guide', 'reference'].includes(row.continuation.target)) throw fail(400, 'Choose a supported continuation conditioning target.');
-        if (row.continuation.target && (row.settings?.recipeId ?? previous?.settings?.recipeId) !== 'minimax-h3-ref2va') throw fail(400, 'Guide and reference continuity require the H3 reference profile.');
+        if (row.continuation.target && (row.settings?.recipeId ?? previous?.settings?.recipeId) !== 'fasth3-omni'
+          && !(previous && digest(row.settings ?? previous.settings) === digest(previous.settings) && digest(row.continuation) === digest(previous.continuation))) throw fail(400, 'Guide and reference continuity require FastH3 Omni.');
         continuation = row.continuation.timelineId
           ? { timelineId: identifier(row.continuation.timelineId, 'continuation timeline clip') }
           : { sceneId: identifier(row.continuation.sceneId, 'continuation scene'), candidateId: row.continuation.candidateId ? identifier(row.continuation.candidateId, 'continuation result') : null };
@@ -729,18 +708,14 @@ export async function createComfyVideoProjects({
       }
       if (candidates.length > MAX_CANDIDATES) throw fail(409, 'This scene has too many takes. Start a new scene for more variations.');
       const sceneSettings = settings(row.settings ?? previous?.settings ?? {});
+      const unchangedSettings = previous && digest(sceneSettings) === digest(previous.settings);
+      if (!unchangedSettings) assertCurrentVideoSettings(sceneSettings);
       if (continuation?.target && sceneSettings.mode && sceneSettings.mode !== 'reference') throw fail(400, 'Guide and reference continuity require reference input mode.');
       if (continuation?.target === 'reference' && (!Array.isArray(sceneSettings.referenceSourceIds) || sceneSettings.referenceSourceIds.length >= 9)) throw fail(400, 'Keep a reference slot available for the preceding displayed frame.');
-      let renderer;
-      if (row.renderer !== undefined) {
-        const value = row.renderer;
-        if (!plain(value) || Object.keys(value).some(key => !['engine', 'mode', 'deliveredFrames'].includes(key)) || value.engine !== 'h3-relay' || !['start', 'continue'].includes(value.mode)
-          || sceneSettings.recipeId !== 'minimax-h3-ref2va' || sceneSettings.samplingProfileId !== 'lightx2v-ref2va-4step' || sceneSettings.fps !== 24
-          || (sceneSettings.output?.format || 'mp4') !== 'mp4' || value.mode === 'continue' && continuation?.target !== 'guide') throw fail(400, 'Choose a supported Director Relay scene.');
-        h3RelayDeliveryReceipt(value.deliveredFrames, value.mode === 'continue');
-        renderer = clone(value);
-      }
-      output.push({ id, name: label(row.name, `Scene ${index + 1}`), settings: sceneSettings, random: row.random !== false, continuation, selectedCandidateId, trimStart, trimEnd, candidates, nextTakeNumber: numbered.nextTakeNumber, ...(renderer ? { renderer } : {}) });
+      const retainedRenderer = unchangedSettings && previous.renderer
+        && (row.renderer === undefined || digest(row.renderer) === digest(previous.renderer)) ? clone(previous.renderer) : undefined;
+      if (row.renderer !== undefined && !retainedRenderer) assertCurrentVideoRenderer(row.renderer);
+      output.push({ id, name: label(row.name, `Scene ${index + 1}`), settings: sceneSettings, random: row.random !== false, continuation, selectedCandidateId, trimStart, trimEnd, candidates, nextTakeNumber: numbered.nextTakeNumber, ...(retainedRenderer ? { renderer: retainedRenderer } : {}) });
     }
     for (const [index, scene] of output.entries()) if (scene.continuation && !scene.continuation.timelineId) {
       const source = output.slice(0, index).find(item => item.id === scene.continuation.sceneId);
@@ -1027,23 +1002,11 @@ export async function createComfyVideoProjects({
         if (current.run.status === 'stopping') { await finishRun(environmentId, projectId, runId, 'canceled'); return; }
         if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
         const scene = clone(current.scenes.find(item => item.id === sceneId)), sceneSettings = clone(scene.settings);
+        assertCurrentVideoSettings(sceneSettings); assertCurrentVideoRenderer(scene.renderer);
         const verification = current.directorVerification, registration = directorInspectors.get(projectId);
         if (verification?.required && (registration?.contextFingerprint !== verification.contextFingerprint || run.directorVerification?.contextFingerprint !== verification.contextFingerprint)) throw qualityFail('Reopen this Director film before generating: its required visual inspector is not registered for the current context.');
         const recovery = reusableInspectionCandidate(current, scene, executionEnvironmentId);
-        let dependency = null, relaySource, acceptedVideo, ordinaryRelay;
-        if (scene.renderer?.mode === 'continue' && !verification?.required) {
-          const predecessor = relayPredecessor(current, scene);
-          if (typeof media.probe !== 'function') throw fail(503, 'The preceding video file reader is unavailable.');
-          const info = await media.probe(predecessor.owner, { ...predecessor.value, signal });
-          if (!/^[a-f0-9]{64}$/i.test(info.revision || '') || !Number.isFinite(info.fps) || Math.abs(info.fps - 24) > 1e-6
-            || !Number.isFinite(info.duration) || info.duration <= 0
-            || predecessor.value.sourceRevision && predecessor.value.sourceRevision !== info.revision)
-            throw fail(409, 'The owned preceding Relay file changed or is not a recorded 24fps take.');
-          ordinaryRelay = { ...predecessor, value: { ...predecessor.value, sourceRevision: info.revision },
-            trim: trimRange(predecessor.trim, info.duration), duration: info.duration };
-          if (relayPrerequisiteFingerprint(owned(environmentId, projectId), scene) !== predecessor.fingerprint)
-            throw fail(409, 'The preceding take changed while its Relay file was being prepared.');
-        }
+        let dependency = null;
         await commit(environmentId, projectId, project => { project.run.currentSceneId = sceneId; project.run.currentPromptId = null; project.run.phase = 'preparing'; }, { bump: false });
         if (!recovery) {
         if (scene.continuation?.timelineId) {
@@ -1054,7 +1017,7 @@ export async function createComfyVideoProjects({
             || videoFile(candidate).fileIndex !== clip.source.fileIndex || (clip.source.environmentId || environmentId) !== (candidate.environmentId || environmentId))) throw qualityFail('Check the owned preceding displayed take before using a timeline frame as Director continuity.');
           const fps = clip.sourceInfo?.fps || 24;
           const time = clip.trimEnd === null ? undefined : Math.max(clip.trimStart, clip.trimEnd - 1 / fps);
-          const sourceRevision = ordinaryRelay?.value.sourceRevision || (verification?.required ? candidate.qualityReview.sourceHashes.takeRevision : clip.sourceInfo?.revision);
+          const sourceRevision = (verification?.required ? candidate.qualityReview.sourceHashes.takeRevision : clip.sourceInfo?.revision);
           const frame = await media.frame(environmentId, { source: clone(clip.source), ...(sourceRevision ? { sourceRevision } : {}), ...(time !== undefined ? { time } : {}), signal });
           if (signal.aborted || closed || owned(environmentId, projectId).run?.status === 'stopping') throw Object.assign(new Error('Continuation preparation canceled.'), { name: 'AbortError' });
           if (sourceRevision && clip.sourceInfo?.revision !== sourceRevision) await commit(environmentId, projectId, project => {
@@ -1069,14 +1032,14 @@ export async function createComfyVideoProjects({
           const image = await sources.source(executionEnvironmentId, { dataUrl: frame.dataUrl, name: `Continue ${clip.name}.png` });
           applyContinuationFrame(sceneSettings, scene.continuation, image.id);
           dependency = { timelineId: clip.id, source: clone(clip.source), trimStart: clip.trimStart, trimEnd: clip.trimEnd, ...(sourceRevision ? { sourceRevision } : {}) };
-          relaySource = { owner: clip.source.environmentId || environmentId, value: { source: clone(clip.source), sourceRevision }, trim: trimRange(clip, videoTakeDuration(candidate)) };
+
           if (scene.continuation.target) Object.assign(dependency, { target: scene.continuation.target, boundarySourceId: image.id });
         } else if (scene.continuation) {
           const source = current.scenes.find(item => item.id === scene.continuation.sceneId), candidate = candidateFor(source), { fileIndex } = videoFile(candidate);
           if (!takeApproved(current, candidate, source)) throw qualityFail('Check the preceding displayed take before using its frame as scene continuity.');
           const fps = candidate.settings?.fps || 24;
           const time = source.trimEnd === null ? undefined : Math.max(source.trimStart, source.trimEnd - 1 / fps);
-          const sourceRevision = ordinaryRelay?.value.sourceRevision || (verification?.required ? candidate.qualityReview.sourceHashes.takeRevision : undefined);
+          const sourceRevision = (verification?.required ? candidate.qualityReview.sourceHashes.takeRevision : undefined);
           const frame = await media.frame(candidate.environmentId || environmentId, { promptId: candidate.promptId, fileIndex,
             ...(sourceRevision ? { sourceRevision } : {}), ...(time !== undefined ? { time } : {}), signal });
           if (signal.aborted || closed || owned(environmentId, projectId).run?.status === 'stopping') throw Object.assign(new Error('Continuation preparation canceled.'), { name: 'AbortError' });
@@ -1084,7 +1047,7 @@ export async function createComfyVideoProjects({
           const image = await sources.source(executionEnvironmentId, { dataUrl: frame.dataUrl, name: `Continue ${source.name}.png` });
           applyContinuationFrame(sceneSettings, scene.continuation, image.id);
           dependency = { sceneId: source.id, candidateId: candidate.promptId, trimEnd: source.trimEnd, fileIndex };
-          relaySource = { owner: candidate.environmentId || environmentId, value: { promptId: candidate.promptId, fileIndex, ...(sourceRevision ? { sourceRevision } : {}) }, trim: trimRange(source, videoTakeDuration(candidate)) };
+
           if (scene.continuation.target) Object.assign(dependency, { target: scene.continuation.target, boundarySourceId: image.id });
         }
         if (executionEnvironmentId !== environmentId) {
@@ -1159,52 +1122,6 @@ export async function createComfyVideoProjects({
           if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
           revisionAdmissionCheck(owned(environmentId, projectId));
         }
-        if (scene.renderer?.mode === 'continue') {
-          // Reinspection can recover an existing take without preparing any
-          // inputs. If it then needs a new sampled take, resolve its approved
-          // predecessor here too; never fall back to a fresh first-shot graph.
-          if (!relaySource) {
-            const latest = owned(environmentId, projectId);
-            if (scene.continuation?.timelineId) {
-              const clip = latest.timeline.find(item => item.id === scene.continuation.timelineId);
-              const prior = latest.scenes.flatMap(item => item.candidates).find(item => item.promptId === clip?.source?.promptId);
-              if (!clip || clip.source.kind !== 'job' || !prior || !takeApproved(latest, prior, clip)
-                || videoFile(prior).fileIndex !== clip.source.fileIndex || (clip.source.environmentId || environmentId) !== (prior.environmentId || environmentId)) throw qualityFail('Check the owned preceding displayed take before recovering Director continuity.');
-              dependency = { timelineId: clip.id, source: clone(clip.source), trimStart: clip.trimStart, trimEnd: clip.trimEnd,
-                sourceRevision: prior.qualityReview.sourceHashes.takeRevision };
-              relaySource = { owner: clip.source.environmentId || environmentId,
-                value: { source: clone(clip.source), sourceRevision: prior.qualityReview.sourceHashes.takeRevision }, trim: trimRange(clip, videoTakeDuration(prior)) };
-            } else {
-              const priorScene = latest.scenes.find(item => item.id === scene.continuation?.sceneId), prior = priorScene ? candidateFor(priorScene) : null;
-              if (!priorScene || !prior || !takeApproved(latest, prior, priorScene)) throw qualityFail('Check the preceding displayed take before recovering Director continuity.');
-              dependency = { sceneId: priorScene.id, candidateId: prior.promptId, trimEnd: priorScene.trimEnd, fileIndex: videoFile(prior).fileIndex };
-              relaySource = { owner: prior.environmentId || environmentId,
-                value: { promptId: prior.promptId, fileIndex: videoFile(prior).fileIndex, sourceRevision: prior.qualityReview.sourceHashes.takeRevision }, trim: trimRange(priorScene, videoTakeDuration(prior)) };
-            }
-            // The recovered admission already pins this retained guide input.
-            // Record the predecessor just resolved above for the new take;
-            // do not copy its dependency from an older candidate's receipt.
-            Object.assign(dependency, { target: scene.continuation.target, boundarySourceId: sceneSettings.guideSourceId });
-          }
-          if (typeof prepareRelayHistory !== 'function') throw fail(503, 'The accepted Director video history reader is unavailable.');
-          const prerequisiteFingerprint = verification?.required ? inspectionPrerequisiteFingerprint : relayPrerequisiteFingerprint;
-          const prerequisite = ordinaryRelay?.fingerprint || prerequisiteFingerprint(owned(environmentId, projectId), scene);
-          if (!prerequisite || prerequisiteFingerprint(owned(environmentId, projectId), scene) !== prerequisite)
-            throw fail(409, 'The preceding displayed take changed before its Relay history was prepared.');
-          if (ordinaryRelay) relaySource = ordinaryRelay;
-          const endSeconds = relaySource.trim.trimEnd ?? ordinaryRelay?.duration ?? (await media.probe(relaySource.owner, { ...relaySource.value, signal })).duration;
-          acceptedVideo = await prepareRelayHistory(executionEnvironmentId, relaySource.owner, relaySource.value,
-            { startSeconds: relaySource.trim.trimStart, endSeconds, signal });
-          if (signal.aborted || closed || owned(environmentId, projectId).run?.status === 'stopping') throw Object.assign(new Error('Relay history preparation canceled.'), { name: 'AbortError' });
-          if (ordinaryRelay) {
-            const currentFile = await media.probe(relaySource.owner, { ...relaySource.value, signal });
-            if (signal.aborted || closed || owned(environmentId, projectId).run?.status === 'stopping') throw Object.assign(new Error('Relay history preparation canceled.'), { name: 'AbortError' });
-            if (currentFile.revision !== relaySource.value.sourceRevision) throw fail(409, 'The preceding take changed while its history was being prepared.');
-          }
-          if (prerequisiteFingerprint(owned(environmentId, projectId), scene) !== prerequisite)
-            throw (verification?.required ? qualityFail : message => fail(409, message))('The accepted preceding take changed while its history was being prepared.');
-          revisionAdmissionCheck?.(owned(environmentId, projectId));
-        }
         const submitted = await generate(executionEnvironmentId, { settings: sceneSettings,
           ...(run.executionBinding ? { executionBinding:clone(run.executionBinding) } : {}) }, { signal,
           ...(run.externalDirector ? {
@@ -1225,8 +1142,7 @@ export async function createComfyVideoProjects({
               checkAdmission();
             },
           } : {}),
-          ...(scene.renderer ? { renderer: { engine: 'h3-relay', runName: 'awiw_' + randomUUID().replaceAll('-', ''), deliveredFrames: scene.renderer.deliveredFrames,
-            ...(acceptedVideo ? { acceptedVideo: clone(acceptedVideo) } : {}) } } : {}) });
+ });
         promptId = submitted.job?.promptId || submitted.prompt_id || submitted.promptId;
         if (!promptId) throw fail(502, 'ComfyUI did not return a job ID. Check recent results before trying this scene again.');
         candidate = normalizeJob(submitted.job || { promptId, environmentId: executionEnvironmentId, status: 'queued', files: [] }, executionEnvironmentId);
@@ -1418,7 +1334,8 @@ export async function createComfyVideoProjects({
     if (!Array.isArray(body.sceneIds) || !body.sceneIds.length || body.sceneIds.length > MAX_SCENES || new Set(body.sceneIds).size !== body.sceneIds.length) throw fail(400, 'Choose one or more different scenes to generate.');
     const requireNotices = async project => {
       if (body.sceneIds.some(id => !project.scenes.some(scene => scene.id === id))) throw fail(400, 'A selected scene is not part of this project.');
-      if (assertModelNoticeAcknowledged && project.scenes.some(scene => body.sceneIds.includes(scene.id) && ['minimax-h3', 'minimax-h3-ref2va', 'fasth3-omni'].includes(scene.settings.recipeId))) await assertModelNoticeAcknowledged('minimax-h3');
+      for (const scene of project.scenes.filter(item => body.sceneIds.includes(item.id))) { assertCurrentVideoSettings(scene.settings); assertCurrentVideoRenderer(scene.renderer); }
+      if (assertModelNoticeAcknowledged && project.scenes.some(scene => body.sceneIds.includes(scene.id) && ['minimax-h3', 'fasth3-omni'].includes(scene.settings.recipeId))) await assertModelNoticeAcknowledged('minimax-h3');
     };
     // Admit the entire requested batch before polling or mutating its project;
     // otherwise a preceding Wan/LTX scene could submit before H3 is rejected.
