@@ -17,9 +17,10 @@ export function localCanvasUrl(value, parentOrigin) {
   if (url.origin === parent.origin) throw new Error(tr('unsupported'));
   return url.href;
 }
-export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=()=>{},onConnection=()=>{},onPrepareModels=()=>navigate('comfy','model-hub')}) {
+export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=()=>{},getHeaderHost=()=>null,onConnection=()=>{},onPrepareModels=()=>navigate('comfy','model-hub')}) {
   let host, environment, controller, generation=0, timer, connectionCheck=null, status='checking', error='', surface;
   const frames = new Map();
+  const checkedWorkflows=new Map();let headerHost=null,toolsCollapsed=false;
   const canvasReload=createComfyCanvasReload({onChange(frame,state,previous){
     if(frame!==frames.get(environment?.id)||!host)return;
     if(state?.phase!=='loading')bindFrame(frame);
@@ -34,24 +35,39 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
   const workflowTemplates=createComfyWorkflowTemplates({esc,toast,onCheck:()=>check(),onNodes:()=>nodePack.ensureReady(),onModels:request=>{resumeEnvironmentId=environment?.id||null;onPrepareModels(request);},onUpdates:()=>{resumeEnvironmentId=environment?.id||null;navigate('comfy','updates');},onLauncher:()=>{resumeEnvironmentId=environment?.id||null;navigate('comfy','launcher');}});
   const nodePack=createComfyNodePack({api,esc,toast,onLauncher:()=>navigate('comfy','launcher'),onReload:()=>openReloadDialog(host?.querySelector('[data-canvas="reload"]')),onStatus:paintNodePack});
   const workflowImport=createComfyWorkflowImport({esc,toast,onNodes:()=>nodePack.open()});
-  const workflowCheck=createComfyWorkflowCheck({api,esc,toast});
+  const workflowCheck=createComfyWorkflowCheck({api,esc,toast,onResult(report,environmentId){checkedWorkflows.set(environmentId,structuredClone(report));paintInspector();}});
   function paintNodePack(value) {
-    const button=host?.querySelector('[data-canvas="nodes"]');if(!button)return;
+    const button=headerHost?.querySelector('[data-canvas="nodes"]')||host?.querySelector('[data-canvas="nodes"]');if(!button)return;
     const ready=value.runtime==='running'&&value.loaded===true&&['installed','existing','update-available'].includes(value.state);
     const label=value.state==='update-available'?'nodesUpdate':ready?'nodesReady':value.state==='missing'?'nodesInstall':value.loaded===false&&['installed','existing'].includes(value.state)?'nodesStart':'nodes';
     const text=button.querySelector('[data-canvas-nodes-label]');if(text)text.textContent=tr(label);
     button.title=tr(label);button.setAttribute('aria-label',tr(label));
     button.dataset.nodeState=value.state==='update-available'?'update-available':ready?'ready':value.state==='missing'?'missing':value.loaded===false?'unloaded':'unknown';
+    paintInspector();
   }
   const route = action => `/environments/${encodeURIComponent(environment.id)}/${action}`;
   function render() {
-    const actions=[['templates','templates','plus'],['workflow-check','workflowCheck','search'],['check','check','check'],['launcher','launcher','sliders-horizontal'],['reload','reload','rotate-ccw'],['fullscreen','fullscreen','square']];
+    const actions=[['check','check','check'],['reload','reload','rotate-ccw'],['fullscreen','fullscreen','square']];
     const actionMarkup=items=>items.map(([action,label,symbol])=>`<button type="button" class="button" data-canvas="${action}" title="${esc(tr(label))}" aria-label="${esc(tr(label))}" ${['reload','fullscreen'].includes(action)&&!frames.has(environment?.id)?'hidden':''}>${icon(symbol)}<span>${esc(tr(label))}</span></button>`).join('');
-    return `<div class="comfy-canvas-toolbar"><span data-canvas-status role="status" class="comfy-canvas-connection" data-state="${status}" title="${esc(error||tr(status))}">${esc(error||tr(status==='ready'?'connectedShort':status))}</span><span data-canvas-timer></span><div class="comfy-canvas-actions"><div class="comfy-canvas-action-group" role="group" aria-label="${esc(tr('workflowTools'))}"><button type="button" class="button comfy-node-pack-trigger" data-canvas="nodes" data-node-state="unknown" title="${esc(tr('nodes'))}" aria-label="${esc(tr('nodes'))}">${icon('box')}<span data-canvas-nodes-label>${esc(tr('nodes'))}</span></button>${actionMarkup(actions.slice(0,2))}</div><div class="comfy-canvas-action-group comfy-canvas-view-tools" role="group" aria-label="${esc(tr('canvasTools'))}">${actionMarkup(actions.slice(2))}</div></div></div><div data-canvas-workflow-import></div><div data-canvas-lora></div>`;
+    return `<div class="comfy-canvas-toolbar"><button type="button" class="button comfy-node-pack-trigger" data-canvas="nodes" data-node-state="unknown" title="${esc(tr('nodes'))}" aria-label="${esc(tr('nodes'))}">${icon('box')}<span data-canvas-nodes-label>${esc(tr('nodes'))}</span></button><span data-canvas-status role="status" class="comfy-canvas-connection" data-state="${status}" title="${esc(error||tr(status))}">${esc(error||tr(status==='ready'?'connectedShort':status))}</span><span data-canvas-timer></span><div class="comfy-canvas-actions" role="group" aria-label="${esc(tr('canvasTools'))}">${actionMarkup(actions)}</div></div><div data-canvas-workflow-import></div><div data-canvas-lora></div>`;
+  }
+  function ensureSurface(){
+    if(!surface){surface=document.createElement('section');surface.className='comfy-canvas-surface';surface.setAttribute('aria-label',tr('title'));document.getElementById('workspace-content').insertAdjacentElement('afterend',surface);}
+    if(!surface.querySelector('[data-canvas-tools]'))surface.insertAdjacentHTML('beforeend',`<div class="comfy-canvas-offline" data-canvas-offline><div>${icon('workflow')}<h2>${esc(tr('offline'))}</h2><p data-canvas-offline-message></p><div><button type="button" class="button" data-canvas="launcher">${esc(tr('launcher'))}</button><button type="button" class="button primary" data-canvas="check">${esc(tr('check'))}</button></div></div></div><aside class="comfy-workflow-sidebar" data-canvas-tools><header><strong>${esc(tr('workflowTools'))}</strong><button type="button" class="button" data-canvas="toggle-tools" aria-label="${esc(tr('collapseTools'))}" title="${esc(tr('collapseTools'))}">${icon('chevron-right')}</button></header><div class="comfy-workflow-tools-body"><nav><button type="button" data-canvas="images">${esc(tr('fromImage'))}${icon('arrow-up-right')}</button><button type="button" data-canvas="templates">${esc(tr('fromTemplate'))}${icon('chevron-right')}</button><button type="button" data-canvas="workflow-check">${esc(tr('workflowCheck'))}${icon('chevron-right')}</button><button type="button" data-canvas="guide">${esc(tr('nodeGuide'))}${icon('chevron-right')}</button></nav><section data-canvas-last-check></section><section data-canvas-node-info></section><section class="comfy-side-execution"><h3>${esc(tr('environmentExecutions'))}</h3><div data-canvas-side-execution></div></section></div><footer><button type="button" class="button primary" data-canvas="templates">${esc(tr('templates'))}</button></footer></aside>`);
+    surface.dataset.toolsCollapsed=String(toolsCollapsed);surface.hidden=false;
+  }
+  function paintInspector(){
+    if(!surface||!host)return;
+    const report=checkedWorkflows.get(environment?.id),check=surface.querySelector('[data-canvas-last-check]');
+    if(check){check.innerHTML=`<h3>${esc(tr('lastCheck'))}</h3>${report?`<span class="status-pill ${report.valid?'success':''}">${esc(tr(report.valid?'checkValid':'checkInvalid'))}</span><p>${esc(tr('checkCounts',{nodes:report.nodeCount,errors:report.errors?.length||0,warnings:report.warnings?.length||0}))}</p>${[...(report.errors||[]),...(report.warnings||[])].slice(0,3).map(row=>`<p class="comfy-workflow-diagnostic">${esc(row.message)}</p>`).join('')}`:`<p class="muted">${esc(tr('noCheck'))}</p>`}<small>${esc(tr('checkScope'))}</small>`;}
+    const info=surface.querySelector('[data-canvas-node-info]'),value=nodePack.status;
+    if(info)info.innerHTML=`<h3>${esc(tr('nodes'))}</h3><dl><div><dt>${esc(tr('installedVersion'))}</dt><dd>${esc(value.installedVersion||'—')}</dd></div><div><dt>${esc(tr('bundledVersion'))}</dt><dd>${esc(value.bundleVersion||'—')}</dd></div></dl>${value.reason?`<p>${esc(value.reason)}</p>`:''}<button type="button" class="button" data-canvas="nodes">${esc(tr('reviewNodes'))}</button>`;
   }
   function paint() {
     if(!host?.isConnected)return;
     host.innerHTML=render()+'<div data-canvas-prompt></div><div data-canvas-templates></div><div data-canvas-nodes></div><div data-canvas-execution></div>';
+    ensureSurface();
+    if(headerHost){const toolbar=host.querySelector('.comfy-canvas-toolbar');headerHost.replaceChildren(toolbar);}
   }
   function paintConnection() {
     workflowImport.setAvailability(status);
@@ -59,9 +75,10 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
     const frame=frames.get(environment?.id),reload=canvasReload.state(frame);
     const displayState=reload?.phase==='loading'?'reloading':reload?.phase==='unconfirmed'?'reloadUnconfirmed':reload?.phase==='failed'?'reloadFailed':status;
     const message=reload?tr(displayState):error||tr(status==='ready'?'connectedShort':status);
-    const node=host?.querySelector('[data-canvas-status]');
+    const node=headerHost?.querySelector('[data-canvas-status]')||host?.querySelector('[data-canvas-status]');
     if(node){node.textContent=message;node.className='comfy-canvas-connection';node.dataset.state=reload?displayState:error?'offline':status;node.title=message;}
-    for(const action of ['reload','fullscreen']){const button=host?.querySelector(`[data-canvas="${action}"]`);if(button){button.hidden=!frame;if(action==='reload')button.disabled=reload?.phase==='loading';}}
+    for(const action of ['reload','fullscreen']){const button=headerHost?.querySelector(`[data-canvas="${action}"]`)||host?.querySelector(`[data-canvas="${action}"]`);if(button){button.hidden=!frame;if(action==='reload')button.disabled=reload?.phase==='loading';}}
+    const offline=surface?.querySelector('[data-canvas-offline]');if(offline){offline.hidden=Boolean(frame);offline.querySelector('[data-canvas-offline-message]').textContent=error||tr(status==='checking'?'checking':'offline');}
   }
   function bindFrame(frame) {
     const readyFrame=canvasReload.state(frame)?.phase==='loading'?null:frame;
@@ -96,18 +113,13 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
     bindFrame(frame);paintConnection();
   }
   function showFrame(url) {
-    if (!surface) {
-      surface=document.createElement('section'); surface.className='comfy-canvas-surface'; surface.setAttribute('aria-label',tr('title'));
-      // This stable sibling survives app route rendering; an iframe must not be
-      // removed and reinserted when a user merely visits another AWIW category.
-      document.getElementById('workspace-content').insertAdjacentElement('afterend',surface);
-    }
+    ensureSurface();
     let frame=frames.get(environment.id);
     if(frame && frame.dataset.source!==url) { canvasReload.forget(frame);frame.remove(); frames.delete(environment.id); frame=null; }
     if(!frame) {
       frame=document.createElement('iframe'); frame.className='comfy-native-canvas'; frame.title=tr('title'); frame.allowFullscreen=true; frame.referrerPolicy='origin'; frame.dataset.source=url; frame.src=url;
       canvasReload.track(frame);
-      surface.append(frame); frames.set(environment.id,frame);
+      surface.insertBefore(frame,surface.querySelector('[data-canvas-tools]')); frames.set(environment.id,frame);
     }
     for(const [id,item] of frames) item.hidden=id!==environment.id;
     surface.hidden=false;
@@ -132,13 +144,13 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
     void pending.finally(()=>{if(connectionCheck===pending)connectionCheck=null;});
     return pending;
   }
-  function unmount() { closeReloadDialog({restoreFocus:false});canvasReload.suspend();workflowCheck.unmount();loraSend.unmount(); promptSend.unmount(); workflowTemplates.unmount(); nodePack.unmount(); execution.unmount(); workflowImport.unmount(); generation++; controller?.abort(); clearInterval(timer); host=null; connectionCheck=null; if(surface)surface.hidden=true; if(typeof document!=='undefined')document.body?.classList.remove('comfy-native-page'); }
+  function unmount() { closeReloadDialog({restoreFocus:false});canvasReload.suspend();workflowCheck.unmount();loraSend.unmount(); promptSend.unmount(); workflowTemplates.unmount(); nodePack.unmount(); execution.unmount(); workflowImport.unmount(); generation++; controller?.abort(); clearInterval(timer);headerHost?.replaceChildren();headerHost=null; host=null; connectionCheck=null; if(surface)surface.hidden=true; if(typeof document!=='undefined')document.body?.classList.remove('comfy-native-page'); }
   function mount(element,{environment:next}) {
-    unmount(); host=element; environment=next; controller=new AbortController(); status=environment?'checking':'noEnvironment'; error=''; document.body.classList.add('comfy-native-page');
+    unmount(); host=element; environment=next;headerHost=getHeaderHost(); controller=new AbortController(); status=environment?'checking':'noEnvironment'; error=''; document.body.classList.add('comfy-native-page');
     if(surface && frames.has(environment?.id)) { for(const [id,frame] of frames)frame.hidden=id!==environment.id; surface.hidden=false; }
     paint();
     workflowCheck.mount(host,{environment});
-    execution.mount(host.querySelector('[data-canvas-execution]'),{timerHost:host.querySelector('[data-canvas-timer]')});
+    execution.mount(surface.querySelector('[data-canvas-side-execution]'),{timerHost:headerHost?.querySelector('[data-canvas-timer]')||host.querySelector('[data-canvas-timer]')});
     workflowImport.mount(host.querySelector('[data-canvas-workflow-import]'));
     workflowImport.setAvailability(status);
     loraSend.mount(host.querySelector('[data-canvas-lora]'),environment);
@@ -147,10 +159,14 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
     workflowTemplates.mount(host.querySelector('[data-canvas-templates]'));
     workflowTemplates.setAvailability(status);
     nodePack.mount(host.querySelector('[data-canvas-nodes]'),{environment});
+    paintInspector();paintConnection();
     if(frames.has(environment?.id)){canvasReload.activate(frames.get(environment.id));bindFrame(frames.get(environment.id));paintConnection();}
-    host.addEventListener('click',async event=>{
+    const onClick=async event=>{
       const action=event.target.closest('[data-canvas]')?.dataset.canvas; if(!action)return;
       if(action==='nodes') {nodePack.open();return;}
+      if(action==='guide') {void nodePack.openGuide();return;}
+      if(action==='images') {navigate('assets','images');return;}
+      if(action==='toggle-tools'){toolsCollapsed=!toolsCollapsed;surface.dataset.toolsCollapsed=String(toolsCollapsed);const trigger=surface.querySelector('[data-canvas="toggle-tools"]');trigger.setAttribute('aria-expanded',String(!toolsCollapsed));trigger.title=tr(toolsCollapsed?'expandTools':'collapseTools');trigger.setAttribute('aria-label',trigger.title);return;}
       if(action==='workflow-check') {workflowCheck.open(event.target.closest('[data-canvas]'));return;}
       if(action==='templates') {
         const own=generation,ready=await check();
@@ -165,7 +181,7 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
       if(action==='cancel-reload') {closeReloadDialog();return;}
       if(action==='confirm-reload') {reloadFrame();return;}
       if(action==='fullscreen') {surface?.requestFullscreen?.().catch(e=>toast(e.message));return;}
-    },{signal:controller.signal});
+    };for(const target of [host,headerHost,surface].filter(Boolean))target.addEventListener('click',onClick,{signal:controller.signal});
     document.addEventListener?.('visibilitychange',()=>{if(!document.hidden){void check();}},{signal:controller.signal});
     if(!document.hidden){void check();}
     timer=setInterval(()=>{if(!document.hidden)void check();},10000);

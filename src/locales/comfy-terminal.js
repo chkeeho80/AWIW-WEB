@@ -1,6 +1,8 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('comfyTerminal', {
   en: {
+    sessionInfo:'This session',environment:'Environment',shell:'Shell',pythonExecutable:'Python',started:'Started',retainedCommands:'Commands retained',liveCommand:'Current command',replyMode:'Reply to running command',userPermissions:'Commands run with your local user permissions.',sessionOutput:'Session transcript',insert:'Insert',
+
     sessionActions: 'Session controls',
     removeSession: 'Remove session', endBeforeRemove: 'End a session before removing it from this list.', removedSessions: 'Removed sessions ({count})', restoreSession: 'Restore', restoreSessionNamed: 'Restore {name}',
     workingFolder: 'Working folder', environmentHelp: 'Local shell · ComfyUI does not need to be running', close: 'Close', about: 'About this console', idle: 'No session',
@@ -13,6 +15,8 @@ registerMessages('comfyTerminal', {
     templateHelp: 'Templates and saved commands fill the input; they run only when you press Run.', loading: 'Loading console…', error: 'Console request failed.', endedHelp: 'This transcript is retained. Open a new session to run commands.', truncated: 'Earlier output was trimmed to keep this transcript bounded.', reset: 'The shell restarted during an interrupt; its working folder was retained, but shell variables were reset.',
   },
   ko: {
+    sessionInfo:'이 세션',environment:'환경',shell:'셸',pythonExecutable:'Python',started:'시작',retainedCommands:'보관된 명령',liveCommand:'현재 명령',replyMode:'실행 중인 명령에 응답',userPermissions:'명령은 이 PC의 현재 사용자 권한으로 실행됩니다.',sessionOutput:'세션 출력',insert:'넣기',
+
     sessionActions: '세션 관리',
     removeSession: '세션 삭제', endBeforeRemove: '목록에서 삭제하려면 먼저 세션을 종료하세요.', removedSessions: '삭제한 세션 ({count})', restoreSession: '복구', restoreSessionNamed: '{name} 복구',
     workingFolder: '작업 폴더', environmentHelp: '로컬 셸 · ComfyUI가 꺼져 있어도 사용할 수 있어요', close: '닫기', about: '콘솔 사용 안내', idle: '세션 없음',

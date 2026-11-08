@@ -1,3 +1,5 @@
+import {createComfyManagerLayout} from './comfy-manager-layout.js';
+import {createComfyNodePack} from './comfy-node-pack.js';
 import { t } from './i18n.js';
 import './locales/comfy-manager.js';
 import { classifyComfyJobWorkspace } from './comfy-job-scope.js';
@@ -19,14 +21,12 @@ export function filterComfyPackages(nodes, query = '', filter = 'all') {
   const needle = query.trim().toLowerCase();
   return nodes.filter(node => (filter === 'all' || filter === 'enabled' && !node.disabled || filter === 'disabled' && node.disabled || filter === 'reviewStatus' && (comfyNodeFileState(node).modified || comfyNodeFileState(node).unclassified || node.linked || node.conflict)) && [node.name, node.remote, node.id, node.path].some(value => String(value || '').toLowerCase().includes(needle)));
 }
-export function createComfyManager({ api, esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), icon = () => '', toast = () => {}, navigate = () => {}, chooseFolder, folderPicker }) {
-  let host, controller, timer, epoch = 0, readRevision = 0, polling = false, environmentId = '', leaf = 'custom-nodes', jobViewReady = false;
-  const state = { data: null, operation:null, jobs: [], followedJobs: new Set(), inventoryPending:false, progressReadError:false, error: '', busy: false, busyAction:'waiting', search: '', filter: 'all', selected: '', selection: new Set(), mode: 'installed', source: 'registry', results: [], registryState:'idle', package: null, version: null, plan: null, query: '', script: false };
+export function createComfyManager({ api, esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), icon = () => '', toast = () => {}, navigate = () => {}, chooseFolder, folderPicker, getHeaderHost=()=>null, onCapabilities=null }) {
+  let host, viewHost, packHost, headerControls, nodePack, packState=null, controller, timer, epoch = 0, readRevision = 0, polling = false, environmentId = '', leaf = 'custom-nodes', jobViewReady = false;
+  const state = { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', busy: false, busyAction:'waiting', search: '', filter: 'all', updateFilter:'all', selectedJob:'',historyClosed:false, selected: '', selection: new Set(), mode: 'installed', source: 'registry', results: [], registryState:'idle', package: null, version: null, plan: null, query: '', script: false };
   const freshInstallDrafts = () => ({ git:{source:'',name:'',advanced:false},local:{source:'',name:'',advanced:false} });
   state.installDrafts = freshInstallDrafts(); state.picking = false;
   const picker = folderPicker || createFolderPicker({ esc, icon });
-  const installedRegion = createComfyRegionPanel({ key: 'custom-nodes-installed', label: () => tr('installed'), defaultWidth: 420, min: 260, max: 720, maxRatio: .6 });
-  const registryRegion = createComfyRegionPanel({ key: 'custom-nodes-registry', label: () => tr('registryResults'), defaultWidth: 420, min: 260, max: 720, maxRatio: .6 });
   const pickFolder = chooseFolder || (options => picker.choose(options));
   const route = action => `/environments/${encodeURIComponent(environmentId)}/${action}`;
   const request = async (action, body, method) => { const generation = epoch; const path = route(action) + (['management', 'jobs'].includes(action) ? '?includeCompletedOutput=0' : ''); const result = await api(path, body, method); if (generation !== epoch) throw new DOMException('The selected environment changed.', 'AbortError'); return result; };
@@ -41,7 +41,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     if ((records || []).some(job => before.get(job.id) !== job.status && !active(job))) state.inventoryPending = true;
     state.jobs = records || [];
     // Observe live work, without turning a screen visit into a second history viewer.
-    for (const job of state.jobs) if (active(job)) state.followedJobs.add(job.id);
+    for (const job of state.jobs) if (active(job)){state.followedJobs.add(job.id);state.historyClosed=false;}
   }
   const field = (label, name, value = '', type = 'text') => `<label class="field"><span>${tr(label)}</span><input name="${name}" type="${type}" value="${esc(value)}" required></label>`;
   const link = value => { try { const u = new URL(value); return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(value)}</a>` : esc(value); } catch { return esc(value || '—'); } };
@@ -92,6 +92,8 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   }
   function paintSelection() {
     const batch=host?.querySelector('[data-cm="batch-update"]');if(batch){batch.textContent=tr('selectedUpdates',{count:state.selection.size});batch.disabled=state.busy||!canReview()||!state.selection.size;}
+    const count=host?.querySelector('[data-cm-selection-count]');if(count)count.textContent=tr('selectedCount',{count:state.selection.size});
+    for(const row of host?.querySelectorAll?.('[data-cm-update-row]')||[])row.classList.toggle('selected',state.selection.has(row.dataset.cmUpdateRow));
     const clear=host?.querySelector('[data-cm="clear-updates"]');if(clear)clear.disabled=state.busy||!state.selection.size;
     for(const checkbox of host?.querySelectorAll?.('[data-cm-target]')||[])checkbox.checked=state.selection.has(checkbox.dataset.cmTarget);
   }
@@ -124,21 +126,19 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     else if (files.untracked.length) flags.push(flag('nodeAdditionalFiles', 'nodeAdditionalHelp'));
     return flags.length ? `<span class="cm-node-flags">${flags.join('')}</span>` : '';
   }
-  function details() {
-    const node = current(); if (!node) return `<div class="cm-detail-heading"><h3>${tr('detail')}</h3></div><div class="cm-package-detail-body"><div class="cm-empty">${tr('select')}</div></div>`;
-    const files = comfyNodeFileState(node);
-    const sourceLabel = files.modified ? 'nodeModifiedFiles' : files.unclassified ? 'nodeFileReview' : files.untracked.length ? 'nodeAdditionalFilesOnly' : 'nodeSourceUnchanged';
-    const sourceHelp = files.modified ? 'nodeModifiedHelp' : files.unclassified ? 'nodeFileReviewHelp' : files.untracked.length ? 'nodeAdditionalHelp' : '';
-    return `<div class="cm-detail-heading"><h3>${esc(node.name)}</h3>${status(node.disabled ? 'disabled' : 'enabled')}</div>
-      <div class="cm-package-detail-body" data-cm-scroll="${esc('installed-detail-' + node.id)}"><p class="cm-node-enablement">${tr(node.disabled ? 'nodeDisabledHelp' : 'nodeEnabledHelp')}</p>${node.conflict ? `<p class="cm-notice">${tr('conflict')}</p>` : ''}${node.linked ? `<p class="cm-notice">${tr('linked')}</p>` : ''}<dl class="cm-facts"><dt>${tr('source')}</dt><dd>${esc(node.sourceKind)}</dd>${node.version ? `<dt>${tr('version')}</dt><dd>${esc(node.version)}</dd>` : ''}<dt>${tr('location')}</dt><dd>${esc(node.path)}</dd><dt>${tr('repository')}</dt><dd>${link(node.remote)}</dd>${node.git ? `<dt>${tr('revision')}</dt><dd>${esc(node.branch || 'detached')}<br>${esc(node.head)}</dd><dt>${tr('workingTree')}</dt><dd>${tr(sourceLabel)}</dd>` : ''}<dt>${tr('dependencies')}</dt><dd>${node.dependencies.map(esc).join(', ') || '—'}</dd></dl>${sourceHelp ? `<p class="cm-node-source-help${files.modified || files.unclassified ? ' cm-node-source-warning' : ''}">${tr(sourceHelp)}</p>` : ''}${localChanges({...node, trackedChanges:files.tracked, untrackedChanges:files.untracked})}</div>
-      <div class="cm-actions cm-package-detail-actions">${button(tr(node.disabled ? 'enable' : 'disable'), node.disabled ? 'enable' : 'disable', node.id, !node.capabilities[node.disabled ? 'canEnable' : 'canDisable'])}${node.capabilities.canUpdate ? button(tr('update'), 'update', node.id) : ''}${node.dependencies.includes('requirements.txt') ? button(tr('dependencyInstall'), 'dependencies', node.id, node.linked) : ''}${node.registryId ? button(tr('published'), 'registry-detail', node.registryId) : ''}${button(tr('remove'), 'remove', node.id, !node.capabilities.canRemove)}</div>`;
+  function packCard(compact=false) {
+    const value=packState,known=value&&value.state!=='unknown',version=value?.installedVersion||'',target=value?.bundleVersion||'';
+    const ready=known&&value.runtime==='running'&&value.loaded===true;
+    const label=value?.checking?'waiting':value?.state==='update-available'?'available':ready?'packLoaded':value?.state==='missing'?'packMissing':known?'packPresent':'notChecked';
+    return '<section class="cm-awiw-card'+(compact?' compact':'')+'"><span class="cm-awiw-symbol">'+icon('box')+'</span><div><strong>'+tr('awiwNodes')+(version?' <small>'+esc(version)+'</small>':'')+'</strong><p>'+esc(value?.reason||tr('awiwPackHelp'))+(target&&target!==version?' · '+esc(tr('bundleVersion')+' '+target):'')+'</p></div><span class="status-pill '+(ready?'success':'')+'">'+esc(tr(label))+'</span>'+button(tr('packInspect'),'node-pack')+'</section>';
   }
-  function installed() {
-    const nodes = filterComfyPackages(state.data?.nodes || [], state.search, state.filter);
-    if (!nodes.some(node => node.id === state.selected)) state.selected = nodes[0]?.id || '';
-    const content = `<div class="cm-list-heading"><h3>${tr('installed')}</h3><span class="cm-library-count">${state.data.nodes.length}</span></div><div class="cm-list-toolbar"><input type="search" data-cm-search placeholder="${tr('search')}" aria-label="${tr('search')}" value="${esc(state.search)}"><select data-cm-filter aria-label="${tr('status')}">${['all', 'enabled', 'disabled', 'reviewStatus'].map(value => `<option value="${value}" ${value === state.filter ? 'selected' : ''}>${tr(value)}</option>`).join('')}</select>${installedRegion.headerToggle({ id: 'cm-installed-list' })}</div><div class="cm-package-list" data-cm-scroll="installed-list" aria-label="${tr('installed')}">${nodes.map(node => `<button type="button" class="cm-package ${node.id === state.selected ? 'selected' : ''}" data-cm="select" data-value="${esc(node.id)}" aria-pressed="${node.id === state.selected}"><span><strong>${esc(node.name)}</strong><small>${versionLabel(node.version, node.head)}</small>${nodeFlags(node)}</span>${status(node.disabled ? 'disabled' : 'enabled')}</button>`).join('') || `<p class="cm-empty">${tr('empty')}</p>`}</div><footer class="cm-list-status" role="status">${tr('packageCount', { count: nodes.length, total: state.data.nodes.length })}</footer>`;
-    return `<div class="cm-split" ${installedRegion.layoutAttributes()}>${installedRegion.render({ id: 'cm-installed-list', content, heading: false })}<aside class="cm-package-detail" aria-label="${tr('detail')}">${details()}</aside></div>`;
+  function paintPack() {for(const card of host?.querySelectorAll?.('.cm-awiw-card')||[]){const holder=card.ownerDocument.createElement('template');holder.innerHTML=packCard(card.classList.contains('compact'));card.replaceWith(holder.content.firstElementChild);}}
+  function historyPanel(){
+    const owned=[...state.jobs].reverse().filter(job=>classifyComfyJobWorkspace(job)===leaf);
+    return '<header class="cm-history-heading"><h3>'+tr('lastOperation')+'</h3>'+activityLink()+'</header>'+jobs(leaf,{latest:true})+(owned.length?'<section class="cm-previous-operations"><h4>'+tr('previousOperations')+'</h4>'+owned.slice(0,8).map(job=>'<button type="button" data-cm="history-job" data-value="'+esc(job.id)+'" aria-pressed="'+(state.selectedJob===job.id)+'"><span>'+esc(job.name)+'</span>'+status(job.status)+'<small>'+esc(job.startedAt?new Date(job.startedAt).toLocaleDateString():'')+'</small></button>').join('')+'</section>':'<p class="cm-empty">'+tr('noJobs')+'</p>');
   }
+  const layout=createComfyManagerLayout({state,tr,esc,icon,button,status,current,versionLabel,updateVersions,nodeFlags,fileState:comfyNodeFileState,filterPackages:filterComfyPackages,rowReviewable,availableRows,availability,updateReason,localChanges,operationNotice,canReview,activityLink,history:historyPanel,pack:packCard});
+  const installed=()=>layout.installed({detail:state.mode==='install'?install():null});
   function registryPublisher(node) {
     const publisher = node.publisher;
     if (typeof publisher === 'string') return publisher;
@@ -149,8 +149,8 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   }
   function registryResults() {
     const label = state.registryState === 'searching' ? 'registrySearching' : state.registryState === 'failed' ? 'registrySearchFailed' : state.registryState === 'complete' ? state.results.length ? 'registryResultCount' : 'registryNoResults' : 'registrySearchStart';
-    const content = `<div class="cm-list-heading"><h3>${tr('registryResults')}</h3>${state.registryState === 'complete' ? `<span class="cm-library-count">${state.results.length}</span>` : ''}</div><form data-cm-form="search" class="cm-search-form cm-list-toolbar">${field('query', 'query', state.query, 'search')}<button class="button primary" ${state.busy ? 'disabled' : ''}>${tr('registrySearch')}</button>${registryRegion.headerToggle({ id: 'cm-registry-list' })}</form><div class="cm-package-list" data-cm-scroll="registry-list" aria-label="${tr('registryResults')}">${state.results.map(item => `<button type="button" class="cm-package${state.package?.node.id === item.id ? ' selected' : ''}" aria-pressed="${state.package?.node.id === item.id}" data-cm="registry-detail" data-value="${esc(item.id)}" ${state.busy ? 'disabled' : ''}><span><strong>${esc(item.name || item.id)}</strong><small class="cm-registry-identity">${esc([registryPublisher(item), item.id].filter(Boolean).join(' · '))}</small>${item.repository ? `<small class="cm-registry-repository">${esc(registryRepository(item))}</small>` : ''}<small class="cm-registry-description">${esc(item.description || '')}</small></span>${icon('chevron-right')}</button>`).join('') || `<p class="cm-empty cm-registry-search-state" role="status">${esc(tr(label, {query:state.query, count:0}))}</p>`}</div>${state.results.length ? `<footer class="cm-list-status"><p class="cm-registry-search-state" role="status">${esc(tr(label, {query:state.query, count:state.results.length}))}</p></footer>` : ''}`;
-    return `<div class="cm-registry-layout" ${registryRegion.layoutAttributes()}>${registryRegion.render({ id: 'cm-registry-list', content, heading: false })}${versionDetails() || `<div class="cm-registry-placeholder"><strong>${tr('detail')}</strong><p>${tr('registryChooseResult')}</p></div>`}</div>`;
+    const content = `<div class="cm-list-heading"><h3>${tr('registryResults')}</h3>${state.registryState === 'complete' ? `<span class="cm-library-count">${state.results.length}</span>` : ''}</div><form data-cm-form="search" class="cm-search-form cm-list-toolbar">${field('query', 'query', state.query, 'search')}<button class="button primary" ${state.busy ? 'disabled' : ''}>${tr('registrySearch')}</button></form><div class="cm-package-list" data-cm-scroll="registry-list" aria-label="${tr('registryResults')}">${state.results.map(item => `<button type="button" class="cm-package${state.package?.node.id === item.id ? ' selected' : ''}" aria-pressed="${state.package?.node.id === item.id}" data-cm="registry-detail" data-value="${esc(item.id)}" ${state.busy ? 'disabled' : ''}><span><strong>${esc(item.name || item.id)}</strong><small class="cm-registry-identity">${esc([registryPublisher(item), item.id].filter(Boolean).join(' · '))}</small>${item.repository ? `<small class="cm-registry-repository">${esc(registryRepository(item))}</small>` : ''}<small class="cm-registry-description">${esc(item.description || '')}</small></span>${icon('chevron-right')}</button>`).join('') || `<p class="cm-empty cm-registry-search-state" role="status">${esc(tr(label, {query:state.query, count:0}))}</p>`}</div>${state.results.length ? `<footer class="cm-list-status"><p class="cm-registry-search-state" role="status">${esc(tr(label, {query:state.query, count:state.results.length}))}</p></footer>` : ''}`;
+    return state.package ? versionDetails() : `<div class="cm-registry-browser">${content}</div>`;
   }
   function versionDetails() {
     const data = state.package; if (!data) return '';
@@ -169,7 +169,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   }
   function install() {
     const sources = `<div class="segmented cm-source" role="group" aria-label="${tr('installSource')}">${['registry', 'git', 'local'].map(value => button(tr(value), 'source', value, false, state.source === value, state.source === value)).join('')}</div>`;
-    return `<div class="cm-install-workspace${state.source === 'registry' ? '' : ' cm-source-workspace'}" ${state.source === 'registry' ? '' : `data-cm-scroll="install-${state.source}"`}><section class="cm-install-controls"><div class="cm-install-source-row">${sources}<p>${tr(state.source === 'registry' ? 'registryScope' : 'sourceOnly')}</p></div>${state.source === 'registry' ? '' : sourceInstallForm()}</section>${state.source === 'registry' ? registryResults() : ''}</div>`;
+    return `<header class="cm-detail-heading cm-install-heading"><h3>${tr('install')}</h3><button type="button" class="button cm-close-install" data-cm="mode" data-value="installed" aria-label="${tr('close')}" title="${tr('close')}"${state.busy?' disabled':''}>${icon('x')}</button></header><div class="cm-install-source-row">${sources}</div><div class="cm-install-workspace${state.source === 'registry' ? '' : ' cm-source-workspace'}" data-cm-scroll="install-${state.source}"><p class="cm-install-scope">${tr(state.source === 'registry' ? 'registryScope' : 'sourceOnly')}</p>${state.source === 'registry' ? registryResults() : sourceInstallForm()}</div>`;
   }
   function installPreview() {
     const draft = state.installDrafts[state.source];
@@ -206,16 +206,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     } catch (error) { if (generation === epoch && error.name !== 'AbortError') state.error = error.message || tr('error'); }
     finally { if (generation === epoch) { state.picking = false; paint(); } }
   }
-  function updates() {
-    const check=state.data.check,rows=check?.rows||[],core=rows.find(row=>row.id==='core'),available=availableRows();
-    const nodes=check?rows.filter(row=>row.id!=='core'):(state.data.nodes||[]).map(node=>({...node,installed:node.version||node.head?.slice(0,12),installedVersion:node.version||null,installedRevision:node.head||null,state:'unknown'}));
-    const currentNodes=nodes.filter(row=>['current','ahead'].includes(availability(row))&&row.state!=='excluded');
-    const otherNodes=nodes.filter(row=>!available.includes(row)&&!currentNodes.includes(row));
-    const rowView=(row,selectable)=>`<div class="cm-update-row">${selectable?`<input type="checkbox" aria-label="${esc(tr('selectUpdate',{name:row.name}))}" data-cm-target="${esc(row.id)}" ${state.selection.has(row.id)?'checked':''} ${state.busy||!canReview()?'disabled':''}>`:''}<div class="cm-update-row-main"><strong>${esc(row.name)}</strong><div class="cm-update-versions">${updateVersions(row)}</div>${updateReason(row)?`<p class="cm-update-reason">${esc(updateReason(row))}</p>`:''}${localChanges(row)}</div>${status(!check?'updateNotChecked':row.state==='failed'?'failed':availability(row))}</div>`;
-    const group=(label,list)=>list.length?`<details class="cm-update-group" data-cm-expansion="${label}"><summary>${tr(label,{count:list.length})}</summary><div class="cm-update-list">${list.map(row=>rowView(row,false)).join('')}</div></details>`:'';
-    return `<div class="cm-update-heading cm-check-toolbar"><div><h2>${tr('updateTitle')}</h2><span class="muted small">${check?tr('checked',{time:new Date(check.checkedAt).toLocaleString()}):tr('unchecked')}</span></div><div class="cm-actions">${activityLink()}${button(tr('refreshInstalled'),'refresh')}${button(tr(state.busy&&state.busyAction==='checking'?'checking':'check'),'check','',false,true)}</div></div>
-      <div class="cm-jobs-host" data-cm-scroll="jobs">${jobs()}</div><div class="cm-updates-content" data-cm-scroll="updates"><p class="cm-update-help muted small">${tr('updateHelp')}</p>${state.busy?`<p class="cm-working" role="status">${tr(state.busyAction)}</p>`:''}<div data-cm-operation>${operationNotice()}</div><section class="cm-core-update"><div class="cm-core-summary"><div class="cm-detail-heading"><h3>ComfyUI</h3>${core?status(availability(core)):''}</div><dl class="cm-core-versions"><div><dt>${tr('installedVersion')}</dt><dd>${esc(core?.installed||state.data.core?.version||state.data.core?.head?.slice(0,12)||'—')}</dd></div><div><dt>${tr('latestStable')}</dt><dd>${esc(core?.latest||'—')}</dd></div></dl>${updateReason(core)?`<p class="cm-update-reason">${esc(updateReason(core))}</p>`:!check?`<p class="muted small">${tr('checkCoreFirst')}</p>`:''}${localChanges(core)}</div><div class="cm-core-action">${button(tr('coreUpdate'),'core-update','',!core||!rowReviewable(core)||!canReview(),true)}</div></section><section class="cm-available-updates"><div class="cm-update-heading"><h3>${tr('availableNodes',{count:available.length})}</h3><div class="cm-update-actions">${button(tr('selectAvailable'),'select-updates','',!available.length||!canReview())}${button(tr('clearSelection'),'clear-updates','',!state.selection.size)}${button(tr('selectedUpdates',{count:state.selection.size}),'batch-update','',!state.selection.size||!canReview(),true)}</div></div>${available.length?`<div class="cm-update-list">${available.map(row=>rowView(row,true)).join('')}</div>`:`<p class="muted small">${tr(check?'noAvailableUpdates':'unchecked')}</p>`}</section>${group('otherNodes',otherNodes)}${group('currentNodes',currentNodes)}<details class="cm-update-advanced" data-cm-expansion="update-advanced"><summary>${tr('advancedUpdateOptions')}</summary><label class="cm-check"><input type="checkbox" data-cm-script ${state.script?'checked':''}>${tr('script')}</label><p class="muted small">${tr('scriptHelp')}</p></details>${state.data.components?.length?`<details class="cm-components" data-cm-expansion="update-components"><summary>${tr('componentTitle')}</summary><p class="muted small">${tr('componentHelp')}</p>${state.data.components.map(item=>`<p>${esc(item.name)} · ${esc(item.version||'—')} · ${esc(item.status)}</p>`).join('')}</details>`:''}</div>`;
-  }
+  const updates=()=>layout.updates();
   function jobStage(job) {
     // Finished recovery is a result, not an operation that is still restoring.
     if (!active(job)) return '';
@@ -244,7 +235,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     const baselineOnly = check.phase === 'before' && ['passed', 'warning'].includes(known);
     const title = baselineOnly ? tr('dependencyBaselineRecorded') : known === 'checking' ? tr(check.phase === 'before' ? 'stageDependenciesBefore' : 'stageDependenciesAfter') : tr('dependency' + known[0].toUpperCase() + known.slice(1));
     const help = baselineOnly ? tr('dependencyBaselineHelp') : known === 'warning' ? tr('dependencyWarningHelp') : known === 'failed' ? tr('dependencyFailedHelp') : known === 'unverified' ? tr(check.phase === 'before' ? 'dependencyUnverifiedBefore' : 'dependencyUnverifiedAfter') : known === 'passed' ? tr('dependencyPassedHelp') : '';
-    return `<section class="cm-dependency-result cm-dependency-${baselineOnly ? 'checking' : known}" aria-label="${tr('dependencyResult')}"><strong>${title}</strong>${help ? `<p>${help}</p>` : ''}${baselineOnly ? details('before', 'dependencyBaseline') : details('introduced', 'dependencyIntroduced', true) + details('unchanged', 'dependencyUnchanged') + details('resolved', 'dependencyResolved')}${known === 'unverified' ? details('before', 'dependencyBaseline') : ''}${check.error ? `<p class="cm-dependency-error">${esc(check.error)}</p>` : ''}</section>`;
+    return `<section class="cm-dependency-result cm-dependency-${baselineOnly ? 'checking' : known}" aria-label="${tr('dependencyResult')}"><strong>${title}</strong>${help ? `<p>${help}</p>` : ''}${!baselineOnly&&check.phase==='after'?`<div class="cm-dependency-counts">${[['introduced','dependencyNewCount'],['unchanged','dependencyExistingCount'],['resolved','dependencyResolvedCount']].map(([key,label])=>`<div data-conflicts="${key}" data-count="${Array.isArray(check[key])?check[key].length:'unknown'}"><small>${tr(label)}</small><strong>${Array.isArray(check[key])?check[key].length:'—'}</strong></div>`).join('')}</div>`:''}${baselineOnly ? details('before', 'dependencyBaseline') : details('introduced', 'dependencyIntroduced', true) + details('unchanged', 'dependencyUnchanged') + details('resolved', 'dependencyResolved')}${known === 'unverified' ? details('before', 'dependencyBaseline') : ''}${check.error ? `<p class="cm-dependency-error">${esc(check.error)}</p>` : ''}</section>`;
   }
   function jobRecovery(job) {
     if (!job.recovery && !job.backup) return '';
@@ -252,11 +243,12 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     if (!active(job)) for (const state of ['preparing', 'copying', 'ready']) labels[state] = 'recoveryUnconfirmed';
     return `<div class="cm-job-recovery ${job.recovery === 'blocked' ? 'cm-recovery-blocked' : ''}">${job.recovery ? `<p>${esc(labels[job.recovery] ? tr(labels[job.recovery]) : job.recovery)}</p>` : ''}${job.backup ? `<details data-cm-detail="${esc(job.id)}:backup"><summary>${tr('backup')}</summary><code>${esc(job.backup)}</code></details>` : ''}</div>`;
   }
-  function jobs(workspace = leaf) {
+  function jobs(workspace = leaf,{latest=false}={}) {
     const ordered = [...state.jobs].reverse();
     const owned = ordered.filter(job => classifyComfyJobWorkspace(job) === workspace);
     const live = owned.filter(active);
-    const visible = live.length ? live : owned.filter(job => state.followedJobs.has(job.id)).slice(0, 1);
+    const selected=owned.find(job=>job.id===state.selectedJob);
+    const visible=live.length?live:selected?[selected]:owned.filter(job=>state.followedJobs.has(job.id)&&!state.dismissedJobs.has(job.id)).slice(0,1);if(latest&&!state.historyClosed&&!visible.length){const last=owned.find(job=>!state.dismissedJobs.has(job.id));if(last)visible.push(last);}
     const updateRunning = workspace === 'custom-nodes' && ordered.some(job => active(job) && classifyComfyJobWorkspace(job) === 'updates');
     const current = visible.length ? `<section class="cm-current-operation" aria-label="${tr('currentOperation')}"><div class="cm-current-heading"><h3>${tr(live.length ? 'currentOperation' : 'operationResult')}</h3>${live.length ? '' : button(tr('closeResult'), 'close-result', visible[0].id)}</div>${visible.map(job => {
       const withWarnings = job.status === 'complete' && job.dependencyCheck?.status === 'warning' && job.dependencyCheck?.phase === 'after';
@@ -283,7 +275,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     // Inventory can fail before updates() can render its normal controls.
     // Keep a retry on this screen instead of stranding it at "waiting".
     if (leaf === 'updates' && state.data === null) return `<div class="cm-manager" data-cm-leaf="updates"><div class="cm-update-heading cm-check-toolbar"><div><h2>${tr('updateTitle')}</h2></div><div class="cm-actions">${activityLink()}${button(tr('refreshInstalled'), 'refresh')}</div></div><div class="cm-jobs-host" data-cm-scroll="jobs">${jobs()}</div><div class="cm-updates-content" data-cm-scroll="updates"><p class="cm-update-help muted small">${tr('updateHelp')}</p>${state.error ? `<div class="cm-error" role="alert">${esc(state.error)}</div>` : `<p class="cm-empty" role="status">${tr(state.jobs.some(active) ? 'inventoryAfterUpdate' : 'waiting')}</p>`}</div></div>`;
-    return `<div class="cm-manager" data-cm-leaf="${leaf}">${state.error&&!state.plan ? `<div class="cm-error" role="alert">${esc(state.error)}</div>` : ''}${leaf==='custom-nodes'?`<div class="cm-header"><div class="segmented">${button(tr('installed'), 'mode', 'installed', false, state.mode === 'installed')}${button(tr('install'), 'mode', 'install', false, state.mode === 'install')}</div><div class="toolbar">${activityLink()}${state.busy ? `<span role="status" class="muted small">${tr(state.busyAction)}</span>` : ''}${button(tr('refresh'), 'refresh')}</div></div><div data-cm-operation>${operationNotice()}</div>`:''}${state.data === null ? `<div class="cm-content-empty"><p class="cm-empty" role="status">${tr('waiting')}</p></div>` : !state.data.root ? `<div class="cm-content-empty"><p class="cm-empty">${tr('noRoot')}</p></div>` : leaf === 'updates' ? updates() : state.mode === 'installed' ? installed() : install()}${state.data?.truncated ? `<p class="cm-notice">${tr('truncated')}</p>` : ''}${leaf === 'updates' ? '' : `<div class="cm-jobs-host" data-cm-scroll="jobs">${jobs()}</div>`}${review()}</div>`;
+    return `<div class="cm-manager" data-cm-leaf="${leaf}">${state.error&&!state.plan ? `<div class="cm-error" role="alert">${esc(state.error)}</div>` : ''}${leaf==='custom-nodes'?`<div class="cm-header"><div class="segmented"></div><div class="toolbar">${activityLink()}${state.busy ? `<span role="status" class="muted small">${tr(state.busyAction)}</span>` : ''}${typeof onCapabilities==='function'?button(icon('check')+tr('checkFeatures'),'check-features'):''}${button(tr('refresh'), 'refresh')}${button(icon('plus')+tr('install'),'mode','install',false,true)}</div></div>`:''}${state.data === null ? `<div class="cm-content-empty"><p class="cm-empty" role="status">${tr('waiting')}</p></div>` : !state.data.root ? `<div class="cm-content-empty"><p class="cm-empty">${tr('noRoot')}</p></div>` : leaf === 'updates' ? updates() : installed()}${state.data?.truncated ? `<p class="cm-notice">${tr('truncated')}</p>` : ''}${review()}</div>`;
   }
   function rememberJobView(container) {
     return { open: new Map([...(container?.querySelectorAll?.('[data-cm-detail]') || [])].map(node => [node.dataset.cmDetail, node.open])), scroll: new Map([...(container?.querySelectorAll?.('[data-cm-log]') || [])].map(node => [node.dataset.cmLog, node.scrollTop])) };
@@ -295,7 +287,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   function paintJobs() {
     for (const [container, workspace] of [[host?.querySelector('.cm-jobs-host'), leaf], [host?.querySelector('[data-cm-review-jobs]'), classifyComfyJobWorkspace(state.plan) || leaf]]) {
       if (!container) continue;
-      const markup = jobs(workspace); if (container.cmJobsMarkup === markup) continue;
+      const markup = container===host?.querySelector('.cm-jobs-host')?historyPanel():jobs(workspace); if (container.cmJobsMarkup === markup) continue;
       const view = rememberJobView(container); container.innerHTML = markup; container.cmJobsMarkup = markup; restoreJobView(container, view);
     }
   }
@@ -330,14 +322,14 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   function paint() {
     if (!host?.isConnected) return;
     const view = jobViewReady ? rememberJobView(host) : null, browserView = rememberBrowserView();
-    host.querySelector('dialog')?.close(); host.innerHTML = render();
-    installedRegion.restore(host); registryRegion.restore(host);
+    host.querySelector('.cm-review')?.close(); (viewHost||host).innerHTML = render();
+    if(headerControls){const toolbar=host.querySelector('.cm-header,.cm-update-toolbar,.cm-check-toolbar');if(toolbar){toolbar.classList.add('cm-manager-header');headerControls.replaceChildren(toolbar);}}
     if (view) restoreJobView(host, view); restoreBrowserView(browserView);
     jobViewReady = state.data !== null;
-    const jobHost = host.querySelector('.cm-jobs-host'); if (jobHost) jobHost.cmJobsMarkup = jobs();
+    const jobHost = host.querySelector('.cm-jobs-host'); if (jobHost) jobHost.cmJobsMarkup = historyPanel();
     const reviewJobs = host.querySelector('[data-cm-review-jobs]'); if (reviewJobs) reviewJobs.cmJobsMarkup = jobs(classifyComfyJobWorkspace(state.plan) || leaf);
     for (const [selector, markup] of [['[data-cm-operation]', operationNotice()], ['[data-cm-readiness]', operationNotice(true)]]) { const node = host.querySelector(selector); if (node) node.cmOperationMarkup = markup; }
-    const dialog = host.querySelector('dialog');
+    const dialog = host.querySelector('.cm-review');
     if (dialog) { dialog.showModal(); dialog.addEventListener('cancel', event => { event.preventDefault(); state.plan = null; paint(); }, { once: true }); }
   }
   async function load() {
@@ -368,23 +360,27 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     // package and Python inventory refresh while the operation is running.
     readRevision++;
     if (applied?.id) {
-      state.followedJobs.add(applied.id);
+      state.followedJobs.add(applied.id);state.historyClosed=false;
       receiveJobs([...state.jobs.filter(job => job.id !== applied.id), applied]);
       if (active(applied)) state.operation = { ...operation(), canReview:false, canApply:false, blocker:{ kind:'management' } };
     }
-    state.plan = null; state.inventoryPending = true; paint();
+    state.plan = null; state.inventoryPending = true;
+    // Once a reviewed installation is admitted, reveal its real job/recovery
+    // owner rather than leaving progress behind the install drawer.
+    if(leaf==='custom-nodes')state.mode='installed';
+    paint();
     if (destination !== 'updates') await load();
     toast(tr('running'));
     if (leaf === 'custom-nodes' && destination === 'updates') navigate('comfy', 'updates');
   }
-  function unmount() { epoch++; controller?.abort(); installedRegion.dispose(); registryRegion.dispose(); picker.cancel?.(); clearInterval(timer); host?.querySelector('dialog')?.close(); host = null; polling = false; state.busy = false; state.picking = false; jobViewReady = false; }
+  function unmount() { epoch++; controller?.abort(); nodePack?.unmount();nodePack=null;headerControls?.remove();headerControls=null;packHost=null;viewHost=null;packState=null;picker.cancel?.(); clearInterval(timer); host?.querySelector('.cm-review')?.close(); host = null; polling = false; state.busy = false; state.picking = false; jobViewReady = false; }
   function mount(element, options = {}) {
-    unmount(); host = element; environmentId = options.environmentId || ''; leaf = options.leaf || 'custom-nodes'; controller = new AbortController();
+    unmount(); host = element; viewHost=host; if(host.ownerDocument?.createElement){viewHost=host.ownerDocument.createElement('div');viewHost.className='cm-manager-content';packHost=host.ownerDocument.createElement('div');packHost.className='cm-node-pack-host';host.replaceChildren(viewHost,packHost);} environmentId = options.environmentId || ''; leaf = options.leaf || 'custom-nodes'; controller = new AbortController();
     if (!document.querySelector('link[data-comfy-manager-style]')) { const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = new URL('./comfy-manager.css', import.meta.url).href; style.dataset.comfyManagerStyle = 'true'; document.head.append(style); }
-    Object.assign(state, { data: null, operation:null, jobs: [], followedJobs: new Set(), inventoryPending:false, progressReadError:false, error: '', selection: new Set(), plan: null, package: null, version: null, selected: '', mode: 'installed',script:false, results:[], query:'', registryState:'idle' });
+    Object.assign(state, { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', selection: new Set(), plan: null, package: null, version: null, selected: '', mode: 'installed',selectedJob:'',historyClosed:false,updateFilter:'all',script:false, results:[], query:'', registryState:'idle' });
     state.installDrafts = freshInstallDrafts();
     const listener = { signal: controller.signal };
-    installedRegion.mount(host, listener); registryRegion.mount(host, listener);
+    const headerSlot=options.getHeaderHost?.()||getHeaderHost?.();if(headerSlot?.ownerDocument){headerControls=headerSlot.ownerDocument.createElement('div');headerControls.className='cm-header-portal';headerSlot.append(headerControls);}
     host.addEventListener('input', event => { if (event.target.matches('[data-cm-search]')) { state.search = event.target.value; const position = event.target.selectionStart; const list = host.querySelector('[data-cm-scroll="installed-list"]'); if (list) list.scrollTop = 0; paint(); const input = host.querySelector('[data-cm-search]'); input.focus(); input.setSelectionRange(position, position); } }, listener);
     host.addEventListener('input', event => { const key = event.target.dataset?.cmInstallField; if (!['source','name'].includes(key) || !state.installDrafts[state.source]) return; state.installDrafts[state.source][key] = event.target.value; paintInstallDestination(); }, listener);
     host.addEventListener('toggle', event => { if (event.target.matches?.('[data-cm-install-advanced]') && state.installDrafts[state.source]) state.installDrafts[state.source].advanced = event.target.open; }, { ...listener, capture:true });
@@ -419,17 +415,22 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
         else await plan({ ...body, kind: form.dataset.cmForm });
       });
     }, listener);
-    host.addEventListener('click', event => { const target = event.target.closest('[data-cm]'); if (!target || target.disabled) return; const action = target.dataset.cm, value = target.dataset.value;
+    const handleManagerClick=event => { const target = event.target.closest('[data-cm]'); if (!target || target.disabled) return; const action = target.dataset.cm, value = target.dataset.value;
       if(action==='go-launcher'){navigate('comfy','launcher');return;}if(action==='go-console'){navigate('comfy','console');return;}if(action==='go-updates'){navigate('comfy','updates');return;}
+      if(action==='check-features'){if(!state.busy&&typeof onCapabilities==='function')void Promise.resolve().then(()=>onCapabilities()).catch(error=>toast(error.message));return;}
+      if(action==='node-pack'){nodePack?.open();return;}if(action==='history-job'){state.selectedJob=value;state.historyClosed=false;state.dismissedJobs.delete(value);paintJobs();return;}if(action==='show-recovery'){if(state.mode==='install'){state.mode='installed';paint();}const section=host.querySelector('.cm-recoverable');for(let parent=section;parent&&parent!==host;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;section?.scrollIntoView?.({block:'nearest'});return;}if(action==='filter'||action==='update-filter'){state[action==='filter'?'filter':'updateFilter']=value;paint();return;}
       if(action==='browse-source'){void browseSource();return;}
-      if(action==='close-result'){state.followedJobs = new Set(state.jobs.filter(active).map(job => job.id));paint();return;}
+      if(action==='close-result'){state.dismissedJobs.add(value);state.selectedJob='';state.historyClosed=true;state.followedJobs = new Set(state.jobs.filter(active).map(job => job.id));paint();return;}
       if(action==='refresh-readiness'){if(polling)return;const generation=epoch;polling=true;target.disabled=true;void refreshReadiness().catch(error=>{if(generation===epoch&&error.name!=='AbortError')toast(error.message);}).finally(()=>{if(generation===epoch){polling=false;target.disabled=false;}});return;}
       if(action==='apply'&&!canApplyReviewed()){paintOperation();return;}
-      if (action === 'select') { state.selected = value; paint(); return; } if (action === 'mode') { state.mode = value; paint(); return; } if (action === 'source') { state.source = value; paint(); return; } if (action === 'close-package') { state.package = null; state.version = null; paint(); return; } if (action === 'close-review') { state.plan = null; paint(); return; }
+      if (action === 'select') { state.selected = value; state.mode='installed';paint(); return; } if (action === 'mode') { state.mode = value; paint(); return; } if (action === 'source') { state.source = value; paint(); return; } if (action === 'close-package') { state.package = null; state.version = null; paint(); return; } if (action === 'close-review') { state.plan = null; paint(); return; }
       if (action === 'select-updates') {if(!canReview())return;state.selection = new Set(availableRows().map(row=>row.id)); paintSelection(); return; } if (action === 'clear-updates') { state.selection.clear(); paintSelection(); return; }
       work(async () => { if (action === 'refresh') await load(); else if (action === 'check') { state.data.check = await request('update-check', {}); state.selection.clear(); } else if (action === 'registry-detail') await packageDetail(value); else if (action === 'registry-install') await plan({ kind: 'node-registry-install', nodeId: state.package.node.id, version: state.version.version.version }); else if (action === 'core-update') await plan({ kind: 'core-update' }); else if (action === 'batch-update') {const valid=new Set(availableRows().map(row=>row.id)),names=[...state.selection].filter(id=>valid.has(id));if(names.length)await plan({ kind: 'nodes-update', names });} else if (action === 'apply') await applyReviewed(value); else if (action === 'cancel-job') { await request('cancel-job', { jobId: value }); await refreshReadiness(); } else if (action === 'restore') await plan({ kind: 'node-restore', jobId: value }); else { const kinds = { enable: 'node-enable', disable: 'node-disable', remove: 'node-remove', dependencies: 'node-dependencies', update: 'git-update' }; if (kinds[action]) await plan({ kind: kinds[action], name: value }); } },action==='check'?'checking':action==='apply'?'applying':['batch-update','core-update','update','registry-install','restore','dependencies','enable','disable','remove'].includes(action)?'preparingReview':'waiting');
-    }, listener);
+    };
+    host.addEventListener('click',handleManagerClick,listener);
+    headerControls?.addEventListener('click',handleManagerClick,listener);
     if (environmentId) void work(loadEntry); else paint();
+    if(packHost&&environmentId){nodePack=createComfyNodePack({api,esc,toast,onLauncher:()=>navigate('comfy','launcher'),onReload:()=>navigate('comfy','workspace'),onStatus:value=>{packState=value;paintPack();}});nodePack.mount(packHost,{environment:options.environment||environmentId});}
     timer = setInterval(async () => {
       if (!host?.isConnected || document.hidden || state.busy && state.busyAction !== 'applying' || polling || !environmentId) return;
       const generation = epoch, revision = readRevision; polling = true;

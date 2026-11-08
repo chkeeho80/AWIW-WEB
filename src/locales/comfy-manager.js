@@ -1,4 +1,11 @@
 import { registerMessages } from '../i18n.js';
+registerMessages('comfyManager',{
+ en:{checkFeatures:'Check features'},ko:{checkFeatures:'기능 지원 확인'}
+});
+registerMessages('comfyManager',{
+ en:{usePackage:'Use',customNodeTitle:'Custom nodes',coreTitle:'ComfyUI core',frontend:'Frontend',notChecked:'Not checked',notes:'Notes',excludedUpdates:'Not included in this update',noMatchingUpdates:'No packages in this view.',selectedCount:'{count} selected',lastOperation:'Last operation',previousOperations:'Previous operations',dependencyNewCount:'New conflicts',dependencyExistingCount:'Existing conflicts',dependencyResolvedCount:'Resolved',awiwNodes:'AWIW nodes',awiwPackHelp:'Bundled with AWIW. Review source files and recovery before updating.',bundleVersion:'Bundled version',packInspect:'View node pack',packLoaded:'Loaded',packMissing:'Not installed',packPresent:'Present'},
+ ko:{usePackage:'사용',customNodeTitle:'커스텀 노드',coreTitle:'ComfyUI 본체',frontend:'프런트엔드',notChecked:'확인 전',notes:'메모',excludedUpdates:'업데이트에서 빠진 것',noMatchingUpdates:'이 조건에 맞는 패키지가 없어요.',selectedCount:'{count}개 선택',lastOperation:'마지막 작업',previousOperations:'이전 작업',dependencyNewCount:'새로 생긴 충돌',dependencyExistingCount:'남은 기존 충돌',dependencyResolvedCount:'해결',awiwNodes:'AWIW 전용 노드',awiwPackHelp:'앱에 포함된 노드예요. 업데이트 전에 변경 파일과 복구 위치를 검토하세요.',bundleVersion:'앱에 포함된 버전',packInspect:'전용 노드 확인',packLoaded:'불러옴',packMissing:'설치 안 됨',packPresent:'파일 있음'}
+});
 registerMessages('comfyManager', {
   en: {
     stopAndUpdate:'Stop ComfyUI & update', stopAndUpdateHelp:'This stops the ComfyUI session started by AWIW, then applies this update. ComfyUI stays stopped afterwards; start it in Launcher when needed.', runtimeCanStopForUpdate:'ComfyUI is running without active generation. Review the update to stop ComfyUI and apply it here.', generationBeforeUpdate:'Generation is running, queued or being prepared. Wait for it to finish before stopping ComfyUI and updating.', externalRuntimeBeforeUpdate:'ComfyUI is running outside AWIW. Stop it in its own launcher before applying the update.', stageStoppingRuntime:'Stopping ComfyUI before the update',

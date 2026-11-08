@@ -1,124 +1,44 @@
-/* AWIW chrome around ComfyUI. The native iframe remains its own document. */
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar {
-  min-height:54px;
-  padding:10px 12px;
-  gap:12px;
-  border:1px solid var(--line);
-  border-radius:12px;
-  background:linear-gradient(140deg,var(--studio-card),var(--studio-card-alt));
-  flex-wrap:wrap;
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar > .comfy-canvas-actions {
-  display:flex;
-  flex:0 1 auto;
-  flex-wrap:wrap;
-  min-width:0;
-  gap:10px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-action-group {
-  display:flex;
-  align-items:center;
-  flex-wrap:wrap;
-  gap:5px;
-  min-width:0;
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-view-tools {
-  padding-inline-start:10px;
-  border-inline-start:1px solid var(--line);
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar .button {
-  width:auto;
-  min-height:34px;
-  padding:7px 10px;
-  border:1px solid var(--line);
-  border-radius:7px;
-  color:var(--muted);
-  background:var(--studio-button);
-  font-size:12px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar .button > span {
-  display:inline;
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar .button:hover:not(:disabled) {
-  color:var(--ink);
-  background:var(--studio-hover);
-  border-color:var(--border-strong);
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar [data-canvas="templates"] {
-  color:var(--studio-primary-ink);
-  background:var(--studio-primary-fill);
-  border-color:transparent;
-  font-weight:600;
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar [data-canvas="templates"]:hover:not(:disabled) {
-  color:var(--studio-primary-ink);
-  background:var(--studio-primary-hover);
-  border-color:transparent;
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar [data-canvas="workflow-check"] {
-  color:var(--ink);
-  background:color-mix(in srgb,var(--studio-blue) 18%,var(--studio-button));
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-node-pack-trigger[data-node-state="ready"] {
-  color:var(--ink);
-  background:var(--studio-ready-fill);
-  border-color:transparent;
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-node-pack-trigger:is([data-node-state="missing"],[data-node-state="unloaded"],[data-node-state="update-available"]) {
-  color:var(--ink);
-  background:color-mix(in srgb,var(--studio-amber) 17%,var(--studio-button));
-  border-color:transparent;
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-connection {
-  flex:0 1 auto;
-  max-width:340px;
-  padding:6px 9px;
-  border-radius:5px;
-  font-size:11px;
-  line-height:1.5;
-  color:var(--ink);
-  background:color-mix(in srgb,var(--studio-amber) 17%,var(--studio-input));
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-connection::before {
-  width:6px;
-  height:6px;
-  background:var(--studio-amber);
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-connection[data-state="ready"] {
-  background:var(--studio-ready-fill);
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-connection[data-state="ready"]::before {
-  background:var(--studio-green);
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-connection[data-state="reloadFailed"] {
-  background:color-mix(in srgb,var(--studio-red) 18%,var(--studio-input));
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-connection[data-state="reloadFailed"]::before {
-  background:var(--studio-red);
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-surface {
-  border:1px solid var(--line);
-  border-radius:12px;
-  background:var(--studio-preview);
-  margin:12px 24px 20px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] :is(.comfy-workflow-import,.comfy-lora-handoff,.comfy-prompt-status) {
-  margin-top:12px;
-  border:1px solid var(--line);
-  border-radius:11px;
-  padding:13px 15px;
-  background:var(--studio-card);
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] :is(.comfy-lora-controls,.comfy-lora-actions) {
-  gap:9px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-lora-controls [data-lora-action="apply"] {
-  color:var(--studio-primary-ink);
-  background:var(--studio-primary-fill);
-  border-color:transparent;
-}
-
 /* Native dialogs share controls and tone; scroll and explicit reload stay native. */
+/* The native iframe remains attached; only the surrounding AWIW tools change. */
+:root[data-ui=studio][data-studio-page=comfy-workspace]{
+ & body.comfy-native-page .workspace-primary{padding:0;gap:0;overflow:hidden}
+ & body.comfy-native-page #workspace-content{flex:0 0 auto;max-height:40%;overflow:auto}
+ & .comfy-canvas-toolbar{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:34px;padding:0;border:0;border-radius:0;background:transparent;flex-wrap:nowrap}
+ & .comfy-canvas-actions{margin-left:auto;display:flex;gap:5px;flex-wrap:nowrap}
+ & .comfy-canvas-toolbar .button{min-height:30px;padding:5px 8px;white-space:nowrap;font-size:12px;border:0;background:transparent;color:var(--muted)}
+ & .comfy-canvas-toolbar .button .icon{width:14px;height:14px}
+ & .comfy-node-pack-trigger{max-width:220px;overflow:hidden;text-overflow:ellipsis;border-radius:7px!important;background:var(--info-bg,var(--surface-2))!important;color:var(--info,var(--muted))!important}
+ & .comfy-canvas-connection{max-width:110px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .comfy-canvas-surface{display:grid;grid-template-columns:minmax(0,1fr) 340px;flex:1;min-height:0;width:100%;margin:0;border:0;border-radius:0;background:var(--background);overflow:hidden}
+ & .comfy-canvas-surface[hidden]{display:none}
+ & .comfy-native-canvas{grid-column:1;grid-row:1;min-width:0;min-height:0;height:100%;width:100%;border:0}
+ & .comfy-canvas-offline{grid-column:1;grid-row:1;display:flex;align-items:center;justify-content:center;padding:28px;color:var(--muted);text-align:center}
+ & .comfy-canvas-offline[hidden]{display:none}
+ & .comfy-canvas-offline h2{font-size:18px;color:var(--ink)}& .comfy-canvas-offline p{font-size:13px;max-width:520px;line-height:1.7}
+ & .comfy-canvas-offline .icon{width:28px;height:28px}& .comfy-canvas-offline .button .icon{width:14px;height:14px}
+ & .comfy-workflow-sidebar{display:flex;flex-direction:column;grid-column:2;grid-row:1;min-width:0;min-height:0;border-left:1px solid var(--line);background:var(--surface)}
+ & .comfy-workflow-sidebar>header{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:10px 20px;gap:12px;font-size:13px}
+ & .comfy-workflow-sidebar>header .button{display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:4px;border:0;background:transparent}
+ & .comfy-workflow-sidebar>header .icon{width:15px;height:15px}
+ & .comfy-workflow-tools-body{flex:1;min-height:0;padding:0 20px;overflow:auto}
+ & .comfy-workflow-tools-body nav{display:grid;gap:3px;margin-bottom:20px}
+ & .comfy-workflow-tools-body nav button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:var(--ink);font-size:12px;text-align:left;cursor:pointer}
+ & .comfy-workflow-tools-body nav button:hover{background:var(--surface-3)}& .comfy-workflow-tools-body nav .icon{width:14px;height:14px;color:var(--subtle)}
+ & .comfy-workflow-tools-body>section{padding:18px 0;border-top:1px solid var(--line-weak);font-size:12px}
+ & .comfy-workflow-tools-body h3{font-size:13px;margin:0 0 12px}& .comfy-workflow-tools-body p,& .comfy-workflow-tools-body small{font-size:11px;line-height:1.7;color:var(--muted)}
+ & .comfy-workflow-tools-body dl{display:grid;gap:8px;margin:0 0 12px}& .comfy-workflow-tools-body dl>div{display:flex;justify-content:space-between;gap:12px}& .comfy-workflow-tools-body dt{color:var(--subtle)}& .comfy-workflow-tools-body dd{margin:0;font:12px Consolas,monospace}
+ & .comfy-workflow-diagnostic{padding:9px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+ & [data-canvas-last-check] .status-pill:not(.success){background:var(--warning-bg);color:var(--warning)}
+ & .comfy-workflow-sidebar>footer{padding:14px 20px 18px}& .comfy-workflow-sidebar>footer .button{width:100%;min-height:42px;background:var(--action-fill);color:var(--on-accent);border:0;font-size:13px;font-weight:600}
+ & .comfy-canvas-surface[data-tools-collapsed=true]{grid-template-columns:minmax(0,1fr) 44px}
+ & [data-tools-collapsed=true] .comfy-workflow-sidebar>header{padding:10px 8px;justify-content:center}
+ & [data-tools-collapsed=true] .comfy-workflow-sidebar>header strong,& [data-tools-collapsed=true] .comfy-workflow-tools-body,& [data-tools-collapsed=true] .comfy-workflow-sidebar>footer{display:none}
+ & [data-tools-collapsed=true] .comfy-workflow-sidebar>header .icon{transform:rotate(180deg)}
+ & .comfy-workflow-import{margin:12px 14px;border-radius:8px;background:var(--info-bg,var(--surface-2));border:0}
+ & .comfy-execution{font-size:11px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+}
+@media(max-width:1500px){:root[data-ui=studio][data-studio-page=comfy-workspace]{& .comfy-canvas-surface{grid-template-columns:minmax(0,1fr) 300px}& .comfy-workflow-tools-body{padding:0 16px}& .comfy-canvas-connection{display:none}& .comfy-canvas-toolbar .button>span:not([data-canvas-nodes-label]){display:none}}}
+@media(max-width:1000px){:root[data-ui=studio][data-studio-page=comfy-workspace]{& .comfy-canvas-surface{grid-template-columns:minmax(0,1fr) 260px}& .comfy-node-pack-trigger{max-width:170px;font-size:11px}& .comfy-workflow-sidebar>header,& .comfy-workflow-sidebar>footer{padding-inline:12px}}}
 :root[data-ui="studio"][data-studio-page="comfy-workspace"] :is(.comfy-canvas-reload-dialog,.comfy-template-dialog,.comfy-node-pack-dialog,.comfy-workflow-check-dialog,.comfy-prompt-dialog) {
   background:var(--studio-card);
   color:var(--ink);
@@ -169,232 +89,4 @@
 :root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-node-pack-state[data-state="ready"] {
   background:var(--studio-ready-fill);
   color:var(--ink);
-}
-
-/* Console keeps persistent transcript, unsent command and saved-command drawer. */
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal {
-  border:1px solid var(--line);
-  border-radius:14px;
-  background:var(--studio-card);
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-toolbar {
-  padding:13px 16px;
-  min-height:58px;
-  gap:10px 14px;
-  background:linear-gradient(135deg,var(--studio-card),var(--studio-card-alt));
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-session {
-  flex-basis:240px;
-  gap:9px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-session > span {
-  color:var(--muted);
-  font-size:11px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] [data-terminal-single-session] {
-  font-size:13px;
-  font-weight:600;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal .button {
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  gap:6px;
-  min-height:34px;
-  padding:7px 10px;
-  border:1px solid var(--line);
-  border-radius:7px;
-  background:var(--studio-button);
-  color:var(--muted);
-  font-size:12px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal .button:hover:not(:disabled) {
-  background:var(--studio-hover);
-  color:var(--ink);
-  border-color:var(--border-strong);
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal .button > .icon {
-  flex:none;
-  width:14px;
-  height:14px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal .button[data-terminal-action="create"] {
-  background:color-mix(in srgb,var(--studio-blue) 20%,var(--studio-button));
-  color:var(--ink);
-  border-color:transparent;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal .button[data-terminal-action="interrupt"]:not(:disabled) {
-  background:color-mix(in srgb,var(--studio-amber) 20%,var(--studio-button));
-  color:var(--ink);
-  border-color:transparent;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal .button[data-terminal-action="delete-session"]:not(:disabled) {
-  background:color-mix(in srgb,var(--studio-red) 17%,var(--studio-button));
-  color:var(--ink);
-  border-color:transparent;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] [data-terminal-status] {
-  padding:5px 8px;
-  border-radius:5px;
-  font-size:10px;
-  color:var(--muted);
-  background:var(--studio-input);
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] [data-terminal-status][data-state="ready"] {
-  color:var(--ink);
-  background:var(--studio-ready-fill);
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] [data-terminal-status]:is([data-state="starting"],[data-state="running"],[data-state="interrupting"]) {
-  color:var(--ink);
-  background:color-mix(in srgb,var(--studio-amber) 20%,var(--studio-input));
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-location code {
-  padding:4px 7px;
-  border-radius:5px;
-  background:var(--studio-input);
-  color:var(--muted);
-  font-size:11px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-location code:empty {
-  display:none;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-output-tools {
-  min-height:46px;
-  padding:7px 16px;
-  gap:8px 12px;
-  background:var(--studio-card-alt);
-  font-size:12px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-output-tools .button[aria-expanded="true"],
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-output-tools .button[aria-expanded="true"]:is(:hover,:focus-visible) {
-  border-color:transparent;
-  background:var(--studio-selection-fill);
-  color:var(--studio-selection-ink);
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-output {
-  padding:16px;
-  background:var(--studio-input);
-  color:var(--ink);
-  font:13px/1.75 "Cascadia Code","Cascadia Mono",Consolas,monospace;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-composer {
-  padding:12px 16px;
-  background:var(--studio-card);
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-composer form {
-  gap:12px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-composer .field > span {
-  font-size:11px;
-  color:var(--muted);
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal :is(input:not([type="checkbox"]),select) {
-  min-height:36px;
-  padding:8px 10px;
-  border:1px solid var(--line);
-  border-radius:7px;
-  background:var(--studio-input);
-  color:var(--ink);
-  font-size:12px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-composer [data-terminal-command] {
-  font:13px/1.5 "Cascadia Code","Cascadia Mono",Consolas,monospace;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal .button[data-terminal-submit] {
-  min-height:36px;
-  background:var(--studio-primary-fill);
-  color:var(--studio-primary-ink);
-  border-color:transparent;
-  font-weight:600;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal .button[data-terminal-submit]:hover:not(:disabled) {
-  background:var(--studio-primary-hover);
-  color:var(--studio-primary-ink);
-  border-color:transparent;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] :is(.comfy-terminal-notice,.comfy-terminal-removed) {
-  padding:9px 16px;
-  background:color-mix(in srgb,var(--studio-amber) 10%,var(--studio-card));
-  color:var(--muted);
-  font-size:11px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-reuse-region .comfy-region-main {
-  background:var(--studio-card);
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-reuse-region .comfy-region-heading {
-  padding:0 13px;
-  height:46px;
-  min-height:46px;
-  flex-basis:46px;
-  background:var(--studio-card-alt);
-  font-size:12px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-reuse-content {
-  padding:14px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-saved-row {
-  padding:5px 0;
-  gap:7px;
-}
-:root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-saved-row > .button:first-child {
-  justify-content:flex-start;
-  background:var(--studio-input);
-  color:var(--ink);
-}
-
-/* Nested process choices use the shared selection surface in the light theme;
-   native checkboxes, spacing and the existing dark layout stay unchanged. */
-:root[data-ui="studio"][data-theme="light"][data-studio-page="comfy-workspace"] .comfy-template-option-block:has(>.comfy-template-text-option input:checked) {
-  color:var(--studio-selection-ink);
-  background:var(--studio-selection-fill);
-}
-
-@media (max-width:1100px) {
-  :root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar .comfy-canvas-view-tools .button {
-    width:34px;
-    padding:7px;
-  }
-  :root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-view-tools .button > span {
-    display:none;
-  }
-}
-@media (max-width:760px) {
-  :root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar {
-    padding:9px 10px;
-    gap:9px;
-  }
-  :root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar > .comfy-canvas-actions {
-    flex:1 1 100%;
-    margin-left:0;
-    justify-content:space-between;
-  }
-  :root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-connection {
-    max-width:100%;
-  }
-  :root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-surface {
-    margin:10px 14px 14px;
-  }
-  :root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-toolbar {
-    padding:11px 12px;
-  }
-  :root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-session-actions {
-    flex:1 1 100%;
-    justify-content:flex-start;
-  }
-  :root[data-ui="studio"][data-studio-page="comfy-console"] :is(.comfy-terminal-output-tools,.comfy-terminal-composer) {
-    padding-inline:12px;
-  }
-}
-@media (max-width:480px) {
-  :root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-toolbar .button {
-    padding:6px 8px;
-    font-size:11px;
-  }
-  :root[data-ui="studio"][data-studio-page="comfy-workspace"] .comfy-canvas-view-tools {
-    padding-inline-start:0;
-    border:0;
-  }
-  :root[data-ui="studio"][data-studio-page="comfy-console"] .comfy-terminal-composer form {
-    grid-template-columns:minmax(0,1fr);
-  }
 }

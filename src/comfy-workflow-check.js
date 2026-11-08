@@ -3,7 +3,7 @@ import './locales/comfy-workflow-check.js';
 const tr = (key, values) => t(`comfyWorkflowCheck.${key}`, values);
 const byteLimit = 3500000;
 
-export function createComfyWorkflowCheck({ api, esc, toast = () => {} }) {
+export function createComfyWorkflowCheck({ api, esc, toast = () => {}, onResult = (_report, _environmentId) => {} }) {
   let host, environment, dialog, opener, controller, revision = 0, busy = false;
   const node = name => dialog?.querySelector(`[data-workflow-check-${name}]`);
   function button() {
@@ -40,7 +40,7 @@ export function createComfyWorkflowCheck({ api, esc, toast = () => {} }) {
     busy = true; button();
     try {
       const report = await api(`/environments/${encodeURIComponent(environmentId)}/validate-workflow`, { workflow });
-      if (dialog && own === revision && environment?.id === environmentId) renderResult(report);
+      if (dialog && own === revision && environment?.id === environmentId) {renderResult(report);onResult(report,environmentId);}
     } catch (error) {
       if (dialog && own === revision) node('error').textContent = error.message;
     } finally { if (dialog && own === revision) { busy = false; button(); } }

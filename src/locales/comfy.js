@@ -1,5 +1,9 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('comfy', {
+  en:{importTitle:'Import from another installation',registeredEnvironments:'Registered environments',localEnvironment:'Local',remoteEnvironment:'Remote',newInstallation:'Install a new ComfyUI',newInstallationHelp:'Install the official runtime in a new folder.',remoteEditTitle:'Edit remote connection',remoteKeepToken:'Keep saved token',remoteNoToken:'No saved token',remoteReplaceToken:'Replace token',remoteNewToken:'New access token'},
+  ko:{importTitle:'다른 설치에서 자료 가져오기',registeredEnvironments:'등록된 환경',localEnvironment:'로컬',remoteEnvironment:'원격',newInstallation:'새 ComfyUI 설치',newInstallationHelp:'새 폴더에 공식 실행 환경을 설치해요.',remoteEditTitle:'원격 연결 수정',remoteKeepToken:'저장된 토큰 유지',remoteNoToken:'저장된 토큰 없음',remoteReplaceToken:'토큰 교체',remoteNewToken:'새 접근 토큰'}
+});
+registerMessages('comfy', {
   en: {
     'studioTitle_launcher':'Runtime launcher', 'studioHelp_launcher':'Choose an environment, configure a launch, and follow its output.',
     'studioTitle_workspace':'Workflow workspace', 'studioHelp_workspace':'Build and inspect workflows in your connected ComfyUI canvas.',

@@ -113,7 +113,7 @@ export function createComfyNodePack({api,esc,toast=()=>{},onLauncher=()=>{},onRe
     const request=(async()=>{try{const data=await Promise.resolve().then(()=>api(`${url}/update`,{reviewId}));if(own!==epoch)return false;accept(data);if(data.updatedNow!==true||current.state!=='installed')throw new Error(tr('updateUnconfirmed'));review=null;toast(tr('updatedToast'));return true;}catch(failure){if(own!==epoch)return false;review=null;current=emptyStatus();error=tr('updateFailed');errorDetail=failure?.message||'';return false;}finally{if(own===epoch){phase='idle';pending=null;publish();paint();}}})();pending=request;return request;
   }
   async function openGuide(){
-    if(mutating()||guidePending||!dialog)return;const own=epoch,opened=dialog;guidePending=true;paint();
+    if(mutating()||guidePending||!host?.isConnected)return;if(!dialog)open({check:false});if(!dialog)return;const own=epoch,opened=dialog;guidePending=true;paint();
     try{if(!guide){const module=await loadGuide();if(own!==epoch)return;guide=module.createComfyNodeGuide();}if(own===epoch&&host?.isConnected&&dialog===opened){guidePending=false;paint();dialog.querySelector('[data-node-pack="guide"]')?.focus();guide.open();}}catch(failure){if(own===epoch)toast(tr('guideFailed'));}finally{if(own===epoch&&guidePending){guidePending=false;paint();}}
   }
   async function ensureReady(){
@@ -147,5 +147,5 @@ export function createComfyNodePack({api,esc,toast=()=>{},onLauncher=()=>{},onRe
     },{signal:events.signal});
     void refresh();
   }
-  return {mount,unmount,setEnvironment,refresh,open,ensureReady,get status(){return {...current,checking:phase==='checking',installing:phase==='installing',updating:phase==='updating'};}};
+  return {mount,unmount,setEnvironment,refresh,open,openGuide,ensureReady,get status(){return {...current,checking:phase==='checking',installing:phase==='installing',updating:phase==='updating'};}};
 }

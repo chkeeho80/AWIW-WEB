@@ -2,7 +2,7 @@ import { t, getLocale } from './i18n.js';
 import './locales/comfy-launcher.js';
 import { createFolderPicker } from './folder-picker.js';
 import { formatComfyLogEntries } from './comfy-launcher-log-format.js';
-import { createComfyRegionPanel } from './comfy-region-panel.js';
+import {launcherIsRemote,launcherConfigurationChanges,launcherMetrics,launcherStartupMilestones,launcherLogLabel} from './comfy-launcher-presentation.js';
 import { logicalRect, logicalViewport } from './ui-geometry.js';
 export { cleanComfyOutput, classifyComfyOutput, formatComfyLogLines, formatComfyLogEntries } from './comfy-launcher-log-format.js';
 const tr = (key, values) => t('comfyLauncher.' + key, values);
@@ -11,10 +11,10 @@ const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const quote = args => args.map(value => /\s|"/.test(value) ? JSON.stringify(value) : value).join(' ');
 export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toast = () => {}, onChange = () => {}, getEnvironment = () => null, renderEnvironment = () => '', confirm = message => globalThis.confirm(message), clipboard = value => navigator.clipboard.writeText(value), chooseFolder, folderPicker } = {}) {
   const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
-  const state = { loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,pathsOpen:false,advancedOpen:false,yamlOpen:false,overrideOpen:false,presetName:'',preview:null,scriptPath:'',modelRoot:'',notice:'',logRunId:'',stream:'all',filter:'',follow:true,picking:false };
+  const state = { loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,pathsOpen:true,advancedOpen:false,yamlOpen:false,overrideOpen:false,presetName:'',preview:null,scriptPath:'',modelRoot:'',notice:'',logRunId:'',stream:'all',level:'all',filter:'',follow:true,picking:false };
   let host, controller, timer, epoch=0, refreshTask=null, runtimeMutation=null, logRevision=0, envId='', logSignature='', layoutObserver, capabilityRefreshRequested=false;
   const picker=folderPicker||createFolderPicker({esc,icon});
-  const optionsRegion=createComfyRegionPanel({key:'launcher-options',label:()=>tr('options'),defaultWidth:480,min:340,max:720,maxRatio:.55});
+
   const pickFolder=chooseFolder||((options)=>picker.choose(options));
   const route = action => `/environments/${encodeURIComponent(envId)}/${action}`;
   const selected = () => state.options?.presets?.find(item=>item.id===state.options.selectedPresetId);
@@ -23,12 +23,24 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   const button = (label, action, {primary=false,disabled=false,value=''}={}) => `<button type="button" class="button ${primary?'primary':''}" data-cl-action="${action}" data-value="${esc(value)}" ${disabled||state.busy?'disabled':''}>${esc(label)}</button>`;
   const textField = (label,key,value,placeholder='') => `<label class="field"><span>${esc(label)}</span><input data-cl-field="${key}" value="${esc(value)}" placeholder="${esc(placeholder)}"></label>`;
   const stamp = value => value ? new Date(value).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '';
-  function statusView() {
-    const r=runtime();
-    const status=state.loaded?r.state||'stopped':'loading';
-    const label=tr('status_'+(status==='starting-slow'?'starting':status));
-    return `<div class="cl-runtime-heading"><div><h2>${tr('title')}</h2><div class="cl-status"><span class="status-pill ${r.state==='running'?'success':''}" title="${esc(tr(status))}" role="status">${esc(label)}</span>${r.pid?`<span class="muted small">PID ${r.pid}</span>`:''}${r.state==='failed'&&r.exitCode!=null?`<span class="muted small">${tr('exitCode')}: ${esc(r.exitCode)}</span>`:''}</div></div><div class="cl-actions">${r.owned?button(tr('restart'),'restart',{disabled:r.state==='stopping'})+button(tr('stop'),'stop',{disabled:r.state==='stopping'}):button(tr(dirty()?'startOnce':'start'),'start',{primary:true,disabled:!state.loaded})}${button(tr('refresh'),'refresh')}</div></div>`;
+  function statusView(){
+    if(launcherIsRemote(getEnvironment()))return `<div class="cl-runtime-heading"><div><div class="cl-runtime-title"><h2>${esc(getEnvironment().name||tr('title'))}</h2><span class="status-pill ${getEnvironment().connection==='connected'?'success':''}">${esc(getEnvironment().connection||'')}</span></div><code class="cl-runtime-location">${esc(getEnvironment().url)}</code></div><button type="button" class="button" data-comfy="check">${esc(tr('refresh'))}</button></div>`;
+    const r=runtime(),env=getEnvironment()||{},status=state.loaded?r.state||'stopped':'loading',label=tr('status_'+(status==='starting-slow'?'starting':status));
+    return `<div class="cl-runtime-heading"><div><div class="cl-runtime-title"><h2>${esc(env.name||tr('title'))}</h2><span class="status-pill ${r.state==='running'?'success':''}" data-state="${esc(r.state||'stopped')}" title="${esc(tr(status))}" role="status">${esc(label)}</span></div><code class="cl-runtime-location" title="${esc(env.root||env.url||'')}">${esc(env.root||env.url||'')}</code></div><div class="cl-actions"><button type="button" class="button" data-comfy="workspace">${esc(tr('workspace'))}</button>${r.owned?button(tr('restart'),'restart',{disabled:r.state==='stopping'})+button(tr('stop'),'stop',{disabled:r.state==='stopping'}):button(tr(dirty()?'startOnce':'start'),'start',{primary:true,disabled:!state.loaded})}${button(tr('refresh'),'refresh')}</div></div>`;
   }
+  function metricsView(){
+    const facts=launcherMetrics(getEnvironment(),runtime()),gb=value=>(value/1073741824).toFixed(1),empty=tr('noMeasurement');
+    const memory=(used,total)=>total!==null?`<strong>${used===null?'—':gb(used)} <small>/ ${gb(total)} GB</small></strong>${used!==null?`<progress max="${total}" value="${used}"></progress>`:''}`:`<strong class="cl-metric-empty">${esc(empty)}</strong>`;
+    return `<div class="cl-metric"><span title="${esc(facts.device)}">${esc(facts.device||tr('metricsGpu'))}</span>${memory(facts.vramUsed,facts.vramTotal)}</div><div class="cl-metric"><span>${tr('metricsRam')}</span>${memory(facts.ramUsed,facts.ramTotal)}</div><div class="cl-metric"><span>${tr('metricsComfy')}</span><strong>${esc(facts.comfyVersion||'—')}</strong></div><div class="cl-metric"><span>${tr('metricsPython')}</span><strong title="${esc(facts.pythonVersion)}">${esc(facts.pythonVersion.split(/\s+/)[0]||'—')}</strong><small>${esc(facts.torchVersion)}</small></div><div class="cl-metric"><span>${tr('metricsProcess')}</span><strong>${facts.pid?'PID '+esc(facts.pid):'—'}</strong><small>${esc(facts.port)}</small></div>`;
+  }
+  function configurationFooter(){const changes=launcherConfigurationChanges(state.draft,runtime());return `<div class="cl-configuration-summary" ${changes.length?'data-changed':''}><strong>${esc(changes.length?tr('changedCount',{count:changes.length}):runtime().owned?tr('unchanged'):tr('nextStart'))}</strong>${changes.length?`<small>${changes.map(key=>esc(tr(key))).join(' · ')}</small>`:''}</div><div class="cl-actions">${button(tr('resetDraft'),'reset-draft',{disabled:!dirty()&&!changes.length})}${button(tr('saveAs'),'save-as',{disabled:!state.loaded})}</div>${runtime().owned?button(tr('applyRestart'),'restart',{primary:true,disabled:runtime().state==='stopping'}):button(tr('startOnce'),'start',{primary:true,disabled:!state.loaded})}`;}
+  function paintConfiguration(){
+    const changes=launcherConfigurationChanges(state.draft,runtime());
+    for(const field of host?.querySelectorAll?.('[data-cl-field]')||[]){const label=field.closest?.('label');if(label)label.toggleAttribute('data-cl-changed',changes.includes(field.dataset.clField));}
+    const footer=host?.querySelector('[data-cl-configuration-footer]');if(footer)footer.innerHTML=configurationFooter();
+  }
+  function recentRunsView(){return `<h3>${esc(tr('recentRuns'))}</h3>${(state.snapshot?.history||[]).slice(0,4).map(run=>`<button type="button" data-cl-action="view-run" data-value="${esc(run.id)}" class="cl-history-row" ${state.busy?'disabled':''}><time>${esc(stamp(run.startedAt))}</time><span data-state="${esc(run.state)}">${esc(tr(run.state))}${run.exitCode!=null?' · '+esc(run.exitCode):''}</span>${run.error?`<small>${esc(run.error)}</small>`:''}</button>`).join('')||`<small class="muted">${esc(tr('noHistory'))}</small>`}`;}
+  function startupView(){return launcherStartupMilestones(state.snapshot).map(row=>`<span class="cl-startup-step" title="${esc(row.text)}"><i></i>${esc(tr({python:'startupPython',nodes:'startupNodes',paths:'startupPaths',ready:'startupReady'}[row.kind]))}<time>${esc(row.at?new Date(row.at).toLocaleTimeString(getLocale()==='ko'?'ko-KR':'en-US',{hour12:false}):'')}</time></span>`).join('');}
   function runtimeNoticesView() {
     const r=runtime();
     return `${r.state==='starting-slow'?`<p class="cl-notice">${tr('slowHelp')}</p>`:''}${r.error?`<p class="cl-error" role="status">${esc(r.error)}</p>`:''}${r.logError?`<p class="cl-error">${tr('logError')}: ${esc(r.logError)}</p>`:''}`;
@@ -74,57 +86,52 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   function pathsView() {
     const defaultPath=modelPathInfo().defaultModelsDirectory||(getEnvironment()?.root?getEnvironment().root.replace(/[\\/]+$/,'')+'/models':'');
     const automatic=automaticConfigs(),added=configuredPaths();
-    return `<details data-cl-details="paths" ${state.pathsOpen?'open':''}><summary>${tr('paths')}</summary>
+    return `<details data-cl-details="paths" ${state.pathsOpen?'open':''}><summary title="${esc(tr('modelPathsPending'))}">${tr('paths')}</summary>
       <div class="cl-path-row">${textField(tr('outputDirectory'),'outputDirectory',state.draft.outputDirectory)}${button(tr('browse'),'browse',{value:'outputDirectory'})}</div>
       <section class="cl-model-path-section"><h3>${tr('defaultModelsDirectory')}</h3><div class="cl-default-model-path">${esc(defaultPath||tr('installationDefault'))}</div>
         <details class="cl-path-advanced" data-cl-details="override" ${state.overrideOpen||state.draft.modelsDirectory?'open':''}><summary>${tr('overrideModelsDirectory')}</summary><p class="muted small">${tr('modelsOverrideHelp')}</p><div class="cl-path-row">${textField(tr('modelsDirectory'),'modelsDirectory',state.draft.modelsDirectory,defaultPath)}${button(tr('browse'),'browse',{value:'modelsDirectory'})}</div>
           <div data-cl-override-actions ${state.draft.modelsDirectory?'':'hidden'}><p class="cl-path-warning">${tr('modelsOverrideActive')}</p><div class="cl-actions">${button(tr('useDefaultModels'),'clear-model-override')}${button(tr('convertToAdditional'),'convert-model-override')}</div></div>
         </details>
       </section>
-      <section class="cl-model-path-section"><div class="cl-model-path-heading"><h3>${tr('additionalModels')}</h3>${button(tr('addModelFolder'),'add-model-folder',{disabled:state.picking})}</div><p class="muted small">${tr('additionalModelsHelp')}</p>
+      <section class="cl-model-path-section"><div class="cl-model-path-heading"><h3 title="${esc(tr('additionalModelsHelp'))}">${tr('additionalModels')}</h3>${button(tr('addModelFolder'),'add-model-folder',{disabled:state.picking})}</div>
         ${automatic.length||added.length?`<ul class="cl-model-links">${automatic.map(entry=>modelPathCard(entry,true)).join('')}${added.map(entry=>modelPathCard(entry)).join('')}</ul>`:`<p class="cl-path-empty muted small">${tr('noAdditionalModels')}</p>`}
-        <p class="muted small">${tr('modelPathsPending')}</p>
         <details class="cl-path-advanced" data-cl-details="yaml" ${state.yamlOpen?'open':''}><summary>${tr('advancedModelYaml')}</summary><label class="field"><span>${tr('extraModelPathsConfigs')}</span><textarea rows="3" data-cl-field="extraModelPathsConfigs">${esc(state.draft.extraModelPathsConfigs.join('\n'))}</textarea><small class="muted">${tr('yamlHelp')}</small></label></details>
       </section></details>`;
   }
   function optionsView() {
-    const environment=`<div data-cl-environment>${renderEnvironment()}</div>`;
-    if(!state.loaded)return environment+`<p class="muted">${tr('loading')}</p>`;
+    if(!state.loaded)return `<p class="muted">${tr('loading')}</p>`;
     const opts=state.options,preset=selected();
-    return environment+`<section class="cl-launch-card"><h3>${esc(tr('configurationTitle'))}</h3><div class="cl-preset-bar"><label class="field"><span>${tr('preset')}</span><select data-cl-preset>${opts.presets.map(item=>`<option value="${esc(item.id)}" ${item.id===opts.selectedPresetId?'selected':''}>${esc(item.builtin?tr('defaults'):item.name)}${item.id===opts.defaultPresetId?' · '+tr('default'):''}</option>`).join('')}</select></label><span class="cl-dirty muted small" data-cl-dirty>${dirty()?tr('unsaved'):''}</span></div>
-      <div class="cl-options"><p class="muted small">${tr(!state.options.capabilities.known?'unknownCatalog':state.options.capabilities.dependencyCheck==='sage-managed-receipt'?'managedCapabilityHelp':'capabilityHelp')}</p>
+    return `<section class="cl-launch-card"><h3>${esc(tr('configurationTitle'))}</h3><div class="cl-preset-bar"><label class="field"><span>${tr('preset')}</span><select data-cl-preset>${opts.presets.map(item=>`<option value="${esc(item.id)}" ${item.id===opts.selectedPresetId?'selected':''}>${esc(item.builtin?tr('defaults'):item.name)}${item.id===opts.defaultPresetId?' · '+tr('default'):''}</option>`).join('')}</select></label><span class="cl-dirty muted small" data-cl-dirty>${dirty()?tr('unsaved'):''}</span></div>
+      <div class="cl-options">
         <div class="cl-option-grid">${optionSelect('memory')}${optionSelect('manager')}${optionSelect('attention')}${optionSelect('previewMethod')}</div>
-        <div data-cl-option-help>${optionHelp()}</div>
+        <details class="cl-option-guidance"><summary>${esc(tr('optionGuidance'))}</summary><p class="muted small">${tr(!state.options.capabilities.known?'unknownCatalog':state.options.capabilities.dependencyCheck==='sage-managed-receipt'?'managedCapabilityHelp':'capabilityHelp')}</p><div data-cl-option-help>${optionHelp()}</div></details>
         <label class="cl-checkbox"><input type="checkbox" data-cl-field="disableSmartMemory" ${state.draft.disableSmartMemory?'checked':''} ${opts.capabilities.flags.includes('--disable-smart-memory')?'':'disabled'}>${tr('smartMemory')}</label>${pathsView()}
         <details data-cl-details="advanced" ${state.advancedOpen?'open':''}><summary>${tr('advanced')}</summary>
           ${textField(tr('advancedArguments'),'advancedArguments',state.draft.advancedArguments,'--reserve-vram 2')}<p class="muted small">${tr('advancedHelp')}</p>
           ${opts.capabilities.flags.includes('--vram-headroom')?`<p class="muted small">${tr('headroomHelp')}</p>`:''}
           <div class="cl-path-row">${textField(tr('scriptPath'),'scriptPath',state.scriptPath)}${button(tr('importScript'),'import-script')}</div><p class="muted small">${tr('scriptHelp')}</p>
         </details>
-        <div class="cl-preset-save">${textField(tr('presetName'),'presetName',state.presetName)}<div class="cl-actions">${button(tr('saveAs'),'save-as')}${button(tr('update'),'update',{disabled:preset?.builtin})}${button(tr('setDefault'),'set-default',{disabled:preset?.id===opts.defaultPresetId})}${button(tr('delete'),'delete',{disabled:preset?.builtin})}</div></div>
-        <p class="muted small">${tr(preset?.builtin?'builtinHint':'defaultHint')}</p><div class="cl-actions">${button(tr('preview'),'preview')}${runtime().owned?button(tr('applyRestart'),'restart',{primary:true,disabled:runtime().state==='stopping'}):button(tr('startOnce'),'start',{primary:true})}</div>
+        <details class="cl-preset-details"><summary>${esc(tr('presetActions'))}</summary><div class="cl-preset-save">${textField(tr('presetName'),'presetName',state.presetName)}<div class="cl-actions">${button(tr('saveAs'),'save-as')}${button(tr('update'),'update',{disabled:preset?.builtin})}${button(tr('setDefault'),'set-default',{disabled:preset?.id===opts.defaultPresetId})}${button(tr('delete'),'delete',{disabled:preset?.builtin})}</div></div></details>
+        <details class="cl-option-guidance"><summary>${esc(tr('preview'))}</summary><p class="muted small">${tr(preset?.builtin?'builtinHint':'defaultHint')}</p>${button(tr('preview'),'preview')}</details>
       </div></section>`;
   }
   function previewView() {
     if(!state.preview)return '';
     return `<section class="cl-review" aria-label="${tr('review')}"><h3>${tr('review')}</h3><pre>${esc(quote(state.preview.command))}</pre>${(state.preview.warnings||[]).map(warning=>`<p class="muted small">${esc(warning)}</p>`).join('')}<div class="cl-actions">${button(tr('close'),'cancel-preview')}</div></section>`;
   }
-  function filteredLogs() { return formatComfyLogEntries(state.snapshot?.logs?.entries||[],esc).filter(row=>(state.stream==='all'||row.stream===state.stream)&&(!state.filter||row.text.toLowerCase().includes(state.filter.toLowerCase()))); }
+  function filteredLogs() { return formatComfyLogEntries(state.snapshot?.logs?.entries||[],esc).filter(row=>(state.stream==='all'||row.stream===state.stream)&&(state.level==='all'||row.level===state.level)&&(!state.filter||row.text.toLowerCase().includes(state.filter.toLowerCase()))); }
   function logLines() {
     const rows=filteredLogs();
     return rows.length?rows.map(row=>{
-      return `<div class="cl-log-line cl-log-${esc(row.stream)}${row.level?' cl-level-'+row.level:''}"><time>${esc(new Date(row.at).toLocaleTimeString(getLocale()==='ko'?'ko-KR':'en-US',{hour12:false}))}</time><span class="cl-log-stream">${esc(row.stream)}</span><span class="cl-log-message">${row.html}</span></div>`;
+      return `<div class="cl-log-line cl-log-${esc(row.stream)}${row.level?' cl-level-'+row.level:''}"><time>${esc(new Date(row.at).toLocaleTimeString(getLocale()==='ko'?'ko-KR':'en-US',{hour12:false}))}</time><span class="cl-log-stream">${esc(launcherLogLabel(row))}</span><span class="cl-log-message">${row.html}${['warning','error'].includes(row.level)&&/custom.nodes?|IMPORT FAILED|No module named/i.test(row.text)?` <a href="#comfy/custom-nodes">${esc(tr('viewNodeWarnings'))}</a>`:''}</span></div>`;
     }).join(''):`<p class="muted">${tr(state.snapshot?.logs?.entries?.length?'noMatches':'noLogs')}</p>`;
   }
   function historyOptions() { return `<option value="">${tr('current')}</option>${(state.snapshot?.history||[]).map(run=>`<option value="${esc(run.id)}" ${state.logRunId===run.id?'selected':''}>${esc(stamp(run.startedAt))} · ${esc(tr(run.state))}${run.presetName?' · '+esc(run.presetName):''}</option>`).join('')}`; }
-  function logsView() {
-    const logId=state.snapshot?.logs?.runId, url=envId&&logId?'/api/comfy'+route('runtime/log-file')+'?runId='+encodeURIComponent(logId):'';
-    return `<section class="cl-logs"><div class="cl-runtime-heading"><div><h2 title="${esc(tr('logsHelp'))}">${tr('logs')}</h2></div><div class="cl-actions"><a class="button" href="#activity/all?domain=comfy&amp;scope=comfy-runtime">${tr('activityHistory')}</a>${button(tr('copy'),'copy',{disabled:!logId})}<a class="button ${logId?'':'cl-disabled'}" data-cl-download ${url?`href="${esc(url)}" download="comfy-${esc(logId)}.log"`:'aria-disabled="true"'}>${tr('download')}</a></div></div><div class="cl-log-tools"><label class="field"><span>${tr('history')}</span><select data-cl-history>${historyOptions()}</select></label><label class="field"><span>${tr('filter')}</span><input data-cl-log-filter value="${esc(state.filter)}" placeholder="${tr('filter')}"></label><select data-cl-stream aria-label="${tr('all')}">${['all','stdout','stderr','system'].map(value=>`<option value="${value}" ${state.stream===value?'selected':''}>${tr(value)}</option>`).join('')}</select><label class="cl-checkbox"><input type="checkbox" data-cl-follow ${state.follow?'checked':''}>${tr('follow')}</label></div><div class="cl-log-content" data-cl-log-content tabindex="0" aria-label="${tr('logs')}">${logLines()}</div><div class="cl-log-path muted small" data-cl-log-path>${esc(state.snapshot?.logs?.path||'')}</div></section>`;
+  function logsView(){
+    const logId=state.snapshot?.logs?.runId,url=envId&&logId?'/api/comfy'+route('runtime/log-file')+'?runId='+encodeURIComponent(logId):'',rows=formatComfyLogEntries(state.snapshot?.logs?.entries||[],esc);
+    return `<section class="cl-logs"><header class="cl-log-heading"><h2>${esc(tr('outputTitle'))}</h2><div class="cl-level-filters">${['all','warning','error'].map(level=>`<button type="button" data-cl-action="level" data-value="${level}" aria-pressed="${state.level===level}">${esc(tr({all:'all',warning:'warnings',error:'errors'}[level]))}${level==='all'?'':' '+rows.filter(row=>row.level===level).length}</button>`).join('')}</div><div class="cl-actions">${button(tr('copy'),'copy',{disabled:!logId})}<a class="button ${logId?'':'cl-disabled'}" data-cl-download ${url?`href="${esc(url)}" download="comfy-${esc(logId)}.log"`:'aria-disabled="true"'}>${esc(tr('download'))}</a></div></header><div class="cl-startup-summary" data-cl-startup-summary>${startupView()}</div><div class="cl-log-tools"><select data-cl-history aria-label="${esc(tr('history'))}">${historyOptions()}</select><input data-cl-log-filter value="${esc(state.filter)}" placeholder="${esc(tr('filter'))}" aria-label="${esc(tr('filter'))}"><select data-cl-stream aria-label="${esc(tr('stream'))}" title="${esc(tr('stream'))}">${['all','stdout','stderr','system'].map(value=>`<option value="${value}" ${state.stream===value?'selected':''}>${esc(tr(value==='all'?'allStreams':value))}</option>`).join('')}</select><label class="cl-checkbox" title="${esc(tr('follow'))}"><input type="checkbox" data-cl-follow aria-label="${esc(tr('follow'))}" ${state.follow?'checked':''}>${esc(tr('followShort'))}</label><a href="#activity/all?domain=comfy&amp;scope=comfy-runtime" title="${esc(tr('activityHistory'))}">${esc(tr('activityHistory'))}</a></div><div class="cl-log-content" data-cl-log-content tabindex="0" aria-label="${esc(tr('logs'))}">${logLines()}</div><div class="cl-log-path muted small" data-cl-log-path>${esc(state.snapshot?.logs?.path||'')}</div></section>`;
   }
-  function render() {
-    if(!getEnvironment()?.id)return `<div data-cl-environment>${renderEnvironment()}</div><p class="muted">${tr('noEnv')}</p>`;
-    return `<div class="comfy-launcher-runtime" ${optionsRegion.layoutAttributes()}>${optionsRegion.render({id:'comfy-launcher-options',className:'cl-runtime',headerContent:`<div data-cl-status>${statusView()}</div>`,content:`<div class="cl-controls-scroll" role="region" aria-label="${esc(tr('options'))}" tabindex="0"><div data-cl-runtime-notices>${runtimeNoticesView()}</div><div data-cl-error>${state.error?`<p class="cl-error" role="alert">${esc(state.error)}</p>`:''}</div>${state.notice?`<p class="cl-notice">${esc(state.notice)}</p>`:''}<div data-cl-options>${optionsView()}</div><div data-cl-preview>${previewView()}</div></div>`})}${logsView()}</div>`;
-  }
+  function render(){if(!getEnvironment()?.id)return `<div data-cl-environment>${renderEnvironment()}</div><p class="muted">${esc(tr('noEnv'))}</p>`;if(launcherIsRemote(getEnvironment()))return `<div class="comfy-launcher-runtime cl-studio-frame cl-remote-frame"><aside class="cl-environments"><div data-cl-environment>${renderEnvironment()}</div></aside><section class="cl-stage"><div data-cl-status>${statusView()}</div><div class="cl-remote-notice"><h3>${esc(tr('remoteTitle'))}</h3><p>${esc(tr('remoteHelp'))}</p><code>${esc(getEnvironment().url)}</code><p>${esc(tr(getEnvironment().hasToken?'remoteTokenSaved':'remoteNoToken'))}</p><div class="cl-actions"><button type="button" class="button" data-comfy="edit-env">${esc(tr('remoteEdit'))}</button><button type="button" class="button" data-comfy="workspace">${esc(tr('workspace'))}</button></div></div></section></div>`;return `<div class="comfy-launcher-runtime cl-studio-frame"><aside class="cl-environments"><div data-cl-environment>${renderEnvironment()}</div></aside><section class="cl-stage"><div data-cl-status>${statusView()}</div><div class="cl-metrics" data-cl-metrics>${metricsView()}</div><div data-cl-runtime-notices>${runtimeNoticesView()}</div><div data-cl-error>${state.error?`<p class="cl-error" role="alert">${esc(state.error)}</p>`:''}</div>${state.notice?`<p class="cl-notice">${esc(state.notice)}</p>`:''}${logsView()}</section><aside class="cl-runtime"><div class="cl-controls-scroll" role="region" aria-label="${esc(tr('options'))}" tabindex="0"><div data-cl-options>${optionsView()}</div><section class="cl-recent-runs" data-cl-recent-runs>${recentRunsView()}</section><div data-cl-preview>${previewView()}</div></div><footer class="cl-configuration-footer" data-cl-configuration-footer>${configurationFooter()}</footer></aside></div>`;}
   function fitLayout() {
     const layout=host?.querySelector('.comfy-launcher-runtime');
     if(!layout?.getBoundingClientRect||!layout.style)return;
@@ -140,7 +147,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     const controlsTop=host.querySelector('.cl-controls-scroll')?.scrollTop||0;
     const logsTop=host.querySelector('[data-cl-log-content]')?.scrollTop||0;
     host.innerHTML=render();logSignature='';
-    optionsRegion.restore(host);
+    paintConfiguration();
     const controls=host.querySelector('.cl-controls-scroll');if(controls)controls.scrollTop=controlsTop;
     const logs=host.querySelector('[data-cl-log-content]');if(logs)logs.scrollTop=logsTop;
     scrollLogs();fitLayout();
@@ -149,11 +156,13 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   function paintLive() {
     if(!host)return;
     const status=host.querySelector('[data-cl-status]');if(status)status.innerHTML=statusView();
+    for(const [selector,html]of [['[data-cl-metrics]',metricsView()],['[data-cl-startup-summary]',startupView()],['[data-cl-recent-runs]',recentRunsView()]]){const node=host.querySelector(selector);if(node)node.innerHTML=html;}paintConfiguration();
     const notices=host.querySelector('[data-cl-runtime-notices]');if(notices)notices.innerHTML=runtimeNoticesView();
-    const rows=state.snapshot?.logs?.entries||[],sig=[state.snapshot?.logs?.runId,rows.at(-1)?.seq,state.stream,state.filter].join('|');
+    const rows=state.snapshot?.logs?.entries||[],sig=[state.snapshot?.logs?.runId,rows.at(-1)?.seq,state.stream,state.level,state.filter].join('|');
+    const formatted=formatComfyLogEntries(rows,esc);for(const control of host.querySelectorAll?.('[data-cl-action="level"]')||[]){const level=control.dataset.value;control.textContent=tr({all:'all',warning:'warnings',error:'errors'}[level])+(level==='all'?'':' '+formatted.filter(row=>row.level===level).length);control.setAttribute('aria-pressed',String(state.level===level));}
     if(sig!==logSignature){const pane=host.querySelector('[data-cl-log-content]');if(pane)pane.innerHTML=logLines();const path=host.querySelector('[data-cl-log-path]');if(path)path.textContent=state.snapshot?.logs?.path||'';logSignature=sig;scrollLogs();}
     const history=host.querySelector('[data-cl-history]');if(history&&history!==globalThis.document?.activeElement)history.innerHTML=historyOptions();
-    const link=host.querySelector('[data-cl-download]');const logId=state.snapshot?.logs?.runId;if(link&&logId){link.href='/api/comfy'+route('runtime/log-file')+'?runId='+encodeURIComponent(logId);link.download='comfy-'+logId+'.log';link.classList?.remove('cl-disabled');link.removeAttribute?.('aria-disabled');}
+    const link=host.querySelector('[data-cl-download]');const logId=state.snapshot?.logs?.runId;if(link){if(logId){link.href='/api/comfy'+route('runtime/log-file')+'?runId='+encodeURIComponent(logId);link.download='comfy-'+logId+'.log';link.classList?.remove('cl-disabled');link.removeAttribute?.('aria-disabled');}else{link.removeAttribute?.('href');link.removeAttribute?.('download');link.classList?.add('cl-disabled');link.setAttribute?.('aria-disabled','true');}}
     const copyButton=host.querySelector('[data-cl-action="copy"]');if(copyButton)copyButton.disabled=!logId;
   }
   function paintSageCapabilities() {
@@ -162,7 +171,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     const help=host?.querySelector('[data-cl-option-help]');if(help)help.innerHTML=optionHelp();
   }
   function refresh({initial=false,checkCapabilities=false}={}) {
-    const generation=epoch,id=envId;if(!id)return Promise.resolve();
+    const generation=epoch,id=envId;if(!id||launcherIsRemote(getEnvironment()))return Promise.resolve();
     const current=()=>generation===epoch&&id===envId&&getEnvironment()?.id===id;
     if(checkCapabilities)capabilityRefreshRequested=true;
     initial=initial||!state.loaded;
@@ -263,11 +272,14 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   }
   function input(event) {
     const target=event.target,key=target.dataset?.clField;
-    if(key){if(['presetName','scriptPath','modelRoot'].includes(key))state[key]=target.value;else if(Object.hasOwn(state.draft,key)){state.draft[key]=key==='disableSmartMemory'?target.checked:key==='extraModelPathsConfigs'?target.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean):target.value;state.preview=null;const preview=host?.querySelector('[data-cl-preview]');if(preview)preview.innerHTML='';const marker=host?.querySelector('[data-cl-dirty]');if(marker)marker.textContent=dirty()?tr('unsaved'):'';if(['memory','previewMethod','advancedArguments'].includes(key)){const help=host?.querySelector('[data-cl-option-help]');if(help)help.innerHTML=optionHelp();}if(key==='modelsDirectory'){const actions=host?.querySelector('[data-cl-override-actions]');if(actions)actions.hidden=!state.draft.modelsDirectory;}}return;}
+    if(key){if(['presetName','scriptPath','modelRoot'].includes(key))state[key]=target.value;else if(Object.hasOwn(state.draft,key)){state.draft[key]=key==='disableSmartMemory'?target.checked:key==='extraModelPathsConfigs'?target.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean):target.value;state.preview=null;const preview=host?.querySelector('[data-cl-preview]');if(preview)preview.innerHTML='';const marker=host?.querySelector('[data-cl-dirty]');if(marker)marker.textContent=dirty()?tr('unsaved'):'';if(['memory','previewMethod','advancedArguments'].includes(key)){const help=host?.querySelector('[data-cl-option-help]');if(help)help.innerHTML=optionHelp();}if(key==='modelsDirectory'){const actions=host?.querySelector('[data-cl-override-actions]');if(actions)actions.hidden=!state.draft.modelsDirectory;}}paintConfiguration();return;}
     if(target.matches?.('[data-cl-log-filter]')||Object.hasOwn(target.dataset||{},'clLogFilter')){state.filter=target.value;paintLive();}
   }
   async function click(event) {
-    const target=event.target.closest?.('[data-cl-action]');if(!target||target.disabled)return;const action=target.dataset.clAction,value=target.dataset.value;
+    const target=event.target.closest?.('[data-cl-action]');if(!target||target.disabled)return;const action=target.dataset.clAction,value=target.dataset.value;if(launcherIsRemote(getEnvironment()))return;
+    if(action==='level'){state.level=value;for(const row of host?.querySelectorAll?.('[data-cl-action=level]')||[])row.setAttribute('aria-pressed',String(row.dataset.value===value));paintLive();return;}
+    if(action==='view-run'){state.logRunId=value;logRevision++;await act(()=>refresh());return;}
+    if(action==='reset-draft'){state.draft={...defaults(),...structuredClone(runtime().owned&&runtime().config?runtime().config:selected()?.config||{})};state.preview=null;paint();return;}
     if(action==='cancel-preview'){state.preview=null;paint();return;}
     if(action==='refresh'){await refresh({checkCapabilities:true});return;}
     if(action==='browse'){await selectFolder(value);return;}
@@ -294,12 +306,12 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     else if(Object.hasOwn(target.dataset||{},'clFollow')){state.follow=target.checked;scrollLogs();}
     else {input(event);if(target.dataset?.clField==='extraModelPathsConfigs')paint();}
   }
-  function unmount(){epoch++;controller?.abort();optionsRegion.dispose();picker.cancel();layoutObserver?.disconnect();layoutObserver=null;clearInterval(timer);timer=null;host=null;refreshTask=null;runtimeMutation=null;capabilityRefreshRequested=false;}
-  function mount(nextHost){unmount();host=nextHost;envId=getEnvironment()?.id||'';Object.assign(state,{loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,preview:null,logRunId:'',notice:'',picking:false,modelRoot:'',overrideOpen:false,yamlOpen:false});controller=new AbortController();const signal=controller.signal;host.addEventListener('click',click,{signal});host.addEventListener('input',input,{signal});host.addEventListener('change',change,{signal});host.addEventListener('toggle',event=>{const kind=event.target.dataset?.clDetails;if(kind==='paths')state.pathsOpen=event.target.open;if(kind==='advanced')state.advancedOpen=event.target.open;if(kind==='yaml')state.yamlOpen=event.target.open;if(kind==='override')state.overrideOpen=event.target.open;},{signal,capture:true});paint();optionsRegion.mount(host,{signal});if(globalThis.ResizeObserver){layoutObserver=new ResizeObserver(fitLayout);layoutObserver.observe(host);}globalThis.addEventListener?.('resize',fitLayout,{signal});globalThis.addEventListener?.('awiw:uiscalechange',fitLayout,{signal});void refresh({initial:true});timer=setInterval(()=>{if(host?.isConnected&&!state.busy&&!globalThis.document?.hidden)void refresh();},1200);timer.unref?.();return()=>unmount();}
+  function unmount(){epoch++;controller?.abort();picker.cancel();layoutObserver?.disconnect();layoutObserver=null;clearInterval(timer);timer=null;host=null;refreshTask=null;runtimeMutation=null;capabilityRefreshRequested=false;}
+  function mount(nextHost){unmount();host=nextHost;envId=getEnvironment()?.id||'';Object.assign(state,{loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,preview:null,logRunId:'',notice:'',picking:false,modelRoot:'',overrideOpen:false,yamlOpen:false});controller=new AbortController();const signal=controller.signal;host.addEventListener('click',click,{signal});host.addEventListener('input',input,{signal});host.addEventListener('change',change,{signal});host.addEventListener('toggle',event=>{const kind=event.target.dataset?.clDetails;if(kind==='paths')state.pathsOpen=event.target.open;if(kind==='advanced')state.advancedOpen=event.target.open;if(kind==='yaml')state.yamlOpen=event.target.open;if(kind==='override')state.overrideOpen=event.target.open;},{signal,capture:true});paint();if(globalThis.ResizeObserver){layoutObserver=new ResizeObserver(fitLayout);layoutObserver.observe(host);}globalThis.addEventListener?.('resize',fitLayout,{signal});globalThis.addEventListener?.('awiw:uiscalechange',fitLayout,{signal});void refresh({initial:true});timer=setInterval(()=>{if(host?.isConnected&&!state.busy&&!globalThis.document?.hidden)void refresh();},1200);timer.unref?.();return()=>unmount();}
   function refreshEnvironment(){
     const slot=host?.querySelector('[data-cl-environment]');if(!slot)return;
     const disclosures=new Map([...slot.querySelectorAll('.comfy-registration')].map((row,index)=>[row.dataset.comfyDisclosure||String(index),row.open]));
-    slot.innerHTML=renderEnvironment();
+    slot.innerHTML=renderEnvironment();const metrics=host.querySelector('[data-cl-metrics]');if(metrics)metrics.innerHTML=metricsView();
     slot.querySelectorAll('.comfy-registration').forEach((row,index)=>{const open=disclosures.get(row.dataset.comfyDisclosure||String(index));if(open!==undefined)row.open=open;});
   }
   return {render,mount,unmount,refresh,refreshEnvironment};

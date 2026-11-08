@@ -1,0 +1,123 @@
+/* Launcher 7a owns its three panes; environment authoring remains in comfy.js. */
+:root[data-ui=studio] .comfy-remote-dialog{max-width:520px;& form{display:grid;gap:15px}& .field{display:grid;gap:7px;min-width:0;font-size:12px}& input,& select{box-sizing:border-box;width:100%;min-width:0;height:36px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink);font:inherit}& p{margin:0;font-size:12px;line-height:1.6}& footer{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}& [hidden]{display:none!important}}
+:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-studio-frame {
+ display:grid; grid-template-columns:320px minmax(0,1fr) 360px; gap:0; height:var(--cl-available-height,100%); flex:1 1 0; min-height:0; min-width:0; padding:0; background:var(--background); overflow:hidden;
+ & :is(h2,h3,p) {margin:0}
+ & .button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-3);color:var(--ink);font-size:12px;line-height:1.4}
+ & .button.primary {background:var(--action-fill);color:var(--on-accent);border-color:transparent;font-weight:600}
+ & .button:disabled {opacity:.45;cursor:default}
+ & .button[data-cl-action=stop] {color:var(--danger)}
+ &.cl-remote-frame{grid-template-columns:320px minmax(0,1fr)}
+ & .cl-remote-notice{display:grid;gap:12px;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:13px;line-height:1.7;color:var(--muted)}
+ & .cl-remote-notice code{overflow-wrap:anywhere;font-size:12px}
+ & .cl-environments {min-width:0;min-height:0;overflow:auto;padding:16px 14px;border-right:1px solid var(--line-weak);background:var(--background)}
+ & .cl-stage {display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0;padding:22px 24px 20px;background:var(--background);overflow:hidden}
+ & .cl-runtime-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:0;border:0;background:transparent}
+ & .cl-runtime-heading>div:first-child {min-width:0}
+ & .cl-runtime-title {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+ & .cl-runtime-title h2 {font-size:22px;line-height:1.4;font-weight:600;letter-spacing:-.025em}
+ & .status-pill {padding:3px 8px;border-radius:99px;font-size:11px;line-height:1.5;background:var(--surface-3);color:var(--muted)}
+ & .status-pill.success {background:var(--success-bg);color:var(--success)}
+ & .status-pill[data-state=failed] {background:var(--danger-bg);color:var(--danger)}
+ & .cl-runtime-location {display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px;color:var(--subtle);font:11px/1.5 'Cascadia Code',Consolas,monospace}
+ & .cl-actions {display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+ & .cl-metrics {display:grid;grid-template-columns:1.6fr 1.1fr 1.1fr 1.1fr 1.1fr;gap:10px;flex:none}
+ & .cl-metric {display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0;min-height:86px;padding:12px 14px;box-sizing:border-box;border:1px solid var(--line-weak);border-radius:12px;background:var(--surface)}
+ & .cl-metric>span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--subtle)}
+ & .cl-metric strong {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+ & .cl-metric small {color:var(--subtle);font-size:11px;font-weight:400}
+ & .cl-metric .cl-metric-empty {font-size:11px;font-weight:400;color:var(--subtle)}
+ & .cl-metric progress {appearance:none;width:100%;height:4px;border:0;border-radius:99px;overflow:hidden;background:var(--surface-3)}
+ & .cl-metric progress::-webkit-progress-bar {background:var(--surface-3)}
+ & .cl-metric progress::-webkit-progress-value {background:var(--info);border-radius:99px}
+ & .cl-logs {display:flex;flex:1 1 0;flex-direction:column;min-width:0;min-height:0;padding:0;border:1px solid var(--line-weak);border-radius:12px;background:var(--background);overflow:hidden}
+ & .cl-log-heading {display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:40px;padding:6px 12px;border-bottom:1px solid var(--line-weak);background:var(--surface)}
+ & .cl-log-heading h2 {font-size:13px;font-weight:600}
+ & .cl-log-heading>.cl-actions {margin-left:auto}
+ & .cl-log-heading .button {min-height:26px;padding:3px 7px;border:0;background:transparent;color:var(--subtle);font-size:11px}
+ & .cl-level-filters {display:flex;align-items:center;gap:7px}
+ & .cl-level-filters button {padding:4px 11px;border:1px solid var(--line);border-radius:99px;background:transparent;color:var(--subtle);font-size:11px;white-space:nowrap}
+ & .cl-level-filters button[aria-pressed=true] {border-color:var(--accent);color:var(--accent-ink);background:var(--accent-soft)}
+ & .cl-startup-summary {display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;flex:none;padding:7px 12px;border-bottom:1px solid var(--line-weak);background:var(--surface)}
+ & .cl-startup-summary:empty {display:none}
+ & .cl-startup-step {display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:11px;white-space:nowrap}
+ & .cl-startup-step i {width:7px;height:7px;flex:none;border-radius:50%;background:var(--success)}
+ & .cl-startup-step time {color:var(--subtle);font-size:10px;font-variant-numeric:tabular-nums}
+ & .cl-log-tools {display:flex;align-items:center;flex-wrap:wrap;gap:7px;flex:none;padding:7px 12px;border-bottom:1px solid var(--line-weak);background:transparent}
+ & .cl-log-tools :is(input:not([type=checkbox]),select) {width:auto;max-width:130px;min-width:0;height:28px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2);font-size:11px;color:var(--muted)}
+ & .cl-log-tools input[data-cl-log-filter] {flex:1;min-width:70px}
+ & .cl-log-tools [data-cl-stream]{max-width:110px}
+ & .cl-log-tools .cl-checkbox{gap:5px;font-size:11px;white-space:nowrap}
+ & .cl-log-tools a{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .cl-log-tools a {margin-left:auto;color:var(--subtle);font-size:11px;text-decoration:none}
+ & .cl-checkbox {display:flex;align-items:center;gap:7px;margin:0;color:var(--muted);font-size:12px}
+ & input[type=checkbox] {accent-color:var(--accent)}
+ & .cl-log-content {flex:1 1 0;min-height:0;min-width:0;overflow:auto;padding:14px 16px;background:var(--background);font:12px/1.8 'Cascadia Code',Consolas,monospace;tab-size:4;scrollbar-gutter:stable}
+ & .cl-log-line {display:grid;grid-template-columns:65px 48px minmax(0,1fr);gap:8px;padding:4px 0;align-items:start}
+ & .cl-log-line time {font-size:11px;color:var(--subtle);white-space:nowrap}
+ & .cl-log-stream {padding:0;border:0;border-radius:0;background:transparent;color:var(--subtle);font-size:10px;font-weight:600;white-space:nowrap}
+ & .cl-log-message {min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
+ & .cl-log-message a {font-size:11px;color:var(--subtle)}
+ & .cl-level-warning :is(.cl-log-stream,.cl-log-message) {color:var(--warning)}
+ & .cl-level-error :is(.cl-log-stream,.cl-log-message) {color:var(--danger)}
+ & .cl-level-success .cl-log-stream {color:var(--success)}
+ & .cl-log-path {flex:none;max-width:100%;padding:7px 14px;border-top:1px solid var(--line-weak);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:transparent;color:var(--subtle);font:10px/1.5 'Cascadia Code',Consolas,monospace}
+ & .cl-runtime {display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border:0;border-left:1px solid var(--line-weak);border-radius:0;background:var(--surface)}
+ & .cl-controls-scroll {flex:1 1 0;min-height:0;min-width:0;overflow:auto;padding:18px 20px;scrollbar-gutter:stable}
+ & .cl-launch-card {padding:0;margin:0;border:0;border-radius:0;background:transparent}
+ & .cl-launch-card>h3 {font-size:14px;font-weight:600;margin:0 0 14px}
+ & .field {display:flex;flex-direction:column;gap:6px;min-width:0;margin:0;font-size:12px;color:var(--muted)}
+ & :is(input:not([type=checkbox]),select,textarea) {box-sizing:border-box;min-width:0;width:100%;height:34px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink);font-family:inherit;font-size:12px;line-height:1.5;box-shadow:none}
+ & textarea {height:auto;min-height:70px;resize:vertical}
+ & .cl-preset-bar {display:block;margin:0 0 8px}
+ & .cl-preset-bar>.field {display:grid;grid-template-columns:65px minmax(0,1fr);align-items:center;gap:10px}
+ & .cl-dirty {display:block;margin:5px 0;color:var(--warning);font-size:11px}
+ & .cl-dirty:empty {display:none}
+ & .cl-option-grid {display:flex;flex-direction:column;gap:10px;margin:14px 0}
+ & .cl-option-grid>.field {display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,1.25fr);align-items:center;gap:12px;padding:0;border:0}
+ & [data-cl-changed]>span {position:relative;color:var(--ink)}
+ & [data-cl-changed]>span::before {content:'';display:inline-block;width:5px;height:5px;margin-right:5px;border-radius:50%;background:var(--accent);vertical-align:middle}
+ & [data-cl-changed]>:is(input,select,textarea) {border-color:var(--accent)}
+ & .cl-option-guidance {margin:10px 0;font-size:11px;color:var(--subtle)}
+ & .cl-option-guidance>summary {cursor:pointer}
+ & .cl-options :is(p.small,.small) {font-size:11px;line-height:1.6;color:var(--subtle);margin:7px 0}
+ & .cl-options>details:not(.cl-option-guidance),& .cl-recent-runs {margin:18px 0 0;padding:14px 0 0;border:0;border-top:1px solid var(--line-weak);font-size:12px}
+ & .cl-options>details>summary {font-weight:600;cursor:pointer;color:var(--ink)}
+ & .cl-path-row {display:flex;gap:6px;align-items:end;margin:10px 0}
+ & .cl-path-row>.field {flex:1;min-width:0}
+ & .cl-path-row>.button {flex:none;font-size:11px;padding:5px 8px}
+ & .cl-model-path-section {padding:12px 0;margin:0;border:0;background:transparent}
+ & .cl-model-path-section h3 {font-size:12px;font-weight:600;margin:0 0 8px}
+ & .cl-default-model-path,& .cl-model-link {padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+ & .cl-model-links {display:grid;gap:7px;max-height:220px;overflow:auto;overscroll-behavior:contain;margin:10px 0;padding:0;list-style:none}
+ & .cl-model-link {display:flex;gap:7px}
+ & .cl-model-link-main {flex:1;min-width:0}
+ & .cl-model-link-heading {display:flex;align-items:center;gap:6px;font-size:11px}
+ & .cl-model-link-heading strong {font-weight:500}
+ & .cl-path-badge {font-size:10px;color:var(--subtle)}
+ & .cl-model-folder {font:11px/1.6 'Cascadia Code',Consolas,monospace;overflow-wrap:anywhere}
+ & .cl-unlink {flex:none;min-height:24px;padding:3px 5px;border:0;background:transparent;font-size:10px;color:var(--subtle)}
+ & .cl-path-advanced,& .cl-preset-details {margin-top:10px;font-size:11px;color:var(--subtle)}
+ & .cl-preset-save {display:grid;gap:9px;padding:10px 0;margin:0;border:0}
+ & .cl-preset-save>.cl-actions {display:grid;grid-template-columns:1fr 1fr}
+ & .cl-recent-runs h3 {font-size:13px;margin:0 0 10px}
+ & .cl-history-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;width:100%;margin:0;padding:6px 0;border:0;background:transparent;font-size:11px;text-align:left;color:var(--muted)}
+ & .cl-history-row time {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .cl-history-row span {color:var(--subtle)}
+ & .cl-history-row small {grid-column:1/-1;color:var(--danger);overflow-wrap:anywhere}
+ & .cl-configuration-footer {display:flex;flex:none;flex-direction:column;gap:10px;padding:14px 20px 18px;border-top:1px solid var(--line-weak);background:var(--surface)}
+ & .cl-configuration-summary {padding:0;color:var(--subtle);font-size:11px;line-height:1.6}
+ & .cl-configuration-summary strong {font-size:12px;font-weight:500}
+ & .cl-configuration-summary small {display:block;margin-top:3px;font-size:11px}
+ & .cl-configuration-summary[data-changed] {padding:11px 13px;border:1px solid var(--accent-border,var(--line));border-radius:10px;background:var(--accent-soft);color:var(--accent-ink)}
+ & .cl-configuration-footer>.cl-actions {justify-content:space-between}
+ & .cl-configuration-footer>.button {width:100%;min-height:42px;font-size:13px}
+ & .cl-error,& .cl-notice {padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:12px;line-height:1.6;background:var(--warning-bg);color:var(--warning)}
+ & [data-cl-error]:empty,& [data-cl-runtime-notices]:empty {display:none}
+ & .cl-review {padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+ & .cl-review pre {white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 'Cascadia Code',Consolas,monospace}
+}
+@media(max-width:1650px){:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-studio-frame{grid-template-columns:270px minmax(0,1fr) 330px;& .cl-stage{padding:18px 20px}& .cl-metrics{gap:7px;grid-template-columns:repeat(5,minmax(0,1fr))}& .cl-metric{padding:10px;min-height:78px}& .cl-metric strong{font-size:13px}& .cl-runtime-heading{align-items:flex-start;flex-wrap:wrap}& .cl-runtime-title h2{font-size:20px}& .cl-controls-scroll{padding:16px}& .cl-configuration-footer{padding:14px 16px}}}
+@media(max-width:1500px){:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-studio-frame{& .cl-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}& .cl-runtime-heading>div:first-child{width:100%}& .cl-runtime-heading>.cl-actions{width:100%}& .cl-log-heading>.cl-actions{gap:2px}& .cl-level-filters{gap:4px}& .cl-level-filters button{padding:4px 8px}& .cl-log-tools{gap:6px}& .cl-log-tools a{max-width:65px}}}
+@media(max-width:1250px){:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-studio-frame{grid-template-columns:230px minmax(0,1fr) 300px;& .cl-stage{padding:16px}& .cl-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}& .cl-log-line{grid-template-columns:54px 40px minmax(0,1fr);gap:5px}& .cl-log-content{padding:12px;font-size:11px}}}
+@media(max-width:900px){:root[data-ui=studio][data-studio-page=comfy-launcher] .cl-studio-frame{grid-template-columns:220px minmax(0,1fr);overflow:auto;height:auto;& .cl-runtime{grid-column:1/-1;min-height:420px;border-left:0;border-top:1px solid var(--line-weak)}& .cl-stage{min-height:540px}& .cl-controls-scroll{overflow:visible}}}
