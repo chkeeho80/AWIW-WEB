@@ -147,10 +147,9 @@
 :root[data-ui=studio] #main .ff-workspace .fc-queue>summary { display:flex; align-items:center; gap:8px; font-size:11px; }
 :root[data-ui=studio] #main .ff-workspace .fc-queue-preview { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
 :root[data-ui=studio] #main .ff-workspace .fc-editor { border:0; border-top:1px solid var(--line-weak); border-radius:0; margin:0 -18px -16px; padding:12px 18px 16px; background:transparent; gap:8px; }
-:root[data-ui=studio] #main .ff-workspace .fc-target-bar { justify-content:space-between; flex-wrap:nowrap; min-width:0; gap:6px; }
-:root[data-ui=studio] #main .ff-workspace .fc-target { flex:1 1 auto; min-width:0; max-width:none; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-:root[data-ui=studio] #main .ff-workspace .fc-target-bar:has(.button:not([hidden])) .fc-target { color:var(--accent); padding:2px 7px; border-radius:6px; background:var(--accent-soft); }
-:root[data-ui=studio] #main .ff-workspace .fc-target-bar .fc-clear-target-icon { display:grid; place-items:center; flex:0 0 24px; width:24px; height:24px; min-height:24px; margin:0; padding:4px; border-color:transparent; background:transparent; }
+:root[data-ui=studio] #main .ff-workspace .fc-target-bar { justify-content:flex-start; flex-wrap:nowrap; min-width:0; gap:0; }
+:root[data-ui=studio] #main .ff-workspace .fc-target { flex:0 1 auto; min-width:0; max-width:none; padding:0; font-size:12px; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink); background:transparent; }
+:root[data-ui=studio] #main .ff-workspace .fc-target-bar .fc-clear-target-icon { display:grid; place-items:center; flex:0 0 20px; width:20px; height:20px; min-height:20px; margin:0; padding:3px; border-color:transparent; background:transparent; }
 :root[data-ui=studio] #main .ff-workspace .fc-clear-target-icon>.icon { width:14px; height:14px; }
 :root[data-ui=studio] #main .ff-workspace .fc-composer { display:grid; gap:6px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
 :root[data-ui=studio] #main .ff-workspace .fc-editor textarea { min-height:42px; height:44px; padding:0; max-height:160px; font-size:14px; }
@@ -221,3 +220,8 @@
 :root[data-ui=studio] #main .ff-workspace .ff-chat-shell .fc-heading { padding-right:0; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-body { flex-direction:column; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .ff-workspace .ff-material-details { min-height:540px; max-height:none; }
+
+:root[data-ui=studio] #main .ff-workspace .fc-target-chip { display:inline-flex; align-items:center; gap:6px; width:fit-content; max-width:100%; min-width:0; box-sizing:border-box; padding:4px 5px 4px 8px; border:1px solid var(--line); border-radius:8px; background:var(--surface-3); }
+:root[data-ui=studio] #main .ff-workspace .fc-target-icon { flex:none; width:14px; height:14px; opacity:.65; }
+:root[data-ui=studio] #main .ff-workspace .fc-target-chip .fc-clear-target-icon { color:var(--muted); opacity:.75; }
+:root[data-ui=studio] #main .ff-workspace .fc-target-chip .fc-clear-target-icon:hover { color:var(--ink); opacity:1; background:var(--surface-2); }

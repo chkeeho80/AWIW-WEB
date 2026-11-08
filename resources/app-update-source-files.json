@@ -9309,14 +9309,14 @@
     },
     {
       "path": "src/director-film-chat.css",
-      "sha256": "22b3311ccbedcc0f54c8fa1b6b0aeb0eae6b08a83b585e0d2f2fadfdc46edc17",
-      "size": 7918,
+      "sha256": "0176675cf5a73881d4aafbad8709b3973765e3ce18c0e27e630bca785bc5aac9",
+      "size": 8045,
       "text": true
     },
     {
       "path": "src/director-film-chat.js",
-      "sha256": "d98b0cd37f193c68486c978cd6a7ce2d3a22a3e4860e7b9c618a60f45ace4a28",
-      "size": 40722,
+      "sha256": "ac58e0931615d10f5b1e50d61ef5486075f01e5e3312aa3f1357a453ded0bbff",
+      "size": 41364,
       "text": true
     },
     {
@@ -9369,8 +9369,8 @@
     },
     {
       "path": "src/director-v2.css",
-      "sha256": "7ae4f74259a693d8bcc9b4dd53d75c899d06f90a9e999a67e821a513d028e7f6",
-      "size": 30592,
+      "sha256": "714a8d5ad681ff3e6ce26d861567de9793eae61dc7dca5696ad2c26b47aec496",
+      "size": 31133,
       "text": true
     },
     {
@@ -10071,8 +10071,8 @@
     },
     {
       "path": "src/locales/director-film-chat.js",
-      "sha256": "7692dda159ac9aff1dd89ddcad02abbaeba3f648c6286d4743151454ec3f42fd",
-      "size": 17440,
+      "sha256": "ff5358af3ad0d48223813aac911e51f96a9765b4bbd129345ba041dc468c22ed",
+      "size": 17584,
       "text": true
     },
     {
