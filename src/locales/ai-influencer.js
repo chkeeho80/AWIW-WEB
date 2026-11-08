@@ -2,7 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('aiInfluencer', {
   en: {
-    manualEditor:'Manual editor',creativeAi:'Creative AI',activity:'Activity',currentScene:'Current scene',sceneEmpty:'Describe the action in the scene settings.',
+    manualEditor:'Manual editor',creativeAi:'Creative AI',activity:'Activity',currentScene:'Current scene',sceneEmpty:'Describe the scene or choose an action example.',
     workspaceView:'Workspace view',sceneView:'Scene',materialsView:'Production materials',selectedMaterial:'Selected material',
     generationRequests:'Generation history',generationRequest:'Request {number}',noGenerationRequests:'Generated takes will appear here.',
     newTake:'New take',takesPreserved:'Each generation adds a take. Previous results stay available.',addScene:'Add scene',notAvailable:'Not available yet',multiSceneUnavailable:'This short currently has one editable scene. Generation requests remain in its history.',
@@ -27,7 +27,7 @@ registerMessages('aiInfluencer', {
     error_MODEL_UNAVAILABLE:'Choose an available H3 Ref2VA reference video model.',error_PORTRAIT_UNSUPPORTED:'This model does not support the requested 9:16 size. Choose another model; the aspect ratio will stay 9:16.',error_DURATION_UNSUPPORTED:'The selected model does not support this length. Choose another length or model.',error_AUDIO_UNAVAILABLE:'Scene sound, speech and singing need native audio support. Prepare the video model’s audio components before continuing.',
   },
   ko: {
-    manualEditor:'직접 편집',creativeAi:'제작 AI와 대화',activity:'활동',currentScene:'현재 장면',sceneEmpty:'오른쪽에서 행동과 연출을 적어주세요.',
+    manualEditor:'직접 편집',creativeAi:'제작 AI와 대화',activity:'활동',currentScene:'현재 장면',sceneEmpty:'행동과 연출을 적거나 영감 예시를 골라주세요.',
     workspaceView:'작업 화면',sceneView:'장면',materialsView:'제작 자료',selectedMaterial:'선택한 자료',
     generationRequests:'생성 이력',generationRequest:'생성 요청 {number}',noGenerationRequests:'생성한 테이크가 여기에 쌓여요.',
     newTake:'새 테이크',takesPreserved:'기존 테이크는 보존하고 새 테이크로 추가해요.',addScene:'장면 추가',notAvailable:'준비 중',multiSceneUnavailable:'현재 숏폼은 한 장면을 편집합니다. 각 생성 요청은 이력에 보관돼요.',
