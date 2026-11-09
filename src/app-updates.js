@@ -1,4 +1,5 @@
 import { getLocale } from './i18n.js';
+import { renderIcon } from './icons.js';
 
 const activeStates = new Set(['preparing', 'ready', 'applying']);
 const knownStates = new Set(['idle', 'checking', 'available', 'current', 'unsupported', 'error', 'preparing', 'ready', 'applying', 'succeeded', 'rolled-back', 'failed']);
@@ -11,7 +12,7 @@ export function createAppUpdates({ escapeHtml = escape, fetchImpl = (...args) =>
   reconnectTimeoutMs = 15 * 60 * 1000, uuid = () => crypto.randomUUID(), now = () => Date.now() } = {}) {
   const esc = value => escapeHtml(String(value ?? ''));
   const tr = (en, ko) => locale() === 'ko' ? ko : en;
-  let root = null, snapshot = null, error = '', loading = false, applying = false, recovering = false;
+  let root = null, snapshot = null, error = '', loading = false, applying = false, recovering = false, checkOnStart = true;
   let disposed = false, started = false, timer, inFlight = null, reconnectUntil = 0, pendingRequest = null, rememberedFocus = '', lastCheckAttempt = null, recoveryExpired = false;
   const controllers = new Set();
   const busy = () => loading || applying || recovering || activeStates.has(snapshot?.status) || snapshot?.status === 'checking';
@@ -24,6 +25,10 @@ export function createAppUpdates({ escapeHtml = escape, fetchImpl = (...args) =>
     const saved = JSON.parse(globalThis.sessionStorage?.getItem('awiw.app-update-request') || 'null');
     if (saved && typeof saved.requestId === 'string' && typeof saved.version === 'string' && Number.isFinite(saved.startedAt)) pendingRequest = saved;
   } catch {}
+  const checkPreferenceKey = 'awiw.app-update-check-on-start';
+  function preferenceStorage() { try { return root?.ownerDocument.defaultView?.localStorage || globalThis.localStorage; } catch { return null; } }
+  function readCheckPreference() { try { checkOnStart = preferenceStorage()?.getItem(checkPreferenceKey) !== 'false'; } catch {} }
+  readCheckPreference();
 
   function accept(value) {
     const next = value?.snapshot || value?.data || value;
@@ -83,31 +88,50 @@ export function createAppUpdates({ escapeHtml = escape, fetchImpl = (...args) =>
     const phase = phases[operation?.phase];
     return `<div class="app-update-progress" role="status"><p>${phase ? tr(...phase) : statusLabel()}</p><div class="app-update-track" role="progressbar" aria-label="${esc(tr('Update progress', '업데이트 진행 상태'))}" ${percent === null ? '' : `aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(percent)}"`} data-indeterminate="${percent === null}"><span style="width:${percent === null ? 35 : percent}%"></span></div>${percent === null ? `<small>${tr('This stage does not provide a percentage.', '현재 단계는 진행률을 제공하지 않습니다.')}</small>` : `<small>${Math.floor(percent)}%</small>`}</div>`;
   }
+  function phaseMarkup() {
+    const operation = snapshot?.operation, phase = operation?.phase;
+    const stages = [[tr('Download', '받기'), ['download','downloading','preparing','checking-source']], [tr('Verify files', '파일 검증'), ['verify','verifying','validating-archive','dependencies','preparing-dependencies']], [tr('Startup check', '시작·종료 검사'), ['checking-startup']], [tr('Apply', '적용'), ['applying','replacing']], [tr('Restart', '재시작'), ['restarting','starting','health']], [tr('Restore connections', '연결 복구'), ['restoring']]];
+    const succeeded = operation?.status === 'succeeded', failed = ['failed','rolled-back'].includes(operation?.status);
+    const current = succeeded ? operation?.recovery?.pending ? 5 : 6 : stages.findIndex(([, phases]) => phases.includes(phase));
+    return `<ol class="app-update-stages" aria-label="${esc(tr('Update stages', '업데이트 단계'))}">${stages.map(([name], index) => `<li data-state="${index < current ? 'done' : index === current ? failed ? 'failed' : 'active' : 'waiting'}"${index === current ? ' aria-current="step"' : ''}><span class="app-update-stage-marker" aria-hidden="true">${index < current ? renderIcon('check', {size:14}) : ''}</span><span>${esc(name)}</span></li>`).join('')}</ol>`;
+  }
+  function historyMarkup() {
+    const operation = snapshot?.operation;
+    if (!operation || !['succeeded','rolled-back','failed'].includes(operation.status)) return `<p class="app-update-history-empty">${tr('No completed update is recorded yet.', '아직 완료된 업데이트 기록이 없습니다.')}</p>`;
+    const outcome = operation.status === 'succeeded' ? operation.recovery?.pending ? tr('Connections need attention','연결 복구 확인 필요') : tr('Update complete','업데이트 완료') : operation.status === 'rolled-back' ? tr('Previous version restored','이전 버전으로 복구됨') : tr('Update failed','업데이트 실패');
+    const started = operation.startedAt && Number.isFinite(Date.parse(operation.startedAt)) ? new Date(operation.startedAt).toLocaleString(locale() === 'ko' ? 'ko-KR' : 'en-US', { dateStyle:'medium', timeStyle:'short' }) : '';
+    return `<div class="app-update-history-row" data-result="${esc(operation.status)}"><span class="app-update-history-status" aria-hidden="true"></span><strong>${esc(operation.version || '—')}</strong><time>${esc(started)}</time><span>${esc(outcome)}</span></div>`;
+  }
+  function releaseNotesMarkup(release, date) {
+    if (!release?.notes) return `<div class="app-update-notes-empty"><h3>${tr('No release notes yet', '릴리즈 노트가 없습니다')}</h3><p>${tr('Check for updates to read the latest published changes.', '업데이트를 확인하면 배포된 버전의 변경 내용이 표시됩니다.')}</p></div>`;
+    const lines = String(release.notes).split(/\r?\n/), parts = []; let list = [];
+    const flush = () => { if(list.length) { parts.push(`<ul>${list.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>`); list=[]; } };
+    for(const line of lines) { const bullet = line.match(/^\s*[-*+]\s+(.+)$/); if(bullet) list.push(bullet[1]); else { flush(); if(line.trim()) parts.push(`<p>${esc(line.replace(/^#{1,6}\s+/,''))}</p>`); } } flush();
+    return `<article class="app-update-release"><header><h3>${esc(release.version)}</h3><span class="settings-state is-ready">${tr('Available', '새 버전')}</span>${date ? `<time>${esc(date)}</time>` : ''}</header>${release.name ? `<h4>${esc(release.name)}</h4>` : ''}<div class="app-update-notes-copy">${parts.join('')}</div></article>`;
+  }
   function render() {
     const release = snapshot?.release, blocked = Array.isArray(snapshot?.blockers) ? snapshot.blockers : [];
     const runtime = snapshot?.runtime, owned = runtime?.shutdownEffects?.ownedComfy || [];
     const canApply = available() && snapshot?.canApply === true && !busy() && !error && !(runtime?.activeTaskCount > 0);
     const date = release?.publishedAt && Number.isFinite(Date.parse(release.publishedAt)) ? new Date(release.publishedAt).toLocaleDateString(locale() === 'ko' ? 'ko-KR' : 'en-US') : '';
     const serverError = snapshot?.error?.message || '';
-    return `<section class="settings-workspace settings-updates-workspace">
+    return `<section class="settings-workspace settings-updates-workspace settings-v3">
       <header class="studio-heading settings-studio-heading"><div><span class="studio-kicker">${tr('Settings / Updates', '설정 / 업데이트')}</span><h1>${tr('AWIW updates', 'AWIW 업데이트')}</h1></div><p>${tr('See what’s new and update when you’re ready.', '새로운 내용을 확인하고 원할 때 업데이트하세요.')}</p></header>
+      <div class="app-update-toolbar"><button type="button" class="button" data-app-update="check" ${busy() ? 'disabled' : ''}>${tr('Check for updates', '업데이트 확인')}</button></div>
       <div class="settings-regions app-update-regions" data-update-workspace-scroll>
+        <div class="app-update-main" data-update-summary-scroll>
         <section class="settings-region app-update-summary" aria-labelledby="app-update-version-title">
-          <header class="settings-region-header"><div class="settings-region-heading"><h2 id="app-update-version-title">${tr('Your AWIW', '내 AWIW')}</h2><p>${tr('App updates, separate from ComfyUI and model updates', 'ComfyUI·모델 업데이트와 구분되는 앱 업데이트')}</p></div></header>
-          <div class="settings-region-body settings-region-body-padded" data-update-summary-scroll>
-            <div class="app-update-version"><span class="muted">${tr('Installed version', '설치된 버전')}</span><strong>${esc(snapshot?.current?.version || '—')}</strong>${snapshot?.current?.channel ? `<small>${snapshot.current.channel === 'preview' ? tr('Preview', '프리뷰') : tr('Stable', '정식')}</small>` : ''}</div>
-            <p class="app-update-state" data-update-status role="status">${esc(statusLabel())}</p>
-            ${release ? `<div class="app-update-next"><span>${tr('Available version', '새 버전')}</span><strong>${esc(release.version)}</strong>${release.prerelease ? `<small>${tr('Preview release', '프리뷰 릴리즈')}</small>` : ''}${date ? `<small>${esc(date)}</small>` : ''}</div>` : ''}
+            <div class="app-update-version-header"><div><p class="app-update-state" data-update-status role="status" data-state="${esc(snapshot?.status || 'idle')}">${esc(statusLabel())}</p><h2 id="app-update-version-title" class="app-update-versions"><span class="app-update-installed">${esc(snapshot?.current?.version || '—')}</span>${release ? `<span class="app-update-version-arrow" aria-hidden="true">→</span><strong class="app-update-next">${esc(release.version)}</strong>` : ''}${date ? `<small>${esc(date)}</small>` : ''}</h2></div>${snapshot?.current?.channel ? `<span class="app-update-channel" title="${esc(tr('Update channel follows the installed version.', '업데이트 채널은 설치된 버전을 따릅니다.'))}">${snapshot.current.channel === 'preview' ? tr('Preview', '프리뷰') : tr('Stable', '안정')}</span>` : ''}</div>
             ${error || serverError ? `<p class="notice warning" role="alert">${esc(error || serverError)}</p>` : ''}
             ${snapshot?.operation?.recovery?.pending ? `<p class="notice warning" role="status">${tr('The app version was applied, but some connections or owned sessions still need recovery. Check their status before starting work.', '앱 버전은 적용됐지만 일부 연결이나 소유 세션 복구를 더 확인해야 합니다. 작업 전에 해당 상태를 확인해 주세요.')}</p>` : ''}
-            ${blocked.length ? `<ul class="app-update-blockers">${blocked.map(item => `<li>${esc(item.message || item.code)}</li>`).join('')}</ul>` : ''}
-            ${runtime?.activeTaskCount > 0 ? `<p class="notice">${tr('Active work is still running. Update after it finishes.', '진행 중인 작업이 있습니다. 작업이 끝난 뒤 업데이트할 수 있어요.')}</p>` : ''}
-            ${busy() ? progressMarkup() : ''}
-            <div class="app-update-safety"><h3>${tr('Your work stays here', '내 작업은 그대로')}</h3><p>${tr('Your assets, projects, models, settings and connections are kept. Save open edits before updating.', '자산·작품·모델·설정·연결은 보존합니다. 업데이트 전에 편집 중인 내용을 저장해 주세요.')}</p><p>${tr('Updating briefly restarts AWIW. The current page stays open while it reconnects.', '적용할 때 AWIW가 잠시 재시작됩니다. 현재 페이지에서 다시 연결되기를 기다립니다.')}</p>${owned.length ? `<p>${tr('AWIW’s own Comfy sessions will also restart:', 'AWIW에서 실행한 Comfy도 함께 재시작합니다:')} ${owned.map(item => esc(typeof item === 'string' ? item : item.name || 'ComfyUI')).join(', ')}</p>` : ''}</div>
-          </div>
-          <footer class="settings-form-actions app-update-actions"><button type="button" class="button" data-app-update="check" ${busy() ? 'disabled' : ''}>${tr('Check for updates', '업데이트 확인')}</button><button type="button" class="button primary" data-app-update="apply" ${canApply ? '' : 'disabled'}>${tr('Update and restart', '업데이트하고 다시 시작')}</button>${pendingRequest ? `<button type="button" class="button" data-app-update="refresh" ${loading || applying ? 'disabled' : ''}>${tr('Refresh update status', '진행 상태 새로고침')}</button>` : ''}${snapshot?.status === 'succeeded' ? `<button type="button" class="button" data-app-update="reload">${tr('Reload AWIW', 'AWIW 새로고침')}</button>` : ''}</footer>
+            <div class="app-update-notices"><div class="app-update-safety"><h3>${tr('Your work stays here', '내 작업은 그대로')}</h3><p>${tr('Your assets, projects, models, settings and connections are kept. Save open edits before updating.', '자산·작품·모델·설정·연결은 보존합니다. 업데이트 전에 편집 중인 내용을 저장하세요.')}</p>${owned.length ? `<p>${tr('AWIW’s own Comfy sessions will also restart:', 'AWIW에서 실행한 Comfy도 함께 재시작합니다:')} ${owned.map(item => esc(typeof item === 'string' ? item : item.name || 'ComfyUI')).join(', ')}</p>` : ''}</div>${blocked.length || runtime?.activeTaskCount > 0 ? `<div class="app-update-blocked" role="status"><h3>${runtime?.activeTaskCount > 0 ? esc(tr(`${runtime.activeTaskCount} active tasks`, `진행 중인 작업 ${runtime.activeTaskCount}개`)) : tr('Before updating', '업데이트 전 확인')}</h3>${runtime?.activeTaskCount > 0 ? `<p>${tr('Active work is still running. Update after it finishes.', '진행 중인 작업이 있습니다. 작업이 끝난 뒤 업데이트할 수 있어요.')}</p>` : ''}${blocked.length ? `<ul class="app-update-blockers">${blocked.map(item => `<li>${esc(item.message || item.code)}</li>`).join('')}</ul>` : ''}</div>` : ''}</div>
+            ${phaseMarkup()}${busy() ? progressMarkup() : ''}
+            <p class="app-update-recovery-note">${tr('If the new version cannot start, AWIW restores the previous version. This page waits for reconnection.', '새 버전을 시작하지 못하면 이전 버전으로 복구합니다. 이 페이지는 다시 연결될 때까지 기다립니다.')}</p>
+          <footer class="app-update-actions"><button type="button" class="button primary" data-app-update="apply" ${canApply ? '' : 'disabled'}>${tr('Update and restart', '업데이트하고 다시 시작')}</button>${pendingRequest ? `<button type="button" class="button" data-app-update="refresh" ${loading || applying ? 'disabled' : ''}>${tr('Refresh update status', '진행 상태 새로고침')}</button>` : ''}${snapshot?.status === 'succeeded' ? `<button type="button" class="button" data-app-update="reload">${tr('Reload AWIW', 'AWIW 새로고침')}</button>` : ''}<button type="button" class="button app-update-tasks" data-app-update="tasks">${tr('View tasks', '작업 보기')}</button></footer>
         </section>
-        <section class="settings-region app-update-notes" aria-labelledby="app-update-notes-title"><header class="settings-region-header"><div class="settings-region-heading"><h2 id="app-update-notes-title">${tr('Release notes', '릴리즈 노트')}</h2><p>${release ? esc(release.name || release.version) : tr('Changes in published AWIW releases', '배포된 AWIW 버전의 변경 내용')}</p></div></header><div class="settings-region-body settings-region-body-padded" data-update-notes-scroll>${release?.notes ? `<div class="app-update-notes-copy">${esc(release.notes)}</div>` : `<div class="app-update-notes-empty"><h3>${tr('Everything in its time.', '새 소식은 이곳에서.')}</h3><p>${tr('When a release is available, its changes will appear here. You choose when to install it.', '새 버전이 있으면 변경 내용이 여기에 표시됩니다. 설치 시점은 직접 선택할 수 있어요.')}</p></div>`}</div></section>
+        <section class="settings-region app-update-preferences"><label class="app-update-check-row"><span><strong>${tr('Check for updates when AWIW starts', 'AWIW를 시작할 때 새 버전 확인')}</strong><small>${tr('This browser · checks only; installation always needs your click.', '이 브라우저에 적용 · 확인만 하고 설치는 직접 눌렀을 때만 진행')}</small></span><input type="checkbox" role="switch" data-app-update="check-on-start" ${checkOnStart ? 'checked' : ''}></label><section class="app-update-history"><h3>${tr('Recent update', '최근 업데이트')}</h3>${historyMarkup()}</section></section>
+        </div>
+        <aside class="settings-region app-update-notes" aria-labelledby="app-update-notes-title" data-update-notes-scroll><header class="app-update-notes-heading"><h2 id="app-update-notes-title">${tr('Release notes', '릴리즈 노트')}</h2><p>${tr('Changes in published AWIW releases', '배포된 AWIW 버전의 변경 내용')}</p></header>${releaseNotesMarkup(release, date)}</aside>
       </div>
     </section>`;
   }
@@ -149,13 +173,14 @@ export function createAppUpdates({ escapeHtml = escape, fetchImpl = (...args) =>
       } finally {
         loading = false; inFlight = null;
         if (!disposed) {
+          readCheckPreference();
           redraw();
           const checkedAt = Date.parse(snapshot?.checkedAt);
           // An earlier failed check must not retry on every route/startup.
           // It can be checked again after the normal background interval.
           if (started && snapshot?.status === 'error' && lastCheckAttempt === null) lastCheckAttempt = now();
           const due = lastCheckAttempt === null || now() - lastCheckAttempt >= backgroundMs;
-          const autoCheck = started && due && !busy() && (snapshot?.status === 'idle' && !snapshot.checkedAt || ['available', 'current'].includes(snapshot?.status) && Number.isFinite(checkedAt) && now() - checkedAt >= backgroundMs || snapshot?.status === 'error' && lastCheckAttempt !== null);
+          const autoCheck = started && checkOnStart && due && !busy() && (snapshot?.status === 'idle' && !snapshot.checkedAt || ['available', 'current'].includes(snapshot?.status) && Number.isFinite(checkedAt) && now() - checkedAt >= backgroundMs || snapshot?.status === 'error' && lastCheckAttempt !== null);
           if (autoCheck) void check(); else schedule();
         }
       }
@@ -186,17 +211,25 @@ export function createAppUpdates({ escapeHtml = escape, fetchImpl = (...args) =>
   }
   function mount(element) {
     unmount(); root = element; if (!root) return;
+    readCheckPreference();
     root.innerHTML = render(); root.onclick = event => {
       const button = event.target.closest?.('[data-app-update]'); if (!button || button.disabled) return;
       if (button.dataset.appUpdate === 'check') return check();
       if (button.dataset.appUpdate === 'refresh') return refresh();
       if (button.dataset.appUpdate === 'apply') return applyUpdate();
+      if (button.dataset.appUpdate === 'tasks') root.ownerDocument.defaultView.location.hash = '#tasks/all';
       if (button.dataset.appUpdate === 'reload' && snapshot?.status === 'succeeded') root.ownerDocument.defaultView.location.reload();
+    };
+    root.onchange = event => {
+      const input = event.target.closest?.('[data-app-update="check-on-start"]'); if (!input) return;
+      checkOnStart = input.checked;
+      try { preferenceStorage()?.setItem(checkPreferenceKey, String(checkOnStart)); } catch {}
+      schedule();
     };
     void refresh();
   }
-  function unmount() { if (root) root.onclick = null; root = null; rememberedFocus = ''; }
-  function start() { if (started || disposed) return; started = true; if (pendingRequest) { recovering = true; reconnectUntil = now() + reconnectTimeoutMs; } void refresh(); }
+  function unmount() { if (root) { root.onclick = null; root.onchange = null; } root = null; rememberedFocus = ''; }
+  function start() { if (started || disposed) return; readCheckPreference(); started = true; if (pendingRequest) { recovering = true; reconnectUntil = now() + reconnectTimeoutMs; } void refresh(); }
   function dispose() { disposed = true; clearTimeout(timer); for (const controller of controllers) controller.abort(); controllers.clear(); unmount(); }
   return { render, mount, unmount, start, refresh, check, dispose, get snapshot() { return snapshot; } };
 }

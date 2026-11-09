@@ -162,7 +162,7 @@ function applyAssetRoute(route,options={}){
 function navLink(c) {
   const name=escapeHtml(categoryName(c));
   const leaves=visibleLeaves(c),last=(c.id==='settings'&&appUpdates.snapshot?.available?leaves.find(leaf=>leaf[0]==='updates'):null)||leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id])||leaves[0];
-  const active=c.id===state.category,children=active&&c.leaves.length>1?'<div class="nav-subnavigation">'+sectionNavigation(c)+'</div>':'';
+  const active=c.id===state.category,children=active&&c.leaves.length>1?'<div class="nav-subnavigation"'+(c.id==='settings'?' data-settings-navigation':'')+'>'+sectionNavigation(c)+'</div>':'';
   return '<div class="nav-group" data-nav-group="'+c.id+'"><a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+(c.id==='home'?icon('grid-2x2'):renderNavigationIcon(c.id))+'<span class="nav-name">'+name+'</span></a>'+children+'</div>';
 }
 function sectionNavigation(category) {
@@ -232,6 +232,7 @@ function renderRoute({restoreCurrent=false}={}) {
     const recordTitle=recordTabs(category.id==='tasks'?'tasks':'history',{scope:utilityParams.get('scope')},getLocale()).find(tab=>tab.active)?.label;
     if(recordTitle){pageTitle=recordTitle;headerTitle=recordTitle;documentTitle=recordTitle+' · AWIW';}
   }
+  if(category.id==='settings')headerTitle=leafName(leaf);
   document.body.classList.toggle('activity-page',activityPage);
   document.body.classList.toggle('settings-page',category.id==='settings');
   document.body.classList.toggle('composer-page',['composer','director','edit'].includes(category.id));
@@ -310,6 +311,7 @@ document.addEventListener('change',async e=>{
   }catch(error){toast(error.message,{kind:'error'});}
 });
 window.addEventListener('awiw:languagechange',()=>{ notifications.clear();shellSearch.refresh();assetActivity.refresh();globalTaskStatus.refresh();assetNavigation.sync({force:true,restoreCurrent:true}); });
+document.addEventListener('awiw:civitai-ratings-changed',()=>{void contentRatings.load();});
 window.addEventListener('pagehide',()=>notifications.clear());
 $('#overlay-backdrop').onclick=()=>{state.navOpen=false;syncNav();$('.mobile-menu').focus();};
 document.addEventListener('keydown',e=>{

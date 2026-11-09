@@ -5,7 +5,7 @@
   const root = document.documentElement;
   // Apply the navigation preference before CSS and app startup to avoid a wide-menu flash.
   let sidebarCollapsed = false;
-  try { sidebarCollapsed = localStorage.getItem('awiw.sidebar-collapsed') === 'true'; } catch {}
+  try { sidebarCollapsed = localStorage.getItem('awiw.sidebar-remember') !== 'false' && localStorage.getItem('awiw.sidebar-collapsed') === 'true'; } catch {}
   root.classList.toggle('sidebar-collapsed', sidebarCollapsed);
   const system = window.matchMedia('(prefers-color-scheme: dark)');
   let preference = 'light';

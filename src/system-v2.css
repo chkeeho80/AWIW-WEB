@@ -1,53 +1,5 @@
 /* Shared v2 system screens: Records, Settings, environments and Model Hub. */
 :root[data-ui=studio] body:is(.activity-page,.settings-page,.comfy-category-page) #main .studio-heading { display:none; }
 :root[data-ui=studio] body:is(.activity-page,.settings-page,.comfy-category-page) .workspace-primary { padding:0; }
-:root[data-ui=studio] #utility-navigation .nav-subnavigation:not([data-records-navigation]) { display:none; }
+:root[data-ui=studio] #utility-navigation .nav-subnavigation:not([data-records-navigation]):not([data-settings-navigation]) { display:none; }
 /* Records layouts live in studio-activity.css. */
-/* Settings keep their own owner and input state inside a persistent local nav. */
-:root[data-ui=studio] body.settings-page #main .settings-v2 { display:grid; grid-template-columns:240px minmax(0,1fr); min-height:0; height:100%; overflow:hidden; }
-.settings-v2-nav { display:flex; flex-direction:column; gap:4px; padding:20px 14px 16px; border-right:1px solid var(--line); background:var(--background); overflow:auto; }
-.settings-v2-nav nav { display:flex; flex-direction:column; gap:6px; }
-.settings-v2-nav nav a { display:flex; align-items:center; min-height:38px; padding:8px 14px; border-radius:8px; color:var(--muted); font-size:14px; text-decoration:none; }
-.settings-v2-nav nav a[aria-current=page] { background:var(--surface-3); color:var(--ink); }
-.settings-v2-nav .settings-ui-scale { margin-top:auto; padding:14px; border:1px solid var(--line); border-radius:12px; }
-.settings-v2-nav .settings-ui-scale h3 { margin:0 0 12px; font-size:14px; }
-.settings-v2-nav .settings-ui-scale>p:not([role=status]) { display:none; }
-.settings-v2-nav .settings-ui-scale-options { padding:3px; display:flex; width:100%; }
-.settings-v2-nav .settings-ui-scale-options button { min-width:0; flex:1; padding:0 4px; font-size:12px; }
-.settings-v2-panel { min-width:0; min-height:0; overflow:auto; padding:28px 36px; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-workspace { height:auto; min-height:100%; overflow:visible; padding:0; gap:20px; background:transparent; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-regions { align-items:start; min-height:0; overflow:visible; gap:20px; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-region { border-radius:14px; padding:0; background:var(--surface-2); border:1px solid var(--line); overflow:hidden; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-region-header { padding:20px 22px; min-height:0; border:0; background:transparent; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-region-heading h2 { font-size:16px; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-region-heading p { font-size:13px; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-region-body { padding:0 22px 22px; gap:18px; overflow:visible; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-section { border-color:var(--line); padding-block:16px; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-section h3 { font-size:14px; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-field-note { font-size:13px; line-height:1.7; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-form-actions { padding:16px 22px; min-height:64px; background:var(--surface-2); border-top:1px solid var(--line); }
-.settings-v2-page-heading { margin-bottom:24px; }
-.settings-v2-page-heading h1 { margin:0 0 8px; font-size:24px; font-weight:600; }
-.settings-v2-page-heading p { font-size:14px; color:var(--muted); margin:0; }
-.settings-v2-disclosure { margin:8px 0; padding:12px 0; border-top:1px solid var(--line); }
-.settings-v2-disclosure>summary { color:var(--muted); font-size:13px; cursor:pointer; }
-.settings-v2-disclosure[open]>summary { color:var(--ink); margin-bottom:12px; }
-.settings-v2-disclosure>.settings-section:first-of-type { border-top:0; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .ai-connection-config-label textarea { height:140px; min-height:100px; max-height:280px; font-size:12px; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .ai-local-configuration { border:0; padding:0; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .ai-local-configuration>.settings-row small { display:none; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .ai-local-configuration>h3 { display:none; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-row { gap:18px; font-size:13px; align-items:center; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .settings-row>input[type=checkbox] { margin:0; flex:none; }
-:root[data-ui=studio] body.settings-page #main .settings-v2 .ai-tunnel-region .settings-provider-status { padding:0 22px 16px; }
-@media(max-width:1200px) {
-  :root[data-ui=studio] body.settings-page #main .settings-v2 { grid-template-columns:210px minmax(0,1fr); }
-  .settings-v2-panel { padding:24px; }
-}
-:root[data-ui=studio][data-ui-viewport=compact] body.settings-page #main .settings-v2 { grid-template-columns:190px minmax(0,1fr); }
-:root[data-ui-viewport=compact] .settings-v2-panel { padding:20px; }
-:root[data-ui=studio][data-ui-viewport=mobile] body.settings-page #main .settings-v2 { display:flex; flex-direction:column; overflow:auto; }
-:root[data-ui-viewport=mobile] .settings-v2-nav { flex:none; border-right:0; border-bottom:1px solid var(--line); padding:12px; overflow:visible; }
-:root[data-ui-viewport=mobile] .settings-v2-nav nav { flex-direction:row; flex-wrap:wrap; gap:4px; }
-:root[data-ui-viewport=mobile] .settings-v2-nav .settings-ui-scale { margin-top:12px; }
-:root[data-ui-viewport=mobile] .settings-v2-panel { flex:none; overflow:visible; padding:20px 16px; }

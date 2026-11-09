@@ -15,7 +15,8 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   let error = '', feedback = '', feedbackAction = '', keyDraft = '', tunnelDraft = '', rememberDraft = false, startupDraft = false, tunnelEdited = false, rememberEdited = false, startupEdited = false;
   let timer = null, imageDraft = false, imageEdited = false;
   let toolDraft = [], toolPermissions = readToolPermissions(undefined);
-  const remote = createRemoteAiConnectionSettings({ pollIntervalMs });
+  let selectedTarget = 'openai', remoteStatus = null;
+  const remote = createRemoteAiConnectionSettings({ pollIntervalMs, onStatus: value => { remoteStatus = value; patchTargets(); } });
   let remoteMounted = false, localAppDraft = false;
   const pending = new Set();
   const current = token => Boolean(root && token === epoch);
@@ -124,6 +125,34 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     const credential = configured().credential;
     if (!credential?.configured) return tr('No runtime key', '런타임 키 없음');
     return credential.storage === 'windows-dpapi' ? tr('Saved on this PC', '이 PC에 저장됨') : tr('Available until AWIW exits', 'AWIW를 종료할 때까지 사용 가능');
+  }
+  function patchTargets() {
+    if (!root) return;
+    const runtime = snapshot?.openai?.runtime || {};
+    for (const button of root.querySelectorAll('[data-ai-target]')) {
+      const id = button.dataset.aiTarget, selected = id === selectedTarget;
+      button.setAttribute('aria-current', selected ? 'page' : 'false');
+      let label = tr('Not checked', '확인 전'), ready = false;
+      if (id === 'openai' && loaded) { ready = verifiedReady(runtime); label = ready ? tr('Relay ready', '중계 준비됨') : active() ? tr('Connecting', '연결 중') : tr('Stopped', '중지됨'); }
+      else if (['remote', 'grok'].includes(id) && remoteStatus) { ready = remoteStatus.ready; label = remoteStatus.pending ? tr(`${remoteStatus.pending} pending`, `요청 ${remoteStatus.pending}`) : ready ? tr('HTTPS ready', 'HTTPS 준비됨') : tr('Stopped', '중지됨'); }
+      else if (!['openai','remote','grok'].includes(id) && loaded) label = tr('Config ready', '설정 준비됨');
+      const status = button.querySelector('[data-ai-target-status]'); if (status && status.textContent !== label) status.textContent = label;
+      button.dataset.state = ready ? 'ready' : 'neutral';
+    }
+    const flow = { client: client().installed === true, config: Boolean(configured().tunnelId && configured().credential?.configured), relay: verifiedReady(runtime) };
+    for (const step of root.querySelectorAll('[data-ai-flow-step]')) { const key = step.dataset.aiFlowStep; step.dataset.state = flow[key] ? 'done' : key === 'relay' && active() ? 'active' : 'pending'; step.title = ['service','call'].includes(key) ? tr('Verify in ChatGPT; not confirmed here.', 'ChatGPT에서 확인하세요. 이 화면에서는 확인되지 않습니다.') : ''; }
+  }
+  function selectTarget(value) {
+    if (!['openai','remote','grok','json','toml','gemini','generic'].includes(value)) return;
+    selectedTarget = value;
+    const webTarget = ['openai','remote','grok'].includes(value), useRemote = ['remote','grok'].includes(value);
+    const local = find('.ai-v3-local-panel'), web = find('.ai-tunnel-region'); if (local) local.hidden = webTarget; if (web) web.hidden = !webTarget;
+    const provider = find('#ai-web-provider'); if (webTarget && provider) provider.value = value;
+    if (useRemote) remote.setService(value === 'grok' ? 'grok' : 'claude');
+    const openai = find('[data-ai-web-provider="openai"]'), panel = find('[data-ai-web-provider="remote"]'); if (openai) openai.hidden = !webTarget || useRemote; if (panel) panel.hidden = !useRemote;
+    if (useRemote && !remoteMounted) { remoteMounted = true; void remote.mount(panel); } else if (remoteMounted) remote.setVisible(useRemote);
+    if (!webTarget) { const format = find('#ai-config-format'); if (format) format.value = value; updateCode(); setText('[data-ai-local-selected-title]', ({ json:'Claude Desktop', toml:'Codex', gemini:'Gemini CLI', generic:tr('Other MCP app','기타 MCP 앱') })[value]); }
+    patchTargets();
   }
   function render() {
     return `<section class="settings-workspace settings-ai-connections-workspace" aria-busy="true">
@@ -292,6 +321,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     setDisabled('start', !supported || isBusy || !savedReady || client().installing || active());
     setDisabled('stop', !supported || isBusy || !active());
     updateCode();
+    patchTargets();
   }
   function clearPoll() { if (timer !== null) clearTimeout(timer); timer = null; }
   function schedule() {
@@ -376,10 +406,10 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     unmount(); root = element; snapshot = null; loaded = false; loading = false; busy = ''; error = ''; feedback = ''; feedbackAction = ''; keyDraft = ''; tunnelDraft = ''; rememberDraft = false; startupDraft = false; tunnelEdited = false; rememberEdited = false; startupEdited = false; imageDraft = false; imageEdited = false; toolDraft = []; toolPermissions = readToolPermissions(undefined); localAppDraft = false;
     if (!root) return;
     root.innerHTML = render();
-    arrangeAiConnectionHelp(root,tr);
-    root.onclick = event => { const control = event.target.closest?.('[data-ai-action]'); if (!control || control.disabled) return; const action = control.dataset.aiAction; if (action === 'refresh') return read(); if (action === 'copy') return copy(); return mutate(action); };
+    arrangeAiConnectionHelp(root,tr); selectedTarget = 'openai'; remoteStatus = null; selectTarget(selectedTarget);
+    root.onclick = event => { const target = event.target.closest?.('[data-ai-target]'); if (target) return selectTarget(target.dataset.aiTarget); const control = event.target.closest?.('[data-ai-action]'); if (!control || control.disabled) return; const action = control.dataset.aiAction; if (action === 'refresh') return read(); if (action === 'copy') return copy(); return mutate(action); };
     root.oninput = event => { if (event.target.id === 'ai-tunnel-id') { tunnelDraft = event.target.value; tunnelEdited = true; } else if (event.target.id === 'ai-runtime-key') keyDraft = event.target.value; else return; patch(); };
-    root.onchange = event => { const capability = event.target.dataset.aiCapability; if (capability && !event.target.disabled) { toolDraft = changeCapability(toolDraft, capability, event.target.checked, toolPermissions.selected); imageDraft = toolDraft.includes('image-create') || hasAuthoringPermission(toolDraft); imageEdited = true; patch(); } if (event.target.id === 'ai-local-full-app' && !event.target.disabled) { localAppDraft = event.target.checked; patch(); setText('[data-ai-copy-status]', ''); } if (event.target.id === 'ai-config-format') { updateCode(); setText('[data-ai-copy-status]', ''); } if (event.target.id === 'ai-remember-key') { rememberDraft = event.target.checked; rememberEdited = true; if (!rememberDraft && startupDraft) { startupDraft = false; startupEdited = true; } patch(); } if (event.target.id === 'ai-auto-start') { if (!event.target.disabled) { startupDraft = event.target.checked; startupEdited = true; } patch(); } if (event.target.id === 'ai-web-provider') { const useRemote = ['remote', 'grok'].includes(event.target.value); if (useRemote) remote.setService(event.target.value === 'grok' ? 'grok' : 'claude'); find('[data-ai-web-provider="openai"]').hidden = useRemote; const panel = find('[data-ai-web-provider="remote"]'); panel.hidden = !useRemote; if (useRemote && !remoteMounted) { remoteMounted = true; void remote.mount(panel); } else if (remoteMounted) remote.setVisible(useRemote); } };
+    root.onchange = event => { const capability = event.target.dataset.aiCapability; if (capability && !event.target.disabled) { toolDraft = changeCapability(toolDraft, capability, event.target.checked, toolPermissions.selected); imageDraft = toolDraft.includes('image-create') || hasAuthoringPermission(toolDraft); imageEdited = true; patch(); } if (event.target.id === 'ai-local-full-app' && !event.target.disabled) { localAppDraft = event.target.checked; patch(); setText('[data-ai-copy-status]', ''); } if (event.target.id === 'ai-config-format') { selectTarget(event.target.value); setText('[data-ai-copy-status]', ''); } if (event.target.id === 'ai-remember-key') { rememberDraft = event.target.checked; rememberEdited = true; if (!rememberDraft && startupDraft) { startupDraft = false; startupEdited = true; } patch(); } if (event.target.id === 'ai-auto-start') { if (!event.target.disabled) { startupDraft = event.target.checked; startupEdited = true; } patch(); } if (event.target.id === 'ai-web-provider') selectTarget(event.target.value); };
     return read();
   }
   function unmount() {

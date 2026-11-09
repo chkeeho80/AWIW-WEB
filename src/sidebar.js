@@ -7,8 +7,8 @@ export function createSidebar({icon,translate}) {
   const key='awiw.sidebar-collapsed',root=document.documentElement;
   const sidebar=document.querySelector('#sidebar'),button=sidebar.querySelector('.sidebar-toggle');
   const desktop=matchMedia('(min-width: 721px)');
-  let collapsed=false,tipTarget=null,tipTitle=null,wasMobile=sidebarMobileViewport();
-  try { collapsed=localStorage.getItem(key)==='true'; } catch {}
+  let collapsed=false,remember=true,tipTarget=null,tipTitle=null,wasMobile=sidebarMobileViewport();
+  try { remember=localStorage.getItem('awiw.sidebar-remember')!=='false';collapsed=remember&&localStorage.getItem(key)==='true'; } catch {}
   const tooltip=document.createElement('div');
   tooltip.id='sidebar-tooltip';tooltip.className='sidebar-tooltip';tooltip.role='tooltip';tooltip.hidden=true;
   document.body.append(tooltip);
@@ -44,7 +44,7 @@ export function createSidebar({icon,translate}) {
   }
   button.addEventListener('click',()=>{
     collapsed=!collapsed;
-    try { localStorage.setItem(key,String(collapsed)); } catch {}
+    try { if(remember)localStorage.setItem(key,String(collapsed)); } catch {}
     refresh();
   });
   sidebar.addEventListener('pointerover',event=>{
@@ -65,6 +65,7 @@ export function createSidebar({icon,translate}) {
   }
   window.addEventListener('resize',viewportChanged,{passive:true});
   window.addEventListener('awiw:uiscalechange',viewportChanged);
+  window.addEventListener('awiw:sidebarrememberchange',event=>{remember=event.detail?.remember!==false;if(remember)try{localStorage.setItem(key,String(collapsed));}catch{}});
   desktop.addEventListener('change',viewportChanged);
   refresh();
   return {refresh};
