@@ -75,6 +75,8 @@ Project permissions and conversation notes can be edited on the right and explic
 
 **More settings** opens a dialog with Workspace, Models, Tool rules and CLI tabs. The header always shows both AIs: **Waiting** when inactive, and a colored **Working** label with three animated dots during an actual call. Reduced motion keeps the dots still. Conversation rows show the providers recorded in saved replies and the latest recorded automatic mode; missing historical modes are not inferred from current settings.
 
+Click the conversation title in the header to rename it. Press Enter or the check icon to save, or Escape to cancel. This saves only the title and also updates the conversation list. **Auto-scroll On/Off** controls following new replies; scrolling up pauses following while you read earlier messages.
+
 ## Discussion points
 
 Use **Organize points** above the conversation to summarize the saved replies with the installed local text AI. Only this button starts analysis; opening a room or receiving tokens does not. The analysis has no project-file or external-tool access. Each point links to source messages, and agreement/difference labels require sources from both Codex and Claude. Pass notices and failed/incomplete replies are excluded.

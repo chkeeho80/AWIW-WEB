@@ -43,6 +43,18 @@
 :root[data-ui=studio] #main .synavique-chat-heading { position:fixed; z-index:25; top:0; left:calc(var(--sidebar-width) + 172px); right:20px; height:60px; min-height:60px; padding:0; gap:10px; border:0; background:var(--background); }
 :root[data-ui=studio] #main .synavique-chat-title { display:flex; align-items:center; gap:10px; flex:1; min-width:0; border-left:1px solid var(--line); padding-left:14px; }
 :root[data-ui=studio] #main .synavique-chat-title h2 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:16px; color:var(--ink); font-weight:600; line-height:1.4; }
+:root[data-ui=studio] #main .synavique-title-area { position:relative; min-width:0; flex:1; }
+:root[data-ui=studio] #main .synavique .synavique-title-button { display:flex; align-items:center; gap:7px; max-width:100%; min-width:0; min-height:28px; padding:0; border:0; border-radius:5px; color:var(--ink); background:transparent; font:inherit; text-align:left; }
+:root[data-ui=studio] #main .synavique-title-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:root[data-ui=studio] #main .synavique-title-button>img.icon { width:13px; height:13px; flex:none; opacity:.55; }
+:root[data-ui=studio] #main .synavique-title-button:hover>img.icon { opacity:1; }
+:root[data-ui=studio] #main .synavique-title-button:disabled { opacity:1; cursor:default; }
+:root[data-ui=studio] #main .synavique-title-button:disabled>img.icon { display:none; }
+:root[data-ui=studio] #main .synavique-title-editor { display:flex; align-items:center; gap:5px; min-width:0; width:100%; }
+:root[data-ui=studio] #main .synavique-title-editor>input { min-width:0; width:100%; height:30px; padding:0 8px; border:1px solid var(--line); border-radius:7px; background:var(--surface-2); color:var(--ink); font:inherit; font-size:14px; }
+:root[data-ui=studio] #main .synavique-title-editor>.synavique-button { flex:none; width:26px; min-width:26px; height:26px; min-height:26px; padding:0; }
+:root[data-ui=studio] #main .synavique-title-editor>.synavique-title-save { color:var(--accent-ink); background:var(--accent-soft); }
+:root[data-ui=studio] #main .synavique-title-error { position:absolute; z-index:2; top:calc(100% + 7px); left:0; max-width:360px; padding:6px 9px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--warning); font-size:12px; line-height:1.5; }
 :root[data-ui=studio] #main .synavique-chat-title p { display:none; }
 :root[data-ui=studio] #main .synavique-mode-badge { display:inline-flex; align-items:center; flex:none; min-height:22px; border:0; padding:0 8px; border-radius:999px; background:var(--surface-3); color:var(--muted); font-size:11.5px; }
 :root[data-ui=studio] #main .synavique-run-status { display:inline-flex; flex:none; align-items:center; gap:6px; max-width:none; min-width:0; padding:0; height:28px; font-size:11.5px; color:var(--muted); border:0; border-radius:0; background:transparent; white-space:nowrap; }
@@ -63,7 +75,9 @@
 :root[data-ui=studio] #main .synavique-settings-toggle[aria-expanded=true] { background:var(--surface-3); color:var(--ink); }
 :root[data-ui=studio] #main .synavique .synavique-control-icon { display:inline-flex; justify-content:center; align-items:center; width:30px; min-width:30px; height:30px; min-height:30px; padding:0; background:transparent; border-color:transparent; border-radius:7px; }
 :root[data-ui=studio] #main .synavique-control-icon>img.icon { width:16px; height:16px; }
-:root[data-ui=studio] #main .synavique-auto-scroll { font-size:11.5px; }
+:root[data-ui=studio] #main .synavique-auto-scroll { display:inline-flex; align-items:center; flex:none; gap:6px; min-height:28px; padding:0 6px; border:1px solid var(--line); border-radius:7px; font-size:11.5px; color:var(--muted); }
+:root[data-ui=studio] #main .synavique-auto-scroll-state { display:inline-flex; align-items:center; justify-content:center; min-width:27px; height:19px; padding:0 5px; border-radius:5px; font-size:10.5px; background:var(--surface-3); color:var(--muted); }
+:root[data-ui=studio] #main .synavique-auto-scroll[data-enabled=true]>.synavique-auto-scroll-state { background:var(--success-bg); color:var(--success); }
 :root[data-ui=studio] #main .synavique-activity { padding:7px 28px; font-size:12px; border-color:var(--line-weak); }
 :root[data-ui=studio] #main .synavique-error { padding:9px 28px; font-size:12.5px; }
 
@@ -350,7 +364,7 @@
 :root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-settings { position:absolute; grid-area:auto; inset:0; width:100%; z-index:13; padding:16px; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-chat-heading { left:52px; right:10px; gap:5px; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-chat-title { display:none; }
-:root[data-ui=studio][data-ui-viewport=mobile] #main :is(.synavique-auto-scroll,.synavique-mode-badge) { display:none; }
+:root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-mode-badge { display:none; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-run-status { flex:1; min-width:0; max-width:none; gap:4px; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-provider-status { flex:1; min-width:0; height:24px; padding:0 6px; gap:4px; font-size:10.5px; }
 :root[data-ui=studio][data-ui-viewport=mobile] #main .synavique-log { padding:18px 14px; }

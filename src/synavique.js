@@ -121,6 +121,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
   let trashedRooms = [], showingTrash = false, loadingTrash = false, trashError = '', roomMutation = '', listRevision = 0, trashRevision = 0;
   let { target, review, automaticLimit, autoScroll, followupMode } = preferences;
+  let titleEdit = null, titleComposing = false, titleRevision = 0;
   let settingsOpen = false, roomsOpen = false;
   let loadingRooms = false, loadingRoom = false, checkingHealth = false, sending = false, saving = false, stopping = false;
   let roomError = '', healthError = '', listError = '', activity = '', streamState = '';
@@ -1180,6 +1181,19 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function renderHeading() {
     if (!refs.title) return;
     refs.title.textContent = string(room?.title) || tr('A shared conversation, different perspectives', '하나의 대화, 서로 다른 관점');
+    if (titleEdit && titleEdit.roomId !== selectedId) titleEdit = null;
+    const editingTitle = Boolean(titleEdit && room && titleEdit.roomId === room.id);
+    refs.titleHeading.hidden = editingTitle; refs.titleEditor.hidden = !editingTitle;
+    refs.titleButton.disabled = !room || loadingRoom || busy() || quickDirty;
+    refs.titleButton.title = room ? tr('Rename conversation', '대화 제목 변경') : '';
+    refs.titleButton.setAttribute('aria-label', `${tr('Rename conversation', '대화 제목 변경')}: ${refs.title.textContent}`);
+    if (editingTitle) {
+      if (refs.titleInput.value !== titleEdit.value) refs.titleInput.value = titleEdit.value;
+      refs.titleInput.disabled = Boolean(titleEdit.saving);
+      refs.titleSave.disabled = Boolean(titleEdit.saving || busy() || loadingRoom); refs.titleCancel.disabled = Boolean(titleEdit.saving);
+      refs.titleError.textContent = titleEdit.error; refs.titleError.hidden = !titleEdit.error;
+      refs.titleInput.setAttribute('aria-invalid', String(Boolean(titleEdit.error)));
+    }
     const settings = normalizeSettings(room?.settings);
     refs.roomSubtitle.textContent = room ? (settings.projectPath || tr('No project folder selected', '프로젝트 폴더 미지정')) : tr('Choose an AI, or invite both to work through an idea.', '한 AI에게 묻거나, 둘을 불러 함께 아이디어를 발전시켜 보세요.');
     refs.roomSubtitle.title = settings.projectPath;
@@ -1188,8 +1202,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     controlIcon(refs.exportRoom, 'download', exporting ? tr('Exporting…', '내보내는 중…') : tr('Export .md', '.md 내보내기'));
     refs.autoScroll.setAttribute('aria-pressed', String(autoScroll));
     refs.autoScroll.classList.toggle('is-active', autoScroll);
-    controlIcon(refs.autoScroll, 'chevron-down', tr('Auto-scroll', '자동 스크롤'));
-    refs.autoScroll.title = autoScroll ? tr('Follow new replies while you are at the bottom. Scrolling up pauses following.', '맨 아래에서 새 답변을 따라갑니다. 위로 스크롤하면 따라가기를 잠시 멈춥니다.') : tr('Keep the current reading position as replies arrive.', '답변이 와도 현재 읽는 위치를 유지합니다.');
+    const followLabel = tr('Auto-scroll', '자동 스크롤'), followState = autoScroll ? tr('On', '켜짐') : tr('Off', '꺼짐');
+    refs.autoScrollLabel.textContent = followLabel; refs.autoScrollState.textContent = followState;
+    refs.autoScroll.dataset.enabled = String(autoScroll); refs.autoScroll.setAttribute('aria-label', `${followLabel}: ${followState}`);
+    refs.autoScroll.title = autoScroll ? tr('On: follow new replies while at the bottom. Scrolling up pauses following. Click to turn off.', '켜짐: 맨 아래에서 새 답변을 따라갑니다. 위로 스크롤하면 잠시 멈춥니다. 누르면 꺼집니다.') : tr('Off: keep your reading position as new replies arrive. Click to turn on.', '꺼짐: 새 답변이 와도 읽는 위치를 유지합니다. 누르면 켜집니다.');
     refs.modeBadge.textContent = settings.permissions.mode === 'work' ? tr('Project file edits allowed', '프로젝트 파일 수정 허용') : tr('Read-only', '읽기 전용');
     refs.modeBadge.classList.toggle('is-work', settings.permissions.mode === 'work');
     const round = Number.isInteger(running?.currentRound) && running.currentRound > 0 && running.currentRound <= 8 ? running.currentRound : 0;
@@ -1739,6 +1755,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     finally { if (mounted(epoch) && revision === trashRevision) { loadingTrash = false; renderRooms(); } }
   }
   function clearSelectedRoom() {
+    titleEdit = null; titleComposing = false;
     commandCandidatesController?.abort(); commandCandidatesRevision++;
     picker.cancel(); closeQuick({ force: true, focus: false }); closeStream(); roomRevision++;
     roomConfigController?.abort(); roomConfigRevision++; roomConfig = null; roomConfigLoading = false; roomConfigError = '';
@@ -1795,12 +1812,13 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     if (!selectedId || !root) return;
     if (latest) { timelineRangeRevision++; timelineAnchor = ''; timelinePage = null; }
     if (roomRefreshPending) { roomRefreshAgain = true; return; }
-    const epoch = lifecycle, id = selectedId, revision = roomRevision, rangeRevision = timelineRangeRevision, atDelta = deltaRevision, reconcile = reconcileStreaming;
+    const epoch = lifecycle, id = selectedId, revision = roomRevision, rangeRevision = timelineRangeRevision, atDelta = deltaRevision, atTitle = titleRevision, reconcile = reconcileStreaming;
     reconcileStreaming = false; roomRefreshPending = true;
     const window = timelinePage?.firstSeq ? { fromSeq: timelinePage.firstSeq, ...(timelinePage.hasMoreAfter ? { toSeq: timelinePage.lastSeq } : {}) } : timelineAnchor ? { aroundId: timelineAnchor } : {};
     try {
       const data = await request('/rooms/' + encodeURIComponent(id) + timelineQuery(window));
       if (!mounted(epoch) || selectedId !== id || revision !== roomRevision) return;
+      if (atTitle !== titleRevision) { roomRefreshAgain = true; return; }
       if (rangeRevision !== timelineRangeRevision) { roomRefreshAgain = true; reconcileStreaming ||= reconcile; return; }
       room = data.room;
       const stale = atDelta !== deltaRevision, live = stale ? messages.filter(item => item.live) : [];
@@ -1880,10 +1898,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   async function selectRoom(id, messageId = '') {
     if (!root || !id) return;
+    titleEdit = null; titleComposing = false;
     assetPicker.close({ focus: false }); closeAttachmentPreview({ focus: false });
     picker.cancel();
     commandCandidatesController?.abort(); commandCandidatesRevision++;
-    const epoch = lifecycle, revision = ++roomRevision;
+    const epoch = lifecycle, revision = ++roomRevision, atTitle = titleRevision;
     closeQuick({ force: true, focus: false }); usage = null;
     closeStream(); for (const task of detailRequests.values()) task.controller.abort(); detailRequests.clear(); parentMessages.clear();
     timelineRangeRevision++; timelinePage = null; timelineAnchor = messageId; loadingEarlier = false;
@@ -1898,7 +1917,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     try {
       const data = await request('/rooms/' + encodeURIComponent(id) + timelineQuery(messageId ? { aroundId: messageId } : {}));
       if (!mounted(epoch) || revision !== roomRevision) return;
-      room = data.room; applyTimeline(data); running = data.running || false;
+      const savedTitle = atTitle !== titleRevision ? rooms.find(item => item.id === id) : null;
+      room = savedTitle && Date.parse(savedTitle.updatedAt) >= Date.parse(data.room.updatedAt)
+        ? { ...data.room, title: savedTitle.title, updatedAt: savedTitle.updatedAt } : data.room;
+      applyTimeline(data); running = data.running || false;
       const index = rooms.findIndex(item => item.id === id);
       if (index >= 0) rooms[index] = { ...rooms[index], ...room, running: Boolean(running) };
       loadingRoom = false; renderMessages({ forceBottom: !messageId }); loadSettingsForm(); renderComposer(); openStream(id); void loadRoomConfig({ refresh: true });
@@ -1965,6 +1987,56 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (mounted(epoch) && selectedId === id) { activity = tr('Stop requested. Waiting for the CLI to finish…', '중지를 요청했습니다. CLI가 종료될 때까지 기다립니다…'); scheduleRefresh(); }
     } catch (error) { if (mounted(epoch) && selectedId === id && error.name !== 'AbortError') setError(error.message); }
     finally { if (mounted(epoch) && selectedId === id) { stopping = false; renderComposer(); } }
+  }
+  function beginTitleEdit() {
+    if (!room || loadingRoom || busy() || quickDirty) return;
+    titleEdit = { roomId: room.id, value: formDraft()?.title ?? room.title, error: '', saving: false }; titleComposing = false;
+    renderHeading(); refs.titleInput.focus(); refs.titleInput.select();
+  }
+  function cancelTitleEdit({ focus = true } = {}) {
+    if (titleEdit?.saving) return;
+    titleEdit = null; titleComposing = false; renderHeading(); if (focus) refs.titleButton.focus();
+  }
+  async function saveTitle() {
+    const edit = titleEdit;
+    if (!edit || edit.saving || busy() || loadingRoom || !room || room.id !== edit.roomId || selectedId !== edit.roomId) return;
+    const title = edit.value.trim();
+    if (!title || title.length > 120 || title.includes('\0')) {
+      edit.error = tr('Enter a title of 1–120 characters.', '제목을 1~120자로 입력하세요.'); renderHeading(); refs.titleInput.focus(); return;
+    }
+    const savedRoom = room;
+    const syncDraft = (id, saved) => {
+      const draft = settingDrafts.get(id);
+      if (draft) {
+        draft.title = saved.title;
+        draft.dirty = draft.note !== saved.note || JSON.stringify(normalizeSettings(draft.settings)) !== JSON.stringify(normalizeSettings(saved.settings));
+      }
+      if (selectedId === id) {
+        refs.settingsForm.elements.namedItem('title').value = saved.title;
+        refs.settingsStatus.textContent = draft?.dirty ? tr('Unsaved changes', '저장하지 않은 변경 사항') : '';
+      }
+    };
+    if (title === room.title) { syncDraft(edit.roomId, room); cancelTitleEdit(); renderComposer(); return; }
+    const epoch = lifecycle, id = edit.roomId; edit.saving = true; edit.error = ''; saving = true; renderHeading(); renderComposer();
+    try {
+      const data = await request(`/rooms/${encodeURIComponent(id)}`, { method: 'PUT', body: { title } });
+      if (!mounted(epoch)) return;
+      if (data?.room?.id !== id || typeof data.room.title !== 'string') throw new Error(tr('The title could not be confirmed. Try saving again.', '제목 저장을 확인하지 못했습니다. 다시 저장하세요.'));
+      listRevision++; searchRevision++; titleRevision++;
+      rooms = rooms.map(item => item.id === id ? { ...item, title: data.room.title, updatedAt: data.room.updatedAt } : item);
+      searchResults = searchResults.map(item => item.roomId === id ? { ...item, roomTitle: data.room.title } : item);
+      syncDraft(id, { ...savedRoom, title: data.room.title });
+      if (selectedId === id && room?.id === id) {
+        room = { ...room, title: data.room.title, updatedAt: data.room.updatedAt };
+        if (titleEdit === edit) titleEdit = null;
+        renderHeading(); refs.titleButton.focus(); void refreshRoom();
+      }
+      renderRooms(); void refreshRooms(); if (searchQuery.trim()) void search();
+    } catch (error) {
+      if (mounted(epoch) && selectedId === id && titleEdit === edit && error.name !== 'AbortError') edit.error = error.message;
+    } finally {
+      if (mounted(epoch)) { saving = false; edit.saving = false; renderHeading(); renderComposer(); }
+    }
   }
   async function saveSettings() {
     const draft = formDraft(); if (!draft?.dirty || saving || quickSaving || quickDirty || roomMutation || running || !room || invalidSelection('room') || commandRuleIssues().invalid.length) return;
@@ -2042,6 +2114,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       return;
     }
     if (action === 'toggle-auto-scroll') { autoScroll = !autoScroll; saveViewPreferences(); renderHeading(); return; }
+    if (action === 'rename-title') { beginTitleEdit(); return; }
+    if (action === 'save-title') return saveTitle();
+    if (action === 'cancel-title') { cancelTitleEdit(); return; }
     if (action === 'attach-files') { if (!busy()) refs.fileInput.click(); return; }
     if (action === 'attach-assets') {
       if (currentAttachments().length >= attachmentLimits.count) { notify(tr('Attach up to 6 references per message. Remove one to add another.', '메시지마다 참조를 최대 6개까지 첨부할 수 있습니다. 다른 자료를 추가하려면 하나를 제거하세요.'), 'error'); return; }
@@ -2304,10 +2379,21 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const chatHeader = node('header', 'synavique-chat-heading');
     refs.roomToggle = actionButton('rooms-toggle', '☰', 'synavique-icon-button synavique-rooms-toggle', tr('Toggle conversations', '대화 목록 열기·닫기'));
     refs.roomToggle.setAttribute('aria-controls', 'synavique-rooms'); refs.roomToggle.setAttribute('aria-label', tr('Toggle conversations', '대화 목록 열기·닫기'));
-    const titleBlock = node('div', 'synavique-chat-title'); refs.title = node('h2'); refs.roomSubtitle = node('p'); titleBlock.append(refs.title, refs.roomSubtitle);
+    const titleBlock = node('div', 'synavique-chat-title'), titleArea = node('div', 'synavique-title-area');
+    refs.titleHeading = node('h2'); refs.titleButton = actionButton('rename-title', '', 'synavique-title-button'); refs.title = node('span', 'synavique-title-text');
+    const titlePencil = node('img', 'icon'); titlePencil.src = iconPath('pencil'); titlePencil.alt = ''; titlePencil.width = 13; titlePencil.height = 13;
+    refs.titleButton.append(refs.title, titlePencil); refs.titleHeading.append(refs.titleButton);
+    refs.titleEditor = node('div', 'synavique-title-editor'); refs.titleEditor.hidden = true; refs.titleEditor.setAttribute('role', 'group'); refs.titleEditor.setAttribute('aria-label', tr('Rename conversation', '대화 제목 변경'));
+    refs.titleInput = input('text', 'conversation-title'); refs.titleInput.maxLength = 120; refs.titleInput.setAttribute('aria-label', tr('Conversation title', '대화 제목')); refs.titleInput.setAttribute('aria-describedby', 'synavique-title-error'); refs.titleInput.title = tr('Enter to save · Escape to cancel', 'Enter 저장 · Escape 취소');
+    refs.titleSave = actionButton('save-title', '', 'synavique-title-save'); controlIcon(refs.titleSave, 'check', tr('Save title', '제목 저장'));
+    refs.titleCancel = actionButton('cancel-title', '', 'synavique-title-cancel'); controlIcon(refs.titleCancel, 'x', tr('Cancel title edit', '제목 수정 취소'));
+    refs.titleError = node('span', 'synavique-title-error'); refs.titleError.id = 'synavique-title-error'; refs.titleError.setAttribute('role', 'alert'); refs.titleError.hidden = true;
+    refs.titleEditor.append(refs.titleInput, refs.titleSave, refs.titleCancel, refs.titleError); titleArea.append(refs.titleHeading, refs.titleEditor);
+    refs.roomSubtitle = node('p'); titleBlock.append(titleArea, refs.roomSubtitle);
     refs.modeBadge = node('span', 'synavique-mode-badge'); refs.settingsToggle = actionButton('settings', tr('Settings & notes', '설정·메모'), 'synavique-settings-toggle'); refs.settingsToggle.setAttribute('aria-controls', 'synavique-settings');
     refs.exportRoom = actionButton('export-room', tr('Export .md', '.md 내보내기'), 'synavique-settings-toggle', tr('Download the room record as Markdown. Attachments remain local file references.', '방 원문을 Markdown으로 내려받습니다. 첨부는 로컬 파일 경로 참조입니다.'));
     refs.autoScroll = actionButton('toggle-auto-scroll', tr('Auto-scroll', '자동 스크롤'), 'synavique-settings-toggle synavique-auto-scroll');
+    refs.autoScrollLabel = node('span', 'synavique-auto-scroll-label'); refs.autoScrollState = node('span', 'synavique-auto-scroll-state'); refs.autoScroll.replaceChildren(refs.autoScrollLabel, refs.autoScrollState);
     refs.runStatus = node('span', 'synavique-run-status'); refs.runStatus.setAttribute('role', 'status'); refs.runStatus.setAttribute('aria-label', tr('AI activity', 'AI 작업 상태')); refs.providerStatuses = {};
     for (const provider of PROVIDERS) {
       const state = node('span', 'synavique-provider-status'); state.dataset.provider = provider; state.dataset.state = 'waiting';
@@ -2436,6 +2522,14 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }, options);
     root.addEventListener('submit', event => { event.preventDefault(); if (event.target === refs.composer) void send(); else if (event.target === refs.settingsForm) void saveSettings(); else if (event.target === refs.defaultsForm) void saveDefaults(); }, options);
     refs.prompt.addEventListener('input', () => { drafts.set(selectedId || '__new__', refs.prompt.value); resizePrompt(); renderComposer(); }, options);
+    refs.titleInput.addEventListener('input', () => { if (titleEdit && !titleEdit.saving) { titleEdit.value = refs.titleInput.value; titleEdit.error = ''; renderHeading(); } }, options);
+    refs.titleInput.addEventListener('compositionstart', () => { titleComposing = true; }, options);
+    refs.titleInput.addEventListener('compositionend', () => { titleComposing = false; }, options);
+    refs.titleInput.addEventListener('keydown', event => {
+      if (event.isComposing || titleComposing || event.keyCode === 229) return;
+      if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void saveTitle(); }
+      else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelTitleEdit(); }
+    }, options);
     refs.fileInput.addEventListener('change', () => { stageAttachments(refs.fileInput.files); refs.fileInput.value = ''; }, options);
     refs.prompt.addEventListener('paste', event => {
       const files = Array.from(event.clipboardData?.files || []);
@@ -2466,6 +2560,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }, options);
     root.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || refs.defaultsDialog.open) return;
+      if (titleEdit) { event.preventDefault(); cancelTitleEdit(); return; }
       if (attachmentPreview || root.querySelector('.synavique-asset-dialog[open]')) return;
       if (quickProvider) { event.preventDefault(); closeQuick(); loadSettingsForm(); }
       else if (settingsOpen) { settingsOpen = false; updateLayout(); refs.settingsToggle.focus(); }
@@ -2482,6 +2577,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }, 60000);
   }
   function unmount() {
+    titleEdit = null; titleComposing = false;
     topics?.destroy(); topics = null;
     lifecycle++; roomRevision++; searchRevision++; listRevision++; trashRevision++;
     assetPicker.close({ focus: false }); closeAttachmentPreview({ focus: false });
