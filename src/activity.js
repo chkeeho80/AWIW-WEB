@@ -1,18 +1,12 @@
 import { getLocale } from './i18n.js';
 import { createActivityView, TERMINAL, workspaceRoute, scopeConfig, escape } from './activity-view.js';
-import { createAssetNavigationPanel } from './asset-navigation-panel.js';
 
 export function createActivity({ escapeHtml = escape, toast = () => {}, navigate = () => {}, openModel = () => {}, openMedia } = {}) {
   const e = escapeHtml, tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   const fresh = () => ({ items: [], counts: {}, total: 0, nextCursor: null, visibleLimit: 50, scope:'', linkedId:'', sourceKind:'', sourceId:'', actorKind:'',clientId:'',routeKey:null, routeDefaults:null, domain: '', status: 'all', q: '', qDraft: '', from: '', to: '', selected: '', selecting:false, checked:[], loading: true, more: false, error: '', loaded: false });
   const states = { tasks: fresh(), history: fresh() }, details = new Map(), detailErrors = new Map(), actionErrors = new Map(), detailErrorVersions = new Map(), pending = new Set(), requests = new Set(), logStates = new Map(), reads = new Map();
   const expandedCategories = new Set(['assets', 'prompts', 'comfy', 'civitai', 'mcp']);
-  const navigation = createAssetNavigationPanel({ key: 'activity', labels: {
-    hide: () => tr('Hide categories', '카테고리 접기'),
-    show: () => tr('Show categories', '카테고리 펼치기'),
-    resize: () => tr('Resize categories', '카테고리 너비 조절'),
-  } });
-  let root = null, view = 'tasks', epoch = 0, listSequence = 0, detailSequence = 0, timer = null, reading = '', parts = new Map(), visibilityDocument = null, navigationController = null;
+  let root = null, view = 'tasks', epoch = 0, listSequence = 0, detailSequence = 0, timer = null, reading = '', parts = new Map(), visibilityDocument = null;
   const state = () => states[view];
   function applyRoute(params, force = false) {
     const query = params instanceof URLSearchParams ? params : new URLSearchParams(typeof params === 'string' ? params.replace(/^.*\?/, '') : params || {});
@@ -44,7 +38,7 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
     } finally { requests.delete(controller); if (reads.get(kind) === controller) reads.delete(kind); }
   }
 
-  const viewParts = () => createActivityView({ state: state(), view, details, detailErrors, actionErrors, pending, reading, logStates, locale: getLocale(), navigation, expandedCategories }, { escapeHtml: e });
+  const viewParts = () => createActivityView({ state: state(), view, details, detailErrors, actionErrors, pending, reading, logStates, locale: getLocale(), expandedCategories }, { escapeHtml: e });
   function render(next = view, params) {
     view = next === 'history' ? 'history' : 'tasks'; applyRoute(params);
     return viewParts().render();
@@ -60,7 +54,7 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
     rememberDetail();
     const content = viewParts();
     root.querySelector('.activity-workspace')?.setAttribute('data-record-selected',String(Boolean(state().selected)));
-    for (const [name, html] of Object.entries({ categories: content.categories(), tabs:content.tabs(),detail:content.selectedDetail(), summary: content.summary(), scope: content.scopeIndicator(), tools: content.tools(), error: state().error || state().actionError ? `<p class="activity-error" role="alert">${e(state().error || state().actionError)}</p>` : '', list: content.list(), footer: content.footer() })) {
+    for (const [name, html] of Object.entries({ categories: content.categories(), 'header-tools':content.headerTools(),detail:content.selectedDetail(), summary: content.summary(), scope: content.scopeIndicator(), tools: content.tools(), error: state().error || state().actionError ? `<p class="activity-error" role="alert">${e(state().error || state().actionError)}</p>` : '', list: content.list(), footer: content.footer() })) {
       const element = root.querySelector(`[data-ac-part="${name}"]`);
       if (element && parts.get(name) !== html) { element.innerHTML = html; parts.set(name, html); }
     }
@@ -68,7 +62,14 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
     const nextDetail = root.querySelector('[data-ac-detail]'); if (nextDetail) nextDetail.scrollTop = logStates.get(nextDetail.dataset.acDetail)?.scrollTop || 0;
     if (focusKey && !active.isConnected) [...root.querySelectorAll('[data-ac-key]')].find(node => node.dataset.acKey === focusKey)?.focus({ preventScroll: true });
     const status = root.querySelector('[data-ac-field="status"]'); if (status && status.value !== state().status) status.value = state().status;
-    navigation.restore(root);
+    for (const control of root.querySelectorAll('.records-result-filters [data-ac-action="status"]')) {
+      const id=control.dataset.acId, statuses=state().presentation?.statuses||[];
+      control.setAttribute('aria-pressed',String(state().status===id));
+      const count=id==='all'?statuses.reduce((sum,item)=>sum+item.count,0):statuses.find(item=>item.status===id)?.count||0;
+      const label=control.querySelector('span');if(label)label.textContent=Number(count).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US');
+    }
+    const period=root.querySelector('.records-period>summary');
+    if(period?.firstChild?.nodeType===3)period.firstChild.textContent=state().from||state().to?[state().from,state().to].filter(Boolean).join(' – '):tr('All dates','전체 기간');
   }
   const visible = () => root && visibilityDocument?.visibilityState !== 'hidden';
   const validDates = () => !state().from || !state().to || state().from <= state().to;
@@ -86,6 +87,8 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
       Object.assign(state(), { loading: false, more: false, error: tr('The end date must be on or after the start date.', '종료일은 시작일과 같거나 이후여야 합니다.') }); repaint(); return;
     }
     const s = state(), token = epoch, sequence = ++listSequence, current = () => root && token === epoch && sequence === listSequence && s === state();
+    const approvals=root.ownerDocument.getElementById('mcp-operation-requests');
+    s.approvalNotice=view==='tasks'&&approvals&&!approvals.hidden?approvals.textContent:'';
     // Polling keeps the existing controls steady; explicit reads retain loading feedback.
     s.loading = true; s.background = background && s.loaded; s.more = mode === 'more'; repaint();
     const requested = view === 'tasks' ? s.visibleLimit + (mode === 'more' ? 50 : 0) : 50;
@@ -117,7 +120,12 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
       for (const item of result.items) items.set(item.id, item);
       s.items = [...items.values()].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
       s.checked=s.checked.filter(id=>s.items.some(item=>item.id===id&&TERMINAL.has(item.status)));
-      s.counts = result.counts || {}; s.total = result.total || 0;
+      s.counts = result.counts || {}; s.total = result.total || 0; s.presentation = result.presentation || null;
+      if (s.scope === 'folder-sync-failures' && s.presentation?.folders) {
+        const folders = new Map(s.items.map(item => [item.id, item]));
+        for (const folder of s.presentation.folders) if (folder.record) folders.set(folder.record.id, folder.record);
+        s.items = [...folders.values()];
+      }
       if (view === 'tasks') s.visibleLimit = requested;
       if (mode !== 'refresh' || !retain) s.nextCursor = result.nextCursor || null;
       s.loaded = true; s.error = ''; s.failures = 0;
@@ -165,8 +173,6 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
     visibilityDocument = root.ownerDocument; visibilityDocument?.addEventListener('visibilitychange', visibilityChanged);
     const routeChanged=applyRoute(params,true);
     if (routeChanged||!root.querySelector('.activity-workspace')) root.innerHTML = render(view,params);
-    navigationController = new root.ownerDocument.defaultView.AbortController();
-    navigation.mount(root, { signal: navigationController.signal });
     root.onclick = event => {
       const control = event.target.closest('[data-ac-action]'); if (!control || control.disabled) return;
       const { acAction: action, acId: id } = control.dataset, s = state(), item = s.items.find(item => item.id === id);
@@ -193,13 +199,21 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
       }
       else if(action==='clear-scope'){s.routeDefaults=null;s.domain='';s.scope='';s.linkedId='';s.sourceKind='';s.sourceId='';s.clientId='';s.actorKind='';s.q='';s.qDraft='';s.status='all';s.from='';s.to='';navigate(view==='history'?'activity/all':'tasks/all');}
       else if(action==='client'&&/^[A-Za-z0-9._~-]{1,512}$/.test(control.dataset.acClient||''))navigate('activity/all?'+new URLSearchParams({scope:'mcp-calls',clientId:control.dataset.acClient}));
+      else if(action==='actor') { s.actorKind=id||'';s.clientId=control.dataset.acClient||'';changeFilters(); }
+      else if(action==='approvals') root.ownerDocument.getElementById('mcp-operation-requests')?.click();
+      else if(action==='clear-dates') { s.from='';s.to='';for(const field of['from','to'])root.querySelector(`[data-ac-field="${field}"]`).value='';changeFilters(); }
+      else if(action==='export') {
+        const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),scope:s.scope,loadedRecords:s.items},null,2)],{type:'application/json'});
+        const url=URL.createObjectURL(blob),link=root.ownerDocument.createElement('a');link.href=url;link.download='awiw-activity.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }
       else if (action === 'switch-view') navigate(id === 'history' ? 'activity/all' : 'tasks/all');
       else if (action === 'refresh') load('refresh');
       else if (action === 'more' && s.nextCursor && (!s.loading || s.background)) load('more');
       else if(action==='toggle-selection'&&view==='tasks'&&!pending.size){s.selecting=!s.selecting;s.checked=[];repaint();}
       else if(action==='dismiss-selected'&&view==='tasks'&&s.checked.length&&!pending.size)mutate('*','/api/activity/dismiss-selected',{activityIds:[...s.checked]});
-      else if(action==='scan-history'&&item?.scanHistory){
-        const query=new URLSearchParams({domain:'assets',sourceKind:item.scanHistory.sourceKind,sourceId:item.scanHistory.sourceId});
+      else if(action==='scan-history'&&(item?.scanHistory||s.presentation?.folders?.some(folder=>folder.latestActivityId===id))){
+        const source=item.scanHistory||s.presentation.folders.find(folder=>folder.latestActivityId===id);
+        const query=new URLSearchParams({domain:'assets',sourceKind:source.sourceKind,sourceId:source.sourceId});
         navigate('activity/all?'+query);
       }
       else if (action === 'dismiss' && item && TERMINAL.has(item.status)) mutate(id, '/api/activity/' + encodeURIComponent(id) + '/dismiss');
@@ -223,13 +237,12 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
         const ids=check==='all'?s.items.filter(item=>TERMINAL.has(item.status)).map(item=>item.id):s.items.filter(item=>item.id===check&&TERMINAL.has(item.status)).map(item=>item.id);
         s.checked=event.target.checked?[...new Set([...s.checked,...ids])].slice(0,100):s.checked.filter(id=>!ids.includes(id));repaint();return;
       }
-      const field = event.target.dataset.acField; if (['status', 'from', 'to','actorKind'].includes(field)) { s[field] = event.target.value; changeFilters(); }
+      const field = event.target.dataset.acField; if (['status', 'from', 'to','actorKind','domain'].includes(field)) { s[field] = event.target.value; if(field==='domain')s.scope='';changeFilters(); }
     };
     root.onsubmit = event => { if (!event.target.matches('[data-ac-search]')) return; event.preventDefault(); state().q = state().qDraft.trim(); changeFilters(); };
     load('replace');
   }
   function unmount() {
-    navigationController?.abort(); navigationController = null; navigation.dispose();
     rememberDetail(); visibilityDocument?.removeEventListener('visibilitychange', visibilityChanged); visibilityDocument = null;
     epoch++; listSequence++; detailSequence++; clearTimeout(timer); timer = null;
     for (const request of requests) request.abort(); requests.clear(); reads.clear();

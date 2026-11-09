@@ -1,3 +1,4 @@
+import { recordTabs } from './records-presentation.js';
 import { createGallery } from './gallery.js';
 import { createModels } from './models.js';
 import { createComponents } from './components.js';
@@ -193,7 +194,7 @@ function syncNav() {
   const { workspaces, utilities: utilityCategories } = navigationGroups();
   $('#navigation').innerHTML = workspaces.map(navLink).join('');
   const recordsActive=['tasks','activity'].includes(state.category);
-  $('#utility-navigation').innerHTML='<div class="nav-group"><a class="nav-item" href="#activity/all" data-category="records" aria-label="'+escapeHtml(t('shell.navRecords'))+'"'+(recordsActive?' aria-current="page"':'')+'>'+icon('history')+'<span class="nav-name">'+escapeHtml(t('shell.navRecords'))+'</span></a>'+(recordsActive?'<div class="nav-subnavigation">'+utilityCategories.filter(c=>['tasks','activity'].includes(c.id)).map(c=>'<a href="#'+c.id+'/all"'+(c.id===state.category?' aria-current="page"':'')+'>'+escapeHtml(categoryName(c))+'</a>').join('')+'</div>':'')+'</div>'+utilityCategories.filter(c=>c.id==='settings').map(navLink).join('');
+  $('#utility-navigation').innerHTML='<div class="nav-group"><a class="nav-item" href="#activity/all" data-category="records" aria-label="'+escapeHtml(t('shell.navRecords'))+'"'+(recordsActive?' aria-current="page"':'')+'>'+icon('history')+'<span class="nav-name">'+escapeHtml(t('shell.navRecords'))+'</span></a>'+(recordsActive?'<div class="nav-subnavigation" data-records-navigation>'+recordTabs(state.category==='tasks'?'tasks':'history',{scope:new URLSearchParams(location.hash.split('?')[1]||'').get('scope')},getLocale()).map(tab=>'<a href="'+tab.href+'"'+(tab.active?' aria-current="page"':'')+'>'+escapeHtml(tab.label)+'</a>').join('')+'</div>':'')+'</div>'+utilityCategories.filter(c=>c.id==='settings').map(navLink).join('');
   document.querySelectorAll('[data-category]').forEach(a => {if(a.dataset.category === state.category)a.setAttribute('aria-current','page');});
   const modal = state.navOpen && sidebarMobileViewport();
   $('#sidebar').classList.toggle('is-open',modal); $('#shell-main').inert = modal;
@@ -226,7 +227,11 @@ function renderRoute({restoreCurrent=false}={}) {
   mountedUtilityQuery=utilityParams.toString();
   syncNav();
   const activityPage=['tasks','activity'].includes(category.id);
-  const {pageTitle,headerTitle,documentTitle}=navigationTitles(category,leaf);
+  let {pageTitle,headerTitle,documentTitle}=navigationTitles(category,leaf);
+  if(['activity','tasks'].includes(category.id)){
+    const recordTitle=recordTabs(category.id==='tasks'?'tasks':'history',{scope:utilityParams.get('scope')},getLocale()).find(tab=>tab.active)?.label;
+    if(recordTitle){pageTitle=recordTitle;headerTitle=recordTitle;documentTitle=recordTitle+' · AWIW';}
+  }
   document.body.classList.toggle('activity-page',activityPage);
   document.body.classList.toggle('settings-page',category.id==='settings');
   document.body.classList.toggle('composer-page',['composer','director','edit'].includes(category.id));

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { redactSensitiveText } from './sensitive-text.mjs';
 import { scanStatusSummary } from './activity-scan-summary.mjs';
 import { sanitizeMcpActor } from '../mcp/actor.mjs';
+import { activityPresentation, ACTIVITY_RESULT_SQL } from './activity-presentation.mjs';
 
 const ACTIVE = ['queued', 'running', 'paused'];
 const ATTENTION = ['failed', 'partial', 'interrupted'];
@@ -91,11 +92,21 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     const actor=sanitizeMcpActor(JSON.parse(row.record_actor||'null'));
     if(actor)item.actor=actor;
     if(item.domain==='mcp'){
-      const facts=JSON.parse(row.scan_facts||'[]'),code=Number(Array.isArray(facts)?facts.find(fact=>fact.labelEn==='Response code')?.value:undefined);
+      const facts=JSON.parse(row.scan_facts||'[]'),code=Number(Array.isArray(facts)?facts.find(fact=>fact?.labelEn==='Response code')?.value:undefined);
       if(Number.isInteger(code)&&code>=100&&code<=599)item.responseStatusCode=code;
+      const confirmation=Array.isArray(facts)?facts.find(fact=>fact?.labelEn==='Execution confirmation')?.value:undefined;
+      if(['none','required'].includes(confirmation))item.executionConfirmation=confirmation;
+      const tool=Array.isArray(facts)?facts.find(fact=>['Function','Tool'].includes(fact?.labelEn))?.value:undefined;
+      if(typeof tool==='string'&&/^awiw_[a-z0-9_]{1,120}$/.test(tool))item.toolName=tool;
     }
     if(item.domain==='assets'&&item.action==='scan'){
       Object.assign(item,scanStatusSummary({progress:item.progress,facts:JSON.parse(row.scan_facts||'[]')}));
+      const sourceId=row.scan_source_id,sourceKind=row.scan_source_kind;
+      if(TERMINAL.includes(item.status)&&typeof sourceId==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(sourceId)&&['gallery','models'].includes(sourceKind)&&getState('source:'+sourceKind+':'+sourceId)?.removed!==true){
+        // Derive this display affordance from the retained exact source. The
+        // strict task dispatcher rechecks the live owner before any new scan.
+        item.controls=[...(item.controls||[]).filter(control=>control.action!=='retry'),{action:'retry',labelEn:'Rescan folder',labelKo:'이 폴더 다시 스캔',method:'POST',url:(sourceKind==='models'?'/api/model-sources/':'/api/gallery/sources/')+encodeURIComponent(sourceId)+'/scan',body:{}}];
+      }
       if(includeScanHistory&&typeof row.scan_source_id==='string'&&row.scan_source_id&&['gallery','models'].includes(row.scan_source_kind)&&ATTENTION.includes(item.status)&&!row.dismissed_at){
         const earlierWarningCount=db.prepare(`SELECT COUNT(*) AS n FROM activity WHERE ${SCAN_WARNING_SQL} AND json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=? AND (created_at<? OR (created_at=? AND rowid<?))`).get(row.scan_source_id,row.scan_source_kind,item.createdAt,item.createdAt,row.rowid).n;
         item.scanHistory={sourceId:row.scan_source_id,sourceKind:row.scan_source_kind,earlierWarningCount};
@@ -165,38 +176,42 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     const recent=new Date(clock()-10*60*1000).toISOString();
     const taskSql=`dismissed_at IS NULL AND (status IN ('queued','running','paused','failed','partial','interrupted') OR (status IN ('complete','canceled') AND finished_at>=?)) AND ${LATEST_SCAN_WARNING_SQL}`;
     const where=[],params=[],scopeWhere=[CANONICAL_SQL],scopeParams=[];
+    const presentationGroups={canonical:[{sql:CANONICAL_SQL,params:[]}],scope:[],actor:[],source:[],id:[],tasks:[],status:[],search:[],date:[]};
+    const scopePart=(group,sql,values=[])=>{scopeWhere.push(sql);scopeParams.push(...values);presentationGroups[group].push({sql,params:values});};
+    const listPart=(group,sql,values=[])=>{where.push(sql);params.push(...values);presentationGroups[group].push({sql,params:values});};
     const scope=q.scope?Object.hasOwn(ACTIVITY_SCOPES,q.scope)?ACTIVITY_SCOPES[q.scope]:null:null;
     if(q.scope&&!scope)throw fail(400,'Unknown activity scope.');
     if(scope&&q.domain&&q.domain!=='all'&&q.domain!==scope.domain)throw fail(400,'The activity category does not match this scope.');
     const selectedDomain=scope?.domain||q.domain;
-    if(selectedDomain&&selectedDomain!=='all'){if(!['assets','comfy','civitai','prompts','mcp'].includes(selectedDomain))throw fail(400,'Unknown activity category.');scopeWhere.push('domain=?');scopeParams.push(selectedDomain);}
-    if(scope){scopeWhere.push('action IN ('+scope.actions.map(()=>'?').join(',')+')');scopeParams.push(...scope.actions);}
-    if(scope?.statuses){scopeWhere.push('status IN ('+scope.statuses.map(()=>'?').join(',')+')');scopeParams.push(...scope.statuses);}
+    if(selectedDomain&&selectedDomain!=='all'){if(!['assets','comfy','civitai','prompts','mcp'].includes(selectedDomain))throw fail(400,'Unknown activity category.');scopePart('scope','domain=?',[selectedDomain]);}
+    if(scope)scopePart('scope','action IN ('+scope.actions.map(()=>'?').join(',')+')',scope.actions);
+    if(scope?.statuses)scopePart('scope','status IN ('+scope.statuses.map(()=>'?').join(',')+')',scope.statuses);
     if(q.clientId){
       if(typeof q.clientId!=='string'||!/^[A-Za-z0-9._~-]{1,512}$/.test(q.clientId))throw fail(400,'Use an exact connected client ID.');
-      scopeWhere.push("json_extract(detail,'$.actor.clientId')=?");scopeParams.push(q.clientId);
+      scopePart('actor',"json_extract(detail,'$.actor.clientId')=?",[q.clientId]);
     }
     if(q.actorKind){
       if(!['oauth','managed-tunnel','native-subscription','unrecorded'].includes(q.actorKind))throw fail(400,'Choose a recorded execution origin.');
-      if(q.actorKind==='unrecorded')scopeWhere.push("json_type(detail,'$.actor.kind') IS NULL");
-      else{scopeWhere.push("json_extract(detail,'$.actor.kind')=?");scopeParams.push(q.actorKind);}
+      if(q.actorKind==='unrecorded')scopePart('actor',"json_type(detail,'$.actor.kind') IS NULL");
+      else scopePart('actor',"json_extract(detail,'$.actor.kind')=?",[q.actorKind]);
     }
     if(q.sourceId!==undefined||q.sourceKind!==undefined){
       if(typeof q.sourceId!=='string'||!q.sourceId.length||q.sourceId.length>200||/[\u0000-\u001f\u007f]/.test(q.sourceId)||!['gallery','models'].includes(q.sourceKind))throw fail(400,'Choose a Gallery or model folder for its activity history.');
-      scopeWhere.push("json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=?");scopeParams.push(q.sourceId,q.sourceKind);
+      scopePart('source',"json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=?",[q.sourceId,q.sourceKind]);
     }
     where.push(...scopeWhere);params.push(...scopeParams);
     let resolvedActivityId;
-    if(q.id){if(!/^[a-f0-9]{32}$/.test(q.id))throw fail(400,'Invalid activity record ID.');const resolved=db.prepare('SELECT id FROM activity WHERE id=?').get(q.id)?resolveId(q.id):q.id;if(resolved!==q.id)resolvedActivityId=resolved;where.push('id=?');params.push(resolved);}
-    if(view==='tasks'){where.push('('+taskSql+')');params.push(recent);}
+    if(q.id){if(!/^[a-f0-9]{32}$/.test(q.id))throw fail(400,'Invalid activity record ID.');const resolved=db.prepare('SELECT id FROM activity WHERE id=?').get(q.id)?resolveId(q.id):q.id;if(resolved!==q.id)resolvedActivityId=resolved;listPart('id','id=?',[resolved]);}
+    if(view==='tasks')listPart('tasks','('+taskSql+')',[recent]);
     if(q.status&&q.status!=='all'){
       const groups={active:ACTIVE,attention:ATTENTION,recent:['complete','canceled']};
-      const statuses=groups[q.status]||([...ACTIVE,...TERMINAL].includes(q.status)?[q.status]:null);if(!statuses)throw fail(400,'Unknown activity status.');
-      where.push('status IN ('+statuses.map(()=>'?').join(',')+')');params.push(...statuses);
-      if(q.status==='recent'){where.push('finished_at>=?');params.push(recent);}
+      const statuses=groups[q.status]||([...ACTIVE,...TERMINAL].includes(q.status)?[q.status]:null);
+      if(['unconfirmed','denied'].includes(q.status)||q.scope==='mcp-calls'&&[...ACTIVE,...TERMINAL].includes(q.status))listPart('status','('+ACTIVITY_RESULT_SQL+')=?',[q.status]);
+      else{if(!statuses)throw fail(400,'Unknown activity status.');listPart('status','status IN ('+statuses.map(()=>'?').join(',')+')',statuses);}
+      if(q.status==='recent')listPart('status','finished_at>=?',[recent]);
     }
-    if(q.q){const search=String(q.q).slice(0,500).toLocaleLowerCase().replace(/[\\%_]/g,'\\$&');where.push("search LIKE ? ESCAPE '\\'");params.push('%'+search+'%');}
-    for(const [keys,op,end]of [[['from','since'],'>=',false],[['to','until'],'<=',true]]){const raw=keys.map(k=>q[k]).find(Boolean);if(raw){const val=/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw+(end?'T23:59:59.999Z':'T00:00:00.000Z'):raw;if(!Number.isFinite(Date.parse(val)))throw fail(400,'Enter a valid activity date.');where.push('created_at'+op+'?');params.push(new Date(val).toISOString());}}
+    if(q.q){const search=String(q.q).slice(0,500).toLocaleLowerCase().replace(/[\\%_]/g,'\\$&');listPart('search',"search LIKE ? ESCAPE '\\'",['%'+search+'%']);}
+    for(const [keys,op,end]of [[['from','since'],'>=',false],[['to','until'],'<=',true]]){const raw=keys.map(k=>q[k]).find(Boolean);if(raw){const val=/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw+(end?'T23:59:59.999Z':'T00:00:00.000Z'):raw;if(!Number.isFinite(Date.parse(val)))throw fail(400,'Enter a valid activity date.');listPart('date','created_at'+op+'?',[new Date(val).toISOString()]);}}
     const base=where.length?' WHERE '+where.join(' AND '):'';
     const total=db.prepare('SELECT COUNT(*) AS n FROM activity'+base).get(...params).n;
     if(q.before){let cursor;try{cursor=JSON.parse(Buffer.from(q.before,'base64url').toString());}catch{}if(!Array.isArray(cursor)||cursor.length!==2||!Number.isFinite(Date.parse(cursor[0]))||typeof cursor[1]!=='string')throw fail(400,'Invalid activity cursor.');where.push('(created_at<? OR (created_at=? AND id<?))');params.push(cursor[0],cursor[0],cursor[1]);}
@@ -205,7 +220,8 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     const last=items.at(-1),nextCursor=rows.length>limit?Buffer.from(JSON.stringify([last.createdAt,last.id])).toString('base64url'):null;
     const countRows=(extra='',values=[])=>db.prepare('SELECT COUNT(*) AS n FROM activity'+([...scopeWhere,...(extra?[extra]:[])].length?' WHERE '+[...scopeWhere,...(extra?[extra]:[])].join(' AND '):'')).get(...scopeParams,...values).n;
     const counts={active:countRows("dismissed_at IS NULL AND status IN ('queued','running','paused')"),attention:countRows(`dismissed_at IS NULL AND ${WARNING_SQL} AND ${LATEST_SCAN_WARNING_SQL}`),attentionRaw:countRows(`dismissed_at IS NULL AND ${WARNING_SQL}`),recent:countRows("dismissed_at IS NULL AND status IN ('complete','canceled') AND finished_at>=?",[recent]),history:countRows()};
-    return {items,total,counts,nextCursor,...(resolvedActivityId?{resolvedActivityId}:{})};
+    const presentation=activityPresentation({db,groups:presentationGroups,clock,folderScope:q.scope==='folder-sync-failures',decorate,projectedColumns,scrub});
+    return {items,total,counts,nextCursor,presentation,...(resolvedActivityId?{resolvedActivityId}:{})};
   }
   function dismissSelected(ids){
     if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(id=>typeof id!=='string'||!id.length)||new Set(ids).size!==ids.length)throw fail(400,'Choose one to one hundred distinct finished tasks.');

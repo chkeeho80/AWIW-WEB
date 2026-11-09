@@ -14,11 +14,24 @@ export function createTaskController({ library, gallery, civitai, components, mo
     if (result.status >= 400) throw fail(result.status, result.data?.error?.message || 'The task action failed.');
     return result.data ?? {};
   }
-  return async ({ action, currentControl: control, signal }) => {
+  return async ({ action, currentControl: control, activity, signal }) => {
     if (signal?.aborted) throw fail(499, 'The task action was cancelled.');
     if (control?.method !== 'POST' || control.action !== action) throw fail(409, 'This task action is no longer available.');
     const path = control.url, body = control.body || {};
     let match;
+    if((match=/^\/api\/(model-sources|gallery\/sources)\/([^/]+)\/scan$/.exec(path))&&action==='retry'){
+      const sourceKind=match[1]==='model-sources'?'models':'gallery',sourceId=identifier(match[2]);
+      if(activity?.domain!=='assets'||activity.action!=='scan'||!['complete','canceled','failed','partial','interrupted'].includes(activity.status)
+        ||activity.detail?.sourceKind!==sourceKind||activity.detail?.sourceId!==sourceId)throw fail(409,'The saved scan does not identify this exact folder.');
+      const owner=sourceKind==='models'?library:gallery;
+      if(typeof owner?.listSources!=='function')throw fail(409,'This folder owner is unavailable.');
+      const sources=owner.listSources(),source=Array.isArray(sources)?sources.find(item=>item.id===sourceId):null;
+      if(!source)throw fail(404,'This folder is no longer registered.');
+      if(source.status==='scanning'||['running','queued'].includes(source.progress?.status)||sourceKind==='models'&&owner.isSourceBusy?.(sourceId))throw fail(409,'This folder already has active preparation. Wait for it to finish.');
+      // Gallery's existing /scan owner also retries failed preparation and
+      // clears a paused source. Ignore every argument from the stored control.
+      return sourceKind==='models'?owner.scanSource(sourceId):owner.resumeSource(sourceId);
+    }
     if((match=/^\/api\/ai-influencer\/works\/([^/]+)\/assembly\/stop$/.exec(path))&&action==='cancel'){
       return legacy(influencerAssembly,'/api/ai-influencer/works/'+identifier(match[1])+'/assembly/stop',{requestId:identifier(body.requestId)},signal);
     }
