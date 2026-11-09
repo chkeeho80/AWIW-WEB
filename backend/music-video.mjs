@@ -43,7 +43,9 @@ export function musicVideoRecentPreview(work,project){
   }
   return null;
 }
-const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'guideSourceId', 'refImageSize', 'samplingProfileId', 'output', 'generateAudio']);
+// Mirrors the ordinary video settings. Preflight returns the admitted native
+// settings (for example decodingProfileId), which must stay saveable.
+const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'guideSourceId', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'contextWindows', 'output', 'generateAudio']);
 
 function settings(value = {}) {
   if (!plain(value) || Object.keys(value).some(key => !SETTINGS.has(key)) || JSON.stringify(value).length > 96000) throw fail(400, 'Provide ordinary video model and generation settings, without a graph.');
