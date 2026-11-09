@@ -513,7 +513,7 @@
     },
     {
       "path": "src/composer-music-video.js",
-      "sha256": "ba6a5a55d488cc49f96ed028378e2cd76758539bc24afbe3ddef077fc97b9755"
+      "sha256": "a989f2a425fcb2163e32d78dc31e95036158ce2d985cb3a63b783892d6f6d46b"
     },
     {
       "path": "src/composer-music-view.js",
@@ -1097,7 +1097,7 @@
     },
     {
       "path": "src/locales/composer-music-video.js",
-      "sha256": "d247671e63f6c61a1023477da0dda2bb94b9d5e98e8325c851299be2d12332f1"
+      "sha256": "fd03e88cc23fbf4fd7d31ac34337940fe5dc516d543822f8d769e6714de9da25"
     },
     {
       "path": "src/locales/composer-music.js",
@@ -1684,7 +1684,7 @@
     {
       "path": "public/app/app.js",
       "size": 823252,
-      "sha256": "9790ecbeda5cf3905dff04a039600aad95c9a0fb51ec1b8a94552ab206879423"
+      "sha256": "565ef0b94241b0fb872f116a3168f076fde522638f5d08d4fc49c48edbe9cfd7"
     },
     {
       "path": "public/app/chunks/activity-3FSUSGTH.js",
@@ -2027,9 +2027,9 @@
       "sha256": "716ad1401d6df1fd852f268b7f1575d3709e2cc5e50b530fc78c344ac264847f"
     },
     {
-      "path": "public/app/chunks/composer-music-video-ZDDR5YK7.js",
-      "size": 68958,
-      "sha256": "a5b55c199a391ef4721b291d75c05f515c4bb17b25dd9431f6ec6e013a33acd3"
+      "path": "public/app/chunks/composer-music-video-7GBT2MYM.js",
+      "size": 69692,
+      "sha256": "b27b2fa9621ec41e2c7656f1ad00761b19e1614e93e23ffe7d45eb06332fc4c9"
     },
     {
       "path": "public/app/chunks/composer-music-WW2ZK6H5.js",
@@ -2376,7 +2376,7 @@
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-SZ7TYKBO.js",
     "/src/comfy.js": "/public/app/chunks/comfy-2PT2LYK3.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-CGWL3AFH.js",
-    "/src/composer-music-video.js": "/public/app/chunks/composer-music-video-ZDDR5YK7.js",
+    "/src/composer-music-video.js": "/public/app/chunks/composer-music-video-7GBT2MYM.js",
     "/src/composer-music.js": "/public/app/chunks/composer-music-WW2ZK6H5.js",
     "/src/composer-video.js": "/public/app/chunks/composer-video-63TCGHZR.js",
     "/src/composer-voice.js": "/public/app/chunks/composer-voice-P3P6RXRL.js",

@@ -20,13 +20,16 @@ export function normalizeMusicVideoPresentation(value = {}) {
   return result;
 }
 
-export function musicVideoScenePresentation(presentation, index = 0) {
+export const MUSIC_VIDEO_SCENE_KINDS = ['performance', 'imagery'];
+export function musicVideoScenePresentation(presentation, index = 0, kind) {
+  // A person's explicit scene kind wins over the work-wide alternation.
+  if (MUSIC_VIDEO_SCENE_KINDS.includes(kind)) return kind;
   const value = normalizeMusicVideoPresentation(presentation);
   return value.mode === 'mixed' ? index % 2 === 0 ? 'performance' : 'imagery' : value.mode;
 }
 
-export function musicVideoPresentationDirection(presentation, index = 0, { referenceImageCount = 0 } = {}) {
-  const value = normalizeMusicVideoPresentation(presentation), role = musicVideoScenePresentation(value, index);
+export function musicVideoPresentationDirection(presentation, index = 0, { referenceImageCount = 0, kind } = {}) {
+  const value = normalizeMusicVideoPresentation(presentation), role = musicVideoScenePresentation(value, index, kind);
   const pictures = Array.from({ length: referenceImageCount }, (_, number) => `<Picture ${number + 1}>`).join(', ');
   if (role === 'imagery') return 'A lyric-inspired music video image scene, without visible singers or musical performers. Express the song through its visual imagery and movement rather than a stage performance.'
     + (pictures ? ` Use ${pictures} as visual references only where their scene content or visual treatment suits this image scene, rather than introducing their performing act.` : '');

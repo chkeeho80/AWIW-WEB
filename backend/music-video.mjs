@@ -153,7 +153,7 @@ const planSettingsKey = work => {
     ...(digest(presentation) === digest(defaults) ? {} : { presentation }) });
 };
 const currentPromptPrefix = (work, scene) => compileMusicVideoScenePrompt('', work.presentation, scene.index,
-  { visualInput: work.settings.mode || 'text', referenceImageCount: work.settings.recipeId === 'fasth3-omni' ? work.settings.referenceSourceIds?.length || 0 : 0 });
+  { kind: scene.kind, visualInput: work.settings.mode || 'text', referenceImageCount: work.settings.recipeId === 'fasth3-omni' ? work.settings.referenceSourceIds?.length || 0 : 0 });
 const baseSceneSettings = (work, scene) => ({ ...clone(work.settings), prompt: scene.prompt, frames: scene.frames, generateAudio: false,
   output: { ...clone(work.settings.output || {}), format: 'mp4' } });
 const comparableSettings = value => {
@@ -364,7 +364,14 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
           if (row.prompt !== undefined) { scene.prompt = text(row.prompt, 'scene prompt', 16000).trim(); if (!scene.prompt) throw fail(400, 'Each scene needs a visual direction.'); }
           if (row.title !== undefined) scene.title = text(row.title, 'scene title', 160).trim() || scene.title;
           if (row.lipSync !== undefined) { if (typeof row.lipSync !== 'boolean') throw fail(400, 'Choose whether this scene uses lip sync.'); scene.lipSync = row.lipSync; }
-          if (Object.keys(row).some(key => !['id', 'prompt', 'title', 'lipSync'].includes(key))) throw fail(400, 'Edit the existing scene title, prompt and lip sync.');
+          if (row.kind !== undefined && row.kind !== (scene.kind || 'auto')) {
+            if (!['auto', 'performance', 'imagery'].includes(row.kind)) throw fail(400, 'Choose performance, lyric imagery or automatic for this scene.');
+            // A new scene kind is a new direction: its issued prefix is rewritten
+            // so the scene's next take uses it and older takes become stale.
+            if (row.kind === 'auto') delete scene.kind; else scene.kind = row.kind;
+            scene.nativePromptPrefix = currentPromptPrefix(work, scene);
+          }
+          if (Object.keys(row).some(key => !['id', 'prompt', 'title', 'lipSync', 'kind'].includes(key))) throw fail(400, 'Edit the existing scene title, prompt, kind and lip sync.');
         }
         work.operation = null;
       }
