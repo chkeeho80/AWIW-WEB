@@ -14,10 +14,15 @@ export function confirmedGalleryRelationBase(serialized) {
   if (!Array.isArray(rows) || rows.length > 200) return '';
   let selected = '', identity = '';
   for (const row of rows) {
-    const remote = row?.remote, reference = row?.reference;
-    if (!primaryKinds.has(reference?.kind) || !remote || !['exact', 'resource'].includes(remote.confidence) || remote.basis === 'filename') continue;
-    if (remote.type && !primaryTypes.has(String(remote.type).toLowerCase().replace(/[\s_-]/g, ''))) continue;
-    const base = typeof remote.baseModel === 'string' ? remote.baseModel.trim() : '';
+    const remote = row?.remote, reference = row?.reference, classification = row?.classification;
+    if (!primaryKinds.has(reference?.kind)) continue;
+    let evidence;
+    if(remote){
+      if(!['exact','resource'].includes(remote.confidence)||remote.basis==='filename')continue;
+      if(remote.type&&!primaryTypes.has(String(remote.type).toLowerCase().replace(/[\s_-]/g,'')))continue;
+      evidence=remote;
+    }else if(!row.error&&classification?.confidence==='resource'&&classification.basis==='cached-hash')evidence=classification;
+    const base = typeof evidence?.baseModel === 'string' ? evidence.baseModel.trim() : '';
     if (!base || base.length > 200 || /[\x00-\x1f\x7f]/.test(base)) continue;
     const family = galleryModelFamily(base);
     // Two unrecognized base names must not collapse into the same OTHER key.

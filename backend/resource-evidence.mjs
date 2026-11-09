@@ -37,21 +37,32 @@ export function modelName(value) {
   const name = String(value || '').trim().replace(/\\/g, '/').split('/').at(-1);
   return !name || name === '.' || name === '..' || name.length > 512 || name.includes('\0') ? '' : name.replace(/[A-Z]/g, char => char.toLowerCase());
 }
-export function nameMatch(reference, model) {
-  const name = modelName(reference), filename = modelName(model.file || model.path);
+const filenameEvidence = new WeakMap();
+export function nameMatch(reference, model, normalizedReference = modelName(reference)) {
+  const source = model.file || model.path;
+  let evidence = filenameEvidence.get(model);
+  if (!evidence || evidence.source !== source) {
+    const filename = modelName(source);
+    evidence = {source, filename, stem: filename.replace(/\.(safetensors|ckpt|pt|pth|bin|gguf)$/i, '')};
+    filenameEvidence.set(model, evidence);
+  }
   // Strip only the catalog filename's known extension, never a reference suffix.
   // Display titles are not file identities, even if only one title matches.
-  return !!name && !!filename && [filename, filename.replace(/\.(safetensors|ckpt|pt|pth|bin|gguf)$/i, '')].includes(name);
+  return !!normalizedReference && !!evidence.filename && (normalizedReference === evidence.filename || normalizedReference === evidence.stem);
 }
 export function uniqueFilenameMatch(reference, models) {
   if (reference.hash || (Array.isArray(reference.hashes) ? reference.hashes.length : reference.hashes != null) || reference.air || reference.url
     || ['modelId','versionId','fileId'].some(field => reference[field] != null && reference[field] !== '')) return null;
-  const matches = models.filter(model => model.availability === 'available' && kindMatch(reference, model) && nameMatch(reference.name, model));
+  const name = modelName(reference.name);
+  const matches = models.filter(model => model.availability === 'available' && kindMatch(reference, model) && nameMatch(reference.name, model, name));
   return matches.length === 1 ? matches[0] : null;
 }
 export function kindMatch(reference, model) {
   const kind = key(reference.kind || reference.type), current = key(model.kind);
-  const aliases = {LORA:'LORA', LOCON:'LORA', LYCORIS:'LORA', CHECKPOINT:'CHECKPOINT', DIFFUSION:'DIFFUSION', DIFFUSIONMODEL:'DIFFUSION', VAE:'VAE', CONTROLNET:'CONTROLNET', UPSCALER:'UPSCALER'};
+  // A1111's Model field calls every primary generator a checkpoint, including
+  // diffusion-only files loaded from ComfyUI's diffusion_models directory.
+  // This is lookup compatibility; the catalog keeps its actual storage type.
+  const aliases = {LORA:'LORA', LOCON:'LORA', LYCORIS:'LORA', CHECKPOINT:'BASE', DIFFUSION:'BASE', DIFFUSIONMODEL:'BASE', VAE:'VAE', CONTROLNET:'CONTROLNET', UPSCALER:'UPSCALER'};
   return !aliases[kind] || !current || aliases[kind] === (aliases[current] || current);
 }
 export const sameFormat = (a,b) => String(a || '').toLowerCase().replace(/^safetensors?$/, 'safetensors') === String(b || '').toLowerCase().replace(/^safetensors?$/, 'safetensors');

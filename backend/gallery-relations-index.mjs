@@ -6,7 +6,9 @@ import { galleryMediaTypeSql } from './gallery-media-types.mjs';
 import { initializeGalleryProductionLinks, galleryProductionScope } from './gallery-production-links.mjs';
 import { initializeGalleryCharacterScope, galleryCharacterScope } from './gallery-character-links.mjs';
 
-export const GALLERY_RELATIONS_REVISION = 3;
+// Resolver improvements must also reach existing documents. Rebuild only this
+// derived projection from compact search references, never the source metadata.
+export const GALLERY_RELATIONS_REVISION = 5;
 const parse = (value, fallback = null) => { try { return JSON.parse(value) ?? fallback; } catch { return fallback; } };
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])])) : value;
 const digest = value => createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');
@@ -32,6 +34,8 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
     CREATE INDEX IF NOT EXISTS gallery_relation_queue_readiness ON gallery_relation_queue(image_id,state);
     CREATE INDEX IF NOT EXISTS gallery_relation_image_readiness ON images(source_id,id,signature,metadata_revision);
     CREATE INDEX IF NOT EXISTS gallery_relation_media_readiness ON images(source_id,format,id,signature,metadata_revision);
+    -- Readiness checks must not traverse large metadata overflow records.
+    CREATE INDEX IF NOT EXISTS images_relation_readiness ON images(id,source_id,format,availability,signature,metadata_signature,metadata_revision);
     CREATE TABLE IF NOT EXISTS gallery_relation_state(id INTEGER PRIMARY KEY CHECK(id=1),cursor INTEGER NOT NULL DEFAULT 0,complete INTEGER NOT NULL DEFAULT 0,revision INTEGER NOT NULL DEFAULT 0,catalog_revision INTEGER NOT NULL DEFAULT 0);
     INSERT OR IGNORE INTO gallery_relation_state(id) VALUES(1);
     CREATE TABLE IF NOT EXISTS gallery_relation_catalog(id TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,evidence TEXT NOT NULL);
@@ -100,7 +104,7 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
     const evidence = provider ? {
       id: `civitai:${value.id ?? value.versionId}`, name: value.modelName || value.name || '',
       kind: value.type || value.kind || '', modelId: value.modelId, versionId: value.id ?? value.versionId,
-      files: value.files || [], evidence: value.evidence || value.fingerprint || '',
+      baseModel: value.baseModel || '', files: value.files || [], evidence: value.evidence || value.fingerprint || '',
     } : {
       id: value.id, file: value.file, name: value.name, kind: value.kind,
       availability: value.availability, hashStatus: value.hashStatus, hash: value.hash,
@@ -157,18 +161,21 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
       }
     }
     epoch++; memo.clear(); let queued = 0;
-    // On first installation all image relations will be prepared by the paged
-    // backfill. Looking up affected images separately for every catalog model
-    // before that work starts needlessly repeats the same large reference walk.
+    // First installation and resolver upgrades already schedule every old
+    // document through paged backfill. Before the first current document exists,
+    // avoid walking the same references once for every changed catalog model.
     const initialCatalog = !current.size && !db.prepare('SELECT 1 FROM gallery_relation_documents LIMIT 1').get();
+    const rebuildingRevision = !db.prepare('SELECT complete FROM gallery_relation_state WHERE id=1').get().complete
+      && !db.prepare('SELECT 1 FROM gallery_relation_documents WHERE revision=? LIMIT 1').get(GALLERY_RELATIONS_REVISION);
+    const deferAffected = initialCatalog || rebuildingRevision;
     db.exec('SAVEPOINT gallery_relation_catalog_update');
     try {
-      for (const record of initialCatalog ? [] : changed) {
+      for (const record of deferAffected ? [] : changed) {
         const candidate = affected(record,linkedVersionsByHash);
         const result = db.prepare(`INSERT INTO gallery_relation_queue(image_id) SELECT image_id FROM (${candidate.sql}) WHERE 1 ON CONFLICT(image_id) DO UPDATE SET state='pending',error='',generation=generation+1`).run(...candidate.args);
         queued += Number(result.changes);
       }
-      if (initialCatalog) db.exec('UPDATE gallery_relation_state SET cursor=0,complete=0 WHERE id=1');
+      if (deferAffected) db.exec('UPDATE gallery_relation_state SET cursor=0,complete=0 WHERE id=1');
       else {
         // URL-only references predate structured URL projection. Invalidate this
         // small subset once per catalog publication through its partial index;
@@ -206,11 +213,14 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
       const backfilled = backfill(), started = performance.now(), sources = new Set(); let processed = 0, invalidated = false;
       const rows = db.prepare(`SELECT q.image_id,q.generation,i.source_id,i.signature,i.metadata_revision,i.availability,d.references_json,(${metadataCurrent}) AS metadata_current,
         (d.revision=${GALLERY_SEARCH_REVISION} AND sq.image_id IS NULL) AS search_ready
-        FROM gallery_relation_queue q JOIN images i ON i.id=q.image_id JOIN sources s ON s.id=i.source_id
+        FROM gallery_relation_queue q JOIN images i INDEXED BY images_relation_readiness ON i.id=q.image_id JOIN sources s ON s.id=i.source_id
         LEFT JOIN gallery_search_docs d ON d.image_id=i.id LEFT JOIN gallery_search_queue sq ON sq.image_id=i.id ${preparationJoin}
         WHERE q.state='pending' ${includePaused ? '' : 'AND s.paused=0'}
         AND (i.availability<>'available' OR sq.state='failed' OR (NOT (${metadataCurrent}) AND ${terminalDependency}) OR (${metadataCurrent} AND d.revision=${GALLERY_SEARCH_REVISION} AND sq.image_id IS NULL))
         ORDER BY q.image_id LIMIT ?`).all(Math.min(8, Math.max(1, Number(maxItems) || 8)));
+      const prepared = [];
+      // Resolve outside a transaction. Publishing the small prepared batch in
+      // one commit avoids one FULL-sync disk flush for every individual image.
       for (const row of rows) {
         const startedEpoch = epoch;
         try {
@@ -228,10 +238,6 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
               memo.set(key, relations);
             } else relations = memo.get(key);
           }
-          // Async resolution never holds a SQLite transaction. A later metadata
-          // or catalog publication wins and leaves this item pending for retry.
-          const current = db.prepare('SELECT q.generation,i.signature,i.metadata_revision,i.availability FROM gallery_relation_queue q JOIN images i ON i.id=q.image_id WHERE q.image_id=?').get(row.image_id);
-          if (epoch !== startedEpoch || !current || current.generation !== row.generation || current.signature !== row.signature || current.metadata_revision !== row.metadata_revision || current.availability !== row.availability) { invalidated = true; continue; }
           const matches = new Map();
           for (const relation of relations) {
             if (relation.error || relation.status === 'error') continue;
@@ -243,21 +249,44 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
               if (!matches.has(value.modelId) || rank[value.confidence] < rank[matches.get(value.modelId).confidence]) matches.set(value.modelId, value);
             }
           }
-          db.exec('SAVEPOINT gallery_relation_publish');
-          try {
-            const revision = db.prepare('SELECT catalog_revision FROM gallery_relation_state WHERE id=1').get().catalog_revision;
-            db.prepare('INSERT INTO gallery_relation_documents VALUES(?,?,?,?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,metadata_revision=excluded.metadata_revision,revision=excluded.revision,relations=excluded.relations,catalog_revision=excluded.catalog_revision').run(row.image_id, row.signature, row.metadata_revision, GALLERY_RELATIONS_REVISION, JSON.stringify(relations), revision);
-            db.prepare('DELETE FROM gallery_model_relations WHERE image_id=?').run(row.image_id);
-            const add = db.prepare('INSERT INTO gallery_model_relations VALUES(?,?,?,?,?)');
-            for (const value of matches.values()) add.run(row.image_id, value.modelId, value.confidence, value.basis, rank[value.confidence]);
-            db.prepare('DELETE FROM gallery_relation_queue WHERE image_id=?').run(row.image_id);
-            db.exec('RELEASE gallery_relation_publish');
-          } catch (error) { db.exec('ROLLBACK TO gallery_relation_publish; RELEASE gallery_relation_publish'); throw error; }
+          prepared.push({ row, startedEpoch, relations: JSON.stringify(relations), matches });
         } catch (error) {
-          if (epoch === startedEpoch) db.prepare("UPDATE gallery_relation_queue SET state='failed',error=? WHERE image_id=? AND generation=?").run(String(error.message).slice(0, 1024), row.image_id, row.generation);
+          if (epoch !== startedEpoch) { invalidated = true; break; }
+          prepared.push({ row, startedEpoch, error: String(error.message).slice(0, 1024) });
         }
-        processed++; sources.add(row.source_id);
         if (performance.now() - started >= Math.max(1, timeBudgetMs)) break;
+      }
+      if (prepared.length) {
+        db.exec('SAVEPOINT gallery_relation_batch');
+        try {
+          const revision = db.prepare('SELECT catalog_revision FROM gallery_relation_state WHERE id=1').get().catalog_revision;
+          for (const item of prepared) {
+            const { row, startedEpoch } = item;
+            // Earlier prepared items can become stale while a later resolver
+            // awaits. Check every generation/signature again immediately before
+            // its synchronous publication; no await holds this transaction open.
+            const current = db.prepare('SELECT q.generation,i.signature,i.metadata_revision,i.availability FROM gallery_relation_queue q JOIN images i INDEXED BY images_relation_readiness ON i.id=q.image_id WHERE q.image_id=?').get(row.image_id);
+            if (epoch !== startedEpoch || !current || current.generation !== row.generation || current.signature !== row.signature || current.metadata_revision !== row.metadata_revision || current.availability !== row.availability) { invalidated = true; continue; }
+            let failure = item.error;
+            if (!Object.hasOwn(item, 'error')) {
+              db.exec('SAVEPOINT gallery_relation_publish');
+              try {
+                db.prepare('INSERT INTO gallery_relation_documents VALUES(?,?,?,?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,metadata_revision=excluded.metadata_revision,revision=excluded.revision,relations=excluded.relations,catalog_revision=excluded.catalog_revision').run(row.image_id, row.signature, row.metadata_revision, GALLERY_RELATIONS_REVISION, item.relations, revision);
+                db.prepare('DELETE FROM gallery_model_relations WHERE image_id=?').run(row.image_id);
+                const add = db.prepare('INSERT INTO gallery_model_relations VALUES(?,?,?,?,?)');
+                for (const value of item.matches.values()) add.run(row.image_id, value.modelId, value.confidence, value.basis, rank[value.confidence]);
+                db.prepare('DELETE FROM gallery_relation_queue WHERE image_id=?').run(row.image_id);
+                db.exec('RELEASE gallery_relation_publish');
+              } catch (error) {
+                db.exec('ROLLBACK TO gallery_relation_publish; RELEASE gallery_relation_publish');
+                failure = String(error.message).slice(0, 1024);
+              }
+            }
+            if (failure !== undefined) db.prepare("UPDATE gallery_relation_queue SET state='failed',error=? WHERE image_id=? AND generation=?").run(failure, row.image_id, row.generation);
+            processed++; sources.add(row.source_id);
+          }
+          db.exec('RELEASE gallery_relation_batch');
+        } catch (error) { db.exec('ROLLBACK TO gallery_relation_batch; RELEASE gallery_relation_batch'); throw error; }
       }
       return { more: backfilled || processed > 0 || invalidated, processed, sources: [...sources] };
     } finally { stepping = false; }
@@ -295,7 +324,7 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
 
   function forImage(imageId) {
     const row = db.prepare(`SELECT d.relations,d.revision,d.signature AS indexed_signature,d.metadata_revision AS indexed_metadata_revision,i.signature,i.metadata_revision,q.state,q.error
-      FROM images i LEFT JOIN gallery_relation_documents d ON d.image_id=i.id LEFT JOIN gallery_relation_queue q ON q.image_id=i.id WHERE i.id=?`).get(imageId);
+      FROM images i INDEXED BY images_relation_readiness LEFT JOIN gallery_relation_documents d ON d.image_id=i.id LEFT JOIN gallery_relation_queue q ON q.image_id=i.id WHERE i.id=?`).get(imageId);
     if (!row) return null;
     const stale = row.state != null || row.revision !== GALLERY_RELATIONS_REVISION || row.indexed_signature !== row.signature || row.indexed_metadata_revision !== row.metadata_revision;
     return { relations: parse(row.relations, []), state: row.state || (stale ? 'pending' : 'ready'), stale, ...(row.error ? { error: row.error } : {}) };
@@ -308,7 +337,7 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
   function hasWork({ includePaused = false } = {}) {
     if (!catalogReady) return false;
     if (!db.prepare('SELECT complete FROM gallery_relation_state WHERE id=1').get().complete) return true;
-    return !!db.prepare(`SELECT 1 FROM gallery_relation_queue q JOIN images i ON i.id=q.image_id JOIN sources s ON s.id=i.source_id
+    return !!db.prepare(`SELECT 1 FROM gallery_relation_queue q JOIN images i INDEXED BY images_relation_readiness ON i.id=q.image_id JOIN sources s ON s.id=i.source_id
       LEFT JOIN gallery_search_docs d ON d.image_id=i.id LEFT JOIN gallery_search_queue sq ON sq.image_id=i.id ${preparationJoin}
       WHERE q.state='pending' ${includePaused ? '' : 'AND s.paused=0'} AND (i.availability<>'available' OR sq.state='failed' OR (NOT (${metadataCurrent}) AND ${terminalDependency}) OR (${metadataCurrent} AND d.revision=${GALLERY_SEARCH_REVISION} AND sq.image_id IS NULL)) LIMIT 1`).get();
   }

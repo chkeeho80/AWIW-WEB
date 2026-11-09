@@ -10,7 +10,7 @@ import { writeAll, fileIdentity, recoverDownloadStage, syncDirectory } from './c
 import { selectDownloadTransfer, downloadVerifiedAria2, recoverAria2Resume } from './download-transfer.mjs';
 import { publishDownload } from './download-publication.mjs';
 import { openCivitaiDownload } from './civitai-download-response.mjs';
-import { modelHashes, referenceHash, referenceHashes, hashMatch, matchedHash, strongHash, nameMatch, uniqueFilenameMatch, kindMatch, sameFormat } from './resource-evidence.mjs';
+import { modelHashes, referenceHash, referenceHashes, hashMatch, matchedHash, strongHash, modelName, nameMatch, uniqueFilenameMatch, kindMatch, sameFormat } from './resource-evidence.mjs';
 import { createCivitaiSourceSync,sourceAssetRevision } from './civitai-source-sync.mjs';
 import { createSourceSyncHttpHandler } from './civitai-source-sync-http.mjs';
 import { previewVariants, verifyMedia, IMAGE_RESPONSE_BYTES, VIDEO_RESPONSE_BYTES } from './civitai-media.mjs';
@@ -34,6 +34,32 @@ const revision=m=>[m.id,m.path,m.sizeBytes,m.modifiedAt,m.hash].join('|');
 const statSignature=info=>[info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].map(String).join(':');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const jobJson=field=>`json_extract(CASE WHEN json_valid(data) THEN data ELSE '{}' END,'$.${field}')`;
+const primaryModelRole=value=>['checkpoint','checkpointtrained','diffusion','diffusionmodel','model'].includes(String(value||'').toLowerCase().replace(/[\s_-]/g,''));
+function commonCachedGenerationBase(reference,versions,hashes,fileFits){
+  const declared=(reference.hash?1:0)+(Array.isArray(reference.hashes)?reference.hashes.length:0);
+  if(!primaryModelRole(reference.kind||reference.type)||!hashes.length||hashes.length!==declared||!hashes.every(hash=>hash.algorithm)
+    ||reference.hashes!=null&&!Array.isArray(reference.hashes))return null;
+  const matches=versions.filter(version=>version.files.some(fileFits));
+  if(!matches.length)return null;
+  let base='',identity='',sha256='';
+  for(const version of matches){
+    const value=typeof version.baseModel==='string'?version.baseModel.trim():'';
+    if(!primaryModelRole(version.type)||!value||value.length>200||/[\x00-\x1f\x7f]/.test(value))return null;
+    const next=value.normalize('NFKC').toLowerCase();
+    if(identity&&identity!==next)return null;
+    identity=next;base||=value;
+    for(const file of version.files.filter(fileFits)){
+      if(file.type&&!['model','prunedmodel','checkpoint','diffusion','diffusionmodel','unet'].includes(String(file.type).toLowerCase().replace(/[\s_-]/g,'')))return null;
+      const digest=referenceHash('SHA256',file.hashes?.SHA256)?.digest;
+      if(!digest||sha256&&sha256!==digest)return null;
+      sha256=digest;
+    }
+  }
+  // Matching cached files can share a generating base even when their Civitai
+  // version identities are ambiguous. Publish only that common classification;
+  // never choose a version, file, preview or trigger words on this evidence.
+  return {baseModel:base,confidence:'resource',basis:'cached-hash'};
+}
 export async function createCivitaiService({dataDir,library,fetchImpl=fetch,baseUrl='https://civitai.com',galleryProvider=()=>null,sourceSyncOptions={},videoPrefetchOptions={},filenameLookupOptions={},isForegroundBusy=()=>false,onActivity=()=>{},downloadReviewClock=Date.now,aria2Options={},getDownloadModelDefaults=()=>null}={}) {
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(structuredClone(event));}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
@@ -244,7 +270,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       const match=matches.get(model.id),valid=match&&match.revision===revision(model)&&['matched','unavailable'].includes(match.status)&&modelHashes(model)[match.algorithm]===match.digest;
       return {...model,provider:valid?{modelId:match.modelId,versionId:match.versionId,fileId:match.fileId,algorithm:match.algorithm,digest:match.digest,files:parse(match.files,[]).map(({id,format,hashes})=>({id,format,hashes}))}:null};
     });
-    return {models,versions:resourceVersions().map(({id,modelId,type,files})=>({id,modelId,type,files}))};
+    return {models,versions:resourceVersions().map(({id,modelId,type,baseModel,files})=>({id,modelId,type,baseModel,files}))};
   }
   async function resolveResources(references,{remote=false,context=null,signal,knownVersionIds}={}){
     if(signal?.aborted)throw fail(499,'The operation was cancelled.');
@@ -287,7 +313,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     }
     for(const ref of references){
       if(signal?.aborted)throw fail(499,'The operation was cancelled.');
-      const localModels=models.filter(m=>kindMatch(ref,m));let hashes=referenceHashes(ref,localModels);
+      const localModels=models.filter(m=>kindMatch(ref,m)),referenceName=modelName(ref.name);let hashes=referenceHashes(ref,localModels);
       const hash=hashes.find(strongHash)||hashes[0],hasHash=!!ref.hash||(Array.isArray(ref.hashes)?!!ref.hashes.length:ref.hashes!=null);
       const uniqueNamedModel=uniqueFilenameMatch(ref,localModels)?.id;
       const supportedHash=hash&&hash.algorithm&&!['AutoV3Full','SHA256_12'].includes(hash.algorithm);
@@ -340,7 +366,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
         // Cheap evidence checks exclude unrelated models before reading their
         // provider documents. AIR-only references still validate provider IDs.
         if(hasHash&&!hashMatch(hashes,model.values))return [];
-        if(!hasHash&&!explicit?.versionId&&!nameMatch(ref.name,model))return [];
+        if(!hasHash&&!explicit?.versionId&&!nameMatch(ref.name,model,referenceName))return [];
         const match=providerMatch(model);
         const provider=match.version&&['matched','unavailable'].includes(match.status)&&model.values[match.algorithm]===match.digest?match:null;
         const file=provider?.version.files.find(file=>file.id===provider.fileId);
@@ -349,7 +375,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
         if(provider&&(!versionFits(provider.version)||(wanted&&wanted!==provider.fileId)||(explicit?.format&&!sameFormat(file?.format,explicit.format))))return [];
         const resource=!!provider&&!!explicit?.versionId&&!!file&&fileFits(file);
         const evidence=matchedHash(hashes,model.values);
-        if(hasHash?!hashMatch(hashes,model.values):!resource&&!nameMatch(ref.name,model))return [];
+        if(hasHash?!hashMatch(hashes,model.values):!resource&&!nameMatch(ref.name,model,referenceName))return [];
         // A short image hash is not byte-exact evidence. It can still identify an
         // owned Civitai resource when the one resolved file has independently
         // been verified against this current local file's complete SHA256.
@@ -408,7 +434,8 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
           candidate.previewSource='local';
         }
       }
-      output.push({reference:ref,candidates,remote:found,status:error?'error':found||candidates.some(c=>['exact','resource'].includes(c.confidence))?'matched':candidates.length?'candidate':'unresolved',...(filenameState?{filenameLookup:filenameState}:{}),...(error?{error}:{})});
+      const classification=!found&&!error&&!invalidIdentity?commonCachedGenerationBase(ref,possible,hashes,fileFits):null;
+      output.push({reference:ref,candidates,remote:found,status:error?'error':found||candidates.some(c=>['exact','resource'].includes(c.confidence))?'matched':candidates.length?'candidate':'unresolved',...(classification?{classification}:{}),...(filenameState?{filenameLookup:filenameState}:{}),...(error?{error}:{})});
     }return output;
   }
   async function ensureMedia(id,{signal,background=false}={}){
