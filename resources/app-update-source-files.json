@@ -10557,8 +10557,8 @@
     },
     {
       "path": "src/records-layout.js",
-      "sha256": "ef252d93ddd2fe28155b645b61e1c667a1e59b871cb35e216c5a840c1ea3a210",
-      "size": 26170,
+      "sha256": "ff0d0c57f03a5d32cabfef116347ff2061957138822fb02f34f61e1eeb114370",
+      "size": 26220,
       "text": true
     },
     {
@@ -10677,8 +10677,8 @@
     },
     {
       "path": "src/studio-activity.css",
-      "sha256": "a87ea2f7ea8179663068cebafc94df773311eca0d086641c966ade0934679920",
-      "size": 33294,
+      "sha256": "40fdfe0c6c7317a1893c47779c532954b59a82523dca2af864f06013cc1bf416",
+      "size": 33403,
       "text": true
     },
     {
@@ -10989,8 +10989,8 @@
     },
     {
       "path": "src/ui-scale.css",
-      "sha256": "b1fb976067cd341fe9ec4a6c9b037f41ca7cc63585bc5e3e6f22761dcd591a86",
-      "size": 1589,
+      "sha256": "b21843081e5f180ae6d2ba4b4a0b0573ae7cda43da28d38beb35227c1e5b6f93",
+      "size": 1604,
       "text": true
     },
     {

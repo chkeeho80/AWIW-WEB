@@ -10,7 +10,7 @@ export function createRecordsLayout({ state, view, locale, e, title, localized, 
   const allItems = () => [...new Map([...state().items, ...(presentation().folders || []).map(folder => folder.record).filter(Boolean)].map(item => [item.id, item])).values()];
   const icon = name => `<img class="icon" src="${iconPath(name)}" width="16" height="16" alt="">`;
   const tone = item => recordResult(item, locale)?.tone || ({ queued:'neutral', running:'active', failed:'failed', paused:'attention', partial:'attention', interrupted:'attention', complete:'complete' }[item.status] || 'neutral');
-  const chip = item => `<span class="activity-state is-${tone(item)}">${e(recordResult(item, locale)?.label || label(item.status))}</span>`;
+  const chip = item => { const text = recordResult(item, locale)?.label || label(item.status); return `<span class="activity-state is-${tone(item)}" title="${e(text)}">${e(text)}</span>`; };
   const clock = value => { const d = new Date(value); return Number.isFinite(d.getTime()) ? d.toLocaleTimeString(locale === 'ko' ? 'ko-KR' : 'en-GB', { hour:'2-digit', minute:'2-digit', hour12:false }) : '—'; };
   const origin = item => { const actor = recordActor(item, details.get(item.id)?.detail, locale); return `<span class="record-actor"><strong>${e(actor.title)}</strong><small title="${e(actor.subtitle)}">${e(actor.subtitle)}</small></span>`; };
   const miniButton = (text, action, id, image) => `<button type="button" class="button records-icon-button" data-ac-action="${action}" data-ac-id="${e(id)}" data-ac-key="${action}:${e(id)}" title="${e(text)}" aria-label="${e(text)}">${icon(image)}</button>`;
