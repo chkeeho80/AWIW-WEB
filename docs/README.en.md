@@ -2,35 +2,45 @@
 
 [Back to AWIW](../README.md) · **English** · [한국어](README.md)
 
-Find the preparation and instructions for the feature you want to use.
+These guides follow the current Library, Create, Edit and Director workspaces. Models and external services have their own preparation and limitations.
 
 ## Getting started
 
-1. Follow [First-run preparation and recovery](first-run.en.md) and start the app with `start.cmd`.
-2. [Register the models and media](assets.en.md) you already have. If you have no assets yet, start with Composer.
-3. Check [Support and model preparation](current-support.en.md) and prepare only the files your composer needs.
-4. Read [Data and backups](user-data-backup.en.md) before moving an installation or replacing your PC.
+1. [Install and start AWIW](first-run.en.md) from the release source ZIP with `start.cmd`.
+2. [Register existing models or media](assets.en.md), or open Create to begin a new work.
+3. [Check current support](current-support.en.md) before preparing a model or planning a production.
+4. [Back up your data](user-data-backup.en.md) before moving an installation.
 
-## Feature guides
+## Workspace guides
 
-| Guide | What you will find |
+| Guide | Scope |
 | --- | --- |
-| [Assets](assets.en.md) | Folder registration, Civitai sync, search, details, production materials and Trash |
-| [Composers](composers.en.md) | Prepare, generate, save and reuse prompts, images, videos, music and speech |
-| [MOSS images](moss-image.md) | Generation, natural-language editing, required files and editing limits; detailed guide in Korean |
-| [Music Repaint](music-repaint.md) | Edit a section of existing music or extend its ending; detailed guide in Korean |
-| [ComfyUI](comfy.en.md) | Launcher, embedded workspace, model preparation and updates |
-| [Civitai](civitai.en.md) | Search, collections, image/article drafts and announcements |
-| [SYNAVIQUE](synavique.en.md) | Connect Codex and Claude, start a conversation and choose permissions |
-| [AI and MCP connections](local-mcp.en.md) | Configure a client, choose tool permissions and check a first call |
-| [AWIW updates](app-updates.en.md) | Check versions, read release notes and review update requirements |
+| [Library](assets.en.md) | Folder registration, models and components, media, characters, production flows and file operations |
+| [Create](composers.en.md) | Prompt, Image, Video, Music, Voice and Character; drafts, results and reuse |
+| [Edit](editing.en.md) | Basic and AI image editing, video finishing and output |
+| [Director](director.en.md) | AI Influencer cuts and assembly, experimental Film, retained Music Video/Radio work |
+| [Civitai](civitai.en.md) | Curate, model search and downloads, Studio drafts and announcements |
+| [ComfyUI](comfy.en.md) | Launcher, Workspace, Model Hub, Updates, Custom Nodes and Console |
+| [SYNAVIQUE](synavique.en.md) | Codex/Claude conversations, attachments and execution approvals |
+| [AI and MCP connections](local-mcp.en.md) | Connect compatible external clients and choose tool permissions |
 
-## Saved data and integrations
+Records contains tasks, activity, execution history and saved work. Changing workspace does not cancel accepted work; stopping the server also stops background processing.
 
-- [Data and backups](user-data-backup.en.md): application data, external originals, browser state and restoration limits.
-- [API and MCP contracts](api.en.md): integration references and the experimental Director workflow.
-- [Source and distribution layout](release-packaging.md): source startup, rebuilding and distribution boundaries; detailed guide in Korean.
+## Installation and maintenance
 
-An AWIW logo appears while a workspace prepares its saved data on first use. Leaving a screen does not cancel accepted work. Stopping the app server also stops background processing; follow large asset registrations in Tasks.
+- [Current support](current-support.en.md): runtime, model and feature boundaries.
+- [Data and backups](user-data-backup.en.md): application data, external originals and restoration limits.
+- [App updates](app-updates.en.md): source-update requirements and private-repository restrictions.
+- [Release notes](releases.en.md): versioned changes and downloads.
+- [Source and distribution layout](release-packaging.md): rebuilding and packaging; Korean technical guide.
 
-Director is experimental. See [Current support](current-support.en.md) for its scope and limitations.
+## Detailed and integration references
+
+These references remain useful independently of the previous screen design.
+
+- [API and MCP contracts](api.en.md): integration entry point, tool discovery and Director contracts.
+- [MOSS images](moss-image.md): required files and natural-language editing limitations; Korean.
+- [Music Repaint](music-repaint.md): regenerate a section or extend a track; Korean.
+- [Transcription timing](voice-transcription-timing.md): timing information currently returned by Voice; Korean.
+
+New Music Video and Radio Drama production remains on hold. Use [Director](director.en.md) and [Current support](current-support.en.md) to distinguish available workflows from retained or experimental features.

@@ -15,8 +15,8 @@ AWIW actions use their tool approval flow independently of **Allow project file 
 
 1. Install the official [Codex CLI](https://developers.openai.com/codex/cli) and [Claude Code](https://code.claude.com/docs/en/setup) on your PC, following their installation and sign-in instructions. You can use just one of them.
 2. Sign in to each CLI with your own subscription account. Do this outside AWIW; SYNAVIQUE has no provider sign-in window or provider-token management screen. Existing MCP and plugin connections stay managed by the native CLIs.
-3. Start AWIW and open **SYNAVIQUE → Chat**.
-4. Check the status cards at the top. Green means a subscription sign-in was confirmed, red means sign-in is required, and gray means the status is unknown or still being checked. After you install or sign in, press **Refresh status**.
+3. Start AWIW and open **SYNAVIQUE**.
+4. Check the **Participants** cards on the right; on narrow screens, open them with **Settings & notes**. Green means a subscription sign-in was confirmed, red means sign-in is required, and gray means the status is unknown or still being checked. After you install or sign in, press **Refresh status**.
 
 If a CLI is installed somewhere unusual, enter its full path in the room's **Settings & notes**.
 
@@ -112,7 +112,13 @@ A room starts **read-only**. The only switch that lets the AIs write to your loc
 | File edits allowed | Native `workspace-write` sandbox | Path-scoped edit rules for the project and extra folders, plus the commands you saved |
 | Extra command rules | Not applied; uses the CLI's own policy | Saved command patterns and exact MCP tool names |
 
-When an external MCP tool asks for approval, SYNAVIQUE shows a card where you can **allow this call once** or **deny**. It does not save permanent allow rules.
+### AWIW app approvals
+
+The AWIW approval setting under **Work permissions** applies to this conversation from its next request. Choose **Ask every time**, **Always allow reading**, or **Always allow ordinary actions**. Reading covers discovery, information lookup and previews; ordinary actions also include generation, saving and ordinary app edits.
+
+This setting is separate from **Allow project file edits**. It does not grant blanket approval to protected actions such as deletion, installation or external submission, or to other external MCP tools. Native deny and administrator policies remain in force.
+
+When an external MCP tool asks for approval, SYNAVIQUE shows a card where you can **allow this call once** or **deny**. That decision applies only to the current request and does not save permanent allow rules.
 
 ## Exporting and storage
 

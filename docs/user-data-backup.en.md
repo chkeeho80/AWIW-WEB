@@ -21,11 +21,11 @@ the running server: normally `APP/.awiw-data`, or the folder selected through
 | Data | Location and scope | What to preserve |
 | --- | --- | --- |
 | Asset registrations, categories, tags, relationships, generation and activity records | Several SQLite databases in DATA | Catalog records are separate from source files. Copying only a live `.sqlite3` file can miss recent changes held in WAL files. |
-| Composer drafts and saved work | Files such as `prompts.sqlite3`, `composer-works.json`, and the `composer-work-archive` directory | Preserve the whole data folder, including archived work even when no deleted-work UI is displayed. |
+| Drafts and saved work from Create, Edit, and Director | Files such as `prompts.sqlite3`, `composer-works.json`, and the `composer-work-archive` directory | Preserve the whole data folder, including archived work even when no deleted-work UI is displayed. |
 | SYNAVIQUE conversations and materials | Server-managed SYNAVIQUE data and materials under DATA | A conversation Markdown export is useful to read, but is not a complete room-data backup. Treat conversations and attachments as private. |
 | Comfy registrations, workflows, executions, and video projects | `DATA/comfy`, `execution-environments.json` | Environment IDs, referenced media, and generation settings are connected. Restoring a few JSON files alone can break those relationships. |
 | Editing sources, references, uploads, and internally retained outputs | Directories such as `DATA/comfy`, `image-postprocessing`, `prompt-references`, and `studio-attachments` | Do not assume a folder contains only disposable thumbnails based on its name. |
-| Default built-in Comfy outputs | `APP/output/comfy`, including default `Image edits` outputs | This is outside DATA and needs a separate copy. |
+| Default built-in Comfy outputs | `APP/output/comfy`, including `Images/Generated` and `Images/Edits` | This is outside DATA and needs a separate copy. Preserve existing output folders from earlier versions, such as `Image edits`, too. |
 | External media, models, downloads, and outputs | Registered folders, environment output folders, and user-selected download locations | Registering an asset does not automatically copy its original into DATA. Preserve these folders separately. |
 | Local AI models and preferences | `DATA/local-ai/models`, installation records, and preferences | Models can make a full DATA copy large. Installation records alone do not restore missing weights or executables. |
 | Runtimes, custom nodes, and model files | `APP/runtimes`, Comfy `models`, and external model folders | Record versions and required files. Re-downloading app source does not reproduce the same engine, node, and model installation. |
@@ -55,7 +55,7 @@ features are added. External files and browser-only state still need separate ca
    appropriately for conversations, media, and stored credentials.
 
 > [!WARNING]
-> An empty Tasks view is not proof that all writers have stopped. Background
+> An empty **Records → Tasks** view is not proof that all writers have stopped. Background
 > scanning and hashing also need to shut down. Do not restart an app using these
 > folders until copying has finished.
 

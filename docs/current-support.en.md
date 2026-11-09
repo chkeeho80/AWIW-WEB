@@ -2,7 +2,7 @@
 
 [AWIW](../README.md) · [English guides](README.en.md) · [한국어](current-support.md)
 
-This guide describes the available features, required environments and their limits. Start with [First-run preparation](first-run.en.md) on a new PC.
+This guide describes the available features, required environments and their limits for v0.2.0, distributed as a Windows x64 source ZIP. Start with [First-run preparation](first-run.en.md), including download access requirements, on a new PC.
 
 > [!IMPORTANT]
 > An implemented feature, a successful generation, and an acceptable creative
@@ -40,8 +40,9 @@ This guide describes the available features, required environments and their lim
 | Local AI assistance | Separate Windows x64 llama.cpp Vulkan runtime, with CPU fallback | Vulkan support does not establish validation of every AMD or Intel card. This runtime is separate from ComfyUI. |
 | Voice | Separate isolated Python environment, initially prepared using installed local ComfyUI Python | Runtime and model readiness are checked separately. A missing/preparing/failed Comfy prerequisite points to Launcher; missing model files with an already prepared Voice runtime point to the matching Model Hub package. |
 
-Developers who choose to run `npm ci` and `npm start` directly need their own
-Node.js 24+ and npm. This optional development route is separate from normal
+Developers who choose to run `npm ci --include=prod --include=optional --include=dev`
+and `npm start` directly need Node.js 24+ and npm. They can also use the app-owned
+Node and matching npm prepared by `start.cmd`. This optional development route is separate from normal
 `start.cmd` startup; it is not a prerequisite for using a source ZIP or Git clone.
 
 There is no single GPU memory requirement for all features. Model, resolution,
@@ -57,7 +58,7 @@ matching recommendation or completion record is unavailable.
 
 ## Prepare the engine and model files
 
-1. Open **Comfy → Launcher**. Follow the required built-in preparation progress
+1. Open **ComfyUI → Launcher**. Follow the required built-in preparation progress
    and its recovery action. An existing installation can be added separately.
    Select the environment you intend to use.
 2. Open **Model Hub**, choose a model bundle, and review required components,
@@ -67,7 +68,7 @@ matching recommendation or completion record is unavailable.
    Start downloads separately when ready. Access approval and model-provider
    license agreements remain your responsibility.
 4. Start the selected environment and check composer readiness before generating.
-   Inspect progress and errors in Tasks and the environment's console.
+   Inspect progress and errors in **Records → Tasks** and the environment's console.
 
 Model Hub checks official files against published SHA-256 values and configured
 locations. Composer readiness uses the selected runtime's nodes, required slots,
@@ -77,7 +78,7 @@ compatibility. A filename match alone is insufficient.
 
 ## Optional NVIDIA RTX video upscaling
 
-From a completed Video Composer result, open **AI video upscale → NVIDIA RTX VSR**.
+From a completed result in **Create → Video**, open **AI video upscale → NVIDIA RTX VSR**.
 **SeedVR2 remains the default**. Preparing or selecting RTX does not replace
 existing work settings, and RTX does not require SeedVR2 model or VAE files.
 
@@ -92,7 +93,7 @@ Preparation separately downloads the official extension and NVIDIA VFX runtime
 and checks their pinned sizes and SHA-256 values. Only an idle, AWIW-owned
 ComfyUI process is restarted, using its original preset. Remote, externally
 started, or incompatible-venv installations use the [official installation instructions](https://github.com/Comfy-Org/ComfyUI_Nvidia_VFX_Nodes#installation).
-Closing the dialog after starting preparation does not cancel it; follow Tasks.
+Closing the dialog after starting preparation does not cancel it; follow **Records → Tasks**.
 
 The NVIDIA runtime has separate proprietary terms and is not included in AWIW's
 source, node pack, or normal distribution. Node and hardware readiness does not
@@ -149,7 +150,7 @@ regenerate a selected section or extend a track's ending, saving a separate resu
 
 ### Voice
 
-Voice offers Qwen3-TTS 1.7B CustomVoice, a smaller 0.6B option, and CosyVoice3
+**Create → Voice** offers Qwen3-TTS 1.7B CustomVoice, a smaller 0.6B option, and CosyVoice3
 for reference-based speech. Transcription connects Qwen3-ASR 0.6B and Whisper
 large-v3-turbo. Prepare model files through Model Hub and the runtime through
 Voice's setup controls; existing registered models and runtimes can be reused.
@@ -176,7 +177,7 @@ paused; this is separate from the connected director-AI workflow below.
 scenes or scripts, and linked media. New production remains paused. Opening a
 blank workspace or saved work does not start generation or recovery. Existing
 work, media, and retained server functions are preserved; saved media also remain
-accessible through Assets. The retained `AWIWRadioSpeech` server node is not a
+accessible through Library. The retained `AWIWRadioSpeech` server node is not a
 required built-in ComfyUI node. Playback of saved audio does not mean that new
 radio generation or voice audition is available from these workspaces.
 
@@ -200,10 +201,12 @@ catalog records behind. Available/Missing filters use the last checked file
 and folder status, so check folder connectivity and scan state before deciding
 that a file is gone.
 
-Models share one Assets list with separate purpose and type classifications.
-Verified hashes, model families, and installation records inform classification;
-unknown files remain unclassified. Shared components may appear under several
-purposes. A complete model bundle and an installed runtime are separate states.
+**Library → Models** uses one shared list, browsable by model type, family, and
+folder. Details show a model's purpose and auxiliary role; purpose and type are
+separate classifications. Verified hashes, model families, and installation
+records inform classification; unknown files remain unclassified. Shared
+components may serve several purposes. A complete model bundle and an installed
+runtime are separate states.
 
 Theme, language, some view preferences, and unsent recovery copies may remain
 browser-specific. See [Data and backups](user-data-backup.en.md) before moving

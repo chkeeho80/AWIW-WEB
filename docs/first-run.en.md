@@ -2,16 +2,18 @@
 
 [AWIW](../README.md) · [한국어](first-run.md) · [Support](current-support.en.md)
 
-This guide describes normal Windows x64 startup. Begin with **First-run preparation → Open AWIW → Register folders containing your assets → Check model preparation in the composer you need**. If you have no assets, you can register them later and explore Composer first. The required built-in environment installs during initial preparation; generation models are prepared separately for the features you use. Asset browsing and manual prompt writing do not need a generation model.
+This guide describes Windows x64 source installation for v0.2.0. Begin with **First-run preparation → Open AWIW → Register asset folders in Library → Check model preparation in the Create tool you need**. If you have no assets, you can register them later and explore Create first. The required built-in environment installs during initial preparation; generation models are prepared separately for the features you use. Asset browsing and manual prompt writing do not need a generation model.
 
 ## 1. Start the type of package you received
 
 | Package | How to start | Node.js |
 | --- | --- | --- |
-| A separately prepared application build | Extract the complete build, run `start.cmd`, then use `AWIW.lnk` on later starts | Includes `node/node.exe`. Startup checks and uses that executable; system Node.js/npm are not substitutes. |
-| A Git clone or Code → Download ZIP source archive | Clone or fully extract into a writable folder, run `start.cmd`, then use `AWIW.lnk` on later starts | Automatically prepares and uses pinned Node.js 24.22.1 LTS under `runtimes/node`. Node.js/npm do not need to be installed first. |
+| The v0.2.0 release source ZIP or a Git source checkout | Clone or fully extract into a new writable folder, run `start.cmd`, then use `AWIW.lnk` on later starts | Automatically prepares and uses pinned Node.js 24.22.1 LTS under `runtimes/node`. Node.js/npm do not need to be installed first. |
+| A separately prepared application build — a different format from the current v0.2.0 download | Extract the complete build, run `start.cmd`, then use `AWIW.lnk` on later starts | Includes `node/node.exe`. Startup checks and uses that executable; system Node.js/npm are not substitutes. |
 
-A prepared build includes `release-manifest.json`, notices, Node.js, and application dependencies. A source ZIP does not include that environment in advance, but `start.cmd` prepares its app-owned Node and dependencies before starting the server. Initial preparation needs internet, disk space, and time. This describes the package formats; it does not announce an available public application Release download.
+v0.2.0 is distributed as `AWIW-0.2.0-windows-x64-source.zip`. It does not include Node.js or installed app dependencies in advance; `start.cmd` prepares its app-owned Node and dependencies before starting the server. Initial preparation needs internet, disk space, and time. A separately prepared application build is a different format containing `release-manifest.json`, notices, Node.js, and application dependencies.
+
+While the repository is private, view the release and download its files in a browser signed in to a GitHub account with access. The app has no GitHub login or token-entry feature for private releases. Choose the release ZIP for a versioned installation; **Code → Download ZIP** may contain the selected branch's source instead. See [Release notes](releases.en.md) and [Updates](app-updates.en.md).
 
 Source startup checks size limits and transfer completeness, verifies the fixed official Node distribution SHA-256 and uses its own runtime whether or not system Node.js/npm are installed. It selects the runtime path for its own child processes without changing the operating system's PATH or existing settings. For cloning, use the [Git for Windows instructions](https://git-scm.com/install/windows); extracting a source ZIP does not need Git installed beforehand. If a prepared build's bundled files are missing or damaged, extract a complete build into a new folder rather than installing another Node.js as a workaround. Preserve `.awiw-data`, `runtimes`, `output`, and your models and media; read [Data and backups](user-data-backup.en.md) first.
 
@@ -40,13 +42,13 @@ The default app address is `http://127.0.0.1:4173`. Keep the server running whil
 
 ## 2. Register the assets you already have
 
-In **Assets → Images, Videos, or Music**, choose **Add folders** and register a folder containing your files. Subfolders are included, and originals stay in their existing locations.
+In **Library → Images, Videos, or Music & voice**, choose **Add folders** and register a folder containing your files. Subfolders are included, and originals stay in their existing locations.
 
 - Images, videos, and audio share the same media-folder registrations. Each screen shows the matching file types, so you do not need to register one folder three times.
-- Register model folders separately in **Assets → Models**. Adding a model to the asset library and preparing the files and paths ComfyUI uses for generation are separate operations.
+- Register model folders separately in **Library → Models**. Adding a model to the asset library and preparing the files and paths ComfyUI uses for generation are separate operations.
 - If you have no media yet, choose **No assets yet? Explore Composer**. In Models, choose **No models yet? Explore Composer**. You can register folders later; choosing this link does not download models or start generation.
 
-Large folders can take time to index and prepare previews and metadata. **Registration continues while the AWIW server runs, even when you change screens or close the browser tab.** Browse assets already registered, use other screens, or check Composer preparation while the rest continues. Use **View progress in Tasks** to see the current work.
+Large folders can take time to index and prepare previews and metadata. **Registration continues while the AWIW server runs, even when you change screens or close the browser tab.** Browse assets already registered, use other screens, or check composer preparation while the rest continues. Open **Records → Tasks** to follow progress.
 
 Changing screens is different from closing the app. Stopping the local AWIW server also stops background preparation. Starting it again resumes the saved remaining work; folders you paused yourself need to be resumed. Files, previews, and metadata become available progressively, so an empty search result does not by itself prove that the original is missing. See [Background asset preparation](assets.en.md) for details.
 
@@ -60,12 +62,12 @@ Save the key in **Settings → Civitai**, then use **Return to model folders** a
 
 After the server is ready, normal startup automatically prepares the required built-in ComfyUI through its **Git installation path**. It does not ask whether to install it or choose a Git/ZIP method. Opening a browser page is not the trigger.
 
-Follow the current stage and recovery action in the first-run preparation window. After entering the app, these remain available in **Comfy → Launcher**.
+Follow the current stage and recovery action in the first-run preparation window. After entering the app, these remain available in **ComfyUI → Launcher**.
 
 - First preparation installs the Git tools, ComfyUI source, isolated Python, PyTorch, and bundled AWIW nodes. It needs internet, disk space, and time.
 - A failure before installation admission offers **Recheck and continue built-in preparation**.
 - An owned installation that failed, was canceled, or was interrupted offers **Review and resume**. Read its **Installation log** for the cause.
-- When ready, use the first-run window's **Open AWIW** button. You can also inspect the environment through **Comfy → Launcher → Open installed environment**. On later app starts, start a stopped engine from Launcher when needed.
+- When ready, use the first-run window's **Open AWIW** button. You can also inspect the environment through **ComfyUI → Launcher → Open installed environment**. On later app starts, start a stopped engine from Launcher when needed.
 
 Before installing PyTorch packages, AWIW checks that the required **Windows Visual C++ runtime** DLLs actually load. A working runtime needs no additional download or administrator action. If needed, AWIW downloads the [official Microsoft x64 installer](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/), verifies its Microsoft signature and file integrity, and installs it. This is a shared Windows component, so Windows may ask for administrator permission. AWIW never restarts Windows automatically; the preparation window and Launcher explain when a restart is required. If the installer outcome is unknown, check the Windows installer and saved log, then use **Check Windows installation state and resume**. This resumes the existing tools, source and Python checks and continues only when the Windows state is safe; it does not start a duplicate running installer. This runtime check is separate from the later PyTorch, GPU, and ComfyUI execution checks.
 
@@ -75,7 +77,7 @@ An existing external ComfyUI can be connected separately. It does not replace re
 
 ## 4. Check preparation in the composer you need
 
-Open the image, video, music, or Voice composer to see what that task needs. Its **runtime**, **required nodes**, and **model files** are separate requirements. Follow Launcher when ComfyUI preparation is incomplete, or the reported preparation/update action when nodes or versions are missing. After preparing the needed items, return to your work and refresh its status. You do not need to download every feature's models at once.
+Open **Create → Image, Video, Music, or Voice** to see what that task needs. Its **runtime**, **required nodes**, and **model files** are separate requirements. Follow Launcher when ComfyUI preparation is incomplete, or the reported preparation/update action when nodes or versions are missing. After preparing the needed items, return to your work and refresh its status. You do not need to download every feature's models at once.
 
 ComfyUI installation does not include generation model weights. If a composer needs model files, open **Find models / Model Hub**. Its environment and model bundle are carried into that view.
 

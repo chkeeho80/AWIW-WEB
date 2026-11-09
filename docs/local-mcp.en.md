@@ -7,7 +7,7 @@ MCP (Model Context Protocol) lets an AI client call tools in another app. With i
 > [!NOTE]
 > This is different from **SYNAVIQUE**. SYNAVIQUE brings AI conversations *into* AWIW. MCP lets an AI conversation *outside* AWIW use AWIW's tools. AWIW must be running for either one.
 
-Details below reflect the project's notes as of **2026-10-19 to 2026-10-20**. Check the in-app screens for the current state.
+Use the current in-app connection state and the connected server's discovery and describe responses for available tools and input formats. A historical test is not a guarantee for another client, mode or version.
 
 ## Choose a connection
 
@@ -56,7 +56,7 @@ Before anything else, try a read-only request such as *"List my AWIW environment
 
 Connection and permission are separate. The connection decides **how** the AI reaches AWIW; the permission decides **what** it may do.
 
-- **Planning, read-only (`planning-readonly`).** The server itself registers only seven tools for reading environments and runtime state, browsing Model Hub bundles, and searching and validating nodes and workflows. It cannot generate, save, download, install, or change settings. The managed ChatGPT tunnel and the Claude `/mcp` address start here.
+- **Planning, read-only (`planning-readonly`).** The server itself restricts registration to tools for reading environments and runtime state, browsing Model Hub bundles, and searching and validating nodes and workflows. Inspect the current connected tool list. It cannot generate, save, download, install, or change settings. The managed ChatGPT tunnel and the Claude `/mcp` address start here.
 - **Image create.** An optional switch (off by default) adds tools to check the image recipe, generate **one** image, check the job, and save that result as an image asset. It does not include downloads, installs, arbitrary workflows or file paths, deleting or overwriting assets, or the Director.
 - **Full app use (`app-use`).** Enables the implemented full-app operations, including management and local console commands. The registered gateway tools discover operations and their input formats; the small gateway tool count is not the number of available features. Hosted-chat confirmations follow that client's permission policy; direct local STDIO keeps AWIW's existing approval path (see *Safety*).
 
@@ -101,7 +101,7 @@ Use **Node.js 24 LTS** for this feature. Some Claude plans allow only **one cust
 
 ## Grok on the web
 
-Grok uses the same remote connection as Claude and needs its own approval. Select **Grok web** in AWIW without restarting a working shared connection. Add the displayed URL under Grok Connectors, complete OAuth, approve the matching request in AWIW, then select AWIW in a new chat and make a read call. The recorded full-app test used `/mcp-image` with app-use permission; it does not establish that every Grok mode or the planning-only connector was tested. As of 2026-10-20, registering AWIW and reading the Comfy status through a chat request has been confirmed. Media display, generation, and restart recovery have **not** been confirmed for Grok.
+Grok uses the same remote connection as Claude and needs its own approval. Select **Grok web** in AWIW without restarting a working shared connection. Add the displayed URL under Grok Connectors, complete OAuth, approve the matching request in AWIW, then select AWIW in a new chat and make a read call. The recorded full-app test used `/mcp-image` with app-use permission; it does not establish that every Grok mode or the planning-only connector was tested. The 2026-10-20 record covered registration and a Comfy-status read in that particular test. Check reading, generation, media presentation and restart recovery separately on the current connection; one successful request does not validate every Grok mode or operation.
 
 ## Safety
 
