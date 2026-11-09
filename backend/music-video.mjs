@@ -104,6 +104,27 @@ export function retimeMusicVideoScenes({ scenes, timing, duration, settings: inp
   });
 }
 
+// Splitting keeps the left scene's identity, direction and any finished take
+// (trimmed shorter); the new right scene starts from the same direction.
+// Merging keeps the earlier scene and needs a new take for the longer cut.
+export function splitMusicVideoScene({ scenes, id, at, settings: input, recipe }) {
+  const { fps } = nativeLattice(input, recipe), index = scenes.findIndex(scene => scene.id === id), scene = scenes[index];
+  if (!scene || !Number.isFinite(at)) throw fail(400, 'Choose a scene and a split time inside it.');
+  if (scenes.length >= MAX_SCENES) throw fail(413, `A music video can have at most ${MAX_SCENES} scenes.`);
+  const cut = Math.round(at * fps) / fps;
+  if (cut - scene.start < MIN_MUSIC_VIDEO_SCENE_SECONDS - 1e-6 || scene.end - cut < MIN_MUSIC_VIDEO_SCENE_SECONDS - 1e-6) throw fail(400, `Both parts need at least ${MIN_MUSIC_VIDEO_SCENE_SECONDS} second.`);
+  const right = { ...clone(scene), id: randomUUID(), title: `${scene.title} · 2`.slice(0, 160) };
+  const next = [...scenes.slice(0, index), { ...scene }, right, ...scenes.slice(index + 1)].map((row, order) => ({ ...row, index: order }));
+  return retimeMusicVideoScenes({ scenes: next, timing: next.map(row => ({ id: row.id, end: row.id === scene.id ? cut : row.end })), duration: scenes.at(-1).end, settings: input, recipe });
+}
+
+export function mergeMusicVideoScenes({ scenes, id, settings: input, recipe }) {
+  const index = scenes.findIndex(scene => scene.id === id);
+  if (index < 0 || index === scenes.length - 1) throw fail(400, 'Choose a scene that has a following scene to merge with.');
+  const next = scenes.filter((_, order) => order !== index + 1).map((row, order) => ({ ...row, index: order }));
+  return retimeMusicVideoScenes({ scenes: next, timing: next.map((row, order) => ({ id: row.id, end: order === index ? scenes[index + 1].end : row.end })), duration: scenes.at(-1).end, settings: input, recipe });
+}
+
 export function allocateMusicVideoScenes({ duration, settings: input, recipe, maxScenes = MAX_SCENES }) {
   const { fps, bounds, native } = nativeLattice(input, recipe);
   const requested = input.frames ?? recipe.defaults?.frames;
@@ -301,11 +322,11 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   }
   async function save(id, body) {
     const expected = revision(body);
-    if (Object.keys(body).some(key => !['revision', 'name', 'concept', 'settings', 'executionBinding', 'plan', 'scenes', 'presentation', 'timing'].includes(key))) throw fail(400, 'Provide editable music video settings.');
+    if (Object.keys(body).some(key => !['revision', 'name', 'concept', 'settings', 'executionBinding', 'plan', 'scenes', 'presentation', 'timing', 'split', 'merge'].includes(key))) throw fail(400, 'Provide editable music video settings.');
     if (workers.has(id)) throw fail(409, 'Stop music video production before changing its inputs.');
     const currentProject = await projectFor(owned(id)); if (active(currentProject)) throw fail(409, 'Stop the current generation before changing this music video.');
     let timingRecipe = null;
-    if (body.timing !== undefined) {
+    if (body.timing !== undefined || body.split !== undefined || body.merge !== undefined) {
       const recipeId = body.settings?.recipeId ?? owned(id).settings.recipeId, catalog = await videoCatalog(owned(id).environmentId);
       timingRecipe = catalog.recipes?.find(recipe => recipe.id === recipeId);
       if (!timingRecipe) throw fail(409, 'Select a supported video model before changing scene lengths.');
@@ -339,6 +360,16 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
         if (scenes.some((scene, index) => scene.end !== work.plan.scenes[index].end || scene.frames !== work.plan.scenes[index].frames)) {
           work.plan = { ...work.plan, scenes, timingBasis: 'user-adjusted' }; work.operation = null;
         }
+      }
+      if (body.split !== undefined || body.merge !== undefined) {
+        if (!work.plan) throw fail(400, 'Apply scenes before splitting or merging them.');
+        if (timingRecipe.id !== work.settings.recipeId) throw fail(409, 'The video model changed. Reload the music video before changing scenes.');
+        if (body.split !== undefined && (!plain(body.split) || Object.keys(body.split).some(key => !['id', 'at'].includes(key)))) throw fail(400, 'Choose a scene and a split time.');
+        if (body.merge !== undefined && (!plain(body.merge) || Object.keys(body.merge).some(key => key !== 'id'))) throw fail(400, 'Choose the scene to merge with the next one.');
+        const options = { scenes: work.plan.scenes, settings: work.settings, recipe: timingRecipe };
+        let scenes = body.split !== undefined ? splitMusicVideoScene({ ...options, id: body.split.id, at: body.split.at }) : work.plan.scenes;
+        if (body.merge !== undefined) scenes = mergeMusicVideoScenes({ ...options, scenes, id: body.merge.id });
+        work.plan = { ...work.plan, scenes, timingBasis: 'user-adjusted' }; work.operation = null;
       }
     }, { expected }); return dto(saved);
   }
@@ -398,7 +429,9 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     });
     const musicVideo = { workId: work.id, source: clone(work.source), visualDirection: work.concept, presentation: clone(work.presentation), scenes: clone(work.plan.scenes) };
     const audioTrack = { source: { kind: 'asset', assetId: work.source.assetId }, sourceInfo: { revision: work.source.revision }, trimStart: 0, trimEnd: work.source.duration, offset: 0, volumeDb: 0, fadeIn: 0, fadeOut: 0, originalVolumeDb: -60 };
-    if (project && work.plan.scenes.every(scene => project.scenes.some(row => row.id === scene.id)) && project.scenes.length === scenes.length) {
+    // The same plan, even after scenes were split or merged, keeps its sequence
+    // and retained takes. A newly written plan (all new scene IDs) starts another.
+    if (project && work.plan.scenes.some(scene => project.scenes.some(row => row.id === scene.id))) {
       if (active(project)) throw fail(409, 'This music video already has an active generation or assembly.');
       project = await videoProjects.save(work.environmentId, project.id, { revision: project.revision, scenes, audioTrack, name: work.name });
       if (typeof videoProjects.setMusicVideoMetadata === 'function') project = await videoProjects.setMusicVideoMetadata(work.environmentId, project.id, { revision: project.revision, musicVideo });
