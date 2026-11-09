@@ -423,6 +423,9 @@ export function normalizeVideoSettings(settings, schemas) {
   for (const key of MODEL_KEYS) {
     const optionsKey = { textEncoder: 'textEncoders', projection: 'projections', vae: 'vaes', audioVae: 'audioVaes' }[key] ?? key;
     const used = !((key === 'secondary' && profile.family !== 'wan22') || (key === 'projection' && profile.family !== 'ltx23') || (key === 'audioVae' && !generateAudio && !referenceVideoSourceIds.length && !referenceAudioSourceIds.length && settings.guideAudioSourceId === undefined));
+    // Saved silent settings carry an empty audio VAE; a fixed soundtrack needs
+    // it again, so an empty slot falls back to the installed default.
+    if (used && !models[key] && key === 'audioVae' && settings.guideAudioSourceId !== undefined) models[key] = catalog.defaults.models[key];
     if (used && (!models[key] || !catalog.models[optionsKey].includes(models[key]))) throw withComposerHint(fail('video_model_missing', `Select an installed ${key} file compatible with ${profile.name}.`), { reasonCode: 'videoChooseModel', reasonValues: { fields: [optionsKey], model: profile.name } });
     if (!used) models[key] = '';
   }
