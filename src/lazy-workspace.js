@@ -61,6 +61,7 @@ export function loadWorkspaceStyles(document, paths) {
  * @property {() => unknown | PromiseLike<unknown>} [prepare]
  * @property {(key: 'workspaceLoading' | 'workspaceLoadError' | 'retry') => string} text
  * @property {(message: string) => void} [onError]
+ * @property {() => void} [onReady]
  */
 
 // Creating this proxy does not import the workspace, read its drafts, or start
@@ -70,7 +71,7 @@ export function loadWorkspaceStyles(document, paths) {
  * @param {LazyWorkspaceOptions<TModule>} options
  */
 export function createLazyWorkspace({ load, create, styles = [], document = globalThis.document,
-  styleLoader = loadWorkspaceStyles, prepare: prepareService = () => {}, text, onError = () => {} }) {
+  styleLoader = loadWorkspaceStyles, prepare: prepareService = () => {}, text, onError = () => {}, onReady = () => {} }) {
   let /** @type {Promise<TModule> | null | undefined} */ modulePromise,
     /** @type {Workspace | undefined} */ instance,
     /** @type {HTMLElement | null} */ host = null, generation = 0, mounted = false;
@@ -153,7 +154,10 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
       const ui = workspace(module);
       mounted = true;
       await ui.mount(target, ...args);
-      if (generation === own && host === target) target.removeAttribute('aria-busy');
+      if (generation === own && host === target) {
+        target.removeAttribute('aria-busy');
+        try { onReady(); } catch { /* Optional diagnostics cannot fail a successful mount. */ }
+      }
     } catch {
       if (generation !== own || host !== target) return;
       if (mounted) { mounted = false; /** @type {Workspace} */ (instance).unmount(); }
@@ -162,10 +166,10 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
   }
 
   /**
-   * @param {'openAsset' | 'openWork' | 'openImage' | 'openSettings' | 'openPrompt' | 'openFromAsset' | 'openReferenceImage' | 'receiveEditedAsset' | 'receiveVideo'} method
-   * @param {unknown} value
+   * @param {string} method
+   * @param {unknown[]} values
    */
-  async function invoke(method, value) {
+  async function invoke(method, ...values) {
     // A handoff from Gallery/Music may precede the first route visit. If the
     // user navigates elsewhere while loading, it must not pull them back later.
     const own = generation;
@@ -174,14 +178,16 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
       if (generation !== own) return false;
       // Film has no asset handoffs. Calling an absent optional handler follows
       // the same caught failure path as a handler error.
-      return /** @type {(value: unknown) => unknown} */ (workspace(module)[method])(value);
+      const ui = workspace(module), handler = /** @type {Workspace & Record<string, unknown>} */ (ui)[method];
+      if (typeof handler !== 'function') throw new Error('Workspace handler is unavailable.');
+      return handler.apply(ui, values);
     } catch {
       if (generation === own) onError(text('workspaceLoadError'));
       return false;
     }
   }
 
-  return { mount, unmount,
+  return { mount, unmount, invoke,
     openAsset: /** @param {unknown} value */ value => invoke('openAsset', value),
     openWork: /** @param {unknown} value */ value => invoke('openWork', value),
     openImage: /** @param {unknown} value */ value => invoke('openImage', value),

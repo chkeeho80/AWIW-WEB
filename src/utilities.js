@@ -93,7 +93,7 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},openMod
       const paint=()=>paintGeneralPreview();window.addEventListener('awiw:themechange',paint);stopGeneralPreview=()=>window.removeEventListener('awiw:themechange',paint);paint();
       const target=root,signal=settingsController.signal;
       for(const [url,selector,read]of[
-        ['/api/settings/downloads','[data-general-data-directory]',data=>typeof data?.downloadFallbackPath==='string'&&/[\\/]downloads[\\/]?$/.test(data.downloadFallbackPath)?data.downloadFallbackPath.replace(/[\\/]downloads[\\/]?$/,''):null],
+        ['/api/settings/downloads','[data-general-data-directory]',data=>data?.dataDirectory],
         ['/api/app/updates','[data-general-version]',data=>data?.current?.version],
       ])void fetch(url,{signal}).then(response=>response.ok?response.json():null).then(data=>{if(root!==target||signal.aborted)return;const field=root.querySelector(selector);if(field)field.textContent=read(data)||tr('Unavailable','확인 불가');}).catch(()=>{if(root!==target||signal.aborted)return;const field=root.querySelector(selector);if(field)field.textContent=tr('Unavailable','확인 불가');});
       componentSettings.mount(root.querySelector('[data-u-component-settings]'));serverControls.mount(root.querySelector('[data-u-server-controls]'));

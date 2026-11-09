@@ -34,7 +34,7 @@ const revision=m=>[m.id,m.path,m.sizeBytes,m.modifiedAt,m.hash].join('|');
 const statSignature=info=>[info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].map(String).join(':');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const jobJson=field=>`json_extract(CASE WHEN json_valid(data) THEN data ELSE '{}' END,'$.${field}')`;
-export async function createCivitaiService({dataDir,library,fetchImpl=fetch,baseUrl='https://civitai.com',galleryProvider=()=>null,sourceSyncOptions={},videoPrefetchOptions={},filenameLookupOptions={},isForegroundBusy=()=>false,onActivity=()=>{},downloadReviewClock=Date.now,aria2Options={}}={}) {
+export async function createCivitaiService({dataDir,library,fetchImpl=fetch,baseUrl='https://civitai.com',galleryProvider=()=>null,sourceSyncOptions={},videoPrefetchOptions={},filenameLookupOptions={},isForegroundBusy=()=>false,onActivity=()=>{},downloadReviewClock=Date.now,aria2Options={},getDownloadModelDefaults=()=>null}={}) {
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(structuredClone(event));}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
   const cacheDir=path.join(dataDir,'civitai-media');await fs.mkdir(cacheDir,{recursive:true});
@@ -83,7 +83,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   const notifyRelations=event=>{for(const listener of relationListeners){try{listener(event);}catch{}}};
   const subscribeRelations=listener=>{relationListeners.add(listener);return()=>relationListeners.delete(listener);};
   let settingsService;
-  try{settingsService=await createCivitaiSettings({db,dataDir,library,
+  try{settingsService=await createCivitaiSettings({db,dataDir,library,getDownloadModelDefaults,
     checkCatalog:options=>client.request('/api/v1/models?limit=1',options),
     onSaved:({mediaEnabled})=>{if(mediaEnabled===false){for(const request of mediaRequests.values())request.controller.abort();mediaThumbnails?.invalidate();}videoPrefetch?.wake({changed:false,busy:mediaEnabled===false});},
   });}catch(error){db.close();throw error;}
@@ -486,7 +486,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     const file=version.files.find(file=>file.id===request.fileId);
     if(!file)throw fail(404,'This file no longer belongs to the selected model version.');
     if(!file.hashes?.SHA256)throw fail(409,'The file needs a provider SHA256 for verification.');
-    return {file,plan:routeDownload({version,file,routing:routingSettings(),fallbackPath:downloadFallbackPath,sources:library.listSources(),sourceId:request.sourceId,destinationPath:request.destinationPath})};
+    return {file,plan:routeDownload({version,file,routing:routingSettings(),fallbackPath:downloadFallbackPath,modelDefaults:settingsService.downloadModelDefaults(),sources:library.listSources(),sourceId:request.sourceId,destinationPath:request.destinationPath})};
   }
   async function downloadPlan(payload,{signal}){
     const request=downloadRequest(payload);let version=getCachedVersion(request.versionId);
@@ -601,7 +601,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     if(accepted.staging&&resumeFrom){resumeFrom.staging=null;resumeFrom.resumeAvailable=false;saveJob(resumeFrom);}
     return accepted;
   }
-  const downloadRoutingFingerprint=()=>createHash('sha256').update(JSON.stringify({routing:routingSettings(),fallbackPath:downloadFallbackPath,sources:library.listSources().map(source=>({id:source.id,path:pathKey(source.path)})).sort((a,b)=>a.id.localeCompare(b.id))})).digest('hex');
+  const downloadRoutingFingerprint=()=>createHash('sha256').update(JSON.stringify({routing:routingSettings(),fallbackPath:downloadFallbackPath,modelDefaults:settingsService.downloadModelDefaults(),sources:library.listSources().map(source=>({id:source.id,path:pathKey(source.path)})).sort((a,b)=>a.id.localeCompare(b.id))})).digest('hex');
   const requestForDownloadDestination=input=>{
     civitaiSummaryBody(input,['versionId','fileId','destinationId']);
     if(!civitaiSummaryId(input.versionId)||!civitaiSummaryId(input.fileId)||input.destinationId!==undefined&&!civitaiSummaryString(input.destinationId,200))throw fail(400,'Choose an exact version, file and configured destination.');

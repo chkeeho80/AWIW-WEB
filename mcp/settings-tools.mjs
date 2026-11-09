@@ -5,7 +5,7 @@ import { createHttpTool } from './tool-support.mjs';
 
 const levels = ['PG', 'PG13', 'R', 'X', 'XXX'];
 const folder = z.string().max(4096);
-const routingHelp = ' defaultPath is the Civitai base folder, relative to this installation data directory when empty. Explicit main-model/LoRA kind and category overrides also apply to Model Hub. hub supplies optional canonical loader-role roots; blank roles use the selected ComfyUI folders. Hub downloads preserve package layouts and connect reviewed external roots after saving files; a running ComfyUI may require a user-initiated restart.';
+const routingHelp = ' defaultPath is an explicit Civitai base-folder override. When empty, Civitai uses downloadModelDefaults from the built-in ComfyUI, including its native loader folders; the separate downloadFallbackPath is a legacy data-directory fallback, not the normal model destination. Automatic downloads require a registered built-in ComfyUI, while explicit folder choices remain available. Explicit main-model/LoRA kind and category overrides also apply to Model Hub. hub supplies optional canonical loader-role roots; blank Hub roles use that download\'s selected ComfyUI folders. Hub downloads preserve package layouts and connect reviewed external roots after saving files; a running ComfyUI may require a user-initiated restart.';
 const kindKeys = DOWNLOAD_GROUPS.map(group => group.id);
 const hubKeys = HUB_DOWNLOAD_ROLES.map(role => role.id);
 const categoryKeys = Object.entries(FAMILY_ORDER).flatMap(([group, families]) =>
@@ -24,7 +24,12 @@ const selectedRules = (value, keys) => Object.fromEntries(keys.filter(key => typ
   .map(key => [key, value[key].slice(0, 4096)]));
 const downloads = value => ({ ...pick(value, ['showDownloadLocationNotice']),
   ...(value?.downloadTransfer ? { downloadTransfer: { ...pick(value.downloadTransfer, ['engine', 'thresholdMiB', 'connections']), ...pick(value.downloadTransfer, ['aria2Path'], 4096) } } : {}),
-  ...pick(value, ['downloadDefaultPath', 'downloadFallbackPath'], 4096),
+  ...pick(value, ['downloadDefaultPath', 'downloadFallbackPath', 'dataDirectory'], 4096),
+  ...(value?.downloadModelDefaults ? { downloadModelDefaults: {
+    ...pick(value.downloadModelDefaults, ['source', 'registered', 'available', 'reason']), ...pick(value.downloadModelDefaults, ['root'], 4096),
+    ...(value.downloadModelDefaults.environment ? { environment: pick(value.downloadModelDefaults.environment, ['id', 'name'], 200) } : {}),
+    groups: selectedRules(value.downloadModelDefaults.groups, kindKeys), hub: selectedRules(value.downloadModelDefaults.hub, hubKeys),
+  } } : {}),
   downloadRouting: { ...pick(value?.downloadRouting, ['defaultPath'], 4096),
     kinds: selectedRules(value?.downloadRouting?.kinds, kindKeys), categories: selectedRules(value?.downloadRouting?.categories, categoryKeys),
     ...(Object.keys(value?.downloadRouting?.hub || {}).length ? { hub: selectedRules(value.downloadRouting.hub, hubKeys) } : {}) } });

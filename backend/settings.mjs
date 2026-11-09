@@ -45,7 +45,7 @@ function input(value, fields, options) {
   return { copied, signal };
 }
 const connection = value => Object.fromEntries(['configured', 'source', 'lastCheck', 'mediaEnabled', 'preferredDomain'].map(key => [key, value[key]]));
-const downloads = value => Object.fromEntries([...DOWNLOAD_FIELDS, 'downloadDefaultPath', 'downloadFallbackPath'].map(key => [key, value[key]]));
+const downloads = value => Object.fromEntries([...DOWNLOAD_FIELDS, 'downloadDefaultPath', 'downloadFallbackPath', 'dataDirectory', 'downloadModelDefaults'].filter(key => value[key] !== undefined).map(key => [key, value[key]]));
 function summaryQuery(query) {
   let entries;
   try {

@@ -28,7 +28,7 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
   let approvalStatusConfirmed = false;
   let providerDraft = 'quick', rememberDraft = false, autoStartDraft = false, imageDraft = false, configurationEdited = false;
   let toolDraft = [], toolPermissions = readToolPermissions(undefined);
-  let visible = true, observedDocument = null, observedWindow = null, discoveryAttempts = 0;
+  let visible = true, observeSummary = false, observedDocument = null, observedWindow = null, discoveryAttempts = 0;
   const approvalRows = new Map();
   const pending = new Set();
   const statusRequests = new Set();
@@ -36,6 +36,9 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
   const current = token => Boolean(root && token === epoch);
   const active = () => ACTIVE.has(snapshot?.runtime.state);
   const canObserve = () => Boolean(root && visible && root.isConnected && root.ownerDocument.visibilityState !== 'hidden');
+  // The Settings target list observes this shared transport even while another
+  // target is selected. This read-only mode never enables hidden actions.
+  const canRead = () => Boolean(root && (visible || observeSummary) && root.isConnected && root.ownerDocument.visibilityState !== 'hidden');
   const discovering = () => providerDraft === 'tailscale' && snapshot?.supported && !snapshot.tailscale.ready;
   const configuration = () => snapshot?.configuration || { provider: 'quick', rememberApproval: false, autoStart: false };
   const partnerEnabled = () => toolPermissions.supported ? toolPermissions.configured || toolPermissions.selected.length > 0 : Boolean(configuration().allowImageGeneration);
@@ -215,6 +218,7 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
   function patchApprovals(ready, isBusy) {
     const container = find('[data-remote-approvals]'); if (!container) return;
     const requests = ready ? snapshot?.oauth.pending || [] : [], ids = new Set(requests.map(item => item.id));
+    container.closest('section')?.classList.toggle('ai-v3-approval-empty',requests.length===0);
     for (const [id, row] of approvalRows) if (!ids.has(id)) { row.remove(); approvalRows.delete(id); }
     for (const item of requests) {
       let row = approvalRows.get(item.id);
@@ -237,7 +241,7 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
       text('[data-oauth-expires]', expired ? tr('Expired · refresh to check', '만료됨 · 새로고침해서 확인') : new Intl.DateTimeFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.expiresAt)));
       for (const button of row.querySelectorAll('[data-oauth-action]')) button.disabled = !canObserve() || !snapshot.supported || loading || isBusy || !approvalStatusConfirmed || expired;
     }
-    setNote('[data-remote-approval-empty]', requests.length ? '' : ready ? tr('No requests waiting. Start the connection from {service} to request approval.', '대기 중인 요청이 없습니다. {service}에서 연결을 시작하면 승인 요청이 표시됩니다.') : tr('Start the HTTPS connection before connecting {service}.', 'HTTPS 연결을 시작한 뒤 {service}에서 연결하세요.'));
+    setNote('[data-remote-approval-empty]', requests.length ? '' : ready ? tr('No OAuth requests waiting.', '대기 중인 OAuth 요청 없음') : tr('Start the HTTPS connection before connecting {service}.', 'HTTPS 연결을 시작한 뒤 {service}에서 연결하세요.'));
   }
   function patchNextStep(ready, isBusy) {
     const fixed = providerDraft === 'tailscale', tailscale = snapshot?.tailscale || {}, runtime = snapshot?.runtime || {};
@@ -318,6 +322,10 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
       ? serviceId === 'grok' && hasAppPermission(toolPermissions.selected)
         ? tr(`Saved: ${appToolSummary(toolPermissions.toolCount)} · Use all AWIW features`, `저장됨: ${appToolSummary(toolPermissions.toolCount)} · AWIW 전체 기능 사용`)
         : savedPermissionSummary(toolPermissions, tr) : '');
+    const selected = toolPermissions.supported ? toolDraft : imageDraft ? ['image-create'] : [];
+    const scopeLabel = hasAppPermission(selected) ? tr('Full app','전체 기능') : hasCreativePermission(selected) ? tr('Creative tools','창작 도구') : selected.length ? tr('Selected tools','선택 도구') : tr('Read-only','조회 전용');
+    setText('[data-remote-scope-summary]', snapshot ? tr(`${scopeLabel} · ${capabilityToolCount(selected,toolPermissions)} tools`,`${scopeLabel} · ${capabilityToolCount(selected,toolPermissions)}개`) : tr('Checking…','확인 중…'));
+    const scopeSummary=find('[data-remote-scope-summary]');if(scopeSummary)scopeSummary.title=(changed()?tr('Unsaved selection; approval is unchanged. ','저장 전 선택 · 승인 권한은 그대로입니다. '):'')+(find('[data-remote-tool-status]')?.textContent||'');
     const remember = find('#ai-remote-remember-approval'), autoStart = find('#ai-remote-auto-start');
     if (remember) { remember.checked = rememberDraft; remember.disabled = locked || !fixed; }
     if (autoStart) { autoStart.checked = autoStartDraft; autoStart.disabled = locked || !fixed || !rememberDraft; }
@@ -327,16 +335,23 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
     const permissionLink = find('[data-remote-tailscale-permission]');
     if (permissionLink) { permissionLink.hidden = !tailscale.setupUrl; if (tailscale.setupUrl) permissionLink.href = tailscale.setupUrl; else permissionLink.removeAttribute('href'); }
     setNote('[data-remote-tailscale-permission-help]', tailscale.setupUrl ? tr('Tailscale requires first-time permission for this PC. Open the permission page, allow HTTPS / Funnel, then start this connection again. {service} access still requires a separate approval here.', '이 PC에서 처음 사용하려면 Tailscale의 허용이 필요합니다. 허용 페이지에서 HTTPS / Funnel을 허용한 뒤 연결을 다시 시작하세요. {service} 접근 권한은 이 화면에서 별도로 승인해야 합니다.') : '');
-    setText('[data-remote-dirty]', changed() ? tr('Unsaved connection settings', '저장하지 않은 연결 설정') : '');
-    setText('[data-remote-configuration-short]', active() ? tr('Stop the connection to change these settings.','설정을 바꾸려면 연결을 먼저 중지하세요.') : changed() ? tr('Save before starting. Saving does not start or approve access.','시작 전에 저장하세요. 저장만으로 연결하거나 승인하지 않아요.') : '');
+    setText('[data-remote-dirty]', changed() ? tr('Unsaved', '저장 전') : '');
+    setText('[data-remote-configuration-short]', active() ? tr('Connected · stop to change settings.','연결 중 · 변경하려면 중지하세요.') : changed() ? tr('Save before starting. Saving does not start or approve access.','시작 전에 저장하세요. 저장만으로 연결하거나 승인하지 않아요.') : '');
     setText('[data-remote-configuration-help]', active() ? tr('Stop this connection before changing its address, tool permissions or startup settings. ChatGPT’s connection is managed separately.', '주소·도구 권한·시작 설정을 바꾸려면 이 연결을 먼저 중지하세요. ChatGPT 연결은 별도로 관리됩니다.') : changed() ? tr('Save these settings before starting. This does not register a connector or approve {service} access.', '시작 전에 설정을 저장하세요. 설정 저장만으로 커넥터를 등록하거나 {service} 접근을 승인하지는 않습니다.') : fixed ? tr('This address stays the same while this PC’s Tailscale device and tailnet name stay the same. A renamed or removed device may require registering a new URL in {service}.', '이 PC의 Tailscale 기기·네트워크 이름을 유지하면 같은 주소를 사용합니다. 기기 이름을 바꾸거나 삭제하면 {service}에 새 주소를 등록해야 할 수 있습니다.') : tr('Use Tailscale Funnel above to keep the same address after restarting AWIW or this PC.', 'AWIW·PC 재시작 후에도 같은 주소를 쓰려면 위에서 Tailscale Funnel을 선택하세요.'));
     setText('[data-remote-start-title]', fixed ? tr('2. Start the stable connection', '2. 같은 주소로 연결 시작') : tr('2. Start a temporary connection', '2. 임시 연결 시작'));
     setText('[data-remote-start-help]', fixed ? tr('Tailscale Funnel publishes only AWIW’s dedicated MCP endpoint. With saved approval enabled, stopping and restarting pauses access without discarding the saved external-service connections. Keep AWIW and Tailscale running while using it.', 'Tailscale Funnel은 AWIW 전용 MCP 주소만 외부에 연결합니다. 승인 저장을 켜면 중지·재시작해도 저장한 외부 서비스 연결을 유지합니다. 사용하는 동안 AWIW와 Tailscale을 실행해 두세요.') : tr('Cloudflare Quick Tunnel needs no Cloudflare account or domain. Closing the browser does not change the address while AWIW keeps running. Stopping the connection or restarting AWIW creates a new address and discards its approvals; register and approve again in {service}.', 'Cloudflare Quick Tunnel은 Cloudflare 계정이나 도메인 없이 사용합니다. AWIW가 실행 중이면 브라우저를 닫아도 주소는 유지됩니다. 연결 중지 후 재시작하거나 AWIW를 재시작하면 주소가 바뀌고 승인이 폐기되므로 {service}에서 다시 등록·승인해야 합니다.'));
-    setText('[data-remote-consent-label]', partnerEnabled() ? hasAppPermission(toolPermissions.selected)
+    const fullConsent = partnerEnabled() ? hasAppPermission(toolPermissions.selected)
       ? tr('I agree to use all AWIW features after separate OAuth approval, with confirmation for sensitive actions', '별도 OAuth 승인 후 AWIW 전체 기능을 사용하고 위험한 작업은 실행 전에 확인하는 데 동의합니다')
       : hasCreativePermission(toolPermissions.selected)
       ? tr('I agree to connect AWIW creative tools through this HTTPS connection after explicit OAuth approval', 'OAuth 승인 후 이 HTTPS 연결로 AWIW 창작 기능을 사용하는 데 동의합니다')
-      : tr('I agree to connect planning and separately approved selected features through this HTTPS connection', '이 HTTPS 연결로 조회 도구와 별도로 승인한 선택 기능을 외부에 연결하는 데 동의합니다') : fixed ? tr('I agree to expose 7 read-only tools through Tailscale Funnel', 'Tailscale Funnel을 통해 조회 도구 7개를 외부에 연결하는 데 동의합니다') : tr('I agree to expose 7 read-only tools through Cloudflare', 'Cloudflare를 통해 조회 도구 7개를 외부에 연결하는 데 동의합니다'));
+      : tr('I agree to connect planning and separately approved selected features through this HTTPS connection', '이 HTTPS 연결로 조회 도구와 별도로 승인한 선택 기능을 외부에 연결하는 데 동의합니다') : fixed ? tr('I agree to expose 7 read-only tools through Tailscale Funnel', 'Tailscale Funnel을 통해 조회 도구 7개를 외부에 연결하는 데 동의합니다') : tr('I agree to expose 7 read-only tools through Cloudflare', 'Cloudflare를 통해 조회 도구 7개를 외부에 연결하는 데 동의합니다');
+    setText('[data-remote-consent-full]',fullConsent);
+    const consentLabel=find('[data-remote-consent-label]');if(consentLabel)consentLabel.title=fullConsent;
+    setText('[data-remote-consent-label]', partnerEnabled() ? hasAppPermission(toolPermissions.selected)
+      ? tr('I agree to use all AWIW features via HTTPS','AWIW 전체 기능을 외부 연결하는 데 동의')
+      : hasCreativePermission(toolPermissions.selected) ? tr('I agree to connect AWIW creative tools via HTTPS','AWIW 창작 기능을 외부 연결하는 데 동의')
+      : tr('I agree to connect the selected AWIW tools via HTTPS','선택한 AWIW 도구를 외부 연결하는 데 동의')
+      : tr('I agree to expose 7 read-only tools via HTTPS','조회 도구 7개를 외부 연결하는 데 동의'));
     setText('[data-remote-retention-note]', snapshot?.oauth.storage.saved ? tr('OAuth connection data is saved on this Windows account. Saved data does not confirm that a {service} tool call has succeeded; existing token expiry still applies.', 'OAuth 연결 정보를 이 Windows 계정에 저장했습니다. 저장 상태만으로 {service} 도구 호출 성공이 확인되지는 않으며 기존 토큰 만료도 적용됩니다.') : tr('No saved OAuth connection data is confirmed. Enable saving above before starting if you want to reuse approved access after restarting AWIW.', '저장한 OAuth 연결 정보가 확인되지 않았습니다. AWIW 재시작 후 승인한 접근을 재사용하려면 위의 승인 저장을 켠 뒤 시작하세요.'));
     setDisabled('configure', locked || !snapshot?.configurationSupported || !changed());
     setDisabled('forget', locked || !snapshot?.oauth.storage.saved && !snapshot?.oauth.approvedCount);
@@ -392,7 +407,7 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
     setText('[data-remote-https]', ready ? tr('Connection confirmed', '연결 확인됨') : active() ? tr('Waiting for HTTPS confirmation', 'HTTPS 확인 대기 중') : tr('Not connected', '연결되지 않음'));
     patchPreparation(runtime, ready);
     setText('[data-remote-approved]', snapshot ? !active() && snapshot.oauth.storage.saved ? tr('Saved on this PC · reconnect to check active approvals', '이 PC에 저장됨 · 연결 후 유효 승인 확인') : tr(`${snapshot.oauth.approvedCount} approved across external services`, `${snapshot.oauth.approvedCount}건 승인 · 외부 서비스 전체`) : '—');
-    setText('[data-remote-saved-summary]', snapshot?.oauth.storage.saved ? tr('Encrypted on this Windows account. Each service keeps its own permission scope.','이 Windows 계정에 암호화해 저장했어요. 서비스마다 승인한 권한은 그대로 유지돼요.') : tr('No saved approval confirmed on this PC.','이 PC에 저장된 승인이 확인되지 않았어요.'));
+    setText('[data-remote-saved-summary]', snapshot?.oauth.storage.saved ? tr('Encrypted on this PC · permissions retained per service.','이 PC에 암호화 저장 · 서비스별 권한 유지') : tr('No saved approval confirmed on this PC.','이 PC에 저장된 승인이 확인되지 않았어요.'));
     patchApprovals(ready, isBusy);
     patchNextStep(ready, isBusy);
     const checked = runtime.checkedAt && Number.isFinite(Date.parse(runtime.checkedAt)) ? new Intl.DateTimeFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(runtime.checkedAt)) : tr('Not checked yet', '아직 확인하지 않음');
@@ -405,7 +420,7 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
     setDisabled('copy-url', !supported || loading || isBusy || !ready);
     setDisabled('copy-image-url', !supported || loading || isBusy || !ready || !partnerEnabled() || !configuration().imageUrl);
     for(const caption of root.querySelectorAll('.ai-v3-url-caption'))if(caption.dataset.aiUrlCaption==='partner')caption.title=find('[data-remote-partner-url-label]')?.textContent||caption.textContent;
-    onStatus({ ready, pending: snapshot?.oauth.pending.length || 0, state: runtime.state || 'stopped' });
+    onStatus({ loaded:Boolean(snapshot), loading, error:Boolean(error), supported:snapshot?.supported, ready, pending:snapshot?.oauth.pending.length || 0, state:runtime.state || 'stopped' });
   }
   function clearPoll() { if (timer !== null) clearTimeout(timer); timer = null; }
   function pauseReads() {
@@ -415,7 +430,7 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
   }
   function schedule() {
     clearPoll();
-    if (!canObserve() || !snapshot?.supported || busy || statusRequests.size) return;
+    if (!canRead() || !snapshot?.supported || busy || statusRequests.size) return;
     const runtimePolling = active() || snapshot.client.installing;
     if (runtimePolling || discovering()) {
       // Poll login only while it is needed, and back off during a long installation/sign-in.
@@ -424,10 +439,10 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
     }
   }
   async function read({ quiet = false } = {}) {
-    if (!canObserve() || loading || busy || statusRequests.size) return;
+    if (!canRead() || loading || busy || statusRequests.size) return;
     const token = epoch, attempt = ++sequence;
     if (!quiet) { loading = true; error = ''; patch(); }
-    try { const result = await request(); if (!current(token) || attempt !== sequence || !canObserve()) return; accept(result); discoveryAttempts = discovering() ? discoveryAttempts + 1 : 0; error = ''; if (!quiet) { feedback = ''; feedbackAction = ''; } }
+    try { const result = await request(); if (!current(token) || attempt !== sequence || !canRead()) return; accept(result); discoveryAttempts = discovering() ? discoveryAttempts + 1 : 0; error = ''; if (!quiet) { feedback = ''; feedbackAction = ''; } }
     catch (reason) { if (current(token) && attempt === sequence) { approvalStatusConfirmed = false; error = reason.name === 'AbortError' ? tr('Status request timed out. Refresh to check again.', '상태 요청 시간이 초과됐습니다. 새로고침해서 다시 확인하세요.') : reason.message; } }
     finally { if (current(token) && attempt === sequence) { loading = false; patch(); schedule(); } }
   }
@@ -480,13 +495,16 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
     } finally { if (current(token)) { busy = ''; patch(); schedule(); } }
   }
   function visibilityChanged() {
-    if (!canObserve()) { pauseReads(); approvalStatusConfirmed = false; patch(); return; }
+    if (!canRead()) { pauseReads(); approvalStatusConfirmed = false; patch(); return; }
+    if (!visible) { approvalStatusConfirmed = false; patch(); }
     clearPoll(); void read({ quiet: Boolean(snapshot) });
   }
   function setVisible(value) {
     const next = value === true;
     if (visible === next) return;
-    visible = next; visibilityChanged();
+    visible = next;
+    if (visible && observeSummary) { approvalStatusConfirmed = false; patch(); }
+    visibilityChanged();
   }
   function setService(value) {
     if (!Object.hasOwn(WEB_SERVICES, value)) throw new TypeError('Choose a supported web service.');
@@ -496,8 +514,8 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
     // This is UI selection only: it never configures, starts or approves access.
     patch();
   }
-  function mount(element, { visible: initiallyVisible = true } = {}) {
-    unmount(); root = element; visible = initiallyVisible; snapshot = null; loading = false; busy = ''; consent = false; error = ''; feedback = ''; feedbackAction = ''; approvalStatusConfirmed = false; providerDraft = 'quick'; rememberDraft = false; autoStartDraft = false; imageDraft = false; configurationEdited = false; discoveryAttempts = 0;
+  function mount(element, { visible: initiallyVisible = true, observeSummary: summary = false } = {}) {
+    unmount(); root = element; visible = initiallyVisible; observeSummary = summary === true; snapshot = null; loading = false; busy = ''; consent = false; error = ''; feedback = ''; feedbackAction = ''; approvalStatusConfirmed = false; providerDraft = 'quick'; rememberDraft = false; autoStartDraft = false; imageDraft = false; configurationEdited = false; discoveryAttempts = 0;
     toolDraft = []; toolPermissions = readToolPermissions(undefined);
     if (!root) return;
     observedDocument = root.ownerDocument; observedWindow = observedDocument.defaultView;

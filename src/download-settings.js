@@ -57,8 +57,9 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
   };
   const customCount = group => group === 'hub' ? Object.values(draft.hub || {}).filter(path => path.trim()).length : Object.entries(draft.kinds).filter(([key, path]) => path.trim() && (!group || key === group)).length + Object.entries(draft.categories).filter(([key, path]) => path.trim() && (!group || key.startsWith(group + ':'))).length;
   const countText = group => { const count = customCount(group); return tr(`${count} custom folder${count === 1 ? '' : 's'}`, `사용자 지정 폴더 ${count}개`); };
-  const basePath = () => draft.defaultPath.trim() || settings.downloadFallbackPath || (!settings.downloadRouting?.defaultPath ? settings.downloadDefaultPath : '') || '';
-  const defaultHint = () => settings.downloadFallbackPath || settings.downloadDefaultPath || tr('Portable data folder / downloads', '이동식 데이터 폴더 / downloads');
+  const defaultRoot = () => settings.downloadModelDefaults ? settings.downloadModelDefaults.root || '' : (!settings.downloadRouting?.defaultPath ? settings.downloadDefaultPath : '') || settings.downloadFallbackPath || '';
+  const basePath = () => draft.defaultPath.trim() || defaultRoot();
+  const defaultHint = () => defaultRoot() || (settings.downloadModelDefaults?.available===false ? tr('Check the model folder in Launcher','런처에서 모델 폴더를 확인하세요') : tr('Built-in ComfyUI model folder', '내장 ComfyUI 모델 폴더'));
   function fieldValue(key) {
     if (key === 'default') return draft.defaultPath;
     if (key.startsWith('hub:')) return draft.hub?.[key.slice(4)] || '';
@@ -66,12 +67,13 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
     return split < 0 ? draft.kinds[key] || '' : draft.categories[key] || '';
   }
   function inheritedPath(key) {
-    if (key === 'default') return settings.downloadFallbackPath || (!settings.downloadRouting?.defaultPath ? settings.downloadDefaultPath : '') || '';
+    if (key === 'default') return defaultRoot();
     if (key.startsWith('hub:')) return '';
     const [group, family] = key.split(':'), folder = DOWNLOAD_GROUPS.find(item => item.id === group)?.folder;
     if (!folder) return '';
-    const groupPath = draft.kinds[group]?.trim() || joinPath(basePath(), folder);
-    return family ? joinPath(groupPath, family) : joinPath(basePath(), folder);
+    const inheritedGroup = !draft.defaultPath.trim() && settings.downloadModelDefaults?.groups?.[group] || joinPath(basePath(), folder);
+    const groupPath = draft.kinds[group]?.trim() || inheritedGroup;
+    return family ? joinPath(groupPath, family) : inheritedGroup;
   }
   const effectivePath = key => fieldValue(key).trim() || inheritedPath(key);
   const destinationText = key => effectivePath(key) || (key.startsWith('hub:') ? tr('Selected ComfyUI model folder', '선택한 ComfyUI의 모델 폴더') : defaultHint());
@@ -131,7 +133,7 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
     const family = preview.family === 'OTHER' ? '' : preview.family;
     if (preview.source === 'civitai') {
       const exact = family && draft.categories[`${preview.group}:${family}`]?.trim(), kind = draft.kinds[preview.group]?.trim();
-      return { path: exact || (kind ? family ? joinPath(kind, family) : kind : inheritedPath(`${preview.group}${family ? ':' + family : ''}`)), rule: exact ? tr('Family folder override','계열별 지정 폴더') : kind ? tr('Type folder with inherited family code','유형별 지정 폴더 · 계열 코드 상속') : tr('Default folder, model type and family code','기본 폴더 · 모델 유형 · 계열 코드') };
+      return { path: exact || (kind ? family ? joinPath(kind, family) : kind : inheritedPath(`${preview.group}${family ? ':' + family : ''}`)), rule: exact ? tr('Family folder override','계열별 지정 폴더') : kind ? tr('Type folder with inherited family code','유형별 지정 폴더 · 계열 코드 상속') : !draft.defaultPath.trim() && settings.downloadModelDefaults?.source === 'builtin-comfy' ? tr('Built-in ComfyUI · model type / family','내장 ComfyUI · 모델 유형 / 계열') : tr('Default folder, model type and family code','기본 폴더 · 모델 유형 · 계열 코드') };
     }
     const group = ({checkpoints:'checkpoints',diffusion_models:'diffusion',loras:'loras'})[preview.role], exact = group && family && draft.categories[`${group}:${family}`]?.trim(), kind = group && draft.kinds[group]?.trim(), role = draft.hub?.[preview.role]?.trim();
     return { path: exact || (kind && (family ? joinPath(kind, family) : kind)) || role || '', rule: exact ? tr('Family folder override','계열별 지정 폴더') : kind ? tr('Type folder with inherited family code','유형별 지정 폴더 · 계열 코드 상속') : role ? tr('Model Hub component override','모델 허브 구성요소 지정 폴더') : tr('Uses the selected ComfyUI environment’s configured loader folders. Check the exact destination in the download review.','선택한 ComfyUI 환경의 로더 폴더를 사용합니다. 정확한 경로는 다운로드 검토에서 확인하세요.') };
@@ -139,7 +141,8 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
   function previewMarkup() {
     const result = previewDestination(), disabled = busy || !loaded ? 'disabled' : '', group = preview.source === 'civitai' ? preview.group : ({checkpoints:'checkpoints',diffusion_models:'diffusion',loras:'loras'})[preview.role];
     const families = group && FAMILY_ORDER[group] || [];
-    return `<div class="download-preview-card"><div class="download-preview-selectors"><select data-d-preview="${preview.source === 'civitai' ? 'group' : 'role'}" aria-label="${tr('Preview model type','미리볼 모델 유형')}" ${disabled}>${(preview.source === 'civitai' ? DOWNLOAD_GROUPS : HUB_DOWNLOAD_ROLES).map(item => `<option value="${item.id}" ${(preview.source === 'civitai' ? preview.group : preview.role) === item.id ? 'selected' : ''}>${esc(item.ko ? tr(item.label,item.ko) : item.label)}</option>`).join('')}</select><select data-d-preview="family" aria-label="${tr('Preview model family','미리볼 모델 계열')}" ${disabled || !families.length ? 'disabled' : ''}>${(families.length ? families : ['OTHER']).map(family => `<option value="${family}" ${preview.family === family ? 'selected' : ''}>${esc(family === 'OTHER' ? tr('Any family','계열 미지정') : family)}</option>`).join('')}</select><select data-d-preview="source" aria-label="${tr('Download source','다운로드 출처')}" ${disabled}><option value="civitai" ${preview.source === 'civitai' ? 'selected' : ''}>Civitai</option><option value="hub" ${preview.source === 'hub' ? 'selected' : ''}>${tr('Model Hub','모델 허브')}</option></select></div><span class="download-preview-label">${tr('For this combination','이 조합으로 받으면')}</span><p class="download-preview-path" data-d-preview-path>${esc(result.path || tr('Selected ComfyUI model folder','선택한 ComfyUI 모델 폴더'))}</p><p class="download-preview-rule" data-d-preview-rule>${esc(result.rule)}</p><span class="download-preview-draft">${tr('Uses the settings shown here; save to apply.','이 화면의 설정 기준 · 저장하면 적용')}</span></div>`;
+    const needsSetup=preview.source==='civitai'&&settings.downloadModelDefaults?.available===false&&!draft.defaultPath.trim()&&!draft.kinds[preview.group]?.trim()&&!draft.categories[`${preview.group}:${preview.family}`]?.trim();
+    return `<div class="download-preview-card"><div class="download-preview-selectors"><select data-d-preview="${preview.source === 'civitai' ? 'group' : 'role'}" aria-label="${tr('Preview model type','미리볼 모델 유형')}" ${disabled}>${(preview.source === 'civitai' ? DOWNLOAD_GROUPS : HUB_DOWNLOAD_ROLES).map(item => `<option value="${item.id}" ${(preview.source === 'civitai' ? preview.group : preview.role) === item.id ? 'selected' : ''}>${esc(item.ko ? tr(item.label,item.ko) : item.label)}</option>`).join('')}</select><select data-d-preview="family" aria-label="${tr('Preview model family','미리볼 모델 계열')}" ${disabled || !families.length ? 'disabled' : ''}>${(families.length ? families : ['OTHER']).map(family => `<option value="${family}" ${preview.family === family ? 'selected' : ''}>${esc(family === 'OTHER' ? tr('Any family','계열 미지정') : family)}</option>`).join('')}</select><select data-d-preview="source" aria-label="${tr('Download source','다운로드 출처')}" ${disabled}><option value="civitai" ${preview.source === 'civitai' ? 'selected' : ''}>Civitai</option><option value="hub" ${preview.source === 'hub' ? 'selected' : ''}>${tr('Model Hub','모델 허브')}</option></select></div><span class="download-preview-label">${tr('For this combination','이 조합으로 받으면')}</span><p class="download-preview-path" data-d-preview-path>${esc(result.path || (preview.source==='civitai'?defaultHint():tr('Selected ComfyUI model folder','선택한 ComfyUI 모델 폴더')))}</p><p class="download-preview-rule" data-d-preview-rule>${esc(result.rule)}</p><span class="download-preview-draft">${tr('Uses the settings shown here; save to apply.','이 화면의 설정 기준 · 저장하면 적용')}</span>${needsSetup?`<p class="download-model-default-note" role="status">${tr('Prepare built-in ComfyUI or choose a custom folder.','내장 ComfyUI를 준비하거나 저장 폴더를 직접 지정하세요.')} <a href="#comfy/launcher">${tr('Open Launcher','런처 열기')}</a></p>`:''}</div>`;
   }
   function render() {
     return `<section class="settings-workspace settings-downloads-workspace download-settings" aria-label="${tr('Downloads', '다운로드')}" aria-busy="${loading || busy}">

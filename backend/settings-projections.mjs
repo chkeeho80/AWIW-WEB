@@ -19,8 +19,17 @@ export function settingsDownloadSummary(value) {
   const downloadRouting = validateDownloadRouting(value.downloadRouting);
   return { ...pick(value, ['downloadSourceId', 'showDownloadLocationNotice'], 200), downloadRouting,
     downloadTransfer: normalizeDownloadTransfer(value.downloadTransfer),
-    downloadDefaultPath: validateDownloadPath(value.downloadDefaultPath),
-    downloadFallbackPath: validateDownloadPath(value.downloadFallbackPath) };
+    downloadDefaultPath: value.downloadDefaultPath === null ? null : validateDownloadPath(value.downloadDefaultPath),
+    downloadFallbackPath: validateDownloadPath(value.downloadFallbackPath),
+    ...(value.dataDirectory ? { dataDirectory: validateDownloadPath(value.dataDirectory) } : {}),
+    ...(value.downloadModelDefaults ? { downloadModelDefaults: {
+      source: 'builtin-comfy', root: value.downloadModelDefaults.root === null ? null : validateDownloadPath(value.downloadModelDefaults.root), registered: value.downloadModelDefaults.registered === true,
+      available: value.downloadModelDefaults.available === true,
+      reason: ['builtin-not-registered','model-directory-unavailable'].includes(value.downloadModelDefaults.reason) ? value.downloadModelDefaults.reason : null,
+      ...(value.downloadModelDefaults.environment ? { environment: pick(value.downloadModelDefaults.environment, ['id', 'name'], 200) } : {}),
+      groups: Object.fromEntries(['checkpoints','diffusion','loras','other'].filter(key=>value.downloadModelDefaults.groups?.[key]).map(key=>[key,validateDownloadPath(value.downloadModelDefaults.groups[key])])),
+      hub: Object.fromEntries(['checkpoints','diffusion_models','loras','text_encoders','vae','vae_approx','clip_vision','controlnet','model_patches','upscale_models','latent_upscale_models','embeddings','ipadapter','tts','asr'].filter(key=>value.downloadModelDefaults.hub?.[key]).map(key=>[key,validateDownloadPath(value.downloadModelDefaults.hub[key])])),
+    } } : {}) };
 }
 
 export const settingsAssetNavigationSummary = value => pick(value, ['visibility', 'visible', 'activated']);

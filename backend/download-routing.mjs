@@ -39,7 +39,7 @@ export function safeDownloadFilename(filename) {
   return filename;
 }
 
-export function routeDownload({ version, file, routing, fallbackPath, sources = [], sourceId = '', destinationPath = '' }) {
+export function routeDownload({ version, file, routing, fallbackPath, modelDefaults, sources = [], sourceId = '', destinationPath = '' }) {
   const {group, family} = downloadCategory(version, file), filename = safeDownloadFilename(file?.name);
   let directory, registrationRoot, rule;
   if (sourceId && destinationPath) throw fail(400, 'Choose either a registered destination or a one-time download folder.');
@@ -53,7 +53,15 @@ export function routeDownload({ version, file, routing, fallbackPath, sources = 
     const exact = routing.categories[`${group}:${family}`], kind = routing.kinds[group];
     if (exact) { directory = registrationRoot = exact; rule = 'category'; }
     else if (kind) { registrationRoot = kind; directory = family === 'OTHER' ? kind : path.join(kind, family); rule = 'kind'; }
-    else { registrationRoot = routing.defaultPath || fallbackPath; directory = path.join(registrationRoot, groups.get(group).folder, ...(family === 'OTHER' ? [] : [family])); rule = 'default'; }
+    else {
+      if (!routing.defaultPath && modelDefaults?.available === false) throw fail(409, modelDefaults.reason === 'builtin-not-registered' ? 'Prepare the built-in ComfyUI in Launcher before downloading automatically, or choose a download folder.' : 'The built-in ComfyUI model folder cannot be resolved. Check its model directory in Launcher or choose a download folder.');
+      registrationRoot = routing.defaultPath || modelDefaults?.root || fallbackPath;
+      const normalize = value => String(value || '').toLowerCase().replace(/[\s_-]+/g, '');
+      const metadataRoles = { vae:'vae', textencoder:'text_encoders', clipvision:'clip_vision', controlnet:'controlnet', embedding:'embeddings', textualinversion:'embeddings', upscaler:'upscale_models' };
+      const role = metadataRoles[normalize(file.type)] || metadataRoles[normalize(version.type)];
+      const native = !routing.defaultPath && (group === 'other' && role ? modelDefaults?.hub?.[role] : modelDefaults?.groups?.[group]);
+      directory = path.join(native || path.join(registrationRoot, groups.get(group).folder), ...(family === 'OTHER' ? [] : [family])); rule = 'default';
+    }
   }
   directory = validateDownloadPath(directory);
   const target = path.join(directory, filename), source = sources.find(source => containsPath(source.path, target));

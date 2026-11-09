@@ -16,7 +16,7 @@ const assertActive = signal => { if (signal && signalAborted.call(signal)) throw
 
 // Civitai still owns this database. Credential encryption, routing and browsing
 // policy have one owner, shared by HTTP and other in-process callers.
-export async function createCivitaiSettings({ db, dataDir, library, checkCatalog, onSaved = () => {} }) {
+export async function createCivitaiSettings({ db, dataDir, library, checkCatalog, onSaved = () => {}, getDownloadModelDefaults = () => null }) {
   const readSetting = (key, fallback) => parse(db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value, fallback);
   const setSetting = (key, value) => db.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value));
   const keyFile = path.join(dataDir, '.credentials-key');
@@ -37,6 +37,7 @@ export async function createCivitaiSettings({ db, dataDir, library, checkCatalog
   }
   const tokenProvider = () => process.env.CIVITAI_API_KEY || secret;
   const downloadFallbackPath = path.resolve(dataDir, 'downloads');
+  const downloadModelDefaults = () => getDownloadModelDefaults() || null;
   const persistedRouting = db.prepare("SELECT value FROM settings WHERE key='downloadRouting'").get();
   let savedRouting = persistedRouting ? validateDownloadRouting(parse(persistedRouting.value)) : null;
   let savedTransfer = normalizeDownloadTransfer(readSetting('downloadTransfer', {}));
@@ -57,11 +58,13 @@ export async function createCivitaiSettings({ db, dataDir, library, checkCatalog
   }
   function settings() {
     const downloadRouting = routingSettings();
+    const modelDefaults = downloadModelDefaults();
     return { configured: !!tokenProvider(), source: process.env.CIVITAI_API_KEY ? 'environment' : secret ? 'local' : 'none',
       lastCheck: readSetting('lastCheck', null), downloadSourceId: readSetting('downloadSourceId', ''),
       mediaEnabled: readSetting('mediaEnabled', true), showDownloadLocationNotice: readSetting('showDownloadLocationNotice', true) !== false,
       preferredDomain: visitDomains.has(readSetting('preferredDomain', '')) ? readSetting('preferredDomain', '') : 'civitai.com',
-      downloadRouting, downloadTransfer: structuredClone(savedTransfer), downloadDefaultPath: downloadRouting.defaultPath || downloadFallbackPath, downloadFallbackPath };
+      downloadRouting, downloadTransfer: structuredClone(savedTransfer), downloadDefaultPath: downloadRouting.defaultPath || (modelDefaults ? modelDefaults.root : downloadFallbackPath),
+      downloadFallbackPath, dataDirectory: path.resolve(dataDir), ...(modelDefaults ? { downloadModelDefaults: structuredClone(modelDefaults) } : {}) };
   }
   const contentRatings = () => structuredClone(browsingPreferences);
   function checkContentRatings(prefs) {
@@ -93,7 +96,10 @@ export async function createCivitaiSettings({ db, dataDir, library, checkCatalog
     if (body.showDownloadLocationNotice !== undefined && typeof body.showDownloadLocationNotice !== 'boolean') throw fail(400, 'The download location notice must be enabled or disabled.');
     const routing = body.downloadRouting === undefined ? null : validateDownloadRouting(body.downloadRouting);
     const transfer = body.downloadTransfer === undefined ? null : normalizeDownloadTransfer(body.downloadTransfer);
-    if (routing) for (const folder of new Set([routing.defaultPath || downloadFallbackPath, ...Object.values(routing.kinds), ...Object.values(routing.categories)])) await inspectDownloadDirectory(folder);
+    if (routing) {
+      const defaults = downloadModelDefaults(), automatic = defaults ? defaults.root : downloadFallbackPath;
+      for (const folder of new Set([routing.defaultPath || automatic, ...Object.values(routing.kinds), ...Object.values(routing.categories)].filter(Boolean))) await inspectDownloadDirectory(folder);
+    }
     const nextSecret = body.apiKey === undefined ? secret : body.apiKey.trim();
     db.exec('BEGIN');
     try {
@@ -176,5 +182,5 @@ export async function createCivitaiSettings({ db, dataDir, library, checkCatalog
     checkConnection: operation(checkConnection) });
   function stop() { closing = true; lifecycle.abort(); }
   function close() { if (closePromise) return closePromise; stop(); closePromise = Promise.allSettled([...active]).then(() => {}); return closePromise; }
-  return { operations, settings, contentRatings, checkContentRatings, routingSettings, readSetting, downloadFallbackPath, tokenProvider, setSettingsEffects, stop, close };
+  return { operations, settings, contentRatings, checkContentRatings, routingSettings, readSetting, downloadFallbackPath, downloadModelDefaults, tokenProvider, setSettingsEffects, stop, close };
 }
