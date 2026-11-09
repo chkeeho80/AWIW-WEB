@@ -8163,8 +8163,8 @@
     },
     {
       "path": "src/ai-influencer-view.js",
-      "sha256": "dc0deb2cab31f3b024cfe1f5a98852b28d79edcab4188d9382fd93de85f90dee",
-      "size": 47685,
+      "sha256": "80134f36c84642162a21d8e36a3c4d48fe868bc9d890e902c1af2f0237432e2b",
+      "size": 48046,
       "text": true
     },
     {
@@ -9879,8 +9879,8 @@
     },
     {
       "path": "src/locales/ai-influencer.js",
-      "sha256": "8b2ec8755c80361dc210b85e5ca49d3a40752634f136376ac8beee7f6472859c",
-      "size": 32602,
+      "sha256": "dbcece8c66d5ae22298d49b7092e746ba8fef47645e58bdea847dd1166bc374c",
+      "size": 32654,
       "text": true
     },
     {

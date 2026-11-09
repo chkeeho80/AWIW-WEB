@@ -2,7 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('aiInfluencer', {
   en: {
-    retiredModel:'H3 Ref2VA · retired',error_RECIPE_RETIRED:'This saved work uses retired H3 Ref2VA. Select FastH3 Omni in model settings before generating a new take.',
+    retiredModel:'H3 Ref2VA · retired',retiredBadge:'Retired',error_RECIPE_RETIRED:'This saved work uses retired H3 Ref2VA. Select FastH3 Omni in model settings before generating a new take.',
     cutTitle:'Cut title',clearLocationImage:'Remove location image',
     wardrobeCustom:'Custom outfit…',stopRemaining:'Stop remaining cuts',stopAssembly:'Stop joining',
     previousSettings:'Previous settings',takeAdopted:'Adopted',compositionOnly:'Planned',segmentRangeInvalid:'The segment must fit within this cut.',assemblyFormat:'Choose MP4 or WebM to join and save a short.',
@@ -32,7 +32,7 @@ registerMessages('aiInfluencer', {
     error_MODEL_UNAVAILABLE:'Choose an available FastH3 Omni reference video model.',error_PORTRAIT_UNSUPPORTED:'This model does not support the requested 9:16 size. Choose another model; the aspect ratio will stay 9:16.',error_DURATION_UNSUPPORTED:'The selected model does not support this length. Choose another length or model.',error_AUDIO_UNAVAILABLE:'Scene sound, speech and singing need native audio support. Prepare the video model’s audio components before continuing.',
   },
   ko: {
-    retiredModel:'H3 Ref2VA · 지원 종료',error_RECIPE_RETIRED:'이 작업은 지원이 종료된 H3 Ref2VA를 사용해요. 새 테이크를 생성하려면 모델 설정에서 FastH3 Omni를 선택하세요.',
+    retiredModel:'H3 Ref2VA · 지원 종료',retiredBadge:'지원 종료',error_RECIPE_RETIRED:'이 작업은 지원이 종료된 H3 Ref2VA를 사용해요. 새 테이크를 생성하려면 모델 설정에서 FastH3 Omni를 선택하세요.',
     cutTitle:'컷 이름',clearLocationImage:'장소 이미지 해제',
     wardrobeCustom:'옷차림 직접 쓰기…',stopRemaining:'남은 컷 생성 중지',stopAssembly:'이어 붙이기 중지',
     previousSettings:'이전 설정',takeAdopted:'채택',compositionOnly:'구성만',segmentRangeInvalid:'시간 구간을 이 컷의 길이 안에 맞추세요.',assemblyFormat:'숏폼을 이어 붙여 저장하려면 MP4 또는 WebM을 선택하세요.',
