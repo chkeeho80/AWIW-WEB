@@ -161,7 +161,7 @@ export function createHomeDashboardData({ fetcher = (...args) => fetch(...args),
     const queue = [], current = () => active && own === epoch && !parent.signal.aborted;
     const enqueue = (key, path, apply, options) => { state.loading.push(key); queue.push({ key, path, apply, options }); };
     state.loading = [];
-    enqueue('assets', '/api/gallery/images?mediaType=all&availability=available&limit=9&offset=0', value => { if (!Array.isArray(value.items)) throw Error('Invalid result'); state.assets = recent(value.items).slice(0, limits.assets); });
+    enqueue('assets', '/api/gallery/recent?limit=9', value => { if (!Array.isArray(value.items)) throw Error('Invalid result'); state.assets = recent(value.items).slice(0, limits.assets); });
     enqueue('jobs', '/api/activity/work?limit=3', value => { if (!Array.isArray(value.items)) throw Error('Invalid result'); state.jobs = value.items.filter(row => identifier(row?.id)).slice(0, limits.jobs); });
     enqueue('environments', '/api/comfy/environments', value => {
       if (!Array.isArray(value.items)) throw Error('Invalid result');

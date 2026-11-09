@@ -20,6 +20,7 @@
 /resources/fonts/*-OFL.txt -text
 
 # Keep generated browser bundles and the verbatim upstream notice texts stable.
+/public/app/** -text
 /src/vendor/NOTICE -text
 /src/vendor/markdown-it.js -text
 /src/vendor/studio-rich-editor.js -text

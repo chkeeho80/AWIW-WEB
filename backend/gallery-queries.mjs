@@ -3,7 +3,7 @@ import { galleryMetadataRevisionSql } from './gallery-metadata.mjs';
 import { AUDIO_FORMATS, VIDEO_FORMATS } from './gallery-media-types.mjs';
 import { normalizeSearch } from './gallery-search.mjs';
 import { galleryTagKey, normalizeGalleryTag } from './gallery-tags.mjs';
-import { galleryAssetSummary } from './gallery-records.mjs';
+import { galleryAssetSummary, galleryRecentAssetSummary } from './gallery-records.mjs';
 import { galleryProductionScope } from './gallery-production-links.mjs';
 import { initializeGalleryCharacterScope, galleryCharacterScope } from './gallery-character-links.mjs';
 import { classifyModelFamily, FAMILY_DESCRIPTIONS, FAMILY_ORDER } from '../src/model-families.js';
@@ -313,6 +313,29 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     };
   }
 
+  function listRecentImages(query = {}) {
+    validateQuery(query);
+    if (Object.keys(query).some(key => key !== 'limit')) throw failure(400, 'Recent media accepts only a bounded page size.');
+    const limit = query.limit === undefined ? 9 : Number(query.limit);
+    if (query.limit !== undefined && !['number', 'string'].includes(typeof query.limit)
+      || !Number.isSafeInteger(limit) || limit < 1 || limit > 12 || typeof query.limit === 'string' && !/^[1-9][0-9]?$/.test(query.limit))
+      throw failure(400, 'Choose between 1 and 12 recent media results.');
+    const scope = browseScope({ mediaType: 'all' });
+    // Walk newest identities first and stop at the small page boundary. Do not
+    // build the 40k-item availability set, readiness totals or folder tree.
+    const rows = db.prepare(`WITH gallery_recent AS MATERIALIZED (
+      SELECT i.id FROM images i INDEXED BY images_recent_page
+      WHERE i.availability='available' AND i.source_id IN(SELECT id FROM sources WHERE status<>'error')
+      ${scope.sql ? 'AND ' + scope.sql : ''} ORDER BY i.modified DESC,i.id ASC LIMIT ?)
+      SELECT i.id,i.source_id,i.file,i.format,i.size,i.modified,i.width,i.height,i.availability,i.signature,i.thumbnail_signature,
+        s.name AS source_name,s.status AS source_status,
+        CASE WHEN json_valid(i.summary) THEN COALESCE(json_extract(i.summary,'$.duration'),json_extract(i.summary,'$.audio.duration')) END AS duration,
+        CASE WHEN json_valid(i.summary) THEN json_extract(i.summary,'$.video.frameRate') END AS frame_rate,
+        CASE WHEN json_valid(i.summary) AND json_type(i.summary,'$.video.hasAudio') IN('true','false') THEN json_extract(i.summary,'$.video.hasAudio') END AS has_audio
+      FROM gallery_recent page CROSS JOIN images i ON i.id=page.id JOIN sources s ON s.id=i.source_id
+      ORDER BY i.modified DESC,i.id ASC`).all(...scope.args, limit);
+    return { items: rows.map(galleryRecentAssetSummary) };
+  }
   function invalidateFolders() { folderCache = Object.create(null); facetCache.clear(); }
-  return { listSources, listImages, listCollections, listFacets, invalidateFolders };
+  return { listSources, listImages, listRecentImages, listCollections, listFacets, invalidateFolders };
 }

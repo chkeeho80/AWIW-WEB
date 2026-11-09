@@ -140,6 +140,7 @@ AWIW.lnk
 # Only approved startup/rebuild scripts belong in the public scripts tree.
 /scripts/*
 !/scripts/app-server-worker.mjs
+!/scripts/build-app-browser.mjs
 !/scripts/build-studio-editor.mjs
 !/scripts/build-update-source.mjs
 !/scripts/export-brand-assets.mjs

@@ -1,8 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
-import { lstat, realpath, readFile } from 'node:fs/promises';
-import { join, resolve, dirname, isAbsolute } from 'node:path';
+import { lstat, realpath } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { createDirectorProductionHistoryArchiveReader } from './director-history-store.mjs';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
+import { createProductionCopyVerifier } from './production-copy-verification.mjs';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const MAX_NODES = 256;
@@ -16,8 +17,6 @@ const mediaType = format => /^(?:mp4|webm|mov|avi|mkv|m4v|webp-video)$/i.test(fo
 const has = (db, table) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table));
 const listRows = (db, table, query) => has(db, table) ? db.prepare(query).all() : [];
 const sameSource = (left, right) => digest(left ?? null) === digest(right ?? null);
-const statSignature = info => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
-const savedSignature = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 const sortJson = rows => rows.map(row => JSON.stringify(row)).sort().map(row => JSON.parse(row));
 const revisionPin = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) ? value : null;
 const signaturePin = asset => asset?.signature ? digest({ kind: 'recorded-file-signature', signature: asset.signature }) : null;
@@ -148,27 +147,41 @@ function assetFields(asset) {
 export function createProductionMaterials({ dataDir, gallery, getJobs = () => [], getAssetUsage = () => [] } = {}) {
   if (typeof dataDir !== 'string' || !gallery || typeof gallery.productionCatalog !== 'function') throw new TypeError('Provide production storage and the read-only Gallery catalog.');
   const directory = resolve(dataDir, 'director'), filename = join(directory, 'director.sqlite3');
+  const copyVerifier = createProductionCopyVerifier({ dataDir });
   let closed = false;
-  async function read(callback) {
+  async function read(callback, onStage) {
     if (closed) throw fail(503, 'Production materials are closed.');
+    const report = (stage, started) => { if (typeof onStage === 'function') try { onStage(stage, Math.max(0, performance.now() - started)); } catch { /* Diagnostic failures do not change file authority. */ } };
     let info;
+    let stageStarted = performance.now();
     try { info = await lstat(filename); } catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return callback(null); throw error; }
+    finally { report('storageStat', stageStarted); }
+    stageStarted = performance.now();
     if (!info.isFile() || info.isSymbolicLink() || resolve(await realpath(directory)) !== directory || resolve(await realpath(filename)) !== filename)
       throw fail(403, 'Production material storage moved or is redirected.');
+    report('storageRealpath', stageStarted);
+    stageStarted = performance.now();
     const db = new DatabaseSync(filename, { readOnly: true });
-    try { return await callback(db); } finally { db.close(); }
+    report('databaseOpen', stageStarted);
+    try { return await callback(db); } finally { stageStarted = performance.now(); db.close(); report('databaseClose', stageStarted); }
   }
-  async function projection(db, workId) {
+  async function projection(db, workId, onStage) {
     if (!db) return { works: [], operations: [], assemblies: [], deliveryRows: [], assets: new Map(), links: [] };
+    const measured = (stage, read) => {
+      if (typeof onStage !== 'function') return read();
+      const started = performance.now(), finish = () => { try { onStage(stage, Math.max(0, performance.now() - started)); } catch { /* Diagnostics cannot affect retained ownership. */ } };
+      try { const value = read(); if (value && typeof value.then === 'function') return value.finally(finish); finish(); return value; }
+      catch (error) { finish(); throw error; }
+    };
     // A recoverable work deletion changes its browse location, not ownership
     // of its generated media. Retain those proofs while it is in Trash.
-    const works = projectRows(db).filter(work => !workId || work.id === workId);
+    const works = measured('projects', () => projectRows(db).filter(work => !workId || work.id === workId));
     const workMap = new Map(works.map(work => [work.id, work]));
-    const operations = operationRows(db, workId).filter(row => row.owner_id === row.project_id && workMap.has(row.project_id));
-    const assemblies = assemblyRows(db, workId).filter(row => row.owner_id === row.project_id && workMap.has(row.project_id));
-    const deliveryRows = deliveries(db, workId).filter(row => workMap.has(row.project_id));
-    const adopted = adoptedRows(db, workId).filter(row => row.owner_id === row.project_id && workMap.has(row.project_id));
-    const native = await getJobs(), jobs = Array.isArray(native) ? native : native?.jobs || [], retainedLinks = completedRetainedLinks(db);
+    const operations = measured('operations', () => operationRows(db, workId).filter(row => row.owner_id === row.project_id && workMap.has(row.project_id)));
+    const assemblies = measured('assemblies', () => assemblyRows(db, workId).filter(row => row.owner_id === row.project_id && workMap.has(row.project_id)));
+    const deliveryRows = measured('deliveries', () => deliveries(db, workId).filter(row => workMap.has(row.project_id)));
+    const adopted = measured('adopted', () => adoptedRows(db, workId).filter(row => row.owner_id === row.project_id && workMap.has(row.project_id)));
+    const native = await measured('getJobs', () => getJobs()), jobs = Array.isArray(native) ? native : native?.jobs || [], retainedLinks = measured('retainedLinks', () => completedRetainedLinks(db));
     const registrations = new Map(), imageRegistrations = [], assetIds = new Set([...assemblies.map(row => row.asset_id), ...adopted.map(row => row.asset_id), ...retainedLinks.map(row => row.assetId)].filter(id => ID.test(id || '')));
     for (const op of operations) {
       const result = op.result, receipt = op.receipt;
@@ -194,7 +207,7 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
         || !ID.test(registration?.assetId || '') || !registration.signature || !Number.isSafeInteger(registration.fileIndex) || registration.fileIndex < 0) continue;
       assetIds.add(registration.assetId); imageRegistrations.push({ job, binding, registration });
     }
-    const catalog = await gallery.productionCatalog({ assetIds: [...assetIds] });
+    const catalog = await measured('catalog', () => gallery.productionCatalog({ assetIds: [...assetIds] }));
     const assets = new Map((catalog.items || []).map(item => [item.id, item]));
     const generated = new Map((catalog.videoGenerations || []).map(item => [item.assetId, item]));
     const films = new Map((catalog.directorFilms || []).map(item => [item.assetId, item]));
@@ -215,6 +228,7 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       links.push({ assetId: asset.id, signature: asset.signature, workId: item.binding.workId, role: 'generated-reference', generated: true, final: false,
         proof: 'production-materials-owned-image-request-v1' });
     }
+    const eligibleAssemblies = [];
     for (const assembly of assemblies) {
       const asset = assets.get(assembly.asset_id), film = films.get(assembly.asset_id);
       if (!asset || assembly.status !== 'succeeded' || assembly.save_status !== 'saved' || film?.projectId !== assembly.project_id || film.exportId !== assembly.id) continue;
@@ -222,30 +236,19 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       assembly.final = deliveryRows.some(row => row.operation_id === assembly.id && row.asset_id === asset.id && row.source_revision === assembly.source_revision
         && (row.completed === 1 || row.kind === 'production-result')) || currentFullAssembly(db, workMap.get(assembly.project_id), assembly);
       assembly.partial = !assembly.final && historicalPartialAssembly(db, assembly);
-      const verifiedCopy = assembly.partial && await verifiedSavedCopy(assembly, asset);
+      eligibleAssemblies.push({ assembly, asset });
+    }
+    const verifyCopy = copyVerifier.forProjection();
+    const verifiedCopies = await measured('verifiedCopiesWall', () => Promise.all(eligibleAssemblies.map(({ assembly, asset }) => assembly.partial
+      ? measured('verifiedCopies', () => verifyCopy(assembly, asset)) : false)));
+    for (const [index, { assembly, asset }] of eligibleAssemblies.entries()) {
+      const verifiedCopy = verifiedCopies[index];
       // Only a historically proven prefix with its exact retained saved copy
       // is hidden. A missing completion flag is never partial-film evidence.
       links.push({ assetId: asset.id, signature: asset.signature, workId: assembly.project_id, role: assembly.final ? 'final-result' : 'assembly-preview',
         generated: Boolean(verifiedCopy), final: Boolean(assembly.final), proof: verifiedCopy ? 'director-saved-prefix-owner-and-signature-v1' : 'director-export-owner-only-v1' });
     }
     return { works, operations, assemblies, deliveryRows, adopted, assets, links, jobs, imageRegistrations: imageRegistrations.filter(item => item.asset) };
-  }
-  async function verifiedSavedCopy(assembly, asset) {
-    if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(assembly.id)) return false;
-    try {
-      const journalRoot = resolve(dataDir, 'director-film-save'), path = join(journalRoot, assembly.id + '.json');
-      const info = await lstat(path);
-      if (!info.isFile() || info.isSymbolicLink() || info.size > 256 * 1024 || resolve(await realpath(journalRoot)) !== journalRoot || resolve(await realpath(path)) !== path) return false;
-      const saved = json(await readFile(path, 'utf8'));
-      if (saved?.version !== 1 || saved.id !== assembly.id || saved.projectId !== assembly.project_id || saved.environmentId !== assembly.environment_id || saved.deletedAt) return false;
-      for (const copy of saved.copies || []) {
-        if (copy.assetId !== asset.id || typeof copy.path !== 'string' || typeof copy.folder !== 'string' || !isAbsolute(copy.path) || !isAbsolute(copy.folder)
-          || dirname(resolve(copy.path)) !== resolve(copy.folder) || resolve(await realpath(copy.folder)) !== resolve(copy.folder) || resolve(await realpath(copy.path)) !== resolve(copy.path)) continue;
-        const current = await lstat(copy.path), big = await lstat(copy.path, { bigint: true });
-        if (current.isFile() && !current.isSymbolicLink() && savedSignature(current) === copy.signature && statSignature(big) === asset.signature) return true;
-      }
-    } catch { /* Unavailable or changed proof keeps the ordinary asset visible. */ }
-    return false;
   }
   async function validateCreationContext(context, { environmentId, requestId, requestFingerprint } = {}) {
     if (!context || typeof context !== 'object' || Array.isArray(context) || Object.keys(context).some(key => !['workId', 'expectedRevision', 'role', 'shotId', 'materialId'].includes(key))
@@ -351,7 +354,7 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
         eligible, preserved, retainedLinks, allLinks: ownLinks.filter(row => assets.get(row.assetId)?.signature === row.signature), dependencyDigest };
     });
   }
-  const links = () => read(async db => (await projection(db)).links);
+  const links = ({ onStage } = {}) => read(async db => (await projection(db, undefined, onStage)).links, onStage);
   const referenceUsage = () => read(async db => {
     if (!db) return { assetIds: new Set(), promptIds: new Set(), complete: true };
     const usage = retainedUsage(db, ''), kept = completedRetainedLinks(db);

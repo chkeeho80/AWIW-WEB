@@ -350,7 +350,8 @@ window.addEventListener('resize',syncViewportNavigation);
 window.addEventListener('awiw:uiscalechange',syncViewportNavigation);
 window.addEventListener('hashchange',()=>assetNavigation.sync());
 window.addEventListener('popstate',()=>assetNavigation.sync());
-const assetActivity=createAssetActivity({element:$('#asset-activity'),navigate,showIndicator:false});
+const assetActivity=createAssetActivity({element:$('#asset-activity'),navigate,showIndicator:false,
+  shouldObserve:()=>canonicalWorkspaceRoute(location.hash).split('?')[0]==='assets/models'});
 const globalTaskStatus=createGlobalTaskStatus({element:$('#global-task-status'),navigate});
 window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeWorkspace.unmount();assetActivity.dispose();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();mcpOperationApprovals.dispose();appUpdates.dispose();appUpdateIndicator.dispose();}});
 window.addEventListener('focus',()=>void componentPreferences.refresh());

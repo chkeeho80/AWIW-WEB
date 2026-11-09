@@ -8,7 +8,9 @@
   "scripts": {
     "start": "node scripts/run-awiw.mjs",
     "start:console": "node server.mjs",
-    "build:studio": "node scripts/build-studio-editor.mjs"
+    "build:studio": "node scripts/build-studio-editor.mjs",
+    "build:app": "node scripts/build-app-browser.mjs",
+    "check:app": "node scripts/build-app-browser.mjs --check"
   },
   "engines": {
     "node": ">=24"

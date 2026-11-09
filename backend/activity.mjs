@@ -4,6 +4,7 @@ import { comfyOperationDetail } from './activity-comfy-detail.mjs';
 import { createActivityOperations } from './activity-operations.mjs';
 import { createActivityHttpHandler } from './activity-http.mjs';
 import { mcpAuditActivity } from './mcp-audit.mjs';
+import { measureRuntimeSync } from './runtime-latency-probe.mjs';
 
 const ACTIVE = new Set(['queued','running','paused']);
 const attention = new Set(['failed','partial','interrupted']);
@@ -244,19 +245,20 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       return record;
     }
   }
-  function capture(event){if(closed)return;try{return store.transaction(()=>captureUnsafe(event));}catch(error){console.error('Activity recording failed:',text(error.message,1000));}}
+  function capture(event){if(closed)return;try{return measureRuntimeSync('activity.capture',()=>store.transaction(()=>captureUnsafe(event)));}catch(error){console.error('Activity recording failed:',text(error.message,1000));}}
   function seedSources(sources){if(closed)return;store.transaction(()=>{for(const source of sources)store.setState('source:'+source.sourceKind+':'+source.id,{id:source.id,name:source.name,path:source.path});});}
   function invalidateSource(id,kind){
     for(const record of store.sourceRecords(id,kind))store.record({...record,controls:[],status:ACTIVE.has(record.status)?'interrupted':record.status,updatedAt:stamp(),detail:{...record.detail,message:'This folder is no longer registered.'}});
   }
-  function observe(){
+  function observe(){return measureRuntimeSync('activity.observe',()=>{
     if(closed)return {observedAt:stamp(),availability:{status:'partial',failedSources:['activity']}};
     const failedSources=[];
     for(const [kind,get]of Object.entries(providers)){
-      try{for(const data of get()||[])store.transaction(()=>captureUnsafe({kind,data,...(kind==='scan'?{sourceKind:data.sourceKind,issues:data.issues}:{}),...(kind==='prompt-saved'?{imported:true}:{})}));}catch(error){failedSources.push(kind);console.error('Activity observation failed:',kind,text(error.message,1000));}
+      const stage={'scan':'activity.providerScan','source-sync':'activity.providerSync','comfy-job':'activity.providerComfy'}[kind];
+      try{measureRuntimeSync(stage,()=>{for(const data of get()||[])store.transaction(()=>captureUnsafe({kind,data,...(kind==='scan'?{sourceKind:data.sourceKind,issues:data.issues}:{}),...(kind==='prompt-saved'?{imported:true}:{})}));});}catch(error){failedSources.push(kind);console.error('Activity observation failed:',kind,text(error.message,1000));}
     }
     return {observedAt:stamp(),availability:{status:failedSources.length?'partial':'ready',failedSources}};
-  }
+  });}
   function connect(next){if(closed||closing)return;providers=next;observe();if(timer)clearInterval(timer);timer=setInterval(observe,pollMs);timer.unref?.();}
   function stopObserving(){clearInterval(timer);timer=null;}
   function stop(){boundary.stop();stopObserving();}

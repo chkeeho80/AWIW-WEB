@@ -4,16 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f5f7" />
-    <script src="/src/route-preload.js" async></script>
+    <script type="module" async src="/public/app/route-preload.js" data-app-source="/src/route-preload.js"></script>
     <script src="/src/theme-init.js"></script>
     <script src="/src/ui-scale.js"></script>
     <title data-i18n="shell.documentTitle">Assets · AWIW</title>
     <link rel="icon" type="image/png" href="/public/brand/awiw-favicon.png" />
     <link rel="icon" type="image/png" href="/public/brand/awiw-favicon-light.png" media="(prefers-color-scheme: dark)" />
-    <link rel="stylesheet" href="/src/styles.css" />
-    <link rel="stylesheet" href="/src/models.css" />
-    <link rel="stylesheet" href="/src/components.css" />
-    <link rel="stylesheet" href="/src/gallery.css" />
+    <link rel="stylesheet" href="/public/app/styles-01.css" data-app-styles="/src/styles.css|/src/models.css|/src/components.css|/src/gallery.css" />
     <meta data-workspace-style="/src/prompts.css" />
     <meta data-workspace-style="/src/composer-image.css" />
     <meta data-workspace-style="/src/image-remix.css" />
@@ -37,51 +34,26 @@
     <meta data-workspace-style="/src/prompt-reference.css" />
     <meta data-workspace-style="/src/comfy.css" />
     <meta data-workspace-style="/src/comfy-launcher.css" />
-    <link rel="stylesheet" href="/src/folder-picker.css" />
+    <link rel="stylesheet" href="/public/app/styles-02.css" data-app-styles="/src/folder-picker.css" />
     <meta data-workspace-style="/src/comfy-workspace.css" />
     <meta data-workspace-style="/src/comfy-node-guide.css" />
     <meta data-workspace-style="/src/comfy-execution.css" />
     <meta data-workspace-style="/src/comfy-manager.css" />
     <meta data-workspace-style="/src/comfy-model-hub.css" />
     <meta data-workspace-style="/src/comfy-terminal.css" />
-    <link rel="stylesheet" href="/src/civitai.css" />
-    <link rel="stylesheet" href="/src/civitai-content-ratings.css" />
+    <link rel="stylesheet" href="/public/app/styles-03.css" data-app-styles="/src/civitai.css|/src/civitai-content-ratings.css" />
     <meta data-workspace-style="/src/civitai-studio.css" />
-    <link rel="stylesheet" href="/src/civitai-updates.css" />
-    <link rel="stylesheet" href="/src/civitai-curate.css" />
-    <link rel="stylesheet" href="/src/civitai-creator-actions.css" />
-    <link rel="stylesheet" href="/src/model-actions.css" />
-    <link rel="stylesheet" href="/src/asset-delete.css" />
-    <link rel="stylesheet" href="/src/asset-detail.css" />
-    <link rel="stylesheet" href="/src/asset-progress.css" />
-    <link rel="stylesheet" href="/src/folder-manager.css" />
-    <link rel="stylesheet" href="/src/asset-library-controls.css" />
-    <link rel="stylesheet" href="/src/related-assets.css" />
+    <link rel="stylesheet" href="/public/app/styles-04.css" data-app-styles="/src/civitai-updates.css|/src/civitai-curate.css|/src/civitai-creator-actions.css|/src/model-actions.css|/src/asset-delete.css|/src/asset-detail.css|/src/asset-progress.css|/src/folder-manager.css|/src/asset-library-controls.css|/src/related-assets.css" />
     <meta data-workspace-style="/src/download-settings.css" />
     <meta data-workspace-style="/src/server-controls.css" />
-    <link rel="stylesheet" href="/src/sidebar.css" />
-    <link rel="stylesheet" href="/src/resource-monitor.css" />
-    <link rel="stylesheet" href="/src/comfy-status.css" />
-    <link rel="stylesheet" href="/src/activity.css" />
-    <link rel="stylesheet" href="/src/theme.css" />
-    <link rel="stylesheet" href="/src/shell-layout.css" />
-    <link rel="stylesheet" href="/src/workspace-layout.css" />
-    <link rel="stylesheet" href="/src/composer-execution.css" />
-    <link rel="stylesheet" href="/src/composer-controls.css" />
-    <link rel="stylesheet" href="/src/composer-workbench.css" />
-    <link rel="stylesheet" href="/src/composer-workbar.css" />
-    <link rel="stylesheet" href="/src/assets-workbench.css" />
-    <link rel="stylesheet" href="/src/assets-list-regions.css" />
+    <link rel="stylesheet" href="/public/app/styles-05.css" data-app-styles="/src/sidebar.css|/src/resource-monitor.css|/src/comfy-status.css|/src/activity.css|/src/theme.css|/src/shell-layout.css|/src/workspace-layout.css|/src/composer-execution.css|/src/composer-controls.css|/src/composer-workbench.css|/src/composer-workbar.css|/src/assets-workbench.css|/src/assets-list-regions.css" />
     <meta data-workspace-style="/src/comfy-workbench.css" />
-    <link rel="stylesheet" href="/src/civitai-workbench.css" />
+    <link rel="stylesheet" href="/public/app/styles-06.css" data-app-styles="/src/civitai-workbench.css" />
     <meta data-workspace-style="/src/settings-workbench.css" />
-    <link rel="stylesheet" href="/src/notifications.css" />
-    <link rel="stylesheet" href="/src/studio.css" />
+    <link rel="stylesheet" href="/public/app/styles-07.css" data-app-styles="/src/notifications.css|/src/studio.css" />
     <meta data-workspace-style="/src/studio-image.css" />
     <meta data-workspace-style="/src/studio-video.css" />
-    <link rel="stylesheet" href="/src/studio-assets.css" />
-    <link rel="stylesheet" href="/src/studio-gallery.css" />
-    <link rel="stylesheet" href="/src/studio-components.css" />
+    <link rel="stylesheet" href="/public/app/styles-08.css" data-app-styles="/src/studio-assets.css|/src/studio-gallery.css|/src/studio-components.css" />
     <meta data-workspace-style="/src/studio-prompts.css" />
     <meta data-workspace-style="/src/studio-prompt-composer.css" />
     <meta data-workspace-style="/src/studio-music.css" />
@@ -92,18 +64,12 @@
     <meta data-workspace-style="/src/studio-comfy-workspace.css" />
     <meta data-workspace-style="/src/studio-comfy-launcher.css" />
     <meta data-workspace-style="/src/studio-comfy-console.css" />
-    <link rel="stylesheet" href="/src/studio-civitai.css" />
-    <link rel="stylesheet" href="/src/studio-civitai-curate.css" />
-    <link rel="stylesheet" href="/src/studio-civitai-search.css" />
+    <link rel="stylesheet" href="/public/app/styles-09.css" data-app-styles="/src/studio-civitai.css|/src/studio-civitai-curate.css|/src/studio-civitai-search.css" />
     <meta data-workspace-style="/src/studio-civitai-publishing.css" />
-    <link rel="stylesheet" href="/src/studio-civitai-updates.css" />
-    <link rel="stylesheet" href="/src/studio-sidebar.css" />
+    <link rel="stylesheet" href="/public/app/styles-10.css" data-app-styles="/src/studio-civitai-updates.css|/src/studio-sidebar.css" />
     <meta data-workspace-style="/src/studio-activity.css" />
     <meta data-workspace-style="/src/studio-settings.css" />
-    <link rel="stylesheet" href="/src/studio-headings.css" />
-    <link rel="stylesheet" href="/src/studio-frames.css" />
-    <link rel="stylesheet" href="/src/studio-controls.css" />
-    <link rel="stylesheet" href="/src/studio-dialogs.css" />
+    <link rel="stylesheet" href="/public/app/styles-11.css" data-app-styles="/src/studio-headings.css|/src/studio-frames.css|/src/studio-controls.css|/src/studio-dialogs.css" />
     <meta data-workspace-style="/src/director-start.css" />
     <meta data-workspace-style="/src/composer-director.css" />
     <meta data-workspace-style="/src/character-studio.css" />
@@ -112,33 +78,26 @@
     <meta data-workspace-style="/src/production-assets.css" />
     <meta data-workspace-style="/src/character-assets.css" />
     <meta data-workspace-style="/src/synavique.css" />
-    <link rel="stylesheet" href="/src/panel-layout.css" />
-    <link rel="stylesheet" href="/src/panel-controls.css" />
-    <link rel="stylesheet" href="/src/shell-scroll-insets.css" />
-    <link rel="stylesheet" href="/src/global-task-status.css" />
-    <link rel="stylesheet" href="/src/app-updates.css" />
+    <link rel="stylesheet" href="/public/app/styles-12.css" data-app-styles="/src/panel-layout.css|/src/panel-controls.css|/src/shell-scroll-insets.css|/src/global-task-status.css|/src/app-updates.css" />
     <meta data-workspace-style="/src/edit-workbench.css" />
     <link rel="preload" href="/public/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/src/design-v2.css" />
-    <link rel="stylesheet" href="/src/ui-scale.css" />
-    <link rel="stylesheet" href="/src/home-workspace.css" />
-    <link rel="stylesheet" href="/src/shell-navigation-v2.css" />
+    <link rel="stylesheet" href="/public/app/styles-13.css" data-app-styles="/src/design-v2.css|/src/ui-scale.css|/src/home-workspace.css|/src/shell-navigation-v2.css" />
     <meta data-workspace-style="/src/video-studio-v2.css" />
     <meta data-workspace-style="/src/create-studio-v2.css" />
     <meta data-workspace-style="/src/edit-studio-v2.css" />
-    <link rel="stylesheet" href="/src/library-v2.css" />
+    <link rel="stylesheet" href="/public/app/styles-14.css" data-app-styles="/src/library-v2.css" />
     <meta data-workspace-style="/src/director-v2.css" />
-    <link rel="stylesheet" href="/src/synavique-v2.css" />
+    <link rel="stylesheet" href="/public/app/styles-15.css" data-app-styles="/src/synavique-v2.css" />
     <meta data-workspace-style="/src/director-saved-v2.css" />
-    <link rel="stylesheet" href="/src/system-v2.css" />
+    <link rel="stylesheet" href="/public/app/styles-16.css" data-app-styles="/src/system-v2.css" />
     <meta data-workspace-style="/src/settings-ai-v3.css" />
     <meta data-workspace-style="/src/settings-updates-v3.css" />
     <meta data-workspace-style="/src/writing-studio-v2.css" />
     <meta data-workspace-style="/src/music-waveform-view.css" />
-    <link rel="stylesheet" href="/src/system-tools-v2.css" />
+    <link rel="stylesheet" href="/public/app/styles-17.css" data-app-styles="/src/system-tools-v2.css" />
     <meta data-workspace-style="/src/character-studio-v2.css" />
     <meta data-workspace-style="/src/composer-loras.css" />
-    <script type="module" src="/src/app.js"></script>
+    <script type="module" src="/public/app/app.js" data-app-source="/src/app.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main" data-i18n="shell.skip">Skip to workspace</a>

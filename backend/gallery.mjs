@@ -26,6 +26,7 @@ import { isVideo, galleryMediaTypeSql } from './gallery-media-types.mjs';
 import { createGalleryProductionLinks } from './gallery-production-links.mjs';
 import { createGalleryCharacterLinks } from './gallery-character-links.mjs';
 import { createGalleryWaveforms, waveformBins } from './gallery-waveform.mjs';
+import { measureRuntimeSync, runtimeLatencySnapshot, runtimeLatencySince } from './runtime-latency-probe.mjs';
 
 const IMAGE_MIME={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.avif':'image/avif'};
 const MIME={...AUDIO_MIME,...IMAGE_MIME,'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.m4v':'video/mp4','.mkv':'video/x-matroska','.avi':'video/x-msvideo'};
@@ -101,14 +102,14 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     productionLinksProvider=provider;productionProviderRevision++;
     syncProductionLinks([]);productionLinksState={status:provider?'pending':'not-configured',count:0};
   }
-  async function refreshProductionLinks({force=false}={}){
+  async function refreshProductionLinks({force=false,onStage}={}){
     if(closed)throw failure(503,'Gallery is closed.');
     if(productionRefreshing)return productionRefreshing;
     if(!productionLinksProvider)return{...productionLinksState};
     const provider=productionLinksProvider,revision=productionProviderRevision;
     productionRefreshing=(async()=>{
       try{
-        const rows=await provider({force});
+        const rows=await provider({force,...(typeof onStage==='function'?{onStage}:{})});
         if(closed||revision!==productionProviderRevision)return{...productionLinksState};
         syncProductionLinks(rows);
       }catch{
@@ -158,7 +159,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   function source(id){const row=db.prepare('SELECT * FROM sources WHERE id=?').get(id);if(!row)throw failure(404,'The Gallery folder could not be found.');return row;}
   function row(id){const r=db.prepare('SELECT i.*,p.metadata_state,p.thumbnail_state,s.path AS source_path,s.identity AS source_identity,s.name AS source_name,s.status AS source_status FROM images i JOIN sources s ON s.id=i.source_id LEFT JOIN preparation p INDEXED BY preparation_image_status ON p.image_id=i.id AND p.signature=i.signature WHERE i.id=?').get(id);if(!r)throw failure(404,'The image could not be found.');return r;}
   const thumbName=(r,sig=r.signature)=>createHash('sha256').update('awiw-thumb-v1:384:webp:'+r.id+':'+sig).digest('hex')+'.webp';
-  function writeProgress(id,p){p.updatedAt=now();db.prepare('UPDATE sources SET progress=? WHERE id=?').run(JSON.stringify(p),id);const s=source(id);if(s)onActivity({kind:'scan',sourceKind:'gallery',data:{id,name:s.name,path:s.path,progress:p},issues:['error','complete'].includes(p.status)?preparationIssues.list({sourceId:id,limit:50}).items:[]});}
+  function writeProgress(id,p){p.updatedAt=now();measureRuntimeSync('gallery.progressWrite',()=>db.prepare('UPDATE sources SET progress=? WHERE id=?').run(JSON.stringify(p),id));const s=source(id);if(s)measureRuntimeSync('gallery.progressActivity',()=>onActivity({kind:'scan',sourceKind:'gallery',data:{id,name:s.name,path:s.path,progress:p},issues:['error','complete'].includes(p.status)?preparationIssues.list({sourceId:id,limit:50}).items:[]}));}
   function clearProgressTimer(id){clearTimeout(progressTimers.get(id));progressTimers.delete(id);}
   function preparationProgress(id,force=false){
     if(closed||removingSources.has(id)||deletionSources.has(id))return;
@@ -201,7 +202,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   function scheduleSearch(){
     if(closed||searchTimer||searching||deletionSources.size)return;
     searchTimer=setImmediate(()=>{searchTimer=null;searching=Promise.resolve().then(()=>{
-      const result=searchIndex.step(),presence=presenceIndex.step();for(const id of result.sources)if(!removingSources.has(id))preparationProgress(id);return result.more||presence.more;
+      const result=measureRuntimeSync('gallery.searchStep',()=>searchIndex.step()),presence=measureRuntimeSync('gallery.presenceStep',()=>presenceIndex.step());for(const id of result.sources)if(!removingSources.has(id))preparationProgress(id);return result.more||presence.more;
     }).catch(()=>false).then(more=>{searching=null;if(!closed){scheduleRelations();if(more)scheduleSearch();}});});searchTimer.unref?.();
   }
   function refreshRelationCatalog(){
@@ -217,7 +218,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     relationTimer=setTimeout(()=>{
       relationTimer=null;
       if(scans.size||deletionSources.size||library?.isForegroundBusy?.()){scheduleRelations();return;}
-      relating=Promise.resolve().then(()=>{refreshRelationCatalog();return relationIndex.step();})
+      relating=Promise.resolve().then(()=>measureRuntimeSync('gallery.relationStep',()=>{refreshRelationCatalog();return relationIndex.step();}))
         .then(result=>{for(const id of result.sources)if(!removingSources.has(id))preparationProgress(id);return result.more;})
         .catch(error=>{if(!closed)console.error('Related asset preparation failed:',error.message);return false;})
         .then(more=>{relating=null;if(!closed&&more)scheduleRelations();});
@@ -611,7 +612,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
             let info;try{info=await fs.lstat(file.full,{bigint:true});}catch(error){if(error.code==='ENOENT'){skipped++;continue;}throw error;}
             if(info.isSymbolicLink()||!info.isFile()){skipped++;continue;}batch.push({...file,info});
           }
-          db.exec('BEGIN');try{
+          measureRuntimeSync('gallery.scanBatch',()=>{db.exec('BEGIN');try{
             for(const file of batch){
               const rel=file.relative,relkey=process.platform==='win32'?rel.toLowerCase():rel,sig=signature(file.info);
               let old=db.prepare('SELECT id,source_id,format,signature,availability,metadata_signature,metadata_revision,thumbnail_signature FROM images WHERE source_id=? AND relative_key=?').get(id,relkey);
@@ -624,7 +625,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
               enqueuePreparation(old,{cachedNames});progress.indexed++;progress.current=rel;
             }
             db.exec('COMMIT');
-          }catch(error){db.exec('ROLLBACK');throw error;}
+          }catch(error){db.exec('ROLLBACK');throw error;}});
           queries.invalidateFolders();db.prepare('UPDATE sources SET scan=? WHERE id=?').run(JSON.stringify({count:progress.indexed,skipped}),id);writeProgress(id,progress);scheduleSearch();await yieldTurn();
         }
         await validateRoot(s);assertActive();
@@ -970,8 +971,14 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     if(!/^\/api\/gallery(?:\/|$)/.test(route))return null;if(closed)throw failure(503,'Gallery is closed.');
     const annotationBody=body;
     const q=query instanceof URLSearchParams?Object.fromEntries(query):query||{};body=body||{};
-    const productionState=method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections','/api/gallery/facets'].includes(route)?await refreshProductionLinks():null;
-    if(method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections','/api/gallery/facets'].includes(route))await refreshCharacterLinks();
+    const recentTiming=route==='/api/gallery/recent'&&method==='GET'&&q.timing==='1'?{started:performance.now(),background:runtimeLatencySnapshot(),productionReused:Boolean(productionRefreshing),projection:{}}:null;
+    if(route==='/api/gallery/recent'&&q.timing!==undefined&&q.timing!=='1')throw failure(400,'Choose the numeric recent-media timing view.');
+    const productionStarted=recentTiming?performance.now():0;
+    const productionState=method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/recent','/api/gallery/collections','/api/gallery/facets'].includes(route)?await refreshProductionLinks(recentTiming?{onStage:(stage,ms)=>{const row=recentTiming.projection[stage]||={ms:0,calls:0};row.ms+=ms;row.calls++;}}:{}):null;
+    if(recentTiming)recentTiming.productionMs=performance.now()-productionStarted;
+    const characterStarted=recentTiming?performance.now():0;
+    if(method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/recent','/api/gallery/collections','/api/gallery/facets'].includes(route))await refreshCharacterLinks();
+    if(recentTiming)recentTiming.characterMs=performance.now()-characterStarted;
     if(route==='/api/gallery/preparation/issues'){
       if(method!=='GET')throw failure(405,'Method not allowed');
       if(q.sourceId)source(q.sourceId);
@@ -994,6 +1001,12 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       if(method==='DELETE'&&!match[2]){if(deletionSources.has(id))throw failure(409,'Wait for this folder file operation before removing it.');removingSources.add(id);clearProgressTimer(id);progressTimes.delete(id);try{stopWatch(id);const scan=scans.get(id);if(scan){scan.cancel=true;await scan.promise;}await preparing;await Promise.allSettled([...thumbnailJobs].filter(([name])=>thumbnailJobSources.get(name)===id).map(([,job])=>job));if(closed)throw failure(503,'Gallery is closed.');const old=db.prepare("SELECT id,signature,thumbnail_signature FROM images WHERE source_id=?").all(id);const removedSource=source(id);db.prepare('DELETE FROM sources WHERE id=?').run(id);onActivity({kind:'source',sourceKind:'gallery',action:'removed',data:removedSource});queries.invalidateFolders();for(const r of old)for(const sig of new Set([r.signature,r.thumbnail_signature].filter(Boolean))){const cached=await cacheFile(thumbName(r,sig));if(cached){await cached.handle.close();await fs.unlink(path.join(cacheDir,thumbName(r,sig))).catch(()=>{});}}return{data:{removed:true}};}finally{removingSources.delete(id);}}
     }
     if(route==='/api/gallery/facets'&&method==='GET')return{data:queries.listFacets(q)};
+    if(route==='/api/gallery/recent'){
+      if(method!=='GET')throw failure(405,'Recent media is read-only.');
+      const queryStarted=recentTiming?performance.now():0,filters={...q};delete filters.timing;
+      const result=queries.listRecentImages(filters);
+      return{data:{...result,...(recentTiming?{timings:{productionMs:recentTiming.productionMs,characterMs:recentTiming.characterMs,queryMs:performance.now()-queryStarted,totalMs:performance.now()-recentTiming.started,productionReused:recentTiming.productionReused,projection:recentTiming.projection,background:runtimeLatencySince(recentTiming.background)}}:{})}};
+    }
     if(route==='/api/gallery/images'&&method==='GET')return{data:{...listImages(q),...productionStatus(productionState)}};
     if(route==='/api/gallery/batch'&&method==='POST'){
       if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>500||body.ids.some(value=>typeof value!=='string'))throw failure(400,'Select between 1 and 500 Gallery images.');

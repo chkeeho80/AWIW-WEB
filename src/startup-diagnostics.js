@@ -1,19 +1,52 @@
-// Local, numeric-only startup evidence for the current document. Nothing is
+// Local, bounded startup evidence for the current document. Nothing is
 // displayed, persisted, or sent anywhere. These are mount times, not a claim
 // that a workspace's later data reads, previews, or media have finished.
 /**
  * @param {{document?: Document | null,
- * performance?: Pick<Performance, 'now' | 'getEntriesByType'> | null,
+ * performance?: (Pick<Performance, 'now' | 'getEntriesByType'> & Partial<Pick<Performance,'setResourceTimingBufferSize'>>) | null,
  * window?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null,
  * readRoute?: (() => string) | null}} [options]
  */
 export function createStartupDiagnostics({document = globalThis.document,
   performance = globalThis.performance, window = document?.defaultView, readRoute = null} = {}) {
   let firstRoute = '', retired = false, shellMarked = false, workspaceMarked = false;
+  let currentRoute = '', routeStarted = 0, disposed = false;
   const phases={code:'appWorkspaceCodeReadyMs',styles:'appWorkspaceStylesReadyMs',mount:'appWorkspaceMountStartMs'};
   const markedPhases=new Set();
   /** @param {unknown} value @returns {value is number} */
   const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  // Keep bounded, local-only evidence for later SPA visits too. Browser tools
+  // can read these numeric DOM summaries without exposing credentials, query
+  // strings, response payloads or native CLI output.
+  try { performance?.setResourceTimingBufferSize?.(1200); } catch { /* Optional. */ }
+  function routeResources(since=routeStarted,key='appRouteSlowResources') {
+    try {
+      const data=document?.body?.dataset;
+      if(disposed||!data||!performance||!currentRoute)return;
+      const rows=performance.getEntriesByType('resource').filter(item=>item.startTime>=since).map(item=>{
+        const entry=/** @type {PerformanceResourceTiming} */(item),url=new URL(entry.name);
+        if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))return null;
+        if(!/^\/(?:api|src|public)\//.test(url.pathname))return null;
+        const path=url.pathname.startsWith('/api/')?url.pathname.split('/').slice(0,4).map(part=>/^[A-Za-z][A-Za-z-]{0,40}$/.test(part)?part:part?'item':'').join('/'):url.pathname;
+        return {path,ms:Math.round(entry.duration),queue:Math.round(Math.max(0,entry.requestStart-entry.fetchStart)),ttfb:Math.round(Math.max(0,entry.responseStart-entry.requestStart)),bytes:Math.round(entry.transferSize||0)};
+      }).filter(Boolean).sort((a,b)=>/** @type {NonNullable<typeof a>} */(b).ms-/** @type {NonNullable<typeof b>} */(a).ms).slice(0,12);
+      data[key]=JSON.stringify(rows);
+    } catch { /* Timing support never blocks an actual route. */ }
+  }
+  function routeReady(){
+    try {
+      const data=document?.body?.dataset,time=performance?.now();
+      if(disposed||!data||!currentRoute||!number(time))return;
+      data.appRouteReadyMs=String(Math.round(time));data.appRouteElapsedMs=String(Math.round(time-routeStarted));routeResources();
+    } catch { /* Optional evidence only. */ }
+  }
+  let resourceObserver;
+  try {
+    if(typeof globalThis.PerformanceObserver==='function'){
+      resourceObserver=new globalThis.PerformanceObserver(()=>{routeResources();if(initialRoute())routeResources(0,'appStartupSlowResources');});
+      resourceObserver.observe({type:'resource',buffered:true});
+    }
+  } catch { /* Older browsers retain mount-time summaries. */ }
   function initialRoute() {
     if (retired || !firstRoute) return false;
     // Read the hash too: a mount promise can settle before hashchange is handled.
@@ -47,6 +80,7 @@ export function createStartupDiagnostics({document = globalThis.document,
       data.appResourceStatusSamples = String(statusSamples);
       const time = performance.now();
       if (number(time)) data.appResourceSnapshotMs = String(Math.round(time));
+      routeResources(0,'appStartupSlowResources');
     } catch { /* Unsupported or restricted timing must not affect the application. */ }
   }
   /** @param {string} key */
@@ -66,17 +100,22 @@ export function createStartupDiagnostics({document = globalThis.document,
   return {
     /** @param {string} route */
     beginRoute(route) {
+      try {
+        currentRoute=route.split('?')[0];routeStarted=performance?.now()||0;
+        const data=document?.body?.dataset;
+        if(data){data.appRoute=currentRoute;data.appRouteStartMs=String(Math.round(routeStarted));delete data.appRouteReadyMs;delete data.appRouteElapsedMs;delete data.appRouteSlowResources;}
+      } catch { /* Optional evidence only. */ }
       if (!firstRoute) firstRoute = route;
       else if (route !== firstRoute) retired = true;
     },
     shellReady() { if (!shellMarked) shellMarked = mark('appShellReadyMs'); },
-    workspaceReady() { if (!workspaceMarked) workspaceMarked = mark('appWorkspaceReadyMs'); },
+    workspaceReady() { routeReady();if (!workspaceMarked) workspaceMarked = mark('appWorkspaceReadyMs'); },
     /** @param {'code' | 'styles' | 'mount'} phase */
     workspacePhase(phase) {
       if(!workspaceMarked&&!markedPhases.has(phase)&&phases[phase]&&mark(phases[phase]))markedPhases.add(phase);
     },
     dispose() {
-      retired = true;
+      retired = true;disposed=true;resourceObserver?.disconnect();
       try { window?.removeEventListener('load', snapshotResources); } catch { /* Optional diagnostics only. */ }
     },
   };

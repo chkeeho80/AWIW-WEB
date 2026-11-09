@@ -3,7 +3,7 @@ import path from 'node:path';
 import { MODEL_HUB_CATALOG } from './comfy-model-hub-catalog.mjs';
 import { modelBundlePurposes, createModelPurposeCatalog } from './model-purpose-catalog.mjs';
 import { resolveHubModelPaths } from './comfy-model-hub-paths.mjs';
-import { inspectDownloadDirectory, pathKey } from './download-routing.mjs';
+import { createDownloadDirectoryInspector, pathKey } from './download-routing.mjs';
 
 const signature = stat => [stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].map(String).join(':');
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value) ? value.toLowerCase() : '';
@@ -16,19 +16,24 @@ const local = environment => {
   if (!environment?.root || !path.isAbsolute(environment.root)) return false;
   try { const url=new URL(environment.url);return url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname); } catch { return false; }
 };
+function readInspection(fileSystem) {
+  const inspectDirectory=createDownloadDirectoryInspector({fileSystem}),waiting=[];let active=0;
+  function drain(){while(active<4&&waiting.length){const {operation,resolve,reject}=waiting.shift();active++;Promise.resolve().then(operation).then(resolve,reject).finally(()=>{active--;drain();});}}
+  return {inspectDirectory,verify:operation=>new Promise((resolve,reject)=>{waiting.push({operation,resolve,reject});drain();})};
+}
 
 // Only current indexed evidence can exclude an installed file: a published
 // SHA establishes supported operations, while the shared Assets classifier
 // establishes an imported model's purpose. Never infer from its filename,
 // size or extension, and never open model weights in this read projection.
-export function createComposerModelPurposeFilter({ getContext, getLocalModels=async()=>[], getPurposeCandidates=async()=>[], resolvePaths=resolveHubModelPaths, catalog=MODEL_HUB_CATALOG }={}) {
+export function createComposerModelPurposeFilter({ getContext, getLocalModels=async()=>[], getPurposeCandidates=async()=>[], resolvePaths=resolveHubModelPaths, catalog=MODEL_HUB_CATALOG, fileSystem=fs }={}) {
   const bundles=Array.isArray(catalog)?catalog:catalog.bundles||[], identities=new Map(),purposeCatalog=createModelPurposeCatalog({catalog});
   for (const bundle of bundles) for (const component of bundle.components||[]) for (const variant of component.variants||[]) {
     const sha256=hash(variant.sha256);if(!sha256)continue;
     const uses=identities.get(sha256)||[];
     uses.push({purposes:modelBundlePurposes(bundle),bundleRole:bundle.role,componentRole:component.role,sizeBytes:variant.sizeBytes});identities.set(sha256,uses);
   }
-  async function filter(environmentId,{purpose,role,names=[],bundleRoles=[]}={}) {
+  async function filter(environmentId,{purpose,role,names=[],bundleRoles=[]}={},inspection=readInspection(fileSystem)) {
     if (!Array.isArray(names)) return [];
     const unchanged=()=>[...names];
     if (typeof getContext!=='function'||typeof purpose!=='string'||typeof role!=='string'||!Array.isArray(bundleRoles)||!bundleRoles.length||!names.length) return unchanged();
@@ -63,30 +68,38 @@ export function createComposerModelPurposeFilter({ getContext, getLocalModels=as
         const pending=(async()=>{
           try {
             const directory=path.dirname(filename),directoryKey=pathKey(directory);
-            if(!parents.has(directoryKey)) parents.set(directoryKey,inspectDownloadDirectory(directory));
+            if(!parents.has(directoryKey)) parents.set(directoryKey,inspection.inspectDirectory(directory));
             const inspected=await parents.get(directoryKey);if(inspected.absent.length)return null;
-            const info=await fs.lstat(filename,{bigint:true});
+            const info=await fileSystem.lstat(filename,{bigint:true});
             if(!info.isFile()||info.isSymbolicLink())return {uncertain:true};
             return {info,signature:signature(info)};
           }catch(error){return ['ENOENT','ENOTDIR'].includes(error.code)?null:{uncertain:true};}
         })();stats.set(key,pending);return pending;
       };
-      for (const name of new Set(names)) {
-        const parts=relativeName(name);if(!parts)continue;
+      const pendingNames=[...new Set(names)];let nextName=0;
+      async function verify(name) {
+        const parts=relativeName(name);if(!parts)return;
         const paths=[...new Set(folders.map(folder=>pathKey(path.join(folder.path,...parts))))];
-        if(!paths.some(filename=>byPath.get(filename)?.exclude))continue;
+        if(!paths.some(filename=>byPath.get(filename)?.exclude))return;
         const found=(await Promise.all(paths.map(async filename=>({filename,state:await current(filename)})))).filter(item=>item.state);
         // Comfy searches several roots. Multiple physical matches, linked
         // folders or inaccessible paths cannot establish which bytes it loads.
-        if(found.length!==1||found[0].state.uncertain)continue;
+        if(found.length!==1||found[0].state.uncertain)return;
         const {filename,state}=found[0],candidate=byPath.get(filename),proof=candidate?.proof;
-        if(!candidate?.exclude||!proof||proof.signature!==state.signature||Number(state.info.size)!==proof.sizeBytes)continue;
+        if(!candidate?.exclude||!proof||proof.signature!==state.signature||Number(state.info.size)!==proof.sizeBytes)return;
         const uses=candidate.uses;
-        if(uses&&!uses.some(use=>!Number.isSafeInteger(use.sizeBytes)||use.sizeBytes===Number(state.info.size)))continue;
+        if(uses&&!uses.some(use=>!Number.isSafeInteger(use.sizeBytes)||use.sizeBytes===Number(state.info.size)))return;
         decisions.set(name,false);
       }
+      // Independent names need not wait for every preceding disk lookup. Keep
+      // the pool small so a large model folder cannot flood the server fs pool.
+      async function worker(){while(nextName<pendingNames.length){const name=pendingNames[nextName++];await inspection.verify(()=>verify(name));}}
+      await Promise.all(Array.from({length:Math.min(4,pendingNames.length)},worker));
       return names.filter(name=>decisions.get(name)!==false);
     } catch { return unchanged(); }
   }
-  return {filter};
+  return {filter,inspection(){
+    const inspection=readInspection(fileSystem);
+    return {filter:(environmentId,input)=>filter(environmentId,input,inspection)};
+  }};
 }

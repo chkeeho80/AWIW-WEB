@@ -3,6 +3,7 @@ import { workflowOptions } from '../resources/awiw-comfy-nodes/web/WorkflowTempl
 import { win32, posix } from 'node:path';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
+import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -44,6 +45,7 @@ export function imageOutputLocation(environment, connection) {
 // This application service owns Image recipes, not HTTP or the browser canvas.
 // A future API/MCP adapter can use the same catalog/prepare/generate operations.
 export function createComfyImageService({ getEnvironment, request, check, submit, listJobs, getJob, resolveRemixProvenance, validateExecutionBinding, filterModelInputs }) {
+  const catalogReads = new Map();
   async function inspect(environmentId) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
     if (connection.connection !== 'connected') throw withComposerHint(fail(409, 'ComfyUI is not running or cannot be reached. Open Launcher, start the selected environment, then try again.'), { reasonCode: 'environmentOffline' });
@@ -60,9 +62,19 @@ export function createComfyImageService({ getEnvironment, request, check, submit
     return { environment, connection, schemas, snapshot };
   }
   async function catalog(environmentId) {
-    const { environment, connection, schemas, snapshot } = await inspect(environmentId);
-    return { environment: connection, recipes: listImageRecipes(snapshot, schemas),
-      options: { ...workflowOptions(snapshot), output: imageOutputLocation(environment, connection) } };
+    const identity = comfyEnvironmentIdentity(getEnvironment(environmentId)), previous = catalogReads.get(environmentId);
+    if (previous?.identity === identity) return structuredClone(await previous.pending);
+    const record = { identity, pending: null };
+    record.pending = (async () => {
+      const { environment, connection, schemas, snapshot } = await inspect(environmentId);
+      if (comfyEnvironmentIdentity(getEnvironment(environmentId)) !== identity)
+        throw fail(409, 'The ComfyUI environment changed while its catalog was being read. Refresh the current environment.');
+      return { environment: connection, recipes: listImageRecipes(snapshot, schemas),
+        options: { ...workflowOptions(snapshot), output: imageOutputLocation(environment, connection) } };
+    })();
+    catalogReads.set(environmentId, record);
+    try { return structuredClone(await record.pending); }
+    finally { if (catalogReads.get(environmentId) === record) catalogReads.delete(environmentId); }
   }
   async function prepare(environmentId, body = {}) {
     if (!plain(body) || !plain(body.settings ?? body)) throw fail(400, 'Provide Image generation settings.');

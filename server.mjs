@@ -271,7 +271,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       assetIds:new Set([...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(await musicVideo.referencedAssetIds()),
         ...(studio.referencedAssetIds?.()||[]),...composer.assetIds,...characters.assetIds,...edits.assetIds]),
       promptIds:new Set([...(comfy.videos.projects?.referencedPromptIds?.()||[]),...composer.promptIds]),complete:characters.complete!==false};}});
-  gallery.setProductionLinksProvider?.(()=>productionMaterials.links());
+  gallery.setProductionLinksProvider?.(options=>productionMaterials.links(options));
   comfy.setProductionMaterialContextValidator?.((context,request)=>productionMaterials.validateCreationContext(context,request));
   const imagePostprocessingHdr=await start('imagePostprocessingHdr',createImagePostprocessingHdr,{postprocessing:imagePostprocessing,hdr:comfy.imageHdr,outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
@@ -544,7 +544,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const server=createServer((request,response)=>httpLifecycle.track(request,response,async signal=>{
     // Presentation preference travels beside canonical API payloads so MCP
     // validators and remote submission identities keep their original URLs.
-    request.civitaiVisitDomain=()=>civitai.settings().preferredDomain;
+    request.civitaiVisitDomain=civitai.preferredVisitDomain;
     let activeMutation=false,pathname,workTicket;
     try{
       if(lifecycle.closing)throw failure(503,'The local server is shutting down.');

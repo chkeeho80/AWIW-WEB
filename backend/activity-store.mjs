@@ -34,6 +34,9 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     CREATE INDEX IF NOT EXISTS activity_timeline ON activity(created_at DESC,id DESC);
     CREATE INDEX IF NOT EXISTS activity_domain_status ON activity(domain,status,created_at DESC);
     CREATE INDEX IF NOT EXISTS activity_domain_action ON activity(domain,action,created_at DESC,id DESC);
+    -- Owner observations also read running/restart scans and dismissed history;
+    -- the narrower warning index cannot serve those exact-source lookups.
+    CREATE INDEX IF NOT EXISTS activity_source_owner ON activity(json_extract(detail,'$.sourceId'),json_extract(detail,'$.sourceKind'),created_at DESC,id);
     CREATE INDEX IF NOT EXISTS activity_scan_attention ON activity(json_extract(detail,'$.sourceKind'),json_extract(detail,'$.sourceId'),created_at DESC) WHERE domain='assets' AND action='scan' AND status IN ('failed','partial','interrupted') AND dismissed_at IS NULL;
     CREATE TABLE IF NOT EXISTS activity_state(key TEXT PRIMARY KEY,value TEXT NOT NULL);`);
   let closed = false, transactionDepth = 0; const fingerprints=new Map();

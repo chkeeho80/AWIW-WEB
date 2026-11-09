@@ -711,11 +711,12 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   const imageService = factories.image({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, listJobs: listImageJobs, getJob: getImageJob,
     filterModelInputs: async (environmentId, input) => {
       const schema = input.schemas?.Anythingwhatiwant_ModelStudio;
+      const inspection = modelPurposeFilter.inspection();
       const allowed = Object.fromEntries(await Promise.all([['checkpoints','checkpoint_name'],['diffusion_models','diffusion_name']].map(async ([role, field]) => {
         const specs = [schema?.input?.required?.[field], schema?.input?.optional?.[field]];
         const choices = specs.flatMap(spec => Array.isArray(spec?.[0]) ? spec[0] : Array.isArray(spec?.[1]?.options) ? spec[1].options : []);
         const names = [...new Set([...(input.snapshot.assets?.[role] || []), ...choices])];
-        return [role, await modelPurposeFilter.filter(environmentId, { purpose: input.purpose, role, names, bundleRoles: ['generation'] })];
+        return [role, await inspection.filter(environmentId, { purpose: input.purpose, role, names, bundleRoles: ['generation'] })];
       })));
       return filterImageModelInputs(input, allowed);
     },

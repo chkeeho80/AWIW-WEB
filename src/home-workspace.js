@@ -66,8 +66,8 @@ export function createHomeWorkspace({navigate=(category,leaf)=>{globalThis.locat
    const job=snapshot.jobs.find(row=>{const type=String(row.route||row.action||row.type||row.kind||row.domain||'');return key==='sound'?/music|voice|audio/i.test(type):key==='direct'?/director|influencer|film/i.test(type):new RegExp(key,'i').test(type);});
    const progress=root.querySelector(`[data-home-card-progress="${key}"]`),value=pct(job);progress.hidden=value===null;progress.style.setProperty('--home-progress',String((value||0)/100));
   }
-  const character=snapshot.domains?.character||{},total=Math.max(7,Math.min(9,character.approvedCount||0));
-  html('[data-home-character-art]',Array.from({length:total},(_,i)=>`<span class="${i<(character.approvedCount||0)?'is-approved':''}">${i<(character.approvedCount||0)?'<img class="home-reference-avatar" src="/public/home/home-reference-person.svg" alt="">':''}</span>`).join(''));
+  const character=snapshot.domains?.character||{},total=7,filled=Math.min(6,character.approvedCount||0);
+  html('[data-home-character-art]',Array.from({length:total},(_,i)=>`<span class="${i<filled?'is-approved':''}">${i<filled?'<img class="home-reference-avatar" src="/public/home/home-reference-person.svg" alt="">':''}</span>`).join(''));
  }
  function paintMedia(){html('[data-home-results]',snapshot.assets.length?snapshot.assets.slice(0,8).map(row=>`<button type="button" class="home-result-card" data-home-asset="${esc(row.id)}" data-home-media="${esc(row.mediaType)}" title="${esc(row.name||row.file)}" aria-label="${esc(row.name||row.file)}">${row.mediaType==='audio'?renderIcon('music',{size:32}):`<img src="${esc(thumbnail(row))}" alt="" loading="lazy" decoding="async">`}${row.mediaType==='video'?`<span class="home-result-badge">▶ ${esc(duration(row.durationSeconds||row.duration))}</span>`:row.mediaType==='audio'?`<span class="home-result-badge">${tr('audio')}</span>`:''}<span class="home-result-title">${esc(row.name||row.file)}</span></button>`).join(''):empty('assets','empty'));}
  function paintProviders(){

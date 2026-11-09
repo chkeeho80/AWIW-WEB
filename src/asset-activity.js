@@ -2,9 +2,10 @@ import {getLocale} from './i18n.js';
 
 // The shell shows live activity, not a permanent warning about saved results.
 // Paused/finished outcomes remain available in source controls and Tasks.
-export function createAssetActivity({element,navigate,interval=1500,showIndicator=true}){
-  let timer=null,controller=null,disposed=false,items=[],unavailable=false,inFlight=false;
-  const doc=element.ownerDocument||globalThis.document,visible=()=>doc?.visibilityState!=='hidden';
+export function createAssetActivity({element,navigate,interval=1500,showIndicator=true,shouldObserve=()=>true}){
+  let timer=null,controller=null,disposed=false,items=[],unavailable=false,inFlight=false,revision=0,observing=false;
+  const doc=element.ownerDocument||globalThis.document,win=doc?.defaultView||globalThis.window;
+  const visible=()=>doc?.visibilityState!=='hidden'&&shouldObserve();
   const tr=(en,ko)=>getLocale()==='ko'?ko:en;
   const remoteStatus=item=>item.civitaiSync?.enabled?item.civitaiSync.status:'';
   const remoteRunning=item=>['running','queued'].includes(remoteStatus(item))||remoteStatus(item)==='waiting'&&(item.civitaiSync.pending==null||item.civitaiSync.pending>0);
@@ -13,7 +14,7 @@ export function createAssetActivity({element,navigate,interval=1500,showIndicato
   const active=item=>localRunning(item)||remoteRunning(item);
   function render(){
     // Keep gallery-prepared events while the shared shell indicator owns the UI.
-    if(!showIndicator){element.hidden=true;return;}
+    if(!showIndicator||!observing){element.hidden=true;return;}
     // One source may be preparing locally and syncing remotely at the same
     // time. Count the source once rather than summing the two worker counts.
     const running=items.filter(active),retrying=running.filter(remoteRetry);
@@ -36,7 +37,8 @@ export function createAssetActivity({element,navigate,interval=1500,showIndicato
   }
   async function load(){
     if(disposed||inFlight||!visible())return;clearTimeout(timer);timer=null;inFlight=true;controller=new AbortController();
-    try{const response=await fetch('/api/assets/progress',{signal:controller.signal});if(!response.ok)throw new Error('Progress unavailable');const data=await response.json();if(disposed)return;if(!Array.isArray(data.items))throw new Error('Invalid progress');
+    const own=revision,request=controller,current=()=>!disposed&&own===revision&&controller===request&&visible();
+    try{const response=await fetch('/api/assets/progress',{signal:request.signal});if(!response.ok)throw new Error('Progress unavailable');const data=await response.json();if(!current())return;if(!Array.isArray(data.items))throw new Error('Invalid progress');
       const checkpoint=item=>JSON.stringify([item.status,item.phase,item.startedAt,item.updatedAt,item.indexed,item.metadata,item.thumbnails,item.search,item.relations]);
       // A short resume or rescan can finish entirely between two idle polls.
       // Initial complete records establish a baseline without firing an event.
@@ -44,11 +46,20 @@ export function createAssetActivity({element,navigate,interval=1500,showIndicato
       items=data.items;unavailable=false;
       if(prepared.length)window.dispatchEvent(new CustomEvent('awiw:gallery-prepared',{detail:{sources:prepared.map(item=>item.sourceId)}}));
     }
-    catch(error){if(error.name!=='AbortError')unavailable=true;}
-    finally{inFlight=false;if(!disposed){render();if(visible())timer=setTimeout(load,items.some(active)?interval:5000);}}
+    catch(error){if(current()&&error.name!=='AbortError')unavailable=true;}
+    finally{if(controller===request){inFlight=false;controller=null;if(!disposed){render();if(visible())timer=setTimeout(load,items.some(active)?interval:5000);}}}
   }
-  const visibilityChanged=()=>{clearTimeout(timer);timer=null;if(visible())void load();};
+  const visibilityChanged=event=>{
+    if(disposed)return;
+    const next=visible(),wasObserving=observing;observing=next;
+    if(!next){revision++;clearTimeout(timer);timer=null;controller?.abort();controller=null;inFlight=false;render();return;}
+    // The hidden source observer has one consumer: model examples. Route
+    // changes inside that workspace keep the existing poll and request intact.
+    if(!wasObserving||event?.type==='visibilitychange'||event?.type==='focus'){clearTimeout(timer);timer=null;void load();}
+    render();
+  };
   doc?.addEventListener?.('visibilitychange',visibilityChanged);
-  element.onclick=()=>navigate('tasks','all');render();void load();
-  return{refresh:render,dispose(){disposed=true;clearTimeout(timer);controller?.abort();doc?.removeEventListener?.('visibilitychange',visibilityChanged);element.onclick=null;}};
+  for(const name of ['hashchange','popstate','focus'])win?.addEventListener?.(name,visibilityChanged);
+  element.onclick=()=>navigate('tasks','all');visibilityChanged();
+  return{refresh:render,dispose(){disposed=true;revision++;clearTimeout(timer);controller?.abort();doc?.removeEventListener?.('visibilitychange',visibilityChanged);for(const name of ['hashchange','popstate','focus'])win?.removeEventListener?.(name,visibilityChanged);element.onclick=null;}};
 }

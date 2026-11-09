@@ -56,13 +56,19 @@ export async function createCivitaiSettings({ db, dataDir, library, checkCatalog
     const legacy = (library.listSources?.() || []).find(source => source.id === readSetting('downloadSourceId', ''));
     return validateDownloadRouting({ defaultPath: legacy?.path || '', kinds: {}, categories: {} });
   }
+  // Response presentation must not enumerate model/download environments. This
+  // scalar remains readable while HTTP requests drain during Comfy shutdown.
+  function preferredVisitDomain() {
+    const value = readSetting('preferredDomain', '');
+    return visitDomains.has(value) ? value : 'civitai.com';
+  }
   function settings() {
     const downloadRouting = routingSettings();
     const modelDefaults = downloadModelDefaults();
     return { configured: !!tokenProvider(), source: process.env.CIVITAI_API_KEY ? 'environment' : secret ? 'local' : 'none',
       lastCheck: readSetting('lastCheck', null), downloadSourceId: readSetting('downloadSourceId', ''),
       mediaEnabled: readSetting('mediaEnabled', true), showDownloadLocationNotice: readSetting('showDownloadLocationNotice', true) !== false,
-      preferredDomain: visitDomains.has(readSetting('preferredDomain', '')) ? readSetting('preferredDomain', '') : 'civitai.com',
+      preferredDomain: preferredVisitDomain(),
       downloadRouting, downloadTransfer: structuredClone(savedTransfer), downloadDefaultPath: downloadRouting.defaultPath || (modelDefaults ? modelDefaults.root : downloadFallbackPath),
       downloadFallbackPath, dataDirectory: path.resolve(dataDir), ...(modelDefaults ? { downloadModelDefaults: structuredClone(modelDefaults) } : {}) };
   }
@@ -182,5 +188,5 @@ export async function createCivitaiSettings({ db, dataDir, library, checkCatalog
     checkConnection: operation(checkConnection) });
   function stop() { closing = true; lifecycle.abort(); }
   function close() { if (closePromise) return closePromise; stop(); closePromise = Promise.allSettled([...active]).then(() => {}); return closePromise; }
-  return { operations, settings, contentRatings, checkContentRatings, routingSettings, readSetting, downloadFallbackPath, downloadModelDefaults, tokenProvider, setSettingsEffects, stop, close };
+  return { operations, settings, preferredVisitDomain, contentRatings, checkContentRatings, routingSettings, readSetting, downloadFallbackPath, downloadModelDefaults, tokenProvider, setSettingsEffects, stop, close };
 }

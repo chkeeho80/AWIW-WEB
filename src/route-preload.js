@@ -4,11 +4,11 @@
 (() => {
   const common=['/src/settings-workbench.css','/src/studio-settings.css'];
   const routes={
-    general:{modules:['/src/utilities.js','/src/theme-settings.js','/src/component-settings.js','/src/server-controls.js'],styles:[...common,'/src/server-controls.css']},
+    general:{modules:['/src/utilities.js'],styles:[...common,'/src/server-controls.css']},
     updates:{modules:[],styles:[...common,'/src/settings-updates-v3.css']},
-    downloads:{modules:['/src/download-settings.js','/src/download-categories.js'],styles:[...common,'/src/download-settings.css']},
-    civitai:{modules:['/src/connection-settings.js','/src/civitai-settings-view.js'],styles:common},
-    'ai-connections':{modules:['/src/ai-connection-settings.js','/src/remote-ai-connection-settings.js','/src/settings-layout-v2.js','/src/ai-capability-options.js'],styles:[...common,'/src/settings-ai-v3.css']},
+    downloads:{modules:['/src/download-settings.js'],styles:[...common,'/src/download-settings.css']},
+    civitai:{modules:['/src/connection-settings.js'],styles:common},
+    'ai-connections':{modules:['/src/ai-connection-settings.js'],styles:[...common,'/src/settings-ai-v3.css']},
   };
   try {
     const match=/^#\/?settings\/([^/?#]+)(?:[/?#]|$)/.exec(location.hash);

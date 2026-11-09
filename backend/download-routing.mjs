@@ -73,23 +73,41 @@ const sameIdentity = (before, after) => before.dev === after.dev && before.ino =
 
 // Inspect every existing component, including ancestors of a custom destination.
 // Missing components are recorded but never created by settings or planning.
-export async function inspectDownloadDirectory(value) {
-  const directory = validateDownloadPath(value), root = path.parse(directory).root, entries = [], absent = [];
-  let current = root, hasMissing = false;
-  for (const part of ['', ...directory.slice(root.length).split(path.sep).filter(Boolean)]) {
-    if (part) current = path.join(current, part);
-    if (hasMissing) { absent.push(current); continue; }
-    const before = await fs.lstat(current, {bigint:true}).catch(error => { if (missing(error)) return null; throw error; });
-    if (!before) { hasMissing = true; absent.push(current); continue; }
-    if (before.isSymbolicLink() || !before.isDirectory()) throw fail(409, 'Download folders must be real directories without symbolic links or junctions.');
-    const after = await fs.lstat(current, {bigint:true});
-    if (!sameIdentity(before, after) || after.isSymbolicLink() || !after.isDirectory()) throw fail(409, 'The destination folder changed. Review its path before downloading.');
-    entries.push({path:current, dev:before.dev, ino:before.ino});
+export function createDownloadDirectoryInspector({ fileSystem = fs } = {}) {
+  // One read inspection may compare many files under the same directory tree.
+  // Share ancestor evidence only within that inspection, never between requests
+  // or across a download's later write admission/revalidation.
+  const components = new Map(), canonical = new Map();
+  function component(current) {
+    const key = pathKey(current);
+    if (!components.has(key)) components.set(key, (async () => {
+      const before = await fileSystem.lstat(current, {bigint:true}).catch(error => { if (missing(error)) return null; throw error; });
+      if (!before) return null;
+      if (before.isSymbolicLink() || !before.isDirectory()) throw fail(409, 'Download folders must be real directories without symbolic links or junctions.');
+      const after = await fileSystem.lstat(current, {bigint:true});
+      if (!sameIdentity(before, after) || after.isSymbolicLink() || !after.isDirectory()) throw fail(409, 'The destination folder changed. Review its path before downloading.');
+      return {path:current, dev:before.dev, ino:before.ino};
+    })());
+    return components.get(key);
   }
-  const deepest = entries.at(-1);
-  if (!deepest || pathKey(await fs.realpath(deepest.path)) !== pathKey(deepest.path)) throw fail(409, 'Download folders must be real directories without symbolic links or junctions.');
-  return {directory, entries, absent};
+  return async function inspect(value) {
+    const directory = validateDownloadPath(value), root = path.parse(directory).root, entries = [], absent = [];
+    let current = root, hasMissing = false;
+    for (const part of ['', ...directory.slice(root.length).split(path.sep).filter(Boolean)]) {
+      if (part) current = path.join(current, part);
+      if (hasMissing) { absent.push(current); continue; }
+      const entry = await component(current);
+      if (!entry) { hasMissing = true; absent.push(current); continue; }
+      entries.push(entry);
+    }
+    const deepest = entries.at(-1), key = deepest && pathKey(deepest.path);
+    if (deepest && !canonical.has(key)) canonical.set(key, fileSystem.realpath(deepest.path));
+    if (!deepest || pathKey(await canonical.get(key)) !== key) throw fail(409, 'Download folders must be real directories without symbolic links or junctions.');
+    return {directory, entries, absent};
+  };
 }
+
+export const inspectDownloadDirectory = value => createDownloadDirectoryInspector()(value);
 
 export async function assertDownloadDirectory(snapshot) {
   for (const entry of snapshot.entries) {
