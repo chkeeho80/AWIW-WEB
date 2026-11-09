@@ -13,6 +13,7 @@ import { requestedVideoFrameCount, videoFrameLimits } from './composer-video-dur
 import { modelHubTarget } from './composer-hints.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { createComposerAiSetup } from './composer-ai-setup.js';
+import { analyzeSong, monoSamples, nearestDownbeat } from './music-video-analysis.js';
 
 const tr = (key, values) => t('composerMusicVideo.' + key, values);
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -47,7 +48,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   const esc = escapeHtml;
   let remembered; try { remembered = JSON.parse(storage?.getItem('awiw.composer.music-video.v1') || 'null'); } catch {}
   const state = { work:null, works:[], openIds:Array.isArray(remembered?.openIds)?remembered.openIds.filter(opaque):[], activeId:opaque(remembered?.activeId)?remembered.activeId:'', recovery:validRecovery(remembered?.recovery)?copy(remembered.recovery):null, environments:[], catalog:null, ai:null, modelId:'', creationEnvironmentId:'', sceneId:'', exportId:'', preview:null, previewKey:'', loading:false, task:'', stopRequested:false, error:'', dirty:false, saving:false, saveError:'', conflict:false, sourceImage:null };
-  let host, controller, timer, saveTimer, savePromise, cutDrag=null, cutKey='', scenePress=false, scenePressTimer, epoch = 0, editVersion = 0, polling = false, songPicker, pickerTimer, pickerRequest, pickerRevision = 0, sourceQuery = '', sourceOffset = 0, sourceItems = [], sourceTotal = 0, sourceLoading = false, sourceError = '';
+  let host, controller, timer, saveTimer, savePromise, cutDrag=null, cutKey='', analysisKey='', analysis=null, scenePress=false, scenePressTimer, epoch = 0, editVersion = 0, polling = false, songPicker, pickerTimer, pickerRequest, pickerRevision = 0, sourceQuery = '', sourceOffset = 0, sourceItems = [], sourceTotal = 0, sourceLoading = false, sourceError = '';
   let pendingAsset = '', pendingWork = '', sourceKey = '', settingsKey = '', scenesKey = '', previewKey = '', finalKey = '', playerKey = '';
   const aiSetup=createComposerAiSetup({fetcher,toast,onClose:async()=>{if(!host)return;const own=epoch,ai=await request('/api/music-video/status');if(own!==epoch||!host)return;state.ai=ai;paint();}});
   const busy = () => Boolean(state.task || activeStatuses.has(state.work?.execution?.status) || activeStatuses.has(state.work?.execution?.run?.status));
@@ -105,7 +106,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   }
   const updateWorkList = work => { const row = {id:work.id,name:work.name,updatedAt:work.updatedAt,source:work.source}; state.works = [row,...state.works.filter(item => item.id !== work.id)]; };
   function rememberWork(work) { state.work={...work,presentation:{...defaultPresentation(),...work.presentation}}; state.activeId=work.id;if(!state.openIds.includes(work.id))state.openIds.push(work.id);updateWorkList(work);persist(); }
-  function resetView() { sourceKey=settingsKey=scenesKey=previewKey=finalKey=playerKey=cutKey=''; cutDrag=null; }
+  function resetView() { sourceKey=settingsKey=scenesKey=previewKey=finalKey=playerKey=cutKey=analysisKey=''; cutDrag=null; analysis=null; }
   function toolbar() {
     return renderComposerWorkbar({kind:'music-video',tabs:state.openIds.map(id=>state.works.find(item=>item.id===id)).filter(Boolean).map(item=>({id:item.id,title:item.name})),activeId:state.activeId,disabled:busy() || state.loading,
       newAttributes:'data-cmv-action="new"',openAttributes:'data-cmv-action="open"',tabAttributes:id=>`data-cmv-action="activate" data-value="${esc(id)}"`,closeAttributes:id=>`data-cmv-action="close-work" data-value="${esc(id)}"`,
@@ -115,7 +116,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   // generation on the left, scenes in the centre, playback and saved films right.
   function markup() {
     return `<section class="cmv-workspace cmv-v2"><div data-cmv-toolbar></div><header class="studio-heading cmv-studio-heading"><div><h1>${esc(tr('title'))}</h1><span class="studio-kicker">${esc(tr('kicker'))}</span></div><p>${esc(tr('help'))}</p></header><div data-cmv-start></div><div class="cmv-scroll" hidden>`
-      +`<section class="cmv-card cmv-timeline"><div class="cmv-source" data-cmv-source></div><div class="cmv-cuts" data-cmv-cuts hidden><div class="cmv-cut-ruler"><span>0:00</span><span class="cmv-muted" data-cmv-plan-count></span><span data-cmv-cut-total></span></div><div class="cmv-cutbar" data-cmv-cutbar></div><p class="cmv-muted">${esc(tr('cutHelp'))}</p></div></section>`
+      +`<section class="cmv-card cmv-timeline"><div class="cmv-source" data-cmv-source></div><div class="cmv-cuts" data-cmv-cuts hidden><div class="cmv-cut-ruler"><span>0:00</span><span class="cmv-muted" data-cmv-plan-count></span><span data-cmv-cut-total></span></div><div class="cmv-sections" data-cmv-sections></div><div class="cmv-cutbar" data-cmv-cutbar></div><div class="cmv-cut-foot"><p class="cmv-muted">${esc(tr('cutHelp'))}</p>${button('snap-cuts',tr('snapToBars'),{disabled:true})}</div></div></section>`
       +`<div class="cmv-columns"><aside class="cmv-column cmv-context"><section class="cmv-card studio-workarea-card">${workareaHeading('concept',tr('studioDirectionKicker'))}<label class="field"><span class="sr-only">${esc(tr('concept'))}</span><textarea data-cmv-concept rows="3" maxlength="4000" placeholder="${esc(tr('conceptPlaceholder'))}"></textarea></label><p class="cmv-muted">${esc(tr('conceptHelp'))}</p><label class="field"><span>${esc(tr('aiModel'))}</span><select data-cmv-ai-model></select></label><div class="cmv-actions">${button('plan',tr('writePlan'),{ai:true})}${button('ai-setup',tr('aiSetup'))}</div></section><section class="cmv-card"><div class="cmv-heading"><h2>${esc(tr('generation'))}</h2>${iconButton('refresh',tr('refresh'),'action-refresh')}</div><div data-cmv-settings></div></section></aside>`
       +`<section class="cmv-column cmv-author"><section class="cmv-card cmv-preview-plan" data-cmv-plan-preview hidden></section><section class="cmv-card"><div class="cmv-heading"><h2>${esc(tr('plan'))}</h2></div><p class="cmv-muted">${esc(tr('planHelp'))}</p><div class="cmv-scenes" data-cmv-scenes></div></section></section>`
       +`<aside class="cmv-column cmv-output"><section class="cmv-card cmv-result studio-workarea-card"><div class="cmv-heading">${workareaHeading('result',t('composerMusic.studioOutputKicker'),'data-cmv-result-title')}<span class="cmv-muted" data-cmv-result-status></span></div><div class="cmv-player" data-cmv-player></div><p class="cmv-muted" data-cmv-player-help></p><div class="cmv-actions" data-cmv-result-actions></div><p class="cmv-error" data-cmv-play-error role="alert" hidden></p></section><section class="cmv-card"><h2>${esc(tr('final'))}</h2><p class="cmv-muted">${esc(tr('saveHelp'))}</p><div class="cmv-final-list" data-cmv-finals></div><p class="cmv-save-status" data-cmv-save-status role="status"></p>${button('flush',tr('retrySave'))}</section></aside></div></div><p class="cmv-error" data-cmv-error role="alert" hidden></p>${renderComposerExecution({label:tr('generate'),actions:button('stop',tr('stop'))+button('save-film',tr('save'))+button('generate',tr('generate'),{primary:true})})}<div data-cmv-dialogs></div></section>`;
@@ -123,7 +124,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   function paintSource() {
     const source=state.work.source,key=JSON.stringify(source);if(key===sourceKey)return;sourceKey=key;
     const url=safeMusicVideoUrl(source.url);
-    host.querySelector('[data-cmv-source]').innerHTML=`<div class="cmv-source-head"><span class="cmv-source-icon">${icon('music')}</span><div class="cmv-source-meta"><span class="studio-kicker">${esc(tr('song'))}</span><strong class="cmv-source-name">${esc(source.name || source.filename || source.assetId)}</strong><span class="cmv-muted">${esc(time(source.duration))}${source.settings?.recipeId?` · ${esc(source.settings.recipeId)}`:''}</span></div></div>${url?`<audio controls preload="metadata" src="${esc(url)}"></audio>`:`<p class="cmv-error">${esc(tr('sourceUnavailable'))}</p>`}<div class="cmv-source-tools">${iconButton('song-asset',tr('openSong'),'action-open-library')}</div><details class="cmv-source-details"><summary>${esc(tr('sourceDetails'))}</summary><p class="cmv-muted">${esc(tr('sourceHelp'))}</p><div class="cmv-recorded"><div><strong>${esc(tr('style'))}</strong><p>${esc(source.style || tr('noStyle'))}</p></div><div><strong>${esc(tr('lyrics'))}</strong><p>${esc(source.lyrics || tr('instrumental'))}</p></div></div></details>`;
+    host.querySelector('[data-cmv-source]').innerHTML=`<div class="cmv-source-head"><span class="cmv-source-icon">${icon('music')}</span><div class="cmv-source-meta"><span class="studio-kicker">${esc(tr('song'))}</span><strong class="cmv-source-name">${esc(source.name || source.filename || source.assetId)}</strong><span class="cmv-muted"><span>${esc(time(source.duration))}${source.settings?.recipeId?` · ${esc(source.settings.recipeId)}`:''}</span> <span data-cmv-bpm></span></span></div></div>${url?`<audio controls preload="metadata" src="${esc(url)}"></audio>`:`<p class="cmv-error">${esc(tr('sourceUnavailable'))}</p>`}<div class="cmv-source-tools">${iconButton('song-asset',tr('openSong'),'action-open-library')}</div><details class="cmv-source-details"><summary>${esc(tr('sourceDetails'))}</summary><p class="cmv-muted">${esc(tr('sourceHelp'))}</p><div class="cmv-recorded"><div><strong>${esc(tr('style'))}</strong><p>${esc(source.style || tr('noStyle'))}</p></div><div><strong>${esc(tr('lyrics'))}</strong><p>${esc(source.lyrics || tr('instrumental'))}</p></div></div></details>`;
   }
   function presentationMarkup() {
     const select=(key,label,values)=>`<label class="field"><span>${esc(tr(label))}</span><select data-cmv-presentation="${key}">${values.map(value=>`<option value="${value}">${esc(tr(key+'_'+value))}</option>`).join('')}</select></label>`;
@@ -199,13 +200,32 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     for(const label of host.querySelectorAll('[data-cmv-scenes] [data-cmv-scene-timing]')){const row=byId.get(label.dataset.cmvSceneTiming);if(row)label.textContent=tr('sceneTiming',{start:time(row.start),end:time(row.end),duration:seconds(row.end-row.start)});}
     for(const field of host.querySelectorAll('[data-cmv-scene-length]')){const row=byId.get(field.dataset.cmvSceneLength);if(row&&field!==host.ownerDocument.activeElement)field.value=String(seconds(row.end-row.start));}
   }
+  // The song's beat grid is estimated once per recording revision in the
+  // browser. It only guides cuts; the server still owns every scene timing.
+  function analyzeSource() {
+    const source=state.work.source,url=safeMusicVideoUrl(source.url),key=source.revision||url,win=host.ownerDocument.defaultView;
+    if(!url||key===analysisKey)return;analysisKey=key;analysis=null;const Context=win.OfflineAudioContext||win.webkitOfflineAudioContext;if(!Context)return;
+    void (async()=>{try{const bytes=await (await fetcher(url)).arrayBuffer(),audio=await new Context(1,22050,22050).decodeAudioData(bytes);
+      const result=analyzeSong(monoSamples(Array.from({length:audio.numberOfChannels},(_,index)=>audio.getChannelData(index))),audio.sampleRate,{bpmHint:Number(source.settings?.bpm)||undefined,duration:source.duration});
+      if(analysisKey!==key||!host)return;analysis=result;cutKey='';paint();}catch{/* Without an estimate, cuts move freely. */}})();
+  }
+  function snapCuts() {
+    if(!analysis)return;const rows=sceneRows(state.work);let changed=false;
+    for(let index=0;index<rows.length-1;index++){const target=nearestDownbeat(analysis,rows[index].end);if(target!==null&&setCut(index,target))changed=true;}
+    if(changed){paintCutPositions();commitCuts();}
+  }
   function paintCuts() {
     const rows=sceneRows(state.work),wrap=host.querySelector('[data-cmv-cuts]'),slot=host.querySelector('[data-cmv-cutbar]');wrap.hidden=!rows.length;if(!rows.length)return;
     host.querySelector('[data-cmv-cut-total]').textContent=time(state.work.source.duration);
-    const key=JSON.stringify([rows.map(row=>row.id),state.sceneId,busy(),presentation().mode]);
+    const key=JSON.stringify([rows.map(row=>row.id),state.sceneId,busy(),presentation().mode,analysis?.bpm,analysis?.downbeats.length]);
+    const bpm=host.querySelector('[data-cmv-bpm]');if(bpm)bpm.textContent=analysis?'· '+tr('analysisBpm',{bpm:Math.round(analysis.bpm*10)/10}):'';
+    const snap=host.querySelector('[data-cmv-action="snap-cuts"]');if(snap)snap.disabled=!analysis||busy()||rows.length<2;
     if(key!==cutKey&&!cutDrag){cutKey=key;const locked=busy()||rows.length<2;
       const mode=presentation().mode,kind=index=>mode==='mixed'?(index%2?'imagery':'performance'):mode;slot.innerHTML=rows.map((row,index)=>`<button type="button" class="cmv-cut-seg${row.id===state.sceneId?' is-selected':''}" data-scene-kind="${esc(kind(index))}" data-cmv-cut-seg="${index}" data-cmv-action="select-scene" data-value="${esc(row.id)}"><span>${index+1}</span></button>`).join('')
+        +(analysis?analysis.downbeats.map(at=>`<i class="cmv-bar-tick" style="left:${at/(state.work.source.duration||1)*100}%"></i>`).join(''):'')
         +rows.slice(0,-1).map((row,index)=>`<span class="cmv-cut-handle" role="slider" tabindex="${locked?-1:0}" data-cmv-cut="${index}" aria-label="${esc(tr('cutHandle',{left:index+1,right:index+2}))}" aria-valuemin="0" aria-valuemax="${seconds(state.work.source.duration)}"${locked?' aria-disabled="true"':''}></span>`).join('');}
+    const strip=host.querySelector('[data-cmv-sections]'),total=state.work.source.duration||1,sections=analysis?.sections||[],skey=JSON.stringify(sections);
+    if(strip.dataset.key!==skey){strip.dataset.key=skey;strip.hidden=!sections.length;strip.innerHTML=sections.map(row=>`<span data-energy="${esc(row.kind)}" style="left:${row.start/total*100}%;width:${(row.end-row.start)/total*100}%" title="${esc(tr('energy_'+row.kind)+' · '+time(row.start)+'–'+time(row.end))}">${esc(tr('energy_'+row.kind))}</span>`).join('');}
     paintCutPositions();
   }
   function paintScenes() {
@@ -250,7 +270,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     if(!work){const markup=renderComposerStart({kind:'music-video',title:tr('startTitle'),description:tr('startHelp'),openAttributes:'data-cmv-action="open"',openDisabled:state.loading,choices:[{icon:'music',label:tr('chooseSong'),description:tr('noSources'),attributes:'data-cmv-action="new"',disabled:state.loading}],toolsHtml:button('music',tr('music'))});if(start.innerHTML!==markup)start.innerHTML=markup;}
     const executionError=state.work?.execution?.error,shownError=state.error || executionError?.message || executionError || '',error=host.querySelector('[data-cmv-error]');error.hidden=!shownError;error.textContent=shownError;
     if(!work)return;
-    paintSource();paintPresentation();paintSettings();paintScenes();paintResult();
+    paintSource();analyzeSource();paintPresentation();paintSettings();paintScenes();paintResult();
     const concept=host.querySelector('[data-cmv-concept]');if(concept!==host.ownerDocument.activeElement&&concept.value!==state.work.concept)concept.value=state.work.concept || '';
     const models=(state.ai?.models || []).filter(item=>item.installed===true&&item.provider!=='comfy'),chooser=host.querySelector('[data-cmv-ai-model]'),modelMarkup=`<option value="">${esc(tr('defaultAi'))}</option>`+models.map(item=>`<option value="${esc(item.id)}">${esc(item.name || item.id)}</option>`).join('');if(chooser.innerHTML!==modelMarkup)chooser.innerHTML=modelMarkup;chooser.value=state.modelId;chooser.disabled=busy();
     for(const control of host.querySelectorAll('[data-cmv-setting],[data-cmv-presentation],[data-cmv-recipe],[data-cmv-profile],[data-cmv-environment],[data-cmv-scene-title],[data-cmv-scene-prompt],[data-cmv-concept]'))control.disabled=busy();
@@ -377,6 +397,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     }
     if(name==='save-film'){await mutate('/save');return;}
     if(name==='select-scene'){state.sceneId=value;state.exportId='';paint();return;}
+    if(name==='snap-cuts'){if(!busy())snapCuts();return;}
     if(name==='split-scene'||name==='merge-scene'){
       const row=sceneRows(state.work).find(item=>item.id===value);if(!row||busy())return;await flush();const id=state.work.id;state.task='scene-edit';paint();
       try{const body=name==='split-scene'?{split:{id:row.id,at:row.start+(row.end-row.start)/2}}:{merge:{id:row.id}};const data=await request(workPath(),{revision:state.work.revision,...body});if(state.work?.id!==id)return;rememberWork(data.work||data);scenesKey=cutKey='';}
@@ -421,7 +442,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     const endScenePress=event=>{if(event.type==='keyup'&&!['Enter',' '].includes(event.key)||!scenePress)return;clearTimeout(scenePressTimer);scenePressTimer=setTimeout(()=>{if(own===epoch){scenePress=false;paint();}},0);};
     const cutTime=event=>{const bar=host.querySelector('[data-cmv-cutbar]').getBoundingClientRect();return Math.max(0,Math.min(1,(event.clientX-bar.left)/bar.width))*state.work.source.duration;};
     host.addEventListener('pointerdown',event=>{const handle=event.target.closest('[data-cmv-cut]');if(!handle||!state.work||busy()||handle.getAttribute('aria-disabled'))return;event.preventDefault();cutDrag={index:+handle.dataset.cmvCut,moved:false};handle.setPointerCapture?.(event.pointerId);handle.classList.add('is-dragging');},{signal:controller.signal});
-    host.addEventListener('pointermove',event=>{if(!cutDrag)return;if(setCut(cutDrag.index,cutTime(event))){cutDrag.moved=true;paintCutPositions();}},{signal:controller.signal});
+    host.addEventListener('pointermove',event=>{if(!cutDrag)return;let at=cutTime(event);if(analysis&&!event.altKey){const snapped=nearestDownbeat(analysis,at,0.35);if(snapped!==null)at=snapped;}if(setCut(cutDrag.index,at)){cutDrag.moved=true;paintCutPositions();}},{signal:controller.signal});
     for(const type of ['pointerup','pointercancel'])host.addEventListener(type,()=>{if(!cutDrag)return;const moved=cutDrag.moved;cutDrag=null;for(const node of host.querySelectorAll('.cmv-cut-handle.is-dragging'))node.classList.remove('is-dragging');cutKey='';if(moved)commitCuts();else paint();},{signal:controller.signal});
     host.addEventListener('keydown',event=>{const handle=event.target.closest('[data-cmv-cut]');if(!handle||!state.work||busy()||handle.getAttribute('aria-disabled')||!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();const index=+handle.dataset.cmvCut,row=sceneRows(state.work)[index],delta=(event.shiftKey?1:0.1)*(event.key==='ArrowLeft'?-1:1);if(row&&setCut(index,row.end+delta)){paintCutPositions();commitCuts();}},{signal:controller.signal});
     host.addEventListener('pointerdown',beginScenePress,{signal:controller.signal,capture:true});host.addEventListener('keydown',beginScenePress,{signal:controller.signal,capture:true});
