@@ -6,6 +6,7 @@ import { inspectCommandRule } from './synavique-command-policy.js';
 import { renderSynaviqueMarkdown } from './synavique-markdown.js';
 import { createSynaviqueAssetPicker } from './synavique-asset-picker.js';
 import { createSynaviqueTopics } from './synavique-topics.js';
+import { consumeHomeChatDraft, homeConversationId } from './home-dashboard-actions.js';
 import { attachmentLimits, attachmentAccept, inspectAttachmentFile, readAttachmentChunk, attachmentChunkBase64, attachmentMediaURL, executionContextSummary, isRoomHistoryContinuation } from './synavique-materials-ui.js';
 
 const API = '/api/synavique';
@@ -119,6 +120,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let nextAttachmentId = 0, exporting = false;
   let host, root, refs = {}, lifecycle = 0, requestController, events, stream;
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
+  let selectInitialRoom = true;
   let trashedRooms = [], showingTrash = false, loadingTrash = false, trashError = '', roomMutation = '', listRevision = 0, trashRevision = 0;
   let { target, review, automaticLimit, autoScroll, followupMode } = preferences;
   let titleEdit = null, titleComposing = false, titleRevision = 0;
@@ -1739,7 +1741,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const data = await request('/rooms'); if (!mounted(epoch) || revision !== listRevision) return;
       rooms = Array.isArray(data.rooms) ? data.rooms : []; listError = '';
       if (initial && selectedId && !rooms.some(item => item.id === selectedId)) clearSelectedRoom();
-      if (initial && !selectedId && rooms.length) await selectRoom(rooms[0].id);
+      if (initial && !selectedId && rooms.length && selectInitialRoom) await selectRoom(rooms[0].id);
       else if (initial && selectedId && rooms.some(item => item.id === selectedId)) await selectRoom(selectedId);
     } catch (error) { if (mounted(epoch) && revision === listRevision && error.name !== 'AbortError') listError = error.message; }
     finally { if (mounted(epoch) && revision === listRevision) { loadingRooms = false; renderRooms(); } }
@@ -2511,6 +2513,24 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function mount(targetHost) {
     unmount(); host = targetHost; lifecycle++;
     events = new AbortController(); requestController = new AbortController();
+    let handoff = null;
+    try { handoff = consumeHomeChatDraft(window.location.hash, window.sessionStorage); } catch { /* Unavailable storage must not block the workspace. */ }
+    const requestedRoom = handoff?.room || homeConversationId(window.location.hash);
+    if (requestedRoom) selectedId = requestedRoom;
+    else if (handoff) selectedId = '';
+    // Never submit from a navigation handoff or replace a draft already typed
+    // in this workspace. The user's next Send follows normal room approvals.
+    if (handoff) {
+      target = handoff.target;
+      const key = selectedId || '__new__', previous = drafts.get(key) || '';
+      drafts.set(key, previous ? previous + '\n\n' + handoff.text : handoff.text);
+    }
+    selectInitialRoom = !handoff && Boolean(selectedId || !currentDraft());
+    if (handoff || requestedRoom) {
+      const query = new URLSearchParams(window.location.hash.split('?')[1] || '');
+      query.delete('homeDraft'); query.delete('room');
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + '#synavique/chat' + (query.size ? '?' + query : ''));
+    }
     build(); const options = { signal: events.signal };
     root.addEventListener('click', event => {
       const button = event.target.closest?.('button[data-syn-action]');

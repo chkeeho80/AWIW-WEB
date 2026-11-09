@@ -1,156 +1,120 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { renderIcon } from './icons.js';
-import { composerRecentPreview } from './composer-recent.js';
-import { videoRecentWorkItem } from './composer-recent-video.js';
-import { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
-import { homeCatalogReady, homeVoiceReady, homeAppUpdateState, homeReadinessEnvironment } from './home-readiness.js';
+import { createHomeDeck } from './home-deck.js';
+import { createHomeDashboardData, homeDashboardWorkRows, homeDashboardTimestamp } from './home-dashboard-data.js';
+import { createHomeDashboardActions } from './home-dashboard-actions.js';
+import { homeAppUpdateState } from './home-readiness.js';
 
-registerMessages('home',{
-  en:{title:'What will you make?',idea:'Describe what you want to make…',start:'Start creating',resume:'Continue working',recent:'Recent results',allWorks:'Open a workspace',library:'View in library',running:'In progress',queue:'Open queue',noJobs:'No tasks running',environments:'Execution environments',manage:'Manage',registered:'Registered',unavailable:'Could not load this section',loading:'Loading…',noResults:'Your saved results will appear here.',noWorks:'Start a work above. Saved works will appear here.',image:'Image',video:'Video',prompt:'Prompt',music:'Music',voice:'Voice',film:'Film',open:'Open',check:'Check setup',ready:'Connected',unknown:'Not checked',reload:'Refresh',draft:'Saved work',quick:'Create with your local tools',status:'Check models and connections',settings:'AI connections',models:'Model Hub',textIdea:'Your idea opens in a new draft. Generation starts when you choose Generate.'},
-  ko:{title:'무엇을 만들까요?',idea:'만들고 싶은 장면이나 내용을 적으세요…',start:'만들기 시작',resume:'이어서 작업',recent:'최근 결과',allWorks:'작업 공간 열기',library:'라이브러리에서 보기',running:'진행 중',queue:'대기열 열기',noJobs:'진행 중인 작업이 없어요',environments:'실행 환경',manage:'관리',registered:'등록됨',unavailable:'이 영역을 불러오지 못했어요',loading:'불러오는 중…',noResults:'저장한 결과가 여기에 나타납니다.',noWorks:'위에서 작업을 시작하세요. 저장한 작업은 여기에 표시됩니다.',image:'이미지',video:'영상',prompt:'프롬프트',music:'음악',voice:'음성',film:'필름',open:'열기',check:'준비 상태 확인',ready:'연결됨',unknown:'확인 전',reload:'새로고침',draft:'저장한 작업',quick:'로컬 도구로 만들기',status:'모델과 연결 확인',settings:'AI 연결 설정',models:'모델 허브',textIdea:'새 초안으로 전달합니다. 생성 버튼을 눌러야 제작이 시작돼요.'}
+registerMessages('home', {
+ en: {image:'Image',video:'Video',character:'Character',sound:'Sound',direct:'Direct',civitai:'Civitai',recent:'Recent results',library:'Library',loading:'Loading…',unavailable:'Could not load this section',empty:'Your results will appear here.',newWork:'Start something new',saved:'Saved works',approved:'approved references',auto:'Auto preview · Click a card to pause',paused:'Paused · Move away to continue',selected:'Selected · Click again to open',reduced:'Motion reduced · Recent workspace',openImage:'Open Image studio',openVideo:'Open Video studio',openCharacter:'Open Character studio',openSound:'Open Music studio',openVoice:'Open Voice studio',openDirect:'Open Film',openCivitai:'Open Curate',openWork:'Continue work',synavique:'SYNAVIQUE',ask:'Ask your AI…',both:'Both',chatDraft:'Open draft in SYNAVIQUE',connected:'Connected',notConnected:'Not connected',unknown:'Not checked',usage:'Remaining subscription · Account-wide',usageUnknown:'Usage unavailable',environment:'Execution environment',manage:'Launcher',start:'Start',restart:'Restart',stop:'Stop',running:'Running',stopped:'Stopped',featured:'Civitai featured',curate:'Curate',cachedFeatured:'Featured images',noFeatured:'Open Curate to load featured images.',queue:'Queue',tasks:'Tasks',waiting:'Queued',refresh:'Refresh Home',audio:'Audio',update:'AWIW update available',allAreas:'All areas',views:'references',lastWork:'Latest work',errorAction:'The action could not be completed.'},
+ ko: {image:'이미지',video:'영상',character:'캐릭터',sound:'음악·음성',direct:'연출',civitai:'Civitai',recent:'최근 결과',library:'라이브러리',loading:'불러오는 중…',unavailable:'이 영역을 불러오지 못했어요',empty:'저장한 결과가 여기에 나타납니다.',newWork:'새 작업을 시작해 보세요',saved:'저장한 작업',approved:'승인된 참조',auto:'자동으로 넘겨 보는 중 · 카드를 누르면 멈춰요',paused:'잠시 멈춤 · 마우스를 치우면 이어서 넘겨요',selected:'선택됨 · 한 번 더 누르면 열어요',reduced:'움직임 줄이기 · 최근 영역',openImage:'이미지 스튜디오 열기',openVideo:'영상 스튜디오 열기',openCharacter:'캐릭터 스튜디오 열기',openSound:'음악 스튜디오 열기',openVoice:'음성 스튜디오 열기',openDirect:'필름 열기',openCivitai:'큐레이션 열기',openWork:'이어서 작업',synavique:'SYNAVIQUE',ask:'AI에게 물어보기…',both:'함께',chatDraft:'SYNAVIQUE에서 초안 열기',connected:'연결됨',notConnected:'연결 안 됨',unknown:'확인 전',usage:'남은 구독 사용량 · 계정 전체 기준',usageUnknown:'사용량 확인 불가',environment:'실행 환경',manage:'실행 환경',start:'시작',restart:'재시작',stop:'중지',running:'실행 중',stopped:'중지됨',featured:'Civitai 피처드',curate:'큐레이션',cachedFeatured:'캐시된 추천 이미지',noFeatured:'큐레이션에서 피처드 이미지를 불러오세요.',queue:'대기열',tasks:'작업',waiting:'대기',refresh:'홈 새로고침',audio:'오디오',update:'새 AWIW 버전이 있어요',allAreas:'모든 영역',views:'참조',lastWork:'최근 작업',errorAction:'작업을 완료하지 못했습니다.'}
 });
-const tr=key=>t('home.'+key),id=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value);
+const tr=key=>t('home.'+key);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const timestamp=row=>Math.max(0,...['updatedAt','savedAt','createdAt','modified'].map(key=>Date.parse(row?.[key])||0));
-const valid=row=>row&&id(row.id)&&!row.deletedAt&&!row.purgedAt&&!row.trashed;
-const kinds=['image','video','prompt','music','voice'];
-const text=(en,ko)=>getLocale()==='ko'?ko:en;
+const domains=['image','video','character','sound','direct','civitai'];
+const routes={image:'#composer/image',video:'#composer/video',character:'#composer/character-studio',sound:'#composer/music',direct:'#director/film',civitai:'#civitai/curate'};
+const labels={image:'openImage',video:'openVideo',character:'openCharacter',sound:'openSound',direct:'openDirect',civitai:'openCivitai'};
+const stamp=homeDashboardTimestamp;
+const link=(href,label,cls='')=>`<a class="${cls}" href="${esc(href)}">${esc(label)}</a>`;
+const pct=job=>{const p=job?.progress;if(!p||p.completed==null||!(Number(p.total)>0))return null;return Math.min(100,Math.max(0,Number(p.completed)/Number(p.total)*100));};
+const duration=value=>Number.isFinite(Number(value))&&Number(value)>0?`${Math.floor(Number(value)/60)}:${String(Math.floor(Number(value)%60)).padStart(2,'0')}`:'';
+const thumbnail=row=>{
+ const path='/api/gallery/images/'+encodeURIComponent(row.id)+'/thumbnail';
+ if(typeof row.thumbnailUrl!=='string')return path;
+ try{const url=new URL(row.thumbnailUrl,'http://localhost');return url.origin==='http://localhost'&&url.pathname===path&&!url.hash&&[...url.searchParams.keys()].every(key=>key==='v')?url.pathname+url.search:path;}catch{return path;}
+};
+const when=value=>value&&stamp({updatedAt:value})?new Date(value).toLocaleDateString(getLocale(),{month:'short',day:'numeric'}):'';
+// Kept as a small compatibility projection for existing dashboard consumers.
+export function homeWorkRows({video=[],director=[],cached=[]}={}){return homeDashboardWorkRows({video,director,cached}).slice(0,5);}
 
-export function homeWorkRows({video=[],director=[],cached=[]}={}) {
-  const rows=[...video.filter(valid).map(videoRecentWorkItem).map(row=>({...row,kind:'video',title:row.name||row.title,href:'#composer/video?'+new URLSearchParams({project:row.id})})),
-    ...director.filter(valid).map(row=>({...row,kind:'film',title:row.title||row.name,href:'#director/film?'+new URLSearchParams({project:row.id})})),...cached.filter(valid)];
-  const seen=new Set();return rows.filter(row=>row.href&&!seen.has(row.kind+':'+row.id)&&(seen.add(row.kind+':'+row.id),true)).sort((a,b)=>timestamp(b)-timestamp(a)).slice(0,5);
-}
-
-function readCachedWorks(storage){
-  const rows=[];
-  // Use only already-present browser summaries; do not download every full
-  // authoring collection merely to display the dashboard.
-  for(const kind of ['image','music','voice'])try{
-    const raw=storage?.getItem('awiw.composer.works.'+kind+'.v1');if(!raw||raw.length>2_000_000)continue;
-    const value=JSON.parse(raw);for(const row of (value?.state?.items||[]).filter(valid).sort((a,b)=>timestamp(b)-timestamp(a)).slice(0,5)){
-      const route=kind==='image'&&row.snapshot?.editorVisible?'edit/image':'composer/'+kind;
-      const projected=kind==='image'?imageRecentWorkItem(row):row;
-      rows.push({...projected,kind,title:row.title,href:'#'+route+'?'+new URLSearchParams({work:row.id})});
-    }
-  }catch{/* A dashboard never repairs or rewrites saved authoring data. */}
-  return rows;
-}
-
-function previewMarkup(row){
-  const preview=composerRecentPreview(row),assetId=row.thumbnailAssetId||row.preview?.assetId;
-  const src=id(assetId)?'/api/gallery/images/'+encodeURIComponent(assetId)+'/thumbnail':preview?.type==='image'?preview.src:preview?.poster;
-  if(src)return `<img src="${esc(src)}" alt="" loading="lazy">`;
-  if(preview?.type==='video')return `<video data-home-work-video src="${esc(preview.src)}" muted playsinline preload="metadata" aria-label="${esc(row.title)}"></video>`;
-  if(preview?.type==='text')return `<span class="home-work-text">${esc(preview.text)}</span>`;
-  return renderIcon(row.kind==='video'||row.kind==='film'?'video':row.kind==='music'||row.kind==='voice'?'music':'image',{size:36});
-}
-
-export function createHomeWorkspace({openMedia,start,fetcher=(...args)=>fetch(...args),storage}={}) {
-  if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
-  let root,controller,serial=0,kind='video',media=[],works=[],jobs=[],environments=[],errors=new Set(),loading=new Set(),readiness={},appUpdate=null;
-  const workSources={video:[],director:[]},imagePreviews=new Map();
-  const projectWorks=()=>homeWorkRows({...workSources,cached:readCachedWorks(storage)}).map(row=>imagePreviews.has(row.id)?{...row,...imagePreviews.get(row.id)}:row);
-  const link=(href,label,cls='')=>`<a class="${cls}" href="${esc(href)}">${esc(label)}</a>`;
-  function render(){return `<div class="home-workspace"><div class="home-main"><section class="home-create"><h1>${tr('title')}</h1><form data-home-create><textarea data-home-idea maxlength="2000" aria-label="${tr('idea')}" placeholder="${tr('idea')}"></textarea><div class="home-create-actions"><div class="home-kinds" role="group" aria-label="${tr('quick')}">${kinds.map(value=>`<button type="button" data-home-kind="${value}" aria-pressed="${value===kind}">${tr(value)}</button>`).join('')}</div><button type="submit" class="button primary">${tr('start')}${renderIcon('move-right',{size:17})}</button></div></form><p class="home-create-note">${tr('textIdea')}</p></section><section class="home-works"><header><h2>${tr('resume')}</h2>${link('#composer/video',tr('allWorks'))}</header><div data-home-works aria-live="polite"></div></section><section class="home-results"><header><h2>${tr('recent')}</h2>${link('#assets/images',tr('library'))}</header><div data-home-results></div></section></div><aside class="home-aside"><section class="home-status-card"><header><h2>${tr('running')}</h2>${link('#tasks/all',tr('queue'))}</header><div data-home-jobs></div></section><section class="home-status-card"><header><h2>${text('Feature readiness','기능 준비 상태')}</h2><button type="button" class="home-status-refresh" data-home-refresh aria-label="${tr('reload')}" title="${tr('reload')}">${renderIcon('refresh-cw',{size:16})}</button></header><div data-home-environments></div><div data-home-readiness></div></section><section class="home-status-card"><header><h2>${text('Things to know','알아둘 것')}</h2>${link('#activity/all',text('Records','기록'))}</header><div data-home-notices></div></section></aside></div>`;}
-  function paint(section){if(!root)return;
-    const empty=(key,message)=>`<p class="home-empty">${tr(loading.has(key)?'loading':errors.has(key)?'unavailable':message)}</p>`;
-    if(!section||section==='works')root.querySelector('[data-home-works]').innerHTML=works.length?`<div class="home-work-grid">${works.map(row=>`<a class="home-work-card" href="${esc(row.href)}"><span class="home-work-thumbnail">${previewMarkup(row)}<span class="home-work-kind">${esc(tr(row.kind))}</span></span><strong>${esc(row.title||tr('draft'))}</strong><small>${timestamp(row)?esc(new Date(timestamp(row)).toLocaleDateString(getLocale())):tr('draft')}</small></a>`).join('')}</div>`:empty('works','noWorks');
-    if(!section||section==='media')root.querySelector('[data-home-results]').innerHTML=media.length?`<div class="home-result-grid">${media.map(row=>`<button class="home-result-card" type="button" data-home-asset="${esc(row.id)}" data-home-media="${esc(row.mediaType)}" aria-label="${esc(row.name||row.file)}">${row.mediaType==='audio'?renderIcon('music',{size:30}):`<img src="/api/gallery/images/${encodeURIComponent(row.id)}/thumbnail" alt="" loading="lazy">`}<span>${esc(row.name||row.file)}</span></button>`).join('')}</div>`:empty('media','noResults');
-    if(!section||section==='jobs')root.querySelector('[data-home-jobs]').innerHTML=jobs.length?jobs.map(row=>{const progress=row.progress,total=Number(progress?.total),done=Number(progress?.completed),known=total>0&&Number.isFinite(done),pct=known?Math.min(100,Math.max(0,done/total*100)):null;return `<a class="home-job" href="#tasks/all?id=${encodeURIComponent(row.id)}"><strong>${esc(row[getLocale()==='ko'?'titleKo':'titleEn']||row.titleEn||row.titleKo||row.id)}</strong><small>${esc(row.target||row.phase||'')}</small>${pct!==null?`<progress max="100" value="${pct}" aria-label="${esc(row.target||row.phase||tr('running'))}"></progress><span>${Math.floor(pct)}%</span>`:''}</a>`;}).join(''):empty('jobs','noJobs');
-    if(!section||section==='environments'){
-      const environment=homeReadinessEnvironment(environments);
-      root.querySelector('[data-home-environments]').innerHTML=environment
-        ? `<a class="home-environment" href="#comfy/launcher" title="${esc(tr('manage'))}"><span>${esc(environment.name)}</span>${renderIcon('arrow-up-right',{size:14})}</a>`
-        : `<a class="home-environment" href="#comfy/launcher"><span>${tr(loading.has('environments')?'loading':errors.has('environments')?'unavailable':'check')}</span>${renderIcon('arrow-up-right',{size:14})}</a>`;
-    }
-    if(!section||section==='readiness')root.querySelector('[data-home-readiness]').innerHTML=[
-      ['image',text('Image generation','이미지 생성'),'#composer/image'],['video',text('Video generation','영상 생성'),'#composer/video'],
-      ['music',text('Music generation','음악 생성'),'#composer/music'],['tts',text('Voice generation','음성 생성'),'#composer/voice'],
-      ['stt',text('Transcription','받아쓰기'),'#composer/voice'],['local',text('Local AI assistant','로컬 AI 도우미'),'#settings/ai-connections']
-    ].map(([key,label,href])=>`<a class="home-readiness-row" href="${href}" data-home-feature="${key}"><span>${label}</span><small class="${readiness[key]===true?'is-ready':''}">${readiness[key]===undefined?tr(loading.has('readiness')?'loading':'unknown'):readiness[key]===true?text('Available','사용 가능'):text('Check setup','준비 필요')}</small></a>`).join('');
-    if(!section||section==='notices'){
-      const state=homeAppUpdateState(appUpdate),label={available:text('Update available','새 버전 있음'),current:text('Up to date','최신 버전'),checking:text('Checking…','확인 중…'),error:text('Last check failed','마지막 확인 실패'),unknown:tr(loading.has('notices')?'loading':'unknown')}[state];
-      root.querySelector('[data-home-notices]').innerHTML=`<a class="home-notice" href="#settings/updates"><span>AWIW ${text('updates','업데이트')}</span><small class="${state==='available'?'is-update':''}">${label}</small></a><a class="home-notice" href="#comfy/updates"><span>ComfyUI ${text('updates','업데이트')}</span><small>${text('Review updates','업데이트 보기')}</small></a><a class="home-notice" href="#civitai/updates"><span>Civitai ${text('news and updates','소식 · 업데이트')}</span><small>${text('View','보기')}</small></a>`;
-    }
-    root.dataset.homeState=loading.size?'loading':errors.size?'partial':'ready';
-    for(const [key,attribute] of [['works','works'],['media','results'],['jobs','jobs'],['environments','environments'],['readiness','readiness'],['notices','notices']]){
-      const target=root.querySelector('[data-home-'+attribute+']');target.dataset.state=loading.has(key)?'loading':errors.has(key)?'error':'ready';target.setAttribute('aria-busy',String(loading.has(key)));
-    }
+export function createHomeWorkspace({navigate=(category,leaf)=>{globalThis.location.hash=category+'/'+leaf;},openMedia,fetcher=(...args)=>fetch(...args),storage}={}) {
+ if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
+ let root=null,data=null,actions=null,deck=null,snapshot=null,refreshTimer=null,busy=false,deckTouched=false;
+ const rendered=new Map();
+ const html=(selector,value)=>{const node=root?.querySelector(selector);if(node&&rendered.get(selector)!==value){node.innerHTML=value;rendered.set(selector,value);}};
+ const empty=(key,message)=>`<p class="home-empty">${esc(tr((snapshot?.loading?.includes(key)||key==='featured'&&snapshot?.loading?.includes('featuredQuery'))?'loading':snapshot?.errors?.[key]?'unavailable':message))}</p>`;
+ function render(){
+  const date=new Date().toLocaleDateString(getLocale(),{month:'long',day:'numeric',weekday:'long'});
+  return `<div class="home-workspace"><div class="home-main" data-home-main><header class="home-top"><h1>${esc(date)}</h1><span class="home-top-note" data-home-today></span><div class="home-cycle"><span class="home-cycle-hint" data-home-cycle-hint>${tr('auto')}</span><div class="home-dots" aria-label="${esc(tr('lastWork'))}">${domains.map((key,i)=>`<button type="button" class="home-dot" data-home-dot="${i}" aria-label="${esc(tr(key))}" aria-pressed="${i===0}"></button>`).join('')}</div><button type="button" class="home-refresh" data-home-refresh title="${tr('refresh')}" aria-label="${tr('refresh')}">${renderIcon('refresh-cw',{size:15})}</button></div></header><div class="home-deck" data-home-deck>${domains.map((key,i)=>`<article class="home-domain${i===0?' is-active':''}" data-home-card="${key}" tabindex="0" role="button" aria-label="${esc(tr(key))}" aria-expanded="${i===0}">${key==='character'?'<div class="home-character-art" data-home-character-art aria-hidden="true"></div>':`<img class="home-domain-art" src="/public/home/home-bg-${key}.svg?v=1a" alt="" loading="eager" fetchpriority="high">`}<div class="home-domain-vertical" aria-hidden="true"><small>${String(i+1).padStart(2,'0')}</small><b>${esc(tr(key))}</b></div><div class="home-domain-mini" aria-hidden="true"><b data-home-mini="${key}">${tr('newWork')}</b><span data-home-mini-meta="${key}"></span></div><div class="home-domain-full"><small>${String(i+1).padStart(2,'0')}</small><h2>${esc(tr(key))}</h2><div class="home-domain-summary" data-home-summary="${key}">${tr('newWork')}</div><div class="home-domain-meta" data-home-meta="${key}"></div><button class="home-domain-open" type="button" data-home-open="${key}" tabindex="${i===0?0:-1}"><span data-home-open-label="${key}">${tr(labels[key])}</span>${renderIcon('move-right',{size:15})}</button></div><div class="home-domain-timer" aria-hidden="true"></div><div class="home-domain-progress" data-home-card-progress="${key}" hidden></div></article>`).join('')}</div><section class="home-results"><header class="home-section-header"><h2>${tr('recent')}</h2><span class="home-results-count">${tr('allAreas')}</span>${link('#assets/images',tr('library')+' →')}</header><div class="home-result-grid" data-home-results></div></section></div><aside class="home-aside"><div data-home-notice hidden></div><section class="home-chat-section"><header class="home-section-header"><h2>SYNAVIQUE</h2><a href="#synavique/chat" data-home-room></a></header><form class="home-quick-chat" data-home-chat><input type="text" maxlength="2000" aria-label="${tr('ask')}" placeholder="${tr('ask')}"><select aria-label="AI" data-home-chat-target><option value="both">@${tr('both')}</option><option value="codex">@Codex</option><option value="claude">@Claude</option></select><button type="submit" title="${tr('chatDraft')}" aria-label="${tr('chatDraft')}">${renderIcon('arrow-up-right',{size:16})}</button></form><div class="home-provider-list" data-home-providers></div><p class="home-caption">${tr('usage')}</p></section><section><header class="home-section-header"><h2>${tr('environment')}</h2>${link('#comfy/launcher',tr('manage')+' →')}</header><div data-home-environment></div><p class="home-caption home-error" data-home-action-error role="status" hidden></p></section><section><header class="home-section-header"><h2>${tr('featured')}</h2><span class="home-featured-count" data-home-featured-count hidden></span>${link('#civitai/curate',tr('curate')+' →')}</header><p class="home-caption" data-home-featured-caption>${tr('cachedFeatured')}</p><div data-home-featured></div></section><section class="home-queue-section" data-home-queue hidden><header class="home-section-header"><h2>${tr('queue')}</h2><span class="home-caption" data-home-job-count></span>${link('#tasks/all',tr('tasks')+' →')}</header><div data-home-jobs></div></section></aside></div>`;
+ }
+ function routeFor(key){const work=snapshot?.domains?.[key]?.latestWork;return work?.href||routes[key];}
+ function openDomain(key){const href=routeFor(key);if(!href)return;const [category,...tail]=href.replace(/^#/,'').split('/');navigate(category,tail.join('/'));}
+ function paintDeck(state){
+  if(!root)return;
+  root.dataset.homeDeckMode=state.mode;root.dataset.homeActive=state.key;
+  for(const [i,card] of [...root.querySelectorAll('[data-home-card]')].entries()){
+   const active=i===state.index;
+   card.classList.toggle('is-active',active);card.classList.toggle('is-selected',active&&state.mode==='selected');card.classList.toggle('is-auto',active&&state.mode==='auto'&&!state.reducedMotion);card.classList.toggle('is-paused',state.paused);card.setAttribute('aria-expanded',String(active));
+   card.querySelector('[data-home-open]').tabIndex=active?0:-1;card.querySelector('.home-domain-full').setAttribute('aria-hidden',String(!active));
+   if(active){const bar=card.querySelector('.home-domain-timer');bar.style.animation='none';card.style.setProperty('--home-remaining',state.remaining+'ms');card.style.setProperty('--home-timer-from',String(state.progress));void bar.offsetWidth;bar.style.animation='';}
   }
-  async function load(){if(!root)return;const own=++serial;controller?.abort();controller=new root.ownerDocument.defaultView.AbortController();const signal=controller.signal;
-    errors=new Set();loading=new Set(['media','jobs','environments','works','readiness','notices']);let workPending=2;
-    readiness={};appUpdate=null;
-    imagePreviews.clear();works=projectWorks();paint();
-    const read=async(path,key,accept)=>{
-      const request=new root.ownerDocument.defaultView.AbortController();
-      const abort=()=>request.abort();signal.addEventListener('abort',abort,{once:true});
-      const timeout=setTimeout(()=>request.abort(),15_000);
-      try{
-        const response=await fetcher(path,{signal:request.signal,cache:'no-store'});if(!response.ok)throw new Error('read');
-        const payload=await response.json(),items=payload?.items??payload?.data?.items;
-        if(!Array.isArray(items))throw new Error('items');
-        if(root&&own===serial)accept(items);
-      }catch(error){if(root&&own===serial&&!signal.aborted)errors.add(key);}
-      finally{
-        clearTimeout(timeout);signal.removeEventListener('abort',abort);
-        if(root&&own===serial){if(key!=='works'||!--workPending)loading.delete(key);paint(key);}
-      }
-    };
-    // Each section is useful independently: a slow owner must never hold back
-    // already-returned results, saved works, or connection summaries.
-    const environmentRead=read('/api/comfy/environments','environments',items=>{environments=items.slice(0,5);});
-    await Promise.allSettled([
-      read('/api/gallery/images?mediaType=all&availability=available&limit=9&offset=0','media',items=>{media=items.filter(valid).slice(0,9);}),
-      read('/api/activity/work?limit=3','jobs',items=>{jobs=items.filter(row=>typeof row.id==='string'&&row.id.length>0&&row.id.length<2000).slice(0,3);}),
-      environmentRead,loadSupport(own,signal,environmentRead),
-      ...['video','director'].map(source=>read(source==='video'?'/api/comfy/video/projects':'/api/director/projects','works',items=>{workSources[source]=items;works=projectWorks();}))
-    ]);
-    if(root&&own===serial)await hydrateImages(own,signal);
+  for(const [i,dot] of [...root.querySelectorAll('[data-home-dot]')].entries())dot.setAttribute('aria-pressed',String(i===state.index));
+  root.querySelector('[data-home-cycle-hint]').textContent=tr(state.reducedMotion?'reduced':state.mode==='selected'?'selected':state.paused?'paused':'auto');
+ }
+ function paintCards(){
+  for(const key of domains){
+   const domain=snapshot.domains?.[key]||{},work=domain.latestWork;
+   const title=key==='civitai'?(snapshot.featured.items.length?snapshot.featured.items.length+' · '+tr('featured'):tr('curate')):work?.title||tr('newWork');
+   html(`[data-home-mini="${key}"]`,esc(title));html(`[data-home-summary="${key}"]`,esc(title));
+   const meta=[];
+   if(work?.updatedAt&&stamp(work))meta.push(when(work.updatedAt));
+   if(domain.count!==null&&domain.count!==undefined)meta.push(`${domain.count} ${tr('saved')}`);
+   if(key==='character'&&domain.approvedCount!=null)meta.push(`${domain.approvedCount} ${tr('approved')}`);
+   if(work?.model&&!/^[a-z0-9-]{30,}$/i.test(work.model))meta.push(work.model.replace(/^.*[\\/]/,'').replace(/\.safetensors$/,''));
+   html(`[data-home-mini-meta="${key}"]`,esc(meta[0]||''));html(`[data-home-meta="${key}"]`,meta.slice(0,3).map(value=>`<span>${esc(value)}</span>`).join(''));
+   html(`[data-home-open-label="${key}"]`,esc(work?tr('openWork'):key==='sound'&&work?.kind==='voice'?tr('openVoice'):tr(labels[key])));
+   const job=snapshot.jobs.find(row=>{const type=String(row.route||row.action||row.type||row.kind||row.domain||'');return key==='sound'?/music|voice|audio/i.test(type):key==='direct'?/director|influencer|film/i.test(type):new RegExp(key,'i').test(type);});
+   const progress=root.querySelector(`[data-home-card-progress="${key}"]`),value=pct(job);progress.hidden=value===null;progress.style.setProperty('--home-progress',String((value||0)/100));
   }
-  async function loadSupport(own,signal,environmentRead){
-    const current=()=>root&&own===serial&&!signal.aborted;
-    const inspect=async(path,accept)=>{
-      const request=new AbortController(),abort=()=>request.abort();signal.addEventListener('abort',abort,{once:true});
-      const timer=setTimeout(abort,12_000);
-      try{const response=await fetcher(path,{signal:request.signal,cache:'no-store'});if(!response.ok)return;const data=await response.json();if(current())accept(data);}
-      catch{/* An unavailable owner stays unconfirmed, never falsely ready. */}
-      finally{clearTimeout(timer);signal.removeEventListener('abort',abort);if(current())paint('readiness');}
-    };
-    const update=inspect('/api/app/updates',value=>{appUpdate=value;}).finally(()=>{if(current()){loading.delete('notices');paint('notices');}});
-    const local=inspect('/api/prompts/ai/status',value=>{if(typeof value.runtime?.ready==='boolean')readiness.local=value.runtime.ready;});
-    const voice=inspect('/api/voice/catalog',value=>{if(value.tts||value.ttsModels||value.cosy)readiness.tts=homeVoiceReady(value,'tts');if(value.stt||value.asr||value.whisper)readiness.stt=homeVoiceReady(value,'stt');});
-    await environmentRead;
-    const environment=homeReadinessEnvironment(environments);
-    // Inspect one connected environment or the registered new-work default.
-    // On first launch the connection summary may still be unchecked even
-    // though the engine is running. Catalog owners check readiness without
-    // starting an engine, scanning every environment or submitting a workflow.
-    const catalogs=environment?['image','video','music'].map(kind=>inspect(`/api/comfy/environments/${encodeURIComponent(environment.id)}/${kind}/catalog`,value=>{if(Array.isArray(value.recipes))readiness[kind]=homeCatalogReady(value);})):[];
-    await Promise.allSettled([local,voice,update,...catalogs]);
-    if(current()){loading.delete('readiness');paint('readiness');}
+  const character=snapshot.domains?.character||{},total=Math.max(7,Math.min(9,character.approvedCount||0));
+  html('[data-home-character-art]',Array.from({length:total},(_,i)=>`<span class="${i<(character.approvedCount||0)?'is-approved':''}">${i<(character.approvedCount||0)?'<img class="home-reference-avatar" src="/public/home/home-reference-person.svg" alt="">':''}</span>`).join(''));
+ }
+ function paintMedia(){html('[data-home-results]',snapshot.assets.length?snapshot.assets.slice(0,8).map(row=>`<button type="button" class="home-result-card" data-home-asset="${esc(row.id)}" data-home-media="${esc(row.mediaType)}" title="${esc(row.name||row.file)}" aria-label="${esc(row.name||row.file)}">${row.mediaType==='audio'?renderIcon('music',{size:32}):`<img src="${esc(thumbnail(row))}" alt="" loading="lazy" decoding="async">`}${row.mediaType==='video'?`<span class="home-result-badge">▶ ${esc(duration(row.durationSeconds||row.duration))}</span>`:row.mediaType==='audio'?`<span class="home-result-badge">${tr('audio')}</span>`:''}<span class="home-result-title">${esc(row.name||row.file)}</span></button>`).join(''):empty('assets','empty'));}
+ function paintProviders(){
+  html('[data-home-providers]',snapshot.synavique.providers.map(provider=>`<a class="home-provider" data-provider="${provider.id}" href="#settings/ai-connections" title="${esc(provider.usageLabel||tr('usageUnknown'))}"><span class="home-provider-avatar">${provider.id==='codex'?'Cx':'Cl'}</span><span class="home-provider-name">${provider.label}</span><span class="home-provider-status">${tr(provider.connected===true?'connected':provider.connected===false?'notConnected':'unknown')}</span><span class="home-usage-bar"><i style="width:${provider.remainingPercent??0}%"></i></span><span class="home-usage-value">${provider.remainingPercent===null?'—':Math.round(provider.remainingPercent)+'%'}</span></a>`).join(''));
+  const room=root.querySelector('[data-home-room]');room.textContent=snapshot.synavique.latestRoom?.title||tr('openWork');room.title=room.textContent;room.href=snapshot.synavique.latestRoom?'#synavique/chat?'+new URLSearchParams({room:snapshot.synavique.latestRoom.id}):'#synavique/chat';
+ }
+ function paintEnvironment(){
+  const env=snapshot.environment,resource=snapshot.resource,nativeStopped=env?.runtimeChecked===true&&(!env.runtime||env.runtime.state==='stopped'),online=env?.status==='running'||env?.connected&&!(nativeStopped&&env.ownership==='internal'),confirmedStopped=nativeStopped&&!online,used=resource?.vramUsedGB,total=resource?.vramTotalGB;
+  const memory=used!=null&&total>0?`VRAM ${used.toFixed(1)} / ${total.toFixed(1)} GiB`:'VRAM —';
+  const elapsed=env?.startedAt?Math.max(0,Math.floor((Date.now()-Date.parse(env.startedAt))/60000)):0;
+  html('[data-home-environment]',env?`<div class="home-environment-box"><div class="home-environment-title"><span class="home-status-dot${online?' is-online':''}"></span><strong title="${esc(env.name)}">${esc(env.name)}</strong><small>${tr(online?'running':confirmedStopped?'stopped':'unknown')}${online&&elapsed?' · '+(elapsed>=60?Math.floor(elapsed/60)+'h ':'')+elapsed%60+'m':''}</small></div><div class="home-vram-bar" aria-label="${esc(memory)}"><i style="width:${total>0?Math.min(100,used/total*100):0}%"></i></div><div class="home-environment-footer"><span>${memory}</span>${['remote','external'].includes(env.type)?link('#comfy/launcher',tr('manage')):online?env.owned?`<button type="button" data-home-env="restart"${busy?' disabled':''}>${tr('restart')}</button><button type="button" data-home-env="stop"${busy?' disabled':''}>${tr('stop')}</button>`:link('#comfy/launcher',tr('manage')):confirmedStopped?`<button type="button" data-home-env="start"${busy?' disabled':''}>${tr('start')}</button>`:link('#comfy/launcher',tr('manage'))}</div></div>`:empty('environments','unknown'));
+ }
+ function paintFeatured(){
+  const items=snapshot.featured.items.filter(item=>item.previewUrl);
+  html('[data-home-featured]',items.length?`<div class="home-featured-grid">${items.map(item=>`<a class="home-featured" href="#civitai/curate?image=${item.id}" title="${esc(item.username)}" aria-label="Civitai · ${esc(item.username||item.id)}"><img src="${esc(item.previewUrl)}" alt="" loading="lazy" decoding="async"></a>`).join('')}</div>`:empty('featured','noFeatured'));
+  const count=root.querySelector('[data-home-featured-count]');count.hidden=!items.length;count.textContent=String(items.length);
+  root.querySelector('[data-home-featured-caption]').textContent=tr('cachedFeatured')+(snapshot.featured.updatedAt?' · '+when(snapshot.featured.updatedAt):'');
+ }
+ function paintJobs(){
+  const queue=root.querySelector('[data-home-queue]');queue.hidden=!snapshot.jobs.length;
+  root.querySelector('[data-home-job-count]').textContent=String(snapshot.jobs.length);
+  html('[data-home-jobs]',snapshot.jobs.map(job=>{const value=pct(job);return `<a class="home-job" href="#tasks/all?id=${encodeURIComponent(job.id)}"><span class="home-status-dot"></span><span class="home-job-title">${esc(job[getLocale()==='ko'?'titleKo':'titleEn']||job.titleEn||job.titleKo||job.target||job.id)}</span><small>${value!==null?Math.floor(value)+'%':job.status==='queued'?tr('waiting'):tr('running')}</small></a>${value!==null?`<div class="home-job-track"><i style="width:${value}%"></i></div>`:''}`;}).join(''));
+ }
+ function paint(value){if(!root)return;snapshot=value;paintCards();paintMedia();paintProviders();paintEnvironment();paintFeatured();paintJobs();
+  if(deck&&!deckTouched&&deck.getState().reducedMotion&&deck.getState().mode==='auto'){
+   const latest=domains.map((key,index)=>({index,time:stamp(value.domains?.[key]?.latestWork)})).sort((a,b)=>b.time-a.time)[0];
+   if(latest?.time&&latest.index!==deck.getState().index){deck.select(latest.index);deck.resume();}
   }
-  async function hydrateImages(own,signal){
-    const queue=works.filter(row=>row.kind==='image'&&!row.preview&&imageRecentWorkRequests(row).length);
-    const worker=async()=>{while(queue.length&&root&&own===serial&&!signal.aborted){
-      const row=queue.shift(),jobs=[];
-      for(const request of imageRecentWorkRequests(row)){
-        if(!root||own!==serial||signal.aborted)return;
-        try{
-          const response=await fetcher(`/api/comfy/environments/${encodeURIComponent(request.environmentId)}/image/jobs/${encodeURIComponent(request.promptId)}?view=recent`,{signal,cache:'no-store'});
-          if(!response.ok)continue;const value=await response.json(),job=value.job||value;
-          if(job.promptId!==request.promptId||job.environmentId!==request.environmentId)continue;
-          jobs.push(job);const item=imageRecentWorkItem(row,jobs);
-          if(!item.preview)continue;
-          if(!root||own!==serial||signal.aborted)return;
-          imagePreviews.set(row.id,{preview:item.preview,previewStatus:item.previewStatus});works=projectWorks();paint('works');break;
-        }catch(error){if(signal.aborted||error.name==='AbortError')return;}
-      }
-    }};
-    await Promise.allSettled([worker(),worker()]);
-  }
-  function seekPreview(event){const video=event.target;if(video.matches?.('[data-home-work-video]')&&Number.isFinite(video.duration)&&video.duration>0)try{video.currentTime=Math.min(.1,video.duration/2);}catch{/* Display only the first decoded frame. */}}
-  function mount(element){unmount();root=element;root.innerHTML=render();paint();root.addEventListener('loadedmetadata',seekPreview,true);root.onclick=event=>{const select=event.target.closest('[data-home-kind]');if(select){kind=select.dataset.homeKind;for(const button of root.querySelectorAll('[data-home-kind]'))button.setAttribute('aria-pressed',String(button.dataset.homeKind===kind));}const asset=event.target.closest('[data-home-asset]');if(asset)openMedia?.(asset.dataset.homeAsset,{mediaType:asset.dataset.homeMedia});if(event.target.closest('[data-home-refresh]'))void load();};root.querySelector('form').onsubmit=event=>{event.preventDefault();start?.(kind,root.querySelector('[data-home-idea]').value.trim());};void load();}
-  function unmount(){serial++;controller?.abort();if(root){root.removeEventListener('loadedmetadata',seekPreview,true);root.onclick=null;const form=root.querySelector('form');if(form)form.onsubmit=null;}root=null;}
-  return{render,mount,unmount};
+  const notice=root.querySelector('[data-home-notice]'),available=homeAppUpdateState(value.updates)==='available';notice.hidden=!available;if(available)html('[data-home-notice]',link('#settings/updates',tr('update'),'home-notice'));
+  root.dataset.homeState=value.loading.length?'loading':Object.keys(value.errors).length?'partial':'ready';
+ }
+ function showError(message){const node=root?.querySelector('[data-home-action-error]');if(node){node.textContent=message;node.hidden=!message;}}
+ function click(event){
+  if(event.target.closest('[data-home-card],[data-home-dot]'))deckTouched=true;
+  const asset=event.target.closest('[data-home-asset]');if(asset)openMedia?.(asset.dataset.homeAsset,{mediaType:asset.dataset.homeMedia});
+  if(event.target.closest('[data-home-refresh]'))void data.refresh();
+  const button=event.target.closest('[data-home-env]');if(button&&snapshot?.environment&&!busy){busy=true;showError('');paintEnvironment();void actions.executeEnvironment(button.dataset.homeEnv,snapshot.environment).finally(()=>{busy=false;if(root)paintEnvironment();});}
+ }
+ function submit(event){if(!event.target.matches('[data-home-chat]'))return;event.preventDefault();const input=event.target.querySelector('input'),target=event.target.querySelector('select').value;if(input.value.trim())actions.openChatDraft(input.value.trim(),target,snapshot?.synavique.latestRoom?.id||'');}
+ function mount(element){unmount();root=element;rendered.clear();root.innerHTML=render();root.addEventListener('click',click);root.addEventListener('submit',submit);
+  actions=createHomeDashboardActions({navigate,fetcher,onRefresh:()=>data.refresh(),onError:showError});
+  data=createHomeDashboardData({fetcher,storage,onChange:paint});
+  deck=createHomeDeck({root,onOpen:openDomain,onChange:paintDeck});deck.start();void data.start();
+  // Only refresh lightweight existing summaries while Home is visible. The
+  // loader aborts/stales old replies; live input/card DOM never gets replaced.
+  refreshTimer=setInterval(()=>{if(root&&!root.ownerDocument.hidden&&!busy)void data.refreshLive();},3000);
+ }
+ function unmount(){clearInterval(refreshTimer);refreshTimer=null;deck?.dispose();deck=null;data?.stop();data=null;actions?.dispose();actions=null;if(root){root.removeEventListener('click',click);root.removeEventListener('submit',submit);}root=null;snapshot=null;rendered.clear();busy=false;deckTouched=false;}
+ return {render,mount,unmount};
 }

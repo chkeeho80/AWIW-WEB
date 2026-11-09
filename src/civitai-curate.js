@@ -32,6 +32,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   state.featuredPages = [];
   state.queryProgress = null; state.queryInterrupted = false;
   let headerNew;
+  let homeImageEntry = null;
   let host, controller, requests, epoch = 0, detailEpoch = 0, feedScroll = 0, returnImage = 0;
   const sidebarScroll = { library: 0, rules: 0 };
   const api = async (path, body, method = body ? 'POST' : 'GET', signal = requests?.signal) => { const generation = epoch; const response = await fetch('/api/civitai/curate/' + path, { method, signal, headers: body ? { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' } : {}, ...(body ? { body: JSON.stringify(body) } : {}) }); const data = await response.json(); if (generation !== epoch) { if (path === 'query' && data.jobId) cancelRemoteQuery(data.jobId); throw new DOMException('Navigation changed.', 'AbortError'); } if (!response.ok) { const error = new Error(data.error?.message || 'The feed request failed.'); error.statusCode = response.status; throw error; } return data; };
@@ -650,7 +651,8 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   }
   async function loadLibrary() {
     if (!contentRatings.configured) { paint(); return; }
-    const generation = epoch;
+    const generation = epoch, entry = homeImageEntry;
+    homeImageEntry = null;
     // The provider's catalog is optional enrichment. Local feeds and their cached
     // pages must not wait for this network request before becoming usable.
     void api('catalog').then(catalog => {
@@ -665,6 +667,22 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     const latest = feeds.items.find(item => item.id === state.feed.id), changed = latest && latest.revision !== state.feed.revision;
     for (const feed of feeds.items) { if (state.feeds.find(item => item.id === feed.id)?.revision !== feed.revision) snapshots.delete(`feed:${feed.id}`); }
     state.feeds = feeds.items;
+    if (entry) {
+      // Home links address one item on the bounded Featured page. Do not walk
+      // pagination or change the user's saved feed/collection preference.
+      state.loaded = true; state.mode = 'featured'; state.collection = null; state.editor = false; state.libraryOpen = false;
+      clearView(); paint();
+      await task(async () => {
+        await cachedPage();
+        if (generation !== epoch || !host || state.mode !== 'featured') return;
+        if (!state.images.some(image => image.id === entry)) await loadPage(false, false, true);
+        else { watchFeaturedPage(state.result); rememberView(); }
+        if (generation !== epoch || !host || state.mode !== 'featured') return;
+        if (state.images.some(image => image.id === entry)) showImage(entry);
+        else toast(tr('That image is no longer on the current Featured page.', '현재 피처드 목록에는 해당 이미지가 없습니다.'));
+      });
+      return;
+    }
     if (state.loaded && changed && !state.dirty) { state.feed = structuredClone(latest); state.cursor = null; if (state.mode === 'feed') { paint(); await task(() => loadPage(false, false, true)); return; } }
     if (!state.loaded) {
       let selection = '';
@@ -698,9 +716,19 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     if (!state.loaded) return load().catch(error => { if (error.name !== 'AbortError') { state.error = error.message; paint(); } });
     return task(async () => { await reloadCollections(); await loadPage(false, false, true); });
   }
-  function unmount() { headerNew?.remove();headerNew=null; state.collectionOrderDraft = null; state.collectionOrderBase = null; state.collectionOrderError = ''; cancelQuery(); stopFeaturedSync(); creatorPicker.destroy(); if (host) rememberView(); epoch++; detailEpoch++; dialogEpoch++; state.collectionDialog = false; state.collectionBusy = false; state.libraryLoading = false; controller?.abort(); requests?.abort(); region.dispose(); const dialog = host?.querySelector('dialog'); dialog?.close(); host = null; state.image = null; state.original=false; state.busy = false; globalThis.document?.body?.classList?.remove('civitai-curate-page', 'civitai-workbench-page'); }
+  function unmount() { headerNew?.remove();headerNew=null; homeImageEntry = null; state.collectionOrderDraft = null; state.collectionOrderBase = null; state.collectionOrderError = ''; cancelQuery(); stopFeaturedSync(); creatorPicker.destroy(); if (host) rememberView(); epoch++; detailEpoch++; dialogEpoch++; state.collectionDialog = false; state.collectionBusy = false; state.libraryLoading = false; controller?.abort(); requests?.abort(); region.dispose(); const dialog = host?.querySelector('dialog'); dialog?.close(); host = null; state.image = null; state.original=false; state.busy = false; globalThis.document?.body?.classList?.remove('civitai-curate-page', 'civitai-workbench-page'); }
   function mount(element) {
     unmount(); host = element; controller = new AbortController(); requests = new AbortController(); globalThis.document?.body?.classList?.add('civitai-curate-page', 'civitai-workbench-page'); region.mount(host, { signal: controller.signal }); const options = { signal: controller.signal };const header=host.ownerDocument?.getElementById?.('section-navigation');if(header){headerNew=host.ownerDocument.createElement('button');headerNew.type='button';headerNew.className='button civitai-curate-new';headerNew.dataset.curate='new';headerNew.innerHTML=icon('plus')+'<span>'+tr('New feed','새 피드')+'</span>';header.append(headerNew);}
+    const location = host.ownerDocument?.defaultView?.location;
+    if (location?.hash.split('?')[0] === '#civitai/curate') {
+      const query = new URLSearchParams(location.hash.split('?')[1] || ''), image = query.get('image');
+      if (/^[1-9][0-9]{0,14}$/.test(image || '') && Number.isSafeInteger(Number(image))) {
+        homeImageEntry = Number(image);
+        query.delete('image');
+        const window = host.ownerDocument.defaultView;
+        window.history.replaceState(window.history.state, '', location.pathname + location.search + '#civitai/curate' + (query.size ? '?' + query : ''));
+      }
+    }
     host.addEventListener('input', event => {
       const collectionKey = event.target.dataset.curateCollectionField; if (collectionKey) { editCollectionField(collectionKey, event.target.type === 'checkbox' ? event.target.checked : event.target.value); return; }
       if (event.target.matches?.('[data-curate-creator-query]')) { cancelForFilterEdit(); state.creatorQuery = event.target.value; return; }

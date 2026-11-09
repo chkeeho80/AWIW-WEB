@@ -4407,8 +4407,8 @@
     },
     {
       "path": "public/ASSET-CREDITS.md",
-      "sha256": "5de233e9db5a1950b700b1e7180b8c828d45719fc33524dbbd87dc3bd76ed425",
-      "size": 3985,
+      "sha256": "bc8332d097edcb02c6753108049129aa67ee41e955dd496b9e16631d57455701",
+      "size": 4322,
       "text": true
     },
     {
@@ -4590,6 +4590,42 @@
       "sha256": "9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4",
       "size": 2057688,
       "text": false
+    },
+    {
+      "path": "public/home/home-bg-civitai.svg",
+      "sha256": "3db04040b0a433fd0d3609c76e16a2acbe5193da4daa3068163d5643c984e595",
+      "size": 2732,
+      "text": true
+    },
+    {
+      "path": "public/home/home-bg-direct.svg",
+      "sha256": "0e44c7f3a6723cd23d43532e0d821b06044ad310feffa2d97d061ceaa5ee7932",
+      "size": 5800,
+      "text": true
+    },
+    {
+      "path": "public/home/home-bg-image.svg",
+      "sha256": "ba733f5b991b6d7bdb4f2be5276608e7b5cf9604da8554449b33e4a49f45a0c3",
+      "size": 1448,
+      "text": true
+    },
+    {
+      "path": "public/home/home-bg-sound.svg",
+      "sha256": "0627057ca1ce9400ece1743583c2359a57e00e522ddd4d9896dbd1ac8fd4bfb6",
+      "size": 4553,
+      "text": true
+    },
+    {
+      "path": "public/home/home-bg-video.svg",
+      "sha256": "3a4c3fe36b475000c3adf3f26ca13edff5a401e09ccb2906c5f01c4fef7b7a60",
+      "size": 2808,
+      "text": true
+    },
+    {
+      "path": "public/home/home-reference-person.svg",
+      "sha256": "39c1b89043e3edd57ce6321de5620d43dc066838c9d0f6c76ca3cc9ce375d4c9",
+      "size": 400,
+      "text": true
     },
     {
       "path": "public/icons/activity.svg",
@@ -8511,8 +8547,8 @@
     },
     {
       "path": "src/civitai-curate.js",
-      "sha256": "aa4eb60d6aec4e821baa2c4c4b2f1edb3167fee78d9f5736a9faa63f5cb10308",
-      "size": 107612,
+      "sha256": "72afc73cbc630621e7a5ffdf154878084402f17640989024ef74122f7d019879",
+      "size": 109293,
       "text": true
     },
     {
@@ -9698,6 +9734,24 @@
       "text": true
     },
     {
+      "path": "src/home-dashboard-actions.js",
+      "sha256": "cf6de3cdb40654b34d5d0234bf4ab893420c2e019c50d6f22ed7e17dfaa9eabd",
+      "size": 7607,
+      "text": true
+    },
+    {
+      "path": "src/home-dashboard-data.js",
+      "sha256": "6911ef99da1e70e719b990df5bd74a631742a46b2ef7f024cf488cac35652bf1",
+      "size": 21947,
+      "text": true
+    },
+    {
+      "path": "src/home-deck.js",
+      "sha256": "570bb756e74c3aee7625a603bd7194488f7da09e57c86cbc22f29e44d1a0b9c8",
+      "size": 7267,
+      "text": true
+    },
+    {
       "path": "src/home-readiness.js",
       "sha256": "42740b4bf30e38f99366d05780ca8ea800b7a01355d8afbe4c84a38c2cda2db7",
       "size": 1377,
@@ -9705,14 +9759,14 @@
     },
     {
       "path": "src/home-workspace.css",
-      "sha256": "9ebcedaf222b9427d6256cdee7204da9c85fbfb9c373a14434af2fc859256c94",
-      "size": 7889,
+      "sha256": "4d6f2ae69c7f3f4dcd7ef9be91ba86a41b3f9072868e5ec5081491e2df37ee77",
+      "size": 14911,
       "text": true
     },
     {
       "path": "src/home-workspace.js",
-      "sha256": "c6e23fcef16aabc24a5fa15ecdaa6f78b5c92472c362610802fa02be29d72ef8",
-      "size": 19054,
+      "sha256": "a7ca062cf1348655f903575ef7c7019c18dda5b1873af46217e78e7db3617fb9",
+      "size": 21499,
       "text": true
     },
     {
@@ -11007,8 +11061,8 @@
     },
     {
       "path": "src/synavique.js",
-      "sha256": "b5220f86a366ec61c7f8b46ec7f992fc6c0dae1f1773546c086551b58c42b794",
-      "size": 249979,
+      "sha256": "45401c7ef163d97e4479a3d4e38809ffd3614bbd31c6d5f35baaa08b9dd06442",
+      "size": 251269,
       "text": true
     },
     {

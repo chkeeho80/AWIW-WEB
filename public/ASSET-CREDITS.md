@@ -71,3 +71,10 @@ Their source URL pattern is
 `https://raw.githubusercontent.com/lucide-icons/lucide/0.468.0/icons/{name}.svg`.
 
 The complete runtime asset registry is maintained in `src/icons.js`.
+
+## Home workspace illustrations
+
+The five `public/home/home-bg-*.svg` illustrations were supplied in the
+user-approved AWIW Home 1a design package. Their artwork is reused unchanged;
+explicit intrinsic dimensions were added for consistent browser image sizing.
+The Character reference grid is rendered from the actual approval summary.
