@@ -3789,8 +3789,8 @@
     },
     {
       "path": "index.html",
-      "sha256": "a7ab8d83c3ed67b62819ffa14e0af9da2326b617b9140725713e9df7daed11ff",
-      "size": 11314,
+      "sha256": "3d8c274f65117ee5521705d3f1f2d6284ec0781e910ac3f8ee41bf60eb36f42b",
+      "size": 11370,
       "text": true
     },
     {
@@ -8241,8 +8241,8 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "f5422373b1d4552b496260ed07c19e1fb37a5a949e8a0ee4d61b5bf67d28e8b2",
-      "size": 36865,
+      "sha256": "4011390d98080dc3cc04cff9cd2ba46f3a42948b36e384f60f3ae91e035bdf08",
+      "size": 36696,
       "text": true
     },
     {
@@ -8865,8 +8865,8 @@
     },
     {
       "path": "src/component-settings.js",
-      "sha256": "9b86b32c2db22729774d267d8c7189bba5293c3fa246c7c9f1acc2083ce430f4",
-      "size": 2878,
+      "sha256": "b370d43d0068f56a1464c0631afc6df131d758cb90e6ef461e3d8ac1ca78d04e",
+      "size": 2986,
       "text": true
     },
     {
@@ -9369,8 +9369,8 @@
     },
     {
       "path": "src/connection-settings.js",
-      "sha256": "7c933029b7344871f2a784873062be963dd4a31dd38347ad6c6d4ce12283c5d6",
-      "size": 14080,
+      "sha256": "20468714c91df206d5c68e363209cfa6ae5c38b8dcf07a5e3dc56eb642ea4634",
+      "size": 14143,
       "text": true
     },
     {
@@ -9495,8 +9495,8 @@
     },
     {
       "path": "src/download-settings.js",
-      "sha256": "4bbdbd68a841b22af5b37513c0e9ea7f34d6c6799b82834157b29db86f715f30",
-      "size": 38914,
+      "sha256": "c8f6a4a3bf20b127bbedbf130f249f6302173338f37ffa4cd036994f9e0c69ff",
+      "size": 39610,
       "text": true
     },
     {
@@ -10634,6 +10634,12 @@
       "text": true
     },
     {
+      "path": "src/route-preload.js",
+      "sha256": "58b7981a84e0b5cf693f7f5bba1e5791ad46b570aec5d99dbeb21741b77b16b9",
+      "size": 1741,
+      "text": true
+    },
+    {
       "path": "src/server-controls.css",
       "sha256": "bb3b2e771d32618a53861fa371dfcea07063f6f03cfecc26a83411509c4ea4ec",
       "size": 1005,
@@ -10641,8 +10647,8 @@
     },
     {
       "path": "src/server-controls.js",
-      "sha256": "8e216256281ef4915ddaf68ba3b73aaa15e6c2a24711b08f8af3c14cf041b9b6",
-      "size": 18941,
+      "sha256": "05f28073fefcf759d476ed98cbce71236c8f5912725c681ff155f9e7232d95e7",
+      "size": 18461,
       "text": true
     },
     {
@@ -10725,8 +10731,8 @@
     },
     {
       "path": "src/startup-diagnostics.js",
-      "sha256": "7c34978fa2fb9c2cec2473bf9d2c2f607f811f80e2f707e131ca2d5bd4e7d930",
-      "size": 4127,
+      "sha256": "962b004760d884d0bc93451448868a205afc624778897d4ff06c88ca2cef4550",
+      "size": 4443,
       "text": true
     },
     {
@@ -10917,8 +10923,8 @@
     },
     {
       "path": "src/studio-settings.css",
-      "sha256": "5231c358a9274ee67bbccadde4f473e06b3827829661967862ca478bc3c05257",
-      "size": 16390,
+      "sha256": "f03a41e548cc7ad05f03ef75e50ed3d57aec79511a8b9c9715c4cc4af3cf4a39",
+      "size": 17425,
       "text": true
     },
     {
@@ -11055,8 +11061,14 @@
     },
     {
       "path": "src/utilities.js",
-      "sha256": "634a35794fff8e0e7e55c482f182be177591016a15d028533107208447a67dfa",
-      "size": 13471,
+      "sha256": "26ee857e411f449d7694ccfcf52a102d579abd13eee120218d0b651c3e984102",
+      "size": 12381,
+      "text": true
+    },
+    {
+      "path": "src/utility-workspaces.js",
+      "sha256": "64a94a70aa7d7b38b27daa906dc628327ea1e6bb54f6aa60c4e06e4a1da0665c",
+      "size": 3603,
       "text": true
     },
     {

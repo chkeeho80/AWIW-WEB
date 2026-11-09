@@ -56,12 +56,12 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
       const result = await api('/api/settings/civitai');
       if (!current(token) || request !== sequence) return;
       settings = result; loaded = true;
-      void loadExtras(token,request);
+      void loadExtras(token,request,{renderLoading:false});
     } catch (reason) { if (current(token) && request === sequence && reason.name !== 'AbortError') error = reason.message; }
     finally { if (current(token) && request === sequence) { loading = false; refresh(); } }
   }
-  async function loadExtras(token,request){
-    extrasLoading=true;ratingsError='';profileError='';refresh();
+  async function loadExtras(token,request,{renderLoading=true}={}){
+    extrasLoading=true;ratingsError='';profileError='';if(renderLoading)refresh();
     await Promise.allSettled([
       (async()=>{try{const value=await api('/api/civitai/content-ratings');if(current(token)&&request===sequence){ratings=value;ratingsError='';}}catch(reason){if(current(token)&&request===sequence&&reason.name!=='AbortError')ratingsError=reason.message;}})(),
       (async()=>{try{const value=await api('/api/civitai/studio/resource-profile');if(current(token)&&request===sequence){profile=value;profileLoaded=true;profileError='';}}catch(reason){if(current(token)&&request===sequence&&reason.name!=='AbortError')profileError=reason.message;}})(),

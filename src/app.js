@@ -6,6 +6,7 @@ import { createComponentPreferences, assetLeavesWithComponents } from './compone
 import { createComposerWorkStore } from './composer-work-store.js';
 import { createLazyWorkspace, createWorkspacePreparation } from './lazy-workspace.js';
 import { createStartupDiagnostics } from './startup-diagnostics.js';
+import { createUtilityWorkspaces } from './utility-workspaces.js';
 import { createCivitai } from './civitai.js';
 import { createCivitaiUpdates } from './civitai-updates.js';
 import { createCivitaiCurate } from './civitai-curate.js';
@@ -158,8 +159,8 @@ const appUpdates = createAppUpdates({escapeHtml,onChange:snapshot=>{
   appUpdateIndicator.refresh(snapshot);
   if(snapshot.available)$('#utility-navigation [data-category="settings"]')?.setAttribute('href','#settings/updates');
 }});
-const utilities = createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./utilities.js'),create:module=>renderOnMount(module.createUtilities({escapeHtml,toast,navigate,openModel:showModel,openMedia:showImage,componentPreferences,appUpdates})),
-  styles:['/src/download-settings.css','/src/server-controls.css','/src/settings-workbench.css','/src/studio-activity.css','/src/studio-settings.css','/src/settings-ai-v3.css','/src/settings-updates-v3.css']});
+const utilities = createUtilityWorkspaces({...lazyWorkspaceOptions,escapeHtml,toast,navigate,openModel:showModel,openMedia:showImage,componentPreferences,appUpdates,
+  onPhase:phase=>startupDiagnostics.workspacePhase(phase)});
 const updates = createCivitaiUpdates({icon,escapeHtml,toast});
 const curate = createCivitaiCurate({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:draft=>prompts.openFromAsset(draft),openSearch:q=>civitai.openSearch(q),openModel:showModel});
 const curateWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('civitai-curate'),load:()=>curate,

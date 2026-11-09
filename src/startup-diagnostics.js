@@ -10,6 +10,8 @@
 export function createStartupDiagnostics({document = globalThis.document,
   performance = globalThis.performance, window = document?.defaultView, readRoute = null} = {}) {
   let firstRoute = '', retired = false, shellMarked = false, workspaceMarked = false;
+  const phases={code:'appWorkspaceCodeReadyMs',styles:'appWorkspaceStylesReadyMs',mount:'appWorkspaceMountStartMs'};
+  const markedPhases=new Set();
   /** @param {unknown} value @returns {value is number} */
   const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
   function initialRoute() {
@@ -47,7 +49,7 @@ export function createStartupDiagnostics({document = globalThis.document,
       if (number(time)) data.appResourceSnapshotMs = String(Math.round(time));
     } catch { /* Unsupported or restricted timing must not affect the application. */ }
   }
-  /** @param {'appShellReadyMs' | 'appWorkspaceReadyMs'} key */
+  /** @param {string} key */
   function mark(key) {
     if (!initialRoute()) return false;
     try {
@@ -69,6 +71,10 @@ export function createStartupDiagnostics({document = globalThis.document,
     },
     shellReady() { if (!shellMarked) shellMarked = mark('appShellReadyMs'); },
     workspaceReady() { if (!workspaceMarked) workspaceMarked = mark('appWorkspaceReadyMs'); },
+    /** @param {'code' | 'styles' | 'mount'} phase */
+    workspacePhase(phase) {
+      if(!workspaceMarked&&!markedPhases.has(phase)&&phases[phase]&&mark(phases[phase]))markedPhases.add(phase);
+    },
     dispose() {
       retired = true;
       try { window?.removeEventListener('load', snapshotResources); } catch { /* Optional diagnostics only. */ }

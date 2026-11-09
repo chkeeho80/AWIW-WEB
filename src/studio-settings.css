@@ -75,22 +75,30 @@
   & .settings-preview-card h3 { margin:16px 0 8px; font-size:14px; font-weight:600; }
   & .settings-preview-card p { font-size:12px; color:var(--muted); line-height:1.6; }
   & .settings-preview-card .button:disabled { opacity:1; }
+  & .settings-general-main [data-u-component-settings] { padding:12px 16px; }
   & .settings-general-main [data-u-component-settings] .settings-section { padding:0; border:0; }
-  & .settings-general-main [data-u-component-settings] .settings-row { min-height:38px; padding:0; border:0; }
-  & .settings-general-main [data-u-component-settings] .settings-field-note { margin:6px 0; }
-  & .settings-general-main [data-u-component-settings] .settings-field-note+.settings-field-note { display:none; }
-  & .settings-server-card { padding:0; }
+  & .settings-components-row { display:flex; align-items:center; gap:12px; min-width:0; }
+  & .settings-components-row h3 { flex:none; margin:0; }
+  & .settings-components-row .settings-row { display:flex; align-items:center; justify-content:flex-end; gap:12px; flex:1; min-width:0; min-height:32px; margin:0; padding:0; border:0; }
+  & .settings-components-row .settings-row>span { flex:none; font-size:12px; color:var(--muted); }
+  & .settings-components-row select { width:auto; max-width:240px; }
+  & .settings-components-row .settings-component-open { flex:none; width:32px; margin:0; padding:0; }
+  & .settings-general-main [data-u-component-settings] :is([role=status],[role=alert]) { margin:8px 0 0; }
+  & .settings-server-card { padding:12px 16px; }
   & .settings-server-card .settings-server-region { border:0; border-radius:14px; background:transparent; overflow:visible; }
-  & .settings-server-card .settings-region-header { min-height:54px; height:auto; padding:16px 20px; background:transparent; border:0; }
-  & .settings-server-card .settings-region-heading h2 { font-size:14px; }
-  & .settings-server-card .settings-region-heading p { display:none; }
-  & .settings-server-card .settings-region-body { padding:0 20px 14px; overflow:visible; }
-  & .settings-server-card .settings-section { padding:0; }
-  & .settings-server-card .settings-section+.settings-section { border:0; margin-top:10px; }
-  & .settings-server-card .settings-section h3 { display:none; }
-  & .settings-server-card .settings-form-actions { padding:12px 20px; min-height:54px; }
-  & .settings-server-card .settings-form-actions .settings-action-buttons { margin-left:auto; }
+  & .settings-server-card .settings-region-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 12px; min-height:32px; height:auto; padding:0; background:transparent; border:0; }
+  & .settings-server-heading { display:flex; align-items:center; flex-wrap:wrap; gap:10px; min-width:0; }
+  & .settings-server-heading h2 { margin:0; font-size:14px; }
+  & .settings-server-card .server-control-actions { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 0 auto; }
+  & .settings-server-card .server-stop-button { color:var(--danger); }
+  & .settings-server-card .settings-region-body { padding:0; overflow:visible; }
+  & .settings-server-card .settings-section { margin:0; padding:0; border:0; }
+  & .settings-server-card .server-draft-note { margin:6px 0 0; font-size:11.5px; }
+  & .settings-server-card .settings-region-feedback { padding:8px 0 0; }
+  & .settings-server-card .server-active-tasks { padding:10px 12px; margin:8px 0 0; }
+  & .settings-server-card .server-stop-review { margin:10px 0 0; padding:12px; }
 }
+@media(max-width:1280px) { :root[data-ui=studio][data-studio-page=settings-general] #main .settings-components-row { flex-wrap:wrap; gap:6px 10px; } :root[data-ui=studio][data-studio-page=settings-general] #main .settings-components-row .settings-row>span { display:none; } }
 @media(max-width:1540px) { :root[data-ui=studio][data-studio-page^=settings-] #main .settings-general-regions { grid-template-columns:minmax(0,1fr) 320px; } }
 @media(max-width:1280px) { :root[data-ui=studio][data-studio-page^=settings-] #main { --settings-inline-inset:16px; --settings-block-inset:14px; } }
 @media(max-width:1280px) { :root[data-ui=studio][data-studio-page^=settings-] #main .settings-general-regions { grid-template-columns:minmax(0,1fr) 280px; } :root[data-ui=studio][data-studio-page^=settings-] #main .settings-ui-scale-options { grid-template-columns:repeat(2,minmax(0,1fr)); } }
