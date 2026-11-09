@@ -70,13 +70,42 @@ function musicSource(value, assetId) {
 // Only timing is mechanical: the writer supplies visual scenes, never revised
 // song length or invented beat/word alignment. Native generation may be longer
 // than its displayed trim to satisfy the selected model's frame lattice.
-export function allocateMusicVideoScenes({ duration, settings: input, recipe, maxScenes = MAX_SCENES }) {
+function nativeLattice(input, recipe) {
   const fps = input.fps ?? recipe.defaults?.fps, bounds = recipe.limits?.frames;
   if (!Number.isFinite(fps) || fps <= 0 || !bounds || !Number.isFinite(bounds.min) || !Number.isFinite(bounds.max)
     || !Number.isFinite(bounds.step) || bounds.step <= 0) throw fail(409, 'The selected video model does not expose usable native frame limits.');
+  const offset = bounds.offset ?? 1, native = frames => Math.max(bounds.min, offset + Math.ceil((frames - offset) / bounds.step - 1e-9) * bounds.step);
+  return { fps, bounds, native };
+}
+
+export const MIN_MUSIC_VIDEO_SCENE_SECONDS = 1;
+
+// A person may move the cuts between already issued scenes. The song length,
+// scene identities, order and authored directions stay fixed; each new length
+// is snapped to a whole frame and generated on the model's native lattice,
+// then trimmed back to its displayed length exactly as automatic timing is.
+export function retimeMusicVideoScenes({ scenes, timing, duration, settings: input, recipe }) {
+  const { fps, bounds, native } = nativeLattice(input, recipe);
+  if (!Array.isArray(timing) || timing.length !== scenes.length || timing.some((row, index) => !plain(row) || row.id !== scenes[index].id
+    || Object.keys(row).some(key => !['id', 'end'].includes(key)) || !Number.isFinite(row.end))) throw fail(400, 'Provide one end time for every scene, in the existing scene order.');
+  let start = 0;
+  return scenes.map((scene, index) => {
+    const last = index === scenes.length - 1, end = last ? duration : Math.round(timing[index].end * fps) / fps;
+    if (last && Math.abs(timing[index].end - duration) > 0.5 / fps) throw fail(400, 'The last scene must end with the song.');
+    const length = end - start;
+    if (!(length >= MIN_MUSIC_VIDEO_SCENE_SECONDS - 1e-6)) throw fail(400, `Each scene needs at least ${MIN_MUSIC_VIDEO_SCENE_SECONDS} second, and cuts must stay in order inside the song.`);
+    // A shorter cut keeps its existing longer native length, so a completed
+    // take is trimmed instead of rendered again. A longer cut needs new frames.
+    const needed = Math.ceil(length * fps - 1e-7), frames = scene.frames >= needed && scene.frames <= bounds.max && native(scene.frames) === scene.frames ? scene.frames : native(needed);
+    if (frames > bounds.max) throw fail(400, `Scene ${index + 1} is longer than the selected model can generate (${Math.floor(bounds.max / fps * 10) / 10} seconds). Shorten it or move the cut.`);
+    const next = { ...scene, start, end, duration: length, frames }; start = end; return next;
+  });
+}
+
+export function allocateMusicVideoScenes({ duration, settings: input, recipe, maxScenes = MAX_SCENES }) {
+  const { fps, bounds, native } = nativeLattice(input, recipe);
   const requested = input.frames ?? recipe.defaults?.frames;
   if (!Number.isSafeInteger(requested) || requested < bounds.min || requested > bounds.max) throw fail(400, 'Choose a scene length inside the selected model’s native range.');
-  const offset = bounds.offset ?? 1, native = frames => Math.max(bounds.min, offset + Math.ceil((frames - offset) / bounds.step - 1e-9) * bounds.step);
   if (native(requested) !== requested) throw fail(400, 'Choose a scene frame count aligned to the selected model.');
   const totalFrames = Math.ceil(duration * fps - 1e-7), count = Math.max(1, Math.ceil(totalFrames / requested));
   if (count > maxScenes) throw fail(413, `This music video needs ${count} scenes. Choose longer supported scenes to fit the current ${maxScenes}-scene limit.`);
@@ -270,9 +299,15 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   }
   async function save(id, body) {
     const expected = revision(body);
-    if (Object.keys(body).some(key => !['revision', 'name', 'concept', 'settings', 'executionBinding', 'plan', 'scenes', 'presentation'].includes(key))) throw fail(400, 'Provide editable music video settings.');
+    if (Object.keys(body).some(key => !['revision', 'name', 'concept', 'settings', 'executionBinding', 'plan', 'scenes', 'presentation', 'timing'].includes(key))) throw fail(400, 'Provide editable music video settings.');
     if (workers.has(id)) throw fail(409, 'Stop music video production before changing its inputs.');
     const currentProject = await projectFor(owned(id)); if (active(currentProject)) throw fail(409, 'Stop the current generation before changing this music video.');
+    let timingRecipe = null;
+    if (body.timing !== undefined) {
+      const recipeId = body.settings?.recipeId ?? owned(id).settings.recipeId, catalog = await videoCatalog(owned(id).environmentId);
+      timingRecipe = catalog.recipes?.find(recipe => recipe.id === recipeId);
+      if (!timingRecipe) throw fail(409, 'Select a supported video model before changing scene lengths.');
+    }
     const saved = await update(id, work => {
       if (workers.has(id)) throw fail(409, 'Stop music video production before changing its inputs.');
       if (body.name !== undefined) work.name = text(body.name, 'music video name', 160).trim() || work.name;
@@ -294,6 +329,14 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
           if (Object.keys(row).some(key => !['id', 'prompt', 'title'].includes(key))) throw fail(400, 'Edit the existing scene title and prompt.');
         }
         work.operation = null;
+      }
+      if (body.timing !== undefined) {
+        if (!work.plan) throw fail(400, 'Apply scenes before changing their lengths.');
+        if (timingRecipe.id !== work.settings.recipeId) throw fail(409, 'The video model changed. Reload the music video before changing scene lengths.');
+        const scenes = retimeMusicVideoScenes({ scenes: work.plan.scenes, timing: body.timing, duration: work.source.duration, settings: work.settings, recipe: timingRecipe });
+        if (scenes.some((scene, index) => scene.end !== work.plan.scenes[index].end || scene.frames !== work.plan.scenes[index].frames)) {
+          work.plan = { ...work.plan, scenes, timingBasis: 'user-adjusted' }; work.operation = null;
+        }
       }
     }, { expected }); return dto(saved);
   }
