@@ -9,11 +9,14 @@
 ![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933)
 ![ComfyUI integrated](https://img.shields.io/badge/ComfyUI-integrated-6D28D9)
 ![In development](https://img.shields.io/badge/status-in_development-F59E0B)
+[![Preview 0.2.0-preview.2](https://img.shields.io/badge/preview-0.2.0--preview.2-D4F25A)](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0-preview.2)
 [![License: GPL v3 only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
 **English** · [한국어](README.ko.md)
 
 </div>
+
+**Preview release:** [Download 0.2.0-preview.2](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0-preview.2) · [Release notes](docs/releases.en.md). Extract the source ZIP completely, then run `start.cmd` on Windows x64. First-run setup needs an internet connection; generation models are downloaded separately. Existing installations can check **Settings → Updates**.
 
 **Start with what you have.** AWIW is a local-first creative workspace you run on your own PC and use through your browser. Register folders of models, images, videos, and audio, explore what you already have, and build on it.
 

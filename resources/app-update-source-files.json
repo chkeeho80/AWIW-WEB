@@ -9,8 +9,8 @@
     },
     {
       "path": ".gitignore",
-      "sha256": "a358a166bec86dee18127e43a842a71d3f08303bf2a8b2114783f25a7e64daa8",
-      "size": 6852,
+      "sha256": "ada238c4d6e1d4aa22b0a51369237889b76a75b6eb3ed7c87c9a22a055901ceb",
+      "size": 6893,
       "text": true
     },
     {
@@ -3531,14 +3531,14 @@
     },
     {
       "path": "docs/current-support.en.md",
-      "sha256": "bd01f415b6c3962b1781d5b343d89aa70133f0da9eaa9f70ada3a08952e2fc1f",
-      "size": 13117,
+      "sha256": "b12e47a5012aa2f2a6ed54aeed4399bfa335d7ab8d3a7222d9174632c20b871e",
+      "size": 14574,
       "text": true
     },
     {
       "path": "docs/current-support.md",
-      "sha256": "b702fd798e00b1b0281129abd3d14da67d36078cdbdc384b07debc5b4499cbe3",
-      "size": 16186,
+      "sha256": "34fc027593935d4d60e39cba7f356a6656a29d94deb782e38e3187efddb95d86",
+      "size": 17260,
       "text": true
     },
     {
@@ -3767,6 +3767,18 @@
       "path": "docs/release-packaging.md",
       "sha256": "a0e9b9205b1d64883fa11163a46671e769e0611aa90bb0e323c532e648558dfa",
       "size": 7603,
+      "text": true
+    },
+    {
+      "path": "docs/releases.en.md",
+      "sha256": "6c338efa523d53fdbb192edf85a47c03ed6fc90499970752ab5512f55227e55b",
+      "size": 3947,
+      "text": true
+    },
+    {
+      "path": "docs/releases.md",
+      "sha256": "3e81e64ce3401b7a41446ac92d4b634b44158b7799cd4f2bf8fc8cd2b8cd381f",
+      "size": 4585,
       "text": true
     },
     {
@@ -4407,13 +4419,13 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "1e5fbecce2cde93e94afaede36778c99980264d9ea25ffe47d293ad8379d9013",
+      "sha256": "6485f677b110ee3ebc1769d5c32c6a6ef721445c9097d74d511adf51f4aba45f",
       "size": 145379,
       "text": true
     },
     {
       "path": "package.json",
-      "sha256": "912f3aadf0f4789e3fe5fd967af0938d34c7642ff50a8ecb4f998d5ec9c2020d",
+      "sha256": "62d4d434839afd33efdc93b9f1d047fae0d043b656ebcbde604d317e2f6e8ffb",
       "size": 1465,
       "text": true
     },
@@ -4881,7 +4893,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "34d6e6b53904e7c7322ecd3020bd36ccfa957d733ddaf2945cb15b5f089e863d",
+      "sha256": "367fba9bc76c15897fdc350a2608aad1a63a20a09aeff60fed311319363e521a",
       "size": 81127,
       "text": false
     },
@@ -7461,14 +7473,14 @@
     },
     {
       "path": "README.ko.md",
-      "sha256": "d96bf4be2a4253c9064251119eba9809106e457deff42866e9bb2b845e153d77",
-      "size": 29566,
+      "sha256": "ce332b3d1b8e57254b46479d50b7d61b9ade4dcc4e8cf2bd5fb67eb7126cc76a",
+      "size": 30148,
       "text": true
     },
     {
       "path": "README.md",
-      "sha256": "c8aa1369be5d56ad845e0d5a2eeef898f2513ebefa95b660022414994540ed9c",
-      "size": 25645,
+      "sha256": "5d725f82f3f5be6c7e074f9e12915f35bb0c58d1253bbd3365558d6b60e908d4",
+      "size": 26186,
       "text": true
     },
     {

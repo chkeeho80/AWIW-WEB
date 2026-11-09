@@ -9,11 +9,14 @@
 ![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933)
 ![ComfyUI integrated](https://img.shields.io/badge/ComfyUI-integrated-6D28D9)
 ![In development](https://img.shields.io/badge/status-in_development-F59E0B)
+[![Preview 0.2.0-preview.2](https://img.shields.io/badge/preview-0.2.0--preview.2-D4F25A)](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0-preview.2)
 [![License: GPL v3 only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
 [English](README.md) · **한국어**
 
 </div>
+
+**프리뷰 배포:** [0.2.0-preview.2 다운로드](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0-preview.2) · [릴리스 노트](docs/releases.md). 소스 ZIP을 완전히 푼 뒤 Windows x64에서 `start.cmd`를 실행하세요. 첫 준비에는 인터넷 연결이 필요하며 생성 모델은 별도로 받습니다. 기존 설치에서는 **설정 → 업데이트**에서 확인할 수 있습니다.
 
 > 이 문서는 영어 [README.md](README.md)를 번역한 것입니다. 내용이 다르면 영어 문서가 기준입니다.
 

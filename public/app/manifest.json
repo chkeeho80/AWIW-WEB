@@ -5,7 +5,7 @@
   "sources": [
     {
       "path": "package-lock.json",
-      "sha256": "1e5fbecce2cde93e94afaede36778c99980264d9ea25ffe47d293ad8379d9013"
+      "sha256": "6485f677b110ee3ebc1769d5c32c6a6ef721445c9097d74d511adf51f4aba45f"
     },
     {
       "path": "scripts/build-app-browser.mjs",

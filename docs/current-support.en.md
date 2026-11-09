@@ -124,15 +124,22 @@ experiments and tuning are paused.
 
 ### Video
 
-- The single-video composer connects Wan 2.2 I2V, LTX 2.3, and MiniMax H3.
+- The single-video composer connects Wan 2.2 I2V, LTX 2.3, MiniMax H3, and FastH3 Omni.
   Starting images, ending images, references, and generated audio vary by model.
 - Generate, save, reopen, reuse settings, play, trim, adjust the soundtrack,
   and export a single video. New multi-clip arrangement and editing are not offered.
 - Earlier multi-clip works can still be opened read-only for playback and export;
   this does not convert or edit their saved clips, order, trim, or audio.
-- H3 profiles include the base model, accelerated four-step v1.2, and Ref2VA.
-  v1.2 replaces the older v1.0 acceleration profile. Standard VAE decoding and
-  optional LightVAE fast decoding are separate saved settings.
+- H3 options include the base model, accelerated four-step v1.2, and FastH3 Omni
+  with image, video, and audio references. FastH3 Omni uses a separate model and
+  a fixed eight-step configuration. v1.2 replaces the older v1.0 acceleration
+  profile. Standard VAE decoding and optional LightVAE fast decoding are separate
+  saved settings.
+- H3 Ref2VA and external H3 Relay execution have been removed from new-generation
+  choices and Model Hub. Existing results and saved settings remain available,
+  but those retired paths cannot generate again. Explicitly choose FastH3 Omni
+  or another supported model and its settings; opening old work does not replace
+  its model automatically.
 
 ### Music
 
@@ -155,7 +162,23 @@ transcription and real-time translation are paused.
 
 ### Director and experimental production
 
-Director is experimental. The older local automatic Film, Music Video and Radio Drama paths are paused. Music Video and Radio Drama show an on-hold page; existing saved media remain accessible.
+**AI Influencer** offers manual editing and AI-assisted creation using approved
+character references. Configure and generate individual cuts, choose a take for
+each cut, then assemble and save the timeline. AI chat requires an installed,
+subscription-authenticated supported CLI; manual production does not require a
+subscription connection. Prepare the default FastH3 Omni model and required
+nodes. Facial identity, acting, dialogue, and sound quality are not guaranteed.
+
+**Film** is experimental. The older local automatic production paths remain
+paused; this is separate from the connected director-AI workflow below.
+
+**Music Video and Radio Drama** provide read-only workspaces for retained work,
+scenes or scripts, and linked media. New production remains paused. Opening a
+blank workspace or saved work does not start generation or recovery. Existing
+work, media, and retained server functions are preserved; saved media also remain
+accessible through Assets. The retained `AWIWRadioSpeech` server node is not a
+required built-in ComfyUI node. Playback of saved audio does not mean that new
+radio generation or voice audition is available from these workspaces.
 
 Film production uses a connected director AI through MCP, including the app's work-specific chat. The Film workspace shows the conversation, production map, progress, previews, results and feedback. Opening an existing work does not rewrite its plan or authoring format.
 
