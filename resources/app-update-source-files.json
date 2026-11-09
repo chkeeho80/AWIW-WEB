@@ -2859,8 +2859,8 @@
     },
     {
       "path": "backend/mcp-composers.mjs",
-      "sha256": "a9aab94efcb490d1cf19793aa36d47512d2d5a0ee6ad66100bf3b02814be825d",
-      "size": 28018,
+      "sha256": "6bf174728e8f5ac51a8ef6e7bbdf22bca84eec42178c6e0fc7ae2c6ca124ab8e",
+      "size": 28068,
       "text": true
     },
     {

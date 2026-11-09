@@ -211,7 +211,8 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
           reservation = await nativeAdmission.reserve({ kind, environmentId: input.environmentId, requestId: input.requestId, fingerprint });
           ready(kind, input.environmentId);
           failurePhase = 'native-not-dispatched';
-          await ports[kind].generate(input.environmentId, prepared, { jobReservation: reservation, characterRequestId: input.requestId,
+          await ports[kind].generate(input.environmentId, prepared, { jobReservation: reservation,
+            ...(kind === 'image-edit' ? { characterRequestId: input.requestId } : {}),
             assertExecutionAdmission: async () => { ready(kind, input.environmentId); reservation.mcpComposerDispatchPrepared = true;
               await nativeAdmission.persist(); ready(kind, input.environmentId); dispatched = true; } });
           if (!id(reservation.promptId)) throw fail(502, 'The native Composer request was not confirmed.');
