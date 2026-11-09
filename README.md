@@ -269,7 +269,7 @@ Speed and quality depend on the model, settings, and hardware. Each model follow
 
 Extract the complete build into a writable folder and run **`start.cmd`**. It creates **`AWIW.lnk`** for later starts. A prepared build includes Node.js and uses that bundled executable; you do not need to install system Node.js or npm. If a bundled file is missing or damaged, extract a complete build into a new folder rather than replacing its runtime with another Node.js installation.
 
-GitHub's **Code → Download ZIP** is a source archive, not that prepared build. This page currently provides the source setup below; it does not link to a published application release.
+The [0.2.0-preview.2 release download](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0-preview.2) and GitHub's **Code → Download ZIP** are source packages. They prepare their own runtime on first launch using the source setup below. This preview does not include a prepared binary build.
 
 ### Start from GitHub source on Windows x64
 
