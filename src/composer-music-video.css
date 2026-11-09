@@ -115,3 +115,6 @@
 .cmv-sections span[data-energy="high"] { background:color-mix(in srgb,var(--studio-primary-fill,var(--accent)) 20%,transparent); color:var(--ink); }
 .cmv-bar-tick { position:absolute; top:0; bottom:0; width:1px; background:color-mix(in srgb,var(--ink) 16%,transparent); pointer-events:none; }
 .cmv-cut-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.cmv-lipsync { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:2px 8px; font-size:12px; }
+.cmv-workspace .cmv-lipsync input { width:16px; height:16px; margin:0; }
+.cmv-lipsync small { grid-column:2; }

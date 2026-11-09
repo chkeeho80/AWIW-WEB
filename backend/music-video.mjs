@@ -45,7 +45,7 @@ export function musicVideoRecentPreview(work,project){
 }
 // Mirrors the ordinary video settings. Preflight returns the admitted native
 // settings (for example decodingProfileId), which must stay saveable.
-const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'guideSourceId', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'contextWindows', 'output', 'generateAudio']);
+const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'guideSourceId', 'guideAudioSourceId', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'contextWindows', 'output', 'generateAudio']);
 
 function settings(value = {}) {
   if (!plain(value) || Object.keys(value).some(key => !SETTINGS.has(key)) || JSON.stringify(value).length > 96000) throw fail(400, 'Provide ordinary video model and generation settings, without a graph.');
@@ -185,12 +185,22 @@ function scenePromptPrefix(work, scene, project) {
   // authored prompt directly, including ordinary starting-image generation.
   return digest(normalizeMusicVideoPresentation(work.presentation)) === digest(normalizeMusicVideoPresentation()) ? '' : currentPromptPrefix(work, scene);
 }
-const sceneSettings = (work, scene, project) => ({ ...baseSceneSettings(work, scene), prompt: scenePromptPrefix(work, scene, project) + scene.prompt });
+// Lip sync fixes this scene's slice of the original song as the generated
+// soundtrack (H3 audio guide from frame 0), so mouths follow the real vocal.
+const LIP_SYNC_MAX_SECONDS = 15, LIP_SYNC_MIN_SECONDS = 2;
+export function lipSyncSegment(work, scene) {
+  const fps = work.settings.fps || 24, start = scene.start, end = Math.min(work.source.duration, start + scene.frames / fps, start + LIP_SYNC_MAX_SECONDS);
+  return end - start >= LIP_SYNC_MIN_SECONDS ? { start: Number(start.toFixed(4)), end: Number(end.toFixed(4)) } : null;
+}
+const lipSyncSource = (work, scene) => { const segment = scene.lipSync === true ? lipSyncSegment(work, scene) : null;
+  return segment && scene.guideAudio?.start === segment.start && scene.guideAudio?.end === segment.end && ID.test(scene.guideAudio.sourceId || '') ? scene.guideAudio.sourceId : null; };
+const sceneSettings = (work, scene, project) => { const guideAudioSourceId = lipSyncSource(work, scene);
+  return { ...baseSceneSettings(work, scene), prompt: scenePromptPrefix(work, scene, project) + scene.prompt, ...(guideAudioSourceId ? { guideAudioSourceId } : {}) }; };
 
 // This service owns only the music-video work and its handoff. Native queue,
 // cancellation, completed takes, media validation, FFmpeg and asset indexing
 // remain with the existing ordinary Video project lifecycle.
-export async function createMusicVideo({ directory, videoProjects, videoCatalog, videoPreflight, inspectMusicAsset, planner,
+export async function createMusicVideo({ directory, videoProjects, videoCatalog, videoPreflight, inspectMusicAsset, planner, songSegment,
   onActivity = () => {}, pollMs = 1000, persistRename = rename, referenceMutation = task => task() } = {}) {
   if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   if (!directory || !videoProjects || typeof videoCatalog !== 'function' || typeof videoPreflight !== 'function'
@@ -353,7 +363,8 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
         for (const row of body.scenes) { if (!plain(row) || ids.has(row.id)) throw fail(400, 'Choose each scene once.'); ids.add(row.id); const scene = work.plan.scenes.find(scene => scene.id === row.id); if (!scene) throw fail(400, 'Choose a scene from this music video.');
           if (row.prompt !== undefined) { scene.prompt = text(row.prompt, 'scene prompt', 16000).trim(); if (!scene.prompt) throw fail(400, 'Each scene needs a visual direction.'); }
           if (row.title !== undefined) scene.title = text(row.title, 'scene title', 160).trim() || scene.title;
-          if (Object.keys(row).some(key => !['id', 'prompt', 'title'].includes(key))) throw fail(400, 'Edit the existing scene title and prompt.');
+          if (row.lipSync !== undefined) { if (typeof row.lipSync !== 'boolean') throw fail(400, 'Choose whether this scene uses lip sync.'); scene.lipSync = row.lipSync; }
+          if (Object.keys(row).some(key => !['id', 'prompt', 'title', 'lipSync'].includes(key))) throw fail(400, 'Edit the existing scene title, prompt and lip sync.');
         }
         work.operation = null;
       }
@@ -482,8 +493,26 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     if (signal?.aborted && LIVE.has(project.run?.status)) await videoProjects.stop(work.environmentId, project.id);
     check(signal); return project;
   }
+  // Each lip-synced scene needs its exact song slice as an owned audio source
+  // before its settings are compiled; a retimed scene gets a fresh slice.
+  async function prepareLipSync(work, signal) {
+    const pending = (work.plan?.scenes || []).filter(scene => scene.lipSync === true && lipSyncSegment(work, scene) && !lipSyncSource(work, scene));
+    if (!pending.length) return work;
+    if (typeof songSegment !== 'function') throw fail(503, 'Lip sync needs the existing audio reference owner.');
+    const recipe = (await videoCatalog(work.environmentId)).recipes?.find(row => row.id === work.settings.recipeId);
+    if (!recipe?.supportsGuideAudio) throw fail(409, recipe?.guideAudioSupport?.reason || 'Lip sync needs MiniMax H3 or FastH3 Omni with a fixed-soundtrack guide.');
+    const prepared = new Map();
+    for (const scene of pending) {
+      check(signal); const segment = lipSyncSegment(work, scene);
+      const value = await songSegment(work.environmentId, { assetId: work.source.assetId, mediaType: 'audio', trimStart: segment.start, trimEnd: segment.end });
+      if (!ID.test(value?.id || '')) throw fail(502, 'The song slice for lip sync could not be prepared.');
+      prepared.set(scene.id, { ...segment, sourceId: value.id });
+    }
+    return update(work.id, next => { for (const scene of next.plan.scenes) if (prepared.has(scene.id)) scene.guideAudio = prepared.get(scene.id); }, { bump: false });
+  }
   async function prepareProduction(work, body, { assembleOnly = false, signal, worker } = {}) {
     await verifySource(work); check(signal);
+    if (!assembleOnly) work = await prepareLipSync(work, signal);
     const current = await projectFor(work); if (active(current)) throw fail(409, 'The music video already has an active generation or assembly.');
     if (assembleOnly && !current) throw fail(409, 'Generate the visual scenes before saving this music video.');
     let project = assembleOnly ? current : await syncProject(work); check(signal);
