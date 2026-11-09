@@ -261,8 +261,9 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     const scenes = (work.plan?.scenes || []).map(scene => {
       const videoScene = project?.scenes?.find(value => value.id === scene.id), selected = selectedTake(videoScene), index = outputIndex(selected);
       const stale = index >= 0 && comparableSettings(selected.settings) !== comparableSettings(sceneSettings(work, scene, project));
-      const inRun = LIVE.has(project?.run?.status) && project.run.sceneIds?.includes(scene.id) && selected?.runId !== project.run.id;
-      return { ...clone(scene), status: stale ? 'stale' : inRun ? project.run.currentSceneId === scene.id ? 'running' : 'queued'
+      const waiting = workers.get(work.id)?.pending?.includes(scene.id) && !(index >= 0 && comparableSettings(selected.settings) === comparableSettings(sceneSettings(work, scene, project)));
+      const inRun = waiting || LIVE.has(project?.run?.status) && project.run.sceneIds?.includes(scene.id) && selected?.runId !== project.run.id;
+      return { ...clone(scene), status: stale ? 'stale' : inRun ? project?.run?.currentSceneId === scene.id && LIVE.has(project.run.status) ? 'running' : 'queued'
         : index >= 0 ? 'complete' : selected?.status || 'pending',
         selectedCandidateId: videoScene?.selectedCandidateId || null, promptId: selected?.promptId || null,
         url: index >= 0 ? selected.files[index].url || '' : '', files: clone(selected?.files || []), takes: clone(videoScene?.candidates || []),
@@ -471,29 +472,40 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     if (result.saveStatus !== 'saved') throw fail(409, result.saveError || 'The music video was assembled, but its output could not be saved to Assets. Try Save again.');
     return completed;
   }
-  async function prepareProduction(work, body, { assembleOnly = false, signal } = {}) {
+  // Each scene is its own native run. The video project releases model memory
+  // when a run finishes; one long run kept the text encoder and video model
+  // staged together, which overflowed 32 GB with FastH3 and slowed a 100 s
+  // scene to over ten minutes.
+  async function submitScene(work, project, sceneId, signal) {
+    project = await videoProjects.generate(work.environmentId, project.id, { revision: project.revision, sceneIds: [sceneId], executionEnvironmentId: work.environmentId,
+      ...(work.executionBinding ? { executionBinding: work.executionBinding } : {}) });
+    if (signal?.aborted && LIVE.has(project.run?.status)) await videoProjects.stop(work.environmentId, project.id);
+    check(signal); return project;
+  }
+  async function prepareProduction(work, body, { assembleOnly = false, signal, worker } = {}) {
     await verifySource(work); check(signal);
     const current = await projectFor(work); if (active(current)) throw fail(409, 'The music video already has an active generation or assembly.');
     if (assembleOnly && !current) throw fail(409, 'Generate the visual scenes before saving this music video.');
     let project = assembleOnly ? current : await syncProject(work); check(signal);
     if (!assembleOnly) {
       const missing = project.scenes.filter(scene => outputIndex(selectedTake(scene)) < 0 || comparableSettings(selectedTake(scene)?.settings) !== comparableSettings(scene.settings)).map(scene => scene.id);
-      const sceneIds = body.sceneIds || missing;
+      const sceneIds = [...(body.sceneIds || missing)];
       if (sceneIds.length) {
-        project = await videoProjects.generate(work.environmentId, project.id, { revision: project.revision, sceneIds, executionEnvironmentId: work.environmentId,
-          ...(work.executionBinding ? { executionBinding: work.executionBinding } : {}) });
-        if (signal?.aborted && LIVE.has(project.run?.status)) await videoProjects.stop(work.environmentId, project.id);
-        check(signal);
+        if (worker) worker.pending = sceneIds.slice(1);
+        project = await submitScene(work, project, sceneIds[0], signal);
       }
     }
     return project;
   }
   async function finishProduction(id, body, admitted, project, worker, { assembleOnly = false } = {}) {
     const { controller } = worker;
-    if (!assembleOnly && LIVE.has(project.run?.status)) {
+    while (!assembleOnly && LIVE.has(project.run?.status)) {
       project = await waitProject(admitted, value => !LIVE.has(value.run?.status), controller.signal);
       if (project.run?.status !== 'complete') throw fail(409, project.run?.error || 'Music video generation stopped before all selected scenes completed.');
+      const next = worker.pending?.shift(); if (!next) break;
+      check(controller.signal); project = await submitScene(admitted, project, next, controller.signal);
     }
+    if (worker.pending) worker.pending = [];
     check(controller.signal);
     const latest = owned(id), complete = project.scenes.every(scene => outputIndex(selectedTake(scene)) >= 0 && comparableSettings(selectedTake(scene).settings) === comparableSettings(scene.settings));
     if (assembleOnly || body.autoSave !== false && complete) { await update(id, work => { work.operation.status = 'assembling'; work.operation.phase = 'assembling'; }, { bump: false }); project = await assemble(latest, project, { saveFolder: body.saveFolder, signal: controller.signal }); }
@@ -513,7 +525,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     let admitted;
     try {
       admitted = await update(id, work => { work.operation = { id: randomUUID(), status: assembleOnly ? 'assembling' : 'generating', phase: assembleOnly ? 'assembling' : 'preparing', startedAt: stamp() }; }, { expected });
-      const project = await prepareProduction(admitted, body, { assembleOnly, signal: controller.signal });
+      const project = await prepareProduction(admitted, body, { assembleOnly, signal: controller.signal, worker });
       const job = (async () => {
         try {
           await finishProduction(id, body, admitted, project, worker, { assembleOnly });
@@ -547,7 +559,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
             work = await writePlan(work, body, { signal: controller.signal, apply: true }); notify(work);
           }
           check(controller.signal);
-          const project = await prepareProduction(work, body, { signal: controller.signal });
+          const project = await prepareProduction(work, body, { signal: controller.signal, worker });
           await finishProduction(id, { ...body, autoSave: true }, work, project, worker);
         } catch (error) { await productionError(id, worker, error); }
         finally { if (workers.get(id) === worker) workers.delete(id); }
