@@ -193,12 +193,23 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     createdAt: row.created_at, updatedAt: row.updated_at,
   });
   const activitiesFor = id => db.prepare('SELECT * FROM message_activities WHERE message_id=? ORDER BY seq').all(id).map(activityFrom);
+  // Read only recorded participation and the latest user's exact run mode.
+  // Old assistant metadata normalized multiple behaviors to "mention", so it
+  // cannot identify the mode that a historical user actually chose.
+  const roomSummaryColumns = `(SELECT group_concat(DISTINCT p.provider) FROM messages p WHERE p.room_id=r.id AND p.role='assistant' AND p.provider IN ('codex','claude')) provider_ids,
+    (SELECT u.execution FROM messages u WHERE u.room_id=r.id AND u.role='user' ORDER BY u.seq DESC LIMIT 1) last_request_execution`;
+  function roomSummary(row) {
+    const request = decode(row.last_request_execution), present = new Set((row.provider_ids || '').split(','));
+    return { providerIds: ['codex', 'claude'].filter(id => present.has(id)),
+      lastFollowupMode: request?.followupVersion >= 3 && request.automaticLimit > 0 && ['discussion', 'review', 'mention'].includes(request.followupMode) ? request.followupMode : null };
+  }
   const roomFrom = row => row && ({
     id: row.id, title: row.title, note: row.note,
     settings: normalizeSettings(decode(row.settings, {}) || {}, defaultSettings(resolve(appRoot))),
     createdAt: row.created_at, updatedAt: row.updated_at, deletedAt: row.deleted_at || null,
     ...(row.purpose !== 'general' ? { purpose: row.purpose, ownerId: row.owner_id, provider: row.owner_provider || null } : {}),
     ...('last_message' in row ? { lastMessage: row.last_message || '' } : {}),
+    ...('provider_ids' in row && row.purpose === 'general' ? roomSummary(row) : {}),
   });
   const messageFrom = (row, activities = null) => row && ({
     id: row.id, seq: row.seq, roomId: row.room_id, role: row.role,
@@ -225,7 +236,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     return getDefaults();
   }
   function getRoom(id, { includeDeleted = false } = {}) {
-    const room = roomFrom(db.prepare(`SELECT * FROM rooms WHERE id=?${includeDeleted ? '' : ' AND deleted_at IS NULL'}`).get(id));
+    const room = roomFrom(db.prepare(`SELECT r.*, ${roomSummaryColumns} FROM rooms r WHERE r.id=?${includeDeleted ? '' : ' AND r.deleted_at IS NULL'}`).get(id));
     if (!room) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
     return room;
   }
@@ -374,11 +385,11 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   return {
     getRoom, createRoom, getOwnedRoom, createOwnedRoom, isGeneralRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
     listRooms() {
-      return db.prepare(`SELECT r.*, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
+      return db.prepare(`SELECT r.*, ${roomSummaryColumns}, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
         FROM rooms r WHERE r.purpose='general' AND r.deleted_at IS NULL ORDER BY updated_at DESC, id`).all().map(roomFrom);
     },
     listTrash() {
-      return db.prepare(`SELECT r.*, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
+      return db.prepare(`SELECT r.*, ${roomSummaryColumns}, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
         FROM rooms r WHERE r.purpose='general' AND r.deleted_at IS NOT NULL ORDER BY deleted_at DESC, id`).all().map(roomFrom);
     },
     trashRoom(id) {

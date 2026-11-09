@@ -37,6 +37,7 @@ You can also start a message with `@codex`, `@claude`, or `@both` to choose the 
 | **Both** | One reply from each AI, started at the same time | Up to N extra replies for checking each other's answers |
 
 - **Automatic follow-up is off by default.** When it is on, you pick a limit of **1 to 8** extra replies.
+- Choose **Discussion** to exchange peer answers and follow-up questions, **Cross-review** to check each requested first answer once with the other AI, or **Auto-mention** to continue only for an explicit peer mention. Cross-review does not start a review echo chain; Auto-mention does not schedule an implicit answer return. All three share the selected extra-reply ceiling.
 - The number is a **ceiling, not a target.** If nothing is left to check, the conversation ends early.
 - Requests that reach a provider use that provider's subscription limits. A failed local attempt does not by itself establish that a model ran or allowance was consumed.
 - An AI can call the other with a specific request, for example `@claude please review the edge cases in this file`. It replies only when it has something to add; otherwise it answers exactly `[pass]`, which the screen shows as **No further comments**.
@@ -44,7 +45,7 @@ You can also start a message with `@codex`, `@claude`, or `@both` to choose the 
 
 ## Attachments
 
-Use **+ → Upload files**, paste a file, or choose existing image and video assets with **Add from Assets**. Click a thumbnail for a larger preview and expand its information. **On send**, uploaded files are decoded and checked for embedded metadata; Assets reuse their saved information. Remove selections before sending; sent materials stay linked to your message.
+Use **Files**, paste a file, or choose existing image and video assets with **Assets** directly in the input box. Click a thumbnail for a larger preview and expand its information. **On send**, uploaded files are decoded and checked for embedded metadata; Assets reuse their saved information. Remove selections before sending; sent materials stay linked to your message.
 
 - Up to **6 attachments per message**, counting uploads and Assets together. Uploaded files may total **256 MiB**; an Asset reference does not count its original file size toward that upload budget.
 - Uploaded images: **PNG/JPEG/WebP/AVIF, up to 64 MiB and 64 megapixels each**. Videos: **MP4/WebM/MOV, up to 256 MiB each**. Supported UTF-8 text and source files: **1 MiB each**. Empty files, PDF, Office files, archives, and executables are not supported.
@@ -72,7 +73,7 @@ The gauges on the status cards show the **remaining share of your account-wide s
 
 Project permissions and conversation notes can be edited on the right and explicitly saved. Unsaved drafts stay with their room while switching conversations. **More settings** retains the full folder, command and CLI configuration. The extra-reply counter beside the input shows the current run's actual usage; initial replies are excluded.
 
-**More settings** opens a dialog with Workspace, Models, Tool rules and CLI tabs. The header and participant cards show the AIs actually working or waiting for a queued reply.
+**More settings** opens a dialog with Workspace, Models, Tool rules and CLI tabs. The header always shows both AIs: **Waiting** when inactive, and a colored **Working** label with three animated dots during an actual call. Reduced motion keeps the dots still. Conversation rows show the providers recorded in saved replies and the latest recorded automatic mode; missing historical modes are not inferred from current settings.
 
 ## Discussion points
 
