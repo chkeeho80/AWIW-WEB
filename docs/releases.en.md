@@ -2,11 +2,9 @@
 
 [한국어](releases.md) · [All GitHub releases](https://github.com/chkeeho80/AWIW-WEB/releases)
 
-Reviewed changes are grouped into preview releases. Each GitHub release fixes its source and downloads to a specific version; later fixes receive a new version.
+Reviewed changes are grouped into versioned releases. Each GitHub release fixes its source and downloads to a specific version; later fixes receive a new version.
 
-## 0.2.0-preview.2 · 2026-11-09
-
-This is the first versioned preview release. Its version is newer than the existing internal `0.2.0-preview.1` builds.
+## 0.2.0 · 2026-11-09
 
 ### Included
 
@@ -26,7 +24,7 @@ This is the first versioned preview release. Its version is newer than the exist
 
 ### Install or update
 
-- Download `AWIW-0.2.0-preview.2-windows-x64-source.zip`, **extract it completely into a new folder**, then run `start.cmd`. `SHA256SUMS.txt` contains the attached ZIP's SHA-256.
+- Download `AWIW-0.2.0-windows-x64-source.zip`, **extract it completely into a new folder**, then run `start.cmd`. `SHA256SUMS.txt` contains the attached ZIP's SHA-256.
 - This source ZIP does not bundle Node.js, installed dependencies, ComfyUI, generation models or personal data. First-run setup prepares app-owned Node.js and production dependencies, followed by built-in ComfyUI preparation. Generation models are downloaded separately.
 - Existing users can review and apply the release in **Settings → Updates**. Automatic application supports Windows x64 Git-clone/source-ZIP installations launched with `start.cmd`. Follow the displayed guidance for local code changes, missing update file catalogs or incompatible update contracts.
 - In-app updates exclude existing conversations, settings, assets, models and outputs from source replacement. For a manual installation in another folder, first review [User data and backup](user-data-backup.en.md).
@@ -34,7 +32,8 @@ This is the first versioned preview release. Its version is newer than the exist
 
 ### Known limitations
 
-- This is a development preview. Output quality, long generations and every hardware combination are not guaranteed.
+- This project is in active development. Output quality, long generations and every hardware combination are not guaranteed.
+- New generation through H3 Ref2VA and external H3 Relay has been retired. Existing results and saved settings are preserved; explicitly select FastH3 Omni or another supported model before generating again.
 - New Music Video and Radio Drama production flows remain on hold; saved work and media remain accessible. Film is an experimental production workflow under continued development.
 - Voice consistency using AI Influencer audio references needs further validation. Native video-model audio does not guarantee a separately selected speech model's voice.
 - Optional AI/MCP features require their respective models, runtimes, accounts and permissions. Generation models and the optional NVIDIA RTX VSR runtime are not bundled.

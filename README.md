@@ -9,14 +9,14 @@
 ![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933)
 ![ComfyUI integrated](https://img.shields.io/badge/ComfyUI-integrated-6D28D9)
 ![In development](https://img.shields.io/badge/status-in_development-F59E0B)
-[![Preview 0.2.0-preview.2](https://img.shields.io/badge/preview-0.2.0--preview.2-D4F25A)](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0-preview.2)
+[![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-D4F25A)](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0)
 [![License: GPL v3 only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
 **English** · [한국어](README.ko.md)
 
 </div>
 
-**Preview release:** [Download 0.2.0-preview.2](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0-preview.2) · [Release notes](docs/releases.en.md). Extract the source ZIP completely, then run `start.cmd` on Windows x64. First-run setup needs an internet connection; generation models are downloaded separately. Existing installations can check **Settings → Updates**.
+**Release:** [Download 0.2.0](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0) · [Release notes](docs/releases.en.md). Extract the source ZIP completely, then run `start.cmd` on Windows x64. First-run setup needs an internet connection; generation models are downloaded separately. Existing installations can check **Settings → Updates**.
 
 **Start with what you have.** AWIW is a local-first creative workspace you run on your own PC and use through your browser. Register folders of models, images, videos, and audio, explore what you already have, and build on it.
 
@@ -269,7 +269,7 @@ Speed and quality depend on the model, settings, and hardware. Each model follow
 
 Extract the complete build into a writable folder and run **`start.cmd`**. It creates **`AWIW.lnk`** for later starts. A prepared build includes Node.js and uses that bundled executable; you do not need to install system Node.js or npm. If a bundled file is missing or damaged, extract a complete build into a new folder rather than replacing its runtime with another Node.js installation.
 
-The [0.2.0-preview.2 release download](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0-preview.2) and GitHub's **Code → Download ZIP** are source packages. They prepare their own runtime on first launch using the source setup below. This preview does not include a prepared binary build.
+The [0.2.0 release download](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0) and GitHub's **Code → Download ZIP** are source packages. They prepare their own runtime on first launch using the source setup below. This release does not include a prepared binary build.
 
 ### Start from GitHub source on Windows x64
 

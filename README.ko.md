@@ -9,14 +9,14 @@
 ![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933)
 ![ComfyUI integrated](https://img.shields.io/badge/ComfyUI-integrated-6D28D9)
 ![In development](https://img.shields.io/badge/status-in_development-F59E0B)
-[![Preview 0.2.0-preview.2](https://img.shields.io/badge/preview-0.2.0--preview.2-D4F25A)](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0-preview.2)
+[![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-D4F25A)](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0)
 [![License: GPL v3 only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
 [English](README.md) · **한국어**
 
 </div>
 
-**프리뷰 배포:** [0.2.0-preview.2 다운로드](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0-preview.2) · [릴리스 노트](docs/releases.md). 소스 ZIP을 완전히 푼 뒤 Windows x64에서 `start.cmd`를 실행하세요. 첫 준비에는 인터넷 연결이 필요하며 생성 모델은 별도로 받습니다. 기존 설치에서는 **설정 → 업데이트**에서 확인할 수 있습니다.
+**릴리스:** [0.2.0 다운로드](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0) · [릴리스 노트](docs/releases.md). 소스 ZIP을 완전히 푼 뒤 Windows x64에서 `start.cmd`를 실행하세요. 첫 준비에는 인터넷 연결이 필요하며 생성 모델은 별도로 받습니다. 기존 설치에서는 **설정 → 업데이트**에서 확인할 수 있습니다.
 
 > 이 문서는 영어 [README.md](README.md)를 번역한 것입니다. 내용이 다르면 영어 문서가 기준입니다.
 
@@ -271,7 +271,7 @@ Codex와 Claude를 하나의 공동 대화에 불러옵니다.
 
 완전한 배포본을 쓰기 가능한 폴더에 풀고 **`start.cmd`**를 실행하세요. 다음부터 쓸 **`AWIW.lnk`** 바로가기도 만듭니다. 실행용 배포본에는 Node.js가 포함되어 있고 이 실행 파일을 사용하므로, 시스템 Node.js나 npm을 따로 설치할 필요가 없습니다. 내장 파일이 없거나 손상됐다면 다른 Node.js로 대체하지 말고 완전한 배포본을 새 폴더에 다시 풀어야 합니다.
 
-[0.2.0-preview.2 릴리스 다운로드](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0-preview.2)와 GitHub의 **Code → Download ZIP**은 소스 묶음입니다. 아래 소스 실행 방법대로 시작하면 첫 실행에 전용 실행 환경을 준비합니다. 이번 프리뷰에는 미리 준비된 바이너리 배포본을 포함하지 않습니다.
+[0.2.0 릴리스 다운로드](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0)와 GitHub의 **Code → Download ZIP**은 소스 묶음입니다. 아래 소스 실행 방법대로 시작하면 첫 실행에 전용 실행 환경을 준비합니다. 이번 릴리스에는 미리 준비된 바이너리 배포본을 포함하지 않습니다.
 
 ### Windows x64에서 GitHub 소스로 시작하기
 

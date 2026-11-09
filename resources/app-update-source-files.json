@@ -3771,14 +3771,14 @@
     },
     {
       "path": "docs/releases.en.md",
-      "sha256": "6c338efa523d53fdbb192edf85a47c03ed6fc90499970752ab5512f55227e55b",
-      "size": 3947,
+      "sha256": "a372cf8789425ae9929040098352886699236043c126871d51739f455d56539a",
+      "size": 4025,
       "text": true
     },
     {
       "path": "docs/releases.md",
-      "sha256": "3e81e64ce3401b7a41446ac92d4b634b44158b7799cd4f2bf8fc8cd2b8cd381f",
-      "size": 4585,
+      "sha256": "3f1f99d9edff2e16a5d8be0a864ca71bb7700cb392b9451d974015b1bcb8f5bc",
+      "size": 4644,
       "text": true
     },
     {
@@ -4419,14 +4419,14 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "6485f677b110ee3ebc1769d5c32c6a6ef721445c9097d74d511adf51f4aba45f",
-      "size": 145379,
+      "sha256": "b2c94a264365b920a6402a8e70290f1b4e26aa0cd91c53c3dd6b77a2a6d8f561",
+      "size": 145359,
       "text": true
     },
     {
       "path": "package.json",
-      "sha256": "62d4d434839afd33efdc93b9f1d047fae0d043b656ebcbde604d317e2f6e8ffb",
-      "size": 1465,
+      "sha256": "271011c2fc0fe62dd0a6c3cb1536395b487262e6169a6968caea16d60ea23230",
+      "size": 1455,
       "text": true
     },
     {
@@ -4893,7 +4893,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "367fba9bc76c15897fdc350a2608aad1a63a20a09aeff60fed311319363e521a",
+      "sha256": "7232d97504afd06b8cb9d9d92c32d51ecc497ed2858348b09bb9df4ba8260dd7",
       "size": 81127,
       "text": false
     },
@@ -7473,14 +7473,14 @@
     },
     {
       "path": "README.ko.md",
-      "sha256": "2954a99ce0230b15766f0a01cecd1983f33167c267f38baa11695b12d3af40ea",
-      "size": 30273,
+      "sha256": "880ce2e5e93d7afa68a3ff0f47f9a295a20470330526b4eac7804ce7b91faf4f",
+      "size": 30195,
       "text": true
     },
     {
       "path": "README.md",
-      "sha256": "2e7bc7ab0fabbf1de482d9ff6711ff644511c9c34e487d74e1b395c6ed7deb74",
-      "size": 26299,
+      "sha256": "eae543a8144bf38d1430e4c090881e89dca13931d780a1030a797b40768d7dc3",
+      "size": 26220,
       "text": true
     },
     {
