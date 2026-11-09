@@ -86,7 +86,7 @@ export const MIN_MUSIC_VIDEO_SCENE_SECONDS = 1;
 // scene identities, order and authored directions stay fixed; each new length
 // is snapped to a whole frame and generated on the model's native lattice,
 // then trimmed back to its displayed length exactly as automatic timing is.
-export function retimeMusicVideoScenes({ scenes, timing, duration, settings: input, recipe }) {
+export function retimeMusicVideoScenes({ scenes, timing, duration, settings: input, recipe, retained = null }) {
   const { fps, bounds, native } = nativeLattice(input, recipe);
   if (!Array.isArray(timing) || timing.length !== scenes.length || timing.some((row, index) => !plain(row) || row.id !== scenes[index].id
     || Object.keys(row).some(key => !['id', 'end'].includes(key)) || !Number.isFinite(row.end))) throw fail(400, 'Provide one end time for every scene, in the existing scene order.');
@@ -96,9 +96,11 @@ export function retimeMusicVideoScenes({ scenes, timing, duration, settings: inp
     if (last && Math.abs(timing[index].end - duration) > 0.5 / fps) throw fail(400, 'The last scene must end with the song.');
     const length = end - start;
     if (!(length >= MIN_MUSIC_VIDEO_SCENE_SECONDS - 1e-6)) throw fail(400, `Each scene needs at least ${MIN_MUSIC_VIDEO_SCENE_SECONDS} second, and cuts must stay in order inside the song.`);
-    // A shorter cut keeps its existing longer native length, so a completed
-    // take is trimmed instead of rendered again. A longer cut needs new frames.
-    const needed = Math.ceil(length * fps - 1e-7), frames = scene.frames >= needed && scene.frames <= bounds.max && native(scene.frames) === scene.frames ? scene.frames : native(needed);
+    // A shorter cut with a finished take keeps that longer native length, so
+    // the take is trimmed instead of rendered again. Scenes without a take, or
+    // cuts longer than their take, get the shortest native length that fits.
+    const needed = Math.ceil(length * fps - 1e-7), keep = !retained || retained.has(scene.id);
+    const frames = keep && scene.frames >= needed && scene.frames <= bounds.max && native(scene.frames) === scene.frames ? scene.frames : native(needed);
     if (frames > bounds.max) throw fail(400, `Scene ${index + 1} is longer than the selected model can generate (${Math.floor(bounds.max / fps * 10) / 10} seconds). Shorten it or move the cut.`);
     const next = { ...scene, start, end, duration: length, frames }; start = end; return next;
   });
@@ -107,7 +109,7 @@ export function retimeMusicVideoScenes({ scenes, timing, duration, settings: inp
 // Splitting keeps the left scene's identity, direction and any finished take
 // (trimmed shorter); the new right scene starts from the same direction.
 // Merging keeps the earlier scene and needs a new take for the longer cut.
-export function splitMusicVideoScene({ scenes, id, at, settings: input, recipe }) {
+export function splitMusicVideoScene({ scenes, id, at, settings: input, recipe, retained = null }) {
   const { fps } = nativeLattice(input, recipe), index = scenes.findIndex(scene => scene.id === id), scene = scenes[index];
   if (!scene || !Number.isFinite(at)) throw fail(400, 'Choose a scene and a split time inside it.');
   if (scenes.length >= MAX_SCENES) throw fail(413, `A music video can have at most ${MAX_SCENES} scenes.`);
@@ -115,14 +117,14 @@ export function splitMusicVideoScene({ scenes, id, at, settings: input, recipe }
   if (cut - scene.start < MIN_MUSIC_VIDEO_SCENE_SECONDS - 1e-6 || scene.end - cut < MIN_MUSIC_VIDEO_SCENE_SECONDS - 1e-6) throw fail(400, `Both parts need at least ${MIN_MUSIC_VIDEO_SCENE_SECONDS} second.`);
   const right = { ...clone(scene), id: randomUUID(), title: `${scene.title} · 2`.slice(0, 160) };
   const next = [...scenes.slice(0, index), { ...scene }, right, ...scenes.slice(index + 1)].map((row, order) => ({ ...row, index: order }));
-  return retimeMusicVideoScenes({ scenes: next, timing: next.map(row => ({ id: row.id, end: row.id === scene.id ? cut : row.end })), duration: scenes.at(-1).end, settings: input, recipe });
+  return retimeMusicVideoScenes({ scenes: next, timing: next.map(row => ({ id: row.id, end: row.id === scene.id ? cut : row.end })), duration: scenes.at(-1).end, settings: input, recipe, retained });
 }
 
-export function mergeMusicVideoScenes({ scenes, id, settings: input, recipe }) {
+export function mergeMusicVideoScenes({ scenes, id, settings: input, recipe, retained = null }) {
   const index = scenes.findIndex(scene => scene.id === id);
   if (index < 0 || index === scenes.length - 1) throw fail(400, 'Choose a scene that has a following scene to merge with.');
   const next = scenes.filter((_, order) => order !== index + 1).map((row, order) => ({ ...row, index: order }));
-  return retimeMusicVideoScenes({ scenes: next, timing: next.map((row, order) => ({ id: row.id, end: order === index ? scenes[index + 1].end : row.end })), duration: scenes.at(-1).end, settings: input, recipe });
+  return retimeMusicVideoScenes({ scenes: next, timing: next.map((row, order) => ({ id: row.id, end: order === index ? scenes[index + 1].end : row.end })), duration: scenes.at(-1).end, settings: input, recipe, retained });
 }
 
 export function allocateMusicVideoScenes({ duration, settings: input, recipe, maxScenes = MAX_SCENES }) {
@@ -326,6 +328,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     if (workers.has(id)) throw fail(409, 'Stop music video production before changing its inputs.');
     const currentProject = await projectFor(owned(id)); if (active(currentProject)) throw fail(409, 'Stop the current generation before changing this music video.');
     let timingRecipe = null;
+    const retained = new Set((currentProject?.scenes || []).filter(scene => outputIndex(selectedTake(scene)) >= 0).map(scene => scene.id));
     if (body.timing !== undefined || body.split !== undefined || body.merge !== undefined) {
       const recipeId = body.settings?.recipeId ?? owned(id).settings.recipeId, catalog = await videoCatalog(owned(id).environmentId);
       timingRecipe = catalog.recipes?.find(recipe => recipe.id === recipeId);
@@ -356,7 +359,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       if (body.timing !== undefined) {
         if (!work.plan) throw fail(400, 'Apply scenes before changing their lengths.');
         if (timingRecipe.id !== work.settings.recipeId) throw fail(409, 'The video model changed. Reload the music video before changing scene lengths.');
-        const scenes = retimeMusicVideoScenes({ scenes: work.plan.scenes, timing: body.timing, duration: work.source.duration, settings: work.settings, recipe: timingRecipe });
+        const scenes = retimeMusicVideoScenes({ scenes: work.plan.scenes, timing: body.timing, duration: work.source.duration, settings: work.settings, recipe: timingRecipe, retained });
         if (scenes.some((scene, index) => scene.end !== work.plan.scenes[index].end || scene.frames !== work.plan.scenes[index].frames)) {
           work.plan = { ...work.plan, scenes, timingBasis: 'user-adjusted' }; work.operation = null;
         }
@@ -366,7 +369,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
         if (timingRecipe.id !== work.settings.recipeId) throw fail(409, 'The video model changed. Reload the music video before changing scenes.');
         if (body.split !== undefined && (!plain(body.split) || Object.keys(body.split).some(key => !['id', 'at'].includes(key)))) throw fail(400, 'Choose a scene and a split time.');
         if (body.merge !== undefined && (!plain(body.merge) || Object.keys(body.merge).some(key => key !== 'id'))) throw fail(400, 'Choose the scene to merge with the next one.');
-        const options = { scenes: work.plan.scenes, settings: work.settings, recipe: timingRecipe };
+        const options = { scenes: work.plan.scenes, settings: work.settings, recipe: timingRecipe, retained };
         let scenes = body.split !== undefined ? splitMusicVideoScene({ ...options, id: body.split.id, at: body.split.at }) : work.plan.scenes;
         if (body.merge !== undefined) scenes = mergeMusicVideoScenes({ ...options, scenes, id: body.merge.id });
         work.plan = { ...work.plan, scenes, timingBasis: 'user-adjusted' }; work.operation = null;
