@@ -72,6 +72,14 @@ The gauges on the status cards show the **remaining share of your account-wide s
 
 Project permissions and conversation notes can be edited on the right and explicitly saved. Unsaved drafts stay with their room while switching conversations. **More settings** retains the full folder, command and CLI configuration. The extra-reply counter beside the input shows the current run's actual usage; initial replies are excluded.
 
+**More settings** opens a dialog with Workspace, Models, Tool rules and CLI tabs. The header and participant cards show the AIs actually working or waiting for a queued reply.
+
+## Discussion points
+
+Use **Organize points** above the conversation to summarize the saved replies with the installed local text AI. Only this button starts analysis; opening a room or receiving tokens does not. The analysis has no project-file or external-tool access. Each point links to source messages, and agreement/difference labels require sources from both Codex and Claude. Pass notices and failed/incomplete replies are excluded.
+
+The result is kept locally and reused after reopening a browser or restarting AWIW. New replies mark it as needing a refresh. Refresh explicitly reanalyzes the current source; Stop cancels analysis and keeps the previous result. The card uses a bounded set of complete messages and shows its coverage in the summary tooltip. It is a sourced AI summary, rather than a claim that the task was verified or completed.
+
 ## Reading replies
 
 - A room opens with its latest 40 messages. Load earlier messages when needed; search results and source links can open the matching part of the conversation. This display window does not delete records or restrict the history supplied to the AIs. Full-room Markdown export and raw message copying preserve the stored source.

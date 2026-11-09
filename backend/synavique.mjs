@@ -14,6 +14,7 @@ import { createSynaviqueMaterials, buildRoomMarkdown, validateSynaviqueAttachmen
 import { createSynaviqueInteractions } from './synavique-interactions.mjs';
 import { createSynaviqueAssetMaterials } from './synavique-asset-materials.mjs';
 import { createSynaviqueMaterialReferences } from './synavique-material-references.mjs';
+import { createSynaviqueTopics } from './synavique-topics.mjs';
 
 const PROVIDERS = ['codex', 'claude'];
 const textLimit = 24000;
@@ -135,7 +136,7 @@ export function prepareSynaviquePrompt(options) {
   } };
 }
 
-export async function createSynaviqueService({ dataDir, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, gallery, prepareImageSource, prepareImageMask } = {}) {
+export async function createSynaviqueService({ dataDir, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, gallery, prepareImageSource, prepareImageMask, runtime } = {}) {
   if (appProfileFactory !== undefined && typeof appProfileFactory !== 'function') throw new TypeError('Use an application-owned per-run connection factory.');
   const storageDirectory = directory || resolve(dataDir || resolve(appRoot, '.awiw-data'), 'synavique');
   const store = await createSynaviqueStore({ directory: storageDirectory, appRoot });
@@ -166,7 +167,10 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   const usageController = new AbortController();
   let closed = false, healthCache = null, healthAt = 0, healthKey = '', healthPending = null, healthPendingKey = '';
   const emit = (roomId, type, data = {}) => emitter.emit(roomId, { type, data });
-  const publicRun = run => run ? { id: run.id, runId: run.id, providers: [...run.providers], reviewRounds: run.reviewRounds, currentRound: run.currentRound,
+  const topics = await createSynaviqueTopics({ directory: storageDirectory, runtime,
+    getRoom: id => { if (!store.isGeneralRoom(id)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND'); return store.getRoom(id); },
+    listMessages: id => store.listPromptMessages(id), isRunning: id => runs.has(id), onChange: id => emit(id, 'topics-changed') });
+  const publicRun = run => run ? { id: run.id, runId: run.id, providers: [...run.providers], activeProviders: [...run.activeProviders], reviewRounds: run.reviewRounds, currentRound: run.currentRound,
     followupMode: run.followupMode, automaticUsed: run.automaticUsed, automaticLimit: run.automaticLimit, task: run.task, editAgent: run.task?.editAgent || null,
     currentProvider: run.currentProvider || null, waitingProviders: run.waitingProviders || [], requestedProviders: run.requestedProviders || [], interactions: run.interactionBroker?.list() || [] } : false;
   const emitRunning = (roomId, run) => emit(roomId, 'running', publicRun(run));
@@ -327,6 +331,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       ...(source ? { trigger } : {}) };
     if (automatic) run.automaticUsed++;
     run.providers.add(provider);
+    run.activeProviders.add(provider);
     emitRunning(room.id, run);
     const message = store.addMessage(room.id, { role: 'assistant', provider, kind: execution.origin === 'user' ? 'chat' : execution.origin, content: '', status: 'streaming', parentId, execution });
     emit(room.id, 'changed');
@@ -463,6 +468,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       run.streamSnapshots.delete(message.id);
       run.interactionBroker.cancel(message.id);
       run.providers.delete(provider);
+      run.activeProviders.delete(provider);
       emit(room.id, 'changed');
       emitRunning(room.id, run);
     }
@@ -470,6 +476,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
 
   async function sendMessage(roomId, body = {}) {
     if (!store.isGeneralRoom(roomId)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
+    if (topics.isRunning(roomId)) throw synaviqueError('논점 분석을 마치거나 중지한 뒤 메시지를 보내 주세요.', 409, 'TOPICS_BUSY');
     if (pendingUpdates.has(roomId)) throw synaviqueError('설정 저장이 끝난 뒤 메시지를 보내 주세요.', 409, 'SETTINGS_BUSY');
     if (closed) throw synaviqueError('시나비크가 종료 중입니다.', 503);
     if (runs.has(roomId)) throw synaviqueError('이 대화방에서 응답 중입니다. 완료를 기다리거나 중단해 주세요.', 409, 'ROOM_BUSY');
@@ -505,7 +512,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     }
     let finishPreparation;
     const preparation = new Promise(resolvePreparation => { finishPreparation = resolvePreparation; });
-    const run = { id: randomUUID(), controller: new AbortController(), providers: new Set(requested), requestedProviders: requested, currentProvider: null, waitingProviders: [], promise: preparation, reviewRounds, currentRound: 0,
+    const run = { id: randomUUID(), controller: new AbortController(), providers: new Set(requested), activeProviders: new Set(), requestedProviders: requested, currentProvider: null, waitingProviders: [], promise: preparation, reviewRounds, currentRound: 0,
       followupMode, automaticUsed: 0, automaticLimit,
       task, editPaths, completionCounter: 0, completionOrder: new Map(), received: new Map(PROVIDERS.map(provider => [provider, new Set()])) };
     // Reserve before the first await: settings, stop and shutdown must also
@@ -550,16 +557,16 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       // Initial replies launch together with unchanged native capabilities.
       // Wait for both before causal automatic delivery; stop/failure prevents
       // downstream calls, not work the already-running peer has performed.
-      const stage = async turns => {
+      const stage = async (turns, waitingProviders = []) => {
         run.currentProvider = turns.length === 1 ? turns[0].provider : null;
-        run.waitingProviders = []; emitRunning(roomId, run);
+        run.waitingProviders = [...new Set(waitingProviders)].filter(id => PROVIDERS.includes(id) && !turns.some(turn => turn.provider === id)); emitRunning(roomId, run);
         try {
           const results = await Promise.allSettled(turns.map(turn => executeTurn(run, room, turn.provider, turn)));
           const rejected = results.find(result => result.status === 'rejected');
           if (rejected) throw rejected.reason;
           const answers = results.map(result => result.value);
           return run.controller.signal.aborted || answers.some(answer => !answer) ? null : answers;
-        } finally { run.currentProvider = null; emitRunning(roomId, run); }
+        } finally { run.currentProvider = null; run.waitingProviders = []; emitRunning(roomId, run); }
       };
       let answers = await stage(requested.map(provider => ({ provider, parentId: user.id, inputSnapshot: initialSnapshot })));
       const stoppedNotice = () => {
@@ -607,7 +614,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
           }
           run.currentRound = run.automaticUsed + 1;
           emitRunning(roomId, run);
-          answers = await stage([{ provider: candidate.target, parentId: candidate.source.id, source: candidate.source, trigger: candidate.trigger, reviewRound: run.currentRound }]);
+          answers = await stage([{ provider: candidate.target, parentId: candidate.source.id, source: candidate.source, trigger: candidate.trigger, reviewRound: run.currentRound }],
+            queue.filter(item => !run.received.get(item.target).has(item.source.id)).map(item => item.target));
           if (!answers) { stoppedNotice(); return; }
           const [answer] = answers;
           if (answer.execution.outcome !== 'pass') {
@@ -643,7 +651,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     // Internal consumers share the same store; this method has no HTTP route.
     directorConversationStore() { return store; },
     health, sendMessage,
-    activeCount() { return runs.size; },
+    activeCount() { return runs.size + topics.activeCount(); },
     getRoom(id, options = null) {
       if (!store.isGeneralRoom(id)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
       const room = store.getRoom(id), running = publicRun(runs.get(id));
@@ -726,6 +734,12 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         }
       }
       if (method === 'GET' && path === '/api/synavique/search') return { status: 200, data: { results: store.search(query.get('q') || '') } };
+      const topicRoute = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/topics(?:\/(cancel))?$/);
+      if (topicRoute) {
+        if (method === 'GET' && !topicRoute[2]) return { status: 200, data: await topics.read(topicRoute[1]) };
+        if (method === 'POST') return { status: 200, data: topicRoute[2] ? topics.cancel(topicRoute[1]) : await topics.analyze(topicRoute[1], body) };
+        return { status: 405, data: { error: '지원하지 않는 요청입니다.' } };
+      }
       if (method === 'POST' && ['/api/synavique/materials/get', '/api/synavique/materials/prepare'].includes(path)) {
         if (!references) throw synaviqueError('Image reference preparation is unavailable.', 503, 'MATERIAL_REFERENCES_UNAVAILABLE');
         const operation = path.endsWith('/prepare') ? 'prepare' : 'get';
@@ -793,7 +807,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         return { status: 200, data };
       }
       if (!action && method === 'DELETE') {
-        if (runs.has(id)) throw synaviqueError('응답 중에는 대화를 삭제할 수 없습니다. 응답 완료 후 다시 시도해 주세요.', 409, 'ROOM_BUSY');
+        if (runs.has(id) || topics.isRunning(id)) throw synaviqueError('응답이나 논점 분석 중에는 대화를 삭제할 수 없습니다. 완료 후 다시 시도해 주세요.', 409, 'ROOM_BUSY');
         if (pendingUpdates.has(id)) throw synaviqueError('설정 저장이 끝난 뒤 대화를 삭제해 주세요.', 409, 'SETTINGS_BUSY');
         const room = store.trashRoom(id);
         emit(id, 'deleted', { roomId: id, deletedAt: room.deletedAt });
@@ -827,6 +841,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         store.getRoom(id);
         const run = runs.get(id);
         run?.controller.abort();
+        topics.cancel(id);
         return { status: 200, data: { stopped: Boolean(run) } };
       }
       return { status: 405, data: { error: '지원하지 않는 요청입니다.' } };
@@ -836,6 +851,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       catalogController.abort();
       usageController.abort();
       for (const run of runs.values()) run.controller.abort();
+      await topics.close();
       for (const close of clients) close();
       await Promise.allSettled([...runs.values()].map(run => run.promise).concat([...catalogPending.values(), ...usagePending.values(), ...pendingUpdates.values()]));
     },
