@@ -158,6 +158,10 @@ const baseSceneSettings = (work, scene) => ({ ...clone(work.settings), prompt: s
   output: { ...clone(work.settings.output || {}), format: 'mp4' } });
 const comparableSettings = value => {
   const result = clone(value || {}); delete result.seed;
+  // Music video clips are silent; the audio VAE only encodes a fixed
+  // soundtrack and the native admission fills an empty saved slot with the
+  // installed default. That filled name is not a different scene request.
+  if (result.generateAudio !== true && result.models) delete result.models.audioVae;
   // Ordinary project drafts can keep an empty optional image slot while the
   // native compiler omits it. Both describe the same conditioning. Preserve
   // every nonempty source identity so real reference changes still go stale.
