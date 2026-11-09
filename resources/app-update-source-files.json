@@ -7371,14 +7371,14 @@
     },
     {
       "path": "README.ko.md",
-      "sha256": "391b1461fcfd9164fff7140e7c9b614203530ad32ebabf3ffa16398720438c15",
-      "size": 20433,
+      "sha256": "63dd49847ab33bed9f588eb6064aa1edb22f521d9ed72bd119170420f50bb3fe",
+      "size": 20695,
       "text": true
     },
     {
       "path": "README.md",
-      "sha256": "49480a1e5ce1fe3d2c48858686099ca7b9e2d9a13f336cdf14b0f17a87cfee25",
-      "size": 16610,
+      "sha256": "ff4c6a66515275b6d45e7e257cb49b8b1b7768ab39829af6d3df09bef1680021",
+      "size": 16875,
       "text": true
     },
     {

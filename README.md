@@ -7,6 +7,9 @@
 
 [![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-D4F25A)](https://github.com/chkeeho80/AWIW-WEB/releases/tag/v0.2.0)
 ![Managed setup: Windows x64](https://img.shields.io/badge/managed_setup-Windows_x64-0078D6)
+[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933)](docs/first-run.en.md)
+[![ComfyUI integrated](https://img.shields.io/badge/ComfyUI-integrated-7C3AED)](#comfyui)
+![Status: in development](https://img.shields.io/badge/status-in_development-orange)
 [![License: GPL v3 only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
 **English** · [한국어](README.ko.md)
