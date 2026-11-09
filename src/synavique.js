@@ -4,6 +4,7 @@ import { iconPath } from './icons.js';
 import { resolveTaskPolicy } from './synavique-task-policy.js';
 import { inspectCommandRule } from './synavique-command-policy.js';
 import { renderSynaviqueMarkdown } from './synavique-markdown.js';
+import { createSynaviqueMediaPreviews } from './synavique-media-previews.js';
 import { createSynaviqueAssetPicker } from './synavique-asset-picker.js';
 import { createSynaviqueTopics } from './synavique-topics.js';
 import { consumeHomeChatDraft, homeConversationId } from './home-dashboard-actions.js';
@@ -119,6 +120,10 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let attachmentPreview = null, attachmentPreviewOpener = null;
   let nextAttachmentId = 0, exporting = false;
   let host, root, refs = {}, lifecycle = 0, requestController, events, stream;
+  const mediaPreviews = createSynaviqueMediaPreviews({ getRoot: () => root, labels: key => ({
+    image: tr('Image', '이미지'), video: tr('Video', '영상'), audio: tr('Audio', '오디오'), open: tr('View larger', '크게 보기'), close: tr('Close', '닫기'),
+    unavailable: tr('Preview unavailable. The original record is preserved.', '미리보기를 불러올 수 없습니다. 원본 기록은 유지됩니다.'),
+  }[key]) });
   let rooms = [], selectedId = '', room = null, messages = [], running = false, health = null;
   let selectInitialRoom = true;
   let trashedRooms = [], showingTrash = false, loadingTrash = false, trashError = '', roomMutation = '', listRevision = 0, trashRevision = 0;
@@ -734,11 +739,15 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function mergeMessage(previous, incoming, keepContent = false) {
     const staleStreaming = incoming.status === 'streaming' && ['complete', 'error', 'cancelled'].includes(previous?.status);
     const activities = incoming.detailsLoaded === false && incoming.activityCount !== 0 ? previous?.activities || [] : mergeActivities(previous?.activities, incoming.activities);
+    // Completed tool results are append-only within their saved message. An
+    // older HTTP snapshot arriving after SSE must not erase a newer preview.
+    const previews = new Map();
+    for (const value of [...(previous?.mediaPreviews || []), ...(incoming.mediaPreviews || [])]) if (typeof value?.id === 'string') previews.set(value.id, value);
     return reuseJson(previous, { ...incoming, ...(keepContent || staleStreaming ? { content: previous?.content ?? string(incoming.content) } : {}),
       ...(staleStreaming ? { status: previous.status } : {}),
       ...(incoming.kind === 'chat' && ['review', 'mention', 'discussion'].includes(previous?.kind) ? { kind: previous.kind } : {}),
       parentId: incoming.parentId ?? previous?.parentId ?? null, usage: incoming.usage ?? previous?.usage ?? null,
-      attachments: incoming.attachments ?? previous?.attachments ?? [], activities, execution: mergeExecution(previous?.execution, incoming.execution) });
+      attachments: incoming.attachments ?? previous?.attachments ?? [], mediaPreviews: [...previews.values()].slice(-24), activities, execution: mergeExecution(previous?.execution, incoming.execution) });
   }
   function liveMessage(data) {
     let item = messages.find(message => message.id === data.messageId);
@@ -1095,6 +1104,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const answerPreview = node('div', 'synavique-answer-preview'); answerPreview.hidden = true;
         const answerToggle = actionButton('toggle-answer', '', 'synavique-answer-toggle'); answerToggle.hidden = true; answerToggle.dataset.messageId = item.id; answerToggle.setAttribute('aria-controls', body.id);
         const attachments = node('ul', 'synavique-message-attachments'); attachments.hidden = true;
+        const media = node('div', 'synavique-message-media'); media.hidden = true;
         const failure = node('div', 'synavique-message-failure'), failureCode = node('strong'), failureReason = node('span');
         failure.hidden = true; failure.setAttribute('role', 'status'); failure.append(failureCode, failureReason);
         const source = node('div', 'synavique-message-source'), sourceLink = actionButton('jump-message', '', 'synavique-source-link');
@@ -1108,11 +1118,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         const activityRetry = actionButton('retry-details', tr('Retry', '다시 시도')); activityRetry.hidden = true; activityRetry.dataset.messageId = item.id;
         const copyActivities = actionButton('copy-activities', tr('Copy activity log', '작업 내역 복사'), 'synavique-work-copy'); copyActivities.dataset.messageId = item.id;
         activities.append(activitiesSummary, activityNotice, activityRetry, copyActivities, activitiesList); extras.append(why, activities);
-        heading.insertBefore(metrics, time); panel.append(source, body, answerPreview, answerToggle, attachments, failure, status, extras); article.append(avatar, heading, panel); refs.messageList.append(article);
-        record = { article, heading, panel, passToggle, passChevron, passExpanded: false, answerExpanded: false, answerToggle, answerPreview, author, label, turn, pass, time, body, attachments, contextSummary, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNotice, activityRetry, detailError: '', activityNodes: new Map() }; messageNodes.set(item.id, record);
+        heading.insertBefore(metrics, time); panel.append(source, body, answerPreview, answerToggle, media, attachments, failure, status, extras); article.append(avatar, heading, panel); refs.messageList.append(article);
+        record = { article, heading, panel, passToggle, passChevron, passExpanded: false, answerExpanded: false, answerToggle, answerPreview, author, label, turn, pass, time, body, media, attachments, contextSummary, failure, failureCode, failureReason, status, copy, source, sourceLink, sourceLabel, sourceQuote, metrics, extras, why, whyBody, activities, activitiesSummary, activitiesList, activityNotice, activityRetry, detailError: '', activityNodes: new Map() }; messageNodes.set(item.id, record);
       }
       const parent = byId.get(item.parentId);
-      const signature = [getLocale(), item.role, item.provider, item.status, item.content, item.kind, item.parentId, item.createdAt, item.attachments, item.activities, item.activityCount, item.detailsLoaded, item.execution, item.usage, parent?.partial, parent?.contextOnly, parent?.content, parent?.role, parent?.provider, highlightId === item.id];
+      const signature = [getLocale(), item.role, item.provider, item.status, item.content, item.kind, item.parentId, item.createdAt, item.attachments, item.mediaPreviews, item.activities, item.activityCount, item.detailsLoaded, item.execution, item.usage, parent?.partial, parent?.contextOnly, parent?.content, parent?.role, parent?.provider, highlightId === item.id];
       if (!record.bodyDeferred && (dirtyIds && !dirtyIds.has(item.id) || record.signature?.every((value, index) => value === signature[index]))) {
         const expected = refs.messageList.children[position++];
         if (expected !== record.article) refs.messageList.insertBefore(record.article, expected || null);
@@ -1144,6 +1154,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         record.attachmentKey = attachmentKey;
       }
       record.attachments.hidden = !attached.length;
+      mediaPreviews.render(record.media, item.role === 'assistant' ? item.mediaPreviews : [], { roomId: item.roomId || selectedId, messageId: item.id });
       record.pass.hidden = !passed; record.pass.textContent = passed ? tr('No further comment', '추가 의견 없음') : '';
       const failure = item.execution?.failure, failureCode = string(failure?.code).slice(0, 120), failureReason = string(failure?.message).slice(0, 1600);
       record.failure.hidden = item.role !== 'assistant' || !failureCode && !failureReason;
@@ -1160,7 +1171,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const expected = refs.messageList.children[position++];
       if (expected !== record.article) refs.messageList.insertBefore(record.article, expected || null);
     }
-    for (const [id, record] of messageNodes) if (!seen.has(id)) { record.article.remove(); messageNodes.delete(id); }
+    for (const [id, record] of messageNodes) if (!seen.has(id)) { mediaPreviews.drop(selectedId, id); record.article.remove(); messageNodes.delete(id); }
     if (preserveFocus && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
     // Moving an existing article can collapse a live Range even though its
     // text nodes survive. Restore immutable endpoints after reconciliation.
@@ -1766,7 +1777,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     selectedId = ''; room = null; messages = []; running = false; loadingRoom = false;
     topics?.selectRoom('');
     activity = ''; roomError = ''; streamState = ''; highlightId = ''; deltaRevision = 0;
-    messageNodes.clear(); refs.messageList.replaceChildren(); refs.prompt.value = currentDraft(); resizePrompt();
+    mediaPreviews.reset(); messageNodes.clear(); refs.messageList.replaceChildren(); refs.prompt.value = currentDraft(); resizePrompt();
     loadSettingsForm(); renderMessages(); renderNotice(); renderComposer(); void refreshHealth();
   }
   async function mutateRoom(id, restore = false) {
@@ -1895,6 +1906,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       }
       scheduleMessageRender({ messageId: data.messageId || null });
     });
+    listen('media-preview', data => {
+      if (!string(data.messageId) || !Array.isArray(data.mediaPreviews)) return;
+      if (timelinePage?.hasMoreAfter && !messages.some(item => item.id === data.messageId)) { refs.latest.hidden = false; return; }
+      deltaRevision++; const item = liveMessage(data); item.mediaPreviews = data.mediaPreviews;
+      scheduleMessageRender({ terminal: true, messageId: item.id });
+    });
     listen('running', data => { deltaRevision++; running = { id: data.runId, providers: data.providers || [], activeProviders: data.activeProviders, requestedProviders: data.requestedProviders || [], currentProvider: data.currentProvider || null, waitingProviders: data.waitingProviders || [], reviewRounds: data.reviewRounds, currentRound: data.currentRound, followupMode: data.followupMode, automaticUsed: data.automaticUsed, automaticLimit: data.automaticLimit, editAgent: data.editAgent, task: data.task, interactions: Array.isArray(data.interactions) ? data.interactions : [] }; activity = ''; renderComposer(); renderNotice(); });
     listen('done', () => { deltaRevision++; running = false; activity = ''; stopping = false; scheduleMessageRender({ terminal: true }); renderComposer(); scheduleRefresh(); void refreshRooms(); void refreshUsage(); void topics?.refresh(); });
   }
@@ -1915,7 +1932,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     void refreshHealth();
     refs.prompt.value = currentDraft(); resizePrompt();
     refs.settingsFields.disabled = true; refs.settingsEmpty.hidden = true;
-    messageNodes.clear(); refs.messageList.replaceChildren(); renderNotice(); renderMessages(); renderRooms(); renderComposer();
+    mediaPreviews.reset(); messageNodes.clear(); refs.messageList.replaceChildren(); renderNotice(); renderMessages(); renderRooms(); renderComposer();
     try {
       const data = await request('/rooms/' + encodeURIComponent(id) + timelineQuery(messageId ? { aroundId: messageId } : {}));
       if (!mounted(epoch) || revision !== roomRevision) return;
@@ -2581,7 +2598,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     root.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || refs.defaultsDialog.open) return;
       if (titleEdit) { event.preventDefault(); cancelTitleEdit(); return; }
-      if (attachmentPreview || root.querySelector('.synavique-asset-dialog[open]')) return;
+      if (attachmentPreview || mediaPreviews.isOpen || root.querySelector('.synavique-asset-dialog[open]')) return;
       if (quickProvider) { event.preventDefault(); closeQuick(); loadSettingsForm(); }
       else if (settingsOpen) { settingsOpen = false; updateLayout(); refs.settingsToggle.focus(); }
     }, options);
@@ -2611,7 +2628,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     roomMutation = ''; loadingTrash = false; trashError = '';
     for (const task of detailRequests.values()) task.controller.abort(); detailRequests.clear(); parentMessages.clear(); timelinePage = null; timelineAnchor = '';
     for (const attached of attachmentDrafts.values()) for (const item of attached) disposeAttachmentPreview(item);
-    draftAttachmentNodes.clear(); messageNodes.clear(); interactionNodes.clear(); host = null; root = null; refs = {};
+    mediaPreviews.reset(); draftAttachmentNodes.clear(); messageNodes.clear(); interactionNodes.clear(); host = null; root = null; refs = {};
   }
   // Navigation is supplied by the shell for future asset handoffs; this route
   // deliberately does not navigate to account settings or manage provider auth.

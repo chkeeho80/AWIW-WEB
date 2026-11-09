@@ -1,3 +1,5 @@
+@import './synavique-media-previews.css';
+
 .synavique {
   --syn-provider-codex: var(--success, #287046);
   --syn-provider-claude: var(--warning, #a66a2c);

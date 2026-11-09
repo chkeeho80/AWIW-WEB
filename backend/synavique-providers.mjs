@@ -11,6 +11,7 @@ import { runInteractiveClaude } from './synavique-claude-interactive.mjs';
 import { runInteractiveCodex } from './synavique-codex-interactive.mjs';
 import { SYNAVIQUE_APP_SERVER, synaviqueClaudeAppApprovalTools, synaviqueClaudeAppAskTools } from './synavique-app-permissions.mjs';
 import {directorClaudeApprovedTools,directorClaudeAskTools} from './director-chat-permissions.mjs';
+import { normalizeSynaviqueMediaPreview, synaviqueMediaResultPreviews } from './synavique-media-previews.mjs';
 
 const NAMES = { codex: 'Codex', claude: 'Claude Code' };
 const MAX_OUTPUT = 8 * 1024 * 1024;
@@ -311,10 +312,11 @@ export function createSynaviqueTextBudget() {
   };
 }
 
-function eventParser(provider, emit) {
+export function createSynaviqueEventParser(provider, emit, { appProfile } = {}) {
   const state = { text: '', sessionId: null, usage: null, tools: [], permissionDenials: [], rateLimits: null, failed: false, errorText: '', streamed: false };
   const textBudget = createSynaviqueTextBudget(), itemText = new Map();
   const activities = createNativeActivityReporter(provider, emit);
+  const mediaTools = new Map(), seenMedia = new Set();
   const add = delta => {
     if (typeof delta !== 'string' || !delta) return;
     textBudget.append(delta);
@@ -331,6 +333,16 @@ function eventParser(provider, emit) {
     if (!data || typeof data !== 'object') return;
     activities.handle(data);
     if (provider === 'claude') {
+      if (appProfile && ['assistant', 'user'].includes(data.type) && Array.isArray(data.message?.content)) {
+        for (const part of data.message.content.slice(0, 500)) {
+          if (part?.type === 'tool_use' && part.name === `mcp__${appProfile.serverName}__awiw_show_media` && typeof part.id === 'string' && mediaTools.size < 100) mediaTools.set(part.id, part.input);
+          if (part?.type === 'tool_result' && !part.is_error && mediaTools.has(part.tool_use_id) && !seenMedia.has(part.tool_use_id)) {
+            const result = data.tool_use_result && typeof data.tool_use_result === 'object' ? data.tool_use_result : part;
+            const mediaPreviews = synaviqueMediaResultPreviews({ callId: part.tool_use_id, input: mediaTools.get(part.tool_use_id), result });
+            seenMedia.add(part.tool_use_id); if (mediaPreviews.length) emit({ type: 'media-preview', mediaPreviews });
+          }
+        }
+      }
       session(data.session_id);
       if (data.type === 'system' && data.subtype === 'init') {
         if (data.apiKeySource && !['none', 'oauth', 'claude.ai'].includes(data.apiKeySource)) throw error('API_AUTH_DISABLED', 'The CLI selected API authentication; this run was stopped.');
@@ -367,6 +379,17 @@ function eventParser(provider, emit) {
       if (data.type === 'turn.completed') usage(data.usage);
       if (data.type === 'turn.failed' || data.type === 'error') { state.failed = true; state.errorText += ` ${data.error?.message || data.message || ''}`; }
       const item = data.item;
+      if (data.type === 'item.completed' && item?.id && !seenMedia.has(item.id)) {
+        if (Array.isArray(item.mediaPreviews) && appProfile && item.type === 'mcp_tool_call' && item.server === appProfile.serverName
+          && item.tool === 'awiw_show_media' && item.status === 'completed' && !item.error) {
+          const mediaPreviews = item.mediaPreviews.map(normalizeSynaviqueMediaPreview).filter(Boolean).slice(0, 6);
+          if (mediaPreviews.length) { seenMedia.add(item.id); emit({ type: 'media-preview', mediaPreviews }); }
+        }
+        if (item.type === 'imageGeneration' && item.status === 'completed' && !item.failure && !item.error
+          && item.generatedImage && typeof item.generatedImage.savedPath === 'string' && item.generatedImage.savedPath.length <= 4000) {
+          seenMedia.add(item.id); emit({ type: 'generated-image', ...item.generatedImage });
+        }
+      }
       if (item?.type === 'agent_message' && typeof item.text === 'string') {
         const key = item.id || 'agent-message';
         const previous = itemText.get(key) || '';
@@ -463,7 +486,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
   if (model != null && (typeof model !== 'string' || model.length > 160 || /[\r\n\0]/.test(model))) throw error('INVALID_MODEL', 'Invalid model name.');
   const reasoning = settings.reasoning?.[provider];
   if (reasoning != null && reasoning !== '' && (typeof reasoning !== 'string' || !/^[a-z][a-z0-9_-]{0,39}$/.test(reasoning))) throw error('INVALID_REASONING', 'Invalid reasoning effort.');
-  const parser = eventParser(provider, onEvent);
+  const parser = createSynaviqueEventParser(provider, onEvent, { appProfile });
   const interactive = typeof onInteraction === 'function' && (!readOnly || Boolean(directorConfig));
   let args, tempDir, input = material.text;
   try {

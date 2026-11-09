@@ -5,6 +5,7 @@ import path from 'node:path';
 import { sanitizeActivityText, classifyMcpFailure } from './synavique-activity.mjs';
 import { SYNAVIQUE_APP_SERVER, synaviqueCodexAppApprovalTools } from './synavique-app-permissions.mjs';
 import {directorCodexApprovalTools} from './director-chat-permissions.mjs';
+import { synaviqueMediaResultPreviews } from './synavique-media-previews.mjs';
 
 const MAX_OUTPUT = 8 * 1024 * 1024, MAX_LINE = 1024 * 1024, MAX_TEXT = 2 * 1024 * 1024;
 // The bound Director bridge can return 4,000,000-byte native media results.
@@ -63,7 +64,7 @@ function messageOnlyToolApproval(params) {
     toolName: clean(meta.tool_name || params.serverName, 160), detail: details.filter(Boolean).join('\n') };
 }
 
-function normalizedItem(item) {
+export function normalizeSynaviqueCodexItem(item, appProfile) {
   const types = { agentMessage: 'agent_message', commandExecution: 'command_execution', fileChange: 'file_change', mcpToolCall: 'mcp_tool_call', dynamicToolCall: 'dynamic_tool_call', webSearch: 'web_search' };
   const result = { id: item.id, type: types[item.type] || item.type, status: item.status, exit_code: item.exitCode, duration_ms: item.durationMs };
   if (item.type === 'agentMessage') result.text = item.text;
@@ -74,6 +75,12 @@ function normalizedItem(item) {
     if (item.type === 'mcpToolCall' && (result.error || item.status === 'failed' || item.status === 'declined')) {
       result.mcp_failure = item.status === 'declined' ? 'approval-denied' : classifyMcpFailure(item.error);
     }
+    if (item.type === 'mcpToolCall' && appProfile && item.server === appProfile.serverName && item.tool === 'awiw_show_media'
+      && item.status === 'completed' && !result.error) result.mediaPreviews = synaviqueMediaResultPreviews({ callId: item.id, input: item.arguments, result: item.result });
+  }
+  if (item.type === 'imageGeneration' && item.status === 'completed' && !item.failure && typeof item.savedPath === 'string'
+    && item.savedPath.length <= 4000 && !/[\0\r\n]/.test(item.savedPath)) {
+    result.generatedImage = { toolCallId: item.id, savedPath: item.savedPath };
   }
   if (item.type === 'webSearch') { result.query = item.query; result.action = item.action && { query: item.action.query, url: item.action.url }; }
   return result;
@@ -100,7 +107,7 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
     let child, sequence = 0, activitySequence = 0, pendingText = '', outputBytes = 0, settled = false, closing = false;
     let threadId = sessionId, turnId = null, terminalResult = null, terminalError = null, exitTimer;
     let usage = null;
-    const rpc = new Map(), requests = new Map(), seenRequests = new Set(), messages = new Map(), mcpItems = new Map(), decoder = new StringDecoder('utf8');
+    const rpc = new Map(), requests = new Map(), seenRequests = new Set(), messages = new Map(), mcpItems = new Map(), mediaInputs = new Map(), decoder = new StringDecoder('utf8');
     const timeoutMessage = timeout === 90 * 60 * 1000
       ? 'The Director AI response exceeded its ninety minute wait limit. Previously admitted work is preserved; recover it before retrying.'
       : timeout === 600000 ? 'The AI CLI exceeded the ten minute time limit.' : 'The AI CLI exceeded this response’s time limit.';
@@ -281,9 +288,16 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
         if (p.item.type === 'mcpToolCall' && safeId(p.item.id)) {
           mcpItems.set(p.item.id, [clean(p.item.server, 100), clean(p.item.tool, 120)].filter(Boolean).join(' / '));
           if (mcpItems.size > 500) mcpItems.delete(mcpItems.keys().next().value);
+          if (appProfile && p.item.server === appProfile.serverName && p.item.tool === 'awiw_show_media') {
+            if (p.item.arguments !== undefined) mediaInputs.set(p.item.id, p.item.arguments);
+            else if (mediaInputs.has(p.item.id)) p.item = { ...p.item, arguments: mediaInputs.get(p.item.id) };
+            if (mediaInputs.size > 100) mediaInputs.delete(mediaInputs.keys().next().value);
+          }
         }
         if (p.item.type === 'agentMessage') messages.set(p.item.id, p.item);
-        parseLine(JSON.stringify({ type: value.method.replace('/', '.'), item: normalizedItem(p.item) })); return;
+        parseLine(JSON.stringify({ type: value.method.replace('/', '.'), item: normalizeSynaviqueCodexItem(p.item, appProfile) }));
+        if (value.method === 'item/completed') mediaInputs.delete(p.item.id);
+        return;
       }
       if (value.method === 'thread/tokenUsage/updated') {
         const v = p.tokenUsage?.last;
@@ -295,6 +309,10 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
         const turn = p.turn;
         if (!turn || turn.status !== 'completed') { stop(turn?.status === 'interrupted' ? failure('CANCELLED', 'The native Codex turn was interrupted.') : nativeFailure(turn?.error)); return; }
         for (const item of turn.items || []) if (item.type === 'agentMessage') messages.set(item.id, item);
+        for (const item of (turn.items || []).slice(0, 500)) if (['mcpToolCall', 'imageGeneration'].includes(item.type)) {
+          const normalized = normalizeSynaviqueCodexItem(item.arguments === undefined && mediaInputs.has(item.id) ? { ...item, arguments: mediaInputs.get(item.id) } : item, appProfile);
+          if (normalized.mediaPreviews?.length || normalized.generatedImage) parseLine(JSON.stringify({ type: 'item.completed', item: normalized }));
+        }
         const candidates = [...messages.values()], finals = candidates.filter(item => item.phase === 'final_answer');
         const text = (finals.length ? finals : candidates.filter(item => item.phase !== 'commentary')).at(-1)?.text || '';
         if (Buffer.byteLength(text) > MAX_TEXT) { stop(failure('OUTPUT_LIMIT', 'AI response exceeded the allowed size.')); return; }
