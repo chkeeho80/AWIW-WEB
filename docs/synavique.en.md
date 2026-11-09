@@ -66,9 +66,11 @@ A read-only transcript copy for this room may also be supplied when its path is 
 
 ## Models and reasoning level
 
-Pick each AI's model and reasoning level from the quick selector above the input box, or from **default AI settings** before you create a room. Changing a room's setting keeps its messages and takes effect from the next reply. The lists come from the CLIs themselves; a model being listed does not guarantee that your account can use it.
+Pick each AI's model and reasoning level from its **Participants** card on the right. **Default AI settings**, below the conversation list, configure new rooms. Changing a room's setting keeps its messages and takes effect from the next reply. The lists come from the CLIs themselves; a model being listed does not guarantee that your account can use it. On narrow screens, use the header's **Settings & notes** button.
 
 The gauges on the status cards show the **remaining share of your account-wide subscription limit** as reported by each CLI, including use from other apps. If a CLI does not report usage, the gauge says so instead of guessing.
+
+Project permissions and conversation notes can be edited on the right and explicitly saved. Unsaved drafts stay with their room while switching conversations. **More settings** retains the full folder, command and CLI configuration. The extra-reply counter beside the input shows the current run's actual usage; initial replies are excluded.
 
 ## Reading replies
 
