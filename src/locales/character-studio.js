@@ -120,4 +120,32 @@ Object.assign(en,{openCharacterAssets:'Open Character assets',candidateArchive:'
 Object.assign(ko,{openCharacterAssets:'캐릭터 자산에서 보기',candidateArchive:'다른 후보 이력 · {count}개'});
 Object.assign(en,{reviewReference:'Review reference',reviewReferenceHelp:'Choose a generated view to compare it with the representative image. Approve only the same character.',productionSteps:'Character production steps',stepAppearance:'Appearance',stepIdentity:'Reference face',stepReferences:'Reference views',stepReview:'Review',stepVideo:'Use in video'});
 Object.assign(ko,{reviewReference:'참조 확인',reviewReferenceHelp:'생성된 시점을 선택해 대표 이미지와 비교하세요. 같은 캐릭터로 보이는 이미지만 승인하세요.',productionSteps:'캐릭터 제작 단계',stepAppearance:'외형 설정',stepIdentity:'기준 얼굴 확정',stepReferences:'시점 생성',stepReview:'비교 · 승인',stepVideo:'영상에 사용'});
+Object.assign(en,{
+  faceSimilarity:'Face similarity',faceShort:'Face',faceSideShort:'Side view',faceFrontal:'Frontal',faceProfile:'Side view',faceBackLabel:'Back view',
+  faceBack:'No visible face',faceBackHelp:'Back views are kept separate and receive no face score.',
+  faceRepresentative:'Representative',faceRepresentativeHelp:'This is the representative image used for comparison.',
+  faceAgainstRepresentative:'vs. representative',faceScoreHelp:'Cosine similarity, not an identity probability. Compare the images before approving.',
+  faceProfileHelp:'The side-view angle affects this score. Compare side views separately from frontal views.',
+  faceNoImage:'Add an image to compare',faceNoFace:'No face detected',faceMultiple:'Multiple faces · compare visually',
+  faceMissing:'Image unavailable',faceTooLarge:'Image exceeds comparison limit',faceAnchorNoFace:'No face found in representative',
+  faceAnchorMultiple:'Multiple faces in representative',faceAnchorMissing:'Representative unavailable',faceFailed:'Comparison unavailable · retry',
+  faceNeedsRepresentative:'Choose a representative first',facePreparing:'Preparing…',faceComparing:'Comparing…',facePending:'Not compared yet',
+  faceSetup:'Face comparison needs setup',facePrepare:'Prepare comparison',faceRefresh:'Refresh face comparison',
+  faceNotCurrent:'No current comparison',faceNotCurrentHelp:'Scores are available for current reference views and the retained face candidates. This historical image has no current score.',
+  faceBasePython:'Prepare the local ComfyUI environment first',
+});
+Object.assign(ko,{
+  faceSimilarity:'얼굴 유사도',faceShort:'얼굴',faceSideShort:'옆얼굴',faceFrontal:'정면',faceProfile:'옆얼굴',faceBackLabel:'뒷모습',
+  faceBack:'얼굴 비교 제외',faceBackHelp:'얼굴이 보이지 않는 뒷모습에는 점수를 매기지 않습니다.',
+  faceRepresentative:'대표 이미지',faceRepresentativeHelp:'얼굴 비교의 기준으로 사용하는 대표 이미지입니다.',
+  faceAgainstRepresentative:'대표 이미지 기준',faceScoreHelp:'동일인 확률이 아닌 특징 유사도입니다. 이미지를 비교한 뒤 직접 승인하세요.',
+  faceProfileHelp:'옆얼굴은 각도 때문에 점수가 낮아질 수 있어 정면과 구분해서 비교하세요.',
+  faceNoImage:'이미지를 넣으면 비교할 수 있어요',faceNoFace:'얼굴 미검출',faceMultiple:'여러 얼굴 · 직접 비교 필요',
+  faceMissing:'이미지를 불러올 수 없어요',faceTooLarge:'비교 가능한 이미지 크기를 초과했어요',faceAnchorNoFace:'대표 이미지에서 얼굴 미검출',
+  faceAnchorMultiple:'대표 이미지에 여러 얼굴이 있어요',faceAnchorMissing:'대표 이미지를 불러올 수 없어요',faceFailed:'비교하지 못했어요 · 다시 확인',
+  faceNeedsRepresentative:'대표 이미지를 먼저 선택하세요',facePreparing:'준비 중…',faceComparing:'비교 중…',facePending:'비교 전',
+  faceSetup:'얼굴 비교 준비 필요',facePrepare:'얼굴 비교 준비',faceRefresh:'얼굴 유사도 새로 확인',
+  faceNotCurrent:'현재 비교 대상이 아니에요',faceNotCurrentHelp:'현재 참조와 남아 있는 얼굴 후보의 점수를 보여줍니다. 이 과거 이미지에는 현재 점수가 없습니다.',
+  faceBasePython:'로컬 ComfyUI 실행 환경을 먼저 준비하세요',
+});
 registerMessages('characterStudio',{en,ko});

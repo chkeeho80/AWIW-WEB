@@ -12,6 +12,7 @@ import { renderCharacterLoraRows } from './character-lora-view.js';
 import { resolveComposerLoraAsset, safeComposerLoraPreviewUrl } from './composer-lora-assets.js';
 import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, createCharacterDraft, createCharacterStudioStore, buildCandidatePrompt } from './character-studio-state.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
+import { createCharacterFaceSimilarity, characterFaceComparisonContext, characterFaceComparisonPresentation } from './character-face-similarity.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
 import { createProductionMediaPreview } from './production-media-preview.js';
 import { characterCandidateSettings, characterGenerationOutputContext, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from './character-generation-requests.js';
@@ -31,6 +32,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   const tr = (key,values) => t('characterStudio.'+key,values);
   const ex = (key,values) => t('characterEvolution.'+key,values);
   const api = createCharacterStudioApi({fetcher}), store = createCharacterStudioStore({storage});
+  const faceSimilarity = createCharacterFaceSimilarity({api,onChange:()=>paintFaceScores()});
   let collection, storageError='', initialLoadFailed=false, host, events, timer, polling=false, loading=false, loadEpoch=0;
   const permanentDeletion=createCharacterDeletionDialog({getRoot:()=>host,fetcher,escapeHtml:esc,
     isCurrent:snapshot=>Boolean(host&&sharedStatus.revision===snapshot.revision&&collection?.items.some(row=>row.id===snapshot.id&&characterIsDeleted(row)))});
@@ -292,6 +294,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       for(const row of saved?.state?.items||[]){const local=collection.items.find(item=>item.id===row.id);if(row.saveKind==='manual'&&local&&contentSignature(local)===contentSignature(row)){local.saveKind='manual';local.savedAt=row.savedAt;if(manualRequests.get(row.id)?.savedAt===row.savedAt)manualRequests.delete(row.id);}}
       paintLibrary();
       if(target&&characterIsDeleted(target)){selectedAsset=current()?.canonicalId||'';paint();return false;}
+      if(visible()&&!home){syncFaceSimilarity();void faceSimilarity.refresh({onlyPending:true});}
       return true;
     };
     if(readOnly){try{if(initialLoadFailed)throw new Error(storageError);const remote=store.load(),state=mergeCharacterCollections({baseline:localBaseline,local:snapshot,remote});store.save(state);localBaseline=structuredClone(state);applySharedState(state);acknowledge({state});storageError='';dirty=false;return Promise.resolve(true);}catch(error){storageError=error.message;paintStatus();return Promise.resolve(false);}}
@@ -433,10 +436,33 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     }).join('');
     return '<section class="cs-candidates-pane" aria-label="'+esc(tr('candidateList'))+'"><header class="cs-candidates-heading"><h3>'+esc(tr('candidateList'))+'</h3></header><div class="cs-candidates-scroll">'+(cards?'<div class="cs-candidate-grid">'+cards+'</div>':'<div class="cs-candidate-empty"><div class="cs-empty"><span class="cs-empty-icon" aria-hidden="true">'+icon('image')+'</span><h3>'+esc(tr('emptyTitle'))+'</h3><p>'+esc(tr('emptyHelp'))+'</p></div></div>')+'</div></section>';
   }
+  function facePresentation(role,assetId) {
+    return characterFaceComparisonPresentation({role,assetId,canonicalId:currentView().canonicalId,state:faceSimilarity.state(),item:faceSimilarity.item(role,assetId)},tr);
+  }
+  function faceScoreView(role,assetId) {
+    if(!assetId)return '';
+    const value=facePresentation(role,assetId),label=value.score?tr(value.view==='profile'?'faceSideShort':'faceShort')+' '+value.score:value.text;
+    return '<span class="cs-face-score" data-face-view="'+value.view+'" data-face-status="'+value.status+'" title="'+esc(value.help)+'">'+esc(label)+'</span>';
+  }
+  function facePanelView(role,assetId) {
+    const value=facePresentation(role,assetId),state=faceSimilarity.state(),comparable=Boolean(assetId&&!['back-view','representative'].includes(value.status));
+    const control=comparable?state.runtime?.ready?renderComposerIconButton({icon:'refresh-cw',label:tr('faceRefresh'),className:'composer-control-bare',attributes:'data-cs-action="face-refresh"',disabled:state.loading||state.preparing}):button('face-prepare',tr(state.preparing?'facePreparing':'facePrepare'),{disabled:state.loading||state.preparing||state.runtime?.canPrepare===false,iconName:'download'}):'';
+    const viewLabel=tr(value.view==='profile'?'faceProfile':value.view==='back'?'faceBackLabel':'faceFrontal');
+    return '<header><strong>'+esc(tr('faceSimilarity'))+'</strong><span class="cs-face-view-label">'+esc(viewLabel)+'</span>'+control+'</header><div class="cs-face-comparison-value" data-face-status="'+value.status+'">'+(value.score?'<strong>'+esc(value.score)+'</strong><span>'+esc(tr('faceAgainstRepresentative'))+'</span>':'<span>'+esc(value.text)+'</span>')+'</div><p>'+esc(value.view==='profile'?tr('faceProfileHelp'):value.help)+'</p>';
+  }
+  function paintFaceScores(){
+    if(!visible()||home||!current())return;
+    for(const node of host.querySelectorAll('[data-cs-face-score]'))node.innerHTML=faceScoreView(node.dataset.faceRole,node.dataset.faceAsset);
+    for(const node of host.querySelectorAll('[data-cs-face-panel]'))node.innerHTML=facePanelView(node.dataset.faceRole,node.dataset.faceAsset);
+  }
+  function syncFaceSimilarity(){
+    faceSimilarity.setContext(!home&&referenceIdentityReady()?characterFaceComparisonContext(currentView()):null);
+    paintFaceScores();
+  }
   function referenceCard(role) {
     const row=currentView().references[role],label=tr('role_'+role),locked=!referenceIdentityReady(),selected=!locked&&role===reviewedRole();
     const approval=row?.approved?'<span class="cs-reference-state is-approved cs-reference-status-icon" role="img" title="'+esc(tr('approved'))+'" aria-label="'+esc(tr('approved'))+'">'+icon('check')+'</span>':'';
-    return '<article class="cs-reference-card'+(selected?' is-reviewing':'')+'" data-reference-role="'+role+'" data-reference-has-image="'+Boolean(row)+'"><button type="button" class="cs-reference-select" data-cs-action="inspect-reference" data-role="'+role+'" aria-pressed="'+selected+'" aria-label="'+esc(tr('selectView',{view:label}))+'"'+(locked?' disabled title="'+esc(tr('referenceNeedsFace'))+'"':'')+'><span class="cs-reference-image">'+(row?'<img src="'+esc(imageUrl(row))+'" alt="'+esc(label)+'">':'<span aria-hidden="true">'+icon('image')+'</span>')+'</span><span class="cs-reference-caption"><strong title="'+esc(label)+'">'+esc(label)+'</strong>'+approval+'</span></button></article>';
+    return '<article class="cs-reference-card'+(selected?' is-reviewing':'')+'" data-reference-role="'+role+'" data-reference-has-image="'+Boolean(row)+'"><button type="button" class="cs-reference-select" data-cs-action="inspect-reference" data-role="'+role+'" aria-pressed="'+selected+'" aria-label="'+esc(tr('selectView',{view:label}))+'"'+(locked?' disabled title="'+esc(tr('referenceNeedsFace'))+'"':'')+'><span class="cs-reference-image">'+(row?'<img src="'+esc(imageUrl(row))+'" alt="'+esc(label)+'">':'<span aria-hidden="true">'+icon('image')+'</span>')+'</span><span class="cs-reference-caption"><strong title="'+esc(label)+'">'+esc(label)+'</strong>'+approval+'</span><span data-cs-face-score data-face-role="'+role+'" data-face-asset="'+esc(row?.assetId||'')+'">'+faceScoreView(role,row?.assetId)+'</span></button></article>';
   }
   function referenceView() {
     const ready=Boolean(!readOnly&&editCatalog?.editing?.flux3ReferenceEdit?.available);
@@ -486,7 +512,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       +button('edit-reference',tr('reviewEdit'),{attributes:attributes+' title="'+esc(ex('partialEdit'))+'"',disabled:blocked||!row||!openImageEdit,iconName:'pencil'})
       +button('inspect-reference-image',tr('viewLarger'),{attributes,disabled:!row,iconName:'scan'})
       +button('reference-settings',tr('reviewSettings'),{attributes:attributes+' title="'+esc(details)+'" aria-label="'+esc(tr('viewSettings'))+'"',disabled:blocked,iconName:'settings-2'});
-    return '<aside class="cs-review-pane" data-cs-review-role="'+role+'"><header><h2>'+esc(tr('role_'+role))+'</h2><span class="cs-reference-state'+(row?.approved?' is-approved':'')+'">'+esc(tr(row?.approved?'approved':row?'needsReview':'notCreated'))+'</span></header><div class="cs-review-comparison">'+comparisonFigure(base,tr('referencePortrait'))+comparison+'</div>'+(row?'<p class="cs-muted">'+esc(tr('zoomHelp'))+'</p>':'')+'<div class="cs-review-actions">'+actions+'</div><p class="cs-muted">'+esc(tr(row?'reviewHelp':'emptyViewHelp'))+'</p>'+(history.length?'<section class="cs-review-history"><header><h3>'+esc(tr('previousImages',{count:history.length}))+'</h3>'+button('reference-history',tr('referenceHistoryTitle',{view:tr('role_'+role)}),{attributes,disabled:busy(),iconName:'history'})+'</header><div>'+history.map((item,index)=>'<button type="button" data-cs-action="restore-reference" data-role="'+role+'" data-index="'+current().referenceHistory[role].indexOf(item)+'"'+(blocked?' disabled':'')+' aria-label="'+esc(tr('restoreReference')+' '+(index+1))+'"><img src="'+esc(imageUrl(item))+'" alt="'+esc(tr('previousImage',{number:index+1}))+'" loading="lazy"></button>').join('')+'</div></section>':'')+'</aside>';
+    return '<aside class="cs-review-pane" data-cs-review-role="'+role+'"><header><h2>'+esc(tr('role_'+role))+'</h2><span class="cs-reference-state'+(row?.approved?' is-approved':'')+'">'+esc(tr(row?.approved?'approved':row?'needsReview':'notCreated'))+'</span></header><div class="cs-review-comparison">'+comparisonFigure(base,tr('referencePortrait'))+comparison+'</div><section class="cs-face-comparison" data-cs-face-panel data-face-role="'+role+'" data-face-asset="'+esc(row?.assetId||'')+'">'+facePanelView(role,row?.assetId)+'</section>'+(row?'<p class="cs-muted">'+esc(tr('zoomHelp'))+'</p>':'')+'<div class="cs-review-actions">'+actions+'</div><p class="cs-muted">'+esc(tr(row?'reviewHelp':'emptyViewHelp'))+'</p>'+(history.length?'<section class="cs-review-history"><header><h3>'+esc(tr('previousImages',{count:history.length}))+'</h3>'+button('reference-history',tr('referenceHistoryTitle',{view:tr('role_'+role)}),{attributes,disabled:busy(),iconName:'history'})+'</header><div>'+history.map((item,index)=>'<button type="button" data-cs-action="restore-reference" data-role="'+role+'" data-index="'+current().referenceHistory[role].indexOf(item)+'"'+(blocked?' disabled':'')+' aria-label="'+esc(tr('restoreReference')+' '+(index+1))+'"><img src="'+esc(imageUrl(item))+'" alt="'+esc(tr('previousImage',{number:index+1}))+'" loading="lazy"></button>').join('')+'</div></section>':'')+'</aside>';
   }
   function stepsView(){
     const draft=currentView(),chosen=Boolean(draft.canonicalId&&!characterVersionNeedsRepresentative(draft)),created=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]).length,approved=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]?.approved).length;
@@ -513,6 +539,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     const workspaceScroll=host.querySelector('.cs-character-workspace')?.scrollTop||0,identityScroll=host.querySelector('.cs-identity-pane')?.scrollTop||0,referenceScroll=host.querySelector('.cs-reference-scroll')?.scrollTop||0,candidateScroll=host.querySelector('.cs-candidates-scroll')?.scrollTop||0,focused=host.ownerDocument.activeElement;
     const keys=['data-cs-action','data-role','data-id'].filter(key=>focused?.hasAttribute(key)).map(key=>[key,focused.getAttribute(key)]);
     const target=host.querySelector('[data-cs-results]');target.innerHTML=resultView();placeCharacterLayout();
+    syncFaceSimilarity();
     target.querySelector('.cs-character-workspace').scrollTop=workspaceScroll;const identity=target.querySelector('.cs-identity-pane'),references=target.querySelector('.cs-reference-scroll');if(identity)identity.scrollTop=identityScroll;if(references)references.scrollTop=referenceScroll;const candidates=host.querySelector('.cs-candidates-scroll');if(candidates)candidates.scrollTop=candidateScroll;
     if(keys.length){const control=[...target.querySelectorAll('button')].find(node=>!node.disabled&&keys.every(([key,value])=>node.getAttribute(key)===value));control?.focus({preventScroll:true});}
   }
@@ -547,7 +574,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       <dialog class="cs-model-settings cs-original-settings" data-cs-original-settings aria-labelledby="cs-original-settings-title">${draft?.canonicalId?originalSettingsView():''}</dialog>
       <dialog class="cs-model-settings" id="cs-model-settings-dialog" data-cs-model-settings aria-labelledby="cs-model-settings-title">${draft?modelSettingsView():''}</dialog><dialog class="cs-inspect-dialog" data-cs-inspect aria-label="${esc(tr('inspectTitle'))}"></dialog><dialog class="cs-generation-dialog" data-cs-generation-dialog aria-label="${esc(tr('viewSettings'))}"></dialog><dialog class="composer-work-dialog cs-confirm-dialog" data-cs-confirm aria-label="${esc(ex('manageCharacter'))}"></dialog><dialog class="cs-inspect-dialog cs-batch-dialog" data-cs-batch-dialog aria-label="${esc(ex('batchSelect'))}"></dialog><input type="file" data-cs-import accept="application/json,.json,.awiw-character-pack" hidden><div data-cs-picker></div><div data-cs-lora-host></div>
       ${renderWorkDialogs()}</div>`;
-    placeCharacterLayout();paintLibrary({force:libraryOpen});if(libraryOpen)host.querySelector('[data-work-picker]').showModal();
+    placeCharacterLayout();syncFaceSimilarity();paintLibrary({force:libraryOpen});if(libraryOpen)host.querySelector('[data-work-picker]').showModal();
     const modelDialog=host.querySelector('[data-cs-model-settings]');
     modelDialog.addEventListener('close',()=>{host.querySelector('[data-cs-action="model-settings"]')?.setAttribute('aria-expanded','false');},{signal:events?.signal});
     if(originalSettingsOpen&&draft?.canonicalId)host.querySelector('[data-cs-original-settings]').showModal();
@@ -648,6 +675,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     finally{polling=false;if(JSON.stringify(job)!==before)await persist({immediate:true,touchId:draft.id});notifyJobWaiters();if(visible()){if(terminal(job))paint();else paintStatus();}if(pending()[0]?.job.status!=='uncertain')schedule();}
   }
   async function action(name,node) {
+    if(name==='face-refresh'){await faceSimilarity.refresh();return;}
+    if(name==='face-prepare'){await faceSimilarity.prepare();return;}
     if(name==='original-settings'){host.querySelector('[data-cs-original-settings]')?.showModal();hydrateLoras();return;}
     if(name==='close-original-settings'){host.querySelector('[data-cs-original-settings]')?.close();return;}
     if(name==='model-settings'){host.querySelector('[data-cs-model-settings]')?.showModal();node.setAttribute('aria-expanded','true');return;}
@@ -864,6 +893,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       await refresh();
     }catch(error){if(readOnly&&(own!==loadEpoch||!visible()))return;storageError=error.message;paint();}})();
   }
-  function unmount() {mediaPreview.close();permanentDeletion.unmount();presentationEpoch++;if(referenceQueue?.isRunning())referenceQueue.cancel();profilePanel.dispose();generationPanel.dispose();pointerActive=false;deferredFullPaint=false;deferredResultPaint=false;clearTimeout(saveTimer);clearTimeout(syncPaintTimer);if(dirty&&sharedReady)void(readOnly?persist({immediate:true,touch:false}):sync.flush()).catch(()=>{});loadEpoch++;sourceSelection++;sourceTarget='';clearTimeout(timer);events?.abort();for(const key of loraLoads.keys())loraAttempted.delete(key);loraLoads.clear();sourcePicker.unmount();loraPicker.unmount();host=null;}
+  function unmount() {faceSimilarity.stop();mediaPreview.close();permanentDeletion.unmount();presentationEpoch++;if(referenceQueue?.isRunning())referenceQueue.cancel();profilePanel.dispose();generationPanel.dispose();pointerActive=false;deferredFullPaint=false;deferredResultPaint=false;clearTimeout(saveTimer);clearTimeout(syncPaintTimer);if(dirty&&sharedReady)void(readOnly?persist({immediate:true,touch:false}):sync.flush()).catch(()=>{});loadEpoch++;sourceSelection++;sourceTarget='';clearTimeout(timer);events?.abort();for(const key of loraLoads.keys())loraAttempted.delete(key);loraLoads.clear();sourcePicker.unmount();loraPicker.unmount();host=null;}
   return {mount,unmount,openWork,receiveEditedAsset};
 }

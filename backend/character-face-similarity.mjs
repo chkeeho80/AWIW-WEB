@@ -1,0 +1,212 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { characterIsDeleted, characterIsPurged, characterVersionView, characterVersionNeedsRepresentative, CHARACTER_PRIMARY_REFERENCE_ROLES } from '../src/character-studio-state.js';
+
+const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
+const BACK = new Set(['back', 'fullbodyBack', 'bodyBack']);
+const PROFILE = new Set(['profileLeft', 'profileRight']);
+const MAX_CANDIDATES = 16;
+const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+const MAX_BATCH_BYTES = 256 * 1024 * 1024;
+const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const digest = value => createHash('sha256').update(value).digest('hex');
+const view = role => BACK.has(role) ? 'back' : PROFILE.has(role) ? 'profile' : 'frontal';
+const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+function input(value, keys) {
+  if (!plain(value) || Reflect.ownKeys(value).some(key => !keys.includes(key))) throw fail(400, 'Use only the Character face comparison fields.');
+  return value;
+}
+function characterInput(value) {
+  input(value, ['characterId']);
+  if (typeof value.characterId !== 'string' || !ID.test(value.characterId)) throw fail(400, 'Choose a saved Character to compare.');
+  return value.characterId;
+}
+const workerStatus = status => ({ ready:'ready', 'face-not-detected':'no-face', 'multiple-faces':'multiple-faces', 'source-unavailable':'missing', 'invalid-image':'invalid-image', 'invalid-face':'invalid-face' })[status] || 'error';
+const anchorStatus = status => status === 'no-face' ? 'anchor-no-face' : status === 'multiple-faces' ? 'anchor-multiple-faces' : status === 'missing' ? 'anchor-missing' : status === 'ready' ? null : 'anchor-error';
+const finiteScore = value => typeof value === 'number' && Number.isFinite(value) && value >= -1.00001 && value <= 1.00001 ? Math.max(-1, Math.min(1, value)) : null;
+
+/** Local review aid only. No Character save/approval or original-media writes. */
+export function createCharacterFaceSimilarityService({ dataDir, characterStudio, gallery, runtime, now = () => Date.now(), validationTtlMs = 5000, cacheLimit = 1000, snapshotLimit = 20 } = {}) {
+  if (!dataDir || typeof characterStudio?.get !== 'function' || typeof gallery?.readImageForEdit !== 'function'
+    || typeof runtime?.status !== 'function' || typeof runtime?.compare !== 'function' || typeof runtime?.prepare !== 'function') throw new TypeError('Use the shared Character, Gallery and face runtime owners.');
+  const temporaryRoot = path.resolve(dataDir, 'character-face-comparison');
+  const comparisons = new Map(), anchorResults = new Map(), snapshots = new Map(), validations = new Map(), tasks = new Map();
+  let closed = false, tail = Promise.resolve(), preparing = null, closing = null;
+  function open() { if (closed) throw fail(503, 'Character face comparison is closing.'); }
+  function remember(map, key, value, limit = cacheLimit) { map.delete(key); map.set(key, value); while (map.size > limit) map.delete(map.keys().next().value); return value; }
+  async function runtimeStatus() {
+    const value = await runtime.status();
+    return Object.fromEntries(['state', 'ready', 'phase', 'error', 'canPrepare', 'reason', 'modelVersion'].filter(key => value?.[key] !== undefined).map(key => [key, value[key]]));
+  }
+  const pairKey = (model, anchorHash, imageHash) => JSON.stringify([model, anchorHash, imageHash]);
+  const anchorKey = (model, hash) => JSON.stringify([model, hash]);
+  async function metadata(characterId) {
+    open(); const saved = await characterStudio.get(), all = saved.state?.items || [];
+    const original = all.find(item => item.id === characterId);
+    if (!original || characterIsDeleted(original) || characterIsPurged(original)) throw fail(404, 'Choose an active saved Character.');
+    const character = characterVersionView(original, all);
+    const canonicalId = typeof character.canonicalId === 'string' && ID.test(character.canonicalId) ? character.canonicalId : '';
+    const candidates = [...new Map((character.candidates || []).filter(item => ID.test(item.assetId || '') && item.assetId !== canonicalId).map(item => [item.assetId, item])).values()];
+    const rows = CHARACTER_PRIMARY_REFERENCE_ROLES.map(role => ({ role, assetId: ID.test(character.references?.[role]?.assetId || '') ? character.references[role].assetId : '', view:view(role) }));
+    rows.push(...candidates.slice(-MAX_CANDIDATES).map(item => ({ role:'candidate', assetId:item.assetId, view:'frontal' })));
+    const needsRepresentative = !canonicalId || characterVersionNeedsRepresentative(original, all);
+    const key = digest(JSON.stringify([characterId, canonicalId, needsRepresentative, rows.map(row => [row.role, row.assetId])]));
+    return { characterId, canonicalId, revision:saved.revision, rows, key, needsRepresentative, candidateTotal:candidates.length, candidateTruncated:Math.max(0, candidates.length - MAX_CANDIDATES) };
+  }
+  // Byte hashes, never filenames or mtime alone, identify one comparison. GETs
+  // reuse a short-lived validated projection and do no image I/O during work.
+  async function capture(meta, { buffers = false } = {}) {
+    const entries = new Map(), ids = [...new Set([meta.canonicalId, ...meta.rows.filter(row => row.view !== 'back').map(row => row.assetId)].filter(Boolean))];
+    let bytes = 0;
+    if (!meta.needsRepresentative) for (const assetId of ids) {
+      open();
+      try {
+        const image = await gallery.readImageForEdit(assetId, { original:true });
+        if (!Buffer.isBuffer(image?.buffer)) throw Error('Invalid Gallery image receipt');
+        const length = image.buffer.length;
+        if (!length || length > MAX_IMAGE_BYTES || bytes + length > MAX_BATCH_BYTES) { entries.set(assetId, { status:'too-large' }); continue; }
+        bytes += length;
+        entries.set(assetId, { status:'ready', hash:digest(image.buffer), ...(buffers ? { buffer:image.buffer } : {}) });
+      } catch (error) {
+        entries.set(assetId, { status:error?.statusCode === 413 ? 'too-large' : 'missing' });
+      }
+    }
+    return { ...meta, entries, checkedAt:new Date(now()).toISOString(), validatedAt:now() };
+  }
+  function saveSnapshot(snapshot) {
+    const entries = new Map([...snapshot.entries].map(([id, row]) => [id, { status:row.status, ...(row.hash ? { hash:row.hash } : {}) }]));
+    remember(snapshots, snapshot.characterId, { ...snapshot, entries }, snapshotLimit);
+  }
+  async function snapshot(meta, force = false) {
+    const old = snapshots.get(meta.characterId);
+    if (!force && old?.key === meta.key && (tasks.has(meta.characterId) || now() - old.validatedAt < validationTtlMs)) return { ...old, revision:meta.revision };
+    if (!force && validations.has(meta.key)) return validations.get(meta.key);
+    const pending = capture(meta).then(value => { saveSnapshot(value); return value; }).finally(() => validations.delete(meta.key));
+    validations.set(meta.key, pending); return pending;
+  }
+  function project(snapshot, state) {
+    const model = state.modelVersion || 'unavailable';
+    const source = snapshot.entries.get(snapshot.canonicalId);
+    const anchor = source?.hash ? anchorResults.get(anchorKey(model, source.hash)) : null;
+    const items = snapshot.rows.map(row => {
+      let result = { ...row, status:'pending', score:null, warnings:row.view === 'profile' ? ['profile-angle'] : [] };
+      if (!row.assetId) result.status = 'empty';
+      else if (row.view === 'back') result.status = 'back-view';
+      else if (snapshot.needsRepresentative) result.status = 'needs-representative';
+      else if (!state.ready || snapshot.notValidated) result.status = 'pending';
+      else if (source?.status !== 'ready') result.status = source?.status === 'too-large' ? 'anchor-too-large' : 'anchor-missing';
+      else if (snapshot.entries.get(row.assetId)?.status !== 'ready') result.status = snapshot.entries.get(row.assetId)?.status || 'pending';
+      else {
+        const cached = comparisons.get(pairKey(model, source.hash, snapshot.entries.get(row.assetId).hash));
+        if (cached) result = { ...result, ...cached, warnings:[...new Set([...result.warnings, ...(cached.warnings || [])])] };
+        else if (anchor && anchorStatus(anchor.status)) result.status = anchorStatus(anchor.status);
+      }
+      if (anchor) result.anchorFaceCount = anchor.faceCount;
+      return result;
+    });
+    const completed = items.filter(row => row.assetId && row.view !== 'back').every(row => row.status !== 'pending');
+    return { characterId:snapshot.characterId, canonicalId:snapshot.canonicalId, revision:snapshot.revision,
+      status:tasks.has(snapshot.characterId) ? 'running' : completed ? 'complete' : 'idle', runtime:state, items,
+      candidateTotal:snapshot.candidateTotal, candidateTruncated:snapshot.candidateTruncated, checkedAt:snapshot.checkedAt,
+      modelVersion:model, reviewOnly:true };
+  }
+  async function read(value) {
+    const meta = await metadata(characterInput(value)), state = await runtimeStatus();
+    // Setup/status polling must remain metadata-only before models are ready.
+    // A just-started job without a prior snapshot is also never read twice.
+    if (!state.ready || tasks.has(meta.characterId) && snapshots.get(meta.characterId)?.key !== meta.key) {
+      return project({ ...meta, entries:new Map(), notValidated:true, checkedAt:null }, state);
+    }
+    return project(await snapshot(meta), state);
+  }
+  async function prepare(value = {}) {
+    open(); input(value, []);
+    if (!preparing) { preparing = Promise.resolve().then(() => runtime.prepare()); preparing.finally(() => { preparing = null; }).catch(() => {}); }
+    await preparing; return { runtime:await runtimeStatus() };
+  }
+  async function temporaryDirectory() {
+    await fs.mkdir(temporaryRoot, { recursive:true });
+    const info = await fs.lstat(temporaryRoot);
+    if (!info.isDirectory() || info.isSymbolicLink() || path.resolve(await fs.realpath(temporaryRoot)) !== temporaryRoot) throw fail(503, 'The face comparison cache folder needs attention.');
+    return fs.mkdtemp(path.join(temporaryRoot, 'job-'));
+  }
+  async function discard(directory) {
+    if (!directory || path.dirname(path.resolve(directory)) !== temporaryRoot || !/^job-[A-Za-z0-9]+$/.test(path.basename(directory))) return;
+    const info = await fs.lstat(directory).catch(() => null);
+    if (info?.isDirectory() && !info.isSymbolicLink() && path.resolve(await fs.realpath(directory)) === directory) await fs.rm(directory, { recursive:true, force:true });
+  }
+  async function execute(characterId) {
+    open(); const meta = await metadata(characterId), state = await runtimeStatus();
+    if (!state.ready) throw fail(409, 'Prepare the local face comparison models first.');
+    const current = await capture(meta, { buffers:true }); saveSnapshot(current);
+    if (current.needsRepresentative || current.entries.get(current.canonicalId)?.status !== 'ready') return project(current, state);
+    const model = state.modelVersion || 'unavailable', source = current.entries.get(current.canonicalId);
+    const targets = [...new Set(current.rows.filter(row => row.assetId && row.view !== 'back').map(row => row.assetId))]
+      .filter(id => current.entries.get(id)?.status === 'ready' && !comparisons.has(pairKey(model, source.hash, current.entries.get(id).hash)));
+    if (targets.length) {
+      let directory;
+      try {
+        directory = await temporaryDirectory();
+        const anchorPath = path.join(directory, 'anchor.image'); await fs.writeFile(anchorPath, source.buffer, { flag:'wx', mode:0o600 });
+        const images = [];
+        for (const [index, id] of targets.entries()) { const filename = path.join(directory, `target-${index}.image`); await fs.writeFile(filename, current.entries.get(id).buffer, { flag:'wx', mode:0o600 }); images.push({ id, path:filename }); }
+        const result = await runtime.compare({ anchorPath, images });
+        const actualModel = result.modelVersion || model;
+        if (actualModel !== model) throw fail(409, 'Face comparison models changed. Compare again.');
+        const anchorResult = { status:workerStatus(result.anchor?.status), faceCount:Number.isSafeInteger(result.anchor?.faceCount) ? result.anchor.faceCount : 0 };
+        remember(anchorResults, anchorKey(model, source.hash), anchorResult);
+        const returned = new Map((result.items || []).filter(row => row && targets.includes(row.id)).map(row => [row.id, row]));
+        for (const id of targets) {
+          const row = returned.get(id), ownStatus = workerStatus(row?.status);
+          let status = anchorStatus(anchorResult.status) || ownStatus;
+          const score = status === 'ready' ? finiteScore(row?.cosine) : null;
+          if (status === 'ready' && score === null) status = 'error';
+          remember(comparisons, pairKey(model, source.hash, current.entries.get(id).hash), { status, score,
+            faceCount:Number.isSafeInteger(row?.faceCount) ? row.faceCount : 0,
+            warnings:Array.isArray(row?.warnings) ? row.warnings.filter(warning => ['small-face'].includes(warning)) : [], checkedAt:new Date(now()).toISOString() });
+        }
+      } finally { await discard(directory); }
+    }
+    // If another tab replaces a representative, reference or original bytes
+    // during inference, only a freshly validated current projection is returned.
+    return project(await snapshot(await metadata(characterId), true), await runtimeStatus());
+  }
+  function analyze(value) {
+    const characterId = characterInput(value); open();
+    if (tasks.has(characterId)) return tasks.get(characterId).promise;
+    if (tasks.size >= 4) throw fail(429, 'Wait for the current Character face comparisons.');
+    const task = { id:randomUUID(), status:tasks.size ? 'queued' : 'running' };
+    const pending = tail.then(async () => { task.status = 'running'; return execute(characterId); });
+    task.promise = pending.then(result => ({ ...result,
+      status:result.items.filter(row => row.assetId && row.view !== 'back').every(row => row.status !== 'pending') ? 'complete' : 'idle',
+    })).finally(() => tasks.delete(characterId));
+    tail = task.promise.catch(() => {}); tasks.set(characterId, task); return task.promise;
+  }
+  async function activityJobs() {
+    const jobs = [...tasks.values()].map(task => ({ id:'character-face-'+task.id, action:'character-face-comparison', status:task.status,
+      titleEn:'Character face comparison', titleKo:'캐릭터 얼굴 비교' }));
+    const state = await runtimeStatus();
+    if (preparing || state.state === 'preparing') jobs.push({ id:'character-face-prepare', action:'character-face-prepare', status:'running', titleEn:'Preparing face comparison', titleKo:'얼굴 비교 준비' });
+    return jobs;
+  }
+  return { read, analyze, prepare, activityJobs, async activeCount() { return (await activityJobs()).length; }, async busy() { return (await activityJobs()).length > 0; },
+    async handle({ method, path:route, query = {}, body = {} } = {}) {
+      if (!/^\/api\/character-studio\/face-similarity(?:\/(?:analyze|prepare))?$/.test(route || '')) return null;
+      if (route.endsWith('/prepare')) { if (method !== 'POST') throw fail(405, 'Use POST to prepare face comparison.'); input(query instanceof URLSearchParams ? Object.fromEntries(query) : query, []); return { data:await prepare(body) }; }
+      if (route.endsWith('/analyze')) { if (method !== 'POST') throw fail(405, 'Use POST to compare Character faces.'); input(query instanceof URLSearchParams ? Object.fromEntries(query) : query, []); return { data:await analyze(body) }; }
+      if (method !== 'GET') throw fail(405, 'Use GET to read Character face comparisons.');
+      if (query instanceof URLSearchParams && [...query].length !== 1) throw fail(400, 'Choose one saved Character.');
+      return { data:await read(query instanceof URLSearchParams ? Object.fromEntries(query) : query) };
+    },
+    close() {
+      if (closing) return closing;
+      closed = true;
+      // Stop an active CPU child before draining its request. Waiting for the
+      // request first would hold app shutdown until the worker timeout.
+      closing = Promise.allSettled([Promise.resolve().then(() => runtime.close?.()), tail, preparing, ...validations.values()])
+        .then(() => { comparisons.clear(); anchorResults.clear(); snapshots.clear(); });
+      return closing;
+    },
+  };
+}

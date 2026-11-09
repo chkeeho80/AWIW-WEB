@@ -48,6 +48,9 @@ export function createCharacterStudioApi({ fetcher = (...args) => fetch(...args)
       throw new Error('Use paged LoRA choices for this catalog; the all-files limit is 8192.');
     },
     getCollection: (options = {}) => request('/api/character-studio/collection',undefined,options),
+    getFaceSimilarity: (characterId, options = {}) => request('/api/character-studio/face-similarity?characterId='+id(characterId),undefined,options),
+    analyzeFaceSimilarity: (input, options = {}) => request('/api/character-studio/face-similarity/analyze',{characterId:decodeURIComponent(id(input.characterId))},options),
+    prepareFaceSimilarity: (_input = {}, options = {}) => request('/api/character-studio/face-similarity/prepare',{},options),
     saveCollection: (input, options = {}) => request('/api/character-studio/collection',input,{...options,method:'PUT'}),
     importCollection: (input, options = {}) => request('/api/character-studio/collection/import',input,{...options,method:'POST'}),
     lifecycle: (input, options = {}) => request('/api/character-studio/collection/lifecycle',input,{...options,method:'POST'}),
