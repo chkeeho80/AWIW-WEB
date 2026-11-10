@@ -150,6 +150,20 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-pane {display:none;flex-direction:column;gap:14px;min-width:0;min-height:0;padding:20px;border-left:1px solid var(--line);background:var(--surface);overflow:auto;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-pane>header {display:flex;align-items:center;justify-content:space-between;gap:10px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-pane h2 {margin:0;font-size:16px;font-weight:600;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] [data-cs-face-score] {order:2;display:block;min-width:0;min-height:23px;padding:0 10px 7px;text-align:left;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-score {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11px;font-weight:400;line-height:16px;font-variant-numeric:tabular-nums;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-score[data-face-status=ready] {color:var(--ink);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-score[data-face-view=profile] {font-style:italic;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-comparison {display:grid;gap:7px;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-comparison>header {display:flex;align-items:center;gap:7px;min-width:0;min-height:27px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-comparison>header>strong {font-size:12px;font-weight:600;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-view-label {margin-right:auto;padding:2px 5px;border-radius:4px;background:var(--surface);color:var(--muted);font-size:10px;line-height:15px;white-space:nowrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-comparison>header>.button {height:27px;min-height:27px;padding:3px 7px;font-size:11px;white-space:nowrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-comparison>header>.button>.icon {width:13px;height:13px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-comparison-value {display:flex;align-items:baseline;gap:9px;min-width:0;font-size:12px;line-height:20px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-comparison-value>strong {font-size:23px;font-weight:600;line-height:28px;letter-spacing:-.4px;font-variant-numeric:tabular-nums;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-comparison-value>strong+span {color:var(--muted);font-size:11px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-comparison>p {margin:0;color:var(--muted);font-size:11px;line-height:1.55;overflow-wrap:anywhere;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-comparison {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-comparison figure {min-width:0;margin:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-comparison .cs-compare-frame {height:240px;border:1px solid var(--line);border-radius:10px;overflow:auto;background:var(--background);}

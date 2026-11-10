@@ -43,6 +43,8 @@ Check the version before copying, saving or sending it to Image or ComfyUI. Send
 
 The current set has seven standard and two optional body views. Check whether a result still depicts the same person; approvals and earlier results are tracked separately.
 
+Once a representative is chosen, **Face similarity** appears on reference cards and in the inspector. First use prepares pinned local models and a separate CPU runtime; later comparisons need neither internet nor the video-generation GPU. The score is not an identity probability and never approves a reference automatically. Profile views carry an angle warning; back views, undetected faces and multiple faces are shown separately from frontal scores. Changing the representative or a reference triggers a new comparison. Use the inspector's refresh action after replacing the contents of an existing asset file.
+
 **New version** uses only the earlier representative as a source, without copying its references, approvals or history. Edited images can be applied back to the same version. Settings JSON and a character pack containing original images are different export formats.
 
 See [Library → Characters](assets.en.md#characters) for character images, history and reviewed Trash deletion.

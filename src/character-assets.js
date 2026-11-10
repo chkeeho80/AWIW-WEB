@@ -4,6 +4,7 @@ import './locales/character-studio.js';
 import { createProductionMediaPreview, productionPreviewMediaUrl } from './production-media-preview.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
+import { createCharacterFaceSimilarity, characterFaceComparisonContext, characterFaceComparisonPresentation } from './character-face-similarity.js';
 import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, APPEARANCE_GROUPS } from './character-studio-state.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
 
@@ -20,6 +21,7 @@ export function characterAssetHistoryRows(rows=[],filter='all',approved=[]){
 export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher=(...args)=>fetch(...args),openMedia}={}) {
   const h=escapeHtml, text=(key,values)=>t('characterAssets.'+key,values);
   const characterApi=createCharacterStudioApi({fetcher});
+  const faceSimilarity=createCharacterFaceSimilarity({api:characterApi,onChange:()=>paintFaceScores()});
   let root=null,win=null,events=null,timer=null,searchTimer=null,listRead=null,detailRead=null;
   let items=[],total=0,query='',characterId='',focusAssetId='',targetScrollPending=false,payload=null,history=[],historyTotal=0,listBusy=false,detailBusy=false,historyFilter='all',inspectorRead=null,inspectorBusy=false;
   let listEpoch=0,detailEpoch=0,listKey='',contentKey='',listError=false,detailError=false,view='active',restoring=false,restoreRequest=null,restoreError=false;
@@ -56,9 +58,46 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     const dimensions=row.width&&row.height?`${row.width} × ${row.height}`:'—';
     return `<article class="ca-media-card${approved?' is-approved':''}${optional?' is-optional':''}${divider?' ca-reference-divider':''}${row.assetId===focusAssetId?' is-targeted':''}" data-ca-asset="${h(row.assetId)}"${row.assetId===focusAssetId?' aria-current="true"':''}>
       <button type="button" class="ca-image" data-ca-select="${h(row.assetId)}" aria-pressed="${row.assetId===focusAssetId}" aria-label="${h(text('details')+' · '+title)}">${image(row,{alt:title})}</button>
-      <div class="ca-media-copy"><strong title="${h(title)}">${h(title)}</strong><span class="ca-media-status">${h(approved?text(view==='trash'?'approvedBeforeDelete':'current'):dateText(row.createdAt)||text('review'))}</span><small class="ca-media-origin" title="${h(provenance)}">${h(provenance)}</small><small class="ca-file-name" title="${h(row.file||text('fileUnknown'))}">${h(row.file||text('fileUnknown'))}</small><small class="ca-media-dimensions"${row.width&&row.height?'':` title="${h(text('dimensionsUnknown'))}"`}>${h(dimensions)}</small></div>
+      <div class="ca-media-copy"><strong title="${h(title)}">${h(title)}</strong><span class="ca-media-status">${h(approved?text(view==='trash'?'approvedBeforeDelete':'current'):dateText(row.createdAt)||text('review'))}</span><span data-ca-face-score data-face-role="${h(role)}" data-face-asset="${h(row.assetId)}">${faceScoreView(row,role)}</span><small class="ca-media-origin" title="${h(provenance)}">${h(provenance)}</small><small class="ca-file-name" title="${h(row.file||text('fileUnknown'))}">${h(row.file||text('fileUnknown'))}</small><small class="ca-media-dimensions"${row.width&&row.height?'':` title="${h(text('dimensionsUnknown'))}"`}>${h(dimensions)}</small></div>
       <div class="ca-media-actions">${detailLink(row,true)}${previewButton(row,true)}</div>
       </article>`;
+  }
+  const faceText=key=>t('characterStudio.'+key);
+  const faceCanonicalId=()=>payload?.canonical?.assetId||'';
+  function assetFaceRole(row,preferred=''){
+    return preferred||faceSimilarity.state().data?.items?.find(item=>item.assetId===row?.assetId&&item.role!=='candidate')?.role
+      ||(row?.roles||[]).find(role=>[...coreRoles,...CHARACTER_BODY_REFERENCE_ROLES].includes(role))
+      ||((row?.roles||[]).includes('candidate')?'candidate':'');
+  }
+  function facePresentation(row,preferred=''){
+    const role=assetFaceRole(row,preferred),state=faceSimilarity.state(),item=faceSimilarity.item(role,row?.assetId);
+    if(!role||!preferred&&state.data&&!item&&row?.assetId!==faceCanonicalId())return {status:'not-compared',text:faceText('faceNotCurrent'),help:faceText('faceNotCurrentHelp'),view:'frontal'};
+    return characterFaceComparisonPresentation({role,assetId:row?.assetId,canonicalId:faceCanonicalId(),state,item},faceText);
+  }
+  function faceScoreView(row,preferred=''){
+    if(view==='trash'||payload?.character?.archived||payload?.character?.representativePending||!faceCanonicalId()||!row?.assetId)return '';
+    const value=facePresentation(row,preferred);
+    if(value.status==='not-compared'||!preferred&&!faceSimilarity.state().data)return '';
+    return '<span class="ca-face-score" data-face-status="'+value.status+'" title="'+h(value.help)+'">'+h(value.score?faceText(value.view==='profile'?'faceSideShort':'faceShort')+' '+value.score:value.text)+'</span>';
+  }
+  function facePanelView(row){
+    if(view==='trash'||payload?.character?.archived||payload?.character?.representativePending||!faceCanonicalId())return '';
+    const value=facePresentation(row),state=faceSimilarity.state(),comparable=!['back-view','representative','not-compared'].includes(value.status);
+    const control=comparable?state.runtime?.ready?`<button type="button" class="button composer-icon-button" data-ca-action="face-refresh" title="${h(faceText('faceRefresh'))}" aria-label="${h(faceText('faceRefresh'))}"${state.loading||state.preparing?' disabled':''}>${icon('refresh-cw')}</button>`:button(faceText(state.preparing?'facePreparing':'facePrepare'),'face-prepare',state.loading||state.preparing||state.runtime?.canPrepare===false?'disabled':''):'';
+    const viewLabel=faceText(value.view==='profile'?'faceProfile':value.view==='back'?'faceBackLabel':'faceFrontal');
+    return '<header><strong>'+h(faceText('faceSimilarity'))+'</strong><span>'+h(viewLabel)+'</span>'+control+'</header><div class="ca-face-value">'+(value.score?'<strong>'+h(value.score)+'</strong><span>'+h(faceText('faceAgainstRepresentative'))+'</span>':'<span>'+h(value.text)+'</span>')+'</div><p>'+h(value.help)+'</p>';
+  }
+  function paintFaceScores(){
+    if(!root||!payload||payload.character?.id!==characterId)return;
+    for(const node of root.querySelectorAll('[data-ca-face-score]')){const row=mediaById.get(node.dataset.faceAsset);node.innerHTML=faceScoreView(row,node.dataset.faceRole);node.hidden=!node.innerHTML;}
+    for(const node of root.querySelectorAll('[data-ca-face-panel]')){node.innerHTML=facePanelView(mediaById.get(node.dataset.faceAsset));node.hidden=!node.innerHTML;}
+  }
+  function syncFaceSimilarity(){
+    const comparable=view==='active'&&payload?.character&&!payload.character.archived&&!payload.character.representativePending;
+    const references=Object.fromEntries((payload?.approved||[]).map(row=>[row.role,{assetId:row.assetId}]));
+    const candidates=history.filter(row=>(row.roles||[]).includes('candidate')).map(row=>({assetId:row.assetId}));
+    faceSimilarity.setContext(comparable?characterFaceComparisonContext({id:characterId,canonicalId:faceCanonicalId(),references,candidates}):null);
+    paintFaceScores();
   }
   const overviewCacheKey=row=>JSON.stringify([view,row.id,row.updatedAt||'',listRevision]);
   const listSummary=row=>overviewDetails.get(overviewCacheKey(row));
@@ -125,7 +164,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       <section class="ca-history"><header class="ca-section-heading"><h2>${h(text(draft?'candidateHistory':'history'))}</h2><span>${historyTotal}</span></header><p class="ca-hint">${h(text(draft?'candidateHistoryHelp':'historyHelp'))}</p><nav class="ca-history-filters" aria-label="${h(text('history'))}">${filters.map(([value,label])=>`<button type="button" data-ca-filter="${value}" aria-pressed="${historyFilter===value}">${h(label)} <small>${characterAssetHistoryRows(history,value,approved).length}</small></button>`).join('')}</nav><p class="ca-hint ca-target-feedback" data-ca-target-feedback role="status" hidden></p>
       ${history.length?`<div class="ca-history-grid">${characterAssetHistoryRows(history,historyFilter,approved).map(row=>mediaCard(row,{approved:approved.some(value=>value.assetId===row.assetId)})).join('')}</div>`:`<p class="ca-hint">${h(text('noHistory'))}</p>`}
       ${button(text('more'),'history-more',`data-ca-history-more${history.length>=historyTotal?' hidden':''}`)}</section></div><aside class="ca-inspector" data-ca-inspector></aside></div>`;
-    renderInspector();renderDetailError();markTarget();
+    syncFaceSimilarity();renderInspector();renderDetailError();markTarget();
   }
   function renderInspector(){
     const holder=el('[data-ca-inspector]');if(!holder)return;
@@ -137,7 +176,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     const facts=entries=>entries.filter(([,value])=>['string','number','boolean'].includes(typeof value)&&String(value)!=='').map(([label,value])=>`<div><dt>${h(label)}</dt><dd>${h(value)}</dd></div>`).join('');
     const parameters=(Array.isArray(metadata.parameters)?metadata.parameters:[]).filter(value=>value&&typeof value.label==='string'&&['string','number','boolean'].includes(typeof value.value));
     const local=details?.annotation||{},localChannels=['positive','negative'].filter(key=>Object.hasOwn(local,key)&&typeof details?.metadata?.[key]==='string');
-    holder.innerHTML=`<header><h3>${h(text('selectedImage'))}</h3>${button(text('closeInspector'),'close-inspector')}</header><div class="ca-inspector-scroll"><div class="ca-inspector-image">${image(row,{large:true,alt:title})}<span class="ca-inspector-status${approved?' is-approved':''}">${h(text(approved?'current':'review'))}</span></div><h3>${h(title)}</h3><p class="ca-hint">${h(dateText(row.createdAt))}${row.width&&row.height?' · '+row.width+' × '+row.height:''}${row.format?' · '+h(row.format.toUpperCase()):''}</p><dl class="ca-inspector-facts"><div><dt>${h(text('referenceStatus'))}</dt><dd>${h(text(approved?'current':'review'))}</dd></div><div><dt>${h(text('source'))}</dt><dd>${h(text(row.provenance==='inherited'?'inheritedAsset':row.generated===true?'generatedAsset':row.generated===false?'existingAsset':'source'))}</dd></div>${current?`<div><dt>${h(text('current'))}</dt><dd><button type="button" data-ca-select="${h(current.assetId)}">${h(roleText(current.role))} ${icon('chevron-right')}</button></dd></div>`:''}</dl><section class="ca-inspector-generation"><div class="ca-section-heading"><h4>${h(text('prompt'))}</h4></div><p class="ca-inspector-prompt">${h(prompt||text(inspectorBusy?'loading':'noPrompt'))}</p>${negative?`<h4>${h(text('negative'))}</h4><p class="ca-inspector-prompt">${h(negative)}</p>`:''}${parameters.length?`<h4>${h(text('settings'))}</h4><dl class="ca-inspector-parameters">${facts(parameters.map(value=>[value.label,value.value]))}</dl>`:''}</section>${localChannels.length?`<section class="ca-inspector-local"><h4>${h(text('localNotes'))}</h4>${localChannels.map(key=>`<p class="ca-inspector-prompt">${h(details.metadata[key])}</p>`).join('')}</section>`:''}${typeof local.notes==='string'&&local.notes?`<section><h4>${h(text('notes'))}</h4><p class="ca-inspector-prompt">${h(local.notes)}</p></section>`:''}<details class="ca-inspector-file"><summary>${h(text('fileInformation'))}</summary><dl>${facts([[text('filename'),details?.file||row.file],[text('format'),details?.format||row.format],[text('filePath'),details?.path],[text('sourceFolder'),details?.sourceName]])}</dl></details></div><footer>${previewButton(row)}${detailLink(row)}${view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(characterId)}">${h(text('openComposer'))}</a>`:''}<p>${h(text('approvalHelp'))}</p></footer>`;
+    holder.innerHTML=`<header><h3>${h(text('selectedImage'))}</h3>${button(text('closeInspector'),'close-inspector')}</header><div class="ca-inspector-scroll"><div class="ca-inspector-image">${image(row,{large:true,alt:title})}<span class="ca-inspector-status${approved?' is-approved':''}">${h(text(approved?'current':'review'))}</span></div><h3>${h(title)}</h3><p class="ca-hint">${h(dateText(row.createdAt))}${row.width&&row.height?' · '+row.width+' × '+row.height:''}${row.format?' · '+h(row.format.toUpperCase()):''}</p><section class="ca-face-comparison" data-ca-face-panel data-face-asset="${h(row.assetId)}">${facePanelView(row)}</section><dl class="ca-inspector-facts"><div><dt>${h(text('referenceStatus'))}</dt><dd>${h(text(approved?'current':'review'))}</dd></div><div><dt>${h(text('source'))}</dt><dd>${h(text(row.provenance==='inherited'?'inheritedAsset':row.generated===true?'generatedAsset':row.generated===false?'existingAsset':'source'))}</dd></div>${current?`<div><dt>${h(text('current'))}</dt><dd><button type="button" data-ca-select="${h(current.assetId)}">${h(roleText(current.role))} ${icon('chevron-right')}</button></dd></div>`:''}</dl><section class="ca-inspector-generation"><div class="ca-section-heading"><h4>${h(text('prompt'))}</h4></div><p class="ca-inspector-prompt">${h(prompt||text(inspectorBusy?'loading':'noPrompt'))}</p>${negative?`<h4>${h(text('negative'))}</h4><p class="ca-inspector-prompt">${h(negative)}</p>`:''}${parameters.length?`<h4>${h(text('settings'))}</h4><dl class="ca-inspector-parameters">${facts(parameters.map(value=>[value.label,value.value]))}</dl>`:''}</section>${localChannels.length?`<section class="ca-inspector-local"><h4>${h(text('localNotes'))}</h4>${localChannels.map(key=>`<p class="ca-inspector-prompt">${h(details.metadata[key])}</p>`).join('')}</section>`:''}${typeof local.notes==='string'&&local.notes?`<section><h4>${h(text('notes'))}</h4><p class="ca-inspector-prompt">${h(local.notes)}</p></section>`:''}<details class="ca-inspector-file"><summary>${h(text('fileInformation'))}</summary><dl>${facts([[text('filename'),details?.file||row.file],[text('format'),details?.format||row.format],[text('filePath'),details?.path],[text('sourceFolder'),details?.sourceName]])}</dl></details></div><footer>${previewButton(row)}${detailLink(row)}${view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(characterId)}">${h(text('openComposer'))}</a>`:''}<p>${h(text('approvalHelp'))}</p></footer>`;
   }
   async function selectImage(id){
     if(!mediaById.has(id))return;focusAssetId=id;targetScrollPending=false;inspectorRead?.abort();inspectorBusy=!inspectorDetails.has(id);renderInspector();
@@ -224,7 +263,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     const sameCharacter=id===characterId&&payload&&nextView===view;if(!sameCharacter)historyFilter='all';
     const changedView=nextView!==view;
     preview.close();detailRead?.abort();overviewRead?.abort();overviewEpoch++;overviewKey='';detailEpoch++;detailBusy=false;characterId=id;focusAssetId=nextAsset;targetScrollPending=Boolean(nextAsset);view=nextView;contentKey='';restoreError=false;
-    if(!sameCharacter){payload=null;history=[];}
+    if(!sameCharacter){faceSimilarity.stop();payload=null;history=[];}
     if(changedView){clearTimeout(searchTimer);listRead?.abort();listEpoch++;listBusy=false;items=[];total=0;query='';statusFilter='all';el('[data-ca-search]').value='';}
     if(write){const params=new URLSearchParams();if(id)params.set('character',id);if(nextAsset)params.set('asset',nextAsset);if(view==='trash')params.set('view','trash');const hash='#assets/characters'+(params.size?'?'+params:'');if(hash!==win.location.hash)win.history.pushState(win.history.state,'',hash);}
     renderList();
@@ -270,7 +309,9 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       if(target.hasAttribute('data-ca-details')){if(typeof openMedia==='function'){event.preventDefault();openMedia(target.dataset.caDetails,{mediaType:'image',origin:target.closest('.ca-media-card,.ca-character-heading')||target});}return;}
       if(target.hasAttribute('data-ca-preview')){const row=mediaById.get(target.dataset.caPreview);if(row)preview.open({...row,mediaType:'image',title:(row.roles||[]).map(roleText).join(' · ')||text('baseline')},{origin:target});return;}
       const action=target.dataset.caAction;
-      if(action==='all')select('');
+      if(action==='face-refresh')void faceSimilarity.refresh();
+      else if(action==='face-prepare')void faceSimilarity.prepare();
+      else if(action==='all')select('');
       else if(action==='close-inspector'){inspectorRead?.abort();inspectorBusy=false;focusAssetId='';renderInspector();root.querySelectorAll('.ca-media-card.is-targeted').forEach(card=>card.classList.remove('is-targeted'));}
       else if(action==='trash')select('',{nextView:view==='trash'?'active':'trash'});
       else if(action==='restore'&&payload?.character.canRestore&&!restoring)askLifecycle('restore');
@@ -293,6 +334,6 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     },{capture:true,signal});
     const {id,asset}=readRoute();void loadList();if(id)select(id,{write:false,asset});schedule();
   }
-  function unmount(){clearTimeout(timer);clearTimeout(searchTimer);listRead?.abort();detailRead?.abort();inspectorRead?.abort();overviewRead?.abort();overviewEpoch++;listEpoch++;detailEpoch++;preview.close();permanentDeletion.unmount();events?.abort();root=win=events=null;payload=null;mediaById.clear();overviewDetails.clear();listBusy=detailBusy=false;restoreRequest=null;}
+  function unmount(){faceSimilarity.stop();clearTimeout(timer);clearTimeout(searchTimer);listRead?.abort();detailRead?.abort();inspectorRead?.abort();overviewRead?.abort();overviewEpoch++;listEpoch++;detailEpoch++;preview.close();permanentDeletion.unmount();events?.abort();root=win=events=null;payload=null;mediaById.clear();overviewDetails.clear();listBusy=detailBusy=false;restoreRequest=null;}
   return {mount,unmount};
 }

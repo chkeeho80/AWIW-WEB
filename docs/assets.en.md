@@ -43,6 +43,8 @@ A name or short-hash candidate is different from a confirmed file match. Review 
 
 Open a character with a selected representative image in **Library → Characters**. Current approved references are distinguished from earlier candidates and reference history, using the same approval records as Create's Character workspace.
 
+Reference face similarity uses the same local comparison results as Create. Profile and back views are distinguished from frontal comparisons. Review the score alongside the image and make approval decisions yourself.
+
 Only intermediate images with exact evidence of generation for a Character work are separated from ordinary Images. Linking a user original does not hide it. Classification itself neither moves nor deletes files.
 
 Select a reference to inspect its details, saved location and generation information, or view it larger. **New version** uses the earlier representative only as a source; it does not copy the old reference pack, approvals or history as new results. The current set has seven standard and two optional body views.
