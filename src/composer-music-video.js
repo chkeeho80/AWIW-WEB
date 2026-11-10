@@ -338,6 +338,8 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
       final.innerHTML=finals.length?`<div class="cmv-final-player">${url?`<video controls preload="metadata" playsinline src="${esc(url)}"></video>`:''}</div><div class="cmv-final-list">${finals.slice().reverse().map(row=>`<button type="button" class="cmv-final-row${row.id===selected?.id?' is-selected':''}" data-cmv-action="select-export" data-value="${esc(row.id)}"><strong>${esc(row.name||row.filename||tr('final'))}</strong><small>${esc([row.createdAt?new Date(row.createdAt).toLocaleString():'',row.current?tr('finalCurrent'):tr('finalOlder')].filter(Boolean).join(' · '))}</small></button>`).join('')}</div>${exportedAsset(selected)?button('video-asset',tr('showVideo'),{value:exportedAsset(selected),small:true}):''}${typeof selected?.outputPath==='string'?`<p class="cmv-muted cmv-path">${esc(selected.outputPath)}</p>`:''}`:`<p class="cmv-muted">${esc(tr('noFinal'))}</p>`;
     });
     paintPreviewChrome();
+    // A still preview shows the frame under the playhead once takes exist.
+    if(!playing())once('preview-still',JSON.stringify([state.sceneId,(state.work.execution?.scenes||[]).map(row=>row.promptId)]),()=>raf(syncPreview));
   }
 
   // ---- Inspector ----------------------------------------------------------
@@ -522,7 +524,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     finally{if(state.work?.id===id)state.task='';paint();}
   }
   async function poll() {
-    if(!host||polling||!state.work||state.dirty||state.saving||state.task||!busy())return;polling=true;const own=epoch,id=state.work.id,version=editVersion;
+    if(!host||polling||!state.work||state.dirty||state.saving||state.task&&state.task!=='write'||!busy())return;polling=true;const own=epoch,id=state.work.id,version=editVersion;
     try{const data=await request('/api/music-video/works/'+encodeURIComponent(id));if(own===epoch&&state.work?.id===id&&version===editVersion&&!state.dirty){rememberWork(data.work||data);paint();}}catch(problem){if(own===epoch&&problem.name!=='AbortError'){state.error=problem.message;paint();}}finally{polling=false;}
   }
 
