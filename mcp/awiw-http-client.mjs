@@ -116,8 +116,9 @@ function safePath(value) {
   check(decoded);
 }
 
-export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl = fetch, timeoutMs = 30000, maxResponseBytes = 1_000_000, eventsKey, influencerRunLease } = {}) {
+export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl = fetch, timeoutMs = 30000, maxResponseBytes = 1_000_000, eventsKey, approvalCardKey, influencerRunLease } = {}) {
   if (eventsKey !== undefined && (typeof eventsKey !== 'string' || !/^[a-f0-9]{64}$/.test(eventsKey))) throw fail(400, 'Use a managed Events bridge.');
+  if (approvalCardKey !== undefined && (typeof approvalCardKey !== 'string' || !/^[a-f0-9]{64}$/.test(approvalCardKey))) throw fail(400, 'Use a managed approval card bridge.');
   if (influencerRunLease !== undefined && (typeof influencerRunLease !== 'string' || !/^[a-f0-9]{64}$/.test(influencerRunLease))) throw fail(400, 'Use a server-issued AI creation run lease.');
   if (typeof url !== 'string' || !/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?\/?$/i.test(url)) throw fail(400, 'Use an HTTP loopback AWIW server address.');
   let base;
@@ -180,6 +181,8 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
             ...(influencerRunLease !== undefined ? { 'x-awiw-influencer-run-lease': influencerRunLease } : {}),
             ...(eventsKey !== undefined && method === 'POST' && path === '/api/mcp/events/protocol'
               ? { 'x-awiw-events-bridge': eventsKey } : {}),
+            ...(approvalCardKey !== undefined && method === 'POST' && /^\/api\/youtube\/approval-probe\/(?:prepare|status|decide)$/.test(path)
+              ? { 'x-awiw-approval-card-bridge': approvalCardKey } : {}),
             ...timingHeaders,
             ...(actor ? { 'x-awiw-mcp-actor': Buffer.from(JSON.stringify(actor)).toString('base64url') } : {}),
             ...(execution ? { 'x-awiw-mcp-operation': Buffer.from(JSON.stringify(execution)).toString('base64url') } : {}),

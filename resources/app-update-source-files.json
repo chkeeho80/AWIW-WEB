@@ -69,8 +69,8 @@
     },
     {
       "path": "backend/ai-connections.mjs",
-      "sha256": "59a04d57847fad4df416453578d7b0b500bd16add95280d4190b4c494e31cf7f",
-      "size": 40366,
+      "sha256": "8017b06706da93c5c95c968cdb1b065359badf9b0da1918cbe21fb5c6d2641bb",
+      "size": 41334,
       "text": true
     },
     {
@@ -3500,6 +3500,18 @@
       "text": true
     },
     {
+      "path": "backend/youtube-approval-probe-http.mjs",
+      "sha256": "5e88adc5f8b42b91fad9c1fac55d0b9331427be46b248a1ecf128edaebca762b",
+      "size": 1694,
+      "text": true
+    },
+    {
+      "path": "backend/youtube-approval-probe.mjs",
+      "sha256": "4122bc481ccc33c4d4d3d3356e7b4da500a5abd2e43b10687a8c7a5f9eaf675d",
+      "size": 14968,
+      "text": true
+    },
+    {
       "path": "backend/youtube-callback-policy.mjs",
       "sha256": "6c88819a161f1787782423bd2b1314dc2def6163cc715ddd5ff24a1d4a2797b8",
       "size": 970,
@@ -3687,14 +3699,14 @@
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "339e47bb74f55e1c8bff557f82ef07cc8dd23c8601f7397d62962646b45e80a0",
-      "size": 18021,
+      "sha256": "79b3264d6ac9e418dafef8e0aa971cbd08dba258821ea6baecab982cea42523d",
+      "size": 19243,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "8c86cef051dd135364748ab71c93a4e0c492f70022cbe361f724d4821e04fc65",
-      "size": 59380,
+      "sha256": "27a772539867807743a1397002dc1657cd58147d9497bbf191e827c08d37bb19",
+      "size": 60952,
       "text": true
     },
     {
@@ -3921,8 +3933,8 @@
     },
     {
       "path": "mcp/awiw-http-client.mjs",
-      "sha256": "8cb27533fee38ae07f8bad66ba62bca509295557ff33a33f9b84570cc37aeb16",
-      "size": 20244,
+      "sha256": "d60674b11596d0c469bdc88038c347c6d993febc4aecc89e4f0bb11c577ca831",
+      "size": 20655,
       "text": true
     },
     {
@@ -4269,8 +4281,8 @@
     },
     {
       "path": "mcp/server.mjs",
-      "sha256": "582f3bc701ef02200612d660cddea71623c62fd9f5e7bc94e6b1be2d4e3e28e2",
-      "size": 51566,
+      "sha256": "ca118884e429428f3648cea400a1f2c687086685868365c8d21f08fca7468d05",
+      "size": 52127,
       "text": true
     },
     {
@@ -4293,8 +4305,8 @@
     },
     {
       "path": "mcp/stdio.mjs",
-      "sha256": "cc202f12051597eb692f17ae0c568d745954a7c9cf5e64739842d7abc151c7ee",
-      "size": 4119,
+      "sha256": "c3d87b42a5d056d99e753b6fedc152b1016e77348c1a9dc2a9cc8eaa9c86bb47",
+      "size": 4971,
       "text": true
     },
     {
@@ -4377,8 +4389,8 @@
     },
     {
       "path": "mcp/tunnel-stdio.mjs",
-      "sha256": "f4f2908d3f07be29d24da1aaf762a16e3711244d785d47630e8484d05ae85733",
-      "size": 2995,
+      "sha256": "3cbec29c878b41e838135f4db5113966a8cf4668e0c3c7c6f03f05518ed3d3b8",
+      "size": 3330,
       "text": true
     },
     {
@@ -4403,6 +4415,18 @@
       "path": "mcp/workflow-tools.mjs",
       "sha256": "7f6416917c27f88c1fb52f8d07bc81a044939062409a0752e2401fe4e135cac6",
       "size": 1940,
+      "text": true
+    },
+    {
+      "path": "mcp/youtube-approval-card-tools.mjs",
+      "sha256": "b35c9b319fc9454fccc7c8c2866e28bb29e45267ff4e350d455aa07b784355a4",
+      "size": 7716,
+      "text": true
+    },
+    {
+      "path": "mcp/youtube-approval-card-ui.mjs",
+      "sha256": "f9c0a11c8d861e8c5a53fa5b4167835ab320c3e849cccca0a678a116c473c611",
+      "size": 13890,
       "text": true
     },
     {
@@ -8853,8 +8877,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "525ddb1265585c168babe65bfe52d8262583a5924f3a814939b9ab4695d2ff2e",
-      "size": 90086,
+      "sha256": "f5d814a0b0f145207070f3ceab51417553df67c943995cc4446866d512c1ac33",
+      "size": 91205,
       "text": true
     },
     {

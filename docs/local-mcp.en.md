@@ -13,6 +13,14 @@ The six protected tools are `awiw_youtube_video_upload`, `awiw_youtube_video_upd
 
 Use the current in-app connection state and the connected server's discovery and describe responses for available tools and input formats. A historical test is not a guarantee for another client, mode or version.
 
+## ChatGPT approval card test
+
+The managed ChatGPT full-App connection additionally exposes `awiw_youtube_approval_probe_prepare` and `awiw_youtube_approval_probe_get`. They show a private-upload review for an existing registered video and owned channel. **Test approve / Deny records a test decision only. No video is uploaded**, and existing real upload tools retain their local approval policy.
+
+The app-only decision tool consumes a hidden one-use capability excluded from model-visible output. An `approved:true` argument cannot approve a request. Reviews bind the current managed connection run, channel, asset fingerprint, title, description and tags. They expire after ten minutes or a server/connection restart. Repeating the same decision creates no new operation. Read the original `probeId` after an uncertain response; prepare a new test card after reconnecting.
+
+Refresh the app's cached tool list if needed. Rendering and app-only calls depend on host support; a missing card or disabled button never bypasses local approval. This test requires the existing Google upload preflight permission and never returns credentials. It tests AWIW card consent, not a signed native ChatGPT human-approval assertion.
+
 ## Choose a connection
 
 The full app connection includes Character reads, variants, candidate generation, reference preparation and saved correction attachment. Read the Character catalog for the chosen environment before generating. UI and MCP share generation settings and save services. Keep the original request ID when checking a job: reconciliation saves and attaches its completed result without starting another generation. Inspect the actual image before approving a reference.

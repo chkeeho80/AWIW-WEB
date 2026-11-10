@@ -125,6 +125,14 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
     const principal = eventPrincipal();
     return principal ? { principal } : null;
   }
+  function approvalCardAuthorization(key) {
+    // This authority belongs to one currently running managed child, never to
+    // model arguments, initialize.clientInfo, or a previously stopped tunnel.
+    if (!eventPrincipal() || typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)
+      || typeof owned?.approvalCardKey !== 'string'
+      || !timingSafeEqual(Buffer.from(key, 'hex'), Buffer.from(owned.approvalCardKey, 'hex'))) return null;
+    return { principal: 'managed-card:' + createHash('sha256').update(tunnelId + ':' + owned.approvalCardSession).digest('hex') };
+  }
   try {
     await inspectTunnelPath(settingsPath, { allowMissing: true });
     const raw = await readFile(settingsPath, 'utf8');
@@ -403,9 +411,11 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
       mcp: { commands: [{ channel: 'main', command: quote(process.execPath) + ' ' + quote(managedEntry) }] } };
     await writeFile(profilePath, JSON.stringify(profile, null, 2), { mode: 0o600 });
     const discoveryFile = join(runDirectory, 'discovery.json');
-    return { profilePath, healthFile, discoveryFile, env: { ...tunnelEnvironment(key, baseUrl(), process.env, toolCapabilities !== null ? PARTNER_PROFILE : allowImageGeneration ? IMAGE_CREATE_PROFILE : PLANNING_READONLY_PROFILE, selectedCapabilities()),
+    const approvalCardKey = randomBytes(32).toString('hex'), approvalCardSession = randomUUID();
+    return { profilePath, healthFile, discoveryFile, approvalCardKey, approvalCardSession, env: { ...tunnelEnvironment(key, baseUrl(), process.env, toolCapabilities !== null ? PARTNER_PROFILE : allowImageGeneration ? IMAGE_CREATE_PROFILE : PLANNING_READONLY_PROFILE, selectedCapabilities()),
       AWIW_TUNNEL_DISCOVERY_FILE: discoveryFile,
       ...(selectedCapabilities().includes(APP_CAPABILITY) ? { AWIW_TUNNEL_EVENTS_BRIDGE: eventsBridgeKey } : {}),
+      ...(selectedCapabilities().includes(APP_CAPABILITY) ? { AWIW_TUNNEL_APPROVAL_CARD_BRIDGE: approvalCardKey } : {}),
       ...(selectedCapabilities().includes('app-use') ? { AWIW_TUNNEL_TOOL_PRESENTATION: 'gateway' } : {}) } };
   }
 
@@ -423,6 +433,7 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
         const child = spawnImpl(client.executablePath, ['run', '--profile-file', prepared.profilePath, '--health.url-file', prepared.healthFile,
           '--log.http-raw-unsafe=false', '--allow-remote-ui=false'], { cwd: resolve(appRoot), env: prepared.env, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
         const target = { child, healthFile: prepared.healthFile, discoveryFile: prepared.discoveryFile, healthUrl: null, closePromise: null,
+          approvalCardKey: prepared.approvalCardKey, approvalCardSession: prepared.approvalCardSession,
           authController: new AbortController(), authCheckedMs: null };
         owned = target;
         target.closePromise = new Promise(resolveClose => {
@@ -584,5 +595,5 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
       await credentials.close();
     }
   }
-  return { handle, snapshot, close, start, stop, check, refresh, restore, eventPrincipal, eventAuthorization };
+  return { handle, snapshot, close, start, stop, check, refresh, restore, eventPrincipal, eventAuthorization, approvalCardAuthorization };
 }

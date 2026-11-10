@@ -18,25 +18,35 @@ try {
     const executionConfirmation = process.env.AWIW_MCP_EXECUTION_CONFIRMATION ?? 'local';
     const managedChatGpt = process.env.AWIW_MCP_MANAGED_CHATGPT === '1';
     const eventsBridgeKey = process.env.AWIW_MCP_EVENTS_BRIDGE;
+    const approvalCardKey = process.env.AWIW_MCP_APPROVAL_CARD_BRIDGE;
     const influencerRunLease = process.env.AWIW_MCP_INFLUENCER_RUN_LEASE;
     delete process.env.AWIW_MCP_DISCOVERY_FILE;
     delete process.env.AWIW_MCP_TOOL_PRESENTATION;
     delete process.env.AWIW_MCP_EXECUTION_CONFIRMATION;
     delete process.env.AWIW_MCP_MANAGED_CHATGPT;
     delete process.env.AWIW_MCP_EVENTS_BRIDGE;
+    delete process.env.AWIW_MCP_APPROVAL_CARD_BRIDGE;
     delete process.env.AWIW_MCP_INFLUENCER_RUN_LEASE;
     if (eventsBridgeKey !== undefined && (!managedChatGpt || profile !== 'partner' || !capabilities?.includes('app-use')
       || !/^[a-f0-9]{64}$/.test(eventsBridgeKey))) throw new TypeError('Invalid managed Events bridge.');
+    if (approvalCardKey !== undefined && (!managedChatGpt || profile !== 'partner' || !capabilities?.includes('app-use')
+      || !/^[a-f0-9]{64}$/.test(approvalCardKey))) throw new TypeError('Invalid managed approval card bridge.');
     if (!['local', 'client'].includes(executionConfirmation) || executionConfirmation === 'client'
       && !(profile === 'partner' && capabilities?.includes('app-use'))) throw new TypeError('Invalid execution confirmation mode.');
     if (influencerRunLease !== undefined && (profile !== 'partner' || !capabilities?.includes('app-use')
       || !/^[a-f0-9]{64}$/.test(influencerRunLease))) throw new TypeError('Invalid AI creation run lease.');
     const http = createAwiwHttpClient({ ...connection, maxResponseBytes: 4_000_000,
       ...(influencerRunLease !== undefined ? { influencerRunLease } : {}),
+      ...(approvalCardKey !== undefined ? { approvalCardKey } : {}),
       ...(eventsBridgeKey !== undefined ? { eventsKey: eventsBridgeKey } : {}) });
     const reporter = await createMcpDiscoveryReporter(discoveryPath).catch(() => null);
     const transport = observeMcpDiscovery(new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: 4_000_000 }), reporter);
     const handle = serveStdio(() => createAwiwMcpServer({ http, profile, capabilities, toolPresentation, executionConfirmation,
+      ...(approvalCardKey !== undefined ? { approvalCardBridge: { request: (op, input, { signal } = {}) => {
+        if (!['prepare', 'status', 'decide'].includes(op)) throw new TypeError('Invalid approval card operation.');
+        return http.request({ method: 'POST', path: '/api/youtube/approval-probe/' + op, body: input },
+          { ...(signal ? { signal } : {}), actor: managedChatGptActor() });
+      } } } : {}),
       ...(eventsBridgeKey !== undefined ? { eventsBridge: { request: (method, params, { signal } = {}) => http.request({
         method: 'POST', path: '/api/mcp/events/protocol', body: { method, params },
       }, { ...(signal ? { signal } : {}), actor: managedChatGptActor() }) } } : {}),
