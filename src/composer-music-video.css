@@ -1,9 +1,17 @@
+/* The route host must hand its height down, or the workspace grows past the
+   window and the app shell clips the bottom instead of letting columns scroll. */
+body.composer-page #music-video-composer-content { display:flex; flex-direction:column; flex:1 1 0px; min-width:0; min-height:0; overflow:hidden; }
 .cmv-workspace { --cmv-performance:#C9A0FF; --cmv-performance-bg:#2A2340; --cmv-imagery:#F2C25A; --cmv-imagery-bg:#3A2E12; --cmv-ok:#6FD39A; --cmv-ok-bg:#163324; --cmv-info:#7FB2FF; --cmv-info-bg:#152640; --cmv-warn:#F2C25A; --cmv-warn-bg:#3A2E12; --cmv-label-width:52px;
   display:flex; flex:1; min-height:0; min-width:0; flex-direction:column; }
 :root[data-theme="light"] .cmv-workspace { --cmv-performance:#6B3FC4; --cmv-performance-bg:#EEE6FB; --cmv-imagery:#8A5A00; --cmv-imagery-bg:#FBF0D6; --cmv-ok:#1D7A46; --cmv-ok-bg:#DFF3E7; --cmv-info:#1D5FBF; --cmv-info-bg:#E2ECFB; --cmv-warn:#8A5A00; --cmv-warn-bg:#FBF0D6; }
 :root[data-ui="studio"][data-studio-page] #main .cmv-workspace > .cmv-studio-heading { width:calc(100% - 2 * var(--studio-frame-inset)); max-width:var(--studio-frame-content-max); margin-inline:auto; }
 .cmv-workspace > [data-cmv-start] { display:flex; flex:1; min-height:0; }
-.cmv-scroll { flex:1; min-height:0; display:flex; flex-direction:column; gap:12px; padding:0 var(--studio-frame-inset,24px) 16px; overflow:hidden; }
+.cmv-loading { margin:auto; align-self:center; }
+/* The workspace measures itself (not the window) so the layout follows the
+   space left beside the sidebar at any display scaling. When everything fits,
+   only the columns scroll; when it does not, the workspace scrolls once and the
+   columns keep a full-height editing area below the timeline. */
+.cmv-scroll { flex:1; min-height:0; display:flex; flex-direction:column; gap:12px; padding:12px var(--studio-frame-inset,24px) 12px; overflow-x:hidden; overflow-y:auto; container:cmv / size; }
 .cmv-workspace [hidden] { display:none !important; }
 .cmv-card { display:grid; flex:none; gap:10px; min-width:0; padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:linear-gradient(150deg,var(--studio-card,var(--surface)),var(--studio-card-alt,var(--surface))); }
 .cmv-workspace :is(h2,h3,p,ol,figure,blockquote) { margin:0; }
@@ -62,7 +70,7 @@
 .cmv-section { position:absolute; top:0; height:22px; padding:0 0 0 7px; border:0; border-left:1px solid var(--line); background:transparent; color:var(--muted); font-size:11px; font-weight:600; letter-spacing:.04em; text-align:left; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; cursor:pointer; }
 .cmv-section:hover { color:var(--ink); }
 .cmv-section.is-selected { background:color-mix(in srgb,var(--accent) 12%,transparent); color:var(--accent); border-left-color:var(--accent); }
-.cmv-track-wave { height:42px; display:flex; align-items:center; gap:1px; cursor:pointer; }
+.cmv-track-wave { height:34px; display:flex; align-items:center; gap:1px; cursor:pointer; }
 .cmv-track-wave i { flex:1; min-width:0; border-radius:1px; background:color-mix(in srgb,var(--muted) 45%,transparent); }
 .cmv-track-wave i.is-on { background:color-mix(in srgb,var(--accent) 80%,transparent); }
 .cmv-track-bars { height:9px; cursor:pointer; }
@@ -87,11 +95,14 @@
 .cmv-lyric.is-estimated { color:var(--muted); }
 .cmv-lyric-dot { position:absolute; top:8px; width:4px; height:4px; margin-left:-2px; border-radius:50%; background:color-mix(in srgb,var(--muted) 60%,transparent); }
 .cmv-playhead { position:absolute; top:-4px; bottom:-4px; width:2px; margin-left:-1px; background:var(--ink); pointer-events:none; left:var(--cmv-label-width); box-shadow:0 0 0 1px var(--background); }
-.cmv-tl-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.cmv-tl-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.cmv-tl-foot > p { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cmv-tl-foot > .cmv-actions { flex:none; flex-wrap:nowrap; }
 
 /* Columns */
-.cmv-columns { display:grid; grid-template-columns:minmax(280px,320px) minmax(0,1fr) minmax(330px,380px); gap:12px; flex:1; min-height:0; }
-.cmv-column { display:flex; flex-direction:column; gap:12px; min-height:0; min-width:0; overflow:auto; overscroll-behavior:contain; padding-bottom:8px; }
+.cmv-columns { display:grid; grid-template-columns:minmax(260px,300px) minmax(0,1fr) minmax(320px,370px); gap:14px; flex:1; min-height:0; }
+.cmv-column { display:flex; flex-direction:column; gap:12px; min-height:0; min-width:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding:0 4px 8px 0; }
+.cmv-column > * { min-width:0; }
 .cmv-steps { list-style:none; padding:0; display:grid; gap:2px; }
 .cmv-steps li { display:grid; grid-template-columns:22px minmax(0,1fr) auto auto; align-items:center; gap:8px; min-height:30px; font-size:13px; color:var(--muted); }
 .cmv-steps li i { width:20px; height:20px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-style:normal; font-size:11px; background:var(--studio-input,var(--background)); }
@@ -116,8 +127,12 @@
 .cmv-tabs { display:flex; gap:2px; padding:2px; border:1px solid var(--line); border-radius:9px; background:var(--studio-input,var(--background)); }
 .cmv-tabs button { height:28px; padding:0 12px; border:0; border-radius:7px; background:transparent; color:var(--muted); font-size:12.5px; cursor:pointer; }
 .cmv-tabs button.is-selected { background:var(--studio-button,var(--surface)); color:var(--ink); }
-.cmv-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px; flex:none; }
-.cmv-scene-card { position:relative; display:grid; gap:6px; padding:8px; border:1px solid var(--line); border-radius:12px; background:var(--studio-card,var(--surface)); min-width:0; }
+/* One row of scenes, however many there are: the strip scrolls sideways and
+   the preview keeps the rest of the column instead of being pushed down. */
+.cmv-center { overflow-y:hidden; }
+.cmv-cards { position:relative; display:flex; gap:10px; flex:none; overflow-x:auto; overflow-y:hidden; padding-bottom:6px; scroll-snap-type:x proximity; scrollbar-width:thin; }
+.cmv-cards > .cmv-empty-state { flex:1; }
+.cmv-scene-card { position:relative; display:grid; gap:5px; flex:0 0 clamp(176px,15vw,220px); padding:7px; border:1px solid var(--line); border-radius:12px; background:var(--studio-card,var(--surface)); min-width:0; scroll-snap-align:start; }
 .cmv-scene-card.is-selected { border-color:color-mix(in srgb,var(--accent) 60%,transparent); background:color-mix(in srgb,var(--accent) 6%,var(--studio-card,var(--surface))); }
 .cmv-scene-hit { position:absolute; inset:0; z-index:1; border:0; background:transparent; border-radius:12px; cursor:pointer; }
 .cmv-thumb { position:relative; aspect-ratio:16/9; border-radius:7px; overflow:hidden; background:var(--studio-input,var(--background)); }
@@ -131,17 +146,17 @@
 .cmv-card-lyric { font-size:12px; font-style:italic; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cmv-card-foot { display:flex; justify-content:space-between; align-items:center; gap:6px; }
 .cmv-empty-state { display:grid; gap:8px; justify-items:start; padding:20px; border:1px dashed var(--line); border-radius:12px; }
-.cmv-preview { display:grid; gap:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:#000; flex:none; }
-.cmv-preview-stage { position:relative; aspect-ratio:16/9; max-height:52dvh; display:grid; place-items:center; }
-.cmv-preview-stage video { width:100%; height:100%; object-fit:contain; display:block; }
+.cmv-preview { display:flex; flex-direction:column; flex:1 1 auto; min-height:200px; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:#000; }
+.cmv-preview-stage { position:relative; flex:1 1 auto; min-height:0; display:grid; place-items:center; }
+.cmv-preview-stage video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
 .cmv-preview-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#A6A6AD; font-size:13px; }
 .cmv-preview-tag { position:absolute; left:10px; top:10px; padding:3px 9px; border-radius:7px; background:rgb(14 14 16 / .82); color:#F2F2F0; font-size:12px; }
 .cmv-preview-tag:empty { display:none; }
 .cmv-subtitle { position:absolute; left:6%; right:6%; bottom:6%; text-align:center; color:#fff; font-size:clamp(14px,2vw,22px); font-weight:600; text-shadow:0 2px 10px #000,0 0 2px #000; }
-.cmv-preview-bar { display:flex; align-items:center; gap:10px; padding:8px 12px; background:var(--studio-card,#121215); color:var(--ink); font-size:12px; }
+.cmv-preview-bar { display:flex; flex:none; align-items:center; gap:10px; min-width:0; padding:8px 12px; background:var(--studio-card,#121215); color:var(--ink); font-size:12px; }
 .cmv-preview-progress { flex:1; height:4px; border-radius:2px; background:color-mix(in srgb,var(--muted) 30%,transparent); overflow:hidden; }
 .cmv-preview-progress i { display:block; height:100%; width:0; background:var(--accent); }
-.cmv-final { display:grid; gap:12px; }
+.cmv-final { display:grid; gap:12px; min-height:0; overflow-y:auto; align-content:start; }
 .cmv-final-player video { width:100%; max-height:56dvh; border-radius:12px; background:#000; display:block; }
 .cmv-final-list { display:grid; gap:8px; }
 .cmv-final-row { display:grid; gap:4px; padding:10px 12px; border:1px solid var(--line); border-radius:9px; text-align:left; background:var(--studio-input,var(--background)); color:var(--ink); cursor:pointer; }
@@ -162,13 +177,13 @@
 .cmv-lyric-box { border-left:2px solid var(--accent); padding:2px 0 2px 10px; display:grid; gap:2px; }
 .cmv-lyric-box p { font-size:13px; font-style:italic; line-height:1.55; }
 .cmv-segment { display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
-.cmv-segment button { display:grid; gap:2px; padding:7px 10px; border:0; background:transparent; color:var(--muted); text-align:left; cursor:pointer; }
+.cmv-segment button { display:grid; gap:2px; min-width:0; padding:7px 10px; white-space:normal; border:0; background:transparent; color:var(--muted); text-align:left; cursor:pointer; }
 .cmv-segment button + button { border-left:1px solid var(--line); }
 .cmv-segment button strong { font-size:12.5px; }
 .cmv-segment button small { font-size:11px; }
 .cmv-segment button.is-selected { background:color-mix(in srgb,var(--accent) 14%,transparent); color:var(--ink); }
 .cmv-segment button.is-selected.is-implied { background:color-mix(in srgb,var(--accent) 6%,transparent); }
-.cmv-switch { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:10px; cursor:pointer; position:relative; }
+.cmv-switch { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; cursor:pointer; position:relative; }
 .cmv-switch input { position:absolute; opacity:0; width:1px; height:1px; }
 .cmv-switch-track { order:2; width:36px; height:20px; border-radius:10px; background:var(--line); position:relative; flex:none; transition:background .15s; }
 .cmv-switch-track::after { content:''; position:absolute; left:3px; top:3px; width:14px; height:14px; border-radius:50%; background:var(--muted); transition:left .15s; }
@@ -184,7 +199,7 @@
 .cmv-ai-box input { height:28px; font-size:12.5px; }
 .cmv-suggestion { display:grid; gap:8px; padding:10px 12px; border:1px solid var(--studio-ai-border,var(--line)); border-radius:10px; background:var(--studio-ai-fill,var(--studio-input)); }
 .cmv-suggestion p { font-size:12.5px; line-height:1.6; white-space:pre-wrap; }
-.cmv-takes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.cmv-takes { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; }
 .cmv-take { display:grid; gap:0; padding:0; border:1.5px solid var(--line); border-radius:8px; overflow:hidden; background:var(--studio-input,var(--background)); color:var(--muted); cursor:pointer; text-align:left; }
 .cmv-take video,.cmv-take > span { width:100%; aspect-ratio:16/9; object-fit:cover; display:flex; align-items:center; justify-content:center; font-size:11px; }
 .cmv-take small { padding:4px 6px; font-size:11px; }
@@ -204,5 +219,11 @@
 .cmv-layout-count { font-size:14px; font-weight:600; }
 .cmv-layout-dialog footer { justify-content:flex-end; }
 
-@media (max-width:1280px) { .cmv-columns { grid-template-columns:minmax(260px,300px) minmax(0,1fr); } .cmv-right { grid-column:1 / -1; } }
-@media (max-width:860px) { .cmv-scroll { overflow:auto; } .cmv-columns { grid-template-columns:1fr; } .cmv-column { overflow:visible; } .cmv-legend { display:none; } }
+@container cmv (max-width:1450px) { .cmv-columns { grid-template-columns:minmax(230px,260px) minmax(0,1fr) minmax(290px,330px); } .cmv-legend > span { display:none; } }
+@container cmv (max-height:780px) { .cmv-columns { flex:none; height:calc(100cqh - 24px); min-height:480px; } }
+@container cmv (max-width:1100px) {
+  .cmv-columns { flex:none; height:auto; grid-template-columns:minmax(220px,250px) minmax(0,1fr); grid-template-rows:max(480px, calc(100cqh - 24px)) auto; }
+  .cmv-right { grid-column:1 / -1; overflow:visible; display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:0 20px; align-items:start; }
+  .cmv-right > .cmv-inspector-head,.cmv-right > [data-cmv-inspector-timing],.cmv-right > .cmv-scene-tools { grid-column:1 / -1; }
+}
+@container cmv (max-width:700px) { .cmv-columns { grid-template-columns:1fr; grid-template-rows:none; } .cmv-column { overflow:visible; } .cmv-center { min-height:520px; } .cmv-legend { display:none; } .cmv-tl-foot > p { display:none; } }
