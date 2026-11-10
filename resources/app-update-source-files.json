@@ -3507,8 +3507,8 @@
     },
     {
       "path": "backend/youtube-channel-management.mjs",
-      "sha256": "6fe80fef908800c1458993605b252f098e1992b05d40a32d837643fdc6b6399a",
-      "size": 25225,
+      "sha256": "e16e48164561e228a98ca8cce2d7694e9f3810fc261c748c8a57712ce76ec4db",
+      "size": 25379,
       "text": true
     },
     {
