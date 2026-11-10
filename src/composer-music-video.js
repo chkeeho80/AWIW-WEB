@@ -14,6 +14,8 @@ import { modelHubTarget } from './composer-hints.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { createComposerAiSetup } from './composer-ai-setup.js';
 import { analyzeSong, monoSamples, nearestDownbeat, songWaveform } from './music-video-analysis.js';
+import { normalizeMusicVideoSubtitleSettings, musicVideoSubtitleCues, musicVideoSubtitleAt, musicVideoSubtitleStyle } from './music-video-subtitles.js';
+import { logicalRect } from './ui-geometry.js';
 
 const tr = (key, values) => t('composerMusicVideo.' + key, values);
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -42,6 +44,7 @@ const validRecovery = value => value && opaque(value.workId) && Number.isSafeInt
   && typeof value.name==='string' && value.name.length<=160 && typeof value.concept==='string' && value.concept.length<=4000
   && value.settings && typeof value.settings==='object' && !Array.isArray(value.settings) && JSON.stringify(value.settings).length<=96000
   && (value.presentation===undefined||validPresentation(value.presentation))
+  && (value.subtitles===undefined||value.subtitles&&typeof value.subtitles==='object'&&!Array.isArray(value.subtitles)&&JSON.stringify(value.subtitles).length<=2000)
   && Array.isArray(value.scenes) && value.scenes.length<=96 && value.scenes.every(row=>opaque(row.id)&&typeof row.title==='string'&&row.title.length<=160&&typeof row.prompt==='string'&&row.prompt.length<=16000);
 // The kind a scene will actually be generated as: its own choice, or the
 // work-wide presentation (mixed alternates by position).
@@ -82,9 +85,10 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   if (storage === undefined) try { storage = globalThis.localStorage; } catch { storage = null; }
   const esc = escapeHtml;
   let remembered; try { remembered = JSON.parse(storage?.getItem('awiw.composer.music-video.v1') || 'null'); } catch {}
-  const state = { work:null, works:[], openIds:Array.isArray(remembered?.openIds)?remembered.openIds.filter(opaque):[], activeId:opaque(remembered?.activeId)?remembered.activeId:'', recovery:validRecovery(remembered?.recovery)?copy(remembered.recovery):null, environments:[], catalog:null, ai:null, modelId:'', creationEnvironmentId:'', sceneId:'', groupIndex:0, view:'group', exportId:'', loading:false, task:'', stopRequested:false, error:'', dirty:false, saving:false, saveError:'', conflict:false, castDirty:false, suggestions:{}, notes:{}, characters:null };
+  const state = { work:null, works:[], openIds:Array.isArray(remembered?.openIds)?remembered.openIds.filter(opaque):[], activeId:opaque(remembered?.activeId)?remembered.activeId:'', recovery:validRecovery(remembered?.recovery)?copy(remembered.recovery):null, environments:[], catalog:null, ai:null, modelId:'', creationEnvironmentId:'', sceneId:'', groupIndex:0, view:'group', exportId:'', loading:false, task:'', stopRequested:false, error:'', dirty:false, saving:false, saveError:'', conflict:false, castDirty:false, subtitlesOnlyDirty:false, suggestions:{}, notes:{}, characters:null };
   let host, controller, timer, saveTimer, savePromise, cutDrag=null, analysisKey='', analysis=null, waveform=null, epoch = 0, editVersion = 0, polling = false, frame = 0, playRange = null, songPicker, castPicker, pickerTimer, pickerRequest, pickerRevision = 0, sourceQuery = '', sourceOffset = 0, sourceItems = [], sourceTotal = 0, sourceLoading = false, sourceError = '';
-  let pendingAsset = '', pendingWork = '';
+  let pendingAsset = '', pendingWork = '', subtitleFonts = [], subtitleFontError = '', subtitleFontPromise = null, subtitleResize, subtitleCueCache;
+  const loadedSubtitleFonts = new Set();
   const keys = {};
   const view = () => host?.ownerDocument?.defaultView || globalThis;
   const raf = callback => typeof view().requestAnimationFrame === 'function' ? view().requestAnimationFrame(callback) : setTimeout(callback, 16);
@@ -96,6 +100,18 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   const settings = () => state.work?.settings || {};
   const presentation = () => ({...defaultPresentation(),...state.work?.presentation});
   const lyrics = () => state.work?.lyrics?.sourceRevision === state.work?.source?.revision ? state.work.lyrics : null;
+  const subtitleSettings = () => normalizeMusicVideoSubtitleSettings(state.work?.subtitles);
+  const subtitleCues = () => {
+    const lines=lyrics()?.lines,duration=state.work?.source?.duration||0;
+    if(subtitleCueCache&&subtitleCueCache.lines===lines&&subtitleCueCache.duration===duration)return subtitleCueCache.cues;
+    let cues=[];try{cues=musicVideoSubtitleCues({lines:lines||[],duration});}catch{}
+    subtitleCueCache={lines,duration,cues};return cues;
+  };
+  const subtitleAvailable = () => state.work?.subtitleStatus?.available ?? subtitleCues().length>0;
+  const selectedExport = () => exportsOf(state.work).find(row=>row.id===state.exportId)||exportsOf(state.work).at(-1);
+  const exportSubtitlesMatch = row => {
+    const value=subtitleSettings();return value.mode==='off'?row.subtitles?.mode!=='burn':row.subtitles?.mode==='burn'&&JSON.stringify(normalizeMusicVideoSubtitleSettings(row.subtitles.settings))===JSON.stringify(value);
+  };
   const hasLyrics = () => Boolean(state.work?.source?.lyrics?.replace(/\[[^\]]*\]/g,'').trim());
   const maxSceneSeconds = () => { const limits=videoFrameLimits(recipe(),settings()); return limits?.max ? limits.max/(Number(settings().fps)||24) : Infinity; };
   const barSeconds = () => analysis?.bpm ? 240/analysis.bpm : 0;
@@ -139,12 +155,12 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   function captureRecovery() {
     if(!state.work||!state.dirty)return;
     const work=state.work,prior=state.recovery;
-    state.recovery={workId:work.id,revision:state.conflict&&prior?.workId===work.id?prior.revision:work.revision,name:work.name,concept:work.concept||'',presentation:copy(presentation()),settings:copy(work.settings),scenes:sceneRows(work).map(row=>({id:row.id,title:row.title||'',prompt:row.prompt||''}))};persist();
+    state.recovery={workId:work.id,revision:state.conflict&&prior?.workId===work.id?prior.revision:work.revision,name:work.name,concept:work.concept||'',presentation:copy(presentation()),settings:copy(work.settings),subtitles:copy(subtitleSettings()),scenes:sceneRows(work).map(row=>({id:row.id,title:row.title||'',prompt:row.prompt||''}))};persist();
   }
   function recoverEdits() {
     const recovery=state.recovery,work=state.work;if(!work||recovery?.workId!==work.id)return;
     const sameRevision=work.revision===recovery.revision;
-    work.name=recovery.name;work.concept=recovery.concept;work.presentation=copy(recovery.presentation||defaultPresentation());work.settings=copy(recovery.settings);
+    work.name=recovery.name;work.concept=recovery.concept;work.presentation=copy(recovery.presentation||defaultPresentation());work.settings=copy(recovery.settings);if(recovery.subtitles)work.subtitles=normalizeMusicVideoSubtitleSettings(recovery.subtitles);
     for(const row of recovery.scenes){const scene=sceneRows(work).find(scene=>scene.id===row.id);if(scene){scene.title=row.title;scene.prompt=row.prompt;}}
     state.dirty=true;state.conflict=!sameRevision;state.saveError=sameRevision?'':tr('stale');editVersion++;
     if(sameRevision){toast(tr('recoveredEdits'));clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush().catch(()=>{}),500);}else state.error=tr('stale');
@@ -333,16 +349,49 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
       cards.dataset.view=state.view;
       raf(revealCard);cards.innerHTML=shown.length?shown.map(cardMarkup).join(''):`<div class="cmv-empty-state"><strong>${esc(tr('noScenesTitle'))}</strong><p class="cmv-muted">${esc(tr('noScenesHelp'))}</p><div class="cmv-actions">${button('layout-open',tr(lyrics()?'layoutFromSections':'layoutFromBars'),{primary:true,disabled:busy()||!ready()})}${button('generate',tr('aiDoAll'),{ai:true,disabled:busy()||!ready()||!formValid()})}</div></div>`;
     });
-    if(state.view==='final')once('final',JSON.stringify([finals,state.exportId]),()=>{
-      const selected=finals.find(row=>row.id===state.exportId)||finals.at(-1),url=exportUrl(selected);
-      final.innerHTML=finals.length?`<div class="cmv-final-player">${url?`<video controls preload="metadata" playsinline src="${esc(url)}"></video>`:''}</div><div class="cmv-final-list">${finals.slice().reverse().map(row=>`<button type="button" class="cmv-final-row${row.id===selected?.id?' is-selected':''}" data-cmv-action="select-export" data-value="${esc(row.id)}"><strong>${esc(row.name||row.filename||tr('final'))}</strong><small>${esc([row.createdAt?new Date(row.createdAt).toLocaleString():'',row.current?tr('finalCurrent'):tr('finalOlder')].filter(Boolean).join(' · '))}</small></button>`).join('')}</div>${exportedAsset(selected)?button('video-asset',tr('showVideo'),{value:exportedAsset(selected),small:true}):''}${typeof selected?.outputPath==='string'?`<p class="cmv-muted cmv-path">${esc(selected.outputPath)}</p>`:''}`:`<p class="cmv-muted">${esc(tr('noFinal'))}</p>`;
-    });
+    if(state.view==='final'){
+      const selected=selectedExport(),url=exportUrl(selected);
+      if(!final.dataset.cmvFinalLayout){
+        final.dataset.cmvFinalLayout='1';final.innerHTML='<div class="cmv-final-player"></div><p class="cmv-muted cmv-caption-preview-note" data-cmv-caption-preview-note></p><div class="cmv-final-list"></div><div class="cmv-final-actions"></div><p class="cmv-muted" data-cmv-final-empty></p>';
+        delete keys['final-player'];delete keys['final-list'];
+      }
+      once('final-player',JSON.stringify([selected?.id,url]),()=>{
+        const player=final.querySelector('.cmv-final-player');player.hidden=!url;
+        player.innerHTML=url?`<video data-cmv-final-video controls preload="metadata" playsinline src="${esc(url)}"></video><div class="cmv-caption-surface" data-cmv-final-caption-surface><p class="cmv-subtitle" data-cmv-final-subtitle></p></div>`:'';
+        subtitleResize?.observe(player);
+      });
+      once('final-list',JSON.stringify([finals,selected?.id]),()=>{
+        final.querySelector('.cmv-final-list').innerHTML=finals.slice().reverse().map(row=>`<button type="button" class="cmv-final-row${row.id===selected?.id?' is-selected':''}" data-cmv-action="select-export" data-value="${esc(row.id)}"><strong>${esc(row.name||row.filename||tr('final'))}</strong><small>${esc([row.createdAt?new Date(row.createdAt).toLocaleString():'',row.current?tr('finalCurrent'):tr('finalOlder'),tr(row.subtitles?.mode==='burn'?'subtitleBurned':'subtitleOriginal')].filter(Boolean).join(' · '))}</small></button>`).join('');
+        final.querySelector('.cmv-final-actions').innerHTML=`${exportedAsset(selected)?button('video-asset',tr('showVideo'),{value:exportedAsset(selected),small:true}):''}${typeof selected?.outputPath==='string'?`<p class="cmv-muted cmv-path">${esc(selected.outputPath)}</p>`:''}`;
+      });
+      const empty=final.querySelector('[data-cmv-final-empty]');empty.hidden=Boolean(finals.length);empty.textContent=tr('noFinal');
+    }
+    syncFinalSubtitles();
     paintPreviewChrome();
     // A still preview shows the frame under the playhead once takes exist.
     if(!playing())once('preview-still',JSON.stringify([state.sceneId,(state.work.execution?.scenes||[]).map(row=>row.promptId)]),()=>raf(syncPreview));
   }
 
   // ---- Inspector ----------------------------------------------------------
+  function subtitlesMarkup() {
+    const value=subtitleSettings(),available=subtitleAvailable(),reason=state.work?.subtitleStatus?.reason;
+    const unavailable=state.work?.lyrics&&!lyrics()||reason==='stale'?tr('subtitleStale'):tr('subtitleMissing');
+    const select=(key,label,choices)=>`<label class="field"><span>${esc(label)}</span><select data-cmv-caption="${key}"${busy()?' disabled':''}>${choices.map(([id,name])=>`<option value="${esc(id)}"${value[key]===id?' selected':''}>${esc(name)}</option>`).join('')}</select></label>`;
+    const fontChoices=subtitleFonts.map(font=>[font.id,font.label]);
+    return `<section class="cmv-caption-panel"><div class="cmv-heading"><h2>${esc(tr('subtitles'))}</h2><div class="cmv-actions cmv-caption-downloads">${['srt','vtt'].map(format=>`<button type="button" class="button cmv-mini" data-cmv-action="subtitle-download" data-value="${format}" title="${esc(tr('subtitleDownload',{format:format.toUpperCase()}))}" aria-label="${esc(tr('subtitleDownload',{format:format.toUpperCase()}))}"${!available||busy()?' disabled':''}>${icon('download')}<span>${format.toUpperCase()}</span></button>`).join('')}</div></div>
+      <div class="cmv-caption-mode" role="group" aria-label="${esc(tr('subtitleOutput'))}">${['off','burn'].map(mode=>`<button type="button" class="button${value.mode===mode?' is-selected':''}" data-cmv-action="subtitle-mode" data-value="${mode}" aria-pressed="${value.mode===mode}"${busy()||mode==='burn'&&!available?' disabled':''}>${esc(tr('subtitleMode_'+mode))}</button>`).join('')}</div>
+      <p class="cmv-muted${available?'':' cmv-caption-unavailable'}" role="status">${esc(available?tr('subtitleLines',{count:state.work?.subtitleStatus?.cueCount??subtitleCues().length}):unavailable)}</p>
+      <div class="cmv-caption-controls${value.mode==='off'?' is-inactive':''}">
+        ${select('fontId',tr('subtitleFont'),fontChoices.length?fontChoices:[['pretendard','Pretendard'],['maruburi','MaruBuri'],['suite','SUITE']])}
+        <div class="cmv-caption-specimen" aria-hidden="true"><span data-cmv-caption-specimen></span></div>
+        <div class="cmv-caption-presets" role="group" aria-label="${esc(tr('subtitleStyle'))}">${['clean','cinema','stage'].map(preset=>`<button type="button" data-cmv-action="subtitle-preset" data-value="${preset}" class="cmv-caption-preset${value.preset===preset?' is-selected':''}" aria-pressed="${value.preset===preset}"${busy()?' disabled':''}><span class="cmv-caption-sample" data-preset="${preset}">Aa</span><span>${esc(tr('subtitlePreset_'+preset))}</span></button>`).join('')}</div>
+        <div class="cmv-caption-size"><label for="cmv-caption-size">${esc(tr('subtitleSize'))}</label><input id="cmv-caption-size" type="range" min="24" max="80" step="1" data-cmv-caption="fontSize" value="${value.fontSize}"${busy()?' disabled':''}><output data-cmv-caption-size>${value.fontSize}</output></div>
+        ${select('position',tr('subtitlePosition'),['bottom','center','top'].map(id=>[id,tr('subtitlePosition_'+id)]))}
+      </div>
+      ${subtitleFontError?`<p class="cmv-error" role="status">${esc(tr('subtitleFontError'))} ${button('subtitle-font-retry',tr('refresh'),{mini:true})}</p>`:''}
+      <p class="cmv-muted">${esc(tr(value.mode==='burn'?'subtitleBurnHelp':'subtitleSidecarHelp'))}</p>
+    </section>`;
+  }
   function inspectorMarkup(row) {
     const index=sceneIndex(row.id),rows=sceneRows(state.work),execution=executionScene(state.work,row.id),status=sceneStatus(row.id),kind=sceneKindOf(row,index,presentation()),explicit=row.kind;
     const lines=sceneLyrics(row),suggestion=state.suggestions[row.id],supportsLip=recipe()?.supportsGuideAudio,list=takes(execution),current=execution?.selectedCandidateId,empty=!row.prompt?.trim();
@@ -362,6 +411,10 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   }
   function paintInspector() {
     const slot=host.querySelector('[data-cmv-inspector]'),row=sceneRows(state.work).find(item=>item.id===state.sceneId),active=host.ownerDocument.activeElement,editing=slot.contains(active)&&active.matches('input,textarea');
+    if(state.view==='final'){
+      const key=JSON.stringify(['subtitles',subtitleSettings(),state.work.subtitleStatus,state.work.lyrics?.sourceRevision,state.work.source.revision,subtitleFonts,subtitleFontError,busy()]);
+      if(keys.inspector!==key&&!editing){keys.inspector=key;slot.innerHTML=subtitlesMarkup();}updateSubtitleSpecimen();void ensureSubtitleFonts();return;
+    }
     const execution=executionScene(state.work,state.sceneId);
     const key=JSON.stringify([row,execution?.status,execution?.selectedCandidateId,takes(execution).map(take=>[take.promptId,take.status]),busy(),ready(),formValid(),state.work.planStale,state.suggestions[state.sceneId],Boolean(lyrics()),presentation().mode,recipe()?.supportsGuideAudio,analysis?.bpm,sceneRows(state.work).length]);
     if(keys.inspector===key||editing)return;keys.inspector=key;
@@ -369,6 +422,60 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   }
 
   // ---- Playback -----------------------------------------------------------
+  async function ensureSubtitleFonts() {
+    if(subtitleFonts.length||subtitleFontError||subtitleFontPromise)return subtitleFontPromise;
+    const own=epoch;
+    subtitleFontPromise=(async()=>{
+      try{const data=await request('/api/music-video/subtitles/fonts');if(own!==epoch||!host)return;
+        subtitleFonts=(data.fonts||[]).filter(font=>['pretendard','maruburi','suite'].includes(font.id)&&font.url===`/api/music-video/subtitles/fonts/${font.id}`&&typeof font.browserFamily==='string');
+        if(!subtitleFonts.length)throw new Error('No subtitle fonts');
+        delete keys.inspector;paint();
+      }catch(problem){if(own===epoch&&host){subtitleFontError=problem.message;delete keys.inspector;paint();}}
+      finally{subtitleFontPromise=null;}
+    })();return subtitleFontPromise;
+  }
+  function loadSubtitleFont(fontId) {
+    const font=subtitleFonts.find(row=>row.id===fontId),win=view();
+    if(!font||!win.FontFace||!host?.ownerDocument.fonts)return;
+    const key=font.id+':'+font.sha256;if(loadedSubtitleFonts.has(key))return;
+    loadedSubtitleFonts.add(key);
+    const face=new win.FontFace(font.browserFamily,`url("${font.url}")`),doc=host.ownerDocument;
+    void face.load().then(loaded=>{doc.fonts.add(loaded);syncFinalSubtitles();syncSectionSubtitle();}).catch(()=>{subtitleFontError=tr('subtitleFontError');delete keys.inspector;if(host)paint();});
+  }
+  function updateSubtitleSpecimen() {
+    const node=host?.querySelector('[data-cmv-caption-specimen]');if(!node)return;
+    const value=subtitleSettings(),style=musicVideoSubtitleStyle(value,{width:1920,height:1080}),font=subtitleFonts.find(row=>row.id===value.fontId),family=font?`"${font.browserFamily}", sans-serif`:'sans-serif';
+    node.textContent=subtitleCues()[0]?.text||'Aa 가나다';
+    Object.assign(node.style,style.css,{fontFamily:family,fontSize:`${value.fontSize*.5}px`,letterSpacing:`${style.letterSpacing*.5}px`,WebkitTextStroke:`${style.outline}px ${style.outlineColor}`,textShadow:`${style.shadow*.5}px ${style.shadow*.5}px 0 ${style.shadowColor}`});
+    for(const sample of host.querySelectorAll('.cmv-caption-sample'))sample.style.fontFamily=family;
+    loadSubtitleFont(value.fontId);
+  }
+  function applySubtitle(node,video,at,enabled=true) {
+    if(!node||!video)return;
+    const cue=enabled&&subtitleAvailable()?musicVideoSubtitleAt(subtitleCues(),at):null;
+    if(node.textContent!==(cue?.text||''))node.textContent=cue?.text||'';node.hidden=!cue;
+    const value=subtitleSettings(),width=video.videoWidth||Number(settings().width)||1920,height=video.videoHeight||Number(settings().height)||1080;
+    const style=musicVideoSubtitleStyle(value,{width,height}),rect=logicalRect(video),parent=logicalRect(node.parentElement);
+    const boxWidth=rect.width||video.clientWidth||width,boxHeight=rect.height||video.clientHeight||height,scale=Math.min(boxWidth/width,boxHeight/height);
+    const left=(rect.left-parent.left)+(boxWidth-width*scale)/2,top=(rect.top-parent.top)+(boxHeight-height*scale)/2;
+    Object.assign(node.style,style.css||{}, {left:`${left+style.position.x*scale}px`,top:`${top+style.position.y*scale}px`,bottom:'auto',right:'auto',width:`${style.maxWidth*scale}px`,maxWidth:'none',fontSize:`${style.fontSize*scale}px`,letterSpacing:`${style.letterSpacing*scale}px`,fontWeight:String(style.fontWeight),lineHeight:String(style.lineHeight),color:style.color,textAlign:'center',whiteSpace:'pre-line',transform:`translate(-50%,${style.anchor==='bottom'?'-100%':style.anchor==='center'?'-50%':'0'})`,WebkitTextStroke:`${style.outline*scale*2}px ${style.outlineColor}`,textShadow:`${style.shadow*scale}px ${style.shadow*scale}px 0 ${style.shadowColor}`});
+    const font=subtitleFonts.find(row=>row.id===value.fontId);node.style.fontFamily=font?`"${font.browserFamily}", sans-serif`: 'sans-serif';loadSubtitleFont(value.fontId);
+  }
+  function syncSectionSubtitle() {if(host)applySubtitle(host.querySelector('[data-cmv-subtitle]'),host.querySelector('[data-cmv-preview-video]'),audio()?.currentTime||0);}
+  function syncFinalSubtitles() {
+    if(!host||state.view!=='final')return;
+    const video=host.querySelector('[data-cmv-final-video]'),node=host.querySelector('[data-cmv-final-subtitle]'),selected=selectedExport(),burned=selected?.subtitles?.mode==='burn',preview=Boolean(video)&&subtitleSettings().mode==='burn'&&!burned;
+    applySubtitle(node,video,video?.currentTime||0,preview);
+    const note=host.querySelector('[data-cmv-caption-preview-note]');if(note){note.hidden=!preview;note.textContent=preview?tr('subtitlePreviewOnly'):'';}
+  }
+  async function downloadSubtitles(format) {
+    if(!['srt','vtt'].includes(format)||!subtitleAvailable()||busy())return;
+    await flush();const response=await fetcher(workPath('/subtitles')+'?format='+format,{signal:controller?.signal});
+    if(!response.ok){let message;try{const data=await response.json();message=data.error?.message||data.error;}catch{}throw new Error(message||tr('error'));}
+    const blob=await response.blob(),win=view();if(!host)return;
+    const url=win.URL.createObjectURL(blob),link=host.ownerDocument.createElement('a');
+    link.href=url;link.download=(state.work.name||'Music video').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_')+'.'+format;link.hidden=true;host.append(link);link.click();link.remove();win.setTimeout(()=>win.URL.revokeObjectURL(url),1000);
+  }
   const audio = () => host?.querySelector('[data-cmv-audio]');
   const playing = () => Boolean(audio()&&!audio().paused);
   function stopPlayback() { caf(frame); frame=0; const node=audio(); if(node&&!node.paused)node.pause(); const video=host?.querySelector('[data-cmv-preview-video]'); if(video&&!video.paused)video.pause(); }
@@ -385,8 +492,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
       if(url&&video.readyState>=1){const desired=Math.max(0,at-row.start);if(Math.abs(video.currentTime-desired)>(playing()?0.3:0.04))try{video.currentTime=desired;}catch{}if(playing()&&video.paused)void video.play().catch(()=>{});if(!playing()&&!video.paused)video.pause();}
       host.querySelector('[data-cmv-preview-tag]').textContent=`${sceneIndex(row.id)+1} · ${row.title||''}`;
     }
-    const line=(lyrics()?.lines||[]).find(item=>at>=item.start-0.1&&at<Math.max(item.end,item.start+1.5));
-    const subtitle=host.querySelector('[data-cmv-subtitle]');if(subtitle&&subtitle.textContent!==(line?.text||''))subtitle.textContent=line?.text||'';
+    syncSectionSubtitle();
     const range=playRange||{start:0,end:state.work.source.duration};
     const bar=host.querySelector('[data-cmv-preview-progress] i');if(bar)bar.style.width=`${Math.max(0,Math.min(100,(at-range.start)/Math.max(0.01,range.end-range.start)*100))}%`;
     const now=host.querySelector('[data-cmv-preview-time]');if(now)now.textContent=time(at);
@@ -444,6 +550,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     if(!work)return;
     if(sceneRows(state.work).length&&!sceneRows(state.work).some(row=>row.id===state.sceneId)){state.sceneId=sceneRows(state.work)[0].id;state.groupIndex=groupOf(state.sceneId);}
     const aspect=Number(settings().width)>0&&Number(settings().height)>0?`${settings().width} / ${settings().height}`:'16 / 9';host.querySelector('.cmv-workspace').style.setProperty('--cmv-aspect',aspect);host.querySelector('.cmv-workspace').style.setProperty('--cmv-ratio',String(Number(settings().width)>0&&Number(settings().height)>0?settings().width/settings().height:16/9));
+    if(lyrics()?.lines?.length)void ensureSubtitleFonts();
     analyzeSource();paintTimelineHead();paintTracks();paintSteps();paintCast();paintPresentation();paintSettings();paintCenter();paintInspector();
     const concept=host.querySelector('[data-cmv-concept]');if(concept!==host.ownerDocument.activeElement&&concept.value!==(state.work.concept||''))concept.value=state.work.concept || '';
     const models=(state.ai?.models || []).filter(item=>item.installed===true&&item.provider!=='comfy'),chooser=host.querySelector('[data-cmv-ai-model]'),modelMarkup=`<option value="">${esc(tr('defaultAi'))}</option>`+models.map(item=>`<option value="${esc(item.id)}">${esc(item.name || item.id)}</option>`).join('');if(chooser.innerHTML!==modelMarkup)chooser.innerHTML=modelMarkup;chooser.value=state.modelId;chooser.disabled=busy();
@@ -455,7 +562,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     const rows=sceneRows(state.work),count=rows.length,total=done(),isActive=busy(),operation=state.work.operation||{},phase=state.work.execution?.status || 'idle';
     const transcribing=phase==='transcribing',writing=state.task==='write'||phase==='planning',saving=state.task==='save'||['saving','assembling'].includes(phase);
     const nativeActive=!writing&&!transcribing&&(activeStatuses.has(phase)||['produce','generate','save','stop'].includes(state.task));
-    const savedNow=exportsOf(state.work).some(row=>row.current&&row.saveStatus==='saved');
+    const savedNow=exportsOf(state.work).some(row=>row.current&&row.saveStatus==='saved'&&exportSubtitlesMatch(row));
     const title=transcribing?tr('lyricsFindingTitle'):writing?tr('writing'):state.task==='layout'?tr('layingOut'):state.saving?tr('savePending'):state.task==='stop'||state.stopRequested?tr('stopping'):saving?tr('saving'):nativeActive?tr('generating'):savedNow?tr('saved'):allDone()?tr('readyToSave'):count?tr('idle'):tr('noScenesTitle');
     const currentId=state.work.execution?.progress?.currentSceneId,currentScene=executionScene(state.work,currentId),native=currentScene?.progress,node=native?.node;
     const nodeSteps=Number.isFinite(node?.value)&&Number.isFinite(node?.max)&&node.max>0;
@@ -467,16 +574,16 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     const setAction=(name,disabled,label,hidden=false)=>{for(const element of host.querySelectorAll(`[data-composer-execution] [data-cmv-action="${name}"]`)){element.disabled=disabled;element.hidden=hidden;if(label&&element.textContent!==label)element.textContent=label;}};
     setAction('generate-remaining',isActive||!ready()||!formValid()||state.conflict||!count||pending.length===missing,tr(nativeActive&&!saving?'generating':'generateRemaining'),!count);
     setAction('preview-all',!count,tr('previewAll'),!count);
-    setAction('save-film',isActive||!allDone()||savedNow||state.dirty||state.saving||state.conflict||!formValid(),tr(saving?'saving':'save'),!count);
+    setAction('save-film',isActive||!allDone()||savedNow||state.dirty||state.saving||state.conflict||!formValid()||subtitleSettings().mode==='burn'&&(!subtitleAvailable()||Boolean(subtitleFontError)),tr(saving?'saving':'save'),!count);
     setAction('stop',Boolean(state.task==='stop'||state.stopRequested),tr(state.task==='stop'||state.stopRequested?'stopping':'stop'),!isActive||state.task==='layout');
   }
-  function edited() {editVersion++;state.dirty=true;state.error='';state.saveError='';captureRecovery();clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush().catch(()=>{}),500);paint();}
+  function edited({subtitlesOnly=false}={}) {state.subtitlesOnlyDirty=subtitlesOnly&&(!state.dirty||state.subtitlesOnlyDirty);editVersion++;state.dirty=true;state.error='';state.saveError='';captureRecovery();clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush().catch(()=>{}),500);paint();}
   async function flush() {
     clearTimeout(saveTimer);if(savePromise)return savePromise;if(!state.work||!state.dirty)return true;if(state.conflict)throw new Error(tr('stale'));
     const id=state.work.id;state.saving=true;paint();
-    savePromise=(async()=>{while(state.dirty&&state.work?.id===id){const version=editVersion,value=state.work,castDirty=state.castDirty,payload={revision:value.revision,name:value.name,concept:value.concept || '',presentation:copy(presentation()),settings:copy(value.settings),...(value.executionBinding?{executionBinding:value.executionBinding}:{}),...(castDirty?{cast:value.cast||null}:{}),...(value.plan?{scenes:sceneRows(value).map(row=>({id:row.id,title:row.title,prompt:row.prompt||'',lipSync:row.lipSync===true,kind:row.kind||'auto'}))}:{}),...(value.plan&&state.timingDirty?{timing:sceneRows(value).map(row=>({id:row.id,end:row.end}))}:{})};let data;
+    savePromise=(async()=>{while(state.dirty&&state.work?.id===id){const version=editVersion,value=state.work,castDirty=state.castDirty,payload=state.subtitlesOnlyDirty?{revision:value.revision,subtitles:copy(subtitleSettings())}:{revision:value.revision,name:value.name,concept:value.concept || '',presentation:copy(presentation()),settings:copy(value.settings),subtitles:copy(subtitleSettings()),...(value.executionBinding?{executionBinding:value.executionBinding}:{}),...(castDirty?{cast:value.cast||null}:{}),...(value.plan?{scenes:sceneRows(value).map(row=>({id:row.id,title:row.title,prompt:row.prompt||'',lipSync:row.lipSync===true,kind:row.kind||'auto'}))}:{}),...(value.plan&&state.timingDirty?{timing:sceneRows(value).map(row=>({id:row.id,end:row.end}))}:{})};let data;
       try{data=await request('/api/music-video/works/'+encodeURIComponent(id),payload,{signal:null});}catch(problem){if(state.timingDirty&&problem.status===400){state.timingDirty=false;state.dirty=false;try{const current=await request('/api/music-video/works/'+encodeURIComponent(id),undefined,{signal:null});if(state.work?.id===id)rememberWork(current.work||current);}catch{}keys.scenes='';toast(problem.message||tr('cutFailed'),{kind:'error'});return false;}state.saveError=problem.message;if(problem.status===409)state.conflict=true;captureRecovery();throw problem;}
-      if(state.work?.id!==id)return false;const next=data.work||data;if(castDirty)state.castDirty=false;if(version===editVersion){state.dirty=false;state.timingDirty=false;if(state.recovery?.workId===id)state.recovery=null;rememberWork(next);}else{state.work={...next,name:state.work.name,concept:state.work.concept,presentation:state.work.presentation,settings:state.work.settings,executionBinding:state.work.executionBinding,cast:state.work.cast,plan:state.work.plan};updateWorkList(state.work);captureRecovery();}state.saveError='';}
+      if(state.work?.id!==id)return false;const next=data.work||data;if(castDirty)state.castDirty=false;if(version===editVersion){state.dirty=false;state.subtitlesOnlyDirty=false;state.timingDirty=false;if(state.recovery?.workId===id)state.recovery=null;rememberWork(next);}else{state.work={...next,name:state.work.name,concept:state.work.concept,presentation:state.work.presentation,settings:state.work.settings,subtitles:state.work.subtitles,executionBinding:state.work.executionBinding,cast:state.work.cast,plan:state.work.plan};updateWorkList(state.work);captureRecovery();}state.saveError='';}
       return true;})();
     try{return await savePromise;}finally{savePromise=null;state.saving=false;paint();}
   }
@@ -609,6 +716,13 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     if(name==='ai-setup'){aiSetup.open();return;}
     if(name==='refresh'){await refresh();return;}
     if(!state.work)return;
+    if(name==='subtitle-font-retry'){subtitleFontError='';subtitleFonts=[];loadedSubtitleFonts.clear();await ensureSubtitleFonts();return;}
+    if(name==='subtitle-download'){await downloadSubtitles(value);return;}
+    if(name==='subtitle-mode'||name==='subtitle-preset'){
+      if(busy()||name==='subtitle-mode'&&value==='burn'&&!subtitleAvailable())return;
+      state.work.subtitles=normalizeMusicVideoSubtitleSettings({...subtitleSettings(),[name==='subtitle-mode'?'mode':'preset']:value});
+      delete keys.inspector;edited({subtitlesOnly:true});syncSectionSubtitle();return;
+    }
     if(name==='flush'){await flush();return;}
     if(name==='rename'){rename();return;}
     if(name==='video-asset'){navigate('assets','videos?asset='+encodeURIComponent(value));return;}
@@ -653,6 +767,12 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   function input(event) {
     const node=event.target;if(node.matches('[data-cmv-song-query]')){sourceQuery=node.value;sourceOffset=0;clearTimeout(pickerTimer);pickerTimer=setTimeout(()=>void loadSongs(),180);return;}
     if(!state.work||busy())return;
+    if(node.matches('[data-cmv-caption]')){
+      if(!node.checkValidity())return;const key=node.dataset.cmvCaption,value=node.type==='range'?node.valueAsNumber:node.value;
+      state.work.subtitles=normalizeMusicVideoSubtitleSettings({...subtitleSettings(),[key]:value});
+      const output=host.querySelector('[data-cmv-caption-size]');if(output)output.textContent=subtitleSettings().fontSize;
+      edited({subtitlesOnly:true});syncSectionSubtitle();return;
+    }
     if(node.matches('[data-cmv-scene-note]')){state.notes={...state.notes,[node.dataset.cmvSceneNote]:node.value};return;}
     if(node.matches('[data-cmv-concept]')){state.work.concept=node.value;edited();return;}
     if(node.matches('[data-cmv-presentation]')){
@@ -694,11 +814,15 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     host.addEventListener('keydown',event=>{const node=event.target.closest('.composer-work-tab-button');if(!node)return;const tabs=[...host.querySelectorAll('.composer-work-tab-button')],index=tabs.indexOf(node),target=event.key==='ArrowRight'?tabs[(index+1)%tabs.length]:event.key==='ArrowLeft'?tabs[(index-1+tabs.length)%tabs.length]:null;if(target){event.preventDefault();target.click();target.focus();}},{signal:controller.signal});
     host.querySelector('[data-cmv-audio]').addEventListener('pause',()=>{const video=host?.querySelector('[data-cmv-preview-video]');if(video&&!video.paused)video.pause();},{signal:controller.signal});
     host.querySelector('[data-cmv-preview-video]').addEventListener('loadedmetadata',()=>{if(!playing())syncPreview();},{signal:controller.signal});
+    for(const type of ['timeupdate','seeking','seeked','loadedmetadata','resize'])host.addEventListener(type,event=>{if(event.target.matches?.('[data-cmv-final-video]'))syncFinalSubtitles();},{capture:true,signal:controller.signal});
+    view().addEventListener('resize',()=>{syncFinalSubtitles();syncSectionSubtitle();},{signal:controller.signal});
+    view().addEventListener('awiw:uiscalechange',()=>{syncFinalSubtitles();syncSectionSubtitle();},{signal:controller.signal});
+    if(view().ResizeObserver){subtitleResize=new (view().ResizeObserver)(()=>{syncFinalSubtitles();syncSectionSubtitle();});subtitleResize.observe(host.querySelector('.cmv-preview-stage'));}
     paint();if(savePromise)try{await savePromise;}catch{}await refresh();if(own!==epoch)return;
     try{if(pendingAsset){const assetId=pendingAsset;pendingAsset='';await createFromAsset(assetId);}else if(pendingWork){const id=pendingWork;pendingWork='';await activate(id);}else if(state.activeId)await activate(state.activeId);}catch(problem){report(problem);}
     if(own===epoch)timer=setInterval(()=>void poll(),pollMs);
   }
-  function unmount() {aiSetup.close({notify:false,restoreFocus:false});stopPlayback();++epoch;clearTimeout(saveTimer);clearInterval(timer);closeSongPicker();closeDialog(castPicker);castPicker=null;imagePicker.unmount();controller?.abort();controller=null;host=null;for(const key of Object.keys(keys))delete keys[key];cutDrag=null;if(state.dirty)void flush().catch(()=>{});}
+  function unmount() {aiSetup.close({notify:false,restoreFocus:false});stopPlayback();++epoch;clearTimeout(saveTimer);clearInterval(timer);closeSongPicker();closeDialog(castPicker);castPicker=null;imagePicker.unmount();subtitleResize?.disconnect();subtitleResize=null;subtitleFontPromise=null;controller?.abort();controller=null;host=null;for(const key of Object.keys(keys))delete keys[key];cutDrag=null;if(state.dirty)void flush().catch(()=>{});}
   function openAsset(value) {const assetId=typeof value==='string'?value:value?.assetId;if(!opaque(assetId)||busy())return false;pendingAsset=assetId;pendingWork='';navigate('director','music-video');return true;}
   function openWork(value) {const id=typeof value==='string'?value:value?.workId;if(!opaque(id)||busy())return false;pendingWork=id;pendingAsset='';navigate('director','music-video');return true;}
   return {mount,unmount,openAsset,openWork,flush,refresh};

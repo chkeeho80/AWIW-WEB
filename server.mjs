@@ -715,7 +715,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           }
           else if(Buffer.isBuffer(result.buffer)&&pathname.startsWith('/api/image-postprocessing/')){response.writeHead(200,{...securityHeaders,'Content-Type':result.mime,'Content-Length':result.buffer.length});response.end(method==='HEAD'?undefined:result.buffer);}
           else if(Buffer.isBuffer(result.buffer))servePreview(request,response,result,securityHeaders);
-          else send(request,response,result.status||200,result.data??{},service===youtube||service===youtubeAnalytics||service===youtubeApprovalProbe||service===youtubeUploadCards?{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...(result.headers||{})}:{});
+          else send(request,response,result.status||200,result.data??{},service===musicVideo?result.headers||{}:service===youtube||service===youtubeAnalytics||service===youtubeApprovalProbe||service===youtubeUploadCards?{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...(result.headers||{})}:{});
           return;
         }
         if(pathname==='/api/health'&&['GET','HEAD'].includes(method)){

@@ -308,6 +308,16 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 
 이 연결은 기존 제작 기능을 외부 AI가 호출하는 경로다. Music Video 전용 채팅 UI나 보류 중인 AI 편집 기능을 추가하지 않으며, Radio Drama의 새 제작 지원 범위도 바꾸지 않는다.
 
+### MV 가사 자막
+
+완성본 탭 오른쪽에서 **자막 없음 / MP4에 넣기**, 글꼴(Pretendard·마루부리·SUITE), 스타일·크기·위치를 고른다. 원곡에 연결된 현재 가사 시간 정보를 미리보기, SRT/VTT, MP4 출력이 함께 사용한다. 기존 영상은 덮어쓰지 않으며 자막을 넣은 출력은 별도 MP4로 저장한다. 글꼴과 스타일 변경은 장면을 재생성하지 않는다.
+
+- `awiw_music_video_subtitle_fonts`: 포함된 글꼴과 고정 ID 조회.
+- `awiw_music_video_subtitles_get`: `workId`, `format:'srt'|'vtt'`로 UTF-8 파일 내용·이름 조회. 렌더링·설정 변경 없음.
+- `awiw_music_video_subtitles_update`: 현재 revision과 `subtitles:{mode,fontId,preset,fontSize,position}` 저장. `mode`는 `off`/`burn`, `preset`은 `clean`/`cinema`/`stage`, 크기는 1080p 기준24–80, 위치는 `bottom`/`center`/`top`이다. 이후 기존 `awiw_music_video_save`로 새 출력한다.
+
+가사 타이밍이 없거나 원곡과 맞지 않으면 다운로드·자막 합성을 거절한다. 기존 영상 재생은 유지한다. 시간 정보는 기존 가사 분석의 추정값이며 단어별 노래방 자막은 제공하지 않는다. SRT/VTT는 텍스트와 타이밍만 담고 MP4 글꼴 디자인을 유지하지 않는다. YouTube에는 별도 자막 파일로 직접 등록할 수 있으며 자동 업로드 기능은 추가하지 않는다. 글꼴 원본·출처·개별 OFL 라이선스는 `resources/fonts/mv-subtitles/`에 포함한다.
+
 ## 제공 범위와 아직 제공하지 않는 범위
 
 현재 MCP는 Comfy 환경·노드·워크플로·AWIW 소유 작업, Launcher·유지보수·Model Hub, Tasks·Settings, Civitai·Curate·Collections·Studio·Updates와 Music Video 제작의 명명된 작업을 제공한다. 정확한 기능과 입력은 `awiw_app_discover`와 `awiw_app_describe`로 확인한다.

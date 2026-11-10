@@ -157,17 +157,45 @@ body.composer-page #music-video-composer-content { display:flex; flex-direction:
 .cmv-preview-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#A6A6AD; font-size:13px; }
 .cmv-preview-tag { position:absolute; left:10px; top:10px; padding:3px 9px; border-radius:7px; background:rgb(14 14 16 / .82); color:#F2F2F0; font-size:12px; }
 .cmv-preview-tag:empty { display:none; }
-.cmv-subtitle { position:absolute; left:6%; right:6%; bottom:6%; text-align:center; color:#fff; font-size:clamp(14px,2vw,22px); font-weight:600; text-shadow:0 2px 10px #000,0 0 2px #000; }
+.cmv-subtitle { position:absolute; pointer-events:none; margin:0; padding:0; text-align:center; color:#fff; font-weight:400; line-height:1.35; white-space:pre-line; overflow-wrap:break-word; paint-order:stroke fill; }
 .cmv-preview-bar { display:flex; flex:none; height:44px; align-items:center; gap:8px; min-width:0; padding:0 10px; background:var(--studio-card,#121215); color:var(--ink); font-size:12px; }
 .cmv-preview-progress { flex:1; height:4px; border-radius:2px; background:color-mix(in srgb,var(--muted) 30%,transparent); overflow:hidden; }
 .cmv-preview-progress i { display:block; height:100%; width:0; background:var(--accent); }
 .cmv-final { display:grid; gap:12px; min-height:0; overflow-y:auto; align-content:start; }
+.cmv-final-player { position:relative; }
 .cmv-final-player video { width:100%; max-height:56dvh; border-radius:12px; background:#000; display:block; }
+.cmv-caption-surface { position:absolute; inset:0; pointer-events:none; overflow:hidden; border-radius:12px; }
+.cmv-caption-preview-note { padding:0 2px; }
+.cmv-final-actions { display:grid; justify-items:start; gap:8px; }
 .cmv-final-list { display:grid; gap:8px; }
 .cmv-final-row { display:grid; gap:4px; padding:10px 12px; border:1px solid var(--line); border-radius:9px; text-align:left; background:var(--studio-input,var(--background)); color:var(--ink); cursor:pointer; }
 .cmv-final-row.is-selected { border-color:color-mix(in srgb,var(--accent) 60%,transparent); }
 .cmv-final-row small { color:var(--muted); }
 .cmv-path { overflow-wrap:anywhere; }
+
+/* Caption choices live beside the finished video; playback stays mounted. */
+.cmv-caption-panel { display:grid; align-content:start; gap:12px; min-width:0; }
+.cmv-caption-downloads { flex-wrap:nowrap; gap:4px; }
+.cmv-caption-downloads .button { gap:4px; padding-inline:7px; }
+.cmv-caption-downloads svg,.cmv-caption-downloads img { width:13px; height:13px; }
+.cmv-caption-mode { display:flex; padding:3px; gap:3px; border:1px solid var(--line); border-radius:9px; }
+.cmv-caption-mode .button { flex:1; border:0; background:transparent; justify-content:center; padding-inline:6px; }
+.cmv-caption-mode .button.is-selected { color:var(--accent); background:var(--accent-soft,color-mix(in srgb,var(--accent) 12%,transparent)); }
+.cmv-caption-controls { display:grid; gap:12px; }
+.cmv-caption-controls.is-inactive { opacity:.65; }
+.cmv-caption-specimen { display:grid; place-items:center; min-height:66px; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:#161619; overflow:hidden; }
+.cmv-caption-specimen > span { text-align:center; max-width:100%; word-break:keep-all; text-wrap:balance; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.cmv-caption-presets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.cmv-caption-preset { display:grid; justify-items:center; gap:5px; min-width:0; padding:10px 4px 7px; border:1px solid var(--line); border-radius:9px; background:var(--studio-input,var(--background)); color:var(--muted); cursor:pointer; font-size:11.5px; }
+.cmv-caption-preset.is-selected { border-color:var(--accent); color:var(--ink); }
+.cmv-caption-sample { font-size:23px; line-height:1.25; color:#fff; text-shadow:0 1px 3px #000; }
+.cmv-caption-sample[data-preset="cinema"] { letter-spacing:2px; }
+.cmv-caption-sample[data-preset="cinema"] { color:#FFF7E8; }
+.cmv-caption-sample[data-preset="stage"] { -webkit-text-stroke:1.5px #111; paint-order:stroke fill; }
+.cmv-caption-size { display:grid; grid-template-columns:auto minmax(0,1fr) 26px; align-items:center; gap:10px; font-size:12px; }
+.cmv-workspace .cmv-caption-size input { height:22px; padding:0; border:0; accent-color:var(--accent); }
+.cmv-caption-size output { text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+.cmv-caption-unavailable { color:var(--cmv-warn); }
 
 /* Inspector */
 .cmv-right { padding:2px 2px 8px; }

@@ -9,6 +9,9 @@ import { audioMixPlan } from './comfy-video-audio-filter.mjs';
 import { normalizeAudioCues, audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
 import { normalizeVideoColorTransform, videoColorTransformFilter } from './comfy-video-color-transform.mjs';
 import { VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing } from './comfy-video-upscale-workflow.mjs';
+import { normalizeMusicVideoSubtitlePlan } from '../src/music-video-subtitles.js';
+import { resolveMusicVideoSubtitleFont } from './music-video-subtitle-fonts.mjs';
+import { prepareMusicVideoSubtitleRender } from './music-video-subtitle-render.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -279,6 +282,13 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     const pinned = [];
     for (const clip of clips) { const file = await sourceFile(environmentId, clip), colorTransform = normalizeVideoColorTransform(clip.colorTransform); pinned.push({ source: sourceReference(reference(clip)), revision: file.revision, trimStart: clip.trimStart ?? 0, trimEnd: clip.trimEnd ?? null, ...(colorTransform ? { colorTransform } : {}) }); }
     const options = Object.fromEntries(['format', 'width', 'height', 'fps', 'upscale'].map(key => [key, body[key] ?? (key === 'format' ? 'mp4' : null)]));
+    if (body.subtitles !== undefined) {
+      const plan = normalizeMusicVideoSubtitlePlan(body.subtitles);
+      if (plan.settings.mode === 'burn') {
+        const font = await resolveMusicVideoSubtitleFont(plan.settings.fontId);
+        options.subtitles = { plan, fontSha256: font.sha256 };
+      }
+    }
     let audioTrack = null;
     // Identity needs the pinned file revision, just like video sources. Audio
     // metadata is inspected by the queued probe/export operations with their
@@ -501,11 +511,17 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     }, value.signal);
   }
   function exportVideo(environmentId, body) {
-    if (!plain(body) || Object.keys(body).some(key => !['projectId', 'exportId', 'name', 'clips', 'scenes', 'width', 'height', 'fps', 'format', 'signal', 'upscale', 'onProgress', 'audioTrack', 'audioMix', 'executionEnvironmentId', 'executionBinding', 'assemblyKey', 'musicVideo'].includes(key)) || body.assemblyKey !== undefined && !/^[a-f0-9]{64}$/.test(body.assemblyKey)) return Promise.reject(fail(400, 'Invalid video export settings.'));
+    if (!plain(body) || Object.keys(body).some(key => !['projectId', 'exportId', 'name', 'clips', 'scenes', 'width', 'height', 'fps', 'format', 'signal', 'upscale', 'onProgress', 'audioTrack', 'audioMix', 'executionEnvironmentId', 'executionBinding', 'assemblyKey', 'musicVideo', 'subtitles'].includes(key)) || body.assemblyKey !== undefined && !/^[a-f0-9]{64}$/.test(body.assemblyKey)) return Promise.reject(fail(400, 'Invalid video export settings.'));
     if (body.musicVideo !== undefined && (!plain(body.musicVideo) || !identity(body.musicVideo.workId) || JSON.stringify(body.musicVideo).length > 2 * 1024 * 1024)) return Promise.reject(fail(400, 'Invalid music video production record.'));
     const executionEnvironmentId = body.executionEnvironmentId ?? environmentId;
     if (!identity(executionEnvironmentId)) return Promise.reject(fail(400, 'Choose a ComfyUI execution environment.'));
     const format = body.format ?? 'mp4';
+    let subtitlePlan;
+    try {
+      subtitlePlan = body.subtitles === undefined ? null : normalizeMusicVideoSubtitlePlan(body.subtitles);
+      if (subtitlePlan && (format !== 'mp4' || subtitlePlan.settings.mode !== 'burn' || !subtitlePlan.cues.length || subtitlePlan.sourceRevision !== body.musicVideo?.source?.revision
+        || subtitlePlan.cues.at(-1).end > body.musicVideo.source.duration + .001)) throw fail(400, 'Include current timed lyrics only in the owned Music Video MP4.');
+    } catch (error) { return Promise.reject(error); }
     if (typeof format !== 'string' || !Object.hasOwn(FORMATS, format)) return Promise.reject(fail(400, 'Choose MP4, WebM, AVI or animated WebP for the export.'));
     let audioTrack, audioMix;
     try { audioTrack = normalizeAudioTrack(body.audioTrack); audioMix = normalizeAudioCues(body.audioMix);
@@ -671,6 +687,23 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           for (const input of [...inputs, ...cueInputs]) await input.assertCurrent();
           joined = mixed; encoded = mixed; actual = await inspect(mixed, signal);
         }
+        let subtitleRecord = null;
+        if (subtitlePlan) {
+          const font = await resolveMusicVideoSubtitleFont(subtitlePlan.settings.fontId);
+          const rendered = await prepareMusicVideoSubtitleRender({ plan: subtitlePlan, width: actual.width, height: actual.height, scratchDirectory: scratch, font });
+          if (!rendered) throw fail(400, 'The timed lyrics contain no displayable subtitle cues.');
+          await report({ stage: 'rendering-subtitles' });
+          const captioned = path.join(scratch, 'captioned.mp4');
+          // The song packets are copied unchanged; only the captioned picture
+          // is encoded. Publication and asset registration happen afterwards.
+          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', joined,
+            '-map', '0:v:0', ...(actual.hasAudio ? ['-map', '0:a:0', '-c:a', 'copy'] : ['-an']), '-sn', '-dn', '-map_metadata', '-1',
+            '-vf', rendered.filter, '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p', '-threads', '2', '-movflags', '+faststart', '-n', captioned], signal);
+          encoded = captioned; actual = await inspect(captioned, signal);
+          subtitleRecord = { mode: 'burn', settings: structuredClone(subtitlePlan.settings), sourceRevision: subtitlePlan.sourceRevision,
+            cueCount: subtitlePlan.cues.length, planDigest: createHash('sha256').update(JSON.stringify(canonical(subtitlePlan))).digest('hex'),
+            cueDigest: rendered.cueDigest, fontId: font.id, fontSha256: font.sha256 };
+        }
         const previewHasAudio = Boolean(actual.hasAudio);
         if (format !== 'mp4') {
           encoded = path.join(scratch, `export.${format}`);
@@ -703,6 +736,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           ...(settings ? { executionEnvironmentId, ...(body.executionBinding ? { executionBinding: structuredClone(body.executionBinding) } : {}),
             upscale: { ...settings, processing: videoUpscaleProcessing(settings.engine), videoEncoding: copiedUpscaleVideo ? 'stream-copy' : 'normalized-h264' } } : {}),
           ...(body.musicVideo ? { musicVideo: structuredClone(body.musicVideo) } : {}),
+          ...(subtitleRecord ? { subtitles: subtitleRecord } : {}),
           ...(trackInput ? { audioTrack: { ...trackSettings, sourceInfo: audioInfo(trackInput) } } : {}),
           ...(audioMix ? { audioMix, audioTimeMap: cueMixPlan.timeMap, audioMixMeasurement: { outputSampleRate: cueMixPlan.outputSampleRate,
             outputSampleCount: cueMixPlan.outputSampleCount, automaticNormalization: false, automaticDucking: false, semanticReview: 'not-evaluated' } } : {}),

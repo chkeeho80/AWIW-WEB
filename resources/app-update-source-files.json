@@ -3,8 +3,8 @@
   "files": [
     {
       "path": ".gitattributes",
-      "sha256": "53745f4d7985c201579125844087158b2ceb369d234051d7e108590f1063e4f2",
-      "size": 739,
+      "sha256": "28b99b1ec0e338a26be0415800993c79c78cb378472bbdf2ed23896eed460dab",
+      "size": 903,
       "text": true
     },
     {
@@ -1515,8 +1515,8 @@
     },
     {
       "path": "backend/comfy-video-project-media.mjs",
-      "sha256": "92dbefc770cf33e2b920d9ca0749fc705b9944293bc7922a4549e1f8f00db087",
-      "size": 75379,
+      "sha256": "d95c766e4c90972bce409d78d2b76e014a328bf66c7e5c61fdfb3048f3d06986",
+      "size": 78144,
       "text": true
     },
     {
@@ -1533,8 +1533,8 @@
     },
     {
       "path": "backend/comfy-video-projects.mjs",
-      "sha256": "c3d0ab05031fdd97f489dd617cbf4a617345859079d69ba16e3fb73e3b2522b1",
-      "size": 152382,
+      "sha256": "5589c39fde3356e130e4b45a5a3bb4e568771060246a1ad796573e5cb083c5a8",
+      "size": 153287,
       "text": true
     },
     {
@@ -3063,8 +3063,8 @@
     },
     {
       "path": "backend/music-video-mcp-projections.mjs",
-      "sha256": "1e0743bfbd5144aa3f7f36ab6b6ffc5fac9f7be4d41e8bc569c1f49760c10403",
-      "size": 12705,
+      "sha256": "ec36e9101226cd08efd780660bc1f12f76f8bc5e166cdd0c0b647b6b0aa2736b",
+      "size": 12843,
       "text": true
     },
     {
@@ -3080,9 +3080,21 @@
       "text": true
     },
     {
+      "path": "backend/music-video-subtitle-fonts.mjs",
+      "sha256": "86ed69eebbd10c1435355f60d95a9ed2d002e8058e5789a02a21be580139eebb",
+      "size": 5259,
+      "text": true
+    },
+    {
+      "path": "backend/music-video-subtitle-render.mjs",
+      "sha256": "ba0c5d8061d27d4a8b944f8e980ea7790916c1f7c9ca9e9e182a31e00d7fe866",
+      "size": 4900,
+      "text": true
+    },
+    {
       "path": "backend/music-video.mjs",
-      "sha256": "9cae184f2e5d7da17060e0028b7b94e61e1ef9e7a7ef148fb5bd2de92d679617",
-      "size": 81082,
+      "sha256": "56b01b627a7e6e333ba22222bbdded3db191f8bceda86a7522b9c09048f20d69",
+      "size": 85660,
       "text": true
     },
     {
@@ -3711,14 +3723,14 @@
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "d8eccd1068befc65bb5ddd8717e9fee19e1251c741c13d38d0e6e46e2e529132",
-      "size": 20547,
+      "sha256": "e04fb4e0059c03d5f8dfa2ec4afbc80e390f942dbb3f964b2937d99f5a25974a",
+      "size": 21898,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "a73768bfdb3ee2775893f8b86f1206cc464f3336704f273ccea1e93bc65febe8",
-      "size": 62673,
+      "sha256": "2e57fd3c6dad651615a74106bab7a502b84562d25a93f5d3916bb6cc2e68aedf",
+      "size": 64201,
       "text": true
     },
     {
@@ -3885,8 +3897,8 @@
     },
     {
       "path": "mcp/app-music-video-tools.mjs",
-      "sha256": "fdc9ef5db0710190ce74aec56bd0e95140890e677a775fe3659210909d8b9424",
-      "size": 22518,
+      "sha256": "ab029349585591df274254599818b433cade7de08484bf0801fe60a7977e3ede",
+      "size": 24077,
       "text": true
     },
     {
@@ -4473,7 +4485,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "f53243542b0e594921d46b913c7e4a4f47bc34e91b1d05393eb498490106b8ec",
+      "sha256": "e82107f1b68e6bbfb6b234afebd7b2cc393165bf030a61201f7a2f160880aebe",
       "size": 820373,
       "text": false
     },
@@ -4898,9 +4910,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-music-video-DOBLNUMB.js",
-      "sha256": "1bd9a0a1580ba71df86aef41a31a8dded60aef9870b1cb0c3371d63e8b7651e9",
-      "size": 102093,
+      "path": "public/app/chunks/composer-music-video-QX4MSNY6.js",
+      "sha256": "ba3afeeb9989f6211530b3fb4b375e9331ee95fd59d35889d6f9d6fb9957687b",
+      "size": 117312,
       "text": false
     },
     {
@@ -4995,8 +5007,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "a1e03de5d158048969020228bc940add1e7884efbe572cc9f4aa54cbbfd5cbd5",
-      "size": 84312,
+      "sha256": "aacea9b3b01d7c493b44a6754da708f2b5af19bf1d2b2a06ac1e9556bcb555e5",
+      "size": 84454,
       "text": false
     },
     {
@@ -8762,6 +8774,48 @@
       "text": true
     },
     {
+      "path": "resources/fonts/mv-subtitles/faces/MaruBuri-SemiBold.otf",
+      "sha256": "bc789f10d377e527c006f0ff4619fda40a3419710c8d520cca4d9e5839b16249",
+      "size": 1161108,
+      "text": false
+    },
+    {
+      "path": "resources/fonts/mv-subtitles/faces/Pretendard-SemiBold.otf",
+      "sha256": "c89bc43027dc7cde5726e96223376f8eec09302b2fc1f8147fd5b57cfc376118",
+      "size": 1583704,
+      "text": false
+    },
+    {
+      "path": "resources/fonts/mv-subtitles/faces/SUITE-SemiBold.otf",
+      "sha256": "cd8a250f5ad37fa1abc01fbd4685df321294f998ac4f8f8aae37fb2454d27814",
+      "size": 312496,
+      "text": false
+    },
+    {
+      "path": "resources/fonts/mv-subtitles/MaruBuri-LICENSE.txt",
+      "sha256": "69165fbae068a35cbb75063bb34ed02f5935bec072c3343dc45c2bab5ea5aabb",
+      "size": 4465,
+      "text": false
+    },
+    {
+      "path": "resources/fonts/mv-subtitles/NOTICE.json",
+      "sha256": "c2d584d2fe5ed7345641d35ff8dfbcbffdc284d72b446c36247e2c97d4d65622",
+      "size": 3547,
+      "text": true
+    },
+    {
+      "path": "resources/fonts/mv-subtitles/Pretendard-LICENSE.txt",
+      "sha256": "d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04",
+      "size": 4418,
+      "text": false
+    },
+    {
+      "path": "resources/fonts/mv-subtitles/SUITE-LICENSE.txt",
+      "sha256": "4511d445dd33512b573bcb7bea8a690538f46c04f3e72f002fdad7987c8286fa",
+      "size": 4382,
+      "text": false
+    },
+    {
       "path": "resources/fonts/NOTICE.json",
       "sha256": "5a052393af08eca7bab726dcd43700303f45a56f52701a0d4819494ef5e67f35",
       "size": 779,
@@ -8901,8 +8955,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "8044ffee03b67e9c9b2aac787678b6f303cd09357215cc9276eaf0dfe355ec82",
-      "size": 92478,
+      "sha256": "8c8f28890ebdec9fb579e3a4f940a414cca85d18391c038801e2bc4d2dd5a49d",
+      "size": 92518,
       "text": true
     },
     {
@@ -9801,14 +9855,14 @@
     },
     {
       "path": "src/composer-music-video.css",
-      "sha256": "e0eda97a7469f7d25bce4d45f369f8706fae2b920187d5d1cd1fe0c59d9554cc",
-      "size": 24839,
+      "sha256": "a09fd7943011b00a8b84e29373a85f001178d0830b45eda8bf47c6b61eaac88e",
+      "size": 27488,
       "text": true
     },
     {
       "path": "src/composer-music-video.js",
-      "sha256": "07f14ad7c77f63adde0d691c037a2be17021ac76a669bd24df23da42cb527168",
-      "size": 101820,
+      "sha256": "f1579d4fd76210236eb82c09da6780365d5b1238c1d603583c8bc245fcda42f2",
+      "size": 115471,
       "text": true
     },
     {
@@ -10893,8 +10947,8 @@
     },
     {
       "path": "src/locales/composer-music-video.js",
-      "sha256": "c55faa3bc896a7c3ab1f54e3186f43d004f5f09a98d7e8722e08c2a9122da870",
-      "size": 28015,
+      "sha256": "d7ec224c87cdde49f9ce0b288e26455c8042c6190de13543e1394ad55d893d69",
+      "size": 30196,
       "text": true
     },
     {
@@ -11243,6 +11297,12 @@
       "path": "src/music-video-analysis.js",
       "sha256": "d5ef85b44afabf9340d9486772224673694afbd074935210818afa10ff09f5ef",
       "size": 7389,
+      "text": true
+    },
+    {
+      "path": "src/music-video-subtitles.js",
+      "sha256": "f49b2bf69a585326242071eec43745313c695151c190f4a5b2a3d233cbe3c598",
+      "size": 9296,
       "text": true
     },
     {

@@ -162,6 +162,16 @@ Read lists and long fields in bounded pages or ranges. If a creation reply is lo
 
 This connects external AI calls to existing production functions. It does not add a Music Video chat UI or the deferred AI editing feature, or change the scope of new Radio Drama production.
 
+### MV lyric subtitles
+
+The Finished tab has a compact subtitle inspector: no subtitles or burn into MP4, bundled Pretendard/MaruBuri/SUITE fonts, style, size and position. Preview, SRT/WebVTT and MP4 use the same current song-bound lyric cues. Captioned exports are separate MP4 files; existing films remain available. Appearance changes do not regenerate scenes.
+
+- `awiw_music_video_subtitle_fonts`: read bundled font IDs and preview URLs.
+- `awiw_music_video_subtitles_get`: return UTF-8 content and filename for `workId` and `format:'srt'|'vtt'`, without rendering or changing settings.
+- `awiw_music_video_subtitles_update`: save the current revision and `subtitles:{mode,fontId,preset,fontSize,position}`. Mode is `off`/`burn`, preset is `clean`/`cinema`/`stage`, size is24–80 at1080p, and position is `bottom`/`center`/`top`. Then use the existing `awiw_music_video_save` operation to export.
+
+Missing or stale lyric timing blocks sidecar downloads and subtitle rendering while existing films remain playable. Timing follows the existing estimated lyric alignment; word-by-word karaoke is not provided. SRT/WebVTT carry text and timing, not the MP4 font design. They can be separately supplied to YouTube; automatic caption uploading is not added. Original fonts, sources and individual OFL notices ship in `resources/fonts/mv-subtitles/`.
+
 ## Client capability limits
 
 Available tools and media presentation depend on the selected client, permissions and prepared runtime. Confirm the current connection with a small call before a longer task. Successful discovery, accepted execution and creative result quality are separate observations.

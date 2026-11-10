@@ -6,6 +6,9 @@ import { normalizeMusicVideoPresentation, compileMusicVideoScenePrompt } from '.
 import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
 import { alignLyricsToWindows, lyricLanguage, MUSIC_VIDEO_ASR_MODELS } from './music-video-lyrics.mjs';
 import { parseMusicVideoMcpProjection, projectMusicVideoMcpResponse } from './music-video-mcp-projections.mjs';
+import { normalizeMusicVideoSubtitleSettings, musicVideoSubtitleCues, serializeMusicVideoSubtitles } from '../src/music-video-subtitles.js';
+import { musicVideoSubtitleFonts, resolveMusicVideoSubtitleFont } from './music-video-subtitle-fonts.mjs';
+import { open } from 'node:fs/promises';
 
 const PREFIX = '/api/music-video';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -282,9 +285,34 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   async function projectFor(work) { if (!work.videoProjectId) return null; const project = await videoProjects.get(work.environmentId, work.videoProjectId);
     if (project.environmentId !== work.environmentId || project.id !== work.videoProjectId || project.directorVerification?.required) throw fail(403, 'This music video does not own that video sequence.');
     if (project.musicVideo?.workId !== work.id) throw fail(403, 'This music video does not own that video sequence.'); return project; }
+  function subtitleStatus(work) {
+    if (!work.lyrics?.lines?.length) return { available: false, reason: 'missing-timing', cueCount: 0 };
+    if (work.lyrics.sourceRevision !== work.source.revision) return { available: false, reason: 'stale-timing', cueCount: 0 };
+    try {
+      const cues = musicVideoSubtitleCues({ lines: work.lyrics.lines, duration: work.source.duration });
+      return { available: cues.length > 0, reason: cues.length ? null : 'missing-timing', cueCount: cues.length, sourceRevision: work.lyrics.sourceRevision };
+    } catch { return { available: false, reason: 'invalid-timing', cueCount: 0 }; }
+  }
+  function subtitlePlan(work) {
+    const settings = normalizeMusicVideoSubtitleSettings(work.subtitles);
+    if (settings.mode === 'off') return null;
+    if (!subtitleStatus(work).available) throw fail(409, 'Find current lyric timing before including subtitles. Existing videos are preserved.');
+    return { version: 1, settings, sourceRevision: work.source.revision, cues: musicVideoSubtitleCues({ lines: work.lyrics.lines, duration: work.source.duration }) };
+  }
+  function currentSubtitles(record, work) {
+    const selected = normalizeMusicVideoSubtitleSettings(work.subtitles);
+    if (selected.mode === 'off') return record.subtitles?.mode !== 'burn';
+    if (!subtitleStatus(work).available || record.subtitles?.mode !== 'burn') return false;
+    // A broken optional font installation cannot hide an already saved film
+    // or prevent switching captions off. New renders still fail closed.
+    try {
+      const plan = subtitlePlan(work), font = musicVideoSubtitleFonts().find(row => row.id === selected.fontId);
+      return record.subtitles.planDigest === digest(plan) && record.subtitles.fontSha256 === font?.sha256;
+    } catch { return false; }
+  }
   function currentExport(record, work, project) {
     if (record.status !== 'complete' || record.deletedAt || work.plan?.settingsFingerprint !== planSettingsKey(work)
-      || record.clips?.length !== work.plan?.scenes.length) return false;
+      || record.clips?.length !== work.plan?.scenes.length || !currentSubtitles(record, work)) return false;
     return work.plan.scenes.every((scene, index) => {
       const take = selectedTake(project.scenes.find(row => row.id === scene.id)), fileIndex = outputIndex(take), clip = record.clips[index];
       return fileIndex >= 0 && comparableSettings(take.settings) === comparableSettings(sceneSettings(work, scene, project))
@@ -324,7 +352,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       const project = await projectFor(current), latest = owned(work.id);
       if (latest.videoProjectId !== current.videoProjectId) { current = latest; continue; }
       const {creationRequest, ...record} = clone(latest);
-      return { ...record, ...(creationRequest ? {creationRequestId:creationRequest.id}:{}), planStale: Boolean(latest.plan && latest.plan.settingsFingerprint !== planSettingsKey(latest)), execution: execution(latest, project) };
+      return { ...record, subtitles: normalizeMusicVideoSubtitleSettings(latest.subtitles), subtitleStatus: subtitleStatus(latest), ...(creationRequest ? {creationRequestId:creationRequest.id}:{}), planStale: Boolean(latest.plan && latest.plan.settingsFingerprint !== planSettingsKey(latest)), execution: execution(latest, project) };
     }
   }
   async function get(id) { return dto(owned(id)); }
@@ -385,7 +413,8 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       const fields = { ...body }; delete fields.settingsPatch;
       body = { ...fields, settings: merged };
     }
-    if (Object.keys(body).some(key => !['revision', 'name', 'concept', 'settings', 'executionBinding', 'plan', 'scenes', 'presentation', 'timing', 'split', 'merge', 'cast'].includes(key))) throw fail(400, 'Provide editable music video settings.');
+    if (Object.keys(body).some(key => !['revision', 'name', 'concept', 'settings', 'executionBinding', 'plan', 'scenes', 'presentation', 'timing', 'split', 'merge', 'cast', 'subtitles'].includes(key))) throw fail(400, 'Provide editable music video settings.');
+    const subtitles = body.subtitles === undefined ? undefined : normalizeMusicVideoSubtitleSettings(body.subtitles);
     const cast = body.cast === undefined ? undefined : normalizeCast(body.cast);
     if (workers.has(id) || stopping.has(id)) throw fail(409, 'Stop music video production before changing its inputs.');
     const currentProject = await projectFor(owned(id)); if (active(currentProject)) throw fail(409, 'Stop the current generation before changing this music video.');
@@ -403,6 +432,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       if (body.name !== undefined) work.name = text(body.name, 'music video name', 160).trim() || work.name;
       if (body.concept !== undefined) work.concept = text(body.concept, 'visual direction', 4000);
       if (body.presentation !== undefined) work.presentation = normalizeMusicVideoPresentation(body.presentation);
+      if (subtitles !== undefined) work.subtitles = subtitles;
       const priorRecipeId = work.settings.recipeId;
       if (body.settings !== undefined) work.settings = settings(body.settings);
       if (cast !== undefined) { if (cast) work.cast = cast; else delete work.cast; }
@@ -655,6 +685,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   async function waitProject(work, predicate, signal) { for (;;) { check(signal); const project = await projectFor(owned(work.id)); if (predicate(project)) return project; await delay(pollMs, undefined, { signal }); } }
   async function assemble(work, project, { saveFolder, signal } = {}) {
     await verifySource(work); check(signal);
+    const subtitles = subtitlePlan(work);
     const clips = work.plan.scenes.map(scene => {
       const row = project.scenes.find(row => row.id === scene.id), take = selectedTake(row), index = outputIndex(take);
       if (index < 0 || comparableSettings(take.settings) !== comparableSettings(sceneSettings(work, scene, project))) throw fail(409, 'Generate or select a completed current take for every music video scene before saving.');
@@ -662,7 +693,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     });
     project = await videoProjects.save(work.environmentId, project.id, { revision: project.revision, timeline: clips }); check(signal);
     const exported = await videoProjects.exportProject(work.environmentId, project.id, { revision: project.revision, target: 'sequence', format: 'mp4', saveFilm: true,
-      ...(saveFolder ? { saveFolder } : {}), fps: work.settings.fps, width: work.settings.width, height: work.settings.height });
+      ...(saveFolder ? { saveFolder } : {}), ...(subtitles ? { subtitles } : {}), fps: work.settings.fps, width: work.settings.width, height: work.settings.height });
     const pendingExport = exported.exports?.findLast(item => item.status === 'exporting');
     // Stop can precede the native project's asynchronous admission commit. Its
     // first read then has nothing to cancel; cancel our newly admitted export.
@@ -827,7 +858,28 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     if (current.revision !== expected || current.previewPlan?.id !== body.planId) throw fail(409, 'The preview plan changed. Read the current work before applying it.');
     return save(id, { revision: expected, plan: clone(current.previewPlan) });
   }
-  async function handleNative({ method, path, body = {}, signal }) {
+  async function getSubtitles(id, format = 'srt') {
+    if (!['srt', 'vtt'].includes(format)) throw fail(400, 'Choose SRT or WebVTT subtitles.');
+    const work = owned(id); await verifySource(work);
+    if (!subtitleStatus(work).available) throw fail(409, 'Find current lyric timing before downloading subtitles.');
+    const cues = musicVideoSubtitleCues({ lines: work.lyrics.lines, duration: work.source.duration });
+    const filename = (work.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim().slice(0, 120) || 'Music video') + '.' + format;
+    return { workId: id, revision: work.revision, sourceRevision: work.source.revision, format, filename, mimeType: format === 'vtt' ? 'text/vtt; charset=utf-8' : 'application/x-subrip; charset=utf-8', cueCount: cues.length, content: serializeMusicVideoSubtitles(cues, format) };
+  }
+  async function handleNative({ method, path, body = {}, query = new URLSearchParams(), signal }) {
+    if (!(query instanceof URLSearchParams)) query = new URLSearchParams(query);
+    if (path === PREFIX + '/subtitles/fonts' && method === 'GET') return { data: { fonts: musicVideoSubtitleFonts() } };
+    const fontMatch = path.match(/^\/api\/music-video\/subtitles\/fonts\/([a-z]+)$/);
+    if (fontMatch && method === 'GET') {
+      const font = await resolveMusicVideoSubtitleFont(fontMatch[1]), handle = await open(font.path, 'r');
+      return { file: { handle, mime: 'font/otf', cacheKey: 'mv-font-' + font.sha256 } };
+    }
+    const subtitleMatch = path.match(/^\/api\/music-video\/(mcp\/)?works\/([A-Za-z0-9_-]+)\/subtitles$/);
+    if (subtitleMatch && method === 'GET') {
+      if ([...query.keys()].some(key => key !== 'format')) throw fail(400, 'Choose only the subtitle download format.');
+      const value = await run(() => getSubtitles(subtitleMatch[2], query.get('format') || 'srt'));
+      return subtitleMatch[1] ? { data: value } : { data: value.content, headers: { 'Content-Type': value.mimeType, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(value.filename), 'Cache-Control': 'no-store' } };
+    }
     if (path === PREFIX + '/status' && method === 'GET') return { data: await run(() => planner.status?.() || { ready: false, models: [], reason: 'The local writer is unavailable.' }) };
     const sourceMatch = path.match(/^\/api\/music-video\/sources\/([A-Za-z0-9_-]+)$/);
     if (sourceMatch && method === 'GET') return { data: await run(() => source(sourceMatch[1])) };
@@ -855,6 +907,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     return result && selection ? { ...result, data: projectMusicVideoMcpResponse(selection.view, result.data, selection.params) } : result;
   }
   return { handle, list: () => run(list), source: id => run(() => source(id)), create: body => run(() => create(body)), get: id => run(() => get(id)), save: (id, body) => run(() => save(id, body)),
+    subtitles: (id, format) => run(() => getSubtitles(id, format)),
     plan: (id, body, options) => run(() => plan(id, body, options)), produce: (id, body) => run(() => createFilm(id, body)), generate: (id, body) => run(() => produce(id, body)), saveFilm: (id, body) => run(() => produce(id, body, { assembleOnly: true })), stop: (id, body) => run(() => stop(id, body)),
     busy: environmentId => [...new Set([...workers.keys(), ...stopping])].some(id => !environmentId || owned(id).environmentId === environmentId),
     lyrics: (id, body) => run(() => findLyrics(id, body)), layout: (id, body) => run(() => layout(id, body)), write: (id, body, options) => run(() => writeScenes(id, body, options)), selectTake: (id, body) => run(() => selectTake(id, body)),

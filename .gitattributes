@@ -18,6 +18,8 @@
 /resources/awiw-comfy-nodes/** -text whitespace=cr-at-eol
 /public/vendor/** -text whitespace=cr-at-eol
 /resources/fonts/*-OFL.txt -text
+# Retain upstream license bytes, including their original line endings/spaces.
+/resources/fonts/mv-subtitles/*-LICENSE.txt -text whitespace=cr-at-eol,-blank-at-eol
 
 # Keep generated browser bundles and the verbatim upstream notice texts stable.
 /public/app/** -text

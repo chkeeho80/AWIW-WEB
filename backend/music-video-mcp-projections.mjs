@@ -79,7 +79,7 @@ function takeSummary(value, selectedCandidateId, environmentId, fileOffset = 0, 
     fileCount:array(value?.files).length,outputs:outputs.slice(fileOffset,fileOffset+fileLimit),outputsPage:page(outputs,fileOffset,fileLimit), ...(value?.error ? {error:responseText(value.error).slice(0,1000)}:{}) };
 }
 function exportSummary(value) {
-  return {...fields(value,['id','projectId','status','format','createdAt','finishedAt','saveStatus','assetId','fileAvailable','deletedAt','current']), ...(apiUrl(value?.url)?{url:value.url}:{}), ...(value?.error?{error:responseText(value.error).slice(0,1000)}:{})};
+  return {...fields(value,['id','projectId','status','format','createdAt','finishedAt','saveStatus','assetId','fileAvailable','deletedAt','current']), ...(value?.subtitles?{subtitles:safe(value.subtitles)}:{}), ...(apiUrl(value?.url)?{url:value.url}:{}), ...(value?.error?{error:responseText(value.error).slice(0,1000)}:{})};
 }
 function planSummary(value, start = 0, count = 12) {
   if (!value) return null;
@@ -90,7 +90,7 @@ function workSummary(value, input = {}) {
   const sceneOffset=input.sceneOffset || 0, sceneLimit=input.sceneLimit || 12, exportOffset=input.exportOffset || 0, exportLimit=input.exportLimit || 12;
   const execution=value?.execution || {}, scenes=array(execution.scenes), exports=array(execution.exports);
   return bounded({ ...fields(value,['id','name','revision','creationRequestId','environmentId','videoProjectId','createdAt','updatedAt','planStale']), source:sourceSummary(value?.source),
-    concept:String(value?.concept || '').slice(0,4000), presentation:safe(value?.presentation), settings:settingsSummary(value?.settings), cast:safe(value?.cast),
+    concept:String(value?.concept || '').slice(0,4000), presentation:safe(value?.presentation), subtitles:safe(value?.subtitles), subtitleStatus:safe(value?.subtitleStatus), settings:settingsSummary(value?.settings), cast:safe(value?.cast),
     operation:safe(fields(value?.operation,['id','status','phase','startedAt','finishedAt','progress','error'])), plan:planSummary(value?.plan,sceneOffset,sceneLimit), previewPlan:planSummary(value?.previewPlan,sceneOffset,sceneLimit),
     lyrics:value?.lyrics ? { ...fields(value.lyrics,['sourceRevision','modelId','modelName','status','timingBasis']), lineCount:array(value.lyrics.lines).length, sectionCount:array(value.lyrics.sections).length } : null,
     execution:{ status:execution.status, progress:safe(execution.progress), run:safe(fields(execution.run,['id','status','phase','currentSceneId','sceneIds','createdAt','startedAt','finishedAt','error'])), error:execution.error ? responseText(execution.error).slice(0,1000) : null,
