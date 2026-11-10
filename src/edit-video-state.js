@@ -1,10 +1,11 @@
 const copy=value=>JSON.parse(JSON.stringify(value));
-const neutralUpscaleDefaults={enabled:false,environmentId:'',engine:'seedvr2',scale:2,model:'',vae:'',quality:'ULTRA',strength:1};
+const neutralUpscaleDefaults={enabled:false,environmentId:'',engine:'seedvr2',scale:2,target:'2x',model:'',vae:'',quality:'ULTRA',strength:1};
 const neutralUpscale=value=>value&&typeof value==='object'&&!Array.isArray(value)&&value.enabled!==true&&Object.entries(value).every(([key,item])=>Object.hasOwn(neutralUpscaleDefaults,key)&&item===neutralUpscaleDefaults[key]);
 
 export const videoEditIdentifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value);
 export const videoEditFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
   if(key==='upscale'&&neutralUpscale(item))return undefined;
+  if(key==='upscale'&&item?.target==='2x'){const {target:_target,...legacy}=item;return legacy;}
   if(key!=='subtitles'||!item||item.position!==null)return item;
   const {position:_position,...legacy}=item;return legacy;
 });
@@ -13,6 +14,7 @@ export const videoEditFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
 // Render comparisons only include the optional upscale when it affects pixels.
 export const videoEditRenderFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
   if(key==='upscale'&&!item?.enabled)return undefined;
+  if(key==='upscale'&&item?.target==='2x'){const {target:_target,...legacy}=item;return legacy;}
   if(key!=='subtitles'||!item||item.position!==null)return item;
   const {position:_position,...legacy}=item;return legacy;
 });

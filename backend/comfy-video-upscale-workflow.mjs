@@ -9,14 +9,44 @@ export const VIDEO_UPSCALE_PROCESSING = Object.freeze({ mode: 'whole-clip', nati
   vaeTileSize: 512, vaeTileOverlap: 128, colorCorrection: 'none' });
 export const VIDEO_UPSCALE_RTX_ENGINE = 'rtx-vsr';
 export const VIDEO_UPSCALE_RTX_NODE = 'RTXVideoSuperResolution';
+export const VIDEO_UPSCALE_RTX_VIDEO_NODE = 'Anythingwhatiwant_RTXVideoUpscale';
 export const VIDEO_UPSCALE_RTX_QUALITIES = Object.freeze(['ULTRA', 'HIGHBITRATE_ULTRA']);
-const rtxProcessing = Object.freeze({ mode: 'whole-clip', backend: VIDEO_UPSCALE_RTX_NODE, imageEncoding: '8-bit RGB' });
+export const VIDEO_UPSCALE_RTX_LIMITS = Object.freeze({ ...VIDEO_UPSCALE_LIMITS,
+  maxSide: 4096, maxPixels: 16777216, maxStagedBytes: 2 * 1024 ** 3,
+  memoryEstimate: 'bounded sequential frames: source plus four output-size buffers' });
+export const videoUpscaleLimits = engine => engine === VIDEO_UPSCALE_RTX_ENGINE ? VIDEO_UPSCALE_RTX_LIMITS : VIDEO_UPSCALE_LIMITS;
+const rtxProcessing = Object.freeze({ mode: 'streaming-frames', version: 1, backend: VIDEO_UPSCALE_RTX_VIDEO_NODE,
+  nativeBackend: VIDEO_UPSCALE_RTX_NODE, imageEncoding: '8-bit RGB', framesInMemory: 1, canvasFit: 'contain-black' });
 export const videoUpscaleProcessing = engine => ({ ...(engine === VIDEO_UPSCALE_RTX_ENGINE ? rtxProcessing : VIDEO_UPSCALE_PROCESSING) });
 // This is an AWIW host working-set budget, not a model duration or VRAM limit.
 // Keep the full decoded source, resized input, padded input, decoded output and
 // final postprocessed RGB output bounded even when sampling is spatially tiled.
 export const estimateVideoUpscaleWorkingBytes = ({ sourceWidth, sourceHeight, width, height, frames }) =>
   frames * 3 * Float32Array.BYTES_PER_ELEMENT * (sourceWidth * sourceHeight + 4 * width * height);
+export function videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, engine = 'seedvr2', target = '2x' }) {
+  const limits = videoUpscaleLimits(engine), rtx = engine === VIDEO_UPSCALE_RTX_ENGINE;
+  if (!['seedvr2', VIDEO_UPSCALE_RTX_ENGINE].includes(engine) || !['2x', '4k'].includes(target) || !rtx && target !== '2x'
+    || ![sourceWidth, sourceHeight, frames].every(Number.isSafeInteger) || sourceWidth < 2 || sourceHeight < 2
+    || sourceWidth * sourceHeight > 4194304 || frames < 1 || frames > limits.maxFrames
+    || !Number.isFinite(fps) || fps < 1 || fps > limits.maxFps || frames / fps > limits.maxDuration)
+    throw fail('invalid_video_upscale_settings', 'Choose a supported video size, frame rate and range up to one hour.');
+  const width = target === '4k' ? 3840 : sourceWidth * 2, height = target === '4k' ? 2160 : sourceHeight * 2;
+  const requiredScale = Math.min(width / sourceWidth, height / sourceHeight);
+  if (width > limits.maxSide || height > limits.maxSide || width * height > limits.maxPixels
+    || rtx && (width < 64 || height < 64 || width % 8 || height % 8 || requiredScale < 1 || requiredScale > 4))
+    throw fail('invalid_video_upscale_settings', rtx ? 'RTX VSR needs aligned output within 4096px per side and an enlargement from 1× to 4×. 4K preserves the image ratio with black padding.' : 'SeedVR2 output is limited to 2048px per side and 2 megapixels.');
+  const contentWidth = Math.floor(sourceWidth * requiredScale / 2 + 1e-8) * 2;
+  const contentHeight = Math.floor(sourceHeight * requiredScale / 2 + 1e-8) * 2;
+  const aligned = (value, source) => Math.min(Math.ceil(value / 8) * 8, Math.floor(source * 4 / 8) * 8);
+  const processingWidth = rtx ? aligned(contentWidth, sourceWidth) : width;
+  const processingHeight = rtx ? aligned(contentHeight, sourceHeight) : height;
+  const workingBytes = estimateVideoUpscaleWorkingBytes({ sourceWidth, sourceHeight, width, height, frames: rtx ? 1 : frames });
+  if (!Number.isSafeInteger(workingBytes) || workingBytes > limits.maxWorkingBytes)
+    throw Object.assign(fail('video_upscale_memory_limit', 'This selection exceeds the upscaler working-set budget. Choose a smaller size or a shorter SeedVR2 range.'), { statusCode: 413 });
+  return { sourceWidth, sourceHeight, width, height, contentWidth, contentHeight, processingWidth, processingHeight,
+    padX: Math.floor((width - contentWidth) / 2), padY: Math.floor((height - contentHeight) / 2), requiredScale,
+    fps, frames, duration: frames / fps, workingBytes, target };
+}
 export const VIDEO_UPSCALE_RECIPE_ID = 'seedvr2';
 export const VIDEO_UPSCALE_NODE_ID = 'Anythingwhatiwant_UpscaleStudio';
 const documentation = 'https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_seedvr.py';
@@ -126,6 +156,16 @@ function compatibleRtx(schema) {
     && accepts(input.image_encoding, '8-bit RGB'));
 }
 
+function compatibleRtxVideo(schema) {
+  const input = definitions(schema), expected = { video: 'VIDEO', width: 'INT', height: 'INT', quality: 'COMBO', strength: 'FLOAT' };
+  return Boolean(schema?.input && schema.output?.length === 1 && schema.output[0] === 'VIDEO' && !schema.output_is_list?.some(Boolean)
+    && (!schema.python_module || /^custom_nodes\.Anythingwhatiwant(?:\.|$)/.test(schema.python_module))
+    && Object.keys(schema.input.required || {}).every(name => Object.hasOwn(expected, name))
+    && Object.entries(expected).every(([name, type]) => kind(input[name]) === type)
+    && accepts(input.width, 3840) && accepts(input.height, 2160) && accepts(input.quality, 'ULTRA')
+    && accepts(input.strength, 0) && accepts(input.strength, 1));
+}
+
 export function inspectVideoUpscaleCatalog({ schemas = {}, systemStats } = {}) {
   const missingNodes = Object.keys(nativeModules).filter(type => !compatible(type, schemas[type]));
   if (!compatibleUpscale(schemas[VIDEO_UPSCALE_NODE_ID])) missingNodes.unshift(VIDEO_UPSCALE_NODE_ID);
@@ -140,7 +180,7 @@ export function inspectVideoUpscaleCatalog({ schemas = {}, systemStats } = {}) {
   const vae = vaes.find(value => leaf(value) === 'seedvr2_ema_vae_fp16.safetensors') || vaes[0] || '';
   const engine = { id: VIDEO_UPSCALE_RECIPE_ID, name: 'SeedVR2', engine: VIDEO_UPSCALE_RECIPE_ID, recipeId: VIDEO_UPSCALE_RECIPE_ID,
     ready: !missingNodes.length && Boolean(models.length && vaes.length), missingNodes, models, vaes,
-    defaults: { engine: VIDEO_UPSCALE_RECIPE_ID, model, vae, scale: 2, seed: 0 }, limits: { ...VIDEO_UPSCALE_LIMITS, scales: [2] },
+    defaults: { engine: VIDEO_UPSCALE_RECIPE_ID, model, vae, scale: 2, seed: 0 }, targetModes: ['2x'], limits: { ...VIDEO_UPSCALE_LIMITS, scales: [2], targetModes: ['2x'] },
     reasonCode: missingNodes.includes(VIDEO_UPSCALE_NODE_ID) ? 'videoUpscaleAwiwNodes' : missingNodes.length ? 'videoUpscaleNodes' : !models.length ? 'videoUpscaleModel' : !vaes.length ? 'videoUpscaleVae' : '',
     reasonValues: missingNodes.length ? { nodes: [...missingNodes] } : {},
     reason: missingNodes.includes(VIDEO_UPSCALE_NODE_ID) ? 'Update the AWIW node pack for Upscale Studio video support.'
@@ -149,26 +189,26 @@ export function inspectVideoUpscaleCatalog({ schemas = {}, systemStats } = {}) {
         : !vaes.length ? 'Install the explicitly named SeedVR2 VAE before restoring video.' : '',
     nodeType: VIDEO_UPSCALE_NODE_ID, nodeMode: 'video', vaeMode: 'tiled', temporalWindows: false,
     processing: { ...VIDEO_UPSCALE_PROCESSING }, audioHandledByFinalAssembly: true, documentation };
-  const rtxMissing = ['LoadVideo', 'CreateVideo', 'VideoTrim'].filter(type => !compatible(type, schemas[type]));
-  if (!compatibleUpscale(schemas[VIDEO_UPSCALE_NODE_ID], VIDEO_UPSCALE_RTX_ENGINE)) rtxMissing.unshift(VIDEO_UPSCALE_NODE_ID);
+  const rtxMissing = ['LoadVideo', 'VideoTrim'].filter(type => !compatible(type, schemas[type]));
+  if (!compatibleRtxVideo(schemas[VIDEO_UPSCALE_RTX_VIDEO_NODE])) rtxMissing.unshift(VIDEO_UPSCALE_RTX_VIDEO_NODE);
   if (!compatibleRtx(schemas[VIDEO_UPSCALE_RTX_NODE])) rtxMissing.push(VIDEO_UPSCALE_RTX_NODE);
   const hardware = inspectVideoUpscaleRtxHardware(systemStats);
   const qualities = VIDEO_UPSCALE_RTX_QUALITIES.filter(quality => (choices(definitions(schemas[VIDEO_UPSCALE_RTX_NODE]).quality) || []).includes(quality)
-    && (choices(awiwInput.rtx_quality) || []).includes(quality));
-  const rtxReasonCode = rtxMissing.includes(VIDEO_UPSCALE_NODE_ID) ? 'videoUpscaleAwiwNodes'
+    && (choices(definitions(schemas[VIDEO_UPSCALE_RTX_VIDEO_NODE]).quality) || []).includes(quality));
+  const rtxReasonCode = rtxMissing.includes(VIDEO_UPSCALE_RTX_VIDEO_NODE) ? 'videoUpscaleAwiwNodes'
     : rtxMissing.length || !qualities.length ? 'videoUpscaleRtxNode' : hardware.status === 'unknown' ? 'videoUpscaleRtxHardwareUnknown'
       : hardware.status !== 'ready' ? 'videoUpscaleRtxHardware' : '';
   const rtx = { id: VIDEO_UPSCALE_RTX_ENGINE, name: 'NVIDIA RTX VSR', engine: VIDEO_UPSCALE_RTX_ENGINE, recipeId: VIDEO_UPSCALE_RTX_ENGINE,
     ready: !rtxReasonCode, optional: true, missingNodes: rtxMissing, models: [], vaes: [], qualities,
-    defaults: { engine: VIDEO_UPSCALE_RTX_ENGINE, scale: 2, quality: qualities.includes('ULTRA') ? 'ULTRA' : qualities[0] || '', strength: 1 },
-    limits: { ...VIDEO_UPSCALE_LIMITS, scales: [2], targetAlignment: 8, sourceAlignment: 4, strength: { min: 0, max: 1 } },
+    defaults: { engine: VIDEO_UPSCALE_RTX_ENGINE, scale: 2, target: '2x', quality: qualities.includes('ULTRA') ? 'ULTRA' : qualities[0] || '', strength: 1 },
+    targetModes: ['2x', '4k'], limits: { ...VIDEO_UPSCALE_RTX_LIMITS, scales: [2], targetModes: ['2x', '4k'], targetAlignment: 8, sourceAlignment: 4, maxScale: 4, strength: { min: 0, max: 1 } },
     reasonCode: rtxReasonCode, reasonValues: rtxMissing.length ? { nodes: [...rtxMissing] } : {},
     reason: rtxReasonCode === 'videoUpscaleAwiwNodes' ? 'Update the AWIW node pack for optional RTX VSR support.'
       : rtxReasonCode === 'videoUpscaleRtxNode' ? 'Install the optional official NVIDIA Video Effects nodes and SDK before choosing RTX VSR.'
         : rtxReasonCode === 'videoUpscaleRtxHardwareUnknown' ? 'The selected ComfyUI did not confirm a CUDA 13+ PyTorch build and NVIDIA RTX device.'
           : rtxReasonCode === 'videoUpscaleRtxHardware' ? 'RTX VSR requires a CUDA 13+ PyTorch build and an NVIDIA RTX device in the selected ComfyUI.' : '',
     hardware, readinessScope: 'node-schema-and-selected-server-cuda-device', executionValidated: false,
-    nodeType: VIDEO_UPSCALE_NODE_ID, nodeMode: 'video', processing: videoUpscaleProcessing(VIDEO_UPSCALE_RTX_ENGINE),
+    nodeType: VIDEO_UPSCALE_RTX_VIDEO_NODE, nodeMode: 'streaming-video', processing: videoUpscaleProcessing(VIDEO_UPSCALE_RTX_ENGINE),
     audioHandledByFinalAssembly: true, documentation: 'https://github.com/Comfy-Org/ComfyUI_Nvidia_VFX_Nodes' };
   return { ...engine, engines: [structuredClone(engine), rtx] };
 }
@@ -176,17 +216,20 @@ export function inspectVideoUpscaleCatalog({ schemas = {}, systemStats } = {}) {
 export function normalizeVideoUpscaleSelection(settings, catalog, { privateFields = false } = {}) {
   if (!plain(settings)) throw fail('invalid_video_upscale_settings', 'Choose supported video restoration settings.');
   const engine = settings.engine ?? (privateFields ? VIDEO_UPSCALE_RECIPE_ID : undefined), scale = settings.scale ?? (privateFields ? 2 : undefined);
-  const allowed = engine === VIDEO_UPSCALE_RTX_ENGINE ? ['engine', 'scale', 'quality', 'strength'] : ['engine', 'scale', 'model', 'vae'];
+  const allowed = engine === VIDEO_UPSCALE_RTX_ENGINE ? ['engine', 'scale', 'target', 'quality', 'strength'] : ['engine', 'scale', 'target', 'model', 'vae'];
   if (privateFields) allowed.push('width', 'height', ...(engine === VIDEO_UPSCALE_RECIPE_ID ? ['seed'] : []));
   if (![VIDEO_UPSCALE_RECIPE_ID, VIDEO_UPSCALE_RTX_ENGINE].includes(engine) || scale !== 2 || Object.keys(settings).some(key => !allowed.includes(key)))
-    throw fail('invalid_video_upscale_settings', 'Choose one upscaler with its supported 2× settings; do not mix model settings with RTX quality settings.');
+    throw fail('invalid_video_upscale_settings', 'Choose one upscaler with supported output settings; do not mix model settings with RTX quality settings.');
+  const target = settings.target ?? '2x';
+  if (!['2x', '4k'].includes(target) || engine !== VIDEO_UPSCALE_RTX_ENGINE && target !== '2x')
+    throw fail('invalid_video_upscale_settings', 'Choose 2X, or 4K with RTX VSR.');
   const selected = catalog.engines.find(item => item.id === engine);
   if (!selected?.ready) throw withComposerHint(fail('video_upscale_setup_required', selected?.reason || 'This upscaler is unavailable.'), selected || {});
   if (engine === VIDEO_UPSCALE_RTX_ENGINE) {
     const quality = settings.quality ?? selected.defaults.quality, strength = settings.strength ?? selected.defaults.strength;
     if (!selected.qualities.includes(quality) || typeof strength !== 'number' || !Number.isFinite(strength) || strength < 0 || strength > 1)
       throw fail('invalid_video_upscale_settings', 'Choose an available RTX quality and strength from 0 to 1.');
-    return { engine, scale, quality, strength };
+    return { engine, scale, target, quality, strength };
   }
   const model = settings.model ?? (privateFields ? selected.defaults.model : undefined), vae = settings.vae ?? (privateFields ? selected.defaults.vae : undefined);
   if (!selected.models.includes(model) || !selected.vaes.includes(vae)) throw withComposerHint(fail('invalid_video_upscale_models', 'Choose the installed native SeedVR2 model and its VAE.'), { reasonCode: 'videoUpscaleSelectFiles' });
@@ -194,7 +237,7 @@ export function normalizeVideoUpscaleSelection(settings, catalog, { privateField
 }
 
 function normalize(settings, sourceVideo, catalog) {
-  const selection = normalizeVideoUpscaleSelection(settings, catalog, { privateFields: true }), { engine, scale } = selection;
+  const selection = normalizeVideoUpscaleSelection(settings, catalog, { privateFields: true }), { engine } = selection;
   if (!plain(sourceVideo) || typeof sourceVideo.filename !== 'string' || !/^awiw_video_upscale_inputs\/[A-Za-z0-9_-]+\.(?:mp4|mkv)$/.test(sourceVideo.filename)
     || ![sourceVideo.width, sourceVideo.height, sourceVideo.frameCount].every(Number.isSafeInteger)
     || sourceVideo.width < 2 || sourceVideo.height < 2 || sourceVideo.width > 4096 || sourceVideo.height > 4096
@@ -203,20 +246,12 @@ function normalize(settings, sourceVideo, catalog) {
     || sourceVideo.frameCount / sourceVideo.fps > VIDEO_UPSCALE_LIMITS.maxDuration) {
     throw fail('invalid_video_upscale_source', 'Use a registered video clip with a valid frame count and frame rate, within one hour.');
   }
-  const width = settings.width ?? sourceVideo.width * scale, height = settings.height ?? sourceVideo.height * scale, seed = settings.seed ?? 0;
-  if (![width, height].every(Number.isSafeInteger) || width < 2 || height < 2 || width % 2 || height % 2
-    || width !== sourceVideo.width * scale || height !== sourceVideo.height * scale
-    || Math.max(width, height) > VIDEO_UPSCALE_LIMITS.maxSide || width * height > VIDEO_UPSCALE_LIMITS.maxPixels
-    || !Number.isSafeInteger(seed) || seed < 0 || seed > VIDEO_UPSCALE_LIMITS.maxSeed) {
-    throw fail('invalid_video_upscale_settings', 'Keep output within 2048 pixels per side and 2 megapixels, with even dimensions and a valid 32-bit seed.');
-  }
-  if (engine === VIDEO_UPSCALE_RTX_ENGINE && (width % 8 || height % 8)) {
-    throw fail('invalid_video_upscale_settings', 'RTX VSR requires output dimensions divisible by 8 (source dimensions divisible by 4 for exact 2×). Choose a compatible video; dimensions are not rounded automatically.');
-  }
-  const estimated = estimateVideoUpscaleWorkingBytes({ sourceWidth: sourceVideo.width, sourceHeight: sourceVideo.height, width, height, frames: sourceVideo.frameCount });
-  if (!Number.isSafeInteger(estimated) || estimated > VIDEO_UPSCALE_LIMITS.maxWorkingBytes) {
-    throw Object.assign(fail('video_upscale_memory_limit', 'This selection exceeds AWIW’s 4 GiB decoded-video working-set budget. Select a shorter range or a smaller video; it will not be split into independent frame windows.'), { statusCode: 413 });
-  }
+  const shape = videoUpscaleGeometry({ sourceWidth: sourceVideo.width, sourceHeight: sourceVideo.height, frames: sourceVideo.frameCount,
+    fps: sourceVideo.fps, engine, target: selection.target });
+  const { width, height } = shape, seed = settings.seed ?? 0;
+  if (settings.width !== undefined && settings.width !== width || settings.height !== undefined && settings.height !== height
+    || !Number.isSafeInteger(seed) || seed < 0 || seed > VIDEO_UPSCALE_LIMITS.maxSeed)
+    throw fail('invalid_video_upscale_settings', 'Keep the chosen output geometry and a valid 32-bit seed.');
   return { ...selection, width, height, ...(engine === VIDEO_UPSCALE_RECIPE_ID ? { seed } : {}) };
 }
 
@@ -229,18 +264,18 @@ export function compileVideoUpscaleWorkflow({ schemas = {}, systemStats, setting
   // The public node owns SeedVR2 frame processing for both the canvas and the
   // app. Keep this route on its explicit VIDEO input so IMAGE batches retain
   // their independent-image behavior. Original clip audio is assembled later.
-  const restored = add(VIDEO_UPSCALE_NODE_ID, { video, ...upscaleInputs,
-    ...(definitions(schemas[VIDEO_UPSCALE_NODE_ID]).engine ? { engine: value.engine } : {}),
-    ...(value.engine === VIDEO_UPSCALE_RTX_ENGINE ? { rtx_quality: value.quality, rtx_strength: value.strength }
-      : { core_model: value.model, core_vae: value.vae, seed_value: value.seed }) }, 'AWIW Upscale Studio · video');
+  const rtx = value.engine === VIDEO_UPSCALE_RTX_ENGINE, nodeType = rtx ? VIDEO_UPSCALE_RTX_VIDEO_NODE : VIDEO_UPSCALE_NODE_ID;
+  const restored = rtx ? add(nodeType, { video, width: value.width, height: value.height, quality: value.quality, strength: value.strength }, 'AWIW RTX VSR · sequential video')
+    : add(nodeType, { video, ...upscaleInputs, ...(definitions(schemas[nodeType]).engine ? { engine: value.engine } : {}),
+      core_model: value.model, core_vae: value.vae, seed_value: value.seed }, 'AWIW Upscale Studio · video');
   // A no-op native trim renders this newly created VIDEO to ComfyUI's temp
   // folder. The job owner must copy the exact outputNodeId's temporary MP4
   // immediately, before a restart cleans temp; chunk files are not user assets.
-  const saved = add('VideoTrim', { video: [restored[0], 1], trim: {}, strict_duration: false }, 'Temporary restored video clip');
+  const saved = add('VideoTrim', { video: [restored[0], rtx ? 0 : 1], trim: {}, strict_duration: false }, 'Temporary restored video clip');
   validatePrompt(prompt);
   // LoadVideo lists only input-root files. Extend this compilation's menu with
   // the server-staged private subpath; shared environment schemas stay intact.
-  const graphSchemas = structuredClone(Object.fromEntries(['LoadVideo', VIDEO_UPSCALE_NODE_ID, 'VideoTrim'].map(type => [type, schemas[type]])));
+  const graphSchemas = structuredClone(Object.fromEntries(['LoadVideo', nodeType, 'VideoTrim'].map(type => [type, schemas[type]])));
   const fileSpec = definitions(graphSchemas.LoadVideo).file;
   if (Array.isArray(fileSpec[0])) fileSpec[0] = [...new Set([...fileSpec[0], sourceVideo.filename])];
   else fileSpec[1].options = [...new Set([...choices(fileSpec), sourceVideo.filename])];

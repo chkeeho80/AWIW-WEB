@@ -189,6 +189,8 @@ Click a lyric's time range in the scene inspector to correct its start/end or us
 
 Missing or stale lyric timing blocks sidecar downloads and subtitle rendering while existing films remain playable. Forced alignment is still a model estimate: sustained notes, accompaniment, pronunciation and overlapping vocals can cause errors. Compare against the actual song; word-by-word karaoke is not provided. SRT/WebVTT carry text and timing, not MP4 fonts, materials or motion. They can be separately supplied to YouTube; automatic caption uploading is not added. Original fonts, sources and their individual licenses ship in `resources/fonts/mv-subtitles/`. Kim Jung Chul Handwriting retains Junglim Architecture’s own license and its unchanged official PDF.
 
+Video `upscale_catalog` exposes per-engine output modes, readiness and limits. Video `project_export` and Edit `settings.upscale` accept `target`, defaulting to `2x`; only RTX VSR supports `4k`. 4K preserves the original aspect ratio inside a 3840×2160 canvas with centered black padding. Enlargement is bounded to 1–4×, input to 4 megapixels, duration to one hour and FPS to 60. RTX uses frame-bounded memory; SeedVR2 keeps its whole-clip limits. There is no automatic engine fallback, silent downscale, HDR or frame generation.
+
 ## Client capability limits
 
 Available tools and media presentation depend on the selected client, permissions and prepared runtime. Confirm the current connection with a small call before a longer task. Successful discovery, accepted execution and creative result quality are separate observations.

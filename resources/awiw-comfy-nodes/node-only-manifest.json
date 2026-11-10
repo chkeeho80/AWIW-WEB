@@ -1,19 +1,19 @@
 {
   "profile": "node-only",
   "manifest_version": 1,
-  "version": "0.1.10",
-  "canonical_node_count": 22,
+  "version": "0.1.11",
+  "canonical_node_count": 23,
   "preserved_user_prompt_files": [],
   "files": [
     {
       "path": "README.md",
-      "bytes": 5732,
-      "sha256": "853c287d38e20c69feb8b96f22d265bf2742fdd44bdfee18c09509a7fc6baba6"
+      "bytes": 6039,
+      "sha256": "0e953c943db8bd663fd7e09ab455fca6e6fcbca26915e4382ce078fb86a13c1a"
     },
     {
       "path": "__init__.py",
       "bytes": 5914,
-      "sha256": "19061412b968126324e82b0fdcb835116fc49c54ae961fcfb32eaae1448d6839"
+      "sha256": "a7d5ef6b3088e3e4f7949a34f0e0bfc30c41f6cd85bfc7dc9d6052e2eb2c57b1"
     },
     {
       "path": "_awiw_core/__init__.py",
@@ -47,8 +47,8 @@
     },
     {
       "path": "_awiw_core/node_migrations.py",
-      "bytes": 45724,
-      "sha256": "5dcd4fedd3ad38df0aeb39a1cb2b2d97ce34eb255cc4cb1b2ca9f977098435e3"
+      "bytes": 45919,
+      "sha256": "6c13f2551fc5f88bceab43515d8ae00a9174b88dc0cea28c105ca2d19f0af277"
     },
     {
       "path": "_awiw_core/prompt_ai.py",
@@ -87,8 +87,8 @@
     },
     {
       "path": "contracts/awiw_contracts.json",
-      "bytes": 84780,
-      "sha256": "dfb4298bb8794b7cf6a94ef2c42597fd6bbb14217af53d0b82a35d6f5213d164"
+      "bytes": 89535,
+      "sha256": "9536832776ef8050ef8dd5f09c1e92334c717b961543dbbfddcd12401d7f6240"
     },
     {
       "path": "contracts/native_v3_migration.json",
@@ -102,8 +102,8 @@
     },
     {
       "path": "docs/NATIVE_V3_MIGRATION.md",
-      "bytes": 11370,
-      "sha256": "8921ce94c29d681328781d7189e51bac2ce409b7b50899d8d5f87b354108a305"
+      "bytes": 11657,
+      "sha256": "1cf8537cfcb6ac15321dd44c55d92f51b3122c48726f057a4d7d7ea1bf8d54fa"
     },
     {
       "path": "docs/WORKFLOW_TEMPLATES.md",
@@ -211,6 +211,11 @@
       "sha256": "a4c5daca3ff1b3bc59dab5e50ac279775f90fdffcc1c4bbe839ea4fcb6d1444d"
     },
     {
+      "path": "docs/nodes/rtx_video_upscale.md",
+      "bytes": 2203,
+      "sha256": "23598efa21e45f78d8173b46ce5506c08eda0870047e9db3ce4af3e20580b24a"
+    },
+    {
       "path": "docs/nodes/sampler_studio.md",
       "bytes": 10350,
       "sha256": "dd2f2dbf38d598f9f1239215252a807ab9b3cbb767dab624b10070a43a708369"
@@ -309,6 +314,11 @@
       "path": "features/PromptGenerator/__init__.py",
       "bytes": 36129,
       "sha256": "af7515fcbe5a9a5223405338b86a1d3287f22176d29bd3169be5e35096f5012f"
+    },
+    {
+      "path": "features/RTXVideoUpscale/__init__.py",
+      "bytes": 16936,
+      "sha256": "04e5a127246ff41e743dd0d319bdfd8e47432f0732f5e250dc54cded5c3f6a31"
     },
     {
       "path": "features/ResolutionStudio/__init__.py",
@@ -439,6 +449,11 @@
       "path": "nodes/resolution_studio.py",
       "bytes": 8846,
       "sha256": "c50af518e684896090352cebf8fe9b34504d51d11f994e731d6e912cd7de8e4e"
+    },
+    {
+      "path": "nodes/rtx_video_upscale.py",
+      "bytes": 1821,
+      "sha256": "8ed5dcf8b1b5d8c6307cbf4ff6c0f725a92c0fb7470428995357c31e960ddd61"
     },
     {
       "path": "nodes/sampler_studio.py",

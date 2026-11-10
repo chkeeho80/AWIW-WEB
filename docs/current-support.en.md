@@ -98,8 +98,14 @@ Closing the dialog after starting preparation does not cancel it; follow **Recor
 The NVIDIA runtime has separate proprietary terms and is not included in AWIW's
 source, node pack, or normal distribution. Node and hardware readiness does not
 establish video quality. Unsupported or failed RTX execution reports an error
-without silently switching to SeedVR2. Current app exports preserve FPS and use
-exact 2× SDR upscaling, requiring source width and height divisible by four.
+without silently switching to SeedVR2. Existing assets can also be processed in **Edit → Video → Upscale**.
+RTX decodes, enhances and encodes sequentially without holding the full RGB video in memory, preserving playback FPS.
+**2X** doubles both dimensions (source dimensions must be divisible by four). **4K** fits the image into 3840×2160 with black padding,
+preserving its ratio; small SDK eight-pixel grid adjustments are corrected before padding. It does not crop or stretch the canvas.
+Supported bounds are SDR, 4MP input, 4096px per output side/16MP, one hour/60FPS and a fitted enlargement from 1× to 4×.
+Compressed inputs are limited to 2GiB and intermediate outputs to 4GiB. Processing time and quality depend on the environment and video.
+The managed built-in ComfyUI receives a file-backed input; remote environments also enforce their own HTTP upload limit.
+SeedVR2 retains its whole-clip processing, 2048px/2MP output and 4GiB RGB working-set budget.
 
 ## Creation features
 

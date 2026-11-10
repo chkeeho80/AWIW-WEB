@@ -174,6 +174,11 @@ CANONICAL_NODE_SPECS: tuple[CanonicalNodeSpec, ...] = (
         ("Anythingwhatiwant_UpscaleStudioV3Preview",),
     ),
     CanonicalNodeSpec(
+        "Anythingwhatiwant_RTXVideoUpscale", "RTXVideoUpscale",
+        ".nodes.rtx_video_upscale", "create_rtx_video_upscale",
+        "RTX Video Upscale", (), (),
+    ),
+    CanonicalNodeSpec(
         "Anythingwhatiwant_ImagePreview", "ImagePreview",
         ".nodes.image_preview", "create_image_preview",
         "Image Preview", ("Anythingwhatiwant_PreviewImageMini",),

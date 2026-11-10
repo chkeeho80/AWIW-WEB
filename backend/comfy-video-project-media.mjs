@@ -8,7 +8,7 @@ import { normalizeAudioTrack, AUDIO_TRACK_MAX_SECONDS, isAudioSourceRevision } f
 import { audioMixPlan } from './comfy-video-audio-filter.mjs';
 import { normalizeAudioCues, audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
 import { normalizeVideoColorTransform, videoColorTransformFilter } from './comfy-video-color-transform.mjs';
-import { VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing } from './comfy-video-upscale-workflow.mjs';
+import { VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry } from './comfy-video-upscale-workflow.mjs';
 import { normalizeMusicVideoSubtitlePlan } from '../src/music-video-subtitles.js';
 import { resolveMusicVideoSubtitleFont } from './music-video-subtitle-fonts.mjs';
 import { prepareMusicVideoSubtitleRender } from './music-video-subtitle-render.mjs';
@@ -284,6 +284,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     const pinned = [];
     for (const clip of clips) { const file = await sourceFile(environmentId, clip), colorTransform = normalizeVideoColorTransform(clip.colorTransform); pinned.push({ source: sourceReference(reference(clip)), revision: file.revision, trimStart: clip.trimStart ?? 0, trimEnd: clip.trimEnd ?? null, ...(colorTransform ? { colorTransform } : {}) }); }
     const options = Object.fromEntries(['format', 'width', 'height', 'fps', 'upscale'].map(key => [key, body[key] ?? (key === 'format' ? 'mp4' : null)]));
+    if (body.upscale?.engine === VIDEO_UPSCALE_RTX_ENGINE) options.upscaleProcessing = videoUpscaleProcessing(VIDEO_UPSCALE_RTX_ENGINE);
     if (body.subtitles !== undefined) {
       const plan = normalizeMusicVideoSubtitlePlan(body.subtitles);
       if (plan.cues.length && (plan.version === 2 || plan.settings.mode === 'burn')) {
@@ -532,7 +533,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     } catch (error) { return Promise.reject(error); }
     const audioRevision = audioTrack ? body.audioTrack.sourceInfo?.revision : undefined;
     if ((audioTrack || audioMix) && format === 'webp') return Promise.reject(fail(400, 'Animated WebP cannot contain audio. Choose MP4, WebM or AVI to export this soundtrack.'));
-    if (body.upscale && (!upscale || format !== 'mp4' || ['width', 'height', 'fps'].some(key => body[key] !== undefined))) return Promise.reject(fail(400, 'AI upscaling uses MP4, twice the source canvas size and the original playback FPS.'));
+    if (body.upscale && (!upscale || format !== 'mp4' || ['width', 'height', 'fps'].some(key => body[key] !== undefined))) return Promise.reject(fail(400, 'AI upscaling uses MP4, the selected 2X or RTX 4K canvas and the original playback FPS.'));
     if (body.onProgress !== undefined && typeof body.onProgress !== 'function') return Promise.reject(fail(400, 'Invalid export progress callback.'));
     let clips = body.clips ?? body.scenes;
     if (!identity(environmentId) || !identity(body.projectId) || !Array.isArray(clips) || clips.length < 1 || clips.length > 96) return Promise.reject(fail(400, 'Choose between 1 and 96 recorded scenes to export.'));
@@ -564,11 +565,12 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         const settings = body.upscale ? await upscale.validate(executionEnvironmentId, body.upscale) : null;
         if (settings && inputs.some(input => input.hdr)) throw fail(400, 'AI video upscaling currently supports SDR sources. Convert HDR video to SDR before using this processor.');
         if (settings && inputs.some(input => input.fps > 60)) throw fail(400, 'AI video upscaling preserves playback FPS and supports sources up to 60 FPS. Convert higher-frame-rate video before using this processor.');
-        const scale = settings ? 2 : 1;
-        const width = dimension(body.width, Math.min(4096, Math.ceil(inputs[0].width / 2) * 2) * scale), height = dimension(body.height, Math.min(4096, Math.ceil(inputs[0].height / 2) * 2) * scale);
         const fps = body.fps === undefined ? Math.min(60, inputs[0].fps) : Number(body.fps);
-        if (!Number.isFinite(fps) || fps < 1 || fps > 60 || width * height > 8388608) throw fail(400, 'Choose up to 60 FPS and at most 8 megapixels for the export.');
-        if (settings && (Math.max(width, height) > 2048 || width * height > 2097152)) throw fail(413, 'AI video upscaling currently supports a longest side of 2048 pixels and 2 megapixels per frame.');
+        const shape = settings ? videoUpscaleGeometry({ sourceWidth: Math.ceil(inputs[0].width / 2) * 2, sourceHeight: Math.ceil(inputs[0].height / 2) * 2,
+          fps, frames: Math.max(1, Math.round((inputs[0].trimEnd - inputs[0].trimStart) * fps)), engine: settings.engine, target: settings.target }) : null;
+        const width = dimension(body.width, shape?.width ?? Math.min(4096, Math.ceil(inputs[0].width / 2) * 2)), height = dimension(body.height, shape?.height ?? Math.min(4096, Math.ceil(inputs[0].height / 2) * 2));
+        const maxPixels = settings ? videoUpscaleLimits(settings.engine).maxPixels : 8388608;
+        if (!Number.isFinite(fps) || fps < 1 || fps > 60 || width * height > maxPixels) throw fail(400, 'Choose up to 60 FPS and a supported export pixel count.');
         if (settings?.engine === VIDEO_UPSCALE_RTX_ENGINE && (width % 8 || height % 8)) throw fail(400, 'RTX VSR requires exact output dimensions divisible by 8. Choose a source whose width and height are divisible by 4; automatic rounding is not used.');
         const report = progress => body.onProgress?.({ ...progress, clipCount: inputs.length });
         await report({ stage: 'preparing' });

@@ -1,8 +1,8 @@
 {
-  "contract_version": 18,
+  "contract_version": 19,
   "description": "Validation-only snapshot of the node-only Anythingwhatiwant pack and persisted workflow contracts.",
   "pack": {
-    "version": "0.1.10",
+    "version": "0.1.11",
     "python_entry": "__init__.py",
     "web_directory": "./web",
     "registration": {
@@ -12,7 +12,7 @@
       "component_adaptation": "none",
       "native_registration": "canonical_factory_inventory",
       "single_public_surface": true,
-      "registered_node_count": 22,
+      "registered_node_count": 23,
       "registered_nodes": [
         {
           "node_id": "Anythingwhatiwant_GenerationArchive",
@@ -188,6 +188,14 @@
           "module": ".nodes.upscale_studio",
           "factory": "create_upscale_studio",
           "display_name": "Upscale Studio",
+          "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_RTXVideoUpscale",
+          "component": "RTXVideoUpscale",
+          "module": ".nodes.rtx_video_upscale",
+          "factory": "create_rtx_video_upscale",
+          "display_name": "RTX Video Upscale",
           "visibility": "public"
         }
       ]
@@ -2849,6 +2857,59 @@
           "enable_expand": true,
           "module": "nodes.upscale_studio",
           "factory_name": "create_upscale_studio"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "RTXVideoUpscale",
+      "official_name": "RTX Video Upscale",
+      "kind": "node",
+      "backend_module": "features.RTXVideoUpscale",
+      "documentation": "docs/nodes/rtx_video_upscale.md",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_RTXVideoUpscale",
+          "visibility": "public",
+          "display_name": "RTX Video Upscale",
+          "implementation_api": "native_v3",
+          "factory": "nodes.rtx_video_upscale:create_rtx_video_upscale",
+          "workflow_values": "concrete_inputs",
+          "inputs": {
+            "required": {
+              "video": "VIDEO",
+              "width": "INT",
+              "height": "INT",
+              "quality": {
+                "combo": [
+                  "ULTRA",
+                  "HIGHBITRATE_ULTRA"
+                ]
+              },
+              "strength": "FLOAT"
+            },
+            "optional": {},
+            "hidden": {},
+            "socketless": [],
+            "force_input": [],
+            "advanced": []
+          },
+          "outputs": {
+            "types": [
+              "VIDEO"
+            ],
+            "names": [
+              "video"
+            ]
+          },
+          "function": "execute",
+          "category": "Anythingwhatiwant/Video",
+          "output_node": false,
+          "module": "nodes.rtx_video_upscale",
+          "factory_name": "create_rtx_video_upscale"
         }
       ],
       "api": [],

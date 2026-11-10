@@ -2,13 +2,18 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('videoUpscale',{en:{modelHub:'Prepare SeedVR2 models',nodeSetup:'Prepare AWIW nodes'},ko:{modelHub:'SeedVR2 모델 준비',nodeSetup:'AWIW 노드 준비'}});
 
+registerMessages('videoUpscale',{
+  en:{outputSize:'Output',submit4k:'Upscale to 4K',rtx4kFit:'3840 × 2160 · Original proportions with centered black padding',rtx4kScale:'4K for {name} needs 1–4× enlargement. Choose a compatible source; it will not be reduced silently.',inputTooLarge:'The input for {name} exceeds 4 megapixels. Choose a smaller source.',outputUnavailable:'This engine does not support the selected output.',memoryStreaming:'RTX processes one frame at a time; memory use does not grow with the video length.'},
+  ko:{outputSize:'출력',submit4k:'4K 업스케일',rtx4kFit:'3840 × 2160 · 원본 비율 유지·검은 여백 중앙 배치',rtx4kScale:'{name}의 4K 출력은 1~4배 확대 범위여야 해요. 해당 크기의 원본을 선택하세요. 임의로 축소하지 않아요.',inputTooLarge:'{name}의 입력 크기가 4메가픽셀을 넘어요. 더 작은 원본을 선택하세요.',outputUnavailable:'이 엔진에서 선택한 출력을 지원하지 않아요.',memoryStreaming:'RTX는 한 프레임씩 처리해 영상 길이에 따라 메모리 사용량이 늘지 않아요.'}
+});
+
 registerMessages('videoUpscale', {
   en: {
     singleClip:'Selected video',singleClipHelp:'Uses the selected video’s trim and original audio.',singleSequence:'Video with trim and soundtrack',singleSequenceHelp:'Uses the saved video range and soundtrack settings.',singleNoSequence:'No saved video range is available yet.',singleTemporal:'SeedVR2 restores the selected range together, keeping neighboring frames in context.',singleOriginal:'The original video stays unchanged. Track the new MP4 in Exports.',
-    title: 'AI video upscale', help: 'Choose an upscaler and save a separate 2× MP4.', close: 'Close',
+    title: 'AI video upscale', help: 'Choose an upscaler and output size. Save a separate MP4.', close: 'Close',
     engine: 'Upscale engine', seedvrEngine: 'SeedVR2 · Default', seedvrHelp: 'Restore detail with the installed SeedVR2 model and VAE.',
     rtxHelp: 'NVIDIA RTX processing with a separately installed VFX runtime. SeedVR2 model files are not used.',
-    rtxTemporal: 'Enhances each video frame at 2× resolution. It does not generate frames or change the frame rate.',
+    rtxTemporal: 'Enhances existing frames. Frame rate and audio stay unchanged.',
     rtxQuality: 'RTX quality', rtxStandard: 'Ultra · General footage', rtxClean: 'Ultra · Clean, high-bitrate footage', rtxStrength: 'Effect strength',
     rtxReady: 'NVIDIA RTX VSR is available', rtxUnavailable: 'NVIDIA RTX VSR is not ready in this environment.', rtxSelectionRequired: 'Choose an available RTX quality and effect strength.',
     rtxAlignment: '{name} is {width} × {height}. RTX 2× requires both source dimensions to be multiples of 4; this export will not resize or crop it silently.',
@@ -33,16 +38,16 @@ registerMessages('videoUpscale', {
     noEnvironment: 'Choose a ComfyUI environment and start it to check AI upscaling.', noProject: 'Open a video project first.',
     unavailable: 'SeedVR2 is not ready in this environment. Check its nodes and installed model files.', missingNodes: 'Missing ComfyUI nodes: {nodes}',
     disabled: 'Finish the current project operation before upscaling.', selectionRequired: 'Choose an installed upscale model and VAE.',
-    tooLarge: 'The 2× output for {name} ({width} × {height}) exceeds this engine’s limit. Use a smaller source video.',
+    tooLarge: 'The output for {name} ({width} × {height}) exceeds this engine’s limit. Use a smaller source video.',
     tooFast: '{name} uses {fps} FPS. This engine supports up to {maxFps} FPS; choose a lower-frame-rate source.',
     limit: 'Maximum side: {side} px · Maximum pixels: {pixels}', selectedVideo: 'Selected video', submit: 'Upscale 2×', submitting: 'Starting upscale…', failed: 'The upscale export could not be started. Try again.',
   },
   ko: {
     singleClip:'선택한 영상',singleClipHelp:'선택한 영상의 자르기 범위와 원본 오디오를 사용해요.',singleSequence:'자르기·오디오를 적용한 영상',singleSequenceHelp:'저장된 영상 구간과 사운드트랙 설정을 사용해요.',singleNoSequence:'저장된 영상 구간이 아직 없어요.',singleTemporal:'선택한 구간을 함께 복원해 인접한 프레임의 맥락을 유지해요.',singleOriginal:'원본 영상은 그대로 유지돼요. 새 MP4의 진행 상황은 내보내기에서 확인하세요.',
-    title: 'AI 영상 업스케일', help: '업스케일 엔진을 선택하고 별도의 2배 해상도 MP4로 저장해요.', close: '닫기',
+    title: 'AI 영상 업스케일', help: '엔진과 출력 크기를 선택해 별도의 MP4로 저장해요.', close: '닫기',
     engine: '업스케일 엔진', seedvrEngine: 'SeedVR2 · 기본', seedvrHelp: '설치된 SeedVR2 모델과 VAE로 영상의 디테일을 복원해요.',
     rtxHelp: '별도로 설치한 VFX 런타임을 사용하는 NVIDIA RTX 처리예요. SeedVR2 모델 파일은 사용하지 않아요.',
-    rtxTemporal: '각 영상 프레임을 2배 해상도로 개선해요. 프레임을 새로 생성하거나 프레임 속도를 바꾸지 않아요.',
+    rtxTemporal: '기존 프레임을 개선해요. 프레임 속도와 오디오는 유지돼요.',
     rtxQuality: 'RTX 품질', rtxStandard: 'Ultra · 일반 영상', rtxClean: 'Ultra · 깨끗한 고비트레이트 영상', rtxStrength: '효과 강도',
     rtxReady: 'NVIDIA RTX VSR 사용 가능', rtxUnavailable: '이 환경에서 NVIDIA RTX VSR을 사용할 준비가 되지 않았어요.', rtxSelectionRequired: '사용 가능한 RTX 품질과 효과 강도를 선택하세요.',
     rtxAlignment: '{name}의 크기는 {width} × {height}예요. RTX 2배 출력은 원본의 가로·세로가 모두 4의 배수여야 하며, 임의로 크기를 바꾸거나 자르지 않아요.',
@@ -67,7 +72,7 @@ registerMessages('videoUpscale', {
     noEnvironment: 'ComfyUI 환경을 선택하고 실행하면 AI 업스케일을 확인할 수 있어요.', noProject: '영상 프로젝트를 먼저 여세요.',
     unavailable: '이 환경에서 SeedVR2를 사용할 준비가 되지 않았어요. 노드와 설치된 모델 파일을 확인하세요.', missingNodes: '필요한 ComfyUI 노드: {nodes}',
     disabled: '진행 중인 프로젝트 작업을 마친 뒤 업스케일하세요.', selectionRequired: '설치된 업스케일 모델과 VAE를 선택하세요.',
-    tooLarge: '{name}의 2배 출력({width} × {height})이 엔진의 처리 한도를 넘어요. 더 작은 원본 영상을 사용하세요.',
+    tooLarge: '{name}의 출력({width} × {height})이 엔진의 처리 한도를 넘어요. 더 작은 원본 영상을 사용하세요.',
     tooFast: '{name}의 프레임 속도는 {fps}FPS예요. 이 엔진은 최대 {maxFps}FPS까지 지원하므로 더 낮은 프레임 속도의 원본을 선택하세요.',
     limit: '긴 변 최대 {side}px · 픽셀 수 최대 {pixels}', selectedVideo: '선택한 영상', submit: '2배 업스케일', submitting: '업스케일 시작 중…', failed: '업스케일 내보내기를 시작하지 못했어요. 다시 시도하세요.',
   },

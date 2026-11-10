@@ -808,7 +808,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     getJob: getRawVideoJob, getEnvironment: env, validateUrl: validateComfyUrl }));
   const getUpscaleJob = (id, promptId) => getComposerJob(id, promptId, 'composer-video-upscale');
   const upscaleCache = await lifecycle.start('video-upscale-cache', () => factories.videoUpscaleOutputCache({ directory: join(dir, 'video-upscale-results'),
-    getJob: getUpscaleJob, getEnvironment: env, validateUrl: validateComfyUrl, ephemeral: true, maxBytes: 64 * 1024 * 1024, timeoutMs: 60000 }));
+    getJob: getUpscaleJob, getEnvironment: env, validateUrl: validateComfyUrl, ephemeral: true, maxBytes: 4 * 1024 ** 3, timeoutMs: 600000 }));
   videoUpscale = await lifecycle.start('video-upscale', () => factories.videoUpscale({ getEnvironment: env, request, check, submit: submitWorkflow, validateExecutionBinding,
     getJob: getUpscaleJob, resolveOutput: upscaleCache.resolve, cancelJob: (id, promptId) => cancelOwnedJob(env(id), promptId) }));
   const upscaleMedia = await lifecycle.start('video-upscale-media', () => factories.videoUpscaleMedia({ processWindow: videoUpscale.processWindow }));

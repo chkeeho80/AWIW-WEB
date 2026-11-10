@@ -593,9 +593,18 @@ const SCHEMAS = [
   }
 ];
 
+SCHEMAS.push({id:'RTXVideoUpscale',name:'RTX Video Upscale',nodeId:'Anythingwhatiwant_RTXVideoUpscale',
+  source:'nodes/rtx_video_upscale.py',factory:'create_rtx_video_upscale',inputs:['video · VIDEO'],outputs:['video · VIDEO'],
+  controls:['Width','Height','Quality','Strength']});
+
 const bilingual = (en, ko) => ({en, ko});
 const detail = (group, summary, steps, notes, related=[]) => ({group, summary, steps, notes, related});
 const CONTENT = {
+  RTXVideoUpscale: detail('core',
+    bilingual('Upscale longer file-backed SDR videos using installed NVIDIA RTX VSR without materializing the entire clip.', '설치된 NVIDIA RTX VSR로 긴 SDR 영상을 프레임별로 처리하며 전체 영상을 메모리에 올리지 않습니다.'),
+    bilingual(['Connect Load Video and set the final canvas width and height.', 'Choose ULTRA or HIGHBITRATE_ULTRA and the enhancement strength.', 'Send the VIDEO output to Save Video; AWIW attaches existing audio during final assembly.'], ['Load Video를 연결하고 최종 캔버스의 가로·세로 크기를 정합니다.', 'ULTRA 또는 HIGHBITRATE_ULTRA와 강도를 고릅니다.', 'VIDEO 출력을 Save Video로 전달합니다. AWIW에서는 최종 조립 시 기존 오디오를 다시 붙입니다.']),
+    bilingual(['Fits without cropping; black padding preserves the source aspect ratio. A small resample corrects the SDK’s 8px grid.', 'Requires an installed NVIDIA VFX runtime and the selected ComfyUI CUDA device; no automatic downloads.', 'Returns a silent H.264 VIDEO. Apply and save trims, crops and rotation before this node.'], ['원본 비율을 유지하며 맞추고 남는 공간은 검은 여백으로 채웁니다. SDK의 8픽셀 격자는 작은 리샘플로 보정합니다.', '설치된 NVIDIA VFX 런타임과 선택한 ComfyUI의 CUDA 장치가 필요하며 자동 다운로드는 하지 않습니다.', '소리 없는 H.264 VIDEO를 반환합니다. 구간 자르기·크롭·회전은 먼저 적용해 저장합니다.']),
+    ['UpscaleStudio','GenerationArchive']),
   ModelStudio: detail('core',
     bilingual('Load a checkpoint or a diffusion model together with the text encoders and VAE it needs.', '체크포인트 또는 디퓨전 모델과 그 모델에 맞는 텍스트 인코더·VAE를 함께 불러옵니다.'),
     bilingual(['Choose a built-in bundle preset or configure the model files manually.', 'Review missing or ambiguous components, then select the intended files.', 'Use the model, CLIP and VAE outputs in the generation workflow.'], ['기본 번들 프리셋을 고르거나 모델 파일을 직접 설정합니다.', '누락되거나 후보가 여러 개인 구성 요소를 확인하고 사용할 파일을 선택합니다.', 'model·clip·vae 출력을 생성 워크플로에서 사용합니다.']),

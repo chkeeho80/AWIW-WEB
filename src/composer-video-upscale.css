@@ -33,6 +33,8 @@
 .cv-upscale-target small{font-size:10px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
 .cv-upscale-size{display:grid;gap:7px;padding:16px;border:1px solid var(--line);border-radius:9px;background:var(--background);margin-bottom:14px}
 .cv-upscale-size>strong{font-size:14px;font-weight:600}
+.cv-upscale-output{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;font-weight:600}
+.cv-upscale-dialog .cv-upscale-output select{width:94px;min-height:30px;padding:4px 8px}
 .cv-upscale-size [data-vu-dimensions]{color:var(--ink);font-size:16px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .cv-upscale-size small{font-size:10px;color:var(--muted);line-height:1.6}
 .cv-upscale-description{display:grid;gap:8px;margin-bottom:16px}

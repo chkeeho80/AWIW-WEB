@@ -51,7 +51,8 @@ export function renderVideoEditOutputSummary(state){
   if(source.hasAudio&&(value.audio.muted||value.audio.gainDb||value.audio.fadeIn||value.audio.fadeOut))applied.push(tr('audio'));
   if(value.upscale?.enabled)applied.push(tr('upscale'));
   const current=state.jobSettings===videoEditRenderFingerprint({sourceId:state.work?.sourceId,settings:value});
-  return table([[tr('sizeShort'),width&&height?`${width*scale} × ${height*scale}`:''],[tr('durationShort'),duration?`${seconds(duration)} · ${round(value.trim.start)}–${round(end)}${tr('secondsSuffix')}`:''],[tr('appliedTools'),applied.join(' · ')||tr('none')],[tr('lastRenderSize'),current?bytes(state.job?.result?.bytes):'']]);
+  const outputSize=value.upscale?.enabled&&value.upscale.target==='4k'?'3840 × 2160':`${width*scale} × ${height*scale}`;
+  return table([[tr('sizeShort'),width&&height?outputSize:''],[tr('durationShort'),duration?`${seconds(duration)} · ${round(value.trim.start)}–${round(end)}${tr('secondsSuffix')}`:''],[tr('appliedTools'),applied.join(' · ')||tr('none')],[tr('lastRenderSize'),current?bytes(state.job?.result?.bytes):'']]);
 }
 
 function sourceMetadata(source){

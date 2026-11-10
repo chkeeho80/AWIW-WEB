@@ -52,6 +52,8 @@ After changing settings, check whether an older preview still matches them. Comp
 
 Upscaling is additional processing. SeedVR2 and optional NVIDIA RTX VSR have different environment, file and input requirements. An unready or failed engine is not automatically replaced with another. Review the [requirements](current-support.en.md#optional-nvidia-rtx-video-upscaling).
 
+The default output is **2X**. RTX VSR also offers **4K (3840×2160)** with the original aspect ratio and centered black padding; the required enlargement must be between 1× and 4×. RTX processes long videos one frame at a time. Input is bounded to 4 megapixels, one hour and 60 FPS, subject to the actual engine limits, without silent downscaling. SeedVR2 retains its 2X, 2048px, 2-megapixel and whole-clip memory limits.
+
 Color matching compares a compatible reference and proposes correction values. It is not automatic quality approval; inspect the whole actual output.
 
 ## Scope and recovery

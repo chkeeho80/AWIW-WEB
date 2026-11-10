@@ -354,3 +354,5 @@ AWIW의 내부 HTTP API는 앱과 MCP가 공유하는 구현 경로다. 모든 �
 - 계획용 프로파일·고정 터널 진입점: [`mcp/profiles.mjs`](../mcp/profiles.mjs), [`mcp/tunnel-stdio.mjs`](../mcp/tunnel-stdio.mjs).
 - 원격 MCP 미리보기의 listener·JSON 전송: [`backend/remote-ai-connections.mjs`](../backend/remote-ai-connections.mjs), [`mcp/remote-http.mjs`](../mcp/remote-http.mjs), Tailscale 실행·상태: [`backend/tailscale-funnel.mjs`](../backend/tailscale-funnel.mjs), OAuth: [`backend/remote-mcp-oauth.mjs`](../backend/remote-mcp-oauth.mjs), 보호된 승인 저장: [`backend/remote-mcp-oauth-storage.mjs`](../backend/remote-mcp-oauth-storage.mjs), 설정 화면: [`src/remote-ai-connection-settings.js`](../src/remote-ai-connection-settings.js).
 - Model Hub 요약: [`backend/comfy-model-hub-projections.mjs`](../backend/comfy-model-hub-projections.mjs), [`mcp/model-hub-projections.mjs`](../mcp/model-hub-projections.mjs).
+
+영상 `upscale_catalog`는 엔진별 출력·준비 상태와 한도를 제공합니다. Video `project_export`와 Edit의 `settings.upscale`에서 `target`은 기본 `2x`이며 RTX VSR만 `4k`를 지원합니다. 4K는 3840×2160에 원본 비율을 유지하고 검은 여백을 중앙 배치합니다. 1~4배 확대·입력 4메가픽셀·최대 1시간/60FPS 조건을 지키며, RTX는 프레임 단위 메모리로 처리하고 SeedVR2는 기존 전체 구간 제한을 유지합니다. 엔진 자동 대체·임의 축소·HDR·프레임 생성은 하지 않습니다.

@@ -95,7 +95,7 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     });
   }
   async function probe(filename, signal) {
-    const buffer = await execute(ffprobePath, ['-v', 'error', '-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm,avi', '-show_entries', 'stream=codec_type,codec_name,width,height,avg_frame_rate,duration,color_space,color_range,color_transfer,color_primaries,bit_rate,sample_rate,channels,channel_layout:stream_side_data=rotation:format=duration', '-of', 'json', filename], { signal });
+    const buffer = await execute(ffprobePath, ['-v', 'error', '-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm,avi', '-show_entries', 'stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_aspect_ratio,duration,color_space,color_range,color_transfer,color_primaries,bit_rate,sample_rate,channels,channel_layout:stream_side_data=rotation:format=duration', '-of', 'json', filename], { signal });
     let info; try { info = JSON.parse(buffer.toString('utf8')); } catch { throw fail(422, 'The imported video metadata could not be decoded.'); }
     const video = info.streams?.find(item => item.codec_type === 'video');
     if (!video || !Number.isInteger(video.width) || !Number.isInteger(video.height) || video.width < 2 || video.height < 2 || video.width * video.height > 100000000) throw fail(422, 'Choose a readable video under 100 megapixels per frame.');
@@ -105,7 +105,8 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     const [width, height] = Math.abs(rotation) % 180 === 90 ? [video.height, video.width] : [video.width, video.height];
     const audio=info.streams.find(item=>item.codec_type==='audio'),positiveInteger=value=>Number.isSafeInteger(Number(value))&&Number(value)>0?Number(value):undefined;
     const codec=value=>typeof value==='string'&&/^[A-Za-z0-9_+-]{1,80}$/.test(value)?value:undefined;
-    return { width, height, duration, fps, hasAudio: Boolean(audio), codec: codec(video.codec_name),
+    return { width, height, duration, fps, hasAudio: Boolean(audio), codec: codec(video.codec_name), rotation,
+      squarePixels: !video.sample_aspect_ratio || ['1:1', '0:1'].includes(video.sample_aspect_ratio), constantRate: fraction(video.r_frame_rate) === fps,
       ...(positiveInteger(video.bit_rate)?{videoBitrate:positiveInteger(video.bit_rate)}:{}),
       ...(codec(audio?.codec_name)?{audioCodec:codec(audio.codec_name)}:{}),
       ...(positiveInteger(audio?.sample_rate)?{audioSampleRate:positiveInteger(audio.sample_rate)}:{}),
@@ -127,13 +128,34 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     if (size.width > 4096 || size.height > 4096) throw fail(400, 'Choose an output size up to 4096 pixels per side.');
     const fps = settings.output.fps || source.fps, filters = [], filterGraph = [];
     const crop = settings.crop;
+    // A pure RTX upscale does not need an extra H.264/AAC generation before
+    // restoration. Preserve its encoded source picture and song packets; all
+    // actual edits continue through the renderer below.
+    const c = settings.color, audio = settings.audio;
+    const unchanged = settings.upscale?.enabled && settings.upscale.engine === 'rtx-vsr' && !preview
+      && selection.start === 0 && selection.duration === source.duration && settings.output.format === 'mp4'
+      && size.width === source.width && size.height === source.height && fps === source.fps
+      && !crop.x && !crop.y && crop.width === 1 && crop.height === 1
+      && !c.brightness && c.contrast === 1 && c.saturation === 1 && c.gamma === 1 && !settings.colorTransform
+      && !settings.letterbox.enabled && !settings.title.enabled && !settings.watermark.enabled && !settings.subtitles.enabled
+      && !audio.muted && !audio.gainDb && !audio.fadeIn && !audio.fadeOut;
+    if (unchanged) {
+      const current = await probe(source.path, signal);
+      if (current.codec === 'h264' && (!current.hasAudio || current.audioCodec === 'aac') && current.rotation === 0 && current.squarePixels && current.constantRate
+        && current.width === size.width && current.height === size.height && current.fps === fps) {
+        await source.assertCurrent?.();
+        await execute(ffmpegPath, ['-v', 'error', '-nostdin', '-n', '-protocol_whitelist', 'file,pipe', '-i', source.path,
+          '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-sn', '-dn', '-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', outputFile], { signal });
+        await source.assertCurrent?.(); onProgress(.99);
+        return { ...await probe(outputFile, signal), format: 'mp4', mode, sourceStart: 0 };
+      }
+    }
     if (Math.floor(source.width * crop.width / 2) * 2 < 2 || Math.floor(source.height * crop.height / 2) * 2 < 2) throw fail(400, 'The crop must retain at least two pixels on each side.');
     if (crop.x || crop.y || crop.width !== 1 || crop.height !== 1) filters.push(`crop=trunc(iw*${crop.width}/2)*2:trunc(ih*${crop.height}/2)*2:trunc(iw*${crop.x}/2)*2:trunc(ih*${crop.y}/2)*2`);
     filters.push(`scale=${size.width}:${size.height}:force_original_aspect_ratio=${settings.canvas.fit === 'cover' ? 'increase' : 'decrease'}:force_divisible_by=2`);
     if (settings.canvas.fit === 'cover') filters.push(`crop=${size.width}:${size.height}`);
     else filters.push(`pad=${size.width}:${size.height}:(ow-iw)/2:(oh-ih)/2:color=${hex(settings.canvas.background)}`);
     filters.push('setsar=1', 'setpts=PTS-STARTPTS');
-    const c = settings.color;
     if (c.brightness || c.contrast !== 1 || c.saturation !== 1 || c.gamma !== 1) filters.push(`eq=brightness=${c.brightness}:contrast=${c.contrast}:saturation=${c.saturation}:gamma=${c.gamma}`);
     if (settings.colorTransform) filters.push(videoColorTransformFilter(settings.colorTransform, source));
     if (settings.letterbox.enabled && settings.letterbox.size) {

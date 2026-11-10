@@ -279,7 +279,7 @@ export async function createVideoEditService({ directory, outputDirectory, resol
         const processed=await upscale.process({environmentId:job.settings.upscale.environmentId,executionBinding:job.upscaleExecutionBinding,
           settings:videoEditUpscaleSelection(job.settings.upscale),input:{...result,path:editedFile,assertCurrent:async()=>{await scratch.guard();await checkedFile(editedFile,before);await source.assertCurrent();}},
           width:shape.width,height:shape.height,fps:shape.fps,scratch:scratch.root,signal:controller.signal,
-          onProgress:value=>progress(Number.isFinite(value.frames)&&value.completedFrames>=value.frames ? 0.9 : 0.55)});
+          onProgress:value=>progress(Number.isFinite(value.frames)&&value.frames>0 ? .55+.35*Math.min(1,Math.max(0,(value.completedFrames||0)/value.frames)) : 0.55)});
         await source.assertCurrent();await checkedFile(editedFile,before);
         result={...await media.finishUpscale({processed,editedFile,outputFile:filename,settings:job.settings,signal:controller.signal,onProgress:value=>progress(.9+value*.09)}),
           sourceStart:originalResult.sourceStart,upscale:{...videoEditUpscaleSelection(job.settings.upscale),processing:processed.processing,inputWidth:originalResult.width,inputHeight:originalResult.height}};

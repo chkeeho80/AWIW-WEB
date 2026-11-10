@@ -5,6 +5,7 @@ const fail = (statusCode, message, details) => Object.assign(new Error(message),
 const loopback = host => host === 'localhost' || host === '::1' || /^127\./.test(host);
 const forbidden = host => /^(169\.254\.|0\.|224\.|ff|fe[89ab]|::ffff:)/i.test(host) || ['169.254.169.254', 'metadata.google.internal', '0.0.0.0', '::'].includes(host);
 const RELAY_VIDEO_MAX_BYTES = 512 * 1024 ** 2;
+const UPSCALE_VIDEO_MAX_BYTES = 2 * 1024 ** 3;
 // Only the transport can establish that the native prompt endpoint refused a
 // workflow before queue admission. Caller-shaped errors and lost replies are
 // deliberately not evidence that a GPU reservation can be released.
@@ -36,7 +37,7 @@ export function createComfyTransport({ isClosing = () => false, log = () => {}, 
     if (closing()) throw fail(503, 'ComfyUI services are shutting down.');
     if (signal !== undefined && !(signal instanceof AbortSignal)) throw fail(400, 'Provide a valid ComfyUI request cancellation signal.');
     signal?.throwIfAborted();
-    if (uploadKind !== undefined && (uploadKind !== 'relay-video' || !formData)) throw fail(400, 'Choose the supported internal ComfyUI upload kind.');
+    if (uploadKind !== undefined && (!['relay-video', 'video-upscale'].includes(uploadKind) || !formData)) throw fail(400, 'Choose the supported internal ComfyUI upload kind.');
     if (formData) {
       if (!(formData instanceof FormData) || path !== 'upload/image' || method !== 'POST' || body) throw fail(400, 'Only editing image uploads can use multipart requests.');
       let bytes = 0;
@@ -51,10 +52,18 @@ export function createComfyTransport({ isClosing = () => false, log = () => {}, 
           || !/^[a-zA-Z0-9_-]{1,128}\.(mp4|webm|mov)$/i.test(video.name || '')
           || overwrite === 'true' && !/^accepted_[a-f0-9]{64}\.(mp4|webm|mov)$/.test(video.name || '')) throw fail(400, 'Upload one accepted video into the internal Relay history folder.');
         if (video.size < 1 || video.size > RELAY_VIDEO_MAX_BYTES || bytes > RELAY_VIDEO_MAX_BYTES + 1024) throw fail(413, 'The Relay history video is too large to upload.');
+      } else if (uploadKind === 'video-upscale') {
+        const video = formData.get('image');
+        if (['image', 'type', 'subfolder', 'overwrite'].some(key => formData.getAll(key).length !== 1)
+          || formData.get('subfolder') !== 'awiw_video_upscale_inputs' || formData.get('type') !== 'input' || formData.get('overwrite') !== 'true'
+          || !(video instanceof Blob) || !['video/mp4', 'video/x-matroska'].includes(video.type)
+          || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(mp4|mkv)$/.test(video.name || '')
+          || video.type !== (video.name.endsWith('.mp4') ? 'video/mp4' : 'video/x-matroska')) throw fail(400, 'Upload one owned video into the internal upscale folder.');
+        if (video.size < 1 || video.size > UPSCALE_VIDEO_MAX_BYTES || bytes > UPSCALE_VIDEO_MAX_BYTES + 1024) throw fail(413, 'The upscale input exceeds its 2 GiB compressed-file limit.');
       } else if (bytes > EDIT_MAX_BYTES + 1024 || !(formData.get('image') instanceof Blob)) throw fail(413, 'The editing image is too large to upload.');
     }
     const controller = new AbortController(); controllers.add(controller);
-    const timer = setTimeout(() => controller.abort(), binary || formData ? transferTimeoutMs : requestTimeoutMs);
+    const timer = setTimeout(() => controller.abort(), uploadKind === 'video-upscale' ? Math.max(transferTimeoutMs, 600000) : binary || formData ? transferTimeoutMs : requestTimeoutMs);
     let onValidationAbort;
     const validationAborted = new Promise((_, reject) => {
       onValidationAbort = () => reject(signal?.aborted ? signal.reason : closing() ? fail(503, 'ComfyUI services are shutting down.') : new DOMException('ComfyUI URL validation timed out.', 'AbortError'));

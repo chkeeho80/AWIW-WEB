@@ -1,16 +1,19 @@
 import { lstat, open, realpath } from 'node:fs/promises';
+import { openAsBlob } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { inspectVideoUpscaleCatalog, compileVideoUpscaleWorkflow, normalizeVideoUpscaleSelection, VIDEO_UPSCALE_LIMITS, VIDEO_UPSCALE_RTX_NODE } from './comfy-video-upscale-workflow.mjs';
+import { inspectVideoUpscaleCatalog, compileVideoUpscaleWorkflow, normalizeVideoUpscaleSelection, VIDEO_UPSCALE_RTX_NODE, VIDEO_UPSCALE_RTX_VIDEO_NODE, VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleLimits } from './comfy-video-upscale-workflow.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
+import { createComfyVideoUpscaleStage } from './comfy-video-upscale-stage.mjs';
+import { isComfyPromptRejection } from './comfy-transport.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
-const MAX_UPLOAD = VIDEO_UPSCALE_LIMITS.maxStagedBytes;
 
 // AWIW Upscale Studio execution is shared with the Comfy canvas. Only this service's
 // recorded clip job can be canceled; an unrelated running prompt is never interrupted.
-export function createComfyVideoUpscaleService({ getEnvironment, request, check, submit, getJob, resolveOutput, cancelJob, validateExecutionBinding, pollMs = 1000, timeoutMs = 1200000 } = {}) {
+export function createComfyVideoUpscaleService({ getEnvironment, request, check, submit, getJob, resolveOutput, cancelJob, validateExecutionBinding,
+  stageInput = createComfyVideoUpscaleStage(), pollMs = 1000, timeoutMs = 7200000, cancelDrainMs = 5000 } = {}) {
   const pending = new Set(), sessions = new Map(); let closed = false, closing;
   function guard(signal) {
     if (closed) throw fail(503, 'Video upscaling is shutting down.');
@@ -50,28 +53,47 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
     guard(value.signal); const session = sessions.get(id);
     if (!session) throw fail(409, 'Begin a video upscale session before processing frames.');
     const signal = value.signal ? AbortSignal.any([session.controller.signal, value.signal]) : session.controller.signal;
-    const { environment, schemas, systemStats, inputName } = session;
+    let localStage, nativePending = false;
+    try {
+    const { environment, schemas, systemStats } = session;
     await idle(environment); guard(signal);
     const info = await lstat(value.inputPath), actual = await realpath(value.inputPath);
-    if (!info.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > MAX_UPLOAD) throw fail(413, 'The lossless video selection exceeds the 64 MiB upload budget. Select a shorter range or a smaller source video.');
-    const handle = await open(actual, 'r'); let bytes;
-    try {
-      if (fingerprint(await handle.stat()) !== fingerprint(info)) throw fail(409, 'The staged video clip changed.');
-      bytes = await handle.readFile();
-    } finally { await handle.close(); }
+    const rtx = value.settings?.engine === VIDEO_UPSCALE_RTX_ENGINE, limit = videoUpscaleLimits(value.settings?.engine).maxStagedBytes;
+    if (!info.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > limit) throw fail(413, `The staged video exceeds the ${rtx ? '2 GiB' : '64 MiB'} upload budget. Select a shorter range or a smaller source video.`);
+    const assertCurrent = async () => {
+      const current = await lstat(value.inputPath);
+      if (current.isSymbolicLink() || fingerprint(current) !== fingerprint(info) || await realpath(value.inputPath) !== actual) throw fail(409, 'The staged video clip changed.');
+    };
+    localStage = rtx ? await stageInput({ environment, inputPath: actual, assertSourceCurrent: assertCurrent, signal }) : null;
+    const inputName = localStage?.filename.split('/').at(-1) ?? session.id + (rtx && /\.mp4$/i.test(actual) ? '.mp4' : '.mkv');
+    let blob;
+    if (localStage) { /* The managed local server reads its exact owned file. */ }
+    else if (rtx) blob = await openAsBlob(actual, { type: inputName.endsWith('.mp4') ? 'video/mp4' : 'video/x-matroska' });
+    else {
+      const handle = await open(actual, 'r');
+      try {
+        if (fingerprint(await handle.stat()) !== fingerprint(info)) throw fail(409, 'The staged video clip changed.');
+        blob = new Blob([await handle.readFile()], { type: 'video/x-matroska' });
+      } finally { await handle.close(); }
+    }
+    await assertCurrent();
     guard(signal);
-    const staged = 'awiw_video_upscale_inputs/' + inputName;
+    const staged = localStage?.filename ?? 'awiw_video_upscale_inputs/' + inputName;
     const sourceVideo = { filename: staged, width: value.sourceWidth, height: value.sourceHeight, fps: value.fps, frameCount: value.frameCount };
     const prepared = compileVideoUpscaleWorkflow({ schemas, systemStats, sourceVideo,
       settings: { ...value.settings, width: value.width, height: value.height, ...(value.settings?.engine === 'rtx-vsr' ? {} : { seed: 0 }) } });
+    if (!localStage) {
     const formData = new FormData();
-    formData.set('image', new Blob([bytes], { type: 'video/x-matroska' }), inputName);
+    formData.set('image', blob, inputName);
     formData.set('type', 'input'); formData.set('subfolder', 'awiw_video_upscale_inputs'); formData.set('overwrite', 'true');
     await assertSessionBinding(id, session); guard(signal);
-    const uploaded = await request(environment, 'upload/image', { method: 'POST', formData });
+    const uploaded = await request(environment, 'upload/image', { method: 'POST', formData, ...(rtx ? { uploadKind: 'video-upscale' } : {}), signal });
+    await assertCurrent();
     if (uploaded?.name !== inputName || uploaded.subfolder !== 'awiw_video_upscale_inputs' || uploaded.type !== 'input') throw fail(502, 'ComfyUI did not confirm the video clip upload.');
+    }
     guard(signal);
     await assertSessionBinding(id, session); guard(signal);
+    nativePending = true;
     const accepted = await submit(environment, { prompt: prepared.prompt, graph: prepared.graph, name: prepared.name,
       ...(session.executionBinding ? { executionBinding: session.executionBinding } : {}),
       videoUpscale: { recipeId: prepared.recipeId + '-video-upscale', settings: prepared.settings, outputNodeId: prepared.outputNodeId } });
@@ -83,6 +105,12 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
         if (Date.now() - started > timeoutMs) throw fail(408, 'This video upscale clip exceeded its time limit. Select a shorter range before retrying.');
         await assertSessionBinding(id, session); guard(signal);
         job = await getJob(id, session.promptId);
+        if (['complete', 'failed', 'canceled', 'interrupted'].includes(job.status)) nativePending = false;
+        const node = job.progress?.node;
+        if (prepared.prompt[node?.id]?.class_type === VIDEO_UPSCALE_RTX_VIDEO_NODE && Number.isFinite(node.value) && Number.isFinite(node.max) && node.max > 0)
+          await value.onProgress?.({ completedFrames: Math.min(value.frameCount, Math.round(value.frameCount * node.value / node.max)) });
+        else if (Number.isFinite(job.progress?.completed) && Number.isFinite(job.progress?.total) && job.progress.total > 0)
+          await value.onProgress?.({ completedFrames: Math.min(value.frameCount, Math.round(value.frameCount * job.progress.completed / job.progress.total)) });
         if (job.status === 'complete' && job.outputsFinalized !== false) break;
         if (['failed', 'canceled', 'interrupted'].includes(job.status)) throw fail(422, typeof job.error === 'string' ? job.error : job.error?.message || 'The native video upscale clip failed.');
         await delay(signal);
@@ -93,11 +121,27 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
       return await resolveOutput(id, session.promptId, index);
     } catch (error) {
       // Do not let the next clip overwrite a file still being read by a native job.
-      if (session.promptId && !['complete', 'failed', 'canceled'].includes(job?.status)) {
-        await assertSessionBinding(id, session).then(() => cancelJob(id, session.promptId)).catch(() => {});
+      if (session.promptId && nativePending) {
+        try {
+          await assertSessionBinding(id, session); await cancelJob(id, session.promptId);
+          // Cancellation acknowledgement is not decoder termination. Keep the
+          // private input until this exact prompt is observed terminal.
+          const deadline = Date.now() + cancelDrainMs;
+          do {
+            await assertSessionBinding(id, session);
+            const current = await getJob(id, session.promptId);
+            if (['complete', 'failed', 'canceled', 'interrupted'].includes(current.status)) { nativePending = false; break; }
+            await new Promise(resolve => setTimeout(resolve, Math.min(100, Math.max(1, deadline - Date.now()))));
+          } while (Date.now() < deadline);
+        } catch { /* Unconfirmed native work retains its exact private input. */ }
       }
       throw error;
     } finally { session.promptId = null; }
+    } catch (error) {
+      if (isComfyPromptRejection(error)) nativePending = false;
+      if (localStage && nativePending) error.message += ' The temporary input was retained because native termination could not be verified.';
+      throw error;
+    } finally { if (!nativePending) await localStage?.dispose(); }
   }
   async function run(id, operation, signal, { executionBinding } = {}) {
     guard(signal); if (sessions.has(id)) throw fail(409, 'Another AI video upscale is already active in this environment.');
