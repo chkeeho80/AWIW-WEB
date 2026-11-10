@@ -1,9 +1,11 @@
+import { normalizeMusicVideoSubtitleEffects, musicVideoSubtitleTransitionTiming } from './music-video-subtitle-effects.js';
+
 // Shared by the MV player, downloadable sidecars and the native renderer.
 // Cue times are whole milliseconds expressed in seconds, on the source-song clock.
 export const MUSIC_VIDEO_SUBTITLE_FONTS = Object.freeze(['pretendard', 'maruburi', 'suite']);
 export const MUSIC_VIDEO_SUBTITLE_PRESETS = Object.freeze(['clean', 'cinema', 'stage']);
 export const MUSIC_VIDEO_SUBTITLE_LIMITS = Object.freeze({ cues: 3000, events: 12000, scenes: 96, cueCharacters: 2000, characters: 200000, eventCharacters: 1000000, duration: 86400 });
-const SETTING_KEYS = ['mode', 'fontId', 'preset', 'fontSize', 'position', 'placement', 'fadeIn', 'fadeOut'];
+const SETTING_KEYS = ['mode', 'fontId', 'preset', 'fontSize', 'position', 'placement', 'fadeIn', 'fadeOut', 'effects'];
 
 const fail = message => Object.assign(new Error(message), { statusCode: 400 });
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
@@ -70,12 +72,22 @@ function normalizeSettings(value, partial) {
     if (!['x', 'y'].every(key => typeof placement[key] === 'number' && Number.isFinite(placement[key]) && placement[key] >= 0.05 && placement[key] <= 0.95)) throw fail('Place subtitles within the 5% to 95% video safe area.');
     result.placement = { x: Math.round(placement.x * 10000) / 10000, y: Math.round(placement.y * 10000) / 10000 };
   }
+  if (own(value, 'effects')) {
+    const effects = normalizeMusicVideoSubtitleEffects(value.effects, { partial });
+    // No active effect means exactly the historical eight-field settings.
+    // A scene's explicit "none" must remain so it can suppress inheritance.
+    if (partial || effects.enter !== 'none' || effects.exit !== 'none') result.effects = effects;
+  }
   // Fixed ordering gives the browser and native cache the same canonical value.
   return Object.fromEntries(SETTING_KEYS.filter(key => own(result, key)).map(key => [key, result[key]]));
 }
 export const normalizeMusicVideoSubtitleSettings = (value = {}) => normalizeSettings(value, false);
 export const normalizeMusicVideoSceneSubtitleSettings = (value = {}) => normalizeSettings(value, true);
-export const resolveMusicVideoSubtitleSettings = (common, override) => normalizeMusicVideoSubtitleSettings({ ...normalizeMusicVideoSubtitleSettings(common), ...normalizeMusicVideoSceneSubtitleSettings(override ?? {}) });
+export const resolveMusicVideoSubtitleSettings = (common, override) => {
+  const base = normalizeMusicVideoSubtitleSettings(common), selected = normalizeMusicVideoSceneSubtitleSettings(override ?? {}), merged = { ...base, ...selected };
+  if (base.effects || selected.effects) merged.effects = { ...base.effects, ...selected.effects };
+  return normalizeMusicVideoSubtitleSettings(merged);
+};
 
 export function musicVideoSubtitleCues({ lines, duration }) {
   const until = time(duration, 'duration');
@@ -111,7 +123,7 @@ export function normalizeMusicVideoSubtitlePlan(value) {
   const normalized = normalizeMusicVideoSubtitleSettings(value.settings);
   // Existing V1 assembly identities contain exactly these five settings.
   // Virtual V2 defaults must not invalidate an unchanged completed MP4.
-  const legacy = value.version === 1 && !['placement', 'fadeIn', 'fadeOut'].some(key => value.settings && own(value.settings, key));
+  const legacy = value.version === 1 && !normalized.effects && !['placement', 'fadeIn', 'fadeOut'].some(key => value.settings && own(value.settings, key));
   const settings = legacy ? Object.fromEntries(['mode', 'fontId', 'preset', 'fontSize', 'position'].map(key => [key, normalized[key]])) : normalized;
   return { version: value.version, settings, sourceRevision: value.sourceRevision, cues: checkedCues(value.cues, value.version) };
 }
@@ -152,9 +164,7 @@ export function buildMusicVideoSubtitlePlan({ lines, duration, settings, scenes,
 }
 
 export function musicVideoSubtitleFadeTiming(cue) {
-  const start = cue.fadeStart ?? cue.start, end = cue.fadeEnd ?? cue.end, settings = normalizeMusicVideoSubtitleSettings(cue.settings);
-  const duration = Math.max(0, end - start), total = settings.fadeIn + settings.fadeOut, scale = total > duration ? duration / total : 1;
-  return { start, end, fadeIn: settings.fadeIn * scale, fadeOut: settings.fadeOut * scale };
+  return musicVideoSubtitleTransitionTiming({ ...cue, settings: normalizeMusicVideoSubtitleSettings(cue.settings) });
 }
 
 export function musicVideoSubtitleOpacity(cue, at) {

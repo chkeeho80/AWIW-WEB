@@ -6,8 +6,10 @@ import { normalizeMusicVideoPresentation, compileMusicVideoScenePrompt } from '.
 import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
 import { alignLyricsToWindows, lyricLanguage, MUSIC_VIDEO_ASR_MODELS } from './music-video-lyrics.mjs';
 import { parseMusicVideoMcpProjection, projectMusicVideoMcpResponse } from './music-video-mcp-projections.mjs';
-import { normalizeMusicVideoSubtitleSettings, normalizeMusicVideoSceneSubtitleSettings, buildMusicVideoSubtitlePlan, musicVideoSubtitleCues, serializeMusicVideoSubtitles } from '../src/music-video-subtitles.js';
+import { normalizeMusicVideoSubtitleSettings, normalizeMusicVideoSceneSubtitleSettings, buildMusicVideoSubtitlePlan, musicVideoSubtitleCues, musicVideoSubtitleAt, serializeMusicVideoSubtitles } from '../src/music-video-subtitles.js';
 import { musicVideoSubtitleFonts, resolveMusicVideoSubtitleFont } from './music-video-subtitle-fonts.mjs';
+import { createMusicVideoSubtitleEffectMask, MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION } from './music-video-subtitle-effects.mjs';
+import { MUSIC_VIDEO_SUBTITLE_EFFECTS, MUSIC_VIDEO_SUBTITLE_EFFECT_LIMITS } from '../src/music-video-subtitle-effects.js';
 import { open } from 'node:fs/promises';
 
 const PREFIX = '/api/music-video';
@@ -323,11 +325,12 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       if (record.subtitles?.mode !== 'burn') return false;
       const registry = musicVideoSubtitleFonts();
       const fonts = [...new Set(plan.cues.map(cue => cue.settings.fontId))].sort().map(id => ({id, sha256: registry.find(row => row.id === id)?.sha256}));
-      if (record.subtitles.planVersion === 2) return record.subtitles.planDigest === digest(plan) && digest(record.subtitles.fonts) === digest(fonts);
+      if (record.subtitles.planVersion === 2) return record.subtitles.planDigest === digest(plan) && digest(record.subtitles.fonts) === digest(fonts)
+        && (!plan.cues.some(cue => cue.settings.effects) || record.subtitles.effectsRendererVersion === MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION);
       // Existing V1 exports used only these five settings. New virtual defaults
       // must not make an unchanged saved film stale or trigger a duplicate export.
       const selected = plan.settings;
-      if (Object.keys(work.sceneSubtitles || {}).length || selected.position === 'custom' || selected.fadeIn || selected.fadeOut) return false;
+      if (Object.keys(work.sceneSubtitles || {}).length || selected.position === 'custom' || selected.fadeIn || selected.fadeOut || selected.effects) return false;
       const legacy = legacySubtitlePlan(work);
       return record.subtitles.planDigest === digest(legacy) && record.subtitles.fontSha256 === registry.find(row => row.id === selected.fontId)?.sha256;
     } catch { return false; }
@@ -912,14 +915,58 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     const cueCount = cues.filter((cue,index) => !index || cue.text !== cues[index-1].text || cue.start !== cues[index-1].end).length;
     return { workId: id, revision: work.revision, sourceRevision: work.source.revision, format, filename, mimeType: format === 'vtt' ? 'text/vtt; charset=utf-8' : 'application/x-subrip; charset=utf-8', cueCount, content: serializeMusicVideoSubtitles(cues, format) };
   }
+  const subtitleMasks = new Map();
+  const pendingSubtitleMasks = new Map();
+  let subtitleMaskBytes = 0;
+  async function getSubtitleMask(id, query) {
+    const allowed = ['revision','at','fontId','preset','fontSize','width','height'];
+    if ([...query.keys()].some(key => !allowed.includes(key) || query.getAll(key).length !== 1)) throw fail(400,'Choose only registered subtitle preview options.');
+    const work = owned(id), expected = Number(query.get('revision')), at = Number(query.get('at'));
+    if (!query.has('revision') || !Number.isSafeInteger(expected) || expected !== work.revision) throw fail(409,'This music video changed. Reload its current subtitle preview.');
+    await verifySource(work);
+    if (!query.has('at') || !query.get('at').trim() || !Number.isFinite(at) || at < 0 || at >= work.source.duration) throw fail(400,'Choose a subtitle time inside the song.');
+    if (!subtitleStatus(work).available) throw fail(409,'Find current lyric timing before previewing subtitle effects.');
+    const cue = musicVideoSubtitleAt(musicVideoSubtitleCues({lines:work.lyrics.lines,duration:work.source.duration}),at);
+    if (!cue) throw fail(404,'There are no timed lyrics at this song position.');
+    const width = Number(query.get('width')), height = Number(query.get('height'));
+    if (![width,height].every(value => Number.isInteger(value) && value >= 64 && value <= 4096 && value % 2 === 0)) throw fail(400,'Choose subtitle preview dimensions from 64 to 4096 even pixels.');
+    const settings = normalizeMusicVideoSubtitleSettings({mode:'burn',fontId:query.get('fontId') || 'pretendard',preset:query.get('preset') || 'clean',fontSize:query.has('fontSize') ? Number(query.get('fontSize')) : 44});
+    const key = digest({text:cue.text,fontId:settings.fontId,preset:settings.preset,fontSize:settings.fontSize,width,height});
+    let result = subtitleMasks.get(key);
+    if (result) { subtitleMasks.delete(key); subtitleMasks.set(key,result); }
+    else {
+      let promise = pendingSubtitleMasks.get(key);
+      if (!promise) {
+        if (pendingSubtitleMasks.size >= 4) throw fail(429,'Subtitle previews are busy. Try this preview again shortly.');
+        promise = (async () => {
+          const font = await resolveMusicVideoSubtitleFont(settings.fontId);
+          const mask = await createMusicVideoSubtitleEffectMask({cue:{...cue,settings},width,height,font});
+          const bytes = mask.data.byteLength;
+          const value = {width:mask.width,height:mask.height,textBox:mask.textBox,signature:mask.signature,rgbaBase64:Buffer.from(mask.data.buffer,mask.data.byteOffset,bytes).toString('base64')};
+          const size = Buffer.byteLength(value.rgbaBase64);
+          if (size > 12 * 1024 * 1024) throw fail(413,'This subtitle is too large for effect preview. Reduce its font size or line length.');
+          while (subtitleMasks.size && (subtitleMaskBytes + size > 32 * 1024 * 1024 || subtitleMasks.size >= 16)) { const oldest = subtitleMasks.keys().next().value; subtitleMaskBytes -= subtitleMasks.get(oldest).size; subtitleMasks.delete(oldest); }
+          const entry = {value,size}; subtitleMasks.set(key,entry); subtitleMaskBytes += size; return entry;
+        })();
+        pendingSubtitleMasks.set(key,promise);
+        promise.finally(() => { if (pendingSubtitleMasks.get(key) === promise) pendingSubtitleMasks.delete(key); }).catch(() => {});
+      }
+      result = await promise;
+    }
+    if (owned(id).revision !== expected) throw fail(409,'This music video changed while preparing its subtitle preview.');
+    return {...result.value,revision:expected,canvas:{width,height},cue:{start:cue.start,end:cue.end}};
+  }
   async function handleNative({ method, path, body = {}, query = new URLSearchParams(), signal }) {
     if (!(query instanceof URLSearchParams)) query = new URLSearchParams(query);
     if (path === PREFIX + '/subtitles/fonts' && method === 'GET') return { data: { fonts: musicVideoSubtitleFonts() } };
+    if (path === PREFIX + '/subtitles/effects' && method === 'GET') return {data:{effects:MUSIC_VIDEO_SUBTITLE_EFFECTS,rendererVersion:MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION,experimental:true,limits:MUSIC_VIDEO_SUBTITLE_EFFECT_LIMITS,durationSeconds:{min:0,max:2},supports:['entrance','exit','common-and-scene-overrides'],output:'mp4-overlay'}};
     const fontMatch = path.match(/^\/api\/music-video\/subtitles\/fonts\/([a-z]+)$/);
     if (fontMatch && method === 'GET') {
       const font = await resolveMusicVideoSubtitleFont(fontMatch[1]), handle = await open(font.path, 'r');
       return { file: { handle, mime: 'font/otf', cacheKey: 'mv-font-' + font.sha256 } };
     }
+    const maskMatch = path.match(/^\/api\/music-video\/works\/([A-Za-z0-9_-]+)\/subtitle-mask$/);
+    if (maskMatch && method === 'GET') return {data:await run(() => getSubtitleMask(maskMatch[1],query)),headers:{'Cache-Control':'no-store'}};
     const subtitleMatch = path.match(/^\/api\/music-video\/(mcp\/)?works\/([A-Za-z0-9_-]+)\/subtitles$/);
     if (subtitleMatch && method === 'GET') {
       if ([...query.keys()].some(key => key !== 'format')) throw fail(400, 'Choose only the subtitle download format.');

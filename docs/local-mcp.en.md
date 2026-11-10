@@ -173,6 +173,10 @@ The Finished tab has a compact subtitle inspector: no subtitles or burn into MP4
 
 The scene inspector supports individual visibility, font, placement and fades, with dragging on the actual video. A lyric continuing across a cut does not restart its fade. Splitting inherits settings on both sides; merging keeps the earlier scene’s settings. A new layout does not reuse old scene overrides. Sidecars respect explicitly hidden scenes; fonts, placement and fades apply to MP4 only.
 
+Experimental motion effects use optional `effects:{enter,exit,intensity,color?}` in common or scene settings. Entrance/exit IDs are `none`, `light`, `sand`, `embers` and `ink`; intensity is0–1 and color is optional `#RRGGBB`. Omitted color uses each effect’s default. `fadeIn`/`fadeOut` also set transition durations; zero is instantaneous. Selecting a new effect in the editor sets its duration to0.6 seconds only when it was zero. Individual nested scene fields inherit common values; explicit none disables an inherited transition.
+
+`awiw_music_video_subtitle_effects` reads registered effects, defaults and experimental limits. The renderer shapes the selected Korean font once and uses the same deterministic RGBA calculation for preview and MP4 without regenerating scene takes. These are stylized2D effects; SRT/WebVTT and YouTube soft captions do not carry them. Large text is bounded by a2,097,152-pixel mask and4096-pixel side limit; exceeding a limit fails with size guidance. The registry and frame renderer can be extended with additional effects.
+
 Missing or stale lyric timing blocks sidecar downloads and subtitle rendering while existing films remain playable. Timing follows the existing estimated lyric alignment; word-by-word karaoke is not provided. SRT/WebVTT carry text and timing, not the MP4 font design. They can be separately supplied to YouTube; automatic caption uploading is not added. Original fonts, sources and individual OFL notices ship in `resources/fonts/mv-subtitles/`.
 
 ## Client capability limits

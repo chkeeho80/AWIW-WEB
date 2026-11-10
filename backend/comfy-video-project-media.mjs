@@ -12,6 +12,7 @@ import { VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing } from './comfy-video-
 import { normalizeMusicVideoSubtitlePlan } from '../src/music-video-subtitles.js';
 import { resolveMusicVideoSubtitleFont } from './music-video-subtitle-fonts.mjs';
 import { prepareMusicVideoSubtitleRender } from './music-video-subtitle-render.mjs';
+import { prepareMusicVideoSubtitleEffectOverlay, MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION } from './music-video-subtitle-effects.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -287,6 +288,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       if (plan.cues.length && (plan.version === 2 || plan.settings.mode === 'burn')) {
         const fonts = await Promise.all([...new Set(plan.version === 2 ? plan.cues.map(cue => cue.settings.fontId) : [plan.settings.fontId])].sort().map(resolveMusicVideoSubtitleFont));
         options.subtitles = plan.version === 1 ? {plan, fontSha256:fonts[0].sha256} : {plan, fonts:fonts.map(({id,sha256}) => ({id,sha256}))};
+        if (plan.cues.some(cue => (cue.settings || plan.settings).effects)) options.subtitles.effectsRendererVersion = MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION;
       }
     }
     let audioTrack = null;
@@ -690,19 +692,25 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         let subtitleRecord = null;
         if (subtitlePlan) {
           const fonts = await Promise.all([...new Set(subtitlePlan.version === 2 ? subtitlePlan.cues.map(cue => cue.settings.fontId) : [subtitlePlan.settings.fontId])].sort().map(resolveMusicVideoSubtitleFont));
-          const rendered = await prepareMusicVideoSubtitleRender({ plan: subtitlePlan, width: actual.width, height: actual.height, scratchDirectory: scratch, fonts });
-          if (!rendered) throw fail(400, 'The timed lyrics contain no displayable subtitle cues.');
+          const hasEffects = subtitlePlan.cues.some(cue => (cue.settings || subtitlePlan.settings).effects);
+          const textPlan = hasEffects ? {...subtitlePlan,cues:subtitlePlan.cues.filter(cue => !(cue.settings || subtitlePlan.settings).effects)} : subtitlePlan;
+          const rendered = await prepareMusicVideoSubtitleRender({ plan: textPlan, width: actual.width, height: actual.height, scratchDirectory: scratch, fonts });
+          const overlay = hasEffects ? await prepareMusicVideoSubtitleEffectOverlay({plan:subtitlePlan,width:actual.width,height:actual.height,fps:actual.fps,duration:actual.duration,scratchDirectory:scratch,fonts,ffmpegPath,spawnProcess,processTimeoutMs,signal,onProgress:report}) : null;
+          if (!rendered && !overlay) throw fail(400, 'The timed lyrics contain no displayable subtitle cues.');
           await report({ stage: 'rendering-subtitles' });
           const captioned = path.join(scratch, 'captioned.mp4');
           // The song packets are copied unchanged; only the captioned picture
           // is encoded. Publication and asset registration happen afterwards.
-          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', joined,
-            '-map', '0:v:0', ...(actual.hasAudio ? ['-map', '0:a:0', '-c:a', 'copy'] : ['-an']), '-sn', '-dn', '-map_metadata', '-1',
-            '-vf', rendered.filter, '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p', '-threads', '2', '-movflags', '+faststart', '-n', captioned], signal);
+          const videoFilter = overlay ? ['-filter_complex', `${rendered ? `[0:v]${rendered.filter}[captionbase];` : ''}[${rendered ? 'captionbase' : '0:v'}][1:v]overlay=x=${overlay.left}:y=${overlay.top}:format=yuv420:alpha=straight:shortest=1[captioned]`,'-map','[captioned]'] : ['-vf',rendered.filter,'-map','0:v:0'];
+          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', joined, ...(overlay ? ['-i',overlay.overlayPath] : []),
+            ...videoFilter, ...(actual.hasAudio ? ['-map', '0:a:0', '-c:a', 'copy'] : ['-an']), '-sn', '-dn', '-map_metadata', '-1',
+            '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p', '-threads', '2', '-movflags', '+faststart', '-n', captioned], signal);
           encoded = captioned; actual = await inspect(captioned, signal);
           subtitleRecord = { mode: 'burn', settings: structuredClone(subtitlePlan.settings), sourceRevision: subtitlePlan.sourceRevision,
             cueCount: subtitlePlan.cues.length, planDigest: createHash('sha256').update(JSON.stringify(canonical(subtitlePlan))).digest('hex'),
-            cueDigest: rendered.cueDigest, ...(subtitlePlan.version === 2 ? {planVersion:2,fonts:fonts.map(({id,sha256}) => ({id,sha256}))} : {fontId:fonts[0].id,fontSha256:fonts[0].sha256}) };
+            cueDigest: overlay ? createHash('sha256').update(JSON.stringify({text:rendered?.cueDigest || null,effects:overlay.cueDigest})).digest('hex') : rendered.cueDigest,
+            ...(overlay ? {effectsRendererVersion:MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION} : {}),
+            ...(subtitlePlan.version === 2 ? {planVersion:2,fonts:fonts.map(({id,sha256}) => ({id,sha256}))} : {fontId:fonts[0].id,fontSha256:fonts[0].sha256}) };
         }
         const previewHasAudio = Boolean(actual.hasAudio);
         if (format !== 'mp4') {

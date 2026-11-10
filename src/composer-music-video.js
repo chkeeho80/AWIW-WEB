@@ -16,6 +16,7 @@ import { createComposerAiSetup } from './composer-ai-setup.js';
 import { analyzeSong, monoSamples, nearestDownbeat, songWaveform } from './music-video-analysis.js';
 import { normalizeMusicVideoSubtitleSettings, normalizeMusicVideoSceneSubtitleSettings, resolveMusicVideoSubtitleSettings, buildMusicVideoSubtitlePlan, musicVideoSubtitleCues, musicVideoSubtitleAt, musicVideoSubtitleStyle, musicVideoSubtitleOpacity } from './music-video-subtitles.js';
 import { logicalRect, readUiScale } from './ui-geometry.js';
+import { MUSIC_VIDEO_SUBTITLE_EFFECTS, MUSIC_VIDEO_SUBTITLE_EFFECT_IDS, prepareMusicVideoSubtitleEffectMask, renderMusicVideoSubtitleEffectFrame } from './music-video-subtitle-effects.js';
 
 const tr = (key, values) => t('composerMusicVideo.' + key, values);
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -25,6 +26,11 @@ const time = value => { const seconds = Math.max(0, Number(value) || 0); return 
 const preciseTime = value => { const seconds = Math.max(0, Number(value) || 0); return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4,'0')}`; };
 const seconds = value => Number(Number(value || 0).toFixed(2));
 const MIN_CUT_SECONDS = 1;
+const SUBTITLE_EFFECTS = MUSIC_VIDEO_SUBTITLE_EFFECT_IDS;
+const subtitleField = (value,key) => key.startsWith('effects.') ? value?.effects?.[key.slice(8)] : value?.[key];
+const subtitleEffects = value => ({enter:'none',exit:'none',intensity:.65,...value?.effects});
+const hasSubtitleEffects = value => {const effects=subtitleEffects(value);return effects.enter!=='none'||effects.exit!=='none';};
+const subtitleEffectColor = effects => effects.color||MUSIC_VIDEO_SUBTITLE_EFFECTS.find(row=>row.id===(effects.enter!=='none'?effects.enter:effects.exit))?.color||'#FFFFFF';
 const REFERENCE_VIEWS = ['front', 'portrait', 'profileLeft', 'profileRight', 'threeQuarterLeft', 'threeQuarterRight', 'fullBody'];
 export const safeMusicVideoUrl = value => typeof value === 'string' && /^\/api\/(?:music-video|comfy|gallery)\//.test(value) && !/[\\\u0000-\u001f]/.test(value) ? value : '';
 const sceneRows = work => work?.plan?.scenes || [];
@@ -89,7 +95,8 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   const state = { work:null, works:[], openIds:Array.isArray(remembered?.openIds)?remembered.openIds.filter(opaque):[], activeId:opaque(remembered?.activeId)?remembered.activeId:'', recovery:validRecovery(remembered?.recovery)?copy(remembered.recovery):null, environments:[], catalog:null, ai:null, modelId:'', creationEnvironmentId:'', sceneId:'', groupIndex:0, view:'group', exportId:'', loading:false, task:'', stopRequested:false, error:'', dirty:false, saving:false, saveError:'', conflict:false, castDirty:false, subtitlesOnlyDirty:false, suggestions:{}, notes:{}, characters:null };
   let host, controller, timer, saveTimer, savePromise, cutDrag=null, analysisKey='', analysis=null, waveform=null, epoch = 0, editVersion = 0, polling = false, frame = 0, playRange = null, songPicker, castPicker, pickerTimer, pickerRequest, pickerRevision = 0, sourceQuery = '', sourceOffset = 0, sourceItems = [], sourceTotal = 0, sourceLoading = false, sourceError = '';
   let pendingAsset = '', pendingWork = '', subtitleFonts = [], subtitleFontError = '', subtitleFontPromise = null, subtitleResize, finalSubtitleFrame=0, subtitleCueCache, subtitlePlanCache, subtitleDialog, subtitleDrag;
-  let commonSubtitleDirty=false, sceneSubtitlePatches={};
+  let commonSubtitleDirty=false, sceneSubtitlePatches={}, effectPreviewStatus='';
+  const effectMasks=new Map(),effectCanvases=new WeakMap();
   const loadedSubtitleFonts = new Set();
   const keys = {};
   const view = () => host?.ownerDocument?.defaultView || globalThis;
@@ -182,7 +189,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   }
   const updateWorkList = work => { const row = {id:work.id,name:work.name,updatedAt:work.updatedAt,source:work.source}; state.works = [row,...state.works.filter(item => item.id !== work.id)]; };
   function rememberWork(work) { state.work={...work,presentation:{...defaultPresentation(),...work.presentation}}; state.activeId=work.id;if(!state.openIds.includes(work.id))state.openIds.push(work.id);updateWorkList(work);persist(); }
-  function resetView() { for(const key of Object.keys(keys))delete keys[key]; cutDrag=null;subtitleDrag=null;commonSubtitleDirty=false;sceneSubtitlePatches={};closeDialog(subtitleDialog);subtitleDialog=null; analysisKey=''; analysis=null; waveform=null; stopPlayback(); }
+  function resetView() { for(const key of Object.keys(keys))delete keys[key]; cutDrag=null;subtitleDrag=null;clearEffectMasks();commonSubtitleDirty=false;sceneSubtitlePatches={};closeDialog(subtitleDialog);subtitleDialog=null; analysisKey=''; analysis=null; waveform=null; stopPlayback(); }
 
   // ---- Song structure -----------------------------------------------------
   // Groups shown in the centre: the song's lyric sections when they are known,
@@ -388,13 +395,13 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
 
   // ---- Inspector ----------------------------------------------------------
   function subtitleResetButton(key,sceneId,disabled=false) {
-    return `<button type="button" class="cmv-caption-reset" data-cmv-action="subtitle-field-reset" data-value="${esc(key)}" data-scene="${esc(sceneId)}" title="${esc(tr('subtitleUseCommon'))}" aria-label="${esc(tr('subtitleUseCommon'))}"${disabled?' disabled':''}>${icon('undo-2')}</button>`;
+    return `<button type="button" class="cmv-caption-reset" data-cmv-action="subtitle-field-reset" data-value="${esc(key)}" data-scene="${esc(sceneId)}" title="${esc(tr(sceneId?'subtitleUseCommon':'subtitleEffectColorAuto'))}" aria-label="${esc(tr(sceneId?'subtitleUseCommon':'subtitleEffectColorAuto'))}"${disabled?' disabled':''}>${icon('undo-2')}</button>`;
   }
   function subtitlesMarkup({sceneId='',downloads=false}={}) {
     const individual=Boolean(sceneId),patch=state.work?.sceneSubtitles?.[sceneId]||{},value=individual?sceneSubtitleSettings(sceneId):subtitleSettings(),available=subtitleAvailable(),reason=state.work?.subtitleStatus?.reason;
-    const unavailable=state.work?.lyrics&&!lyrics()||reason==='stale-timing'?tr('subtitleStale'):tr('subtitleMissing'),own=key=>Object.hasOwn(patch,key),controlsDisabled=busy()||individual&&value.mode==='off';
+    const unavailable=state.work?.lyrics&&!lyrics()||reason==='stale-timing'?tr('subtitleStale'):tr('subtitleMissing'),own=key=>key.startsWith('effects.')?Object.hasOwn(patch.effects||{},key.slice(8)):Object.hasOwn(patch,key),effects=subtitleEffects(value),hasEffects=effects.enter!=='none'||effects.exit!=='none',canEffectPreview=subtitlePlan().cues.some(row=>(!individual||row.sceneId===sceneId)&&hasSubtitleEffects(row.settings)),controlsDisabled=busy()||individual&&value.mode==='off';
     const heading=(key,label)=>`<span class="cmv-caption-field-label">${esc(label)}${individual?(own(key)?subtitleResetButton(key,sceneId,busy()):`<small>${esc(tr('subtitleCommon'))}</small>`):''}</span>`;
-    const select=(key,label,choices)=>`<label class="field">${heading(key,label)}<select aria-label="${esc(label)}" data-cmv-caption="${key}"${controlsDisabled?' disabled':''}>${individual?`<option value="inherit"${!own(key)?' selected':''}>${esc(tr('subtitleCommon'))}</option>`:''}${choices.map(([id,name])=>`<option value="${esc(id)}"${(!individual||own(key))&&value[key]===id?' selected':''}>${esc(name)}</option>`).join('')}</select></label>`;
+    const select=(key,label,choices)=>`<label class="field">${heading(key,label)}<select aria-label="${esc(label)}" data-cmv-caption="${key}"${controlsDisabled?' disabled':''}>${individual?`<option value="inherit"${!own(key)?' selected':''}>${esc(tr('subtitleCommon'))}</option>`:''}${choices.map(([id,name])=>`<option value="${esc(id)}"${(!individual||own(key))&&(key.startsWith('effects.')?effects[key.slice(8)]:value[key])===id?' selected':''}>${esc(name)}</option>`).join('')}</select></label>`;
     const fontChoices=subtitleFonts.map(font=>[font.id,font.label]),modes=individual?['inherit','burn','off']:['off','burn'];
     return `<section class="cmv-caption-panel${individual?' cmv-scene-captions':''}" data-cmv-caption-scope="${individual?'scene':'common'}"${individual?` data-scene="${esc(sceneId)}"`:''}><div class="cmv-heading"><h${individual?'3':'2'}>${esc(tr(individual?'sceneSubtitles':'subtitles'))}</h${individual?'3':'2'}><div class="cmv-actions cmv-caption-downloads">${individual?`<button type="button" class="cmv-caption-reset" data-cmv-action="subtitle-scene-reset" data-value="${esc(sceneId)}" title="${esc(tr('subtitleResetScene'))}" aria-label="${esc(tr('subtitleResetScene'))}"${!Object.keys(patch).length||busy()?' disabled':''}>${icon('undo-2')}</button>`:downloads?['srt','vtt'].map(format=>`<button type="button" class="button cmv-mini" data-cmv-action="subtitle-download" data-value="${format}" title="${esc(tr('subtitleDownload',{format:format.toUpperCase()}))}" aria-label="${esc(tr('subtitleDownload',{format:format.toUpperCase()}))}"${!available||busy()?' disabled':''}>${icon('download')}<span>${format.toUpperCase()}</span></button>`).join(''):''}</div></div>
       <div class="cmv-caption-mode" role="group" aria-label="${esc(tr('subtitleOutput'))}">${modes.map(mode=>`<button type="button" class="button${(individual?(patch.mode||'inherit'):value.mode)===mode?' is-selected':''}" data-cmv-action="subtitle-mode" data-value="${mode}" aria-pressed="${(individual?(patch.mode||'inherit'):value.mode)===mode}"${busy()||mode==='burn'&&!available?' disabled':''}>${esc(tr(mode==='inherit'?'subtitleCommon':individual?'subtitleSceneMode_'+mode:'subtitleMode_'+mode))}</button>`).join('')}</div>
@@ -404,7 +411,11 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
         ${individual?select('preset',tr('subtitleStyle'),['clean','cinema','stage'].map(id=>[id,tr('subtitlePreset_'+id)])):`<div class="cmv-caption-specimen" aria-hidden="true"><span data-cmv-caption-specimen></span></div><div class="cmv-caption-presets" role="group" aria-label="${esc(tr('subtitleStyle'))}">${['clean','cinema','stage'].map(preset=>`<button type="button" data-cmv-action="subtitle-preset" data-value="${preset}" class="cmv-caption-preset${value.preset===preset?' is-selected':''}" aria-pressed="${value.preset===preset}"${busy()?' disabled':''}><span class="cmv-caption-sample" data-preset="${preset}">Aa</span><span>${esc(tr('subtitlePreset_'+preset))}</span></button>`).join('')}</div>`}
         <div class="cmv-caption-size">${heading('fontSize',tr('subtitleSize'))}<input aria-label="${esc(tr('subtitleSize'))}" type="range" min="24" max="80" step="1" data-cmv-caption="fontSize" value="${value.fontSize}"${controlsDisabled?' disabled':''}><output data-cmv-caption-output="fontSize">${value.fontSize}</output></div>
         ${select('position',tr('subtitlePosition'),['bottom','center','top',...(value.position==='custom'?['custom']:[])].map(id=>[id,tr('subtitlePosition_'+id)]))}
-        <div class="cmv-caption-fades">${['fadeIn','fadeOut'].map(key=>`<label class="cmv-caption-size">${heading(key,tr('subtitle_'+key))}<input aria-label="${esc(tr('subtitle_'+key))}" type="range" min="0" max="2" step=".05" data-cmv-caption="${key}" value="${value[key]}"${controlsDisabled?' disabled':''}><output data-cmv-caption-output="${key}">${Number(value[key]).toFixed(2)}s</output></label>`).join('')}</div>
+        <div class="cmv-caption-effect-head"><span>${esc(tr('subtitleEffects'))}</span><button type="button" class="cmv-caption-reset" data-cmv-action="subtitle-effect-preview" title="${esc(tr('subtitleEffectPreview'))}" aria-label="${esc(tr('subtitleEffectPreview'))}"${controlsDisabled||!available||!hasEffects||!canEffectPreview?' disabled':''}>${icon('play')}</button></div>
+        <div class="cmv-caption-effect-choices">${select('effects.enter',tr('subtitleEffectEnter'),SUBTITLE_EFFECTS.map(id=>[id,tr('subtitleEffect_'+id)]))}${select('effects.exit',tr('subtitleEffectExit'),SUBTITLE_EFFECTS.map(id=>[id,tr('subtitleEffect_'+id)]))}</div>
+        ${hasEffects?`<div class="cmv-caption-effect-tuning"><label class="cmv-caption-size">${heading('effects.intensity',tr('subtitleEffectIntensity'))}<input aria-label="${esc(tr('subtitleEffectIntensity'))}" type="range" min="0" max="1" step=".05" data-cmv-caption="effects.intensity" value="${effects.intensity}"${controlsDisabled?' disabled':''}><output data-cmv-caption-output="effects.intensity">${Math.round(effects.intensity*100)}%</output></label><label class="cmv-caption-effect-color">${heading('effects.color',tr('subtitleEffectColor'))}<input aria-label="${esc(tr('subtitleEffectColor'))}" type="color" data-cmv-caption="effects.color" value="${esc(subtitleEffectColor(effects))}" title="${esc(tr(effects.color?'subtitleEffectColor':'subtitleEffectColorAuto'))}"${controlsDisabled?' disabled':''}>${!individual&&effects.color?subtitleResetButton('effects.color','',busy()):''}</label></div>`:''}
+        <div class="cmv-caption-fades">${['fadeIn','fadeOut'].map(key=>{const effect=effects[key==='fadeIn'?'enter':'exit'],label=tr(effect==='none'?'subtitle_'+key:key==='fadeIn'?'subtitleEnterDuration':'subtitleExitDuration');return `<label class="cmv-caption-size">${heading(key,label)}<input aria-label="${esc(label)}" type="range" min="0" max="2" step=".05" data-cmv-caption="${key}" value="${value[key]}"${controlsDisabled?' disabled':''}><output data-cmv-caption-output="${key}">${Number(value[key]).toFixed(2)}s</output></label>`;}).join('')}</div>
+        <div class="cmv-caption-effect-status" data-cmv-effect-status hidden><span role="status"></span><button type="button" class="cmv-caption-reset" data-cmv-action="subtitle-effect-retry" title="${esc(tr('refresh'))}" aria-label="${esc(tr('refresh'))}">${icon('refresh-cw')}</button></div>
       </div>
       ${subtitleFontError?`<p class="cmv-error" role="status">${esc(tr('subtitleFontError'))} ${button('subtitle-font-retry',tr('refresh'),{mini:true})}</p>`:''}
       <p class="cmv-muted cmv-caption-note">${esc(tr(individual?(value.mode==='off'?'subtitleSceneOffHelp':sceneLyrics(sceneRows(state.work).find(row=>row.id===sceneId)||{}).length?'subtitleDragHelp':'subtitleNoSceneLyrics'):value.mode==='burn'?'subtitleBurnHelp':'subtitleSidecarHelp'))}</p>
@@ -415,7 +426,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     once('caption-summary',JSON.stringify([subtitleSettings(),count,busy()]),()=>{slot.innerHTML=`<div class="cmv-heading"><h2>${esc(tr('subtitles'))}</h2>${iconButton('subtitle-common-open',tr('subtitleCommonSettings'),'settings-2',busy())}</div><p class="cmv-muted">${esc([tr(subtitleSettings().mode==='burn'?'subtitleMode_burn':'subtitleMode_off'),count?tr('subtitleSceneOverrides',{count}):''].filter(Boolean).join(' · '))}</p>`;});
     if(subtitleDialog?.isConnected){
       const editor=subtitleDialog.querySelector('[data-cmv-subtitle-dialog-body]'),active=host.ownerDocument.activeElement;
-      if(!editor.contains(active)||!active.matches('input,select'))editor.innerHTML=subtitlesMarkup();
+      if(!editor.contains(active)||!active.matches('input,select')||active.matches('select[data-cmv-caption="effects.enter"],select[data-cmv-caption="effects.exit"]'))editor.innerHTML=subtitlesMarkup();
       updateSubtitleSpecimen();
     }
   }
@@ -430,10 +441,17 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     if(JSON.stringify(map[id]||{})===JSON.stringify(state.work.sceneSubtitles?.[id]||{}))return;
     state.work.sceneSubtitles=map;sceneSubtitlePatches={...sceneSubtitlePatches,[id]:Object.keys(value).length?value:null};delete keys.inspector;edited({subtitlesOnly:true});syncSectionSubtitle();
   }
+  function updateSubtitleField(target,key,value) {
+    if(key.startsWith('effects.')){const name=key.slice(8),effects={...target.effects};if(value==='inherit')delete effects[name];else effects[name]=value;if(Object.keys(effects).length)target.effects=effects;else delete target.effects;}
+    else if(value==='inherit'){delete target[key];if(key==='position')delete target.placement;}else{target[key]=value;if(key==='position'&&value!=='custom')delete target.placement;}
+    return target;
+  }
   function setSubtitleField(node,key,value) {
-    if(busy())return;const scope=node.closest('[data-cmv-caption-scope]'),id=scope?.dataset.scene;
-    if(id){const patch={...state.work.sceneSubtitles?.[id]};if(value==='inherit'){delete patch[key];if(key==='position')delete patch.placement;}else{patch[key]=value;if(key==='position'&&value!=='custom')delete patch.placement;}setSceneSubtitles(id,patch);}
-    else {const next=normalizeMusicVideoSubtitleSettings({...subtitleSettings(),[key]:value});if(JSON.stringify(next)===JSON.stringify(subtitleSettings()))return;state.work.subtitles=next;commonSubtitleDirty=true;delete keys.inspector;edited({subtitlesOnly:true});syncSectionSubtitle();}
+    if(busy())return;const scope=node.closest('[data-cmv-caption-scope]'),id=scope?.dataset.scene,current=id?sceneSubtitleSettings(id):subtitleSettings();
+    const target=updateSubtitleField(id?{...state.work.sceneSubtitles?.[id]}:{...subtitleSettings()},key,value);
+    if(['effects.enter','effects.exit'].includes(key)&&value!=='inherit'&&value!=='none'){const duration=key==='effects.enter'?'fadeIn':'fadeOut';if(current[duration]===0)target[duration]=.6;}
+    if(id)setSceneSubtitles(id,target);
+    else {const next=normalizeMusicVideoSubtitleSettings(target);if(JSON.stringify(next)===JSON.stringify(subtitleSettings()))return;state.work.subtitles=next;commonSubtitleDirty=true;delete keys.inspector;edited({subtitlesOnly:true});syncSectionSubtitle();}
   }
   function inspectorMarkup(row) {
     const index=sceneIndex(row.id),rows=sceneRows(state.work),execution=executionScene(state.work,row.id),status=sceneStatus(row.id),kind=sceneKindOf(row,index,presentation()),explicit=row.kind;
@@ -498,18 +516,61 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     const boxWidth=rect.width||video.clientWidth||width,boxHeight=rect.height||video.clientHeight||height,scale=Math.min(boxWidth/width,boxHeight/height);
     return {width,height,scale,left:rect.left+(boxWidth-width*scale)/2,top:rect.top+(boxHeight-height*scale)/2,pictureWidth:width*scale,pictureHeight:height*scale};
   }
+  function clearEffectMasks() {
+    for(const entry of effectMasks.values()){entry.cancelTimer?.();entry.abort?.();}effectMasks.clear();effectPreviewStatus='';
+  }
+  function paintEffectStatus() {
+    if(!host)return;for(const slot of host.querySelectorAll('[data-cmv-effect-status]')){slot.hidden=!effectPreviewStatus;slot.dataset.state=effectPreviewStatus;slot.querySelector('span').textContent=tr(effectPreviewStatus==='error'?'subtitleEffectError':'subtitleEffectLoading');slot.querySelector('button').hidden=effectPreviewStatus!=='error';}
+  }
+  function setEffectPreviewStatus(value) {if(effectPreviewStatus===value)return;effectPreviewStatus=value;paintEffectStatus();}
+  function ensureEffectMask(cue,geometry) {
+    const value=cue.settings,key=JSON.stringify([state.work.id,state.work.source.revision,cue.text,value.fontId,value.preset,value.fontSize,geometry.width,geometry.height]);
+    let entry=effectMasks.get(key);if(entry?.state==='stale'&&entry.revision!==state.work.revision){effectMasks.delete(key);entry=null;}
+    if(entry)return entry;
+    for(const [oldKey,old]of effectMasks)if(old.state==='pending'){old.cancelTimer?.();effectMasks.delete(oldKey);}
+    while(effectMasks.size>=8){const oldest=[...effectMasks].find(([,item])=>!['pending','loading'].includes(item.state));if(!oldest)break;effectMasks.delete(oldest[0]);}
+    const own=epoch,id=state.work.id,revision=state.work.revision,win=view(),at=(cue.start+cue.end)/2;
+    entry={state:'pending',revision};effectMasks.set(key,entry);
+    const timer=win.setTimeout(()=>{
+      entry.state='loading';entry.cancelTimer=null;const ownController=new win.AbortController(),abort=()=>ownController.abort();entry.abort=abort;
+      const parentSignal=controller?.signal;parentSignal?.addEventListener('abort',abort,{once:true});
+      void (async()=>{try{
+        const query=new URLSearchParams({revision:String(revision),at:String(at),fontId:value.fontId,preset:value.preset,fontSize:String(value.fontSize),width:String(geometry.width),height:String(geometry.height)});
+        const data=await request('/api/music-video/works/'+encodeURIComponent(id)+'/subtitle-mask?'+query,undefined,{signal:ownController.signal});
+        if(own!==epoch||!host)return;
+        if(data.revision!==revision||data.canvas?.width!==geometry.width||data.canvas?.height!==geometry.height||!Number.isInteger(data.width)||!Number.isInteger(data.height)||typeof data.rgbaBase64!=='string'||typeof data.signature!=='string'||!(data.cue?.start<=at&&data.cue?.end>at))throw new Error('The effect preview does not match its source.');
+        const binary=win.atob(data.rgbaBase64),bytes=new Uint8ClampedArray(binary.length);for(let index=0;index<binary.length;index++)bytes[index]=binary.charCodeAt(index);
+        entry.mask=prepareMusicVideoSubtitleEffectMask({width:data.width,height:data.height,data:bytes,textBox:data.textBox,signature:data.signature});entry.state='ready';
+      }catch(problem){if(problem.name==='AbortError'||own!==epoch)return;entry.state=problem.status===409?'stale':'error';}
+      finally{entry.abort=null;parentSignal?.removeEventListener('abort',abort);if(own===epoch&&host){syncSectionSubtitle();syncFinalSubtitles();paintEffectStatus();}}})();
+    },120);entry.cancelTimer=()=>win.clearTimeout(timer);return entry;
+  }
+  function hideEffectCanvas(node) {const drawing=effectCanvases.get(node);if(drawing)drawing.canvas.hidden=true;node.classList.remove('is-effect-text');}
+  function drawSubtitleEffect(node,video,cue,at,geometry,style) {
+    hideEffectCanvas(node);if(!cue||!hasSubtitleEffects(cue.settings)){setEffectPreviewStatus('');return;}
+    const entry=ensureEffectMask(cue,geometry);if(entry.state!=='ready'){setEffectPreviewStatus(entry.state==='error'?'error':'loading');return;}
+    try{
+      let drawing=effectCanvases.get(node);if(!drawing){const canvas=host.ownerDocument.createElement('canvas');canvas.className='cmv-subtitle-effect';canvas.setAttribute('aria-hidden','true');canvas.hidden=true;node.before(canvas);const context=canvas.getContext('2d');if(!context)throw new Error('Canvas unavailable');drawing={canvas,context};effectCanvases.set(node,drawing);}
+      const mask=entry.mask,{canvas,context}=drawing;if(canvas.width!==mask.width||canvas.height!==mask.height||!drawing.image){canvas.width=mask.width;canvas.height=mask.height;drawing.image=context.createImageData(mask.width,mask.height);}
+      renderMusicVideoSubtitleEffectFrame({mask,cue,at,output:drawing.image.data});context.putImageData(drawing.image,0,0);
+      const parent=logicalRect(node.parentElement),scale=geometry.scale,box=mask.textBox,anchor=style.anchor==='bottom'?1:style.anchor==='center'?.5:0;
+      const left=geometry.left-parent.left+style.position.x*scale-(box.width/2+box.left)*scale,top=geometry.top-parent.top+style.position.y*scale-(box.height*anchor+box.top)*scale;
+      Object.assign(canvas.style,{left:`${left}px`,top:`${top}px`,width:`${mask.width*scale}px`,height:`${mask.height*scale}px`,opacity:'1',clipPath:`inset(${Math.max(0,geometry.top-parent.top-top)}px ${Math.max(0,left+mask.width*scale-(geometry.left-parent.left+geometry.pictureWidth))}px ${Math.max(0,top+mask.height*scale-(geometry.top-parent.top+geometry.pictureHeight))}px ${Math.max(0,geometry.left-parent.left-left)}px)`});canvas.hidden=false;
+      Object.assign(node.style,{width:`${box.width*scale}px`,height:`${box.height*scale}px`,color:'transparent',WebkitTextStroke:'0 transparent',textShadow:'none',opacity:'1'});node.classList.add('is-effect-text');setEffectPreviewStatus('');
+    }catch{entry.state='error';hideEffectCanvas(node);setEffectPreviewStatus('error');}
+  }
   function applySubtitle(node,video,at,enabled=true) {
     if(!node||!video)return;
-    if(!state.work){node.hidden=true;node.textContent='';return;}
+    if(!state.work){node.hidden=true;node.textContent='';hideEffectCanvas(node);return;}
     const cue=enabled&&subtitleAvailable()?musicVideoSubtitleAt(subtitlePlan().cues,at):null;
     if(node.textContent!==(cue?.text||''))node.textContent=cue?.text||'';node.hidden=!cue;
     const value=cue?.settings||subtitleSettings(),geometry=captionGeometry(video),{width,height,scale}=geometry;
     const style=musicVideoSubtitleStyle(value,{width,height}),parent=logicalRect(node.parentElement),left=geometry.left-parent.left,top=geometry.top-parent.top;
-    Object.assign(node.style,style.css||{}, {left:`${left+style.position.x*scale}px`,top:`${top+style.position.y*scale}px`,bottom:'auto',right:'auto',width:`${style.maxWidth*scale}px`,maxWidth:'none',fontSize:`${style.fontSize*scale}px`,letterSpacing:`${style.letterSpacing*scale}px`,fontWeight:String(style.fontWeight),lineHeight:String(style.lineHeight),color:style.color,textAlign:'center',whiteSpace:'pre-line',transform:`translate(-50%,${style.anchor==='bottom'?'-100%':style.anchor==='center'?'-50%':'0'})`,WebkitTextStroke:`${style.outline*scale*2}px ${style.outlineColor}`,textShadow:`${style.shadow*scale}px ${style.shadow*scale}px 0 ${style.shadowColor}`});
+    Object.assign(node.style,style.css||{}, {left:`${left+style.position.x*scale}px`,top:`${top+style.position.y*scale}px`,bottom:'auto',right:'auto',height:'auto',width:`${style.maxWidth*scale}px`,maxWidth:'none',fontSize:`${style.fontSize*scale}px`,letterSpacing:`${style.letterSpacing*scale}px`,fontWeight:String(style.fontWeight),lineHeight:String(style.lineHeight),color:style.color,textAlign:'center',whiteSpace:'pre-line',transform:`translate(-50%,${style.anchor==='bottom'?'-100%':style.anchor==='center'?'-50%':'0'})`,WebkitTextStroke:`${style.outline*scale*2}px ${style.outlineColor}`,textShadow:`${style.shadow*scale}px ${style.shadow*scale}px 0 ${style.shadowColor}`});
     node.style.opacity=String(cue?musicVideoSubtitleOpacity(cue,at):0);node.classList.toggle('is-positionable',Boolean(cue&&!busy()&&cue.sceneId));node.dataset.captionScene=cue?.sceneId||'';node.title=tr('subtitleDragHelp');
-    const font=subtitleFonts.find(row=>row.id===value.fontId);node.style.fontFamily=font?`"${font.browserFamily}", sans-serif`: 'sans-serif';loadSubtitleFont(value.fontId);
+    const font=subtitleFonts.find(row=>row.id===value.fontId);node.style.fontFamily=font?`"${font.browserFamily}", sans-serif`: 'sans-serif';loadSubtitleFont(value.fontId);drawSubtitleEffect(node,video,cue,at,geometry,style);
   }
-  function syncSectionSubtitle() {if(host)applySubtitle(host.querySelector('[data-cmv-subtitle]'),host.querySelector('[data-cmv-preview-video]'),audio()?.currentTime||0);}
+  function syncSectionSubtitle() {if(host&&state.view!=='final')applySubtitle(host.querySelector('[data-cmv-subtitle]'),host.querySelector('[data-cmv-preview-video]'),audio()?.currentTime||0);}
   function syncFinalSubtitles() {
     if(!host||state.view!=='final'){caf(finalSubtitleFrame);finalSubtitleFrame=0;return;}
     const video=host.querySelector('[data-cmv-final-video]'),node=host.querySelector('[data-cmv-final-subtitle]'),selected=selectedExport(),burned=selected?.subtitles?.mode==='burn',preview=Boolean(video)&&subtitlePlan().cues.length>0&&!burned;
@@ -617,7 +678,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     if(sceneRows(state.work).length&&!sceneRows(state.work).some(row=>row.id===state.sceneId)){state.sceneId=sceneRows(state.work)[0].id;state.groupIndex=groupOf(state.sceneId);}
     const aspect=Number(settings().width)>0&&Number(settings().height)>0?`${settings().width} / ${settings().height}`:'16 / 9';host.querySelector('.cmv-workspace').style.setProperty('--cmv-aspect',aspect);host.querySelector('.cmv-workspace').style.setProperty('--cmv-ratio',String(Number(settings().width)>0&&Number(settings().height)>0?settings().width/settings().height:16/9));
     if(lyrics()?.lines?.length)void ensureSubtitleFonts();
-    paintSubtitleSummary();analyzeSource();paintTimelineHead();paintTracks();paintSteps();paintCast();paintPresentation();paintSettings();paintCenter();paintInspector();
+    paintSubtitleSummary();analyzeSource();paintTimelineHead();paintTracks();paintSteps();paintCast();paintPresentation();paintSettings();paintCenter();paintInspector();paintEffectStatus();
     const concept=host.querySelector('[data-cmv-concept]');if(concept!==host.ownerDocument.activeElement&&concept.value!==(state.work.concept||''))concept.value=state.work.concept || '';
     const models=(state.ai?.models || []).filter(item=>item.installed===true&&item.provider!=='comfy'),chooser=host.querySelector('[data-cmv-ai-model]'),modelMarkup=`<option value="">${esc(tr('defaultAi'))}</option>`+models.map(item=>`<option value="${esc(item.id)}">${esc(item.name || item.id)}</option>`).join('');if(chooser.innerHTML!==modelMarkup)chooser.innerHTML=modelMarkup;chooser.value=state.modelId;chooser.disabled=busy();
     for(const control of host.querySelectorAll('[data-cmv-setting],[data-cmv-presentation],[data-cmv-recipe],[data-cmv-profile],[data-cmv-concept]'))control.disabled=busy();
@@ -785,9 +846,11 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     if(name==='subtitle-font-retry'){subtitleFontError='';subtitleFonts=[];loadedSubtitleFonts.clear();await ensureSubtitleFonts();return;}
     if(name==='subtitle-download'){await downloadSubtitles(value);return;}
     if(name==='subtitle-common-open'){openSubtitleSettings();return;}
+    if(name==='subtitle-effect-retry'){clearEffectMasks();syncSectionSubtitle();syncFinalSubtitles();return;}
+    if(name==='subtitle-effect-preview'){const sceneId=element.closest('[data-cmv-caption-scope]')?.dataset.scene,cues=subtitlePlan().cues,cue=cues.find(row=>row.sceneId===(sceneId||state.sceneId))||(!sceneId?cues[0]:null);if(!cue)return;closeDialog(subtitleDialog);subtitleDialog=null;state.view='group';state.sceneId=cue.sceneId;state.groupIndex=groupOf(cue.sceneId);seek(cue.fadeStart+.001);play({start:cue.fadeStart,end:cue.fadeEnd});paint();return;}
     if(name==='subtitle-scene-reset'){setSceneSubtitles(value,null);return;}
     if(name==='subtitle-field-reset'){
-      const id=element.dataset.scene,patch={...state.work.sceneSubtitles?.[id]};delete patch[value];if(value==='position')delete patch.placement;setSceneSubtitles(id,patch);return;
+      const id=element.dataset.scene;if(id)setSceneSubtitles(id,updateSubtitleField({...state.work.sceneSubtitles?.[id]},value,'inherit'));else setSubtitleField(element,value,'inherit');return;
     }
     if(name==='subtitle-mode'||name==='subtitle-preset'){
       if(busy()||name==='subtitle-mode'&&value==='burn'&&!subtitleAvailable())return;
@@ -841,7 +904,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
       if(!node.checkValidity())return;const key=node.dataset.cmvCaption,value=node.type==='range'?node.valueAsNumber:node.value;
       setSubtitleField(node,key,value);
       const scope=node.closest('[data-cmv-caption-scope]'),id=scope?.dataset.scene,resolved=id?sceneSubtitleSettings(id):subtitleSettings();
-      for(const output of scope?.querySelectorAll('[data-cmv-caption-output]')||[]){const field=output.dataset.cmvCaptionOutput;output.textContent=field.startsWith('fade')?Number(resolved[field]).toFixed(2)+'s':resolved[field];}return;
+      for(const output of scope?.querySelectorAll('[data-cmv-caption-output]')||[]){const field=output.dataset.cmvCaptionOutput;output.textContent=field.startsWith('fade')?Number(resolved[field]).toFixed(2)+'s':field==='effects.intensity'?Math.round(subtitleEffects(resolved).intensity*100)+'%':subtitleField(resolved,field);}return;
     }
     if(node.matches('[data-cmv-scene-note]')){state.notes={...state.notes,[node.dataset.cmvSceneNote]:node.value};return;}
     if(node.matches('[data-cmv-concept]')){state.work.concept=node.value;edited();return;}
@@ -893,7 +956,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     try{if(pendingAsset){const assetId=pendingAsset;pendingAsset='';await createFromAsset(assetId);}else if(pendingWork){const id=pendingWork;pendingWork='';await activate(id);}else if(state.activeId)await activate(state.activeId);}catch(problem){report(problem);}
     if(own===epoch)timer=setInterval(()=>void poll(),pollMs);
   }
-  function unmount() {aiSetup.close({notify:false,restoreFocus:false});stopPlayback();++epoch;clearTimeout(saveTimer);clearInterval(timer);closeSongPicker();closeDialog(castPicker);castPicker=null;closeDialog(subtitleDialog);subtitleDialog=null;subtitleDrag=null;imagePicker.unmount();subtitleResize?.disconnect();subtitleResize=null;subtitleFontPromise=null;controller?.abort();controller=null;host=null;for(const key of Object.keys(keys))delete keys[key];cutDrag=null;if(state.dirty)void flush().catch(()=>{});}
+  function unmount() {aiSetup.close({notify:false,restoreFocus:false});stopPlayback();++epoch;clearTimeout(saveTimer);clearInterval(timer);closeSongPicker();closeDialog(castPicker);castPicker=null;closeDialog(subtitleDialog);subtitleDialog=null;subtitleDrag=null;clearEffectMasks();imagePicker.unmount();subtitleResize?.disconnect();subtitleResize=null;subtitleFontPromise=null;controller?.abort();controller=null;host=null;for(const key of Object.keys(keys))delete keys[key];cutDrag=null;if(state.dirty)void flush().catch(()=>{});}
   function openAsset(value) {const assetId=typeof value==='string'?value:value?.assetId;if(!opaque(assetId)||busy())return false;pendingAsset=assetId;pendingWork='';navigate('director','music-video');return true;}
   function openWork(value) {const id=typeof value==='string'?value:value?.workId;if(!opaque(id)||busy())return false;pendingWork=id;pendingAsset='';navigate('director','music-video');return true;}
   return {mount,unmount,openAsset,openWork,flush,refresh};
