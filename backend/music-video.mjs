@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { normalizeMusicVideoPresentation, compileMusicVideoScenePrompt } from './music-video-plan.mjs';
 import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
+import { alignLyricsToWindows, lyricLanguage, MUSIC_VIDEO_ASR_MODELS } from './music-video-lyrics.mjs';
 
 const PREFIX = '/api/music-video';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const FILE = /^[a-f0-9-]{36}\.json$/;
 const LIVE = new Set(['running', 'stopping']);
-const PENDING_OPERATION = new Set(['planning', 'generating', 'assembling', 'stopping']);
+const PENDING_OPERATION = new Set(['planning', 'generating', 'assembling', 'stopping', 'transcribing']);
 const MAX_SCENES = 96;
 const MAX_BYTES = 4 * 1024 * 1024;
 const clone = value => structuredClone(value);
@@ -43,7 +44,9 @@ export function musicVideoRecentPreview(work,project){
   }
   return null;
 }
-const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'guideSourceId', 'refImageSize', 'samplingProfileId', 'output', 'generateAudio']);
+// Mirrors the ordinary video settings. Preflight returns the admitted native
+// settings (for example decodingProfileId), which must stay saveable.
+const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'guideSourceId', 'guideAudioSourceId', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'contextWindows', 'output', 'generateAudio']);
 
 function settings(value = {}) {
   if (!plain(value) || Object.keys(value).some(key => !SETTINGS.has(key)) || JSON.stringify(value).length > 96000) throw fail(400, 'Provide ordinary video model and generation settings, without a graph.');
@@ -70,13 +73,65 @@ function musicSource(value, assetId) {
 // Only timing is mechanical: the writer supplies visual scenes, never revised
 // song length or invented beat/word alignment. Native generation may be longer
 // than its displayed trim to satisfy the selected model's frame lattice.
-export function allocateMusicVideoScenes({ duration, settings: input, recipe, maxScenes = MAX_SCENES }) {
+function nativeLattice(input, recipe) {
   const fps = input.fps ?? recipe.defaults?.fps, bounds = recipe.limits?.frames;
   if (!Number.isFinite(fps) || fps <= 0 || !bounds || !Number.isFinite(bounds.min) || !Number.isFinite(bounds.max)
     || !Number.isFinite(bounds.step) || bounds.step <= 0) throw fail(409, 'The selected video model does not expose usable native frame limits.');
+  const offset = bounds.offset ?? 1, native = frames => Math.max(bounds.min, offset + Math.ceil((frames - offset) / bounds.step - 1e-9) * bounds.step);
+  return { fps, bounds, native };
+}
+
+export const MIN_MUSIC_VIDEO_SCENE_SECONDS = 1;
+
+// A person may move the cuts between already issued scenes. The song length,
+// scene identities, order and authored directions stay fixed; each new length
+// is snapped to a whole frame and generated on the model's native lattice,
+// then trimmed back to its displayed length exactly as automatic timing is.
+export function retimeMusicVideoScenes({ scenes, timing, duration, settings: input, recipe, retained = null }) {
+  const { fps, bounds, native } = nativeLattice(input, recipe);
+  if (!Array.isArray(timing) || timing.length !== scenes.length || timing.some((row, index) => !plain(row) || row.id !== scenes[index].id
+    || Object.keys(row).some(key => !['id', 'end'].includes(key)) || !Number.isFinite(row.end))) throw fail(400, 'Provide one end time for every scene, in the existing scene order.');
+  let start = 0;
+  return scenes.map((scene, index) => {
+    const last = index === scenes.length - 1, end = last ? duration : Math.round(timing[index].end * fps) / fps;
+    if (last && Math.abs(timing[index].end - duration) > 0.5 / fps) throw fail(400, 'The last scene must end with the song.');
+    const length = end - start;
+    if (!(length >= MIN_MUSIC_VIDEO_SCENE_SECONDS - 1e-6)) throw fail(400, `Each scene needs at least ${MIN_MUSIC_VIDEO_SCENE_SECONDS} second, and cuts must stay in order inside the song.`);
+    // A shorter cut with a finished take keeps that longer native length, so
+    // the take is trimmed instead of rendered again. Scenes without a take, or
+    // cuts longer than their take, get the shortest native length that fits.
+    const needed = Math.ceil(length * fps - 1e-7), keep = !retained || retained.has(scene.id);
+    const frames = keep && scene.frames >= needed && scene.frames <= bounds.max && native(scene.frames) === scene.frames ? scene.frames : native(needed);
+    if (frames > bounds.max) throw fail(400, `Scene ${index + 1} is longer than the selected model can generate (${Math.floor(bounds.max / fps * 10) / 10} seconds). Shorten it or move the cut.`);
+    const next = { ...scene, start, end, duration: length, frames }; start = end; return next;
+  });
+}
+
+// Splitting keeps the left scene's identity, direction and any finished take
+// (trimmed shorter); the new right scene starts from the same direction.
+// Merging keeps the earlier scene and needs a new take for the longer cut.
+export function splitMusicVideoScene({ scenes, id, at, settings: input, recipe, retained = null }) {
+  const { fps } = nativeLattice(input, recipe), index = scenes.findIndex(scene => scene.id === id), scene = scenes[index];
+  if (!scene || !Number.isFinite(at)) throw fail(400, 'Choose a scene and a split time inside it.');
+  if (scenes.length >= MAX_SCENES) throw fail(413, `A music video can have at most ${MAX_SCENES} scenes.`);
+  const cut = Math.round(at * fps) / fps;
+  if (cut - scene.start < MIN_MUSIC_VIDEO_SCENE_SECONDS - 1e-6 || scene.end - cut < MIN_MUSIC_VIDEO_SCENE_SECONDS - 1e-6) throw fail(400, `Both parts need at least ${MIN_MUSIC_VIDEO_SCENE_SECONDS} second.`);
+  const right = { ...clone(scene), id: randomUUID(), title: `${scene.title} · 2`.slice(0, 160) };
+  const next = [...scenes.slice(0, index), { ...scene }, right, ...scenes.slice(index + 1)].map((row, order) => ({ ...row, index: order }));
+  return retimeMusicVideoScenes({ scenes: next, timing: next.map(row => ({ id: row.id, end: row.id === scene.id ? cut : row.end })), duration: scenes.at(-1).end, settings: input, recipe, retained });
+}
+
+export function mergeMusicVideoScenes({ scenes, id, settings: input, recipe, retained = null }) {
+  const index = scenes.findIndex(scene => scene.id === id);
+  if (index < 0 || index === scenes.length - 1) throw fail(400, 'Choose a scene that has a following scene to merge with.');
+  const next = scenes.filter((_, order) => order !== index + 1).map((row, order) => ({ ...row, index: order }));
+  return retimeMusicVideoScenes({ scenes: next, timing: next.map((row, order) => ({ id: row.id, end: order === index ? scenes[index + 1].end : row.end })), duration: scenes.at(-1).end, settings: input, recipe, retained });
+}
+
+export function allocateMusicVideoScenes({ duration, settings: input, recipe, maxScenes = MAX_SCENES }) {
+  const { fps, bounds, native } = nativeLattice(input, recipe);
   const requested = input.frames ?? recipe.defaults?.frames;
   if (!Number.isSafeInteger(requested) || requested < bounds.min || requested > bounds.max) throw fail(400, 'Choose a scene length inside the selected model’s native range.');
-  const offset = bounds.offset ?? 1, native = frames => Math.max(bounds.min, offset + Math.ceil((frames - offset) / bounds.step - 1e-9) * bounds.step);
   if (native(requested) !== requested) throw fail(400, 'Choose a scene frame count aligned to the selected model.');
   const totalFrames = Math.ceil(duration * fps - 1e-7), count = Math.max(1, Math.ceil(totalFrames / requested));
   if (count > maxScenes) throw fail(413, `This music video needs ${count} scenes. Choose longer supported scenes to fit the current ${maxScenes}-scene limit.`);
@@ -99,11 +154,15 @@ const planSettingsKey = work => {
     ...(digest(presentation) === digest(defaults) ? {} : { presentation }) });
 };
 const currentPromptPrefix = (work, scene) => compileMusicVideoScenePrompt('', work.presentation, scene.index,
-  { visualInput: work.settings.mode || 'text', referenceImageCount: work.settings.recipeId === 'fasth3-omni' ? work.settings.referenceSourceIds?.length || 0 : 0 });
+  { kind: scene.kind, visualInput: work.settings.mode || 'text', referenceImageCount: work.settings.recipeId === 'fasth3-omni' ? work.settings.referenceSourceIds?.length || 0 : 0 });
 const baseSceneSettings = (work, scene) => ({ ...clone(work.settings), prompt: scene.prompt, frames: scene.frames, generateAudio: false,
   output: { ...clone(work.settings.output || {}), format: 'mp4' } });
 const comparableSettings = value => {
   const result = clone(value || {}); delete result.seed;
+  // Music video clips are silent; the audio VAE only encodes a fixed
+  // soundtrack and the native admission fills an empty saved slot with the
+  // installed default. That filled name is not a different scene request.
+  if (result.generateAudio !== true && result.models) delete result.models.audioVae;
   // Ordinary project drafts can keep an empty optional image slot while the
   // native compiler omits it. Both describe the same conditioning. Preserve
   // every nonempty source identity so real reference changes still go stale.
@@ -131,12 +190,39 @@ function scenePromptPrefix(work, scene, project) {
   // authored prompt directly, including ordinary starting-image generation.
   return digest(normalizeMusicVideoPresentation(work.presentation)) === digest(normalizeMusicVideoPresentation()) ? '' : currentPromptPrefix(work, scene);
 }
-const sceneSettings = (work, scene, project) => ({ ...baseSceneSettings(work, scene), prompt: scenePromptPrefix(work, scene, project) + scene.prompt });
+// Lip sync fixes this scene's slice of the original song as the generated
+// soundtrack (H3 audio guide from frame 0), so mouths follow the real vocal.
+const LIP_SYNC_MAX_SECONDS = 15, LIP_SYNC_MIN_SECONDS = 2;
+export function lipSyncSegment(work, scene) {
+  const fps = work.settings.fps || 24, start = scene.start, end = Math.min(work.source.duration, start + scene.frames / fps, start + LIP_SYNC_MAX_SECONDS);
+  return end - start >= LIP_SYNC_MIN_SECONDS ? { start: Number(start.toFixed(4)), end: Number(end.toFixed(4)) } : null;
+}
+const lipSyncSource = (work, scene) => { const segment = scene.lipSync === true ? lipSyncSegment(work, scene) : null;
+  return segment && scene.guideAudio?.start === segment.start && scene.guideAudio?.end === segment.end && ID.test(scene.guideAudio.sourceId || '') ? scene.guideAudio.sourceId : null; };
+const sceneSettings = (work, scene, project) => { const guideAudioSourceId = lipSyncSource(work, scene);
+  return { ...baseSceneSettings(work, scene), prompt: scenePromptPrefix(work, scene, project) + scene.prompt, ...(guideAudioSourceId ? { guideAudioSourceId } : {}) }; };
+
+// Lyric lines estimated for the current recording. A scene's lyrics are the
+// lines that start inside it, plus a line still being sung when it begins.
+const currentLyrics = work => work.lyrics?.sourceRevision === work.source.revision && Array.isArray(work.lyrics.lines) ? work.lyrics : null;
+export function musicVideoSceneLyrics(work, scene) {
+  const lyrics = currentLyrics(work); if (!lyrics) return null;
+  return lyrics.lines.filter(line => line.start >= scene.start - 0.3 && line.start < scene.end - 0.3 || line.start < scene.start - 0.3 && line.end > scene.start + 1).map(line => line.text).join('\n');
+}
+// A cast is the Character Studio identity whose approved pictures became the
+// video references. It is display and reuse metadata; settings stay the truth.
+function normalizeCast(value) {
+  if (value === null) return null;
+  if (!plain(value) || Object.keys(value).some(key => !['characterId', 'name', 'references'].includes(key)) || !Array.isArray(value.references) || value.references.length > 9) throw fail(400, 'Choose a character and up to nine of its pictures.');
+  return { characterId: identifier(value.characterId, 'character'), name: text(value.name, 'character name', 160).trim() || 'Character',
+    references: value.references.map(row => { if (!plain(row) || Object.keys(row).some(key => !['view', 'assetId', 'sourceId'].includes(key))) throw fail(400, 'Choose valid character pictures.');
+      return { view: text(row.view, 'picture view', 40), assetId: identifier(row.assetId, 'character picture'), sourceId: identifier(row.sourceId, 'video reference') }; }) };
+}
 
 // This service owns only the music-video work and its handoff. Native queue,
 // cancellation, completed takes, media validation, FFmpeg and asset indexing
 // remain with the existing ordinary Video project lifecycle.
-export async function createMusicVideo({ directory, videoProjects, videoCatalog, videoPreflight, inspectMusicAsset, planner,
+export async function createMusicVideo({ directory, videoProjects, videoCatalog, videoPreflight, inspectMusicAsset, planner, songSegment, lyricsOwner,
   onActivity = () => {}, pollMs = 1000, persistRename = rename, referenceMutation = task => task() } = {}) {
   if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   if (!directory || !videoProjects || typeof videoCatalog !== 'function' || typeof videoPreflight !== 'function'
@@ -207,8 +293,9 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     const scenes = (work.plan?.scenes || []).map(scene => {
       const videoScene = project?.scenes?.find(value => value.id === scene.id), selected = selectedTake(videoScene), index = outputIndex(selected);
       const stale = index >= 0 && comparableSettings(selected.settings) !== comparableSettings(sceneSettings(work, scene, project));
-      const inRun = LIVE.has(project?.run?.status) && project.run.sceneIds?.includes(scene.id) && selected?.runId !== project.run.id;
-      return { ...clone(scene), status: stale ? 'stale' : inRun ? project.run.currentSceneId === scene.id ? 'running' : 'queued'
+      const waiting = workers.get(work.id)?.pending?.includes(scene.id) && !(index >= 0 && comparableSettings(selected.settings) === comparableSettings(sceneSettings(work, scene, project)));
+      const inRun = waiting || LIVE.has(project?.run?.status) && project.run.sceneIds?.includes(scene.id) && selected?.runId !== project.run.id;
+      return { ...clone(scene), status: stale ? 'stale' : inRun ? project?.run?.currentSceneId === scene.id && LIVE.has(project.run.status) ? 'running' : 'queued'
         : index >= 0 ? 'complete' : selected?.status || 'pending',
         selectedCandidateId: videoScene?.selectedCandidateId || null, promptId: selected?.promptId || null,
         url: index >= 0 ? selected.files[index].url || '' : '', files: clone(selected?.files || []), takes: clone(videoScene?.candidates || []),
@@ -270,15 +357,27 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   }
   async function save(id, body) {
     const expected = revision(body);
-    if (Object.keys(body).some(key => !['revision', 'name', 'concept', 'settings', 'executionBinding', 'plan', 'scenes', 'presentation'].includes(key))) throw fail(400, 'Provide editable music video settings.');
+    if (Object.keys(body).some(key => !['revision', 'name', 'concept', 'settings', 'executionBinding', 'plan', 'scenes', 'presentation', 'timing', 'split', 'merge', 'cast'].includes(key))) throw fail(400, 'Provide editable music video settings.');
+    const cast = body.cast === undefined ? undefined : normalizeCast(body.cast);
     if (workers.has(id)) throw fail(409, 'Stop music video production before changing its inputs.');
     const currentProject = await projectFor(owned(id)); if (active(currentProject)) throw fail(409, 'Stop the current generation before changing this music video.');
+    let timingRecipe = null;
+    const retained = new Set((currentProject?.scenes || []).filter(scene => outputIndex(selectedTake(scene)) >= 0).map(scene => scene.id));
+    const rebaseWanted = Boolean(owned(id).plan && (body.settings !== undefined || body.concept !== undefined || body.presentation !== undefined));
+    if (body.timing !== undefined || body.split !== undefined || body.merge !== undefined || rebaseWanted) {
+      const recipeId = body.settings?.recipeId ?? owned(id).settings.recipeId, onlyRebase = body.timing === undefined && body.split === undefined && body.merge === undefined;
+      let catalog = null; try { catalog = await videoCatalog(owned(id).environmentId); } catch (error) { if (!onlyRebase) throw error; }
+      timingRecipe = catalog?.recipes?.find(recipe => recipe.id === recipeId) || null;
+      if (!timingRecipe && !rebaseWanted) throw fail(409, 'Select a supported video model before changing scene lengths.');
+    }
     const saved = await update(id, work => {
       if (workers.has(id)) throw fail(409, 'Stop music video production before changing its inputs.');
       if (body.name !== undefined) work.name = text(body.name, 'music video name', 160).trim() || work.name;
       if (body.concept !== undefined) work.concept = text(body.concept, 'visual direction', 4000);
       if (body.presentation !== undefined) work.presentation = normalizeMusicVideoPresentation(body.presentation);
+      const priorRecipeId = work.settings.recipeId;
       if (body.settings !== undefined) work.settings = settings(body.settings);
+      if (cast !== undefined) { if (cast) work.cast = cast; else delete work.cast; }
       if (body.executionBinding !== undefined) { if (!plain(body.executionBinding) || JSON.stringify(body.executionBinding).length > 8192) throw fail(400, 'Provide the current execution binding.'); work.executionBinding = clone(body.executionBinding); }
       if (body.plan !== undefined) {
         const issued = work.previewPlan?.id === body.plan.id ? work.previewPlan : work.plan;
@@ -289,11 +388,51 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
         if (!work.plan || !Array.isArray(body.scenes)) throw fail(400, 'Choose existing music video scenes to edit.');
         const ids = new Set();
         for (const row of body.scenes) { if (!plain(row) || ids.has(row.id)) throw fail(400, 'Choose each scene once.'); ids.add(row.id); const scene = work.plan.scenes.find(scene => scene.id === row.id); if (!scene) throw fail(400, 'Choose a scene from this music video.');
-          if (row.prompt !== undefined) { scene.prompt = text(row.prompt, 'scene prompt', 16000).trim(); if (!scene.prompt) throw fail(400, 'Each scene needs a visual direction.'); }
+          // A directly authored scene may stay empty until it is written;
+          // generation refuses an empty scene instead.
+          if (row.prompt !== undefined) { const prompt = text(row.prompt, 'scene prompt', 16000).trim(); if (prompt !== scene.prompt) work.plan.authored = true; scene.prompt = prompt; }
           if (row.title !== undefined) scene.title = text(row.title, 'scene title', 160).trim() || scene.title;
-          if (Object.keys(row).some(key => !['id', 'prompt', 'title'].includes(key))) throw fail(400, 'Edit the existing scene title and prompt.');
+          if (row.lipSync !== undefined) { if (typeof row.lipSync !== 'boolean') throw fail(400, 'Choose whether this scene uses lip sync.'); if (row.lipSync !== (scene.lipSync === true)) work.plan.authored = true; scene.lipSync = row.lipSync; }
+          if (row.kind !== undefined && row.kind !== (scene.kind || 'auto')) {
+            if (!['auto', 'performance', 'imagery'].includes(row.kind)) throw fail(400, 'Choose performance, lyric imagery or automatic for this scene.');
+            // A new scene kind is a new direction: its issued prefix is rewritten
+            // so the scene's next take uses it and older takes become stale.
+            if (row.kind === 'auto') delete scene.kind; else scene.kind = row.kind; work.plan.authored = true;
+            scene.nativePromptPrefix = currentPromptPrefix(work, scene);
+          }
+          if (Object.keys(row).some(key => !['id', 'prompt', 'title', 'lipSync', 'kind'].includes(key))) throw fail(400, 'Edit the existing scene title, prompt, kind and lip sync.');
         }
         work.operation = null;
+      }
+      if (body.timing !== undefined) {
+        if (!work.plan) throw fail(400, 'Apply scenes before changing their lengths.');
+        if (timingRecipe.id !== work.settings.recipeId) throw fail(409, 'The video model changed. Reload the music video before changing scene lengths.');
+        const scenes = retimeMusicVideoScenes({ scenes: work.plan.scenes, timing: body.timing, duration: work.source.duration, settings: work.settings, recipe: timingRecipe, retained });
+        if (scenes.some((scene, index) => scene.end !== work.plan.scenes[index].end || scene.frames !== work.plan.scenes[index].frames)) {
+          work.plan = { ...work.plan, scenes, timingBasis: 'user-adjusted' }; work.operation = null;
+        }
+      }
+      if (body.split !== undefined || body.merge !== undefined) {
+        if (!work.plan) throw fail(400, 'Apply scenes before splitting or merging them.');
+        if (timingRecipe.id !== work.settings.recipeId) throw fail(409, 'The video model changed. Reload the music video before changing scenes.');
+        if (body.split !== undefined && (!plain(body.split) || Object.keys(body.split).some(key => !['id', 'at'].includes(key)))) throw fail(400, 'Choose a scene and a split time.');
+        if (body.merge !== undefined && (!plain(body.merge) || Object.keys(body.merge).some(key => key !== 'id'))) throw fail(400, 'Choose the scene to merge with the next one.');
+        const options = { scenes: work.plan.scenes, settings: work.settings, recipe: timingRecipe, retained };
+        let scenes = body.split !== undefined ? splitMusicVideoScene({ ...options, id: body.split.id, at: body.split.at }) : work.plan.scenes;
+        if (body.merge !== undefined) scenes = mergeMusicVideoScenes({ ...options, scenes, id: body.merge.id });
+        work.plan = { ...work.plan, scenes, timingBasis: 'user-adjusted' }; work.operation = null;
+      }
+      // Direction, cast or model settings changed under an existing plan. When
+      // the same model can still render every cut, keep the scenes and their
+      // prompts; only scenes whose generation settings changed need new takes.
+      // A plan the person shaped (cuts, prompts, kinds) is kept; an untouched
+      // AI plan is still rewritten by one-click production as before.
+      const personal = work.plan && (work.plan.authored === true || ['user-layout', 'user-adjusted'].includes(work.plan.timingBasis));
+      if (personal && work.plan.settingsFingerprint !== planSettingsKey(work) && timingRecipe && timingRecipe.id === work.settings.recipeId && priorRecipeId === work.settings.recipeId) {
+        try {
+          const scenes = retimeMusicVideoScenes({ scenes: work.plan.scenes, timing: work.plan.scenes.map(scene => ({ id: scene.id, end: scene.end })), duration: work.source.duration, settings: work.settings, recipe: timingRecipe, retained });
+          work.plan = { ...work.plan, presentation: clone(work.presentation), settingsFingerprint: planSettingsKey(work), scenes: scenes.map(scene => ({ ...scene, nativePromptPrefix: currentPromptPrefix(work, scene) })) };
+        } catch { /* The plan stays stale; scenes must be laid out again for these settings. */ }
       }
     }, { expected }); return dto(saved);
   }
@@ -312,7 +451,8 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   async function writePlan(work, body, { signal, apply = false } = {}) {
     if (active(await projectFor(work))) throw fail(409, 'Stop the current generation before making another plan.');
     await verifySource(work); check(signal); const scenes = await timings(work); check(signal);
-    const value = await planner.plan({ source: clone(work.source), scenes: clone(scenes), visualDirection: work.concept, presentation: clone(work.presentation),
+    const measured = Boolean(currentLyrics(work));
+    const value = await planner.plan({ source: clone(work.source), scenes: clone(scenes).map(scene => measured ? { ...scene, lyricInspiration: musicVideoSceneLyrics(work, scene) } : scene), lyricsMeasured: measured, visualDirection: work.concept, presentation: clone(work.presentation),
       visualInput: work.settings.mode || 'text', referenceImageCount: work.settings.recipeId === 'fasth3-omni' ? work.settings.referenceSourceIds?.length || 0 : 0, ...(body.modelId ? { modelId: body.modelId } : {}) }, { signal,
       onProgress: progress => update(work.id, next => { next.operation.progress = clone(progress); }, { bump: false }) });
     check(signal);
@@ -345,6 +485,122 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       } finally { signal?.removeEventListener('abort', aborted); if (workers.get(id) === worker) workers.delete(id); }
     })(); worker.promise = operation; return operation;
   }
+  // Direct authoring: the AI writes prompts for existing scenes without moving
+  // a single cut. Only the chosen scenes change; others keep their prompts.
+  function writerInput(work, targetIds, notes) {
+    const measured = Boolean(currentLyrics(work));
+    return { source: clone(work.source), lyricsMeasured: measured, visualDirection: work.concept, presentation: clone(work.presentation),
+      visualInput: work.settings.mode || 'text', referenceImageCount: work.settings.recipeId === 'fasth3-omni' ? work.settings.referenceSourceIds?.length || 0 : 0,
+      scenes: work.plan.scenes.map(scene => ({ id: scene.id, index: scene.index, start: scene.start, end: scene.end, duration: scene.duration, prompt: scene.prompt || '',
+        ...(scene.kind ? { kind: scene.kind } : {}), lipSync: scene.lipSync === true, ...(measured ? { lyricInspiration: musicVideoSceneLyrics(work, scene) || '' } : {}) })),
+      targetIds, ...(notes ? { notes } : {}) };
+  }
+  async function writeScenes(id, body, { signal } = {}) {
+    const expected = revision(body);
+    if (Object.keys(body).some(key => !['revision', 'sceneIds', 'onlyEmpty', 'modelId', 'note', 'apply'].includes(key))) throw fail(400, 'Choose the scenes for the local writer.');
+    if (body.note !== undefined && (typeof body.note !== 'string' || body.note.length > 600)) throw fail(400, 'Keep the note to the writer under 600 characters.');
+    if (workers.has(id)) throw fail(409, 'This music video already has an active operation.');
+    const work = owned(id); if (!work.plan) throw fail(409, 'Make scenes before writing them.');
+    let targets = body.sceneIds === undefined ? work.plan.scenes.map(scene => scene.id) : body.sceneIds;
+    if (!Array.isArray(targets) || targets.some(sceneId => !work.plan.scenes.some(scene => scene.id === sceneId)) || new Set(targets).size !== targets.length) throw fail(400, 'Choose scenes from this music video.');
+    if (body.onlyEmpty === true) targets = targets.filter(sceneId => !work.plan.scenes.find(scene => scene.id === sceneId).prompt?.trim());
+    if (!targets.length) return { written: [], work: await get(id) };
+    const notes = body.note?.trim() ? Object.fromEntries(targets.map(sceneId => [sceneId, body.note.trim()])) : undefined;
+    const controller = new AbortController(), aborted = () => controller.abort(signal.reason); signal?.addEventListener('abort', aborted, { once: true });
+    const worker = { kind: 'write', controller, promise: null }; workers.set(id, worker);
+    let admitted = false;
+    try {
+      await update(id, next => { next.operation = { id: randomUUID(), status: 'planning', phase: 'writing-scenes', startedAt: stamp(), progress: { completedScenes: 0, totalScenes: targets.length } }; }, { expected }); admitted = true;
+      const value = await planner.plan({ ...writerInput(work, targets, notes), ...(body.modelId ? { modelId: body.modelId } : {}) }, { signal: controller.signal,
+        onProgress: progress => update(id, next => { next.operation.progress = clone(progress); }, { bump: false }) });
+      check(controller.signal);
+      const written = new Map((value?.scenes || []).filter(row => targets.includes(row.id) && typeof row.prompt === 'string' && row.prompt.trim()).map(row => [row.id, row.prompt.trim()]));
+      if (written.size !== targets.length) throw fail(422, 'The local writer did not return every requested scene.');
+      if (body.apply === false) {
+        await update(id, next => { next.operation = { ...next.operation, status: 'complete', phase: 'scenes-written', finishedAt: stamp() }; }, { bump: false });
+        return { written: [...written].map(([sceneId, prompt]) => ({ sceneId, prompt })), work: await get(id) };
+      }
+      await update(id, next => { for (const scene of next.plan.scenes) if (written.has(scene.id)) scene.prompt = text(written.get(scene.id), 'scene prompt', 16000); next.plan.authored = true;
+        next.operation = { ...next.operation, status: 'complete', phase: 'scenes-written', finishedAt: stamp() }; });
+      return { written: [...written].map(([sceneId, prompt]) => ({ sceneId, prompt })), work: await get(id) };
+    } catch (error) {
+      if (admitted) await update(id, next => { next.operation = { ...next.operation, status: controller.signal.aborted ? 'canceled' : 'failed', error: error.message, finishedAt: stamp() }; }).catch(() => {});
+      throw error;
+    } finally { signal?.removeEventListener('abort', aborted); if (workers.get(id) === worker) workers.delete(id); }
+  }
+  // Scenes laid out directly from cut times (song sections and bars chosen in
+  // the browser). Prompts start empty or keep the scene they replace.
+  async function layout(id, body) {
+    const expected = revision(body);
+    if (Object.keys(body).some(key => !['revision', 'cuts', 'titles'].includes(key))) throw fail(400, 'Provide the scene cut times.');
+    if (workers.has(id)) throw fail(409, 'This music video already has an active operation.');
+    const work = clone(owned(id)); if (active(await projectFor(work))) throw fail(409, 'Stop the current generation before laying out scenes again.');
+    if (!Array.isArray(body.cuts) || body.cuts.length > MAX_SCENES - 1 || body.cuts.some(value => !Number.isFinite(value))) throw fail(400, 'Provide the scene cut times in seconds.');
+    if (body.titles !== undefined && (!Array.isArray(body.titles) || body.titles.length !== body.cuts.length + 1)) throw fail(400, 'Provide one title for each scene.');
+    await verifySource(work);
+    const catalog = await videoCatalog(work.environmentId), recipe = catalog.recipes?.find(row => row.id === work.settings.recipeId);
+    if (!recipe || !recipe.available) throw fail(409, recipe?.reason || 'Install and select a supported video model before laying out scenes.');
+    const ends = [...body.cuts, work.source.duration], scenes = ends.map((end, index) => ({ id: randomUUID(), index, start: 0, end, duration: 0, frames: 1,
+      title: text(body.titles?.[index], 'scene title', 160, `Scene ${index + 1}`).trim() || `Scene ${index + 1}`, prompt: '' }));
+    const timed = retimeMusicVideoScenes({ scenes, timing: scenes.map(scene => ({ id: scene.id, end: scene.end })), duration: work.source.duration, settings: work.settings, recipe, retained: new Set() });
+    let admitted;
+    for (const frames of new Set(timed.map(scene => scene.frames))) {
+      const prepared = await videoPreflight(work.environmentId, { settings: { ...work.settings, prompt: 'Music video model and conditioning preparation.', frames, generateAudio: false }, ...(work.executionBinding ? { executionBinding: work.executionBinding } : {}) });
+      admitted ||= prepared.settings;
+    }
+    const saved = await update(id, next => {
+      if (plain(admitted)) next.settings = { ...clone(admitted), frames: next.settings.frames ?? recipe.defaults.frames, prompt: next.settings.prompt || '', generateAudio: false };
+      next.plan = { id: randomUUID(), settingsFingerprint: planSettingsKey(next), presentation: clone(next.presentation), audioDuration: next.source.duration, duration: next.source.duration,
+        timingBasis: 'user-layout', modelId: '', modelName: '', createdAt: stamp(), scenes: timed.map(scene => ({ ...scene, nativePromptPrefix: currentPromptPrefix(next, scene) })) };
+      next.previewPlan = null; next.operation = null;
+    }, { expected });
+    return dto(saved);
+  }
+  // A person chooses which finished take of a scene goes into the film. Only a
+  // take made with the scene's current settings can be chosen.
+  async function selectTake(id, body) {
+    const expected = revision(body);
+    if (Object.keys(body).some(key => !['revision', 'sceneId', 'promptId'].includes(key))) throw fail(400, 'Choose a scene and one of its takes.');
+    if (workers.has(id)) throw fail(409, 'This music video already has an active operation.');
+    const work = owned(id); if (work.revision !== expected) throw fail(409, 'This music video changed in another view. Reload it before applying your edits.');
+    const scene = work.plan?.scenes.find(row => row.id === body.sceneId); if (!scene) throw fail(400, 'Choose a scene from this music video.');
+    const project = await projectFor(work); if (!project) throw fail(409, 'Generate this scene before choosing a take.'); if (active(project)) throw fail(409, 'Wait for the current generation to finish.');
+    const row = project.scenes.find(item => item.id === scene.id), take = row?.candidates?.find(item => item.promptId === body.promptId);
+    if (!take || outputIndex(take) < 0) throw fail(400, 'Choose a finished take of this scene.');
+    if (comparableSettings(take.settings) !== comparableSettings(sceneSettings(work, scene, project))) throw fail(409, 'That take was made with an earlier prompt or settings. Generate the scene again to use the current direction.');
+    await videoProjects.save(work.environmentId, project.id, { revision: project.revision, scenes: project.scenes.map(item => ({ id: item.id, name: item.name, settings: item.settings, random: item.random,
+      ...(item.continuation ? { continuation: item.continuation } : {}), selectedCandidateId: item.id === scene.id ? take.promptId : item.selectedCandidateId, trimStart: item.trimStart, trimEnd: item.trimEnd })) });
+    const saved = await update(id, next => { next.operation = null; }); return dto(saved);
+  }
+  // Lyric positions: local transcription of fixed windows, aligned to the
+  // recorded lyrics. Stored with the recording revision it describes.
+  async function findLyrics(id, body) {
+    const expected = revision(body);
+    if (Object.keys(body).some(key => !['revision', 'modelId'].includes(key))) throw fail(400, 'Choose the transcription model.');
+    if (typeof lyricsOwner?.transcribe !== 'function') throw fail(503, 'Lyric positions need the local Voice transcription owner.');
+    const modelId = body.modelId ?? MUSIC_VIDEO_ASR_MODELS[0]; if (!MUSIC_VIDEO_ASR_MODELS.includes(modelId)) throw fail(400, 'Choose a supported transcription model.');
+    if (workers.has(id)) throw fail(409, 'This music video already has an active operation.');
+    const work = owned(id); if (!work.source.lyrics?.trim()) throw fail(409, 'This song has no recorded lyrics to place.');
+    const controller = new AbortController(), worker = { kind: 'lyrics', controller, promise: null }; workers.set(id, worker);
+    try {
+      const admitted = await update(id, next => { next.operation = { id: randomUUID(), status: 'transcribing', phase: 'lyrics', startedAt: stamp(), progress: { completed: 0, total: 0 } }; }, { expected });
+      worker.promise = (async () => {
+        try {
+          await verifySource(admitted);
+          const language = lyricLanguage(admitted.source.lyrics);
+          const windows = await lyricsOwner.transcribe({ assetId: admitted.source.assetId, duration: admitted.source.duration, modelId, language, signal: controller.signal,
+            onProgress: progress => update(id, next => { next.operation.progress = clone(progress); }, { bump: false }) });
+          check(controller.signal);
+          const aligned = alignLyricsToWindows(admitted.source.lyrics, windows, admitted.source.duration);
+          await update(id, next => { next.lyrics = { sourceRevision: admitted.source.revision, modelId, language, windows, ...aligned, createdAt: stamp() };
+            next.operation = { ...next.operation, status: 'complete', phase: 'lyrics-found', finishedAt: stamp() }; });
+        } catch (error) {
+          await update(id, next => { next.operation = { ...next.operation, status: controller.signal.aborted ? 'canceled' : 'failed', error: error.message, finishedAt: stamp() }; }).catch(() => {});
+        } finally { if (workers.get(id) === worker) workers.delete(id); }
+      })();
+      return get(id);
+    } catch (error) { if (workers.get(id) === worker) workers.delete(id); throw error; }
+  }
   async function syncProject(work) {
     let project = await projectFor(work);
     const scenes = work.plan.scenes.map(scene => { const previous = project?.scenes.find(row => row.id === scene.id), nextSettings = sceneSettings(work, scene, project);
@@ -353,7 +609,9 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     });
     const musicVideo = { workId: work.id, source: clone(work.source), visualDirection: work.concept, presentation: clone(work.presentation), scenes: clone(work.plan.scenes) };
     const audioTrack = { source: { kind: 'asset', assetId: work.source.assetId }, sourceInfo: { revision: work.source.revision }, trimStart: 0, trimEnd: work.source.duration, offset: 0, volumeDb: 0, fadeIn: 0, fadeOut: 0, originalVolumeDb: -60 };
-    if (project && work.plan.scenes.every(scene => project.scenes.some(row => row.id === scene.id)) && project.scenes.length === scenes.length) {
+    // The same plan, even after scenes were split or merged, keeps its sequence
+    // and retained takes. A newly written plan (all new scene IDs) starts another.
+    if (project && work.plan.scenes.some(scene => project.scenes.some(row => row.id === scene.id))) {
       if (active(project)) throw fail(409, 'This music video already has an active generation or assembly.');
       project = await videoProjects.save(work.environmentId, project.id, { revision: project.revision, scenes, audioTrack, name: work.name });
       if (typeof videoProjects.setMusicVideoMetadata === 'function') project = await videoProjects.setMusicVideoMetadata(work.environmentId, project.id, { revision: project.revision, musicVideo });
@@ -390,29 +648,58 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     if (result.saveStatus !== 'saved') throw fail(409, result.saveError || 'The music video was assembled, but its output could not be saved to Assets. Try Save again.');
     return completed;
   }
-  async function prepareProduction(work, body, { assembleOnly = false, signal } = {}) {
+  // Each scene is its own native run. The video project releases model memory
+  // when a run finishes; one long run kept the text encoder and video model
+  // staged together, which overflowed 32 GB with FastH3 and slowed a 100 s
+  // scene to over ten minutes.
+  async function submitScene(work, project, sceneId, signal) {
+    project = await videoProjects.generate(work.environmentId, project.id, { revision: project.revision, sceneIds: [sceneId], executionEnvironmentId: work.environmentId,
+      ...(work.executionBinding ? { executionBinding: work.executionBinding } : {}) });
+    if (signal?.aborted && LIVE.has(project.run?.status)) await videoProjects.stop(work.environmentId, project.id);
+    check(signal); return project;
+  }
+  // Each lip-synced scene needs its exact song slice as an owned audio source
+  // before its settings are compiled; a retimed scene gets a fresh slice.
+  async function prepareLipSync(work, signal) {
+    const pending = (work.plan?.scenes || []).filter(scene => scene.lipSync === true && lipSyncSegment(work, scene) && !lipSyncSource(work, scene));
+    if (!pending.length) return work;
+    if (typeof songSegment !== 'function') throw fail(503, 'Lip sync needs the existing audio reference owner.');
+    const recipe = (await videoCatalog(work.environmentId)).recipes?.find(row => row.id === work.settings.recipeId);
+    if (!recipe?.supportsGuideAudio) throw fail(409, recipe?.guideAudioSupport?.reason || 'Lip sync needs MiniMax H3 or FastH3 Omni with a fixed-soundtrack guide.');
+    const prepared = new Map();
+    for (const scene of pending) {
+      check(signal); const segment = lipSyncSegment(work, scene);
+      const value = await songSegment(work.environmentId, { assetId: work.source.assetId, mediaType: 'audio', trimStart: segment.start, trimEnd: segment.end });
+      if (!ID.test(value?.id || '')) throw fail(502, 'The song slice for lip sync could not be prepared.');
+      prepared.set(scene.id, { ...segment, sourceId: value.id });
+    }
+    return update(work.id, next => { for (const scene of next.plan.scenes) if (prepared.has(scene.id)) scene.guideAudio = prepared.get(scene.id); }, { bump: false });
+  }
+  async function prepareProduction(work, body, { assembleOnly = false, signal, worker } = {}) {
     await verifySource(work); check(signal);
+    if (!assembleOnly) work = await prepareLipSync(work, signal);
     const current = await projectFor(work); if (active(current)) throw fail(409, 'The music video already has an active generation or assembly.');
     if (assembleOnly && !current) throw fail(409, 'Generate the visual scenes before saving this music video.');
     let project = assembleOnly ? current : await syncProject(work); check(signal);
     if (!assembleOnly) {
       const missing = project.scenes.filter(scene => outputIndex(selectedTake(scene)) < 0 || comparableSettings(selectedTake(scene)?.settings) !== comparableSettings(scene.settings)).map(scene => scene.id);
-      const sceneIds = body.sceneIds || missing;
+      const sceneIds = [...(body.sceneIds || missing)];
       if (sceneIds.length) {
-        project = await videoProjects.generate(work.environmentId, project.id, { revision: project.revision, sceneIds, executionEnvironmentId: work.environmentId,
-          ...(work.executionBinding ? { executionBinding: work.executionBinding } : {}) });
-        if (signal?.aborted && LIVE.has(project.run?.status)) await videoProjects.stop(work.environmentId, project.id);
-        check(signal);
+        if (worker) worker.pending = sceneIds.slice(1);
+        project = await submitScene(work, project, sceneIds[0], signal);
       }
     }
     return project;
   }
   async function finishProduction(id, body, admitted, project, worker, { assembleOnly = false } = {}) {
     const { controller } = worker;
-    if (!assembleOnly && LIVE.has(project.run?.status)) {
+    while (!assembleOnly && LIVE.has(project.run?.status)) {
       project = await waitProject(admitted, value => !LIVE.has(value.run?.status), controller.signal);
       if (project.run?.status !== 'complete') throw fail(409, project.run?.error || 'Music video generation stopped before all selected scenes completed.');
+      const next = worker.pending?.shift(); if (!next) break;
+      check(controller.signal); project = await submitScene(admitted, project, next, controller.signal);
     }
+    if (worker.pending) worker.pending = [];
     check(controller.signal);
     const latest = owned(id), complete = project.scenes.every(scene => outputIndex(selectedTake(scene)) >= 0 && comparableSettings(selectedTake(scene).settings) === comparableSettings(scene.settings));
     if (assembleOnly || body.autoSave !== false && complete) { await update(id, work => { work.operation.status = 'assembling'; work.operation.phase = 'assembling'; }, { bump: false }); project = await assemble(latest, project, { saveFolder: body.saveFolder, signal: controller.signal }); }
@@ -428,11 +715,13 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     if (workers.has(id)) throw fail(409, 'This music video already has an active operation.');
     const sourceWork = owned(id); if (!sourceWork.plan || sourceWork.plan.settingsFingerprint !== planSettingsKey(sourceWork)) throw fail(409, 'Apply a scene plan matching the current song and video settings before generating.');
     if (body.sceneIds !== undefined && (!Array.isArray(body.sceneIds) || !body.sceneIds.length || new Set(body.sceneIds).size !== body.sceneIds.length || body.sceneIds.some(sceneId => !sourceWork.plan.scenes.some(scene => scene.id === sceneId)))) throw fail(400, 'Choose different scenes from this music video.');
+    if (!assembleOnly) { const empty = sourceWork.plan.scenes.findIndex(scene => (body.sceneIds ? body.sceneIds.includes(scene.id) : true) && !scene.prompt?.trim());
+      if (empty >= 0) throw fail(400, `Write scene ${empty + 1} before generating it.`); }
     const controller = new AbortController(), worker = { kind: assembleOnly ? 'save' : 'generate', controller, promise: null }; workers.set(id, worker);
     let admitted;
     try {
       admitted = await update(id, work => { work.operation = { id: randomUUID(), status: assembleOnly ? 'assembling' : 'generating', phase: assembleOnly ? 'assembling' : 'preparing', startedAt: stamp() }; }, { expected });
-      const project = await prepareProduction(admitted, body, { assembleOnly, signal: controller.signal });
+      const project = await prepareProduction(admitted, body, { assembleOnly, signal: controller.signal, worker });
       const job = (async () => {
         try {
           await finishProduction(id, body, admitted, project, worker, { assembleOnly });
@@ -466,7 +755,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
             work = await writePlan(work, body, { signal: controller.signal, apply: true }); notify(work);
           }
           check(controller.signal);
-          const project = await prepareProduction(work, body, { signal: controller.signal });
+          const project = await prepareProduction(work, body, { signal: controller.signal, worker });
           await finishProduction(id, { ...body, autoSave: true }, work, project, worker);
         } catch (error) { await productionError(id, worker, error); }
         finally { if (workers.get(id) === worker) workers.delete(id); }
@@ -479,7 +768,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   }
   async function stop(id) {
     const worker = workers.get(id), work = owned(id); worker?.controller.abort();
-    await update(id, next => { if (['planning', 'generating', 'assembling', 'stopping'].includes(next.operation?.status)) next.operation = { ...next.operation, status: 'stopping' }; }, { bump: false });
+    await update(id, next => { if (['planning', 'generating', 'assembling', 'stopping', 'transcribing'].includes(next.operation?.status)) next.operation = { ...next.operation, status: 'stopping' }; }, { bump: false });
     const project = await projectFor(work);
     if (LIVE.has(project?.run?.status)) await videoProjects.stop(work.environmentId, project.id);
     for (const record of project?.exports || []) if (record.status === 'exporting') await videoProjects.cancelExport(work.environmentId, project.id, record.id);
@@ -490,19 +779,21 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     if (path === PREFIX + '/status' && method === 'GET') return { data: await run(() => planner.status?.() || { ready: false, models: [], reason: 'The local writer is unavailable.' }) };
     const sourceMatch = path.match(/^\/api\/music-video\/sources\/([A-Za-z0-9_-]+)$/);
     if (sourceMatch && method === 'GET') return { data: await run(() => source(sourceMatch[1])) };
-    const match = path.match(/^\/api\/music-video\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(plan|generate|produce|stop|save))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/music-video\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(plan|generate|produce|stop|save|lyrics|layout|write|take))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: await run(list) };
     if (!id && !action && method === 'POST') return { status: 201, data: await run(() => create(body)) };
     if (id && !action && method === 'GET') return { data: await run(() => get(id)) };
     if (id && !action && method === 'POST') return { data: await run(() => save(id, body)) };
-    if (id && action && method === 'POST') return { ...(['generate', 'produce', 'save'].includes(action) ? { status: 202 } : {}), data: await run(() => ({ plan: () => plan(id, body, { signal }), generate: () => produce(id, body), produce: () => createFilm(id, body), stop: () => stop(id), save: () => produce(id, body, { assembleOnly: true }) }[action])()) };
+    if (id && action && method === 'POST') return { ...(['generate', 'produce', 'save', 'lyrics'].includes(action) ? { status: 202 } : {}), data: await run(() => ({ plan: () => plan(id, body, { signal }), generate: () => produce(id, body), produce: () => createFilm(id, body), stop: () => stop(id), save: () => produce(id, body, { assembleOnly: true }),
+      lyrics: () => findLyrics(id, body), layout: () => layout(id, body), write: () => writeScenes(id, body, { signal }), take: () => selectTake(id, body) }[action])()) };
     throw fail(405, 'This music video action does not support that method.');
   }
   return { handle, list: () => run(list), source: id => run(() => source(id)), create: body => run(() => create(body)), get: id => run(() => get(id)), save: (id, body) => run(() => save(id, body)),
     plan: (id, body, options) => run(() => plan(id, body, options)), produce: (id, body) => run(() => createFilm(id, body)), generate: (id, body) => run(() => produce(id, body)), saveFilm: (id, body) => run(() => produce(id, body, { assembleOnly: true })), stop: id => run(() => stop(id)),
     busy: environmentId => [...workers.keys()].some(id => !environmentId || owned(id).environmentId === environmentId),
-    referencedAssetIds: () => new Set([...works.values()].map(work => work.source.assetId)),
+    lyrics: (id, body) => run(() => findLyrics(id, body)), layout: (id, body) => run(() => layout(id, body)), write: (id, body, options) => run(() => writeScenes(id, body, options)), selectTake: (id, body) => run(() => selectTake(id, body)),
+    referencedAssetIds: () => new Set([...works.values()].flatMap(work => [work.source.assetId, ...(work.cast?.references || []).map(row => row.assetId)])),
     close() { if (closing) return closing; closed = true; for (const worker of workers.values()) worker.controller.abort();
       closing = Promise.allSettled([...pending]).then(() => Promise.allSettled([...workers.values()].map(worker => worker.promise))).then(() => Promise.allSettled([...locks.values()])); return closing; } };
 }

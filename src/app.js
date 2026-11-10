@@ -124,10 +124,10 @@ const aiInfluencer = createLazyWorkspace({...lazyWorkspaceOptions,
 const aiInfluencerCreate = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./ai-influencer-create.js'),create:module=>module.createAiInfluencerCreate({icon,toast,navigate,workStore:composerWorkStore}),
   styles:['/src/ai-influencer-create.css',...directorWorkspaceStyles]});
-const musicVideoSavedWorkspace=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./director-saved-workspace.js'),create:module=>module.createDirectorSavedWorkspace({kind:'music-video',navigate}),styles:[...directorWorkspaceStyles,'/src/director-saved-v2.css']});
+const musicVideoComposer=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('music-video'),load:()=>import('./composer-music-video.js'),create:module=>module.createMusicVideoComposer({icon,escapeHtml,toast,navigate}),styles:['/src/composer-music-video.css']});
 const radioSavedWorkspace=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./director-saved-workspace.js'),create:module=>module.createDirectorSavedWorkspace({kind:'radio',navigate}),styles:[...directorWorkspaceStyles,'/src/director-saved-v2.css']});
 const musicComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
-  load:()=>import('./composer-music.js'),create:module=>module.createMusicComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data)}),styles:['/src/composer-music.css','/src/studio-music.css','/src/writing-studio-v2.css','/src/music-waveform-view.css']});
+  load:()=>import('./composer-music.js'),create:module=>module.createMusicComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openMusicVideo:data=>musicVideoComposer.openAsset(data),openWorkflow:data=>comfy.openWorkflow(data)}),styles:['/src/composer-music.css','/src/studio-music.css','/src/writing-studio-v2.css','/src/music-waveform-view.css']});
 const voiceComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('voice'),
   load:()=>import('./composer-voice.js'),create:module=>module.createVoiceComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore}),styles:['/src/composer-voice.css','/src/writing-studio-v2.css','/src/music-waveform-view.css']});
 const prompts = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('prompts'),
@@ -139,7 +139,7 @@ const prompts = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepare
   }});
   return workspace;
 },styles:promptWorkspaceStyles});
-const mediaOptions={icon,escapeHtml,toast,navigate,openMedia:showImage,openImage:data=>imageComposer.openImage(data),openImageSettings:data=>imageComposer.openSettings(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openVideoEdit:data=>videoEditor.openAsset(data),openVideoSettings:data=>videoComposer.openSettings(data),openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openPrompt: draft => prompts.openFromAsset(draft),openPromptReference:data=>prompts.openReferenceImage(data),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data)};
+const mediaOptions={icon,escapeHtml,toast,navigate,openMusicVideo:data=>musicVideoComposer.openAsset(data),openMusicVideoWork:id=>musicVideoComposer.openWork(id),openMedia:showImage,openImage:data=>imageComposer.openImage(data),openImageSettings:data=>imageComposer.openSettings(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openVideoEdit:data=>videoEditor.openAsset(data),openVideoSettings:data=>videoComposer.openSettings(data),openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openPrompt: draft => prompts.openFromAsset(draft),openPromptReference:data=>prompts.openReferenceImage(data),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data)};
 const assets = createGallery({...mediaOptions,mediaType:'image'});
 const videoAssets = createGallery({...mediaOptions,mediaType:'video'});
 const musicAssets = createGallery({...mediaOptions,mediaType:'audio'});
@@ -225,7 +225,7 @@ function renderRoute({restoreCurrent=false}={}) {
   startupDiagnostics.beginRoute(canonicalHash);
   localModels.unmount();homeWorkspace.unmount();
   localComponents.unmount();
-  synaviqueWorkspace.unmount();directorComposer.unmount();characterStudio.unmount();aiInfluencer.unmount();aiInfluencerCreate.unmount();musicVideoSavedWorkspace.unmount();radioSavedWorkspace.unmount();productionAssets.unmount();characterAssets.unmount();
+  synaviqueWorkspace.unmount();directorComposer.unmount();characterStudio.unmount();aiInfluencer.unmount();aiInfluencerCreate.unmount();musicVideoComposer.unmount();radioSavedWorkspace.unmount();productionAssets.unmount();characterAssets.unmount();
   assets.unmount();videoAssets.unmount();musicAssets.unmount();prompts.unmount?.();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
@@ -290,7 +290,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='composer'&&leaf[0]==='music') {host.innerHTML='<div id="music-composer-content"></div>';musicComposer.mount($('#music-composer-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='voice') {host.innerHTML='<div id="voice-composer-content"></div>';voiceComposer.mount($('#voice-composer-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='character-studio') {host.innerHTML='<div id="character-studio-content"></div>';characterStudio.mount($('#character-studio-content'),{restoreCurrent});}
-  else if(category.id==='director'&&leaf[0]==='music-video') {host.innerHTML='<div id="music-video-saved-content"></div>';musicVideoSavedWorkspace.mount($('#music-video-saved-content'),{restoreCurrent});}
+  else if(category.id==='director'&&leaf[0]==='music-video') {host.innerHTML='<div id="music-video-composer-content"></div>';musicVideoComposer.mount($('#music-video-composer-content'));}
   else if(category.id==='director'&&leaf[0]==='radio') {host.innerHTML='<div id="radio-saved-content"></div>';radioSavedWorkspace.mount($('#radio-saved-content'),{restoreCurrent});}
   else if(category.id==='composer') {host.innerHTML='<div id="prompt-content"></div>';prompts.mount($('#prompt-content'),leaf[0],{restoreCurrent});}
   else if(category.id==='synavique') {host.innerHTML='<div id="synavique-content"></div>';synaviqueWorkspace.mount($('#synavique-content'));}

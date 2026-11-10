@@ -93,7 +93,7 @@ PROFILES.push({ ...h3Base, id: 'fasth3-omni', name: 'FastH3 Omni · Reference to
   limits: { ...h3Base.limits, frames: { ...h3Base.limits.frames, max: 719 }, steps: { min: 8, max: 8 } },
   durationPolicy: 'locally-tested-extension', documentation: 'https://huggingface.co/FastVideo/FastH3-Omni-Comfy',
   requirements: ['FastH3 Omni diffusion model', ...h3Base.requirements.slice(1), 'Native VSA attention at 10% keep and comfy kitchen attention'] });
-const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'output', 'generateAudio', 'samplingProfileId', 'decodingProfileId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'guideSourceId', 'contextWindows']);
+const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'output', 'generateAudio', 'samplingProfileId', 'decodingProfileId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'guideSourceId', 'guideAudioSourceId', 'contextWindows']);
 const MODEL_KEYS = ['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae'];
 const OUTPUT_FORMATS = ['mp4', 'webm', 'avi', 'webp'];
 const AUDIO_NODES = {
@@ -190,6 +190,14 @@ function h3MissingNodes(schemas, profile) {
     catch { missing.push('MiniMaxH3ReferenceToVideo.ref_images'); }
   }
   return missing;
+}
+
+function guideAudioCapability(profile, schemas) {
+  if (profile.family !== 'h3') return { available: false, missingNodes: [], reason: 'A fixed soundtrack is available only with MiniMax H3 and FastH3 Omni.' };
+  const inputs = definitions(schemas.MiniMaxH3AddGuide), missingNodes = [];
+  if (inputs.audio?.[0] !== 'AUDIO' || inputs.audio_vae?.[0] !== 'VAE' || inputs.latent?.[0] !== 'LATENT') missingNodes.push('MiniMaxH3AddGuide.audio');
+  if (!schemas.LoadAudio?.input) missingNodes.push('LoadAudio');
+  return { available: !missingNodes.length, missingNodes, reason: missingNodes.length ? `Update ComfyUI to fix a soundtrack: ${missingNodes.join(', ')}.` : '' };
 }
 
 function guideImageCapability(profile, schemas) {
@@ -292,7 +300,7 @@ export function inspectVideoCatalog({ schemas = {}, connection = {} } = {}) {
     const noFiles = required.filter(key => !models.options[key].length);
     const missingSelections = MODEL_KEYS.filter(key => models.options[{textEncoder:'textEncoders', projection:'projections', vae:'vaes', audioVae:'audioVaes'}[key] ?? key]?.length && !models.defaults[key]);
     const audioSupport = audioCapability(profile, schemas, models.options.audioVaes, audioDuration);
-    const guideImageSupport = guideImageCapability(profile, schemas);
+    const guideImageSupport = guideImageCapability(profile, schemas), guideAudioSupport = guideAudioCapability(profile, schemas);
     const contextWindowsSupport = inspectH3ContextWindows(schemas, profile.family);
     const available = missingNodes.length === 0 && noFiles.length === 0;
     const modes = profile.modes.filter(mode => mode !== 'image' || profile.family === 'wan22'
@@ -307,7 +315,7 @@ export function inspectVideoCatalog({ schemas = {}, connection = {} } = {}) {
       supportsReferenceVideos: profile.id === 'fasth3-omni' && Boolean(schemas.LoadVideo?.input && schemas.GetVideoComponents?.input),
       supportsReferenceAudio: profile.id === 'fasth3-omni' && Boolean(schemas.LoadAudio?.input),
       ...(profile.conditioning === 'reference' ? { referenceLimits: { ...H3_REFERENCE_LIMITS }, referenceNote: 'Video soundtracks stay paired with their video and count as one file. Audio tags for video soundtracks precede standalone audio tags. Input videos are normalized to 24 fps; each video/audio group totals at most 15 seconds.' } : {}),
-      supportsGuideImage: guideImageSupport.available, guideImageSupport,
+      supportsGuideImage: guideImageSupport.available, guideImageSupport, supportsGuideAudio: guideAudioSupport.available, guideAudioSupport,
       supportsContextWindows: contextWindowsSupport.available, contextWindowsSupport,
       supportsCfg: profile.family !== 'h3', supportsNegativePrompt: profile.family !== 'h3',
       durationLimits: { ...duration.metadata, ...(profile.family === 'ltx23' ? { audio: { node: 'LTXVEmptyLatentAudio', input: 'frames_number', nativeFrames: audioDuration.nativeFrames, nativeFps: audioDuration.nativeFps } } : {}) },
@@ -396,6 +404,14 @@ export function normalizeVideoSettings(settings, schemas) {
       throw fail('invalid_video_guide', 'Choose a saved guide image for FastH3 Omni.');
     if (!catalog.guideImageSupport.available) throw fail('video_guide_unavailable', catalog.guideImageSupport.reason);
   }
+  // A fixed soundtrack: the given audio is anchored from frame 0 of the joint
+  // H3 audio+video latent, so the picture (mouths, motion) follows that sound
+  // instead of the model inventing its own. Used for music video lip sync.
+  if (settings.guideAudioSourceId !== undefined) {
+    if (profile.family !== 'h3' || typeof settings.guideAudioSourceId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(settings.guideAudioSourceId))
+      throw fail('invalid_video_guide', 'Choose a saved audio source to fix as the soundtrack of a MiniMax H3 or FastH3 video.');
+    if (!catalog.guideAudioSupport?.available) throw fail('video_guide_unavailable', catalog.guideAudioSupport?.reason || 'Update ComfyUI to anchor audio with MiniMaxH3AddGuide.');
+  }
   if (mode === 'image' && (!schemas.LoadImage?.input || profile.family === 'ltx23' && !schemas.LTXVImgToVideoInplace?.input)) throw fail('video_setup_required', 'Update ComfyUI to enable image-to-video conditioning.');
   if (typeof settings.prompt !== 'string' || !settings.prompt.trim() || settings.prompt.length > 16000 || settings.negativePrompt != null && (typeof settings.negativePrompt !== 'string' || settings.negativePrompt.length > 16000)) throw fail('invalid_video_prompt', 'Describe the motion or scene (up to 16,000 characters).');
   if (profile.family === 'h3' && settings.negativePrompt?.trim()) throw fail('invalid_video_prompt', 'MiniMax H3 base uses a single prompt; negative guidance is not supported.');
@@ -406,7 +422,10 @@ export function normalizeVideoSettings(settings, schemas) {
   const models = { ...catalog.defaults.models, ...supplied };
   for (const key of MODEL_KEYS) {
     const optionsKey = { textEncoder: 'textEncoders', projection: 'projections', vae: 'vaes', audioVae: 'audioVaes' }[key] ?? key;
-    const used = !((key === 'secondary' && profile.family !== 'wan22') || (key === 'projection' && profile.family !== 'ltx23') || (key === 'audioVae' && !generateAudio && !referenceVideoSourceIds.length && !referenceAudioSourceIds.length));
+    const used = !((key === 'secondary' && profile.family !== 'wan22') || (key === 'projection' && profile.family !== 'ltx23') || (key === 'audioVae' && !generateAudio && !referenceVideoSourceIds.length && !referenceAudioSourceIds.length && settings.guideAudioSourceId === undefined));
+    // Saved silent settings carry an empty audio VAE; a fixed soundtrack needs
+    // it again, so an empty slot falls back to the installed default.
+    if (used && !models[key] && key === 'audioVae' && settings.guideAudioSourceId !== undefined) models[key] = catalog.defaults.models[key];
     if (used && (!models[key] || !catalog.models[optionsKey].includes(models[key]))) throw withComposerHint(fail('video_model_missing', `Select an installed ${key} file compatible with ${profile.name}.`), { reasonCode: 'videoChooseModel', reasonValues: { fields: [optionsKey], model: profile.name } });
     if (!used) models[key] = '';
   }
@@ -478,6 +497,7 @@ export function normalizeVideoSettings(settings, schemas) {
     ...(contextWindows ? { contextWindows } : {}),
     ...(profile.conditioning === 'reference' ? { referenceSourceIds, ...(profile.id === 'fasth3-omni' ? { referenceVideoSourceIds, referenceAudioSourceIds } : {}), refImageSize } : {}),
     ...(settings.guideSourceId !== undefined ? { guideSourceId: settings.guideSourceId } : {}),
+    ...(settings.guideAudioSourceId !== undefined ? { guideAudioSourceId: settings.guideAudioSourceId } : {}),
     ...(settings.sourceId ? { sourceId: settings.sourceId } : {}), ...(settings.lastSourceId ? { lastSourceId: settings.lastSourceId } : {}), output: { folder, embedWorkflow: output.embedWorkflow !== false, format: output.format || 'mp4' } };
 }
 
@@ -557,7 +577,7 @@ function graphFor(prompt, schemas) {
   return { version: 0.4, last_node_id: nodes.length, last_link_id: links.length, nodes, links, groups: [], config: {}, extra: { ds: { scale: .75, offset: [60, 60] } } };
 }
 
-export function compileVideoWorkflow({ settings, schemas = {}, sourceImage, lastSourceImage, referenceImages, referenceVideos = [], referenceAudios = [], guideImage, now = new Date() } = {}) {
+export function compileVideoWorkflow({ settings, schemas = {}, sourceImage, lastSourceImage, referenceImages, referenceVideos = [], referenceAudios = [], guideImage, guideAudio, now = new Date() } = {}) {
   const s = normalizeVideoSettings(settings, schemas), profile = PROFILES.find(item => item.id === s.recipeId);
   const sampling = profile.samplingProfiles?.find(item => item.id === s.samplingProfileId);
   const uploadedImage = name => typeof name === 'string' && name && name.length <= 300 && !/[\\\0:]/.test(name) && !name.startsWith('/') && !name.split('/').some(part => part === '.' || part === '..');
@@ -568,6 +588,8 @@ export function compileVideoWorkflow({ settings, schemas = {}, sourceImage, last
   if (referenceVideos.length !== (s.referenceVideoSourceIds?.length ?? 0) || referenceAudios.length !== (s.referenceAudioSourceIds?.length ?? 0) || [...referenceVideos, ...referenceAudios].some(item => !uploadedImage(item.file))) throw fail('invalid_video_references', 'Upload each selected video/audio reference in source order.');
   if (s.guideSourceId && !uploadedImage(guideImage)) throw fail('video_guide_required', 'Upload the selected FastH3 timeline guide image inside ComfyUI input.');
   if (!s.guideSourceId && guideImage !== undefined) throw fail('invalid_video_guide', 'Choose a FastH3 guide source before providing an uploaded guide image.');
+  if (s.guideAudioSourceId && !(typeof guideAudio === 'string' && guideAudio.startsWith('awiw_video_inputs/'))) throw fail('video_guide_required', 'Upload the selected fixed soundtrack inside ComfyUI input.');
+  if (!s.guideAudioSourceId && guideAudio !== undefined) throw fail('invalid_video_guide', 'Choose a fixed soundtrack source before providing an uploaded soundtrack.');
   if (s.mode === 'image' && (typeof sourceImage !== 'string' || !sourceImage || sourceImage.length > 300 || /[\\\0:]/.test(sourceImage) || sourceImage.startsWith('/') || sourceImage.split('/').some(p => p === '..'))) throw fail('video_source_required', 'Choose a starting image.');
   const hasLastFrame = Boolean(s.lastSourceId) || lastSourceImage !== undefined;
   if (hasLastFrame && (profile.family !== 'h3' || s.mode !== 'image' || typeof lastSourceImage !== 'string' || !lastSourceImage || lastSourceImage.length > 300 || /[\\\0:]/.test(lastSourceImage) || lastSourceImage.startsWith('/') || lastSourceImage.split('/').some(p => p === '..'))) throw fail('video_source_required', 'Choose a valid last-frame image for MiniMax H3 image-to-video.');
@@ -625,7 +647,7 @@ export function compileVideoWorkflow({ settings, schemas = {}, sourceImage, last
     const commonConditioning = { clip, vae, prompt: s.prompt, width: s.width, height: s.height, length: s.frames };
     const refInputs = profile.conditioning === 'reference' ? Object.fromEntries(referenceImages.map((filename, index) => [`ref_images.ref_image_${index}`, add('LoadImage', { image: filename }, `Reference <Picture ${index + 1}>`)])) : {};
     let conditioningAudioVae;
-    if (referenceAudios.length || referenceVideos.some(item => item.hasAudio)) conditioningAudioVae = add('VAELoader', { vae_name: s.models.audioVae }, 'Reference audio VAE');
+    if (referenceAudios.length || referenceVideos.some(item => item.hasAudio) || s.guideAudioSourceId) conditioningAudioVae = add('VAELoader', { vae_name: s.models.audioVae }, 'Reference audio VAE');
     for (const [index, item] of referenceVideos.entries()) {
       const video = add('LoadVideo', { file: item.file }, `Reference <Video ${index + 1}>`);
       const components = add('GetVideoComponents', { video }, 'Reference video frames and soundtrack');
@@ -638,8 +660,10 @@ export function compileVideoWorkflow({ settings, schemas = {}, sourceImage, last
       : add('MiniMaxH3ImageToVideo', { ...commonConditioning, ...(image ? { first_frame: image } : {}), ...(lastImage ? { last_frame: lastImage } : {}) }, 'MiniMax H3 scene and keyframes');
     const guidance = s.guideSourceId ? add('MiniMaxH3AddGuide', { positive: cond, latent: [cond[0], 1], vae,
       image: add('LoadImage', { image: guideImage }, 'FastH3 anchored starting frame'), frame_idx: 0 }, 'Anchor FastH3 guide at frame 0') : cond;
+    const anchored = s.guideAudioSourceId ? add('MiniMaxH3AddGuide', { positive: guidance, latent: [cond[0], 1], audio_vae: conditioningAudioVae,
+      audio: add('LoadAudio', { audio: guideAudio }, 'Fixed soundtrack'), frame_idx: 0 }, 'Fix the soundtrack from frame 0') : guidance;
     const noise = add('RandomNoise', { noise_seed: s.seed }, 'Seed');
-    const guider = add('BasicGuider', { model, conditioning: guidance }, 'MiniMax H3 base guidance');
+    const guider = add('BasicGuider', { model, conditioning: anchored }, 'MiniMax H3 base guidance');
     const sampler = add('KSamplerSelect', { sampler_name: sampling.sampler }, 'MiniMax H3 sampler');
     const sigmas = add('BasicScheduler', { model, scheduler: sampling.scheduler, steps: s.steps, denoise: 1 }, 'MiniMax H3 noise schedule');
     sampled = add('SamplerCustomAdvanced', { noise, guider, sampler, sigmas, latent_image: [cond[0], 1] }, 'Generate video and audio');

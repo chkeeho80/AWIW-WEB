@@ -11,7 +11,7 @@ import { videoDurationGuidance, videoResourceSnapshot } from './comfy-video-dura
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const modelRoles = { primary: 'diffusion_models', secondary: 'diffusion_models', textEncoder: 'text_encoders', projection: 'text_encoders', vae: 'vae', audioVae: 'vae', videoDecoder: 'vae' };
-const selectedModels = settings => Object.entries(modelRoles).flatMap(([key, role]) => settings?.models?.[key] && (key !== 'audioVae' || settings.generateAudio || settings.referenceVideoSourceIds?.length || settings.referenceAudioSourceIds?.length)
+const selectedModels = settings => Object.entries(modelRoles).flatMap(([key, role]) => settings?.models?.[key] && (key !== 'audioVae' || settings.generateAudio || settings.referenceVideoSourceIds?.length || settings.referenceAudioSourceIds?.length || settings.guideAudioSourceId)
   && (key !== 'videoDecoder' || settings.decodingProfileId === 'lightvae-lite-int8') ? [{ role, name: settings.models[key] }] : []);
 // The renderer is an internal Director admission, separate from user settings.
 // HTTP callers cannot supply checkpoint names or select an executable graph.
@@ -142,13 +142,14 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
       ...(settings.lastSourceId ? { lastSourceImage: 'awiw_video_inputs/preflight-ending.png' } : {}),
       ...(Array.isArray(settings.referenceSourceIds) ? { referenceImages: settings.referenceSourceIds.map((_, index) => `awiw_video_inputs/preflight-reference-${index}.png`) } : {}),
       ...(settings.guideSourceId !== undefined ? { guideImage: 'awiw_video_inputs/preflight-guide.png' } : {}),
+      ...(settings.guideAudioSourceId !== undefined ? { guideAudio: 'awiw_video_inputs/preflight-guide-audio.wav' } : {}),
     });
     const audioValidation = await validatePreparedAudio(environmentId, prepared);
     await captureComfyExecutionBinding(validateExecutionBinding, environmentId, binding);
     assertActive(options);
     const admitted = { ...prepared.settings, prompt: original.prompt ?? '' };
     if (mode === 'reference') for (const field of ['referenceSourceIds', ...(settings.recipeId === 'fasth3-omni' ? ['referenceVideoSourceIds', 'referenceAudioSourceIds'] : [])]) admitted[field] = [...(original[field] ?? [])];
-    for (const key of ['sourceId', 'guideSourceId']) {
+    for (const key of ['sourceId', 'guideSourceId', 'guideAudioSourceId']) {
       if (Object.hasOwn(original, key)) admitted[key] = original[key];
       else delete admitted[key];
     }
@@ -165,7 +166,7 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
     if (['minimax-h3', 'fasth3-omni'].includes(settings.recipeId) && assertModelNoticeAcknowledged) await assertModelNoticeAcknowledged('minimax-h3');
     const inspected = await inspect(environmentId);
     const catalogMs = performance.now() - started;
-    let sourceImage, lastSourceImage, referenceImages, guideImage, referenceVideos = [], referenceAudios = [];
+    let sourceImage, lastSourceImage, referenceImages, guideImage, guideAudio, referenceVideos = [], referenceAudios = [];
     const mode = settings.mode ?? inspectVideoCatalog(inspected).recipes.find(recipe => recipe.id === settings.recipeId)?.defaults?.mode;
     if (mode === 'reference') normalizeVideoReferenceIds(settings, true);
     if (mode === 'image') {
@@ -194,7 +195,12 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
       await sourceInfo(environmentId, settings.guideSourceId);
       guideImage = 'awiw_video_inputs/guide.png';
     }
-    const input = { settings, schemas: inspected.schemas, connection: inspected.connection, sourceImage, lastSourceImage, referenceImages, referenceVideos, referenceAudios, guideImage, now };
+    if (settings.guideAudioSourceId !== undefined) {
+      if (typeof settings.guideAudioSourceId !== 'string' || !settings.guideAudioSourceId.trim() || settings.guideAudioSourceId.length > 200) throw fail(400, 'Choose a saved audio source for the fixed soundtrack.');
+      await sourceInfo(environmentId, settings.guideAudioSourceId, 'audio');
+      guideAudio = 'awiw_video_inputs/guide-audio.wav';
+    }
+    const input = { settings, schemas: inspected.schemas, connection: inspected.connection, sourceImage, lastSourceImage, referenceImages, referenceVideos, referenceAudios, guideImage, guideAudio, now };
     assertActive(options);
     let prepared = compileVideoWorkflow(input);
     const audioValidation = await validatePreparedAudio(environmentId, prepared);
@@ -206,7 +212,7 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
     await beforeMutation();
     await preflightVideoOutput({ prefix: videoOutputPrefix(prepared.settings, now), location: imageOutputLocation(inspected.environment, inspected.connection), beforeMutation });
     const inputsStarted = performance.now();
-    if (sourceImage || referenceImages || guideImage || referenceVideos.length || referenceAudios.length) {
+    if (sourceImage || referenceImages || guideImage || guideAudio || referenceVideos.length || referenceAudios.length) {
       const uploaded = new Map();
       const upload = async id => {
         if (!uploaded.has(id)) {
@@ -228,6 +234,7 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
         for (const [index, id] of (settings[field] ?? []).entries()) input[key].push({ ...({ referenceVideos, referenceAudios })[key][index], file: await upload(id) });
       }
       if (guideImage) input.guideImage = await upload(settings.guideSourceId);
+      if (guideAudio) input.guideAudio = await upload(settings.guideAudioSourceId);
       prepared = compileVideoWorkflow(input);
     }
     assertActive(options);
