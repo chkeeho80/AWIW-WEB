@@ -1418,7 +1418,7 @@ export async function createComfyVideoProjects({
     if (!['sequence', 'clip'].includes(target)) throw fail(400, 'Choose a sequence or clip export.');
     let upscale, executionBinding;
     const subtitles = body.subtitles === undefined ? null : normalizeMusicVideoSubtitlePlan(body.subtitles);
-    if (subtitles && (subtitles.settings.mode !== 'burn' || !subtitles.cues.length || format !== 'mp4' || target !== 'sequence')) throw fail(400, 'Include timed lyrics only in a Music Video sequence MP4.');
+    if (subtitles && (subtitles.version === 1 && subtitles.settings.mode !== 'burn' || !subtitles.cues.length || format !== 'mp4' || target !== 'sequence')) throw fail(400, 'Include timed lyrics only in a Music Video sequence MP4.');
     if (body.upscale !== undefined) {
       getEnvironment(executionEnvironmentId);
       if (format !== 'mp4' || ['width', 'height', 'fps'].some(key => body[key] !== undefined)) throw fail(400, 'Native 2× upscaling preserves FPS and chooses its output size. Export it as MP4 without size or FPS overrides.');

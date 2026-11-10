@@ -6,7 +6,7 @@ import { normalizeMusicVideoPresentation, compileMusicVideoScenePrompt } from '.
 import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
 import { alignLyricsToWindows, lyricLanguage, MUSIC_VIDEO_ASR_MODELS } from './music-video-lyrics.mjs';
 import { parseMusicVideoMcpProjection, projectMusicVideoMcpResponse } from './music-video-mcp-projections.mjs';
-import { normalizeMusicVideoSubtitleSettings, musicVideoSubtitleCues, serializeMusicVideoSubtitles } from '../src/music-video-subtitles.js';
+import { normalizeMusicVideoSubtitleSettings, normalizeMusicVideoSceneSubtitleSettings, buildMusicVideoSubtitlePlan, musicVideoSubtitleCues, serializeMusicVideoSubtitles } from '../src/music-video-subtitles.js';
 import { musicVideoSubtitleFonts, resolveMusicVideoSubtitleFont } from './music-video-subtitle-fonts.mjs';
 import { open } from 'node:fs/promises';
 
@@ -293,21 +293,43 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       return { available: cues.length > 0, reason: cues.length ? null : 'missing-timing', cueCount: cues.length, sourceRevision: work.lyrics.sourceRevision };
     } catch { return { available: false, reason: 'invalid-timing', cueCount: 0 }; }
   }
-  function subtitlePlan(work) {
+  function subtitlePlan(work, sidecar = false) {
     const settings = normalizeMusicVideoSubtitleSettings(work.subtitles);
-    if (settings.mode === 'off') return null;
+    const scenes = work.plan?.scenes || [], overrides = work.sceneSubtitles || {};
+    const visible = scenes.length ? scenes.some(scene => (Object.hasOwn(overrides,scene.id) ? overrides[scene.id].mode ?? settings.mode : settings.mode) === 'burn') : settings.mode === 'burn';
+    if (!sidecar && !visible) return null;
     if (!subtitleStatus(work).available) throw fail(409, 'Find current lyric timing before including subtitles. Existing videos are preserved.');
-    return { version: 1, settings, sourceRevision: work.source.revision, cues: musicVideoSubtitleCues({ lines: work.lyrics.lines, duration: work.source.duration }) };
+    const plan = buildMusicVideoSubtitlePlan({ settings, sceneSubtitles: work.sceneSubtitles, scenes: work.plan?.scenes,
+      sourceRevision: work.source.revision, lines: work.lyrics.lines, duration: work.source.duration, sidecar });
+    return plan.cues.length || sidecar ? plan : null;
+  }
+  function pruneSceneSubtitles(work) {
+    if (!work.sceneSubtitles) return;
+    const ids = new Set((work.plan?.scenes || []).map(scene => scene.id));
+    work.sceneSubtitles = Object.fromEntries(Object.entries(work.sceneSubtitles).filter(([id]) => ids.has(id)));
+    if (!Object.keys(work.sceneSubtitles).length) delete work.sceneSubtitles;
+  }
+  function legacySubtitlePlan(work) {
+    const settings = normalizeMusicVideoSubtitleSettings(work.subtitles);
+    return {version:1, settings:Object.fromEntries(['mode','fontId','preset','fontSize','position'].map(key => [key,settings[key]])),
+      sourceRevision:work.source.revision, cues:musicVideoSubtitleCues({lines:work.lyrics.lines,duration:work.source.duration})};
   }
   function currentSubtitles(record, work) {
-    const selected = normalizeMusicVideoSubtitleSettings(work.subtitles);
-    if (selected.mode === 'off') return record.subtitles?.mode !== 'burn';
-    if (!subtitleStatus(work).available || record.subtitles?.mode !== 'burn') return false;
     // A broken optional font installation cannot hide an already saved film
     // or prevent switching captions off. New renders still fail closed.
     try {
-      const plan = subtitlePlan(work), font = musicVideoSubtitleFonts().find(row => row.id === selected.fontId);
-      return record.subtitles.planDigest === digest(plan) && record.subtitles.fontSha256 === font?.sha256;
+      const plan = subtitlePlan(work);
+      if (!plan) return record.subtitles?.mode !== 'burn';
+      if (record.subtitles?.mode !== 'burn') return false;
+      const registry = musicVideoSubtitleFonts();
+      const fonts = [...new Set(plan.cues.map(cue => cue.settings.fontId))].sort().map(id => ({id, sha256: registry.find(row => row.id === id)?.sha256}));
+      if (record.subtitles.planVersion === 2) return record.subtitles.planDigest === digest(plan) && digest(record.subtitles.fonts) === digest(fonts);
+      // Existing V1 exports used only these five settings. New virtual defaults
+      // must not make an unchanged saved film stale or trigger a duplicate export.
+      const selected = plan.settings;
+      if (Object.keys(work.sceneSubtitles || {}).length || selected.position === 'custom' || selected.fadeIn || selected.fadeOut) return false;
+      const legacy = legacySubtitlePlan(work);
+      return record.subtitles.planDigest === digest(legacy) && record.subtitles.fontSha256 === registry.find(row => row.id === selected.fontId)?.sha256;
     } catch { return false; }
   }
   function currentExport(record, work, project) {
@@ -413,8 +435,13 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       const fields = { ...body }; delete fields.settingsPatch;
       body = { ...fields, settings: merged };
     }
-    if (Object.keys(body).some(key => !['revision', 'name', 'concept', 'settings', 'executionBinding', 'plan', 'scenes', 'presentation', 'timing', 'split', 'merge', 'cast', 'subtitles'].includes(key))) throw fail(400, 'Provide editable music video settings.');
+    if (Object.keys(body).some(key => !['revision', 'name', 'concept', 'settings', 'executionBinding', 'plan', 'scenes', 'presentation', 'timing', 'split', 'merge', 'cast', 'subtitles', 'sceneSubtitles'].includes(key))) throw fail(400, 'Provide editable music video settings.');
     const subtitles = body.subtitles === undefined ? undefined : normalizeMusicVideoSubtitleSettings(body.subtitles);
+    let sceneSubtitles;
+    if (body.sceneSubtitles !== undefined) {
+      if (!plain(body.sceneSubtitles) || Object.keys(body.sceneSubtitles).length > 96) throw fail(400, 'Choose subtitle overrides for current scenes.');
+      sceneSubtitles = Object.fromEntries(Object.entries(body.sceneSubtitles).map(([id,value]) => [identifier(id, 'scene'), value === null ? null : normalizeMusicVideoSceneSubtitleSettings(value)]));
+    }
     const cast = body.cast === undefined ? undefined : normalizeCast(body.cast);
     if (workers.has(id) || stopping.has(id)) throw fail(409, 'Stop music video production before changing its inputs.');
     const currentProject = await projectFor(owned(id)); if (active(currentProject)) throw fail(409, 'Stop the current generation before changing this music video.');
@@ -477,6 +504,10 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
         if (body.merge !== undefined && (!plain(body.merge) || Object.keys(body.merge).some(key => key !== 'id'))) throw fail(400, 'Choose the scene to merge with the next one.');
         const options = { scenes: work.plan.scenes, settings: work.settings, recipe: timingRecipe, retained };
         let scenes = body.split !== undefined ? splitMusicVideoScene({ ...options, id: body.split.id, at: body.split.at }) : work.plan.scenes;
+        if (body.split !== undefined && work.sceneSubtitles?.[body.split.id]) {
+          const oldIds = new Set(work.plan.scenes.map(scene => scene.id));
+          for (const scene of scenes) if (!oldIds.has(scene.id)) work.sceneSubtitles[scene.id] = clone(work.sceneSubtitles[body.split.id]);
+        }
         if (body.merge !== undefined) scenes = mergeMusicVideoScenes({ ...options, scenes, id: body.merge.id });
         work.plan = { ...work.plan, scenes, timingBasis: 'user-adjusted' }; work.operation = null;
       }
@@ -491,6 +522,16 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
           const scenes = retimeMusicVideoScenes({ scenes: work.plan.scenes, timing: work.plan.scenes.map(scene => ({ id: scene.id, end: scene.end })), duration: work.source.duration, settings: work.settings, recipe: timingRecipe, retained });
           work.plan = { ...work.plan, presentation: clone(work.presentation), settingsFingerprint: planSettingsKey(work), scenes: scenes.map(scene => ({ ...scene, nativePromptPrefix: currentPromptPrefix(work, scene) })) };
         } catch { /* The plan stays stale; scenes must be laid out again for these settings. */ }
+      }
+      pruneSceneSubtitles(work);
+      if (sceneSubtitles !== undefined) {
+        const ids = new Set((work.plan?.scenes || []).map(scene => scene.id));
+        for (const [sceneId,value] of Object.entries(sceneSubtitles)) {
+          if (!ids.has(sceneId)) throw fail(400, 'Choose a scene from this music video.');
+          const retained = Object.entries(work.sceneSubtitles || {}).filter(([id]) => id !== sceneId);
+          work.sceneSubtitles = Object.fromEntries(value && Object.keys(value).length ? [...retained,[sceneId,value]] : retained);
+        }
+        pruneSceneSubtitles(work);
       }
     }, { expected }); return dto(saved);
   }
@@ -521,7 +562,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
         ...(typeof value.scenes[index].lyricInspiration === 'string' ? { lyricInspiration: text(value.scenes[index].lyricInspiration, 'lyric inspiration', 16000) } : {}) })) };
     return update(work.id, next => {
       check(signal); next.settings = clone(work.settings);
-      if (apply) { next.plan = generated; next.previewPlan = null; next.operation = { ...next.operation, status: 'generating', phase: 'preparing', progress: {} }; }
+      if (apply) { next.plan = generated; pruneSceneSubtitles(next); next.previewPlan = null; next.operation = { ...next.operation, status: 'generating', phase: 'preparing', progress: {} }; }
       else { next.previewPlan = generated; next.operation = { ...next.operation, status: 'complete', phase: 'plan-preview', finishedAt: stamp() }; }
     });
   }
@@ -610,6 +651,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       if (plain(admitted)) next.settings = { ...clone(admitted), frames: next.settings.frames ?? recipe.defaults.frames, prompt: next.settings.prompt || '', generateAudio: false };
       next.plan = { id: randomUUID(), settingsFingerprint: planSettingsKey(next), presentation: clone(next.presentation), audioDuration: next.source.duration, duration: next.source.duration,
         timingBasis: 'user-layout', modelId: '', modelName: '', createdAt: stamp(), scenes: timed.map(scene => ({ ...scene, nativePromptPrefix: currentPromptPrefix(next, scene) })) };
+      pruneSceneSubtitles(next);
       next.previewPlan = null; next.operation = null;
     }, { expected });
     return dto(saved);
@@ -685,7 +727,10 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   async function waitProject(work, predicate, signal) { for (;;) { check(signal); const project = await projectFor(owned(work.id)); if (predicate(project)) return project; await delay(pollMs, undefined, { signal }); } }
   async function assemble(work, project, { saveFolder, signal } = {}) {
     await verifySource(work); check(signal);
-    const subtitles = subtitlePlan(work);
+    let subtitles = subtitlePlan(work);
+    // Reuse the exact former V1 cache identity when an unchanged captioned
+    // film is already current. Native export still verifies its owned files.
+    if (subtitles && project.exports.some(record => record.subtitles?.mode === 'burn' && !record.subtitles.planVersion && currentExport(record,work,project))) subtitles = legacySubtitlePlan(work);
     const clips = work.plan.scenes.map(scene => {
       const row = project.scenes.find(row => row.id === scene.id), take = selectedTake(row), index = outputIndex(take);
       if (index < 0 || comparableSettings(take.settings) !== comparableSettings(sceneSettings(work, scene, project))) throw fail(409, 'Generate or select a completed current take for every music video scene before saving.');
@@ -862,9 +907,10 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     if (!['srt', 'vtt'].includes(format)) throw fail(400, 'Choose SRT or WebVTT subtitles.');
     const work = owned(id); await verifySource(work);
     if (!subtitleStatus(work).available) throw fail(409, 'Find current lyric timing before downloading subtitles.');
-    const cues = musicVideoSubtitleCues({ lines: work.lyrics.lines, duration: work.source.duration });
+    const cues = subtitlePlan(work, true).cues;
     const filename = (work.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim().slice(0, 120) || 'Music video') + '.' + format;
-    return { workId: id, revision: work.revision, sourceRevision: work.source.revision, format, filename, mimeType: format === 'vtt' ? 'text/vtt; charset=utf-8' : 'application/x-subrip; charset=utf-8', cueCount: cues.length, content: serializeMusicVideoSubtitles(cues, format) };
+    const cueCount = cues.filter((cue,index) => !index || cue.text !== cues[index-1].text || cue.start !== cues[index-1].end).length;
+    return { workId: id, revision: work.revision, sourceRevision: work.source.revision, format, filename, mimeType: format === 'vtt' ? 'text/vtt; charset=utf-8' : 'application/x-subrip; charset=utf-8', cueCount, content: serializeMusicVideoSubtitles(cues, format) };
   }
   async function handleNative({ method, path, body = {}, query = new URLSearchParams(), signal }) {
     if (!(query instanceof URLSearchParams)) query = new URLSearchParams(query);

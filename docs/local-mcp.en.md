@@ -168,7 +168,10 @@ The Finished tab has a compact subtitle inspector: no subtitles or burn into MP4
 
 - `awiw_music_video_subtitle_fonts`: read bundled font IDs and preview URLs.
 - `awiw_music_video_subtitles_get`: return UTF-8 content and filename for `workId` and `format:'srt'|'vtt'`, without rendering or changing settings.
-- `awiw_music_video_subtitles_update`: save the current revision and `subtitles:{mode,fontId,preset,fontSize,position}`. Mode is `off`/`burn`, preset is `clean`/`cinema`/`stage`, size is24–80 at1080p, and position is `bottom`/`center`/`top`. Then use the existing `awiw_music_video_save` operation to export.
+- `awiw_music_video_subtitles_update`: save the current revision and common `subtitles:{mode,fontId,preset,fontSize,position,placement,fadeIn,fadeOut}`. Mode is `off`/`burn`, preset is `clean`/`cinema`/`stage`, size is24–80 at1080p. Position is `bottom`/`center`/`top`/`custom`; custom `placement:{x,y}` uses normalized video coordinates within0.05–0.95. Fades are0–2 seconds. Then use the existing `awiw_music_video_save` operation to export.
+- `awiw_music_video_scene_subtitles_set`: replace one scene’s partial override using `workId,revision,sceneId,subtitles`. Only supplied fields override common defaults. Null or an empty object restores inheritance. Mode off hides that scene; burn enables it even when common mode is off. `scene_get` returns `subtitleOverride` and resolved `subtitles`.
+
+The scene inspector supports individual visibility, font, placement and fades, with dragging on the actual video. A lyric continuing across a cut does not restart its fade. Splitting inherits settings on both sides; merging keeps the earlier scene’s settings. A new layout does not reuse old scene overrides. Sidecars respect explicitly hidden scenes; fonts, placement and fades apply to MP4 only.
 
 Missing or stale lyric timing blocks sidecar downloads and subtitle rendering while existing films remain playable. Timing follows the existing estimated lyric alignment; word-by-word karaoke is not provided. SRT/WebVTT carry text and timing, not the MP4 font design. They can be separately supplied to YouTube; automatic caption uploading is not added. Original fonts, sources and individual OFL notices ship in `resources/fonts/mv-subtitles/`.
 

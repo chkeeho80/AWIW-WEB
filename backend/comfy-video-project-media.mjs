@@ -284,9 +284,9 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     const options = Object.fromEntries(['format', 'width', 'height', 'fps', 'upscale'].map(key => [key, body[key] ?? (key === 'format' ? 'mp4' : null)]));
     if (body.subtitles !== undefined) {
       const plan = normalizeMusicVideoSubtitlePlan(body.subtitles);
-      if (plan.settings.mode === 'burn') {
-        const font = await resolveMusicVideoSubtitleFont(plan.settings.fontId);
-        options.subtitles = { plan, fontSha256: font.sha256 };
+      if (plan.cues.length && (plan.version === 2 || plan.settings.mode === 'burn')) {
+        const fonts = await Promise.all([...new Set(plan.version === 2 ? plan.cues.map(cue => cue.settings.fontId) : [plan.settings.fontId])].sort().map(resolveMusicVideoSubtitleFont));
+        options.subtitles = plan.version === 1 ? {plan, fontSha256:fonts[0].sha256} : {plan, fonts:fonts.map(({id,sha256}) => ({id,sha256}))};
       }
     }
     let audioTrack = null;
@@ -519,7 +519,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     let subtitlePlan;
     try {
       subtitlePlan = body.subtitles === undefined ? null : normalizeMusicVideoSubtitlePlan(body.subtitles);
-      if (subtitlePlan && (format !== 'mp4' || subtitlePlan.settings.mode !== 'burn' || !subtitlePlan.cues.length || subtitlePlan.sourceRevision !== body.musicVideo?.source?.revision
+      if (subtitlePlan && (format !== 'mp4' || subtitlePlan.version === 1 && subtitlePlan.settings.mode !== 'burn' || !subtitlePlan.cues.length || subtitlePlan.sourceRevision !== body.musicVideo?.source?.revision
         || subtitlePlan.cues.at(-1).end > body.musicVideo.source.duration + .001)) throw fail(400, 'Include current timed lyrics only in the owned Music Video MP4.');
     } catch (error) { return Promise.reject(error); }
     if (typeof format !== 'string' || !Object.hasOwn(FORMATS, format)) return Promise.reject(fail(400, 'Choose MP4, WebM, AVI or animated WebP for the export.'));
@@ -689,8 +689,8 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         }
         let subtitleRecord = null;
         if (subtitlePlan) {
-          const font = await resolveMusicVideoSubtitleFont(subtitlePlan.settings.fontId);
-          const rendered = await prepareMusicVideoSubtitleRender({ plan: subtitlePlan, width: actual.width, height: actual.height, scratchDirectory: scratch, font });
+          const fonts = await Promise.all([...new Set(subtitlePlan.version === 2 ? subtitlePlan.cues.map(cue => cue.settings.fontId) : [subtitlePlan.settings.fontId])].sort().map(resolveMusicVideoSubtitleFont));
+          const rendered = await prepareMusicVideoSubtitleRender({ plan: subtitlePlan, width: actual.width, height: actual.height, scratchDirectory: scratch, fonts });
           if (!rendered) throw fail(400, 'The timed lyrics contain no displayable subtitle cues.');
           await report({ stage: 'rendering-subtitles' });
           const captioned = path.join(scratch, 'captioned.mp4');
@@ -702,7 +702,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           encoded = captioned; actual = await inspect(captioned, signal);
           subtitleRecord = { mode: 'burn', settings: structuredClone(subtitlePlan.settings), sourceRevision: subtitlePlan.sourceRevision,
             cueCount: subtitlePlan.cues.length, planDigest: createHash('sha256').update(JSON.stringify(canonical(subtitlePlan))).digest('hex'),
-            cueDigest: rendered.cueDigest, fontId: font.id, fontSha256: font.sha256 };
+            cueDigest: rendered.cueDigest, ...(subtitlePlan.version === 2 ? {planVersion:2,fonts:fonts.map(({id,sha256}) => ({id,sha256}))} : {fontId:fonts[0].id,fontSha256:fonts[0].sha256}) };
         }
         const previewHasAudio = Boolean(actual.hasAudio);
         if (format !== 'mp4') {

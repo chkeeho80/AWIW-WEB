@@ -1,4 +1,5 @@
 import * as z from 'zod/v4';
+import { resolveMusicVideoSubtitleSettings } from '../src/music-video-subtitles.js';
 
 // Native Music Video DTOs contain retained workflow/candidate histories. MCP
 // opts into these bounded projections before the HTTP response is serialized;
@@ -90,7 +91,7 @@ function workSummary(value, input = {}) {
   const sceneOffset=input.sceneOffset || 0, sceneLimit=input.sceneLimit || 12, exportOffset=input.exportOffset || 0, exportLimit=input.exportLimit || 12;
   const execution=value?.execution || {}, scenes=array(execution.scenes), exports=array(execution.exports);
   return bounded({ ...fields(value,['id','name','revision','creationRequestId','environmentId','videoProjectId','createdAt','updatedAt','planStale']), source:sourceSummary(value?.source),
-    concept:String(value?.concept || '').slice(0,4000), presentation:safe(value?.presentation), subtitles:safe(value?.subtitles), subtitleStatus:safe(value?.subtitleStatus), settings:settingsSummary(value?.settings), cast:safe(value?.cast),
+    concept:String(value?.concept || '').slice(0,4000), presentation:safe(value?.presentation), subtitles:safe(value?.subtitles), sceneSubtitles:safe(value?.sceneSubtitles || {}), subtitleStatus:safe(value?.subtitleStatus), settings:settingsSummary(value?.settings), cast:safe(value?.cast),
     operation:safe(fields(value?.operation,['id','status','phase','startedAt','finishedAt','progress','error'])), plan:planSummary(value?.plan,sceneOffset,sceneLimit), previewPlan:planSummary(value?.previewPlan,sceneOffset,sceneLimit),
     lyrics:value?.lyrics ? { ...fields(value.lyrics,['sourceRevision','modelId','modelName','status','timingBasis']), lineCount:array(value.lyrics.lines).length, sectionCount:array(value.lyrics.sections).length } : null,
     execution:{ status:execution.status, progress:safe(execution.progress), run:safe(fields(execution.run,['id','status','phase','currentSceneId','sceneIds','createdAt','startedAt','finishedAt','error'])), error:execution.error ? responseText(execution.error).slice(0,1000) : null,
@@ -122,7 +123,9 @@ export function projectMusicVideoMcpResponse(view,value,query={}) {
     const plan=input.planSource==='preview'?value.previewPlan:value.plan,scene=array(plan?.scenes).find(row=>row.id===input.sceneId);
     if(!scene)throw fail(404,'Choose a scene in the selected Music Video plan.');
     const execution=input.planSource==='current'?array(value.execution?.scenes).find(row=>row.id===input.sceneId):null,takes=array(execution?.takes),prompt=textPage(scene.prompt,input.promptOffset,input.promptLimit);
-    return bounded({workId:value.id,revision:value.revision,planId:plan.id,planSource:input.planSource,scene:{...sceneSummary({...scene,...(execution || {})}),prompt:prompt.text},promptPage:prompt.page,takes:takes.slice(input.takeOffset,input.takeOffset+input.takeLimit).map(row=>takeSummary(row,execution?.selectedCandidateId,value.environmentId,input.fileOffset,input.fileLimit)),takesPage:page(takes,input.takeOffset,input.takeLimit)});
+    return bounded({workId:value.id,revision:value.revision,planId:plan.id,planSource:input.planSource,scene:{...sceneSummary({...scene,...(execution || {})}),prompt:prompt.text,
+      subtitleOverride:safe(input.planSource==='current' ? value.sceneSubtitles?.[scene.id] || {} : {}),
+      subtitles:resolveMusicVideoSubtitleSettings(value.subtitles,input.planSource==='current' ? value.sceneSubtitles?.[scene.id] : undefined)},promptPage:prompt.page,takes:takes.slice(input.takeOffset,input.takeOffset+input.takeLimit).map(row=>takeSummary(row,execution?.selectedCandidateId,value.environmentId,input.fileOffset,input.fileLimit)),takesPage:page(takes,input.takeOffset,input.takeLimit)});
   }
   if(view==='settings')return bounded({workId:value.id,revision:value.revision,field:input.field,...textPage(value.settings?.[input.field],input.offset,input.limit)});
   if(view==='lyrics'){

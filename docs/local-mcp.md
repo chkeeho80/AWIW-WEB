@@ -314,7 +314,10 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 
 - `awiw_music_video_subtitle_fonts`: 포함된 글꼴과 고정 ID 조회.
 - `awiw_music_video_subtitles_get`: `workId`, `format:'srt'|'vtt'`로 UTF-8 파일 내용·이름 조회. 렌더링·설정 변경 없음.
-- `awiw_music_video_subtitles_update`: 현재 revision과 `subtitles:{mode,fontId,preset,fontSize,position}` 저장. `mode`는 `off`/`burn`, `preset`은 `clean`/`cinema`/`stage`, 크기는 1080p 기준24–80, 위치는 `bottom`/`center`/`top`이다. 이후 기존 `awiw_music_video_save`로 새 출력한다.
+- `awiw_music_video_subtitles_update`: 현재 revision과 공통 `subtitles:{mode,fontId,preset,fontSize,position,placement,fadeIn,fadeOut}` 저장. `mode`는 `off`/`burn`, `preset`은 `clean`/`cinema`/`stage`, 크기는 1080p 기준24–80이다. 위치는 `bottom`/`center`/`top`/`custom`이며 사용자 위치는 `placement:{x,y}`(영상 기준 0.05–0.95), 페이드는 초 단위0–2이다. 이후 기존 `awiw_music_video_save`로 새 출력한다.
+- `awiw_music_video_scene_subtitles_set`: `workId,revision,sceneId,subtitles`로 장면별 부분 설정을 교체한다. 지정한 항목만 공통값을 덮어쓰고 생략한 항목은 계속 공통값을 따른다. `null`/빈 객체는 공통값으로 복원한다. `mode:'off'`는 해당 장면만 숨기고, `'burn'`은 공통이 꺼져 있어도 해당 장면을 표시한다. `scene_get`의 `subtitleOverride`와 `subtitles`로 개별값과 실제 적용값을 확인한다.
+
+장면 상세에서 자막을 켜고 끄거나 위치·글꼴·페이드를 개별 조절하고 실제 영상 위에서 드래그할 수 있다. 컷을 넘어 이어지는 같은 가사는 페이드를 다시 시작하지 않는다. 장면 분할은 설정을 양쪽에 이어받고, 병합은 앞 장면 설정을 유지한다. 새 장면 구성은 이전 장면 설정을 재사용하지 않는다. SRT/VTT에도 장면별 숨김은 반영되지만 글꼴·위치·페이드는 MP4에만 적용된다.
 
 가사 타이밍이 없거나 원곡과 맞지 않으면 다운로드·자막 합성을 거절한다. 기존 영상 재생은 유지한다. 시간 정보는 기존 가사 분석의 추정값이며 단어별 노래방 자막은 제공하지 않는다. SRT/VTT는 텍스트와 타이밍만 담고 MP4 글꼴 디자인을 유지하지 않는다. YouTube에는 별도 자막 파일로 직접 등록할 수 있으며 자동 업로드 기능은 추가하지 않는다. 글꼴 원본·출처·개별 OFL 라이선스는 `resources/fonts/mv-subtitles/`에 포함한다.
 

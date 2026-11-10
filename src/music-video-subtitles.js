@@ -2,7 +2,8 @@
 // Cue times are whole milliseconds expressed in seconds, on the source-song clock.
 export const MUSIC_VIDEO_SUBTITLE_FONTS = Object.freeze(['pretendard', 'maruburi', 'suite']);
 export const MUSIC_VIDEO_SUBTITLE_PRESETS = Object.freeze(['clean', 'cinema', 'stage']);
-export const MUSIC_VIDEO_SUBTITLE_LIMITS = Object.freeze({ cues: 3000, cueCharacters: 2000, characters: 200000, duration: 86400 });
+export const MUSIC_VIDEO_SUBTITLE_LIMITS = Object.freeze({ cues: 3000, events: 12000, scenes: 96, cueCharacters: 2000, characters: 200000, eventCharacters: 1000000, duration: 86400 });
+const SETTING_KEYS = ['mode', 'fontId', 'preset', 'fontSize', 'position', 'placement', 'fadeIn', 'fadeOut'];
 
 const fail = message => Object.assign(new Error(message), { statusCode: 400 });
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
@@ -29,31 +30,52 @@ function time(value, label) {
   if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > MUSIC_VIDEO_SUBTITLE_LIMITS.duration) throw fail(`Choose a valid subtitle ${label}.`);
   return milliseconds(value);
 }
-function checkedCues(value) {
-  if (!Array.isArray(value) || value.length > MUSIC_VIDEO_SUBTITLE_LIMITS.cues) throw fail('Choose at most 3000 timed lyric lines.');
+function checkedCues(value, version = 1) {
+  const expanded = version !== 1;
+  if (!Array.isArray(value) || value.length > (expanded ? MUSIC_VIDEO_SUBTITLE_LIMITS.events : MUSIC_VIDEO_SUBTITLE_LIMITS.cues)) throw fail('The timed subtitle event count exceeds its limit.');
   let end = 0, characters = 0;
   return value.map(cue => {
-    object(cue, ['start', 'end', 'text'], 'subtitle cue');
+    const perScene = version === 2 || version === 'mixed' && cue && typeof cue === 'object' && own(cue, 'sceneId');
+    object(cue, ['start', 'end', 'text', ...(perScene ? ['sceneId', 'settings', 'fadeStart', 'fadeEnd'] : [])], 'subtitle cue');
     const start = time(cue.start, 'start'), to = time(cue.end, 'end'), content = text(cue.text);
     if (start < 0 || to <= start || start < end || !content) throw fail('Subtitle cues must be non-empty, ordered and non-overlapping.');
     end = to; characters += content.length;
-    if (characters > MUSIC_VIDEO_SUBTITLE_LIMITS.characters) throw fail('The subtitle text exceeds its size limit.');
-    return { start: seconds(start), end: seconds(to), text: content };
+    if (characters > (expanded ? MUSIC_VIDEO_SUBTITLE_LIMITS.eventCharacters : MUSIC_VIDEO_SUBTITLE_LIMITS.characters)) throw fail('The subtitle text exceeds its size limit.');
+    if (!perScene) return { start: seconds(start), end: seconds(to), text: content };
+    if (typeof cue.sceneId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(cue.sceneId)) throw fail('Choose an existing subtitle scene.');
+    const settings = normalizeMusicVideoSubtitleSettings(cue.settings), fadeStart = time(cue.fadeStart, 'fade start'), fadeEnd = time(cue.fadeEnd, 'fade end');
+    if (settings.mode !== 'burn' || fadeStart < 0 || fadeStart > start || fadeEnd < to || fadeEnd <= fadeStart) throw fail('Subtitle fade timing must contain its enabled scene segment.');
+    return { start: seconds(start), end: seconds(to), text: content, sceneId: cue.sceneId, settings, fadeStart: seconds(fadeStart), fadeEnd: seconds(fadeEnd) };
   });
 }
 
-export function normalizeMusicVideoSubtitleSettings(value = {}) {
-  object(value, ['mode', 'fontId', 'preset', 'fontSize', 'position'], 'subtitle');
-  const fontSize = own(value, 'fontSize') ? value.fontSize : 44;
-  if (typeof fontSize !== 'number' || !Number.isFinite(fontSize) || fontSize < 24 || fontSize > 80) throw fail('Choose a subtitle size from 24 to 80.');
-  return {
-    mode: option(value.mode, ['off', 'burn'], 'off', 'subtitle mode'),
-    fontId: option(value.fontId, MUSIC_VIDEO_SUBTITLE_FONTS, 'pretendard', 'subtitle font'),
-    preset: option(value.preset, MUSIC_VIDEO_SUBTITLE_PRESETS, 'clean', 'subtitle style'),
-    fontSize: Math.round(fontSize * 10) / 10,
-    position: option(value.position, ['bottom', 'center', 'top'], 'bottom', 'subtitle position'),
-  };
+function normalizeSettings(value, partial) {
+  object(value, SETTING_KEYS, 'subtitle');
+  const result = {};
+  for (const [key, choices, fallback, label] of [
+    ['mode', ['off', 'burn'], 'off', 'subtitle mode'], ['fontId', MUSIC_VIDEO_SUBTITLE_FONTS, 'pretendard', 'subtitle font'],
+    ['preset', MUSIC_VIDEO_SUBTITLE_PRESETS, 'clean', 'subtitle style'], ['position', ['bottom', 'center', 'top', 'custom'], 'bottom', 'subtitle position'],
+  ]) if (!partial || own(value, key)) {
+    if (partial && value[key] === undefined) throw fail(`Choose a supported ${label}.`);
+    result[key] = option(value[key], choices, fallback, label);
+  }
+  for (const [key, min, max, fallback, precision] of [['fontSize', 24, 80, 44, 10], ['fadeIn', 0, 2, 0, 1000], ['fadeOut', 0, 2, 0, 1000]]) if (!partial || own(value, key)) {
+    const number = own(value, key) ? value[key] : fallback;
+    if (typeof number !== 'number' || !Number.isFinite(number) || number < min || number > max) throw fail(`Choose a subtitle ${key} from ${min} to ${max}.`);
+    result[key] = Math.round(number * precision) / precision;
+  }
+  if (!partial || own(value, 'placement')) {
+    const placement = own(value, 'placement') ? value.placement : { x: 0.5, y: 0.9 };
+    object(placement, ['x', 'y'], 'subtitle placement');
+    if (!['x', 'y'].every(key => typeof placement[key] === 'number' && Number.isFinite(placement[key]) && placement[key] >= 0.05 && placement[key] <= 0.95)) throw fail('Place subtitles within the 5% to 95% video safe area.');
+    result.placement = { x: Math.round(placement.x * 10000) / 10000, y: Math.round(placement.y * 10000) / 10000 };
+  }
+  // Fixed ordering gives the browser and native cache the same canonical value.
+  return Object.fromEntries(SETTING_KEYS.filter(key => own(result, key)).map(key => [key, result[key]]));
 }
+export const normalizeMusicVideoSubtitleSettings = (value = {}) => normalizeSettings(value, false);
+export const normalizeMusicVideoSceneSubtitleSettings = (value = {}) => normalizeSettings(value, true);
+export const resolveMusicVideoSubtitleSettings = (common, override) => normalizeMusicVideoSubtitleSettings({ ...normalizeMusicVideoSubtitleSettings(common), ...normalizeMusicVideoSceneSubtitleSettings(override ?? {}) });
 
 export function musicVideoSubtitleCues({ lines, duration }) {
   const until = time(duration, 'duration');
@@ -84,9 +106,61 @@ export function musicVideoSubtitleCues({ lines, duration }) {
 
 export function normalizeMusicVideoSubtitlePlan(value) {
   object(value, ['version', 'settings', 'cues', 'sourceRevision'], 'subtitle plan');
-  if (value.version !== 1) throw fail('Choose a supported subtitle plan version.');
+  if (![1, 2].includes(value.version)) throw fail('Choose a supported subtitle plan version.');
   if (typeof value.sourceRevision !== 'string' || !value.sourceRevision.trim() || value.sourceRevision.length > 256 || /[\x00-\x1f\x7f]/.test(value.sourceRevision)) throw fail('Subtitle timings must identify their source revision.');
-  return { version: 1, settings: normalizeMusicVideoSubtitleSettings(value.settings), cues: checkedCues(value.cues), sourceRevision: value.sourceRevision };
+  const normalized = normalizeMusicVideoSubtitleSettings(value.settings);
+  // Existing V1 assembly identities contain exactly these five settings.
+  // Virtual V2 defaults must not invalidate an unchanged completed MP4.
+  const legacy = value.version === 1 && !['placement', 'fadeIn', 'fadeOut'].some(key => value.settings && own(value.settings, key));
+  const settings = legacy ? Object.fromEntries(['mode', 'fontId', 'preset', 'fontSize', 'position'].map(key => [key, normalized[key]])) : normalized;
+  return { version: value.version, settings, sourceRevision: value.sourceRevision, cues: checkedCues(value.cues, value.version) };
+}
+
+export function buildMusicVideoSubtitlePlan({ lines, duration, settings, scenes, sceneSubtitles = {}, sourceRevision, sidecar = false }) {
+  if (typeof sidecar !== 'boolean') throw fail('Choose whether to export a subtitle sidecar.');
+  const common = normalizeMusicVideoSubtitleSettings(settings), base = musicVideoSubtitleCues({ lines, duration }), until = time(duration, 'duration');
+  if (scenes !== undefined && (!Array.isArray(scenes) || scenes.length > MUSIC_VIDEO_SUBTITLE_LIMITS.scenes)) throw fail('Choose at most 96 subtitle scenes.');
+  const ids = new Set(); let prior = 0;
+  const ranges = (scenes?.length ? scenes : [{ id: 'whole-song', start: 0, end: duration }]).map(scene => {
+    if (!scene || typeof scene !== 'object' || typeof scene.id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(scene.id) || ids.has(scene.id)) throw fail('Choose each subtitle scene once.');
+    const start = time(scene.start, 'scene start'), end = time(scene.end, 'scene end');
+    if (start < prior || end <= start || end > until || start < 0) throw fail('Subtitle scenes must be ordered, non-overlapping and inside the song.');
+    ids.add(scene.id); prior = end;
+    return { id: scene.id, start, end };
+  });
+  object(sceneSubtitles, [...ids], 'scene subtitles');
+  const resolved = new Map(ranges.map(scene => [scene.id, resolveMusicVideoSubtitleSettings(sidecar ? { ...common, mode: 'burn' } : common, own(sceneSubtitles, scene.id) ? sceneSubtitles[scene.id] : undefined)]));
+  const cues = [];
+  for (const line of base) {
+    const from = milliseconds(line.start), to = milliseconds(line.end), segments = [];
+    for (const scene of ranges) {
+      const selected = resolved.get(scene.id), start = Math.max(from, scene.start), end = Math.min(to, scene.end);
+      if (selected.mode !== 'burn' || end <= start) continue;
+      segments.push({ start: seconds(start), end: seconds(end), text: line.text, sceneId: scene.id, settings: selected });
+    }
+    // A cut only divides the styling. It does not restart a lyric's fade.
+    // A hidden scene or timeline gap starts another visible run instead.
+    for (let index = 0; index < segments.length;) {
+      let end = index + 1;
+      while (end < segments.length && milliseconds(segments[end - 1].end) === milliseconds(segments[end].start)) end++;
+      for (let row = index; row < end; row++) cues.push({ ...segments[row], fadeStart: segments[index].start, fadeEnd: segments[end - 1].end });
+      index = end;
+    }
+    if (cues.length > MUSIC_VIDEO_SUBTITLE_LIMITS.events) throw fail('The timed subtitle event count exceeds its limit.');
+  }
+  return normalizeMusicVideoSubtitlePlan({ version: 2, settings: common, sourceRevision, cues });
+}
+
+export function musicVideoSubtitleFadeTiming(cue) {
+  const start = cue.fadeStart ?? cue.start, end = cue.fadeEnd ?? cue.end, settings = normalizeMusicVideoSubtitleSettings(cue.settings);
+  const duration = Math.max(0, end - start), total = settings.fadeIn + settings.fadeOut, scale = total > duration ? duration / total : 1;
+  return { start, end, fadeIn: settings.fadeIn * scale, fadeOut: settings.fadeOut * scale };
+}
+
+export function musicVideoSubtitleOpacity(cue, at) {
+  if (!cue || !Number.isFinite(at) || at < cue.start || at >= cue.end) return 0;
+  const fade = musicVideoSubtitleFadeTiming(cue);
+  return Math.max(0, Math.min(1, fade.fadeIn ? (at - fade.start) / fade.fadeIn : 1, fade.fadeOut ? (fade.end - at) / fade.fadeOut : 1));
 }
 
 export function musicVideoSubtitleAt(cues, at) {
@@ -105,7 +179,12 @@ export function musicVideoSubtitleAt(cues, at) {
 
 export function serializeMusicVideoSubtitles(cues, format) {
   if (!['srt', 'vtt'].includes(format)) throw fail('Choose SRT or WebVTT subtitles.');
-  const rows = checkedCues(cues), separator = format === 'srt' ? ',' : '.';
+  const rows = [], separator = format === 'srt' ? ',' : '.';
+  for (const cue of checkedCues(cues, 'mixed')) {
+    const previous = rows.at(-1);
+    if (previous?.text === cue.text && milliseconds(previous.end) === milliseconds(cue.start)) previous.end = cue.end;
+    else rows.push({ start: cue.start, end: cue.end, text: cue.text });
+  }
   const stamp = value => {
     const ms = milliseconds(value);
     return `${String(Math.floor(ms / 3600000)).padStart(2, '0')}:${String(Math.floor(ms / 60000) % 60).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}${separator}${String(ms % 1000).padStart(3, '0')}`;
@@ -128,11 +207,11 @@ export function musicVideoSubtitleStyle(value, { width, height }) {
   };
   const preset = presets[settings.preset], round = number => Math.round(number * 1000) / 1000;
   const fontSize = round(settings.fontSize * scale), outline = round(preset.outline * scale), shadow = round(preset.shadow * scale), letterSpacing = round(preset.letterSpacing * scale);
-  const anchor = settings.position, y = { bottom: 0.9, center: 0.5, top: 0.1 }[anchor];
+  const custom = settings.position === 'custom', anchor = custom ? 'center' : settings.position, y = custom ? settings.placement.y : { bottom: 0.9, center: 0.5, top: 0.1 }[anchor];
   return {
     fontId: settings.fontId, fontSize, color: preset.color, outlineColor: '#111111', outline, shadowColor: '#000000', shadow, letterSpacing,
     fontWeight: 400, textAlign: 'center', alignment: { bottom: 2, center: 5, top: 8 }[anchor], anchor,
-    position: { x: round(width / 2), y: round(height * y) }, maxWidth: round(width * 0.84), lineHeight: 1.35,
+    position: { x: round(width * (custom ? settings.placement.x : 0.5)), y: round(height * y) }, maxWidth: round(width * 0.84), lineHeight: 1.35,
     css: { color: preset.color, fontSize: `${fontSize}px`, letterSpacing: `${letterSpacing}px`, fontWeight: 400, textAlign: 'center', whiteSpace: 'pre-line', lineHeight: 1.35,
       WebkitTextStroke: `${round(outline * 2)}px #111111`, paintOrder: 'stroke fill', textShadow: `${shadow}px ${shadow}px 0 #000000` },
   };
