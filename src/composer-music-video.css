@@ -101,7 +101,10 @@ body.composer-page #music-video-composer-content { display:flex; flex-direction:
 .cmv-playhead { position:absolute; top:-4px; bottom:-4px; width:2px; margin-left:-1px; background:var(--ink); pointer-events:none; left:var(--cmv-label-width); box-shadow:0 0 0 1px var(--background); }
 
 /* Columns */
-.cmv-columns { display:grid; grid-template-columns:minmax(260px,300px) minmax(0,1fr) minmax(320px,370px); gap:14px; flex:1; min-height:0; }
+.cmv-columns { display:grid; grid-template-columns:minmax(260px,16fr) minmax(0,64fr) minmax(320px,20fr); gap:14px; flex:1; min-height:0; }
+/* The shared studio frame caps page bodies at 1752px. This editor spans the
+   window like its timeline, so wide or scaled screens grow every column. */
+:root[data-ui="studio"][data-studio-page] #main .cmv-workspace.cmv-v3 > .cmv-scroll > .cmv-columns { max-width:none; }
 .cmv-column { display:flex; flex-direction:column; gap:12px; min-height:0; min-width:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding:0 4px 8px 0; }
 .cmv-column > * { min-width:0; }
 .cmv-steps { list-style:none; padding:0; display:grid; gap:2px; }
