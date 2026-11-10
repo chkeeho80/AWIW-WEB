@@ -88,3 +88,15 @@ export function nearestDownbeat(analysis, time, tolerance = Infinity) {
   let best = null; for (const value of analysis?.downbeats || []) if (Math.abs(value - time) <= tolerance && (best === null || Math.abs(value - time) < Math.abs(best - time))) best = value;
   return best;
 }
+
+// Loudness per bin for drawing the song's shape on the timeline.
+export function songWaveform(samples, bins = 360) {
+  const out = new Array(bins).fill(0), size = Math.max(1, Math.floor(samples.length / bins));
+  let peak = 0;
+  for (let bin = 0; bin < bins; bin++) {
+    let sum = 0; const start = bin * size, end = Math.min(samples.length, start + size);
+    for (let index = start; index < end; index++) sum += samples[index] * samples[index];
+    out[bin] = Math.sqrt(sum / Math.max(1, end - start)); peak = Math.max(peak, out[bin]);
+  }
+  return out.map(value => peak ? Math.round(value / peak * 100) / 100 : 0);
+}

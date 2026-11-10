@@ -61,6 +61,7 @@ import { createCharacterOutputResolver, GENERATION_OUTPUT_FOLDERS } from './back
 import { createVoiceTranscriptSaver } from './backend/voice-assets.mjs';
 import { createMusicVideoPlanner } from './backend/music-video-plan.mjs';
 import { createMusicVideoSource } from './backend/music-video-source.mjs';
+import { createMusicVideoLyrics } from './backend/music-video-lyrics.mjs';
 import { createDirectorFilmSave } from './backend/director-film-save.mjs';
 import { createRadioAudioAssets } from './backend/comfy-radio-assets.mjs';
 import { createCivitaiStudioService } from './backend/civitai-studio.mjs';
@@ -396,7 +397,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const radioAi=defer('radioAi','radio','/api/radio/ai',featureFactory('radioAi','./backend/radio-ai.mjs','createRadioAiService',()=>({dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity})));
   const videoIdeas=defer('videoIdeas','video-ideas','/api/video/ideas',featureFactory('videoIdeas','./backend/video-ideas.mjs','createVideoIdeasService',()=>({dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.videoIdeasRuntime,sources:comfy.videoSources,validateExecutionBinding:comfy.validateExecutionBinding,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),onActivity})));
   const musicVideo=defer('musicVideo','music-video','/api/music-video',featureFactory('musicVideo','./backend/music-video.mjs','createMusicVideo',()=>({directory:resolve(dataDir,'music-video'),referenceMutation:assetReferenceGuard.write,videoProjects:comfy.videos.projects,videoCatalog:id=>comfy.videos.catalog(id),videoPreflight:(id,body)=>comfy.videos.preflight(id,body),
-    inspectMusicAsset:createMusicVideoSource({gallery,probeAudio:(id,body)=>comfy.videos.probeAudio(id,body),getEnvironmentId:()=>{const items=comfy.listEnvironments();return(items.find(item=>item.defaultForNewWork)||items.find(item=>item.connection==='connected')||items[0])?.id;}}),planner:createMusicVideoPlanner({runtime:promptAi.runtime}),songSegment:(id,body)=>comfy.videoSources.source(id,body),onActivity})));
+    inspectMusicAsset:createMusicVideoSource({gallery,probeAudio:(id,body)=>comfy.videos.probeAudio(id,body),getEnvironmentId:()=>{const items=comfy.listEnvironments();return(items.find(item=>item.defaultForNewWork)||items.find(item=>item.connection==='connected')||items[0])?.id;}}),planner:createMusicVideoPlanner({runtime:promptAi.runtime}),songSegment:(id,body)=>comfy.videoSources.source(id,body),lyricsOwner:createMusicVideoLyrics({resolveAudioFile:audioAssets.resolve,voice}),onActivity})));
   const director=defer('director','director','/api/director',async()=>{
     const {createDirectorWorkspace}=await import('./backend/director-workspace.mjs');
     return createDirectorWorkspace({dataDir:resolve(dataDir),promptAi,comfy,voice,videoIdeas,imageEditPromptAssist,onActivity,
