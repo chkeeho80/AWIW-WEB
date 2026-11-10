@@ -6,7 +6,7 @@ import { normalizeMusicVideoPresentation, compileMusicVideoScenePrompt } from '.
 import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
 import { alignLyricsToWindows, lyricLanguage, MUSIC_VIDEO_ASR_MODELS } from './music-video-lyrics.mjs';
 import { parseMusicVideoMcpProjection, projectMusicVideoMcpResponse } from './music-video-mcp-projections.mjs';
-import { normalizeMusicVideoSubtitleSettings, normalizeMusicVideoSceneSubtitleSettings, buildMusicVideoSubtitlePlan, musicVideoSubtitleCues, musicVideoSubtitleAt, serializeMusicVideoSubtitles } from '../src/music-video-subtitles.js';
+import { normalizeMusicVideoSubtitleSettings, normalizeMusicVideoSceneSubtitleSettings, buildMusicVideoSubtitlePlan, musicVideoSubtitleCues, musicVideoSubtitleAt, serializeMusicVideoSubtitles, MUSIC_VIDEO_SUBTITLE_LIMITS } from '../src/music-video-subtitles.js';
 import { musicVideoSubtitleFonts, resolveMusicVideoSubtitleFont } from './music-video-subtitle-fonts.mjs';
 import { createMusicVideoSubtitleEffectMask, MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION } from './music-video-subtitle-effects.mjs';
 import { MUSIC_VIDEO_SUBTITLE_EFFECTS, MUSIC_VIDEO_SUBTITLE_EFFECT_LIMITS, MUSIC_VIDEO_SUBTITLE_MATERIALS, musicVideoSubtitleNeedsRaster } from '../src/music-video-subtitle-effects.js';
@@ -677,6 +677,50 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   }
   // Lyric positions: local transcription of fixed windows, aligned to the
   // recorded lyrics. Stored with the recording revision it describes.
+  async function adjustLyricTiming(id, body) {
+    const expected = revision(body);
+    if (Object.keys(body).some(key => !['revision', 'sourceRevision', 'lines'].includes(key))
+      || typeof body.sourceRevision !== 'string' || !/^[a-f0-9]{64}$/i.test(body.sourceRevision)
+      || !Array.isArray(body.lines) || !body.lines.length || body.lines.length > MUSIC_VIDEO_SUBTITLE_LIMITS.cues) throw fail(400, 'Provide the current recording revision and a bounded list of lyric line times.');
+    const seen = new Set(), changes = body.lines.map(line => {
+      if (!plain(line) || Object.keys(line).some(key => !['index', 'start', 'end'].includes(key)) || !Number.isSafeInteger(line.index) || line.index < 0
+        || seen.has(line.index) || typeof line.start !== 'number' || !Number.isFinite(line.start) || typeof line.end !== 'number' || !Number.isFinite(line.end)) throw fail(400, 'Choose each existing lyric line index once, with finite start and end seconds.');
+      seen.add(line.index);
+      const start = Math.round(line.start * 1000) / 1000, end = Math.round(line.end * 1000) / 1000;
+      if (line.start < 0 || line.end <= line.start || start < 0 || end <= start) throw fail(400, 'Each lyric line needs an end after its start.');
+      return { index: line.index, start, end, requestedEnd: line.end };
+    });
+    const saved = await update(id, async work => {
+      const blocked = () => workers.has(id) || stopping.has(id) || PENDING_OPERATION.has(work.operation?.status) || ['queued', 'running', 'saving', 'canceling'].includes(work.operation?.status);
+      if (blocked()) throw fail(409, 'Stop the current music video operation before adjusting lyric timing.');
+      if (body.sourceRevision !== work.source.revision || work.lyrics?.sourceRevision !== work.source.revision) throw fail(409, 'Lyric timing must belong to the current original recording. Refresh this work before applying changes.');
+      if (!Array.isArray(work.lyrics.lines) || !work.lyrics.lines.length || work.lyrics.lines.length > MUSIC_VIDEO_SUBTITLE_LIMITS.cues) throw fail(409, 'Find lyric lines for this recording before adjusting their times.');
+      await verifySource(work);
+      const project = await projectFor(work);
+      if (active(project) || ['queued', 'planning', 'generating', 'assembling', 'saving', 'canceling'].includes(project?.run?.status)
+        || project?.exports?.some(item => ['queued', 'running', 'assembling', 'saving', 'canceling'].includes(item.status)) || blocked()) throw fail(409, 'Stop the current generation or export before adjusting lyric timing.');
+      const lines = clone(work.lyrics.lines);
+      for (const change of changes) {
+        if (change.index >= lines.length) throw fail(400, 'Choose a lyric line from this recording.');
+        if (change.end > work.source.duration || change.requestedEnd > work.source.duration) throw fail(400, 'Keep lyric line times inside the original recording.');
+        lines[change.index] = { ...lines[change.index], start: change.start, end: change.end, estimated: false };
+      }
+      for (let index = 0; index < lines.length; index++) {
+        const line = lines[index], previous = lines[index - 1];
+        if (!line || !Number.isFinite(line.start) || !Number.isFinite(line.end) || line.start < 0 || line.end <= line.start || line.end > work.source.duration
+          || previous && (line.start < previous.start || line.end < previous.end)) throw fail(400, 'Keep lyric line start and end times in their original order inside the recording.');
+      }
+      // This edits only the inspected lines. Window transcripts, section cuts,
+      // scene directions, takes and prior exports remain the original records.
+      const corrected = new Set((Array.isArray(work.lyrics.correctedLineIndices) ? work.lyrics.correctedLineIndices : []).filter(index => Number.isSafeInteger(index) && index >= 0 && index < lines.length));
+      const changed = changes.some(({ index, start, end }) => work.lyrics.lines[index].start !== start || work.lyrics.lines[index].end !== end || work.lyrics.lines[index].estimated !== false || !corrected.has(index));
+      if (!changed) return false;
+      for (const { index } of changes) corrected.add(index);
+      work.lyrics = { ...work.lyrics, lines, timingBasis: 'manual-line-correction', alignmentVersion: 'manual-line-correction-v1',
+        correctedLineIndices: [...corrected].sort((a, b) => a - b), timingUpdatedAt: stamp() };
+    }, { expected });
+    return dto(saved);
+  }
   async function findLyrics(id, body) {
     const expected = revision(body);
     if (Object.keys(body).some(key => !['revision', 'modelId'].includes(key))) throw fail(400, 'Choose the transcription model.');
@@ -976,21 +1020,21 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     if (path === PREFIX + '/status' && method === 'GET') return { data: await run(() => planner.status?.() || { ready: false, models: [], reason: 'The local writer is unavailable.' }) };
     const sourceMatch = path.match(/^\/api\/music-video\/sources\/([A-Za-z0-9_-]+)$/);
     if (sourceMatch && method === 'GET') return { data: await run(() => source(sourceMatch[1])) };
-    const match = path.match(/^\/api\/music-video\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(plan|apply|generate|produce|stop|save|lyrics|layout|write|take))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/music-video\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(plan|apply|generate|produce|stop|save|lyrics\/timing|lyrics|layout|write|take))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: await run(list) };
     if (!id && !action && method === 'POST') return { status: 201, data: await run(() => create(body)) };
     if (id && !action && method === 'GET') return { data: await run(() => get(id)) };
     if (id && !action && method === 'POST') return { data: await run(() => save(id, body)) };
     if (id && action && method === 'POST') return { ...(['generate', 'produce', 'save', 'lyrics'].includes(action) ? { status: 202 } : {}), data: await run(() => ({ plan: () => plan(id, body, { signal }), apply: () => applyPreview(id, body), generate: () => produce(id, body), produce: () => createFilm(id, body), stop: () => stop(id, body), save: () => produce(id, body, { assembleOnly: true }),
-      lyrics: () => findLyrics(id, body), layout: () => layout(id, body), write: () => writeScenes(id, body, { signal }), take: () => selectTake(id, body) }[action])()) };
+      lyrics: () => findLyrics(id, body), 'lyrics/timing': () => adjustLyricTiming(id, body), layout: () => layout(id, body), write: () => writeScenes(id, body, { signal }), take: () => selectTake(id, body) }[action])()) };
     throw fail(405, 'This music video action does not support that method.');
   }
   async function handle(request) {
     if (!request.path.startsWith(PREFIX + '/')) return null;
     const selection = parseMusicVideoMcpProjection(request.query || new URLSearchParams());
     if (selection) {
-      const match = request.path.match(/^\/api\/music-video\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(plan|apply|generate|produce|stop|save|lyrics|layout|write|take))?$/);
+      const match = request.path.match(/^\/api\/music-video\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(plan|apply|generate|produce|stop|save|lyrics\/timing|lyrics|layout|write|take))?$/);
       const allowed = request.method === 'GET'
         ? /^\/api\/music-video\/sources\/[A-Za-z0-9_-]+$/.test(request.path) ? ['source'] : match ? match[1] ? ['work','scene','settings','lyrics'] : ['list'] : []
         : request.method === 'POST' && match ? match[2] === 'plan' ? ['plan'] : match[2] === 'write' ? ['written'] : ['work'] : [];
@@ -1003,7 +1047,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
     subtitles: (id, format) => run(() => getSubtitles(id, format)),
     plan: (id, body, options) => run(() => plan(id, body, options)), produce: (id, body) => run(() => createFilm(id, body)), generate: (id, body) => run(() => produce(id, body)), saveFilm: (id, body) => run(() => produce(id, body, { assembleOnly: true })), stop: (id, body) => run(() => stop(id, body)),
     busy: environmentId => [...new Set([...workers.keys(), ...stopping])].some(id => !environmentId || owned(id).environmentId === environmentId),
-    lyrics: (id, body) => run(() => findLyrics(id, body)), layout: (id, body) => run(() => layout(id, body)), write: (id, body, options) => run(() => writeScenes(id, body, options)), selectTake: (id, body) => run(() => selectTake(id, body)),
+    lyrics: (id, body) => run(() => findLyrics(id, body)), adjustLyricTiming: (id, body) => run(() => adjustLyricTiming(id, body)), layout: (id, body) => run(() => layout(id, body)), write: (id, body, options) => run(() => writeScenes(id, body, options)), selectTake: (id, body) => run(() => selectTake(id, body)),
     referencedAssetIds: () => new Set([...works.values()].flatMap(work => [work.source.assetId, ...(work.cast?.references || []).map(row => row.assetId)])),
     close() { if (closing) return closing; closed = true; for (const worker of workers.values()) worker.controller.abort();
       closing = Promise.allSettled([...pending]).then(() => Promise.allSettled([...workers.values()].map(worker => worker.promise))).then(() => Promise.allSettled([...locks.values()])); return closing; } };

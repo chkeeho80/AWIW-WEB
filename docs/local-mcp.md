@@ -314,10 +314,13 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 
 - `awiw_music_video_subtitle_fonts`: 포함된 글꼴과 고정 ID 조회.
 - `awiw_music_video_subtitles_get`: `workId`, `format:'srt'|'vtt'`로 UTF-8 파일 내용·이름 조회. 렌더링·설정 변경 없음.
+- `awiw_music_video_lyrics_timing`: 현재 `workId,revision,sourceRevision`과 `lines:[{index,start,end}]`로 기존 가사 줄의 시간만 보정한다. `index`는 `lyrics_get`의 전체 줄 목록 기준 0부터 시작하며 시간은 원곡 기준 초 단위이다. 줄 순서·원곡 길이를 벗어나거나 중복된 인덱스, 원곡 불일치, 작업 중 변경은 거절한다. 가사 원문·장면·테이크·기존 완성본은 유지한다.
 - `awiw_music_video_subtitles_update`: 현재 revision과 공통 `subtitles:{mode,fontId,preset,material?,fontSize,position,placement,fadeIn,fadeOut}` 저장. `mode`는 `off`/`burn`, `preset`은 `clean`/`cinema`/`stage`, 크기는 1080p 기준24–80이다. 글꼴 ID는 `pretendard`/`maruburi`/`suite`/`kimjungchul`이다. 위치는 `bottom`/`center`/`top`/`custom`이며 사용자 위치는 `placement:{x,y}`(영상 기준 0.05–0.95), 페이드는 초 단위0–2이다. 이후 기존 `awiw_music_video_save`로 새 출력한다.
 - `awiw_music_video_scene_subtitles_set`: `workId,revision,sceneId,subtitles`로 장면별 부분 설정을 교체한다. 지정한 항목만 공통값을 덮어쓰고 생략한 항목은 계속 공통값을 따른다. `null`/빈 객체는 공통값으로 복원한다. `mode:'off'`는 해당 장면만 숨기고, `'burn'`은 공통이 꺼져 있어도 해당 장면을 표시한다. `scene_get`의 `subtitleOverride`와 `subtitles`로 개별값과 실제 적용값을 확인한다.
 
 장면 상세에서 자막을 켜고 끄거나 위치·글꼴·페이드를 개별 조절하고 실제 영상 위에서 드래그할 수 있다. 컷을 넘어 이어지는 같은 가사는 페이드를 다시 시작하지 않는다. 장면 분할은 설정을 양쪽에 이어받고, 병합은 앞 장면 설정을 유지한다. 새 장면 구성은 이전 장면 설정을 재사용하지 않는다. SRT/VTT에도 장면별 숨김은 반영되지만 글꼴·위치·페이드는 MP4에만 적용된다.
+
+장면 상세의 가사 옆 시간 범위를 누르면 시작·끝을 보정하거나 현재 재생 위치를 적용할 수 있다. 자동 가사 위치는 인식 구간 안에서 배분한 추정치이므로 실제 노래보다 일찍 나올 수 있다. 보정한 줄만 수동 확인 기록으로 구분하며 나머지 줄이 정밀 정렬된 것으로 취급하지 않는다. 다시 가사 위치를 분석하면 새 추정값이 저장된다. 시간 수정은 미리보기·SRT/VTT·다음 MP4 출력에 반영되고 기존 완성 MP4 파일을 바꾸지 않는다.
 
 글자의 **재질**과 **움직임**은 따로 선택한다. `material:'plain'|'gold'|'ink-paper'`에서 기본은 기존 일반 자막이다. `gold`는 금속빛의 명암·결을 읽는 구간에도 유지하고, `ink-paper`는 먹빛 글자 뒤 국소 영역에만 부드러운 종이 워시를 만든다. 재질을 고르는 것만으로 입자 모션을 추가하지 않는다. 장면에서도 재질을 따로 지정하거나 공통값을 따른다.
 

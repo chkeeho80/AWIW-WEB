@@ -93,7 +93,7 @@ function workSummary(value, input = {}) {
   return bounded({ ...fields(value,['id','name','revision','creationRequestId','environmentId','videoProjectId','createdAt','updatedAt','planStale']), source:sourceSummary(value?.source),
     concept:String(value?.concept || '').slice(0,4000), presentation:safe(value?.presentation), subtitles:safe(value?.subtitles), sceneSubtitles:safe(value?.sceneSubtitles || {}), subtitleStatus:safe(value?.subtitleStatus), settings:settingsSummary(value?.settings), cast:safe(value?.cast),
     operation:safe(fields(value?.operation,['id','status','phase','startedAt','finishedAt','progress','error'])), plan:planSummary(value?.plan,sceneOffset,sceneLimit), previewPlan:planSummary(value?.previewPlan,sceneOffset,sceneLimit),
-    lyrics:value?.lyrics ? { ...fields(value.lyrics,['sourceRevision','modelId','modelName','status','timingBasis']), lineCount:array(value.lyrics.lines).length, sectionCount:array(value.lyrics.sections).length } : null,
+    lyrics:value?.lyrics ? { ...fields(value.lyrics,['sourceRevision','modelId','modelName','status','timingBasis','alignmentVersion','correctedLineIndices','timingUpdatedAt']), lineCount:array(value.lyrics.lines).length, sectionCount:array(value.lyrics.sections).length } : null,
     execution:{ status:execution.status, progress:safe(execution.progress), run:safe(fields(execution.run,['id','status','phase','currentSceneId','sceneIds','createdAt','startedAt','finishedAt','error'])), error:execution.error ? responseText(execution.error).slice(0,1000) : null,
       scenes:scenes.slice(sceneOffset,sceneOffset+sceneLimit).map(sceneSummary), exports:exports.slice(exportOffset,exportOffset+exportLimit).map(exportSummary) },
     pages:{scenes:page(scenes,sceneOffset,sceneLimit),exports:page(exports,exportOffset,exportLimit)} });
@@ -130,7 +130,8 @@ export function projectMusicVideoMcpResponse(view,value,query={}) {
   if(view==='settings')return bounded({workId:value.id,revision:value.revision,field:input.field,...textPage(value.settings?.[input.field],input.offset,input.limit)});
   if(view==='lyrics'){
     const lyrics=value.lyrics,rows=array(lyrics?.[input.kind]);
-    return bounded({workId:value.id,revision:value.revision,current:Boolean(lyrics && lyrics.sourceRevision===value.source?.revision),...fields(lyrics,['sourceRevision','modelId','modelName','timingBasis']),kind:input.kind,items:safe(rows.slice(input.offset,input.offset+input.limit)),page:page(rows,input.offset,input.limit)});
+    return bounded({workId:value.id,revision:value.revision,current:Boolean(lyrics && lyrics.sourceRevision===value.source?.revision),...fields(lyrics,['sourceRevision','modelId','modelName','timingBasis','alignmentVersion','correctedLineIndices','timingUpdatedAt']),kind:input.kind,
+      items:safe(rows.slice(input.offset,input.offset+input.limit).map((row,index)=>input.kind==='lines'?{...row,index:input.offset+index}:row)),page:page(rows,input.offset,input.limit)});
   }
   if(view==='plan')return bounded({revision:value.revision,settings:settingsSummary(value.settings),plan:planSummary(value.plan,input.sceneOffset,input.sceneLimit)});
   const written=array(value.written),suggestions=input.suggestions==='true';

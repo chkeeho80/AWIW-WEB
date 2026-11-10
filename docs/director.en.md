@@ -54,7 +54,7 @@ Opening existing work does not replace its plan, model or authoring format. Scen
 
 Choose an audio asset from Library to create work based on the actual song duration. The song, waveform, sections, lyrics and scenes share one timeline.
 
-1. Choose the song and inspect estimated beats, bars and lyric positions.
+1. Choose the song and inspect estimated beats, bars and lyric positions. Click a lyric's time range in the scene inspector to correct its start and end.
 2. Set approved character references and visual direction, then lay out scenes. Adjust cut boundaries and lengths, or split and merge scenes.
 3. Choose performance or lyric imagery for each scene and write its prompt. A prepared local AI can write scenes or suggest revisions.
 4. Generate or regenerate the needed scenes and choose their takes. **Lip sync** on supported H3/FastH3 settings passes the scene's slice of the original song as an audio guide.
