@@ -25,6 +25,7 @@ export function createYouTubeUpload({youtube,dataDir,resolveVideoAsset,platform,
   async function loadSession(jobId) {const owner=await store(jobId);try{return await owner.read('tokens');}finally{await owner.close();}}
   function completed(data,job) {
     if(typeof data?.id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(data.id)||data.snippet?.channelId!==job.input.channelId)throw error('youtube_upload_uncertain');
+    if(job.approvalSource==='app-card-private-upload'&&data.status?.privacyStatus!=='private')throw error('youtube_upload_uncertain');
     return {videoId:data.id,assetId:job.input.assetId,channelId:job.input.channelId,url:'https://www.youtube.com/watch?v='+encodeURIComponent(data.id),privacyStatus:['private','unlisted','public'].includes(data.status?.privacyStatus)?data.status.privacyStatus:job.input.privacyStatus};
   }
   async function run(job,{permit,authorizationContext,signal,update}) {
@@ -62,7 +63,7 @@ export function createYouTubeUpload({youtube,dataDir,resolveVideoAsset,platform,
   async function probe(job,{authorizationContext,signal}) {
     youtube.assertAuthorization(authorizationContext);if(youtube.authorizationBinding(authorizationContext)!==job.review.accountBinding)throw error('youtube_review_stale');
     const owned=await youtube.getOwnedChannels({signal,authorizationContext});if(!owned.items.some(row=>row.id===job.input.channelId))throw error('youtube_channel_not_owned');
-    const saved=await loadSession(job.jobId);if(!saved)return null;if(saved.complete){youtube.assertAuthorization(authorizationContext);return saved.result;}
+    const saved=await loadSession(job.jobId);if(!saved)return null;if(saved.complete){youtube.assertAuthorization(authorizationContext);if(job.approvalSource==='app-card-private-upload'&&saved.result?.privacyStatus!=='private')throw error('youtube_upload_uncertain');return saved.result;}
     if(saved.version!==1||!sessionUrl(saved.url)||saved.channelId!==job.input.channelId||!Number.isSafeInteger(saved.total)||saved.total<1||saved.total>MAX_BYTES)throw error('youtube_storage_unavailable');
     const reply=await youtube.authenticatedRequest({resource:'upload-session',path:saved.url,method:'PUT',headers:{'Content-Length':'0','Content-Range':'bytes */'+saved.total},body:'',statusProbe:true,requiredScopes:[youtube.scopes.upload],authorizationContext,signal,rawResponse:true});
     if(reply.status>=200&&reply.status<300){const result=completed(reply.data,job);await saveSession(job.jobId,{version:1,complete:true,result});return result;}

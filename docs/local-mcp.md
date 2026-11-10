@@ -10,6 +10,14 @@ ChatGPT·Claude 웹과 로컬 stdio의 **AWIW 전체 기능 사용**(`app-use`)�
 
 보호된 변경 도구는 `awiw_youtube_video_upload`, `awiw_youtube_video_update`, `awiw_youtube_playlist_create`, `awiw_youtube_playlist_video_add`, `awiw_youtube_playlist_video_remove`, `awiw_youtube_comment_reply`입니다. 평소 채팅에서 실행을 확인하는 연결이라도 YouTube 변경은 **AWIW 안에서 정확한 대상·본문·공개 상태를 승인**해야 합니다. AI가 자신의 요청을 승인할 수 없습니다. 업로드 기본값은 비공개이며 재생목록 항목 제거는 영상 자체를 보존합니다. 같은 `approvalRequestId`로 `awiw_operation_get`을 조회하고, 반환된 `jobId`로 `awiw_youtube_job_get`을 읽으세요. 결과가 불확실하다고 새 ID로 변경을 반복하지 마세요. 영상 삭제 도구는 없습니다.
 
+## ChatGPT 카드로 실제 비공개 업로드
+
+관리형 ChatGPT 전체 앱 연결에서 `awiw_youtube_private_upload_prepare`로 카드를 표시합니다. 등록된 영상 자산·본인 채널·제목·설명·태그를 검토한 뒤 **비공개 업로드 승인**을 누르면 로컬 AWIW 창을 열지 않고 업로드합니다. 공개 상태는 비공개로 고정하며 공개 전환·수정·댓글·삭제에는 이 승인을 사용할 수 없습니다. 아래의 `approval_probe`는 별도 무업로드 시험이며 실제 업로드 승인이 아닙니다.
+
+AI는 승인용 일회용 키를 받지 않습니다. 숨겨진 카드 메타데이터·현재 인증된 관리형 연결·등록 파일 fingerprint·Google 연결과 전체 검토 내용에 묶인 서버 권한만 실행을 허용합니다. 승인 시 검토를 다시 확인하며 파일이나 계정이 바뀌면 실행하지 않습니다. 카드 준비는 업로드를 시작하지 않습니다. 승인 전 10분 만료나 연결 재시작 후에는 다시 검토해야 합니다.
+
+승인 후 `cardId`와 같은 `operationId`, 반환된 `jobId`로 추적합니다. `awiw_youtube_private_upload_get`으로 같은 카드의 진행 상태와 완료 영상 ID를 조회합니다. 결과가 불확실하거나 서버가 재시작돼도 자동으로 새 업로드를 만들지 않습니다. 새 `requestId`로 다시 보내지 말고 기존 카드·작업 상태를 먼저 확인하세요. Google 응답에서 비공개가 확인됐을 때만 성공으로 표시합니다. PC의 AWIW 서버와 관리형 연결은 실행 중이어야 합니다. 일반 stdio·다른 호스트와 기존 YouTube 변경 도구의 로컬 승인 정책은 유지됩니다.
+
 ## ChatGPT 안에서 승인 카드 시험
 
 관리형 ChatGPT 전체 앱 연결에는 `awiw_youtube_approval_probe_prepare`와 `awiw_youtube_approval_probe_get`이 있습니다. 기존 등록 영상 자산과 본인 채널의 비공개 업로드 검토를 카드로 표시합니다. 카드의 **시험 승인 / 거절**은 승인 전달만 기록하며 **영상을 업로드하지 않습니다**. 실제 업로드 도구의 기존 로컬 승인은 그대로입니다. 이 시험을 실제 원격 업로드 완료로 해석하지 마세요.

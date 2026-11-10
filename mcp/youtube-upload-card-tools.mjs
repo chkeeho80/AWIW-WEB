@@ -1,0 +1,67 @@
+import * as z from 'zod/v4';
+import { identifier, readonlyHints } from './tool-support.mjs';
+import { YOUTUBE_UPLOAD_CARD_HTML,YOUTUBE_UPLOAD_CARD_URI } from './youtube-upload-card-ui.mjs';
+
+export const YOUTUBE_UPLOAD_CARD_TOOL_NAMES=Object.freeze(['awiw_youtube_private_upload_prepare','awiw_youtube_private_upload_get','awiw_youtube_private_upload_decide']);
+const states=['pending','denied','expired','stale','dispatching','queued','running','complete','failed','uncertain'];
+const jobStates=['queued','running','complete','failed','uncertain'];
+const capability=z.string().regex(/^[A-Za-z0-9_-]{43}$/),uuid=z.uuid(),digest=z.string().regex(/^[a-f0-9]{64}$/);
+const cleanText=(limit,min=0)=>z.string().min(min).max(limit).refine(value=>value.isWellFormed()&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value));
+const tags=z.array(cleanText(100,1).refine(value=>Boolean(value.trim()))).max(50).refine(value=>value.join(',').length<=500);
+const prepareSchema=z.strictObject({requestId:uuid,assetId:identifier,channelId:z.string().regex(/^UC[A-Za-z0-9_-]{22}$/),title:cleanText(100,1).refine(value=>Boolean(value.trim())&&!/[<>\x00-\x1f\x7f]/.test(value)),description:cleanText(5000).refine(value=>Buffer.byteLength(value)<=5000&&!/[<>]/.test(value)).optional(),tags:tags.optional()});
+const reviewSchema=prepareSchema.omit({requestId:true}).extend({privacyStatus:z.literal('private'),categoryId:z.string().regex(/^\d{1,6}$/).optional(),madeForKids:z.boolean().optional()});
+const getSchema=z.strictObject({cardId:uuid}),decideSchema=z.strictObject({cardId:uuid,capability,decision:z.enum(['approve','deny'])});
+const channelSchema=z.strictObject({id:cleanText(128).optional(),title:cleanText(200).optional()});
+const bytes=z.number().int().min(0).max(32*1024*1024*1024);
+const assetSchema=z.strictObject({assetId:identifier.optional(),filename:cleanText(240).optional(),bytes:bytes.optional(),mimeType:cleanText(100).optional(),fingerprint:digest.optional()});
+const date=z.string().max(40).refine(value=>Number.isFinite(Date.parse(value)));
+const videoId=z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+const publicOutput=z.object({data:z.record(z.string(),z.unknown())});
+const signalOf=ctx=>ctx?.mcpReq?.signal??ctx?.signal;
+const pick=(value,keys)=>Object.fromEntries(keys.filter(key=>value?.[key]!==undefined).map(key=>[key,value[key]]));
+const watchUrl=id=>'https://www.youtube.com/watch?v='+encodeURIComponent(id);
+function publicCard(value) {
+  if(!value||!uuid.safeParse(value.cardId).success||!uuid.safeParse(value.requestId).success||value.operationId!==value.cardId
+    ||!states.includes(value.status)||!digest.safeParse(value.reviewDigest).success||!date.safeParse(value.createdAt).success||!date.safeParse(value.expiresAt).success
+    ||typeof value.uploadExecuted!=='boolean'||value.uploadExecuted!==(value.status==='complete')||value.review?.input?.privacyStatus!=='private')throw new Error('Invalid private-upload card');
+  const review=value.review,input=reviewSchema.parse(pick(review.input,['assetId','channelId','title','description','tags','privacyStatus','categoryId','madeForKids']));
+  const output={...pick(value,['cardId','requestId','operationId','status','createdAt','expiresAt','reviewDigest','uploadExecuted']),review:{input,target:{channel:channelSchema.parse(pick(review.target?.channel,['id','title']))},asset:assetSchema.parse(pick(review.asset,['assetId','filename','bytes','mimeType','fingerprint']))}};
+  if(value.decision!==undefined)output.decision=z.enum(['approve','deny']).parse(value.decision);
+  if(value.decidedAt!==undefined)output.decidedAt=date.parse(value.decidedAt);
+  if(value.jobId!==undefined)output.jobId=uuid.parse(value.jobId);
+  if(value.uploadStatus!==undefined)output.uploadStatus=z.enum(jobStates).parse(value.uploadStatus);
+  if(value.job!==undefined){const job=z.strictObject({jobId:uuid,status:z.enum(jobStates),phase:cleanText(80).optional(),bytesSent:bytes.optional(),totalBytes:bytes.optional(),videoId:videoId.optional(),errorCode:z.string().regex(/^[a-z][a-z0-9_]{0,99}$/).optional()}).parse(pick(value.job,['jobId','status','phase','bytesSent','totalBytes','videoId','errorCode']));
+    if(output.jobId&&job.jobId!==output.jobId||job.bytesSent!==undefined&&job.totalBytes!==undefined&&job.bytesSent>job.totalBytes)throw new Error('Invalid upload job');
+    output.job={...job,...(value.status==='complete'&&job.videoId?{url:watchUrl(job.videoId)}:{})};
+  }
+  if(value.videoId!==undefined){if(value.status!=='complete')throw new Error('Unconfirmed video identity');output.videoId=videoId.parse(value.videoId);}
+  if(value.status==='complete'){
+    const completedVideo=videoId.parse(output.videoId??output.job?.videoId);
+    if(!output.jobId||!output.job||output.job.status!=='complete'||output.job.videoId&&output.job.videoId!==completedVideo)throw new Error('Unconfirmed upload completion');
+    output.videoId=completedVideo;output.url=watchUrl(completedVideo);
+  }
+  return output;
+}
+const envelope=(data,hidden)=>({content:[{type:'text',text:JSON.stringify({data})}],structuredContent:{data},...(hidden?{_meta:{awiwYouTubePrivateUpload:hidden}}:{})});
+const safeError=()=>{const error={code:'youtube_private_upload_card_unavailable',message:'The upload-card response could not be verified. Read the same card status before another action. Do not repeat approval, prepare another upload, or assume that the upload did not occur.'};return {isError:true,content:[{type:'text',text:JSON.stringify({error})}],structuredContent:{error}};};
+
+// Registration is restricted by the caller to authenticated managed ChatGPT
+// full-app traffic. The bridge binds its own principal and native execution
+// proof; neither is supplied through a model argument or the card document.
+export function registerYouTubeUploadCardTools(server,bridge) {
+  if(typeof bridge?.request!=='function')throw new TypeError('Use the authenticated private-upload card bridge.');
+  const registrations=[];
+  const register=(name,definition,callback)=>{server.registerTool(name,definition,callback);registrations.push({name,definition});};
+  server.registerResource('awiw-youtube-private-upload',YOUTUBE_UPLOAD_CARD_URI,{mimeType:'text/html;profile=mcp-app',description:'Review and explicitly approve one real private YouTube upload.'},async()=>({contents:[{uri:YOUTUBE_UPLOAD_CARD_URI,mimeType:'text/html;profile=mcp-app',text:YOUTUBE_UPLOAD_CARD_HTML,_meta:{ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:[]}},'openai/ui':{availableDisplayModes:['inline']},'openai/widgetCSP':{connect_domains:[],resource_domains:[],redirect_domains:['https://www.youtube.com']},'openai/widgetPrefersBorder':true,'openai/widgetDescription':'실제 YouTube 비공개 업로드 승인 카드입니다. 파일·채널·제목을 확인한 뒤 사람이 업로드 승인 버튼을 눌러야 전송합니다.'}}]}));
+  const ui={ui:{resourceUri:YOUTUBE_UPLOAD_CARD_URI},'openai/outputTemplate':YOUTUBE_UPLOAD_CARD_URI};
+  register(YOUTUBE_UPLOAD_CARD_TOOL_NAMES[0],{title:'Prepare a real PRIVATE YouTube upload card',description:'Prepare an immutable approval card for one registered video and owned YouTube channel. Does not upload on preparation. Visibility is always PRIVATE. The person must press the card’s private-upload approval button. Never approve via model arguments. Reuse requestId after a lost response; read the same card/job rather than preparing another upload or repeating approval.',inputSchema:prepareSchema,outputSchema:publicOutput,annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:true},_meta:ui},async(input,ctx)=>{
+    try{const value=await bridge.request('prepare',prepareSchema.parse(input),{signal:signalOf(ctx)}),data=publicCard(value),hidden=data.status==='pending'&&capability.safeParse(value.capability).success?{cardId:data.cardId,capability:value.capability}:undefined;return envelope(data,hidden);}catch{return safeError();}
+  });
+  register(YOUTUBE_UPLOAD_CARD_TOOL_NAMES[1],{title:'Read the same private-upload card and job',description:'Read one private-upload card’s retained decision, exact job and actual byte progress. Does not approve, dispatch or retry upload. Only complete with uploadExecuted true confirms success. Failed/uncertain results require checking the same card and YouTube before another upload.',inputSchema:getSchema,outputSchema:publicOutput,annotations:{...readonlyHints,openWorldHint:true},_meta:{...ui,'openai/widgetAccessible':true}},async(input,ctx)=>{
+    try{return envelope(publicCard(await bridge.request('status',getSchema.parse(input),{signal:signalOf(ctx)})));}catch{return safeError();}
+  });
+  register(YOUTUBE_UPLOAD_CARD_TOOL_NAMES[2],{title:'Approve or deny the exact private YouTube upload',description:'App UI only. A trusted user click consumes one hidden card capability. Approve may enqueue ONE REAL PRIVATE YouTube upload using the existing protected worker; deny does not upload. No model-visible approval flag or generic App gateway route can call this decision.',inputSchema:decideSchema,outputSchema:publicOutput,annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:true},_meta:{ui:{visibility:['app']},'openai/widgetAccessible':true,'openai/visibility':'private'}},async(input,ctx)=>{
+    try{return envelope(publicCard(await bridge.request('decide',decideSchema.parse(input),{signal:signalOf(ctx)})));}catch{return safeError();}
+  });
+  return registrations;
+}

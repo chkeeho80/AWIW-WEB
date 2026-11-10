@@ -13,6 +13,14 @@ The six protected tools are `awiw_youtube_video_upload`, `awiw_youtube_video_upd
 
 Use the current in-app connection state and the connected server's discovery and describe responses for available tools and input formats. A historical test is not a guarantee for another client, mode or version.
 
+## Real private uploads through a ChatGPT card
+
+On the managed ChatGPT full-App connection, call `awiw_youtube_private_upload_prepare` to show a review of an existing registered video, owned channel, title, description and tags. The person presses **Approve private upload** in the card to enqueue that exact upload without opening local AWIW. Visibility is fixed to private. This approval cannot authorize public uploads, video edits, comments or deletion. The separate `approval_probe` tools below never authorize a real upload.
+
+Only hidden component metadata carries the one-use capability. The server binds it to the current authenticated managed run, full review, file fingerprint and Google connection, then revalidates at approval and native admission. Preparation never starts an upload. Pending reviews expire after ten minutes or a connection restart.
+
+Track the same `cardId`/`operationId` and returned `jobId` with `awiw_youtube_private_upload_get`. Uncertain outcomes and restarts never automatically create another upload; inspect the original card/job before any new request. Success requires a confirmed private result. AWIW and its managed connection must remain running on the PC. Existing generic YouTube change tools, local stdio and other hosts retain their local approval policy.
+
 ## ChatGPT approval card test
 
 The managed ChatGPT full-App connection additionally exposes `awiw_youtube_approval_probe_prepare` and `awiw_youtube_approval_probe_get`. They show a private-upload review for an existing registered video and owned channel. **Test approve / Deny records a test decision only. No video is uploaded**, and existing real upload tools retain their local approval policy.

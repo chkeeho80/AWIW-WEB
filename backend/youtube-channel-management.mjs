@@ -5,6 +5,7 @@ import { ensureTunnelDirectory, inspectTunnelPath } from './mcp-tunnel-storage.m
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { isMcpOperationExecution, getMcpOperationReview } from './mcp-operations.mjs';
 import { createYouTubeUpload } from './youtube-upload.mjs';
+import { getYouTubeUploadCardApproval } from './youtube-upload-card.mjs';
 
 const tools={upload:'awiw_youtube_video_upload',video_update:'awiw_youtube_video_update',playlist_create:'awiw_youtube_playlist_create',playlist_add:'awiw_youtube_playlist_video_add',playlist_remove:'awiw_youtube_playlist_video_remove',comment_reply:'awiw_youtube_comment_reply'};
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -101,21 +102,30 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
     youtube.assertAuthorization(context);
     return {version:1,action,input:normalized,accountBinding:youtube.authorizationBinding(context),target,...(asset?{asset}:{}),localApprovalRequired:true};
   }
-  const publicJob=job=>pick(job,['jobId','operationId','action','status','phase','createdAt','updatedAt','bytesSent','totalBytes','result','errorCode','dispatchedAt']);
+  const publicJob=job=>pick(job,['jobId','operationId','action','status','phase','createdAt','updatedAt','bytesSent','totalBytes','result','errorCode','dispatchedAt','approvalSource']);
   const activeJobs=()=>state.jobs.filter(row=>['queued','running'].includes(row.status)).map(row=>({id:row.jobId,jobId:row.jobId,action:'youtube-'+row.action,status:row.status,titleEn:'YouTube '+row.action,titleKo:'YouTube 작업'}));
   function historyPage(values,params){const q=query(params,pageFields),offset=q.pageToken===undefined?0:Number(q.pageToken),limit=Number(q.maxResults||20);if(!Number.isSafeInteger(offset)||offset<0||offset>10000||q.pageToken!==undefined&&!/^(?:0|[1-9]\d{0,4})$/.test(q.pageToken))throw error('youtube_invalid_request');const items=values.slice(offset,offset+limit);return {items,total:values.length,...(offset+limit<values.length?{nextPageToken:String(offset+limit)}:{})};}
   async function executeMutation(action,input,{operationExecution,signal}={}) {
     requireOpen();
-    if(!isMcpOperationExecution(operationExecution)||operationExecution.confirmationSource!=='local'||operationExecution.toolName!==tools[action])throw error('youtube_approval_required');
-    const normalized=normalize(action,input),inputDigest=fingerprint({action,input:normalized}),existing=state.jobs.find(row=>row.operationId===operationExecution.operationId);
+    const localApproval=isMcpOperationExecution(operationExecution)&&operationExecution.confirmationSource==='local'&&operationExecution.toolName===tools[action];
+    const cardApproval=getYouTubeUploadCardApproval(operationExecution);
+    if(!localApproval&&(!cardApproval||action!=='upload'||input?.privacyStatus!=='private'))throw error('youtube_approval_required');
+    const normalized=normalize(action,input);
+    if(cardApproval&&(action!=='upload'||normalized.privacyStatus!=='private'||fingerprint(normalized)!==fingerprint(cardApproval.input)))throw error('youtube_approval_required');
+    const inputDigest=fingerprint({action,input:normalized}),existing=state.jobs.find(row=>row.operationId===operationExecution.operationId);
     if(existing){if(existing.inputDigest!==inputDigest)throw error('youtube_operation_conflict');return {jobId:existing.jobId,status:existing.status,action:existing.action};}
-    const approved=getMcpOperationReview(operationExecution),context=youtube.captureAuthorization(),review=await prepareMutation(action,normalized,{signal,authorizationContext:context});
+    const approved=cardApproval?.review||getMcpOperationReview(operationExecution),context=youtube.captureAuthorization(),review=await prepareMutation(action,normalized,{signal,authorizationContext:context});
     if(!approved||fingerprint(approved)!==fingerprint(review))throw error('youtube_review_stale');
-    const job={jobId:randomUUID(),operationId:operationExecution.operationId,action,input:normalized,inputDigest,review,status:'queued',phase:'queued',createdAt:iso(),updatedAt:iso()},permit=youtube.admitMutation(operationExecution,action,context);
+    if(cardApproval&&!getYouTubeUploadCardApproval(operationExecution))throw error('youtube_approval_required');
+    const job={jobId:randomUUID(),operationId:operationExecution.operationId,action,input:normalized,inputDigest,review,status:'queued',phase:'queued',createdAt:iso(),updatedAt:iso(),...(cardApproval?{approvalSource:'app-card-private-upload'}:{})},permit=youtube.admitMutation(operationExecution,action,context);
     let admitted;
     try {admitted=await edit(next=>{const prior=next.jobs.find(row=>row.operationId===job.operationId);if(prior){if(prior.inputDigest!==inputDigest)throw error('youtube_operation_conflict');return prior;}if(next.jobs.some(row=>['queued','running'].includes(row.status)))throw error('youtube_job_busy');if(next.jobs.length>=10000)throw error('youtube_job_capacity');next.jobs.push(job);return job;});}
     finally {youtube.releaseMutationAdmission(permit);}
     if(admitted.jobId!==job.jobId)return {jobId:admitted.jobId,status:admitted.status,action};
+    if(cardApproval&&!getYouTubeUploadCardApproval(operationExecution)){
+      await edit(next=>Object.assign(next.jobs.find(row=>row.jobId===job.jobId),{status:'failed',phase:'failed',errorCode:'youtube_approval_required',updatedAt:iso()}));
+      return {jobId:job.jobId,status:'failed',action};
+    }
     const controller=new AbortController(),worker={controller,promise:null};workers.set(job.jobId,worker);
     const update=patch=>edit(next=>{const value=next.jobs.find(row=>row.jobId===job.jobId);Object.assign(value,patch,{updatedAt:iso()});if(patch.dispatched&&!value.dispatchedAt)value.dispatchedAt=iso();delete value.dispatched;});
     worker.promise=Promise.resolve().then(async()=>{
@@ -154,6 +164,14 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
     }
     return {job:publicJob(state.jobs.find(row=>row.jobId===jobId))};
   }
+  async function readUploadCardJob({operationId,jobId}={}, {signal}={}) {
+    requireOpen();if(!uuid(operationId)||jobId!==undefined&&!uuid(jobId))throw error('youtube_invalid_request');
+    const binding=youtube.authorizationBinding(youtube.captureAuthorization());youtube.requireScopes([youtube.scopes.read]);
+    const job=state.jobs.find(row=>row.operationId===operationId&&row.review.accountBinding===binding
+      &&row.approvalSource==='app-card-private-upload'&&row.action==='upload'&&row.input.privacyStatus==='private');
+    if(!job||jobId!==undefined&&job.jobId!==jobId)return null;
+    return (await jobRead(job.jobId,{signal})).job;
+  }
   function commentSummary(value){return {id:clean(value.id,128),etag:clean(value.etag,512),text:clean(value.snippet?.textOriginal||value.snippet?.textDisplay,4000),authorDisplayName:clean(value.snippet?.authorDisplayName,200),publishedAt:clean(value.snippet?.publishedAt,40),updatedAt:clean(value.snippet?.updatedAt,40)};}
   async function handle({method,path,query:params,signal}) {
     if(!['GET','HEAD'].includes(method))return null;requireOpen();
@@ -168,5 +186,5 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
     if(path==='/api/youtube/comment-replies'){const q=query(params,[...pageFields,'parentId']);if(!remoteId(q.parentId))throw error('youtube_invalid_request');await comment(q.parentId,context,signal);const data=await read('/comments',{part:'snippet',maxResults:'12',textFormat:'plainText',...q},context,signal);return {data:{parentId:q.parentId,items:rows(data).map(commentSummary),...page(data)}};}
     return null;
   }
-  return {handle,prepareMutation,executeMutation,activeJobs,async close(){if(closed)return;closed=true;for(const worker of workers.values())worker.controller.abort();await Promise.allSettled([...workers.values()].map(row=>row.promise));await tail;}};
+  return {handle,prepareMutation,executeMutation,readUploadCardJob,activeJobs,async close(){if(closed)return;closed=true;for(const worker of workers.values())worker.controller.abort();await Promise.allSettled([...workers.values()].map(row=>row.promise));await tail;}};
 }

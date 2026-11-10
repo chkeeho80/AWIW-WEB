@@ -69,8 +69,8 @@
     },
     {
       "path": "backend/ai-connections.mjs",
-      "sha256": "8017b06706da93c5c95c968cdb1b065359badf9b0da1918cbe21fb5c6d2641bb",
-      "size": 41334,
+      "sha256": "19d0134f0d1a9a8aed015952e0b340f13abb125b54c9d19e9329be46929f8807",
+      "size": 41544,
       "text": true
     },
     {
@@ -3519,8 +3519,8 @@
     },
     {
       "path": "backend/youtube-channel-management.mjs",
-      "sha256": "e16e48164561e228a98ca8cce2d7694e9f3810fc261c748c8a57712ce76ec4db",
-      "size": 25379,
+      "sha256": "2cecc980027fe84b01c28489279c4738ecbe7eabbc50579431ac5f54d9c6fdef",
+      "size": 27014,
       "text": true
     },
     {
@@ -3530,15 +3530,27 @@
       "text": true
     },
     {
+      "path": "backend/youtube-upload-card-http.mjs",
+      "sha256": "c28fd0cf478699613397179bba4ca38a7c44953a2f9b9dab676d3223019491e8",
+      "size": 1434,
+      "text": true
+    },
+    {
+      "path": "backend/youtube-upload-card.mjs",
+      "sha256": "10ffb5910f19075a06ef0312b89b11bc6b6cf4ae24eb2dbb6ab4e6435f6c44db",
+      "size": 22469,
+      "text": true
+    },
+    {
       "path": "backend/youtube-upload.mjs",
-      "sha256": "0b665cac47ebcf1d64b1869ff3d4678cac10569e866273814e124094f09dea47",
-      "size": 8208,
+      "sha256": "a579f17141e53990bad2818f5cd9aace7e372bb7ef8806c3a0ac97559ccb5469",
+      "size": 8474,
       "text": true
     },
     {
       "path": "backend/youtube.mjs",
-      "sha256": "bbab26b465985b8a5845fbc20c3d05d36aa1ec5515857b8f4787aba94b12298e",
-      "size": 42113,
+      "sha256": "0e456ebf0e733aa08593174eb60c66b96e78fa9c8f4d7580a402884fe688abff",
+      "size": 43095,
       "text": true
     },
     {
@@ -3699,14 +3711,14 @@
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "79b3264d6ac9e418dafef8e0aa971cbd08dba258821ea6baecab982cea42523d",
-      "size": 19243,
+      "sha256": "d8eccd1068befc65bb5ddd8717e9fee19e1251c741c13d38d0e6e46e2e529132",
+      "size": 20547,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "27a772539867807743a1397002dc1657cd58147d9497bbf191e827c08d37bb19",
-      "size": 60952,
+      "sha256": "a73768bfdb3ee2775893f8b86f1206cc464f3336704f273ccea1e93bc65febe8",
+      "size": 62673,
       "text": true
     },
     {
@@ -3933,8 +3945,8 @@
     },
     {
       "path": "mcp/awiw-http-client.mjs",
-      "sha256": "d60674b11596d0c469bdc88038c347c6d993febc4aecc89e4f0bb11c577ca831",
-      "size": 20655,
+      "sha256": "2e1635bf1b92db15786659d9881b186452ad7722ae1c07d6613394fcfbefb529",
+      "size": 20679,
       "text": true
     },
     {
@@ -4281,8 +4293,8 @@
     },
     {
       "path": "mcp/server.mjs",
-      "sha256": "ca118884e429428f3648cea400a1f2c687086685868365c8d21f08fca7468d05",
-      "size": 52127,
+      "sha256": "9abe8cf62f9c127be96c175e0b5bd2f43b4d6c2402d1326822567d1f85d8d538",
+      "size": 53313,
       "text": true
     },
     {
@@ -4305,8 +4317,8 @@
     },
     {
       "path": "mcp/stdio.mjs",
-      "sha256": "c3d87b42a5d056d99e753b6fedc152b1016e77348c1a9dc2a9cc8eaa9c86bb47",
-      "size": 4971,
+      "sha256": "57fb383e266b3d95dd20e88f2aede804bd6fe4a267a442fa17003369957ebeb4",
+      "size": 5411,
       "text": true
     },
     {
@@ -4433,6 +4445,18 @@
       "path": "mcp/youtube-public-errors.mjs",
       "sha256": "03721235f71705cca22010f9fd154c97ea289fc14c8d3096028214dd020844f1",
       "size": 6061,
+      "text": true
+    },
+    {
+      "path": "mcp/youtube-upload-card-tools.mjs",
+      "sha256": "3f163f1e12dd48d7a71b10ef0fbf7c30a96ed531f048bdc2390f0bd6403baa58",
+      "size": 9456,
+      "text": true
+    },
+    {
+      "path": "mcp/youtube-upload-card-ui.mjs",
+      "sha256": "f282a7429f27e2d84a2584ca886b261b78ebdca286730e10a975f915cd897b44",
+      "size": 18467,
       "text": true
     },
     {
@@ -8877,8 +8901,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "f5d814a0b0f145207070f3ceab51417553df67c943995cc4446866d512c1ac33",
-      "size": 91205,
+      "sha256": "8044ffee03b67e9c9b2aac787678b6f303cd09357215cc9276eaf0dfe355ec82",
+      "size": 92478,
       "text": true
     },
     {

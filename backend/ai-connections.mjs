@@ -125,13 +125,17 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
     const principal = eventPrincipal();
     return principal ? { principal } : null;
   }
+  function approvalCardPrincipal() {
+    if (!eventPrincipal() || !owned?.approvalCardSession) return null;
+    return 'managed-card:' + createHash('sha256').update(tunnelId + ':' + owned.approvalCardSession).digest('hex');
+  }
   function approvalCardAuthorization(key) {
     // This authority belongs to one currently running managed child, never to
     // model arguments, initialize.clientInfo, or a previously stopped tunnel.
     if (!eventPrincipal() || typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)
       || typeof owned?.approvalCardKey !== 'string'
       || !timingSafeEqual(Buffer.from(key, 'hex'), Buffer.from(owned.approvalCardKey, 'hex'))) return null;
-    return { principal: 'managed-card:' + createHash('sha256').update(tunnelId + ':' + owned.approvalCardSession).digest('hex') };
+    return { principal: approvalCardPrincipal(), connectionPrincipal: eventPrincipal() };
   }
   try {
     await inspectTunnelPath(settingsPath, { allowMissing: true });
@@ -595,5 +599,5 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
       await credentials.close();
     }
   }
-  return { handle, snapshot, close, start, stop, check, refresh, restore, eventPrincipal, eventAuthorization, approvalCardAuthorization };
+  return { handle, snapshot, close, start, stop, check, refresh, restore, eventPrincipal, eventAuthorization, approvalCardPrincipal, approvalCardAuthorization };
 }

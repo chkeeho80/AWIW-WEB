@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createYouTubeCredentials } from './youtube-credentials.mjs';
 import { createYouTubeChannelManagement } from './youtube-channel-management.mjs';
 import { isMcpOperationExecution } from './mcp-operations.mjs';
+import { getYouTubeUploadCardApproval } from './youtube-upload-card.mjs';
 
 export const YOUTUBE_CALLBACK_PATH = '/api/auth/google/callback';
 export const YOUTUBE_REDIRECT_URI = 'http://127.0.0.1:4173' + YOUTUBE_CALLBACK_PATH;
@@ -252,12 +253,15 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
   }
   const mutationTargets = {upload:['upload:POST:/videos','upload-session:PUT'],video_update:['data:PUT:/videos'],playlist_create:['data:POST:/playlists'],playlist_add:['data:POST:/playlistItems'],playlist_remove:['data:DELETE:/playlistItems'],comment_reply:['data:POST:/comments']};
   function admitMutation(operationExecution,action,authorizationContext) {
-    if (!isMcpOperationExecution(operationExecution) || operationExecution.confirmationSource !== 'local' || !Object.hasOwn(mutationTargets,action)) throw fail('youtube_approval_required');
+    const localApproval=isMcpOperationExecution(operationExecution)&&operationExecution.confirmationSource==='local';
+    const cardApproval=getYouTubeUploadCardApproval(operationExecution);
+    if ((!localApproval&&(!cardApproval||action!=='upload'||cardApproval.input.privacyStatus!=='private'))||!Object.hasOwn(mutationTargets,action)) throw fail('youtube_approval_required');
     if (controlBusy) throw fail('youtube_connection_busy');
+    if(cardApproval&&cardApproval.review.accountBinding!==authorizationBinding(authorizationContext))throw fail('youtube_review_stale');
     const expected = assertAuthorization(authorizationContext), permit = Object.freeze({});
     // Reserve account identity before the journal's asynchronous durable write.
     // A callback cannot replace this grant until an active job owns the gate.
-    admissions++; mutationPermits.set(permit,{expected,action,operationId:operationExecution.operationId,admitting:true}); return permit;
+    admissions++; mutationPermits.set(permit,{expected,action,operationId:operationExecution.operationId,admitting:true,...(cardApproval?{privateUploadInput:cardApproval.input}:{})}); return permit;
   }
   function releaseMutationAdmission(permit) {const record=mutationPermits.get(permit);if(record?.admitting){record.admitting=false;admissions--;}}
   function requireScopes(required = [YOUTUBE_SCOPE]) {
@@ -287,6 +291,11 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
       if (statusProbe) {
         if (resource !== 'upload-session' || body !== '' || !/^bytes \*\/[1-9]\d*$/.test(headers['Content-Range'] || '') || headers['Content-Length'] !== '0') throw fail('youtube_invalid_request');
       } else if (!permission || permission.expected !== expected || !mutationTargets[permission.action].includes(resource+':'+method+(resource==='upload-session'?'':':'+path))) throw fail('youtube_approval_required');
+      if(permission?.privateUploadInput&&resource==='upload'){
+        const input=permission.privateUploadInput;
+        const approvedBody={snippet:{title:input.title,description:input.description,tags:input.tags,categoryId:input.categoryId},status:{privacyStatus:'private',...(input.madeForKids===undefined?{}:{selfDeclaredMadeForKids:input.madeForKids})}};
+        if(JSON.stringify(body)!==JSON.stringify(approvedBody))throw fail('youtube_approval_required');
+      }
     }
     if (resource!=='upload-session')url.search = new URLSearchParams(query).toString();
     let bearer = await accessToken(expected,signal), reply, authRetried=false, retries=0;
@@ -444,6 +453,6 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
   const facade={authenticatedRequest,getOwnedChannels,getOwnedVideo,captureAuthorization,assertAuthorization,authorizationBinding,requireScopes,admitMutation,releaseMutationAdmission,error:fail,responseError:apiError,
     scopes:{read:YOUTUBE_SCOPE,analytics:YOUTUBE_ANALYTICS_SCOPE,upload:YOUTUBE_UPLOAD_SCOPE,manage:YOUTUBE_MANAGE_SCOPE},safeError};
   management=await createYouTubeChannelManagement({youtube:facade,dataDir,resolveVideoAsset,now,platform,protect,unprotect});
-  return {handle,status,...facade,prepareMutation:management.prepareMutation,executeMutation:management.executeMutation,activeJobs:management.activeJobs,
+  return {handle,status,...facade,prepareMutation:management.prepareMutation,executeMutation:management.executeMutation,readUploadCardJob:management.readUploadCardJob,activeJobs:management.activeJobs,
     async close() { if (closed) return; closed = true; epoch++; pendingStates.clear(); tokens = null; imported = null; for (const controller of requests) controller.abort(); await management.close(); await tail; await storage.close(); }};
 }
