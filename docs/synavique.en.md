@@ -6,7 +6,13 @@ SYNAVIQUE is a shared conversation room inside AWIW. You bring **Codex** and **C
 
 Ordinary conversations also receive the running app's common AWIW connection. Ask either AI to use Image Composer, browse assets or perform another available AWIW task. It discovers the same app functions used by the ChatGPT connection and checks that the connection is ready before sending your message. Existing native MCP/plugin configuration stays unchanged. Isolated automatic review replies retain their separate read-only restrictions.
 
-AWIW actions use their tool approval flow independently of **Allow project file edits**. You can request an image while project files remain read-only. Image results can appear directly in the reply using the actual local output; external images and arbitrary file paths are not loaded as previews.
+AWIW actions use their tool approval flow independently of **Allow project file edits**. You can request an image while project files remain read-only.
+
+## Result previews
+
+Images, videos and audio selected by Codex or Claude through the current app connection's `awiw_show_media` appear inside the reply. Select an image to enlarge it or use the video/audio playback controls; nothing autoplays. Previews remain attached when you reopen the conversation. Changed or missing files display an unavailable state rather than silently showing replacement content. Civitai images obey current online-preview and content-rating settings on every read.
+
+If your installed Codex supports native image generation, ask it to **generate with GPT Image**. Completed images are preserved separately in that conversation and displayed in the reply. This uses your Codex subscription without adding an API key. Conversation copies are separate from automatic registration in the image library. Each reply supports up to 24 previews; video/audio files are limited to 128MiB each and native generated images to 20MiB. Arbitrary external URLs, local paths and MCP HTML are not executed.
 
 > [!NOTE]
 > SYNAVIQUE does not provide its own AI or its own sign-in. It runs the official **Codex CLI** and **Claude Code** that are already installed and signed in on your computer, using your own subscriptions. Requests go to those providers and use their usage limits.

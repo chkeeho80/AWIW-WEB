@@ -4,6 +4,7 @@ import { resolve, isAbsolute } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { normalizeActivity } from './synavique-activity.mjs';
 import { SYNAVIQUE_APP_APPROVAL_MODES } from './synavique-app-permissions.mjs';
+import { normalizeSynaviqueMediaPreview } from './synavique-media-previews.mjs';
 
 export function synaviqueError(message, statusCode = 400, code = 'INVALID_REQUEST') {
   return Object.assign(new Error(message), { statusCode, code });
@@ -166,6 +167,9 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   if (!db.prepare('PRAGMA table_info(messages)').all().some(column => column.name === 'attachments')) {
     db.exec('ALTER TABLE messages ADD COLUMN attachments TEXT');
   }
+  if (!db.prepare('PRAGMA table_info(messages)').all().some(column => column.name === 'media_previews')) {
+    db.exec('ALTER TABLE messages ADD COLUMN media_previews TEXT');
+  }
   if (!db.prepare('PRAGMA table_info(rooms)').all().some(column => column.name === 'deleted_at')) {
     db.exec('ALTER TABLE rooms ADD COLUMN deleted_at TEXT');
   }
@@ -215,7 +219,8 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     id: row.id, seq: row.seq, roomId: row.room_id, role: row.role,
     provider: row.provider, kind: row.kind, content: row.content,
     status: row.status, parentId: row.parent_id,
-    usage: decode(row.usage), execution: decode(row.execution), attachments: decode(row.attachments, []) || [], activities: activities ?? activitiesFor(row.id),
+    usage: decode(row.usage), execution: decode(row.execution), attachments: decode(row.attachments, []) || [],
+    mediaPreviews: (decode(row.media_previews, []) || []).map(normalizeSynaviqueMediaPreview).filter(Boolean).slice(0, 24), activities: activities ?? activitiesFor(row.id),
     createdAt: row.created_at, updatedAt: row.updated_at,
   });
   const touch = id => db.prepare('UPDATE rooms SET updated_at=? WHERE id=?').run(new Date().toISOString(), id);
@@ -425,6 +430,19 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       );
       touch(previous.room_id);
       return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
+    },
+    addMediaPreviews(roomId, messageId, previews) {
+      getRoom(roomId);
+      const previous = db.prepare('SELECT * FROM messages WHERE id=? AND room_id=?').get(messageId, roomId);
+      if (!previous || previous.role !== 'assistant' || previous.status !== 'streaming') throw synaviqueError('미리보기 응답이 이미 종료되었습니다.', 409, 'MEDIA_PREVIEW_EXPIRED');
+      const current = new Map((decode(previous.media_previews, []) || []).map(normalizeSynaviqueMediaPreview).filter(Boolean).map(item => [item.id, item]));
+      for (const raw of (Array.isArray(previews) ? previews : []).slice(0, 6)) {
+        const item = normalizeSynaviqueMediaPreview(raw);
+        if (item && (current.has(item.id) || current.size < 24)) current.set(item.id, item);
+      }
+      db.prepare('UPDATE messages SET media_previews=?,updated_at=? WHERE id=?').run(JSON.stringify([...current.values()]), new Date().toISOString(), messageId);
+      touch(roomId);
+      return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(messageId));
     },
     updateRoom(id, patch) {
       if (patch && ['purpose','ownerId','owner_id','provider','owner_provider'].some(key => Object.hasOwn(patch, key))) {

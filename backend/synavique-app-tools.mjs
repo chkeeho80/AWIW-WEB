@@ -22,7 +22,7 @@ export function synaviqueAppProfileRunContext(profile) {
 
 export function synaviqueAppProfilePreamble(profile) {
   synaviqueAppProfileConfiguration(profile);
-  return 'This AWIW task is connected to the application-owned local MCP server named awiw_synavique_app. Use this attached server\'s awiw_app_* and media tools for this work. Other globally configured AWIW apps, codex_apps/awiw connectors, remote AWIW servers and browser sessions can point to different installations and data; do not substitute them for this connection. If the attached local server or a needed tool is unavailable, report that exact connection problem. Tool availability is not approval: follow the current user request and the existing per-call native permission controls.';
+  return 'This AWIW task is connected to the application-owned local MCP server named awiw_synavique_app. Use this attached server\'s awiw_app_* and media tools for this work. To show saved image, video or audio results in this conversation, call awiw_show_media with exact current asset IDs; successful presentations are rendered by this chat and retained with its history. Playback is not model perception. Other globally configured AWIW apps, codex_apps/awiw connectors, remote AWIW servers and browser sessions can point to different installations and data; do not substitute them for this connection. If the attached local server or a needed tool is unavailable, report that exact connection problem. Tool availability is not approval: follow the current user request and the existing per-call native permission controls.';
 }
 
 export function createSynaviqueAppTools({ baseUrl, appRoot, roomId, runId, provider, conversationPurpose, executionMode, lease }) {

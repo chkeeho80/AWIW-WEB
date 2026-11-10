@@ -16,6 +16,7 @@ import { createRemoteAiConnections } from './backend/remote-ai-connections.mjs';
 import { describeActivityRequest } from './backend/activity-requests.mjs';
 import { serveProductFile } from './backend/product-static-http.mjs';
 import { realpath, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { createInfluencerRunLeases } from './backend/influencer-run-leases.mjs';
@@ -235,8 +236,19 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       try{return createSynaviqueAppTools({...binding,...(lease?{lease}:{}),appRoot:resolve(appRoot),baseUrl:'http://127.0.0.1:'+address.port});}
       catch(error){lease?.close();throw error;}
     });
+  let synaviqueMedia;
+  const synaviqueMediaOwner=async request=>{
+    synaviqueMedia ||= (async()=>{
+      const [{createSynaviqueMediaOwner},{createSynaviqueGeneratedImages}]=await Promise.all([
+        import('./backend/synavique-media-owner.mjs'),import('./backend/synavique-generated-images.mjs')]);
+      const generatedImages=await createSynaviqueGeneratedImages({directory:resolve(synaviqueOptions.directory||resolve(dataDir,'synavique'),'generated-images'),
+        nativeImageRoot:resolve(process.env.CODEX_HOME||resolve(homedir(),'.codex'),'generated_images')});
+      return createSynaviqueMediaOwner({mcpAssets,curateImagePreview,gallery,generatedImages});
+    })();
+    return (await synaviqueMedia)(request);
+  };
   const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({dataDir:resolve(dataDir),appRoot:resolve(appRoot),
-    gallery,prepareImageSource:(environmentId,input)=>comfy.imageEdits.source(environmentId,input),
+    gallery,mediaOwner:synaviqueMediaOwner,prepareImageSource:(environmentId,input)=>comfy.imageEdits.source(environmentId,input),
     prepareImageMask:(environmentId,input)=>comfy.imageEdits.regionPreview(environmentId,input),runtime:promptAi.runtime,appProfileFactory,...synaviqueOptions})));
   lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
   let importingActivity=true,mcpEvents;
@@ -640,6 +652,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           else if(Buffer.isBuffer(result.buffer)&&/^\/api\/synavique\/rooms\/[a-zA-Z0-9-]+\/attachments\/[a-zA-Z0-9-]+\/preview$/.test(pathname)){
             const bytes=result.buffer;
             if(result.mime!=='image/webp'||bytes.length<12||bytes.length>2*1024*1024||bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw failure(502,'The attachment preview is invalid.');
+            response.writeHead(200,{...securityHeaders,'Cache-Control':'no-store','Content-Type':result.mime,'Content-Length':bytes.length});response.end(method==='HEAD'?undefined:bytes);
+          }
+          else if(Buffer.isBuffer(result.buffer)&&/^\/api\/synavique\/rooms\/[A-Za-z0-9_-]+\/messages\/[A-Za-z0-9_-]+\/media\/preview_[a-f0-9]{24}\/(?:preview|file)$/.test(pathname)){
+            const bytes=result.buffer;
+            if(!['image/png','image/jpeg','image/webp','image/avif'].includes(result.mime)||bytes.length<12||bytes.length>20*1024*1024)throw failure(502,'The conversation image preview is invalid.');
             response.writeHead(200,{...securityHeaders,'Cache-Control':'no-store','Content-Type':result.mime,'Content-Length':bytes.length});response.end(method==='HEAD'?undefined:bytes);
           }
           else if(Buffer.isBuffer(result.buffer)&&pathname.startsWith('/api/image-postprocessing/')){response.writeHead(200,{...securityHeaders,'Content-Type':result.mime,'Content-Length':result.buffer.length});response.end(method==='HEAD'?undefined:result.buffer);}
