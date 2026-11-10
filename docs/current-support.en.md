@@ -180,7 +180,8 @@ select their takes. Save the assembly with the original soundtrack and reopen it
 through Library. Beat and lyric positions are estimates, not precise word-level
 alignment. Supported H3/FastH3 settings accept a 2–15-second song slice per scene
 as a lip-sync audio guide. Scene-writing assistance uses a prepared local AI;
-Music Video production through MCP is not yet supported. Opening work does not
+dedicated Music Video operations in full-app MCP also support scene settings,
+generation, take selection and saving with the original soundtrack. Opening work does not
 generate anything, and writing or saving success does not establish acting,
 lip-sync or identity quality. See the [Director guide](director.en.md#music-video).
 

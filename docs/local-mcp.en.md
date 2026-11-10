@@ -129,6 +129,19 @@ Keep the original lowercase UUID `requestId`. For single-image creation, read `a
 
 The full app connection can browse homepage Featured Images, your saved Curate feeds and registered collections. Discover `awiw_civitai_curate_featured_query`, `awiw_civitai_curate_feeds_list` or `awiw_civitai_curate_collections_list`, then query a bounded image page. Use `awiw_civitai_image_results_get` with selected image IDs to inspect actual pixels, and `awiw_show_media` to present them. Listing metadata alone is not visual inspection. Current content ratings and online-preview settings still apply; browsing does not edit feeds, register assets or download models.
 
+## Music Video production
+
+Use Music Video production through the existing full-app `app-use` permission. No separate Creative permission or new authentication is added. If the tool list is stale, refresh it, discover `awiw_music_video_` operations with `awiw_app_discover`, and follow their current input schemas from `awiw_app_describe`. Ordinary Video tools do not handle Music Video work.
+
+1. Check available functions and their sequence with `awiw_music_video_capabilities`, then choose a prepared model and environment from the existing Video catalog. `awiw_music_video_status` reports readiness of the optional local writer. Find saved work with `awiw_music_video_works_list`, or inspect a saved song with `awiw_music_video_source_get` and create work with `awiw_music_video_work_create`.
+2. Read the current revision and operation state with `awiw_music_video_work_get`, and the needed scene ranges with `awiw_music_video_scene_get`. Set generation options, approved character references and the timeline with `awiw_music_video_settings_update`, `awiw_music_video_cast_set` and `awiw_music_video_layout`.
+3. Apply scene prompts and direction authored by the external AI with `awiw_music_video_work_update`. If choosing the existing local writer in a prepared environment, preview a plan with `awiw_music_video_plan` and apply only that issued plan with `awiw_music_video_plan_apply`, or write scene prompts with `awiw_music_video_scenes_write`.
+4. Generate the needed cuts with `awiw_music_video_generate`, choose takes with `awiw_music_video_take_select`, then use `awiw_music_video_save` to save the selected cuts with the original soundtrack in the app-managed output folder. The optional `awiw_music_video_produce` pipeline retains the current plan or uses the local writer if planning is needed, then generates and saves. Successful generation, assembly or saving does not automatically approve identity, acting, lip-sync or sound quality.
+
+Read lists and long fields in bounded pages or ranges. If a creation reply is lost, keep the original UUID `requestId` and look up its `creationRequestId` and work state first. Repeating work creation with the same ID and arguments recovers the existing work even after a restart; do not issue a new ID while the outcome is uncertain. For other changes, read the latest work revision and operation state to establish what completed before proceeding. `awiw_music_video_stop` requires the exact current `operationId` and revision. Cancelling an MCP wait does not cancel accepted generation.
+
+This connects external AI calls to existing production functions. It does not add a Music Video chat UI or the deferred AI editing feature, or change the scope of new Radio Drama production.
+
 ## Client capability limits
 
 Available tools and media presentation depend on the selected client, permissions and prepared runtime. Confirm the current connection with a small call before a longer task. Successful discovery, accepted execution and creative result quality are separate observations.

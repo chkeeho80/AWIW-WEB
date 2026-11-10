@@ -273,9 +273,22 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 
 파일 확인·준비 상태는 VRAM 적합성, 실용적인 속도, 생성 성공이나 품질 검증을 보장하지 않는다. 런타임이 실제로 실행 중인지도 별도로 조회한다.
 
+## Music Video 제작
+
+전체 앱 연결의 기존 `app-use` 권한으로 Music Video의 제작 기능을 사용한다. 별도 Creative 권한이나 새 인증을 추가하지 않는다. 도구 목록이 오래된 경우 연결의 도구 목록을 새로고침하고, `awiw_app_discover`에서 `awiw_music_video_`를 검색한 뒤 `awiw_app_describe`의 현재 입력 형식을 따른다. 일반 Video 도구로 Music Video 작업을 처리하지 않는다.
+
+1. `awiw_music_video_capabilities`로 제공 기능과 순서를 확인하고 기존 Video 카탈로그에서 준비된 모델·환경을 고른다. 선택 기능인 로컬 작가의 준비 상태는 `awiw_music_video_status`로 확인한다. `awiw_music_video_works_list`로 기존 작업을 찾거나, `awiw_music_video_source_get`으로 저장된 곡의 정보를 확인하고 `awiw_music_video_work_create`로 작업을 만든다.
+2. `awiw_music_video_work_get`으로 현재 revision·operation 상태를 확인하고 `awiw_music_video_scene_get`으로 필요한 장면 범위만 읽는다. `awiw_music_video_settings_update`, `awiw_music_video_cast_set`, `awiw_music_video_layout`으로 생성 설정·승인 캐릭터 참조·시간축을 정한다.
+3. 외부 AI가 작성한 장면 프롬프트·연출은 `awiw_music_video_work_update`로 반영한다. 기존 로컬 작가를 선택한다면, 준비된 환경에서 `awiw_music_video_plan`으로 계획을 미리 만들고 발급된 계획만 `awiw_music_video_plan_apply`로 적용하거나 `awiw_music_video_scenes_write`로 장면 문구를 작성한다.
+4. `awiw_music_video_generate`로 필요한 컷을 생성하고 `awiw_music_video_take_select`로 사용할 테이크를 고른다. `awiw_music_video_save`는 선택한 컷을 원곡과 함께 앱의 기본 출력 폴더에 저장한다. 선택 기능인 `awiw_music_video_produce`는 기존 계획을 이어 쓰거나 필요한 경우 로컬 작가로 계획한 뒤 생성·저장까지 진행한다. 생성·조립·저장 성공은 얼굴 유지·연기·립싱크·음향 품질의 자동 승인이 아니다.
+
+목록과 긴 필드는 페이지·범위 단위로 조회한다. 생성 요청의 응답을 잃어버렸다면 작업 생성에 썼던 UUID `requestId`를 보존하고, 목록의 `creationRequestId`와 작업 상태부터 확인한다. 같은 ID와 같은 인자의 작업 생성은 재시작 뒤에도 기존 작업으로 복구하며, 다른 ID로 중복 생성하지 않는다. 그 밖의 변경은 최신 작업 revision과 operation 상태를 읽어 결과를 확인한 뒤 진행한다. 중지는 `awiw_music_video_stop`에 현재 작업의 정확한 `operationId`와 revision을 함께 전달한다. MCP 대기를 취소했다고 이미 접수된 생성이 취소되는 것은 아니다.
+
+이 연결은 기존 제작 기능을 외부 AI가 호출하는 경로다. Music Video 전용 채팅 UI나 보류 중인 AI 편집 기능을 추가하지 않으며, Radio Drama의 새 제작 지원 범위도 바꾸지 않는다.
+
 ## 제공 범위와 아직 제공하지 않는 범위
 
-현재 MCP는 Comfy 환경·노드·워크플로·AWIW 소유 작업, Launcher·유지보수·Model Hub, Tasks·Settings, Civitai·Curate·Collections·Studio·Updates의 명명된 작업을 제공한다. 정확한 기능과 입력은 `awiw_app_discover`와 `awiw_app_describe`로 확인한다.
+현재 MCP는 Comfy 환경·노드·워크플로·AWIW 소유 작업, Launcher·유지보수·Model Hub, Tasks·Settings, Civitai·Curate·Collections·Studio·Updates와 Music Video 제작의 명명된 작업을 제공한다. 정확한 기능과 입력은 `awiw_app_discover`와 `awiw_app_describe`로 확인한다.
 
 전체 앱 연결에서는 홈페이지 Featured Images·저장한 Curate 피드·등록한 컬렉션의 이미지 목록을 조회할 수 있다. `awiw_civitai_curate_featured_query`, `awiw_civitai_curate_feeds_list`, `awiw_civitai_curate_collections_list`로 시작하고 선택한 이미지 ID를 `awiw_civitai_image_results_get`에 전달해 실제 픽셀을 확인한다. 목록 메타데이터만 읽은 것은 이미지 판독이 아니다. 기존 콘텐츠 등급·온라인 미리보기 설정을 따르며 피드 편집·자산 등록·모델 다운로드는 하지 않는다.
 

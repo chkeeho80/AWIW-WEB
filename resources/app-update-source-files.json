@@ -3062,6 +3062,12 @@
       "text": true
     },
     {
+      "path": "backend/music-video-mcp-projections.mjs",
+      "sha256": "1e0743bfbd5144aa3f7f36ab6b6ffc5fac9f7be4d41e8bc569c1f49760c10403",
+      "size": 12705,
+      "text": true
+    },
+    {
       "path": "backend/music-video-plan.mjs",
       "sha256": "8760697f67492390ff14145e1b27a4d99eb2249eafa8d571a9937f9f5e0a0bc9",
       "size": 22107,
@@ -3075,8 +3081,8 @@
     },
     {
       "path": "backend/music-video.mjs",
-      "sha256": "83d2635228ed52d6ec19ece5a8d742e6171d5dfb0b34031296ef034879afe946",
-      "size": 75607,
+      "sha256": "9cae184f2e5d7da17060e0028b7b94e61e1ef9e7a7ef148fb5bd2de92d679617",
+      "size": 81082,
       "text": true
     },
     {
@@ -3567,14 +3573,14 @@
     },
     {
       "path": "docs/current-support.en.md",
-      "sha256": "2d30614085bcfc7a90b190df36b009e9cd5dea818f287913dbd8992c35d5d2fc",
-      "size": 15662,
+      "sha256": "16b2b6ba0a8a47e2df798051d33781e8a48677fc1826a5c5adce4bf3ed0a3874",
+      "size": 15751,
       "text": true
     },
     {
       "path": "docs/current-support.md",
-      "sha256": "b21b678f74a5b809c474aa51fe020a3e00f8a819b57b5608932ca3f0d738c7b7",
-      "size": 18211,
+      "sha256": "e0e1703068fffac46ccf53cec8c7501aad0a4ab4890bb6568d5b22c0a386e970",
+      "size": 18241,
       "text": true
     },
     {
@@ -3603,14 +3609,14 @@
     },
     {
       "path": "docs/director.en.md",
-      "sha256": "b148e7df0069eccdb2c58739f6d802a85ea679500c1d10dc78c3d8dce58b6690",
-      "size": 6566,
+      "sha256": "01655fd057e615c8b65dc55de528cb78b223c953fa8fcbf5225614e821228a80",
+      "size": 6774,
       "text": true
     },
     {
       "path": "docs/director.md",
-      "sha256": "eb9b17edd9dcf9f3dd305945535cadc11ecb3aa93cd267f9cc06e5041b3d4f4c",
-      "size": 7693,
+      "sha256": "e37e9e7995478d88d115968acde53f3ba908f05acaee466cbdb401c39bad11b2",
+      "size": 7926,
       "text": true
     },
     {
@@ -3645,14 +3651,14 @@
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "73235dc18e878f19b726ff2eb522f1197dff62396158a209a994eeaf696709c8",
-      "size": 14117,
+      "sha256": "3dbdcacc243fc630db3b8cef301ea8034757d2affb4ef7db0b18bffe1e25cfc1",
+      "size": 16854,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "6a20d9469db4be044e0620dae3b7dafcef8567e2a39c76c4dc7cd78a25fc5b1f",
-      "size": 54945,
+      "sha256": "3810dd1590ac5cff9cc4ac15a9874a6598a784ab3536feb9fa892110211ac8c7",
+      "size": 57985,
       "text": true
     },
     {
@@ -3818,6 +3824,12 @@
       "text": true
     },
     {
+      "path": "mcp/app-music-video-tools.mjs",
+      "sha256": "fdc9ef5db0710190ce74aec56bd0e95140890e677a775fe3659210909d8b9424",
+      "size": 22518,
+      "text": true
+    },
+    {
       "path": "mcp/app-native-composer-tools.mjs",
       "sha256": "9796fb20d33b25eca0b685949f9d5a05e1a88659ea23ec62790947a44ff95f0f",
       "size": 28879,
@@ -3837,8 +3849,8 @@
     },
     {
       "path": "mcp/app-tools.mjs",
-      "sha256": "d160a6df104da1ce5fbc081716a9def947501743491ee5b16192ff7214ffc037",
-      "size": 3240,
+      "sha256": "69e0d0f8b3d5ed3b1c29c5395b16c533c3d9f699a4376e1a810c16caa9030baf",
+      "size": 3347,
       "text": true
     },
     {
@@ -3849,8 +3861,8 @@
     },
     {
       "path": "mcp/app-video-tools.mjs",
-      "sha256": "ca9fcd3d9ee1e376f779eb7eb4126e65f59c6813f3fee53a6a219faad102aea5",
-      "size": 30640,
+      "sha256": "afc83707aa864aa6667ecb698410f6dfbb777403bf8dc36890d8821624fc6917",
+      "size": 30647,
       "text": true
     },
     {
@@ -3951,8 +3963,8 @@
     },
     {
       "path": "mcp/composer-tools.mjs",
-      "sha256": "a4b9057adbd3207d85da70b2f225e2d0f2e33ec0ff24637fa7ba15ffe1ef7f84",
-      "size": 13911,
+      "sha256": "49431d1273ddde6674bc49b4001451d9024bdd5361bd14421f46e09183f513bc",
+      "size": 13920,
       "text": true
     },
     {
@@ -4185,8 +4197,8 @@
     },
     {
       "path": "mcp/profiles.mjs",
-      "sha256": "2588498aeaa9900a05df1fd1d92c1196f5664a7e5765eab9137f7bd17deef3ac",
-      "size": 18315,
+      "sha256": "05dfcd0cfe02c0c4bc75ae2eaa9f8ca95a218007780c6980247bce9396c5cec0",
+      "size": 19246,
       "text": true
     },
     {
@@ -4215,8 +4227,8 @@
     },
     {
       "path": "mcp/server.mjs",
-      "sha256": "2231ea67fa18f46bcdd17926037e7ac8ac7953cec817f08a8e113698e018d5e0",
-      "size": 50099,
+      "sha256": "c38176e21417ff7926b3dee6f72d7c638cc8607b5da641395333468eeacf79ea",
+      "size": 51097,
       "text": true
     },
     {

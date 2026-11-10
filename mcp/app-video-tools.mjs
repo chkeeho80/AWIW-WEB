@@ -13,7 +13,7 @@ const relativeFolder = txt(1600).refine(value => !/^[\\/]|^[A-Za-z]:|[\x00-\x1f<
 const choice = txt(2048).min(1).refine(value => !/[:\x00-\x1f]|^[\\/]/.test(value) && !value.split(/[\\/]/).some(part => part === '.' || part === '..'), 'Choose a catalog model file, not an absolute path or URL.');
 const uuid = z.uuid();
 const binding = z.strictObject({ registryId: txt(300), adapterId: id, environmentId: id, identity: txt(512), profileRevision: z.string().regex(/^[a-f0-9]{64}$/), profile: z.record(z.string(), z.json()), ownership: z.enum(['internal','external']) });
-const generationSettings = z.strictObject({ recipeId: id.optional(), mode: z.enum(['text','image','reference']).optional(), prompt: txt(24000).optional(), negativePrompt: txt(24000).optional(),
+export const generationSettings = z.strictObject({ recipeId: id.optional(), mode: z.enum(['text','image','reference']).optional(), prompt: txt(24000).optional(), negativePrompt: txt(24000).optional(),
   width: number.optional(), height: number.optional(), frames: number.optional(), fps: number.optional(), seed: number.optional(), steps: number.optional(), cfg: number.optional(), memoryMode: z.enum(['balanced','conservative']).optional(), generateAudio: z.boolean().optional(),
   models: z.strictObject(Object.fromEntries(['primary','secondary','textEncoder','projection','vae','audioVae','videoDecoder'].map(key => [key,choice.optional()]))).optional(),
   loras: z.array(z.strictObject({ name:choice, strengthModel:z.number().finite().min(-10).max(10).optional(),strengthClip:z.number().finite().min(-10).max(10).optional(),phase:z.enum(['both','high','low']).optional() })).max(16).optional(),

@@ -60,7 +60,7 @@ Choose an audio asset from Library to create work based on the actual song durat
 4. Generate or regenerate the needed scenes and choose their takes. **Lip sync** on supported H3/FastH3 settings passes the scene's slice of the original song as an audio guide.
 5. Inspect the selected cuts in the timeline preview and use **Save with the song** to assemble and save with the original soundtrack. Reopen the finished video through Library.
 
-Beat and lyric positions are estimates, not precise word-level alignment. The lip-sync audio guide covers 2–15 seconds per scene; inspect lip movement, identity and direction in the result. Local scene-writing assistance is separate from external MCP; Music Video production through MCP is not yet supported. Closing a work tab does not delete the work, and a dedicated Trash/delete flow is not available.
+Beat and lyric positions are estimates, not precise word-level alignment. The lip-sync audio guide covers 2–15 seconds per scene; inspect lip movement, identity and direction in the result. Dedicated Music Video operations in full-app MCP also cover song selection, scene settings and generation, take selection, and saving with the original soundtrack. Local scene-writing assistance is separate from an external AI writing scenes through MCP. See the [Music Video MCP flow](local-mcp.en.md#music-video-production). Closing a work tab does not delete the work, and a dedicated Trash/delete flow is not available.
 
 ## Radio Drama
 
