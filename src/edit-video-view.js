@@ -45,7 +45,7 @@ export function videoEditSummaryRows(state){
     {id:'captions',label:tr('captions'),value:value.subtitles.enabled&&cueCount?tr('captionCount',{count:cueCount})+' · '+value.subtitles.fontSize+'px':tr('off'),changed:changed('subtitles'),off:!value.subtitles.enabled||!cueCount},
     {id:'color',label:tr('colorTool'),value:color.join(' · ')||tr('off'),changed:changed('color')||Boolean(value.colorTransform),off:!color.length},
     {id:'audio',label:tr('audio'),value:!source.id?tr('off'):source.hasAudio===false?tr('noSourceAudio'):sound.join(' · '),changed:changed('audio'),off:source.hasAudio!==true||value.audio.muted},
-    {id:'upscale',label:tr('upscale'),value:value.upscale?.enabled?(value.upscale.engine==='rtx-vsr'?'RTX VSR':'SeedVR2')+' · 2×':tr('off'),changed:value.upscale?.enabled===true,off:!value.upscale?.enabled},
+    {id:'upscale',label:tr('upscale'),value:value.upscale?.enabled?(value.upscale.engine==='rtx-vsr'?'RTX VSR':'SeedVR2')+' · 2X':tr('off'),changed:value.upscale?.enabled===true,off:!value.upscale?.enabled},
     {id:'output',label:tr('output'),value:value.output.format.toUpperCase()+' · '+tr(value.output.quality)+' · '+(value.output.fps?value.output.fps+' FPS':tr('originalFps')),changed:changed('output')}
   ];
 }

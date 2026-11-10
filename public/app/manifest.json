@@ -773,11 +773,11 @@
     },
     {
       "path": "src/edit-video-upscale.js",
-      "sha256": "1b79b631b9ba77dbc29154ed2d95ace63e16beb0e214b28284a86c25443dfa00"
+      "sha256": "7bd0ca9b32ba8dbf87f6b905eb4b4672d53f30b52228ac266ad0b438920778f9"
     },
     {
       "path": "src/edit-video-view.js",
-      "sha256": "383024ad04c3633122324e1672dbf72d1326858706c1ff911fd69e7037a5e8cf"
+      "sha256": "3a7f75f0e83c3ba0b1226a076a7bea74c8cd5513dcb9296b338a603099c41d9c"
     },
     {
       "path": "src/edit-video.js",
@@ -1716,7 +1716,7 @@
     {
       "path": "public/app/app.js",
       "size": 820373,
-      "sha256": "45a974e9b2f0228ae9dea34c83e44615ed8b4916c4bcfea94734153bbadd5c87"
+      "sha256": "8a0fe82db3bd9dbad8d3ab58766df0518ab7618407e3e171dd76c4b04d7aad1e"
     },
     {
       "path": "public/app/chunks/activity-3FSUSGTH.js",
@@ -2104,9 +2104,9 @@
       "sha256": "6af90764b2b30f4d513c87ce61753c86411a0db2010558307d106c039a1e61da"
     },
     {
-      "path": "public/app/chunks/edit-video-M2AWRKIL.js",
-      "size": 145828,
-      "sha256": "332a10ce955e23e1aa31013f86ee512c0a271c0372565aa1a575fd6c7921da07"
+      "path": "public/app/chunks/edit-video-E4LITCDK.js",
+      "size": 145826,
+      "sha256": "46016bc24da1a1fa2f6e9917dabbc5f11e5e7eed33196152a9a38ba0e074b32f"
     },
     {
       "path": "public/app/chunks/image-edit-source-picker-EEPF6LOB.js",
@@ -2437,7 +2437,7 @@
     "/src/director-film-workspace.js": "/public/app/chunks/director-film-workspace-E5R27UBY.js",
     "/src/director-saved-workspace.js": "/public/app/chunks/director-saved-workspace-X2BICO57.js",
     "/src/download-settings.js": "/public/app/chunks/download-settings-M6WCNXPS.js",
-    "/src/edit-video.js": "/public/app/chunks/edit-video-M2AWRKIL.js",
+    "/src/edit-video.js": "/public/app/chunks/edit-video-E4LITCDK.js",
     "/src/image-edit-source-picker.js": "/public/app/chunks/image-edit-source-picker-EEPF6LOB.js",
     "/src/lazy-workspace.js": "/public/app/chunks/lazy-workspace-RYJTC7MI.js",
     "/src/production-assets.js": "/public/app/chunks/production-assets-2M2OZ374.js",
