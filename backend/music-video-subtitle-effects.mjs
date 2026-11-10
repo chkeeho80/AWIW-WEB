@@ -5,18 +5,19 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import sharp from 'sharp';
 import { normalizeMusicVideoSubtitlePlan, normalizeMusicVideoSubtitleSettings, musicVideoSubtitleStyle, musicVideoSubtitleAt } from '../src/music-video-subtitles.js';
-import { MUSIC_VIDEO_SUBTITLE_EFFECT_ENGINE_VERSION, prepareMusicVideoSubtitleEffectMask, renderMusicVideoSubtitleEffectFrame, musicVideoSubtitleEffectPadding } from '../src/music-video-subtitle-effects.js';
+import { MUSIC_VIDEO_SUBTITLE_EFFECT_ENGINE_VERSION, prepareMusicVideoSubtitleEffectMask, renderMusicVideoSubtitleEffectFrame, musicVideoSubtitleEffectPadding, musicVideoSubtitleNeedsRaster, musicVideoSubtitleNeedsFullFrame } from '../src/music-video-subtitle-effects.js';
+import { materializeMusicVideoSubtitleMask } from '../src/music-video-subtitle-materials.js';
 import { resolveMusicVideoSubtitleFont } from './music-video-subtitle-fonts.mjs';
 
 const require = createRequire(import.meta.url);
-export const MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION = `${MUSIC_VIDEO_SUBTITLE_EFFECT_ENGINE_VERSION}:pango-glyph-v1`;
+export const MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION = `${MUSIC_VIDEO_SUBTITLE_EFFECT_ENGINE_VERSION}:pango-glyph-v2:materials-light-trails-v1`;
 export const MUSIC_VIDEO_SUBTITLE_EFFECT_RENDER_LIMITS = Object.freeze({ maskPixels: 2_097_152, maskSide: 4096, retainedMaskBytes: 128 * 1024 ** 2, overlayPixels: 8_294_400, frames: 60_000 });
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const hash = value => createHash('sha256').update(value).digest('hex');
 const samePath = (a, b) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 const xml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 const rgb = value => [1, 3, 5].map(offset => parseInt(value.slice(offset, offset + 2), 16));
-const active = settings => Boolean(settings.effects && (settings.effects.enter !== 'none' || settings.effects.exit !== 'none'));
+const active = musicVideoSubtitleNeedsRaster;
 
 async function trustedFont(face, id) {
   const trusted = await resolveMusicVideoSubtitleFont(id);
@@ -34,7 +35,8 @@ function maskKey(cue, settings, width, height, fontSha256) {
   // when the editor's current draft has not been persisted yet.
   return JSON.stringify({ renderer: MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION, text: cue.text, fontSha256, width, height,
     fontSize: style.fontSize, maxWidth: style.maxWidth, color: style.color, outline: style.outline, outlineColor: style.outlineColor,
-    shadow: style.shadow, shadowColor: style.shadowColor, lineHeight: style.lineHeight, letterSpacing: style.letterSpacing });
+    shadow: style.shadow, shadowColor: style.shadowColor, lineHeight: style.lineHeight, letterSpacing: style.letterSpacing,
+    ...(settings.material ? { material: settings.material } : {}) });
 }
 function over(target, at, color, alpha) {
   if (!alpha) return;
@@ -45,9 +47,9 @@ function over(target, at, color, alpha) {
 async function glyphMask({ cue, width, height, font }) {
   geometry(width, height);
   if (!cue || typeof cue.text !== 'string' || !cue.text.trim() || cue.text.length > 2000 || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(cue.text)) throw fail('Choose a non-empty lyric line up to 2000 characters.');
-  const settings = normalizeMusicVideoSubtitleSettings(cue.settings), style = musicVideoSubtitleStyle(settings, { width, height });
+  const settings = normalizeMusicVideoSubtitleSettings(cue.settings), style = musicVideoSubtitleStyle(settings, { width, height }), material = settings.material || 'plain', artistic = material !== 'plain';
   const padding = musicVideoSubtitleEffectPadding({ fontSize: style.fontSize });
-  const markup = `<span foreground="${style.color}" letter_spacing="${Math.round(style.letterSpacing * 1024)}" line_height="${Math.round(style.fontSize * style.lineHeight * 1024)}" fallback="false">${xml(cue.text)}</span>`;
+  const markup = `<span foreground="${artistic ? '#FFFFFF' : style.color}" letter_spacing="${Math.round(style.letterSpacing * 1024)}" line_height="${Math.round(style.fontSize * style.lineHeight * 1024)}" fallback="false">${xml(cue.text)}</span>`;
   let result;
   try {
     result = await sharp({ text: { text: markup, font: `${font.family} ${style.fontSize}`, fontfile: font.path,
@@ -57,8 +59,8 @@ async function glyphMask({ cue, width, height, font }) {
   if (ink.channels !== 4 || spriteWidth > MUSIC_VIDEO_SUBTITLE_EFFECT_RENDER_LIMITS.maskSide || spriteHeight > MUSIC_VIDEO_SUBTITLE_EFFECT_RENDER_LIMITS.maskSide
     || spriteWidth * spriteHeight > MUSIC_VIDEO_SUBTITLE_EFFECT_RENDER_LIMITS.maskPixels) throw fail('This experimental effect mask is too large. Use shorter lyrics or a smaller subtitle size.', 413);
   const pixels = spriteWidth * spriteHeight, fill = new Uint8Array(pixels), stroke = new Uint8Array(pixels), data = new Uint8ClampedArray(pixels * 4);
-  const radius = Math.ceil(style.outline), offsets = [];
-  for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+  const radius = artistic ? 0 : Math.ceil(style.outline), offsets = [];
+  if (!artistic) for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
     const coverage = Math.min(1, Math.max(0, style.outline + 1 - Math.hypot(dx, dy)));
     if (coverage) offsets.push({ dx, dy, coverage });
   }
@@ -70,11 +72,12 @@ async function glyphMask({ cue, width, height, font }) {
       stroke[index] = Math.max(stroke[index], Math.round(alpha * offset.coverage));
     }
   }
-  const shadow = Math.round(style.shadow), shadowColor = rgb(style.shadowColor), outlineColor = rgb(style.outlineColor), fillColor = rgb(style.color);
+  const shadow = artistic ? 0 : Math.round(style.shadow), shadowColor = rgb(style.shadowColor), outlineColor = rgb(style.outlineColor), fillColor = artistic ? [255, 255, 255] : rgb(style.color);
   if (shadow) for (let y = 0; y < spriteHeight - shadow; y++) for (let x = 0; x < spriteWidth - shadow; x++) over(data, ((y + shadow) * spriteWidth + x + shadow) * 4, shadowColor, stroke[y * spriteWidth + x]);
   for (let index = 0; index < pixels; index++) { over(data, index * 4, outlineColor, stroke[index]); over(data, index * 4, fillColor, fill[index]); }
-  return { width: spriteWidth, height: spriteHeight, data, textBox: { left: padding, top: padding, width: ink.width, height: ink.height },
-    signature: createHash('sha256').update(maskKey(cue, settings, width, height, font.sha256)).update(data).digest('hex') };
+  const resultMask = { width: spriteWidth, height: spriteHeight, data, textBox: { left: padding, top: padding, width: ink.width, height: ink.height } };
+  const colored = artistic ? materializeMusicVideoSubtitleMask(resultMask, material) : resultMask;
+  return { ...colored, signature: createHash('sha256').update(maskKey(cue, settings, width, height, font.sha256)).update(colored.data).digest('hex') };
 }
 
 export async function createMusicVideoSubtitleEffectMask({ cue, width, height, font }) {
@@ -108,7 +111,7 @@ export async function prepareMusicVideoSubtitleEffectOverlay({ plan: input, widt
   signal?.throwIfAborted();
   const scratchStat = await fs.lstat(scratchDirectory), scratch = await fs.realpath(scratchDirectory);
   if (!scratchStat.isDirectory() || scratchStat.isSymbolicLink() || !samePath(scratch, path.resolve(scratchDirectory))) throw fail('Use a private subtitle effect scratch folder.');
-  if (!Array.isArray(fonts) || fonts.length > 3) throw fail('Use the registered subtitle fonts.');
+  if (!Array.isArray(fonts) || fonts.length > 4) throw fail('Use the registered subtitle fonts.');
   const faces = new Map();
   for (const face of fonts) { if (faces.has(face?.id)) throw fail('Choose each registered subtitle font once.'); faces.set(face?.id, face); }
   const verified = new Map();
@@ -124,14 +127,18 @@ export async function prepareMusicVideoSubtitleEffectOverlay({ plan: input, widt
     let mask = masks.get(key);
     if (!mask) {
       const image = await glyphMask({ cue, width, height, font: face });
-      retainedBytes += image.data.byteLength * 2;
+      retainedBytes += image.data.byteLength * (cue.settings.material === 'ink-paper' ? 4 : musicVideoSubtitleNeedsFullFrame(cue.settings) ? 3 : 2);
       if (retainedBytes > MUSIC_VIDEO_SUBTITLE_EFFECT_RENDER_LIMITS.retainedMaskBytes) throw fail('This effect export contains too many large subtitle masks. Use a shorter video or smaller subtitles.', 413);
       mask = prepareMusicVideoSubtitleEffectMask(image); masks.set(key, mask);
     }
     const point = placement(mask, cue.settings, width, height);
-    left = Math.min(left, Math.max(0, point.left)); top = Math.min(top, Math.max(0, point.top));
-    right = Math.max(right, Math.min(width, point.left + mask.width)); bottom = Math.max(bottom, Math.min(height, point.top + mask.height));
-    events.push({ ...cue, mask, point });
+    const fullFrame = musicVideoSubtitleNeedsFullFrame(cue.settings);
+    if (fullFrame) { left = 0; top = 0; right = width; bottom = height; }
+    else {
+      left = Math.min(left, Math.max(0, point.left)); top = Math.min(top, Math.max(0, point.top));
+      right = Math.max(right, Math.min(width, point.left + mask.width)); bottom = Math.max(bottom, Math.min(height, point.top + mask.height));
+    }
+    events.push({ ...cue, mask, point, fullFrame });
   }
   // Native YUV420 overlays align chroma at two-pixel boundaries. Expand the
   // transparent ROI rather than rounding individual glyph positions, so the
@@ -159,9 +166,12 @@ export async function prepareMusicVideoSubtitleEffectOverlay({ plan: input, widt
       frame.fill(0);
       const at = index / fps, event = musicVideoSubtitleAt(events, at);
       if (event) {
-        if (output?.length !== event.mask.data.length) output = new Uint8ClampedArray(event.mask.data.length);
-        const sprite = renderMusicVideoSubtitleEffectFrame({ mask: event.mask, cue: event, at, output });
-        composite(frame, overlayWidth, overlayHeight, sprite, event.point.left - left, event.point.top - top);
+        if (event.fullFrame) renderMusicVideoSubtitleEffectFrame({ mask: event.mask, cue: event, at, output: frame, canvas: { width, height }, placement: event.point });
+        else {
+          if (output?.length !== event.mask.data.length) output = new Uint8ClampedArray(event.mask.data.length);
+          const sprite = renderMusicVideoSubtitleEffectFrame({ mask: event.mask, cue: event, at, output });
+          composite(frame, overlayWidth, overlayHeight, sprite, event.point.left - left, event.point.top - top);
+        }
       }
       // Await the write callback: reusing a mutable frame while a queued write
       // still references it produces duplicated/corrupted overlay frames.

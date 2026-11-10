@@ -1,3 +1,7 @@
+import { MUSIC_VIDEO_SUBTITLE_MATERIALS, MUSIC_VIDEO_SUBTITLE_MATERIAL_IDS, createMusicVideoSubtitlePaperWash } from './music-video-subtitle-materials.js';
+import { createMusicVideoLightTrailRenderer } from './music-video-subtitle-light-trails.js';
+export { MUSIC_VIDEO_SUBTITLE_MATERIALS, MUSIC_VIDEO_SUBTITLE_MATERIAL_IDS } from './music-video-subtitle-materials.js';
+
 // One deterministic CPU rasterizer is used by the browser and native export.
 // It consumes the same server-shaped RGBA glyph mask; no font re-shaping,
 // random-number generator, elapsed wall clock or accumulated simulation exists.
@@ -7,9 +11,13 @@ export const MUSIC_VIDEO_SUBTITLE_EFFECTS = Object.freeze([
   Object.freeze({ id: 'sand', label: 'Sand', color: '#D9BA83' }),
   Object.freeze({ id: 'embers', label: 'Embers', color: '#FF783D' }),
   Object.freeze({ id: 'ink', label: 'Ink', color: '#26232B' }),
+  Object.freeze({ id: 'light-trails', label: 'Light trails', color: '#F6C66D' }),
 ]);
 export const MUSIC_VIDEO_SUBTITLE_EFFECT_IDS = Object.freeze(['none', ...MUSIC_VIDEO_SUBTITLE_EFFECTS.map(effect => effect.id)]);
 export const MUSIC_VIDEO_SUBTITLE_EFFECT_LIMITS = Object.freeze({ side: 4096, rasterPixels: 2097152, activePixels: 524288, particles: 4096 });
+export const musicVideoSubtitleNeedsRaster = settings => Boolean(settings?.material && settings.material !== 'plain'
+  || settings?.effects && (settings.effects.enter && settings.effects.enter !== 'none' || settings.effects.exit && settings.effects.exit !== 'none'));
+export const musicVideoSubtitleNeedsFullFrame = settings => settings?.effects?.enter === 'light-trails' || settings?.effects?.exit === 'light-trails';
 const fail = message => Object.assign(new Error(message), { statusCode: 400 });
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
@@ -107,7 +115,7 @@ function disc(data, width, height, x, y, radius, color, alpha, soft = true) {
   }
 }
 
-export function renderMusicVideoSubtitleEffectFrame({ mask, cue, at, settings, output } = {}) {
+function renderLocalMusicVideoSubtitleEffectFrame({ mask, cue, at, settings, output } = {}) {
   if (!mask || mask.engineVersion !== MUSIC_VIDEO_SUBTITLE_EFFECT_ENGINE_VERSION || !rgba(mask.data) || !(mask.pixels instanceof Uint32Array) || !(mask.particles instanceof Uint32Array)) throw fail('Prepare a bounded subtitle mask before rendering.');
   const { width, height, data: source, textBox } = mask;
   if (output !== undefined && (!rgba(output) || output.length !== source.length || output.buffer === source.buffer)) throw fail('Choose a separate RGBA output buffer of the mask size.');
@@ -183,4 +191,65 @@ export function renderMusicVideoSubtitleEffectFrame({ mask, cue, at, settings, o
     }
   }
   return result;
+}
+
+const lightRenderers = new WeakMap(), paperWashes = new WeakMap();
+
+export function musicVideoSubtitleEffectFrameGeometry({ mask, settings, canvas } = {}) {
+  if (!mask || ![mask.width, mask.height].every(value => Number.isInteger(value) && value > 0 && value <= 4096)) throw fail('Prepare a bounded subtitle mask before rendering.');
+  const fullFrame = musicVideoSubtitleNeedsFullFrame(settings);
+  if (!fullFrame) return { width: mask.width, height: mask.height, fullFrame: false };
+  if (!canvas || ![canvas.width, canvas.height].every(value => Number.isInteger(value) && value >= 2 && value <= 4096) || canvas.width * canvas.height > 8294400) throw Object.assign(new Error('Full-frame light trails support video canvases up to 4K.'), { statusCode: 413 });
+  return { width: canvas.width, height: canvas.height, fullFrame: true };
+}
+
+function copySprite(target, width, height, source, sourceWidth, sourceHeight, left, top) {
+  for (let sy = Math.max(0, -top); sy < Math.min(sourceHeight, height - top); sy++) {
+    const sx = Math.max(0, -left), count = Math.min(sourceWidth - sx, width - Math.max(0, left));
+    if (count > 0) target.set(source.subarray((sy * sourceWidth + sx) * 4, (sy * sourceWidth + sx + count) * 4), ((top + sy) * width + Math.max(0, left)) * 4);
+  }
+}
+function underPaper(target, width, height, mask, left, top, opacity) {
+  let paper = paperWashes.get(mask); if (!paper) { paper = createMusicVideoSubtitlePaperWash(mask); paperWashes.set(mask, paper); }
+  for (let sy = Math.max(0, -top); sy < Math.min(mask.height, height - top); sy++) for (let sx = Math.max(0, -left); sx < Math.min(mask.width, width - left); sx++) {
+    const at = ((top + sy) * width + left + sx) * 4, from = (sy * mask.width + sx) * 4;
+    const front = target[at + 3], back = Math.round(paper[from + 3] * opacity), inverse = 255 - front, combined = front + Math.round(back * inverse / 255);
+    if (!combined) continue;
+    for (let channel = 0; channel < 3; channel++) target[at + channel] = Math.round((target[at + channel] * front + paper[from + channel] * back * inverse / 255) / combined);
+    target[at + 3] = combined;
+  }
+}
+
+export function renderMusicVideoSubtitleEffectFrame({ mask, cue, at, settings, output, canvas, placement } = {}) {
+  const selected = settings ?? cue?.settings ?? {}, geometry = musicVideoSubtitleEffectFrameGeometry({ mask, settings: selected, canvas });
+  const phase = musicVideoSubtitleEffectPhase(cue ? { ...cue, settings: selected } : cue, at);
+  let result;
+  if (!geometry.fullFrame) result = renderLocalMusicVideoSubtitleEffectFrame({ mask, cue, at, settings: selected, output });
+  else {
+    if (!placement || ![placement.left, placement.top].every(Number.isFinite)) throw fail('Choose a full-frame subtitle placement.');
+    const left = Math.round(placement.left), top = Math.round(placement.top), data = output ?? new Uint8ClampedArray(geometry.width * geometry.height * 4);
+    if (!rgba(data) || data.length !== geometry.width * geometry.height * 4 || data.buffer === mask.data.buffer) throw fail('Choose a separate full-frame RGBA output buffer.');
+    data.fill(0);
+    if (phase.phase !== 'hidden') {
+      const effects = normalizeMusicVideoSubtitleEffects(selected.effects);
+      if (phase.effect === 'light-trails' && effects.intensity > 0) {
+        const key = JSON.stringify([geometry.width, geometry.height, left, top, mask.seed, effects.intensity, effects.color]);
+        let cached = lightRenderers.get(mask);
+        if (cached?.key !== key) {
+          cached = { key, renderer: createMusicVideoLightTrailRenderer({ width: geometry.width, height: geometry.height, mask, placement: { left, top }, seed: mask.seed, intensity: effects.intensity, color: effects.color }) };
+          lightRenderers.set(mask, cached);
+        }
+        cached.renderer.render({ phase: phase.phase, progress: phase.progress, output: data });
+      } else {
+        const sprite = renderLocalMusicVideoSubtitleEffectFrame({ mask, cue, at, settings: selected });
+        copySprite(data, geometry.width, geometry.height, sprite.data, sprite.width, sprite.height, left, top);
+      }
+    }
+    result = { ...geometry, data };
+  }
+  if (selected.material === 'ink-paper' && phase.phase !== 'hidden') {
+    const opacity = phase.phase === 'enter' ? phase.progress : phase.phase === 'exit' ? 1 - phase.progress : 1;
+    underPaper(result.data, result.width, result.height, mask, geometry.fullFrame ? Math.round(placement.left) : 0, geometry.fullFrame ? Math.round(placement.top) : 0, opacity);
+  }
+  return { ...result, fullFrame: geometry.fullFrame };
 }

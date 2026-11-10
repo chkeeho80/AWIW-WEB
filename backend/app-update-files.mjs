@@ -36,7 +36,8 @@ export function isUpdateProductPath(path) {
   const name = segments.at(-1);
   if (/^(?:credentials?|tokens?|secrets?|passwords?)(?:\.|$)/i.test(name)) return false;
   const dot = name.lastIndexOf('.'), extension = dot < 0 ? '' : name.slice(dot).toLowerCase();
-  return allowedExtensions.has(extension) || /^(?:LICENSE(?:-[\w.-]+)?|NOTICE|COPYING|AUTHORS)$/i.test(name);
+  return path === 'resources/fonts/mv-subtitles/Kimjungchul-LICENSE.pdf'
+    || allowedExtensions.has(extension) || /^(?:LICENSE(?:-[\w.-]+)?|NOTICE|COPYING|AUTHORS)$/i.test(name);
 }
 
 async function ensureUnlinked(path, { create = false } = {}) {

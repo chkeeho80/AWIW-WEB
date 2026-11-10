@@ -188,6 +188,7 @@ body.composer-page #music-video-composer-content { display:flex; flex-direction:
 .cmv-caption-controls.is-inactive { opacity:.65; }
 .cmv-caption-specimen { display:grid; place-items:center; min-height:66px; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:#161619; overflow:hidden; }
 .cmv-caption-specimen > span { text-align:center; max-width:100%; word-break:keep-all; text-wrap:balance; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.cmv-caption-specimen[data-material="ink-paper"] { background:#f2eddf; }
 .cmv-caption-presets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
 .cmv-caption-preset { display:grid; justify-items:center; gap:5px; min-width:0; padding:10px 4px 7px; border:1px solid var(--line); border-radius:9px; background:var(--studio-input,var(--background)); color:var(--muted); cursor:pointer; font-size:11.5px; }
 .cmv-caption-preset.is-selected { border-color:var(--accent); color:var(--ink); }

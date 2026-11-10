@@ -14,9 +14,9 @@ import { modelHubTarget } from './composer-hints.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { createComposerAiSetup } from './composer-ai-setup.js';
 import { analyzeSong, monoSamples, nearestDownbeat, songWaveform } from './music-video-analysis.js';
-import { normalizeMusicVideoSubtitleSettings, normalizeMusicVideoSceneSubtitleSettings, resolveMusicVideoSubtitleSettings, buildMusicVideoSubtitlePlan, musicVideoSubtitleCues, musicVideoSubtitleAt, musicVideoSubtitleStyle, musicVideoSubtitleOpacity } from './music-video-subtitles.js';
+import { MUSIC_VIDEO_SUBTITLE_FONTS, normalizeMusicVideoSubtitleSettings, normalizeMusicVideoSceneSubtitleSettings, resolveMusicVideoSubtitleSettings, buildMusicVideoSubtitlePlan, musicVideoSubtitleCues, musicVideoSubtitleAt, musicVideoSubtitleStyle, musicVideoSubtitleOpacity } from './music-video-subtitles.js';
 import { logicalRect, readUiScale } from './ui-geometry.js';
-import { MUSIC_VIDEO_SUBTITLE_EFFECTS, MUSIC_VIDEO_SUBTITLE_EFFECT_IDS, prepareMusicVideoSubtitleEffectMask, renderMusicVideoSubtitleEffectFrame } from './music-video-subtitle-effects.js';
+import { MUSIC_VIDEO_SUBTITLE_EFFECTS, MUSIC_VIDEO_SUBTITLE_EFFECT_IDS, MUSIC_VIDEO_SUBTITLE_MATERIALS, musicVideoSubtitleNeedsRaster, musicVideoSubtitleEffectFrameGeometry, prepareMusicVideoSubtitleEffectMask, renderMusicVideoSubtitleEffectFrame } from './music-video-subtitle-effects.js';
 
 const tr = (key, values) => t('composerMusicVideo.' + key, values);
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -29,7 +29,7 @@ const MIN_CUT_SECONDS = 1;
 const SUBTITLE_EFFECTS = MUSIC_VIDEO_SUBTITLE_EFFECT_IDS;
 const subtitleField = (value,key) => key.startsWith('effects.') ? value?.effects?.[key.slice(8)] : value?.[key];
 const subtitleEffects = value => ({enter:'none',exit:'none',intensity:.65,...value?.effects});
-const hasSubtitleEffects = value => {const effects=subtitleEffects(value);return effects.enter!=='none'||effects.exit!=='none';};
+const hasSubtitleEffects = musicVideoSubtitleNeedsRaster;
 const subtitleEffectColor = effects => effects.color||MUSIC_VIDEO_SUBTITLE_EFFECTS.find(row=>row.id===(effects.enter!=='none'?effects.enter:effects.exit))?.color||'#FFFFFF';
 const REFERENCE_VIEWS = ['front', 'portrait', 'profileLeft', 'profileRight', 'threeQuarterLeft', 'threeQuarterRight', 'fullBody'];
 export const safeMusicVideoUrl = value => typeof value === 'string' && /^\/api\/(?:music-video|comfy|gallery)\//.test(value) && !/[\\\u0000-\u001f]/.test(value) ? value : '';
@@ -401,17 +401,18 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     const individual=Boolean(sceneId),patch=state.work?.sceneSubtitles?.[sceneId]||{},value=individual?sceneSubtitleSettings(sceneId):subtitleSettings(),available=subtitleAvailable(),reason=state.work?.subtitleStatus?.reason;
     const unavailable=state.work?.lyrics&&!lyrics()||reason==='stale-timing'?tr('subtitleStale'):tr('subtitleMissing'),own=key=>key.startsWith('effects.')?Object.hasOwn(patch.effects||{},key.slice(8)):Object.hasOwn(patch,key),effects=subtitleEffects(value),hasEffects=effects.enter!=='none'||effects.exit!=='none',canEffectPreview=subtitlePlan().cues.some(row=>(!individual||row.sceneId===sceneId)&&hasSubtitleEffects(row.settings)),controlsDisabled=busy()||individual&&value.mode==='off';
     const heading=(key,label)=>`<span class="cmv-caption-field-label">${esc(label)}${individual?(own(key)?subtitleResetButton(key,sceneId,busy()):`<small>${esc(tr('subtitleCommon'))}</small>`):''}</span>`;
-    const select=(key,label,choices)=>`<label class="field">${heading(key,label)}<select aria-label="${esc(label)}" data-cmv-caption="${key}"${controlsDisabled?' disabled':''}>${individual?`<option value="inherit"${!own(key)?' selected':''}>${esc(tr('subtitleCommon'))}</option>`:''}${choices.map(([id,name])=>`<option value="${esc(id)}"${(!individual||own(key))&&(key.startsWith('effects.')?effects[key.slice(8)]:value[key])===id?' selected':''}>${esc(name)}</option>`).join('')}</select></label>`;
-    const fontChoices=subtitleFonts.map(font=>[font.id,font.label]),modes=individual?['inherit','burn','off']:['off','burn'];
+    const select=(key,label,choices)=>`<label class="field">${heading(key,label)}<select aria-label="${esc(label)}" data-cmv-caption="${key}"${controlsDisabled?' disabled':''}>${individual?`<option value="inherit"${!own(key)?' selected':''}>${esc(tr('subtitleCommon'))}</option>`:''}${choices.map(([id,name])=>`<option value="${esc(id)}"${(!individual||own(key))&&(key.startsWith('effects.')?effects[key.slice(8)]:key==='material'?value.material||'plain':value[key])===id?' selected':''}>${esc(name)}</option>`).join('')}</select></label>`;
+    const fontChoices=subtitleFonts.map(font=>[font.id,font.id==='kimjungchul'?tr('subtitleFontKimjungchul'):font.label]),modes=individual?['inherit','burn','off']:['off','burn'];
     return `<section class="cmv-caption-panel${individual?' cmv-scene-captions':''}" data-cmv-caption-scope="${individual?'scene':'common'}"${individual?` data-scene="${esc(sceneId)}"`:''}><div class="cmv-heading"><h${individual?'3':'2'}>${esc(tr(individual?'sceneSubtitles':'subtitles'))}</h${individual?'3':'2'}><div class="cmv-actions cmv-caption-downloads">${individual?`<button type="button" class="cmv-caption-reset" data-cmv-action="subtitle-scene-reset" data-value="${esc(sceneId)}" title="${esc(tr('subtitleResetScene'))}" aria-label="${esc(tr('subtitleResetScene'))}"${!Object.keys(patch).length||busy()?' disabled':''}>${icon('undo-2')}</button>`:downloads?['srt','vtt'].map(format=>`<button type="button" class="button cmv-mini" data-cmv-action="subtitle-download" data-value="${format}" title="${esc(tr('subtitleDownload',{format:format.toUpperCase()}))}" aria-label="${esc(tr('subtitleDownload',{format:format.toUpperCase()}))}"${!available||busy()?' disabled':''}>${icon('download')}<span>${format.toUpperCase()}</span></button>`).join(''):''}</div></div>
       <div class="cmv-caption-mode" role="group" aria-label="${esc(tr('subtitleOutput'))}">${modes.map(mode=>`<button type="button" class="button${(individual?(patch.mode||'inherit'):value.mode)===mode?' is-selected':''}" data-cmv-action="subtitle-mode" data-value="${mode}" aria-pressed="${(individual?(patch.mode||'inherit'):value.mode)===mode}"${busy()||mode==='burn'&&!available?' disabled':''}>${esc(tr(mode==='inherit'?'subtitleCommon':individual?'subtitleSceneMode_'+mode:'subtitleMode_'+mode))}</button>`).join('')}</div>
       ${!available?`<p class="cmv-muted cmv-caption-unavailable" role="status">${esc(unavailable)}</p>`:!individual?`<p class="cmv-muted" role="status">${esc(tr('subtitleLines',{count:state.work?.subtitleStatus?.cueCount??subtitleCues().length}))}</p>`:''}
       <div class="cmv-caption-controls${value.mode==='off'?' is-inactive':''}">
-        ${select('fontId',tr('subtitleFont'),fontChoices.length?fontChoices:[['pretendard','Pretendard'],['maruburi','MaruBuri'],['suite','SUITE']])}
-        ${individual?select('preset',tr('subtitleStyle'),['clean','cinema','stage'].map(id=>[id,tr('subtitlePreset_'+id)])):`<div class="cmv-caption-specimen" aria-hidden="true"><span data-cmv-caption-specimen></span></div><div class="cmv-caption-presets" role="group" aria-label="${esc(tr('subtitleStyle'))}">${['clean','cinema','stage'].map(preset=>`<button type="button" data-cmv-action="subtitle-preset" data-value="${preset}" class="cmv-caption-preset${value.preset===preset?' is-selected':''}" aria-pressed="${value.preset===preset}"${busy()?' disabled':''}><span class="cmv-caption-sample" data-preset="${preset}">Aa</span><span>${esc(tr('subtitlePreset_'+preset))}</span></button>`).join('')}</div>`}
+        ${select('fontId',tr('subtitleFont'),fontChoices.length?fontChoices:[['pretendard','Pretendard'],['maruburi','MaruBuri'],['suite','SUITE'],['kimjungchul',tr('subtitleFontKimjungchul')]])}
+        ${select('material',tr('subtitleMaterial'),MUSIC_VIDEO_SUBTITLE_MATERIALS.map(({id})=>[id,tr('subtitleMaterial_'+id)]))}
+        ${individual?select('preset',tr('subtitleStyle'),['clean','cinema','stage'].map(id=>[id,tr('subtitlePreset_'+id)]))+select('position',tr('subtitlePosition'),['bottom','center','top',...(value.position==='custom'?['custom']:[])].map(id=>[id,tr('subtitlePosition_'+id)])):`<div class="cmv-caption-specimen" aria-hidden="true"><span data-cmv-caption-specimen></span></div><div class="cmv-caption-presets" role="group" aria-label="${esc(tr('subtitleStyle'))}">${['clean','cinema','stage'].map(preset=>`<button type="button" data-cmv-action="subtitle-preset" data-value="${preset}" class="cmv-caption-preset${value.preset===preset?' is-selected':''}" aria-pressed="${value.preset===preset}"${busy()?' disabled':''}><span class="cmv-caption-sample" data-preset="${preset}">Aa</span><span>${esc(tr('subtitlePreset_'+preset))}</span></button>`).join('')}</div>`}
         <div class="cmv-caption-size">${heading('fontSize',tr('subtitleSize'))}<input aria-label="${esc(tr('subtitleSize'))}" type="range" min="24" max="80" step="1" data-cmv-caption="fontSize" value="${value.fontSize}"${controlsDisabled?' disabled':''}><output data-cmv-caption-output="fontSize">${value.fontSize}</output></div>
-        ${select('position',tr('subtitlePosition'),['bottom','center','top',...(value.position==='custom'?['custom']:[])].map(id=>[id,tr('subtitlePosition_'+id)]))}
-        <div class="cmv-caption-effect-head"><span>${esc(tr('subtitleEffects'))}</span><button type="button" class="cmv-caption-reset" data-cmv-action="subtitle-effect-preview" title="${esc(tr('subtitleEffectPreview'))}" aria-label="${esc(tr('subtitleEffectPreview'))}"${controlsDisabled||!available||!hasEffects||!canEffectPreview?' disabled':''}>${icon('play')}</button></div>
+        ${individual?'':select('position',tr('subtitlePosition'),['bottom','center','top',...(value.position==='custom'?['custom']:[])].map(id=>[id,tr('subtitlePosition_'+id)]))}
+        <div class="cmv-caption-effect-head"><span>${esc(tr('subtitleEffects'))}</span><button type="button" class="cmv-caption-reset" data-cmv-action="subtitle-effect-preview" title="${esc(tr('subtitleEffectPreview'))}" aria-label="${esc(tr('subtitleEffectPreview'))}"${controlsDisabled||!available||!canEffectPreview?' disabled':''}>${icon('play')}</button></div>
         <div class="cmv-caption-effect-choices">${select('effects.enter',tr('subtitleEffectEnter'),SUBTITLE_EFFECTS.map(id=>[id,tr('subtitleEffect_'+id)]))}${select('effects.exit',tr('subtitleEffectExit'),SUBTITLE_EFFECTS.map(id=>[id,tr('subtitleEffect_'+id)]))}</div>
         ${hasEffects?`<div class="cmv-caption-effect-tuning"><label class="cmv-caption-size">${heading('effects.intensity',tr('subtitleEffectIntensity'))}<input aria-label="${esc(tr('subtitleEffectIntensity'))}" type="range" min="0" max="1" step=".05" data-cmv-caption="effects.intensity" value="${effects.intensity}"${controlsDisabled?' disabled':''}><output data-cmv-caption-output="effects.intensity">${Math.round(effects.intensity*100)}%</output></label><label class="cmv-caption-effect-color">${heading('effects.color',tr('subtitleEffectColor'))}<input aria-label="${esc(tr('subtitleEffectColor'))}" type="color" data-cmv-caption="effects.color" value="${esc(subtitleEffectColor(effects))}" title="${esc(tr(effects.color?'subtitleEffectColor':'subtitleEffectColorAuto'))}"${controlsDisabled?' disabled':''}>${!individual&&effects.color?subtitleResetButton('effects.color','',busy()):''}</label></div>`:''}
         <div class="cmv-caption-fades">${['fadeIn','fadeOut'].map(key=>{const effect=effects[key==='fadeIn'?'enter':'exit'],label=tr(effect==='none'?'subtitle_'+key:key==='fadeIn'?'subtitleEnterDuration':'subtitleExitDuration');return `<label class="cmv-caption-size">${heading(key,label)}<input aria-label="${esc(label)}" type="range" min="0" max="2" step=".05" data-cmv-caption="${key}" value="${value[key]}"${controlsDisabled?' disabled':''}><output data-cmv-caption-output="${key}">${Number(value[key]).toFixed(2)}s</output></label>`;}).join('')}</div>
@@ -449,7 +450,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   function setSubtitleField(node,key,value) {
     if(busy())return;const scope=node.closest('[data-cmv-caption-scope]'),id=scope?.dataset.scene,current=id?sceneSubtitleSettings(id):subtitleSettings();
     const target=updateSubtitleField(id?{...state.work.sceneSubtitles?.[id]}:{...subtitleSettings()},key,value);
-    if(['effects.enter','effects.exit'].includes(key)&&value!=='inherit'&&value!=='none'){const duration=key==='effects.enter'?'fadeIn':'fadeOut';if(current[duration]===0)target[duration]=.6;}
+    if(['effects.enter','effects.exit'].includes(key)&&value!=='inherit'&&value!=='none'){const duration=key==='effects.enter'?'fadeIn':'fadeOut';if(current[duration]===0)target[duration]=value==='light-trails'?1.4:.6;}
     if(id)setSceneSubtitles(id,target);
     else {const next=normalizeMusicVideoSubtitleSettings(target);if(JSON.stringify(next)===JSON.stringify(subtitleSettings()))return;state.work.subtitles=next;commonSubtitleDirty=true;delete keys.inspector;edited({subtitlesOnly:true});syncSectionSubtitle();}
   }
@@ -489,7 +490,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     const own=epoch;
     subtitleFontPromise=(async()=>{
       try{const data=await request('/api/music-video/subtitles/fonts');if(own!==epoch||!host)return;
-        subtitleFonts=(data.fonts||[]).filter(font=>['pretendard','maruburi','suite'].includes(font.id)&&font.url===`/api/music-video/subtitles/fonts/${font.id}`&&typeof font.browserFamily==='string');
+        subtitleFonts=(data.fonts||[]).filter(font=>MUSIC_VIDEO_SUBTITLE_FONTS.includes(font.id)&&font.url===`/api/music-video/subtitles/fonts/${font.id}`&&typeof font.browserFamily==='string');
         if(!subtitleFonts.length)throw new Error('No subtitle fonts');
         delete keys.inspector;paint();
       }catch(problem){if(own===epoch&&host){subtitleFontError=problem.message;delete keys.inspector;paint();}}
@@ -507,7 +508,12 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   function updateSubtitleSpecimen() {
     for(const scope of host?.querySelectorAll('[data-cmv-caption-scope]')||[]){
       const value=scope.dataset.scene?sceneSubtitleSettings(scope.dataset.scene):subtitleSettings(),style=musicVideoSubtitleStyle(value,{width:1920,height:1080}),font=subtitleFonts.find(row=>row.id===value.fontId),family=font?`"${font.browserFamily}", sans-serif`:'sans-serif',node=scope.querySelector('[data-cmv-caption-specimen]');
-      if(node){node.textContent=subtitleCues()[0]?.text||'Aa 가나다';Object.assign(node.style,style.css,{fontFamily:family,fontSize:`${value.fontSize*.5}px`,letterSpacing:`${style.letterSpacing*.5}px`,WebkitTextStroke:`${style.outline}px ${style.outlineColor}`,textShadow:`${style.shadow*.5}px ${style.shadow*.5}px 0 ${style.shadowColor}`});}
+      if(node){
+        node.textContent=subtitleCues()[0]?.text||'Aa 가나다';node.parentElement.dataset.material=value.material||'plain';
+        Object.assign(node.style,style.css,{fontFamily:family,fontSize:`${value.fontSize*.5}px`,letterSpacing:`${style.letterSpacing*.5}px`,WebkitTextStroke:`${style.outline}px ${style.outlineColor}`,textShadow:`${style.shadow*.5}px ${style.shadow*.5}px 0 ${style.shadowColor}`,backgroundImage:'none',backgroundClip:'border-box',WebkitBackgroundClip:'border-box',WebkitTextFillColor:'currentColor'});
+        if(value.material==='gold')Object.assign(node.style,{backgroundImage:'linear-gradient(155deg,#9b6c29 0%,#e5c984 30%,#fff4d3 47%,#bb8a3d 61%,#dfbd76 100%)',backgroundClip:'text',WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent',WebkitTextStroke:'0 transparent',textShadow:'none'});
+        if(value.material==='ink-paper')Object.assign(node.style,{color:'#272930',WebkitTextFillColor:'#272930',WebkitTextStroke:'0 transparent',textShadow:'none'});
+      }
       for(const sample of scope.querySelectorAll('.cmv-caption-sample'))sample.style.fontFamily=family;loadSubtitleFont(value.fontId);
     }
   }
@@ -524,7 +530,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
   }
   function setEffectPreviewStatus(value) {if(effectPreviewStatus===value)return;effectPreviewStatus=value;paintEffectStatus();}
   function ensureEffectMask(cue,geometry) {
-    const value=cue.settings,key=JSON.stringify([state.work.id,state.work.source.revision,cue.text,value.fontId,value.preset,value.fontSize,geometry.width,geometry.height]);
+    const value=cue.settings,key=JSON.stringify([state.work.id,state.work.source.revision,cue.text,value.fontId,value.preset,value.fontSize,value.material||'plain',geometry.width,geometry.height]);
     let entry=effectMasks.get(key);if(entry?.state==='stale'&&entry.revision!==state.work.revision){effectMasks.delete(key);entry=null;}
     if(entry)return entry;
     for(const [oldKey,old]of effectMasks)if(old.state==='pending'){old.cancelTimer?.();effectMasks.delete(oldKey);}
@@ -535,7 +541,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
       entry.state='loading';entry.cancelTimer=null;const ownController=new win.AbortController(),abort=()=>ownController.abort();entry.abort=abort;
       const parentSignal=controller?.signal;parentSignal?.addEventListener('abort',abort,{once:true});
       void (async()=>{try{
-        const query=new URLSearchParams({revision:String(revision),at:String(at),fontId:value.fontId,preset:value.preset,fontSize:String(value.fontSize),width:String(geometry.width),height:String(geometry.height)});
+        const query=new URLSearchParams({revision:String(revision),at:String(at),fontId:value.fontId,preset:value.preset,fontSize:String(value.fontSize),width:String(geometry.width),height:String(geometry.height),material:value.material||'plain'});
         const data=await request('/api/music-video/works/'+encodeURIComponent(id)+'/subtitle-mask?'+query,undefined,{signal:ownController.signal});
         if(own!==epoch||!host)return;
         if(data.revision!==revision||data.canvas?.width!==geometry.width||data.canvas?.height!==geometry.height||!Number.isInteger(data.width)||!Number.isInteger(data.height)||typeof data.rgbaBase64!=='string'||typeof data.signature!=='string'||!(data.cue?.start<=at&&data.cue?.end>at))throw new Error('The effect preview does not match its source.');
@@ -551,12 +557,13 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     const entry=ensureEffectMask(cue,geometry);if(entry.state!=='ready'){setEffectPreviewStatus(entry.state==='error'?'error':'loading');return;}
     try{
       let drawing=effectCanvases.get(node);if(!drawing){const canvas=host.ownerDocument.createElement('canvas');canvas.className='cmv-subtitle-effect';canvas.setAttribute('aria-hidden','true');canvas.hidden=true;node.before(canvas);const context=canvas.getContext('2d');if(!context)throw new Error('Canvas unavailable');drawing={canvas,context};effectCanvases.set(node,drawing);}
-      const mask=entry.mask,{canvas,context}=drawing;if(canvas.width!==mask.width||canvas.height!==mask.height||!drawing.image){canvas.width=mask.width;canvas.height=mask.height;drawing.image=context.createImageData(mask.width,mask.height);}
-      renderMusicVideoSubtitleEffectFrame({mask,cue,at,output:drawing.image.data});context.putImageData(drawing.image,0,0);
-      const parent=logicalRect(node.parentElement),scale=geometry.scale,box=mask.textBox,anchor=style.anchor==='bottom'?1:style.anchor==='center'?.5:0;
-      const left=geometry.left-parent.left+style.position.x*scale-(box.width/2+box.left)*scale,top=geometry.top-parent.top+style.position.y*scale-(box.height*anchor+box.top)*scale;
-      Object.assign(canvas.style,{left:`${left}px`,top:`${top}px`,width:`${mask.width*scale}px`,height:`${mask.height*scale}px`,opacity:'1',clipPath:`inset(${Math.max(0,geometry.top-parent.top-top)}px ${Math.max(0,left+mask.width*scale-(geometry.left-parent.left+geometry.pictureWidth))}px ${Math.max(0,top+mask.height*scale-(geometry.top-parent.top+geometry.pictureHeight))}px ${Math.max(0,geometry.left-parent.left-left)}px)`});canvas.hidden=false;
-      Object.assign(node.style,{width:`${box.width*scale}px`,height:`${box.height*scale}px`,color:'transparent',WebkitTextStroke:'0 transparent',textShadow:'none',opacity:'1'});node.classList.add('is-effect-text');setEffectPreviewStatus('');
+      const mask=entry.mask,{canvas,context}=drawing,canvasSize={width:geometry.width,height:geometry.height},frameSize=musicVideoSubtitleEffectFrameGeometry({mask,settings:cue.settings,canvas:canvasSize});
+      if(canvas.width!==frameSize.width||canvas.height!==frameSize.height||!drawing.image){canvas.width=frameSize.width;canvas.height=frameSize.height;drawing.image=context.createImageData(frameSize.width,frameSize.height);}
+      const box=mask.textBox,anchor=style.anchor==='bottom'?1:style.anchor==='center'?.5:0,placement={left:Math.round(style.position.x-box.width/2-box.left),top:Math.round(style.position.y-box.height*anchor-box.top)};
+      renderMusicVideoSubtitleEffectFrame({mask,cue,at,output:drawing.image.data,canvas:canvasSize,placement});context.putImageData(drawing.image,0,0);
+      const parent=logicalRect(node.parentElement),scale=geometry.scale,left=geometry.left-parent.left+(frameSize.fullFrame?0:placement.left*scale),top=geometry.top-parent.top+(frameSize.fullFrame?0:placement.top*scale);
+      Object.assign(canvas.style,{left:`${left}px`,top:`${top}px`,width:`${frameSize.width*scale}px`,height:`${frameSize.height*scale}px`,opacity:'1',clipPath:`inset(${Math.max(0,geometry.top-parent.top-top)}px ${Math.max(0,left+frameSize.width*scale-(geometry.left-parent.left+geometry.pictureWidth))}px ${Math.max(0,top+frameSize.height*scale-(geometry.top-parent.top+geometry.pictureHeight))}px ${Math.max(0,geometry.left-parent.left-left)}px)`});canvas.hidden=false;
+      Object.assign(node.style,{left:`${geometry.left-parent.left+(placement.left+box.left+box.width/2)*scale}px`,top:`${geometry.top-parent.top+(placement.top+box.top+box.height*anchor)*scale}px`,width:`${box.width*scale}px`,height:`${box.height*scale}px`,color:'transparent',WebkitTextStroke:'0 transparent',textShadow:'none',opacity:'1'});node.classList.add('is-effect-text');setEffectPreviewStatus('');
     }catch{entry.state='error';hideEffectCanvas(node);setEffectPreviewStatus('error');}
   }
   function applySubtitle(node,video,at,enabled=true) {

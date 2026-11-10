@@ -13,6 +13,7 @@ import { normalizeMusicVideoSubtitlePlan } from '../src/music-video-subtitles.js
 import { resolveMusicVideoSubtitleFont } from './music-video-subtitle-fonts.mjs';
 import { prepareMusicVideoSubtitleRender } from './music-video-subtitle-render.mjs';
 import { prepareMusicVideoSubtitleEffectOverlay, MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION } from './music-video-subtitle-effects.mjs';
+import { musicVideoSubtitleNeedsRaster } from '../src/music-video-subtitle-effects.js';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -288,7 +289,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       if (plan.cues.length && (plan.version === 2 || plan.settings.mode === 'burn')) {
         const fonts = await Promise.all([...new Set(plan.version === 2 ? plan.cues.map(cue => cue.settings.fontId) : [plan.settings.fontId])].sort().map(resolveMusicVideoSubtitleFont));
         options.subtitles = plan.version === 1 ? {plan, fontSha256:fonts[0].sha256} : {plan, fonts:fonts.map(({id,sha256}) => ({id,sha256}))};
-        if (plan.cues.some(cue => (cue.settings || plan.settings).effects)) options.subtitles.effectsRendererVersion = MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION;
+        if (plan.cues.some(cue => musicVideoSubtitleNeedsRaster(cue.settings || plan.settings))) options.subtitles.effectsRendererVersion = MUSIC_VIDEO_SUBTITLE_EFFECT_RENDERER_VERSION;
       }
     }
     let audioTrack = null;
@@ -692,8 +693,8 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         let subtitleRecord = null;
         if (subtitlePlan) {
           const fonts = await Promise.all([...new Set(subtitlePlan.version === 2 ? subtitlePlan.cues.map(cue => cue.settings.fontId) : [subtitlePlan.settings.fontId])].sort().map(resolveMusicVideoSubtitleFont));
-          const hasEffects = subtitlePlan.cues.some(cue => (cue.settings || subtitlePlan.settings).effects);
-          const textPlan = hasEffects ? {...subtitlePlan,cues:subtitlePlan.cues.filter(cue => !(cue.settings || subtitlePlan.settings).effects)} : subtitlePlan;
+          const hasEffects = subtitlePlan.cues.some(cue => musicVideoSubtitleNeedsRaster(cue.settings || subtitlePlan.settings));
+          const textPlan = hasEffects ? {...subtitlePlan,cues:subtitlePlan.cues.filter(cue => !musicVideoSubtitleNeedsRaster(cue.settings || subtitlePlan.settings))} : subtitlePlan;
           const rendered = await prepareMusicVideoSubtitleRender({ plan: textPlan, width: actual.width, height: actual.height, scratchDirectory: scratch, fonts });
           const overlay = hasEffects ? await prepareMusicVideoSubtitleEffectOverlay({plan:subtitlePlan,width:actual.width,height:actual.height,fps:actual.fps,duration:actual.duration,scratchDirectory:scratch,fonts,ffmpegPath,spawnProcess,processTimeoutMs,signal,onProgress:report}) : null;
           if (!rendered && !overlay) throw fail(400, 'The timed lyrics contain no displayable subtitle cues.');

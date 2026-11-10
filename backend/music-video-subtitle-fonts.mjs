@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 const resourcesDirectory = fileURLToPath(new URL('../resources/fonts/mv-subtitles/', import.meta.url));
 // libass enumerates every file in fontsdir, including notices. Keep only the
-// three font binaries here and preserve their licenses next to the manifest.
+// registered font binaries here and preserve their licenses next to the manifest.
 const fontsDirectory = path.join(resourcesDirectory, 'faces');
-const knownIds = new Set(['pretendard', 'maruburi', 'suite']);
+const knownIds = new Set(['pretendard', 'maruburi', 'suite', 'kimjungchul']);
 const unavailable = () => Object.assign(new Error('The bundled subtitle font is unavailable or changed. Repair the application files before rendering.'), {
   statusCode: 503, code: 'MUSIC_VIDEO_SUBTITLE_FONT_UNAVAILABLE',
 });
@@ -26,16 +26,23 @@ function registry() {
     if (notice.schemaVersion !== 1 || !Array.isArray(notice.fonts) || notice.fonts.length !== knownIds.size) throw unavailable();
     const seen = new Set();
     fonts = notice.fonts.map(item => {
+      // This one selected static TTF uses the publisher's own license and
+      // Regular weight; do not broaden the original three OFL face contracts.
+      const handwriting = item?.id === 'kimjungchul';
       if (!item || !knownIds.has(item.id) || seen.has(item.id)
         || typeof item.label !== 'string' || !/^[A-Za-z][A-Za-z ]{0,59}$/.test(item.label)
         || typeof item.family !== 'string' || !/^[A-Za-z][A-Za-z0-9 ]{0,79}$/.test(item.family)
         || typeof item.browserFamily !== 'string' || !/^AWIW MV [A-Za-z][A-Za-z0-9 ]{0,59}$/.test(item.browserFamily)
-        || typeof item.filename !== 'string' || !/^[A-Za-z0-9-]+\.otf$/.test(item.filename)
+        || typeof item.filename !== 'string' || (handwriting ? item.filename !== 'KimjungchulScript-Regular.ttf' : !/^[A-Za-z0-9-]+\.otf$/.test(item.filename))
         || !Number.isSafeInteger(item.bytes) || item.bytes < 1 || item.bytes > 20 * 1024 * 1024
-        || !/^[a-f0-9]{64}$/.test(item.sha256 || '') || item.weight !== 600 || item.modified !== false
-        || item.license !== 'SIL Open Font License 1.1'
+        || !/^[a-f0-9]{64}$/.test(item.sha256 || '') || item.weight !== (handwriting ? 400 : 600) || item.modified !== false
+        || item.license !== (handwriting ? 'Junglim Kim Jung Chul Font License' : 'SIL Open Font License 1.1')
         || typeof item.licenseFile !== 'string' || !/^[A-Za-z0-9-]+\.txt$/.test(item.licenseFile)
-        || !/^[a-f0-9]{64}$/.test(item.licenseSha256 || '')) throw unavailable();
+        || !/^[a-f0-9]{64}$/.test(item.licenseSha256 || '')
+        || handwriting && (item.family !== 'Kim jung chul Script Regular' || item.browserFamily !== 'AWIW MV Kim Jung Chul'
+          || item.bytes !== 7140792 || item.sha256 !== '8a08fb0ccb0bdc5c9017f3d51b8a0ea532c01c0266c3e88beb01a22b403b8226'
+          || item.licenseFile !== 'Kimjungchul-LICENSE.txt' || item.originalLicenseFile !== 'Kimjungchul-LICENSE.pdf'
+          || item.originalLicenseBytes !== 55903 || item.originalLicenseSha256 !== 'afcf6bc5efd625bf5968c3468a87db62d30475693b54b0c8897069795f685748')) throw unavailable();
       seen.add(item.id);
       return Object.freeze({ ...item });
     });

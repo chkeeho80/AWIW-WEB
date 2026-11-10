@@ -310,20 +310,22 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 
 ### MV 가사 자막
 
-완성본 탭 오른쪽에서 **자막 없음 / MP4에 넣기**, 글꼴(Pretendard·마루부리·SUITE), 스타일·크기·위치를 고른다. 원곡에 연결된 현재 가사 시간 정보를 미리보기, SRT/VTT, MP4 출력이 함께 사용한다. 기존 영상은 덮어쓰지 않으며 자막을 넣은 출력은 별도 MP4로 저장한다. 글꼴과 스타일 변경은 장면을 재생성하지 않는다.
+완성본 탭 오른쪽에서 **자막 없음 / MP4에 넣기**, 글꼴(Pretendard·마루부리·SUITE·김정철손글씨), 스타일·재질·크기·위치를 고른다. 원곡에 연결된 현재 가사 시간 정보를 미리보기, SRT/VTT, MP4 출력이 함께 사용한다. 기존 영상은 덮어쓰지 않으며 자막을 넣은 출력은 별도 MP4로 저장한다. 글꼴·재질·모션 변경은 장면 클립을 재생성하지 않는다.
 
 - `awiw_music_video_subtitle_fonts`: 포함된 글꼴과 고정 ID 조회.
 - `awiw_music_video_subtitles_get`: `workId`, `format:'srt'|'vtt'`로 UTF-8 파일 내용·이름 조회. 렌더링·설정 변경 없음.
-- `awiw_music_video_subtitles_update`: 현재 revision과 공통 `subtitles:{mode,fontId,preset,fontSize,position,placement,fadeIn,fadeOut}` 저장. `mode`는 `off`/`burn`, `preset`은 `clean`/`cinema`/`stage`, 크기는 1080p 기준24–80이다. 위치는 `bottom`/`center`/`top`/`custom`이며 사용자 위치는 `placement:{x,y}`(영상 기준 0.05–0.95), 페이드는 초 단위0–2이다. 이후 기존 `awiw_music_video_save`로 새 출력한다.
+- `awiw_music_video_subtitles_update`: 현재 revision과 공통 `subtitles:{mode,fontId,preset,material?,fontSize,position,placement,fadeIn,fadeOut}` 저장. `mode`는 `off`/`burn`, `preset`은 `clean`/`cinema`/`stage`, 크기는 1080p 기준24–80이다. 글꼴 ID는 `pretendard`/`maruburi`/`suite`/`kimjungchul`이다. 위치는 `bottom`/`center`/`top`/`custom`이며 사용자 위치는 `placement:{x,y}`(영상 기준 0.05–0.95), 페이드는 초 단위0–2이다. 이후 기존 `awiw_music_video_save`로 새 출력한다.
 - `awiw_music_video_scene_subtitles_set`: `workId,revision,sceneId,subtitles`로 장면별 부분 설정을 교체한다. 지정한 항목만 공통값을 덮어쓰고 생략한 항목은 계속 공통값을 따른다. `null`/빈 객체는 공통값으로 복원한다. `mode:'off'`는 해당 장면만 숨기고, `'burn'`은 공통이 꺼져 있어도 해당 장면을 표시한다. `scene_get`의 `subtitleOverride`와 `subtitles`로 개별값과 실제 적용값을 확인한다.
 
 장면 상세에서 자막을 켜고 끄거나 위치·글꼴·페이드를 개별 조절하고 실제 영상 위에서 드래그할 수 있다. 컷을 넘어 이어지는 같은 가사는 페이드를 다시 시작하지 않는다. 장면 분할은 설정을 양쪽에 이어받고, 병합은 앞 장면 설정을 유지한다. 새 장면 구성은 이전 장면 설정을 재사용하지 않는다. SRT/VTT에도 장면별 숨김은 반영되지만 글꼴·위치·페이드는 MP4에만 적용된다.
 
-시험용 모션 효과도 공통·장면별로 선택할 수 있다. `effects:{enter,exit,intensity,color?}`에서 등장/퇴장은 `none`/`light`(빛 입자)/`sand`(모래)/`embers`(불씨)/`ink`(잉크), 세기는0–1, 색상은 선택적 `#RRGGBB`이다. 색상을 생략하면 효과별 기본색을 쓴다. `fadeIn`/`fadeOut`은 효과의 등장/퇴장 시간으로도 사용하며0초면 즉시 전환한다. 화면에서 새 효과를 선택할 때만 해당 시간이0이면0.6초를 넣는다. 장면에서는 효과 내부 항목도 각각 공통값을 상속하며 `none`을 명시해 상속된 효과를 끌 수 있다.
+글자의 **재질**과 **움직임**은 따로 선택한다. `material:'plain'|'gold'|'ink-paper'`에서 기본은 기존 일반 자막이다. `gold`는 금속빛의 명암·결을 읽는 구간에도 유지하고, `ink-paper`는 먹빛 글자 뒤 국소 영역에만 부드러운 종이 워시를 만든다. 재질을 고르는 것만으로 입자 모션을 추가하지 않는다. 장면에서도 재질을 따로 지정하거나 공통값을 따른다.
 
-`awiw_music_video_subtitle_effects`는 현재 등록된 효과·기본색·실험 상한을 읽기 전용으로 알려준다. 네 효과는 로컬에서 실제 한글 글꼴의 RGBA 마스크를 만들고 같은 계산을 미리보기와 MP4에 사용한다. 기존 장면을 재생성하지 않는다. 효과는 스타일화된2D 연출이며 SRT/VTT·YouTube 소프트 자막에는 포함되지 않는다. 큰 글자/긴 문장에는 마스크2,097,152픽셀·한 변4096 등의 상한이 있고, 초과하면 크기 조절 안내와 함께 실패한다. 새 효과는 등록 목록과 프레임 계산기를 추가하는 방식으로 확장할 수 있다.
+시험용 모션 효과도 공통·장면별로 선택할 수 있다. `effects:{enter,exit,intensity,color?}`에서 등장/퇴장은 `none`/`light-trails`(빛 궤적이 글자로 모이는 연출)/`light`(기존 빛 입자)/`sand`(모래)/`embers`(불씨)/`ink`(잉크), 세기는0–1, 색상은 선택적 `#RRGGBB`이다. 색상을 생략하면 효과별 기본색을 쓴다. `fadeIn`/`fadeOut`은 효과의 등장/퇴장 시간으로도 사용하며0초면 즉시 전환한다. 화면에서 새 효과를 선택할 때만 해당 시간이0이면0.6초를 넣는다. MCP에서는 원하는 지속시간을 함께 지정한다. 장면에서는 효과 내부 항목도 각각 공통값을 상속하며 `none`을 명시해 상속된 효과를 끌 수 있다.
 
-가사 타이밍이 없거나 원곡과 맞지 않으면 다운로드·자막 합성을 거절한다. 기존 영상 재생은 유지한다. 시간 정보는 기존 가사 분석의 추정값이며 단어별 노래방 자막은 제공하지 않는다. SRT/VTT는 텍스트와 타이밍만 담고 MP4 글꼴 디자인을 유지하지 않는다. YouTube에는 별도 자막 파일로 직접 등록할 수 있으며 자동 업로드 기능은 추가하지 않는다. 글꼴 원본·출처·개별 OFL 라이선스는 `resources/fonts/mv-subtitles/`에 포함한다.
+`awiw_music_video_subtitle_effects`는 현재 등록된 재질·효과·기본색·실험 상한을 읽기 전용으로 알려준다. 재질과 모션은 로컬에서 실제 한글 글꼴의 RGBA 마스크를 만들고 같은 계산을 미리보기와 MP4에 사용한다. 기존 장면을 재생성하지 않는다. 효과는 스타일화된2D 연출이며 SRT/VTT·YouTube 소프트 자막에는 포함되지 않는다. 큰 글자/긴 문장에는 마스크2,097,152픽셀·한 변4096 등의 상한이 있고, 초과하면 크기 조절 안내와 함께 실패한다. 새 효과는 등록 목록과 프레임 계산기를 추가하는 방식으로 확장할 수 있다.
+
+가사 타이밍이 없거나 원곡과 맞지 않으면 다운로드·자막 합성을 거절한다. 기존 영상 재생은 유지한다. 시간 정보는 기존 가사 분석의 추정값이며 단어별 노래방 자막은 제공하지 않는다. SRT/VTT는 텍스트와 타이밍만 담고 MP4 글꼴·재질·모션을 유지하지 않는다. YouTube에는 별도 자막 파일로 직접 등록할 수 있으며 자동 업로드 기능은 추가하지 않는다. 글꼴 원본·출처·각 글꼴의 개별 라이선스는 `resources/fonts/mv-subtitles/`에 포함한다. 김정철손글씨는 정림건축의 자체 라이선스와 공식 원문 PDF를 함께 보존한다.
 
 ## 제공 범위와 아직 제공하지 않는 범위
 

@@ -75,6 +75,38 @@
         "hangulSyllables": 11172,
         "asciiPrintable": 95
       }
+    },
+    {
+      "id": "kimjungchul",
+      "label": "Kim Jung Chul Handwriting",
+      "family": "Kim jung chul Script Regular",
+      "preferredFamily": "Kim jung chul Script",
+      "browserFamily": "AWIW MV Kim Jung Chul",
+      "filename": "KimjungchulScript-Regular.ttf",
+      "licenseFile": "Kimjungchul-LICENSE.txt",
+      "originalLicenseFile": "Kimjungchul-LICENSE.pdf",
+      "version": "1.000; Build 20221104",
+      "source": "http://font.junglim.com/",
+      "download": "http://font.junglim.com/download/Kimjungchul_Font_win.zip",
+      "archiveEntry": "ttf/KimjungchulScript-Regular.ttf",
+      "archiveSha256": "3e59fdbf3630c7d8bcef5c9f079c73b58fa41619c441277e4cd39f3e78ce9c16",
+      "licenseSource": "http://font.junglim.com/download/kimjungchul_font_license.pdf",
+      "licenseScope": "The current publisher download page groups Myungjo, Gothic and Script (Light, Regular, Bold) and links this license for the family. Its introductory six-face list predates Script; the license policy permits bundling and redistribution with the copyright notice and full license. The original publisher PDF is preserved unchanged.",
+      "licenseFormatting": "Copyright/source notice plus complete text extracted from the publisher PDF with wording unchanged and line wrapping normalized; original PDF included byte-for-byte.",
+      "transportNote": "The publisher currently serves the public family download and license over HTTP. No installer is distributed or executed.",
+      "bytes": 7140792,
+      "sha256": "8a08fb0ccb0bdc5c9017f3d51b8a0ea532c01c0266c3e88beb01a22b403b8226",
+      "license": "Junglim Kim Jung Chul Font License",
+      "licenseBytes": 2824,
+      "licenseSha256": "cd63d75ce2f249c610e53a069487139bc5e6664ea9326205d581050a2b922300",
+      "originalLicenseBytes": 55903,
+      "originalLicenseSha256": "afcf6bc5efd625bf5968c3468a87db62d30475693b54b0c8897069795f685748",
+      "modified": false,
+      "weight": 400,
+      "coverage": {
+        "hangulSyllables": 11172,
+        "asciiPrintable": 95
+      }
     }
   ]
 }

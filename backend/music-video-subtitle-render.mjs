@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { normalizeMusicVideoSubtitlePlan, musicVideoSubtitleStyle, musicVideoSubtitleFadeTiming } from '../src/music-video-subtitles.js';
+import { musicVideoSubtitleNeedsRaster } from '../src/music-video-subtitle-effects.js';
 import { escapeVideoFilterPath, readVideoEditFontInfo } from './edit-video-media.mjs';
 
 const fail = message => Object.assign(new Error(message), { statusCode: 400 });
@@ -11,14 +12,17 @@ const stamp = cs => `${Math.floor(cs / 360000)}:${String(Math.floor(cs / 6000) %
 
 function enabledCues(plan) {
   if (plan.version === 1 && plan.settings.mode !== 'burn') return [];
-  return plan.cues.map(cue => ({ ...cue, settings: plan.version === 2 ? cue.settings : plan.settings }));
+  return plan.cues.map(cue => ({ ...cue, settings: plan.version === 2 ? cue.settings : plan.settings }))
+    // Materials and motion use the shared RGBA raster route. Rendering the
+    // same cue with ASS as well would put a second plain white caption on top.
+    .filter(cue => !musicVideoSubtitleNeedsRaster(cue.settings));
 }
 function fontMap(font, fonts) {
   const values = fonts === undefined ? font ? [font] : [] : fonts;
-  if (!Array.isArray(values) || values.length > 3) throw fail('Choose the registered subtitle fonts.');
+  if (!Array.isArray(values) || values.length > 4) throw fail('Choose the registered subtitle fonts.');
   const result = new Map();
   for (const face of values) {
-    if (!face || !['pretendard', 'maruburi', 'suite'].includes(face.id) || result.has(face.id) || typeof face.family !== 'string' || !face.family.trim() || face.family.length > 80 || /[\x00-\x1f\x7f,='\\]/.test(face.family)) throw fail('The registered subtitle font is unavailable.');
+    if (!face || !['pretendard', 'maruburi', 'suite', 'kimjungchul'].includes(face.id) || result.has(face.id) || typeof face.family !== 'string' || !face.family.trim() || face.family.length > 80 || /[\x00-\x1f\x7f,='\\]/.test(face.family)) throw fail('The registered subtitle font is unavailable.');
     const assScale = face.assScale ?? 1;
     if (typeof assScale !== 'number' || !Number.isFinite(assScale) || assScale < 0.5 || assScale > 3) throw fail('The registered subtitle font metrics are invalid.');
     result.set(face.id, { ...face, assScale });
