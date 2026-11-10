@@ -299,7 +299,7 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 
 전체 앱 연결의 기존 `app-use` 권한으로 Music Video의 제작 기능을 사용한다. 별도 Creative 권한이나 새 인증을 추가하지 않는다. 도구 목록이 오래된 경우 연결의 도구 목록을 새로고침하고, `awiw_app_discover`에서 `awiw_music_video_`를 검색한 뒤 `awiw_app_describe`의 현재 입력 형식을 따른다. 일반 Video 도구로 Music Video 작업을 처리하지 않는다.
 
-1. `awiw_music_video_capabilities`로 제공 기능과 순서를 확인하고 기존 Video 카탈로그에서 준비된 모델·환경을 고른다. 선택 기능인 로컬 작가의 준비 상태는 `awiw_music_video_status`로 확인한다. `awiw_music_video_works_list`로 기존 작업을 찾거나, `awiw_music_video_source_get`으로 저장된 곡의 정보를 확인하고 `awiw_music_video_work_create`로 작업을 만든다.
+1. `awiw_music_video_capabilities`로 제공 기능과 순서를 확인하고 기존 Video 카탈로그에서 준비된 모델·환경을 고른다. `awiw_music_video_status`는 선택 기능인 로컬 작가와 별도로 `lyrics`에 가사 정렬 모델의 준비 상태를 제공한다. `awiw_music_video_works_list`로 기존 작업을 찾거나, `awiw_music_video_source_get`으로 저장된 곡의 정보를 확인하고 `awiw_music_video_work_create`로 작업을 만든다.
 2. `awiw_music_video_work_get`으로 현재 revision·operation 상태를 확인하고 `awiw_music_video_scene_get`으로 필요한 장면 범위만 읽는다. `awiw_music_video_settings_update`, `awiw_music_video_cast_set`, `awiw_music_video_layout`으로 생성 설정·승인 캐릭터 참조·시간축을 정한다.
 3. 외부 AI가 작성한 장면 프롬프트·연출은 `awiw_music_video_work_update`로 반영한다. 기존 로컬 작가를 선택한다면, 준비된 환경에서 `awiw_music_video_plan`으로 계획을 미리 만들고 발급된 계획만 `awiw_music_video_plan_apply`로 적용하거나 `awiw_music_video_scenes_write`로 장면 문구를 작성한다.
 4. `awiw_music_video_generate`로 필요한 컷을 생성하고 `awiw_music_video_take_select`로 사용할 테이크를 고른다. `awiw_music_video_save`는 선택한 컷을 원곡과 함께 앱의 기본 출력 폴더에 저장한다. 선택 기능인 `awiw_music_video_produce`는 기존 계획을 이어 쓰거나 필요한 경우 로컬 작가로 계획한 뒤 생성·저장까지 진행한다. 생성·조립·저장 성공은 얼굴 유지·연기·립싱크·음향 품질의 자동 승인이 아니다.
@@ -313,6 +313,7 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 완성본 탭 오른쪽에서 **자막 없음 / MP4에 넣기**, 글꼴(Pretendard·마루부리·SUITE·김정철손글씨), 스타일·재질·크기·위치를 고른다. 원곡에 연결된 현재 가사 시간 정보를 미리보기, SRT/VTT, MP4 출력이 함께 사용한다. 기존 영상은 덮어쓰지 않으며 자막을 넣은 출력은 별도 MP4로 저장한다. 글꼴·재질·모션 변경은 장면 클립을 재생성하지 않는다.
 
 - `awiw_music_video_subtitle_fonts`: 포함된 글꼴과 고정 ID 조회.
+- `awiw_music_video_lyrics_find`: 원곡과 저장된 가사 원문을 `qwen3-forced-aligner-0.6b`로 자동 정렬한다. `status.lyrics.ready`를 확인하고, 미준비 시 Model Hub의 같은 ID 묶음을 별도로 준비한다. `modelReady`·`runtimeReady`와 `maxDurationSeconds`를 구분하며 현재 정렬 한도는 180초이다. 모델 준비·다운로드나 장면 생성은 이 호출에 포함되지 않는다. 접수 후 `work_get`으로 원 operation을 조회하고 `lyrics_get`으로 줄·섹션 시간과 `timingBasis`·`alignmentVersion`·`wordCount`·`quality`를 확인한다.
 - `awiw_music_video_subtitles_get`: `workId`, `format:'srt'|'vtt'`로 UTF-8 파일 내용·이름 조회. 렌더링·설정 변경 없음.
 - `awiw_music_video_lyrics_timing`: 현재 `workId,revision,sourceRevision`과 `lines:[{index,start,end}]`로 기존 가사 줄의 시간만 보정한다. `index`는 `lyrics_get`의 전체 줄 목록 기준 0부터 시작하며 시간은 원곡 기준 초 단위이다. 줄 순서·원곡 길이를 벗어나거나 중복된 인덱스, 원곡 불일치, 작업 중 변경은 거절한다. 가사 원문·장면·테이크·기존 완성본은 유지한다.
 - `awiw_music_video_subtitles_update`: 현재 revision과 공통 `subtitles:{mode,fontId,preset,material?,fontSize,position,placement,fadeIn,fadeOut}` 저장. `mode`는 `off`/`burn`, `preset`은 `clean`/`cinema`/`stage`, 크기는 1080p 기준24–80이다. 글꼴 ID는 `pretendard`/`maruburi`/`suite`/`kimjungchul`이다. 위치는 `bottom`/`center`/`top`/`custom`이며 사용자 위치는 `placement:{x,y}`(영상 기준 0.05–0.95), 페이드는 초 단위0–2이다. 이후 기존 `awiw_music_video_save`로 새 출력한다.
@@ -320,7 +321,11 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 
 장면 상세에서 자막을 켜고 끄거나 위치·글꼴·페이드를 개별 조절하고 실제 영상 위에서 드래그할 수 있다. 컷을 넘어 이어지는 같은 가사는 페이드를 다시 시작하지 않는다. 장면 분할은 설정을 양쪽에 이어받고, 병합은 앞 장면 설정을 유지한다. 새 장면 구성은 이전 장면 설정을 재사용하지 않는다. SRT/VTT에도 장면별 숨김은 반영되지만 글꼴·위치·페이드는 MP4에만 적용된다.
 
-장면 상세의 가사 옆 시간 범위를 누르면 시작·끝을 보정하거나 현재 재생 위치를 적용할 수 있다. 자동 가사 위치는 인식 구간 안에서 배분한 추정치이므로 실제 노래보다 일찍 나올 수 있다. 보정한 줄만 수동 확인 기록으로 구분하며 나머지 줄이 정밀 정렬된 것으로 취급하지 않는다. 다시 가사 위치를 분석하면 새 추정값이 저장된다. 시간 수정은 미리보기·SRT/VTT·다음 MP4 출력에 반영되고 기존 완성 MP4 파일을 바꾸지 않는다.
+자동 가사 정렬은 원문에서 `[verse]` 같은 섹션 태그만 제외해 원음과 함께 모델에 전달하고, 반환된 단어 시각을 원래 가사 줄·섹션에 연결한다. 10초 ASR 전사 구간의 문자 등분이나 누락 줄의 시간 보간은 사용하지 않는다. 원문 누락·타임코드 붕괴 등 유효하지 않은 결과는 기존 가사 시간을 유지한 채 실패로 표시한다. 모델 미준비·길이 초과는 접수 전에 거절하고, 중단·원음 변경·실패 시에도 기존 분석을 보존한다. `quality`의 재시도·단어 수는 처리 기록이며 노래 정밀도 점수는 아니다.
+
+자동 재정렬 뒤 남은 문제행은 준비된 `whisper-large-v3-turbo`의 실제 단어 시각을 원문과 엄격히 대응시킨 경우에만 보정한다. 모델이 없거나 대응이 충분하지 않으면 기존 시간을 보존한 채 실패하며, ASR 문장으로 가사를 교체하거나 타임코드를 등분하지 않는다. 사용한 경우 `quality.asrRepairCount`(0–8), `repairModelId:'whisper-large-v3-turbo'`, `repairMethod:'asr-word-timestamps'`로 근거를 구분한다. 이 기록도 실제 노래 정밀도의 보장은 아니다.
+
+장면 상세의 가사 옆 시간 범위를 누르면 시작·끝을 보정하거나 현재 재생 위치를 적용할 수 있다. 보정한 줄만 수동 확인 기록으로 구분한다. 다시 자동 정렬을 실행해 성공하면 수동 보정을 포함한 이전 분석을 교체하지만, 작품을 여는 것만으로 예전 분석을 재계산하지 않는다. 시간 수정은 미리보기·SRT/VTT·다음 MP4 출력에 반영되고 기존 완성 MP4 파일을 바꾸지 않는다.
 
 글자의 **재질**과 **움직임**은 따로 선택한다. `material:'plain'|'gold'|'ink-paper'`에서 기본은 기존 일반 자막이다. `gold`는 금속빛의 명암·결을 읽는 구간에도 유지하고, `ink-paper`는 먹빛 글자 뒤 국소 영역에만 부드러운 종이 워시를 만든다. 재질을 고르는 것만으로 입자 모션을 추가하지 않는다. 장면에서도 재질을 따로 지정하거나 공통값을 따른다.
 
@@ -328,7 +333,7 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 
 `awiw_music_video_subtitle_effects`는 현재 등록된 재질·효과·기본색·실험 상한을 읽기 전용으로 알려준다. 재질과 모션은 로컬에서 실제 한글 글꼴의 RGBA 마스크를 만들고 같은 계산을 미리보기와 MP4에 사용한다. 기존 장면을 재생성하지 않는다. 효과는 스타일화된2D 연출이며 SRT/VTT·YouTube 소프트 자막에는 포함되지 않는다. 큰 글자/긴 문장에는 마스크2,097,152픽셀·한 변4096 등의 상한이 있고, 초과하면 크기 조절 안내와 함께 실패한다. 새 효과는 등록 목록과 프레임 계산기를 추가하는 방식으로 확장할 수 있다.
 
-가사 타이밍이 없거나 원곡과 맞지 않으면 다운로드·자막 합성을 거절한다. 기존 영상 재생은 유지한다. 시간 정보는 기존 가사 분석의 추정값이며 단어별 노래방 자막은 제공하지 않는다. SRT/VTT는 텍스트와 타이밍만 담고 MP4 글꼴·재질·모션을 유지하지 않는다. YouTube에는 별도 자막 파일로 직접 등록할 수 있으며 자동 업로드 기능은 추가하지 않는다. 글꼴 원본·출처·각 글꼴의 개별 라이선스는 `resources/fonts/mv-subtitles/`에 포함한다. 김정철손글씨는 정림건축의 자체 라이선스와 공식 원문 PDF를 함께 보존한다.
+가사 타이밍이 없거나 원곡과 맞지 않으면 다운로드·자막 합성을 거절한다. 기존 영상 재생은 유지한다. 강제 정렬도 모델의 추정이며 늘인 음·반주·발음·겹치는 보컬 때문에 오차가 남을 수 있다. 실제 곡과 비교해야 하며 단어별 노래방 자막은 제공하지 않는다. SRT/VTT는 텍스트와 타이밍만 담고 MP4 글꼴·재질·모션을 유지하지 않는다. YouTube에는 별도 자막 파일로 직접 등록할 수 있으며 자동 업로드 기능은 추가하지 않는다. 글꼴 원본·출처·각 글꼴의 개별 라이선스는 `resources/fonts/mv-subtitles/`에 포함한다. 김정철손글씨는 정림건축의 자체 라이선스와 공식 원문 PDF를 함께 보존한다.
 
 ## 제공 범위와 아직 제공하지 않는 범위
 

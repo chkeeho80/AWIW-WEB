@@ -4,10 +4,11 @@ import { spawn } from 'node:child_process';
 import ffmpegPath from 'ffmpeg-static';
 import { normalizeVoiceAudio, publishVoiceAudio } from './voice-audio-level.mjs';
 
-import { VOICE_TTS_MODEL, VOICE_TTS_SMALL_MODEL, VOICE_COSY_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
-export { VOICE_TTS_MODEL, VOICE_TTS_SMALL_MODEL, VOICE_COSY_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
+import { VOICE_TTS_MODEL, VOICE_TTS_SMALL_MODEL, VOICE_COSY_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
+export { VOICE_TTS_MODEL, VOICE_TTS_SMALL_MODEL, VOICE_COSY_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
 export const VOICE_TTS_LANGUAGES = ['Auto','Korean','English','Chinese','Japanese','German','French','Russian','Portuguese','Spanish','Italian'];
 export const VOICE_ASR_LANGUAGES = ['Auto','Chinese','English','Cantonese','Arabic','German','French','Spanish','Portuguese','Indonesian','Italian','Korean','Russian','Thai','Vietnamese','Japanese','Turkish','Hindi','Malay','Dutch','Swedish','Danish','Finnish','Polish','Czech','Filipino','Persian','Greek','Hungarian','Macedonian','Romanian'];
+export const VOICE_ALIGNER_LANGUAGES = ['Chinese','English','Cantonese','French','German','Italian','Japanese','Korean','Portuguese','Russian','Spanish'];
 export const VOICE_SPEAKERS = ['vivian','serena','uncle_fu','dylan','eric','ryan','aiden','ono_anna','sohee'];
 // Official CustomVoice speaker table; these describe the preset, not a
 // restriction on output language. Every preset supports the model's languages.
@@ -29,7 +30,7 @@ const modelIds = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item => [item.ki
 const bundleIds = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item => [item.kind,item.bundleId]));
 const labels = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item => [item.kind,item.label]));
 const speechKind = kind => ['tts','tts06','cosy'].includes(kind);
-const runtimeKind = kind => kind==='cosy'?'cosyvoice3':kind==='tts06'?'tts':kind==='whisper'?'asr':kind;
+const runtimeKind = kind => kind==='cosy'?'cosyvoice3':kind==='tts06'?'tts':['whisper','aligner'].includes(kind)?'asr':kind;
 export const COSY_SOURCE_COMMIT = '074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc';
 export const COSY_MATCHA_COMMIT = 'dd9105b34bf2be2230f4aa1e4769fb586a3c824e';
 const fail = (message,statusCode=400) => Object.assign(new Error(message),{statusCode});
@@ -80,7 +81,8 @@ export async function inspectVoiceModel(directory,kind) {
   const config=await readJson(path.join(directory,'config.json'));
   const qwenTts=['tts','tts06'].includes(kind);
   if (qwenTts && (config?.model_type!=='qwen3_tts'||config.tts_model_type!=='custom_voice'||config.tts_model_size!==(kind==='tts06'?'0b6':'1b7'))) return false;
-  if (kind==='asr' && (config?.model_type!=='qwen3_asr'||config.thinker_config?.text_config?.hidden_size!==1024)) return false;
+  if (kind==='asr' && (config?.model_type!=='qwen3_asr'||config.thinker_config?.text_config?.hidden_size!==1024||config.thinker_config?.model_type==='qwen3_forced_aligner')) return false;
+  if (kind==='aligner' && (config?.model_type!=='qwen3_asr'||config.timestamp_token_id!==151705||config.timestamp_segment_time!==80||config.thinker_config?.model_type!=='qwen3_forced_aligner'||config.thinker_config?.classify_num!==5000)) return false;
   if (kind==='whisper' && (config?.model_type!=='whisper'||config.decoder_layers!==4||config.d_model!==1280)) return false;
   const required=['generation_config.json','preprocessor_config.json','tokenizer_config.json','vocab.json',...(qwenTts?['speech_tokenizer/config.json','speech_tokenizer/configuration.json','speech_tokenizer/preprocessor_config.json']:kind==='whisper'?['tokenizer.json','special_tokens_map.json','normalizer.json','added_tokens.json']:['chat_template.json'])];
   if (!(await Promise.all(required.map(name=>readJson(path.join(directory,name))))).every(item=>item&&typeof item==='object'&&!Array.isArray(item))) return false;
@@ -108,6 +110,20 @@ async function runtimeReady(python,kind) {
       found=!!matching&&await exists(path.join(search[index],matching,'METADATA'));break;
     }
     if(!found)return false;
+  }
+  if(kind==='aligner'){
+    // The aligner shares ASR's environment but additionally needs its actual
+    // class and Korean dictionary. Version metadata alone is insufficient.
+    let implementation='';
+    for(const candidate of search)if(await exists(path.join(candidate,'qwen_asr/__init__.py'))){implementation=candidate;break;}
+    if(!implementation)return false;
+    try{
+      const api=await fs.readFile(path.join(implementation,'qwen_asr/__init__.py'),'utf8');
+      const engine=await fs.readFile(path.join(implementation,'qwen_asr/inference/qwen3_forced_aligner.py'),'utf8');
+      const dictionary=path.join(implementation,'qwen_asr/inference/assets/korean_dict_jieba.dict');
+      if(!api.includes('Qwen3ForcedAligner')||!engine.includes('class Qwen3ForcedAligner')||!await exists(dictionary)||!(await fs.stat(dictionary)).size)return false;
+      for(const module of ['soynlp/tokenizer/__init__.py','nagisa/__init__.py'])if(!await Promise.any(search.map(async folder=>{if(!await exists(path.join(folder,module)))throw new Error('missing');return true;})).catch(()=>false))return false;
+    }catch{return false;}
   }
   for(const candidate of search)if(await exists(path.join(candidate,'torch/__init__.py')))return true;
   return false;
@@ -222,7 +238,7 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
       const candidates=await runtimeCandidates(kind,registered);
       let pythonPath=''; for (const candidate of candidates) if(await runtimeReady(candidate,kind)&&(kind!=='cosy'||await cosySourceReady())){pythonPath=candidate;break;}
       const locations=await findModels(kind,registered),selected=locations[0],modelPath=selected?.modelPath||'',ready=!!pythonPath&&!!modelPath;
-      const languages=kind==='cosy'?VOICE_COSY_LANGUAGES:speechKind(kind)?VOICE_TTS_LANGUAGES:VOICE_ASR_LANGUAGES;
+      const languages=kind==='cosy'?VOICE_COSY_LANGUAGES:kind==='aligner'?VOICE_ALIGNER_LANGUAGES:speechKind(kind)?VOICE_TTS_LANGUAGES:VOICE_ASR_LANGUAGES;
       result[kind]={id:modelIds[kind],label:labels[kind],ready,modelId:modelIds[kind],modelPath,pythonPath,runtimeReady:!!pythonPath,modelReady:!!modelPath,hardware:{selection:'auto',cpuSupported:true,cudaSupported:true},languages:[...languages],models:[{id:modelIds[kind],label:labels[kind],ready,modelReady:!!modelPath,runtimeReady:!!pythonPath}],...(speechKind(kind)?{voices:kind==='cosy'?[]:VOICE_SPEAKER_METADATA.map(item=>({...item})),supportsInstruction:kind==='tts',requiresReference:kind==='cosy',...(kind==='cosy'?{reference:{minSeconds:3,maxSeconds:30,maxBytes:32*1024*1024,requiresTranscript:true},sourcePath:cosySource}:{})}:{}),reason:!pythonPath?'Set up the local Voice runtime.':!modelPath?'Download the complete model in Model Hub.':''};
       const canPrepareRuntime=!pythonPath&&prerequisite.ready;
       Object.assign(result[kind],{bundleId:bundleIds[kind],modelRoot:selected?.modelRoot||'',modelFiles:selected?.files||[],locations,modelScope:{type:'registered-voice-models',roots:[...registered]},compatibility:!!modelPath?kind==='cosy'?'pinned-layout':'local-structure':'missing',
@@ -237,7 +253,7 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
   async function setup(kind,{modelId,signal,onProgress}={}) {
     kind=kind==='stt'?'asr':kind;
     if(kind==='tts'&&modelId){kind=Object.keys(modelIds).find(key=>speechKind(key)&&modelIds[key]===modelId);if(!kind)throw fail('Choose a supported speech model.');}
-    if(!['tts','tts06','cosy','asr'].includes(kind))throw fail('Choose speech or transcription runtime setup.');
+    if(!['tts','tts06','cosy','asr','aligner'].includes(kind))throw fail('Choose speech, transcription or lyric alignment runtime setup.');
     if(settingUp)throw fail('A Voice runtime setup is already running.',409);
     settingUp=true;
     try {
@@ -269,6 +285,12 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
     } finally {settingUp=false;}
   }
   async function execute(kind,payload,{signal,onProgress}={}) {
+    if(kind==='aligner'){
+      signal?.throwIfAborted();
+      if(typeof payload.text!=='string'||!payload.text.trim()||payload.text.length>30000||!payload.text.isWellFormed()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(payload.text))throw fail('Provide the exact recorded lyrics within 30000 characters.');
+      if(!VOICE_ALIGNER_LANGUAGES.includes(payload.language))throw fail('Choose an explicit language supported by lyric alignment.');
+      if(!['auto','cpu'].includes(payload.device??'auto'))throw fail('Choose automatic hardware selection or CPU.');
+    }
     if(speechKind(kind)){
       if(typeof payload.outputPath!=='string'||!path.isAbsolute(payload.outputPath)||path.extname(payload.outputPath).toLowerCase()!=='.wav'||await exists(payload.outputPath))throw fail('Provide a new absolute WAV output path.');
       const languages=kind==='cosy'?VOICE_COSY_LANGUAGES:VOICE_TTS_LANGUAGES;
@@ -278,7 +300,7 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
       if(kind!=='cosy'&&(payload.referencePath||payload.referenceText))throw fail('Qwen CustomVoice uses preset voices rather than a reference recording.');
       if(kind==='cosy'&&(typeof payload.referenceText!=='string'||!payload.referenceText.trim()||payload.referenceText.length>3000))throw fail('Provide the exact reference transcript within 3000 characters.');
     }
-    const status=(await inspect())[kind];if(!status.ready)throw fail(status.reason,409);
+    const inventory=await inspect(),status=inventory[kind];if(!status.ready)throw fail(status.reason,409);
     if(payload.modelId && payload.modelId!==modelIds[kind] || payload.model && payload.model!==modelIds[kind])throw fail('Choose the supported Voice model.');
     await fs.mkdir(data,{recursive:true});const temporary=await fs.mkdtemp(path.join(data,'voice-runtime-'));
     try {
@@ -291,8 +313,9 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
         // the same 3–30s reference contract as speech, before any model load.
         // The extra 0.1s makes the worker reject overlong sources instead of
         // accepting a silently truncated recording.
-        const decodeLimit=payload.purpose==='reference'?'30.1':'600.1';
-        await runProcess(ffmpegPath,['-nostdin','-hide_banner','-loglevel','error','-i',inputPath,'-vn','-ac','1','-ar','16000','-t',decodeLimit,'-c:a','pcm_s16le',decoded],{signal,timeoutMs:120000});inputPath=decoded;
+        const decodeLimit=kind==='aligner'?'180.1':payload.purpose==='reference'?'30.1':'600.1';
+        if(kind==='aligner'&&(await fs.lstat(inputPath)).isSymbolicLink())throw fail('Choose a regular local audio file for lyric alignment.');
+        await runProcess(ffmpegPath,['-nostdin','-hide_banner','-loglevel','error',...(kind==='aligner'?['-n','-protocol_whitelist','file,pipe']:[]),'-i',inputPath,'-vn','-ac','1','-ar','16000','-t',decodeLimit,'-c:a','pcm_s16le',decoded],{signal,timeoutMs:120000});inputPath=decoded;
       }
       if(kind==='cosy'){
         if(typeof referencePath!=='string'||!path.isAbsolute(referencePath)||!await exists(referencePath))throw fail('Choose a local reference recording.');
@@ -303,19 +326,28 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
         await runProcess(ffmpegPath,['-nostdin','-hide_banner','-loglevel','error','-i',referencePath,'-vn','-ac','1','-ar','24000','-t','30.1','-c:a','pcm_s16le',decoded],{signal,timeoutMs:120000});referencePath=decoded;
       }
       const outputPath=path.join(temporary,'speech.wav'),requestPath=path.join(temporary,'request.json');
-      await fs.writeFile(requestPath,JSON.stringify({...payload,operation:kind,model_path:status.modelPath,input_path:inputPath,reference_path:referencePath,source_path:kind==='cosy'?cosySource:undefined,output_path:outputPath}),'utf8');
+      await fs.writeFile(requestPath,JSON.stringify({...payload,operation:kind,model_path:status.modelPath,input_path:inputPath,reference_path:referencePath,source_path:kind==='cosy'?cosySource:undefined,output_path:outputPath,
+        // Only the runtime's discovered, structurally verified installation
+        // can be used for optional repair. Ignore any caller-supplied path.
+        repair_model_path:kind==='aligner'&&inventory.whisper?.ready?inventory.whisper.modelPath:undefined}),'utf8');
       let result;
       await runProcess(status.pythonPath,['-u',path.join(source,'worker.py'),'--request',requestPath],{signal,env:{HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1',MODELSCOPE_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',...(payload.device==='cpu'?{CUDA_VISIBLE_DEVICES:'-1'}:{})},onLine:line=>{
         if(!line.trim())return;let event;try{event=JSON.parse(line);}catch{throw fail('Voice worker returned invalid progress.',502);}if(event.phase==='complete')result=event.result;else onProgress?.(event);
       }});
       if(!result||result.modelId!==modelIds[kind])throw fail('Voice worker did not return a complete result.',502);
+      if(kind==='aligner'){
+        signal?.throwIfAborted();
+        if(result.timingBasis!=='forced-alignment'||result.alignmentVersion!=='qwen3-forced-aligner-v1'||!Number.isFinite(result.duration)||result.duration<=0||result.duration>180
+          ||!Array.isArray(result.words)||!result.words.length||result.words.length>20000||result.words.some(word=>!word||typeof word.text!=='string'||!word.text.trim()||word.text.length>500||!word.text.isWellFormed()
+            ||!Number.isFinite(word.start)||!Number.isFinite(word.end)||word.start<0||word.end<word.start||word.end>result.duration+.08))throw fail('The lyric aligner returned invalid timestamps.',502);
+      }
       if(speechKind(kind)){
         const balanced=path.join(temporary,'speech-balanced.wav');
         const audioProcessing=await normalizeVoiceAudio(outputPath,{outputPath:balanced,signal,onProgress});
         await publishVoiceAudio(balanced,payload.outputPath,{signal});
         Object.assign(result,{outputPath:payload.outputPath,audioProcessing,duration:audioProcessing.duration,sampleRate:audioProcessing.sampleRate,samples:audioProcessing.samples});
       }
-      onProgress?.({phase:'complete',message:speechKind(kind)?'Speech ready':'Transcription ready',progress:1});return result;
+      onProgress?.({phase:'complete',message:speechKind(kind)?'Speech ready':kind==='aligner'?'Lyric timing ready':'Transcription ready',progress:1});return result;
     } finally {
       const resolved=path.resolve(temporary);if(path.dirname(resolved)===data&&path.basename(resolved).startsWith('voice-runtime-'))await fs.rm(resolved,{recursive:true,force:true});
     }
@@ -324,5 +356,6 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
   return {inspect,setup,
     synthesize(payload,config){const settings={...(payload.settings??{}),...payload};const id=settings.modelId??settings.model??VOICE_TTS_MODEL,kind=Object.keys(modelIds).find(key=>speechKind(key)&&modelIds[key]===id);if(!kind)return Promise.reject(fail('Choose a supported speech model.'));return execute(kind,{...settings,modelId:id,voice:settings.voice??settings.speaker??(kind==='cosy'?'':'sohee'),instruction:settings.instruction??settings.instruct??'',language:settings.language??'Korean',seed:settings.seed??0},options(payload,config));},
     transcribe(payload,config){const settings={...(payload.settings??{}),...payload};return execute(settings.modelId===VOICE_WHISPER_MODEL||settings.model===VOICE_WHISPER_MODEL?'whisper':'asr',{...settings,language:settings.language??'Auto'},options(payload,config));},
+    alignLyrics(payload,config){const settings={...(payload.settings??{}),...payload};return execute('aligner',{...settings,modelId:settings.modelId??VOICE_ALIGNER_MODEL,language:settings.language??'Korean'},options(payload,config));},
   };
 }

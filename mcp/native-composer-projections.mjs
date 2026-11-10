@@ -168,7 +168,7 @@ export function nativeVoiceCatalog(value) {
   const result=composerCatalog(value,{composer:'voice'});
   const profile=row=>({...model(row),...select(row,['label','bundleId','compatibility'],[],['modelReady','runtimeReady','supportsInstruction','requiresReference']),languages:list(row?.languages,item=>text(item,40),100),voices:list(row?.voices,item=>typeof item==='string'?text(item,40):select(item,['id','name','language','gender']),40),...(row?.reference?{reference:select(row.reference,[],['minSeconds','maxSeconds','maxBytes'],['requiresTranscript'])}:{})});
   result.ttsModels=list(value?.ttsModels,profile,16);
-  for(const key of ['tts','tts06','cosy','stt','asr','whisper'])if(value?.[key])result[key]=profile(value[key]);
+  for(const key of ['tts','tts06','cosy','stt','asr','whisper','aligner'])if(value?.[key])result[key]=profile(value[key]);
   result.voicePresets=list(value?.voicePresets?.items||value?.voicePresets,row=>select(row,['id','name','language','gender'],['duration'],['ready']),40);
   return {...result,...nativeVoiceSetup({setup:value?.setup})};
 }

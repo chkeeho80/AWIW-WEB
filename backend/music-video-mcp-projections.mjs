@@ -56,6 +56,7 @@ const apiUrl = value => typeof value === 'string' && value.startsWith('/api/') &
 function sourceSummary(value) {
   return { ...fields(value,['assetId','name','duration','revision','environmentId','promptId']), ...(apiUrl(value?.url) ? {url:value.url}:{}), lyricsLength:value?.lyrics?.length || 0, styleLength:value?.style?.length || 0 };
 }
+const lyricQualitySummary = value => value ? safe(fields(value, ['method', 'wordCount', 'lineCount', 'zeroDurationWords', 'suffixRetryCount', 'edgeRefinementCount', 'automatic', 'asrRepairCount', 'repairModelId', 'repairMethod'])) : undefined;
 function settingsSummary(value = {}) {
   const result = safe(Object.fromEntries(Object.entries(value).filter(([key]) => !['prompt','negativePrompt'].includes(key))));
   // Model names are catalog-relative choices; arbitrary local paths from old
@@ -93,7 +94,8 @@ function workSummary(value, input = {}) {
   return bounded({ ...fields(value,['id','name','revision','creationRequestId','environmentId','videoProjectId','createdAt','updatedAt','planStale']), source:sourceSummary(value?.source),
     concept:String(value?.concept || '').slice(0,4000), presentation:safe(value?.presentation), subtitles:safe(value?.subtitles), sceneSubtitles:safe(value?.sceneSubtitles || {}), subtitleStatus:safe(value?.subtitleStatus), settings:settingsSummary(value?.settings), cast:safe(value?.cast),
     operation:safe(fields(value?.operation,['id','status','phase','startedAt','finishedAt','progress','error'])), plan:planSummary(value?.plan,sceneOffset,sceneLimit), previewPlan:planSummary(value?.previewPlan,sceneOffset,sceneLimit),
-    lyrics:value?.lyrics ? { ...fields(value.lyrics,['sourceRevision','modelId','modelName','status','timingBasis','alignmentVersion','correctedLineIndices','timingUpdatedAt']), lineCount:array(value.lyrics.lines).length, sectionCount:array(value.lyrics.sections).length } : null,
+    lyrics:value?.lyrics ? { ...fields(value.lyrics,['sourceRevision','modelId','modelName','status','timingBasis','alignmentVersion','correctedLineIndices','timingUpdatedAt']), quality:lyricQualitySummary(value.lyrics.quality),
+      lineCount:array(value.lyrics.lines).length, sectionCount:array(value.lyrics.sections).length, wordCount:array(value.lyrics.words).length } : null,
     execution:{ status:execution.status, progress:safe(execution.progress), run:safe(fields(execution.run,['id','status','phase','currentSceneId','sceneIds','createdAt','startedAt','finishedAt','error'])), error:execution.error ? responseText(execution.error).slice(0,1000) : null,
       scenes:scenes.slice(sceneOffset,sceneOffset+sceneLimit).map(sceneSummary), exports:exports.slice(exportOffset,exportOffset+exportLimit).map(exportSummary) },
     pages:{scenes:page(scenes,sceneOffset,sceneLimit),exports:page(exports,exportOffset,exportLimit)} });
@@ -130,7 +132,7 @@ export function projectMusicVideoMcpResponse(view,value,query={}) {
   if(view==='settings')return bounded({workId:value.id,revision:value.revision,field:input.field,...textPage(value.settings?.[input.field],input.offset,input.limit)});
   if(view==='lyrics'){
     const lyrics=value.lyrics,rows=array(lyrics?.[input.kind]);
-    return bounded({workId:value.id,revision:value.revision,current:Boolean(lyrics && lyrics.sourceRevision===value.source?.revision),...fields(lyrics,['sourceRevision','modelId','modelName','timingBasis','alignmentVersion','correctedLineIndices','timingUpdatedAt']),kind:input.kind,
+    return bounded({workId:value.id,revision:value.revision,current:Boolean(lyrics && lyrics.sourceRevision===value.source?.revision),...fields(lyrics,['sourceRevision','modelId','modelName','timingBasis','alignmentVersion','correctedLineIndices','timingUpdatedAt']),quality:lyricQualitySummary(lyrics?.quality),wordCount:array(lyrics?.words).length,kind:input.kind,
       items:safe(rows.slice(input.offset,input.offset+input.limit).map((row,index)=>input.kind==='lines'?{...row,index:input.offset+index}:row)),page:page(rows,input.offset,input.limit)});
   }
   if(view==='plan')return bounded({revision:value.revision,settings:settingsSummary(value.settings),plan:planSummary(value.plan,input.sceneOffset,input.sceneLimit)});

@@ -1,18 +1,15 @@
-import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 
-const require = createRequire(import.meta.url);
-const fail = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
+const fail = (status, message, code) => Object.assign(new Error(message), { status, statusCode: status, ...(code ? { code } : {}) });
 const check = signal => { if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : fail(499, 'Finding the lyric positions was stopped.'); };
-const pause = (ms, signal) => new Promise((resolve, reject) => {
-  const timer = setTimeout(done, ms);
-  function done() { signal?.removeEventListener('abort', abort); resolve(); }
-  function abort() { clearTimeout(timer); reject(signal.reason instanceof Error ? signal.reason : fail(499, 'Finding the lyric positions was stopped.')); }
-  signal?.addEventListener('abort', abort, { once: true });
-});
+// The old ASR-window helper below is retained for reading historical evidence;
+// it is never the automatic production path for lyric timing.
 export const MUSIC_VIDEO_ASR_MODELS = ['qwen3-asr-0.6b', 'whisper-large-v3-turbo'];
 export const LYRIC_WINDOW_SECONDS = 10;
+export const MUSIC_VIDEO_ALIGNMENT_MODEL = 'qwen3-forced-aligner-0.6b';
+export const MUSIC_VIDEO_ALIGNMENT_MODELS = Object.freeze([MUSIC_VIDEO_ALIGNMENT_MODEL]);
+export const MUSIC_VIDEO_ALIGNMENT_VERSION = 'qwen3-forced-aligner-v1';
+export const MUSIC_VIDEO_ALIGNMENT_LIMITS = Object.freeze({ duration: 180, lines: 3000, words: 20000, characters: 64000, lineCharacters: 2000 });
 const SECTION_LABELS = { intro: 'INTRO', verse: 'VERSE', prechorus: 'PRE-CHORUS', 'pre-chorus': 'PRE-CHORUS', chorus: 'CHORUS', hook: 'HOOK', bridge: 'BRIDGE',
   outro: 'OUTRO', interlude: 'INTERLUDE', instrumental: 'INSTRUMENTAL', break: 'BREAK', solo: 'SOLO', rap: 'RAP', drop: 'DROP', inst: 'INSTRUMENTAL' };
 const NUMBERED = new Set(['VERSE', 'RAP']);
@@ -131,60 +128,112 @@ export function alignLyricsToWindows(lyricsText, windows, duration) {
 }
 const round = value => Math.round(value * 1000) / 1000;
 
-export function createMusicVideoLyrics({ resolveAudioFile, voice, ffmpegPath, spawnProcess = spawn, pollMs = 500, timeoutMs = 120000 } = {}) {
-  const isReady = () => typeof resolveAudioFile === 'function' && ['putSource', 'submit', 'get'].every(key => typeof voice?.[key] === 'function');
+function alignmentLyrics(text) {
+  const limits = MUSIC_VIDEO_ALIGNMENT_LIMITS;
+  if (typeof text !== 'string' || !text.trim() || text.length > limits.characters || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)) throw fail(400, 'Choose bounded original lyric text for alignment.');
+  const parsed = parseRecordedLyrics(text), originals = text.split(/\r?\n/u).map(line => line.trim()).filter(line => line && !/^\[([^\]]{1,40})\]$/u.test(line));
+  if (!parsed.lines.length || parsed.lines.length > limits.lines || originals.length !== parsed.lines.length || originals.some(line => line.length > limits.lineCharacters || !normalized(line).length)) throw fail(422, 'The original lyrics need non-empty lyric lines up to 2000 characters. Section tags are not sung words.');
+  // The historical reader shortened long display lines. Alignment must preserve
+  // every supplied word instead of silently aligning a truncated transcript.
+  parsed.lines.forEach((line, index) => { line.text = originals[index]; });
+  return parsed;
+}
+
+export function musicVideoAlignmentText(text) { return alignmentLyrics(text).lines.map(line => line.text).join('\n'); }
+
+// Known text is matched in original order, never reconstructed from ASR prose.
+// A token can be an entire Korean word or one syllable. Its actual timestamps
+// are assigned as a whole; there is no character/time proportional division.
+export function alignRecordedLyricsToWords(lyricsText, words, duration) {
+  if (typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0 || duration > 3600) throw fail(422, 'Choose a valid original recording duration.');
+  if (!Array.isArray(words) || !words.length || words.length > MUSIC_VIDEO_ALIGNMENT_LIMITS.words) throw fail(422, 'The aligner must return bounded word timestamps for the original lyrics.');
+  const parsed = alignmentLyrics(lyricsText), characters = [], lineAt = [];
+  parsed.lines.forEach((line, index) => { for (const char of normalized(line.text)) { characters.push(char); lineAt.push(index); } });
+  const spans = parsed.lines.map(() => ({ start: null, end: null })), validated = []; let cursor = 0, prior = null;
+  for (const word of words) {
+    if (!word || typeof word !== 'object' || Array.isArray(word) || typeof word.text !== 'string' || word.text.length > 2000 || /[\x00-\x1f]/.test(word.text)
+      || typeof word.start !== 'number' || !Number.isFinite(word.start) || typeof word.end !== 'number' || !Number.isFinite(word.end)
+      || word.start < 0 || word.end < word.start || word.end > duration + .001) throw fail(422, 'The aligner returned invalid word timestamps. Existing lyric timing was preserved.');
+    const start = round(word.start), end = round(word.end), chars = normalized(word.text);
+    if (end > round(duration) || !chars.length || chars.some((char, at) => char !== characters[cursor + at]) || prior && start < prior.start) throw fail(422, 'Aligned words must cover the original lyrics exactly once in their original order. Existing timing was preserved.');
+    for (let at = 0; at < chars.length; at++) {
+      const span = spans[lineAt[cursor + at]];
+      if (span.start === null) span.start = start;
+      span.end = span.end === null ? end : Math.max(span.end, end);
+    }
+    cursor += chars.length; prior = { start, end }; validated.push({ text: word.text, start, end });
+  }
+  if (cursor !== characters.length || spans.some((span, index) => span.start === null || span.end <= span.start || index && (span.start < spans[index - 1].start || span.end < spans[index - 1].end))) throw fail(422, 'Some lyric lines are missing, out of order or collapsed in the alignment. Existing timing was preserved.');
+  const lines = parsed.lines.map((line, index) => ({ text: line.text, section: line.section, ...spans[index], estimated: false }));
+  const sections = parsed.sections.map((section, parsedIndex) => ({ parsedIndex, kind: section.kind, label: section.label, lines: section.lines,
+    start: section.lines.length ? Math.max(0, lines[section.lines[0]].start - .5) : null }));
+  for (let index = 0; index < sections.length; index++) {
+    if (sections[index].start !== null) continue;
+    const previous = sections.slice(0, index).reverse().find(row => row.lines.length);
+    sections[index].start = index === 0 ? 0 : previous ? Math.min(duration, lines[previous.lines.at(-1)].end + .3) : 0;
+  }
+  if (sections.length && sections[0].start > 0 && sections[0].lines.length && sections[0].start < 1.5) sections[0].start = 0;
+  if (sections.length && sections[0].start > 0) sections.unshift({ kind: 'intro', label: 'INTRO', lines: [], start: 0 });
+  for (let index = 0; index < sections.length; index++) {
+    sections[index].start = Math.max(index ? sections[index - 1].start : 0, sections[index].start);
+    sections[index].end = index + 1 < sections.length ? Math.max(sections[index].start, sections[index + 1].start) : duration;
+  }
+  const kept = sections.filter(section => section.end - section.start > .5 || section.lines.length);
+  return { words: validated, lines: lines.map(line => ({ ...line, section: kept.findIndex(row => row.parsedIndex === line.section) })),
+    sections: kept.map(({ kind, label, start, end }) => ({ kind, label, start: round(start), end: round(end) })), coverage: 1,
+    quality: { wordCount: validated.length, lineCount: lines.length, zeroDurationWords: validated.filter(word => word.start === word.end).length } };
+}
+
+export function musicVideoAlignmentQuality(value, measured) {
+  const result = { method: typeof value?.method === 'string' && /^[a-z0-9._+-]{1,100}$/i.test(value.method) ? value.method : 'known-lyrics-forced-alignment',
+    ...measured, automatic: true };
+  for (const key of ['suffixRetryCount', 'edgeRefinementCount']) {
+    const count = value?.[key] ?? 0;
+    if (!Number.isSafeInteger(count) || count < 0 || count > MUSIC_VIDEO_ALIGNMENT_LIMITS.words) throw fail(422, 'The aligner returned invalid recovery metadata.');
+    result[key] = count;
+  }
+  const repairKeys = ['asrRepairCount', 'repairModelId', 'repairMethod'];
+  if (repairKeys.some(key => value && Object.prototype.hasOwnProperty.call(value, key))) {
+    const count = value?.asrRepairCount, model = value?.repairModelId, method = value?.repairMethod;
+    if (!Number.isSafeInteger(count) || count < 0 || count > 8 || model !== undefined && model !== 'whisper-large-v3-turbo'
+      || method !== undefined && method !== 'asr-word-timestamps' || (model === undefined) !== (method === undefined)
+      || count > 0 && (model === undefined || method === undefined)) throw fail(422, 'The aligner returned invalid measured-word repair metadata.');
+    result.asrRepairCount = count;
+    if (model !== undefined) { result.repairModelId = model; result.repairMethod = method; }
+  }
+  return result;
+}
+
+export function createMusicVideoLyrics({ resolveAudioFile, aligner } = {}) {
+  const configured = () => typeof resolveAudioFile === 'function' && typeof aligner?.inspect === 'function' && typeof aligner?.alignLyrics === 'function';
   async function models() {
-    let catalog = null; try { catalog = typeof voice?.catalog === 'function' ? await voice.catalog() : null; } catch {}
-    return MUSIC_VIDEO_ASR_MODELS.map(modelId => { const profile = modelId === 'whisper-large-v3-turbo' ? catalog?.whisper : catalog?.stt || catalog?.asr;
-      return { modelId, ready: profile?.ready === true && (profile.modelId === modelId || profile.id === modelId) }; });
+    let profile = null;
+    try { const value = await aligner?.inspect?.(); profile = value?.aligner || value; } catch {}
+    const correct = (profile?.modelId || profile?.id) === MUSIC_VIDEO_ALIGNMENT_MODEL, ready = configured() && correct && profile?.ready === true;
+    const maximum = profile?.maxDurationSeconds;
+    return [{ modelId: MUSIC_VIDEO_ALIGNMENT_MODEL, ready, modelReady: correct && (profile?.modelReady === true || profile?.ready === true),
+      runtimeReady: configured() && (profile?.runtimeReady === true || profile?.ready === true), bundleId: MUSIC_VIDEO_ALIGNMENT_MODEL,
+      reason: ready ? null : typeof profile?.reason === 'string' ? profile.reason.slice(0, 300) : 'Prepare the local lyric alignment model in Model Hub.',
+      nextAction: ready ? null : { type: 'model-hub', bundleId: MUSIC_VIDEO_ALIGNMENT_MODEL },
+      maxDurationSeconds: Number.isFinite(maximum) && maximum > 0 && maximum <= 3600 ? maximum : MUSIC_VIDEO_ALIGNMENT_LIMITS.duration }];
   }
-  function decode(file, start, length, signal) {
-    const binary = ffmpegPath || require('ffmpeg-static');
-    const args = ['-v', 'error', '-nostdin', '-ss', String(start), '-t', String(length), '-i', file, '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', 'pipe:1'];
-    return new Promise((resolve, reject) => {
-      let child; const chunks = []; let settled = false;
-      const finish = (error, value) => { if (settled) return; settled = true; signal?.removeEventListener('abort', abort); error ? reject(error) : resolve(value); };
-      const abort = () => { child?.kill('SIGKILL'); finish(fail(499, 'Finding the lyric positions was stopped.')); };
-      signal?.addEventListener('abort', abort, { once: true });
-      try { child = spawnProcess(binary, args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch { finish(fail(503, 'The song could not be decoded for lyric positions.')); return; }
-      child.stdout.on('data', chunk => chunks.push(chunk)); child.stderr.on('data', () => {});
-      child.on('error', () => finish(fail(503, 'The song could not be decoded for lyric positions.')));
-      child.on('close', code => finish(code === 0 ? null : fail(422, 'The song could not be decoded for lyric positions.'), Buffer.concat(chunks)));
-    });
-  }
-  async function transcribeWindow(bytes, settings, signal) {
-    const source = await voice.putSource({ name: `Music-video-lyrics-${Date.now()}.wav`, dataUrl: 'data:audio/wav;base64,' + bytes.toString('base64') });
+  async function align({ assetId, duration, text, modelId = MUSIC_VIDEO_ALIGNMENT_MODEL, language, signal, onProgress = () => {} }) {
     check(signal);
-    let run = await voice.submit({ kind: 'stt', sourceId: source.id, settings });
-    const began = Date.now();
-    while (!['complete', 'failed', 'canceled', 'error', 'interrupted'].includes(run.status)) {
-      if (Date.now() - began > timeoutMs) throw fail(504, 'A lyric transcription took too long.');
-      await pause(pollMs, signal); run = await voice.get(run.id);
-    }
-    if (run.status !== 'complete' || typeof run.result?.text !== 'string') throw fail(422, run.error?.message || run.error || 'A lyric transcription did not complete.');
-    return run.result.text.slice(0, 4000);
+    if (!MUSIC_VIDEO_ALIGNMENT_MODELS.includes(modelId)) throw fail(400, 'Choose the supported local forced alignment model.');
+    const profile = (await models())[0]; check(signal);
+    if (!profile.ready) throw fail(409, 'The lyric alignment model is not ready. Prepare it in Model Hub first.', 'music-video-alignment-not-ready');
+    if (!Number.isFinite(duration) || duration <= 0 || duration > profile.maxDurationSeconds) throw fail(413, `Lyric alignment currently supports recordings up to ${profile.maxDurationSeconds} seconds. Existing timing was preserved.`, 'music-video-alignment-duration');
+    const plainText = musicVideoAlignmentText(text), resolved = await resolveAudioFile(assetId); check(signal); await resolved?.assertCurrent?.(); check(signal);
+    if (typeof resolved?.path !== 'string' || !path.isAbsolute(resolved.path)) throw fail(409, 'The original song file is not available for alignment.');
+    const result = await aligner.alignLyrics({ inputPath: resolved.path, text: plainText, language: language || lyricLanguage(text), modelId }, { signal, onProgress });
+    check(signal); await resolved.assertCurrent?.(); check(signal);
+    if (result?.modelId !== modelId || result?.timingBasis !== 'forced-alignment' || result?.alignmentVersion !== MUSIC_VIDEO_ALIGNMENT_VERSION
+      || !Number.isFinite(result.duration) || Math.abs(result.duration - duration) > .1) throw fail(422, 'The aligner returned a different recording or timing contract. Existing timing was preserved.');
+    const aligned = alignRecordedLyricsToWords(text, result.words, duration);
+    return { ...aligned, quality: musicVideoAlignmentQuality(result.quality, aligned.quality), duration: round(duration), modelId,
+      language: language || lyricLanguage(text), timingBasis: 'forced-alignment', alignmentVersion: MUSIC_VIDEO_ALIGNMENT_VERSION };
   }
-  // Fixed windows across the whole song, one local transcription each.
-  async function transcribe({ assetId, duration, modelId = 'qwen3-asr-0.6b', language, windowSeconds = LYRIC_WINDOW_SECONDS, signal, onProgress = () => {} }) {
-    if (!isReady()) throw fail(503, 'Lyric positions need the local Voice transcription owner.');
-    if (!MUSIC_VIDEO_ASR_MODELS.includes(modelId)) throw fail(400, 'Choose an installed transcription model.');
-    if (!(await models()).some(row => row.modelId === modelId && row.ready)) throw fail(409, 'The selected transcription model is not ready. Prepare it in Voice first.', 'music-video-asr-not-ready');
-    const resolved = await resolveAudioFile(assetId); await resolved?.assertCurrent?.();
-    if (typeof resolved?.path !== 'string' || !path.isAbsolute(resolved.path)) throw fail(409, 'The song file is not available.');
-    const windows = [], total = Math.ceil(duration / windowSeconds - 1e-6);
-    for (let index = 0; index < total; index++) {
-      check(signal);
-      const start = index * windowSeconds, end = Math.min(duration, start + windowSeconds);
-      await onProgress({ completed: index, total });
-      if (end - start < 0.5) { windows.push({ start, end, text: '' }); continue; }
-      const bytes = await decode(resolved.path, start, end - start, signal); check(signal);
-      const text = await transcribeWindow(bytes, { modelId, ...(language ? { language } : {}) }, signal);
-      windows.push({ start: round(start), end: round(end), text: text.trim() });
-    }
-    await onProgress({ completed: total, total });
-    return windows;
-  }
-  return { get ready() { return isReady(); }, models, transcribe };
+  return { get ready() { return configured(); }, models, align };
 }
 
 export function lyricLanguage(text = '') {

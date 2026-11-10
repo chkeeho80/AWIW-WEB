@@ -54,13 +54,17 @@ Opening existing work does not replace its plan, model or authoring format. Scen
 
 Choose an audio asset from Library to create work based on the actual song duration. The song, waveform, sections, lyrics and scenes share one timeline.
 
-1. Choose the song and inspect estimated beats, bars and lyric positions. Click a lyric's time range in the scene inspector to correct its start and end.
+1. Choose the song and inspect estimated beats and bars. Prepare **Qwen3 ForcedAligner 0.6B** in Model Hub, then run **Find lyric positions** to align the original recording and captured lyrics automatically. Click a lyric's time range in the scene inspector if its start/end needs correction.
 2. Set approved character references and visual direction, then lay out scenes. Adjust cut boundaries and lengths, or split and merge scenes.
 3. Choose performance or lyric imagery for each scene and write its prompt. A prepared local AI can write scenes or suggest revisions.
 4. Generate or regenerate the needed scenes and choose their takes. **Lip sync** on supported H3/FastH3 settings passes the scene's slice of the original song as an audio guide.
 5. Inspect the selected cuts in the timeline preview and use **Save with the song** to assemble and save with the original soundtrack. Reopen the finished video through Library.
 
-Beat and lyric positions are estimates, not precise word-level alignment. The lip-sync audio guide covers 2–15 seconds per scene; inspect lip movement, identity and direction in the result. Dedicated Music Video operations in full-app MCP also cover song selection, scene settings and generation, take selection, and saving with the original soundtrack. Local scene-writing assistance is separate from an external AI writing scenes through MCP. See the [Music Video MCP flow](local-mcp.en.md#music-video-production). Closing a work tab does not delete the work, and a dedicated Trash/delete flow is not available.
+Automatic lyric alignment supports recordings up to **180 seconds**. It excludes section tags from the spoken text and builds the original lyric lines and sections from model-produced word timestamps. It does not spread ASR text across ten-second windows or invent times for missing lines. An unavailable model, incomplete output, cancellation or failure preserves previous timing. Only successful reanalysis replaces it, including manual corrections. Opening work does not rerun alignment or modify scene clips, takes or existing finished videos.
+
+For a limited number of lines still problematic after automatic realignment, the app can strictly match actual word timestamps from a prepared **Whisper Large V3 Turbo** to the original text. If this repair is needed but the model is unavailable or its words do not match, alignment fails and preserves earlier timing. It neither replaces the original lyrics with a transcript nor divides time proportionally.
+
+Beat estimates and model-produced lyric timing do not guarantee accuracy. Sustained singing, accompaniment, pronunciation and overlapping vocals can still cause errors; compare against the actual song. Captions display whole lines, without word-by-word karaoke highlighting. The lip-sync audio guide covers 2–15 seconds per scene; inspect lip movement, identity and direction in the result. Dedicated Music Video operations in full-app MCP also cover song selection, scene settings and generation, take selection, and saving with the original soundtrack. Local scene-writing assistance is separate from an external AI writing scenes through MCP. See the [Music Video MCP flow](local-mcp.en.md#music-video-production). Closing a work tab does not delete the work, and a dedicated Trash/delete flow is not available.
 
 ## Radio Drama
 

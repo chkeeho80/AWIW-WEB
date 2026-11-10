@@ -12,9 +12,15 @@ const activeStatuses=new Set(['queued','running','canceling']);
 const bytes=value=>Number.isFinite(value)&&value>=0?value>=1024**3?(value/1024**3).toFixed(1)+' GiB':value>=1024**2?(value/1024**2).toFixed(1)+' MiB':Math.round(value/1024)+' KiB':tr('sizeUnchecked');
 const safeUrl=value=>{try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}};
 
-export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=()=>{},chooseFolder,folderPicker,getHeaderHost=()=>null}={}){
+export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=()=>{},chooseFolder,folderPicker,getHeaderHost=()=>null,fetcher=(...args)=>fetch(...args)}={}){
   let host=null,events=null,epoch=0,environmentId='',bundles=[],selectedId='',query='',family='',selection=new Map(),jobs=[],loading=false,busy=false,error='',errorUrl='',errorCode='',progressMessage='',dialog=null,review=null,poll=null,polling=false,inventory=null,discoveryNote='',target={};
-  let headerActions=null,infoDialog=null;
+  let headerActions=null,infoDialog=null,runtimeSetup=null;
+  const alignmentModel='qwen3-forced-aligner-0.6b';
+  const preparingAlignment=()=>runtimeSetup?.kind==='aligner'&&runtimeSetup.status==='running';
+  async function voiceSetupRequest(method='GET'){
+    const response=await fetcher('/api/voice/setup',{method,signal:events?.signal,headers:method==='POST'?{'Content-Type':'application/json','X-AWIW-Request':'1'}:{},...(method==='POST'?{body:JSON.stringify({kind:'aligner',modelId:alignmentModel})}:{})}),data=await response.json();
+    if(!response.ok)throw Object.assign(new Error(data.error?.message||tr('invalidResponse')),{code:data.error?.code,statusCode:response.status});return data.setup;
+  }
   const pinnedOpen=new Set();
   const collapsedComponents=new Set();
   const initializedComponents=new Set();
@@ -90,6 +96,10 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
   function voiceAvailabilityView(bundle){
     const current=bundle.runtimeAvailability;if(!current)return '';
     const sourceName=current.environmentName||(current.inSelectedEnvironment?current.selectedEnvironmentName:'');
+    if(bundle.id===alignmentModel){
+      const title=tr(current.ready?'alignmentReadyTitle':current.modelReady?'alignmentRuntimeNeeded':'alignmentModelNeeded');
+      return `<section class="mh-voice-availability" data-hub-voice-availability><div><strong>${esc(title)}</strong><p>${esc(tr('alignmentRuntimeHelp'))}</p></div>${!current.modelReady?`<p class="mh-warning">${esc(tr('alignmentModelHelp'))}</p>`:''}${runtimeSetup?.kind==='aligner'?`<p role="status">${esc(preparingAlignment()?runtimeSetup.message||tr('alignmentRuntimePreparing'):runtimeSetup.status==='complete'?tr('alignmentRuntimeComplete'):runtimeSetup.error||'')}</p>`:''}${current.runtimeReady!==true?`<div class="mh-discovery-actions"><button type="button" class="button" data-model-hub="prepare-alignment-runtime" title="${esc(tr('alignmentRuntimeConsent'))}"${busy||loading||preparingAlignment()?' disabled':''}>${esc(tr(preparingAlignment()?'alignmentRuntimePreparing':'alignmentRuntimePrepare'))}</button>${errorCode==='voice-comfy-python-required'||runtimeSetup?.errorCode==='voice-comfy-python-required'?`<a class="button" href="#comfy/launcher?returnTo=director%2Fmusic-video">${esc(tr('openLauncher'))}</a>`:''}</div>`:''}</section>`;
+    }
     return `<section class="mh-voice-availability" data-hub-voice-availability><div><strong>${esc(tr(current.ready?'voiceReadyTitle':current.modelReady?'voiceRuntimeNeeded':current.status==='unknown'?'voiceInspectTitle':'voiceModelNeeded'))}</strong><p>${esc(tr('voiceScopeHelp'))}</p></div>${current.modelReady?`<dl><dt>${tr('voiceModelFolder')}</dt><dd><code>${esc(current.modelPath)}</code></dd>${sourceName?`<dt>${tr('voiceEnvironment')}</dt><dd>${esc(sourceName)}</dd>`:''}</dl>`:''}${!current.ready?`<p class="mh-warning">${esc(tr(current.modelReady?'voiceRuntimeHelp':current.status==='unknown'?'voiceInspectUnknown':'voiceModelHelp'))}</p>`:`<p class="mh-voice-ready-help">${tr('voiceNoDownload')}</p>`}</section>`;
   }
   function selectionSummary(bundle,actions){
@@ -169,6 +179,20 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
     finally{if(own===epoch){loading=false;paint();}}
   }
   async function run(action,message=''){if(busy)return;const own=epoch;busy=true;error='';errorUrl='';errorCode='';progressMessage=message;paint();try{await action(own);}catch(failure){if(own===epoch&&failure.name!=='AbortError'){error=failure.message;errorUrl=safeUrl(failure.sourceUrl);errorCode=failure.code||'';}}finally{if(own===epoch){busy=false;progressMessage='';paint();}}}
+  async function prepareAlignmentRuntime(){
+    if(busy||loading||dialog||selectedId!==alignmentModel||selected()?.runtimeAvailability?.runtimeReady===true||preparingAlignment())return;
+    await run(async own=>{
+      let setup=await voiceSetupRequest();if(own!==epoch)return;
+      if(setup?.status==='running'){
+        if(setup.kind!=='aligner'||setup.settings?.modelId!==alignmentModel)throw new Error(tr('alignmentRuntimeOccupied'));
+      }else setup=await voiceSetupRequest('POST');
+      if(own!==epoch)return;
+      if(!setup?.id||setup.kind!=='aligner'||setup.settings?.modelId!==alignmentModel||!['running','complete','failed','cancelled'].includes(setup.status))throw new Error(tr('invalidResponse'));
+      runtimeSetup=setup;
+      if(setup.status==='failed')throw Object.assign(new Error(setup.error||tr('alignmentRuntimeFailed')),{code:setup.errorCode});
+    });
+    if(runtimeSetup?.status==='complete')await refresh();
+  }
   async function checkExisting(browse=false){
     if(busy||loading||dialog||!selected()||invalidSubset())return;
     const bundleId=selectedId,files=selected().components.flatMap(component=>{const item=choice(component);return item.included&&item.variant?[{componentId:component.id,variantId:item.variant.id}]:[];});
@@ -204,10 +228,15 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
   }
   async function pollJobs(){
     if(polling||busy||loading||dialog||infoDialog||!host?.isConnected||document.hidden)return;const own=epoch;polling=true;
-    try{const data=await api(route('/jobs'));if(own!==epoch)return;const before=jobs.filter(job=>activeStatuses.has(job.status)).map(job=>job.id);jobs=Array.isArray(data.jobs)?data.jobs:jobs;const slot=host.querySelector('[data-hub-jobs]');if(slot)slot.innerHTML=jobView();if(before.some(id=>jobs.some(job=>job.id===id&&!activeStatuses.has(job.status))))void refresh();}
+    try{if(preparingAlignment()){
+        const setup=await voiceSetupRequest();if(own!==epoch)return;
+        if(setup?.id!==runtimeSetup.id){runtimeSetup=null;await refresh();}
+        else{runtimeSetup=setup;if(setup.status==='complete')await refresh();else{if(setup.status==='failed'){error=setup.error||tr('alignmentRuntimeFailed');errorCode=setup.errorCode||'';}paint();}}
+      }
+      const data=await api(route('/jobs'));if(own!==epoch)return;const before=jobs.filter(job=>activeStatuses.has(job.status)).map(job=>job.id);jobs=Array.isArray(data.jobs)?data.jobs:jobs;const slot=host.querySelector('[data-hub-jobs]');if(slot)slot.innerHTML=jobView();if(before.some(id=>jobs.some(job=>job.id===id&&!activeStatuses.has(job.status))))void refresh();}
     catch{/* Preserve the last known task until its next successful poll. */}finally{if(own===epoch)polling=false;}
   }
-  function unmount(){epoch++;events?.abort();events=null;headerActions?.remove();headerActions=null;catalogPanel.dispose();picker.cancel();clearInterval(poll);poll=null;closeReview();closeInfo();host=null;loading=false;busy=false;polling=false;progressMessage='';}
+  function unmount(){epoch++;events?.abort();events=null;headerActions?.remove();headerActions=null;catalogPanel.dispose();picker.cancel();clearInterval(poll);poll=null;closeReview();closeInfo();host=null;loading=false;busy=false;polling=false;progressMessage='';runtimeSetup=null;}
   function useExistingVariant(button){
     if(busy||button.disabled)return;
     const component=selected()?.components.find(item=>item.id===button.dataset.hubExistingVariant);
@@ -239,6 +268,7 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
     host.addEventListener('input',event=>{if(event.target.matches('[data-hub-search]')){query=event.target.value;paint();}},{signal:events.signal});
     host.addEventListener('change',event=>{if(busy)return;const input=event.target;if(input.matches('[data-hub-family]')){family=input.value;paint();return;}const id=input.dataset.hubVariant||input.dataset.hubDestination||input.dataset.hubInclude,component=selected()?.components.find(item=>item.id===id);if(!component)return;const item=choice(component),value={variantId:item.variant?.id,...(item.destinationPath?{destinationPath:item.destinationPath}:{destinationId:item.destination?.id}),included:item.included};if(input.dataset.hubVariant){value.variantId=input.value;value.destinationId='';delete value.destinationPath;}if(input.dataset.hubDestination){value.destinationId=input.value;delete value.destinationPath;}if(input.dataset.hubInclude)value.included=input.checked;selection.set(key(component),value);paint();},{signal:events.signal});
     const header=getHeaderHost();if(header){headerActions=document.createElement('div');headerActions.className='mh-header-actions';headerActions.innerHTML=`<a href="#activity/all?domain=comfy&amp;scope=comfy-model-downloads" title="${esc(tr('activity'))}" aria-label="${esc(tr('activity'))}">${icon('history')}</a><a href="#settings/downloads" title="${esc(tr('downloadSettings'))}" aria-label="${esc(tr('downloadSettings'))}">${icon('settings-2')}</a>`;header.append(headerActions);}
+    host.addEventListener('click',event=>{const button=event.target.closest('[data-model-hub="prepare-alignment-runtime"]');if(button&&!button.disabled&&!button.closest('dialog'))void prepareAlignmentRuntime();},{signal:events.signal});
     paint(false);catalogPanel.mount(host,{signal:events.signal});void refresh();poll=setInterval(()=>void pollJobs(),2000);poll?.unref?.();
   }
   return{mount,unmount,refresh,selectBundle(id){selectedId=id;query='';family='';if(host?.isConnected)paint();}};

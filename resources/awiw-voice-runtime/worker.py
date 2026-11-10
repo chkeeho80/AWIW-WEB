@@ -10,6 +10,7 @@ import sys
 import time
 
 from contract import ASR_ID, ASR_LANGUAGES, MAX_SECONDS, SAMPLE_RATE, TTS_ID, TTS_SMALL_ID, COSY_ID, WHISPER_ID, audio_duration, cosy_request, model_complete, reference_duration, transcription_duration, tts_request
+from alignment import align_lyrics
 
 
 def _device(torch, preference="auto"):
@@ -214,6 +215,8 @@ def main():
             result = transcribe(payload, emit)
         elif payload.get("operation") == "whisper":
             result = transcribe_whisper(payload, emit)
+        elif payload.get("operation") == "aligner":
+            result = align_lyrics(payload, emit, _device, _hardware)
         else:
             raise ValueError("Unsupported Voice operation.")
     emit({"phase": "complete", "progress": 1, "result": {**result, "elapsedSeconds": time.monotonic() - started}})

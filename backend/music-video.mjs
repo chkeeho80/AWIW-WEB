@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { normalizeMusicVideoPresentation, compileMusicVideoScenePrompt } from './music-video-plan.mjs';
 import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
-import { alignLyricsToWindows, lyricLanguage, MUSIC_VIDEO_ASR_MODELS } from './music-video-lyrics.mjs';
+import { alignRecordedLyricsToWords, lyricLanguage, musicVideoAlignmentQuality, MUSIC_VIDEO_ALIGNMENT_MODELS, MUSIC_VIDEO_ALIGNMENT_MODEL, MUSIC_VIDEO_ALIGNMENT_VERSION, MUSIC_VIDEO_ALIGNMENT_LIMITS } from './music-video-lyrics.mjs';
 import { parseMusicVideoMcpProjection, projectMusicVideoMcpResponse } from './music-video-mcp-projections.mjs';
 import { normalizeMusicVideoSubtitleSettings, normalizeMusicVideoSceneSubtitleSettings, buildMusicVideoSubtitlePlan, musicVideoSubtitleCues, musicVideoSubtitleAt, serializeMusicVideoSubtitles, MUSIC_VIDEO_SUBTITLE_LIMITS } from '../src/music-video-subtitles.js';
 import { musicVideoSubtitleFonts, resolveMusicVideoSubtitleFont } from './music-video-subtitle-fonts.mjs';
@@ -284,6 +284,16 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   function notify(work) { try { Promise.resolve(onActivity({ kind: 'music-video', data: { id: work.id, environmentId: work.environmentId, name: work.name, ...clone(work.operation || {}) } })).catch(() => {}); } catch {} }
   async function source(assetId) { identifier(assetId, 'music asset'); return musicSource(await inspectMusicAsset(assetId), assetId); }
   async function verifySource(work) { const current = await source(work.source.assetId); if (current.revision !== work.source.revision || Math.abs(current.duration - work.source.duration) > .001) throw fail(409, 'The original music recording changed. Create another music video from its current asset.'); }
+  async function lyricsStatus() {
+    let profiles = []; try { profiles = await lyricsOwner?.models?.() || []; } catch {}
+    const profile = Array.isArray(profiles) ? profiles.find(row => row?.modelId === MUSIC_VIDEO_ALIGNMENT_MODEL) : null;
+    const ready = typeof lyricsOwner?.align === 'function' && profile?.ready === true, maximum = profile?.maxDurationSeconds;
+    return { modelId: MUSIC_VIDEO_ALIGNMENT_MODEL, ready, modelReady: profile?.modelReady === true || profile?.ready === true,
+      runtimeReady: typeof lyricsOwner?.align === 'function' && (profile?.runtimeReady === true || profile?.ready === true), bundleId: MUSIC_VIDEO_ALIGNMENT_MODEL,
+      reason: ready ? null : typeof profile?.reason === 'string' ? profile.reason.slice(0, 300) : 'Prepare the local lyric alignment model in Model Hub.',
+      nextAction: ready ? null : { type: 'model-hub', bundleId: MUSIC_VIDEO_ALIGNMENT_MODEL },
+      maxDurationSeconds: Number.isFinite(maximum) && maximum > 0 && maximum <= 3600 ? maximum : MUSIC_VIDEO_ALIGNMENT_LIMITS.duration };
+  }
   async function projectFor(work) { if (!work.videoProjectId) return null; const project = await videoProjects.get(work.environmentId, work.videoProjectId);
     if (project.environmentId !== work.environmentId || project.id !== work.videoProjectId || project.directorVerification?.required) throw fail(403, 'This music video does not own that video sequence.');
     if (project.musicVideo?.workId !== work.id) throw fail(403, 'This music video does not own that video sequence.'); return project; }
@@ -675,8 +685,8 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       ...(item.continuation ? { continuation: item.continuation } : {}), selectedCandidateId: item.id === scene.id ? take.promptId : item.selectedCandidateId, trimStart: item.trimStart, trimEnd: item.trimEnd })) });
     const saved = await update(id, next => { next.operation = null; }); return dto(saved);
   }
-  // Lyric positions: local transcription of fixed windows, aligned to the
-  // recorded lyrics. Stored with the recording revision it describes.
+  // A manual correction remains available for an inspected existing line.
+  // Automatic timing below uses actual known-text forced alignment only.
   async function adjustLyricTiming(id, body) {
     const expected = revision(body);
     if (Object.keys(body).some(key => !['revision', 'sourceRevision', 'lines'].includes(key))
@@ -723,26 +733,53 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
   }
   async function findLyrics(id, body) {
     const expected = revision(body);
-    if (Object.keys(body).some(key => !['revision', 'modelId'].includes(key))) throw fail(400, 'Choose the transcription model.');
-    if (typeof lyricsOwner?.transcribe !== 'function') throw fail(503, 'Lyric positions need the local Voice transcription owner.');
-    const modelId = body.modelId ?? MUSIC_VIDEO_ASR_MODELS[0]; if (!MUSIC_VIDEO_ASR_MODELS.includes(modelId)) throw fail(400, 'Choose a supported transcription model.');
+    if (Object.keys(body).some(key => !['revision', 'modelId'].includes(key))) throw fail(400, 'Choose the lyric alignment model.');
+    const modelId = body.modelId ?? MUSIC_VIDEO_ALIGNMENT_MODEL; if (!MUSIC_VIDEO_ALIGNMENT_MODELS.includes(modelId)) throw fail(400, 'Choose the supported local forced alignment model.');
     if (workers.has(id) || stopping.has(id)) throw fail(409, 'This music video already has an active operation.');
     const work = owned(id); if (!work.source.lyrics?.trim()) throw fail(409, 'This song has no recorded lyrics to place.');
+    if (work.revision !== expected) throw fail(409, 'This music video changed in another view. Reload it before finding lyric timing.');
+    const profile = await lyricsStatus();
+    if (!profile.ready) throw Object.assign(fail(409, 'The lyric alignment model is not ready. Prepare it in Model Hub first.'), { code: 'music-video-alignment-not-ready' });
+    if (work.source.duration > profile.maxDurationSeconds) throw Object.assign(fail(413, `Lyric alignment currently supports recordings up to ${profile.maxDurationSeconds} seconds. Existing timing was preserved.`), { code: 'music-video-alignment-duration' });
+    await verifySource(work);
+    if (workers.has(id) || stopping.has(id)) throw fail(409, 'This music video already has an active operation.');
     const controller = new AbortController(), worker = { kind: 'lyrics', controller, promise: null }; workers.set(id, worker);
     try {
-      const admitted = await update(id, next => { next.operation = { id: randomUUID(), status: 'transcribing', phase: 'lyrics', startedAt: stamp(), progress: { completed: 0, total: 0 } }; }, { expected });
+      const admitted = await update(id, async next => {
+        const project = await projectFor(next);
+        if (workers.get(id) !== worker || stopping.has(id) || PENDING_OPERATION.has(next.operation?.status) || ['queued', 'running', 'saving', 'canceling'].includes(next.operation?.status)
+          || active(project) || ['queued', 'planning', 'generating', 'assembling', 'saving', 'canceling'].includes(project?.run?.status)
+          || project?.exports?.some(item => ['queued', 'running', 'assembling', 'saving', 'canceling'].includes(item.status))) throw fail(409, 'Stop the current operation before aligning the original lyrics.');
+        next.operation = { id: randomUUID(), status: 'transcribing', phase: 'lyrics-alignment', startedAt: stamp(), progress: { completed: 0, total: 1 } };
+      }, { expected });
+      const operationId = admitted.operation.id;
       worker.promise = (async () => {
         try {
           await verifySource(admitted);
           const language = lyricLanguage(admitted.source.lyrics);
-          const windows = await lyricsOwner.transcribe({ assetId: admitted.source.assetId, duration: admitted.source.duration, modelId, language, signal: controller.signal,
-            onProgress: progress => update(id, next => { next.operation.progress = clone(progress); }, { bump: false }) });
+          const result = await lyricsOwner.align({ assetId: admitted.source.assetId, duration: admitted.source.duration, text: admitted.source.lyrics, modelId, language, signal: controller.signal,
+            // Runtime progress notifications may not await their callback.
+            // Only the validated final update may commit new lyric timing.
+            onProgress: progress => update(id, next => {
+              check(controller.signal); if (next.operation?.id !== operationId) return false;
+              const completed = Number.isFinite(progress?.completed) ? Math.max(0, Math.min(1000000, progress.completed)) : 0;
+              const total = Number.isFinite(progress?.total) ? Math.max(1, Math.min(1000000, progress.total)) : 1;
+              next.operation.progress = { completed, total, ...(typeof progress?.phase === 'string' ? { phase: progress.phase.slice(0, 80) } : {}) };
+            }, { bump: false }).catch(() => {}) });
           check(controller.signal);
-          const aligned = alignLyricsToWindows(admitted.source.lyrics, windows, admitted.source.duration);
-          await update(id, next => { next.lyrics = { sourceRevision: admitted.source.revision, modelId, language, windows, ...aligned, createdAt: stamp() };
+          if (result?.modelId !== modelId || result?.timingBasis !== 'forced-alignment' || result?.alignmentVersion !== MUSIC_VIDEO_ALIGNMENT_VERSION
+            || !Number.isFinite(result.duration) || Math.abs(result.duration - admitted.source.duration) > .1) throw fail(422, 'The aligner returned an unsupported recording or timing contract. Existing timing was preserved.');
+          const aligned = alignRecordedLyricsToWords(admitted.source.lyrics, result.words, admitted.source.duration), quality = musicVideoAlignmentQuality(result.quality, aligned.quality);
+          await verifySource(admitted); check(controller.signal);
+          await update(id, next => {
+            check(controller.signal);
+            if (next.operation?.id !== operationId || workers.get(id) !== worker || next.source.revision !== admitted.source.revision || next.source.lyrics !== admitted.source.lyrics) throw fail(409, 'This lyric alignment no longer owns the current recording. Existing timing was preserved.');
+            next.lyrics = { sourceRevision: admitted.source.revision, modelId, language, timingBasis: 'forced-alignment', alignmentVersion: MUSIC_VIDEO_ALIGNMENT_VERSION,
+              ...aligned, quality, createdAt: stamp() };
             next.operation = { ...next.operation, status: 'complete', phase: 'lyrics-found', finishedAt: stamp() }; });
         } catch (error) {
-          await update(id, next => { next.operation = { ...next.operation, status: controller.signal.aborted ? 'canceled' : 'failed', error: error.message, finishedAt: stamp() }; }).catch(() => {});
+          await update(id, next => { if (next.operation?.id !== operationId) return false;
+            next.operation = { ...next.operation, status: controller.signal.aborted ? 'canceled' : 'failed', error: error.message, finishedAt: stamp() }; }).catch(() => {});
         } finally { if (workers.get(id) === worker) workers.delete(id); }
       })();
       return get(id);
@@ -1017,7 +1054,7 @@ export async function createMusicVideo({ directory, videoProjects, videoCatalog,
       const value = await run(() => getSubtitles(subtitleMatch[2], query.get('format') || 'srt'));
       return subtitleMatch[1] ? { data: value } : { data: value.content, headers: { 'Content-Type': value.mimeType, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(value.filename), 'Cache-Control': 'no-store' } };
     }
-    if (path === PREFIX + '/status' && method === 'GET') return { data: await run(() => planner.status?.() || { ready: false, models: [], reason: 'The local writer is unavailable.' }) };
+    if (path === PREFIX + '/status' && method === 'GET') return { data: await run(async () => ({ ...(await planner.status?.() || { ready: false, models: [], reason: 'The local writer is unavailable.' }), lyrics: await lyricsStatus() })) };
     const sourceMatch = path.match(/^\/api\/music-video\/sources\/([A-Za-z0-9_-]+)$/);
     if (sourceMatch && method === 'GET') return { data: await run(() => source(sourceMatch[1])) };
     const match = path.match(/^\/api\/music-video\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(plan|apply|generate|produce|stop|save|lyrics\/timing|lyrics|layout|write|take))?$/); if (!match) return null;

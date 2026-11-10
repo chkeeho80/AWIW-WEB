@@ -6,12 +6,14 @@ export const VOICE_TTS_MODEL = 'qwen3-tts-custom-voice';
 export const VOICE_TTS_SMALL_MODEL = 'qwen3-tts-0.6b-custom-voice';
 export const VOICE_COSY_MODEL = 'cosyvoice3-0.5b';
 export const VOICE_ASR_MODEL = 'qwen3-asr-0.6b';
+export const VOICE_ALIGNER_MODEL = 'qwen3-forced-aligner-0.6b';
 export const VOICE_WHISPER_MODEL = 'whisper-large-v3-turbo';
 const definitions = [
   ['tts', VOICE_TTS_MODEL, VOICE_TTS_MODEL, 'tts', 'Qwen3-TTS-12Hz-1.7B-CustomVoice', 'Qwen3-TTS · 1.7B CustomVoice'],
   ['tts06', VOICE_TTS_SMALL_MODEL, VOICE_TTS_SMALL_MODEL, 'tts', 'Qwen3-TTS-12Hz-0.6B-CustomVoice', 'Qwen3-TTS · 0.6B CustomVoice'],
   ['cosy', VOICE_COSY_MODEL, VOICE_COSY_MODEL, 'tts', 'Fun-CosyVoice3-0.5B-2512', 'CosyVoice3 · 0.5B Reference Voice'],
   ['asr', VOICE_ASR_MODEL, 'qwen3-asr-06b', 'asr', 'Qwen3-ASR-0.6B', 'Qwen3-ASR · 0.6B'],
+  ['aligner', VOICE_ALIGNER_MODEL, VOICE_ALIGNER_MODEL, 'asr', 'Qwen3-ForcedAligner-0.6B', 'Qwen3 ForcedAligner · 0.6B'],
   ['whisper', VOICE_WHISPER_MODEL, VOICE_WHISPER_MODEL, 'asr', 'whisper-large-v3-turbo', 'Whisper · large-v3-turbo'],
 ];
 export const VOICE_MODEL_DEFINITIONS = Object.freeze(definitions.map(([kind, modelId, bundleId, role, directory, label]) => Object.freeze({ kind, modelId, bundleId, role, directory, label })));

@@ -7,6 +7,7 @@ import { voiceAudioGeneration } from './voice-assets.mjs';
 import { createVoicePresets } from './voice-presets.mjs';
 import { normalizeVoiceRequest, ttsModelId, TTS_DEFAULT, TTS_SMALL, TTS_REFERENCE } from './voice-request.mjs';
 import { voiceTranscriptionTiming } from './voice-transcription-timing.mjs';
+import { VOICE_ALIGNER_MODEL } from './voice-model-catalog.mjs';
 import { withStartupState } from './saved-work-startup.mjs';
 import { createVoicePreviews } from './voice-previews.mjs';
 import { createGalleryWaveforms, waveformBins } from './gallery-waveform.mjs';
@@ -378,15 +379,16 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     const promise = save(id, structuredClone(body)).finally(() => { if (saves.get(id) === promise) saves.delete(id); }); saves.set(id, promise); return promise;
   }
   async function setup(body) {
-    if (!plain(body) || Object.keys(body).some(key => !['kind', 'modelId'].includes(key)) || !['tts', 'stt'].includes(body.kind)) throw fail(400, 'Choose the speech or transcription runtime to prepare.');
-    const modelId = body.kind === 'tts' ? ttsModelId({ modelId: body.modelId }) : body.modelId || 'qwen3-asr-0.6b';
+    if (!plain(body) || Object.keys(body).some(key => !['kind', 'modelId'].includes(key)) || !['tts', 'stt', 'aligner'].includes(body.kind)) throw fail(400, 'Choose the speech, transcription or lyric alignment runtime to prepare.');
+    const modelId = body.kind === 'tts' ? ttsModelId({ modelId: body.modelId }) : body.modelId || (body.kind === 'aligner' ? VOICE_ALIGNER_MODEL : 'qwen3-asr-0.6b');
     if (body.kind === 'stt' && !['qwen3-asr-0.6b', 'whisper-large-v3-turbo'].includes(modelId)) throw fail(400, 'Choose a supported transcription runtime.');
+    if (body.kind === 'aligner' && modelId !== VOICE_ALIGNER_MODEL) throw fail(400, 'Choose the supported lyric alignment runtime.');
     if (typeof runtime.setup !== 'function') throw fail(503, 'Voice runtime installation is unavailable.');
     if (setupTask) { if (setupState.kind !== body.kind || setupState.settings.modelId !== modelId) throw fail(409, 'Wait for the current Voice runtime setup to finish.'); return structuredClone(setupState); }
     if (state.runs.some(active) || previews.busy()) throw fail(409, 'Wait for Voice generation or speaker preview preparation to finish before preparing its runtime.');
     const inventory=await runtime.inspect(),profile=body.kind==='tts'
       ? (Array.isArray(inventory.ttsModels)?inventory.ttsModels.find(item=>item.modelId===modelId||item.id===modelId):null)||inventory[modelId==='cosyvoice3-0.5b'?'cosy':modelId==='qwen3-tts-0.6b-custom-voice'?'tts06':'tts']
-      : inventory[modelId==='whisper-large-v3-turbo'?'whisper':'stt']||inventory.asr;
+      : body.kind==='aligner' ? inventory.aligner : inventory[modelId==='whisper-large-v3-turbo'?'whisper':'stt']||inventory.asr;
     // Recheck admission after the read: two simultaneous preparation requests
     // must still share one operation, and new generation cannot be overlooked.
     if(closed)throw fail(503,'Voice is shutting down.');
@@ -408,6 +410,11 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
           observe(setupState);
         } });
         setupController.signal.throwIfAborted();
+        if (body.kind === 'aligner') {
+          const verified = (await runtime.inspect()).aligner;
+          if (verified?.modelId !== modelId || verified.runtimeReady !== true) throw fail(502, 'The lyric alignment runtime is still unavailable after preparation. Its model files and existing Voice settings were preserved.');
+          setupController.signal.throwIfAborted();
+        }
         setupState.status = 'complete'; setupState.phase = 'complete';
       } catch (error) {
         setupState.status = setupController.signal.aborted ? 'cancelled' : 'failed'; setupState.phase = setupState.status;
