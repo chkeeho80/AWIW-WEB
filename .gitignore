@@ -54,6 +54,7 @@ __pycache__/
 !.env.sample
 *.pem
 *.key
+client_secret*.json
 
 # Installed model weights and local databases
 *.safetensors

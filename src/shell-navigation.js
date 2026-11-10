@@ -13,7 +13,7 @@ export const categories = [
   {id:'home',name:'navHome',label:'homeWorkspace',leaves:[['overview','navHome','homeWorkspace']]},
   {id:'tasks',name:'tasksTitle',utility:true,leaves:[['all','tasksTitle','tasks']]},
   {id:'activity',name:'activityTitle',utility:true,leaves:[['all','activityTitle','activity']]},
-  {id:'settings',name:'navSettings',utility:true,leaves:[['general','navGeneral','general'],['ai-connections','navAiConnections','aiConnections'],['civitai','navCivitai','civitaiSettings'],['downloads','navDownloads','downloads'],['updates','navAppUpdates','appUpdates']]},
+  {id:'settings',name:'navSettings',utility:true,leaves:[['general','navGeneral','general'],['ai-connections','navAiConnections','aiConnections'],['civitai','navCivitai','civitaiSettings'],['youtube','navYouTube','youtubeSettings'],['downloads','navDownloads','downloads'],['updates','navAppUpdates','appUpdates']]},
 ];
 
 // Moving a workspace keeps saved links and their query context usable.

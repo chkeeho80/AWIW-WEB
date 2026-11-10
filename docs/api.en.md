@@ -4,6 +4,27 @@
 
 Start with [MCP connections](local-mcp.en.md) to use AWIW from an external AI client. Use the connected app's current discovery and describe responses for available tools and input schemas. Before reusing an example or an old call, check its version, ownership and source references.
 
+## Read-only YouTube account connection
+
+Open **Settings → YouTube**, import a Google OAuth **Web application** client JSON, then choose **Connect Google account**. The selected JSON is transferred once; client credentials and account tokens use Windows current-user DPAPI protection. Keep the original outside source control. Alternatively set both `AWIW_GOOGLE_CLIENT_ID` and `AWIW_GOOGLE_CLIENT_SECRET` in the server environment; these take precedence over JSON import. `start.cmd` does not automatically load `.env` files.
+
+Register exactly `http://127.0.0.1:4173/api/auth/google/callback`. Begin at `http://127.0.0.1:4173/#settings/youtube` and finish in the same browser. `localhost`, another port or another PC address is not this callback. Code exchange is server-side; no Google browser SDK or authorized JavaScript origin is needed.
+
+Only `https://www.googleapis.com/auth/youtube.readonly` is requested. Authorization verifies a ten-minute single-use state, browser-bound HttpOnly SameSite=Lax cookie and S256 PKCE. Only top-level GET navigation to the exact callback receives a cross-site exception. Other Host, Origin and request-header policies remain unchanged. Access tokens refresh server-side; revoked or expired authorization requires reconnecting.
+
+| Local route | Purpose |
+| --- | --- |
+| `GET /api/youtube/status` | Safe configuration/connection status |
+| `POST /api/youtube/client/import` | Register `{clientJson: string}` securely |
+| `POST /api/youtube/connect` | Begin authorization with a browser cookie |
+| `GET /api/auth/google/callback` | Validate and exchange the code |
+| `GET /api/youtube/channels` | Read own channels using `mine=true` |
+| `GET /api/youtube/uploads` | Page through an owned channel's uploads |
+| `POST /api/youtube/disconnect` | Clear local tokens and attempt revocation |
+| `POST /api/youtube/client/remove` | Remove imported client and disconnect |
+
+Disconnect clears local tokens before attempting Google grant revocation. Revocation can also affect other clients sharing this project's authorization; an unconfirmed revocation is reported. Reads consume API quota. There are no upload, deletion or comment operations. For external consent screens in **Testing**, Google can [expire refresh tokens after seven days](https://developers.google.com/identity/protocols/oauth2#expiration). Live account consent and successful Google reads must be verified separately from isolated tests.
+
 ## App integration and records
 
 The detailed contracts below are in Korean.

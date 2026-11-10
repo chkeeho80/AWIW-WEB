@@ -39,6 +39,7 @@ export function createUtilityWorkspaces({escapeHtml,toast,navigate,openModel,ope
   const updates=workspace(()=>appUpdates,owner=>owner||{render:()=>'',mount:()=>{},unmount:()=>{}},[...settingsStyles,'/src/settings-updates-v3.css'],{settings:true});
   const downloads=workspace(()=>import('./download-settings.js'),module=>module.createDownloadSettings(ownerOptions),[...settingsStyles,'/src/download-settings.css'],{settings:true});
   const connections=workspace(()=>import('./connection-settings.js'),module=>module.createConnectionSettings(ownerOptions),settingsStyles,{settings:true});
+  const youtube=workspace(()=>import('./youtube-connection-settings.js'),module=>module.createYouTubeConnectionSettings(ownerOptions),[...settingsStyles,'/src/youtube-connection-settings.css'],{settings:true});
   const ai=workspace(()=>import('./ai-connection-settings.js'),module=>module.createAiConnectionSettings(ownerOptions),[...settingsStyles,'/src/settings-ai-v3.css'],{settings:true});
   const records=workspace(()=>import('./activity.js'),module=>module.createActivity(ownerOptions),['/src/studio-activity.css']);
   return {
@@ -47,7 +48,7 @@ export function createUtilityWorkspaces({escapeHtml,toast,navigate,openModel,ope
       if(category==='tasks'||category==='activity'){
         active=records;return records.mount(target,category==='tasks'?'tasks':'history',params);
       }
-      active=({general,updates,downloads,'ai-connections':ai,civitai:connections})[leaf]||connections;
+      active=({general,updates,downloads,'ai-connections':ai,civitai:connections,youtube})[leaf]||connections;
       return active.mount(target,params);
     },
     unmount(){active?.unmount();active=null;},

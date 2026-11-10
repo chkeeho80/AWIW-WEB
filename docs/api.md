@@ -4,6 +4,27 @@
 
 외부 AI에서 AWIW를 사용하려면 [MCP 연결 안내](local-mcp.md)부터 확인하세요. 클라이언트에 실제로 제공되는 도구와 입력 형식은 현재 연결의 discovery·describe 응답을 기준으로 합니다. 문서의 예시나 예전 호출을 그대로 재사용하기 전에 현재 버전과 소유권·자료 참조를 확인하세요.
 
+## YouTube 읽기 전용 계정 연결
+
+**설정 → YouTube**에서 Google OAuth **웹 애플리케이션** 클라이언트 JSON을 등록하고 **Google 계정 연결**을 누릅니다. JSON은 파일 선택으로 한 번만 전송하며 Client ID·Client Secret과 계정 토큰은 Windows 현재 사용자 DPAPI로 보호합니다. 원본 JSON은 소스 저장소 밖에 보관하세요. 환경변수 `AWIW_GOOGLE_CLIENT_ID`와 `AWIW_GOOGLE_CLIENT_SECRET`을 함께 지정해도 됩니다. 환경변수가 있으면 JSON 가져오기보다 우선합니다. `start.cmd`는 `.env` 파일을 자동으로 읽지 않으므로 서버 프로세스에 직접 전달해야 합니다.
+
+승인된 리디렉션 URI는 정확히 `http://127.0.0.1:4173/api/auth/google/callback`입니다. 같은 브라우저에서 `http://127.0.0.1:4173/#settings/youtube`를 열어 연결을 시작하고 돌아옵니다. `localhost`·다른 포트·다른 PC 주소는 이 연결의 콜백으로 사용하지 않습니다. 서버 측 코드 교환 방식이며 Google JavaScript SDK나 승인된 JavaScript 원본 등록은 필요하지 않습니다.
+
+요청 권한은 `https://www.googleapis.com/auth/youtube.readonly` 하나입니다. 10분 안에 한 번만 사용하는 state, 브라우저에 묶인 HttpOnly·SameSite=Lax 쿠키와 S256 PKCE를 검증합니다. 외부 요청 예외는 등록된 콜백의 최상위 GET 탐색에만 적용합니다. 다른 API의 Host·Origin·요청 헤더 검사는 유지합니다. 만료된 액세스 토큰은 서버에서 갱신하며 승인이 철회·만료되면 재연결을 요청합니다.
+
+| 로컬 경로 | 기능 |
+| --- | --- |
+| `GET /api/youtube/status` | 비밀값 없는 준비·연결 상태 |
+| `POST /api/youtube/client/import` | `{clientJson: string}`으로 JSON 보안 등록 |
+| `POST /api/youtube/connect` | 인증 시작 URL·브라우저 쿠키 발급 |
+| `GET /api/auth/google/callback` | 인증 코드 검증·교환 |
+| `GET /api/youtube/channels` | `mine=true`인 본인 채널 조회 |
+| `GET /api/youtube/uploads` | 본인 채널의 업로드 목록·페이지 조회 |
+| `POST /api/youtube/disconnect` | 로컬 계정 연결 제거·Google 승인 철회 시도 |
+| `POST /api/youtube/client/remove` | 저장 클라이언트 제거·계정 연결 해제 |
+
+연결 해제 시 먼저 로컬 토큰을 제거하고 Google 승인 철회를 시도합니다. 철회는 같은 Google 프로젝트의 다른 클라이언트 승인에도 영향을 줄 수 있으며 실패 여부를 별도로 알립니다. 조회는 Google API 할당량을 사용합니다. 업로드·삭제·댓글 작성 기능은 없습니다. 외부 사용자 동의 화면이 **Testing** 상태라면 [Google 정책상 갱신 토큰이 7일 후 만료](https://developers.google.com/identity/protocols/oauth2#expiration)될 수 있습니다. 실제 계정 동의·Google 조회 성공은 격리 테스트와 별도로 확인해야 합니다.
+
 ## 전체 앱 연결과 기록
 
 - [전체 기능 MCP 계약](local-mcp-partner-2026-10-19.md): 기능별 도구, 권한과 실행 조건.

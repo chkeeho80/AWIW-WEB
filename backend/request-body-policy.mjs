@@ -1,6 +1,7 @@
 // Transport byte limits only. Owner field validation and request admission stay
 // with their existing services. Large media caps come from those owners.
 export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postprocessingJsonLimit } = {}) {
+  if (pathname === '/api/youtube/client/import') return 2 * 32 * 1024 + 1024;
   // Exact/specialized routes precede broader families. These were previously
   // selected separately at readJson(), overriding the general route policy.
   if (pathname === '/api/character-studio/pack/import') return 64 * 1024 * 1024 + 1024;

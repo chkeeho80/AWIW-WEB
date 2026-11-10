@@ -147,7 +147,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
             graphLocation: 'structuredContent.data' } }) : serialized;
         return { content: [{ type: 'text', text }, ...(image ? [image] : [])], structuredContent };
       } catch (error) {
-        const status = Number.isInteger(error?.statusCode) ? error.statusCode : (directorAuthoredWrite(name) || name.startsWith('awiw_music_video_')) && error instanceof z.ZodError ? 400 : 500;
+      const status = Number.isInteger(error?.statusCode) ? error.statusCode : (directorAuthoredWrite(name) || name.startsWith('awiw_music_video_') || name.startsWith('awiw_youtube_')) && error instanceof z.ZodError ? 400 : 500;
         const uncertain = [499, 500, 502, 503, 504].includes(status);
         const composerOperation = /^awiw_(image_edit|video|music|voice)_(generate|save)$/.exec(name);
         const recovery = ['awiw_image_generate', 'awiw_image_save'].includes(name) && (uncertain || status === 409)

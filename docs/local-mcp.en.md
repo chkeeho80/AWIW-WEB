@@ -4,6 +4,8 @@
 
 MCP (Model Context Protocol) lets an AI client call tools in another app. With it, an AI chat such as ChatGPT, Claude, or a local desktop AI app can work with your AWIW assets, composers, saved work, and management screens, **inside the permissions you grant**.
 
+YouTube's full-app tools `awiw_youtube_status`, `awiw_youtube_channels_get` and `awiw_youtube_uploads_list` read connection status, own channels and uploads after you connect the Google account in **Settings → YouTube**. Reuse `nextPageToken` for pagination (`maxResults` 1–50). The server verifies channel ownership. These tools cannot authorize, import credentials, disconnect, upload, delete or comment, and never return credentials/tokens. This Google connection is separate from external clients' MCP OAuth access to AWIW. See [YouTube connection setup](api.en.md#read-only-youtube-account-connection).
+
 > [!NOTE]
 > This is different from **SYNAVIQUE**. SYNAVIQUE brings AI conversations *into* AWIW. MCP lets an AI conversation *outside* AWIW use AWIW's tools. AWIW must be running for either one.
 

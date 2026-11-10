@@ -1,0 +1,63 @@
+/* Account setup follows the existing Settings frame; remote media stays on YouTube. */
+body.settings-page .youtube-settings .youtube-settings-grid { display:grid; grid-template-columns:minmax(300px,390px) minmax(0,1fr); flex:1; min-height:0; min-width:0; }
+body.settings-page .youtube-settings .youtube-connection-panel { min-width:0; overflow:auto; padding:0 20px; border-right:1px solid var(--line); }
+body.settings-page .youtube-settings .youtube-library-panel { min-width:0; overflow:auto; padding:20px 24px; }
+body.settings-page .youtube-settings .youtube-settings-section { padding:18px 0; border-bottom:1px solid var(--line); }
+body.settings-page .youtube-settings .youtube-settings-section:last-child { border:0; }
+body.settings-page .youtube-settings :is(h3,h4,p) { margin:0; }
+body.settings-page .youtube-settings h3 { font-size:13px; line-height:20px; }
+body.settings-page .youtube-settings .youtube-section-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; min-width:0; margin-bottom:12px; }
+body.settings-page .youtube-settings :is(.youtube-header-actions,.youtube-connect-actions) { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+body.settings-page .youtube-settings .button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:6px 10px; border-radius:6px; font-size:12px; line-height:18px; }
+body.settings-page .youtube-settings .settings-icon-button { flex:none; width:32px; padding:7px; }
+body.settings-page .youtube-settings .settings-field-note { margin:10px 0; color:var(--muted); font-size:12px; line-height:1.6; }
+body.settings-page .youtube-settings .youtube-readonly { color:var(--success,var(--muted)); font-size:11px; white-space:nowrap; }
+body.settings-page .youtube-settings .youtube-settings-facts { display:grid; gap:10px; margin:0 0 14px; font-size:12px; }
+body.settings-page .youtube-settings .youtube-settings-facts > div { display:grid; grid-template-columns:92px minmax(0,1fr); gap:10px; align-items:start; }
+body.settings-page .youtube-settings .youtube-settings-facts dt { color:var(--muted); }
+body.settings-page .youtube-settings .youtube-settings-facts dd { margin:0; overflow-wrap:anywhere; }
+body.settings-page .youtube-settings .youtube-settings-facts code { font-size:11px; line-height:1.6; }
+body.settings-page .youtube-settings .youtube-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; min-height:270px; padding:28px; color:var(--muted); text-align:center; }
+body.settings-page .youtube-settings .youtube-empty > :is(svg,img.icon) { width:28px; height:28px; }
+body.settings-page .youtube-settings .youtube-empty h3 { color:var(--ink); }
+body.settings-page .youtube-settings .youtube-empty p { max-width:420px; font-size:12px; line-height:1.6; }
+body.settings-page .youtube-settings .youtube-feedback { margin-bottom:16px; color:var(--success,var(--ink)); font-size:12px; line-height:1.6; }
+body.settings-page .youtube-settings .notice { margin-bottom:16px; font-size:12px; line-height:1.6; }
+body.settings-page .youtube-settings .youtube-channel-summary { display:grid; grid-template-columns:48px minmax(0,1fr) auto; gap:14px; padding:16px; border:1px solid var(--line); border-radius:10px; }
+body.settings-page .youtube-settings .youtube-channel-mark { display:grid; width:48px; height:48px; place-items:center; border-radius:10px; color:var(--ink); background:var(--surface-2,var(--background)); }
+body.settings-page .youtube-settings .youtube-channel-mark > :is(svg,img.icon) { width:22px; height:22px; }
+body.settings-page .youtube-settings .youtube-channel-copy { min-width:0; }
+body.settings-page .youtube-settings .youtube-channel-copy h3 { font-size:16px; }
+body.settings-page .youtube-settings .youtube-channel-copy > p { margin-top:6px; color:var(--muted); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+body.settings-page .youtube-settings .youtube-channel-description { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+body.settings-page .youtube-settings .youtube-channel-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-column:2/-1; gap:16px; margin:0; }
+body.settings-page .youtube-settings .youtube-channel-stats dt { color:var(--muted); font-size:11px; }
+body.settings-page .youtube-settings .youtube-channel-stats dd { margin:5px 0 0; font-size:16px; font-weight:600; }
+body.settings-page .youtube-settings .youtube-channel-choice { display:flex; align-items:center; gap:10px; margin-bottom:14px; color:var(--muted); font-size:12px; }
+body.settings-page .youtube-settings .youtube-channel-choice select { flex:1; max-width:420px; min-height:32px; padding:6px 9px; border:1px solid var(--line); border-radius:6px; color:var(--ink); background:var(--surface); }
+body.settings-page .youtube-settings .youtube-upload-section { margin-top:22px; }
+body.settings-page .youtube-settings .youtube-results-empty { padding:20px 0; color:var(--muted); font-size:12px; }
+body.settings-page .youtube-settings .youtube-upload-list { border-top:1px solid var(--line); }
+body.settings-page .youtube-settings .youtube-upload-row { display:grid; grid-template-columns:36px minmax(0,1fr) auto; align-items:center; gap:12px; min-height:68px; padding:12px 0; border-bottom:1px solid var(--line); }
+body.settings-page .youtube-settings .youtube-upload-icon { display:grid; place-items:center; width:36px; height:36px; border-radius:7px; color:var(--muted); background:var(--surface-2,var(--background)); }
+body.settings-page .youtube-settings .youtube-upload-row h4 { overflow:hidden; font-size:12px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+body.settings-page .youtube-settings .youtube-upload-row p { display:flex; flex-wrap:wrap; gap:12px; margin-top:7px; color:var(--muted); font-size:11px; }
+body.settings-page .youtube-settings .youtube-pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; color:var(--muted); font-size:12px; }
+body.settings-page .youtube-settings .youtube-pagination > div { display:flex; gap:8px; }
+.youtube-disconnect-dialog { width:min(420px,calc(100vw - 40px)); padding:22px; border:1px solid var(--line); border-radius:12px; color:var(--ink); background:var(--surface); }
+.youtube-disconnect-dialog::backdrop { background:rgb(0 0 0 / 45%); }
+.youtube-disconnect-dialog h2 { margin:0; font-size:16px; }
+.youtube-disconnect-dialog p { margin:14px 0 20px; font-size:13px; line-height:1.6; color:var(--muted); }
+.youtube-disconnect-dialog > div { display:flex; justify-content:flex-end; gap:8px; }
+@media(max-width:1100px) {
+  body.settings-page .youtube-settings .youtube-settings-grid { grid-template-columns:minmax(260px,320px) minmax(0,1fr); }
+  body.settings-page .youtube-settings .youtube-connection-panel { padding:0 16px; }
+  body.settings-page .youtube-settings .youtube-library-panel { padding:18px; }
+}
+@media(max-width:760px) {
+  body.settings-page .youtube-settings .youtube-settings-grid { display:block; overflow:auto; }
+  body.settings-page .youtube-settings .youtube-connection-panel { border:0; border-bottom:1px solid var(--line); overflow:visible; }
+  body.settings-page .youtube-settings .youtube-library-panel { overflow:visible; }
+  body.settings-page .youtube-settings .youtube-settings-help { display:none; }
+  body.settings-page .youtube-settings .youtube-channel-stats { grid-column:1/-1; }
+}
