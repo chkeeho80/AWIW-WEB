@@ -77,7 +77,7 @@ Current transcription timing covers the whole input, not words or utterances. Se
 
 ## Director
 
-Film and AI Influencer have a separate [Director guide](director.en.md). Music Video and Radio Drama expose retained work for reading; new production remains on hold.
+Film, AI Influencer and Music Video have a separate [Director guide](director.en.md). Music Video supports scene editing, generation, take selection and assembly with a saved song as the original soundtrack. Radio Drama exposes retained work for reading; new production remains on hold.
 
 ## Finish with Edit
 

@@ -173,13 +173,23 @@ nodes. Facial identity, acting, dialogue, and sound quality are not guaranteed.
 **Film** is experimental. The older local automatic production paths remain
 paused; this is separate from the connected director-AI workflow below.
 
-**Music Video and Radio Drama** provide read-only workspaces for retained work,
-scenes or scripts, and linked media. New production remains paused. Opening a
-blank workspace or saved work does not start generation or recovery. Existing
-work, media, and retained server functions are preserved; saved media also remain
-accessible through Library. The retained `AWIWRadioSpeech` server node is not a
-required built-in ComfyUI node. Playback of saved audio does not mean that new
-radio generation or voice audition is available from these workspaces.
+**Music Video** uses a saved song's duration and timeline for its waveform,
+sections, lyrics and cuts. Set approved character references, edit scene lengths
+and prompts, choose performance or lyric imagery, generate the needed scenes and
+select their takes. Save the assembly with the original soundtrack and reopen it
+through Library. Beat and lyric positions are estimates, not precise word-level
+alignment. Supported H3/FastH3 settings accept a 2–15-second song slice per scene
+as a lip-sync audio guide. Scene-writing assistance uses a prepared local AI;
+Music Video production through MCP is not yet supported. Opening work does not
+generate anything, and writing or saving success does not establish acting,
+lip-sync or identity quality. See the [Director guide](director.en.md#music-video).
+
+**Radio Drama** provides a read-only workspace for retained scripts and linked
+audio; new production remains paused. Opening work starts neither generation nor
+recovery. Existing work, media and retained server functions are preserved, and
+saved media remain accessible through Library. The retained `AWIWRadioSpeech`
+server node is not a required built-in ComfyUI node. Playback of saved audio does
+not establish new radio-generation or voice-audition support.
 
 Film production uses a connected director AI through MCP, including the app's work-specific chat. The Film workspace shows the conversation, production map, progress, previews, results and feedback. Opening an existing work does not rewrite its plan or authoring format.
 

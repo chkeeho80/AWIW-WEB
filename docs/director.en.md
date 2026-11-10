@@ -8,7 +8,8 @@
 | --- | --- |
 | AI Influencer | Create character-based videos manually or with AI, choose per-cut takes and assemble a short |
 | Film | Experimental production with a connected director AI, story, references, scenes and results |
-| Music Video / Radio Drama | Read-only retained work and linked media; new production on hold |
+| Music Video | Edit and generate scenes on a saved song's timeline, choose takes and save with the original soundtrack |
+| Radio Drama | Read-only retained work and linked media; new production on hold |
 
 ## Prepare and continue work
 
@@ -16,7 +17,7 @@ Image/video production needs the intended ComfyUI environment and models. Prepar
 
 Start with a blank workbench; returning within the same app view resumes current work. Use the top work menu for new or saved work. Opening a workspace alone does not generate anything.
 
-AI chat requires an installed, subscription-authenticated supported CLI. Manual AI Influencer production works without that connection. See [AI connection preparation](synavique.en.md) for account and permission conditions.
+AI chat requires an installed, subscription-authenticated supported CLI. Manual AI Influencer and Music Video production work without that connection. Music Video's scene-writing assistance uses a separately prepared local AI. See [AI connection preparation](synavique.en.md) for account and permission conditions.
 
 ## AI Influencer
 
@@ -49,9 +50,21 @@ Select material on the production map to inspect its connections and right-hand 
 
 Opening existing work does not replace its plan, model or authoring format. Scene continuity, color, identity, sound and long-form quality are not guaranteed. See [Current support](current-support.en.md) and the [Film production contract](director-mcp-film.md), currently documented in Korean.
 
-## Music Video and Radio Drama
+## Music Video
 
-Choose retained work to inspect its scenes or script and linked video/audio. Do not assume these screens offer new production, automatic song analysis or automatic cast generation.
+Choose an audio asset from Library to create work based on the actual song duration. The song, waveform, sections, lyrics and scenes share one timeline.
+
+1. Choose the song and inspect estimated beats, bars and lyric positions.
+2. Set approved character references and visual direction, then lay out scenes. Adjust cut boundaries and lengths, or split and merge scenes.
+3. Choose performance or lyric imagery for each scene and write its prompt. A prepared local AI can write scenes or suggest revisions.
+4. Generate or regenerate the needed scenes and choose their takes. **Lip sync** on supported H3/FastH3 settings passes the scene's slice of the original song as an audio guide.
+5. Inspect the selected cuts in the timeline preview and use **Save with the song** to assemble and save with the original soundtrack. Reopen the finished video through Library.
+
+Beat and lyric positions are estimates, not precise word-level alignment. The lip-sync audio guide covers 2–15 seconds per scene; inspect lip movement, identity and direction in the result. Local scene-writing assistance is separate from external MCP; Music Video production through MCP is not yet supported. Closing a work tab does not delete the work, and a dedicated Trash/delete flow is not available.
+
+## Radio Drama
+
+Inspect the script and linked audio of retained work; new production remains on hold. Do not assume this workspace offers automatic cast generation or new speech production.
 
 Opening a blank workspace or saved work starts neither generation nor recovery. Existing files remain accessible through Library; retained server functions do not establish new-production support in these screens.
 

@@ -77,7 +77,7 @@ Transcribe에서는 파일·오디오 자산을 고르거나 마이크로 녹음
 
 ## 디렉터
 
-Film과 AI Influencer는 [Director 사용 안내](director.md)로 분리했습니다. Music Video와 Radio Drama는 저장 작업을 읽는 범위이며 새 제작은 보류 상태입니다.
+Film·AI Influencer·Music Video는 [Director 사용 안내](director.md)로 분리했습니다. Music Video는 저장된 곡을 기준으로 장면 편집·생성·테이크 선택과 원곡을 유지하는 조립·저장을 제공합니다. Radio Drama는 저장 작업을 읽는 범위이며 새 제작은 보류 상태입니다.
 
 ## Edit에서 마무리하기
 
