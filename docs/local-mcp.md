@@ -4,9 +4,11 @@ MCP 서버의 도구 목록과 제공 범위는 현재 앱 factory와 선택한 
 
 ChatGPT·Claude 웹과 로컬 stdio의 **AWIW 전체 기능 사용**(`app-use`)은 [Partner MCP 안내](local-mcp-partner-2026-10-19.md)를 참고한다. 설정·로그·Comfy 관리·등록 환경의 로컬 콘솔 명령·Civitai·자산·컴포저를 같은 앱 권한으로 연결한다. 도구 목록은 실제 factory에서 계산하며, 현재 연결의 discovery·describe 응답으로 확인한다. 관리형 ChatGPT 터널과 인증된 Claude 전체 앱 연결의 삭제·설치·외부 전송·콘솔 명령 등은 정확한 작업·인자를 기존 보호 실행 경로로 접수하며, 로컬 AWIW의 승인 버튼을 다시 누르지 않는다. 확인창 표시는 채팅 서비스의 **매번 확인 / Always allow** 정책을 따르고, 서버 기록이 사람의 개별 클릭이나 채팅 원문을 증명하지는 않는다. 직접 등록한 로컬 stdio는 기존 로컬 실행 확인 방식을 기본으로 유지한다. 최초 OAuth 연결 승인은 실행 확인과 별개이며 기존 방식을 유지한다. 기존 조회·창작 토큰은 자동으로 전체 앱 권한으로 확대되지 않으며, 기존 주소·등록을 유지한 채 전체 앱 권한으로 한 번 전환한다. 이후 같은 앱 권한으로 추가되는 도구에는 새 scope가 필요하지 않지만 서비스의 도구 목록 Refresh는 필요할 수 있다. 기존 로컬 기본·startup 옵션은 그대로 유지한다.
 
-## YouTube 계정 조회
+## YouTube 계정 조회와 보호된 관리
 
-**설정 → YouTube**에서 본인 Google 계정을 먼저 연결하면 전체 앱 연결의 `awiw_youtube_status`, `awiw_youtube_channels_get`, `awiw_youtube_uploads_list`로 연결 상태·본인 채널·업로드 목록을 읽습니다. `nextPageToken`을 그대로 사용해 다음 페이지를 조회하며 `maxResults`는 1~50입니다. 채널 ID를 지정해도 서버에서 본인 소유 여부를 확인합니다. 조회 도구가 OAuth 시작·JSON 가져오기·연결 해제를 대신하지 않으며 토큰이나 클라이언트 비밀값은 반환하지 않습니다. 업로드·삭제·댓글 작성 도구는 없습니다. 이 Google 계정 연결은 외부 AI가 AWIW에 연결하는 기존 MCP OAuth와 별개입니다. [연결 설정과 API 경로](api.md#youtube-읽기-전용-계정-연결)를 참고하세요.
+**설정 → YouTube**에서 연결한 계정의 `awiw_youtube_*` 도구는 같은 앱 서비스를 사용합니다. 읽기 도구는 상태·본인 채널/업로드·Analytics·영상 정보·재생목록/항목·댓글/답글·작업 상태·자산 연결을 제공합니다. OAuth 시작·JSON 등록은 로컬 설정에서 진행하며 토큰/비밀값은 반환하지 않습니다. 이 연결은 외부 AI가 AWIW에 접속하는 MCP OAuth와 별개입니다. [설정과 최소 권한](api.md#youtube-계정-연결과-채널-관리)을 참고하세요.
+
+보호된 변경 도구는 `awiw_youtube_video_upload`, `awiw_youtube_video_update`, `awiw_youtube_playlist_create`, `awiw_youtube_playlist_video_add`, `awiw_youtube_playlist_video_remove`, `awiw_youtube_comment_reply`입니다. 평소 채팅에서 실행을 확인하는 연결이라도 YouTube 변경은 **AWIW 안에서 정확한 대상·본문·공개 상태를 승인**해야 합니다. AI가 자신의 요청을 승인할 수 없습니다. 업로드 기본값은 비공개이며 재생목록 항목 제거는 영상 자체를 보존합니다. 같은 `approvalRequestId`로 `awiw_operation_get`을 조회하고, 반환된 `jobId`로 `awiw_youtube_job_get`을 읽으세요. 결과가 불확실하다고 새 ID로 변경을 반복하지 마세요. 영상 삭제 도구는 없습니다.
 
 ## 기존 앱에 연결하기
 

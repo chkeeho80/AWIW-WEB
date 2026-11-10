@@ -3,6 +3,7 @@ import { sanitizeMcpActor } from './actor.mjs';
 import { randomUUID } from 'node:crypto';
 import { directorMcpPublicError, isDirectorMcpErrorPath, DIRECTOR_MCP_ERROR_MAX_BYTES } from '../backend/director-mcp-errors.mjs';
 import { directorTimingContext } from '../backend/director-timing.mjs';
+import { youtubeMcpPublicError, isYouTubeMcpErrorPath, YOUTUBE_MCP_ERROR_MAX_BYTES } from './youtube-public-errors.mjs';
 const internalErrors = new WeakSet();
 const timingUuid = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const timingCallId = new RegExp('^' + timingUuid + '$');
@@ -192,17 +193,18 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
           const retryAfterMs = mcpRetryAfterMs(response.headers.get('retry-after'));
           if (retryAfterMs !== undefined) Object.assign(error, { retryAfterMs });
         }
-        // Only explicit local Director codes and typed identifiers may cross.
+        // Only explicit local domain codes and typed identifiers may cross.
         // Provider prose, paths and unknown error details remain opaque.
         const directorWrite = path === '/api/director/mcp/projects' || /^\/api\/director\/mcp\/projects\/[A-Za-z0-9][A-Za-z0-9_-]{0,199}\/plan$/.test(path);
         const directorEndpoint = isDirectorMcpErrorPath(path);
+        const youtubeEndpoint = isYouTubeMcpErrorPath(path);
         const validationHint = path === '/api/mcp-composers/video/generate' ? composerValidationHint : directorWrite ? directorValidationHint : null;
-        if ((directorEndpoint || response.status === 400 && method === 'POST' && validationHint)
+        if ((directorEndpoint || youtubeEndpoint || response.status === 400 && method === 'POST' && validationHint)
           && /^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')
           && response.body?.getReader) {
           const length = response.headers.get('content-length');
-          const errorLimit = directorEndpoint ? DIRECTOR_MCP_ERROR_MAX_BYTES : 8192;
-          const boundedError = directorEndpoint || directorWrite ? length === null || /^\d+$/.test(length) && Number(length) <= errorLimit : Number(length ?? 0) <= errorLimit;
+          const errorLimit = directorEndpoint ? DIRECTOR_MCP_ERROR_MAX_BYTES : youtubeEndpoint ? YOUTUBE_MCP_ERROR_MAX_BYTES : 8192;
+          const boundedError = directorEndpoint || directorWrite || youtubeEndpoint ? length === null || /^\d+$/.test(length) && Number(length) <= errorLimit : Number(length ?? 0) <= errorLimit;
           if (boundedError) try {
             reader = response.body.getReader();
             const chunks = []; let bytes = 0, complete = false;
@@ -218,6 +220,8 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
               if (hint) error.validation = hint;
               const projected = directorMcpPublicError(value?.error, { path, status: response.status });
               if (projected) error.director = projected;
+              const youtube = youtubeMcpPublicError(value?.error, { path, status: response.status });
+              if (youtube) error.youtube = youtube;
             }
           } catch { /* Malformed or untrusted errors keep the generic status. */ }
         }

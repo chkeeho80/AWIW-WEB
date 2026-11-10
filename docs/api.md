@@ -4,26 +4,42 @@
 
 외부 AI에서 AWIW를 사용하려면 [MCP 연결 안내](local-mcp.md)부터 확인하세요. 클라이언트에 실제로 제공되는 도구와 입력 형식은 현재 연결의 discovery·describe 응답을 기준으로 합니다. 문서의 예시나 예전 호출을 그대로 재사용하기 전에 현재 버전과 소유권·자료 참조를 확인하세요.
 
-## YouTube 읽기 전용 계정 연결
+## YouTube 계정 연결과 채널 관리
 
 **설정 → YouTube**에서 Google OAuth **웹 애플리케이션** 클라이언트 JSON을 등록하고 **Google 계정 연결**을 누릅니다. JSON은 파일 선택으로 한 번만 전송하며 Client ID·Client Secret과 계정 토큰은 Windows 현재 사용자 DPAPI로 보호합니다. 원본 JSON은 소스 저장소 밖에 보관하세요. 환경변수 `AWIW_GOOGLE_CLIENT_ID`와 `AWIW_GOOGLE_CLIENT_SECRET`을 함께 지정해도 됩니다. 환경변수가 있으면 JSON 가져오기보다 우선합니다. `start.cmd`는 `.env` 파일을 자동으로 읽지 않으므로 서버 프로세스에 직접 전달해야 합니다.
 
 승인된 리디렉션 URI는 정확히 `http://127.0.0.1:4173/api/auth/google/callback`입니다. 같은 브라우저에서 `http://127.0.0.1:4173/#settings/youtube`를 열어 연결을 시작하고 돌아옵니다. `localhost`·다른 포트·다른 PC 주소는 이 연결의 콜백으로 사용하지 않습니다. 서버 측 코드 교환 방식이며 Google JavaScript SDK나 승인된 JavaScript 원본 등록은 필요하지 않습니다.
 
-요청 권한은 `https://www.googleapis.com/auth/youtube.readonly` 하나입니다. 10분 안에 한 번만 사용하는 state, 브라우저에 묶인 HttpOnly·SameSite=Lax 쿠키와 S256 PKCE를 검증합니다. 외부 요청 예외는 등록된 콜백의 최상위 GET 탐색에만 적용합니다. 다른 API의 Host·Origin·요청 헤더 검사는 유지합니다. 만료된 액세스 토큰은 서버에서 갱신하며 승인이 철회·만료되면 재연결을 요청합니다.
+기본 권한은 `youtube.readonly`입니다. Analytics는 `yt-analytics.readonly`, 업로드만 사용하면 `youtube.upload`, 영상 정보·재생목록·댓글 관리는 `youtube.force-ssl`을 선택적으로 추가합니다. 관리 권한이 있으면 별도 업로드 권한을 중복 요청하지 않습니다. 필요한 기능을 선택한 뒤 재연결해 Google에서 직접 동의하세요. 기존 읽기 연결은 권한을 추가하기 전에도 유지됩니다. 앱이 영상 삭제 기능을 제공하지 않아도 Google의 관리 권한 문구에는 더 넓은 기능이 포함될 수 있습니다.
+
+10분 안에 한 번만 사용하는 state, 브라우저에 묶인 HttpOnly·SameSite=Lax 쿠키와 S256 PKCE를 검증합니다. 외부 요청 예외는 등록된 콜백의 최상위 GET 탐색에만 적용합니다. 다른 API의 Host·Origin·요청 헤더 검사는 유지합니다. 만료된 액세스 토큰은 서버에서 갱신하며 승인이 철회·만료되면 재연결을 요청합니다.
 
 | 로컬 경로 | 기능 |
 | --- | --- |
 | `GET /api/youtube/status` | 비밀값 없는 준비·연결 상태 |
 | `POST /api/youtube/client/import` | `{clientJson: string}`으로 JSON 보안 등록 |
-| `POST /api/youtube/connect` | 인증 시작 URL·브라우저 쿠키 발급 |
+| `POST /api/youtube/connect` | 선택적 `{features:["analytics","upload","manage"]}`에 맞는 인증 시작 URL·브라우저 쿠키 발급 |
 | `GET /api/auth/google/callback` | 인증 코드 검증·교환 |
 | `GET /api/youtube/channels` | `mine=true`인 본인 채널 조회 |
 | `GET /api/youtube/uploads` | 본인 채널의 업로드 목록·페이지 조회 |
+| `GET /api/youtube/analytics` | `report`, `startDate`, `endDate`, 선택적 `channelId`·`videoIds`로 기간 통계 조회 |
+| `GET /api/youtube/videos/:videoId` | 소유한 영상의 수정 가능한 정보 조회 |
+| `GET /api/youtube/playlists`, `/playlist-items` | 본인 재생목록·선택 목록의 항목 조회 |
+| `GET /api/youtube/comments`, `/comment-replies` | 본인 영상의 댓글·답글 조회 |
+| `GET /api/youtube/jobs`, `/jobs/:jobId`, `/links` | 실행 상태·불확실한 결과·자산/영상 연결 조회 |
+| `POST /api/youtube/mutations/review` | `{action,input}`의 실제 대상 확인. 외부 변경은 하지 않음 |
 | `POST /api/youtube/disconnect` | 로컬 계정 연결 제거·Google 승인 철회 시도 |
 | `POST /api/youtube/client/remove` | 저장 클라이언트 제거·계정 연결 해제 |
 
-연결 해제 시 먼저 로컬 토큰을 제거하고 Google 승인 철회를 시도합니다. 철회는 같은 Google 프로젝트의 다른 클라이언트 승인에도 영향을 줄 수 있으며 실패 여부를 별도로 알립니다. 조회는 Google API 할당량을 사용합니다. 업로드·삭제·댓글 작성 기능은 없습니다. 외부 사용자 동의 화면이 **Testing** 상태라면 [Google 정책상 갱신 토큰이 7일 후 만료](https://developers.google.com/identity/protocols/oauth2#expiration)될 수 있습니다. 실제 계정 동의·Google 조회 성공은 격리 테스트와 별도로 확인해야 합니다.
+Analytics는 요약·일별·영상별 비교·시청자 유지율·유입 경로를 지원합니다. `videoIds`는 쉼표로 구분한 본인 영상 최대 20개이며 유지율은 정확히 1개를 선택합니다. 기간은 최대 3660일, 영상 순위는 최대 200행입니다. 시청 시간은 분, 평균 시청 지속 시간은 초입니다. 응답의 `no_data`, 누락 값, 최근 데이터 지연·개인정보 보호 제한을 실제 측정값 0으로 해석하지 마세요. 수익 권한은 요청하지 않습니다.
+
+외부 변경은 영상 업로드·선택한 정보/공개 상태 수정, 재생목록 생성·영상 추가·항목 제거, 댓글 답글 작성으로 한정합니다. 화면과 MCP 모두 기존 `/api/mcp/operations/request`로 정확한 대상·본문·공개 상태를 준비한 뒤 사용자가 AWIW에서 승인해야 실행합니다. 채팅의 Always allow 설정으로 이 승인을 생략할 수 없습니다. 일반 호출이나 `approved:true`는 권한 증명이 아닙니다. 승인 당시의 원격 정보·자산 파일이 바뀌면 실행하지 않습니다. 영상 삭제·댓글 삭제·재생목록 자체 삭제는 없습니다.
+
+업로드는 등록된 AWIW 영상 자산을 선택하며 기본 공개 상태는 **비공개**입니다. 성공 후 원래 자산 ID와 YouTube 영상 ID를 연결합니다. 승인된 변경은 `jobId`로 추적하며 같은 승인/작업 ID를 유지하세요. 네트워크 오류·재시작으로 결과가 불확실하면 새 ID로 자동 재시도하지 않습니다. 읽기는 일시적 오류만 제한적으로 다시 시도하고, 할당량·권한 오류는 별도로 표시합니다. API 할당량과 Google 프로젝트 상태에 따른 업로드 제약은 계속 적용됩니다.
+
+연결 해제 시 먼저 로컬 토큰을 제거하고 Google 승인 철회를 시도합니다. 철회는 같은 Google 프로젝트의 다른 클라이언트 승인에도 영향을 줄 수 있으며 실패 여부를 별도로 알립니다. 외부 사용자 동의 화면이 **Testing** 상태라면 [Google 정책상 갱신 토큰이 7일 후 만료](https://developers.google.com/identity/protocols/oauth2#expiration)될 수 있습니다. 실제 계정 동의·Google 조회·승인한 외부 변경의 성공은 격리 테스트와 별도로 확인해야 합니다.
+
+업로드 파일은 최대 32 GiB이며 8 MiB 단위로 전송합니다. 불확실한 업로드의 동일 작업을 조회하면 원래의 암호화된 업로드 세션에 완료 여부만 물을 수 있으며 파일 재전송이나 새 업로드를 자동으로 시작하지 않습니다. 작업 장부는 최대 10,000건·32 MiB로, 한도에 도달하면 기존 요청 ID를 지우는 대신 새 변경을 거절합니다. 활성 변경 중에는 계정 교체·연결 해제를 할 수 없습니다. 재생목록 영상 추가와 답글 작성은 실행 직전에 대상을 다시 확인하지만 Google이 부모 항목에 대한 원자적 변경 조건을 제공하지 않는 한 원격 동시 변경을 완전히 막을 수는 없습니다.
 
 ## 전체 앱 연결과 기록
 

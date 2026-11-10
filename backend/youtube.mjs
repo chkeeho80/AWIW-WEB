@@ -1,10 +1,18 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createYouTubeCredentials } from './youtube-credentials.mjs';
+import { createYouTubeChannelManagement } from './youtube-channel-management.mjs';
+import { isMcpOperationExecution } from './mcp-operations.mjs';
 
 export const YOUTUBE_CALLBACK_PATH = '/api/auth/google/callback';
 export const YOUTUBE_REDIRECT_URI = 'http://127.0.0.1:4173' + YOUTUBE_CALLBACK_PATH;
 export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+export const YOUTUBE_ANALYTICS_SCOPE = 'https://www.googleapis.com/auth/yt-analytics.readonly';
+export const YOUTUBE_UPLOAD_SCOPE = 'https://www.googleapis.com/auth/youtube.upload';
+export const YOUTUBE_MANAGE_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl';
+const SCOPES = [YOUTUBE_SCOPE,YOUTUBE_ANALYTICS_SCOPE,YOUTUBE_UPLOAD_SCOPE,YOUTUBE_MANAGE_SCOPE];
+const FEATURES = {analytics:YOUTUBE_ANALYTICS_SCOPE,upload:YOUTUBE_UPLOAD_SCOPE,manage:YOUTUBE_MANAGE_SCOPE};
 const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN = 'https://oauth2.googleapis.com/token';
 const REVOKE = 'https://oauth2.googleapis.com/revoke';
@@ -22,10 +30,10 @@ const errorDefinitions = {
   youtube_environment_invalid:[409,'Set both Google client environment variables correctly, or remove both and import a web client JSON.'],
   youtube_environment_managed:[409,'The Google client is configured by environment variables. Remove those variables before importing or removing a client.'],
   youtube_invalid_client:[400,'Choose a valid Google OAuth web application JSON with the exact AWIW redirect URI.'],
-  youtube_auth_required:[401,'Connect the YouTube account again to authorize channel reads.'],
+  youtube_auth_required:[401,'Connect the YouTube account again to authorize this feature.'],
   youtube_invalid_state:[400,'This Google connection request is invalid, expired or belongs to another browser. Start Connect again.'],
   youtube_authorization_denied:[400,'Google account authorization was not granted.'],
-  youtube_scope_mismatch:[403,'Google did not grant exactly the requested YouTube read-only permission. Connect again.'],
+  youtube_scope_mismatch:[403,'Google did not grant the requested YouTube feature permissions. Connect again.'],
   youtube_token_exchange_failed:[502,'Google authorization could not be completed. Start Connect again.'],
   youtube_network:[502,'Google could not be reached. Check the connection and try the read again.'],
   youtube_quota_exceeded:[429,'The YouTube API quota or request limit was reached. Try again later.'],
@@ -40,6 +48,20 @@ const errorDefinitions = {
   youtube_canceled:[499,'The YouTube operation was canceled.'],
   youtube_closed:[503,'The YouTube connection service is closing.'],
   youtube_method_not_allowed:[405,'Use the supported method for this YouTube endpoint.'],
+  youtube_scope_required:[403,'Reconnect YouTube with the optional permission needed for this feature.'],
+  youtube_approval_required:[403,'Approve this exact YouTube change in the local AWIW confirmation dialog.'],
+  youtube_review_stale:[409,'The reviewed YouTube target or local video changed. Prepare a new review.'],
+  youtube_asset_changed:[409,'The registered local video changed. Select and review it again.'],
+  youtube_asset_invalid:[400,'Choose an available registered AWIW video asset.'],
+  youtube_job_busy:[409,'Finish the active YouTube change before changing the account connection.'],
+  youtube_operation_conflict:[409,'This operation ID belongs to a different YouTube change. Read its original job.'],
+  youtube_upload_uncertain:[502,'The upload outcome is uncertain. Inspect this same job; do not create another upload.'],
+  youtube_mutation_uncertain:[502,'The YouTube change outcome is uncertain. Inspect its original job before taking another action.'],
+  youtube_channel_selection_required:[409,'Reconnect Google to one selected YouTube channel before creating channel content.'],
+  youtube_not_found:[404,'The requested YouTube item or local job was not found.'],
+  youtube_analytics_unsupported:[400,'This Analytics report is not supported for the selected channel or time range.'],
+  youtube_job_capacity:[409,'The retained YouTube operation journal reached its 10000-operation or 32 MiB limit. Preserve it before archiving; old operation IDs must not be reused.'],
+  youtube_comments_disabled:[409,'Comments are disabled or unavailable for this YouTube video.'],
 };
 const fail = code => { const definition = errorDefinitions[code] || errorDefinitions.youtube_api_error; return Object.assign(new Error(definition[1]), { statusCode: definition[0], code:errorDefinitions[code] ? code : 'youtube_api_error' }); };
 const safeError = error => fail(errorDefinitions[error?.code] ? error.code : 'youtube_api_error');
@@ -68,8 +90,18 @@ function queryValues(query, allowed) {
 }
 function scope(value, fallback = YOUTUBE_SCOPE) {
   const selected = value === undefined ? fallback : value;
-  if (typeof selected !== 'string' || new Set(selected.trim().split(/\s+/)).size !== 1 || selected.trim() !== YOUTUBE_SCOPE) throw fail('youtube_scope_mismatch');
-  return YOUTUBE_SCOPE;
+  if (typeof selected !== 'string') throw fail('youtube_scope_mismatch');
+  const granted = new Set(selected.trim().split(/\s+/));
+  if ([...granted].some(item=>!SCOPES.includes(item)) || !granted.has(YOUTUBE_SCOPE) && !granted.has(YOUTUBE_MANAGE_SCOPE)) throw fail('youtube_scope_mismatch');
+  return SCOPES.filter(item=>granted.has(item)).join(' ');
+}
+function featureScopes(features) {
+  if (!Array.isArray(features) || features.length > 3 || new Set(features).size !== features.length || features.some(value=>!Object.hasOwn(FEATURES,value))) throw fail('youtube_invalid_request');
+  return scope([YOUTUBE_SCOPE,...features.filter(value=>value!=='upload'||!features.includes('manage')).map(value=>FEATURES[value])].join(' '));
+}
+function capabilities(granted) {
+  const values = new Set((granted || '').split(' ')), manage = values.has(YOUTUBE_MANAGE_SCOPE);
+  return {read:values.has(YOUTUBE_SCOPE)||manage,analytics:values.has(YOUTUBE_ANALYTICS_SCOPE),upload:values.has(YOUTUBE_UPLOAD_SCOPE)||manage,manage};
 }
 const clean = (value, maximum) => typeof value === 'string' ? value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,'').slice(0,maximum) : '';
 const iso = value => { const parsed = Date.parse(value); return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null; };
@@ -99,12 +131,13 @@ const cookie = (value, seconds) => `${COOKIE}=${value}; Path=${YOUTUBE_CALLBACK_
 const noStore = {'Cache-Control':'no-store','Pragma':'no-cache','Referrer-Policy':'no-referrer'};
 
 export async function createYouTubeService({ dataDir, env = process.env, fetchImpl = fetch, now = Date.now,
-  platform = process.platform, protect, unprotect, oauthTtlMs = 600000, requestTimeoutMs = 15000 } = {}) {
+  platform = process.platform, protect, unprotect, oauthTtlMs = 600000, requestTimeoutMs = 15000, resolveVideoAsset } = {}) {
   if (!dataDir || typeof fetchImpl !== 'function' || typeof now !== 'function' || !Number.isFinite(oauthTtlMs) || oauthTtlMs < 1000 || oauthTtlMs > 600000
     || !Number.isFinite(requestTimeoutMs) || requestTimeoutMs < 1 || requestTimeoutMs > 60000) throw new TypeError('Use supported YouTube service options.');
   const storage = await createYouTubeCredentials({directory:join(dataDir,'youtube'),platform,...(protect?{protect}:{}),...(unprotect?{unprotect}:{})});
-  const requests = new Set(), pendingStates = new Map();
-  let imported = null, tokens = null, epoch = 0, refresh = null, lastError = null, closed = false, controlBusy = false, tail = Promise.resolve();
+  const requests = new Set(), pendingStates = new Map(), authorizationContexts = new WeakMap(), mutationPermits = new WeakMap();
+  let management;
+  let imported = null, tokens = null, epoch = 0, refresh = null, lastError = null, closed = false, controlBusy = false, admissions = 0, tail = Promise.resolve();
   const assertOpen = () => { if (closed) throw fail('youtube_closed'); };
   const assertEpoch = expected => { assertOpen(); if (expected !== epoch) throw fail('youtube_canceled'); };
   const commit = operation => { const task = tail.then(operation); tail = task.catch(() => {}); return task; };
@@ -121,22 +154,23 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
     const saved = await storage.read('tokens'), configured = environmentClient() || imported;
     if (saved && configured && plain(saved) && saved.version === 1 && saved.clientIdentity === clientIdentity(configured) && secretText(saved.accessToken)
       && (saved.refreshToken === null || secretText(saved.refreshToken)) && Number.isFinite(saved.expiresAt) && (!saved.refreshExpiresAt || Number.isFinite(saved.refreshExpiresAt))) {
-      scope(saved.scope); tokens = saved;
+      scope(saved.scope); tokens = {...saved,connectionId:typeof saved.connectionId==='string'&&/^(?:[A-Za-z0-9_-]{43}|[a-f0-9]{64})$/.test(saved.connectionId)?saved.connectionId:digest(saved.clientIdentity+'\0'+(saved.refreshToken||saved.accessToken))};
     }
   } catch { lastError = 'youtube_storage_unavailable'; }
   function status() {
     let configured = null, environment = env.AWIW_GOOGLE_CLIENT_ID !== undefined || env.AWIW_GOOGLE_CLIENT_SECRET !== undefined, errorCode = lastError;
     try { const value = environmentClient(); environment = Boolean(value); configured = value || imported; } catch (error) { errorCode = error.code; }
     const matches = configured && tokens?.clientIdentity === clientIdentity(configured), usable = matches && (tokens.expiresAt > now() || tokens.refreshToken && (!tokens.refreshExpiresAt || tokens.refreshExpiresAt > now()));
-    return {configured:Boolean(configured),connected:Boolean(usable),busy:controlBusy,credentialSource:environment?'environment':imported?'secure-store':'none',storage:platform==='win32'&&(configured || tokens)?'windows-dpapi':tokens?'session':'none',scope:YOUTUBE_SCOPE,redirectUri:YOUTUBE_REDIRECT_URI,
+    const granted = usable ? scope(tokens.scope) : '', available = capabilities(granted);
+    return {configured:Boolean(configured),connected:Boolean(usable),busy:controlBusy||admissions>0,credentialSource:environment?'environment':imported?'secure-store':'none',storage:platform==='win32'&&(configured || tokens)?'windows-dpapi':tokens?'session':'none',scope:tokens?.scope || YOUTUBE_SCOPE,grantedScopes:granted?granted.split(' '):[],capabilities:available,redirectUri:YOUTUBE_REDIRECT_URI,
       expiresAt:matches?new Date(tokens.expiresAt).toISOString():null,refreshAvailable:Boolean(matches&&tokens.refreshToken),reauthorizationRequired:Boolean(configured && (tokens && !usable || ['youtube_auth_required','youtube_scope_mismatch'].includes(lastError))),...(errorCode?{errorCode}:{})};
   }
-  async function remote(url, options = {}, signal, maximum = 1048576) {
+  async function remote(url, options = {}, signal, maximum = 1048576, timeoutMs = requestTimeoutMs) {
     assertOpen(); if (signal?.aborted) throw fail('youtube_canceled');
     const controller = new AbortController(), abort = () => controller.abort(); requests.add(controller);
-    signal?.addEventListener('abort',abort,{once:true}); const timer = setTimeout(abort,requestTimeoutMs); timer.unref?.();
+    signal?.addEventListener('abort',abort,{once:true}); const timer = setTimeout(abort,timeoutMs); timer.unref?.();
     try {
-      const response = await fetchImpl(url,{...options,redirect:'error',signal:controller.signal,headers:{Accept:'application/json',...options.headers}});
+      const response = await fetchImpl(url,{...options,...(options.body && typeof options.body.getReader==='function'?{duplex:'half'}:{}),redirect:'error',signal:controller.signal,headers:{Accept:'application/json',...options.headers}});
       let bytes = 0, body = '';
       if (response.body?.getReader) {
         const reader = response.body.getReader(), chunks = [];
@@ -144,7 +178,7 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
         finally { reader.releaseLock(); }
       } else { body = await response.text(); if (Buffer.byteLength(body) > maximum) throw fail('youtube_api_error'); }
       let data = {}; if (body) { try { data = JSON.parse(body); } catch { if (response.ok) throw fail('youtube_api_error'); } }
-      return {ok:response.ok,status:response.status,data};
+      return {ok:response.ok,status:response.status,data,headers:response.headers};
     } catch (error) { if (errorDefinitions[error?.code]) throw safeError(error); throw fail(signal?.aborted || closed ? 'youtube_canceled' : 'youtube_network'); }
     finally { clearTimeout(timer); signal?.removeEventListener('abort',abort); requests.delete(controller); }
   }
@@ -158,13 +192,15 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
       try { await storage.remove('tokens'); } catch { await storage.write('tokens',{version:1,disconnected:true}); }
     });
   }
-  function tokenRecord(data, configured, previous = null) {
+  function tokenRecord(data, configured, previous = null, requestedScope = previous?.scope || YOUTUBE_SCOPE) {
     if (!plain(data) || !secretText(data.access_token) || typeof data.token_type !== 'string' || data.token_type.toLowerCase() !== 'bearer'
       || !Number.isFinite(data.expires_in) || data.expires_in < 1 || data.expires_in > 604800
       || data.refresh_token !== undefined && !secretText(data.refresh_token)
       || data.refresh_token_expires_in !== undefined && (!Number.isFinite(data.refresh_token_expires_in) || data.refresh_token_expires_in <= 0 || data.refresh_token_expires_in > 315576000)) throw fail('youtube_token_exchange_failed');
-    return {version:1,clientIdentity:clientIdentity(configured),accessToken:data.access_token,refreshToken:data.refresh_token || previous?.refreshToken || null,
-      scope:scope(data.scope,previous?.scope),expiresAt:now()+data.expires_in*1000,
+    const granted = scope(data.scope,requestedScope), expected = scope(requestedScope);
+    if (granted !== expected) throw fail('youtube_scope_mismatch');
+    return {version:1,clientIdentity:clientIdentity(configured),connectionId:previous?.connectionId||randomBytes(32).toString('base64url'),accessToken:data.access_token,refreshToken:data.refresh_token || previous?.refreshToken || null,
+      scope:granted,expiresAt:now()+data.expires_in*1000,
       refreshExpiresAt:data.refresh_token_expires_in?now()+data.refresh_token_expires_in*1000:previous?.refreshExpiresAt || null};
   }
   async function accessToken(expected, signal, force = false) {
@@ -192,24 +228,101 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
   function apiError(reply) {
     const reasons = (Array.isArray(reply.data?.error?.errors)?reply.data.error.errors:[]).map(row=>row.reason);
     if (reply.status === 429 || reasons.some(reason=>['quotaExceeded','dailyLimitExceeded','rateLimitExceeded','userRateLimitExceeded'].includes(reason))) return fail('youtube_quota_exceeded');
+    if (reasons.includes('commentsDisabled')) return fail('youtube_comments_disabled');
+    if (reasons.some(reason=>['videoNotFound','playlistNotFound','commentNotFound','playlistItemNotFound'].includes(reason))) return fail('youtube_not_found');
     if (reasons.some(reason=>['accessNotConfigured','serviceDisabled'].includes(reason))) return fail('youtube_api_disabled');
     if (reply.status === 401) return fail('youtube_auth_required');
     if (reply.status === 403) return fail('youtube_permission_denied');
+    if (reply.status === 400) return fail('youtube_invalid_request');
+    if (reply.status === 404) return fail('youtube_not_found');
+    if (reply.status === 412) return fail('youtube_review_stale');
     return fail('youtube_api_error');
   }
-  async function api(path, parameters, expected, signal) {
-    let bearer = await accessToken(expected,signal), reply;
-    const url = new URL('https://www.googleapis.com/youtube/v3/'+path); url.search = new URLSearchParams(parameters).toString();
-    for (let attempt = 0; attempt < 2; attempt++) {
-      reply = await remote(url.href,{method:'GET',headers:{Authorization:'Bearer '+bearer}},signal); assertEpoch(expected);
-      if (reply.status !== 401 || attempt) break;
-      try { bearer = await accessToken(expected,signal,tokens?.accessToken === bearer); }
-      catch (error) { if (error.code === 'youtube_auth_required') await invalidateTokens(expected); throw error; }
+  function captureAuthorization() {
+    assertOpen(); const configured = activeClient();
+    if (!tokens || tokens.clientIdentity !== clientIdentity(configured)) throw fail('youtube_auth_required');
+    const context = Object.freeze({}); authorizationContexts.set(context,epoch); return context;
+  }
+  function assertAuthorization(context) {
+    const expected = authorizationContexts.get(context); if (expected === undefined) throw fail('youtube_canceled'); assertEpoch(expected); return expected;
+  }
+  function authorizationBinding(context) {
+    assertAuthorization(context); if (!tokens) throw fail('youtube_auth_required');
+    return digest(tokens.clientIdentity+'\0'+tokens.connectionId);
+  }
+  const mutationTargets = {upload:['upload:POST:/videos','upload-session:PUT'],video_update:['data:PUT:/videos'],playlist_create:['data:POST:/playlists'],playlist_add:['data:POST:/playlistItems'],playlist_remove:['data:DELETE:/playlistItems'],comment_reply:['data:POST:/comments']};
+  function admitMutation(operationExecution,action,authorizationContext) {
+    if (!isMcpOperationExecution(operationExecution) || operationExecution.confirmationSource !== 'local' || !Object.hasOwn(mutationTargets,action)) throw fail('youtube_approval_required');
+    if (controlBusy) throw fail('youtube_connection_busy');
+    const expected = assertAuthorization(authorizationContext), permit = Object.freeze({});
+    // Reserve account identity before the journal's asynchronous durable write.
+    // A callback cannot replace this grant until an active job owns the gate.
+    admissions++; mutationPermits.set(permit,{expected,action,operationId:operationExecution.operationId,admitting:true}); return permit;
+  }
+  function releaseMutationAdmission(permit) {const record=mutationPermits.get(permit);if(record?.admitting){record.admitting=false;admissions--;}}
+  function requireScopes(required = [YOUTUBE_SCOPE]) {
+    if (!Array.isArray(required) || required.some(value=>!SCOPES.includes(value))) throw fail('youtube_invalid_request');
+    const granted = new Set((tokens?.scope || '').split(' '));
+    if (required.some(value=>!granted.has(value) && !([YOUTUBE_SCOPE,YOUTUBE_UPLOAD_SCOPE].includes(value)&&granted.has(YOUTUBE_MANAGE_SCOPE)))) throw fail('youtube_scope_required');
+  }
+  function uploadSession(value) {
+    let url; try { url = new URL(value); } catch { throw fail('youtube_invalid_request'); }
+    if (url.protocol !== 'https:' || url.hostname !== 'www.googleapis.com' || url.port || url.username || url.password || url.hash
+      || !/^\/(?:resumable\/)?upload\/youtube\/v3\/videos$/.test(url.pathname) || !url.searchParams.get('upload_id')) throw fail('youtube_invalid_request');
+    return url.href;
+  }
+  async function authenticatedRequest({resource='data',path,query={},method='GET',body,headers={},requiredScopes=[YOUTUBE_SCOPE],signal,authorizationContext,permit,statusProbe=false,rawResponse=false} = {}) {
+    const expected = authorizationContext ? assertAuthorization(authorizationContext) : epoch;
+    assertEpoch(expected); if(!tokens)throw fail('youtube_auth_required'); requireScopes(requiredScopes);
+    const read = method === 'GET', permission = permit && mutationPermits.get(permit);
+    const dataPaths = ['/channels','/playlistItems','/playlists','/videos','/commentThreads','/comments'];
+    if (!plain(query) || Object.values(query).some(value=>typeof value!=='string') || !plain(headers) || Object.keys(headers).some(key=>!['If-Match','Content-Type','Content-Length','Content-Range','X-Upload-Content-Type','X-Upload-Content-Length'].includes(key))) throw fail('youtube_invalid_request');
+    let url;
+    if (resource === 'data' && dataPaths.includes(path)) url = new URL('https://www.googleapis.com/youtube/v3'+path);
+    else if (resource === 'analytics' && path === '/reports' && read) url = new URL('https://youtubeanalytics.googleapis.com/v2/reports');
+    else if (resource === 'upload' && path === '/videos' && method === 'POST') url = new URL('https://www.googleapis.com/upload/youtube/v3/videos');
+    else if (resource === 'upload-session' && method === 'PUT') url = new URL(uploadSession(path));
+    else throw fail('youtube_invalid_request');
+    if (!read) {
+      if (statusProbe) {
+        if (resource !== 'upload-session' || body !== '' || !/^bytes \*\/[1-9]\d*$/.test(headers['Content-Range'] || '') || headers['Content-Length'] !== '0') throw fail('youtube_invalid_request');
+      } else if (!permission || permission.expected !== expected || !mutationTargets[permission.action].includes(resource+':'+method+(resource==='upload-session'?'':':'+path))) throw fail('youtube_approval_required');
     }
-    if (reply.status === 401) { await invalidateTokens(expected); throw fail('youtube_auth_required'); }
-    if (!reply.ok) throw apiError(reply);
-    if (!plain(reply.data) || !Array.isArray(reply.data.items) || reply.data.items.length > 50) throw fail('youtube_api_error');
-    return reply.data;
+    if (resource!=='upload-session')url.search = new URLSearchParams(query).toString();
+    let bearer = await accessToken(expected,signal), reply, authRetried=false, retries=0;
+    for (;;) {
+      reply = await remote(url.href,{method,headers:{...headers,Authorization:'Bearer '+bearer},...(body!==undefined?{body:plain(body)||Array.isArray(body)?JSON.stringify(body):body}:{})},signal,resource==='analytics'?2*1048576:1048576,resource==='upload-session'?120000:requestTimeoutMs); assertEpoch(expected);
+      if (read && reply.status===401 && !authRetried) {
+        authRetried=true; try { bearer=await accessToken(expected,signal,tokens?.accessToken===bearer); } catch(error){if(error.code==='youtube_auth_required')await invalidateTokens(expected);throw error;} continue;
+      }
+      const hardQuota=(reply.data?.error?.errors||[]).some?.(row=>['quotaExceeded','dailyLimitExceeded'].includes(row.reason));
+      const retryHeader=reply.headers?.get?.('retry-after'),retryAfter=retryHeader?(/^\d+$/.test(retryHeader)?Number(retryHeader)*1000:Date.parse(retryHeader)-now()):0;
+      if (read && !hardQuota && !(retryAfter>2000) && (reply.status===429 || reply.status>=500&&reply.status<=599) && retries<2) {
+        retries++; await delay(Math.max(100,retryAfter||150*retries),undefined,{signal}); assertEpoch(expected); continue;
+      }
+      break;
+    }
+    if (read && reply.status===401) {await invalidateTokens(expected);throw fail('youtube_auth_required');}
+    if (rawResponse) return {status:reply.status,data:reply.data,headers:{location:reply.headers?.get?.('location')||null,range:reply.headers?.get?.('range')||null}};
+    if (!reply.ok) throw resource==='analytics'&&reply.status===400?fail('youtube_analytics_unsupported'):apiError(reply);
+    if (method==='DELETE'&&reply.status===204)return {};
+    if (!plain(reply.data)) throw fail('youtube_api_error'); return reply.data;
+  }
+  async function api(path, parameters, expected, signal) {
+    assertEpoch(expected); const authorizationContext=captureAuthorization();
+    const data=await authenticatedRequest({path:'/'+path,query:parameters,signal,authorizationContext});
+    if (!Array.isArray(data.items)||data.items.length>50)throw fail('youtube_api_error');return data;
+  }
+  async function getOwnedChannels({signal,authorizationContext=captureAuthorization()}={}) {
+    const data=await authenticatedRequest({path:'/channels',query:{part:'snippet,contentDetails,statistics',mine:'true',maxResults:'50'},signal,authorizationContext});
+    if (!Array.isArray(data.items)||data.items.length>50)throw fail('youtube_api_error');return {items:data.items.map(channelSummary)};
+  }
+  async function getOwnedVideo(videoId,{signal,authorizationContext=captureAuthorization()}={}) {
+    if (!validId(videoId))throw fail('youtube_invalid_request');
+    const owned=await getOwnedChannels({signal,authorizationContext});
+    const data=await authenticatedRequest({path:'/videos',query:{part:'snippet,status,statistics,contentDetails',id:videoId},signal,authorizationContext});
+    const video=data.items?.find(row=>row.id===videoId);if(!video||!owned.items.some(row=>row.id===video.snippet?.channelId))throw fail('youtube_channel_not_owned');
+    return {id:video.id,etag:clean(video.etag,512),snippet:structuredClone(video.snippet||{}),status:structuredClone(video.status||{}),statistics:structuredClone(video.statistics||{}),contentDetails:structuredClone(video.contentDetails||{}),url:'https://www.youtube.com/watch?v='+encodeURIComponent(video.id)};
   }
   function pagination(query, owned = false) {
     const values = queryValues(query,owned?['maxResults','pageToken','channelId']:['maxResults','pageToken']);
@@ -230,15 +343,18 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
     const data = await api('playlistItems',{part:'snippet,contentDetails,status',playlistId:selected.contentDetails.relatedPlaylists.uploads,maxResults:values.maxResults,...(values.pageToken?{pageToken:values.pageToken}:{})},expected,signal);
     return {channelId:selected.id,items:data.items.map(uploadSummary),...(data.nextPageToken?{nextPageToken:nextToken(data.nextPageToken)}:{}),pageInfo:{totalResults:Number.isSafeInteger(data.pageInfo?.totalResults)?data.pageInfo.totalResults:null,resultsPerPage:data.items.length}};
   }
-  async function begin(requestHeaders) {
+  async function begin(requestHeaders,body) {
     if (controlBusy) throw fail('youtube_connection_busy');
+    if (admissions || management?.activeJobs().length) throw fail('youtube_job_busy');
+    fields(body,['features']);
     if (requestHeaders.host !== undefined && requestHeaders.host !== '127.0.0.1:4173') throw fail('youtube_canonical_origin_required');
     const configured = activeClient(), expected = epoch;
     for (const [key,value] of pendingStates) if (value.expiresAt <= now()) pendingStates.delete(key);
     if (pendingStates.size >= 16) throw fail('youtube_invalid_request');
     const state = randomBytes(32).toString('base64url'), browser = randomBytes(32).toString('base64url'), verifier = randomBytes(64).toString('base64url');
-    pendingStates.set(digest(state),{browserHash:digest(browser),verifier,configured,epoch:expected,expiresAt:now()+oauthTtlMs});
-    const url = new URL(AUTH); url.search = new URLSearchParams({client_id:configured.clientId,redirect_uri:YOUTUBE_REDIRECT_URI,response_type:'code',scope:YOUTUBE_SCOPE,access_type:'offline',prompt:'consent',include_granted_scopes:'false',state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();
+    const existing=capabilities(tokens?.scope),requestedScope=featureScopes(body.features===undefined?Object.keys(FEATURES).filter(key=>existing[key]):body.features);
+    pendingStates.set(digest(state),{browserHash:digest(browser),verifier,configured,epoch:expected,expiresAt:now()+oauthTtlMs,requestedScope});
+    const url = new URL(AUTH); url.search = new URLSearchParams({client_id:configured.clientId,redirect_uri:YOUTUBE_REDIRECT_URI,response_type:'code',scope:requestedScope,access_type:'offline',prompt:'consent',include_granted_scopes:'false',state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();
     return {data:{...status(),authorizationUrl:url.href},headers:{...noStore,'Set-Cookie':cookie(browser,Math.floor(oauthTtlMs/1000))}};
   }
   async function callback(query, requestHeaders, signal) {
@@ -248,20 +364,27 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
     const stateHash = digest(values.state), pending = pendingStates.get(stateHash), browser = readCookies(requestHeaders.cookie);
     if (!pending || pending.expiresAt <= now() || pending.epoch !== epoch || !validOpaque(browser) || !equal(pending.browserHash,digest(browser))) throw fail('youtube_invalid_state');
     pendingStates.delete(stateHash);
-    let outcome = 'connected';
+    let outcome = 'connected', connectionReserved = false;
     try {
+      if (controlBusy) throw fail('youtube_connection_busy');
+      if (admissions || management?.activeJobs().length) throw fail('youtube_job_busy');
+      // Hold this exclusion through both the exchange and DPAPI commit awaits.
+      // Admission also checks it, so neither lifecycle can slip into the other.
+      controlBusy = true; connectionReserved = true;
       if (values.iss !== undefined && !['https://accounts.google.com','accounts.google.com'].includes(values.iss)) throw fail('youtube_invalid_state');
       if (values.error !== undefined) throw fail('youtube_authorization_denied');
       if (!secretText(values.code,8192)) throw fail('youtube_invalid_state');
       const reply = await remote(TOKEN,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code:values.code,redirect_uri:YOUTUBE_REDIRECT_URI,client_id:pending.configured.clientId,client_secret:pending.configured.clientSecret,code_verifier:pending.verifier})},signal,65536);
       assertEpoch(pending.epoch);
       if (!reply.ok) throw fail(reply.data?.error === 'invalid_grant' ? 'youtube_auth_required' : 'youtube_token_exchange_failed');
-      const next = tokenRecord(reply.data,pending.configured); await persistTokens(next,pending.epoch,true);
+      const next = tokenRecord(reply.data,pending.configured,null,pending.requestedScope); await persistTokens(next,pending.epoch,true);
     } catch (error) { const failure = safeError(error); if (pending.epoch === epoch) lastError = failure.code; outcome = failure.code; }
+    finally { if (connectionReserved) controlBusy = false; }
     return {status:303,data:'',headers:{...noStore,'Set-Cookie':cookie('',0),Location:'/#settings/youtube?youtube='+encodeURIComponent(outcome)}};
   }
   async function disconnect(removeClient = false) {
     if (controlBusy) throw fail('youtube_connection_busy');
+    if (admissions || management?.activeJobs().length) throw fail('youtube_job_busy');
     controlBusy = true;
     try {
     const previous = tokens; epoch++; tokens = null; pendingStates.clear(); lastError = null;
@@ -281,7 +404,7 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
     return {...status(),busy:false,revoked,...(revocationErrorCode?{revocationErrorCode}:{})};
     } finally { controlBusy = false; }
   }
-  async function handle({method,path,body = {},query = new URLSearchParams(),signal,requestHeaders = {}}) {
+  async function handle({method,path,body = {},query = new URLSearchParams(),signal,requestHeaders = {},operationExecution}) {
     if (path !== YOUTUBE_CALLBACK_PATH && path !== PREFIX && !path.startsWith(PREFIX+'/')) return null;
     try {
       assertOpen(); if (signal?.aborted) throw fail('youtube_canceled');
@@ -290,11 +413,13 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
         if (path === PREFIX+'/status') { queryValues(query,[]); return {data:status(),headers:noStore}; }
         if (path === PREFIX+'/channels') return {data:await channels(query,signal),headers:noStore};
         if (path === PREFIX+'/uploads') return {data:await uploads(query,signal),headers:noStore};
+        const result=await management.handle({method,path,query,body,signal});if(result)return {...result,headers:noStore};
         throw fail('youtube_invalid_request');
       }
       if (method !== 'POST') throw fail('youtube_method_not_allowed'); queryValues(query,[]);
       if (path === PREFIX+'/client/import') {
         if (controlBusy) throw fail('youtube_connection_busy');
+        if (admissions || management?.activeJobs().length) throw fail('youtube_job_busy');
         fields(body,['clientJson']); if (env.AWIW_GOOGLE_CLIENT_ID !== undefined || env.AWIW_GOOGLE_CLIENT_SECRET !== undefined) throw fail('youtube_environment_managed');
         const configured = importClient(body.clientJson); if (platform !== 'win32') throw fail('youtube_secure_storage_unsupported');
         controlBusy = true;
@@ -304,8 +429,10 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
         } finally { controlBusy = false; }
         return {data:status(),headers:noStore};
       }
+      if (path === PREFIX+'/connect') return await begin(requestHeaders,body);
+      if(path===PREFIX+'/mutations/review'){fields(body,['action','input']);return {data:await management.prepareMutation(body.action,body.input,{signal}),headers:noStore};}
+      if(path===PREFIX+'/mutations/execute'){fields(body,['action','input']);return {status:202,data:await management.executeMutation(body.action,body.input,{operationExecution,signal}),headers:noStore};}
       fields(body,[]);
-      if (path === PREFIX+'/connect') return await begin(requestHeaders);
       if (path === PREFIX+'/disconnect') return {data:await disconnect(),headers:noStore};
       if (path === PREFIX+'/client/remove') {
         if (env.AWIW_GOOGLE_CLIENT_ID !== undefined || env.AWIW_GOOGLE_CLIENT_SECRET !== undefined) throw fail('youtube_environment_managed');
@@ -314,5 +441,9 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
       throw fail('youtube_invalid_request');
     } catch (error) { throw safeError(error); }
   }
-  return {handle,status,async close() { if (closed) return; closed = true; epoch++; pendingStates.clear(); tokens = null; imported = null; for (const controller of requests) controller.abort(); await tail; await storage.close(); }};
+  const facade={authenticatedRequest,getOwnedChannels,getOwnedVideo,captureAuthorization,assertAuthorization,authorizationBinding,requireScopes,admitMutation,releaseMutationAdmission,error:fail,responseError:apiError,
+    scopes:{read:YOUTUBE_SCOPE,analytics:YOUTUBE_ANALYTICS_SCOPE,upload:YOUTUBE_UPLOAD_SCOPE,manage:YOUTUBE_MANAGE_SCOPE},safeError};
+  management=await createYouTubeChannelManagement({youtube:facade,dataDir,resolveVideoAsset,now,platform,protect,unprotect});
+  return {handle,status,...facade,prepareMutation:management.prepareMutation,executeMutation:management.executeMutation,activeJobs:management.activeJobs,
+    async close() { if (closed) return; closed = true; epoch++; pendingStates.clear(); tokens = null; imported = null; for (const controller of requests) controller.abort(); await management.close(); await tail; await storage.close(); }};
 }

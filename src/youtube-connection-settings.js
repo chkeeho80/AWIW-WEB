@@ -1,10 +1,12 @@
 import { getLocale } from './i18n.js';
 import { renderIcon } from './icons.js';
+import { createYouTubeManagementUi } from './youtube-management-ui.js';
 
 const ENDPOINT = '/api/youtube';
 const APP_ORIGIN = 'http://127.0.0.1:4173';
 const REDIRECT_URI = APP_ORIGIN + '/api/auth/google/callback';
 const MAX_CLIENT_BYTES = 32768;
+const GOOGLE_SCOPES = new Set(['https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/yt-analytics.readonly','https://www.googleapis.com/auth/youtube.upload','https://www.googleapis.com/auth/youtube.force-ssl']);
 const ERROR_MESSAGES = {
   youtube_not_configured: ['Register your OAuth client JSON first.', 'OAuth 클라이언트 JSON을 먼저 등록하세요.'],
   youtube_auth_required: ['Connect your Google account again.', 'Google 계정을 다시 연결하세요.'],
@@ -30,13 +32,15 @@ const ERROR_MESSAGES = {
   youtube_token_exchange_failed: ['Google authorization could not be completed. Start the connection again.', 'Google 승인을 완료하지 못했습니다. 계정 연결을 다시 시작하세요.'],
 };
 
-export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, fetchImpl = (...args) => fetch(...args), navigateToAuthorization } = {}) {
+export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, fetchImpl = (...args) => fetch(...args), navigateToAuthorization, sourcePickerFactory, pollMs } = {}) {
   const esc = value => escapeHtml ? escapeHtml(String(value ?? '')) : String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   const icon = name => renderIcon(name === 'external-link' ? 'arrow-up-right' : name, { size:16 });
   let root = null, epoch = 0, status = {}, loaded = false, busy = '', error = '', feedback = '';
   let channels = [], selectedChannelId = '', channelsLoaded = false, uploads = [], uploadsLoaded = false, nextPageToken = '', currentPageToken = '', previousTokens = [];
   let dialog = null, focusListener = null;
+  let activeTab = 'overview', requestedFeatures = new Set();
+  const management = createYouTubeManagementUi({fetchImpl,escapeHtml:esc,toast,sourcePickerFactory,pollMs,onWriteStateChange:()=>refresh()});
   const pending = new Set();
   const current = token => Boolean(root && token === epoch);
   const ownWindow = () => root?.ownerDocument?.defaultView;
@@ -44,10 +48,12 @@ export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, 
   const connected = () => status.connected === true;
   const message = reason => tr(...(ERROR_MESSAGES[reason?.code] || ['The request could not be completed. Retry or reconnect your account.', '요청을 완료하지 못했습니다. 다시 시도하거나 계정을 다시 연결하세요.']));
   const selected = () => channels.find(row => row.id === selectedChannelId);
+  const granted = feature => Boolean(status.capabilities?.[feature]);
+  const features = () => ['analytics','upload','manage'].filter(feature => requestedFeatures.has(feature) || granted(feature));
   function date(value) { const at = Date.parse(value); return Number.isFinite(at) ? new Intl.DateTimeFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { dateStyle:'medium' }).format(at) : '—'; }
   function integer(value) { return /^\d{1,24}$/.test(String(value ?? '')) ? new Intl.NumberFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US').format(BigInt(value)) : '—'; }
   function control(action, label, { primary = false, disabled = false, iconName, iconOnly = false, allowBeforeLoad = false } = {}) {
-    return `<button type="button" class="button ${primary ? 'primary' : ''} ${iconOnly ? 'settings-icon-button' : ''}" data-yt-action="${action}" ${busy || status.busy && action !== 'status' || !loaded && !allowBeforeLoad || disabled ? 'disabled' : ''}${iconOnly ? ` title="${esc(label)}" aria-label="${esc(label)}"` : ''}>${iconName ? icon(iconName) : ''}${iconOnly ? '' : esc(label)}</button>`;
+    return `<button type="button" class="button ${primary ? 'primary' : ''} ${iconOnly ? 'settings-icon-button' : ''}" data-yt-action="${action}" ${busy || status.busy && action !== 'status' || ['connect','disconnect','import'].includes(action) && management.isWriteBusy() || !loaded && !allowBeforeLoad || disabled ? 'disabled' : ''}${iconOnly ? ` title="${esc(label)}" aria-label="${esc(label)}"` : ''}>${iconName ? icon(iconName) : ''}${iconOnly ? '' : esc(label)}</button>`;
   }
   function render() {
     const ready = loaded && status.configured === true, channel = selected(), source = status.credentialSource === 'environment' ? tr('Environment variables', '환경 변수') : status.credentialSource === 'secure-store' ? tr('Registered JSON · this PC', '등록한 JSON · 이 PC') : tr('Not registered', '등록 안 됨');
@@ -56,8 +62,10 @@ export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, 
       <header class="settings-region-header"><h2>YouTube</h2><div class="youtube-header-actions"><span class="settings-state ${connected() ? 'is-ready' : ''}">${esc(stateLabel)}</span>${control('status',tr('Refresh connection status','연결 상태 새로고침'),{iconName:'refresh-cw',iconOnly:true,allowBeforeLoad:true})}</div></header>
       <div class="youtube-settings-grid">
         <aside class="youtube-connection-panel" data-yt-scroll="connection">
-          <section class="youtube-settings-section"><div class="youtube-section-heading"><h3>${tr('Google account','Google 계정')}</h3><span class="youtube-readonly">${tr('Read only','읽기 전용')}</span></div>
-            <p class="settings-field-note">${tr('Read your channel and its uploaded videos.','내 채널과 업로드한 영상 목록을 조회해요.')}</p>
+          <section class="youtube-settings-section"><div class="youtube-section-heading"><h3>${tr('Google account','Google 계정')}</h3><span class="youtube-readonly">${features().length ? tr('Optional permissions','선택 권한') : tr('Read only','읽기 전용')}</span></div>
+            <p class="settings-field-note">${tr('Read your channel. Add only the permissions you need.','내 채널을 조회하고 필요한 권한만 추가하세요.')}</p>
+            <div class="youtube-permission-options">${[['analytics',tr('Analytics','분석'),tr('Read channel reports','채널 보고서 조회')],['upload',tr('Upload videos','영상 업로드'),tr('Send registered AWIW videos','등록된 AWIW 영상 전송')],['manage',tr('Manage channel content','채널 콘텐츠 관리'),tr('Edit videos, playlists and reply to comments','영상·재생목록 수정, 댓글 답글')]].map(([feature,title,hint])=>`<label><input type="checkbox" data-yt-feature="${feature}" ${requestedFeatures.has(feature)||granted(feature)?'checked':''} ${granted(feature)||busy||management.isWriteBusy()?'disabled':''}><span><strong>${esc(title)}</strong><small>${esc(hint)}</small></span>${granted(feature)?icon('check'):''}</label>`).join('')}</div>
+            <p class="settings-field-note">${tr('Extra permissions take effect after reconnecting Google. Existing grants stay enabled.','추가 권한은 Google을 다시 연결하면 적용됩니다. 이미 승인한 권한은 유지됩니다.')}</p>
             <div class="youtube-connect-actions">${control('connect', connected() ? tr('Reconnect','다시 연결') : tr('Connect Google account','Google 계정 연결'),{primary:!connected(),disabled:!ready || !canonical(),iconName:'link'})}${connected() ? control('disconnect',tr('Disconnect','연결 해제'),{iconName:'unlink'}) : ''}</div>
             ${!canonical() ? `<p class="settings-field-note"><a href="${APP_ORIGIN}/#settings/youtube">${tr('Open the registered local address to connect.','등록된 로컬 주소에서 연결하기')}</a></p>` : ''}
             ${status.reauthorizationRequired ? `<p class="notice warning">${tr('Google authorization needs to be renewed.','Google 승인을 다시 받아야 합니다.')}</p>` : ''}
@@ -68,13 +76,17 @@ export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, 
             ${status.credentialSource === 'environment' ? `<p class="settings-field-note">${tr('Managed by AWIW_GOOGLE_CLIENT_ID and AWIW_GOOGLE_CLIENT_SECRET.','AWIW_GOOGLE_CLIENT_ID와 AWIW_GOOGLE_CLIENT_SECRET 환경 변수에서 관리합니다.')}</p>` : control('import',ready ? tr('Replace client JSON','클라이언트 JSON 교체') : tr('Register client JSON','클라이언트 JSON 등록'),{iconName:'folder-open'})}
             <p class="settings-field-note">${tr('Choose the web application JSON downloaded from Google Cloud. Client secrets are never displayed.','Google Cloud에서 받은 웹 애플리케이션 JSON을 선택하세요. 클라이언트 보안 비밀번호는 표시하지 않아요.')}${connected() ? ' '+tr('Replacing the client removes the current local account connection.','클라이언트를 교체하면 현재 로컬 계정 연결이 해제됩니다.') : ''}</p>
           </section>
-          <section class="youtube-settings-section youtube-settings-help"><h3>${tr('Connection details','연결 정보')}</h3><dl class="youtube-settings-facts"><div><dt>${tr('Permission','권한')}</dt><dd>YouTube · ${tr('Read only','읽기 전용')}</dd></div><div><dt>${tr('Callback','콜백')}</dt><dd><code>${REDIRECT_URI}</code></dd></div></dl><p class="settings-field-note">${tr('Authorization opens Google in this browser. Return here when it finishes.','이 브라우저에서 Google 승인을 진행한 뒤 이 화면으로 돌아옵니다.')}</p></section>
+          <section class="youtube-settings-section youtube-settings-help"><h3>${tr('Connection details','연결 정보')}</h3><dl class="youtube-settings-facts"><div><dt>${tr('Permission','권한')}</dt><dd>${tr('Read only','읽기 전용')}${['analytics','upload','manage'].filter(granted).map(feature=>' · '+({analytics:tr('Analytics','분석'),upload:tr('Upload','업로드'),manage:tr('Manage','관리')})[feature]).join('')}</dd></div><div><dt>${tr('Callback','콜백')}</dt><dd><code>${REDIRECT_URI}</code></dd></div></dl><p class="settings-field-note">${tr('Authorization opens Google in this browser. Return here when it finishes.','이 브라우저에서 Google 승인을 진행한 뒤 이 화면으로 돌아옵니다.')}</p></section>
         </aside>
         <main class="youtube-library-panel" data-yt-scroll="library">
+          <nav class="youtube-management-tabs" aria-label="${tr('YouTube tools','YouTube 도구')}">${[['overview',tr('Overview','개요')],['analytics',tr('Analytics','분석')],['videos',tr('Videos','영상')],['playlists',tr('Playlists','재생목록')],['comments',tr('Comments','댓글')]].map(([tab,title])=>`<button type="button" data-yt-tab="${tab}" aria-current="${activeTab===tab?'page':'false'}" class="${activeTab===tab?'is-active':''}">${esc(title)}</button>`).join('')}</nav>
           ${error ? `<p class="notice warning" role="alert">${esc(error)}</p>` : ''}${feedback ? `<p class="youtube-feedback" role="status">${esc(feedback)}</p>` : ''}
+          ${activeTab!=='overview'?`<div class="youtube-context-channel"><span>${channel?esc(channel.title):tr('Read your channel to continue','먼저 내 채널을 조회하세요')}</span>${channels.length>1?`<select data-yt-channel aria-label="${tr('Channel','채널')}">${channels.map(row=>`<option value="${esc(row.id)}" ${row.id===selectedChannelId?'selected':''}>${esc(row.title)}</option>`).join('')}</select>`:''}${control('channels',tr('Read my channel','내 채널 조회'),{disabled:!connected(),iconName:'refresh-cw'})}</div>`:''}
+          <div ${activeTab==='overview'?'':'hidden'}>
           <div class="youtube-section-heading"><h3>${tr('My channel','내 채널')}</h3>${control('channels',channelsLoaded ? tr('Refresh channels','채널 새로고침') : tr('Read my channel','내 채널 조회'),{disabled:!connected(),iconName:'refresh-cw'})}</div>
           ${!channelsLoaded ? `<div class="youtube-empty">${icon('play')}<h3>${connected() ? tr('Your channel is ready to read','내 채널을 조회할 수 있어요') : tr('Connect your YouTube account','YouTube 계정을 연결하세요')}</h3><p>${connected() ? tr('Choose “Read my channel” to load your channel information.','‘내 채널 조회’를 누르면 채널 정보를 불러와요.') : tr('Register your client and authorize Google, then read your channel and uploads.','클라이언트 등록과 Google 승인을 마치면 채널과 영상 목록을 볼 수 있어요.')}</p></div>` : channels.length ? `${channels.length > 1 ? `<label class="youtube-channel-choice">${tr('Channel','채널')}<select data-yt-channel ${busy ? 'disabled' : ''}>${channels.map(row=>`<option value="${esc(row.id)}" ${row.id === selectedChannelId ? 'selected' : ''}>${esc(row.title)}</option>`).join('')}</select></label>` : ''}${channel ? `<section class="youtube-channel-summary"><div class="youtube-channel-mark" aria-hidden="true">${icon('play')}</div><div class="youtube-channel-copy"><h3>${esc(channel.title)}</h3>${channel.customUrl ? `<p>${esc(channel.customUrl)}</p>` : ''}${channel.description ? `<p class="youtube-channel-description">${esc(String(channel.description).slice(0,500))}</p>` : ''}</div><a class="button settings-icon-button" href="https://www.youtube.com/channel/${encodeURIComponent(channel.id)}" target="_blank" rel="noopener noreferrer" title="${tr('Open channel','채널 열기')}" aria-label="${tr('Open channel','채널 열기')}">${icon('external-link')}</a><dl class="youtube-channel-stats"><div><dt>${tr('Subscribers','구독자')}</dt><dd>${channel.statistics?.hiddenSubscriberCount ? tr('Hidden','비공개') : integer(channel.statistics?.subscriberCount)}</dd></div><div><dt>${tr('Videos','동영상')}</dt><dd>${integer(channel.statistics?.videoCount)}</dd></div><div><dt>${tr('Views','조회수')}</dt><dd>${integer(channel.statistics?.viewCount)}</dd></div></dl></section>` : ''}` : `<div class="youtube-empty"><h3>${tr('No YouTube channel','YouTube 채널 없음')}</h3><p>${tr('No channel was returned for this connected account.','연결한 계정에서 채널을 찾지 못했습니다.')}</p></div>`}
           ${channel ? `<section class="youtube-upload-section"><div class="youtube-section-heading"><h3>${tr('Uploaded videos','업로드한 영상')}</h3>${control('uploads',uploadsLoaded ? tr('Refresh uploads','영상 목록 새로고침') : tr('Read uploaded videos','영상 목록 조회'),{iconName:'refresh-cw'})}</div>${uploadsLoaded ? uploads.length ? `<div class="youtube-upload-list">${uploads.map(row=>`<article class="youtube-upload-row"><span class="youtube-upload-icon" aria-hidden="true">${icon('play')}</span><div><h4>${esc(row.title)}</h4><p><time>${esc(date(row.videoPublishedAt || row.publishedAt))}</time>${row.privacyStatus ? `<span>${esc(({public:tr('Public','공개'),private:tr('Private','비공개'),unlisted:tr('Unlisted','일부 공개')})[row.privacyStatus] || row.privacyStatus)}</span>` : ''}</p></div><a class="button settings-icon-button" href="https://www.youtube.com/watch?v=${encodeURIComponent(row.videoId)}" target="_blank" rel="noopener noreferrer" title="${tr('Watch on YouTube','YouTube에서 보기')}" aria-label="${tr('Watch on YouTube','YouTube에서 보기')}">${icon('external-link')}</a></article>`).join('')}</div>` : `<p class="youtube-results-empty">${tr('No uploaded videos were returned.','조회된 영상이 없습니다.')}</p>` : `<p class="youtube-results-empty">${tr('Read the uploaded videos for this channel.','이 채널의 업로드한 영상 목록을 조회하세요.')}</p>`}${uploadsLoaded ? `<div class="youtube-pagination"><span>${tr('Page','페이지')} ${previousTokens.length + 1}</span><div>${control('previous',tr('Previous','이전'),{disabled:!previousTokens.length,iconName:'chevron-left'})}${control('next',tr('Next','다음'),{disabled:!nextPageToken,iconName:'chevron-right'})}</div></div>` : ''}</section>` : ''}
+          </div><div data-yt-management></div>
         </main>
       </div>
     </section>`;
@@ -83,6 +95,7 @@ export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, 
     if (!root?.isConnected) return;
     const positions = new Map([...root.querySelectorAll('[data-yt-scroll]')].map(element => [element.dataset.ytScroll,element.scrollTop]));
     root.innerHTML = render(); bind();
+    management.attach(root.querySelector('[data-yt-management]'),{tab:activeTab,status,channel:selected(),channelId:selectedChannelId,uploads});
     for (const element of root.querySelectorAll('[data-yt-scroll]')) element.scrollTop = positions.get(element.dataset.ytScroll) || 0;
   }
   async function api(path,body) {
@@ -107,9 +120,10 @@ export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, 
   async function connect() {
     if (!loaded || !status.configured || !canonical()) return;
     return run('connect',async token=>{
-      const result=await api('/connect',{});if(!current(token))return;
+      const chosen=features();const result=await api('/connect',chosen.length?{features:chosen}:{});if(!current(token))return;
       let url;try{url=new URL(result.authorizationUrl);}catch{throw Object.assign(new Error('Invalid authorization URL'),{code:'youtube_invalid_client'});}
-      if(url.origin!=='https://accounts.google.com'||url.pathname!=='/o/oauth2/v2/auth'||url.username||url.password||url.hash||url.searchParams.get('redirect_uri')!==REDIRECT_URI||url.searchParams.get('scope')!=='https://www.googleapis.com/auth/youtube.readonly'||url.searchParams.get('response_type')!=='code')throw Object.assign(new Error('Invalid authorization URL'),{code:'youtube_invalid_client'});
+      const scopes=(url.searchParams.get('scope')||'').split(/\s+/).filter(Boolean);
+      if(url.origin!=='https://accounts.google.com'||url.pathname!=='/o/oauth2/v2/auth'||url.username||url.password||url.hash||url.searchParams.getAll('redirect_uri').length!==1||url.searchParams.getAll('scope').length!==1||url.searchParams.get('redirect_uri')!==REDIRECT_URI||!scopes.includes('https://www.googleapis.com/auth/youtube.readonly')||scopes.some(scope=>!GOOGLE_SCOPES.has(scope))||url.searchParams.get('response_type')!=='code')throw Object.assign(new Error('Invalid authorization URL'),{code:'youtube_invalid_client'});
       if(navigateToAuthorization)navigateToAuthorization(url.href);else ownWindow().location.assign(url.href);
     });
   }
@@ -142,15 +156,15 @@ export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, 
     return run('uploads',async token=>{const query=new URLSearchParams({channelId:selectedChannelId,maxResults:'12',...(target?{pageToken:target}:{})}),value=await api('/uploads?'+query);if(!current(token))return;if(direction==='next')previousTokens.push(currentPageToken);else if(direction==='previous')previousTokens.pop();else previousTokens=[];currentPageToken=target || '';uploads=Array.isArray(value.items)?value.items:[];uploadsLoaded=true;nextPageToken=typeof value.nextPageToken==='string'?value.nextPageToken:'';});
   }
   function bind() {
-    root.onclick=event=>{const control=event.target.closest('[data-yt-action]');if(!control||control.disabled)return;const action=control.dataset.ytAction;if(action==='import')return root.querySelector('[data-yt-client-file]')?.click();if(action==='connect')return void connect();if(action==='disconnect')return confirmDisconnect();if(action==='status')return void loadStatus();if(action==='channels')return void readChannels();if(action==='uploads')return void readUploads();if(action==='next'||action==='previous')return void readUploads(action);};
-    root.onchange=event=>{if(event.target.matches('[data-yt-client-file]')){const file=event.target.files?.[0];event.target.value='';void importClient(file);}else if(event.target.matches('[data-yt-channel]')){selectedChannelId=event.target.value;uploads=[];uploadsLoaded=false;previousTokens=[];nextPageToken='';currentPageToken='';refresh();}};
+    root.onclick=event=>{const tab=event.target.closest('[data-yt-tab]');if(tab){activeTab=tab.dataset.ytTab;refresh();return;}const control=event.target.closest('[data-yt-action]');if(!control||control.disabled)return;const action=control.dataset.ytAction;if(action==='import')return root.querySelector('[data-yt-client-file]')?.click();if(action==='connect')return void connect();if(action==='disconnect')return confirmDisconnect();if(action==='status')return void loadStatus();if(action==='channels')return void readChannels();if(action==='uploads')return void readUploads();if(action==='next'||action==='previous')return void readUploads(action);};
+    root.onchange=event=>{if(event.target.matches('[data-yt-client-file]')){const file=event.target.files?.[0];event.target.value='';void importClient(file);}else if(event.target.matches('[data-yt-feature]')){const feature=event.target.dataset.ytFeature;if(!granted(feature)){if(event.target.checked)requestedFeatures.add(feature);else requestedFeatures.delete(feature);}}else if(event.target.matches('[data-yt-channel]')){selectedChannelId=event.target.value;uploads=[];uploadsLoaded=false;previousTokens=[];nextPageToken='';currentPageToken='';refresh();}};
   }
   function mount(element,params) {
-    unmount();root=element;status={};loaded=false;busy='';error='';feedback='';clearLibrary();
+    unmount();root=element;status={};loaded=false;busy='';error='';feedback='';activeTab='overview';requestedFeatures=new Set();clearLibrary();
     const callback=params?.get?.('youtube');if(callback&&callback!=='connected')error=message({code:callback});
     refresh();focusListener=()=>{if(root&&!busy)void loadStatus();};ownWindow()?.addEventListener('focus',focusListener);
     const token=epoch;busy='status';refresh();return readStatus(token).then(()=>{if(current(token)&&callback==='connected')feedback=connected()?tr('Google authorization completed. Read your channel to verify access.','Google 승인을 마쳤습니다. 내 채널을 조회해 접근을 확인하세요.'):tr('No saved account authorization was found. Connect your Google account.','저장된 계정 승인을 찾지 못했습니다. Google 계정을 연결하세요.');}).catch(reason=>{if(current(token)&&reason.name!=='AbortError')error=message(reason);}).finally(()=>{if(current(token)){busy='';refresh();}});
   }
-  function unmount() { const win=ownWindow();epoch++;for(const controller of pending)controller.abort();pending.clear();if(focusListener)win?.removeEventListener('focus',focusListener);focusListener=null;dialog?.remove();dialog=null;if(root){root.onclick=null;root.onchange=null;}root=null;busy=''; }
+  function unmount() { const win=ownWindow();epoch++;management.unmount();for(const controller of pending)controller.abort();pending.clear();if(focusListener)win?.removeEventListener('focus',focusListener);focusListener=null;dialog?.remove();dialog=null;if(root){root.onclick=null;root.onchange=null;}root=null;busy=''; }
   return {render,mount,unmount};
 }

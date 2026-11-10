@@ -16,6 +16,10 @@ const digest = value => createHash('sha256').update(JSON.stringify(canonical(val
 // authentication scheme or evidence of a human gesture.
 const verifiedExecutions = new WeakMap();
 export const isMcpOperationExecution = value => Boolean(value && verifiedExecutions.get(value)?.());
+const verifiedReviews = new WeakMap();
+// Only an owner-verified, currently running operation can retrieve the exact
+// snapshot that the local user reviewed. JSON/headers cannot mint this proof.
+export const getMcpOperationReview = value => isMcpOperationExecution(value) ? structuredClone(verifiedReviews.get(value)) : undefined;
 const privateFields = /(?:key|token|secret|password|credential|authorization|dataUrl|base64)/i;
 function visible(value, key = '', depth = 0) {
   if (privateFields.test(key)) return '[private value supplied]';
@@ -90,6 +94,9 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
       || !uuid.test(body.operationId) || typeof body.toolName !== 'string') throw fail(400, 'Use the exact operation ID and named application tool.');
     const tool = getTools().find(value => value.name === body.toolName);
     if (!tool || body.toolName.startsWith('awiw_operation') || appOperationEffect(tool).confirmation !== 'required') throw fail(403, 'This is not a confirmable application operation.');
+    // Publishing a video or replying to a viewer always needs a local decision,
+    // even when the connected chat normally delegates approval to its host.
+    if (appOperationEffect(tool).localApprovalOnly === true) confirmationSource = 'local';
     let input;
     try { input = tool.inputSchema.parse(body.input); } catch { throw fail(400, 'Check the original tool arguments.'); }
     if (Buffer.byteLength(JSON.stringify(input)) > 256000) throw fail(413, 'Operation arguments exceed the approval limit.');
@@ -215,6 +222,7 @@ export async function createMcpOperations({ directory, getTools, now = Date.now,
       confirmationSource: active.record.confirmationSource === 'client' ? 'client' : 'local',
       ...(active.record.actor ? { actor: Object.freeze({ ...active.record.actor }) } : {}) });
     verifiedExecutions.set(context, () => !closed && activeIntents.get(operationId) === active && active.record.status === 'running');
+    verifiedReviews.set(context, structuredClone(active.intent.review));
     return context;
   }
   return { handle, verifyExecution, async close() { closed = true; await Promise.allSettled([...running]); await storage.close(); } };

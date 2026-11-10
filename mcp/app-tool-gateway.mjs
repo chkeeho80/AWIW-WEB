@@ -141,7 +141,9 @@ export function createAppToolGateway({ entries, dispatch, executionConfirmation 
         directToolSchemaIsGatewayInput: false, outerFields: tool.mode === 'owner_request' ? ['toolName', 'approvalRequestId', 'argumentsJson'] : ['toolName', 'argumentsJson'],
         instructions: 'Encode the inner object only. tool.inputSchema is the original direct-tool schema, not the gateway call schema. Do not encode another gateway call or approval wrapper.' },
       callShapeExample: `const innerArguments = /* object matching invocation.gatewayArgumentsSchema, using returned current values */; ${gatewayName}({toolName:${JSON.stringify(tool.name)},${tool.mode === 'owner_request' ? 'approvalRequestId: stableOperationReceiptId,' : ''}argumentsJson:JSON.stringify(innerArguments)});`,
-      ...(tool.mode === 'owner_request' ? { approvalRequestIdRequired: true, executionConfirmation, approval } : {}),
+      ...(tool.mode === 'owner_request' ? { approvalRequestIdRequired: true,
+        executionConfirmation:tool.appEffect.localApprovalOnly === true ? 'local' : executionConfirmation,
+        approval:tool.appEffect.localApprovalOnly === true ? 'Creates only a pending local AWIW approval request. The user must review the exact target and content in AWIW. The AI cannot approve or execute its own request, including when the host normally uses client confirmation.' : approval } : {}),
       recovery: 'Use the original tool description and unchanged request IDs/revisions. A lost gateway reply is not proof the underlying action failed. No retry or fallback is added by this gateway.' } };
   }
   add(APP_GATEWAY_NAMES.list, 'Discover authorized AWIW functions',

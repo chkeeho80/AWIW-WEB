@@ -4,26 +4,42 @@
 
 Start with [MCP connections](local-mcp.en.md) to use AWIW from an external AI client. Use the connected app's current discovery and describe responses for available tools and input schemas. Before reusing an example or an old call, check its version, ownership and source references.
 
-## Read-only YouTube account connection
+## YouTube account and channel management
 
 Open **Settings → YouTube**, import a Google OAuth **Web application** client JSON, then choose **Connect Google account**. The selected JSON is transferred once; client credentials and account tokens use Windows current-user DPAPI protection. Keep the original outside source control. Alternatively set both `AWIW_GOOGLE_CLIENT_ID` and `AWIW_GOOGLE_CLIENT_SECRET` in the server environment; these take precedence over JSON import. `start.cmd` does not automatically load `.env` files.
 
 Register exactly `http://127.0.0.1:4173/api/auth/google/callback`. Begin at `http://127.0.0.1:4173/#settings/youtube` and finish in the same browser. `localhost`, another port or another PC address is not this callback. Code exchange is server-side; no Google browser SDK or authorized JavaScript origin is needed.
 
-Only `https://www.googleapis.com/auth/youtube.readonly` is requested. Authorization verifies a ten-minute single-use state, browser-bound HttpOnly SameSite=Lax cookie and S256 PKCE. Only top-level GET navigation to the exact callback receives a cross-site exception. Other Host, Origin and request-header policies remain unchanged. Access tokens refresh server-side; revoked or expired authorization requires reconnecting.
+The base permission is `youtube.readonly`. Optional features add `yt-analytics.readonly` for Analytics, `youtube.upload` for upload-only use, or `youtube.force-ssl` for video metadata, playlists and comments. Management already permits uploading, so the upload scope is not requested again. Select features and reconnect to approve them at Google. Existing read access remains usable before expansion. Google's management permission can describe broader capabilities even though AWIW does not expose video deletion.
+
+Authorization verifies a ten-minute single-use state, browser-bound HttpOnly SameSite=Lax cookie and S256 PKCE. Only top-level GET navigation to the exact callback receives a cross-site exception. Other Host, Origin and request-header policies remain unchanged. Access tokens refresh server-side; revoked or expired authorization requires reconnecting.
 
 | Local route | Purpose |
 | --- | --- |
 | `GET /api/youtube/status` | Safe configuration/connection status |
 | `POST /api/youtube/client/import` | Register `{clientJson: string}` securely |
-| `POST /api/youtube/connect` | Begin authorization with a browser cookie |
+| `POST /api/youtube/connect` | Begin authorization; optional `{features:["analytics","upload","manage"]}` |
 | `GET /api/auth/google/callback` | Validate and exchange the code |
 | `GET /api/youtube/channels` | Read own channels using `mine=true` |
 | `GET /api/youtube/uploads` | Page through an owned channel's uploads |
+| `GET /api/youtube/analytics` | Named report, dates, optional owned `channelId` and `videoIds` |
+| `GET /api/youtube/videos/:videoId` | Editable metadata of an owned video |
+| `GET /api/youtube/playlists`, `/playlist-items` | Owned playlists and their entries |
+| `GET /api/youtube/comments`, `/comment-replies` | Comments/replies on owned videos |
+| `GET /api/youtube/jobs`, `/jobs/:jobId`, `/links` | Retained outcomes and AWIW/YouTube asset links |
+| `POST /api/youtube/mutations/review` | Read and pin the actual `{action,input}` target without changing it |
 | `POST /api/youtube/disconnect` | Clear local tokens and attempt revocation |
 | `POST /api/youtube/client/remove` | Remove imported client and disconnect |
 
-Disconnect clears local tokens before attempting Google grant revocation. Revocation can also affect other clients sharing this project's authorization; an unconfirmed revocation is reported. Reads consume API quota. There are no upload, deletion or comment operations. For external consent screens in **Testing**, Google can [expire refresh tokens after seven days](https://developers.google.com/identity/protocols/oauth2#expiration). Live account consent and successful Google reads must be verified separately from isolated tests.
+Analytics supports summary, daily, video comparison, audience retention and traffic-source reports. Dates are inclusive, up to 3660 days; `videoIds` contains at most 20 comma-separated owned IDs, exactly one for retention. Video rankings are bounded to 200 rows. Watch time is in minutes and average view duration in seconds. `no_data`, missing values and delayed/privacy-limited data do not establish a measured zero. No monetary scope is requested.
+
+External changes are limited to video upload, selected metadata/visibility updates, playlist creation, entry addition/removal and comment replies. Both UI and MCP prepare an exact target/content/visibility request through `/api/mcp/operations/request`, then require the user to approve it in AWIW. A chat's Always allow setting cannot bypass this local decision. A normal call or `approved:true` is not execution proof. Changed remote metadata or local asset identity invalidates approval. Video/comment deletion and deleting whole playlists are not exposed.
+
+Uploads accept only registered AWIW video assets and default to **private**. Successful uploads retain the AWIW asset ID and YouTube video ID link. Read the original `jobId` after approval, timeout or restart. Unknown external outcomes are never automatically resubmitted with a new ID. Reads retry only bounded transient failures; quota and permission errors are reported separately. Google quotas and project-specific upload restrictions still apply.
+
+Disconnect clears local tokens before attempting Google grant revocation. Revocation can also affect other clients sharing this project's authorization; an unconfirmed revocation is reported. For external consent screens in **Testing**, Google can [expire refresh tokens after seven days](https://developers.google.com/identity/protocols/oauth2#expiration). Live authorization, reads and individually approved writes must be verified separately from isolated tests.
+
+Uploads are limited to 32 GiB and sent in 8 MiB chunks. Reading the same uncertain upload job may query completion on its original encrypted resumable session; it never automatically retransmits bytes or starts another upload. The journal retains up to 10,000 operations and 32 MiB, then refuses new changes rather than discarding old request IDs. Account replacement and disconnect are blocked during active changes. Playlist entry insertion and replies recheck the parent immediately before dispatch, but cannot eliminate remote races where Google provides no atomic parent condition.
 
 ## App integration and records
 

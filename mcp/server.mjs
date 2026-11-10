@@ -20,6 +20,7 @@ import { directorMcpPublicError } from '../backend/director-mcp-errors.mjs';
 import { directorMcpInputError } from '../backend/director-mcp-authoring.mjs';
 import { directorTimingRun } from '../backend/director-timing.mjs';
 import { registerMcpEvents } from './events.mjs';
+import { youtubeMcpToolError } from './youtube-public-errors.mjs';
 
 const outputSchema = z.strictObject({ data: z.record(z.string(), z.unknown()) });
 const directorAuthoredWrite = name => ['awiw_app_director_film_create', 'awiw_app_director_plan_save'].includes(name);
@@ -99,11 +100,12 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
   for (const tool of selectMcpProfileTools(createAwiwTools(http, { ...scopes, profile, capabilities }), profile, capabilities)) {
     const { name, execute, appEffect: _effect, prepareApproval: _prepareApproval, ...definition } = tool;
     const approvalRequired = profile === 'partner' && capabilities?.includes('app-use') && appOperationEffect(tool).confirmation === 'required';
+    const toolConfirmation = appOperationEffect(tool).localApprovalOnly === true ? 'local' : executionConfirmation;
     const advertised = approvalRequired ? { ...definition,
-      ...(executionConfirmation === 'client' ? { annotations: { ...definition.annotations, readOnlyHint: false, destructiveHint: true, openWorldHint: true } } : {}),
+      ...(toolConfirmation === 'client' ? { annotations: { ...definition.annotations, readOnlyHint: false, destructiveHint: true, openWorldHint: true } } : {}),
       inputSchema: z.strictObject({ approvalRequestId: z.uuid().describe('Stable ID for this exact operation and execution receipt. Read awiw_operation_get using this ID after an uncertain reply; never change it to retry unknown work.'),
         arguments: definition.inputSchema }),
-      description: definition.description + (executionConfirmation === 'client'
+      description: definition.description + (toolConfirmation === 'client'
         ? ' This is a consequential action. Confirm its exact target and effects with the user in the chat service before calling, using the host tool-permission flow. An admitted call executes through the existing AWIW receipt owner without another local approval button. Host approval/Always allow settings are the client trust boundary, not a server-verified human attestation. Running means execution has already started, not another approval wait: read awiw_operation_get with the same approvalRequestId until terminal before reporting the outcome; never blindly retry.'
         : ' Execution requires local AWIW owner confirmation. Calling prepares a pending request only; it never grants its own approval. Read awiw_operation_get with the same approvalRequestId for the result.') } : definition;
     registrations.push({ name, definition: { ...advertised, outputSchema } });
@@ -113,7 +115,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
         if (approvalRequired) {
           const { approvalRequestId, arguments: arguments_ } = advertised.inputSchema.parse(input);
           const parsed = definition.inputSchema.parse(arguments_);
-          data = await http.request({ method: 'POST', path: executionConfirmation === 'client' ? '/api/mcp/operations/host-request' : '/api/mcp/operations/request',
+          data = await http.request({ method: 'POST', path: toolConfirmation === 'client' ? '/api/mcp/operations/host-request' : '/api/mcp/operations/request',
             body: { operationId: approvalRequestId, toolName: name, input: parsed, connectionLabel,
               ...(actor ? { actor } : {}) } }, { signal: ctx.mcpReq.signal });
         } else data = await execute(input, { signal: ctx.mcpReq.signal, ...(actor ? { actor } : {}) });
@@ -224,9 +226,10 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
           : directorAuthoredWrite(name) ? directorValidationHint(error?.validation?.code || error?.code || (error instanceof z.ZodError ? 'director_mcp_input_invalid' : undefined)) : undefined : undefined;
         const directorError = name.startsWith('awiw_app_director_')
           ? directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status }) : undefined;
+        const youtubeError = youtubeMcpToolError(error?.youtube, { toolName:name, status });
         const retryAfterMs = status === 429 && Number.isSafeInteger(error?.retryAfterMs)
           && error.retryAfterMs >= 0 && error.retryAfterMs <= 86400000 ? error.retryAfterMs : undefined;
-        const result = { error: { ...(directorError ? { ...directorError, status } : { code: `AWIW_${status}`, status, message: (messages[status] ?? 'The AWIW request could not be completed.') + recovery,
+        const result = { error: { ...(directorError || youtubeError ? { ...(directorError || youtubeError), status } : { code: `AWIW_${status}`, status, message: (messages[status] ?? 'The AWIW request could not be completed.') + recovery,
           ...(validation ? { validation } : {}) }), ...(status === 429 ? { nextAction: 'wait-then-read-original-state', automaticRetry: false,
             ...(retryAfterMs === undefined ? {} : { retryAfterMs }) } : {}) } };
         // Never forward provider errors, raw HTML or command lines to the client.
@@ -287,7 +290,8 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
           const argumentShape = status === 400 ? gatewayArgumentValidationHint(error) : undefined;
           const directorError = typeof input?.toolName === 'string' && input.toolName.startsWith('awiw_app_director_')
             ? directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status }) : undefined;
-          const result = { error: directorError ? { ...directorError, status } : argumentShape ? { ...argumentShape, status } : { code: `AWIW_${status}`, status,
+          const youtubeError = youtubeMcpToolError(error?.youtube, { toolName:input?.toolName, status });
+          const result = { error: directorError || youtubeError ? { ...(directorError || youtubeError), status } : argumentShape ? { ...argumentShape, status } : { code: `AWIW_${status}`, status,
             message: gatewayName ? `This tool must use ${gatewayName}. Read awiw_app_describe for its exact invocation and schema; the original permission and owner-confirmation policy is unchanged. No underlying tool was executed by this rejected invocation.` : messages[status] ?? 'The AWIW request could not be completed.',
             ...(gatewayName ? { gatewayName } : {}), ...(validation ? { validation } : {}) } };
           return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
