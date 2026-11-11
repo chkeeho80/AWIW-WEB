@@ -23,7 +23,7 @@ Keep the original `requestId`, `cardId`/`operationId` and `jobId`. Repeated appr
 
 ## Real private uploads through a ChatGPT card
 
-On the managed ChatGPT full-App connection, call `awiw_youtube_private_upload_prepare` to show a review of an existing registered video, owned channel, title, description and tags. The person presses **Approve private upload** in the card to enqueue that exact upload without opening local AWIW. Visibility is fixed to private. This approval cannot authorize public uploads, video edits, comments or deletion. The separate `approval_probe` tools below never authorize a real upload.
+On the managed ChatGPT full-App connection, call `awiw_youtube_private_upload_prepare` to show a review of an existing registered video, owned channel, title, description, tags and audience. Optional `madeForKids` is `true` for made for kids or `false` for not made for kids. When omitted, the card shows not specified and the upload sends no audience declaration. Do not infer a choice for the person; an explicit value is part of the immutable approval. The person presses **Approve private upload** in the card to enqueue that exact upload without opening local AWIW. Visibility is fixed to private. This approval cannot authorize public uploads, video edits, comments or deletion. The separate `approval_probe` tools below never authorize a real upload.
 
 Only hidden component metadata carries the one-use capability. The server binds it to the current authenticated managed run, full review, file fingerprint and Google connection, then revalidates at approval and native admission. Preparation never starts an upload. Pending reviews expire after ten minutes or a connection restart.
 
