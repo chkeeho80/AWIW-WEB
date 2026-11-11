@@ -4,13 +4,14 @@
 // acting, action or sound; it catches the failures that make a cut impossible
 // to use, so they are retaken before anyone has to look.
 const TIGHT = { 'medium-close': 0.12, 'close-up': 0.18, 'extreme-close-up': 0.3 };
-export const FILM_REVIEW = Object.freeze({ frames: [0.2, 0.5, 0.85], identity: 0.28, identityFace: 0.1, maxTakes: 3 });
+export const FILM_REVIEW = Object.freeze({ frames: [0.2, 0.5, 0.85], opening: 0.01, identity: 0.28, identityFace: 0.1, maxTakes: 3 });
 // A face smaller than identityFace of the frame height is too small to tell
 // whose it is, so wide shots are not judged on identity.
 const median = values => { const sorted = [...values].sort((a, b) => a - b); return sorted.length ? sorted[Math.floor(sorted.length / 2)] : null; };
 
 // frames: the detector's rows for sampled frames of the take, in time order.
-export function judgeFilmTake({ shot, frames, frameHeight, cuts = null }) {
+// opening: the detector's row for the very first moment of the take.
+export function judgeFilmTake({ shot, frames, frameHeight, cuts = null, opening = null }) {
   const expected = shot.castIds.length, issues = [], usable = frames.filter(row => ['ready', 'multiple-faces', 'face-not-detected', 'invalid-face'].includes(row.status));
   const jump = Array.isArray(cuts) && cuts.length > 0;
   if (!usable.length) return jump ? { status: 'flagged', issues: ['cut-inside'], measures: { cuts } } : { status: 'unchecked', issues: [], measures: {} };
@@ -24,12 +25,15 @@ export function judgeFilmTake({ shot, frames, frameHeight, cuts = null }) {
   if (minimum && expected === 1) {
     if (!most(single.length)) issues.push('face-not-clear');
     else if (median(sizes) < minimum) issues.push('framing-too-wide');
+    else if (opening && !(opening.faceCount === 1 && Array.isArray(opening.faceSize) && opening.faceSize[1] / frameHeight >= minimum * 0.6)) issues.push('opens-wide');
   }
+  if (shot.framing === 'insert' && expected && opening?.faceCount > 0 && !issues.includes('face-in-detail')) issues.push('face-in-detail');
   if (expected === 1 && matches.length && median(matches) < FILM_REVIEW.identity) issues.push('identity-mismatch');
   return { status: issues.length ? 'flagged' : 'passed', issues, measures };
 }
 export const FILM_REVIEW_TEXT = Object.freeze({
   'extra-person': 'More people are visible than the shot lists.', 'unexpected-person': 'A face is visible in a shot that lists no one.',
   'face-not-clear': 'The face is not clearly visible in this close shot.', 'framing-too-wide': 'The shot is wider than its framing; the face is too small in the frame.',
+  'opens-wide': 'The take opens on a wider view before it reaches its close framing.',
   'cut-inside': 'The take jumps to a different picture partway through instead of being one continuous shot.', 'face-in-detail': 'A face or a whole person is visible in a detail shot of hands and objects.',
   'identity-mismatch': 'The face does not match the cast member\'s pictures.' });

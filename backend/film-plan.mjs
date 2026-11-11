@@ -230,6 +230,8 @@ export function filmStateShot(scene, index, { any = false } = {}) {
   for (let at = index - 1; at >= 0; at--) if (MASTER_FRAMINGS.has(scene.shots[at].framing) && scene.shots[at].castIds.length) return scene.shots[at];
   return scene.shots[0];
 }
+// Without this the model often opens on a wide view of the set and then cuts in.
+const FILM_ONE_TAKE = 'One continuous take: this one camera view runs from the very first frame to the last, with no cut to another view and no opening view of the whole place.';
 const sentence = value => { const trimmed = value.trim(); return !trimmed ? '' : /[.!?。！？"”]$/u.test(trimmed) ? trimmed : trimmed + '.'; };
 const list = names => names.length <= 1 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
 
@@ -245,11 +247,15 @@ export function compileFilmShotPrompt(work, scene, shot, { pictures = filmShotRe
     parts.push(tags.length ? `${list(tags)} ${tags.length > 1 ? 'show' : 'shows'} ${member.name}${look}. Keep exactly this face, hair and build.` : `${member.name}${look}.`);
   }
   const location = work.locations.find(row => row.id === scene.locationId), places = numbered.filter(picture => picture.kind === 'location').map(picture => picture.tag);
-  if (location) parts.push(`${places.length ? `${list(places)} ${places.length > 1 ? 'show' : 'shows'} the location, ${location.name}. Keep its layout, materials, colors and light. ` : `Location: ${location.name}. `}${sentence(location.description)}`.trim());
+  // A close view names its place only as a blurred background: a full
+  // description of the set makes the model open on a view of the whole set.
+  const tight = TIGHT_FRAMINGS.has(shot.framing), detail = shot.framing === 'insert';
+  if (location && tight) parts.push(`${places.length ? `${list(places)} ${places.length > 1 ? 'show' : 'shows'} the place this happens in, ${location.name}. ` : ''}Only a small, softly blurred part of ${location.name} is seen behind the subject; the place itself is never shown.`);
+  else if (location) parts.push(`${places.length ? `${list(places)} ${places.length > 1 ? 'show' : 'shows'} the location, ${location.name}. Keep its layout, materials, colors and light. ` : `Location: ${location.name}. `}${sentence(location.description)}`.trim());
   const wardrobe = filmNotesFor(work, shot, scene.wardrobe), blocking = filmNotesFor(work, shot, scene.blocking || '');
   const setting = [scene.time.trim() && `Time: ${scene.time.trim()}`, scene.mood.trim() && `Mood: ${scene.mood.trim()}`, wardrobe && `Wardrobe: ${wardrobe}`].filter(Boolean);
   if (setting.length) parts.push(sentence(setting.join('. ')));
-  if (blocking) parts.push(sentence(`Positions in this scene: ${blocking}`));
+  if (blocking && !detail) parts.push(sentence(tight ? `Where they are, for posture and eyeline only (the rest of the place stays out of frame): ${blocking}` : `Positions in this scene: ${blocking}`));
   const people = shot.castIds.map(id => work.cast.find(row => row.id === id)?.name).filter(Boolean);
   // A detail shot shows hands and objects, never a face or a whole figure.
   if (shot.framing === 'insert' && people.length) parts.push(`This is a detail shot: only the hands of ${list(people)} and the object fill the whole frame, seen from very close. No face, no whole body and no other person is visible anywhere, not in the background.`);
@@ -258,7 +264,7 @@ export function compileFilmShotPrompt(work, scene, shot, { pictures = filmShotRe
   if (shot.continuity === 'continue') parts.push('This shot continues from the final frame of the previous shot without a break: the same people, wardrobe, positions, props and light carry on.');
   if (shot.continuity === 'return') parts.push('This shot opens on the exact final frame of the scene\'s earlier wide shot: the same camera position, people, places on the set, props and light. Nobody has moved from where that frame shows them.');
   const camera = [FILM_FRAMINGS[shot.framing], FILM_MOVEMENTS[shot.movement]].filter(Boolean).join(', ');
-  parts.push([camera && sentence(camera), sentence(shot.prompt)].filter(Boolean).join(' '));
+  parts.push([camera && sentence(camera), sentence(shot.prompt), shot.continuity === 'cut' ? FILM_ONE_TAKE : ''].filter(Boolean).join(' '));
   const speaker = shot.line && shot.line.speaker !== FILM_NARRATOR ? work.cast.find(row => row.id === shot.line.speaker) : null;
   const spoken = shot.line ? `<d>[${work.story.language}] ${shot.line.text}</d>` : '', manner = shot.line?.direction.trim() ? ` (${shot.line.direction.trim()})` : '';
   if (speaker && sound === 'voice') parts.push(`${speaker.name} speaks this line${manner}, lips and jaw matching every syllable of the fixed soundtrack: ${spoken} ${shot.castIds.length > 1 ? 'Everyone else listens with a closed mouth.' : 'No one else speaks.'}`);

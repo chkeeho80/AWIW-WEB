@@ -330,8 +330,9 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       const picture = await readImage(anchor.assetId); if (!Buffer.isBuffer(picture?.buffer)) return null; await writeFile(anchorPath, picture.buffer);
       for (const [index, fraction] of FILM_REVIEW.frames.entries()) { check(signal); const path = join(directory, `frame${index}.jpg`);
         await runFfmpeg(ffmpegPath, ['-ss', (row.shot.duration * fraction).toFixed(3), '-i', video, '-frames:v', '1', '-q:v', '3', '-y', path], { signal }); images.push({ id: `frame${index}`, path }); }
+      const first = join(directory, 'opening.jpg'); await runFfmpeg(ffmpegPath, ['-ss', (row.shot.duration * FILM_REVIEW.opening).toFixed(3), '-i', video, '-frames:v', '1', '-q:v', '3', '-y', first], { signal }); images.push({ id: 'opening', path: first });
       const result = await faces.compare({ anchorPath, images }), cuts = await findCuts(ffmpegPath, video, { signal });
-      return judgeFilmTake({ shot: row.shot, frames: result.items, frameHeight: work.settings.height, cuts });
+      return judgeFilmTake({ shot: row.shot, frames: result.items.filter(item => item.id !== 'opening'), opening: result.items.find(item => item.id === 'opening') || null, frameHeight: work.settings.height, cuts });
     } finally { await rm(directory, { recursive: true, force: true }).catch(() => {}); }
   }
   const chooseTake = (work, project, shotId, candidateId) => videoProjects.save(work.environmentId, project.id, { revision: project.revision, scenes: project.scenes.map(item => ({ id: item.id, name: item.name, settings: item.settings, random: item.random, trimStart: item.trimStart, trimEnd: item.trimEnd,
