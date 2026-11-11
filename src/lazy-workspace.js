@@ -205,7 +205,7 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
 export function createWorkspacePreparation({ fetcher = globalThis.fetch } = {}) {
   /** @type {Map<string, Promise<void>>} */
   const pending = new Map();
-  const allowed = new Set(['director', 'music-video', 'radio', 'voice', 'composer-works', 'prompts', 'music-ai', 'video-ideas', 'image-remix', 'prompt-references', 'synavique', 'civitai-curate']);
+  const allowed = new Set(['director', 'film', 'music-video', 'radio', 'voice', 'composer-works', 'prompts', 'music-ai', 'video-ideas', 'image-remix', 'prompt-references', 'synavique', 'civitai-curate']);
   /** @param {string} id */
   return function prepare(id) {
     if (!allowed.has(id)) return Promise.reject(new Error('Unknown workspace.'));

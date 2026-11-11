@@ -124,6 +124,10 @@ const aiInfluencer = createLazyWorkspace({...lazyWorkspaceOptions,
 const aiInfluencerCreate = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./ai-influencer-create.js'),create:module=>module.createAiInfluencerCreate({icon,toast,navigate,workStore:composerWorkStore}),
   styles:['/src/ai-influencer-create.css',...directorWorkspaceStyles]});
+// Film is the new direct-editing workspace. The previous experimental Film
+// (directorComposer) stays reachable as a backup at director/film?legacy=1
+// and for links that open one of its saved projects.
+const filmComposer=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('film'),load:()=>import('./composer-film.js'),create:module=>module.createFilmComposer({icon,escapeHtml,toast,navigate}),styles:['/src/composer-film.css']});
 const musicVideoComposer=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('music-video'),load:()=>import('./composer-music-video.js'),create:module=>module.createMusicVideoComposer({icon,escapeHtml,toast,navigate}),styles:['/src/composer-music-video.css']});
 const radioSavedWorkspace=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./director-saved-workspace.js'),create:module=>module.createDirectorSavedWorkspace({kind:'radio',navigate}),styles:[...directorWorkspaceStyles,'/src/director-saved-v2.css']});
 const musicComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
@@ -225,7 +229,7 @@ function renderRoute({restoreCurrent=false}={}) {
   startupDiagnostics.beginRoute(canonicalHash);
   localModels.unmount();homeWorkspace.unmount();
   localComponents.unmount();
-  synaviqueWorkspace.unmount();directorComposer.unmount();characterStudio.unmount();aiInfluencer.unmount();aiInfluencerCreate.unmount();musicVideoComposer.unmount();radioSavedWorkspace.unmount();productionAssets.unmount();characterAssets.unmount();
+  synaviqueWorkspace.unmount();directorComposer.unmount();characterStudio.unmount();aiInfluencer.unmount();aiInfluencerCreate.unmount();musicVideoComposer.unmount();filmComposer.unmount();radioSavedWorkspace.unmount();productionAssets.unmount();characterAssets.unmount();
   assets.unmount();videoAssets.unmount();musicAssets.unmount();prompts.unmount?.();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
@@ -282,7 +286,8 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='edit'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent,workspace:'edit'});}
   else if(category.id==='edit'&&leaf[0]==='video') {host.innerHTML='<div id="video-editor-content"></div>';videoEditor.mount($('#video-editor-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='video') {host.innerHTML='<div id="video-composer-content"></div>';videoComposer.mount($('#video-composer-content'),{restoreCurrent});}
-  else if(category.id==='director'&&leaf[0]==='film') {host.innerHTML='<div id="director-composer-content"></div>';directorComposer.mount($('#director-composer-content'),{restoreCurrent});}
+  else if(category.id==='director'&&leaf[0]==='film'&&(utilityParams.has('legacy')||utilityParams.has('project'))) {host.innerHTML='<div id="director-composer-content"></div>';directorComposer.mount($('#director-composer-content'),{restoreCurrent});}
+  else if(category.id==='director'&&leaf[0]==='film') {host.innerHTML='<div id="film-composer-content"></div>';filmComposer.mount($('#film-composer-content'));}
   else if(category.id==='director'&&leaf[0]==='ai-influencer') {
     if(utilityParams.get('view')==='ai'){host.innerHTML='<div id="ai-influencer-create-content"></div>';aiInfluencerCreate.mount($('#ai-influencer-create-content'),{restoreCurrent});}
     else{host.innerHTML='<div id="ai-influencer-content"></div>';aiInfluencer.mount($('#ai-influencer-content'),{restoreCurrent});}
