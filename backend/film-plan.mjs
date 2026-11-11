@@ -225,6 +225,31 @@ const MASTER_FRAMINGS = new Set(['extreme-wide', 'wide', 'full', 'two-shot']);
 // A tight shot is not shown the state frame: the model starts from that
 // picture's wide framing and the close-up never arrives.
 const TIGHT_FRAMINGS = new Set(['medium-close', 'close-up', 'extreme-close-up', 'insert', 'pov']);
+// Coverage: a closer shot of people is not invented from words. It is derived
+// from the scene's master (the nearest earlier wide shot that shows everyone
+// in it), so each person keeps their side of the frame, the direction they
+// face, their clothes and the background behind them.
+const COVERAGE_FRAMINGS = new Set(['medium', 'medium-close', 'close-up', 'over-shoulder']);
+export function filmLayoutShot(scene, index) {
+  const shot = scene.shots[index]; if (!shot || index <= 0 || shot.continuity !== 'cut' || !shot.castIds.length || !COVERAGE_FRAMINGS.has(shot.framing)) return null;
+  for (let at = index - 1; at >= 0; at--) { const master = scene.shots[at];
+    if (MASTER_FRAMINGS.has(master.framing) && shot.castIds.every(id => master.castIds.includes(id))) return master; }
+  return null;
+}
+const KEYFRAME_FRAMING = { medium: 'a medium shot from the waist up', 'medium-close': 'a medium close-up from the chest up', 'close-up': 'a close-up of the head and shoulders', 'over-shoulder': 'an over-the-shoulder shot past the nearer person' };
+// The instruction the image editor reads to turn the master's last frame into
+// the first frame of a closer shot.
+export function compileFilmKeyframePrompt(work, scene, shot) {
+  const members = shot.castIds.map(id => work.cast.find(row => row.id === id)).filter(Boolean), subject = members[0]; if (!subject) return '';
+  const others = scene.shots.flatMap(item => item.castIds).filter((id, at, all) => all.indexOf(id) === at && !shot.castIds.includes(id)).map(id => work.cast.find(row => row.id === id)?.name).filter(Boolean);
+  const wear = name => { const note = filmNotesFor(work, { castIds: [work.cast.find(row => row.name === name)?.id] }, scene.wardrobe).replace(new RegExp(`^${name}\\s*:\\s*`, 'i'), '').replace(/[.\s]+$/, ''); return note ? `the person wearing ${note}` : name; };
+  const who = wear(subject.name), look = subject.description.trim() ? ` (${subject.description.trim().replace(/[.\s]+$/, '')})` : '';
+  return [`This picture is the wide view of a film scene. Move the camera in, without moving anyone, to ${KEYFRAME_FRAMING[shot.framing] || 'a closer shot'} of ${who}${look}.`,
+    `That person stays exactly where they are in this picture: on the same side of the other people and objects, with the same body direction, the same clothes, the same things in their hands and the same background that is behind them in this picture, now larger and softly out of focus.`,
+    others.length ? `The camera is so close that ${list(others.map(wear))} ${others.length > 1 ? 'are' : 'is'} outside the frame.` : '',
+    `What the new picture shows: ${sentence(shot.prompt)}`,
+    `The person has exactly the face and hair of the person in the reference image. Keep the light and color of this picture. Photorealistic film still, shallow depth of field, no text.`].filter(Boolean).join(' ');
+}
 export function filmStateShot(scene, index, { any = false } = {}) {
   if (index <= 0 || !any && TIGHT_FRAMINGS.has(scene.shots[index].framing)) return null;
   for (let at = index - 1; at >= 0; at--) if (MASTER_FRAMINGS.has(scene.shots[at].framing) && scene.shots[at].castIds.length) return scene.shots[at];
@@ -238,7 +263,7 @@ const list = names => names.length <= 1 ? names.join('') : names.slice(0, -1).jo
 // The whole direction the video model reads for one shot. Everything the model
 // must keep constant across the film is repeated here, because each shot is
 // generated on its own and remembers nothing.
-export function compileFilmShotPrompt(work, scene, shot, { pictures = filmShotReferences(work, scene, shot), sound = filmShotSound(work, shot) } = {}) {
+export function compileFilmShotPrompt(work, scene, shot, { pictures = filmShotReferences(work, scene, shot), sound = filmShotSound(work, shot), layout = false } = {}) {
   const parts = [sentence(work.story.style.trim() || FILM_DEFAULT_STYLE)];
   const numbered = pictures.map((picture, index) => ({ ...picture, tag: `<Picture ${index + 1}>` }));
   for (const member of shot.castIds.map(id => work.cast.find(row => row.id === id)).filter(Boolean)) {
@@ -267,6 +292,8 @@ export function compileFilmShotPrompt(work, scene, shot, { pictures = filmShotRe
   if (shot.continuity === 'continue') parts.push('This shot continues from the final frame of the previous shot without a break: the same people, wardrobe, positions, props and light carry on.');
   if (shot.continuity === 'return') parts.push('This shot opens on the exact final frame of the scene\'s earlier wide shot: the same camera position, people, places on the set, props and light. Nobody has moved from where that frame shows them.');
   const camera = [FILM_FRAMINGS[shot.framing], FILM_MOVEMENTS[shot.movement]].filter(Boolean).join(', ');
+  // layout: the shot starts on a prepared first frame taken from the scene's master.
+  if (layout) parts.push('The shot starts on the given first frame and stays in that framing: everyone keeps the place, the side of the frame and the direction that frame shows, and the background does not change.');
   parts.push([camera && sentence(camera), sentence(shot.prompt), shot.continuity === 'cut' ? FILM_ONE_TAKE : ''].filter(Boolean).join(' '));
   const speaker = shot.line && shot.line.speaker !== FILM_NARRATOR ? work.cast.find(row => row.id === shot.line.speaker) : null;
   const spoken = shot.line ? `<d>[${work.story.language}] ${shot.line.text}</d>` : '', manner = shot.line?.direction.trim() ? ` (${shot.line.direction.trim()})` : '';

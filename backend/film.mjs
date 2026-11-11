@@ -7,11 +7,11 @@ import { mkdir, readdir, readFile, writeFile, rename, unlink, lstat, realpath, s
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
-import { FILM_LIMITS, FILM_LINE_LEAD_SECONDS, FILM_LINE_TAIL_SECONDS, FILM_FRAMINGS, FILM_MOVEMENTS, FILM_DIALOGUE_MODES, FILM_SHOT_SOUNDS, FILM_NARRATOR,
+import { filmLayoutShot, compileFilmKeyframePrompt, FILM_LIMITS, FILM_LINE_LEAD_SECONDS, FILM_LINE_TAIL_SECONDS, FILM_FRAMINGS, FILM_MOVEMENTS, FILM_DIALOGUE_MODES, FILM_SHOT_SOUNDS, FILM_NARRATOR,
   normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
   filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline, filmStateShot } from './film-plan.mjs';
 import { judgeFilmTake, FILM_REVIEW, FILM_REVIEW_TEXT } from './film-review.mjs';
-import { findCuts, trimSpeechArgs, speechTooLong, speechMatch, FILM_SPEECH_MATCH, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
+import { findCuts, trimSpeechArgs, speechTooLong, speechMatch, speechMatches, FILM_SPEECH_MATCH, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
 
 const PREFIX = '/api/film';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -20,7 +20,7 @@ const LIVE = new Set(['running', 'stopping']);
 const PENDING_OPERATION = new Set(['preparing', 'speaking', 'generating', 'assembling', 'stopping']);
 const MAX_BYTES = 8 * 1024 * 1024;
 const GUIDE_MIN_SECONDS = 2, GUIDE_MAX_SECONDS = 15;
-const DEFAULT_SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b', SPEECH_ATTEMPTS = 3, SPEECH_CHECK = 2;
+const DEFAULT_SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b', SPEECH_ATTEMPTS = 3, SPEECH_CHECK = 3;
 const clone = value => structuredClone(value);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -59,7 +59,7 @@ const comparable = value => { const result = clone(value || {}); delete result.s
   for (const key of ['sourceId', 'lastSourceId', 'guideSourceId']) if (result[key] === '' || result[key] === undefined) delete result[key];
   return filmDigest(result); };
 
-export async function createFilm({ directory, videoProjects, videoCatalog, videoPreflight, videoSource, voice, readSpeech, readTake, readImage, faces, uploadAudio, resolveAudioFile, ffmpegPath,
+export async function createFilm({ directory, videoProjects, videoCatalog, videoPreflight, videoSource, voice, readSpeech, readTake, readImage, faces, imageEdit, uploadAudio, resolveAudioFile, ffmpegPath,
   onActivity = () => {}, pollMs = 1000, persistRename = rename, referenceMutation = task => task() } = {}) {
   if (!directory || !videoProjects || typeof videoCatalog !== 'function' || typeof videoPreflight !== 'function') throw new TypeError('Film needs the existing video services.');
   ffmpegPath ??= (await import('ffmpeg-static')).default;
@@ -128,7 +128,9 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
 
   function shotSettings(work, row, frames) {
     const { scene, shot } = row, sound = filmShotSound(work, shot), pictures = filmShotReferences(work, scene, shot), speech = sound === 'voice' ? currentSpeech(work, shot) : null;
-    return { ...clone(work.settings), mode: 'reference', prompt: compileFilmShotPrompt(work, scene, shot, { pictures, sound }), frames,
+    // A closer shot of a scene starts on a first frame derived from the scene's master.
+    const keyframe = filmLayoutShot(scene, row.shotIndex) ? work.keyframes?.[shot.id] : null, layout = ID.test(keyframe?.sourceId || '');
+    return { ...clone(work.settings), mode: 'reference', prompt: compileFilmShotPrompt(work, scene, shot, { pictures, sound, layout }), frames, ...(layout ? { guideSourceId: keyframe.sourceId } : {}),
       referenceSourceIds: pictures.map(picture => picture.sourceId), referenceVideoSourceIds: [], referenceAudioSourceIds: [],
       // A lip-synced shot is rendered silent: its clean recording is mixed in
       // when the film is assembled, so it is never heard twice.
@@ -214,6 +216,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       const shotIds = new Set(filmShots(work).map(row => row.shot.id));
       work.audio = Object.fromEntries(Object.entries(work.audio || {}).filter(([shotId]) => shotIds.has(shotId)));
       work.review = Object.fromEntries(Object.entries(work.review || {}).filter(([shotId]) => shotIds.has(shotId)));
+      work.keyframes = Object.fromEntries(Object.entries(work.keyframes || {}).filter(([shotId]) => shotIds.has(shotId)));
       if (['failed', 'canceled', 'interrupted', 'complete'].includes(work.operation?.status)) work.operation = null;
     }, { expected });
     return dto(saved);
@@ -255,7 +258,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       duration = wavDuration(await readFile(target));
       if (duration < 0.2) { if (attempt + 1 < SPEECH_ATTEMPTS) continue; if (!best) throw fail(409, `The line for ${speaker} came out silent. Choose another voice or wording.`); break; }
       const long = speechTooLong(shot.line.text, duration), heard = await hear(target, base.language, signal);
-      const score = heard === null ? null : speechMatch(shot.line.text, heard), ok = !long && (score === null || score >= FILM_SPEECH_MATCH);
+      const score = heard === null ? null : speechMatch(shot.line.text, heard), ok = !long && (score === null || speechMatches(shot.line.text, heard));
       const rank = (score ?? 0.5) - (long ? 0.5 : 0);
       if (!best || rank > best.rank) { best = { rank, duration, long, heard, score, ok, bytes: await readFile(target) }; }
       if (ok) break;
@@ -304,7 +307,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
         // read it again only when it does not say its words.
         const heard = await hear(speechFile(audio), filmVoiceFor(work, shot)?.language || work.story.language, signal);
         if (heard !== null) { const match = speechMatch(shot.line.text, heard);
-          audio = match >= FILM_SPEECH_MATCH && !speechTooLong(shot.line.text, audio.duration) ? { ...audio, heard: heard.slice(0, 600), match, ok: true, check: SPEECH_CHECK } : await speak(work, shot, signal); }
+          audio = speechMatches(shot.line.text, heard) && !speechTooLong(shot.line.text, audio.duration) ? { ...audio, heard: heard.slice(0, 600), match, ok: true, check: SPEECH_CHECK } : await speak(work, shot, signal); }
       }
       const needed = audio.lead + audio.duration + FILM_LINE_TAIL_SECONDS, limit = sound === 'voice' ? Math.min(GUIDE_MAX_SECONDS, maxShotSeconds(work, recipe)) : maxShotSeconds(work, recipe);
       if (needed > limit + 1e-6) throw fail(409, `Shot ${row.label}: the line takes ${audio.duration.toFixed(1)} seconds to say, longer than one shot can hold. Split it across two shots.`, 'film_line_too_long');
@@ -313,6 +316,51 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       await update(id, next => { const target = filmShots(next).find(item => item.shot.id === shot.id)?.shot; if (!target) return false; target.duration = duration; next.audio[shot.id] = audio; }, { bump: false });
     }
     return owned(id);
+  }
+
+  // ---- coverage ----------------------------------------------------------
+  // Makes the first frame of a closer shot out of the last frame of its
+  // scene's master, with the image editor. The picture is looked at with the
+  // face detector and made again (up to three times) when the person is not
+  // alone in it or is not recognisably the cast member. Returns true when a
+  // new first frame was stored. Without the image editor nothing happens and
+  // the shot is generated the old way.
+  async function keyframeFor(id, row, project, signal) {
+    const work = owned(id), master = filmLayoutShot(row.scene, row.shotIndex);
+    if (!master || typeof imageEdit?.source !== 'function' || typeof imageEdit?.generate !== 'function' || typeof imageEdit?.getJob !== 'function' || typeof readTake !== 'function' || typeof videoSource !== 'function') return false;
+    const take = selectedTake(project?.scenes.find(item => item.id === master.id)), index = outputIndex(take); if (index < 0) return false;
+    const member = work.cast.find(item => item.id === row.shot.castIds[0]), anchor = member?.references.find(item => ['front', 'portrait'].includes(item.view)) || member?.references[0]; if (!anchor) return false;
+    const prompt = compileFilmKeyframePrompt(work, row.scene, row.shot), key = filmDigest({ master: take.promptId, prompt, anchor: anchor.assetId });
+    if (work.keyframes?.[row.shot.id]?.key === key) return false;
+    const directory = join(speechRoot, `keyframe-${randomUUID()}`); await mkdir(directory);
+    try {
+      const video = join(directory, 'master.mp4'), frame = join(directory, 'master.png'), white = join(directory, 'mask.png');
+      await writeFile(video, await readTake(take.environmentId || work.environmentId, take.promptId, index));
+      await runFfmpeg(ffmpegPath, ['-sseof', '-0.15', '-i', video, '-frames:v', '1', '-vf', `scale=${work.settings.width}:${work.settings.height}`, '-y', frame], { signal });
+      await runFfmpeg(ffmpegPath, ['-f', 'lavfi', '-i', `color=white:s=${work.settings.width}x${work.settings.height}`, '-frames:v', '1', '-y', white], { signal });
+      const url = async file => 'data:image/png;base64,' + (await readFile(file)).toString('base64');
+      const source = await imageEdit.source(work.environmentId, { imageDataUrl: await url(frame), name: `Film master ${master.id.slice(0, 8)}.png` });
+      const reference = await imageEdit.source(work.environmentId, { assetId: anchor.assetId }), maskDataUrl = await url(white);
+      let best = null; const anchorPath = join(directory, 'anchor.img'); let canLook = false;
+      try { if (typeof faces?.compare === 'function' && (await faces.status())?.ready === true && typeof readImage === 'function') { const picture = await readImage(anchor.assetId); if (Buffer.isBuffer(picture?.buffer)) { await writeFile(anchorPath, picture.buffer); canLook = true; } } } catch {}
+      for (let attempt = 0; attempt < 3; attempt++) {
+        check(signal);
+        let job = (await imageEdit.generate(work.environmentId, { sourceId: source.id, operation: 'modify', engine: 'flux3-reference-edit', maskDataUrl, referenceSourceId: reference.id, replacementPrompt: prompt }))?.job;
+        if (!ID.test(job?.promptId || '')) throw fail(502, 'The first frame of a closer shot could not be started.');
+        while (['queued', 'running', 'pending'].includes(job.status)) { check(signal); await delay(Math.max(250, pollMs), undefined, { signal }); job = await imageEdit.getJob(work.environmentId, job.promptId); }
+        if (job.status !== 'complete' || !job.files?.length) throw fail(409, 'The first frame of a closer shot could not be made.');
+        let rank = 0, look = null;
+        if (canLook) { const path = join(directory, `key${attempt}.png`); await writeFile(path, await readTake(work.environmentId, job.promptId, 0));
+          look = (await faces.compare({ anchorPath, images: [{ id: 'key', path }] })).items[0];
+          rank = look.faceCount === 1 ? 1 + (Number.isFinite(look.cosine) ? look.cosine : 0) : look.faceCount > 1 ? 0.5 : 0; }
+        if (!best || rank > best.rank) best = { rank, promptId: job.promptId, faces: look?.faceCount ?? null, identity: Number.isFinite(look?.cosine) ? Number(look.cosine.toFixed(3)) : null };
+        if (!canLook || rank >= 1 + FILM_REVIEW.identity) break;
+      }
+      const value = await videoSource(work.environmentId, { promptId: best.promptId, fileIndex: 0 });
+      if (!ID.test(value?.id || '')) throw fail(502, 'The first frame of a closer shot could not be prepared.');
+      await update(id, next => { next.keyframes = { ...(next.keyframes || {}), [row.shot.id]: { key, sourceId: value.id, promptId: best.promptId, masterId: master.id, faces: best.faces, identity: best.identity } }; }, { bump: false });
+      return true;
+    } finally { await rm(directory, { recursive: true, force: true }).catch(() => {}); }
   }
 
   // ---- review ------------------------------------------------------------
@@ -352,6 +400,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       if (row.shot.continuity === 'continue' && before) return { continuation: { sceneId: before.id, target: 'guide' } };
       // "return" reopens the scene's last wide setup on its exact final frame.
       if (row.shot.continuity === 'return') { const wide = filmStateShot(row.scene, row.shotIndex, { any: true }); return wide && ready(wide.id) ? { continuation: { sceneId: wide.id, target: 'guide' } } : {}; }
+      if (filmLayoutShot(row.scene, row.shotIndex) && ID.test(work.keyframes?.[row.shot.id]?.sourceId || '')) return {};
       const state = filmStateShot(row.scene, row.shotIndex);
       return state && ready(state.id) && row.shot.castIds.length ? { continuation: { sceneId: state.id, target: 'reference' } } : {}; };
     const scenes = rows.map((row, index) => { const previous = project?.scenes.find(item => item.id === row.shot.id);
@@ -413,6 +462,8 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
             for (const row of mine) {
               check(controller.signal); worker.current = row.shot.id; worker.queue = worker.queue.filter(shotId => shotId !== row.shot.id);
               try {
+                // A closer shot first gets its opening frame from the scene's master.
+                if (await keyframeFor(id, row, project, controller.signal)) project = await syncReel(id, reel.id, recipe, new Set(mine.map(item => item.shot.id)));
                 const current = owned(id), tried = [];
                 // A take that fails the automatic look is made again, up to
                 // the limit; the take with the fewest problems is kept.

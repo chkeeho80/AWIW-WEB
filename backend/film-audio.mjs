@@ -56,7 +56,7 @@ export const nativeSpeechGain = mean => Math.max(-6, Math.min(12, -20 - mean));
 
 // Removes the silence a speech model leaves before and after the words.
 export const trimSpeechArgs = ({ input, output }) => ['-i', input, '-af',
-  'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.04,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.06,areverse',
+  'silenceremove=start_periods=1:start_threshold=-60dB:start_silence=0.12,areverse,silenceremove=start_periods=1:start_threshold=-60dB:start_silence=0.15,areverse',
   '-c:a', 'pcm_s16le', '-y', output];
 // A line read far slower than speech (or padded with invented words) is not
 // usable: about 2.2 spoken characters per second is already very slow.
@@ -78,6 +78,8 @@ export function speechMatch(text, heard) {
   return Number(Math.max(0, 1 - row[b.length] / Math.max(a.length, b.length)).toFixed(3));
 }
 export const FILM_SPEECH_MATCH = 0.7;
+// Longer lines must match more closely: a short line leaves the transcriber little to go on.
+export const speechMatches = (text, heard) => speechMatch(text, heard) >= ([...String(text).replace(/[^\p{L}\p{N}]/gu, '')].length >= 10 ? 0.86 : FILM_SPEECH_MATCH);
 
 // Speech with silence before it and enough after it to fill the whole shot,
 // so the picture model hears exactly what the finished shot will carry.
