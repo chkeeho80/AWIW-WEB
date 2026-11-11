@@ -28,6 +28,17 @@ export function runFfmpeg(ffmpegPath, args, { signal } = {}) {
 }
 
 // Average level of a file's first audio stream in dB, or null when it has none.
+// The moments (seconds) where a clip jumps to a different picture. A film
+// shot is one continuous take, so any such jump is a fault in the take.
+export function findCuts(ffmpegPath, path, { signal, threshold = 0.4 } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!ffmpegPath) { resolve(null); return; }
+    const child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-i', path, '-an', '-vf', `select='gt(scene,${threshold})',showinfo`, '-f', 'null', '-'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal });
+    let output = ''; child.stderr.on('data', chunk => { if (output.length < 262144) output += chunk; });
+    child.on('error', error => error.name === 'AbortError' ? reject(error) : resolve(null));
+    child.on('close', code => resolve(code === 0 ? [...output.matchAll(/pts_time:\s*([\d.]+)/g)].map(match => Number(match[1])).filter(Number.isFinite) : null));
+  });
+}
 export function measureMeanVolume(ffmpegPath, path, { signal } = {}) {
   return new Promise((resolve, reject) => {
     if (!ffmpegPath) { reject(fail(503, 'FFmpeg is unavailable for film sound.')); return; }

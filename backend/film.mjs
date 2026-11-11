@@ -11,7 +11,7 @@ import { FILM_LIMITS, FILM_LINE_LEAD_SECONDS, FILM_LINE_TAIL_SECONDS, FILM_FRAMI
   normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
   filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline, filmStateShot } from './film-plan.mjs';
 import { judgeFilmTake, FILM_REVIEW, FILM_REVIEW_TEXT } from './film-review.mjs';
-import { trimSpeechArgs, speechTooLong, speechMatch, FILM_SPEECH_MATCH, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
+import { findCuts, trimSpeechArgs, speechTooLong, speechMatch, FILM_SPEECH_MATCH, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
 
 const PREFIX = '/api/film';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -323,8 +323,8 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       const picture = await readImage(anchor.assetId); if (!Buffer.isBuffer(picture?.buffer)) return null; await writeFile(anchorPath, picture.buffer);
       for (const [index, fraction] of FILM_REVIEW.frames.entries()) { check(signal); const path = join(directory, `frame${index}.jpg`);
         await runFfmpeg(ffmpegPath, ['-ss', (row.shot.duration * fraction).toFixed(3), '-i', video, '-frames:v', '1', '-q:v', '3', '-y', path], { signal }); images.push({ id: `frame${index}`, path }); }
-      const result = await faces.compare({ anchorPath, images });
-      return judgeFilmTake({ shot: row.shot, frames: result.items, frameHeight: work.settings.height });
+      const result = await faces.compare({ anchorPath, images }), cuts = await findCuts(ffmpegPath, video, { signal });
+      return judgeFilmTake({ shot: row.shot, frames: result.items, frameHeight: work.settings.height, cuts });
     } finally { await rm(directory, { recursive: true, force: true }).catch(() => {}); }
   }
   const chooseTake = (work, project, shotId, candidateId) => videoProjects.save(work.environmentId, project.id, { revision: project.revision, scenes: project.scenes.map(item => ({ id: item.id, name: item.name, settings: item.settings, random: item.random, trimStart: item.trimStart, trimEnd: item.trimEnd,

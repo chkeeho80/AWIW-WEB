@@ -251,7 +251,9 @@ export function compileFilmShotPrompt(work, scene, shot, { pictures = filmShotRe
   if (setting.length) parts.push(sentence(setting.join('. ')));
   if (blocking) parts.push(sentence(`Positions in this scene: ${blocking}`));
   const people = shot.castIds.map(id => work.cast.find(row => row.id === id)?.name).filter(Boolean);
-  if (people.length === 1) parts.push(`Exactly one person is in the frame: ${people[0]}. No other person is visible anywhere, not partly, not blurred in the background.`);
+  // A detail shot shows hands and objects, never a face or a whole figure.
+  if (shot.framing === 'insert' && people.length) parts.push(`This is a detail shot: only the hands of ${list(people)} and the object fill the whole frame, seen from very close. No face, no whole body and no other person is visible anywhere, not in the background.`);
+  else if (people.length === 1) parts.push(`Exactly one person is in the frame: ${people[0]}. No other person is visible anywhere, not partly, not blurred in the background.`);
   else if (people.length > 1) parts.push(`Exactly ${people.length} people are in the frame: ${list(people)}. No other person is visible anywhere.`);
   if (shot.continuity === 'continue') parts.push('This shot continues from the final frame of the previous shot without a break: the same people, wardrobe, positions, props and light carry on.');
   if (shot.continuity === 'return') parts.push('This shot opens on the exact final frame of the scene\'s earlier wide shot: the same camera position, people, places on the set, props and light. Nobody has moved from where that frame shows them.');
