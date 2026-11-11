@@ -11,7 +11,7 @@ import { FILM_LIMITS, FILM_LINE_LEAD_SECONDS, FILM_LINE_TAIL_SECONDS, FILM_FRAMI
   normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
   filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline, filmStateShot } from './film-plan.mjs';
 import { judgeFilmTake, FILM_REVIEW, FILM_REVIEW_TEXT } from './film-review.mjs';
-import { trimSpeechArgs, speechTooLong, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
+import { trimSpeechArgs, speechTooLong, speechMatch, FILM_SPEECH_MATCH, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
 
 const PREFIX = '/api/film';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -20,7 +20,7 @@ const LIVE = new Set(['running', 'stopping']);
 const PENDING_OPERATION = new Set(['preparing', 'speaking', 'generating', 'assembling', 'stopping']);
 const MAX_BYTES = 8 * 1024 * 1024;
 const GUIDE_MIN_SECONDS = 2, GUIDE_MAX_SECONDS = 15;
-const DEFAULT_SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b';
+const DEFAULT_SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b', SPEECH_ATTEMPTS = 3;
 const clone = value => structuredClone(value);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -149,7 +149,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
         selectedCandidateId: videoScene?.selectedCandidateId || null, url: index >= 0 ? take.files[index].url || '' : '',
         takes: (videoScene?.candidates || []).map(item => { const file = outputIndex(item);
           return { promptId: item.promptId, takeNumber: item.takeNumber, status: item.status, createdAt: item.createdAt, url: file >= 0 ? item.files[file].url || '' : '', ...(item.progress ? { progress: clone(item.progress) } : {}), ...(item.error ? { error: item.error } : {}) }; }),
-        speech: row.shot.line && ['voice', 'narration'].includes(filmShotSound(work, row.shot)) ? speech ? { status: 'ready', duration: speech.duration, url: `${PREFIX}/works/${work.id}/speech/${row.shot.id}` } : { status: 'missing' } : null,
+        speech: row.shot.line && ['voice', 'narration'].includes(filmShotSound(work, row.shot)) ? speech ? { status: 'ready', duration: speech.duration, ...(speech.heard === undefined ? {} : { heard: speech.heard, ok: speech.ok !== false }), url: `${PREFIX}/works/${work.id}/speech/${row.shot.id}` } : { status: 'missing' } : null,
         review: work.review?.[row.shot.id]?.candidateId === (videoScene?.selectedCandidateId || '') ? { status: work.review[row.shot.id].status, issues: work.review[row.shot.id].issues.map(code => ({ code, text: FILM_REVIEW_TEXT[code] || code })), measures: work.review[row.shot.id].measures, takes: work.review[row.shot.id].takes } : null,
         error: failure?.error || null };
     });
@@ -241,9 +241,10 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       settings = { ...base, modelId, ...(request.voice ? { voice: request.voice } : {}), instruction };
     }
     const key = speechKey(work, shot), file = `${work.id}.${shot.id}.${key.slice(0, 12)}.wav`, target = join(speechRoot, file), raw = join(speechRoot, `raw-${randomUUID()}.wav`);
-    let duration = 0;
-    // One more reading with another seed when the first runs far too long.
-    for (let attempt = 0; attempt < 2; attempt++) {
+    let duration = 0, best = null;
+    // Every reading is listened to: it is read again, with another seed, when
+    // it runs far too long or the words heard are not the words written.
+    for (let attempt = 0; attempt < SPEECH_ATTEMPTS; attempt++) {
       let job = await voice.submit({ kind: 'tts', settings: { ...settings, seed: (request.seed || 0) + attempt } });
       try {
         while (['queued', 'running'].includes(job.status)) { check(signal); await delay(Math.max(250, pollMs), undefined, { signal }); job = await voice.get(job.id); }
@@ -252,11 +253,28 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       try { await writeFile(raw, await readSpeech(job.id)); await runFfmpeg(ffmpegPath, trimSpeechArgs({ input: raw, output: target }), { signal }); }
       finally { await unlink(raw).catch(() => {}); }
       duration = wavDuration(await readFile(target));
-      if (duration < 0.2) throw fail(409, `The line for ${speaker} came out silent. Choose another voice or wording.`);
-      if (!speechTooLong(shot.line.text, duration)) break;
+      if (duration < 0.2) { if (attempt + 1 < SPEECH_ATTEMPTS) continue; if (!best) throw fail(409, `The line for ${speaker} came out silent. Choose another voice or wording.`); break; }
+      const long = speechTooLong(shot.line.text, duration), heard = long ? null : await hear(target, base.language, signal);
+      const score = heard === null ? null : speechMatch(shot.line.text, heard), ok = !long && (score === null || score >= FILM_SPEECH_MATCH);
+      const rank = long ? -1 : score ?? 0.5;
+      if (!best || rank > best.rank) { best = { rank, duration, long, heard, score, ok, bytes: await readFile(target) }; }
+      if (ok) break;
     }
-    if (speechTooLong(shot.line.text, duration)) throw fail(409, `The line for ${speaker} was read as ${duration.toFixed(1)} seconds, far longer than its words. Shorten its voice direction or choose another voice.`, 'film_speech_too_long');
-    return { key, file, duration: Number(duration.toFixed(3)), lead: FILM_LINE_LEAD_SECONDS };
+    if (best.long) throw fail(409, `The line for ${speaker} was read as ${best.duration.toFixed(1)} seconds, far longer than its words. Shorten its voice direction or choose another voice.`, 'film_speech_too_long');
+    await writeFile(target, best.bytes);
+    return { key, file, duration: Number(best.duration.toFixed(3)), lead: FILM_LINE_LEAD_SECONDS,
+      ...(best.score === null ? {} : { heard: String(best.heard).slice(0, 600), match: best.score, ok: best.ok }) };
+  }
+  // Writes down what a spoken line actually says. Returns null when no
+  // transcription model is ready: lines are then used unchecked.
+  async function hear(file, language, signal) {
+    if (typeof voice?.putSource !== 'function') return null;
+    try {
+      const source = await voice.putSource({ name: 'film-line-check.wav', dataUrl: 'data:audio/wav;base64,' + (await readFile(file)).toString('base64') });
+      let job = await voice.submit({ kind: 'stt', settings: { language }, sourceId: source.id });
+      while (['queued', 'running'].includes(job.status)) { check(signal); await delay(Math.max(250, pollMs), undefined, { signal }); job = await voice.get(job.id); }
+      return job.status === 'complete' && typeof job.result?.text === 'string' ? job.result.text : null;
+    } catch (error) { if (signal?.aborted) throw error; return null; }
   }
   // The exact soundtrack a lip-synced shot is rendered against: silence, the
   // line, then silence to the end of the rendered clip.
@@ -419,7 +437,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
           const failures = owned(id).operation?.failures || [];
           // Shots the automatic look could not pass are left for a person or
           // the director AI to see before the film is assembled.
-          const flagged = chosen.filter(row => owned(id).review?.[row.shot.id]?.status === 'flagged').map(row => row.label);
+          const flagged = chosen.filter(row => owned(id).review?.[row.shot.id]?.status === 'flagged' || owned(id).audio?.[row.shot.id]?.ok === false).map(row => row.label);
           const assembled = body.assemble === true && !failures.length && !flagged.length;
           if (assembled) await assembleAll(id, body, controller.signal);
           const saved = await update(id, next => { next.operation = { ...next.operation, status: failures.length ? 'failed' : 'complete', phase: failures.length ? 'shots-failed' : assembled ? 'saved' : flagged.length ? 'shots-need-review' : 'shots-complete', ...(flagged.length ? { flagged } : {}),

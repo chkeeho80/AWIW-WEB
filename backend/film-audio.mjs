@@ -51,6 +51,22 @@ export const trimSpeechArgs = ({ input, output }) => ['-i', input, '-af',
 // usable: about 2.2 spoken characters per second is already very slow.
 export const speechTooLong = (text, seconds) => seconds > 2.5 + [...text.replace(/[\s.,!?…~"'“”‘’]/g, '')].length / 2.2;
 
+// How closely what was heard matches the written line, 0 to 1. Spacing,
+// punctuation and the way numbers are written are ignored; extra words
+// after the line count against it as much as wrong words.
+const NUMERALS = [['영', '0'], ['일', '1'], ['이', '2'], ['삼', '3'], ['사', '4'], ['오', '5'], ['육', '6'], ['칠', '7'], ['팔', '8'], ['구', '9'], ['한', '1'], ['두', '2'], ['세', '3'], ['네', '4']];
+const heardKey = value => [...String(value || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')].map(char => /\d/.test(char) ? '#' : char);
+export function speechMatch(text, heard) {
+  const a = heardKey(text), b = heardKey(heard); if (!a.length || !b.length) return 0;
+  let row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) { const next = [i];
+    for (let j = 1; j <= b.length; j++) { const same = a[i - 1] === b[j - 1] || (b[j - 1] === '#' && NUMERALS.some(([word]) => word === a[i - 1])) || (a[i - 1] === '#' && NUMERALS.some(([word]) => word === b[j - 1]));
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (same ? 0 : 1)); }
+    row = next; }
+  return Number(Math.max(0, 1 - row[b.length] / Math.max(a.length, b.length)).toFixed(3));
+}
+export const FILM_SPEECH_MATCH = 0.7;
+
 // Speech with silence before it and enough after it to fill the whole shot,
 // so the picture model hears exactly what the finished shot will carry.
 export const padSpeechArgs = ({ input, output, lead, total }) => ['-i', input, '-af',
