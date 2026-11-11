@@ -148,11 +148,15 @@ function ephemeralAdapter() {
   }
   return {
     Adapter,
-    approvedCount({ resource, scope, scopes: requiredScopes } = {}) {
+    approvedCount({ resource, scope, scopes: requiredScopes, clientFilter } = {}) {
       if (closed) return 0;
       prune();
       return new Set([...records.values()].filter(item => {
         if (item.model !== 'Grant' || item.payload.accountId !== 'local-owner') return false;
+        if (clientFilter) {
+          const client = get(`Client:${item.payload.clientId}`);
+          if (!client || !clientFilter(client.payload)) return false;
+        }
         if (!resource) return true;
         const granted = new Set(item.payload.resources?.[resource]?.split(' '));
         const rejected = new Set(item.payload.rejected?.resources?.[resource]?.split(' '));
@@ -357,6 +361,26 @@ export async function createRemoteMcpOAuth({ issuer, resource, ownerBaseUrl, per
   });
   const callback = provider.callback();
   const pruneWaiting = () => { for (const [id, item] of waiting) if (item.expiresAt <= Date.now()) waiting.delete(id); };
+  function approvalCounts(options) {
+    const byProvider = { claude: 0, grok: 0, gemini: 0, other: 0 };
+    if (!closed) for (const name of Object.keys(byProvider)) byProvider[name] = store.approvedCount({ ...options, clientFilter: client => {
+      const callbacks = Array.isArray(client.redirect_uris) ? client.redirect_uris : [];
+      const family = callbacks.length && callbacks.every(uri => callbackFamily(uri) === callbackFamily(callbacks[0]))
+        ? callbackFamily(callbacks[0]) : undefined;
+      const providerName = family === 'google' ? 'gemini' : ['claude', 'grok'].includes(family) ? family : 'other';
+      return providerName === name;
+    } });
+    const pendingByProvider = { claude: 0, grok: 0, gemini: 0, other: 0 };
+    pruneWaiting();
+    if (!closed) for (const item of waiting.values()) {
+      const scopes = new Set(item.scope.split(' '));
+      if (item.decision || item.resource !== options.resource || !options.scopes.every(scope => scopes.has(scope))) continue;
+      const family = callbackFamily(item.redirectUri);
+      const name = family === 'google' ? 'gemini' : ['claude', 'grok'].includes(family) ? family : 'other';
+      pendingByProvider[name]++;
+    }
+    return { total: Object.values(byProvider).reduce((sum, count) => sum + count, 0), byProvider, pendingByProvider };
+  }
   async function authorizeBearer(token, target = expectedResource) {
     if (closed || typeof token !== 'string' || token.length < 24 || token.length > 4096) return null;
     try {
@@ -477,6 +501,18 @@ export async function createRemoteMcpOAuth({ issuer, resource, ownerBaseUrl, per
     approvedCount() { return closed ? 0 : store.approvedCount(); },
     imageApprovedCount() { return closed || !imageEnabled ? 0 : store.approvedCount({ resource: imageResource, scope: REMOTE_MCP_IMAGE_SCOPE }); },
     partnerApprovedCount() { return closed || !partnerConfigured ? 0 : store.approvedCount({resource:imageResource,scopes:[REMOTE_MCP_SCOPE,...selectedScopes]}); },
+    approvalStatus() {
+      // Counts describe existing current-resource grants, not successful calls
+      // or a client's self-reported name. No client IDs or tokens leave here.
+      const enabled = creationEndpointEnabled;
+      return {
+        planning: approvalCounts({ resource: expectedResource, scopes: [REMOTE_MCP_SCOPE] }),
+        app: { enabled, profile: partnerConfigured ? PARTNER_PROFILE : imageEnabled ? IMAGE_CREATE_PROFILE : null,
+          ...(enabled ? approvalCounts({ resource: imageResource, scopes: partnerConfigured
+            ? [REMOTE_MCP_SCOPE, ...selectedScopes] : [REMOTE_MCP_SCOPE, REMOTE_MCP_IMAGE_SCOPE] })
+            : { total: 0, byProvider: { claude: 0, grok: 0, gemini: 0, other: 0 }, pendingByProvider: { claude: 0, grok: 0, gemini: 0, other: 0 } }) },
+      };
+    },
     async revokeAll() { waiting.clear(); await store.revokeAll(); },
     close() { closed = true; lastDiagnostic = null; lastRegistration = null; waiting.clear(); return store.close(); },
   };

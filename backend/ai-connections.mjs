@@ -9,7 +9,7 @@ import { createTunnelCredentials } from './mcp-tunnel-credentials.mjs';
 import { ensureTunnelDirectory, inspectTunnelPath } from './mcp-tunnel-storage.mjs';
 import { readTunnelHealth } from './mcp-tunnel-health.mjs';
 import { createTunnelAuthChecker } from './mcp-tunnel-auth.mjs';
-import { readMcpDiscovery } from '../mcp/discovery-diagnostics.mjs';
+import { pendingMcpHostEvidence, readMcpDiscovery } from '../mcp/discovery-diagnostics.mjs';
 import { PLANNING_READONLY_PROFILE, PLANNING_READONLY_TOOLS, IMAGE_CREATE_PROFILE, IMAGE_CREATE_TOOLS } from '../mcp/profiles.mjs';
 
 import { CREATIVE_CAPABILITY, APP_CAPABILITY, expandMcpCapabilities, normalizeMcpCapabilities } from '../mcp/capabilities.mjs';
@@ -169,6 +169,13 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
 
   async function snapshot() {
     const url = baseUrl();
+    // Only the currently owned run's private pipe report is evidence of a
+    // ChatGPT exchange. Doctor, generic local MCP and audit actor labels are
+    // deliberately excluded; a new run starts with fresh pending evidence.
+    const target = owned, discovery = await readMcpDiscovery(target?.discoveryFile), clientStatus = await client.status();
+    const hostEvidence = target && owned === target && runtime.ready && runtime.state === 'ready'
+      && target.child.exitCode === null && target.child.signalCode === null && discovery?.hostEvidence
+      ? discovery.hostEvidence : pendingMcpHostEvidence();
     const localConfiguration = (profile, capabilities = []) => {
       const configuration = profile === PARTNER_PROFILE && capabilities.length === 1 && capabilities[0] === APP_CAPABILITY
         ? localAppMcpConfiguration({ appRoot: resolve(appRoot), baseUrl: url })
@@ -188,9 +195,10 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
           : { presentation: 'direct' },
         toolPermissions: { configured: toolCapabilities !== null, profile: PARTNER_PROFILE, toolCount: partnerToolCount(selectedCapabilities()),
           selected: selectedCapabilities(), available: capabilityCatalog() },
-        capabilities: { credentialStorageUpdate: true, startupUpdate: true, imageGenerationUpdate: true, toolPermissionsUpdate: true }, client: { ...await client.status(), installing: Boolean(installing), progress: installProgress },
+        capabilities: { credentialStorageUpdate: true, startupUpdate: true, imageGenerationUpdate: true, toolPermissionsUpdate: true }, client: { ...clientStatus, installing: Boolean(installing), progress: installProgress },
         configuration: { tunnelId, autoStart, allowImageGeneration, credential: credentials.status() },
-        runtime: { ...structuredClone(runtime), discovery: await readMcpDiscovery(owned?.discoveryFile) } },
+        hostEvidence,
+        runtime: { ...structuredClone(runtime), discovery } },
       ...(diagnostic ? { diagnostic } : {}) };
   }
 

@@ -13,6 +13,7 @@ import { createTailscaleFunnel, tailscaleSetupUrl } from './tailscale-funnel.mjs
 import { IMAGE_CREATE_PROFILE, IMAGE_CREATE_TOOLS, PLANNING_READONLY_PROFILE, PLANNING_READONLY_TOOLS } from '../mcp/profiles.mjs';
 import { createMcpTunnelClient } from './mcp-tunnel-client.mjs';
 import { ensureTunnelDirectory, inspectTunnelPath } from './mcp-tunnel-storage.mjs';
+import { classifyRemoteRelayExit, createRemoteConnectionLog } from './remote-connection-log.mjs';
 
 import { CREATIVE_CAPABILITY, APP_CAPABILITY, expandMcpCapabilities, normalizeMcpCapabilities, scopesForCapabilities } from '../mcp/capabilities.mjs';
 import { partnerToolCount, capabilityCatalog } from '../mcp/permission-catalog.mjs';
@@ -20,6 +21,8 @@ const fail = (statusCode, code, message) => Object.assign(new Error(message), { 
 const PREFIX = '/api/ai-connections/remote';
 const quickUrl = /https:\/\/[a-z0-9]+(?:-[a-z0-9]+)*\.trycloudflare\.com(?=[\s/"']|$)/;
 const osKeys = new Set(['SYSTEMROOT', 'WINDIR', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'COMSPEC']);
+const retryableFailures = new Set(['remote_tailscale_exited', 'remote_spawn_failed', 'remote_tailscale_status_unavailable',
+  'remote_tunnel_timeout', 'remote_dns_unavailable', 'remote_https_timeout', 'remote_preparation_timeout']);
 const emptyPreparation = () => ({ stage: 'idle', startedAt: null, stageStartedAt: null, deadlineAt: null,
   tunnelConnectedAt: null, dnsReadyAt: null, httpsReadyAt: null, dnsCheckedAt: null, dnsReason: null,
   httpsCheckedAt: null, httpsReason: null, failedStage: null });
@@ -48,8 +51,13 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
   oauthPersistenceStatus = remoteMcpOAuthPersistenceStatus,
   onToolCall,
   fetchImpl = fetch, lookupImpl = lookup, createToken = () => randomBytes(32).toString('base64url'), probeDelayMs = 2000,
-  stageTimeouts = {}, startTimeoutMs, dnsLookupTimeoutMs = 8000, nowImpl = Date.now, stopTimeoutMs = 10000 } = {}) {
+  stageTimeouts = {}, startTimeoutMs, dnsLookupTimeoutMs = 8000, nowImpl = Date.now, stopTimeoutMs = 10000,
+  reconnectDelaysMs = [5000, 15000, 30000, 60000, 120000], reconnectStableMs = 60000 } = {}) {
+  if (!Array.isArray(reconnectDelaysMs) || reconnectDelaysMs.length > 10
+    || reconnectDelaysMs.some(value => !Number.isSafeInteger(value) || value < 1 || value > 300000)
+    || !Number.isSafeInteger(reconnectStableMs) || reconnectStableMs < 1) throw new TypeError('Use bounded reconnect timing.');
   const directory = resolve(dataDir, 'ai-connections', 'remote');
+  const eventLog = createRemoteConnectionLog({ directory, nowImpl });
   const client = clientFactory({ directory: resolve(dataDir, 'ai-connections', 'openai'), platform, arch });
   const tailscale = tailscaleFactory({ platform, spawnImpl });
   const settingsPath = join(directory, 'config.json'), oauthDirectory = join(directory, 'oauth');
@@ -78,6 +86,9 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
   let closed = false, installing = null, progress = null, preparing = null, stopping = null, owned = null, token = '', listener = null, protocol = null;
   let timer = null, deadline = null, probeController = null, probePromise = null, listenerClosing = null;
   let oauth = null, oauthPreparing = null;
+  let desiredRunning = false, recoveryEpoch = 0, recoveryTimer = null, recoveryTask = null;
+  let recoveryAttempt = 0, recoveryOrigin = null, nextAttemptAt = null, exhausted = false, readySince = null;
+  let stopReason = null;
   const runtime = { state: 'stopped', pid: null, url: null, lastError: null, checkedAt: null, relayConnected: false, preparation: emptyPreparation() };
   const budgets = { tunnel: 60000, dns: 300000, https: 60000, ...stageTimeouts };
   const overallBudget = startTimeoutMs ?? 420000;
@@ -90,6 +101,43 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
   const selectedCapabilities = () => configuration.toolCapabilities ?? (configuration.allowImageGeneration ? ['image-create'] : []);
   const partnerConfigured = () => Array.isArray(configuration.toolCapabilities);
   const creationEndpointEnabled = () => partnerConfigured() || configuration.allowImageGeneration;
+  const canRecover = () => !closed && desiredRunning && !configurationError && configuration.provider === 'tailscale'
+    && configuration.rememberApproval && configuration.autoStart;
+  function cancelRecovery(reason, disable = true) {
+    const pending = Boolean(recoveryTimer || recoveryTask || nextAttemptAt);
+    recoveryEpoch++; clearTimeout(recoveryTimer); recoveryTimer = null; nextAttemptAt = null;
+    if (disable) desiredRunning = false;
+    if (pending) eventLog.record('reconnect_cancelled', { provider: configuration.provider, attempt: recoveryAttempt, reason });
+    recoveryAttempt = 0; recoveryOrigin = null; exhausted = false;
+  }
+  function scheduleRecovery(reason, epoch) {
+    if (epoch !== recoveryEpoch || !canRecover() || !recoveryOrigin || !retryableFailures.has(reason)
+      || recoveryTimer || runtime.preparation.httpsReason === 'catalog_mismatch') return;
+    if (recoveryAttempt >= reconnectDelaysMs.length) {
+      exhausted = true;
+      eventLog.record('reconnect_exhausted', { provider: 'tailscale', attempt: recoveryAttempt, reason: 'retries_exhausted' });
+      return;
+    }
+    const delayMs = reconnectDelaysMs[recoveryAttempt++];
+    nextAttemptAt = new Date(nowImpl() + delayMs).toISOString();
+    eventLog.record('reconnect_scheduled', { provider: 'tailscale', attempt: recoveryAttempt, reason, delayMs });
+    recoveryTimer = setTimeout(() => {
+      recoveryTimer = null; nextAttemptAt = null;
+      const task = (async () => {
+        // Never overlap listeners, OAuth storage writers or a still-opening child.
+        await preparing?.promise;
+        await listenerClosing;
+        if (epoch !== recoveryEpoch || !canRecover()) return;
+        eventLog.record('reconnect_attempt', { provider: 'tailscale', attempt: recoveryAttempt });
+        await start({ allowPublicAccess: true }, { epoch });
+      })().catch(() => {
+        if (epoch !== recoveryEpoch || !canRecover()) return;
+        eventLog.record('start_failed', { provider: 'tailscale', attempt: recoveryAttempt, reason: 'remote_close_failed' });
+      }).finally(() => { if (recoveryTask === task) recoveryTask = null; });
+      recoveryTask = task;
+    }, delayMs);
+    recoveryTimer.unref?.();
+  }
   async function snapshot() {
     await loading;
     lastTailscale = await tailscale.status();
@@ -99,23 +147,41 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
     let storage = { saved: false, storage: 'none' };
     try { storage = oauth?.storageStatus ? await oauth.storageStatus() : await oauthPersistenceStatus({ directory: oauthDirectory }); }
     catch { storage = { saved: false, storage: 'none', error: 'remote_oauth_storage_unavailable' }; }
+    const clientStatus = await client.status();
+    const pending = oauth ? await oauth.pending() : [];
+    const diagnostics = await eventLog.snapshot();
+    // All asynchronous reads finish before projecting live authorization and
+    // call evidence, so Stop cannot leave an old confirmation in a late reply.
     const requestError = oauth?.diagnostic?.();
     const lastRegistration = oauth?.registrationDiagnostic?.();
     const requestDiagnostics = protocol?.diagnostic?.();
+    const approvals = oauth?.approvalStatus?.();
+    const approval = creationEndpointEnabled() ? approvals?.app : approvals?.planning;
+    const observed = requestDiagnostics?.serviceEvidence?.[creationEndpointEnabled() ? '/mcp-image' : '/mcp'];
+    const serviceEvidence = Object.fromEntries(['claude', 'grok'].map(provider => [provider, {
+      approval: { confirmed: runtime.state === 'ready' && (approval?.byProvider?.[provider] || 0) > 0,
+        checkedAt: isoNow(), pendingCount: approval?.pendingByProvider?.[provider] || 0 },
+      discovery: runtime.state === 'ready' && observed?.[provider]?.discovery || { confirmed: false, lastSuccessAt: null, toolCount: null },
+      call: runtime.state === 'ready' && observed?.[provider]?.call || { confirmed: false, lastSuccessAt: null },
+    }]));
     return { supported, profile: PLANNING_READONLY_PROFILE, toolCount: PLANNING_READONLY_TOOLS.length,
       configuration: { ...configuration, publicUrl, imageUrl },
       toolPermissions: { configured: partnerConfigured(), selected: selectedCapabilities(), available: capabilityCatalog(), profile:'partner',toolCount:partnerToolCount(selectedCapabilities()),url:imageUrl }, tailscale: { ...lastTailscale, setupUrl },
       imageGeneration: { enabled: configuration.allowImageGeneration, profile: IMAGE_CREATE_PROFILE,
         toolCount: IMAGE_CREATE_TOOLS.length, url: imageUrl },
-      client: { ...await client.status(), installing: Boolean(installing), progress },
-      runtime: { ...runtime, lastError: runtime.lastError || configurationError, preparation: { ...runtime.preparation,
+      client: { ...clientStatus, installing: Boolean(installing), progress },
+      runtime: { ...runtime, recovery: { enabled: canRecover(), pending: Boolean(recoveryTimer || recoveryTask),
+        attempt: recoveryAttempt, maxAttempts: reconnectDelaysMs.length, nextAttemptAt, exhausted },
+      lastError: runtime.lastError || configurationError, preparation: { ...runtime.preparation,
         elapsedMs: startedMs === null ? runtime.preparation.elapsedMs || 0 : Math.max(0, (finishedMs ?? nowImpl()) - startedMs) } }, authentication: 'oauth', credential: { available: false },
-      oauth: { pending: oauth ? await oauth.pending() : [], approvedCount: oauth?.approvedCount() || 0,
+      oauth: { pending: runtime.state === 'ready' ? pending : [], approvedCount: oauth?.approvedCount() || 0,
         imageApprovedCount: oauth?.imageApprovedCount?.() || 0, partnerApprovedCount: oauth?.partnerApprovedCount?.() || 0,
         ...(requestError ? { lastRequestError: requestError } : {}),
         ...(lastRegistration ? { lastRegistration } : {}),
         storage },
       ...(requestDiagnostics ? { requestDiagnostics } : {}),
+      diagnostics,
+      serviceEvidence,
       limitations: { temporaryUrl: configuration.provider === 'quick', headerAuthRequired: false,
         reauthorizeAfterRestart: configuration.provider !== 'tailscale' || !configuration.rememberApproval } };
   }
@@ -181,11 +247,18 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
     listenerClosing = operation; return operation;
   }
   function stopAfterFailure() {
+    const epoch = recoveryEpoch, automatic = preparing?.automatic === true || recoveryAttempt > 0;
+    const failure = runtime.lastError;
     const failed = { ...runtime.preparation, failedStage: runtime.preparation.failedStage || runtime.preparation.stage,
       elapsedMs: startedMs === null ? 0 : Math.max(0, nowImpl() - startedMs) };
-    void stop().then(() => {
+    eventLog.record('start_failed', { provider: configuration.provider, attempt: recoveryAttempt, reason: failure?.code });
+    void stop({ preserveRecovery: true }).then(() => {
+      if (epoch !== recoveryEpoch || closed || !desiredRunning) return;
       runtime.state = 'error'; runtime.preparation = { ...failed, stage: 'error', stageStartedAt: isoNow(), deadlineAt: null };
+      runtime.lastError = failure;
+      if (automatic) scheduleRecovery(failure?.code, epoch);
     }).catch(() => {
+      if (epoch !== recoveryEpoch || closed || !desiredRunning) return;
       runtime.state = 'error'; runtime.preparation = { ...failed, stage: 'error', stageStartedAt: isoNow(), deadlineAt: null };
       runtime.lastError = { code: 'remote_stop_unconfirmed', message: 'The remote relay has not confirmed exit. Retry Stop.' };
     });
@@ -214,23 +287,40 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
         const response = await fetchImpl(runtime.url, { method: 'POST', redirect: 'error', signal,
           headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: 'Bearer ' + token, 'MCP-Protocol-Version': '2025-11-25' },
           body: JSON.stringify({ jsonrpc: '2.0', id: 'awiw-remote-check', method: 'tools/list', params: {} }) });
-        if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Unavailable');
+        if ([401, 403].includes(response.status)) throw Object.assign(new Error('Authorization rejected'), { code: 'REMOTE_AUTHORIZATION_REJECTED' });
+        if (!response.ok) {
+          if (response.status < 500 && ![408, 429].includes(response.status)) throw Object.assign(new Error('Invalid response'), { code: 'REMOTE_RESPONSE_INVALID' });
+          throw new Error('Unavailable');
+        }
+        if (!response.headers.get('content-type')?.includes('application/json')) throw Object.assign(new Error('Invalid response'), { code: 'REMOTE_RESPONSE_INVALID' });
         let raw = '', bytes = 0;
         for await (const chunk of response.body) {
-          bytes += chunk.length; if (bytes > 1_000_000) throw new Error('Oversized');
+          bytes += chunk.length; if (bytes > 1_000_000) throw Object.assign(new Error('Oversized'), { code: 'REMOTE_RESPONSE_INVALID' });
           raw += Buffer.from(chunk).toString('utf8');
         }
-        const result = JSON.parse(raw), names = result.result?.tools?.map(tool => tool.name).sort();
+        let result;
+        try { result = JSON.parse(raw); } catch { throw Object.assign(new Error('Invalid response'), { code: 'REMOTE_RESPONSE_INVALID' }); }
+        const names = Array.isArray(result?.result?.tools) ? result.result.tools.map(tool => tool?.name).sort() : null;
         if (JSON.stringify(names) !== JSON.stringify([...PLANNING_READONLY_TOOLS].sort())) throw Object.assign(new Error('Catalog mismatch'), { code: 'REMOTE_CATALOG_MISMATCH' });
       }, signal);
       if (!isStarting(child) || controller.signal.aborted) return;
       clearTimeout(deadline); deadline = null; clearTimeout(timer); timer = null;
       runtime.preparation.httpsCheckedAt = isoNow(); runtime.preparation.httpsReadyAt = isoNow(); runtime.preparation.httpsReason = 'ready';
       finishedMs = nowImpl(); runtime.state = 'ready'; setStage('ready'); runtime.checkedAt = isoNow(); runtime.lastError = null;
+      readySince = nowImpl();
+      eventLog.record(recoveryAttempt > 0 ? 'reconnect_succeeded' : 'ready', { provider: configuration.provider, attempt: recoveryAttempt, reason: 'connected' });
       setupUrl = null;
     })().catch(error => {
       if (!isStarting(child) || controller.signal.aborted) return;
       const code = error?.cause?.code || error?.code;
+      const permanent = { REMOTE_AUTHORIZATION_REJECTED: 'remote_authorization_rejected',
+        REMOTE_RESPONSE_INVALID: 'remote_response_invalid', REMOTE_CATALOG_MISMATCH: 'remote_catalog_mismatch' }[code];
+      if (permanent) {
+        runtime.preparation.httpsCheckedAt = isoNow();
+        runtime.preparation.httpsReason = permanent.slice('remote_'.length);
+        runtime.lastError = { code: permanent, message: 'The MCP HTTPS response did not pass authorization or protocol validation. Check this connection before restarting.' };
+        stopAfterFailure(); return;
+      }
       const dnsReason = code === 'ENOTFOUND' ? 'not_found' : code === 'EAI_AGAIN' ? 'temporary' : null;
       const timeout = error?.name === 'TimeoutError';
       if (runtime.preparation.stage === 'dns') {
@@ -259,7 +349,7 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
       || body.provider === 'quick' && (body.rememberApproval || body.autoStart) || body.autoStart && !body.rememberApproval) {
       throw fail(400, 'remote_configuration_invalid', 'Choose a connection provider. Automatic start requires saved Tailscale approval.');
     }
-    configuring = true;
+    cancelRecovery('settings_changed'); configuring = true;
     try {
       let nextCaps=configuration.toolCapabilities;
       if(Object.hasOwn(body,'toolCapabilities')) { try { if(!Array.isArray(body.toolCapabilities))throw new Error(); nextCaps=normalizeMcpCapabilities(body.toolCapabilities); } catch { throw fail(400,'remote_configuration_invalid','Choose supported tool permissions.'); } }
@@ -276,23 +366,29 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
       await writeFile(temporary, JSON.stringify({ version: 1, ...nextConfiguration }) + '\n', { mode: 0o600, flag: 'wx' });
       await rename(temporary, settingsPath);
       configuration = nextConfiguration; configurationError = null;
+      eventLog.record('configure', { provider: configuration.provider, reason: 'settings_changed' });
     } finally { configuring = false; }
   }
   async function forget() {
     assertOpen(); await loading; assertIdle();
+    cancelRecovery('settings_changed');
     configuring = true;
     try { await forgetOAuthPersistence({ directory: oauthDirectory }); }
     finally { configuring = false; }
   }
-  async function start(body) {
+  async function start(body, recovery = null) {
     bodyFields(body, ['allowPublicAccess']); assertOpen(); await loading; assertIdle();
+    if (recovery && (recovery.epoch !== recoveryEpoch || !canRecover())) return;
     if (configurationError) throw fail(503, configurationError.code, configurationError.message);
     if (body.allowPublicAccess !== true) throw fail(400, 'remote_consent_required', 'Confirm the read-only external connection before starting.');
     if (!supported) throw fail(409, 'remote_unsupported', 'The managed remote relay currently supports Windows x64.');
+    if (!recovery) { cancelRecovery('manual_stop', false); desiredRunning = true; }
+    const epoch = recoveryEpoch;
+    eventLog.record('start', { provider: configuration.provider, attempt: recoveryAttempt });
     runtime.state = 'starting'; runtime.lastError = null; runtime.url = null; runtime.checkedAt = null; runtime.relayConnected = false;
     runtime.preparation = emptyPreparation(); startedMs = nowImpl(); runtime.preparation.startedAt = new Date(startedMs).toISOString();
     finishedMs = null; stageDeadlines.clear(); setStage('tunnel');
-    const operation = { cancelled: false, promise: null }; preparing = operation;
+    const operation = { cancelled: false, automatic: Boolean(recovery), promise: null }; preparing = operation;
     operation.promise = Promise.resolve().then(async () => {
       const persistent = configuration.provider === 'tailscale';
       let hostname = null;
@@ -300,7 +396,9 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
         lastTailscale = await tailscale.status({ fresh: true });
         if (!lastTailscale.ready) throw fail(409, lastTailscale.lastError.code, lastTailscale.lastError.message);
         hostname = lastTailscale.hostname;
+        if (recovery && new URL(recoveryOrigin).hostname !== hostname) throw fail(409, 'remote_tailscale_identity_changed', 'The Tailscale device address changed. Refresh and start the connection again.');
       } else if (!(await client.status()).installed) throw fail(409, 'remote_client_required', 'Install the shared connection runtime first.');
+      if (operation.cancelled || closed || epoch !== recoveryEpoch) return;
       await ensureTunnelDirectory(directory);
       const config = join(directory, 'cloudflared-config.json');
       await inspectTunnelPath(config, { allowMissing: true }); await writeFile(config, '{}\n', { mode: 0o600 });
@@ -383,23 +481,47 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
       };
       child.stdout.on('data', observe); child.stderr.on('data', observe);
       child.once('error', () => { if (owned === child) runtime.lastError = { code: 'remote_spawn_failed', message: 'The remote relay could not be started.' }; if (!child.pid) stopAfterFailure(); });
-      child.once('close', () => {
+      child.once('close', (exitCode, signal) => {
         if (owned !== child) return;
         const expected = runtime.state === 'stopping';
+        const wasReady = runtime.state === 'ready';
+        const cause = classifyRemoteRelayExit(fragment);
+        const reason = expected ? stopReason || 'manual_stop' : persistent
+          ? cause === 'authorization_required' ? 'remote_tailscale_permission_required' : 'remote_tailscale_exited'
+          : 'remote_client_exited';
+        const exit = eventLog.record('exit', { provider: configuration.provider, exitCode: exitCode ?? child.exitCode ?? null,
+          signal: signal ?? child.signalCode ?? null, expected, reason, cause });
+        if (!expected) runtime.lastExit = exit;
+        if (wasReady && readySince !== null && nowImpl() - readySince >= reconnectStableMs) recoveryAttempt = 0;
+        if (!expected && wasReady && persistent) recoveryOrigin = new URL(runtime.url).origin;
         cancelProbe(); owned = null; runtime.pid = null; runtime.url = null; token = ''; runtime.relayConnected = false;
         runtime.state = expected ? 'stopped' : 'error';
         if (!expected) { markError(); runtime.lastError = persistent
-          ? { code: /login\.tailscale\.com|enable.*funnel|funnel.*enable/i.test(fragment) ? 'remote_tailscale_permission_required' : 'remote_tailscale_exited', message: 'Tailscale sharing stopped. Check Tailscale sign-in and HTTPS/Funnel permission, then start this connection again.' }
+          ? { code: reason, message: 'Tailscale sharing stopped. Check Tailscale sign-in and HTTPS/Funnel permission, then start this connection again.' }
           : { code: 'remote_client_exited', message: 'The remote relay stopped. Start it again, register the new URL and approve the connection again.' }; }
-        void closeListener().catch(() => { runtime.lastError = { code: 'remote_close_failed', message: 'The MCP listener could not be fully closed. Stop the connection before restarting.' }; });
+        void closeListener().then(async () => {
+          await operation.promise;
+          if (!expected && (wasReady || operation.automatic)) scheduleRecovery(reason, epoch);
+        }).catch(() => {
+          if (epoch !== recoveryEpoch) return;
+          runtime.lastError = { code: 'remote_close_failed', message: 'The MCP listener could not be fully closed. Stop the connection before restarting.' };
+          eventLog.record('start_failed', { provider: configuration.provider, reason: 'remote_close_failed' });
+        });
       });
       armDeadline(child);
     }).catch(async error => {
       if (!operation.cancelled) { runtime.state = 'error'; markError(); runtime.lastError = { code: error.code || 'remote_start_failed', message: error.statusCode ? error.message : 'The remote connection could not be started.' }; }
       token = ''; await closeListener();
+      if (!operation.cancelled && epoch === recoveryEpoch) {
+        eventLog.record('start_failed', { provider: configuration.provider, attempt: recoveryAttempt, reason: runtime.lastError?.code });
+        if (operation.automatic) scheduleRecovery(runtime.lastError?.code, epoch);
+      }
     }).finally(async () => { if (operation.cancelled || closed) { token = ''; await closeListener(); } if (preparing === operation) preparing = null; });
   }
-  async function stop() {
+  async function stop({ preserveRecovery = false } = {}) {
+    if (!preserveRecovery) cancelRecovery(closed ? 'shutdown' : 'manual_stop');
+    const reason = closed ? 'shutdown' : preserveRecovery ? runtime.lastError?.code || 'transient_failure' : 'manual_stop';
+    stopReason = reason;
     if (stopping) return stopping;
     stopping = (async () => {
       cancelProbe();
@@ -419,7 +541,9 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
       }
       await probePromise; await closeListener(); token = ''; runtime.pid = null; runtime.url = null; runtime.state = 'stopped'; runtime.relayConnected = false;
       runtime.preparation = emptyPreparation(); startedMs = null; finishedMs = null; stageDeadlines.clear();
-    })().finally(() => { stopping = null; });
+      readySince = null;
+      eventLog.record('stop', { provider: configuration.provider, reason });
+    })().finally(() => { stopping = null; stopReason = null; });
     return stopping;
   }
   async function handle({ method, path, body }) {
@@ -453,6 +577,6 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
     try { await start({ allowPublicAccess: true }); return true; }
     catch { runtime.lastError = { code: 'remote_restore_failed', message: 'The saved remote connection could not resume. Open External AI connections and retry Start.' }; return false; }
   }
-  async function close() { closed = true; if (installing) { installing.controller.abort(); await installing.promise; } await stop(); }
+  async function close() { closed = true; if (installing) { installing.controller.abort(); await installing.promise; } await stop(); await recoveryTask; await eventLog.flush(); }
   return { handle, snapshot, close, stop, restore };
 }

@@ -16,6 +16,23 @@ const DIAGNOSTIC_METHODS = new Set(['initialize', 'notifications/initialized', '
 const DIAGNOSTIC_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25', '2026-07-28']);
 const bearerToken = /^[A-Za-z0-9._~+/-]+=*$/;
 const digest = value => createHash('sha256').update(value).digest();
+const evidenceProviders = ['claude', 'grok', 'gemini'];
+const emptyEvidence = () => ({ discovery: { confirmed: false, lastSuccessAt: null, toolCount: null }, call: { confirmed: false, lastSuccessAt: null } });
+function verifiedReplies(input, output) {
+  const requests = Array.isArray(input) ? input : [input], replies = Array.isArray(output) ? output : [output];
+  const verified = {};
+  for (const request of requests.slice(0, 8)) {
+    if (!(typeof request?.id === 'string' || Number.isSafeInteger(request?.id))) continue;
+    const matched = replies.filter(reply => reply?.id === request.id);
+    if (matched.length !== 1 || matched[0].error || !matched[0].result || typeof matched[0].result !== 'object') continue;
+    const result = matched[0].result;
+    if (request.method === 'tools/list' && Array.isArray(result.tools) && result.tools.length <= 10000
+      && result.tools.every(tool => typeof tool?.name === 'string' && tool.name.length <= 200)) verified.toolCount = result.tools.length;
+    if (request.method === 'tools/call' && Array.isArray(result.content) && result.isError !== true
+      && (result.resultType === undefined || result.resultType === 'complete')) verified.call = true;
+  }
+  return verified;
+}
 const failure = (status, message) => Object.assign(new Error(message), { status });
 const answer = (status, message, headers = {}) => Response.json({ jsonrpc: '2.0',
   error: { code: -32000, message }, id: null }, { status,
@@ -81,6 +98,8 @@ export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authe
   const http = createAwiwHttpClient({ url: baseUrl, maxResponseBytes: MAX_BYTES });
   const active = new Set(), owners = new WeakMap();
   const recentRequests = [], countsByMethod = {};
+  const serviceEvidence = Object.fromEntries(['/mcp', '/mcp-image'].map(path => [path,
+    Object.fromEntries(evidenceProviders.map(provider => [provider, emptyEvidence()]))]));
   const requestCounts = { authenticated: 0, claude: 0, gemini: 0, grok: 0, other: 0, observedMessages: 0, toolCalls: 0, errors: 0,
     unauthenticated401: 0, methodRejected405: 0 };
   let auditObserverFailures = 0;
@@ -171,6 +190,7 @@ export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authe
         try {
           const body = JSON.parse(new TextDecoder().decode(bytes));
           record.resultError = (Array.isArray(body) ? body : [body]).some(item => Boolean(item?.error) || item?.result?.isError === true);
+          record.verified = verifiedReplies(parsedBody, body);
         } catch { /* Response inspection retains only a boolean, never output. */ }
       }
       const headers = new Headers(response.headers);
@@ -254,7 +274,7 @@ export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authe
       return Promise.resolve(answer(415, 'Use application/json for MCP requests.'));
     }
     const accept = request.headers.get('accept') || '', version = request.headers.get('MCP-Protocol-Version');
-    const record = { controller: new AbortController(), resources: new Set(), done: undefined, profile, capabilities, toolPresentation,
+    const record = { controller: new AbortController(), resources: new Set(), done: undefined, profile, capabilities, toolPresentation, endpoint: url.pathname,
       provider, actor, diagnosticEntries: [], resultError: false, acceptsJson: /(?:^|,)\s*application\/json(?:\s*;|\s*,|$)/i.test(accept),
       acceptsSse: /(?:^|,)\s*text\/event-stream(?:\s*;|\s*,|$)/i.test(accept),
       protocolVersion: version === null ? 'unspecified' : DIAGNOSTIC_VERSIONS.has(version) ? version : 'other' };
@@ -264,6 +284,12 @@ export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authe
       const error = response.status >= 400 || record.resultError;
       if (error) increment(requestCounts, 'errors');
       for (const entry of record.diagnosticEntries) { entry.httpStatus = response.status; entry.error = error; }
+      const evidence = serviceEvidence[record.endpoint]?.[provider];
+      if (evidence && response.status === 200 && !error && record.verified) {
+        const at = new Date().toISOString();
+        if (Number.isSafeInteger(record.verified.toolCount)) evidence.discovery = { confirmed: true, lastSuccessAt: at, toolCount: record.verified.toolCount };
+        if (record.verified.call && !record.diagnosticEntries.some(entry => entry.unknownTool)) evidence.call = { confirmed: true, lastSuccessAt: at };
+      }
       return response;
     });
     return record.done;
@@ -286,10 +312,11 @@ export function createRemotePlanningMcp({ baseUrl, token, authorizeBearer, authe
     if (closing) return closing;
     closed = true;
     recentRequests.length = 0;
+    for (const byProvider of Object.values(serviceEvidence)) for (const provider of evidenceProviders) byProvider[provider] = emptyEvidence();
     for (const { controller } of active) controller.abort(failure(503, 'The MCP endpoint is closing.'));
     closing = Promise.allSettled([http.close(), modern.close(), ...[...active].map(record => record.done)]).then(() => undefined);
     return closing;
   }
   return Object.freeze({ handler, close, diagnostic: () => closed ? null
-    : structuredClone({ counts: requestCounts, countsByMethod, recent: recentRequests, auditObserverFailures }) });
+    : structuredClone({ counts: requestCounts, countsByMethod, recent: recentRequests, auditObserverFailures, serviceEvidence }) });
 }
