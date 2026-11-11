@@ -43,10 +43,11 @@ const definitions = new Map([
   ['youtube_analytics_closed',503,'The YouTube Analytics service is closing.'],
 ].map(([code,status,message])=>[code,{status,message}]));
 
-const tools = new Set(['status','channels_get','uploads_list','analytics_get','video_get','playlists_list','playlist_items_list','comments_list','comment_replies_list','jobs_list','job_get','asset_links_list','video_upload','video_update','playlist_create','playlist_video_add','playlist_video_remove','comment_reply'].map(name=>'awiw_youtube_'+name));
+const tools = new Set(['status','channels_get','uploads_list','analytics_get','video_get','video_processing_get','playlists_list','playlist_items_list','comments_list','comment_replies_list','jobs_list','job_get','asset_links_list','video_upload','video_update','playlist_create','playlist_video_add','playlist_video_remove','comment_reply'].map(name=>'awiw_youtube_'+name));
 export const isYouTubeMcpErrorPath = path => typeof path === 'string' && (
   /^\/api\/youtube\/(?:status|channels|uploads|analytics|playlists|playlist-items|comments|comment-replies|jobs|links|mutations\/(?:review|execute))$/.test(path)
   || /^\/api\/youtube\/videos\/[A-Za-z0-9_-]{11}$/.test(path)
+  || /^\/api\/youtube\/videos\/[A-Za-z0-9_-]{11}\/processing$/.test(path)
   || /^\/api\/youtube\/jobs\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(path)
 );
 

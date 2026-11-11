@@ -42,6 +42,11 @@ try {
     const reporter = await createMcpDiscoveryReporter(discoveryPath).catch(() => null);
     const transport = observeMcpDiscovery(new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: 4_000_000 }), reporter);
     const handle = serveStdio(() => createAwiwMcpServer({ http, profile, capabilities, toolPresentation, executionConfirmation,
+      ...(approvalCardKey !== undefined ? { youtubeActionCardBridge: { request: (op, input, { signal } = {}) => {
+        if (!['prepare', 'status', 'decide'].includes(op)) throw new TypeError('Invalid YouTube action card operation.');
+        return http.request({ method: 'POST', path: '/api/youtube/action-card/' + op, body: input },
+          { ...(signal ? { signal } : {}), actor: managedChatGptActor() });
+      } } } : {}),
       ...(approvalCardKey !== undefined ? { privateUploadCardBridge: { request: (op, input, { signal } = {}) => {
         if (!['prepare', 'status', 'decide'].includes(op)) throw new TypeError('Invalid private upload card operation.');
         return http.request({ method: 'POST', path: '/api/youtube/private-upload-card/' + op, body: input },

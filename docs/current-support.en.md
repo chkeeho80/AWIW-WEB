@@ -204,6 +204,39 @@ The [Film contract](director-mcp-film.md) connects story and shot planning, mate
 
 Ordinary completion does not require mandatory user listening or separate final acceptance. Optional acceptance is tied to the exact result version through the existing protected path. A reference, playback, measurement or transcript does not prove listening. Actual file, ownership and source/version errors, unresolved defects and pending revision requests remain distinct from unsupported observations. A completion flag does not guarantee artistic quality or fulfillment of every creative intent.
 
+## YouTube accounts and channel management
+
+The existing **Settings → YouTube** Google connection provides owned channels,
+uploads, Analytics, playlists and comments. Changes support uploads, video
+metadata/visibility, playlist creation/entry addition/removal and comment replies,
+with the corresponding Google consent. OAuth and Windows DPAPI storage remain
+unchanged. Deleting videos, comments or whole playlists is not provided.
+
+On the managed ChatGPT full-App connection, the person reviews the exact target,
+content and visibility in a **change approval card inside the chat**. A phone does
+not need a second approval in local AWIW, but the PC's AWIW and connection must
+remain running. Public uploads and visibility changes require explicit card
+approval; the separate private-only card remains available. A model approval flag
+cannot authorize a change. Other hosts/local stdio keep their local approval
+policy, and initial Google connection/additional consent stay in Settings. See
+[MCP approval cards and tracking](local-mcp.en.md#approve-youtube-changes-through-a-chatgpt-card).
+
+Uploads accept registered video assets only. Progress counts Google-acknowledged
+bytes. Neither 100% receipt nor a new entry in YouTube's uploads list proves
+completion. Wait for a verified completion result and read the same card/job after
+an interrupted, restarted or uncertain response; a status query neither resends
+the file nor creates another upload. Non-upload changes also need confirmation of
+the requested target and content. Isolated tests do not establish live Google
+account success. Quotas, Google project restrictions and network limits still
+apply. See [setup, permissions and API limits](api.en.md#youtube-account-and-channel-management).
+
+Transfer completion and YouTube processing completion are separate. Upload cards
+and the read-only MCP processing tool show Google's processing state, estimated
+progress and source dimensions. Query failure is not transfer failure. A 4K source
+or HD flag does not prove 4K playback readiness; the Data API exposes no
+per-resolution readiness, so `ultraHdReady:null` remains explicit. Check actual
+2160p playback readiness on YouTube.
+
 ## Saved work, assets, and browser state
 
 Composer work is stored by the AWIW server and can be reopened from another

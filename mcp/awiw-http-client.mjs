@@ -181,7 +181,7 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
             ...(influencerRunLease !== undefined ? { 'x-awiw-influencer-run-lease': influencerRunLease } : {}),
             ...(eventsKey !== undefined && method === 'POST' && path === '/api/mcp/events/protocol'
               ? { 'x-awiw-events-bridge': eventsKey } : {}),
-            ...(approvalCardKey !== undefined && method === 'POST' && /^\/api\/youtube\/(?:approval-probe|private-upload-card)\/(?:prepare|status|decide)$/.test(path)
+            ...(approvalCardKey !== undefined && method === 'POST' && /^\/api\/youtube\/(?:approval-probe|private-upload-card|action-card)\/(?:prepare|status|decide)$/.test(path)
               ? { 'x-awiw-approval-card-bridge': approvalCardKey } : {}),
             ...timingHeaders,
             ...(actor ? { 'x-awiw-mcp-actor': Buffer.from(JSON.stringify(actor)).toString('base64url') } : {}),

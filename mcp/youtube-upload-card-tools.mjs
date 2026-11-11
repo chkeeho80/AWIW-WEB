@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { identifier, readonlyHints } from './tool-support.mjs';
 import { YOUTUBE_UPLOAD_CARD_HTML,YOUTUBE_UPLOAD_CARD_URI } from './youtube-upload-card-ui.mjs';
+import { publicYouTubeCardProcessing } from './youtube-processing-card.mjs';
 
 export const YOUTUBE_UPLOAD_CARD_TOOL_NAMES=Object.freeze(['awiw_youtube_private_upload_prepare','awiw_youtube_private_upload_get','awiw_youtube_private_upload_decide']);
 const states=['pending','denied','expired','stale','dispatching','queued','running','complete','failed','uncertain'];
@@ -39,6 +40,7 @@ function publicCard(value) {
     const completedVideo=videoId.parse(output.videoId??output.job?.videoId);
     if(!output.jobId||!output.job||output.job.status!=='complete'||output.job.videoId&&output.job.videoId!==completedVideo)throw new Error('Unconfirmed upload completion');
     output.videoId=completedVideo;output.url=watchUrl(completedVideo);
+    const processing=publicYouTubeCardProcessing(value.processing,completedVideo);if(processing)output.processing=processing;
   }
   return output;
 }

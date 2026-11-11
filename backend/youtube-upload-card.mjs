@@ -3,6 +3,7 @@ import {lstat,open,readFile,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {ensureTunnelDirectory,inspectTunnelPath} from './mcp-tunnel-storage.mjs';
 import {replaceAtomicFile} from './atomic-file-replace.mjs';
+import {readYouTubeCardProcessing} from './youtube-action-card-processing.mjs';
 
 const TOOL='awiw_youtube_video_upload',SOURCE='app-card-private-upload';
 const MAX_RECORDS=1000,MAX_BYTES=16*1024*1024,MAX_REVIEW=128*1024,MAX_VIDEO=32*1024**3;
@@ -65,11 +66,11 @@ export function getYouTubeUploadCardApproval(proof){
  try{const held=approvals.get(proof);if(!held||!held.valid()||held.claims.input.privacyStatus!=='private'||held.claims.review.action!=='upload'||held.claims.review.input.privacyStatus!=='private')return undefined;return structuredClone(held.claims);}catch{return undefined;}
 }
 
-export async function createYouTubeUploadCard({dataDir,prepareReview,executePrivateUpload,readJob,isPrincipalCurrent,isAccountCurrent=()=>true,now=Date.now,ttlMs=600000}={}){
- if(typeof dataDir!=='string'||!dataDir||[prepareReview,executePrivateUpload,readJob,isPrincipalCurrent,isAccountCurrent,now].some(value=>typeof value!=='function')||!Number.isInteger(ttlMs)||ttlMs<1000||ttlMs>600000)throw fail('youtube_upload_card_invalid_request');
+export async function createYouTubeUploadCard({dataDir,prepareReview,executePrivateUpload,readJob,readProcessing,isPrincipalCurrent,isAccountCurrent=()=>true,now=Date.now,ttlMs=600000}={}){
+ if(typeof dataDir!=='string'||!dataDir||[prepareReview,executePrivateUpload,readJob,isPrincipalCurrent,isAccountCurrent,now].some(value=>typeof value!=='function')||readProcessing!==undefined&&typeof readProcessing!=='function'||!Number.isInteger(ttlMs)||ttlMs<1000||ttlMs>600000)throw fail('youtube_upload_card_invalid_request');
  const directory=join(dataDir,'youtube','private-upload-cards'),file=join(directory,'cards.json');
  let state={version:1,cards:[]},tail=Promise.resolve(),closed=false;
- const capabilities=new Map(),dispatches=new Set(),proofs=new Set(),iso=()=>new Date(now()).toISOString();
+ const capabilities=new Map(),dispatches=new Set(),proofs=new Set(),processingReads=new Set(),iso=()=>new Date(now()).toISOString();
  const assertOpen=signal=>{if(closed)throw fail('youtube_upload_card_closed');if(signal?.aborted)throw fail('youtube_upload_card_canceled');};
  const identity=value=>{if(!text(value,1024)||!value||/\s/.test(value))throw fail('youtube_upload_card_forbidden');return hash(value);};
  const currentPrincipal=principal=>{try{return isPrincipalCurrent(principal)===true;}catch{return false;}};
@@ -154,5 +155,13 @@ export async function createYouTubeUploadCard({dataDir,prepareReview,executePriv
   // reconciled by this same operationId and are never automatically dispatched.
   row=await mark(row.cardId,{status:'dispatching',decision:'approve',decidedAt:iso()});capabilities.delete(row.cardId);return projected(await dispatch(row,reviewed.full,options));
  },options.signal);}
- return {prepare,status,decide,async close(){closed=true;for(const controller of dispatches)controller.abort();for(const proof of proofs)approvals.delete(proof);proofs.clear();await tail;capabilities.clear();}};
+ async function attachProcessing(result,options){
+  if(!readProcessing||result.status!=='complete')return result;
+  const row=find(result.cardId),videoId=row.job?.videoId,channelId=row.input.channelId;assertOpen(options.signal);context(options,row);
+  const controller=new AbortController(),abort=()=>controller.abort();processingReads.add(controller);options.signal?.addEventListener('abort',abort,{once:true});
+  try{const processing=await readYouTubeCardProcessing(readProcessing,{videoId,channelId,signal:controller.signal});assertOpen(options.signal);context(options,row);return {...result,processing};}
+  finally{options.signal?.removeEventListener('abort',abort);processingReads.delete(controller);}
+ }
+ const withProcessing=operation=>(input,options={})=>operation(input,options).then(result=>attachProcessing(result,options));
+ return {prepare:withProcessing(prepare),status:withProcessing(status),decide:withProcessing(decide),async close(){closed=true;for(const controller of processingReads)controller.abort();for(const controller of dispatches)controller.abort();for(const proof of proofs)approvals.delete(proof);proofs.clear();await tail;capabilities.clear();}};
 }

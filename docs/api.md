@@ -24,22 +24,32 @@
 | `GET /api/youtube/uploads` | 본인 채널의 업로드 목록·페이지 조회 |
 | `GET /api/youtube/analytics` | `report`, `startDate`, `endDate`, 선택적 `channelId`·`videoIds`로 기간 통계 조회 |
 | `GET /api/youtube/videos/:videoId` | 소유한 영상의 수정 가능한 정보 조회 |
+| `GET /api/youtube/videos/:videoId/processing` | 소유 영상의 YouTube 처리 상태·추정 진행률·입력 해상도 조회. `data.processing` 응답 |
 | `GET /api/youtube/playlists`, `/playlist-items` | 본인 재생목록·선택 목록의 항목 조회 |
 | `GET /api/youtube/comments`, `/comment-replies` | 본인 영상의 댓글·답글 조회 |
 | `GET /api/youtube/jobs`, `/jobs/:jobId`, `/links` | 실행 상태·불확실한 결과·자산/영상 연결 조회 |
 | `POST /api/youtube/mutations/review` | `{action,input}`의 실제 대상 확인. 외부 변경은 하지 않음 |
+| `POST /api/youtube/action-card/prepare` | 관리형 ChatGPT 카드의 `{requestId,action,input}` 검토 준비. 등록 영상 업로드·영상 정보/공개 상태·재생목록·답글 지원 |
+| `POST /api/youtube/action-card/status` | 같은 `{cardId}`의 결정·진행률·실행 결과 조회. 변경을 재실행하지 않음 |
+| `POST /api/youtube/action-card/decide` | 카드의 사람 클릭만 사용하는 앱 UI 전용 승인/거절 |
 | `POST /api/youtube/disconnect` | 로컬 계정 연결 제거·Google 승인 철회 시도 |
 | `POST /api/youtube/client/remove` | 저장 클라이언트 제거·계정 연결 해제 |
 
 Analytics는 요약·일별·영상별 비교·시청자 유지율·유입 경로를 지원합니다. `videoIds`는 쉼표로 구분한 본인 영상 최대 20개이며 유지율은 정확히 1개를 선택합니다. 기간은 최대 3660일, 영상 순위는 최대 200행입니다. 시청 시간은 분, 평균 시청 지속 시간은 초입니다. 응답의 `no_data`, 누락 값, 최근 데이터 지연·개인정보 보호 제한을 실제 측정값 0으로 해석하지 마세요. 수익 권한은 요청하지 않습니다.
 
-외부 변경은 영상 업로드·선택한 정보/공개 상태 수정, 재생목록 생성·영상 추가·항목 제거, 댓글 답글 작성으로 한정합니다. 화면과 MCP 모두 기존 `/api/mcp/operations/request`로 정확한 대상·본문·공개 상태를 준비한 뒤 사용자가 AWIW에서 승인해야 실행합니다. 채팅의 Always allow 설정으로 이 승인을 생략할 수 없습니다. 일반 호출이나 `approved:true`는 권한 증명이 아닙니다. 승인 당시의 원격 정보·자산 파일이 바뀌면 실행하지 않습니다. 영상 삭제·댓글 삭제·재생목록 자체 삭제는 없습니다.
+외부 변경은 영상 업로드·선택한 정보/공개 상태 수정, 재생목록 생성·영상 추가·항목 제거, 댓글 답글 작성으로 한정합니다. 로컬 화면·일반 MCP 호스트는 기존 `/api/mcp/operations/request`와 로컬 사용자 승인을 유지합니다. 관리형 ChatGPT 전체 앱 연결은 그 6개 로컬 승인용 도구 대신 `awiw_youtube_action_prepare/get`을 직접 제공하며, 사람이 카드에서 승인한 정확한 작업을 로컬 창 조작 없이 실행합니다. `action`은 `upload`, `video_update`, `playlist_create`, `playlist_add`, `playlist_remove`, `comment_reply`입니다. 공개 업로드·공개 전환·공개 댓글도 해당 카드에서 명시적으로 승인해야 합니다. 비공개만 허용하는 기존 `awiw_youtube_private_upload_prepare/get` shortcut은 그대로 유지합니다. 영상 삭제·댓글 삭제·재생목록 자체 삭제는 없습니다.
 
-업로드는 등록된 AWIW 영상 자산을 선택하며 기본 공개 상태는 **비공개**입니다. 성공 후 원래 자산 ID와 YouTube 영상 ID를 연결합니다. 승인된 변경은 `jobId`로 추적하며 같은 승인/작업 ID를 유지하세요. 네트워크 오류·재시작으로 결과가 불확실하면 새 ID로 자동 재시도하지 않습니다. 읽기는 일시적 오류만 제한적으로 다시 시도하고, 할당량·권한 오류는 별도로 표시합니다. API 할당량과 Google 프로젝트 상태에 따른 업로드 제약은 계속 적용됩니다.
+`/api/youtube/action-card/*`는 현재 인증된 관리형 연결의 내부 승인 bridge가 필수인 보호 경로입니다. `decide`는 앱 UI 전용이고 일회용 키는 모델에게 보이는 응답이나 일반 gateway에 노출하지 않습니다. 이 경로는 일반 API 인증의 대체 수단이 아닙니다. Host·Origin·요청 헤더 검사는 그대로이며, `approved:true`나 JSON으로 만든 승인 객체는 권한 증명이 아닙니다. 승인 당시의 원격 정보·Google 계정·대화 실행·연결·업로드 자산이 바뀌면 거절하고, 승인 전 카드는 최대 10분 뒤나 서버/연결 재시작 시 만료합니다. 채팅의 Always allow 설정도 사람의 카드 승인을 생략하지 않습니다. OAuth 등록·로그인·추가 동의 흐름은 바뀌지 않습니다.
+
+업로드는 등록된 AWIW 영상 자산을 선택하며 기본 공개 상태는 **비공개**입니다. 일반 변경 카드에서는 `privacyStatus`를 명시하고, 비공개 shortcut은 `private`로 고정합니다. 성공 후 원래 자산 ID와 YouTube 영상 ID를 연결합니다. 승인된 변경은 `jobId`로 추적하며 같은 `requestId`·`cardId`/`operationId`·작업 ID를 유지하세요. 네트워크 오류·재시작으로 결과가 불확실하면 새 ID로 자동 재시도하지 않습니다. 비업로드 변경도 대상 ID와 요청한 내용을 확인한 완료 결과가 필요하며, 성공 응답만으로 확인되지 않으면 같은 대상을 읽어 검증하거나 불확실 상태로 남깁니다. 재확인은 외부 변경을 다시 보내는 과정이 아닙니다. 읽기는 일시적 오류만 제한적으로 다시 시도하고, 할당량·권한 오류는 별도로 표시합니다. API 할당량과 Google 프로젝트 상태에 따른 업로드 제약은 계속 적용됩니다.
 
 연결 해제 시 먼저 로컬 토큰을 제거하고 Google 승인 철회를 시도합니다. 철회는 같은 Google 프로젝트의 다른 클라이언트 승인에도 영향을 줄 수 있으며 실패 여부를 별도로 알립니다. 외부 사용자 동의 화면이 **Testing** 상태라면 [Google 정책상 갱신 토큰이 7일 후 만료](https://developers.google.com/identity/protocols/oauth2#expiration)될 수 있습니다. 실제 계정 동의·Google 조회·승인한 외부 변경의 성공은 격리 테스트와 별도로 확인해야 합니다.
 
-업로드 파일은 최대 32 GiB이며 8 MiB 단위로 전송합니다. 불확실한 업로드의 동일 작업을 조회하면 원래의 암호화된 업로드 세션에 완료 여부만 물을 수 있으며 파일 재전송이나 새 업로드를 자동으로 시작하지 않습니다. 작업 장부는 최대 10,000건·32 MiB로, 한도에 도달하면 기존 요청 ID를 지우는 대신 새 변경을 거절합니다. 활성 변경 중에는 계정 교체·연결 해제를 할 수 없습니다. 재생목록 영상 추가와 답글 작성은 실행 직전에 대상을 다시 확인하지만 Google이 부모 항목에 대한 원자적 변경 조건을 제공하지 않는 한 원격 동시 변경을 완전히 막을 수는 없습니다.
+업로드 파일은 최대 32 GiB이며 8 MiB 단위로 전송합니다. `308 Resume Incomplete`는 자동 리디렉션으로 따라가지 않고 검증한 `Range`의 실제 수신 바이트로 다음 위치와 `bytesSent`를 갱신합니다. 잘못된 범위·진전 없는 응답은 완료로 처리하지 않습니다. 마지막 응답이 유실되거나 결과가 불확실하면 원래의 암호화된 세션에 빈 `PUT`으로 상태만 조회할 수 있으며, 이 확인은 파일 재전송이나 새 업로드가 아닙니다. 100% 수신, YouTube 업로드 목록의 항목/영상 ID 생성, 업로드 완료 확정은 서로 다릅니다. 요청한 채널·공개 상태와 맞는 완료 결과가 확인돼야 성공입니다. 재생·처리 완료 시점은 Google 측 처리 상태에 따라 다를 수 있습니다.
+
+처리 조회는 같은 계정·본인 영상에 한정한 읽기이며 Google의 `uploadStatus`, `processingStatus`, `processingComplete`, 추정 `processingProgress`, 원본 `sourceResolution`을 반환합니다. 같은 계정/영상 요청은 최대 20초 캐시를 공유합니다. 승인 카드의 최상위 `processing`은 완료된 업로드에만 선택적으로 붙는 조회 정보로 카드 장부에 저장하지 않습니다. 조회 실패·잘못된 대상 응답은 `status:unavailable`로 표시하며 전송 완료나 승인 결과를 뒤집거나 재업로드하지 않습니다. 원본 4K·일반 HD 표시와 재생용 4K 준비는 다릅니다. API가 해상도별 변환본 준비를 제공하지 않으므로 `ultraHdReady:null`, `ultraHdReadiness:"not_exposed_by_youtube_data_api"`를 유지합니다. 추정 진행률·시간이 없거나 상태가 모순되면 처리 완료를 임의로 추정하지 않습니다.
+
+작업 장부는 최대 10,000건·32 MiB로, 한도에 도달하면 기존 요청 ID를 지우는 대신 새 변경을 거절합니다. 각 승인 카드 장부는 최대 1,000건·16 MiB입니다. 활성 변경 중에는 계정 교체·연결 해제를 할 수 없습니다. 재생목록 영상 추가와 답글 작성은 실행 직전에 대상을 다시 확인하지만 Google이 부모 항목에 대한 원자적 변경 조건을 제공하지 않는 한 원격 동시 변경을 완전히 막을 수는 없습니다.
 
 ## 전체 앱 연결과 기록
 
