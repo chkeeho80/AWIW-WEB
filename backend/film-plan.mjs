@@ -215,8 +215,11 @@ export function filmNotesFor(work, shot, notes) {
 const MASTER_FRAMINGS = new Set(['extreme-wide', 'wide', 'full', 'two-shot']);
 // The shot whose final frame shows where everyone is: the nearest earlier wide
 // shot of the scene, or its opening shot.
+// A tight shot is not shown the state frame: the model starts from that
+// picture's wide framing and the close-up never arrives.
+const TIGHT_FRAMINGS = new Set(['medium-close', 'close-up', 'extreme-close-up', 'insert', 'pov']);
 export function filmStateShot(scene, index) {
-  if (index <= 0) return null;
+  if (index <= 0 || TIGHT_FRAMINGS.has(scene.shots[index].framing)) return null;
   for (let at = index - 1; at >= 0; at--) if (MASTER_FRAMINGS.has(scene.shots[at].framing) && scene.shots[at].castIds.length) return scene.shots[at];
   return scene.shots[0];
 }
