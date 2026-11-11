@@ -13,7 +13,8 @@ const ACTIVE = new Set(['preparing', 'speaking', 'generating', 'assembling', 'st
 const clock = value => { const seconds = Math.max(0, Math.round(Number(value) || 0)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
 export const safeFilmUrl = value => typeof value === 'string' && /^\/api\/(?:film|comfy|gallery)\//.test(value) && !/[\\\u0000-\u001f]/.test(value) ? value : '';
 const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const REFERENCE_VIEWS = ['front', 'portrait', 'threeQuarterLeft', 'threeQuarterRight', 'profileLeft', 'profileRight', 'fullBody'];
+// Face first, then the whole figure, so a shot keeps both identity and build.
+const REFERENCE_VIEWS = ['front', 'portrait', 'fullbody', 'fullBody', 'bodyFront', 'profileLeft', 'profileRight', 'threeQuarterLeft', 'threeQuarterRight'];
 
 export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => {}, navigate = () => {}, fetcher = (...args) => fetch(...args), storage, pollMs = 2500 } = {}) {
   if (storage === undefined) try { storage = globalThis.localStorage; } catch { storage = null; }
@@ -200,7 +201,7 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
     let catalog = null; try { catalog = await request(`/api/comfy/environments/${encodeURIComponent(binding.environmentId)}/video/catalog`); } catch {}
     const recipes = catalog?.recipes || [], recipe = recipes.find(row => row.id === 'fasth3-omni') || recipes.find(row => row.supportsReferenceImages) || { id: 'fasth3-omni', defaults: {} };
     const data = await request('/api/film/works', { name: tr('untitled'), environmentId: binding.environmentId, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}),
-      settings: { ...copy(recipe.defaults || {}), recipeId: recipe.id, width: 1344, height: 768, fps: 24 },
+      settings: { ...copy(recipe.defaults || {}), recipeId: recipe.id, width: 1344, height: 768, fps: 24, output: { ...copy(recipe.defaults?.output || {}), format: 'mp4', folder: 'AWIW/Film' } },
       scenes: [{ title: '', shots: [] }] });
     state.works = [{ id: data.id, name: data.name, updatedAt: data.updatedAt, scenes: 1, shots: 0, duration: 0 }, ...state.works];
     state.work = data; state.catalog = catalog; state.dirty = false; state.shotId = ''; remember(); paint();
