@@ -46,7 +46,10 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
   const select = (path, label, value, choices, attributes = '') => `<label class="field"><span>${esc(label)}</span><select data-cf-path="${esc(path)}" ${attributes}>${choices.map(([id, name]) => `<option value="${esc(id)}"${id === value ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`;
   const chip = (status) => `<span class="cf-chip" data-tone="${esc(status)}">${esc(tr('status_' + status))}</span>`;
   const thumbnail = assetId => opaque(assetId) ? `<img src="/api/gallery/images/${encodeURIComponent(assetId)}/thumbnail" alt="" loading="lazy">` : '';
-  const voiceChoices = current => { const names = [...new Set([...(state.voices || []), ...(current ? [current] : [])])]; return [['', tr('voiceNone')], ...names.map(name => [name, name])]; };
+  // A recorded voice (cloned for every line) is listed beside the preset speakers.
+  const voiceValue = voice => voice?.presetId ? 'clone:' + voice.presetId : voice?.voice || '';
+  const voiceChoices = voice => { const current = voiceValue(voice), names = [...new Set([...(state.voices || []), ...(current && !current.startsWith('clone:') ? [current] : [])])];
+    return [['', tr('voiceNone')], ...(state.voicePresets || []).map(preset => ['clone:' + preset.id, `${preset.name} · ${tr('voiceRecorded')}`]), ...names.map(name => [name, name])]; };
   const title = (key, extra = '') => `<div class="cf-heading"><h2>${esc(tr(key))}</h2>${extra}</div>`;
 
   function shell() {
@@ -59,7 +62,7 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
     const work = state.work, locked = busy() ? 'disabled' : '', recipes = state.catalog?.recipes || [];
     const cast = work.cast.map(row => `<article class="cf-row" data-cast="${esc(row.id)}"><div class="cf-row-head">${thumbnail(row.references[0]?.assetId)}<div><strong>${esc(row.name)}</strong><span class="cf-muted">${esc(tr('pictures', { count: row.references.length }))}</span></div>${button('del-cast', tr('remove'), { value: row.id, quiet: true, disabled: busy() })}</div>`
       + input(`cast.${row.id}.description`, tr('description'), row.description, { placeholder: tr('descriptionPlaceholder'), attributes: locked })
-      + `<div class="cf-grid2">${select(`cast.${row.id}.voice.voice`, tr('voice'), row.voice?.voice || '', voiceChoices(row.voice?.voice), locked)}${input(`cast.${row.id}.voice.instruction`, tr('voiceDirection'), row.voice?.instruction || '', { attributes: locked })}</div></article>`).join('');
+      + `<div class="cf-grid2">${select(`cast.${row.id}.voice.voice`, tr('voice'), voiceValue(row.voice), voiceChoices(row.voice), locked)}${input(`cast.${row.id}.voice.instruction`, tr('voiceDirection'), row.voice?.instruction || '', { attributes: locked })}</div></article>`).join('');
     const locations = work.locations.map(row => `<article class="cf-row" data-location="${esc(row.id)}"><div class="cf-row-head">${thumbnail(row.references[0]?.assetId) || `<span class="cf-nopic">${esc(tr('noPicture'))}</span>`}<div class="cf-grow">${input(`locations.${row.id}.name`, tr('locationName'), row.name, { attributes: locked })}</div></div>`
       + input(`locations.${row.id}.description`, tr('locationDescription'), row.description, { placeholder: tr('locationPlaceholder'), rows: 2, attributes: locked })
       + `<div class="cf-actions">${button('pick-location', tr('choosePicture'), { value: row.id, disabled: busy() })}${button('del-location', tr('remove'), { value: row.id, quiet: true, disabled: busy() })}</div></article>`).join('');
@@ -68,7 +71,7 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
       + `<section class="cf-card">${title('locations', button('add-location', tr('addLocation'), { disabled: busy() }))}${locations}</section>`
       + `<section class="cf-card">${title('sound')}${select('sound.dialogue', tr('dialogue'), work.sound.dialogue, ['voice', 'native', 'narration'].map(id => [id, tr('dialogue_' + id)]), locked)}`
       + `<label class="cf-check"><input type="checkbox" data-cf-path="sound.ambience" ${work.sound.ambience ? 'checked' : ''} ${locked}><span>${esc(tr('ambience'))}</span></label>`
-      + `${select('sound.narrator.voice', tr('narrator'), work.sound.narrator?.voice || '', voiceChoices(work.sound.narrator?.voice), locked)}<div class="cf-grid2">${input('sound.musicVolumeDb', tr('musicVolume'), work.sound.musicVolumeDb, { type: 'number', attributes: `min="-40" max="0" step="1" ${locked}` })}${input('sound.duckDb', tr('duck'), work.sound.duckDb, { type: 'number', attributes: `min="-30" max="0" step="1" ${locked}` })}</div></section>`
+      + `${select('sound.narrator.voice', tr('narrator'), voiceValue(work.sound.narrator), voiceChoices(work.sound.narrator), locked)}<div class="cf-grid2">${input('sound.musicVolumeDb', tr('musicVolume'), work.sound.musicVolumeDb, { type: 'number', attributes: `min="-40" max="0" step="1" ${locked}` })}${input('sound.duckDb', tr('duck'), work.sound.duckDb, { type: 'number', attributes: `min="-30" max="0" step="1" ${locked}` })}</div></section>`
       + `<section class="cf-card">${title('video')}${select('settings.recipeId', tr('model'), work.settings.recipeId, (recipes.length ? recipes : [{ id: work.settings.recipeId }]).filter(row => row.supportsReferenceImages !== false || row.id === work.settings.recipeId).map(row => [row.id, row.name || row.id]), locked)}`
       + `<div class="cf-grid3">${input('settings.width', tr('width'), work.settings.width, { type: 'number', attributes: `step="32" ${locked}` })}${input('settings.height', tr('height'), work.settings.height, { type: 'number', attributes: `step="32" ${locked}` })}${input('settings.fps', tr('fps'), work.settings.fps, { type: 'number', attributes: locked })}</div></section>`;
   }
@@ -185,7 +188,8 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
     if (options.status === 'fulfilled') state.options = options.value;
     if (environments.status === 'fulfilled') state.environments = environments.value.items || [];
     if (voices.status === 'fulfilled') { const catalog = voices.value, profiles = [catalog.tts, ...(Array.isArray(catalog.ttsModels) ? catalog.ttsModels : [])].filter(Boolean);
-      state.voices = [...new Set(profiles.flatMap(profile => (profile.voices || []).map(item => typeof item === 'string' ? item : item?.id)).filter(Boolean))]; }
+      state.voices = [...new Set(profiles.flatMap(profile => (profile.voices || []).map(item => typeof item === 'string' ? item : item?.id)).filter(Boolean))];
+      state.voicePresets = (catalog.voicePresets || []).filter(preset => preset?.ready && opaque(preset.id)).map(preset => ({ id: preset.id, name: preset.name || preset.id })); }
     state.loading = false; paint();
   }
   async function activate(id) {
@@ -234,7 +238,8 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
     let value = node.type === 'checkbox' ? node.checked : node.type === 'number' ? Number(raw) : raw;
     if (node.type === 'number' && !Number.isFinite(value)) return false;
     const key = rest.join('.');
-    if (key === 'voice.voice' || key === 'narrator.voice') { const owner = rest[0]; target[owner] = value ? { ...(target[owner] || emptyVoice()), voice: value } : target[owner]?.instruction ? { ...target[owner], voice: '' } : null; }
+    if ((key === 'voice.voice' || key === 'narrator.voice') && String(value).startsWith('clone:')) { const { voice: _voice, ...kept } = target[rest[0]] || emptyVoice(); target[rest[0]] = { ...kept, voice: '', presetId: value.slice(6) }; }
+    else if (key === 'voice.voice' || key === 'narrator.voice') { const owner = rest[0]; if (target[owner]) delete target[owner].presetId; target[owner] = value ? { ...(target[owner] || emptyVoice()), voice: value } : target[owner]?.instruction ? { ...target[owner], voice: '' } : null; }
     else if (key === 'voice.instruction') target.voice = { ...(target.voice || emptyVoice()), instruction: value };
     else if (key === 'line.speaker') { target.line = value ? { speaker: value, text: target.line?.text || '', direction: target.line?.direction || '' } : null; structural = true; }
     else if (key === 'line.text' || key === 'line.direction') { if (!target.line) return false; target.line[rest[1]] = value; }

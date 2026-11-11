@@ -11,7 +11,7 @@ import { FILM_LIMITS, FILM_LINE_LEAD_SECONDS, FILM_LINE_TAIL_SECONDS, FILM_FRAMI
   normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
   filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline, filmStateShot } from './film-plan.mjs';
 import { judgeFilmTake, FILM_REVIEW, FILM_REVIEW_TEXT } from './film-review.mjs';
-import { wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
+import { trimSpeechArgs, speechTooLong, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
 
 const PREFIX = '/api/film';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -20,7 +20,7 @@ const LIVE = new Set(['running', 'stopping']);
 const PENDING_OPERATION = new Set(['preparing', 'speaking', 'generating', 'assembling', 'stopping']);
 const MAX_BYTES = 8 * 1024 * 1024;
 const GUIDE_MIN_SECONDS = 2, GUIDE_MAX_SECONDS = 15;
-const DEFAULT_SPEECH_MODEL = 'qwen3-tts-custom-voice';
+const DEFAULT_SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b';
 const clone = value => structuredClone(value);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -224,15 +224,39 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     const request = filmVoiceFor(work, shot), speaker = shot.line.speaker === FILM_NARRATOR ? 'the narrator' : work.cast.find(row => row.id === shot.line.speaker)?.name || 'the speaker';
     if (!request) throw fail(409, `Choose a voice for ${speaker} before generating spoken shots.`, 'film_voice_missing');
     if (typeof voice?.submit !== 'function' || typeof readSpeech !== 'function') throw fail(503, 'The Voice composer is unavailable for film lines.');
-    const modelId = request.modelId || DEFAULT_SPEECH_MODEL, instruction = modelId === DEFAULT_SPEECH_MODEL ? [request.instruction, shot.line.direction].map(value => value.trim()).filter(Boolean).join(' ').slice(0, 500) : '';
-    let job = await voice.submit({ kind: 'tts', settings: { modelId, text: shot.line.text, language: request.language || work.story.language, ...(request.voice ? { voice: request.voice } : {}), instruction, seed: request.seed || 0 } });
-    try {
-      while (['queued', 'running'].includes(job.status)) { check(signal); await delay(Math.max(250, pollMs), undefined, { signal }); job = await voice.get(job.id); }
-    } catch (error) { if (signal?.aborted) await Promise.resolve(voice.cancel?.(job.id)).catch(() => {}); throw error; }
-    if (job.status !== 'complete') throw fail(409, `The line for ${speaker} could not be spoken. ${job.error?.message || job.error || ''}`.trim());
-    const bytes = await readSpeech(job.id), duration = wavDuration(bytes), key = speechKey(work, shot), file = `${work.id}.${shot.id}.${key.slice(0, 12)}.wav`;
-    await writeFile(join(speechRoot, file), bytes);
-    return { key, file, runId: job.id, duration: Number(duration.toFixed(3)), lead: FILM_LINE_LEAD_SECONDS };
+    const base = { text: shot.line.text, language: request.language || work.story.language };
+    let settings;
+    if (request.presetId) {
+      // A recorded voice is cloned: the Voice composer keeps one source per
+      // film for it, with the exact words spoken in the recording.
+      if (typeof voice.putSource !== 'function' || typeof voice.catalog !== 'function') throw fail(503, 'Recorded voices are unavailable for film lines.');
+      const preset = ((await voice.catalog())?.voicePresets || []).find(item => item.id === request.presetId);
+      if (!preset?.ready || !preset.referenceText) throw fail(409, `The recorded voice chosen for ${speaker} is not available. Choose another voice.`, 'film_voice_missing');
+      let sourceId = work.voiceSources?.[request.presetId];
+      if (!sourceId) { sourceId = (await voice.putSource({ presetId: request.presetId }))?.id; if (!ID.test(sourceId || '')) throw fail(502, 'The recorded voice could not be prepared.');
+        await update(work.id, next => { next.voiceSources = { ...(next.voiceSources || {}), [request.presetId]: sourceId }; }, { bump: false }); }
+      settings = { ...base, modelId: CLONE_SPEECH_MODEL, referenceSourceId: sourceId, referenceText: preset.referenceText };
+    } else {
+      const modelId = request.modelId || DEFAULT_SPEECH_MODEL, instruction = modelId === DEFAULT_SPEECH_MODEL ? [request.instruction, shot.line.direction].map(value => value.trim()).filter(Boolean).join(' ').slice(0, 500) : '';
+      settings = { ...base, modelId, ...(request.voice ? { voice: request.voice } : {}), instruction };
+    }
+    const key = speechKey(work, shot), file = `${work.id}.${shot.id}.${key.slice(0, 12)}.wav`, target = join(speechRoot, file), raw = join(speechRoot, `raw-${randomUUID()}.wav`);
+    let duration = 0;
+    // One more reading with another seed when the first runs far too long.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let job = await voice.submit({ kind: 'tts', settings: { ...settings, seed: (request.seed || 0) + attempt } });
+      try {
+        while (['queued', 'running'].includes(job.status)) { check(signal); await delay(Math.max(250, pollMs), undefined, { signal }); job = await voice.get(job.id); }
+      } catch (error) { if (signal?.aborted) await Promise.resolve(voice.cancel?.(job.id)).catch(() => {}); throw error; }
+      if (job.status !== 'complete') throw fail(409, `The line for ${speaker} could not be spoken. ${job.error?.message || job.error || ''}`.trim());
+      try { await writeFile(raw, await readSpeech(job.id)); await runFfmpeg(ffmpegPath, trimSpeechArgs({ input: raw, output: target }), { signal }); }
+      finally { await unlink(raw).catch(() => {}); }
+      duration = wavDuration(await readFile(target));
+      if (duration < 0.2) throw fail(409, `The line for ${speaker} came out silent. Choose another voice or wording.`);
+      if (!speechTooLong(shot.line.text, duration)) break;
+    }
+    if (speechTooLong(shot.line.text, duration)) throw fail(409, `The line for ${speaker} was read as ${duration.toFixed(1)} seconds, far longer than its words. Shorten its voice direction or choose another voice.`, 'film_speech_too_long');
+    return { key, file, duration: Number(duration.toFixed(3)), lead: FILM_LINE_LEAD_SECONDS };
   }
   // The exact soundtrack a lip-synced shot is rendered against: silence, the
   // line, then silence to the end of the rendered clip.

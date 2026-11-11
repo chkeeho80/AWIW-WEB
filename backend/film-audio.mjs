@@ -43,6 +43,14 @@ export function measureMeanVolume(ffmpegPath, path, { signal } = {}) {
 export const ambienceGain = mean => Math.max(0, Math.min(20, -36 - mean));
 export const nativeSpeechGain = mean => Math.max(-6, Math.min(12, -20 - mean));
 
+// Removes the silence a speech model leaves before and after the words.
+export const trimSpeechArgs = ({ input, output }) => ['-i', input, '-af',
+  'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.04,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.06,areverse',
+  '-c:a', 'pcm_s16le', '-y', output];
+// A line read far slower than speech (or padded with invented words) is not
+// usable: about 2.2 spoken characters per second is already very slow.
+export const speechTooLong = (text, seconds) => seconds > 2.5 + [...text.replace(/[\s.,!?…~"'“”‘’]/g, '')].length / 2.2;
+
 // Speech with silence before it and enough after it to fill the whole shot,
 // so the picture model hears exactly what the finished shot will carry.
 export const padSpeechArgs = ({ input, output, lead, total }) => ['-i', input, '-af',

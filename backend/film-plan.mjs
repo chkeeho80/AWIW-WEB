@@ -66,12 +66,15 @@ export function normalizeFilmSound(value = {}) {
 // checks it against the installed speech models when a line is prepared.
 export function normalizeFilmVoice(value) {
   if (value === undefined || value === null) return null;
-  only(value, ['modelId', 'voice', 'language', 'instruction', 'seed'], 'A voice');
+  only(value, ['modelId', 'voice', 'presetId', 'language', 'instruction', 'seed'], 'A voice');
   const seed = value.seed ?? 0;
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 2147483647) throw fail(400, 'Choose a voice seed between 0 and 2147483647.');
   const voice = text(value.voice, 'the speaker', 40).trim().toLowerCase();
   if (voice && !/^[a-z][a-z_ -]{0,39}$/.test(voice)) throw fail(400, 'Choose a preset speaker.');
-  return { modelId: text(value.modelId, 'the speech model', 80).trim(), voice, language: text(value.language, 'the voice language', 40).trim(),
+  // presetId names a bundled recorded voice that is cloned for every line.
+  const presetId = text(value.presetId, 'the recorded voice', 80).trim();
+  if (presetId && !/^[a-z0-9][a-z0-9-]{0,79}$/.test(presetId)) throw fail(400, 'Choose a bundled recorded voice.');
+  return { modelId: text(value.modelId, 'the speech model', 80).trim(), voice: presetId ? '' : voice, ...(presetId ? { presetId } : {}), language: text(value.language, 'the voice language', 40).trim(),
     instruction: text(value.instruction, 'the voice direction', 500), seed };
 }
 

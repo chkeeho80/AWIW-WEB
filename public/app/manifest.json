@@ -489,7 +489,7 @@
     },
     {
       "path": "src/composer-film.js",
-      "sha256": "42bfe4ef74ca969726dca44750c842101e10e4e5270b9db696a057db2da5f87b"
+      "sha256": "d72ae4a10138d37455039e698984b06b41db6a9cceb55c0f0a34acb1d2a64adc"
     },
     {
       "path": "src/composer-hints.js",
@@ -1093,7 +1093,7 @@
     },
     {
       "path": "src/locales/composer-film.js",
-      "sha256": "90ba1ef19e30280d0c4d6e25c700131235d4e298f3c20909fb84eb8d269b18a8"
+      "sha256": "e7f8a614da2505a856a6d4b8e15fb4a4e82a0d262f69bf6ae2eaa6a0d9c7b192"
     },
     {
       "path": "src/locales/composer-hints.js",
@@ -1724,7 +1724,7 @@
     {
       "path": "public/app/app.js",
       "size": 820753,
-      "sha256": "89768f3c3399b2653637cf62915947bf9116d32fed032e93a12eddec1cd8984e"
+      "sha256": "ff4bc03ecf9056d6e678f555bf94fa79f6048d958f2d2dd8cb6e8d63dc062f69"
     },
     {
       "path": "public/app/chunks/activity-3FSUSGTH.js",
@@ -2067,9 +2067,9 @@
       "sha256": "b07ae214c86e7a78a8b7cc2646748cfa351447feec7528dd910e6143d8eebd3b"
     },
     {
-      "path": "public/app/chunks/composer-film-J5D6LBKO.js",
-      "size": 42424,
-      "sha256": "a292e079f4cabf1ca01de6cf557e55be664ee82c890b79b9d4e12b4741e77180"
+      "path": "public/app/chunks/composer-film-HRZL6YXJ.js",
+      "size": 42923,
+      "sha256": "4118a8a2204da6c1a220e9ce457be3342a67ab775b10943ea821d31cdbe392b3"
     },
     {
       "path": "public/app/chunks/composer-image-L3J7TSDZ.js",
@@ -2441,7 +2441,7 @@
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-QKQSQSFY.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-V23TJH73.js",
-    "/src/composer-film.js": "/public/app/chunks/composer-film-J5D6LBKO.js",
+    "/src/composer-film.js": "/public/app/chunks/composer-film-HRZL6YXJ.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-L3J7TSDZ.js",
     "/src/composer-music-video.js": "/public/app/chunks/composer-music-video-MULVKGIJ.js",
     "/src/composer-music.js": "/public/app/chunks/composer-music-6ZOELENG.js",

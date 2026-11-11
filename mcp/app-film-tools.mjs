@@ -15,7 +15,7 @@ const recover = ' After an uncertain reply, read the same film with awiw_film_wo
 const FRAMINGS = ['extreme-wide', 'wide', 'full', 'medium', 'medium-close', 'close-up', 'extreme-close-up', 'over-shoulder', 'two-shot', 'pov', 'insert'];
 const MOVEMENTS = ['static', 'push-in', 'pull-out', 'pan-left', 'pan-right', 'tilt-up', 'tilt-down', 'tracking', 'handheld', 'orbit', 'crane-up'];
 const VIEWS = ['front', 'portrait', 'fullbody', 'fullBody', 'bodyFront', 'profileLeft', 'profileRight', 'threeQuarterLeft', 'threeQuarterRight'];
-const voice = z.strictObject({ voice: text(40).optional(), modelId: text(80).optional(), language: text(40).optional(), instruction: text(500).optional(), seed: z.number().int().min(0).max(2147483647).optional() });
+const voice = z.strictObject({ voice: text(40).optional(), presetId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/).optional(), modelId: text(80).optional(), language: text(40).optional(), instruction: text(500).optional(), seed: z.number().int().min(0).max(2147483647).optional() });
 const line = z.strictObject({ speaker: z.union([id, z.literal('narrator')]), text: text(600), direction: text(300).optional() });
 const shotFields = { title: text(160).optional(), prompt: text(6000).optional(), castIds: z.array(id).max(4).optional(), duration: z.number().finite().min(2).max(15).optional(),
   framing: z.enum(['', ...FRAMINGS]).optional(), movement: z.enum(['', ...MOVEMENTS]).optional(), continuity: z.enum(['cut', 'continue', 'return']).optional(), sound: z.enum(['auto', 'voice', 'native', 'narration', 'silent']).optional(), line: line.nullable().optional() };
@@ -37,8 +37,8 @@ export const FILM_GUIDE = [
 
 function summary(work) {
   const shots = work.execution?.shots || [], state = new Map(shots.map(row => [row.id, row]));
-  return { workId: work.id, revision: work.revision, name: work.name, durationSeconds: work.duration, story: work.story, sound: { dialogue: work.sound?.dialogue, ambience: work.sound?.ambience, narratorVoice: work.sound?.narrator?.voice || null },
-    cast: (work.cast || []).map(row => ({ id: row.id, name: row.name, description: row.description, pictures: row.references?.length || 0, voice: row.voice?.voice || null })),
+  return { workId: work.id, revision: work.revision, name: work.name, durationSeconds: work.duration, story: work.story, sound: { dialogue: work.sound?.dialogue, ambience: work.sound?.ambience, narratorVoice: work.sound?.narrator?.presetId || work.sound?.narrator?.voice || null },
+    cast: (work.cast || []).map(row => ({ id: row.id, name: row.name, description: row.description, pictures: row.references?.length || 0, voice: row.voice?.presetId || row.voice?.voice || null })),
     locations: (work.locations || []).map(row => ({ id: row.id, name: row.name, description: row.description, pictures: row.references?.length || 0 })),
     status: work.execution?.status, progress: work.execution?.progress, operation: work.operation ? { status: work.operation.status, phase: work.operation.phase, error: work.operation.error || null, failures: work.operation.failures || [] } : null,
     savedFilms: (work.execution?.films || []).map(row => ({ assetId: row.assetId, durationSeconds: row.duration, current: row.current })),
@@ -75,7 +75,7 @@ export function createAppFilmTools(http) {
 
   add('guide', 'How to make a film in AWIW', 'Read this first. It explains how a film is structured here, how cast, locations and scene fields keep a long film consistent, how to write shots and spoken lines, and the working order of the Film tools.', {}, true, async () => ({ guide: FILM_GUIDE, framings: FRAMINGS, movements: MOVEMENTS, shotSounds: ['auto', 'voice', 'native', 'narration', 'silent'], dialogueModes: ['voice', 'native', 'narration'] }));
   add('voices', 'Film voices', 'List the preset speech voices and languages available for cast members and the narrator.', {}, true, async (_input, options) => { const catalog = await request({ path: '/api/voice/catalog' }, options), profiles = [catalog?.tts, ...(Array.isArray(catalog?.ttsModels) ? catalog.ttsModels : [])].filter(Boolean);
-    return { ready: profiles.some(row => row.ready), voices: [...new Set(profiles.flatMap(row => (row.voices || []).map(item => typeof item === 'string' ? item : item?.id)).filter(Boolean))], languages: [...new Set(profiles.flatMap(row => row.languages || []))] }; });
+    return { ready: profiles.some(row => row.ready), recordedVoices: (catalog?.voicePresets || []).filter(row => row?.ready).map(row => ({ presetId: row.id, name: row.name, language: row.language, gender: row.gender })), note: 'A recorded voice (presetId) is a real speaker cloned for every line and sounds most natural in its own language; it takes no voice direction. Preset speakers (voice) accept a short English direction but most are not native Korean speakers.', voices: [...new Set(profiles.flatMap(row => (row.voices || []).map(item => typeof item === 'string' ? item : item?.id)).filter(Boolean))], languages: [...new Set(profiles.flatMap(row => row.languages || []))] }; });
   add('works_list', 'List films', 'List saved Film works with their length and shot counts.', {}, true, (_input, options) => request({ path: root + '/works' }, options));
   add('work_get', 'Read a film', 'Read one film: story, cast, locations, and a page of scenes with every shot\'s direction, status and takes. Use sceneOffset and sceneLimit to page through a long film; set prompts false for a compact status view.',
     { workId: id, sceneOffset: z.number().int().min(0).max(120).default(0), sceneLimit: z.number().int().min(1).max(20).default(8), prompts: z.boolean().default(true) }, true, async (input, options) => project(await read(input, options), input));
