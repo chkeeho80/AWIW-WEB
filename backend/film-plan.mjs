@@ -199,7 +199,11 @@ export function filmShotReferences(work, scene, shot) {
   const members = shot.castIds.map(id => work.cast.find(row => row.id === id)).filter(Boolean);
   const each = members.length <= 1 ? FILM_LIMITS.castReferences : members.length === 2 ? 2 : 1, pictures = [];
   for (const member of members) for (const reference of member.references.slice(0, each)) pictures.push({ kind: 'cast', id: member.id, name: member.name, sourceId: reference.sourceId });
-  const location = work.locations.find(row => row.id === scene.locationId);
+  // A detail shot shows an object, not the place: with the location picture
+  // attached it opens on a flash of the whole place. It keeps the picture only
+  // when nothing else could be sent.
+  const detail = ['insert', 'extreme-close-up'].includes(shot.framing) && pictures.length > 0;
+  const location = detail ? null : work.locations.find(row => row.id === scene.locationId);
   for (const reference of (location?.references || []).slice(0, Math.max(0, Math.min(FILM_LIMITS.locationReferences, FILM_LIMITS.references - pictures.length))))
     pictures.push({ kind: 'location', id: location.id, name: location.name, sourceId: reference.sourceId });
   return pictures;
