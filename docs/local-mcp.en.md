@@ -124,6 +124,8 @@ With both saved approval and automatic start enabled for Tailscale, an unexpecte
 
 Connection details show **Auto reconnect** and **Last interruption**. The local data directory's `ai-connections/remote/connection-events.jsonl` retains exit times, codes, signals, recognized cause categories and retry outcomes, capped at 128KiB and 1,000 records. Tokens, addresses, tool arguments and raw process output are excluded. A direct cause remains unknown when the available exit information does not establish it.
 
+**Approval** reflects a valid grant for the selected service, address and current permissions. **Call** reflects a successful actual tool reply on that connection; another service's grants and readiness probes do not count. ChatGPT's **In ChatGPT** and **Actual call** use real catalog/call replies from the currently owned tunnel, rather than checking installation in ChatGPT's plugin administration. A new tunnel needs fresh call evidence. These checks do not certify completion of an entire generation or upload job; query that job separately.
+
 ### Register and test the connection
 
 1. Save your selected connection settings in AWIW and start the connection. Wait for **tunnel → DNS → HTTPS** checks to finish. The three checks have a combined waiting limit of up to seven minutes; other preparation can add time. A failure shows the stage and stops the connection.

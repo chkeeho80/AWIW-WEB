@@ -145,8 +145,12 @@ export async function createDurableRemoteOAuthStore({ issuer, persistence, creat
   let closing;
   return {
     Adapter, identity,
-    approvedCount: ({ resource, scope, scopes: requiredScopes } = {}) => closed || failed ? 0 : new Set([...records.values()].filter(item => {
+    approvedCount: ({ resource, scope, scopes: requiredScopes, clientFilter } = {}) => closed || failed ? 0 : new Set([...records.values()].filter(item => {
       if (item.model !== 'Grant' || !unexpired(item) || item.payload.accountId !== 'local-owner') return false;
+      if (clientFilter) {
+        const client = records.get(`Client:${item.payload.clientId}`);
+        if (!client || !unexpired(client) || !clientFilter(client.payload)) return false;
+      }
       if (!resource) return true;
       const scopes = String(item.payload.resources?.[resource] || '').split(' ');
       const rejected = String(item.payload.rejected?.resources?.[resource] || '').split(' ');

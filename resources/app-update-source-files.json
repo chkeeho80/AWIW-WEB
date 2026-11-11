@@ -69,8 +69,8 @@
     },
     {
       "path": "backend/ai-connections.mjs",
-      "sha256": "19d0134f0d1a9a8aed015952e0b340f13abb125b54c9d19e9329be46929f8807",
-      "size": 41544,
+      "sha256": "58f23c24f3155408d86781330a859cfb03fdc6dd17c13546fcf219f1ae462eea",
+      "size": 42147,
       "text": true
     },
     {
@@ -3207,8 +3207,8 @@
     },
     {
       "path": "backend/remote-ai-connections.mjs",
-      "sha256": "d716fd876182f8bd933b20c5d1b1376194132d1bbcc50ccdb185e4f1cd953c7e",
-      "size": 42966,
+      "sha256": "48a4adefe9536d4f27c4b62a3ba2ff7962880ed45c4056761d10e395bc712369",
+      "size": 44073,
       "text": true
     },
     {
@@ -3219,14 +3219,14 @@
     },
     {
       "path": "backend/remote-mcp-oauth-storage.mjs",
-      "sha256": "49ee3acc43a9f1625e322bb369756a457e1fa6dd00bf3a0408205181f67d3bd3",
-      "size": 11016,
+      "sha256": "b262e585478c71f577a85c2fd8ddb23761ee24b35311d2aa07aaa32fbd21f5cf",
+      "size": 11225,
       "text": true
     },
     {
       "path": "backend/remote-mcp-oauth.mjs",
-      "sha256": "c5f8caf69e2a20c4222c19625c506aedee995e01d4e4cfc1150652907d72ce46",
-      "size": 36344,
+      "sha256": "4cf4bd63c0882d92cc55842a26bb5f8f0e46d7e706d8150a339cb14403f45963",
+      "size": 38665,
       "text": true
     },
     {
@@ -3765,14 +3765,14 @@
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "87e6a43342f52381c03100abef75cf073578eba39b79884150071a745e3f6013",
-      "size": 32525,
+      "sha256": "b5d5d823be67eb4c0bf285fb30e71b81b7b5f8d3aa23e3446b1a8a3c9d04b30e",
+      "size": 33073,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "5dfafbf0d9fbcf268a2cdcbc646eb664e693315a1785678295ec6e53d2849e39",
-      "size": 76350,
+      "sha256": "ebd5209ed4a120e0fbc1c6695ebf1d0e2105fb1cf291dcc74579f95116e70306",
+      "size": 77056,
       "text": true
     },
     {
@@ -4155,8 +4155,8 @@
     },
     {
       "path": "mcp/discovery-diagnostics.mjs",
-      "sha256": "cd7629434dd672e400f5717cb53e9721e201d67a3f184add3fed0483922b8309",
-      "size": 4822,
+      "sha256": "96b43cf9b611eb077b999997e93cccba5beb6ab06e9ca8eaac21f6880cbba3ba",
+      "size": 7637,
       "text": true
     },
     {
@@ -4329,8 +4329,8 @@
     },
     {
       "path": "mcp/remote-http.mjs",
-      "sha256": "da896b49aa1fd9b343117b885b5a5dd92bdd016db61c500ada75f96e016bf56c",
-      "size": 17785,
+      "sha256": "6b17f44890f87582496bdce48014c741939235634b6bfc7422c55dae5941c490",
+      "size": 19948,
       "text": true
     },
     {
@@ -4545,7 +4545,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "3a5bcff808ca0278ea0e094b647e73133b51fa2550045a4a8b5602e0ec1b5a4e",
+      "sha256": "2f83c320a063bf7934eac3fdc9c4c00aadfb83c8330a60480ccf4b7661f66e4e",
       "size": 820373,
       "text": false
     },
@@ -4556,9 +4556,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/ai-connection-settings-2XVKTQTK.js",
-      "sha256": "2c51c9800dbd81ce5704aee600ebb85bdb901045f62827befb052d7e8103e6fa",
-      "size": 143764,
+      "path": "public/app/chunks/ai-connection-settings-SMEWQ6EK.js",
+      "sha256": "4e7d3732a062795874c7cda14a70201356758e4f20e99ff767769dfc9a5d3c3f",
+      "size": 149395,
       "text": false
     },
     {
@@ -5067,7 +5067,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "80d69b69b6d3d4e3fceac92376ab3cc14e39a1d9f277b596038323f3314b81b6",
+      "sha256": "5dc5682e0a5493d6f75dff36165d925fda6c57f92aabf25c7b1d624b29410c5b",
       "size": 84908,
       "text": false
     },
@@ -5079,7 +5079,7 @@
     },
     {
       "path": "public/app/route-preload.js",
-      "sha256": "8d7f3f4877dd73538f1896e8da040f9beff643557b07b3918fe90086bd5be7ed",
+      "sha256": "eed8e884a91d75a2a6c3cc6f5f78a792e6dc8ae12f9239676ec932c049602ad3",
       "size": 997,
       "text": false
     },
@@ -9087,8 +9087,8 @@
     },
     {
       "path": "src/ai-connection-settings.js",
-      "sha256": "109879240c0e8b6b45e05413769310a1e7a91adf96b033ec199a77637c034b37",
-      "size": 57615,
+      "sha256": "0aa2335969629fb69c89134618ca66ac09579f7bf75c219526ee33ed70142de2",
+      "size": 60028,
       "text": true
     },
     {
@@ -11613,8 +11613,8 @@
     },
     {
       "path": "src/remote-ai-connection-settings.js",
-      "sha256": "2354b2cf4df25f09e356c7b5efc7c7316b23a92aa997d0beec283439c7f8bf95",
-      "size": 104981,
+      "sha256": "3c0f1eca842b009776c117021f0ffc164922291a4be5a0d4b01d93f139e8f7f9",
+      "size": 109905,
       "text": true
     },
     {

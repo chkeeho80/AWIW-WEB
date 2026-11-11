@@ -147,26 +147,41 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
     let storage = { saved: false, storage: 'none' };
     try { storage = oauth?.storageStatus ? await oauth.storageStatus() : await oauthPersistenceStatus({ directory: oauthDirectory }); }
     catch { storage = { saved: false, storage: 'none', error: 'remote_oauth_storage_unavailable' }; }
+    const clientStatus = await client.status();
+    const pending = oauth ? await oauth.pending() : [];
+    const diagnostics = await eventLog.snapshot();
+    // All asynchronous reads finish before projecting live authorization and
+    // call evidence, so Stop cannot leave an old confirmation in a late reply.
     const requestError = oauth?.diagnostic?.();
     const lastRegistration = oauth?.registrationDiagnostic?.();
     const requestDiagnostics = protocol?.diagnostic?.();
+    const approvals = oauth?.approvalStatus?.();
+    const approval = creationEndpointEnabled() ? approvals?.app : approvals?.planning;
+    const observed = requestDiagnostics?.serviceEvidence?.[creationEndpointEnabled() ? '/mcp-image' : '/mcp'];
+    const serviceEvidence = Object.fromEntries(['claude', 'grok'].map(provider => [provider, {
+      approval: { confirmed: runtime.state === 'ready' && (approval?.byProvider?.[provider] || 0) > 0,
+        checkedAt: isoNow(), pendingCount: approval?.pendingByProvider?.[provider] || 0 },
+      discovery: runtime.state === 'ready' && observed?.[provider]?.discovery || { confirmed: false, lastSuccessAt: null, toolCount: null },
+      call: runtime.state === 'ready' && observed?.[provider]?.call || { confirmed: false, lastSuccessAt: null },
+    }]));
     return { supported, profile: PLANNING_READONLY_PROFILE, toolCount: PLANNING_READONLY_TOOLS.length,
       configuration: { ...configuration, publicUrl, imageUrl },
       toolPermissions: { configured: partnerConfigured(), selected: selectedCapabilities(), available: capabilityCatalog(), profile:'partner',toolCount:partnerToolCount(selectedCapabilities()),url:imageUrl }, tailscale: { ...lastTailscale, setupUrl },
       imageGeneration: { enabled: configuration.allowImageGeneration, profile: IMAGE_CREATE_PROFILE,
         toolCount: IMAGE_CREATE_TOOLS.length, url: imageUrl },
-      client: { ...await client.status(), installing: Boolean(installing), progress },
+      client: { ...clientStatus, installing: Boolean(installing), progress },
       runtime: { ...runtime, recovery: { enabled: canRecover(), pending: Boolean(recoveryTimer || recoveryTask),
         attempt: recoveryAttempt, maxAttempts: reconnectDelaysMs.length, nextAttemptAt, exhausted },
       lastError: runtime.lastError || configurationError, preparation: { ...runtime.preparation,
         elapsedMs: startedMs === null ? runtime.preparation.elapsedMs || 0 : Math.max(0, (finishedMs ?? nowImpl()) - startedMs) } }, authentication: 'oauth', credential: { available: false },
-      oauth: { pending: oauth ? await oauth.pending() : [], approvedCount: oauth?.approvedCount() || 0,
+      oauth: { pending: runtime.state === 'ready' ? pending : [], approvedCount: oauth?.approvedCount() || 0,
         imageApprovedCount: oauth?.imageApprovedCount?.() || 0, partnerApprovedCount: oauth?.partnerApprovedCount?.() || 0,
         ...(requestError ? { lastRequestError: requestError } : {}),
         ...(lastRegistration ? { lastRegistration } : {}),
         storage },
       ...(requestDiagnostics ? { requestDiagnostics } : {}),
-      diagnostics: await eventLog.snapshot(),
+      diagnostics,
+      serviceEvidence,
       limitations: { temporaryUrl: configuration.provider === 'quick', headerAuthRequired: false,
         reauthorizeAfterRestart: configuration.provider !== 'tailscale' || !configuration.rememberApproval } };
   }

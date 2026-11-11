@@ -29,7 +29,7 @@
     },
     {
       "path": "src/ai-connection-settings.js",
-      "sha256": "109879240c0e8b6b45e05413769310a1e7a91adf96b033ec199a77637c034b37"
+      "sha256": "0aa2335969629fb69c89134618ca66ac09579f7bf75c219526ee33ed70142de2"
     },
     {
       "path": "src/ai-influencer-ai-canvas.js",
@@ -1441,7 +1441,7 @@
     },
     {
       "path": "src/remote-ai-connection-settings.js",
-      "sha256": "2354b2cf4df25f09e356c7b5efc7c7316b23a92aa997d0beec283439c7f8bf95"
+      "sha256": "3c0f1eca842b009776c117021f0ffc164922291a4be5a0d4b01d93f139e8f7f9"
     },
     {
       "path": "src/resource-monitor.css",
@@ -1716,7 +1716,7 @@
     {
       "path": "public/app/app.js",
       "size": 820373,
-      "sha256": "3a5bcff808ca0278ea0e094b647e73133b51fa2550045a4a8b5602e0ec1b5a4e"
+      "sha256": "2f83c320a063bf7934eac3fdc9c4c00aadfb83c8330a60480ccf4b7661f66e4e"
     },
     {
       "path": "public/app/chunks/activity-3FSUSGTH.js",
@@ -1724,9 +1724,9 @@
       "sha256": "e108274d201445aded9a0c05149546ca553f49aa170c5969d2e44822cc8cf087"
     },
     {
-      "path": "public/app/chunks/ai-connection-settings-2XVKTQTK.js",
-      "size": 143764,
-      "sha256": "2c51c9800dbd81ce5704aee600ebb85bdb901045f62827befb052d7e8103e6fa"
+      "path": "public/app/chunks/ai-connection-settings-SMEWQ6EK.js",
+      "size": 149395,
+      "sha256": "4e7d3732a062795874c7cda14a70201356758e4f20e99ff767769dfc9a5d3c3f"
     },
     {
       "path": "public/app/chunks/ai-influencer-create-2OBOQN25.js",
@@ -2156,7 +2156,7 @@
     {
       "path": "public/app/route-preload.js",
       "size": 997,
-      "sha256": "8d7f3f4877dd73538f1896e8da040f9beff643557b07b3918fe90086bd5be7ed"
+      "sha256": "eed8e884a91d75a2a6c3cc6f5f78a792e6dc8ae12f9239676ec932c049602ad3"
     },
     {
       "path": "public/app/styles-01.css",
@@ -2418,7 +2418,7 @@
   ],
   "entries": {
     "/src/activity.js": "/public/app/chunks/activity-3FSUSGTH.js",
-    "/src/ai-connection-settings.js": "/public/app/chunks/ai-connection-settings-2XVKTQTK.js",
+    "/src/ai-connection-settings.js": "/public/app/chunks/ai-connection-settings-SMEWQ6EK.js",
     "/src/ai-influencer-create.js": "/public/app/chunks/ai-influencer-create-2OBOQN25.js",
     "/src/ai-influencer.js": "/public/app/chunks/ai-influencer-SR4CFLWL.js",
     "/src/app.js": "/public/app/app.js",
