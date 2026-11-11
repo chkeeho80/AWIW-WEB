@@ -5,7 +5,7 @@ import { randomUUID, createHash } from 'node:crypto';
 export const FILM_LIMITS = Object.freeze({ scenes: 120, shots: 400, shotsPerScene: 40, reelShots: 90, reelHardShots: 96, cast: 12, locations: 40,
   castReferences: 3, locationReferences: 2, shotCast: 4, references: 8, minShotSeconds: 2, maxShotSeconds: 15, defaultShotSeconds: 6, lineCharacters: 600 });
 export const FILM_FRAMINGS = Object.freeze({ '': '', 'extreme-wide': 'Extreme wide establishing shot', wide: 'Wide shot', full: 'Full-body shot', medium: 'Medium shot',
-  'medium-close': 'Medium close-up', 'close-up': 'Close-up', 'extreme-close-up': 'Extreme close-up', 'over-shoulder': 'Over-the-shoulder shot',
+  'medium-close': 'Medium close-up from the chest up, the person fills most of the frame and the surroundings are out of focus', 'close-up': 'Tight close-up, the head and shoulders fill the frame and the background is a soft blur with nothing else readable', 'extreme-close-up': 'Extreme close-up, the face fills the frame', 'over-shoulder': 'Over-the-shoulder shot',
   'two-shot': 'Two-shot', pov: 'Point-of-view shot', insert: 'Insert detail shot' });
 export const FILM_MOVEMENTS = Object.freeze({ '': '', static: 'locked-off static camera', 'push-in': 'slow push-in', 'pull-out': 'slow pull-out', 'pan-left': 'slow pan left',
   'pan-right': 'slow pan right', 'tilt-up': 'slow tilt up', 'tilt-down': 'slow tilt down', tracking: 'smooth tracking move following the subject',
@@ -137,8 +137,8 @@ export function normalizeFilmScenes(rows = [], { cast = [], locations = [], maxS
       const framing = shot.framing ?? '', movement = shot.movement ?? '', continuity = shot.continuity ?? 'cut', sound = shot.sound ?? 'auto';
       if (!Object.hasOwn(FILM_FRAMINGS, framing)) throw fail(400, `${name}: choose a framing: ${Object.keys(FILM_FRAMINGS).filter(Boolean).join(', ')}.`);
       if (!Object.hasOwn(FILM_MOVEMENTS, movement)) throw fail(400, `${name}: choose a camera movement: ${Object.keys(FILM_MOVEMENTS).filter(Boolean).join(', ')}.`);
-      if (!['cut', 'continue'].includes(continuity)) throw fail(400, `${name}: choose "cut" or "continue" for how it follows the previous shot.`);
-      if (continuity === 'continue' && shotIndex === 0) throw fail(400, `${name}: the first shot of a scene always starts with a cut.`);
+      if (!['cut', 'continue', 'return'].includes(continuity)) throw fail(400, `${name}: choose "cut", "continue" or "return" for how it starts.`);
+      if (continuity !== 'cut' && shotIndex === 0) throw fail(400, `${name}: the first shot of a scene always starts with a cut.`);
       if (!FILM_SHOT_SOUNDS.includes(sound)) throw fail(400, `${name}: choose a sound: ${FILM_SHOT_SOUNDS.join(', ')}.`);
       return { id: ownId(shot.id, shotIds, 'shot'), title: text(shot.title, `${name} title`, 160), prompt: text(shot.prompt, `${name} description`, 6000),
         castIds: [...members], duration: Math.round(duration * 1000) / 1000, framing, movement, continuity, sound, line: normalizeLine(shot.line, castIds, name) }; });
@@ -222,8 +222,8 @@ const MASTER_FRAMINGS = new Set(['extreme-wide', 'wide', 'full', 'two-shot']);
 // A tight shot is not shown the state frame: the model starts from that
 // picture's wide framing and the close-up never arrives.
 const TIGHT_FRAMINGS = new Set(['medium-close', 'close-up', 'extreme-close-up', 'insert', 'pov']);
-export function filmStateShot(scene, index) {
-  if (index <= 0 || TIGHT_FRAMINGS.has(scene.shots[index].framing)) return null;
+export function filmStateShot(scene, index, { any = false } = {}) {
+  if (index <= 0 || !any && TIGHT_FRAMINGS.has(scene.shots[index].framing)) return null;
   for (let at = index - 1; at >= 0; at--) if (MASTER_FRAMINGS.has(scene.shots[at].framing) && scene.shots[at].castIds.length) return scene.shots[at];
   return scene.shots[0];
 }
@@ -251,6 +251,7 @@ export function compileFilmShotPrompt(work, scene, shot, { pictures = filmShotRe
   if (people.length === 1) parts.push(`Exactly one person is in the frame: ${people[0]}. No other person is visible anywhere, not partly, not blurred in the background.`);
   else if (people.length > 1) parts.push(`Exactly ${people.length} people are in the frame: ${list(people)}. No other person is visible anywhere.`);
   if (shot.continuity === 'continue') parts.push('This shot continues from the final frame of the previous shot without a break: the same people, wardrobe, positions, props and light carry on.');
+  if (shot.continuity === 'return') parts.push('This shot opens on the exact final frame of the scene\'s earlier wide shot: the same camera position, people, places on the set, props and light. Nobody has moved from where that frame shows them.');
   const camera = [FILM_FRAMINGS[shot.framing], FILM_MOVEMENTS[shot.movement]].filter(Boolean).join(', ');
   parts.push([camera && sentence(camera), sentence(shot.prompt)].filter(Boolean).join(' '));
   const speaker = shot.line && shot.line.speaker !== FILM_NARRATOR ? work.cast.find(row => row.id === shot.line.speaker) : null;
