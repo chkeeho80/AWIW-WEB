@@ -127,7 +127,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
       ? tr('Access denied (403)', '접근 거부(403)') : tr('Runtime key rejected (401)', '런타임 키 거부(401)'));
     if (runtime.controlPlane.state === 'limited') return local + tr('Relay temporarily limited', '중계 연결 일시 제한');
     if (runtime.controlPlane.state === 'unavailable') return local + tr('Relay polling check unavailable', '중계 접속 확인 불가');
-    if (verifiedReady(runtime)) return tr('Local server + relay polling verified; test a ChatGPT call', '로컬 서버·중계 접속 확인됨 · ChatGPT에서 실제 호출 확인 필요');
+    if (verifiedReady(runtime)) return tr('Local server + relay polling verified', '로컬 서버·중계 접속 확인됨');
     if (runtime.controlPlane.state === 'accepted') return tr('Relay polling verified · waiting for local server', '중계 접속 확인됨 · 로컬 서버 준비 대기 중');
     return local + tr('Checking relay connection…', '중계 접속 확인 중…');
   }
