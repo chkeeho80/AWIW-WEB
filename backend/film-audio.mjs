@@ -62,7 +62,7 @@ export function mixBedArgs({ duration, speech = [], music = [], clips = [], duck
   for (const row of music) { const length = row.end - row.start; if (!(length > 0.2)) continue;
     const fadeIn = Math.min(0.8, length / 4), fadeOut = Math.min(1.5, length / 3);
     args.push('-stream_loop', '-1', '-i', row.path);
-    filters.push(`[${input}:a]${shape},atrim=0:${length.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${fadeIn.toFixed(3)},afade=t=out:st=${(length - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)},volume=${db(row.volumeDb ?? -14)},adelay=${Math.max(0, Math.round(row.start * 1000))}:all=1[m${input}]`);
+    filters.push(`[${input}:a]${shape},dynaudnorm=f=500:g=31:m=6:p=0.5,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${length.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${fadeIn.toFixed(3)},afade=t=out:st=${(length - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)},volume=${db(row.volumeDb ?? -14)},adelay=${Math.max(0, Math.round(row.start * 1000))}:all=1[m${input}]`);
     scores.push(`[m${input}]`); input++; }
   const outputs = ['[0:a]'];
   // Each shot's own generated sound, cut to the shot and placed where it plays.

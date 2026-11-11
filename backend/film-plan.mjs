@@ -118,7 +118,7 @@ export function normalizeFilmScenes(rows = [], { cast = [], locations = [], maxS
   const castIds = new Set(cast.map(row => row.id)), locationIds = new Set(locations.map(row => row.id)), sceneIds = new Set(), shotIds = new Set();
   let total = 0;
   const scenes = rows.map((row, sceneIndex) => { const label = `Scene ${sceneIndex + 1}`;
-    only(row, ['id', 'title', 'summary', 'locationId', 'time', 'mood', 'wardrobe', 'music', 'shots'], label);
+    only(row, ['id', 'title', 'summary', 'locationId', 'time', 'mood', 'wardrobe', 'blocking', 'music', 'shots'], label);
     if (row.locationId !== undefined && row.locationId !== null && !locationIds.has(row.locationId)) throw fail(400, `${label}: choose one of this film's locations.`);
     let music = null;
     if (row.music !== undefined && row.music !== null) { only(row.music, ['assetId', 'volumeDb'], `${label} music`);
@@ -144,7 +144,7 @@ export function normalizeFilmScenes(rows = [], { cast = [], locations = [], maxS
         castIds: [...members], duration: Math.round(duration * 1000) / 1000, framing, movement, continuity, sound, line: normalizeLine(shot.line, castIds, name) }; });
     return { id: ownId(row.id, sceneIds, 'scene'), title: text(row.title, `${label} title`, 160), summary: text(row.summary, `${label} summary`, 2000),
       locationId: row.locationId ?? null, time: text(row.time, `${label} time of day`, 80), mood: text(row.mood, `${label} mood`, 200),
-      wardrobe: text(row.wardrobe, `${label} wardrobe`, 1200), music, shots }; });
+      wardrobe: text(row.wardrobe, `${label} wardrobe`, 1200), blocking: text(row.blocking, `${label} blocking`, 1200), music, shots }; });
   return scenes;
 }
 
@@ -205,6 +205,21 @@ export function filmShotReferences(work, scene, shot) {
   return pictures;
 }
 
+// Scene notes are written per person ("Mina: beige coat. Jun: navy sweater.").
+// A shot repeats only the notes of the people in it; naming someone who is
+// not in the shot makes the model put them there.
+export function filmNotesFor(work, shot, notes) {
+  const absent = work.cast.filter(member => !shot.castIds.includes(member.id)).map(member => member.name.toLowerCase());
+  return String(notes || '').split(/(?<=[.;!?])\s+|\n+/).map(part => part.trim()).filter(part => part && !absent.some(name => part.toLowerCase().startsWith(name + ':') || part.toLowerCase().startsWith(name + ' '))).join(' ');
+}
+const MASTER_FRAMINGS = new Set(['extreme-wide', 'wide', 'full', 'two-shot']);
+// The shot whose final frame shows where everyone is: the nearest earlier wide
+// shot of the scene, or its opening shot.
+export function filmStateShot(scene, index) {
+  if (index <= 0) return null;
+  for (let at = index - 1; at >= 0; at--) if (MASTER_FRAMINGS.has(scene.shots[at].framing) && scene.shots[at].castIds.length) return scene.shots[at];
+  return scene.shots[0];
+}
 const sentence = value => { const trimmed = value.trim(); return !trimmed ? '' : /[.!?。！？"”]$/u.test(trimmed) ? trimmed : trimmed + '.'; };
 const list = names => names.length <= 1 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
 
@@ -221,8 +236,13 @@ export function compileFilmShotPrompt(work, scene, shot, { pictures = filmShotRe
   }
   const location = work.locations.find(row => row.id === scene.locationId), places = numbered.filter(picture => picture.kind === 'location').map(picture => picture.tag);
   if (location) parts.push(`${places.length ? `${list(places)} ${places.length > 1 ? 'show' : 'shows'} the location, ${location.name}. Keep its layout, materials, colors and light. ` : `Location: ${location.name}. `}${sentence(location.description)}`.trim());
-  const setting = [scene.time.trim() && `Time: ${scene.time.trim()}`, scene.mood.trim() && `Mood: ${scene.mood.trim()}`, scene.wardrobe.trim() && `Wardrobe: ${scene.wardrobe.trim()}`].filter(Boolean);
+  const wardrobe = filmNotesFor(work, shot, scene.wardrobe), blocking = filmNotesFor(work, shot, scene.blocking || '');
+  const setting = [scene.time.trim() && `Time: ${scene.time.trim()}`, scene.mood.trim() && `Mood: ${scene.mood.trim()}`, wardrobe && `Wardrobe: ${wardrobe}`].filter(Boolean);
   if (setting.length) parts.push(sentence(setting.join('. ')));
+  if (blocking) parts.push(sentence(`Positions in this scene: ${blocking}`));
+  const people = shot.castIds.map(id => work.cast.find(row => row.id === id)?.name).filter(Boolean);
+  if (people.length === 1) parts.push(`Exactly one person is in the frame: ${people[0]}. No other person is visible anywhere, not partly, not blurred in the background.`);
+  else if (people.length > 1) parts.push(`Exactly ${people.length} people are in the frame: ${list(people)}. No other person is visible anywhere.`);
   if (shot.continuity === 'continue') parts.push('This shot continues from the final frame of the previous shot without a break: the same people, wardrobe, positions, props and light carry on.');
   const camera = [FILM_FRAMINGS[shot.framing], FILM_MOVEMENTS[shot.movement]].filter(Boolean).join(', ');
   parts.push([camera && sentence(camera), sentence(shot.prompt)].filter(Boolean).join(' '));

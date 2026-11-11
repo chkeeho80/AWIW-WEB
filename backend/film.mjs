@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
 import { FILM_LIMITS, FILM_LINE_LEAD_SECONDS, FILM_LINE_TAIL_SECONDS, FILM_FRAMINGS, FILM_MOVEMENTS, FILM_DIALOGUE_MODES, FILM_SHOT_SOUNDS, FILM_NARRATOR,
   normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
-  filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline } from './film-plan.mjs';
+  filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline, filmStateShot } from './film-plan.mjs';
 import { wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
 
 const PREFIX = '/api/film';
@@ -40,6 +40,17 @@ function baseSettings(value = {}) {
   const result = Object.fromEntries(BASE_SETTINGS.filter(key => value[key] !== undefined).map(key => [key, clone(value[key])]));
   if (typeof result.recipeId !== 'string' || !ID.test(result.recipeId)) throw fail(400, 'Choose a video model for this film.');
   result.output = { ...(plain(result.output) ? result.output : {}), format: 'mp4' };
+  return result;
+}
+// A take records what the sequence added when it rendered: the previous
+// frame as a guide or as one more picture with its note. Those belong to the
+// run, not to the written shot.
+function takeSettings(take) {
+  const result = clone(take?.settings || {}), dependency = take?.continuation, added = dependency?.boundarySourceId;
+  if (!dependency?.target || !added) return result;
+  if (dependency.target === 'guide' && result.guideSourceId === added) delete result.guideSourceId;
+  if (Array.isArray(result.referenceSourceIds) && result.referenceSourceIds.at(-1) === added) result.referenceSourceIds = result.referenceSourceIds.slice(0, -1);
+  if (dependency.target === 'reference' && typeof result.prompt === 'string') { const at = result.prompt.lastIndexOf('\nDisplayed previous state:'); if (at >= 0) result.prompt = result.prompt.slice(0, at); }
   return result;
 }
 const comparable = value => { const result = clone(value || {}); delete result.seed;
@@ -128,7 +139,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     const shots = filmShots(work).map(row => {
       const reel = reelOf(work, row.scene.id), project = projectMap.get(reel?.id), videoScene = project?.scenes?.find(item => item.id === row.shot.id), take = selectedTake(videoScene), index = outputIndex(take);
       let stale = false;
-      if (index >= 0 && recipe) try { stale = comparable(take.settings) !== comparable(shotSettings(work, row, filmShotFrames(row.shot.duration, work.settings.fps, recipe))); } catch { stale = true; }
+      if (index >= 0 && recipe) try { stale = comparable(takeSettings(take)) !== comparable(shotSettings(work, row, filmShotFrames(row.shot.duration, work.settings.fps, recipe))); } catch { stale = true; }
       const queued = worker?.queue?.includes(row.shot.id), running = worker?.current === row.shot.id;
       const failure = work.operation?.failures?.find(item => item.shotId === row.shot.id);
       const speech = currentSpeech(work, row.shot);
@@ -253,13 +264,22 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
   }
 
   // ---- video sequence per reel ------------------------------------------
-  async function syncReel(id, reelId, recipe) {
+  async function syncReel(id, reelId, recipe, pendingIds = new Set()) {
     const work = owned(id), reel = work.reels.find(row => row.id === reelId), rows = reelRows(work, reel);
     let project = await projectFor(work, reel);
     if (project && active(project)) throw fail(409, 'This film reel already has an active generation or assembly.');
+    // "continue" starts on the previous shot's last frame. Every other later
+    // shot of a scene is shown the scene's last wide frame as the current
+    // state, so people, positions and props carry across the cut. A state
+    // frame is used only once its shot has a finished take.
+    const ready = shotId => outputIndex(selectedTake(project?.scenes.find(item => item.id === shotId))) >= 0 || pendingIds.has(shotId);
+    const continuity = (row, index) => { const before = index > 0 && rows[index - 1].scene.id === row.scene.id ? rows[index - 1].shot : null;
+      if (row.shot.continuity === 'continue' && before) return { continuation: { sceneId: before.id, target: 'guide' } };
+      const state = filmStateShot(row.scene, row.shotIndex);
+      return state && ready(state.id) && row.shot.castIds.length ? { continuation: { sceneId: state.id, target: 'reference' } } : {}; };
     const scenes = rows.map((row, index) => { const previous = project?.scenes.find(item => item.id === row.shot.id);
       return { id: row.shot.id, name: `${row.label} ${row.shot.title}`.trim().slice(0, 160), settings: shotSettings(work, row, filmShotFrames(row.shot.duration, work.settings.fps, recipe)), random: true, trimStart: 0, trimEnd: row.shot.duration,
-        ...(row.shot.continuity === 'continue' && index > 0 && rows[index - 1].scene.id === row.scene.id ? { continuation: { sceneId: rows[index - 1].shot.id, target: 'guide' } } : {}),
+        ...continuity(row, index),
         selectedCandidateId: previous?.selectedCandidateId || null }; });
     const name = work.reels.length > 1 ? `${work.name} · Reel ${work.reels.indexOf(reel) + 1}` : work.name;
     if (project) return videoProjects.save(work.environmentId, project.id, { revision: project.revision, scenes, name });
@@ -312,7 +332,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
           let consecutive = 0;
           for (const reel of owned(id).reels) {
             const mine = chosen.filter(row => reel.sceneIds.includes(row.scene.id)); if (!mine.length) continue;
-            let project = await syncReel(id, reel.id, recipe);
+            let project = await syncReel(id, reel.id, recipe, new Set(mine.map(row => row.shot.id)));
             for (const row of mine) {
               check(controller.signal); worker.current = row.shot.id; worker.queue = worker.queue.filter(shotId => shotId !== row.shot.id);
               try {
