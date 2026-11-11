@@ -71,7 +71,7 @@ export function arrangeRemoteAiConnection(root,tr) {
   const optionsTitle=options.querySelector(':scope>h3');if(optionsTitle)optionsTitle.remove();
   briefRow(root,options.querySelector('[data-ai-remote-capability-row]'),guide,tr('Console included · added scope needs OAuth · sensitive actions need confirmation.','콘솔 포함 · 권한 추가는 OAuth 승인 · 민감한 실행은 확인 필요'));
   briefRow(root,options.querySelector('#ai-remote-remember-approval')?.closest('label'),guide,tr('Encrypted on this Windows account; renewal up to 30 days.','Windows 계정에 암호화하여 최대 30일 동안 갱신해요.'));
-  briefRow(root,options.querySelector('#ai-remote-auto-start')?.closest('label'),guide,tr('Reuses saved permissions. New requests still need approval.','저장한 권한으로 연결하며 새 요청은 별도 승인이 필요해요.'));
+  briefRow(root,options.querySelector('#ai-remote-auto-start')?.closest('label'),guide,tr('Auto-start and up to 5 reconnects (5–120 s); Stop cancels retries.','자동 시작·최대 5회 재연결(5~120초), 중지를 누르면 취소돼요.'));
   const consent=start.querySelector('.ai-remote-consent');if(consent){briefRow(root,consent,guide,tr('OAuth approval required · confirm sensitive actions before execution.','OAuth 승인 필수 · 민감한 실행은 사전 확인'));const fullConsent=node(root,'p','settings-field-note');fullConsent.dataset.remoteConsentFull='';fullConsent.id='ai-remote-consent-scope';guide.append(fullConsent);const input=consent.querySelector('input');if(input)input.setAttribute('aria-describedby',[input.getAttribute('aria-describedby'),fullConsent.id].filter(Boolean).join(' '));options.append(consent);}
   moveGuide(guide,[start]);
   const short=node(root,'p','settings-field-note');short.dataset.remoteConfigurationShort='';options.querySelector('[data-remote-configuration-help]')?.before(short);moveGuide(guide,[short]);

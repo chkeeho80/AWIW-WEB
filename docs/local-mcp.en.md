@@ -120,6 +120,10 @@ Open **Settings → AI connections → Web service → Claude web** and choose h
 
 Only the MCP and sign-in listener is exposed, never AWIW's screens or its main port. Authorization uses the standard authorization-code flow with PKCE. **You grant access by approving the request on your local AWIW screen**; check that you just started it. You never type a password into AWIW, and you never copy a token. Stopping the connection closes the listener immediately. Saved approvals last **at most 30 days**.
 
+With both saved approval and automatic start enabled for Tailscale, an unexpected exit of a previously healthy sharing process retries the same address and saved grants after 5, 15, 30, 60 and 120 seconds, up to five attempts. A connection healthy for at least 60 seconds receives a fresh retry budget. Manual Stop, settings or address changes, and permission, authorization or protocol faults halt recovery. Quick Tunnel is excluded. Recovery never replays generation, uploads or other tool actions.
+
+Connection details show **Auto reconnect** and **Last interruption**. The local data directory's `ai-connections/remote/connection-events.jsonl` retains exit times, codes, signals, recognized cause categories and retry outcomes, capped at 128KiB and 1,000 records. Tokens, addresses, tool arguments and raw process output are excluded. A direct cause remains unknown when the available exit information does not establish it.
+
 ### Register and test the connection
 
 1. Save your selected connection settings in AWIW and start the connection. Wait for **tunnel → DNS → HTTPS** checks to finish. The three checks have a combined waiting limit of up to seven minutes; other preparation can add time. A failure shows the stage and stops the connection.

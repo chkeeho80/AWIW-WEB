@@ -136,7 +136,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
       if (id === 'openai' && loaded) { ready = verifiedReady(runtime); label = ready ? tr('Relay ready', '중계 준비됨') : active() ? tr('Connecting', '연결 중') : tr('Stopped', '중지됨'); }
       else if (['remote', 'grok'].includes(id) && remoteStatus) {
         ready = remoteStatus.loaded && remoteStatus.ready && !remoteStatus.error;
-        label = remoteStatus.error ? tr('Check connection', '확인 필요') : !remoteStatus.loaded ? tr('Checking…', '확인 중…') : remoteStatus.pending ? tr(`${remoteStatus.pending} pending`, `요청 ${remoteStatus.pending}`) : ready ? tr('HTTPS ready', 'HTTPS 준비됨') : remoteStatus.state === 'starting' ? tr('Connecting', '연결 중') : remoteStatus.supported === false ? tr('Unavailable', '사용 불가') : remoteStatus.state === 'error' ? tr('Connection error', '연결 오류') : tr('Stopped', '중지됨');
+        label = remoteStatus.error ? tr('Check connection', '확인 필요') : !remoteStatus.loaded ? tr('Checking…', '확인 중…') : remoteStatus.recovering ? tr('Reconnecting…', '재연결 중…') : remoteStatus.pending ? tr(`${remoteStatus.pending} pending`, `요청 ${remoteStatus.pending}`) : ready ? tr('HTTPS ready', 'HTTPS 준비됨') : remoteStatus.state === 'starting' ? tr('Connecting', '연결 중') : remoteStatus.supported === false ? tr('Unavailable', '사용 불가') : remoteStatus.state === 'error' ? tr('Connection error', '연결 오류') : tr('Stopped', '중지됨');
       }
       else if (!['openai','remote','grok'].includes(id) && loaded) label = tr('Config ready', '설정 준비됨');
       const status = button.querySelector('[data-ai-target-status]'); if (status && status.textContent !== label) status.textContent = label;
