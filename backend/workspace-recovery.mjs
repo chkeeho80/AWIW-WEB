@@ -5,7 +5,7 @@ import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { readStartupState } from './saved-work-startup.mjs';
 
 const musicVideoFile = /^[a-f0-9-]{36}\.json$/;
-const names = new Set(['director', 'radioAi', 'musicVideo', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'promptReferences', 'synavique', 'composerWorks', 'characterStudio', 'editVideo']);
+const names = new Set(['director', 'film', 'radioAi', 'musicVideo', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'promptReferences', 'synavique', 'composerWorks', 'characterStudio', 'editVideo']);
 const unavailable = workspace => Object.assign(new Error('Saved workspace state could not be checked. Retry preparing this workspace; its original files were preserved.'),
   { statusCode: 503, code: 'workspace_recovery_unavailable', workspace });
 const samePath = (left, right) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
@@ -67,14 +67,14 @@ export async function workspaceNeedsRecovery(name, { dataDir } = {}) {
       const state = await readStartupState(filename, name === 'radioAi' ? 'radio-ai' : 'voice');
       return Boolean(state.hasPending || state.legacy);
     }
-    if (name === 'musicVideo') {
-      const directory = join(root, 'music-video');
+    if (name === 'musicVideo' || name === 'film') {
+      const owner = name === 'film' ? 'film' : 'music-video', directory = join(root, owner);
       await plainRecoveryPath(directory, { allowMissing: true });
       const info = await exists(directory);
       if (!info) return false;
       if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Invalid saved state directory.');
       for (const filename of (await readdir(directory)).filter(value => musicVideoFile.test(value))) {
-        const state = await readStartupState(join(directory, filename), 'music-video');
+        const state = await readStartupState(join(directory, filename), owner);
         if (state.hasPending || state.legacy || state.missing) return true;
       }
       return false;
