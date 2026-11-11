@@ -15,6 +15,9 @@ export const FILM_SHOT_SOUNDS = Object.freeze(['auto', 'voice', 'native', 'narra
 export const FILM_NARRATOR = 'narrator';
 export const FILM_DEFAULT_STYLE = 'Cinematic live-action film, natural motivated lighting, shallow depth of field, realistic skin and fabric texture, subtle film grain.';
 // Silence before a spoken line, so a cut never lands on the first syllable.
+// The model leaves a shot nearly silent unless the soundtrack is asked for as
+// something heard. Music is added later, so it is always excluded here.
+export const FILM_AMBIENCE = 'Audio: a full, clearly audible location soundtrack recorded on set — the room tone or outdoor air of this place, and every footstep, movement of clothing, touch and object in the action, at a natural present level. No music.';
 export const FILM_LINE_LEAD_SECONDS = 0.35;
 export const FILM_LINE_TAIL_SECONDS = 0.45;
 
@@ -226,8 +229,8 @@ export function compileFilmShotPrompt(work, scene, shot, { pictures = filmShotRe
   const speaker = shot.line && shot.line.speaker !== FILM_NARRATOR ? work.cast.find(row => row.id === shot.line.speaker) : null;
   const spoken = shot.line ? `<d>[${work.story.language}] ${shot.line.text}</d>` : '', manner = shot.line?.direction.trim() ? ` (${shot.line.direction.trim()})` : '';
   if (speaker && sound === 'voice') parts.push(`${speaker.name} speaks this line${manner}, lips and jaw matching every syllable of the fixed soundtrack: ${spoken} ${shot.castIds.length > 1 ? 'Everyone else listens with a closed mouth.' : 'No one else speaks.'}`);
-  else if (speaker && sound === 'native') parts.push(`${speaker.name} says${manner}: ${spoken} Only ${speaker.name} speaks. Sound: the spoken line and the natural ambience of the place, no music.`);
-  else parts.push(`No one speaks; mouths stay closed.${sound === 'ambience' || sound === 'narration' && work.sound.ambience ? ' Sound: the natural ambience of the place and the physical sounds of the action, no music, no voices.' : ''}`);
+  else if (speaker && sound === 'native') parts.push(`${speaker.name} says${manner}: ${spoken} Only ${speaker.name} speaks. ${FILM_AMBIENCE}`);
+  else parts.push(`No one speaks; mouths stay closed.${sound === 'ambience' || sound === 'narration' && work.sound.ambience ? ' ' + FILM_AMBIENCE + ' No voices.' : ''}`);
   return parts.filter(Boolean).join('\n');
 }
 
