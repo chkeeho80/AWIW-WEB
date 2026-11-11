@@ -579,7 +579,7 @@ export async function createComfyVideoProjects({
       }
       return registrations.get(id);
     };
-    return { items: await Promise.all([...projects.values()].filter(project => !['music-video', 'director-external', 'ai-influencer'].includes(project.workspace) && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => {const exports=await Promise.all(project.exports.map(record => exportDto(project, record))),preview=videoProjectRecentPreview(project,exports);return { id: project.id, environmentId: project.environmentId,
+    return { items: await Promise.all([...projects.values()].filter(project => !['music-video', 'director-external', 'ai-influencer', 'film'].includes(project.workspace) && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => {const exports=await Promise.all(project.exports.map(record => exportDto(project, record))),preview=videoProjectRecentPreview(project,exports);return { id: project.id, environmentId: project.environmentId,
       ...(shared ? { environmentRegistered: registered(project.environmentId) } : {}),
       name: project.name, workSummary:workSummary(project), revision: project.revision, saveKind: project.saveKind || 'auto', savedAt: project.savedAt || project.updatedAt, deletedAt: project.deletedAt || null, createdAt: project.createdAt, updatedAt: project.updatedAt, sceneCount: project.scenes.length, clipCount: project.clips.length, timelineCount: project.timeline.length, run: clone(project.run), exports,preview,previewStatus:preview?'ready':['running','stopping'].includes(project.run?.status)?'pending':project.exports.some(row=>row.status==='complete'&&!row.deletedAt)||project.scenes.some(scene=>scene.candidates.some(row=>row.status==='complete'))?'unavailable':'no-result' };})) };
   }
@@ -756,6 +756,7 @@ export async function createComfyVideoProjects({
       if (executionBinding) project.executionBinding = clone(executionBinding);
       if (internal?.musicVideo) { project.workspace = 'music-video'; project.musicVideo = clone(internal.musicVideo); }
       if (internal?.influencer) { project.workspace='ai-influencer';project.influencer=clone(internal.influencer); }
+      if (internal?.film) { project.workspace = 'film'; project.film = clone(internal.film); }
       if (internal?.externalDirector) { project.workspace = 'director-external'; project.externalDirector = { ...clone(internal.externalDirector), sceneDigest: externalDirectorVideoSceneDigest(project.scenes[0]) }; }
       project.clipNames = await normalizeClipNames(environmentId, body.clipNames === undefined ? [] : body.clipNames, project);
       project.hiddenJobIds = await normalizeHiddenJobs(environmentId, body.hiddenJobIds === undefined ? [] : body.hiddenJobIds, project);
@@ -767,6 +768,12 @@ export async function createComfyVideoProjects({
   async function createMusicVideo(environmentId, body, musicVideo) {
     if (!plain(musicVideo) || !ID.test(musicVideo.workId || '') || JSON.stringify(musicVideo).length > 1024 * 1024) throw fail(400, 'Provide the owned music video work.');
     return create(environmentId, body, { musicVideo });
+  }
+  // A Film work owns one sequence per reel. The owner keeps only the work and
+  // reel identity here; the film itself stays with the Film service.
+  async function createFilmReel(environmentId, body, film) {
+    if (!plain(film) || Object.keys(film).some(key => !['workId', 'reelId'].includes(key)) || !ID.test(film.workId || '') || !ID.test(film.reelId || '')) throw fail(400, 'Provide the owning film work and reel.');
+    return create(environmentId, body, { film });
   }
   async function createInfluencerVideo(environmentId,body,influencer){
     if(!plain(influencer)||Object.keys(influencer).some(key=>!['version','workId','cutId'].includes(key))||influencer.version!==1||!ID.test(influencer.workId||'')||influencer.cutId!==undefined&&!ID.test(influencer.cutId))throw fail(400,'Provide one exact Influencer work origin.');
@@ -1686,6 +1693,7 @@ export async function createComfyVideoProjects({
     save: (env, id, body) => runOperation(() => save(env, id, body)), generate: (env, id, body) => runOperation(() => generateProject(env, id, body)),
     createMusicVideo: (env, body, metadata) => runOperation(() => createMusicVideo(env, body, metadata)),
     createInfluencerVideo: (env, body, metadata) => runOperation(() => createInfluencerVideo(env, body, metadata)),
+    createFilmReel: (env, body, metadata) => runOperation(() => createFilmReel(env, body, metadata)),
     setMusicVideoMetadata: (env, id, body) => runOperation(() => setMusicVideoMetadata(env, id, body)),
     duplicate: (env, id, body) => runOperation(() => duplicate(env, id, body)),
     delete: (env, id, body) => runOperation(() => setDeleted(env, id, body, true)), restore: (env, id, body) => runOperation(() => setDeleted(env, id, body, false)),

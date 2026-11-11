@@ -1,0 +1,251 @@
+// Film structure, prompt assembly and timing. Pure functions: no files, no
+// network. The film service owns storage, generation and assembly.
+import { randomUUID, createHash } from 'node:crypto';
+
+export const FILM_LIMITS = Object.freeze({ scenes: 120, shots: 400, shotsPerScene: 40, reelShots: 90, reelHardShots: 96, cast: 12, locations: 40,
+  castReferences: 3, locationReferences: 2, shotCast: 4, references: 8, minShotSeconds: 2, maxShotSeconds: 15, defaultShotSeconds: 6, lineCharacters: 600 });
+export const FILM_FRAMINGS = Object.freeze({ '': '', 'extreme-wide': 'Extreme wide establishing shot', wide: 'Wide shot', full: 'Full-body shot', medium: 'Medium shot',
+  'medium-close': 'Medium close-up', 'close-up': 'Close-up', 'extreme-close-up': 'Extreme close-up', 'over-shoulder': 'Over-the-shoulder shot',
+  'two-shot': 'Two-shot', pov: 'Point-of-view shot', insert: 'Insert detail shot' });
+export const FILM_MOVEMENTS = Object.freeze({ '': '', static: 'locked-off static camera', 'push-in': 'slow push-in', 'pull-out': 'slow pull-out', 'pan-left': 'slow pan left',
+  'pan-right': 'slow pan right', 'tilt-up': 'slow tilt up', 'tilt-down': 'slow tilt down', tracking: 'smooth tracking move following the subject',
+  handheld: 'subtle handheld camera', orbit: 'slow arc around the subject', 'crane-up': 'rising crane move' });
+export const FILM_DIALOGUE_MODES = Object.freeze(['voice', 'native', 'narration']);
+export const FILM_SHOT_SOUNDS = Object.freeze(['auto', 'voice', 'native', 'narration', 'silent']);
+export const FILM_NARRATOR = 'narrator';
+export const FILM_DEFAULT_STYLE = 'Cinematic live-action film, natural motivated lighting, shallow depth of field, realistic skin and fabric texture, subtle film grain.';
+// Silence before a spoken line, so a cut never lands on the first syllable.
+export const FILM_LINE_LEAD_SECONDS = 0.35;
+export const FILM_LINE_TAIL_SECONDS = 0.45;
+
+const ID = /^[A-Za-z0-9_-]{1,128}$/;
+const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const clone = value => structuredClone(value);
+const canonical = value => Array.isArray(value) ? value.map(canonical) : plain(value)
+  ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
+export const filmDigest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+
+function text(value, label, maximum, fallback = '') {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value !== 'string' || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value)) throw fail(400, `Provide ${label} as plain text.`);
+  if (value.length > maximum) throw fail(400, `Keep ${label} within ${maximum} characters.`);
+  return value;
+}
+function only(value, keys, label) {
+  if (!plain(value)) throw fail(400, `Provide ${label} as an object.`);
+  const extra = Object.keys(value).find(key => !keys.includes(key));
+  if (extra) throw fail(400, `${label} does not accept "${extra}". Accepted fields: ${keys.join(', ')}.`);
+  return value;
+}
+const identifier = (value, label) => { if (typeof value !== 'string' || !ID.test(value)) throw fail(400, `Choose a valid ${label}.`); return value; };
+const ownId = (value, used, label) => { const id = value === undefined ? randomUUID() : identifier(value, label + ' ID'); if (used.has(id)) throw fail(400, `Each ${label} needs its own ID.`); used.add(id); return id; };
+
+export function normalizeFilmStory(value = {}) {
+  only(value, ['logline', 'synopsis', 'style', 'language'], 'The story');
+  const language = text(value.language, 'the spoken language', 40, 'Korean').trim() || 'Korean';
+  if (!/^[A-Za-z][A-Za-z -]{0,39}$/.test(language)) throw fail(400, 'Name the spoken language in English, for example Korean or English.');
+  return { logline: text(value.logline, 'the logline', 600), synopsis: text(value.synopsis, 'the synopsis', 12000), style: text(value.style, 'the visual style', 2000), language };
+}
+
+export function normalizeFilmSound(value = {}) {
+  only(value, ['dialogue', 'ambience', 'narrator', 'musicVolumeDb', 'duckDb'], 'Sound settings');
+  const dialogue = value.dialogue ?? 'voice';
+  if (!FILM_DIALOGUE_MODES.includes(dialogue)) throw fail(400, `Choose how lines are spoken: ${FILM_DIALOGUE_MODES.join(', ')}.`);
+  if (value.ambience !== undefined && typeof value.ambience !== 'boolean') throw fail(400, 'Choose whether shots without speech keep their generated ambience.');
+  const level = (input, label, fallback, minimum, maximum) => { const number = input ?? fallback;
+    if (!Number.isFinite(number) || number < minimum || number > maximum) throw fail(400, `Choose ${label} between ${minimum} and ${maximum} dB.`); return number; };
+  return { dialogue, ambience: value.ambience !== false, narrator: normalizeFilmVoice(value.narrator),
+    musicVolumeDb: level(value.musicVolumeDb, 'the music level', -14, -40, 0), duckDb: level(value.duckDb, 'how far music drops under speech', -10, -30, 0) };
+}
+
+// A voice is a request for the existing Voice composer. The film service
+// checks it against the installed speech models when a line is prepared.
+export function normalizeFilmVoice(value) {
+  if (value === undefined || value === null) return null;
+  only(value, ['modelId', 'voice', 'language', 'instruction', 'seed'], 'A voice');
+  const seed = value.seed ?? 0;
+  if (!Number.isSafeInteger(seed) || seed < 0 || seed > 2147483647) throw fail(400, 'Choose a voice seed between 0 and 2147483647.');
+  const voice = text(value.voice, 'the speaker', 40).trim().toLowerCase();
+  if (voice && !/^[a-z][a-z_ -]{0,39}$/.test(voice)) throw fail(400, 'Choose a preset speaker.');
+  return { modelId: text(value.modelId, 'the speech model', 80).trim(), voice, language: text(value.language, 'the voice language', 40).trim(),
+    instruction: text(value.instruction, 'the voice direction', 500), seed };
+}
+
+function references(rows, maximum, label, keys) {
+  if (rows === undefined) return [];
+  if (!Array.isArray(rows) || rows.length > maximum) throw fail(400, `${label} can use up to ${maximum} pictures.`);
+  return rows.map(row => { only(row, keys, 'A picture');
+    return { ...(keys.includes('view') ? { view: text(row.view, 'the picture view', 40) } : {}), assetId: identifier(row.assetId, 'picture asset'), sourceId: identifier(row.sourceId, 'video reference') }; });
+}
+
+export function normalizeFilmCast(rows = []) {
+  if (!Array.isArray(rows) || rows.length > FILM_LIMITS.cast) throw fail(400, `A film can have up to ${FILM_LIMITS.cast} cast members.`);
+  const used = new Set(), names = new Set();
+  return rows.map(row => { only(row, ['id', 'name', 'description', 'characterId', 'references', 'voice'], 'A cast member');
+    const name = text(row.name, 'the cast name', 80).trim(); if (!name) throw fail(400, 'Name every cast member.');
+    if (names.has(name.toLowerCase())) throw fail(400, `Two cast members are named ${name}. Give each a different name.`); names.add(name.toLowerCase());
+    return { id: ownId(row.id, used, 'cast member'), name, description: text(row.description, 'the cast description', 1200),
+      ...(row.characterId ? { characterId: identifier(row.characterId, 'character') } : {}),
+      references: references(row.references, FILM_LIMITS.castReferences, name, ['view', 'assetId', 'sourceId']), voice: normalizeFilmVoice(row.voice) }; });
+}
+
+export function normalizeFilmLocations(rows = []) {
+  if (!Array.isArray(rows) || rows.length > FILM_LIMITS.locations) throw fail(400, `A film can have up to ${FILM_LIMITS.locations} locations.`);
+  const used = new Set();
+  return rows.map(row => { only(row, ['id', 'name', 'description', 'references'], 'A location');
+    const name = text(row.name, 'the location name', 120).trim(); if (!name) throw fail(400, 'Name every location.');
+    return { id: ownId(row.id, used, 'location'), name, description: text(row.description, 'the location description', 1200),
+      references: references(row.references, FILM_LIMITS.locationReferences, name, ['assetId', 'sourceId']) }; });
+}
+
+function normalizeLine(value, castIds, label) {
+  if (value === undefined || value === null) return null;
+  only(value, ['speaker', 'text', 'direction'], `${label} line`);
+  const spoken = text(value.text, `${label} line`, FILM_LIMITS.lineCharacters).trim();
+  if (!spoken) return null;
+  if (value.speaker !== FILM_NARRATOR && !castIds.has(value.speaker)) throw fail(400, `${label}: choose who speaks the line — a cast member's ID or "${FILM_NARRATOR}".`);
+  return { speaker: value.speaker, text: spoken, direction: text(value.direction, `${label} line direction`, 300) };
+}
+
+// Scenes arrive whole from the editor or the director AI. IDs are kept so
+// finished takes stay attached; a missing ID makes a new scene or shot.
+export function normalizeFilmScenes(rows = [], { cast = [], locations = [], maxShotSeconds = FILM_LIMITS.maxShotSeconds } = {}) {
+  if (!Array.isArray(rows) || rows.length > FILM_LIMITS.scenes) throw fail(400, `A film can have up to ${FILM_LIMITS.scenes} scenes.`);
+  const castIds = new Set(cast.map(row => row.id)), locationIds = new Set(locations.map(row => row.id)), sceneIds = new Set(), shotIds = new Set();
+  let total = 0;
+  const scenes = rows.map((row, sceneIndex) => { const label = `Scene ${sceneIndex + 1}`;
+    only(row, ['id', 'title', 'summary', 'locationId', 'time', 'mood', 'wardrobe', 'music', 'shots'], label);
+    if (row.locationId !== undefined && row.locationId !== null && !locationIds.has(row.locationId)) throw fail(400, `${label}: choose one of this film's locations.`);
+    let music = null;
+    if (row.music !== undefined && row.music !== null) { only(row.music, ['assetId', 'volumeDb'], `${label} music`);
+      const volumeDb = row.music.volumeDb ?? 0; if (!Number.isFinite(volumeDb) || volumeDb < -30 || volumeDb > 12) throw fail(400, `${label}: choose a music trim between -30 and 12 dB.`);
+      music = { assetId: identifier(row.music.assetId, 'music asset'), volumeDb }; }
+    const shotRows = row.shots ?? [];
+    if (!Array.isArray(shotRows) || shotRows.length > FILM_LIMITS.shotsPerScene) throw fail(400, `${label} can have up to ${FILM_LIMITS.shotsPerScene} shots. Split it into two scenes.`);
+    total += shotRows.length; if (total > FILM_LIMITS.shots) throw fail(400, `A film can have up to ${FILM_LIMITS.shots} shots.`);
+    const shots = shotRows.map((shot, shotIndex) => { const name = `${label}, shot ${shotIndex + 1}`;
+      only(shot, ['id', 'title', 'prompt', 'castIds', 'duration', 'framing', 'movement', 'continuity', 'sound', 'line'], name);
+      const members = shot.castIds ?? [];
+      if (!Array.isArray(members) || members.length > FILM_LIMITS.shotCast || new Set(members).size !== members.length || members.some(id => !castIds.has(id)))
+        throw fail(400, `${name}: choose up to ${FILM_LIMITS.shotCast} different cast members of this film.`);
+      const duration = shot.duration ?? FILM_LIMITS.defaultShotSeconds;
+      if (!Number.isFinite(duration) || duration < FILM_LIMITS.minShotSeconds || duration > maxShotSeconds) throw fail(400, `${name}: choose a length between ${FILM_LIMITS.minShotSeconds} and ${maxShotSeconds} seconds.`);
+      const framing = shot.framing ?? '', movement = shot.movement ?? '', continuity = shot.continuity ?? 'cut', sound = shot.sound ?? 'auto';
+      if (!Object.hasOwn(FILM_FRAMINGS, framing)) throw fail(400, `${name}: choose a framing: ${Object.keys(FILM_FRAMINGS).filter(Boolean).join(', ')}.`);
+      if (!Object.hasOwn(FILM_MOVEMENTS, movement)) throw fail(400, `${name}: choose a camera movement: ${Object.keys(FILM_MOVEMENTS).filter(Boolean).join(', ')}.`);
+      if (!['cut', 'continue'].includes(continuity)) throw fail(400, `${name}: choose "cut" or "continue" for how it follows the previous shot.`);
+      if (continuity === 'continue' && shotIndex === 0) throw fail(400, `${name}: the first shot of a scene always starts with a cut.`);
+      if (!FILM_SHOT_SOUNDS.includes(sound)) throw fail(400, `${name}: choose a sound: ${FILM_SHOT_SOUNDS.join(', ')}.`);
+      return { id: ownId(shot.id, shotIds, 'shot'), title: text(shot.title, `${name} title`, 160), prompt: text(shot.prompt, `${name} description`, 6000),
+        castIds: [...members], duration: Math.round(duration * 1000) / 1000, framing, movement, continuity, sound, line: normalizeLine(shot.line, castIds, name) }; });
+    return { id: ownId(row.id, sceneIds, 'scene'), title: text(row.title, `${label} title`, 160), summary: text(row.summary, `${label} summary`, 2000),
+      locationId: row.locationId ?? null, time: text(row.time, `${label} time of day`, 80), mood: text(row.mood, `${label} mood`, 200),
+      wardrobe: text(row.wardrobe, `${label} wardrobe`, 1200), music, shots }; });
+  return scenes;
+}
+
+// How one shot is heard. A narrator line is always voice-over; otherwise the
+// shot's own choice wins over the film-wide dialogue mode.
+export function filmShotSound(work, shot) {
+  if (shot.sound === 'silent') return 'silent';
+  if (!shot.line) return work.sound.ambience ? 'ambience' : 'silent';
+  if (shot.line.speaker === FILM_NARRATOR) return 'narration';
+  return shot.sound === 'auto' ? work.sound.dialogue : shot.sound;
+}
+export const filmVoiceFor = (work, shot) => !shot.line ? null : shot.line.speaker === FILM_NARRATOR || filmShotSound(work, shot) === 'narration' && !work.cast.find(row => row.id === shot.line.speaker)?.voice
+  ? work.sound.narrator : work.cast.find(row => row.id === shot.line.speaker)?.voice || null;
+
+export function filmShots(work) {
+  const rows = []; let number = 0, start = 0;
+  for (const [sceneIndex, scene] of (work.scenes || []).entries()) for (const [shotIndex, shot] of scene.shots.entries()) {
+    rows.push({ scene, shot, sceneIndex, shotIndex, number: ++number, label: `${sceneIndex + 1}-${shotIndex + 1}`, start, end: start + shot.duration }); start += shot.duration; }
+  return rows;
+}
+export const filmDuration = work => (work.scenes || []).reduce((sum, scene) => sum + scene.shots.reduce((part, shot) => part + shot.duration, 0), 0);
+
+// The model renders on its own frame lattice; the shot is trimmed back to its
+// written length when the film is assembled.
+export function filmShotFrames(duration, fps, recipe) {
+  const bounds = recipe?.limits?.frames;
+  if (!Number.isFinite(fps) || fps <= 0 || !bounds || ![bounds.min, bounds.max, bounds.step].every(Number.isFinite) || bounds.step <= 0) throw fail(409, 'The selected video model does not expose usable frame limits.');
+  const offset = bounds.offset ?? 1, wanted = Math.ceil(duration * fps - 1e-7);
+  const frames = Math.max(bounds.min, offset + Math.ceil((wanted - offset) / bounds.step - 1e-9) * bounds.step);
+  if (frames > bounds.max) throw fail(400, `A ${duration}-second shot is longer than the selected model renders in one take.`);
+  return frames;
+}
+
+// Scenes stay whole inside one reel (one shared video project). A scene keeps
+// its earlier reel whenever the order still allows it, so takes stay attached.
+export function packFilmReels(scenes, previous = []) {
+  const prior = new Map(previous.flatMap(reel => reel.sceneIds.map(id => [id, reel.id]))), used = new Set(), reels = [];
+  let open = null;
+  for (const scene of scenes) {
+    if (!scene.shots.length) continue;
+    const before = prior.get(scene.id), same = open && before === open.id, fresh = !before || used.has(before) && !same;
+    if (!(open && (same || fresh) && open.shots + scene.shots.length <= (same ? FILM_LIMITS.reelHardShots : FILM_LIMITS.reelShots))) {
+      open = { id: before && !used.has(before) ? before : randomUUID(), sceneIds: [], shots: 0 }; used.add(open.id); reels.push(open); }
+    open.sceneIds.push(scene.id); open.shots += scene.shots.length;
+  }
+  return reels.map(({ id, sceneIds }) => ({ id, sceneIds }));
+}
+
+// Which pictures a shot sends to the model, in <Picture N> order: the cast in
+// the shot first, then the scene's location.
+export function filmShotReferences(work, scene, shot) {
+  const members = shot.castIds.map(id => work.cast.find(row => row.id === id)).filter(Boolean);
+  const each = members.length <= 1 ? FILM_LIMITS.castReferences : members.length === 2 ? 2 : 1, pictures = [];
+  for (const member of members) for (const reference of member.references.slice(0, each)) pictures.push({ kind: 'cast', id: member.id, name: member.name, sourceId: reference.sourceId });
+  const location = work.locations.find(row => row.id === scene.locationId);
+  for (const reference of (location?.references || []).slice(0, Math.max(0, Math.min(FILM_LIMITS.locationReferences, FILM_LIMITS.references - pictures.length))))
+    pictures.push({ kind: 'location', id: location.id, name: location.name, sourceId: reference.sourceId });
+  return pictures;
+}
+
+const sentence = value => { const trimmed = value.trim(); return !trimmed ? '' : /[.!?。！？"”]$/u.test(trimmed) ? trimmed : trimmed + '.'; };
+const list = names => names.length <= 1 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
+
+// The whole direction the video model reads for one shot. Everything the model
+// must keep constant across the film is repeated here, because each shot is
+// generated on its own and remembers nothing.
+export function compileFilmShotPrompt(work, scene, shot, { pictures = filmShotReferences(work, scene, shot), sound = filmShotSound(work, shot) } = {}) {
+  const parts = [sentence(work.story.style.trim() || FILM_DEFAULT_STYLE)];
+  const numbered = pictures.map((picture, index) => ({ ...picture, tag: `<Picture ${index + 1}>` }));
+  for (const member of shot.castIds.map(id => work.cast.find(row => row.id === id)).filter(Boolean)) {
+    const tags = numbered.filter(picture => picture.kind === 'cast' && picture.id === member.id).map(picture => picture.tag);
+    const look = member.description.trim() ? ` — ${member.description.trim().replace(/[.\s]+$/, '')}` : '';
+    parts.push(tags.length ? `${list(tags)} ${tags.length > 1 ? 'show' : 'shows'} ${member.name}${look}. Keep exactly this face, hair and build.` : `${member.name}${look}.`);
+  }
+  const location = work.locations.find(row => row.id === scene.locationId), places = numbered.filter(picture => picture.kind === 'location').map(picture => picture.tag);
+  if (location) parts.push(`${places.length ? `${list(places)} ${places.length > 1 ? 'show' : 'shows'} the location, ${location.name}. Keep its layout, materials, colors and light. ` : `Location: ${location.name}. `}${sentence(location.description)}`.trim());
+  const setting = [scene.time.trim() && `Time: ${scene.time.trim()}`, scene.mood.trim() && `Mood: ${scene.mood.trim()}`, scene.wardrobe.trim() && `Wardrobe: ${scene.wardrobe.trim()}`].filter(Boolean);
+  if (setting.length) parts.push(sentence(setting.join('. ')));
+  if (shot.continuity === 'continue') parts.push('This shot continues from the final frame of the previous shot without a break: the same people, wardrobe, positions, props and light carry on.');
+  const camera = [FILM_FRAMINGS[shot.framing], FILM_MOVEMENTS[shot.movement]].filter(Boolean).join(', ');
+  parts.push([camera && sentence(camera), sentence(shot.prompt)].filter(Boolean).join(' '));
+  const speaker = shot.line && shot.line.speaker !== FILM_NARRATOR ? work.cast.find(row => row.id === shot.line.speaker) : null;
+  const spoken = shot.line ? `<d>[${work.story.language}] ${shot.line.text}</d>` : '', manner = shot.line?.direction.trim() ? ` (${shot.line.direction.trim()})` : '';
+  if (speaker && sound === 'voice') parts.push(`${speaker.name} speaks this line${manner}, lips and jaw matching every syllable of the fixed soundtrack: ${spoken} ${shot.castIds.length > 1 ? 'Everyone else listens with a closed mouth.' : 'No one else speaks.'}`);
+  else if (speaker && sound === 'native') parts.push(`${speaker.name} says${manner}: ${spoken} Only ${speaker.name} speaks. Sound: the spoken line and the natural ambience of the place, no music.`);
+  else parts.push(`No one speaks; mouths stay closed.${sound === 'ambience' || sound === 'narration' && work.sound.ambience ? ' Sound: the natural ambience of the place and the physical sounds of the action, no music, no voices.' : ''}`);
+  return parts.filter(Boolean).join('\n');
+}
+
+// Everything that decides one shot's picture. A finished take stays current
+// only while this stays the same.
+export function filmShotFingerprint(work, scene, shot) {
+  return filmDigest({ prompt: compileFilmShotPrompt(work, scene, shot), pictures: filmShotReferences(work, scene, shot).map(row => row.sourceId), duration: shot.duration,
+    continuity: shot.continuity, sound: filmShotSound(work, shot), line: shot.line && filmShotSound(work, shot) === 'voice' ? { text: shot.line.text, direction: shot.line.direction, voice: filmVoiceFor(work, shot) } : null });
+}
+
+// A short, complete view of the film for the director AI and for lists.
+export function filmOutline(work) {
+  const rows = filmShots(work);
+  return { name: work.name, duration: Number(filmDuration(work).toFixed(2)), story: clone(work.story), sound: { dialogue: work.sound.dialogue, ambience: work.sound.ambience },
+    cast: work.cast.map(row => ({ id: row.id, name: row.name, description: row.description, pictures: row.references.length, voice: row.voice ? row.voice.voice || row.voice.modelId || 'set' : null })),
+    locations: work.locations.map(row => ({ id: row.id, name: row.name, description: row.description, pictures: row.references.length })),
+    scenes: work.scenes.map((scene, index) => ({ id: scene.id, number: index + 1, title: scene.title, summary: scene.summary, locationId: scene.locationId, time: scene.time, mood: scene.mood, wardrobe: scene.wardrobe,
+      music: scene.music ? scene.music.assetId : null, shots: scene.shots.map(shot => { const row = rows.find(item => item.shot.id === shot.id);
+        return { id: shot.id, number: row.label, title: shot.title, start: Number(row.start.toFixed(2)), duration: shot.duration, castIds: shot.castIds, framing: shot.framing, movement: shot.movement,
+          continuity: shot.continuity, sound: filmShotSound(work, shot), line: shot.line ? clone(shot.line) : null, prompt: shot.prompt }; }) })) };
+}

@@ -1,0 +1,64 @@
+// Film sound preparation with FFmpeg: padded speech for lip sync and the
+// premixed bed (voices, narration and music) laid under each assembled reel.
+import { spawn } from 'node:child_process';
+
+const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+
+// Length of a RIFF/WAVE recording, read from its own header.
+export function wavDuration(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 44 || buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WAVE') throw fail(422, 'The speech recording is not a WAV file.');
+  let offset = 12, byteRate = 0;
+  while (offset + 8 <= buffer.length) {
+    const id = buffer.toString('ascii', offset, offset + 4), size = buffer.readUInt32LE(offset + 4);
+    if (id === 'fmt ' && offset + 20 <= buffer.length) byteRate = buffer.readUInt32LE(offset + 16);
+    if (id === 'data') { if (!byteRate) break; return Math.min(size, buffer.length - offset - 8) / byteRate; }
+    offset += 8 + size + (size % 2);
+  }
+  throw fail(422, 'The speech recording has no readable audio.');
+}
+
+export function runFfmpeg(ffmpegPath, args, { signal } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!ffmpegPath) { reject(fail(503, 'FFmpeg is unavailable for film sound.')); return; }
+    const child = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-nostdin', ...args], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal });
+    const errors = []; child.stderr.on('data', chunk => { if (errors.length < 64) errors.push(chunk); });
+    child.on('error', error => reject(error.name === 'AbortError' ? error : fail(503, 'FFmpeg could not start for film sound.')));
+    child.on('close', code => code === 0 ? resolve() : reject(fail(422, 'Film sound could not be prepared. ' + Buffer.concat(errors).toString('utf8').trim().slice(-600))));
+  });
+}
+
+// Speech with silence before it and enough after it to fill the whole shot,
+// so the picture model hears exactly what the finished shot will carry.
+export const padSpeechArgs = ({ input, output, lead, total }) => ['-i', input, '-af',
+  `aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo,adelay=${Math.round(lead * 1000)}:all=1,apad=whole_dur=${total.toFixed(3)}`,
+  '-t', total.toFixed(3), '-c:a', 'pcm_s16le', '-y', output];
+
+const db = value => `${Number(value).toFixed(2)}dB`;
+// One stereo track for a whole reel. Speech is mixed at full level; music
+// fades in and out with its scenes and drops under speech by itself.
+export function mixBedArgs({ duration, speech = [], music = [], duckDb = -10, output }) {
+  if (!Number.isFinite(duration) || duration <= 0 || duration > 3600) throw fail(400, 'Choose a film reel up to one hour long.');
+  const args = ['-f', 'lavfi', '-t', duration.toFixed(3), '-i', 'anullsrc=r=48000:cl=stereo'], filters = [], voices = [], scores = [];
+  let input = 1;
+  const shape = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo';
+  for (const row of speech) { args.push('-i', row.path);
+    filters.push(`[${input}:a]${shape},volume=${db(row.volumeDb ?? 0)},adelay=${Math.max(0, Math.round(row.at * 1000))}:all=1[v${input}]`); voices.push(`[v${input}]`); input++; }
+  for (const row of music) { const length = row.end - row.start; if (!(length > 0.2)) continue;
+    const fadeIn = Math.min(0.8, length / 4), fadeOut = Math.min(1.5, length / 3);
+    args.push('-stream_loop', '-1', '-i', row.path);
+    filters.push(`[${input}:a]${shape},atrim=0:${length.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${fadeIn.toFixed(3)},afade=t=out:st=${(length - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)},volume=${db(row.volumeDb ?? -14)},adelay=${Math.max(0, Math.round(row.start * 1000))}:all=1[m${input}]`);
+    scores.push(`[m${input}]`); input++; }
+  const outputs = ['[0:a]'];
+  if (voices.length) { filters.push(`${voices.join('')}amix=inputs=${voices.length}:normalize=0:duration=longest${scores.length ? ',asplit=2[voice][key]' : '[voice]'}`); outputs.push('[voice]'); }
+  if (scores.length) {
+    filters.push(`${scores.join('')}amix=inputs=${scores.length}:normalize=0:duration=longest[score]`);
+    if (voices.length && duckDb < 0) {
+      // A sidechain compressor follows the actual speech level, so music
+      // eases down and back without written timings.
+      const ratio = Math.max(2, Math.min(20, Math.round(10 ** (-duckDb / 12))));
+      filters.push(`[score][key]sidechaincompress=threshold=0.015:ratio=${ratio}:attack=120:release=700:makeup=1[bedscore]`); outputs.push('[bedscore]');
+    } else { if (voices.length) filters.push('[key]anullsink'); outputs.push('[score]'); }
+  }
+  filters.push(`${outputs.join('')}amix=inputs=${outputs.length}:normalize=0:duration=first,alimiter=limit=0.95[out]`);
+  return [...args, '-filter_complex', filters.join(';'), '-map', '[out]', '-t', duration.toFixed(3), '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-y', output];
+}

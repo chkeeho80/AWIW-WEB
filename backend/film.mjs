@@ -1,0 +1,494 @@
+// Film: a screenplay-shaped work (scenes and shots) produced through the
+// ordinary Video project lifecycle. This service owns the film work, its
+// spoken lines and its sound bed. Queueing, takes, media validation, FFmpeg
+// assembly and asset indexing stay with the existing Video project owner.
+import { randomUUID } from 'node:crypto';
+import { mkdir, readdir, readFile, writeFile, rename, unlink, lstat, realpath, stat, open } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
+import { FILM_LIMITS, FILM_LINE_LEAD_SECONDS, FILM_LINE_TAIL_SECONDS, FILM_FRAMINGS, FILM_MOVEMENTS, FILM_DIALOGUE_MODES, FILM_SHOT_SOUNDS, FILM_NARRATOR,
+  normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
+  filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline } from './film-plan.mjs';
+import { wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs } from './film-audio.mjs';
+
+const PREFIX = '/api/film';
+const ID = /^[A-Za-z0-9_-]{1,128}$/;
+const FILE = /^[a-f0-9-]{36}\.json$/;
+const LIVE = new Set(['running', 'stopping']);
+const PENDING_OPERATION = new Set(['preparing', 'speaking', 'generating', 'assembling', 'stopping']);
+const MAX_BYTES = 8 * 1024 * 1024;
+const GUIDE_MIN_SECONDS = 2, GUIDE_MAX_SECONDS = 15;
+const DEFAULT_SPEECH_MODEL = 'qwen3-tts-custom-voice';
+const clone = value => structuredClone(value);
+const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
+const stamp = () => new Date().toISOString();
+const identifier = (value, name) => { if (typeof value !== 'string' || !ID.test(value)) throw fail(400, `Choose a valid ${name}.`); return value; };
+const revision = body => { if (!plain(body) || !Number.isSafeInteger(body.revision) || body.revision < 1) throw fail(400, 'Include the current film revision.'); return body.revision; };
+const check = signal => { if (signal?.aborted) throw Object.assign(fail(499, 'Film production stopped.'), { name: 'AbortError' }); };
+const active = project => LIVE.has(project?.run?.status) || project?.exports?.some(item => item.status === 'exporting');
+const selectedTake = scene => scene?.candidates?.find(item => item.promptId === scene.selectedCandidateId);
+const outputIndex = take => take?.status === 'complete' && take.outputsFinalized !== false
+  ? take.files?.findIndex(file => /\.(mp4|webm|mov)$/i.test(file.filename || '') && (!file.mimeType || file.mimeType.startsWith('video/'))) ?? -1 : -1;
+
+// The film keeps the model and picture format; each shot supplies its own
+// prompt, length, pictures and sound.
+const BASE_SETTINGS = ['recipeId', 'width', 'height', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'contextWindows', 'output', 'negativePrompt'];
+function baseSettings(value = {}) {
+  if (!plain(value) || JSON.stringify(value).length > 96000) throw fail(400, 'Provide ordinary video model settings, without a graph.');
+  const result = Object.fromEntries(BASE_SETTINGS.filter(key => value[key] !== undefined).map(key => [key, clone(value[key])]));
+  if (typeof result.recipeId !== 'string' || !ID.test(result.recipeId)) throw fail(400, 'Choose a video model for this film.');
+  result.output = { ...(plain(result.output) ? result.output : {}), format: 'mp4' };
+  return result;
+}
+const comparable = value => { const result = clone(value || {}); delete result.seed;
+  if (result.generateAudio !== true && result.models) delete result.models.audioVae;
+  for (const key of ['sourceId', 'lastSourceId', 'guideSourceId']) if (result[key] === '' || result[key] === undefined) delete result[key];
+  return filmDigest(result); };
+
+export async function createFilm({ directory, videoProjects, videoCatalog, videoPreflight, videoSource, voice, readSpeech, uploadAudio, resolveAudioFile, ffmpegPath,
+  onActivity = () => {}, pollMs = 1000, persistRename = rename, referenceMutation = task => task() } = {}) {
+  if (!directory || !videoProjects || typeof videoCatalog !== 'function' || typeof videoPreflight !== 'function') throw new TypeError('Film needs the existing video services.');
+  ffmpegPath ??= (await import('ffmpeg-static')).default;
+  await mkdir(directory, { recursive: true });
+  if ((await lstat(directory)).isSymbolicLink()) throw fail(403, 'Film storage must be private.');
+  const root = await realpath(directory), speechRoot = join(root, 'speech'), works = new Map(), locks = new Map(), workers = new Map(), stopping = new Set(), pending = new Set();
+  await mkdir(speechRoot, { recursive: true });
+  let closed = false, closing;
+
+  async function persist(work) {
+    return referenceMutation(async () => {
+      const filename = join(root, `${work.id}.json`), temporary = filename + '.' + randomUUID() + '.tmp',
+        bytes = JSON.stringify(withStartupState('film', work, PENDING_OPERATION.has(work.operation?.status)));
+      if (Buffer.byteLength(bytes) > MAX_BYTES) throw fail(413, 'This film contains too much saved data.');
+      try {
+        await writeFile(temporary, bytes, { flag: 'wx' });
+        for (let attempt = 0; ; attempt++) { try { await persistRename(temporary, filename); break; }
+          catch (error) { if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= 5) throw error; await delay(10 * 2 ** attempt); } }
+      } finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+    });
+  }
+  for (const name of (await readdir(root)).filter(name => FILE.test(name))) {
+    const filename = join(root, name), info = await lstat(filename);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_BYTES) throw fail(503, `The saved film ${name} is not a valid private file. It was preserved.`);
+    let saved; try { saved = JSON.parse(await readFile(filename, 'utf8')); } catch { throw fail(503, `The saved film ${name} could not be read. It was preserved.`); }
+    const { _awiwStartup, ...work } = saved || {};
+    if (work?.schemaVersion !== 1 || work.id + '.json' !== name || !Number.isSafeInteger(work.revision) || !ID.test(work.environmentId || '') || !plain(work.settings) || !Array.isArray(work.scenes))
+      throw fail(503, `The saved film ${name} is invalid. It was preserved.`);
+    if (PENDING_OPERATION.has(work.operation?.status)) {
+      work.operation = { ...work.operation, status: 'interrupted', error: 'AWIW restarted. Finished shots are kept; continue the remaining shots when ready.', finishedAt: stamp() };
+      work.revision++; work.updatedAt = stamp(); await persist(work);
+    } else if (!startupStateMatches(_awiwStartup, 'film')) await persist(work);
+    works.set(work.id, work);
+  }
+
+  const owned = id => { identifier(id, 'film'); const work = works.get(id); if (!work) throw fail(404, 'Film not found.'); return work; };
+  const run = fn => {
+    if (closed) return Promise.reject(fail(503, 'Film production is shutting down.'));
+    const promise = Promise.resolve().then(fn); pending.add(promise); promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise;
+  };
+  function lock(id, operation) { const prior = locks.get(id) || Promise.resolve(), promise = prior.catch(() => {}).then(operation); locks.set(id, promise);
+    promise.finally(() => { if (locks.get(id) === promise) locks.delete(id); }).catch(() => {}); return promise; }
+  async function update(id, operation, { expected, bump = true } = {}) {
+    return lock(id, async () => { const current = owned(id);
+      if (expected !== undefined && current.revision !== expected) throw fail(409, 'This film changed in another view. Reload it before applying your edits.', 'film_stale');
+      const next = clone(current); if (await operation(next) === false) return clone(current);
+      if (bump) next.revision++; next.updatedAt = stamp(); await persist(next); works.set(id, next); return clone(next); });
+  }
+  function notify(work) { try { Promise.resolve(onActivity({ kind: 'film', data: { id: work.id, environmentId: work.environmentId, name: work.name, ...clone(work.operation || {}) } })).catch(() => {}); } catch {} }
+  const busyWork = id => workers.has(id) || stopping.has(id);
+
+  // ---- reading -----------------------------------------------------------
+  async function projectFor(work, reel) {
+    if (!reel?.videoProjectId) return null;
+    const project = await videoProjects.get(work.environmentId, reel.videoProjectId);
+    if (project.environmentId !== work.environmentId || project.film?.workId !== work.id || project.film?.reelId !== reel.id) throw fail(403, 'This film does not own that video sequence.');
+    return project;
+  }
+  async function projects(work) { const result = new Map(); for (const reel of work.reels) result.set(reel.id, await projectFor(work, reel).catch(() => null)); return result; }
+  const reelOf = (work, sceneId) => work.reels.find(reel => reel.sceneIds.includes(sceneId));
+  const reelRows = (work, reel) => filmShots(work).filter(row => reel.sceneIds.includes(row.scene.id));
+  const speechFile = audio => audio?.file && /^[A-Za-z0-9_.-]{1,200}$/.test(audio.file) ? join(speechRoot, audio.file) : null;
+  const speechKey = (work, shot) => filmDigest({ text: shot.line.text, direction: shot.line.direction, voice: filmVoiceFor(work, shot), language: work.story.language });
+  // The spoken recording prepared for the shot's current line, if any.
+  function currentSpeech(work, shot) { const audio = work.audio?.[shot.id]; return shot.line && audio?.key === speechKey(work, shot) ? audio : null; }
+
+  function shotSettings(work, row, frames) {
+    const { scene, shot } = row, sound = filmShotSound(work, shot), pictures = filmShotReferences(work, scene, shot), speech = sound === 'voice' ? currentSpeech(work, shot) : null;
+    return { ...clone(work.settings), mode: 'reference', prompt: compileFilmShotPrompt(work, scene, shot, { pictures, sound }), frames,
+      referenceSourceIds: pictures.map(picture => picture.sourceId), referenceVideoSourceIds: [], referenceAudioSourceIds: [],
+      // A lip-synced shot is rendered silent: its clean recording is mixed in
+      // when the film is assembled, so it is never heard twice.
+      generateAudio: sound === 'native' || sound === 'ambience' || sound === 'narration' && work.sound.ambience,
+      ...(speech?.guide?.frames === frames && ID.test(speech.guide.sourceId || '') ? { guideAudioSourceId: speech.guide.sourceId } : {}) };
+  }
+  function execution(work, projectMap, recipe) {
+    const worker = workers.get(work.id);
+    const shots = filmShots(work).map(row => {
+      const reel = reelOf(work, row.scene.id), project = projectMap.get(reel?.id), videoScene = project?.scenes?.find(item => item.id === row.shot.id), take = selectedTake(videoScene), index = outputIndex(take);
+      let stale = false;
+      if (index >= 0 && recipe) try { stale = comparable(take.settings) !== comparable(shotSettings(work, row, filmShotFrames(row.shot.duration, work.settings.fps, recipe))); } catch { stale = true; }
+      const queued = worker?.queue?.includes(row.shot.id), running = worker?.current === row.shot.id;
+      const failure = work.operation?.failures?.find(item => item.shotId === row.shot.id);
+      const speech = currentSpeech(work, row.shot);
+      return { id: row.shot.id, sceneId: row.scene.id, reelId: reel?.id || null, number: row.label, start: Number(row.start.toFixed(3)), end: Number(row.end.toFixed(3)), sound: filmShotSound(work, row.shot),
+        status: running ? 'running' : queued ? 'queued' : index >= 0 ? stale ? 'stale' : 'complete' : failure ? 'failed' : 'pending',
+        selectedCandidateId: videoScene?.selectedCandidateId || null, url: index >= 0 ? take.files[index].url || '' : '',
+        takes: (videoScene?.candidates || []).map(item => { const file = outputIndex(item);
+          return { promptId: item.promptId, takeNumber: item.takeNumber, status: item.status, createdAt: item.createdAt, url: file >= 0 ? item.files[file].url || '' : '', ...(item.progress ? { progress: clone(item.progress) } : {}), ...(item.error ? { error: item.error } : {}) }; }),
+        speech: row.shot.line && ['voice', 'narration'].includes(filmShotSound(work, row.shot)) ? speech ? { status: 'ready', duration: speech.duration, url: `${PREFIX}/works/${work.id}/speech/${row.shot.id}` } : { status: 'missing' } : null,
+        error: failure?.error || null };
+    });
+    const complete = shots.filter(shot => shot.status === 'complete' || shot.status === 'stale').length;
+    const exportsOf = reel => (projectMap.get(reel.id)?.exports || []).map(record => ({ id: record.id, reelId: reel.id, status: record.status, saveStatus: record.saveStatus || null, assetId: record.assetId || null,
+      duration: record.duration ?? null, createdAt: record.createdAt, finishedAt: record.finishedAt || null, error: record.error || record.saveError || null, ...(record.progress ? { progress: clone(record.progress) } : {}) }));
+    const master = work.master?.videoProjectId ? projectMap.get('master') : null;
+    return { status: worker ? work.operation?.status || 'generating' : ['failed', 'canceled', 'interrupted'].includes(work.operation?.status) ? work.operation.status
+      : shots.length && complete === shots.length ? 'complete' : complete ? 'partial' : shots.length ? 'ready' : 'draft',
+      shots, progress: { completed: complete, total: shots.length, currentShotId: worker?.current || null, phase: work.operation?.phase || null },
+      reels: work.reels.map((reel, index) => ({ id: reel.id, number: index + 1, sceneIds: reel.sceneIds, videoProjectId: reel.videoProjectId || null, exports: exportsOf(reel) })),
+      films: (master ? (master.exports || []) : work.reels.length === 1 ? projectMap.get(work.reels[0].id)?.exports || [] : []).filter(record => record.status === 'complete' && record.saveStatus === 'saved' && !record.deletedAt)
+        .map(record => ({ id: record.id, assetId: record.assetId || null, duration: record.duration ?? null, finishedAt: record.finishedAt || null, current: record.id === work.film?.exportId })),
+      error: work.operation?.error || null };
+  }
+  async function recipeFor(work, { required = false } = {}) {
+    try { const catalog = await videoCatalog(work.environmentId), recipe = catalog.recipes?.find(row => row.id === work.settings.recipeId);
+      if (required && (!recipe || !recipe.available)) throw fail(409, recipe?.reason || 'Install and select a supported video model before generating.');
+      return recipe || null; } catch (error) { if (required) throw error; return null; }
+  }
+  const maxShotSeconds = (work, recipe) => { const frames = recipe?.limits?.frames?.max, fps = work.settings.fps || recipe?.defaults?.fps || 24;
+    return Number.isFinite(frames) ? Math.max(FILM_LIMITS.minShotSeconds, Math.min(FILM_LIMITS.maxShotSeconds, Math.floor(frames / fps * 10) / 10)) : FILM_LIMITS.maxShotSeconds; };
+  async function dto(work) {
+    const latest = owned(work.id), map = await projects(latest);
+    if (latest.master?.videoProjectId) map.set('master', await videoProjects.get(latest.environmentId, latest.master.videoProjectId).catch(() => null));
+    const recipe = await recipeFor(latest), { audio, ...record } = clone(latest);
+    return { ...record, duration: Number(filmDuration(latest).toFixed(3)), limits: { ...FILM_LIMITS, maxShotSeconds: maxShotSeconds(latest, recipe) }, execution: execution(latest, map, recipe) };
+  }
+  const get = id => dto(owned(id));
+  async function list() {
+    return { items: [...works.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(work => ({ id: work.id, name: work.name, revision: work.revision, environmentId: work.environmentId,
+      logline: work.story.logline, duration: Number(filmDuration(work).toFixed(1)), scenes: work.scenes.length, shots: filmShots(work).length, createdAt: work.createdAt, updatedAt: work.updatedAt })) };
+  }
+
+  // ---- editing -----------------------------------------------------------
+  async function create(body) {
+    if (!plain(body) || Object.keys(body).some(key => !['name', 'environmentId', 'settings', 'executionBinding', 'story', 'sound', 'cast', 'locations', 'scenes'].includes(key))) throw fail(400, 'Choose a name, video environment and model settings for the film.');
+    body = clone(body);
+    const environmentId = identifier(body.environmentId, 'video environment'), name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 160) : 'Untitled film';
+    if (body.executionBinding !== undefined && (!plain(body.executionBinding) || JSON.stringify(body.executionBinding).length > 8192)) throw fail(400, 'Provide the current execution binding.');
+    const cast = normalizeFilmCast(body.cast), locations = normalizeFilmLocations(body.locations), scenes = normalizeFilmScenes(body.scenes, { cast, locations });
+    const timestamp = stamp(), work = { schemaVersion: 1, id: randomUUID(), name, revision: 1, environmentId, ...(body.executionBinding ? { executionBinding: body.executionBinding } : {}),
+      settings: baseSettings(body.settings), story: normalizeFilmStory(body.story), sound: normalizeFilmSound(body.sound), cast, locations, scenes,
+      reels: packFilmReels(scenes), audio: {}, operation: null, createdAt: timestamp, updatedAt: timestamp };
+    return lock('collection', async () => { await persist(work); works.set(work.id, work); return dto(work); });
+  }
+  async function save(id, body) {
+    const expected = revision(body);
+    if (Object.keys(body).some(key => !['revision', 'name', 'settings', 'story', 'sound', 'cast', 'locations', 'scenes'].includes(key))) throw fail(400, 'Save the film name, settings, story, sound, cast, locations or scenes.');
+    if (busyWork(id)) throw fail(409, 'Stop the current film operation before editing. Finished shots are kept.', 'film_busy');
+    const recipe = await recipeFor(owned(id));
+    const saved = await update(id, work => {
+      if (body.name !== undefined) { if (typeof body.name !== 'string' || !body.name.trim() || body.name.length > 160) throw fail(400, 'Name the film in up to 160 characters.'); work.name = body.name.trim(); }
+      if (body.settings !== undefined) work.settings = baseSettings(body.settings);
+      if (body.story !== undefined) work.story = normalizeFilmStory({ ...work.story, ...body.story });
+      if (body.sound !== undefined) work.sound = normalizeFilmSound({ ...work.sound, ...body.sound });
+      if (body.cast !== undefined) work.cast = normalizeFilmCast(body.cast);
+      if (body.locations !== undefined) work.locations = normalizeFilmLocations(body.locations);
+      if (body.scenes !== undefined || body.cast !== undefined || body.locations !== undefined)
+        work.scenes = normalizeFilmScenes(body.scenes ?? work.scenes, { cast: work.cast, locations: work.locations, maxShotSeconds: maxShotSeconds(work, recipe) });
+      const previous = work.reels; work.reels = packFilmReels(work.scenes, previous).map(reel => ({ ...reel, ...(previous.find(row => row.id === reel.id)?.videoProjectId ? { videoProjectId: previous.find(row => row.id === reel.id).videoProjectId } : {}) }));
+      const shotIds = new Set(filmShots(work).map(row => row.shot.id));
+      work.audio = Object.fromEntries(Object.entries(work.audio || {}).filter(([shotId]) => shotIds.has(shotId)));
+      if (['failed', 'canceled', 'interrupted', 'complete'].includes(work.operation?.status)) work.operation = null;
+    }, { expected });
+    return dto(saved);
+  }
+
+  // ---- speech ------------------------------------------------------------
+  async function speak(work, shot, signal) {
+    const request = filmVoiceFor(work, shot), speaker = shot.line.speaker === FILM_NARRATOR ? 'the narrator' : work.cast.find(row => row.id === shot.line.speaker)?.name || 'the speaker';
+    if (!request) throw fail(409, `Choose a voice for ${speaker} before generating spoken shots.`, 'film_voice_missing');
+    if (typeof voice?.submit !== 'function' || typeof readSpeech !== 'function') throw fail(503, 'The Voice composer is unavailable for film lines.');
+    const modelId = request.modelId || DEFAULT_SPEECH_MODEL, instruction = modelId === DEFAULT_SPEECH_MODEL ? [request.instruction, shot.line.direction].map(value => value.trim()).filter(Boolean).join(' ').slice(0, 500) : '';
+    let job = await voice.submit({ kind: 'tts', settings: { modelId, text: shot.line.text, language: request.language || work.story.language, ...(request.voice ? { voice: request.voice } : {}), instruction, seed: request.seed || 0 } });
+    try {
+      while (['queued', 'running'].includes(job.status)) { check(signal); await delay(Math.max(250, pollMs), undefined, { signal }); job = await voice.get(job.id); }
+    } catch (error) { if (signal?.aborted) await Promise.resolve(voice.cancel?.(job.id)).catch(() => {}); throw error; }
+    if (job.status !== 'complete') throw fail(409, `The line for ${speaker} could not be spoken. ${job.error?.message || job.error || ''}`.trim());
+    const bytes = await readSpeech(job.id), duration = wavDuration(bytes), key = speechKey(work, shot), file = `${work.id}.${shot.id}.${key.slice(0, 12)}.wav`;
+    await writeFile(join(speechRoot, file), bytes);
+    return { key, file, runId: job.id, duration: Number(duration.toFixed(3)), lead: FILM_LINE_LEAD_SECONDS };
+  }
+  // The exact soundtrack a lip-synced shot is rendered against: silence, the
+  // line, then silence to the end of the rendered clip.
+  async function guideFor(work, shot, audio, frames, signal) {
+    if (audio.guide?.frames === frames && ID.test(audio.guide.sourceId || '')) return audio.guide;
+    if (typeof videoSource !== 'function') throw fail(503, 'Lip sync needs the existing audio reference owner.');
+    const fps = work.settings.fps || 24, total = Math.max(GUIDE_MIN_SECONDS, Math.min(GUIDE_MAX_SECONDS, frames / fps));
+    const output = join(speechRoot, `guide-${randomUUID()}.wav`);
+    try {
+      await runFfmpeg(ffmpegPath, padSpeechArgs({ input: speechFile(audio), output, lead: audio.lead, total }), { signal });
+      const value = await videoSource(work.environmentId, { dataUrl: 'data:audio/wav;base64,' + (await readFile(output)).toString('base64'), mediaType: 'audio', name: `Film line ${shot.id.slice(0, 8)}.wav` });
+      if (!ID.test(value?.id || '')) throw fail(502, 'The spoken line could not be prepared for lip sync.');
+      return { frames, total: Number(total.toFixed(3)), sourceId: value.id };
+    } finally { await unlink(output).catch(() => {}); }
+  }
+  // Speaks every missing line first, before any picture is rendered, so the
+  // speech model and the video model never compete for memory. A shot grows
+  // to fit its line; it is never cut short.
+  async function prepareSpeech(id, rows, recipe, signal) {
+    for (const row of rows) {
+      check(signal); const work = owned(id), shot = filmShots(work).find(item => item.shot.id === row.shot.id)?.shot;
+      if (!shot?.line) continue; const sound = filmShotSound(work, shot); if (!['voice', 'narration'].includes(sound)) continue;
+      let audio = currentSpeech(work, shot);
+      if (!audio || !(await stat(speechFile(audio)).catch(() => null))?.isFile()) audio = await speak(work, shot, signal);
+      const needed = audio.lead + audio.duration + FILM_LINE_TAIL_SECONDS, limit = sound === 'voice' ? Math.min(GUIDE_MAX_SECONDS, maxShotSeconds(work, recipe)) : maxShotSeconds(work, recipe);
+      if (needed > limit + 1e-6) throw fail(409, `Shot ${row.label}: the line takes ${audio.duration.toFixed(1)} seconds to say, longer than one shot can hold. Split it across two shots.`, 'film_line_too_long');
+      const duration = Math.max(shot.duration, Math.ceil(needed * 10) / 10);
+      if (sound === 'voice') audio = { ...audio, guide: await guideFor(work, shot, audio, filmShotFrames(duration, work.settings.fps, recipe), signal) };
+      await update(id, next => { const target = filmShots(next).find(item => item.shot.id === shot.id)?.shot; if (!target) return false; target.duration = duration; next.audio[shot.id] = audio; }, { bump: false });
+    }
+    return owned(id);
+  }
+
+  // ---- video sequence per reel ------------------------------------------
+  async function syncReel(id, reelId, recipe) {
+    const work = owned(id), reel = work.reels.find(row => row.id === reelId), rows = reelRows(work, reel);
+    let project = await projectFor(work, reel);
+    if (project && active(project)) throw fail(409, 'This film reel already has an active generation or assembly.');
+    const scenes = rows.map((row, index) => { const previous = project?.scenes.find(item => item.id === row.shot.id);
+      return { id: row.shot.id, name: `${row.label} ${row.shot.title}`.trim().slice(0, 160), settings: shotSettings(work, row, filmShotFrames(row.shot.duration, work.settings.fps, recipe)), random: true, trimStart: 0, trimEnd: row.shot.duration,
+        ...(row.shot.continuity === 'continue' && index > 0 && rows[index - 1].scene.id === row.scene.id ? { continuation: { sceneId: rows[index - 1].shot.id, target: 'guide' } } : {}),
+        selectedCandidateId: previous?.selectedCandidateId || null }; });
+    const name = work.reels.length > 1 ? `${work.name} · Reel ${work.reels.indexOf(reel) + 1}` : work.name;
+    if (project) return videoProjects.save(work.environmentId, project.id, { revision: project.revision, scenes, name });
+    if (typeof videoProjects.createFilmReel !== 'function') throw fail(503, 'Film sequence ownership is unavailable.');
+    project = await videoProjects.createFilmReel(work.environmentId, { name, scenes, autoReleaseMemory: true, ...(work.executionBinding ? { executionBinding: work.executionBinding } : {}) }, { workId: work.id, reelId });
+    await update(id, next => { const target = next.reels.find(row => row.id === reelId); if (target) target.videoProjectId = project.id; }, { bump: false });
+    return project;
+  }
+  async function waitProject(read, predicate, signal) { for (;;) { check(signal); const project = await read(); if (predicate(project)) return project; await delay(pollMs, undefined, { signal }); } }
+  async function admit(work) {
+    const recipe = await recipeFor(work, { required: true });
+    if (!recipe.supportsReferenceImages) throw fail(409, 'Film keeps its cast and locations consistent with reference pictures. Choose FastH3 Omni for this film.', 'film_model_unsupported');
+    const prepared = await videoPreflight(work.environmentId, { settings: { ...work.settings, mode: 'reference', prompt: 'Film model and conditioning preparation.', frames: recipe.defaults?.frames, generateAudio: true }, ...(work.executionBinding ? { executionBinding: work.executionBinding } : {}) });
+    const admitted = plain(prepared?.settings) ? baseSettings(prepared.settings) : work.settings;
+    if (filmDigest(admitted) !== filmDigest(work.settings)) await update(work.id, next => { next.settings = admitted; }, { bump: false });
+    return recipe;
+  }
+  function targets(work, body, projectMap, recipe) {
+    const rows = filmShots(work), state = new Map(execution(work, projectMap, recipe).shots.map(shot => [shot.id, shot.status]));
+    let chosen = rows;
+    if (body.shotIds !== undefined) { if (!Array.isArray(body.shotIds) || !body.shotIds.length || new Set(body.shotIds).size !== body.shotIds.length || body.shotIds.some(shotId => !rows.some(row => row.shot.id === shotId))) throw fail(400, 'Choose different shots of this film.');
+      chosen = rows.filter(row => body.shotIds.includes(row.shot.id)); }
+    else if (body.sceneIds !== undefined) { if (!Array.isArray(body.sceneIds) || !body.sceneIds.length || body.sceneIds.some(sceneId => !work.scenes.some(scene => scene.id === sceneId))) throw fail(400, 'Choose scenes of this film.');
+      chosen = rows.filter(row => body.sceneIds.includes(row.scene.id)); }
+    // Named shots are made again on request; a whole scene or film only fills
+    // in what is missing or out of date.
+    if (!(body.shotIds !== undefined && body.retake === true)) chosen = chosen.filter(row => state.get(row.shot.id) !== 'complete');
+    for (const row of chosen) {
+      if (!row.shot.prompt.trim()) throw fail(400, `Describe shot ${row.label} before generating it.`);
+      if (!filmShotReferences(work, row.scene, row.shot).length && row.shot.continuity !== 'continue') throw fail(400, `Shot ${row.label} has no reference picture. Add a cast member with pictures, or give its scene a location with a picture.`, 'film_reference_missing');
+    }
+    return chosen;
+  }
+  async function produce(id, body) {
+    const expected = revision(body);
+    if (Object.keys(body).some(key => !['revision', 'shotIds', 'sceneIds', 'retake', 'assemble', 'saveFolder'].includes(key))) throw fail(400, 'Choose shots or scenes to generate.');
+    if (busyWork(id)) throw fail(409, 'This film already has an active operation.', 'film_busy');
+    const controller = new AbortController(), worker = { kind: 'generate', controller, promise: null, queue: [], current: null }; workers.set(id, worker);
+    let admitted;
+    try {
+      admitted = await update(id, work => { work.operation = { id: randomUUID(), status: 'preparing', phase: 'preparing', startedAt: stamp(), failures: [] }; }, { expected });
+      const recipe = await admit(admitted), work = owned(id), chosen = targets(work, body, await projects(work), recipe);
+      if (!chosen.length && body.assemble !== true) { await update(id, next => { next.operation = { ...next.operation, status: 'complete', phase: 'nothing-to-generate', finishedAt: stamp() }; }, { bump: false }); workers.delete(id); return get(id); }
+      worker.queue = chosen.map(row => row.shot.id);
+      worker.promise = (async () => {
+        try {
+          await update(id, next => { next.operation.status = 'speaking'; next.operation.phase = 'speaking-lines'; }, { bump: false });
+          await prepareSpeech(id, chosen, recipe, controller.signal);
+          await update(id, next => { next.operation.status = 'generating'; next.operation.phase = 'generating-shots'; }, { bump: false }); notify(owned(id));
+          let consecutive = 0;
+          for (const reel of owned(id).reels) {
+            const mine = chosen.filter(row => reel.sceneIds.includes(row.scene.id)); if (!mine.length) continue;
+            let project = await syncReel(id, reel.id, recipe);
+            for (const row of mine) {
+              check(controller.signal); worker.current = row.shot.id; worker.queue = worker.queue.filter(shotId => shotId !== row.shot.id);
+              try {
+                const current = owned(id);
+                project = await videoProjects.generate(current.environmentId, project.id, { revision: project.revision, sceneIds: [row.shot.id], executionEnvironmentId: current.environmentId, ...(current.executionBinding ? { executionBinding: current.executionBinding } : {}) });
+                if (controller.signal.aborted && LIVE.has(project.run?.status)) await videoProjects.stop(current.environmentId, project.id);
+                project = await waitProject(() => videoProjects.get(current.environmentId, project.id), value => !LIVE.has(value.run?.status), controller.signal);
+                if (project.run?.status !== 'complete') throw fail(409, project.run?.error || 'The shot did not finish.');
+                consecutive = 0;
+              } catch (error) {
+                if (controller.signal.aborted || error.name === 'AbortError') throw error;
+                await update(id, next => { next.operation.failures = [...(next.operation.failures || []).filter(item => item.shotId !== row.shot.id), { shotId: row.shot.id, label: row.label, error: String(error.message || error).slice(0, 500) }]; }, { bump: false });
+                if (++consecutive >= 3) throw fail(409, `Three shots in a row failed; production paused. Last error: ${error.message}`);
+                project = await videoProjects.get(owned(id).environmentId, project.id);
+              } finally { worker.current = null; }
+            }
+          }
+          const failures = owned(id).operation?.failures || [];
+          if (body.assemble === true && !failures.length) await assembleAll(id, body, controller.signal);
+          const saved = await update(id, next => { next.operation = { ...next.operation, status: failures.length ? 'failed' : 'complete', phase: failures.length ? 'shots-failed' : body.assemble === true ? 'saved' : 'shots-complete',
+            ...(failures.length ? { error: `${failures.length} shot${failures.length > 1 ? 's' : ''} did not finish: ${failures.map(item => item.label).join(', ')}.` } : {}), finishedAt: stamp() }; }); notify(saved);
+        } catch (error) {
+          const saved = await update(id, next => { next.operation = { ...next.operation, status: closed ? 'interrupted' : controller.signal.aborted ? 'canceled' : 'failed', error: String(error.message || error).slice(0, 800), finishedAt: stamp() }; }).catch(() => null); if (saved) notify(saved);
+        } finally { if (workers.get(id) === worker) workers.delete(id); }
+      })();
+      notify(admitted); return get(id);
+    } catch (error) {
+      if (admitted) await update(id, next => { next.operation = { ...next.operation, status: 'failed', error: String(error.message || error).slice(0, 800), finishedAt: stamp() }; }).catch(() => {});
+      if (workers.get(id) === worker) workers.delete(id); throw error;
+    }
+  }
+
+  // ---- assembly ----------------------------------------------------------
+  // One premixed track per reel: every clean spoken line at its place, and
+  // each scene's music underneath, lowered while someone speaks.
+  async function bedFor(work, reel, rows, signal) {
+    const origin = rows[0].start, duration = rows.at(-1).end - origin, speech = [], music = [];
+    for (const row of rows) { const sound = filmShotSound(work, row.shot), audio = currentSpeech(work, row.shot);
+      if (!row.shot.line || !['voice', 'narration'].includes(sound)) continue;
+      const file = speechFile(audio); if (!file || !(await stat(file).catch(() => null))?.isFile()) throw fail(409, `Shot ${row.label}: its spoken line is missing. Generate the shot again.`);
+      speech.push({ path: file, at: row.start - origin + audio.lead, volumeDb: 0 }); }
+    for (const scene of work.scenes.filter(item => reel.sceneIds.includes(item.id) && item.shots.length)) {
+      const span = rows.filter(row => row.scene.id === scene.id), start = span[0].start - origin, end = span.at(-1).end - origin, last = music.at(-1);
+      if (!scene.music) continue;
+      // Neighboring scenes sharing one piece keep it playing across the cut.
+      if (last && last.assetId === scene.music.assetId && Math.abs(last.end - start) < 0.01 && last.trim === scene.music.volumeDb) { last.end = end; continue; }
+      if (typeof resolveAudioFile !== 'function') throw fail(503, 'Music assets are unavailable for the film.');
+      const resolved = await resolveAudioFile(scene.music.assetId); await resolved.assertCurrent?.();
+      music.push({ assetId: scene.music.assetId, path: resolved.path, start, end, trim: scene.music.volumeDb, volumeDb: work.sound.musicVolumeDb + scene.music.volumeDb });
+    }
+    if (!speech.length && !music.length) return null;
+    if (typeof uploadAudio !== 'function') throw fail(503, 'Film sound upload is unavailable.');
+    const output = join(speechRoot, `bed-${randomUUID()}.m4a`);
+    try {
+      await runFfmpeg(ffmpegPath, mixBedArgs({ duration, speech, music, duckDb: work.sound.duckDb, output }), { signal });
+      const bytes = await readFile(output);
+      if (bytes.length > 30 * 1024 * 1024) throw fail(413, 'This reel is too long for one sound bed. Split the film into more scenes per reel.');
+      const uploaded = await uploadAudio(work.environmentId, { name: `Film bed ${reel.id.slice(0, 8)}.m4a`, dataUrl: 'data:audio/mp4;base64,' + bytes.toString('base64') });
+      if (!plain(uploaded?.source)) throw fail(502, 'The film sound bed could not be stored.');
+      return { source: uploaded.source, ...(uploaded.revision ? { sourceInfo: { revision: uploaded.revision } } : {}), trimStart: 0, trimEnd: null, offset: 0, volumeDb: 0, fadeIn: 0, fadeOut: 0, originalVolumeDb: 0 };
+    } finally { await unlink(output).catch(() => {}); }
+  }
+  async function exportAndWait(work, project, body, signal) {
+    const exported = await videoProjects.exportProject(work.environmentId, project.id, { revision: project.revision, target: 'sequence', format: 'mp4', saveFilm: true,
+      ...(body.saveFolder ? { saveFolder: body.saveFolder } : {}), fps: work.settings.fps, width: work.settings.width, height: work.settings.height });
+    const started = exported.exports?.findLast(item => item.status === 'exporting');
+    if (signal?.aborted && started) await videoProjects.cancelExport(work.environmentId, project.id, started.id);
+    check(signal);
+    const record = started ? (await waitProject(() => videoProjects.get(work.environmentId, project.id), value => value.exports.find(item => item.id === started.id)?.status !== 'exporting', signal)).exports.find(item => item.id === started.id)
+      : exported.exports?.findLast(item => item.status === 'complete');
+    if (record?.status !== 'complete') throw fail(409, record?.error || 'Film assembly did not complete.');
+    if (record.saveStatus !== 'saved' || !ID.test(record.assetId || '')) throw fail(409, record.saveError || 'The film was assembled, but could not be saved to Library. Try Save again.');
+    return record;
+  }
+  async function assembleReel(id, reel, body, signal) {
+    const recipe = await recipeFor(owned(id), { required: true });
+    let project = await syncReel(id, reel.id, recipe); const work = owned(id), rows = reelRows(work, reel);
+    const clips = rows.map(row => { const scene = project.scenes.find(item => item.id === row.shot.id), take = selectedTake(scene), index = outputIndex(take);
+      if (index < 0) throw fail(409, `Shot ${row.label} has no finished take yet. Generate it, or remove the shot, before saving the film.`, 'film_shot_missing');
+      return { id: row.shot.id, name: `${row.label} ${row.shot.title}`.trim().slice(0, 160), source: { kind: 'job', environmentId: take.environmentId || work.environmentId, promptId: take.promptId, fileIndex: index }, trimStart: 0, trimEnd: row.shot.duration }; });
+    const audioTrack = await bedFor(work, reel, rows, signal); check(signal);
+    project = await videoProjects.save(work.environmentId, project.id, { revision: project.revision, timeline: clips, audioTrack });
+    return exportAndWait(work, project, body, signal);
+  }
+  async function assembleAll(id, body, signal) {
+    await update(id, next => { next.operation.status = 'assembling'; next.operation.phase = 'assembling'; }, { bump: false });
+    const records = [];
+    for (const reel of owned(id).reels) { check(signal); records.push({ reelId: reel.id, record: await assembleReel(id, reel, body, signal) }); }
+    if (!records.length) throw fail(409, 'Add a shot before saving the film.');
+    let film = { exportId: records[0].record.id, assetId: records[0].record.assetId };
+    if (records.length > 1) {
+      // Several reels: the finished film is their saved reels in order.
+      const work = owned(id), timeline = records.map((row, index) => ({ id: row.reelId, name: `Reel ${index + 1}`, source: { kind: 'asset', assetId: row.record.assetId }, trimStart: 0 }));
+      let master = work.master?.videoProjectId ? await videoProjects.get(work.environmentId, work.master.videoProjectId).catch(() => null) : null;
+      if (!master) { master = await videoProjects.createFilmReel(work.environmentId, { name: work.name, timeline, clips: timeline.map(({ trimStart, ...clip }) => clip), autoReleaseMemory: true }, { workId: work.id, reelId: 'master' });
+        await update(id, next => { next.master = { videoProjectId: master.id }; }, { bump: false }); }
+      master = await videoProjects.save(work.environmentId, master.id, { revision: master.revision, timeline, audioTrack: null, name: work.name });
+      const record = await exportAndWait(work, master, body, signal); film = { exportId: record.id, assetId: record.assetId };
+    }
+    await update(id, next => { next.film = { ...film, savedAt: stamp() }; }, { bump: false });
+    return film;
+  }
+  async function saveFilm(id, body) {
+    const expected = revision(body);
+    if (Object.keys(body).some(key => !['revision', 'saveFolder'].includes(key))) throw fail(400, 'Choose an optional output folder for the film.');
+    if (busyWork(id)) throw fail(409, 'This film already has an active operation.', 'film_busy');
+    const controller = new AbortController(), worker = { kind: 'save', controller, promise: null, queue: [], current: null }; workers.set(id, worker);
+    try {
+      const admitted = await update(id, work => { work.operation = { id: randomUUID(), status: 'assembling', phase: 'assembling', startedAt: stamp(), failures: [] }; }, { expected });
+      worker.promise = (async () => {
+        try { await assembleAll(id, body, controller.signal);
+          const saved = await update(id, next => { next.operation = { ...next.operation, status: 'complete', phase: 'saved', finishedAt: stamp() }; }); notify(saved);
+        } catch (error) {
+          const saved = await update(id, next => { next.operation = { ...next.operation, status: closed ? 'interrupted' : controller.signal.aborted ? 'canceled' : 'failed', error: String(error.message || error).slice(0, 800), finishedAt: stamp() }; }).catch(() => null); if (saved) notify(saved);
+        } finally { if (workers.get(id) === worker) workers.delete(id); }
+      })();
+      notify(admitted); return get(id);
+    } catch (error) { if (workers.get(id) === worker) workers.delete(id); throw error; }
+  }
+
+  // ---- stop, takes -------------------------------------------------------
+  async function stop(id) {
+    const work = owned(id), worker = workers.get(id);
+    if (!worker) { if (PENDING_OPERATION.has(work.operation?.status)) await update(id, next => { next.operation = { ...next.operation, status: 'canceled', finishedAt: stamp() }; }); return get(id); }
+    if (stopping.has(id)) return get(id);
+    stopping.add(id);
+    try {
+      worker.controller.abort();
+      await update(id, next => { if (PENDING_OPERATION.has(next.operation?.status)) next.operation = { ...next.operation, status: 'stopping' }; }, { bump: false });
+      for (const reel of work.reels) { const project = await projectFor(work, reel).catch(() => null); if (!project) continue;
+        if (LIVE.has(project.run?.status)) await videoProjects.stop(work.environmentId, project.id);
+        for (const record of project.exports || []) if (record.status === 'exporting') await videoProjects.cancelExport(work.environmentId, project.id, record.id); }
+      await Promise.resolve(worker.promise).catch(() => {});
+      return get(id);
+    } finally { stopping.delete(id); }
+  }
+  async function selectTake(id, body) {
+    const expected = revision(body);
+    if (Object.keys(body).some(key => !['revision', 'shotId', 'candidateId'].includes(key))) throw fail(400, 'Choose a shot and one of its takes.');
+    if (busyWork(id)) throw fail(409, 'Stop the current film operation before choosing takes.', 'film_busy');
+    const work = owned(id); if (work.revision !== expected) throw fail(409, 'This film changed in another view. Reload it before choosing a take.', 'film_stale');
+    const row = filmShots(work).find(item => item.shot.id === body.shotId); if (!row) throw fail(404, 'That shot is not part of this film.');
+    const project = await projectFor(work, reelOf(work, row.scene.id)), scene = project?.scenes.find(item => item.id === row.shot.id), take = scene?.candidates.find(item => item.promptId === body.candidateId);
+    if (outputIndex(take) < 0) throw fail(400, 'Choose a finished take of this shot.');
+    await videoProjects.save(work.environmentId, project.id, { revision: project.revision, scenes: project.scenes.map(item => ({ id: item.id, name: item.name, settings: item.settings, random: item.random, trimStart: item.trimStart, trimEnd: item.trimEnd,
+      ...(item.continuation ? { continuation: item.continuation } : {}), selectedCandidateId: item.id === scene.id ? take.promptId : item.selectedCandidateId })) });
+    return dto(await update(id, () => {}));
+  }
+  async function openSpeech(id, shotId) {
+    const work = owned(id), row = filmShots(work).find(item => item.shot.id === shotId), audio = row && currentSpeech(work, row.shot), file = speechFile(audio);
+    if (!file) throw fail(404, 'This shot has no spoken line yet.');
+    return { handle: await open(file, 'r'), mime: 'audio/wav', cacheKey: audio.key };
+  }
+  const outline = id => { const work = owned(id); return { id: work.id, revision: work.revision, ...filmOutline(work) }; };
+  const options = () => ({ framings: Object.keys(FILM_FRAMINGS).filter(Boolean), movements: Object.keys(FILM_MOVEMENTS).filter(Boolean), dialogueModes: FILM_DIALOGUE_MODES, shotSounds: FILM_SHOT_SOUNDS, narrator: FILM_NARRATOR, limits: FILM_LIMITS });
+
+  async function handle({ method, path, body = {} }) {
+    if (!path.startsWith(PREFIX + '/')) return null;
+    if (path === PREFIX + '/options' && method === 'GET') return { data: options() };
+    const speech = path.match(/^\/api\/film\/works\/([A-Za-z0-9_-]+)\/speech\/([A-Za-z0-9_-]+)$/);
+    if (speech && ['GET', 'HEAD'].includes(method)) return { file: await run(() => openSpeech(speech[1], speech[2])) };
+    const match = path.match(/^\/api\/film\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(generate|stop|save|take|outline))?$/); if (!match) return null;
+    const [, id, action] = match;
+    if (!id && !action && method === 'GET') return { data: await run(list) };
+    if (!id && !action && method === 'POST') return { status: 201, data: await run(() => create(body)) };
+    if (id && !action && method === 'GET') return { data: await run(() => get(id)) };
+    if (id && !action && method === 'POST') return { data: await run(() => save(id, body)) };
+    if (id && action === 'outline' && method === 'GET') return { data: await run(() => outline(id)) };
+    if (id && action && method === 'POST') return { ...(['generate', 'save'].includes(action) ? { status: 202 } : {}),
+      data: await run(() => ({ generate: () => produce(id, body), stop: () => stop(id), save: () => saveFilm(id, body), take: () => selectTake(id, body) }[action])()) };
+    throw fail(405, 'This film action does not support that method.');
+  }
+  return { handle, list: () => run(list), create: body => run(() => create(body)), get: id => run(() => get(id)), save: (id, body) => run(() => save(id, body)), outline: id => run(() => outline(id)),
+    generate: (id, body) => run(() => produce(id, body)), saveFilm: (id, body) => run(() => saveFilm(id, body)), stop: id => run(() => stop(id)), selectTake: (id, body) => run(() => selectTake(id, body)),
+    busy: environmentId => [...new Set([...workers.keys(), ...stopping])].some(id => !environmentId || owned(id).environmentId === environmentId),
+    referencedAssetIds: () => new Set([...works.values()].flatMap(work => [...work.cast.flatMap(row => row.references.map(item => item.assetId)), ...work.locations.flatMap(row => row.references.map(item => item.assetId)), ...work.scenes.map(scene => scene.music?.assetId).filter(Boolean)])),
+    close() { if (closing) return closing; closed = true; for (const worker of workers.values()) worker.controller.abort();
+      closing = Promise.allSettled([...pending]).then(() => Promise.allSettled([...workers.values()].map(worker => worker.promise))).then(() => Promise.allSettled([...locks.values()])); return closing; } };
+}
