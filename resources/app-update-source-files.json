@@ -4569,7 +4569,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "f734aa02c2df580b603f802d4fe71d393caa1e95d6bfd0b250aaa7f24fce1897",
+      "sha256": "baf152c20f6b595d388a976470e302556edb7b228002006b90f452cbef478638",
       "size": 820753,
       "text": false
     },
@@ -4580,9 +4580,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/ai-connection-settings-SMEWQ6EK.js",
-      "sha256": "4e7d3732a062795874c7cda14a70201356758e4f20e99ff767769dfc9a5d3c3f",
-      "size": 149395,
+      "path": "public/app/chunks/ai-connection-settings-VM2FAZQZ.js",
+      "sha256": "a9d0260b9c0ac576eb431c070fb570d875acf243d862929355867044bdc3c24c",
+      "size": 149329,
       "text": false
     },
     {
@@ -5097,7 +5097,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "5b2257df42d1e1e53ada98437f2feadc6782b0d8843558c820736b13d059d0b9",
+      "sha256": "a161e0be3fea51176f6edd8d3d273ea49030620b54065eaceefce1b1f3f5b432",
       "size": 85439,
       "text": false
     },
@@ -5109,7 +5109,7 @@
     },
     {
       "path": "public/app/route-preload.js",
-      "sha256": "eed8e884a91d75a2a6c3cc6f5f78a792e6dc8ae12f9239676ec932c049602ad3",
+      "sha256": "1277f0282567f4832a9737977a473e6bc0751ce8c8c6dadddae5b5acf28d9cf7",
       "size": 997,
       "text": false
     },
@@ -9117,8 +9117,8 @@
     },
     {
       "path": "src/ai-connection-settings.js",
-      "sha256": "0aa2335969629fb69c89134618ca66ac09579f7bf75c219526ee33ed70142de2",
-      "size": 60028,
+      "sha256": "8f282b7e2a8c31b0b6057ebce438b8503b02b6d96e0b5aef7e531f32ed6eb2a3",
+      "size": 59962,
       "text": true
     },
     {
