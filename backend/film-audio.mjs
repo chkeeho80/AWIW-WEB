@@ -27,6 +27,22 @@ export function runFfmpeg(ffmpegPath, args, { signal } = {}) {
   });
 }
 
+// Average level of a file's first audio stream in dB, or null when it has none.
+export function measureMeanVolume(ffmpegPath, path, { signal } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!ffmpegPath) { reject(fail(503, 'FFmpeg is unavailable for film sound.')); return; }
+    const child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-i', path, '-map', '0:a:0?', '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal });
+    let output = ''; child.stderr.on('data', chunk => { if (output.length < 262144) output += chunk; });
+    child.on('error', error => reject(error.name === 'AbortError' ? error : fail(503, 'FFmpeg could not start for film sound.')));
+    child.on('close', () => { const match = /mean_volume:\s*(-?[\d.]+) dB/.exec(output), value = match ? Number(match[1]) : NaN; resolve(Number.isFinite(value) ? value : null); });
+  });
+}
+// Generated location sound is often far too quiet to hear. Lift it toward a
+// present room-tone level, but never by more than the cap, so a truly silent
+// clip does not turn into hiss.
+export const ambienceGain = mean => Math.max(0, Math.min(20, -36 - mean));
+export const nativeSpeechGain = mean => Math.max(-6, Math.min(12, -20 - mean));
+
 // Speech with silence before it and enough after it to fill the whole shot,
 // so the picture model hears exactly what the finished shot will carry.
 export const padSpeechArgs = ({ input, output, lead, total }) => ['-i', input, '-af',
@@ -36,7 +52,7 @@ export const padSpeechArgs = ({ input, output, lead, total }) => ['-i', input, '
 const db = value => `${Number(value).toFixed(2)}dB`;
 // One stereo track for a whole reel. Speech is mixed at full level; music
 // fades in and out with its scenes and drops under speech by itself.
-export function mixBedArgs({ duration, speech = [], music = [], duckDb = -10, output }) {
+export function mixBedArgs({ duration, speech = [], music = [], clips = [], duckDb = -10, output }) {
   if (!Number.isFinite(duration) || duration <= 0 || duration > 3600) throw fail(400, 'Choose a film reel up to one hour long.');
   const args = ['-f', 'lavfi', '-t', duration.toFixed(3), '-i', 'anullsrc=r=48000:cl=stereo'], filters = [], voices = [], scores = [];
   let input = 1;
@@ -49,6 +65,13 @@ export function mixBedArgs({ duration, speech = [], music = [], duckDb = -10, ou
     filters.push(`[${input}:a]${shape},atrim=0:${length.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${fadeIn.toFixed(3)},afade=t=out:st=${(length - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)},volume=${db(row.volumeDb ?? -14)},adelay=${Math.max(0, Math.round(row.start * 1000))}:all=1[m${input}]`);
     scores.push(`[m${input}]`); input++; }
   const outputs = ['[0:a]'];
+  // Each shot's own generated sound, cut to the shot and placed where it plays.
+  const sounds = [];
+  for (const row of clips) { if (!(row.duration > 0.1)) continue; const fade = Math.min(0.04, row.duration / 4);
+    args.push('-i', row.path);
+    filters.push(`[${input}:a:0]${shape},atrim=0:${row.duration.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${fade.toFixed(3)},afade=t=out:st=${(row.duration - fade).toFixed(3)}:d=${fade.toFixed(3)},volume=${db(row.gainDb ?? 0)},adelay=${Math.max(0, Math.round(row.at * 1000))}:all=1[c${input}]`);
+    sounds.push(`[c${input}]`); input++; }
+  if (sounds.length) { filters.push(`${sounds.join('')}amix=inputs=${sounds.length}:normalize=0:duration=longest[location]`); outputs.push('[location]'); }
   if (voices.length) { filters.push(`${voices.join('')}amix=inputs=${voices.length}:normalize=0:duration=longest${scores.length ? ',asplit=2[voice][key]' : '[voice]'}`); outputs.push('[voice]'); }
   if (scores.length) {
     filters.push(`${scores.join('')}amix=inputs=${scores.length}:normalize=0:duration=longest[score]`);

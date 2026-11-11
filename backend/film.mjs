@@ -10,7 +10,7 @@ import { startupStateMatches, withStartupState } from './saved-work-startup.mjs'
 import { FILM_LIMITS, FILM_LINE_LEAD_SECONDS, FILM_LINE_TAIL_SECONDS, FILM_FRAMINGS, FILM_MOVEMENTS, FILM_DIALOGUE_MODES, FILM_SHOT_SOUNDS, FILM_NARRATOR,
   normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
   filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline } from './film-plan.mjs';
-import { wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs } from './film-audio.mjs';
+import { wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
 
 const PREFIX = '/api/film';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -47,7 +47,7 @@ const comparable = value => { const result = clone(value || {}); delete result.s
   for (const key of ['sourceId', 'lastSourceId', 'guideSourceId']) if (result[key] === '' || result[key] === undefined) delete result[key];
   return filmDigest(result); };
 
-export async function createFilm({ directory, videoProjects, videoCatalog, videoPreflight, videoSource, voice, readSpeech, uploadAudio, resolveAudioFile, ffmpegPath,
+export async function createFilm({ directory, videoProjects, videoCatalog, videoPreflight, videoSource, voice, readSpeech, readTake, uploadAudio, resolveAudioFile, ffmpegPath,
   onActivity = () => {}, pollMs = 1000, persistRename = rename, referenceMutation = task => task() } = {}) {
   if (!directory || !videoProjects || typeof videoCatalog !== 'function' || typeof videoPreflight !== 'function') throw new TypeError('Film needs the existing video services.');
   ffmpegPath ??= (await import('ffmpeg-static')).default;
@@ -348,8 +348,17 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
   // ---- assembly ----------------------------------------------------------
   // One premixed track per reel: every clean spoken line at its place, and
   // each scene's music underneath, lowered while someone speaks.
-  async function bedFor(work, reel, rows, signal) {
-    const origin = rows[0].start, duration = rows.at(-1).end - origin, speech = [], music = [];
+  async function bedFor(work, reel, rows, takes, signal) {
+    const origin = rows[0].start, duration = rows.at(-1).end - origin, speech = [], music = [], clips = [], temporary = [];
+    // With the takes readable, the bed carries every sound of the reel and the
+    // clips themselves are muted, so each shot's own sound can be leveled.
+    if (typeof readTake === 'function') for (const row of rows) { const sound = filmShotSound(work, row.shot), take = takes.get(row.shot.id);
+      if (!take || !(sound === 'native' || sound === 'ambience' || sound === 'narration' && work.sound.ambience)) continue;
+      check(signal); const path = join(speechRoot, `take-${randomUUID()}.mp4`); temporary.push(path);
+      await writeFile(path, await readTake(take.environmentId, take.promptId, take.fileIndex));
+      const mean = await measureMeanVolume(ffmpegPath, path, { signal }); if (mean === null) continue;
+      clips.push({ path, at: row.start - origin, duration: row.shot.duration, gainDb: sound === 'native' ? nativeSpeechGain(mean) : ambienceGain(mean) }); }
+    try {
     for (const row of rows) { const sound = filmShotSound(work, row.shot), audio = currentSpeech(work, row.shot);
       if (!row.shot.line || !['voice', 'narration'].includes(sound)) continue;
       const file = speechFile(audio); if (!file || !(await stat(file).catch(() => null))?.isFile()) throw fail(409, `Shot ${row.label}: its spoken line is missing. Generate the shot again.`);
@@ -363,17 +372,18 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       const resolved = await resolveAudioFile(scene.music.assetId); await resolved.assertCurrent?.();
       music.push({ assetId: scene.music.assetId, path: resolved.path, start, end, trim: scene.music.volumeDb, volumeDb: work.sound.musicVolumeDb + scene.music.volumeDb });
     }
-    if (!speech.length && !music.length) return null;
+    if (!speech.length && !music.length && !clips.length) return null;
     if (typeof uploadAudio !== 'function') throw fail(503, 'Film sound upload is unavailable.');
     const output = join(speechRoot, `bed-${randomUUID()}.m4a`);
     try {
-      await runFfmpeg(ffmpegPath, mixBedArgs({ duration, speech, music, duckDb: work.sound.duckDb, output }), { signal });
+      await runFfmpeg(ffmpegPath, mixBedArgs({ duration, speech, music, clips, duckDb: work.sound.duckDb, output }), { signal });
       const bytes = await readFile(output);
       if (bytes.length > 30 * 1024 * 1024) throw fail(413, 'This reel is too long for one sound bed. Split the film into more scenes per reel.');
       const uploaded = await uploadAudio(work.environmentId, { name: `Film bed ${reel.id.slice(0, 8)}.m4a`, dataUrl: 'data:audio/mp4;base64,' + bytes.toString('base64') });
       if (!plain(uploaded?.source)) throw fail(502, 'The film sound bed could not be stored.');
-      return { source: uploaded.source, ...(uploaded.revision ? { sourceInfo: { revision: uploaded.revision } } : {}), trimStart: 0, trimEnd: null, offset: 0, volumeDb: 0, fadeIn: 0, fadeOut: 0, originalVolumeDb: 0 };
+      return { source: uploaded.source, ...(uploaded.revision ? { sourceInfo: { revision: uploaded.revision } } : {}), trimStart: 0, trimEnd: null, offset: 0, volumeDb: 0, fadeIn: 0, fadeOut: 0, ...(typeof readTake === 'function' ? { originalVolumeDb: -60, originalMuted: true } : { originalVolumeDb: 0 }) };
     } finally { await unlink(output).catch(() => {}); }
+    } finally { for (const path of temporary) await unlink(path).catch(() => {}); }
   }
   async function exportAndWait(work, project, body, signal) {
     const exported = await videoProjects.exportProject(work.environmentId, project.id, { revision: project.revision, target: 'sequence', format: 'mp4', saveFilm: true,
@@ -393,7 +403,8 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     const clips = rows.map(row => { const scene = project.scenes.find(item => item.id === row.shot.id), take = selectedTake(scene), index = outputIndex(take);
       if (index < 0) throw fail(409, `Shot ${row.label} has no finished take yet. Generate it, or remove the shot, before saving the film.`, 'film_shot_missing');
       return { id: row.shot.id, name: `${row.label} ${row.shot.title}`.trim().slice(0, 160), source: { kind: 'job', environmentId: take.environmentId || work.environmentId, promptId: take.promptId, fileIndex: index }, trimStart: 0, trimEnd: row.shot.duration }; });
-    const audioTrack = await bedFor(work, reel, rows, signal); check(signal);
+    const takes = new Map(clips.map(clip => [clip.id, clip.source]));
+    const audioTrack = await bedFor(work, reel, rows, takes, signal); check(signal);
     project = await videoProjects.save(work.environmentId, project.id, { revision: project.revision, timeline: clips, audioTrack });
     return exportAndWait(work, project, body, signal);
   }
