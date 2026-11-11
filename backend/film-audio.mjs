@@ -60,7 +60,8 @@ export const trimSpeechArgs = ({ input, output }) => ['-i', input, '-af',
   '-c:a', 'pcm_s16le', '-y', output];
 // A line read far slower than speech (or padded with invented words) is not
 // usable: about 2.2 spoken characters per second is already very slow.
-export const speechTooLong = (text, seconds) => seconds > 2.5 + [...text.replace(/[\s.,!?…~"'“”‘’]/g, '')].length / 2.2;
+// Unhurried speech is about three syllables a second; a written pause (… or a dash) adds time.
+export const speechTooLong = (text, seconds) => seconds > 1.5 + [...text.replace(/[\s.,!?…~"'“”‘’—-]/g, '')].length / 3 + 0.8 * (text.match(/…|\.{3}|—/g) || []).length;
 
 // How closely what was heard matches the written line, 0 to 1. Spacing,
 // punctuation and the way numbers are written are ignored; extra words

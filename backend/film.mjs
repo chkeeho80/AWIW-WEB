@@ -20,7 +20,7 @@ const LIVE = new Set(['running', 'stopping']);
 const PENDING_OPERATION = new Set(['preparing', 'speaking', 'generating', 'assembling', 'stopping']);
 const MAX_BYTES = 8 * 1024 * 1024;
 const GUIDE_MIN_SECONDS = 2, GUIDE_MAX_SECONDS = 15;
-const DEFAULT_SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b', SPEECH_ATTEMPTS = 3;
+const DEFAULT_SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b', SPEECH_ATTEMPTS = 3, SPEECH_CHECK = 2;
 const clone = value => structuredClone(value);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -254,15 +254,15 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       finally { await unlink(raw).catch(() => {}); }
       duration = wavDuration(await readFile(target));
       if (duration < 0.2) { if (attempt + 1 < SPEECH_ATTEMPTS) continue; if (!best) throw fail(409, `The line for ${speaker} came out silent. Choose another voice or wording.`); break; }
-      const long = speechTooLong(shot.line.text, duration), heard = long ? null : await hear(target, base.language, signal);
+      const long = speechTooLong(shot.line.text, duration), heard = await hear(target, base.language, signal);
       const score = heard === null ? null : speechMatch(shot.line.text, heard), ok = !long && (score === null || score >= FILM_SPEECH_MATCH);
-      const rank = long ? -1 : score ?? 0.5;
+      const rank = (score ?? 0.5) - (long ? 0.5 : 0);
       if (!best || rank > best.rank) { best = { rank, duration, long, heard, score, ok, bytes: await readFile(target) }; }
       if (ok) break;
     }
-    if (best.long) throw fail(409, `The line for ${speaker} was read as ${best.duration.toFixed(1)} seconds, far longer than its words. Shorten its voice direction or choose another voice.`, 'film_speech_too_long');
+    if (best.long && !(best.score >= FILM_SPEECH_MATCH)) throw fail(409, `The line for ${speaker} was read as ${best.duration.toFixed(1)} seconds, far longer than its words. Shorten its voice direction or choose another voice.`, 'film_speech_too_long');
     await writeFile(target, best.bytes);
-    return { key, file, duration: Number(best.duration.toFixed(3)), lead: FILM_LINE_LEAD_SECONDS,
+    return { key, file, duration: Number(best.duration.toFixed(3)), lead: FILM_LINE_LEAD_SECONDS, check: SPEECH_CHECK,
       ...(best.score === null ? {} : { heard: String(best.heard).slice(0, 600), match: best.score, ok: best.ok }) };
   }
   // Writes down what a spoken line actually says. Returns null when no
@@ -299,12 +299,12 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       if (!shot?.line) continue; const sound = filmShotSound(work, shot); if (!['voice', 'narration'].includes(sound)) continue;
       let audio = currentSpeech(work, shot);
       if (!audio || !(await stat(speechFile(audio)).catch(() => null))?.isFile()) audio = await speak(work, shot, signal);
-      else if (audio.match === undefined) {
+      else if (audio.check !== SPEECH_CHECK) {
         // A line recorded before lines were listened to: check it now, and
         // read it again only when it does not say its words.
         const heard = await hear(speechFile(audio), filmVoiceFor(work, shot)?.language || work.story.language, signal);
         if (heard !== null) { const match = speechMatch(shot.line.text, heard);
-          audio = match >= FILM_SPEECH_MATCH ? { ...audio, heard: heard.slice(0, 600), match, ok: true } : await speak(work, shot, signal); }
+          audio = match >= FILM_SPEECH_MATCH && !speechTooLong(shot.line.text, audio.duration) ? { ...audio, heard: heard.slice(0, 600), match, ok: true, check: SPEECH_CHECK } : await speak(work, shot, signal); }
       }
       const needed = audio.lead + audio.duration + FILM_LINE_TAIL_SECONDS, limit = sound === 'voice' ? Math.min(GUIDE_MAX_SECONDS, maxShotSeconds(work, recipe)) : maxShotSeconds(work, recipe);
       if (needed > limit + 1e-6) throw fail(409, `Shot ${row.label}: the line takes ${audio.duration.toFixed(1)} seconds to say, longer than one shot can hold. Split it across two shots.`, 'film_line_too_long');
