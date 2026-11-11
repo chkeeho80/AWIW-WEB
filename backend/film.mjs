@@ -299,6 +299,13 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       if (!shot?.line) continue; const sound = filmShotSound(work, shot); if (!['voice', 'narration'].includes(sound)) continue;
       let audio = currentSpeech(work, shot);
       if (!audio || !(await stat(speechFile(audio)).catch(() => null))?.isFile()) audio = await speak(work, shot, signal);
+      else if (audio.match === undefined) {
+        // A line recorded before lines were listened to: check it now, and
+        // read it again only when it does not say its words.
+        const heard = await hear(speechFile(audio), filmVoiceFor(work, shot)?.language || work.story.language, signal);
+        if (heard !== null) { const match = speechMatch(shot.line.text, heard);
+          audio = match >= FILM_SPEECH_MATCH ? { ...audio, heard: heard.slice(0, 600), match, ok: true } : await speak(work, shot, signal); }
+      }
       const needed = audio.lead + audio.duration + FILM_LINE_TAIL_SECONDS, limit = sound === 'voice' ? Math.min(GUIDE_MAX_SECONDS, maxShotSeconds(work, recipe)) : maxShotSeconds(work, recipe);
       if (needed > limit + 1e-6) throw fail(409, `Shot ${row.label}: the line takes ${audio.duration.toFixed(1)} seconds to say, longer than one shot can hold. Split it across two shots.`, 'film_line_too_long');
       const duration = Math.max(shot.duration, Math.ceil(needed * 10) / 10);
