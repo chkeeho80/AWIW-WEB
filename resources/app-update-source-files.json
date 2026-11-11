@@ -3519,8 +3519,8 @@
     },
     {
       "path": "backend/workspace-recovery.mjs",
-      "sha256": "a7d3e15d59880b7aeaf95e3f46a88efadd0abf4d0551fb714619fc90c0dda58c",
-      "size": 6380,
+      "sha256": "e591b331d0fa808d8fb54937f2841e830e7bb0fbf4463472d484729eb2cee780",
+      "size": 6441,
       "text": true
     },
     {
