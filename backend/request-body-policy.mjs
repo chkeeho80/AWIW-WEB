@@ -12,6 +12,8 @@ export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postproce
   if (pathname.startsWith('/api/edit-video/')) return 1024 * 1024;
   if (/^\/api\/synavique\/rooms\/[a-zA-Z0-9-]+\/attachments\/[a-zA-Z0-9-]+\/chunks$/.test(pathname)) return 2 * 1024 * 1024;
   if (pathname.startsWith('/api/mcp/operations')) return 300 * 1024;
+  // A film is saved whole: hundreds of shots with their written directions.
+  if (pathname.startsWith('/api/film/')) return 4 * 1024 * 1024;
   if (pathname.startsWith('/api/director/') || pathname.startsWith('/api/music-video/')) return 1024 * 1024;
   if (['/api/video/ideas/runs', '/api/video/ideas/revisions', '/api/video/ideas/prompts'].includes(pathname)) return 128 * 1024;
 
