@@ -2607,8 +2607,8 @@
     },
     {
       "path": "backend/film-plan.mjs",
-      "sha256": "1f11be5765001e8ce1d1a916086ae0a39e60859dcbf914cf92fa5e56b46c3555",
-      "size": 22183,
+      "sha256": "bed501f9addcac045dc58adfa96fd013909cb7f6a8cee89bfb80129428501e17",
+      "size": 22471,
       "text": true
     },
     {
@@ -3938,6 +3938,12 @@
       "text": true
     },
     {
+      "path": "mcp/app-film-tools.mjs",
+      "sha256": "b5e724900053abde2c039c912eb41969f8fb4742ef33def58c417c9b8e8d677b",
+      "size": 23836,
+      "text": true
+    },
+    {
       "path": "mcp/app-image-transform-tools.mjs",
       "sha256": "abfa7e561721649d18994f33eec60901437917ef2624d1e6e8ea2dd3478a819f",
       "size": 3476,
@@ -3981,8 +3987,8 @@
     },
     {
       "path": "mcp/app-tools.mjs",
-      "sha256": "6f2a233282215bdcf5c3dcb1a93bbe248c2c96a0e288af391d7e6dac978713b9",
-      "size": 3444,
+      "sha256": "a2e7edd4542ba4c9b5ef3ca111c5f96e5b533f00429a99e7c86f7ecfd9fd7528",
+      "size": 3532,
       "text": true
     },
     {
@@ -4335,8 +4341,8 @@
     },
     {
       "path": "mcp/profiles.mjs",
-      "sha256": "05dfcd0cfe02c0c4bc75ae2eaa9f8ca95a218007780c6980247bce9396c5cec0",
-      "size": 19246,
+      "sha256": "7c9479a3a5facb0f6b12f7cf20c745bd293bd7c11a8a167d8f50f015fbd609cf",
+      "size": 19506,
       "text": true
     },
     {
