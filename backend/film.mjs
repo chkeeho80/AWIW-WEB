@@ -11,7 +11,7 @@ import { filmLayoutShot, compileFilmKeyframePrompt, filmCoverageCrop, compileFil
   normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
   filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline, filmStateShot } from './film-plan.mjs';
 import { judgeFilmTake, FILM_REVIEW, FILM_REVIEW_TEXT } from './film-review.mjs';
-import { filmBeats, filmBeatSettings, lintFilmBeats, judgeFilmBeat, FILM_BEAT, FILM_BEAT_MASTERS } from './film-beats.mjs';
+import { filmBeats, filmBeatSettings, lintFilmBeats, judgeFilmBeat, filmCastingSettings, filmCastingText, FILM_BEAT, FILM_BEAT_MASTERS } from './film-beats.mjs';
 import { findCuts, trimSpeechArgs, speechTooLong, speechMatch, speechMatches, FILM_SPEECH_MATCH, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, measurePeakVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
 
 const PREFIX = '/api/film';
@@ -60,7 +60,7 @@ const comparable = value => { const result = clone(value || {}); delete result.s
   for (const key of ['sourceId', 'lastSourceId', 'guideSourceId']) if (result[key] === '' || result[key] === undefined) delete result[key];
   return filmDigest(result); };
 
-export async function createFilm({ directory, videoProjects, videoCatalog, videoPreflight, videoSource, voice, readSpeech, readTake, readImage, faces, imageEdit, uploadAudio, resolveAudioFile, releaseMemory, videoGenerate, videoJob, videoCancel, ffmpegPath,
+export async function createFilm({ directory, videoProjects, videoCatalog, videoPreflight, videoSource, voice, readSpeech, readTake, readImage, faces, imageEdit, uploadAudio, resolveAudioFile, releaseMemory, videoGenerate, videoJob, videoCancel, readVoicePreset, ffmpegPath,
   onActivity = () => {}, pollMs = 1000, persistRename = rename, referenceMutation = task => task() } = {}) {
   if (!directory || !videoProjects || typeof videoCatalog !== 'function' || typeof videoPreflight !== 'function') throw new TypeError('Film needs the existing video services.');
   ffmpegPath ??= (await import('ffmpeg-static')).default;
@@ -221,6 +221,8 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     const work = owned(id), recipe = await recipeFor(work), worker = workers.get(id);
     return { id: work.id, revision: work.revision, operation: clone(work.operation || null), current: worker?.kind === 'clips' ? clone(worker.current) : null, queue: worker?.kind === 'clips' ? [...worker.queue] : [],
       voices: clone(work.voices || {}), issues: lintFilmBeats(work, { voices: work.voices || {} }),
+      casting: Object.fromEntries(Object.entries(work.casting || {}).map(([speaker, record]) => [speaker, { text: record.text, chosen: record.chosen || null,
+        candidates: (record.candidates || []).map(({ id: candidateId, fileIndex, seed, heard, ok }) => ({ id: candidateId, seed, heard: heard ?? null, ok: ok ?? null, url: clipUrl(work, { promptId: candidateId, fileIndex }) })) }])),
       films: Object.fromEntries(PASSES.filter(pass => work.films?.[pass]).map(pass => [pass, { ...clone(work.films[pass]), url: `${PREFIX}/works/${work.id}/film/${pass}` }])),
       beats: clipPlan(work, recipe).map(row => { const { scene, sceneIndex, shots, ...beat } = row;
         return { ...beat, sceneIndex, sceneTitle: scene.title, lines: shots.filter(shot => shot.line).map(shot => ({ shotId: shot.id, speaker: shot.line.speaker, text: shot.line.text })),
@@ -357,6 +359,106 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       throw error; }
   }
   const draftPhase = pass => pass === 'draft' ? 'rendering-drafts' : 'rendering-clips';
+  // ── Voice casting: candidates rendered by the video model itself, one per
+  // timbre seed, each saying neutral words. The chosen candidate's soundtrack
+  // becomes that speaker's reference voice in every clip.
+  const CASTING_SEEDS = [{ kind: 'default' }, { kind: 'shift', semitones: -2 }, { kind: 'shift', semitones: -3.5 }, { kind: 'shift', semitones: 2 }];
+  function castingSeed(value) {
+    if (!plain(value) || !['default', 'shift', 'preset', 'source'].includes(value.kind)) throw fail(400, 'Choose a voice seed: default, shift, preset or source.');
+    const semitones = value.semitones ?? 0;
+    if (!Number.isFinite(semitones) || Math.abs(semitones) > 8 || value.kind === 'shift' && !semitones) throw fail(400, 'Shift a voice by up to eight semitones.');
+    if (value.kind === 'preset' && !/^[a-z0-9][a-z0-9-]{0,79}$/.test(value.presetId || '')) throw fail(400, 'Choose a bundled recorded voice.');
+    if (value.kind === 'source') identifier(value.sourceId, 'voice reference');
+    return { kind: value.kind, ...(semitones ? { semitones } : {}), ...(value.kind === 'preset' ? { presetId: value.presetId } : {}), ...(value.kind === 'source' ? { sourceId: value.sourceId } : {}) };
+  }
+  // A recording as a reference voice: leading silence removed, at most 12
+  // seconds, optionally raised or lowered (a different-sounding person).
+  async function referenceVoice(work, input, name, semitones, signal) {
+    const output = join(clipRoot, `${randomUUID()}.wav`), rate = Math.round(48000 * 2 ** ((semitones || 0) / 12));
+    try {
+      await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-af', `aresample=48000${semitones ? `,asetrate=${rate},aresample=48000` : ''},silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.1`, '-t', '12', output], { signal });
+      const source = await videoSource(work.environmentId, { dataUrl: 'data:audio/wav;base64,' + (await readFile(output)).toString('base64'), mediaType: 'audio', name });
+      if (!ID.test(source?.id || '')) throw fail(502, 'The reference voice could not be stored.');
+      return source.id;
+    } finally { await rm(output, { force: true }).catch(() => {}); }
+  }
+  async function takeFile(work, candidate) { const file = join(clipRoot, `${randomUUID()}.mp4`); await writeFile(file, await readTake(work.environmentId, candidate.id, candidate.fileIndex), { flag: 'wx', mode: 0o600 }); return file; }
+  async function renderOnce(work, settings, draft, signal, worker, label) {
+    if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(work.environmentId)).catch(() => {});
+    const started = Date.now(), submitted = await videoGenerate(work.environmentId, settings), promptId = submitted?.prompt_id || submitted?.job?.promptId;
+    if (!ID.test(promptId || '')) throw fail(502, 'The clip could not be submitted.');
+    worker.current = { ...label, promptId, startedAt: stamp() };
+    const stop = () => Promise.resolve(videoCancel?.(work.environmentId, promptId)).catch(() => {}), limit = (expectedSeconds(settings, draft) * 2.5 + 60) * 1000;
+    for (;;) {
+      try { await delay(Math.max(250, pollMs * 2), undefined, { signal }); } catch (error) { await stop(); throw error; }
+      const job = await videoJob(work.environmentId, promptId);
+      if (['complete', 'failed', 'canceled'].includes(job?.status)) return { job, promptId, seconds: Math.round((Date.now() - started) / 1000) };
+      if (Date.now() - started > limit) { await stop(); return { job: { status: 'stalled' }, promptId, seconds: Math.round((Date.now() - started) / 1000) }; }
+    }
+  }
+  async function castVoices(id, body) {
+    const expected = revision(body), speaker = body.speaker, first = owned(id);
+    if (Object.keys(body).some(key => !['revision', 'speaker', 'seeds', 'text'].includes(key))) throw fail(400, 'Choose the speaker and, if needed, the voice seeds and the words.');
+    if (speaker !== FILM_NARRATOR && !first.cast.some(row => row.id === speaker)) throw fail(400, "Choose one of this film's cast members or its narrator.");
+    if (body.seeds !== undefined && (!Array.isArray(body.seeds) || !body.seeds.length || body.seeds.length > 8)) throw fail(400, 'Choose one to eight voice seeds.');
+    const seeds = (body.seeds ?? CASTING_SEEDS).map(castingSeed), words = filmCastingText(first, typeof body.text === 'string' ? body.text.slice(0, 400) : '');
+    if (typeof videoGenerate !== 'function' || typeof videoJob !== 'function' || typeof readTake !== 'function' || typeof videoSource !== 'function') throw fail(503, 'Voice casting needs the existing Video composer.');
+    if (busyWork(id)) throw fail(409, 'This film already has an active operation.', 'film_busy');
+    const controller = new AbortController(), signal = controller.signal, worker = { kind: 'casting', controller, promise: null, queue: seeds.map((seed, index) => index + 1), current: null }; workers.set(id, worker);
+    try {
+      const admitted = await update(id, work => { work.operation = { id: randomUUID(), status: 'preparing', phase: 'preparing', speaker, startedAt: stamp(), failures: [] };
+        work.casting = { ...(work.casting || {}), [speaker]: { text: words, chosen: null, candidates: [] } }; }, { expected });
+      const recipe = await admit(admitted);
+      worker.promise = (async () => {
+        try {
+          await update(id, next => { next.operation.status = 'generating'; next.operation.phase = 'casting-voices'; }, { bump: false }); notify(owned(id));
+          let base = null; // the model's own voice for this speaker: what shifted seeds are made from
+          for (const [index, seed] of seeds.entries()) {
+            check(signal); worker.queue = worker.queue.filter(value => value !== index + 1);
+            try {
+              const work = owned(id); let voiceSourceId;
+              if (seed.kind === 'source') voiceSourceId = seed.sourceId;
+              else if (seed.kind === 'preset') { if (typeof readVoicePreset !== 'function') throw fail(503, 'Bundled recorded voices are unavailable.');
+                const file = join(clipRoot, `${randomUUID()}.wav`);
+                try { await writeFile(file, await readVoicePreset(seed.presetId), { flag: 'wx', mode: 0o600 }); voiceSourceId = await referenceVoice(work, file, `Film voice seed ${seed.presetId}.wav`, seed.semitones, signal); }
+                finally { await rm(file, { force: true }).catch(() => {}); } }
+              else if (seed.kind === 'shift') { if (!base) throw fail(409, 'A shifted voice is made from the default voice; put the default seed before it.');
+                const file = await takeFile(work, base);
+                try { voiceSourceId = await referenceVoice(work, file, `Film voice seed ${seed.semitones > 0 ? '+' : ''}${seed.semitones}.wav`, seed.semitones, signal); } finally { await rm(file, { force: true }).catch(() => {}); } }
+              const settings = filmCastingSettings(work, speaker, recipe, { text: words, voiceSourceId }); settings.seed = (Number.isSafeInteger(settings.seed) ? settings.seed : 0) + 7 + index;
+              const { job, promptId, seconds } = await renderOnce(work, settings, true, signal, worker, { speaker, candidate: index + 1 }), fileIndex = videoIndex(job);
+              if (fileIndex < 0) throw fail(409, 'The casting clip did not finish.');
+              const candidate = { id: promptId, fileIndex, seed, ...(voiceSourceId ? { seedSourceId: voiceSourceId } : {}), seconds };
+              if (typeof voice?.putSource === 'function') { const file = await takeFile(work, candidate), wav = file + '.wav';
+                try { await runFfmpeg(ffmpegPath, ['-y', '-i', file, '-vn', '-ac', '1', '-ar', '16000', wav], { signal }); candidate.heard = await hear(wav, work.story.language, signal);
+                  if (typeof candidate.heard === 'string') candidate.ok = speechMatches(words, candidate.heard); }
+                catch (error) { if (signal.aborted || error.name === 'AbortError') throw error; }
+                finally { await rm(wav, { force: true }).catch(() => {}); await rm(file, { force: true }).catch(() => {}); } }
+              if (seed.kind === 'default') base = candidate;
+              await update(id, next => { next.casting[speaker].candidates.push(candidate); }, { bump: false });
+            } catch (error) { if (signal.aborted || error.name === 'AbortError') throw error;
+              await update(id, next => { next.operation.failures.push({ candidate: index + 1, message: String(error.message || error).slice(0, 300) }); }, { bump: false }); }
+            worker.current = null; notify(owned(id));
+          }
+          await update(id, next => { next.operation = { ...next.operation, status: 'complete', finishedAt: stamp() }; }, { bump: false });
+        } catch (error) { const stopped = signal.aborted || error.name === 'AbortError';
+          await update(id, next => { next.operation = { ...next.operation, status: stopped ? 'canceled' : 'failed', ...(stopped ? {} : { error: String(error.message || error).slice(0, 600) }), finishedAt: stamp() }; }, { bump: false }).catch(() => {});
+        } finally { workers.delete(id); try { notify(owned(id)); } catch {} }
+      })();
+      return clips(id);
+    } catch (error) { workers.delete(id);
+      await update(id, next => { if (PENDING_OPERATION.has(next.operation?.status)) next.operation = { ...next.operation, status: 'failed', error: String(error.message || error).slice(0, 600), finishedAt: stamp() }; }, { bump: false }).catch(() => {});
+      throw error; }
+  }
+  async function chooseVoice(id, body) {
+    const work = owned(id), candidate = work.casting?.[body.speaker]?.candidates?.find(item => item.id === body.candidateId);
+    if (!candidate) throw fail(404, 'Choose one of the rendered voice candidates.');
+    if (busyWork(id)) throw fail(409, 'This film already has an active operation.', 'film_busy');
+    const file = await takeFile(work, candidate); let sourceId;
+    try { sourceId = await referenceVoice(work, file, `Film voice ${body.speaker}.wav`, 0); } finally { await rm(file, { force: true }).catch(() => {}); }
+    await update(id, next => { next.voices = { ...(next.voices || {}), [body.speaker]: sourceId }; next.casting[body.speaker].chosen = candidate.id; }, { expected: body.revision === undefined ? undefined : revision(body) });
+    return clips(id);
+  }
   async function openFilm(id, pass) {
     const record = owned(id).films?.[passOf(pass)];
     if (!record || !/^[A-Za-z0-9_.-]{1,200}$/.test(record.file || '')) throw fail(404, 'This pass has not been assembled yet.');
@@ -869,7 +971,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     if (speech && ['GET', 'HEAD'].includes(method)) return { file: await run(() => openSpeech(speech[1], speech[2])) };
     const film = path.match(/^\/api\/film\/works\/([A-Za-z0-9_-]+)\/film\/(draft|final)$/);
     if (film && ['GET', 'HEAD'].includes(method)) return { file: await run(() => openFilm(film[1], film[2])) };
-    const match = path.match(/^\/api\/film\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(generate|stop|save|take|outline|beats|free|clips|produce|voices))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/film\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(generate|stop|save|take|outline|beats|free|clips|produce|voices|casting|cast))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: await run(list) };
     if (!id && !action && method === 'POST') return { status: 201, data: await run(() => create(body)) };
@@ -877,8 +979,8 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     if (id && !action && method === 'POST') return { data: await run(() => save(id, body)) };
     if (id && action === 'outline' && method === 'GET') return { data: await run(() => outline(id)) };
     if (id && action === 'clips' && method === 'GET') return { data: await run(() => clips(id)) };
-    if (id && action && method === 'POST') return { ...(['generate', 'save', 'produce'].includes(action) ? { status: 202 } : {}),
-      data: await run(() => ({ generate: () => produce(id, body), stop: () => stop(id), save: () => saveFilm(id, body), take: () => selectTake(id, body), beats: () => beats(id, body), free: () => free(id), produce: () => produceClips(id, body), voices: () => setVoices(id, body) }[action])()) };
+    if (id && action && method === 'POST') return { ...(['generate', 'save', 'produce', 'casting'].includes(action) ? { status: 202 } : {}),
+      data: await run(() => ({ generate: () => produce(id, body), stop: () => stop(id), save: () => saveFilm(id, body), take: () => selectTake(id, body), beats: () => beats(id, body), free: () => free(id), produce: () => produceClips(id, body), voices: () => setVoices(id, body), casting: () => castVoices(id, body), cast: () => chooseVoice(id, body) }[action])()) };
     throw fail(405, 'This film action does not support that method.');
   }
   return { handle, list: () => run(list), create: body => run(() => create(body)), get: id => run(() => get(id)), save: (id, body) => run(() => save(id, body)), outline: id => run(() => outline(id)),

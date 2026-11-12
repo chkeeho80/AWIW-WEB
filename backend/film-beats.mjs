@@ -156,3 +156,33 @@ export function judgeFilmBeat({ beat, cuts = null, heard = null }) {
   }
   return { ok: !issues.some(issue => !issue.advisory), issues };
 }
+
+// Voice casting. A candidate is the speaker saying a few neutral sentences in
+// one plain shot; the words must have nothing to do with the story, because a
+// reference clip whose words resemble a line gets its own words repeated.
+export const FILM_CASTING_TEXT = Object.freeze({ Korean: '안녕하세요. 만나서 반갑습니다. 요즘은 아침마다 동네 공원을 한 바퀴씩 돌고 있어요.',
+  English: 'Hello, it is good to meet you. These days I take a slow walk around the park every morning.' });
+export const filmCastingText = (work, text) => String(text || '').trim() || FILM_CASTING_TEXT[work.story.language] || FILM_CASTING_TEXT.English;
+export function filmCastingReferences(work, speaker) {
+  if (speaker === FILM_NARRATOR) { const place = work.locations.flatMap(row => row.references)[0] || work.cast.flatMap(row => row.references)[0]; return { member: null, pictures: place ? [{ sourceId: place.sourceId }] : [] }; }
+  const member = work.cast.find(row => row.id === speaker) || null;
+  return { member, pictures: (member?.references || []).slice(0, FILM_BEAT.castPictures).map(reference => ({ sourceId: reference.sourceId })) };
+}
+export function compileFilmCastingPrompt(work, speaker, { text, voiceSourceId } = {}) {
+  const { member, pictures } = filmCastingReferences(work, speaker), tags = pictures.map((picture, index) => `<Picture ${index + 1}>`), spoken = `<d>[${work.story.language}] ${filmCastingText(work, text)}</d>`;
+  const parts = [`[reference generation${voiceSourceId ? ' + audio reference' : ''}] ${sentence(work.story.style.trim() || FILM_DEFAULT_STYLE)}`];
+  if (member) parts.push(`<Subject 1> is ${member.name}${member.description.trim() ? `, ${member.description.trim().replace(/[.\s]+$/, '')}` : ''}${tags.length ? `, shown in ${list(tags)}: keep exactly this face, hair and build` : ''}.`);
+  else if (tags.length) parts.push(`${tags[0]} shows a quiet place.`);
+  if (voiceSourceId) parts.push(`<Audio 1> is the voice-timbre reference for ${member ? '<Subject 1>' : 'the unseen narrator'} (S1). Only the voice timbre is referenced; no words of the reference audio are repeated.`);
+  parts.push(member ? `[Shot 1] Medium close-up, locked-off static camera, one continuous shot. <Subject 1> (S1) is alone in a quiet plain place, facing the camera, and speaks calmly and naturally: ${spoken}`
+    : `[Shot 1] Wide shot, locked-off static camera, one continuous shot of the quiet place${tags.length ? ` in ${tags[0]}` : ''}; nobody is seen speaking. Over the picture, an unseen narrator (S1) who never appears speaks as a voice-over, calmly and naturally: ${spoken}`);
+  parts.push(`Sound: only this one voice, clear and close, with almost no background noise. No music. ${FILM_BEAT_NO_TEXT}`);
+  return parts.join('\n');
+}
+// A casting clip is always a draft: only its sound matters.
+export function filmCastingSettings(work, speaker, recipe, { text, voiceSourceId } = {}) {
+  const spoken = filmCastingText(work, text), seconds = Math.max(6, Math.min(12, [...spoken.replace(/[^\p{L}\p{N}]/gu, '')].length / 5 + 3));
+  return { ...structuredClone(work.settings), width: half(work.settings.width), height: half(work.settings.height), mode: 'reference', prompt: compileFilmCastingPrompt(work, speaker, { text, voiceSourceId }),
+    frames: filmShotFrames(seconds, work.settings.fps || 24, recipe), referenceSourceIds: filmCastingReferences(work, speaker).pictures.map(picture => picture.sourceId), referenceVideoSourceIds: [],
+    referenceAudioSourceIds: voiceSourceId ? [voiceSourceId] : [], generateAudio: true };
+}
