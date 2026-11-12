@@ -105,8 +105,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   let copies = {};
   function absorb(data) { if (!s.board || data.id && data.id !== s.board.id) return; for (const key of ['results', 'state', 'files', 'revision']) if (data[key] !== undefined) s.board[key] = data[key]; }
   // The canvas as the server has it now — after it was changed in another window, or by something other than this screen.
+  // (An AI box whose cards are all gone closes.)
   async function reloadBoard() { const id = s.board.id, data = await request('/api/canvas/boards/' + encodeURIComponent(id)); if (!host || s.board?.id !== id) return;
-    s.board = data; s.asks.items = data.asks || []; if (s.ai) s.ai.cardIds = s.ai.cardIds.filter(key => data.nodes.some(node => node.id === key)); ai.key = ''; s.dirty = false; copies = {}; s.history = []; s.picked = new Set([...s.picked].filter(key => byId(key))); s.wire = ''; barKey = toolKey = topKey = ''; paint(true); }
+    s.board = data; s.asks.items = data.asks || []; if (s.ai?.cardIds.length) { s.ai.cardIds = s.ai.cardIds.filter(key => data.nodes.some(node => node.id === key)); if (!s.ai.cardIds.length) s.ai = null; } ai.key = ''; s.dirty = false; copies = {}; s.history = []; s.picked = new Set([...s.picked].filter(key => byId(key))); s.wire = ''; barKey = toolKey = topKey = ''; paint(true); }
   function touch() { s.dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(() => void flush().catch(report), 700); }
   async function flush() {
     clearTimeout(saveTimer); if (saving) await saving.catch(() => {});
