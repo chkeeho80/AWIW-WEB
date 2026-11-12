@@ -24,6 +24,7 @@ const ANSWER = [
   '  {"op":"add","kind":"text","ref":"name","title":"…","text":"…"}',
   '  {"op":"add","kind":"image","ref":"name","title":"…","prompt":"…","ratio":"16:9","from":["card id or ref"]}',
   '  {"op":"add","kind":"video","ref":"name","title":"…","prompt":"…","ratio":"16:9","seconds":5,"start":true,"from":["card id or ref"]}',
+  '  {"op":"add","kind":"video","ref":"name","title":"…","mode":"join","from":["first video card","second video card"]}   (joins those videos, in that order, into one; add a sound card to from to lay music or a narration under it)',
   '  {"op":"add","kind":"audio","ref":"name","title":"…","mode":"voice","prompt":"the words to say","voiceId":"optional recorded voice"}',
   '  {"op":"add","kind":"audio","ref":"name","title":"…","mode":"music","prompt":"the musical style","lyrics":"optional","seconds":60}',
   '  {"op":"add","kind":"character","ref":"name","characterId":"one of the characters listed below"}',

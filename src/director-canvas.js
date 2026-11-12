@@ -153,7 +153,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (node.kind === 'text') body = `<textarea class="dc-words" data-dc-text spellcheck="false" placeholder="${esc(tr('textPlaceholder'))}">${esc(node.text || '')}</textarea>`;
     else if (node.kind === 'audio') body = `<div class="dc-sound${value?.status === 'failed' ? ' is-failed' : ''}">${shown ? `<span class="dc-sound-kind">${ICON.audio}${esc(tr(node.mode === 'music' ? 'music' : 'voice'))}</span><audio class="dc-audio" src="${esc(shown.url)}" controls preload="metadata"></audio>` : wait || empty(tr(node.mode === 'music' ? 'emptyMusic' : 'emptyVoice'))}${shown ? wait : ''}</div>`;
     else { const inner = shown ? (shown.kind === 'video' ? `<video class="dc-media" src="${esc(shown.url)}#t=0.1" preload="metadata" playsinline loop ${single ? 'controls' : 'muted'}></video>` : `<img class="dc-media" src="${esc(shown.url)}" alt="" draggable="false">`)
-        : wait ? '' : empty(tr(node.kind === 'image' ? 'emptyImage' : 'emptyVideo'));
+        : wait ? '' : empty(tr(node.kind === 'image' ? 'emptyImage' : node.mode === 'join' ? 'emptyJoin' : 'emptyVideo'));
       body = `<div class="dc-frame${value?.status === 'failed' ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>`; }
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
@@ -206,6 +206,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         + (music ? `<select class="dc-select" data-dc-field="seconds" aria-label="${esc(tr('length'))}">${[30, 60, 120, 180].map(n => option(n, tr('seconds', { n }), node.seconds || 60)).join('')}</select>`
           : `<select class="dc-select" data-dc-field="voiceId" aria-label="${esc(tr('voice'))}">${option('', tr('voiceDefault'), node.voiceId || '')}${s.voices.map(row => option(row.id, row.label, node.voiceId || '')).join('')}</select>`)
         + `<span class="dc-grow"></span>${run}</div>`; }
+    const way = node.kind === 'video' ? `<select class="dc-select" data-dc-field="mode" aria-label="${esc(tr('makeWay'))}" title="${esc(tr('makeWay'))}">${option('make', tr('modeMake'), node.mode === 'join' ? 'join' : 'make')}${option('join', tr('modeJoin'), node.mode === 'join' ? 'join' : 'make')}</select>` : '';
+    // A joining card makes nothing new: the videos wired into it play one after another, in the order shown here.
+    if (node.mode === 'join' && node.kind === 'video') { const clips = ins.filter(row => row.kind === 'video'), beds = ins.filter(row => row.kind === 'audio');
+      const rows = clips.map((row, index) => `<li class="dc-join-row"><b>${index + 1}</b><span class="dc-ico">${ICON.video}</span><span class="dc-join-name${media(row) ? '' : ' is-empty'}">${esc(titleOf(row))}</span>${button('join-move', '', { icon: '↑', title: tr('joinUp'), value: row.id + '|-1', off: index === 0 })}${button('join-move', '', { icon: '↓', title: tr('joinDown'), value: row.id + '|1', off: index === clips.length - 1 })}</li>`).join('')
+        + beds.map(row => `<li class="dc-join-row is-bed"><b>♪</b><span class="dc-ico">${ICON.audio}</span><span class="dc-join-name${media(row) ? '' : ' is-empty'}">${esc(titleOf(row))}</span></li>`).join('');
+      return `${rows ? `<ol class="dc-join">${rows}</ol>` : ''}<p class="dc-note">${esc(tr(clips.length ? 'joinNote' : 'joinEmpty'))}</p>${failed}<div class="dc-bar-row">${way}${button('add-input', tr('reference'), { icon: '+', cls: 'dc-ghost', value: node.id })}<span class="dc-grow"></span>${busy ? run : button('run', tr(has ? 'joinAgain' : 'joinRun'), { icon: ICON.run, cls: 'dc-run', value: node.id })}</div>`; }
     const model = node.kind === 'video' ? `<span class="dc-pill">${pictures || ins.some(row => row.kind === 'video' && media(row)) ? 'FastH3 Omni' : 'MiniMax H3'}</span>` : pictures ? `<span class="dc-pill">${esc(tr('editModel'))}</span>`
       : `<select class="dc-select" data-dc-field="recipeId" aria-label="${esc(tr('model'))}">${(s.recipes.length ? s.recipes : [{ id: 'krea2-turbo', name: 'Krea2 Turbo' }]).map(row => option(row.id, row.name, node.recipeId || 'krea2-turbo')).join('')}</select>`;
     const ratio = node.kind === 'image' && pictures ? '' : `<select class="dc-select" data-dc-field="ratio" aria-label="${esc(tr('ratio'))}">${Object.keys(RATIOS).map(name => option(name, name, node.ratio || '16:9')).join('')}</select>`;
@@ -213,7 +219,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const start = node.kind === 'video' && ins.some(row => row.kind === 'image' && media(row)) ? `<label class="dc-check"><input type="checkbox" data-dc-field="start"${node.start !== false ? ' checked' : ''}><span>${esc(tr('startFrom'))}</span></label>` : '';
     const note = failed || (node.kind === 'video' && !pictures ? `<p class="dc-note">${esc(tr('videoFromWords'))}</p>` : node.kind === 'image' && pictures ? `<p class="dc-note">${esc(tr(pictures > 1 ? 'editNoteTwo' : 'editNote'))}</p>` : '');
     return `${top}<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea>${note}`
-      + `<div class="dc-bar-row">${model}${ratio}${length}${start}<span class="dc-grow"></span>${run}</div>`;
+      + `<div class="dc-bar-row">${way}${model}${ratio}${length}${start}<span class="dc-grow"></span>${run}</div>`;
   }
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
     const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && !holds(node) && !s.ai?.cardIds.includes(node.id);
@@ -225,7 +231,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const one = nodes.length === 1 ? nodes[0] : null, shown = one && one.kind !== 'text' ? media(one) : null, group = s.board.groups.find(row => row.nodeIds.length === nodes.length && row.nodeIds.every(id => s.picked.has(id)));
     const key = JSON.stringify([nodes.map(node => node.id), shown?.key, group?.id]); if (key !== toolKey) { toolKey = key;
       tool.innerHTML = (shown?.kind === 'image' ? button('next-image', tr(one.kind === 'character' ? 'personPicture' : 'changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + '<span class="dc-divider"></span>' : '')
-        + button('ask', tr('askAi'), { icon: ICON.ai }) + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
+        + (nodes.length > 1 && nodes.every(node => node.kind === 'video' && media(node)) ? button('join', tr('joinTool'), { icon: ICON.video }) + '<span class="dc-divider"></span>' : '') + button('ask', tr('askAi'), { icon: ICON.ai }) + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
         + (shown ? `<a class="dc-btn" href="${esc(shown.url)}" download="${esc(titleOf(one))}">${ICON.down}<span>${esc(tr('download'))}</span></a>` : '') + button('delete', tr('remove'), { icon: ICON.trash, cls: 'is-danger' }); }
     tool.hidden = false; }
   function paintMenu() { const menu = host?.querySelector('[data-dc-menu]'); if (!menu) return; if (!s.menu) { menu.hidden = true; return; }
@@ -320,7 +326,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     s.board.groups.push({ id: uid(), name: '', nodeIds }); touch(); paint(); }
   // Making again keeps what was made: the server puts the new one down as its own card just below, fed by the same cards.
   async function run(id) { const node = byId(id); if (!node || node.kind === 'text' || working(node)) return;
-    if (!(node.prompt || '').trim() && !inputs(node).some(row => row.kind === 'text' && (row.text || '').trim())) { toast(tr('needWords'), 'error'); host.querySelector('[data-dc-prompt]')?.focus(); return; }
+    if (node.mode === 'join' && node.kind === 'video') { if (!inputs(node).some(row => row.kind === 'video')) { toast(tr('joinEmpty'), 'error'); return; } }
+    else if (!(node.prompt || '').trim() && !inputs(node).some(row => row.kind === 'text' && (row.text || '').trim())) { toast(tr('needWords'), 'error'); host.querySelector('[data-dc-prompt]')?.focus(); return; }
     s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id }); if (!host || s.board?.id !== data.id) return;
     for (const key of ['nodes', 'wires', 'groups', 'layoutRevision']) s.board[key] = data[key]; absorb(data); s.history = [];
     if (data.madeCardId && data.madeCardId !== id) s.picked = new Set([data.madeCardId]); paint(); schedule(); }
@@ -398,13 +405,20 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'next-image' || name === 'next-video') { const source = byId(value), kind = name === 'next-image' ? 'image' : 'video'; return addNode(kind, beside(source, 'out', kind), { from: { id: value, side: 'out' } }); }
     if (name === 'run') return run(value);
     if (name === 'stop') return stop(value);
+    // Several picked videos become one: a joining card to their right, fed in reading order (rows from the top, each from the left), joined at once.
+    if (name === 'join') { const clips = [...s.picked].map(byId).filter(node => node?.kind === 'video' && media(node)).sort((a, b) => a.y - b.y), lines = []; if (clips.length < 2) return;
+      for (const node of clips) { const line = lines.find(row => Math.abs(row[0].y - node.y) < 120); if (line) line.push(node); else lines.push([node]); }
+      const order = lines.flatMap(line => line.sort((a, b) => a.x - b.x)), last = order.reduce((far, node) => node.x + node.w > far.x + far.w ? node : far), made = addNode('video', beside(last, 'out', 'video'), { props: { mode: 'join', title: tr('joinTitle'), ratio: order[0].ratio || '16:9' } });
+      for (const node of order) s.board.wires.push({ id: uid(), from: node.id, to: made.id }); touch(); paint(); return run(made.id); }
+    if (name === 'join-move') { const [from, step] = value.split('|'), to = [...s.picked][0], mine = s.board.wires.filter(wire => wire.to === to && byId(wire.from)?.kind === 'video'), at = mine.findIndex(wire => wire.from === from), other = mine[at + Number(step)]; if (at < 0 || !other) return;
+      checkpoint(); const i = s.board.wires.indexOf(mine[at]), j = s.board.wires.indexOf(other); [s.board.wires[i], s.board.wires[j]] = [s.board.wires[j], s.board.wires[i]]; touch(); return paint(); }
     if (name === 'duplicate') return duplicatePicked();
     if (name === 'group') return groupPicked();
     if (name === 'ungroup') { checkpoint(); s.board.groups = s.board.groups.filter(group => group.id !== value); touch(); return paint(); }
     if (name === 'delete') return removePicked();
   }
   function field(target) { const node = byId([...s.picked][0]); if (!node) return; const name = target.dataset.dcField;
-    if (name === 'start') node.start = target.checked; else if (name === 'seconds') node.seconds = Number(target.value) || 5; else if (name === 'mode') node.mode = target.value === 'music' ? 'music' : 'voice'; else if (name === 'voiceId') { if (target.value) node.voiceId = target.value; else delete node.voiceId; } else if (name === 'ratio') { node.ratio = target.value; if (!media(node)) delete node.size; } else if (name === 'recipeId') node.recipeId = target.value;
+    if (name === 'start') node.start = target.checked; else if (name === 'seconds') node.seconds = Number(target.value) || 5; else if (name === 'mode') { if (node.kind === 'video') { if (target.value === 'join') node.mode = 'join'; else delete node.mode; } else node.mode = target.value === 'music' ? 'music' : 'voice'; } else if (name === 'voiceId') { if (target.value) node.voiceId = target.value; else delete node.voiceId; } else if (name === 'ratio') { node.ratio = target.value; if (!media(node)) delete node.size; } else if (name === 'recipeId') node.recipeId = target.value;
     touch(); paint(); }
 
   // --- boards -------------------------------------------------------------------

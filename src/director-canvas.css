@@ -168,3 +168,12 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-item.dc-item-ai { color:var(--dc-accent); }
 .dc-ai-sound svg { width:22px; height:22px; }
 .dc-ai-thread { max-height:320px; }
+/* a joining card: the order of its clips */
+.dc-join { display:flex; flex-direction:column; gap:4px; max-height:260px; margin:0; padding:0; overflow-y:auto; list-style:none; }
+.dc-join-row { display:flex; align-items:center; gap:8px; min-height:30px; padding:0 4px 0 8px; border-radius:9px; background:rgb(127 127 127 / .12); color:var(--dc-ink); font-size:12.5px; }
+.dc-join-row b { min-width:16px; color:var(--dc-soft); font-weight:600; font-variant-numeric:tabular-nums; text-align:center; }
+.dc-join-row.is-bed { background:transparent; box-shadow:inset 0 0 0 1px var(--dc-line); }
+.dc-join-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dc-join-name.is-empty { color:var(--dc-soft); font-style:italic; }
+.dc-join-row .dc-btn { width:26px; height:24px; padding:0; border-color:transparent; background:transparent; }
+.dc-join-row .dc-btn:disabled { opacity:.25; cursor:default; }
