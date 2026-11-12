@@ -207,7 +207,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
   // clip the runtime is asked to release its memory, the clip is submitted and
   // watched, the finished take is checked (where it cut, what was said) and
   // made again when it fails, and the scene's layout picture is taken from it.
-  const CLIP_TAKES = 3, PASSES = ['draft', 'final'];
+  const CLIP_TAKES = 3, CLIP_KEEP = 8, CAST_KEEP = 8, PASSES = ['draft', 'final'];
   const passOf = value => { if (!PASSES.includes(value)) throw fail(400, 'Choose the draft or the final pass.'); return value; };
   const videoIndex = job => job?.status === 'complete' ? (job.files || []).findIndex(file => /\.(mp4|webm|mov)$/i.test(file.filename || '')) : -1;
   // A rough render time, only to tell a stalled runtime from a busy one.
@@ -228,7 +228,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
   const clipUrl = (work, take) => take?.promptId && Number.isSafeInteger(take.fileIndex) ? `/api/comfy/environments/${encodeURIComponent(work.environmentId)}/output?promptId=${encodeURIComponent(take.promptId)}&index=${take.fileIndex}` : null;
   async function clips(id) {
     const work = owned(id), recipe = await recipeFor(work), worker = workers.get(id);
-    return { id: work.id, revision: work.revision, operation: clone(work.operation || null), current: ['clips', 'casting'].includes(worker?.kind) ? clone(worker.current) : null, queue: ['clips', 'casting'].includes(worker?.kind) ? [...worker.queue] : [],
+    return { id: work.id, revision: work.revision, canvas: clone(work.canvas || { positions: {} }), operation: clone(work.operation || null), current: ['clips', 'casting'].includes(worker?.kind) ? clone(worker.current) : null, queue: ['clips', 'casting'].includes(worker?.kind) ? [...worker.queue] : [],
       voices: clone(work.voices || {}), issues: lintFilmBeats(work, { voices: work.voices || {} }),
       casting: Object.fromEntries(Object.entries(work.casting || {}).map(([speaker, record]) => [speaker, { text: record.text, chosen: record.chosen || null,
         candidates: (record.candidates || []).map(({ id: candidateId, fileIndex, seed, heard, ok }) => ({ id: candidateId, seed, heard: heard ?? null, ok: ok ?? null, url: clipUrl(work, { promptId: candidateId, fileIndex }) })) }])),
@@ -237,7 +237,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       beats: clipPlan(work, recipe).map(row => { const { scene, sceneIndex, shots, ...beat } = row;
         return { ...beat, sceneIndex, sceneTitle: scene.title, lines: shots.filter(shot => shot.line).map(shot => ({ shotId: shot.id, speaker: shot.line.speaker, text: shot.line.text })),
           ...Object.fromEntries(PASSES.map(pass => { const record = work.clips?.[pass]?.[beat.id];
-            return [pass, record ? { ...clone(record), stale: recipe ? record.fingerprint !== clipFingerprint(work, row, recipe, pass) || !clipLaidOut(work, row, recipe, pass, record) : null, url: clipUrl(work, record.takes?.find(take => take.promptId === record.selected)) } : null]; })) }; }) };
+            return [pass, record ? { ...clone(record), takes: (record.takes || []).map(take => ({ ...clone(take), url: clipUrl(work, take), stale: recipe ? (take.fingerprint ?? record.fingerprint) !== clipFingerprint(work, row, recipe, pass) : null })), stale: recipe ? record.fingerprint !== clipFingerprint(work, row, recipe, pass) || !clipLaidOut(work, row, recipe, pass, record) : null, url: clipUrl(work, record.takes?.find(take => take.promptId === record.selected)) } : null]; })) }; }) };
   }
   // The voice each speaker keeps for the whole film: a reference audio chosen at casting.
   async function setVoices(id, body) {
@@ -270,6 +270,24 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
         next.layoutOf = { ...(next.layoutOf || {}) }; next.layoutOf[pass] = { ...(next.layoutOf[pass] || {}), [beat.id]: source.id }; }, { bump: false });
     } catch (error) { if (signal?.aborted || error.name === 'AbortError') throw error; }
     finally { await rm(png, { force: true }).catch(() => {}); }
+  }
+  // The take the film uses, chosen by hand: its layout picture becomes the scene's again, so the clips after it know they are out of date.
+  async function pickTake(id, body) {
+    const pass = passOf(body.pass), work = owned(id), take = work.clips?.[pass]?.[body.beatId]?.takes?.find(row => row.promptId === body.promptId && Number.isSafeInteger(row.fileIndex));
+    if (!take) throw fail(404, 'Choose one of the rendered takes of this clip.');
+    if (busyWork(id)) throw fail(409, 'This film already has an active operation.', 'film_busy');
+    const recipe = await recipeFor(work), beat = clipPlan(work, recipe).find(row => row.id === body.beatId);
+    await update(id, next => { const record = next.clips[pass][body.beatId]; Object.assign(record, { selected: take.promptId, status: take.ok ? 'complete' : 'flagged', fingerprint: take.fingerprint ?? record.fingerprint, layout: take.layout ?? record.layout ?? null, updatedAt: stamp() }); },
+      { expected: body.revision === undefined ? undefined : revision(body) });
+    if (beat) { const file = await takeFile(work, { id: take.promptId, fileIndex: take.fileIndex }); try { await layoutFrom(id, pass, beat, { ...take, file }); } finally { await rm(file, { force: true }).catch(() => {}); } }
+    return clips(id);
+  }
+  // Where the person left each card on the canvas. Presentation only: nothing is rendered from it.
+  async function saveCanvas(id, body) {
+    if (!plain(body.positions)) throw fail(400, 'Provide the card positions.');
+    const entries = Object.entries(body.positions).filter(([key, value]) => key.length <= 240 && Array.isArray(value) && value.length === 2 && value.every(part => Number.isFinite(part) && Math.abs(part) < 1e6)).slice(0, 4000);
+    owned(id); await update(id, next => { next.canvas = { positions: Object.fromEntries(entries.map(([key, [x, y]]) => [key, [Math.round(x), Math.round(y)]])) }; }, { bump: false });
+    return { saved: entries.length };
   }
   async function renderClip(id, pass, beatId, signal, worker) {
     const draft = pass === 'draft', tried = []; let beat, fingerprint, layout = null;
@@ -304,7 +322,12 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       const best = tried.filter(take => take.file).sort((a, b) => Number(b.ok) - Number(a.ok) || serious(a) - serious(b))[0] || null;
       if (best) await layoutFrom(id, pass, beat, best, signal);
       await update(id, next => { next.clips = { ...(next.clips || {}) };
-        next.clips[pass] = { ...(next.clips[pass] || {}), [beatId]: { status: !best ? 'failed' : best.ok ? 'complete' : 'flagged', selected: best?.promptId || null, fingerprint, layout, takes: tried.map(({ file, ...take }) => take), updatedAt: stamp() } }; }, { bump: false });
+        // Earlier takes stay beside the new ones: making a clip again is a branch, not a replacement.
+        const before = next.clips[pass]?.[beatId], kept = (before?.takes || []).filter(old => Number.isSafeInteger(old.fileIndex) && !tried.some(take => take.promptId === old.promptId))
+          .map(old => ({ fingerprint: before.fingerprint, layout: before.layout ?? null, ...old })).slice(-Math.max(1, CLIP_KEEP - tried.length));
+        const record = best ? { status: best.ok ? 'complete' : 'flagged', selected: best.promptId, fingerprint, layout }
+          : before?.selected ? { status: before.status, selected: before.selected, fingerprint: before.fingerprint, layout: before.layout ?? null } : { status: 'failed', selected: null, fingerprint, layout };
+        next.clips[pass] = { ...(next.clips[pass] || {}), [beatId]: { ...record, takes: [...kept, ...tried.map(({ file, ...take }) => ({ ...take, fingerprint, layout }))], updatedAt: stamp() } }; }, { bump: false });
       return best;
     } finally { for (const take of tried) if (take.file) await rm(take.file, { force: true }).catch(() => {}); }
   }
@@ -423,7 +446,8 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     const controller = new AbortController(), signal = controller.signal, worker = { kind: 'casting', controller, promise: null, queue: seeds.map((seed, index) => index + 1), current: null }; workers.set(id, worker);
     try {
       const admitted = await update(id, work => { work.operation = { id: randomUUID(), status: 'preparing', phase: 'preparing', speaker, startedAt: stamp(), failures: [] };
-        work.casting = { ...(work.casting || {}), [speaker]: { text: words, chosen: null, candidates: [] } }; }, { expected });
+        // Asking again adds voices to hear; the ones already there, and the choice, stay.
+        const before = work.casting?.[speaker]; work.casting = { ...(work.casting || {}), [speaker]: { text: words, chosen: before?.chosen || null, candidates: (before?.candidates || []).slice(-CAST_KEEP) } }; }, { expected });
       const recipe = await admit(admitted);
       worker.promise = (async () => {
         try {
@@ -987,7 +1011,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     if (speech && ['GET', 'HEAD'].includes(method)) return { file: await run(() => openSpeech(speech[1], speech[2])) };
     const film = path.match(/^\/api\/film\/works\/([A-Za-z0-9_-]+)\/film\/(draft|final)$/);
     if (film && ['GET', 'HEAD'].includes(method)) return { file: await run(() => openFilm(film[1], film[2])) };
-    const match = path.match(/^\/api\/film\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(generate|stop|save|take|outline|beats|free|clips|produce|voices|casting|cast))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/film\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(generate|stop|save|take|outline|beats|free|clips|produce|voices|casting|cast|pick|canvas))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: await run(list) };
     if (!id && !action && method === 'POST') return { status: 201, data: await run(() => create(body)) };
@@ -996,7 +1020,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     if (id && action === 'outline' && method === 'GET') return { data: await run(() => outline(id)) };
     if (id && action === 'clips' && method === 'GET') return { data: await run(() => clips(id)) };
     if (id && action && method === 'POST') return { ...(['generate', 'save', 'produce', 'casting'].includes(action) ? { status: 202 } : {}),
-      data: await run(() => ({ generate: () => produce(id, body), stop: () => stop(id), save: () => saveFilm(id, body), take: () => selectTake(id, body), beats: () => beats(id, body), free: () => free(id), produce: () => produceClips(id, body), voices: () => setVoices(id, body), casting: () => castVoices(id, body), cast: () => chooseVoice(id, body) }[action])()) };
+      data: await run(() => ({ generate: () => produce(id, body), stop: () => stop(id), save: () => saveFilm(id, body), take: () => selectTake(id, body), beats: () => beats(id, body), free: () => free(id), produce: () => produceClips(id, body), voices: () => setVoices(id, body), casting: () => castVoices(id, body), cast: () => chooseVoice(id, body), pick: () => pickTake(id, body), canvas: () => saveCanvas(id, body) }[action])()) };
     throw fail(405, 'This film action does not support that method.');
   }
   return { handle, list: () => run(list), create: body => run(() => create(body)), get: id => run(() => get(id)), save: (id, body) => run(() => save(id, body)), outline: id => run(() => outline(id)),
