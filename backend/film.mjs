@@ -11,7 +11,7 @@ import { filmLayoutShot, compileFilmKeyframePrompt, filmCoverageCrop, compileFil
   normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
   filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline, filmStateShot } from './film-plan.mjs';
 import { judgeFilmTake, FILM_REVIEW, FILM_REVIEW_TEXT } from './film-review.mjs';
-import { filmBeats, filmBeatSettings, lintFilmBeats, judgeFilmBeat, filmCastingSettings, filmCastingText, FILM_BEAT, FILM_BEAT_MASTERS } from './film-beats.mjs';
+import { filmBeats, filmBeatSettings, lintFilmBeats, judgeFilmBeat, filmBeatLead, filmCastingSettings, filmCastingText, FILM_BEAT, FILM_BEAT_MASTERS } from './film-beats.mjs';
 import { findCuts, trimSpeechArgs, speechTooLong, speechMatch, speechMatches, FILM_SPEECH_MATCH, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, measurePeakVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
 
 const PREFIX = '/api/film';
@@ -237,13 +237,14 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     await update(id, next => { next.voices = { ...(next.voices || {}) }; for (const [speaker, value] of Object.entries(body.voices)) { if (value === null) delete next.voices[speaker]; else next.voices[speaker] = value; } }, { expected: body.revision === undefined ? undefined : revision(body) });
     return clips(id);
   }
-  async function reviewClip(work, beat, file, signal) {
+  async function reviewClip(work, beat, file, signal, lead = 0) {
     const cuts = await findCuts(ffmpegPath, file, { signal, threshold: FILM_BEAT.cutScore }); let heard = null;
     if (typeof voice?.putSource === 'function') { const wav = file + '.wav';
       try { await runFfmpeg(ffmpegPath, ['-y', '-i', file, '-vn', '-ac', '1', '-ar', '16000', wav], { signal }); heard = await hear(wav, work.story.language, signal); }
       catch (error) { if (signal?.aborted || error.name === 'AbortError') throw error; }
       finally { await rm(wav, { force: true }).catch(() => {}); } }
-    return { cuts, heard, ...judgeFilmBeat({ beat, cuts, heard }) };
+    // The wide lead-in ends at the first cut; the film uses the clip from there.
+    return { cuts, heard, ...(lead ? { lead: Array.isArray(cuts) && cuts.length === beat.shots.length ? cuts[0] : lead } : {}), ...judgeFilmBeat({ beat, cuts, heard, lead }) };
   }
   // A late frame of the clip's wide shot becomes the scene's layout picture:
   // where everyone is and what they hold, for every later clip of the scene.
@@ -267,7 +268,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
         const work = owned(id), recipe = await recipeFor(work, { required: true }), row = clipPlan(work, recipe).find(item => item.id === beatId);
         if (!row) throw fail(409, 'The film changed while it was rendering.');
         const { scene, sceneIndex, ...current } = row; beat = current; fingerprint = clipFingerprint(work, row, recipe, pass);
-        const settings = filmBeatSettings(work, scene, beat, recipe, { draft, layoutSourceId: beat.index ? work.layouts?.[pass]?.[scene.id] : undefined, voiceSourceId: clipVoice(work, beat) });
+        const layoutSourceId = beat.index ? work.layouts?.[pass]?.[scene.id] : undefined, settings = filmBeatSettings(work, scene, beat, recipe, { draft, layoutSourceId, voiceSourceId: clipVoice(work, beat) });
         settings.seed = (Number.isSafeInteger(settings.seed) ? settings.seed : 0) + (attempt - 1) * 101;
         if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(work.environmentId)).catch(() => {});
         const started = Date.now(), submitted = await videoGenerate(work.environmentId, settings), promptId = submitted?.prompt_id || submitted?.job?.promptId;
@@ -284,7 +285,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
         if (index < 0) { tried.push({ ...take, ok: false, issues: [{ code: 'render-' + (job?.status === 'complete' ? 'empty' : job?.status || 'unknown') }] }); continue; }
         const file = join(clipRoot, `${randomUUID()}.mp4`);
         await writeFile(file, await readTake(work.environmentId, promptId, index), { flag: 'wx', mode: 0o600 });
-        tried.push({ ...take, fileIndex: index, file, ...await reviewClip(work, beat, file, signal) });
+        tried.push({ ...take, fileIndex: index, file, ...await reviewClip(work, beat, file, signal, filmBeatLead(beat, { layoutSourceId })) });
         if (tried.at(-1).ok) break;
       }
       const serious = take => take.issues.filter(issue => !issue.advisory).length;
@@ -309,15 +310,16 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       for (const [index, { beat, take }] of parts.entries()) { check(signal);
         const file = join(directory, `${index}.mp4`); await writeFile(file, await readTake(work.environmentId, take.promptId, take.fileIndex));
         const peak = beat.speaker ? await measurePeakVolume(ffmpegPath, file, { signal }) : null, gain = peak === null ? 0 : Math.max(-6, Math.min(6, -4 - peak));
+        const lead = Number.isFinite(take.lead) && take.lead > 0 && take.lead < take.duration - 1 ? take.lead : 0, length = take.duration - lead;
         inputs.push('-i', file);
-        filters.push(`[${index}:v]fps=${fps},format=yuv420p,setsar=1[v${index}]`,
-          `[${index}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${gain.toFixed(1)}dB,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, take.duration - 0.03).toFixed(3)}:d=0.03[a${index}]`);
+        filters.push(`[${index}:v]${lead ? `trim=start=${lead.toFixed(3)},setpts=PTS-STARTPTS,` : ''}fps=${fps},format=yuv420p,setsar=1[v${index}]`,
+          `[${index}:a]${lead ? `atrim=start=${lead.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}aresample=48000,aformat=channel_layouts=stereo,volume=${gain.toFixed(1)}dB,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, length - 0.03).toFixed(3)}:d=0.03[a${index}]`);
         labels.push(`[v${index}][a${index}]`); }
       const name = `${id}-${pass}.mp4`, temporary = join(directory, 'film.mp4');
       await runFfmpeg(ffmpegPath, ['-y', ...inputs, '-filter_complex', `${filters.join(';')};${labels.join('')}concat=n=${parts.length}:v=1:a=1[v][a]`, '-map', '[v]', '-map', '[a]',
         '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', temporary], { signal });
       await rename(temporary, join(filmRoot, name));
-      await update(id, next => { next.films = { ...(next.films || {}), [pass]: { file: name, clips: parts.length, duration: Number(parts.reduce((sum, part) => sum + part.take.duration, 0).toFixed(3)), key: randomUUID(), createdAt: stamp() } }; }, { bump: false });
+      await update(id, next => { next.films = { ...(next.films || {}), [pass]: { file: name, clips: parts.length, duration: Number(parts.reduce((sum, part) => sum + part.take.duration - (part.take.lead > 0 && part.take.lead < part.take.duration - 1 ? part.take.lead : 0), 0).toFixed(3)), key: randomUUID(), createdAt: stamp() } }; }, { bump: false });
     } finally { await rm(directory, { recursive: true, force: true }).catch(() => {}); }
   }
   async function produceClips(id, body) {
