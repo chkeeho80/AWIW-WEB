@@ -20,7 +20,7 @@ const LIVE = new Set(['running', 'stopping']);
 const PENDING_OPERATION = new Set(['preparing', 'speaking', 'generating', 'assembling', 'stopping']);
 const MAX_BYTES = 8 * 1024 * 1024;
 const GUIDE_MIN_SECONDS = 2, GUIDE_MAX_SECONDS = 15;
-const DEFAULT_SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b', SPEECH_ATTEMPTS = 3, SPEECH_CHECK = 3;
+const DEFAULT_SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b', SPEECH_ATTEMPTS = 3, SPEECH_CHECK = 3, SPEECH_TRIM = 2;
 const clone = value => structuredClone(value);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -265,7 +265,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     }
     if (best.long && !(best.score >= FILM_SPEECH_MATCH)) throw fail(409, `The line for ${speaker} was read as ${best.duration.toFixed(1)} seconds, far longer than its words. Shorten its voice direction or choose another voice.`, 'film_speech_too_long');
     await writeFile(target, best.bytes);
-    return { key, file, duration: Number(best.duration.toFixed(3)), lead: FILM_LINE_LEAD_SECONDS, check: SPEECH_CHECK,
+    return { key, file, duration: Number(best.duration.toFixed(3)), lead: FILM_LINE_LEAD_SECONDS, check: SPEECH_CHECK, trim: SPEECH_TRIM,
       ...(best.score === null ? {} : { heard: String(best.heard).slice(0, 600), match: best.score, ok: best.ok }) };
   }
   // Writes down what a spoken line actually says. Returns null when no
@@ -301,7 +301,8 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       check(signal); const work = owned(id), shot = filmShots(work).find(item => item.shot.id === row.shot.id)?.shot;
       if (!shot?.line) continue; const sound = filmShotSound(work, shot); if (!['voice', 'narration'].includes(sound)) continue;
       let audio = currentSpeech(work, shot);
-      if (!audio || !(await stat(speechFile(audio)).catch(() => null))?.isFile()) audio = await speak(work, shot, signal);
+      // A line cut with the earlier, harsher silence trim may have lost its first sound: it is read again.
+      if (!audio || audio.trim !== SPEECH_TRIM || !(await stat(speechFile(audio)).catch(() => null))?.isFile()) audio = await speak(work, shot, signal);
       else if (audio.check !== SPEECH_CHECK) {
         // A line recorded before lines were listened to: check it now, and
         // read it again only when it does not say its words.
