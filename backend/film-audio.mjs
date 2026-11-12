@@ -48,6 +48,15 @@ export function measureMeanVolume(ffmpegPath, path, { signal } = {}) {
     child.on('close', () => { const match = /mean_volume:\s*(-?[\d.]+) dB/.exec(output), value = match ? Number(match[1]) : NaN; resolve(Number.isFinite(value) ? value : null); });
   });
 }
+export function measurePeakVolume(ffmpegPath, path, { signal } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!ffmpegPath) { reject(fail(503, 'FFmpeg is unavailable for film sound.')); return; }
+    const child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-i', path, '-map', '0:a:0?', '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal });
+    let output = ''; child.stderr.on('data', chunk => { if (output.length < 262144) output += chunk; });
+    child.on('error', error => reject(error.name === 'AbortError' ? error : fail(503, 'FFmpeg could not start for film sound.')));
+    child.on('close', () => { const match = /max_volume:\s*(-?[\d.]+) dB/.exec(output), value = match ? Number(match[1]) : NaN; resolve(Number.isFinite(value) ? value : null); });
+  });
+}
 // Generated location sound is often far too quiet to hear. Lift it toward a
 // present room-tone level, but never by more than the cap, so a truly silent
 // clip does not turn into hiss.

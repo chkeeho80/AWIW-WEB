@@ -11,8 +11,8 @@ import { filmLayoutShot, compileFilmKeyframePrompt, filmCoverageCrop, compileFil
   normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
   filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline, filmStateShot } from './film-plan.mjs';
 import { judgeFilmTake, FILM_REVIEW, FILM_REVIEW_TEXT } from './film-review.mjs';
-import { filmBeats, filmBeatSettings, lintFilmBeats } from './film-beats.mjs';
-import { findCuts, trimSpeechArgs, speechTooLong, speechMatch, speechMatches, FILM_SPEECH_MATCH, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
+import { filmBeats, filmBeatSettings, lintFilmBeats, judgeFilmBeat, FILM_BEAT, FILM_BEAT_MASTERS } from './film-beats.mjs';
+import { findCuts, trimSpeechArgs, speechTooLong, speechMatch, speechMatches, FILM_SPEECH_MATCH, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, measurePeakVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
 
 const PREFIX = '/api/film';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -60,7 +60,7 @@ const comparable = value => { const result = clone(value || {}); delete result.s
   for (const key of ['sourceId', 'lastSourceId', 'guideSourceId']) if (result[key] === '' || result[key] === undefined) delete result[key];
   return filmDigest(result); };
 
-export async function createFilm({ directory, videoProjects, videoCatalog, videoPreflight, videoSource, voice, readSpeech, readTake, readImage, faces, imageEdit, uploadAudio, resolveAudioFile, releaseMemory, ffmpegPath,
+export async function createFilm({ directory, videoProjects, videoCatalog, videoPreflight, videoSource, voice, readSpeech, readTake, readImage, faces, imageEdit, uploadAudio, resolveAudioFile, releaseMemory, videoGenerate, videoJob, videoCancel, ffmpegPath,
   onActivity = () => {}, pollMs = 1000, persistRename = rename, referenceMutation = task => task() } = {}) {
   if (!directory || !videoProjects || typeof videoCatalog !== 'function' || typeof videoPreflight !== 'function') throw new TypeError('Film needs the existing video services.');
   ffmpegPath ??= (await import('ffmpeg-static')).default;
@@ -68,6 +68,8 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
   if ((await lstat(directory)).isSymbolicLink()) throw fail(403, 'Film storage must be private.');
   const root = await realpath(directory), speechRoot = join(root, 'speech'), works = new Map(), locks = new Map(), workers = new Map(), stopping = new Set(), pending = new Set();
   await mkdir(speechRoot, { recursive: true });
+  const clipRoot = join(root, 'clips'), filmRoot = join(root, 'films');
+  await mkdir(clipRoot, { recursive: true }); await mkdir(filmRoot, { recursive: true });
   let closed = false, closing;
 
   async function persist(work) {
@@ -187,7 +189,8 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
   // and the clip runner store them in the work.
   async function beats(id, body = {}) {
     const work = owned(id), recipe = await recipeFor(work, { required: true }), draft = body.draft === true;
-    const voices = plain(body.voices) ? body.voices : {}, layouts = plain(body.layouts) ? body.layouts : {};
+    // The work's chosen voices and layout pictures, unless the request brings its own.
+    const voices = { ...(work.voices || {}), ...(plain(body.voices) ? body.voices : {}) }, layouts = { ...(work.layouts?.[draft ? 'draft' : 'final'] || {}), ...(plain(body.layouts) ? body.layouts : {}) };
     for (const value of [...Object.values(voices), ...Object.values(layouts)]) identifier(value, 'reference');
     return { id: work.id, revision: work.revision, draft, issues: lintFilmBeats(work, { voices }),
       beats: filmBeats(work, { maxSeconds: maxShotSeconds(work, recipe) }).map(({ scene, sceneIndex, shots, ...beat }) => { let at = 0;
@@ -198,6 +201,166 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
   async function free(id) {
     const work = owned(id); if (typeof releaseMemory !== 'function') throw fail(503, 'The video runtime cannot be asked to release its memory.');
     await releaseMemory(work.environmentId); return { released: true };
+  }
+
+  // ── Clips: the film rendered as the model's own multi-shot clips. For every
+  // clip the runtime is asked to release its memory, the clip is submitted and
+  // watched, the finished take is checked (where it cut, what was said) and
+  // made again when it fails, and the scene's layout picture is taken from it.
+  const CLIP_TAKES = 3, PASSES = ['draft', 'final'];
+  const passOf = value => { if (!PASSES.includes(value)) throw fail(400, 'Choose the draft or the final pass.'); return value; };
+  const videoIndex = job => job?.status === 'complete' ? (job.files || []).findIndex(file => /\.(mp4|webm|mov)$/i.test(file.filename || '')) : -1;
+  // A rough render time, only to tell a stalled runtime from a busy one.
+  const expectedSeconds = (settings, draft) => 60 + settings.frames / 362 * 8 * (draft ? 8 : 32);
+  const clipPlan = (work, recipe) => filmBeats(work, recipe ? { maxSeconds: maxShotSeconds(work, recipe) } : undefined);
+  const clipVoice = (work, beat) => beat.speaker ? work.voices?.[beat.speaker] : undefined;
+  // What decides a clip, apart from the layout picture a later clip may replace.
+  const clipFingerprint = (work, row, recipe, pass) => { const { scene, sceneIndex, ...beat } = row; return filmDigest(filmBeatSettings(work, scene, beat, recipe, { draft: pass === 'draft', voiceSourceId: clipVoice(work, beat) })); };
+  const clipUrl = (work, take) => take?.promptId && Number.isSafeInteger(take.fileIndex) ? `/api/comfy/environments/${encodeURIComponent(work.environmentId)}/output?promptId=${encodeURIComponent(take.promptId)}&index=${take.fileIndex}` : null;
+  async function clips(id) {
+    const work = owned(id), recipe = await recipeFor(work), worker = workers.get(id);
+    return { id: work.id, revision: work.revision, operation: clone(work.operation || null), current: worker?.kind === 'clips' ? clone(worker.current) : null, queue: worker?.kind === 'clips' ? [...worker.queue] : [],
+      voices: clone(work.voices || {}), issues: lintFilmBeats(work, { voices: work.voices || {} }),
+      films: Object.fromEntries(PASSES.filter(pass => work.films?.[pass]).map(pass => [pass, { ...clone(work.films[pass]), url: `${PREFIX}/works/${work.id}/film/${pass}` }])),
+      beats: clipPlan(work, recipe).map(row => { const { scene, sceneIndex, shots, ...beat } = row;
+        return { ...beat, sceneIndex, sceneTitle: scene.title, lines: shots.filter(shot => shot.line).map(shot => ({ shotId: shot.id, speaker: shot.line.speaker, text: shot.line.text })),
+          ...Object.fromEntries(PASSES.map(pass => { const record = work.clips?.[pass]?.[beat.id];
+            return [pass, record ? { ...clone(record), stale: Boolean(recipe) && record.fingerprint !== clipFingerprint(work, row, recipe, pass), url: clipUrl(work, record.takes?.find(take => take.promptId === record.selected)) } : null]; })) }; }) };
+  }
+  // The voice each speaker keeps for the whole film: a reference audio chosen at casting.
+  async function setVoices(id, body) {
+    if (!plain(body.voices)) throw fail(400, 'Provide the chosen voices.');
+    const speakers = new Set([...owned(id).cast.map(row => row.id), FILM_NARRATOR]);
+    for (const [speaker, value] of Object.entries(body.voices)) { if (!speakers.has(speaker)) throw fail(400, "Choose voices for this film's cast or its narrator."); if (value !== null) identifier(value, 'voice reference'); }
+    await update(id, next => { next.voices = { ...(next.voices || {}) }; for (const [speaker, value] of Object.entries(body.voices)) { if (value === null) delete next.voices[speaker]; else next.voices[speaker] = value; } }, { expected: body.revision === undefined ? undefined : revision(body) });
+    return clips(id);
+  }
+  async function reviewClip(work, beat, file, signal) {
+    const cuts = await findCuts(ffmpegPath, file, { signal, threshold: FILM_BEAT.cutScore }); let heard = null;
+    if (typeof voice?.putSource === 'function') { const wav = file + '.wav';
+      try { await runFfmpeg(ffmpegPath, ['-y', '-i', file, '-vn', '-ac', '1', '-ar', '16000', wav], { signal }); heard = await hear(wav, work.story.language, signal); }
+      catch (error) { if (signal?.aborted || error.name === 'AbortError') throw error; }
+      finally { await rm(wav, { force: true }).catch(() => {}); } }
+    return { cuts, heard, ...judgeFilmBeat({ beat, cuts, heard }) };
+  }
+  // A late frame of the clip's wide shot becomes the scene's layout picture:
+  // where everyone is and what they hold, for every later clip of the scene.
+  async function layoutFrom(id, pass, beat, take, signal) {
+    if (typeof videoSource !== 'function') return;
+    const first = FILM_BEAT_MASTERS.has(beat.shots[0].framing), last = beat.shots.length > 1 && FILM_BEAT_MASTERS.has(beat.shots.at(-1).framing);
+    if (!first && !last) return;
+    const found = Array.isArray(take.cuts) && take.cuts.length === beat.shots.length - 1 ? take.cuts[0] : beat.shots[0].duration;
+    const at = Math.max(0.3, (last || beat.shots.length === 1 ? take.duration : found) - 0.5), png = take.file + '.png';
+    try { await runFfmpeg(ffmpegPath, ['-y', '-ss', at.toFixed(2), '-i', take.file, '-frames:v', '1', png], { signal });
+      const source = await videoSource(owned(id).environmentId, { dataUrl: 'data:image/png;base64,' + (await readFile(png)).toString('base64'), mediaType: 'image', name: `Film layout ${beat.sceneId.slice(0, 8)}.png` });
+      if (ID.test(source?.id || '')) await update(id, next => { next.layouts = { ...(next.layouts || {}) }; next.layouts[pass] = { ...(next.layouts[pass] || {}), [beat.sceneId]: source.id }; }, { bump: false });
+    } catch (error) { if (signal?.aborted || error.name === 'AbortError') throw error; }
+    finally { await rm(png, { force: true }).catch(() => {}); }
+  }
+  async function renderClip(id, pass, beatId, signal, worker) {
+    const draft = pass === 'draft', tried = []; let beat, fingerprint;
+    try {
+      for (let attempt = 1; attempt <= CLIP_TAKES; attempt++) {
+        check(signal);
+        const work = owned(id), recipe = await recipeFor(work, { required: true }), row = clipPlan(work, recipe).find(item => item.id === beatId);
+        if (!row) throw fail(409, 'The film changed while it was rendering.');
+        const { scene, sceneIndex, ...current } = row; beat = current; fingerprint = clipFingerprint(work, row, recipe, pass);
+        const settings = filmBeatSettings(work, scene, beat, recipe, { draft, layoutSourceId: beat.index ? work.layouts?.[pass]?.[scene.id] : undefined, voiceSourceId: clipVoice(work, beat) });
+        settings.seed = (Number.isSafeInteger(settings.seed) ? settings.seed : 0) + (attempt - 1) * 101;
+        if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(work.environmentId)).catch(() => {});
+        const started = Date.now(), submitted = await videoGenerate(work.environmentId, settings), promptId = submitted?.prompt_id || submitted?.job?.promptId;
+        if (!ID.test(promptId || '')) throw fail(502, 'The clip could not be submitted.');
+        worker.current = { beatId, pass, attempt, promptId, startedAt: stamp() };
+        const stop = () => Promise.resolve(videoCancel?.(work.environmentId, promptId)).catch(() => {}), limit = (expectedSeconds(settings, draft) * 2.5 + 60) * 1000; let job;
+        for (;;) {
+          try { await delay(Math.max(250, pollMs * 2), undefined, { signal }); } catch (error) { await stop(); throw error; }
+          job = await videoJob(work.environmentId, promptId);
+          if (['complete', 'failed', 'canceled'].includes(job?.status)) break;
+          if (Date.now() - started > limit) { await stop(); job = { status: 'stalled' }; break; }
+        }
+        const index = videoIndex(job), take = { promptId, seed: settings.seed, seconds: Math.round((Date.now() - started) / 1000), duration: Number((settings.frames / (settings.fps || 24)).toFixed(3)) };
+        if (index < 0) { tried.push({ ...take, ok: false, issues: [{ code: 'render-' + (job?.status === 'complete' ? 'empty' : job?.status || 'unknown') }] }); continue; }
+        const file = join(clipRoot, `${randomUUID()}.mp4`);
+        await writeFile(file, await readTake(work.environmentId, promptId, index), { flag: 'wx', mode: 0o600 });
+        tried.push({ ...take, fileIndex: index, file, ...await reviewClip(work, beat, file, signal) });
+        if (tried.at(-1).ok) break;
+      }
+      const serious = take => take.issues.filter(issue => !issue.advisory).length;
+      const best = tried.filter(take => take.file).sort((a, b) => Number(b.ok) - Number(a.ok) || serious(a) - serious(b))[0] || null;
+      if (best) await layoutFrom(id, pass, beat, best, signal);
+      await update(id, next => { next.clips = { ...(next.clips || {}) };
+        next.clips[pass] = { ...(next.clips[pass] || {}), [beatId]: { status: !best ? 'failed' : best.ok ? 'complete' : 'flagged', selected: best?.promptId || null, fingerprint, takes: tried.map(({ file, ...take }) => take), updatedAt: stamp() } }; }, { bump: false });
+      return best;
+    } finally { for (const take of tried) if (take.file) await rm(take.file, { force: true }).catch(() => {}); }
+  }
+  // The chosen takes joined in script order. Speaking clips are levelled to
+  // one peak; every clip fades for a few frames so joins do not click.
+  async function assembleClips(id, pass, signal) {
+    const work = owned(id), recipe = await recipeFor(work, { required: true }), fps = work.settings.fps || 24, parts = [];
+    for (const beat of clipPlan(work, recipe)) { const record = work.clips?.[pass]?.[beat.id], take = record?.takes?.find(item => item.promptId === record.selected);
+      if (!take || !Number.isSafeInteger(take.fileIndex)) throw fail(409, 'Some clips are not rendered yet, so the film was not assembled.', 'film_incomplete');
+      parts.push({ beat, take }); }
+    if (!parts.length) throw fail(409, 'This film has no clips to assemble.');
+    const directory = join(clipRoot, randomUUID()); await mkdir(directory, { recursive: true });
+    try {
+      const inputs = [], filters = [], labels = [];
+      for (const [index, { beat, take }] of parts.entries()) { check(signal);
+        const file = join(directory, `${index}.mp4`); await writeFile(file, await readTake(work.environmentId, take.promptId, take.fileIndex));
+        const peak = beat.speaker ? await measurePeakVolume(ffmpegPath, file, { signal }) : null, gain = peak === null ? 0 : Math.max(-6, Math.min(6, -4 - peak));
+        inputs.push('-i', file);
+        filters.push(`[${index}:v]fps=${fps},format=yuv420p,setsar=1[v${index}]`,
+          `[${index}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${gain.toFixed(1)}dB,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, take.duration - 0.03).toFixed(3)}:d=0.03[a${index}]`);
+        labels.push(`[v${index}][a${index}]`); }
+      const name = `${id}-${pass}.mp4`, temporary = join(directory, 'film.mp4');
+      await runFfmpeg(ffmpegPath, ['-y', ...inputs, '-filter_complex', `${filters.join(';')};${labels.join('')}concat=n=${parts.length}:v=1:a=1[v][a]`, '-map', '[v]', '-map', '[a]',
+        '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', temporary], { signal });
+      await rename(temporary, join(filmRoot, name));
+      await update(id, next => { next.films = { ...(next.films || {}), [pass]: { file: name, clips: parts.length, duration: Number(parts.reduce((sum, part) => sum + part.take.duration, 0).toFixed(3)), key: randomUUID(), createdAt: stamp() } }; }, { bump: false });
+    } finally { await rm(directory, { recursive: true, force: true }).catch(() => {}); }
+  }
+  async function produceClips(id, body) {
+    const expected = revision(body), pass = passOf(body.pass ?? 'draft');
+    if (Object.keys(body).some(key => !['revision', 'pass', 'beatIds', 'retake', 'assemble'].includes(key))) throw fail(400, 'Choose the pass and, if needed, the clips to render.');
+    if (body.beatIds !== undefined && (!Array.isArray(body.beatIds) || body.beatIds.some(value => typeof value !== 'string' || !ID.test(value)))) throw fail(400, 'Choose clips of this film.');
+    if (typeof videoGenerate !== 'function' || typeof videoJob !== 'function' || typeof readTake !== 'function') throw fail(503, 'Clips need the existing Video composer.');
+    if (busyWork(id)) throw fail(409, 'This film already has an active operation.', 'film_busy');
+    const controller = new AbortController(), worker = { kind: 'clips', controller, promise: null, queue: [], current: null }; workers.set(id, worker);
+    try {
+      const admitted = await update(id, work => { work.operation = { id: randomUUID(), status: 'preparing', phase: 'preparing', pass, startedAt: stamp(), failures: [] }; }, { expected });
+      const recipe = await admit(admitted), work = owned(id), plan = clipPlan(work, recipe), wanted = body.beatIds ? new Set(body.beatIds) : null;
+      if (wanted && [...wanted].some(value => !plan.some(beat => beat.id === value))) throw fail(400, 'Choose clips of this film.');
+      const current = beat => { const record = work.clips?.[pass]?.[beat.id]; return record?.status === 'complete' && record.fingerprint === clipFingerprint(work, beat, recipe, pass); };
+      const chosen = plan.filter(beat => (!wanted || wanted.has(beat.id)) && (body.retake === true || !current(beat)));
+      worker.queue = chosen.map(beat => beat.id);
+      worker.promise = (async () => {
+        try {
+          await update(id, next => { next.operation.status = 'generating'; next.operation.phase = draftPhase(pass); }, { bump: false }); notify(owned(id));
+          for (const beat of chosen) {
+            check(controller.signal); worker.queue = worker.queue.filter(value => value !== beat.id);
+            try { const best = await renderClip(id, pass, beat.id, controller.signal, worker);
+              if (!best?.ok) await update(id, next => { next.operation.failures.push({ beatId: beat.id, message: best ? 'The clip did not pass its checks.' : 'The clip was not rendered.' }); }, { bump: false }); }
+            catch (error) { if (controller.signal.aborted || error.name === 'AbortError') throw error;
+              await update(id, next => { next.operation.failures.push({ beatId: beat.id, message: String(error.message || error).slice(0, 300) }); }, { bump: false }); }
+            worker.current = null; notify(owned(id));
+          }
+          if (body.assemble !== false) { await update(id, next => { next.operation.status = 'assembling'; next.operation.phase = 'assembling-film'; }, { bump: false });
+            try { await assembleClips(id, pass, controller.signal); }
+            catch (error) { if (controller.signal.aborted || error.name === 'AbortError') throw error; await update(id, next => { next.operation.failures.push({ message: String(error.message || error).slice(0, 300) }); }, { bump: false }); } }
+          await update(id, next => { next.operation = { ...next.operation, status: 'complete', finishedAt: stamp() }; }, { bump: false });
+        } catch (error) { const stopped = controller.signal.aborted || error.name === 'AbortError';
+          await update(id, next => { next.operation = { ...next.operation, status: stopped ? 'canceled' : 'failed', ...(stopped ? {} : { error: String(error.message || error).slice(0, 600) }), finishedAt: stamp() }; }, { bump: false }).catch(() => {});
+        } finally { workers.delete(id); try { notify(owned(id)); } catch {} }
+      })();
+      return clips(id);
+    } catch (error) { workers.delete(id);
+      await update(id, next => { if (PENDING_OPERATION.has(next.operation?.status)) next.operation = { ...next.operation, status: 'failed', error: String(error.message || error).slice(0, 600), finishedAt: stamp() }; }, { bump: false }).catch(() => {});
+      throw error; }
+  }
+  const draftPhase = pass => pass === 'draft' ? 'rendering-drafts' : 'rendering-clips';
+  async function openFilm(id, pass) {
+    const record = owned(id).films?.[passOf(pass)];
+    if (!record || !/^[A-Za-z0-9_.-]{1,200}$/.test(record.file || '')) throw fail(404, 'This pass has not been assembled yet.');
+    return { handle: await open(join(filmRoot, record.file), 'r'), mime: 'video/mp4', cacheKey: record.key };
   }
   async function list() {
     return { items: [...works.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(work => ({ id: work.id, name: work.name, revision: work.revision, environmentId: work.environmentId,
@@ -704,15 +867,18 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     if (path === PREFIX + '/options' && method === 'GET') return { data: options() };
     const speech = path.match(/^\/api\/film\/works\/([A-Za-z0-9_-]+)\/speech\/([A-Za-z0-9_-]+)$/);
     if (speech && ['GET', 'HEAD'].includes(method)) return { file: await run(() => openSpeech(speech[1], speech[2])) };
-    const match = path.match(/^\/api\/film\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(generate|stop|save|take|outline|beats|free))?$/); if (!match) return null;
+    const film = path.match(/^\/api\/film\/works\/([A-Za-z0-9_-]+)\/film\/(draft|final)$/);
+    if (film && ['GET', 'HEAD'].includes(method)) return { file: await run(() => openFilm(film[1], film[2])) };
+    const match = path.match(/^\/api\/film\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(generate|stop|save|take|outline|beats|free|clips|produce|voices))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: await run(list) };
     if (!id && !action && method === 'POST') return { status: 201, data: await run(() => create(body)) };
     if (id && !action && method === 'GET') return { data: await run(() => get(id)) };
     if (id && !action && method === 'POST') return { data: await run(() => save(id, body)) };
     if (id && action === 'outline' && method === 'GET') return { data: await run(() => outline(id)) };
-    if (id && action && method === 'POST') return { ...(['generate', 'save'].includes(action) ? { status: 202 } : {}),
-      data: await run(() => ({ generate: () => produce(id, body), stop: () => stop(id), save: () => saveFilm(id, body), take: () => selectTake(id, body), beats: () => beats(id, body), free: () => free(id) }[action])()) };
+    if (id && action === 'clips' && method === 'GET') return { data: await run(() => clips(id)) };
+    if (id && action && method === 'POST') return { ...(['generate', 'save', 'produce'].includes(action) ? { status: 202 } : {}),
+      data: await run(() => ({ generate: () => produce(id, body), stop: () => stop(id), save: () => saveFilm(id, body), take: () => selectTake(id, body), beats: () => beats(id, body), free: () => free(id), produce: () => produceClips(id, body), voices: () => setVoices(id, body) }[action])()) };
     throw fail(405, 'This film action does not support that method.');
   }
   return { handle, list: () => run(list), create: body => run(() => create(body)), get: id => run(() => get(id)), save: (id, body) => run(() => save(id, body)), outline: id => run(() => outline(id)),

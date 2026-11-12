@@ -12,6 +12,7 @@ export const FILM_BEAT_NO_TEXT = 'The picture has no subtitles, captions or any 
 // person (a shoulder, a bag): that is what carries the scene's geography.
 const FRAMING = { ...FILM_FRAMINGS, 'medium-close': 'Medium close-up', 'close-up': 'Close-up' };
 const MASTERS = new Set(['extreme-wide', 'wide', 'full', 'two-shot']);
+export const FILM_BEAT_MASTERS = MASTERS;
 const TIGHT = new Set(['medium-close', 'close-up', 'extreme-close-up']);
 const LOWER_BODY = /\b(trousers|pants|jeans|slacks|chinos|shorts|skirt|dress|leggings|joggers|sweatpants|overalls|jumpsuit|suit|robe|gown|hanbok|uniform)\b/i;
 
