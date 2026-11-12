@@ -30,6 +30,7 @@ export function filmBeatLead(beat, { layoutSourceId } = {}) {
 const TIGHT = new Set(['medium-close', 'close-up', 'extreme-close-up', 'over-shoulder']);
 // The first shot of a clip is drawn from where the reference picture was taken, whatever its framing says.
 const WIDE = new Set(['extreme-wide', 'wide', 'full']);
+const REVEALING = new Set(['pull-out', 'pan-left', 'pan-right', 'crane-up', 'orbit']);
 const MID = new Set(['medium', 'two-shot']); // views of people that must not be taken from where the place picture was taken
 const LOWER_BODY = /\b(trousers|pants|jeans|slacks|chinos|shorts|skirt|dress|leggings|joggers|sweatpants|overalls|jumpsuit|suit|robe|gown|hanbok|uniform)\b/i;
 
@@ -161,6 +162,9 @@ export function lintFilmBeats(work, { voices = {} } = {}) {
       const wear = notesOf(scene.wardrobe, member.name);
       if (!wear || !LOWER_BODY.test(wear)) issues.push({ code: 'outfit-incomplete', sceneId: scene.id, castId: id, message: `${scene.title || 'A scene'}: describe ${member.name}'s clothes from head to toe; what is not written is invented.` }); }
     for (const beat of beats) if (!filmBeatReferences(work, scene, beat).pictures.length) issues.push({ code: 'picture-missing', sceneId: scene.id, beatId: beat.id, message: `${scene.title || 'A scene'}: a clip here has no picture of a person or of the place; add a picture of its location.` });
+    // A camera that leaves the location picture shows ground the model has to invent, and invented streets come with fake signs.
+    if (scene.locationId && work.locations.find(row => row.id === scene.locationId)?.references.length) for (const shot of scene.shots) if (REVEALING.has(shot.movement))
+      issues.push({ code: 'camera-leaves-picture', sceneId: scene.id, shotId: shot.id, advisory: true, message: `${scene.title || 'A scene'}: this camera move shows more than the location picture holds, and what it reveals is invented (signs come out as fake writing). Push in or hold the camera, or use a wider picture.` });
     for (const beat of beats) if (beat.speaker && !voices[beat.speaker]) issues.push({ code: 'voice-missing', sceneId: scene.id, beatId: beat.id, speaker: beat.speaker, message: `Choose a voice for ${beat.speaker === FILM_NARRATOR ? 'the narrator' : work.cast.find(row => row.id === beat.speaker)?.name || beat.speaker}; without one every character speaks with the same voice.` });
   }
   return issues;
