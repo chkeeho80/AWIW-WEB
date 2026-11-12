@@ -1,0 +1,151 @@
+// Beats: what the video model renders in one go. The capability tests of
+// 2026-11-12 showed that one FastH3 Omni clip can hold up to three shots with
+// correct sides and eyelines, spoken lines and matching lips — but only ONE
+// voice follows a reference. So consecutive shots of a scene are packed into
+// clips of at most one take with at most one speaking voice.
+import { FILM_DEFAULT_STYLE, FILM_FRAMINGS, FILM_MOVEMENTS, FILM_NARRATOR, filmDigest, filmShotFrames } from './film-plan.mjs';
+import { speechMatches } from './film-audio.mjs';
+
+export const FILM_BEAT = Object.freeze({ shots: 3, seconds: 15, shortSeconds: 5, pictures: 9, castPictures: 3, cutScore: 0.25, cutSlackSeconds: 1.5 });
+export const FILM_BEAT_NO_TEXT = 'The picture has no subtitles, captions or any on-screen text.';
+// Inside a multi-shot clip a close view keeps a little of what is beside the
+// person (a shoulder, a bag): that is what carries the scene's geography.
+const FRAMING = { ...FILM_FRAMINGS, 'medium-close': 'Medium close-up', 'close-up': 'Close-up' };
+const MASTERS = new Set(['extreme-wide', 'wide', 'full', 'two-shot']);
+const LOWER_BODY = /\b(trousers|pants|jeans|slacks|chinos|shorts|skirt|dress|leggings|joggers|sweatpants|overalls|jumpsuit|suit|robe|gown|hanbok|uniform)\b/i;
+
+const speakerOf = shot => shot.line ? shot.line.speaker : null;
+const sentence = value => { const trimmed = String(value || '').trim(); return !trimmed ? '' : /[.!?。！？"”>]$/u.test(trimmed) ? trimmed : trimmed + '.'; };
+const list = names => names.length <= 1 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
+const lower = value => value ? value[0].toLowerCase() + value.slice(1) : value;
+const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const stamp = seconds => { const ms = Math.round(seconds * 1000);
+  return `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${String(Math.floor(ms % 60000 / 1000)).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`; };
+const half = value => Math.max(256, Math.round(value / 64) * 32);
+
+// Consecutive shots of one scene, greedily: up to three shots, one take long,
+// one speaker. A lone short shot at the end of a run takes the previous
+// clip's last shot with it, so a line is not rendered as a bare 4-second clip.
+export function packFilmBeats(scene, { maxSeconds = FILM_BEAT.seconds } = {}) {
+  const beats = []; let open = null;
+  const fits = (beat, shot) => beat.shots.length < FILM_BEAT.shots && beat.duration + shot.duration <= maxSeconds + 1e-9
+    && (!speakerOf(shot) || !beat.speaker || beat.speaker === speakerOf(shot));
+  for (const shot of scene.shots) {
+    if (!open || !fits(open, shot)) { open = { shots: [], duration: 0, speaker: null }; beats.push(open); }
+    open.shots.push(shot); open.duration += shot.duration; open.speaker ||= speakerOf(shot);
+  }
+  for (let index = 1; index < beats.length; index++) {
+    const beat = beats[index], before = beats[index - 1];
+    if (beat.shots.length !== 1 || beat.duration >= FILM_BEAT.shortSeconds || before.shots.length < 2) continue;
+    const moved = before.shots.at(-1), speakers = new Set([speakerOf(moved), beat.speaker].filter(Boolean));
+    if (speakers.size > 1 || beat.duration + moved.duration > maxSeconds + 1e-9) continue;
+    before.shots.pop(); before.duration -= moved.duration; before.speaker = before.shots.map(speakerOf).find(Boolean) || null;
+    beat.shots.unshift(moved); beat.duration += moved.duration; beat.speaker = [...speakers][0] || null;
+  }
+  return beats.map((beat, index) => ({ id: filmDigest(beat.shots.map(shot => shot.id)).slice(0, 24), sceneId: scene.id, index, shotIds: beat.shots.map(shot => shot.id),
+    shots: beat.shots, speaker: beat.speaker, duration: Math.round(beat.duration * 1000) / 1000 }));
+}
+export const filmBeats = (work, options) => (work.scenes || []).flatMap((scene, sceneIndex) => packFilmBeats(scene, options).map(beat => ({ ...beat, scene, sceneIndex })));
+
+// <Picture N> order: the people of the clip, the place, then the scene's
+// layout picture (a wide frame of the scene's first clip).
+export function filmBeatReferences(work, scene, beat, { layoutSourceId } = {}) {
+  const members = [...new Set(beat.shots.flatMap(shot => shot.castIds))].map(id => work.cast.find(row => row.id === id)).filter(Boolean);
+  const location = work.locations.find(row => row.id === scene.locationId) || null, place = location?.references?.[0] || null;
+  const room = FILM_BEAT.pictures - (place ? 1 : 0) - (layoutSourceId ? 1 : 0);
+  const each = members.length ? Math.max(1, Math.min(FILM_BEAT.castPictures, Math.floor(room / members.length))) : 0, pictures = [];
+  for (const member of members) for (const reference of member.references.slice(0, each)) if (pictures.length < room) pictures.push({ kind: 'cast', id: member.id, sourceId: reference.sourceId });
+  if (place) pictures.push({ kind: 'location', id: location.id, sourceId: place.sourceId });
+  if (layoutSourceId) pictures.push({ kind: 'layout', id: scene.id, sourceId: layoutSourceId });
+  return { members, location, pictures };
+}
+
+// "Mina: beige coat. Jun: navy sweater." → the notes written for one person.
+const notesOf = (notes, name) => String(notes || '').split(/(?<=[.;!?])\s+|\n+/).map(part => part.trim())
+  .filter(part => part.toLowerCase().startsWith(name.toLowerCase() + ':')).map(part => part.slice(name.length + 1).trim().replace(/[.;\s]+$/, '')).filter(Boolean).join('; ');
+const general = (notes, members) => String(notes || '').split(/(?<=[.;!?])\s+|\n+/).map(part => part.trim())
+  .filter(part => part && !members.some(member => part.toLowerCase().startsWith(member.name.toLowerCase() + ':'))).join(' ');
+
+// The direction the video model reads for one clip, in MiniMax H3's own
+// labels: <Subject N>, <Picture N>, <Audio 1>, [Shot N] At MM:SS.mmm and
+// <d>[Language] …</d>. Everything constant is repeated in every clip, because
+// a clip remembers nothing of the others.
+export function compileFilmBeatPrompt(work, scene, beat, { layoutSourceId, voiceSourceId } = {}) {
+  const { members, location, pictures } = filmBeatReferences(work, scene, beat, { layoutSourceId });
+  const numbered = pictures.map((picture, index) => ({ ...picture, tag: `<Picture ${index + 1}>` }));
+  const subjects = members.map((member, index) => ({ member, tag: `<Subject ${index + 1}>` }));
+  const names = [...subjects].sort((a, b) => b.member.name.length - a.member.name.length);
+  const tagged = value => names.reduce((result, { member, tag }) => result.replace(new RegExp(/^[\x20-\x7e]+$/.test(member.name) ? `\\b${escape(member.name)}\\b` : escape(member.name), 'g'), tag), String(value || ''));
+  const tagOf = id => subjects.find(row => row.member.id === id)?.tag;
+  const narrated = beat.speaker === FILM_NARRATOR, voice = beat.speaker ? narrated ? 'the unseen narrator' : tagOf(beat.speaker) : null;
+  const parts = [`[reference generation${voice && voiceSourceId ? ' + audio reference' : ''}] ${sentence(work.story.style.trim() || FILM_DEFAULT_STYLE)}`];
+  for (const { member, tag } of subjects) {
+    const tags = numbered.filter(picture => picture.kind === 'cast' && picture.id === member.id).map(picture => picture.tag);
+    const look = member.description.trim() ? `, ${member.description.trim().replace(/[.\s]+$/, '')}` : '', wear = notesOf(scene.wardrobe, member.name);
+    parts.push(`${tag} is ${member.name}${look}${tags.length ? `, shown in ${list(tags)}: keep exactly this face, hair and build` : ''}.${wear ? ` In this scene ${tag} wears ${wear}.` : ''}`);
+  }
+  const place = numbered.find(picture => picture.kind === 'location'), layout = numbered.find(picture => picture.kind === 'layout');
+  if (location) parts.push(`${place ? `${place.tag} shows the location, ${location.name}: keep its layout, materials, colors and light. ` : `Location: ${location.name}. `}${sentence(location.description)}`.trim());
+  if (layout) parts.push(`${layout.tag} shows the established layout of this scene: keep the same places, clothes, props and light as in ${layout.tag}.`);
+  const setting = [scene.time.trim() && `Time: ${scene.time.trim()}`, scene.mood.trim() && `Mood: ${scene.mood.trim()}`, general(scene.wardrobe, members)].filter(Boolean);
+  if (setting.length) parts.push(sentence(tagged(setting.join('. '))));
+  const blocking = members.map(member => { const note = notesOf(scene.blocking, member.name); return note ? `${tagOf(member.id)} ${tagged(note)}` : ''; }).filter(Boolean);
+  const loose = general(scene.blocking, members);
+  if (blocking.length || loose) parts.push(sentence(`Positions in this scene: ${[...blocking, tagged(loose)].filter(Boolean).join('. ')}`));
+  if (voice && voiceSourceId) parts.push(`<Audio 1> is the voice-timbre reference for ${voice} (S1). Only the voice timbre is referenced; no words of the reference audio are repeated.`);
+  let offset = 0;
+  beat.shots.forEach((shot, index) => {
+    const camera = [FRAMING[shot.framing], FILM_MOVEMENTS[shot.movement]].filter(Boolean).join(', ');
+    const detail = shot.framing === 'insert' && shot.castIds.length ? ' Only the hands and the object are in the frame, seen from very close; no face and no whole body is visible.' : '';
+    const manner = shot.line?.direction.trim() ? ` (${shot.line.direction.trim()})` : '', spoken = shot.line ? `<d>[${work.story.language}] ${shot.line.text}</d>` : '';
+    const line = !shot.line ? '' : shot.line.speaker === FILM_NARRATOR
+      ? ` Over the picture, an unseen narrator (S1) who never appears speaks as a voice-over${manner}: ${spoken}`
+      : ` ${tagOf(shot.line.speaker) || 'The speaker'} (S1) says${manner}: ${spoken}`;
+    const head = index ? `[Shot ${index + 1}] At ${stamp(offset)}, ${lower(camera) || 'the next shot'}.` : `[Shot 1] ${camera ? sentence(camera) : ''}`;
+    parts.push(`${head} ${sentence(tagged(shot.prompt))}${detail}${line}`.replace(/\s+/g, ' ').trim());
+    offset += shot.duration;
+  });
+  parts.push(!beat.speaker ? 'Nobody speaks in this video; mouths stay closed.' : narrated ? 'Only the unseen narrator is heard speaking; nobody on screen speaks.'
+    : `Only ${voice} speaks in this video; everyone else stays silent with a closed mouth.`);
+  parts.push(`Sound: ${work.sound?.ambience === false ? 'no background sound' : 'the natural sound of this place and of every movement in the action, clearly audible'}, ${beat.speaker ? 'one voice only' : 'no voices'}, no music. ${FILM_BEAT_NO_TEXT}`);
+  return parts.filter(Boolean).join('\n');
+}
+
+// One clip's request for the existing Video composer. A draft is the same
+// request at a quarter of the picture area.
+export function filmBeatSettings(work, scene, beat, recipe, { draft = false, layoutSourceId, voiceSourceId } = {}) {
+  const { pictures } = filmBeatReferences(work, scene, beat, { layoutSourceId }), fps = work.settings.fps || 24;
+  return { ...structuredClone(work.settings), ...(draft ? { width: half(work.settings.width), height: half(work.settings.height) } : {}), mode: 'reference',
+    prompt: compileFilmBeatPrompt(work, scene, beat, { layoutSourceId, voiceSourceId }), frames: filmShotFrames(beat.duration, fps, recipe),
+    referenceSourceIds: pictures.map(picture => picture.sourceId), referenceVideoSourceIds: [], referenceAudioSourceIds: beat.speaker && voiceSourceId ? [voiceSourceId] : [], generateAudio: true };
+}
+
+// What can be told before anything is rendered.
+export function lintFilmBeats(work, { voices = {} } = {}) {
+  const issues = [];
+  for (const scene of work.scenes || []) {
+    const beats = packFilmBeats(scene);
+    if (beats.length > 1 && !MASTERS.has(beats[0].shots[0].framing)) issues.push({ code: 'no-establishing-shot', sceneId: scene.id, message: `${scene.title || 'A scene'}: open on a wide shot of everyone, so later clips can keep its layout.` });
+    for (const id of new Set(scene.shots.flatMap(shot => shot.castIds))) { const member = work.cast.find(row => row.id === id); if (!member) continue;
+      const wear = notesOf(scene.wardrobe, member.name);
+      if (!wear || !LOWER_BODY.test(wear)) issues.push({ code: 'outfit-incomplete', sceneId: scene.id, castId: id, message: `${scene.title || 'A scene'}: describe ${member.name}'s clothes from head to toe; what is not written is invented.` }); }
+    for (const beat of beats) if (beat.speaker && !voices[beat.speaker]) issues.push({ code: 'voice-missing', sceneId: scene.id, beatId: beat.id, speaker: beat.speaker, message: `Choose a voice for ${beat.speaker === FILM_NARRATOR ? 'the narrator' : work.cast.find(row => row.id === beat.speaker)?.name || beat.speaker}; without one every character speaks with the same voice.` });
+  }
+  return issues;
+}
+
+// A finished clip against its plan: where it cut and what was said.
+export function judgeFilmBeat({ beat, cuts = null, heard = null }) {
+  const issues = [], planned = []; let at = 0;
+  for (const shot of beat.shots.slice(0, -1)) { at += shot.duration; planned.push(Math.round(at * 1000) / 1000); }
+  if (Array.isArray(cuts)) {
+    if (cuts.length !== planned.length) issues.push({ code: 'cut-count', expected: planned.length, found: cuts.length });
+    else planned.forEach((time, index) => { if (Math.abs(cuts[index] - time) > FILM_BEAT.cutSlackSeconds) issues.push({ code: 'cut-time', advisory: true, expected: time, found: cuts[index] }); });
+  }
+  const lines = beat.shots.map(shot => shot.line?.text).filter(Boolean).join(' ');
+  if (typeof heard === 'string') {
+    if (lines && !speechMatches(lines, heard)) issues.push({ code: 'words', expected: lines, heard });
+    if (!lines && heard.replace(/[^\p{L}\p{N}]/gu, '').length > 3) issues.push({ code: 'unexpected-speech', heard });
+  }
+  return { ok: !issues.some(issue => !issue.advisory), issues };
+}

@@ -1281,6 +1281,8 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     managedSetupInfo: () => managedSetup.info(),
     managedSetupStatus: () => managedSetup.preparationStatus?.() || null,
     executionAdmissionBusy: (id, kind='environment-mutation') => kind==='generation' ? maintenanceBusy(id) : environmentBusy(id),
+    // ComfyUI keeps finished models staged; a long run of clips needs them released between clips.
+    releaseMemory: async id => { await request(env(id), 'free', { method: 'POST', body: { unload_models: true, free_memory: true } }); return { released: true }; },
     environments, workflows, execution, inspection, jobs, runtime: runtime.operations, resources,
     management: management.operations, terminal: terminal.operations,
     images: imageService, imageEdits: imageEditService, imageHdr, videos: videoService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService, radio: radioService,

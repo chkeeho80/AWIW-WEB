@@ -11,6 +11,7 @@ import { filmLayoutShot, compileFilmKeyframePrompt, filmCoverageCrop, compileFil
   normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
   filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline, filmStateShot } from './film-plan.mjs';
 import { judgeFilmTake, FILM_REVIEW, FILM_REVIEW_TEXT } from './film-review.mjs';
+import { filmBeats, filmBeatSettings, lintFilmBeats } from './film-beats.mjs';
 import { findCuts, trimSpeechArgs, speechTooLong, speechMatch, speechMatches, FILM_SPEECH_MATCH, wavDuration, runFfmpeg, padSpeechArgs, mixBedArgs, measureMeanVolume, ambienceGain, nativeSpeechGain } from './film-audio.mjs';
 
 const PREFIX = '/api/film';
@@ -59,7 +60,7 @@ const comparable = value => { const result = clone(value || {}); delete result.s
   for (const key of ['sourceId', 'lastSourceId', 'guideSourceId']) if (result[key] === '' || result[key] === undefined) delete result[key];
   return filmDigest(result); };
 
-export async function createFilm({ directory, videoProjects, videoCatalog, videoPreflight, videoSource, voice, readSpeech, readTake, readImage, faces, imageEdit, uploadAudio, resolveAudioFile, ffmpegPath,
+export async function createFilm({ directory, videoProjects, videoCatalog, videoPreflight, videoSource, voice, readSpeech, readTake, readImage, faces, imageEdit, uploadAudio, resolveAudioFile, releaseMemory, ffmpegPath,
   onActivity = () => {}, pollMs = 1000, persistRename = rename, referenceMutation = task => task() } = {}) {
   if (!directory || !videoProjects || typeof videoCatalog !== 'function' || typeof videoPreflight !== 'function') throw new TypeError('Film needs the existing video services.');
   ffmpegPath ??= (await import('ffmpeg-static')).default;
@@ -181,6 +182,23 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     return { ...record, duration: Number(filmDuration(latest).toFixed(3)), limits: { ...FILM_LIMITS, maxShotSeconds: maxShotSeconds(latest, recipe) }, execution: execution(latest, map, recipe) };
   }
   const get = id => dto(owned(id));
+  // The clips this film renders, each ready for the Video composer. Chosen
+  // voices and scene layout pictures arrive with the request until casting
+  // and the clip runner store them in the work.
+  async function beats(id, body = {}) {
+    const work = owned(id), recipe = await recipeFor(work, { required: true }), draft = body.draft === true;
+    const voices = plain(body.voices) ? body.voices : {}, layouts = plain(body.layouts) ? body.layouts : {};
+    for (const value of [...Object.values(voices), ...Object.values(layouts)]) identifier(value, 'reference');
+    return { id: work.id, revision: work.revision, draft, issues: lintFilmBeats(work, { voices }),
+      beats: filmBeats(work, { maxSeconds: maxShotSeconds(work, recipe) }).map(({ scene, sceneIndex, shots, ...beat }) => { let at = 0;
+        return { ...beat, sceneIndex, sceneTitle: scene.title, lines: shots.filter(shot => shot.line).map(shot => ({ shotId: shot.id, speaker: shot.line.speaker, text: shot.line.text })),
+          cuts: shots.slice(0, -1).map(shot => Math.round((at += shot.duration) * 1000) / 1000),
+          settings: filmBeatSettings(work, scene, { ...beat, shots }, recipe, { draft, layoutSourceId: beat.index ? layouts[scene.id] : undefined, voiceSourceId: beat.speaker ? voices[beat.speaker] : undefined }) }; }) };
+  }
+  async function free(id) {
+    const work = owned(id); if (typeof releaseMemory !== 'function') throw fail(503, 'The video runtime cannot be asked to release its memory.');
+    await releaseMemory(work.environmentId); return { released: true };
+  }
   async function list() {
     return { items: [...works.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(work => ({ id: work.id, name: work.name, revision: work.revision, environmentId: work.environmentId,
       logline: work.story.logline, duration: Number(filmDuration(work).toFixed(1)), scenes: work.scenes.length, shots: filmShots(work).length, createdAt: work.createdAt, updatedAt: work.updatedAt })) };
@@ -686,7 +704,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     if (path === PREFIX + '/options' && method === 'GET') return { data: options() };
     const speech = path.match(/^\/api\/film\/works\/([A-Za-z0-9_-]+)\/speech\/([A-Za-z0-9_-]+)$/);
     if (speech && ['GET', 'HEAD'].includes(method)) return { file: await run(() => openSpeech(speech[1], speech[2])) };
-    const match = path.match(/^\/api\/film\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(generate|stop|save|take|outline))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/film\/works(?:\/([A-Za-z0-9_-]+))?(?:\/(generate|stop|save|take|outline|beats|free))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: await run(list) };
     if (!id && !action && method === 'POST') return { status: 201, data: await run(() => create(body)) };
@@ -694,7 +712,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
     if (id && !action && method === 'POST') return { data: await run(() => save(id, body)) };
     if (id && action === 'outline' && method === 'GET') return { data: await run(() => outline(id)) };
     if (id && action && method === 'POST') return { ...(['generate', 'save'].includes(action) ? { status: 202 } : {}),
-      data: await run(() => ({ generate: () => produce(id, body), stop: () => stop(id), save: () => saveFilm(id, body), take: () => selectTake(id, body) }[action])()) };
+      data: await run(() => ({ generate: () => produce(id, body), stop: () => stop(id), save: () => saveFilm(id, body), take: () => selectTake(id, body), beats: () => beats(id, body), free: () => free(id) }[action])()) };
     throw fail(405, 'This film action does not support that method.');
   }
   return { handle, list: () => run(list), create: body => run(() => create(body)), get: id => run(() => get(id)), save: (id, body) => run(() => save(id, body)), outline: id => run(() => outline(id)),
