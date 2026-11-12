@@ -233,10 +233,11 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       casting: Object.fromEntries(Object.entries(work.casting || {}).map(([speaker, record]) => [speaker, { text: record.text, chosen: record.chosen || null,
         candidates: (record.candidates || []).map(({ id: candidateId, fileIndex, seed, heard, ok }) => ({ id: candidateId, seed, heard: heard ?? null, ok: ok ?? null, url: clipUrl(work, { promptId: candidateId, fileIndex }) })) }])),
       films: Object.fromEntries(PASSES.filter(pass => work.films?.[pass]).map(pass => [pass, { ...clone(work.films[pass]), url: `${PREFIX}/works/${work.id}/film/${pass}` }])),
+      // stale is null while the video engine cannot be reached: whether a clip is out of date cannot be told then
       beats: clipPlan(work, recipe).map(row => { const { scene, sceneIndex, shots, ...beat } = row;
         return { ...beat, sceneIndex, sceneTitle: scene.title, lines: shots.filter(shot => shot.line).map(shot => ({ shotId: shot.id, speaker: shot.line.speaker, text: shot.line.text })),
           ...Object.fromEntries(PASSES.map(pass => { const record = work.clips?.[pass]?.[beat.id];
-            return [pass, record ? { ...clone(record), stale: Boolean(recipe) && (record.fingerprint !== clipFingerprint(work, row, recipe, pass) || !clipLaidOut(work, row, recipe, pass, record)), url: clipUrl(work, record.takes?.find(take => take.promptId === record.selected)) } : null]; })) }; }) };
+            return [pass, record ? { ...clone(record), stale: recipe ? record.fingerprint !== clipFingerprint(work, row, recipe, pass) || !clipLaidOut(work, row, recipe, pass, record) : null, url: clipUrl(work, record.takes?.find(take => take.promptId === record.selected)) } : null]; })) }; }) };
   }
   // The voice each speaker keeps for the whole film: a reference audio chosen at casting.
   async function setVoices(id, body) {
