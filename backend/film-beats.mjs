@@ -24,10 +24,12 @@ export const FILM_BEAT_MASTERS = MASTERS;
 // short wide lead-in taken from the layout picture, which is cut off again
 // when the film is assembled.
 export function filmBeatLead(beat, { layoutSourceId } = {}) {
-  if (!layoutSourceId || !beat.shots.some(shot => shot.castIds.length) || !beat.shots.every(shot => TIGHT.has(shot.framing))) return 0;
+  if (!layoutSourceId || !beat.shots.some(shot => shot.castIds.length) || WIDE.has(beat.shots[0].framing)) return 0;
   const room = FILM_BEAT.seconds - beat.duration; return room >= 1 ? Math.min(FILM_BEAT.leadSeconds, Math.floor(room * 10) / 10) : 0;
 }
 const TIGHT = new Set(['medium-close', 'close-up', 'extreme-close-up', 'over-shoulder']);
+// The first shot of a clip is drawn from where the reference picture was taken, whatever its framing says.
+const WIDE = new Set(['extreme-wide', 'wide', 'full']);
 const MID = new Set(['medium', 'two-shot']); // views of people that must not be taken from where the place picture was taken
 const LOWER_BODY = /\b(trousers|pants|jeans|slacks|chinos|shorts|skirt|dress|leggings|joggers|sweatpants|overalls|jumpsuit|suit|robe|gown|hanbok|uniform)\b/i;
 
@@ -153,7 +155,7 @@ export function lintFilmBeats(work, { voices = {} } = {}) {
   const issues = [];
   for (const scene of work.scenes || []) {
     const beats = packFilmBeats(scene);
-    if (beats.length > 1 && !MASTERS.has(beats[0].shots[0].framing)) issues.push({ code: 'no-establishing-shot', sceneId: scene.id, message: `${scene.title || 'A scene'}: open on a wide shot of everyone, so later clips can keep its layout.` });
+    if (beats.length && beats[0].shots.some(shot => shot.castIds.length) && !WIDE.has(beats[0].shots[0].framing)) issues.push({ code: 'no-establishing-shot', sceneId: scene.id, message: `${scene.title || 'A scene'}: open on a short wide shot of everyone. The first shot of a scene is drawn as a wide view whatever its framing says, and later clips keep its layout.` });
     for (const id of new Set(scene.shots.flatMap(shot => shot.castIds))) { const member = work.cast.find(row => row.id === id); if (!member) continue;
       const wear = notesOf(scene.wardrobe, member.name);
       if (!wear || !LOWER_BODY.test(wear)) issues.push({ code: 'outfit-incomplete', sceneId: scene.id, castId: id, message: `${scene.title || 'A scene'}: describe ${member.name}'s clothes from head to toe; what is not written is invented.` }); }
