@@ -15,7 +15,8 @@ const QUOTED = /"[^"\n]{1,40}"|\u201c[^\u201d\n]{1,40}\u201d/u;
 export const filmBeatWriting = beat => beat.shots.some(shot => QUOTED.test(shot.prompt || ''));
 // Inside a multi-shot clip a close view keeps a little of what is beside the
 // person (a shoulder, a bag): that is what carries the scene's geography.
-const FRAMING = { ...FILM_FRAMINGS, 'medium-close': 'Medium close-up', 'close-up': 'Close-up' };
+const FRAMING = { ...FILM_FRAMINGS, 'medium-close': 'Medium close-up', 'close-up': 'Close-up', 'two-shot': 'Medium two-shot, both people seen from the waist up and together filling the frame',
+  full: 'Full-body shot, the people fill the height of the frame' };
 const MASTERS = new Set(['extreme-wide', 'wide', 'full', 'two-shot']);
 export const FILM_BEAT_MASTERS = MASTERS;
 // A clip made only of close views of people loses its place in the scene: the
@@ -27,6 +28,7 @@ export function filmBeatLead(beat, { layoutSourceId } = {}) {
   const room = FILM_BEAT.seconds - beat.duration; return room >= 1 ? Math.min(FILM_BEAT.leadSeconds, Math.floor(room * 10) / 10) : 0;
 }
 const TIGHT = new Set(['medium-close', 'close-up', 'extreme-close-up', 'over-shoulder']);
+const MID = new Set(['medium', 'two-shot']); // views of people that must not be taken from where the place picture was taken
 const LOWER_BODY = /\b(trousers|pants|jeans|slacks|chinos|shorts|skirt|dress|leggings|joggers|sweatpants|overalls|jumpsuit|suit|robe|gown|hanbok|uniform)\b/i;
 
 const speakerOf = shot => shot.line ? shot.line.speaker : null;
@@ -123,8 +125,12 @@ export function compileFilmBeatPrompt(work, scene, beat, { layoutSourceId, voice
     const head = index ? `[Shot ${index + 1}] At ${stamp(offset)}, ${lower(camera) || 'the next shot'}.` : `[Shot 1] ${camera ? sentence(camera) : ''}`;
     // The layout picture is a wide view and pulls every shot toward it; a close shot has to say that it is closer.
     const people = shot.castIds.map(tagOf).filter(Boolean);
-    const closer = layout && TIGHT.has(shot.framing) && people.length ? ` The camera is much closer than in ${layout.tag}: ${list(people)} ${people.length > 1 ? 'fill' : 'fills'} most of the frame, still at the place ${layout.tag} shows, and behind is only what is behind that place.` : '';
-    parts.push(`${head}${closer} ${sentence(tagged(shot.prompt))}${detail}${line}`.replace(/\s+/g, ' ').trim());
+    const closer = layout && TIGHT.has(shot.framing) && people.length ? ` The camera is much closer than in ${layout.tag}: ${list(people)} ${people.length > 1 ? 'fill' : 'fills'} most of the frame, still at the place ${layout.tag} shows, and behind is only what is behind that place.`
+      : !layout && place && MID.has(shot.framing) && people.length ? ` The camera is much closer than in ${place.tag}: ${list(people)} ${people.length > 1 ? 'fill' : 'fills'} most of the frame.` : '';
+    // A shot of fewer people than the clip: without this the others drift in at a place of their own.
+    const absent = members.filter(member => !shot.castIds.includes(member.id)).map(member => tagOf(member.id)).filter(Boolean);
+    const alone = people.length && absent.length && !MASTERS.has(shot.framing) && shot.framing !== 'insert' ? ` Only ${list(people)} ${people.length > 1 ? 'are' : 'is'} in this shot; ${list(absent)} ${absent.length > 1 ? 'are' : 'is'} out of frame.` : '';
+    parts.push(`${head}${closer} ${sentence(tagged(shot.prompt))}${alone}${detail}${line}`.replace(/\s+/g, ' ').trim());
     offset += shot.duration;
   });
   parts.push(!beat.speaker ? 'Nobody speaks in this video; mouths stay closed.' : narrated ? 'Only the unseen narrator is heard speaking; nobody on screen speaks.'
@@ -151,6 +157,7 @@ export function lintFilmBeats(work, { voices = {} } = {}) {
     for (const id of new Set(scene.shots.flatMap(shot => shot.castIds))) { const member = work.cast.find(row => row.id === id); if (!member) continue;
       const wear = notesOf(scene.wardrobe, member.name);
       if (!wear || !LOWER_BODY.test(wear)) issues.push({ code: 'outfit-incomplete', sceneId: scene.id, castId: id, message: `${scene.title || 'A scene'}: describe ${member.name}'s clothes from head to toe; what is not written is invented.` }); }
+    for (const beat of beats) if (!filmBeatReferences(work, scene, beat).pictures.length) issues.push({ code: 'picture-missing', sceneId: scene.id, beatId: beat.id, message: `${scene.title || 'A scene'}: a clip here has no picture of a person or of the place; add a picture of its location.` });
     for (const beat of beats) if (beat.speaker && !voices[beat.speaker]) issues.push({ code: 'voice-missing', sceneId: scene.id, beatId: beat.id, speaker: beat.speaker, message: `Choose a voice for ${beat.speaker === FILM_NARRATOR ? 'the narrator' : work.cast.find(row => row.id === beat.speaker)?.name || beat.speaker}; without one every character speaks with the same voice.` });
   }
   return issues;

@@ -219,7 +219,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
   const clipUrl = (work, take) => take?.promptId && Number.isSafeInteger(take.fileIndex) ? `/api/comfy/environments/${encodeURIComponent(work.environmentId)}/output?promptId=${encodeURIComponent(take.promptId)}&index=${take.fileIndex}` : null;
   async function clips(id) {
     const work = owned(id), recipe = await recipeFor(work), worker = workers.get(id);
-    return { id: work.id, revision: work.revision, operation: clone(work.operation || null), current: worker?.kind === 'clips' ? clone(worker.current) : null, queue: worker?.kind === 'clips' ? [...worker.queue] : [],
+    return { id: work.id, revision: work.revision, operation: clone(work.operation || null), current: ['clips', 'casting'].includes(worker?.kind) ? clone(worker.current) : null, queue: ['clips', 'casting'].includes(worker?.kind) ? [...worker.queue] : [],
       voices: clone(work.voices || {}), issues: lintFilmBeats(work, { voices: work.voices || {} }),
       casting: Object.fromEntries(Object.entries(work.casting || {}).map(([speaker, record]) => [speaker, { text: record.text, chosen: record.chosen || null,
         candidates: (record.candidates || []).map(({ id: candidateId, fileIndex, seed, heard, ok }) => ({ id: candidateId, seed, heard: heard ?? null, ok: ok ?? null, url: clipUrl(work, { promptId: candidateId, fileIndex }) })) }])),
