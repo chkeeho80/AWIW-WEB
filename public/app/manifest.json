@@ -489,7 +489,7 @@
     },
     {
       "path": "src/composer-film.js",
-      "sha256": "a882439eb1987fbde1ad87103fec1d17921f041d7baf116c8503379c1cffc6ff"
+      "sha256": "044ff2dfe21544888aecf7a0ee290f7decc9d3f34930f4bf026dbd4ff4d5eb8a"
     },
     {
       "path": "src/composer-hints.js",
@@ -789,7 +789,7 @@
     },
     {
       "path": "src/film-canvas.js",
-      "sha256": "baf55b01b54133fba50753670513d1691ff6c573cb0c928d34ea57d748468b3c"
+      "sha256": "94cfde4e3bbcfc34b53a6715fc634d154b1b2f516ad583148265b92b487f5d6d"
     },
     {
       "path": "src/folder-browser.js",
@@ -1181,7 +1181,7 @@
     },
     {
       "path": "src/locales/film-canvas.js",
-      "sha256": "0cc69a055ff6240c5c88e2ed2dad5f4d5fea6afe53e600e5d103bfa314e7fed3"
+      "sha256": "a66b46dde69d0dac60367a5309f1a2226f33ea6ed4d11c88a1062fbb80795e6e"
     },
     {
       "path": "src/locales/folder-picker.js",
@@ -1732,7 +1732,7 @@
     {
       "path": "public/app/app.js",
       "size": 820753,
-      "sha256": "c0cc3d1d4b5e4805595d556cbc0ce62aad1aa80c7fac39d0f0b9d4d53b57674a"
+      "sha256": "2f88de5c55b038679189f77fa29a2568a368eb91d0b499c27ca7f3861491da94"
     },
     {
       "path": "public/app/chunks/activity-3FSUSGTH.js",
@@ -2075,9 +2075,9 @@
       "sha256": "b07ae214c86e7a78a8b7cc2646748cfa351447feec7528dd910e6143d8eebd3b"
     },
     {
-      "path": "public/app/chunks/composer-film-JGMM2I2V.js",
-      "size": 68668,
-      "sha256": "6965d98dbb2a5088ab012909c093bbbd554b430d23fbe3840c94081e907e34cf"
+      "path": "public/app/chunks/composer-film-6USYMLQ7.js",
+      "size": 78419,
+      "sha256": "cfedd668a1b61bbfe49ff9ca77cc052745dc65ca1fd3747220fdc4d1ba36fde0"
     },
     {
       "path": "public/app/chunks/composer-image-L3J7TSDZ.js",
@@ -2449,7 +2449,7 @@
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-QKQSQSFY.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-V23TJH73.js",
-    "/src/composer-film.js": "/public/app/chunks/composer-film-JGMM2I2V.js",
+    "/src/composer-film.js": "/public/app/chunks/composer-film-6USYMLQ7.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-L3J7TSDZ.js",
     "/src/composer-music-video.js": "/public/app/chunks/composer-music-video-MULVKGIJ.js",
     "/src/composer-music.js": "/public/app/chunks/composer-music-6ZOELENG.js",

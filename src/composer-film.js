@@ -133,7 +133,7 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
   const keys = {};
   const once = (name, key, render) => { if (keys[name] === key) return; keys[name] = key; render(); };
   const region = name => host.querySelector(`[data-cf-${name}]`);
-  const canvas = createFilmCanvas({ esc, button, input, select, request, workPath, getWork: () => state.work, getOptions: () => state.options, busy, dirty: () => state.dirty || state.saving, flush: () => flush(), report: problem => report(problem),
+  const canvas = createFilmCanvas({ esc, button, input, select, request, workPath, getWork: () => state.work, getOptions: () => state.options, busy, dirty: () => state.dirty || state.saving, flush: () => flush(), report: problem => report(problem), act: (name, value) => action(name, value),
     reload: async () => { const own = epoch, id = state.work?.id; if (!id) return; const data = await request(workPath()); if (own === epoch && state.work?.id === id && !state.dirty) { state.work = data; paintStatus(); } } });
   function paintStatus() {
     if (!host || !state.work) return;

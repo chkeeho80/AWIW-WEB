@@ -170,3 +170,17 @@ body.composer-page #film-composer-content { display:flex; flex-direction:column;
 .fc-shotform legend { padding:0 6px; color:var(--muted); font-size:11.5px; }
 .fc-two { display:grid; grid-template-columns:minmax(0,1fr) 96px; gap:8px; }
 @media (max-width:1100px) { .fc-main { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(260px,1fr) minmax(220px,46%); } }
+/* Free cards: each is moved on its own; the chosen card's functions sit on the canvas above it. */
+.fc-card { cursor:grab; user-select:none; -webkit-user-select:none; }
+.fc-card.is-dragging { cursor:grabbing; z-index:3; box-shadow:0 10px 28px rgb(0 0 0 / .45); }
+.fc-card.is-selected { z-index:2; }
+.fc-card .fc-play { pointer-events:auto; cursor:auto; }
+.fc-card.fc-scene { background:color-mix(in srgb, var(--cf-info-bg) 55%, var(--studio-raised,var(--background))); }
+.fc-card.fc-clip { border-style:dashed; }
+.fc-card.fc-clip.is-selected { border-style:solid; }
+.fc-menu { position:absolute; z-index:4; display:flex; align-items:center; gap:6px; padding:5px; border:1px solid var(--line); border-radius:11px; background:var(--studio-card,var(--surface)); box-shadow:0 6px 18px rgb(0 0 0 / .4); white-space:nowrap; }
+.fc-menu.fc-spot { padding:6px 8px; }
+.fc-edges path.is-link { opacity:0; }
+.fc-edges path.is-link.is-hot { opacity:1; stroke-dasharray:6 5; }
+.fc-flags { position:absolute; left:15px; top:15px; display:flex; gap:4px; pointer-events:none; }
+.fc-flags .fc-chip { background:color-mix(in srgb, #000 80%, var(--cf-warn)); }
