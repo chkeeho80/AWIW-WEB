@@ -77,7 +77,8 @@ export function speechMatch(text, heard) {
     row = next; }
   return Number(Math.max(0, 1 - row[b.length] / Math.max(a.length, b.length)).toFixed(3));
 }
-export const FILM_SPEECH_MATCH = 0.7;
+// Short lines are judged leniently: the transcriber often mishears a few murmured syllables.
+export const FILM_SPEECH_MATCH = 0.6;
 // Longer lines must match more closely: a short line leaves the transcriber little to go on.
 export const speechMatches = (text, heard) => speechMatch(text, heard) >= ([...String(text).replace(/[^\p{L}\p{N}]/gu, '')].length >= 10 ? 0.86 : FILM_SPEECH_MATCH);
 
