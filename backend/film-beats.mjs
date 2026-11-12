@@ -12,6 +12,7 @@ export const FILM_BEAT_NO_TEXT = 'The picture has no subtitles, captions or any 
 // person (a shoulder, a bag): that is what carries the scene's geography.
 const FRAMING = { ...FILM_FRAMINGS, 'medium-close': 'Medium close-up', 'close-up': 'Close-up' };
 const MASTERS = new Set(['extreme-wide', 'wide', 'full', 'two-shot']);
+const TIGHT = new Set(['medium-close', 'close-up', 'extreme-close-up']);
 const LOWER_BODY = /\b(trousers|pants|jeans|slacks|chinos|shorts|skirt|dress|leggings|joggers|sweatpants|overalls|jumpsuit|suit|robe|gown|hanbok|uniform)\b/i;
 
 const speakerOf = shot => shot.line ? shot.line.speaker : null;
@@ -63,8 +64,10 @@ export function filmBeatReferences(work, scene, beat, { layoutSourceId } = {}) {
 // "Mina: beige coat. Jun: navy sweater." → the notes written for one person.
 const notesOf = (notes, name) => String(notes || '').split(/(?<=[.;!?])\s+|\n+/).map(part => part.trim())
   .filter(part => part.toLowerCase().startsWith(name.toLowerCase() + ':')).map(part => part.slice(name.length + 1).trim().replace(/[.;\s]+$/, '')).filter(Boolean).join('; ');
-const general = (notes, members) => String(notes || '').split(/(?<=[.;!?])\s+|\n+/).map(part => part.trim())
-  .filter(part => part && !members.some(member => part.toLowerCase().startsWith(member.name.toLowerCase() + ':'))).join(' ');
+// Notes addressed to nobody. A note written for someone who is not in the clip
+// is left out: naming a person puts that person in the picture.
+const general = (notes, cast) => String(notes || '').split(/(?<=[.;!?])\s+|\n+/).map(part => part.trim())
+  .filter(part => part && !cast.some(member => part.toLowerCase().startsWith(member.name.toLowerCase() + ':'))).join(' ');
 
 // The direction the video model reads for one clip, in MiniMax H3's own
 // labels: <Subject N>, <Picture N>, <Audio 1>, [Shot N] At MM:SS.mmm and
@@ -87,10 +90,10 @@ export function compileFilmBeatPrompt(work, scene, beat, { layoutSourceId, voice
   const place = numbered.find(picture => picture.kind === 'location'), layout = numbered.find(picture => picture.kind === 'layout');
   if (location) parts.push(`${place ? `${place.tag} shows the location, ${location.name}: keep its layout, materials, colors and light. ` : `Location: ${location.name}. `}${sentence(location.description)}`.trim());
   if (layout) parts.push(`${layout.tag} shows the established layout of this scene: keep the same places, clothes, props and light as in ${layout.tag}.`);
-  const setting = [scene.time.trim() && `Time: ${scene.time.trim()}`, scene.mood.trim() && `Mood: ${scene.mood.trim()}`, general(scene.wardrobe, members)].filter(Boolean);
+  const setting = [scene.time.trim() && `Time: ${scene.time.trim()}`, scene.mood.trim() && `Mood: ${scene.mood.trim()}`, general(scene.wardrobe, work.cast)].filter(Boolean);
   if (setting.length) parts.push(sentence(tagged(setting.join('. '))));
   const blocking = members.map(member => { const note = notesOf(scene.blocking, member.name); return note ? `${tagOf(member.id)} ${tagged(note)}` : ''; }).filter(Boolean);
-  const loose = general(scene.blocking, members);
+  const loose = general(scene.blocking, work.cast);
   if (blocking.length || loose) parts.push(sentence(`Positions in this scene: ${[...blocking, tagged(loose)].filter(Boolean).join('. ')}`));
   if (voice && voiceSourceId) parts.push(`<Audio 1> is the voice-timbre reference for ${voice} (S1). Only the voice timbre is referenced; no words of the reference audio are repeated.`);
   let offset = 0;
@@ -102,7 +105,10 @@ export function compileFilmBeatPrompt(work, scene, beat, { layoutSourceId, voice
       ? ` Over the picture, an unseen narrator (S1) who never appears speaks as a voice-over${manner}: ${spoken}`
       : ` ${tagOf(shot.line.speaker) || 'The speaker'} (S1) says${manner}: ${spoken}`;
     const head = index ? `[Shot ${index + 1}] At ${stamp(offset)}, ${lower(camera) || 'the next shot'}.` : `[Shot 1] ${camera ? sentence(camera) : ''}`;
-    parts.push(`${head} ${sentence(tagged(shot.prompt))}${detail}${line}`.replace(/\s+/g, ' ').trim());
+    // The layout picture is a wide view and pulls every shot toward it; a close shot has to say that it is closer.
+    const people = shot.castIds.map(tagOf).filter(Boolean);
+    const closer = layout && TIGHT.has(shot.framing) && people.length ? ` The camera is much closer than in ${layout.tag}: ${list(people)} ${people.length > 1 ? 'fill' : 'fills'} most of the frame.` : '';
+    parts.push(`${head}${closer} ${sentence(tagged(shot.prompt))}${detail}${line}`.replace(/\s+/g, ' ').trim());
     offset += shot.duration;
   });
   parts.push(!beat.speaker ? 'Nobody speaks in this video; mouths stay closed.' : narrated ? 'Only the unseen narrator is heard speaking; nobody on screen speaks.'
