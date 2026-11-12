@@ -112,7 +112,8 @@ export function compileFilmBeatPrompt(work, scene, beat, { layoutSourceId, voice
   if (setting.length) parts.push(sentence(tagged(setting.join('. '))));
   const blocking = members.map(member => { const note = notesOf(scene.blocking, member.name); return note ? `${tagOf(member.id)} ${tagged(note)}` : ''; }).filter(Boolean);
   const loose = general(scene.blocking, work.cast);
-  if (blocking.length || loose) parts.push(sentence(`Positions in this scene: ${[...blocking, tagged(loose)].filter(Boolean).join('. ')}`));
+  if (blocking.length || loose) parts.push(sentence(`Positions in this scene: ${[...blocking, tagged(loose)].filter(Boolean).join('. ')}`)
+    + (beat.shots.length > 1 || layout ? ' The camera stays on the same side of the people in every shot: what is on the left of the frame stays on the left, and what is on the right stays on the right.' : ''));
   if (voice && voiceSourceId) parts.push(`<Audio 1> is the voice-timbre reference for ${voice} (S1). Only the voice timbre is referenced; no words of the reference audio are repeated.`);
   const lead = layout ? filmBeatLead(beat, { layoutSourceId }) : 0;
   if (lead) parts.push(`[Shot 1] Wide shot exactly as in ${layout.tag}, locked-off static camera: everyone is at the place ${layout.tag} shows, and nobody speaks yet.`);

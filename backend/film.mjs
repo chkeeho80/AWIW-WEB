@@ -214,7 +214,16 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
   const expectedSeconds = (settings, draft) => 60 + settings.frames / 362 * 8 * (draft ? 8 : 32);
   const clipPlan = (work, recipe) => filmBeats(work, recipe ? { maxSeconds: maxShotSeconds(work, recipe) } : undefined);
   const clipVoice = (work, beat) => beat.speaker ? work.voices?.[beat.speaker] : undefined;
-  // What decides a clip, apart from the layout picture a later clip may replace.
+  // The layout picture a clip is drawn from: the one made by the nearest earlier clip of its scene.
+  // (Films rendered before clips were remembered per layout fall back to the scene's last layout.)
+  const clipLayout = (work, row, recipe, pass) => { if (!row.index) return undefined;
+    const made = work.layoutOf?.[pass] || {}, earlier = clipPlan(work, recipe).filter(item => item.sceneId === row.sceneId && item.index < row.index).reverse().find(item => made[item.id]);
+    return earlier ? made[earlier.id] : clipPlan(work, recipe).some(item => item.sceneId === row.sceneId && made[item.id]) ? undefined : work.layouts?.[pass]?.[row.sceneId]; };
+  // A later clip was drawn from the layout of an earlier one; when that one is rendered again the later clip is out of date too.
+  const clipLaidOut = (work, row, recipe, pass, record) => !row.index || record.layout === undefined || record.layout === (clipLayout(work, row, recipe, pass) ?? null);
+  const clipCurrent = (work, row, recipe, pass) => { const record = work.clips?.[pass]?.[row.id];
+    return record?.status === 'complete' && record.fingerprint === clipFingerprint(work, row, recipe, pass) && clipLaidOut(work, row, recipe, pass, record); };
+  // What decides a clip, apart from the layout picture it is drawn from.
   const clipFingerprint = (work, row, recipe, pass) => { const { scene, sceneIndex, ...beat } = row; return filmDigest(filmBeatSettings(work, scene, beat, recipe, { draft: pass === 'draft', voiceSourceId: clipVoice(work, beat) })); };
   const clipUrl = (work, take) => take?.promptId && Number.isSafeInteger(take.fileIndex) ? `/api/comfy/environments/${encodeURIComponent(work.environmentId)}/output?promptId=${encodeURIComponent(take.promptId)}&index=${take.fileIndex}` : null;
   async function clips(id) {
@@ -227,7 +236,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       beats: clipPlan(work, recipe).map(row => { const { scene, sceneIndex, shots, ...beat } = row;
         return { ...beat, sceneIndex, sceneTitle: scene.title, lines: shots.filter(shot => shot.line).map(shot => ({ shotId: shot.id, speaker: shot.line.speaker, text: shot.line.text })),
           ...Object.fromEntries(PASSES.map(pass => { const record = work.clips?.[pass]?.[beat.id];
-            return [pass, record ? { ...clone(record), stale: Boolean(recipe) && record.fingerprint !== clipFingerprint(work, row, recipe, pass), url: clipUrl(work, record.takes?.find(take => take.promptId === record.selected)) } : null]; })) }; }) };
+            return [pass, record ? { ...clone(record), stale: Boolean(recipe) && (record.fingerprint !== clipFingerprint(work, row, recipe, pass) || !clipLaidOut(work, row, recipe, pass, record)), url: clipUrl(work, record.takes?.find(take => take.promptId === record.selected)) } : null]; })) }; }) };
   }
   // The voice each speaker keeps for the whole film: a reference audio chosen at casting.
   async function setVoices(id, body) {
@@ -250,25 +259,27 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
   // where everyone is and what they hold, for every later clip of the scene.
   async function layoutFrom(id, pass, beat, take, signal) {
     if (typeof videoSource !== 'function') return;
-    const first = FILM_BEAT_MASTERS.has(beat.shots[0].framing), last = beat.shots.length > 1 && FILM_BEAT_MASTERS.has(beat.shots.at(-1).framing);
-    if (!first && !last) return;
+    const first = !take.lead && FILM_BEAT_MASTERS.has(beat.shots[0].framing), last = beat.shots.length > 1 && FILM_BEAT_MASTERS.has(beat.shots.at(-1).framing);
+    if (!first && !last) { await update(id, next => { if (next.layoutOf?.[pass]?.[beat.id]) { next.layoutOf = { ...next.layoutOf, [pass]: { ...next.layoutOf[pass] } }; delete next.layoutOf[pass][beat.id]; } }, { bump: false }); return; }
     const found = Array.isArray(take.cuts) && take.cuts.length === beat.shots.length - 1 ? take.cuts[0] : beat.shots[0].duration;
     const at = Math.max(0.3, (last || beat.shots.length === 1 ? take.duration : found) - 0.5), png = take.file + '.png';
     try { await runFfmpeg(ffmpegPath, ['-y', '-ss', at.toFixed(2), '-i', take.file, '-frames:v', '1', png], { signal });
       const source = await videoSource(owned(id).environmentId, { dataUrl: 'data:image/png;base64,' + (await readFile(png)).toString('base64'), mediaType: 'image', name: `Film layout ${beat.sceneId.slice(0, 8)}.png` });
-      if (ID.test(source?.id || '')) await update(id, next => { next.layouts = { ...(next.layouts || {}) }; next.layouts[pass] = { ...(next.layouts[pass] || {}), [beat.sceneId]: source.id }; }, { bump: false });
+      if (ID.test(source?.id || '')) await update(id, next => { next.layouts = { ...(next.layouts || {}) }; next.layouts[pass] = { ...(next.layouts[pass] || {}), [beat.sceneId]: source.id };
+        next.layoutOf = { ...(next.layoutOf || {}) }; next.layoutOf[pass] = { ...(next.layoutOf[pass] || {}), [beat.id]: source.id }; }, { bump: false });
     } catch (error) { if (signal?.aborted || error.name === 'AbortError') throw error; }
     finally { await rm(png, { force: true }).catch(() => {}); }
   }
   async function renderClip(id, pass, beatId, signal, worker) {
-    const draft = pass === 'draft', tried = []; let beat, fingerprint;
+    const draft = pass === 'draft', tried = []; let beat, fingerprint, layout = null;
     try {
       for (let attempt = 1; attempt <= CLIP_TAKES; attempt++) {
         check(signal);
         const work = owned(id), recipe = await recipeFor(work, { required: true }), row = clipPlan(work, recipe).find(item => item.id === beatId);
         if (!row) throw fail(409, 'The film changed while it was rendering.');
         const { scene, sceneIndex, ...current } = row; beat = current; fingerprint = clipFingerprint(work, row, recipe, pass);
-        const layoutSourceId = beat.index ? work.layouts?.[pass]?.[scene.id] : undefined, settings = filmBeatSettings(work, scene, beat, recipe, { draft, layoutSourceId, voiceSourceId: clipVoice(work, beat) });
+        const layoutSourceId = clipLayout(work, row, recipe, pass), settings = filmBeatSettings(work, scene, beat, recipe, { draft, layoutSourceId, voiceSourceId: clipVoice(work, beat) });
+        layout = layoutSourceId || null;
         settings.seed = (Number.isSafeInteger(settings.seed) ? settings.seed : 0) + (attempt - 1) * 101;
         if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(work.environmentId)).catch(() => {});
         const started = Date.now(), submitted = await videoGenerate(work.environmentId, settings), promptId = submitted?.prompt_id || submitted?.job?.promptId;
@@ -292,7 +303,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       const best = tried.filter(take => take.file).sort((a, b) => Number(b.ok) - Number(a.ok) || serious(a) - serious(b))[0] || null;
       if (best) await layoutFrom(id, pass, beat, best, signal);
       await update(id, next => { next.clips = { ...(next.clips || {}) };
-        next.clips[pass] = { ...(next.clips[pass] || {}), [beatId]: { status: !best ? 'failed' : best.ok ? 'complete' : 'flagged', selected: best?.promptId || null, fingerprint, takes: tried.map(({ file, ...take }) => take), updatedAt: stamp() } }; }, { bump: false });
+        next.clips[pass] = { ...(next.clips[pass] || {}), [beatId]: { status: !best ? 'failed' : best.ok ? 'complete' : 'flagged', selected: best?.promptId || null, fingerprint, layout, takes: tried.map(({ file, ...take }) => take), updatedAt: stamp() } }; }, { bump: false });
       return best;
     } finally { for (const take of tried) if (take.file) await rm(take.file, { force: true }).catch(() => {}); }
   }
@@ -333,14 +344,16 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       const admitted = await update(id, work => { work.operation = { id: randomUUID(), status: 'preparing', phase: 'preparing', pass, startedAt: stamp(), failures: [] }; }, { expected });
       const recipe = await admit(admitted), work = owned(id), plan = clipPlan(work, recipe), wanted = body.beatIds ? new Set(body.beatIds) : null;
       if (wanted && [...wanted].some(value => !plan.some(beat => beat.id === value))) throw fail(400, 'Choose clips of this film.');
-      const current = beat => { const record = work.clips?.[pass]?.[beat.id]; return record?.status === 'complete' && record.fingerprint === clipFingerprint(work, beat, recipe, pass); };
-      const chosen = plan.filter(beat => (!wanted || wanted.has(beat.id)) && (body.retake === true || !current(beat)));
-      worker.queue = chosen.map(beat => beat.id);
+      // Whether a clip is still current is asked when its turn comes: rendering a scene's opening clip again puts the scene's later clips out of date.
+      const current = beatId => { const now = owned(id), row = clipPlan(now, recipe).find(item => item.id === beatId); return Boolean(row) && clipCurrent(now, row, recipe, pass); };
+      const chosen = plan.filter(beat => !wanted || wanted.has(beat.id));
+      worker.queue = chosen.filter(beat => body.retake === true || !current(beat.id)).map(beat => beat.id);
       worker.promise = (async () => {
         try {
           await update(id, next => { next.operation.status = 'generating'; next.operation.phase = draftPhase(pass); }, { bump: false }); notify(owned(id));
           for (const beat of chosen) {
             check(controller.signal); worker.queue = worker.queue.filter(value => value !== beat.id);
+            if (body.retake !== true && current(beat.id)) continue;
             try { const best = await renderClip(id, pass, beat.id, controller.signal, worker);
               if (!best?.ok) await update(id, next => { next.operation.failures.push({ beatId: beat.id, message: best ? 'The clip did not pass its checks.' : 'The clip was not rendered.' }); }, { bump: false }); }
             catch (error) { if (controller.signal.aborted || error.name === 'AbortError') throw error;
