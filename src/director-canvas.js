@@ -111,9 +111,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       if (!el) { el = doc().createElement('div'); el.dataset.id = node.id; holder.append(el); els.set(node.id, el); }
       const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
       const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, shown?.kind === 'video' && single]);
-      if (el.dataset.key !== key || force && !el.contains(doc().activeElement)) { el.dataset.key = key; el.innerHTML = nodeInner(node, single); const area = el.querySelector('[data-dc-text]'); if (area) growText(area); }
+      // The card takes its place and width first: a text is measured at the width it is really shown at.
       el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
-      el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px'; }
+      el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px';
+      if (el.dataset.key !== key || force && !el.contains(doc().activeElement)) { el.dataset.key = key; el.innerHTML = nodeInner(node, single); const area = el.querySelector('[data-dc-text]'); if (area) growText(area); } }
     for (const [id, el] of els) if (!keep.has(id)) { el.remove(); els.delete(id); geom.delete(id); }
     measure(); paintWires();
   }
