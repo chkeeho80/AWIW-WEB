@@ -78,7 +78,7 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-tool .dc-btn { border-color:transparent; background:transparent; }
 .dc-tool .dc-btn:hover:not(:disabled) { background:rgb(127 127 127 / .16); }
 .dc-divider { width:1px; height:18px; margin:0 3px; background:var(--dc-line); }
-.dc-bar { position:absolute; z-index:7; box-sizing:border-box; display:flex; flex-direction:column; gap:10px; width:560px; max-width:calc(100% - 32px); padding:12px; border:1px solid var(--dc-line); border-radius:18px; background:var(--dc-panel); box-shadow:0 14px 40px rgb(0 0 0 / .5); }
+.dc-bar { position:absolute; z-index:7; box-sizing:border-box; display:flex; flex-direction:column; gap:10px; width:640px; max-width:calc(100% - 32px); padding:12px; border:1px solid var(--dc-line); border-radius:18px; background:var(--dc-panel); box-shadow:0 14px 40px rgb(0 0 0 / .5); }
 .dc-chips { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .dc-chip { position:relative; display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:10px; background:rgb(127 127 127 / .18); color:var(--dc-soft); overflow:hidden; }
 .dc-chip img { width:100%; height:100%; object-fit:cover; }

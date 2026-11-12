@@ -284,7 +284,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     timer = setTimeout(async () => { try { const id = s.board.id, before = JSON.stringify([s.board.results, s.board.state]), data = await request(base() + '/state');
         if (s.board?.id === id) { absorb(data); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick(); } } catch (error) { if (error?.name === 'AbortError') return; }
       schedule(); }, busy ? pollMs : pollMs * 4); }
-  function tick() { const active = s.board?.state?.active; if (!active) return; const label = els.get(active.nodeId)?.querySelector('[data-dc-clock]');
+  function tick() { const active = s.board?.state?.active; if (!active || !host) return; const label = els.get(active.nodeId)?.querySelector('[data-dc-clock]');
     if (label) label.textContent = `${tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(active.startedAt)) / 1000))}`; }
 
   // --- hands: mouse, keys, wheel ------------------------------------------------

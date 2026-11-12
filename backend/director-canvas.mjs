@@ -206,7 +206,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     const settings = { ...clone(recipe.defaults || {}), recipeId: CANVAS_VIDEO_RECIPE, mode: 'reference', width, height, prompt: canvasVideoPrompt(prompt, shown.length, { start }), frames: filmShotFrames(node.seconds || 5, fps, recipe),
       referenceSourceIds, referenceVideoSourceIds, referenceAudioSourceIds: [], generateAudio: true, seed: seed(), ...(start ? { guideSourceId: referenceSourceIds[0] } : {}) };
     if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(env)).catch(() => {});
-    const started = await videoGenerate(env, { ...settings, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
+    const started = await videoGenerate(env, { settings, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
     if (!ID.test(promptId || '')) throw fail(502, 'The video could not be started.');
     job.promptId = promptId;
     const done = await wait(() => videoJob(env, promptId), null, job.controller.signal, 45 * 60000, () => Promise.resolve(videoCancel?.(env, promptId)).catch(() => {})), index = fileIndex(done, /\.(mp4|webm|mov)$/i);
