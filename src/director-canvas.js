@@ -1,0 +1,372 @@
+// Director canvas: one endless board where a text, a picture and a video are
+// cards. A card is put anywhere, moved freely and wired into another card
+// ("this goes into that"). A picture or video card makes itself from its own
+// words and from what is wired into it; making again never replaces what was
+// made — the new one appears beside it.
+import { t } from './i18n.js';
+import './locales/director-canvas.js';
+import { newComposerEnvironment } from './composer-execution-environment.js';
+import { readUiScale } from './ui-geometry.js';
+
+const tr = (key, values) => t('directorCanvas.' + key, values);
+const uid = () => globalThis.crypto.randomUUID();
+const opaque = value => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
+const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const RATIOS = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4] };
+const WIDTH = { text: 300, image: 360, video: 360 }, HEAD = 26, GAP = 28;
+const ICON = {
+  text: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" /></svg>',
+  image: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><circle cx="6" cy="6.3" r="1.2"/><path d="M2.5 11.5l3.2-3 2.6 2.4 2-1.8 3.2 2.9"/></svg>',
+  video: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6.8 5.8v4.4L10.4 8z"/></svg>',
+  upload: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5V2.8M5 5.6l3-3 3 3M2.8 10.5v2.2h10.4v-2.2"/></svg>',
+  copy: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2H4a1.3 1.3 0 0 0-1.3 1.3V11"/></svg>',
+  group: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5V3.3a.8.8 0 0 1 .8-.8H5M11 2.5h1.7a.8.8 0 0 1 .8.8V5M13.5 11v1.7a.8.8 0 0 1-.8.8H11M5 13.5H3.3a.8.8 0 0 1-.8-.8V11"/><rect x="5.5" y="5.5" width="5" height="5" rx="1"/></svg>',
+  down: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.8v7.7M5 7.7l3 3 3-3M2.8 13.2h10.4"/></svg>',
+  trash: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.2 4.5V3h3.6v1.5M4.3 4.5l.6 8.5h6.2l.6-8.5"/></svg>',
+  run: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.2M3.8 7.2 8 3l4.2 4.2"/></svg>',
+  stop: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>',
+};
+const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () => {}, fetcher = (...args) => fetch(...args), storage, pollMs = 1500 } = {}) {
+  if (storage === undefined) try { storage = globalThis.localStorage; } catch { storage = null; }
+  const esc = escapeHtml;
+  let host = null, controller = null, events = null, timer = null, saveTimer = null, saving = null, epoch = 0;
+  const s = { boards: [], board: null, environments: [], recipes: [], loading: true, error: '', dirty: false, view: { x: 80, y: 80, k: 1 }, picked: new Set(), wire: '', menu: null, drag: null, editing: '', boardsOpen: false, history: [] };
+  const els = new Map(), geom = new Map(); let barKey = '', toolKey = '', topKey = '';
+
+  const request = async (path, body) => {
+    const response = await fetcher(path, { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(data.error?.message || (typeof data.error === 'string' ? data.error : '') || tr('error')), { status: response.status, code: data.error?.code });
+    return data;
+  };
+  const base = () => '/api/canvas/boards/' + encodeURIComponent(s.board.id);
+  const report = error => { if (error?.name === 'AbortError') return; toast(error?.message || tr('error'), 'error'); };
+  const byId = id => s.board?.nodes.find(node => node.id === id);
+  const result = node => s.board?.results?.[node.id] || null;
+  const made = node => result(node)?.status === 'done';
+  const working = node => ['queued', 'running'].includes(result(node)?.status);
+  // What a card shows: what it made, or the file put into it.
+  const media = node => { const value = result(node), file = node.fileId && s.board.files?.[node.fileId];
+    if (value?.status === 'done' && opaque(value.promptId)) return { kind: value.kind, url: `/api/comfy/environments/${encodeURIComponent(s.board.environmentId)}/output?promptId=${encodeURIComponent(value.promptId)}&index=${Number(value.index) || 0}`, key: value.promptId + ':' + value.index };
+    return file ? { kind: file.mime.startsWith('video/') ? 'video' : 'image', url: `${base()}/files/${encodeURIComponent(node.fileId)}`, key: node.fileId, size: file.size } : null; };
+  const inputs = node => s.board.wires.filter(wire => wire.to === node.id).map(wire => byId(wire.from)).filter(Boolean);
+  const titleOf = node => node.title || tr(node.kind);
+
+  // --- saving: the layout is the person's; results come from the server ------
+  const layout = () => ({ name: s.board.name, nodes: s.board.nodes, wires: s.board.wires, groups: s.board.groups });
+  let copies = {};
+  function absorb(data) { if (!s.board || data.id && data.id !== s.board.id) return; for (const key of ['results', 'state', 'files', 'revision']) if (data[key] !== undefined) s.board[key] = data[key]; }
+  function touch() { s.dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(() => void flush().catch(report), 700); }
+  async function flush() {
+    clearTimeout(saveTimer); if (saving) await saving.catch(() => {});
+    if (!s.board || !s.dirty) return; s.dirty = false; const id = s.board.id;
+    const sent = copies; copies = {};
+    saving = request('/api/canvas/boards/' + encodeURIComponent(id), { ...layout(), copies: sent }).then(data => { if (s.board?.id === id) absorb(data); }, error => { s.dirty = true; throw error; }).finally(() => { saving = null; });
+    await saving; paint();
+  }
+  // One step back for what was just moved, added, wired or removed.
+  function checkpoint() { s.history.push(JSON.stringify(layout())); if (s.history.length > 60) s.history.shift(); }
+  function undo() { const last = s.history.pop(); if (!last) return; const value = JSON.parse(last); s.board.nodes = value.nodes; s.board.wires = value.wires; s.board.groups = value.groups; s.picked = new Set([...s.picked].filter(id => byId(id))); s.wire = ''; touch(); paint(true); }
+
+  // --- where things are -------------------------------------------------------
+  const doc = () => host.ownerDocument, ui = () => readUiScale(doc().defaultView);
+  const viewport = () => host?.querySelector('[data-dc-viewport]'), layer = () => host?.querySelector('[data-dc-layer]');
+  const local = (clientX, clientY) => { const rect = viewport().getBoundingClientRect(), scale = ui(); return [(clientX - rect.left) / scale, (clientY - rect.top) / scale]; };
+  const toCanvas = (clientX, clientY) => { const [x, y] = local(clientX, clientY); return [(x - s.view.x) / s.view.k, (y - s.view.y) / s.view.k]; };
+  const toScreen = (x, y) => [x * s.view.k + s.view.x, y * s.view.k + s.view.y];
+  const shape = node => { const shown = media(node), size = node.size || shown?.size; if (size) return size[1] / size[0]; const ratio = RATIOS[node.ratio] || RATIOS['16:9']; return ratio[1] / ratio[0]; };
+  const outOf = id => { const box = geom.get(id); return [box.x + box.w, box.y + HEAD + (box.h - HEAD) / 2]; };
+  const into = id => { const box = geom.get(id); return [box.x, box.y + HEAD + (box.h - HEAD) / 2]; };
+  const curve = (a, b) => { const bend = b[0] < a[0] + 40 ? Math.max(90, Math.abs(b[0] - a[0]) / 2) : Math.max(40, (b[0] - a[0]) / 2); return `M${a[0]} ${a[1]}C${a[0] + bend} ${a[1]},${b[0] - bend} ${b[1]},${b[0]} ${b[1]}`; };
+  // The nearest empty place at or below a wanted spot.
+  function freeSpot(x, y, w, h, skip) { const hit = () => [...geom.entries()].find(([id, box]) => id !== skip && x < box.x + box.w + GAP && x + w + GAP > box.x && y < box.y + box.h + GAP && y + h + GAP > box.y);
+    for (let tries = 0; tries < 200; tries++) { const found = hit(); if (!found) break; y = found[1].y + found[1].h + GAP; } return [Math.round(x), Math.round(y)]; }
+  function applyView() { const host = layer(); if (!host) return; host.style.transform = `translate(${s.view.x}px,${s.view.y}px) scale(${s.view.k})`; viewport().style.backgroundPosition = `${s.view.x}px ${s.view.y}px`; viewport().style.backgroundSize = `${24 * s.view.k}px ${24 * s.view.k}px`; place(); paintTop(); }
+  function zoomAt(factor, point) { const rect = viewport().getBoundingClientRect(), at = point || [rect.width / ui() / 2, rect.height / ui() / 2], k = Math.min(3, Math.max(.1, s.view.k * factor));
+    s.view = { k, x: at[0] - (at[0] - s.view.x) * (k / s.view.k), y: at[1] - (at[1] - s.view.y) * (k / s.view.k) }; applyView(); }
+  function fit() { const boxes = [...geom.values()], rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui();
+    if (!boxes.length) { s.view = { x: 80, y: 80, k: 1 }; return applyView(); }
+    const left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w)), bottom = Math.max(...boxes.map(box => box.y + box.h));
+    const k = Math.min(1, Math.max(.1, Math.min((width - 120) / (right - left), (height - 220) / (bottom - top))));
+    s.view = { k, x: (width - (right - left) * k) / 2 - left * k, y: Math.max(70, (height - (bottom - top) * k) / 2) - top * k }; applyView(); }
+
+  // --- cards ------------------------------------------------------------------
+  function nodeInner(node, single) {
+    const shown = node.kind === 'text' ? null : media(node), value = result(node), size = node.size || shown?.size;
+    const head = `<div class="dc-head"><span class="dc-ico">${ICON[node.kind]}</span><span class="dc-title" data-dc-title>${esc(titleOf(node))}</span>${size ? `<span class="dc-size">${size[0]} × ${size[1]}</span>` : ''}</div>`;
+    let body;
+    if (node.kind === 'text') body = `<textarea class="dc-words" data-dc-text spellcheck="false" placeholder="${esc(tr('textPlaceholder'))}">${esc(node.text || '')}</textarea>`;
+    else { const wait = working(node) ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></div>` : '';
+      const inner = shown ? (shown.kind === 'video' ? `<video class="dc-media" src="${esc(shown.url)}#t=0.1" preload="metadata" playsinline loop ${single ? 'controls' : 'muted'}></video>` : `<img class="dc-media" src="${esc(shown.url)}" alt="" draggable="false">`)
+        : wait ? '' : `<div class="dc-empty">${ICON[node.kind]}<span>${esc(value?.status === 'failed' ? value.error || tr('failed') : tr(node.kind === 'image' ? 'emptyImage' : 'emptyVideo'))}</span></div>`;
+      body = `<div class="dc-frame${value?.status === 'failed' ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>`; }
+    return `${head}<div class="dc-body">${body}</div>${node.kind === 'text' ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
+  }
+  const growText = area => { area.style.height = 'auto'; area.style.height = Math.max(120, area.scrollHeight) + 'px'; };
+  function paintNodes(force = false) {
+    const holder = layer(), keep = new Set(); if (!holder || !s.board) return;
+    for (const node of s.board.nodes) { keep.add(node.id); let el = els.get(node.id);
+      if (!el) { el = doc().createElement('div'); el.dataset.id = node.id; holder.append(el); els.set(node.id, el); }
+      const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
+      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, shown?.kind === 'video' && single]);
+      if (el.dataset.key !== key || force && !el.contains(doc().activeElement)) { el.dataset.key = key; el.innerHTML = nodeInner(node, single); const area = el.querySelector('[data-dc-text]'); if (area) growText(area); }
+      el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
+      el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px'; }
+    for (const [id, el] of els) if (!keep.has(id)) { el.remove(); els.delete(id); geom.delete(id); }
+    measure(); paintWires();
+  }
+  function measure() { for (const node of s.board.nodes) { const el = els.get(node.id); if (el) geom.set(node.id, { x: node.x, y: node.y, w: node.w, h: el.offsetHeight || 200 }); } paintGroups(); }
+  function paintGroups() { const holder = host?.querySelector('[data-dc-groups]'); if (!holder) return;
+    holder.innerHTML = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return '';
+      const left = Math.min(...boxes.map(box => box.x)) - 22, top = Math.min(...boxes.map(box => box.y)) - 46, right = Math.max(...boxes.map(box => box.x + box.w)) + 22, bottom = Math.max(...boxes.map(box => box.y + box.h)) + 22;
+      return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span></div>`; }).join(''); }
+  function paintWires() { const svg = host?.querySelector('[data-dc-wires]'); if (!svg) return;
+    const lines = s.board.wires.filter(wire => geom.has(wire.from) && geom.has(wire.to)).map(wire => { const d = curve(outOf(wire.from), into(wire.to)), hot = wire.id === s.wire || s.picked.has(wire.from) || s.picked.has(wire.to);
+      return `<path class="dc-wire-hit" data-dc-wire="${esc(wire.id)}" d="${d}"/><path class="dc-wire${hot ? ' is-hot' : ''}${wire.id === s.wire ? ' is-picked' : ''}" d="${d}"/>`; });
+    if (s.drag?.kind === 'wire' && geom.has(s.drag.from)) lines.push(`<path class="dc-wire is-drawing" d="${s.drag.side === 'out' ? curve(outOf(s.drag.from), s.drag.at) : curve(s.drag.at, into(s.drag.from))}"/>`);
+    svg.innerHTML = lines.join(''); }
+
+  // --- what floats over the canvas: the top line, the making box, the tools, the menu ---
+  const button = (action, label, { value = '', icon = '', cls = '', title = '', off = false } = {}) => `<button type="button" class="dc-btn ${cls}" data-dc-action="${action}"${value ? ` data-value="${esc(value)}"` : ''}${title ? ` title="${esc(title)}" aria-label="${esc(title)}"` : ''}${off ? ' disabled' : ''}>${icon}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
+  function paintTop() { const top = host?.querySelector('[data-dc-top]'); if (!top || top.querySelector('[data-dc-rename]') === doc().activeElement) return;
+    const state = s.board?.state, waiting = state?.queued?.length || 0, zoom = Math.round(s.view.k * 100);
+    const key = JSON.stringify([s.board?.id, s.board?.name, s.boardsOpen && s.boards.map(row => [row.id, row.name]), Boolean(state?.active), waiting, zoom, s.loading, s.error]); if (key === topKey) return; topKey = key;
+    const status = s.error || (s.loading ? tr('loading') : state?.active ? tr('statusMaking', { waiting }) : '');
+    const list = s.boardsOpen ? `<div class="dc-pop dc-boards"><label class="dc-rename"><span>${esc(tr('name'))}</span><input data-dc-rename value="${esc(s.board?.name || '')}" maxlength="120"></label><div class="dc-sep"></div>${s.boards.map(row => button('open', row.name, { value: row.id, cls: 'dc-item' + (row.id === s.board?.id ? ' is-current' : '') })).join('')}<div class="dc-sep"></div>${button('new-board', tr('newBoard'), { cls: 'dc-item' })}</div>` : '';
+    top.innerHTML = `<div class="dc-top-side"><div class="dc-anchor">${button('boards', (s.board?.name || tr('canvas')) + ' ▾', { cls: 'dc-name' })}${list}</div><span class="dc-status" role="status">${esc(status)}</span></div>`
+      + `<div class="dc-top-side"><span class="dc-hint">${esc(tr('hint'))}</span>${button('undo', '', { icon: '↶', title: tr('undo') })}${button('fit', tr('fit'))}${button('zoom-out', '', { icon: '−', title: tr('zoomOut') })}<span class="dc-zoom">${zoom}%</span>${button('zoom-in', '', { icon: '+', title: tr('zoomIn') })}</div>`; }
+  const option = (value, label, current) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(label)}</option>`;
+  function barMarkup(node) {
+    const ins = inputs(node), value = result(node), busy = working(node), has = Boolean(media(node)), pictures = ins.filter(row => row.kind === 'image' && media(row)).length;
+    const chips = ins.map((row, index) => { const shown = row.kind === 'text' ? null : media(row), number = ins.slice(0, index + 1).filter(item => item.kind === row.kind).length;
+      return `<span class="dc-chip" title="${esc(titleOf(row))}">${shown?.kind === 'image' ? `<img src="${esc(shown.url)}" alt="">` : ICON[row.kind]}<b>${number}</b></span>`; }).join('');
+    const model = node.kind === 'video' ? `<span class="dc-pill">FastH3 Omni</span>` : pictures ? `<span class="dc-pill">${esc(tr('editModel'))}</span>`
+      : `<select class="dc-select" data-dc-field="recipeId" aria-label="${esc(tr('model'))}">${(s.recipes.length ? s.recipes : [{ id: 'krea2-turbo', name: 'Krea2 Turbo' }]).map(row => option(row.id, row.name, node.recipeId || 'krea2-turbo')).join('')}</select>`;
+    const ratio = node.kind === 'image' && pictures ? '' : `<select class="dc-select" data-dc-field="ratio" aria-label="${esc(tr('ratio'))}">${Object.keys(RATIOS).map(name => option(name, name, node.ratio || '16:9')).join('')}</select>`;
+    const length = node.kind === 'video' ? `<select class="dc-select" data-dc-field="seconds" aria-label="${esc(tr('length'))}">${[3, 5, 8, 10, 15].map(n => option(n, tr('seconds', { n }), node.seconds || 5)).join('')}</select>` : '';
+    const start = node.kind === 'video' && pictures ? `<label class="dc-check"><input type="checkbox" data-dc-field="start"${node.start !== false ? ' checked' : ''}><span>${esc(tr('startFrom'))}</span></label>` : '';
+    const note = value?.status === 'failed' ? `<p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p>` : node.kind === 'video' && !pictures ? `<p class="dc-note">${esc(tr('videoNeedsPicture'))}</p>` : node.kind === 'image' && pictures ? `<p class="dc-note">${esc(tr(pictures > 1 ? 'editNoteTwo' : 'editNote'))}</p>` : '';
+    return `<div class="dc-chips">${chips}${button('add-input', tr('reference'), { icon: '+', cls: 'dc-ghost', value: node.id })}</div>`
+      + `<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea>${note}`
+      + `<div class="dc-bar-row">${model}${ratio}${length}${start}<span class="dc-grow"></span>${busy ? button('stop', tr('stop'), { icon: ICON.stop, cls: 'dc-run is-stop', value: node.id }) : button('run', tr(has ? 'again' : 'make'), { icon: ICON.run, cls: 'dc-run', value: node.id })}</div>`;
+  }
+  function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
+    const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && !(node.fileId && !result(node));
+    if (!show) { bar.hidden = true; barKey = ''; return; }
+    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, Boolean(media(node)), s.recipes.length]);
+    if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; }
+  function paintTools() { const tool = host?.querySelector('[data-dc-tool]'); if (!tool) return;
+    const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
+    const one = nodes.length === 1 ? nodes[0] : null, shown = one && one.kind !== 'text' ? media(one) : null, group = s.board.groups.find(row => row.nodeIds.length === nodes.length && row.nodeIds.every(id => s.picked.has(id)));
+    const key = JSON.stringify([nodes.map(node => node.id), shown?.key, group?.id]); if (key !== toolKey) { toolKey = key;
+      tool.innerHTML = (shown?.kind === 'image' ? button('next-image', tr('changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + '<span class="dc-divider"></span>' : '')
+        + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
+        + (shown ? `<a class="dc-btn" href="${esc(shown.url)}" download="${esc(titleOf(one))}">${ICON.down}<span>${esc(tr('download'))}</span></a>` : '') + button('delete', tr('remove'), { icon: ICON.trash, cls: 'is-danger' }); }
+    tool.hidden = false; }
+  function paintMenu() { const menu = host?.querySelector('[data-dc-menu]'); if (!menu) return; if (!s.menu) { menu.hidden = true; return; }
+    const source = s.menu.from && byId(s.menu.from.id), feeding = s.menu.from?.side === 'out', kinds = feeding ? ['image', 'video'] : ['text', 'image', 'video'];
+    menu.innerHTML = `<p class="dc-menu-title">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p>${kinds.map(kind => button('add', tr(kind), { icon: ICON[kind], value: kind, cls: 'dc-item' })).join('')}`
+      + (feeding ? '' : `<p class="dc-menu-title">${esc(tr('menuResource'))}</p>${button('upload', tr('upload'), { icon: ICON.upload, cls: 'dc-item' })}`);
+    menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; }
+  // The floating parts follow the cards they belong to.
+  function place() { const tool = host?.querySelector('[data-dc-tool]'), bar = host?.querySelector('[data-dc-bar]'), boxes = [...s.picked].map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return;
+    const left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w));
+    // Kept inside the screen: a card at the edge still has its tools and its making box in reach.
+    const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), hold = (value, low, high) => Math.max(low, Math.min(high, value));
+    if (tool) { const [x, y] = toScreen((left + right) / 2, top), half = tool.offsetWidth / 2; tool.style.left = hold(x, half + 12, Math.max(half + 12, width - half - 12)) + 'px'; tool.style.top = Math.max(y - 10, 58 + tool.offsetHeight) + 'px'; }
+    if (bar && boxes.length === 1) { const [x, y] = toScreen(boxes[0].x, boxes[0].y + boxes[0].h); bar.style.left = hold(x, 12, Math.max(12, width - bar.offsetWidth - 12)) + 'px'; bar.style.top = hold(y + 14, 58, Math.max(58, height - bar.offsetHeight - 12)) + 'px'; } }
+  function paintBlank() { const blank = host?.querySelector('[data-dc-blank]'); if (!blank) return; const show = Boolean(s.board) && !s.board.nodes.length && !s.menu; blank.hidden = !show;
+    if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}</div>`; }
+  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintMenu(); paintBlank(); place(); paintTop(); }
+
+  // --- what can be done on the canvas ------------------------------------------
+  // A wire may not point back at what feeds it, and a text card takes nothing in.
+  function canWire(from, to) { const a = byId(from), b = byId(to); if (!a || !b || from === to || b.kind === 'text' || s.board.wires.some(wire => wire.from === from && wire.to === to)) return false;
+    const seen = new Set(), walk = id => id === from || !seen.has(id) && (seen.add(id), s.board.wires.some(wire => wire.from === id && walk(wire.to))); return !walk(to); }
+  const nearestRatio = size => size ? Object.keys(RATIOS).sort((a, b) => Math.abs(RATIOS[a][0] / RATIOS[a][1] - size[0] / size[1]) - Math.abs(RATIOS[b][0] / RATIOS[b][1] - size[0] / size[1]))[0] : '16:9';
+  function addNode(kind, at, { from = null, file = null, keep = false } = {}) {
+    if (!keep) checkpoint(); const source = from && byId(from.id), node = { id: uid(), kind, title: '', x: Math.round(at[0]), y: Math.round(at[1]), w: WIDTH[kind] };
+    if (kind === 'text') node.text = '';
+    else { node.prompt = ''; node.ratio = nearestRatio(source && source.kind !== 'text' ? source.size || media(source)?.size : null); if (kind === 'video') { node.seconds = 5; node.start = true; }
+      if (file) { node.fileId = file.fileId; node.title = (file.name || '').replace(/\.[a-z0-9]+$/i, '').slice(0, 80); if (file.size) node.size = file.size; } }
+    s.board.nodes.push(node);
+    if (source) { const wire = from.side === 'out' ? { id: uid(), from: source.id, to: node.id } : { id: uid(), from: node.id, to: source.id }; if (canWire(wire.from, wire.to)) s.board.wires.push(wire); }
+    s.picked = new Set([node.id]); s.wire = ''; s.menu = null; touch(); paint();
+    const focus = kind === 'text' ? els.get(node.id)?.querySelector('[data-dc-text]') : host.querySelector('[data-dc-prompt]'); if (focus && !file) focus.focus({ preventScroll: true });
+    return node;
+  }
+  // Where a card made from another card lands: to its right (or its left when it feeds it), in the first empty place.
+  function beside(source, side, kind) { const box = geom.get(source.id) || { x: source.x, y: source.y, w: source.w, h: 240 }, w = WIDTH[kind], h = kind === 'text' ? 160 : w * .6 + HEAD;
+    return freeSpot(side === 'out' ? box.x + box.w + 120 : box.x - w - 120, box.y, w, h); }
+  function openMenu(screen, at, from = null) { s.menu = { screen, at, from }; s.boardsOpen = false; paint(); }
+  function removePicked() { if (s.wire) { checkpoint(); s.board.wires = s.board.wires.filter(wire => wire.id !== s.wire); s.wire = ''; touch(); return paint(); }
+    if (!s.picked.size) return; checkpoint(); const gone = s.picked;
+    s.board.nodes = s.board.nodes.filter(node => !gone.has(node.id)); s.board.wires = s.board.wires.filter(wire => !gone.has(wire.from) && !gone.has(wire.to));
+    s.board.groups = s.board.groups.map(group => ({ ...group, nodeIds: group.nodeIds.filter(id => !gone.has(id)) })).filter(group => group.nodeIds.length);
+    s.picked = new Set(); touch(); paint(); }
+  function duplicatePicked() { const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length) return; checkpoint();
+    const boxes = nodes.map(node => geom.get(node.id)), shift = Math.max(...boxes.map(box => box.y + box.h)) - Math.min(...boxes.map(box => box.y)) + 60, ids = new Map(nodes.map(node => [node.id, uid()]));
+    for (const node of nodes) { const copy = { ...structuredClone(node), id: ids.get(node.id), y: node.y + shift }; s.board.nodes.push(copy);
+      // The copy shows the same picture or video: what the first card made is kept as the copy's own.
+      if (result(node)?.status === 'done') { s.board.results[copy.id] = structuredClone(result(node)); copies[copy.id] = node.id; } }
+    for (const wire of [...s.board.wires]) if (ids.has(wire.to)) s.board.wires.push({ id: uid(), from: ids.get(wire.from) || wire.from, to: ids.get(wire.to) });
+    s.picked = new Set(ids.values()); touch(); paint(); }
+  function groupPicked() { const nodeIds = [...s.picked].filter(byId); if (nodeIds.length < 2) return; checkpoint();
+    s.board.groups = s.board.groups.map(group => ({ ...group, nodeIds: group.nodeIds.filter(id => !s.picked.has(id)) })).filter(group => group.nodeIds.length);
+    s.board.groups.push({ id: uid(), name: '', nodeIds }); touch(); paint(); }
+  // Making again keeps what was made: the new one is its own card, fed by the same cards, just below.
+  function branch(node) { const box = geom.get(node.id), copy = { ...structuredClone(node), id: uid(), title: '' }; delete copy.fileId; delete copy.size;
+    [copy.x, copy.y] = freeSpot(node.x, node.y + box.h + 40, node.w, box.h); s.board.nodes.push(copy);
+    for (const wire of s.board.wires.filter(row => row.to === node.id)) s.board.wires.push({ id: uid(), from: wire.from, to: copy.id });
+    const group = s.board.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
+    return copy; }
+  async function run(id) { let node = byId(id); if (!node || node.kind === 'text' || working(node)) return;
+    if (!(node.prompt || '').trim() && !inputs(node).some(row => row.kind === 'text' && (row.text || '').trim())) { toast(tr('needWords'), 'error'); host.querySelector('[data-dc-prompt]')?.focus(); return; }
+    if (media(node)) { checkpoint(); node = branch(node); s.picked = new Set([node.id]); paint(); }
+    s.dirty = true; await flush(); absorb(await request(base() + '/run', { nodeId: node.id })); paint(); schedule(); }
+  async function stop(id) { absorb(await request(base() + '/stop', { nodeId: id })); paint(); }
+  const readFile = file => new Promise((resolve, reject) => { const reader = new (doc().defaultView.FileReader)(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
+  async function addFiles(files, at, from = null) { let [x, y] = at;
+    for (const file of [...files].slice(0, 12)) { if (!/^(image\/(png|jpeg|webp)|video\/(mp4|webm))$/.test(file.type)) { toast(tr('fileKind'), 'error'); continue; }
+      try { await flush(); const saved = await request(base() + '/files', { dataUrl: await readFile(file), name: file.name }); s.board.files[saved.fileId] = { mime: saved.mime, name: saved.name, size: saved.size };
+        const node = addNode(saved.mime.startsWith('video/') ? 'video' : 'image', [x, y], { from, file: saved }); x += node.w + 40; }
+      catch (error) { report(error); } } }
+  let pendingUpload = null;
+  function chooseFiles(at, from = null) { pendingUpload = { at, from }; s.menu = null; paint(); host.querySelector('[data-dc-file]').click(); }
+  const centre = () => { const rect = viewport().getBoundingClientRect(); return toCanvas(rect.left + rect.width / 2 - 180 * ui(), rect.top + rect.height / 2 - 160 * ui()); };
+
+  async function action(name, value, target) {
+    if (name === 'boards') { s.boardsOpen = !s.boardsOpen; s.menu = null; topKey = ''; return paint(); }
+    if (name === 'open') { s.boardsOpen = false; return openBoard(value); }
+    if (name === 'new-board') { s.boardsOpen = false; return createBoard(); }
+    if (name === 'fit') return fit();
+    if (name === 'zoom-in' || name === 'zoom-out') return zoomAt(name === 'zoom-in' ? 1.25 : .8);
+    if (name === 'undo') return undo();
+    if (!s.board) return;
+    if (name === 'add') { const from = s.menu?.from, source = from && byId(from.id), at = source && !s.menu.at ? beside(source, from.side, value) : s.menu.at; return addNode(value, at, { from }); }
+    if (name === 'upload') return chooseFiles(s.menu?.at || (s.menu?.from ? beside(byId(s.menu.from.id), s.menu.from.side, 'image') : centre()), s.menu?.from || null);
+    if (name === 'first') return addNode(value, centre());
+    if (name === 'first-upload') return chooseFiles(centre());
+    if (name === 'add-input') { const rect = target.getBoundingClientRect(), [x, y] = local(rect.left, rect.bottom); return openMenu([x, y + 6], null, { id: value, side: 'in' }); }
+    if (name === 'next-image' || name === 'next-video') { const source = byId(value), kind = name === 'next-image' ? 'image' : 'video'; return addNode(kind, beside(source, 'out', kind), { from: { id: value, side: 'out' } }); }
+    if (name === 'run') return run(value);
+    if (name === 'stop') return stop(value);
+    if (name === 'duplicate') return duplicatePicked();
+    if (name === 'group') return groupPicked();
+    if (name === 'ungroup') { checkpoint(); s.board.groups = s.board.groups.filter(group => group.id !== value); touch(); return paint(); }
+    if (name === 'delete') return removePicked();
+  }
+  function field(target) { const node = byId([...s.picked][0]); if (!node) return; const name = target.dataset.dcField;
+    if (name === 'start') node.start = target.checked; else if (name === 'seconds') node.seconds = Number(target.value) || 5; else if (name === 'ratio') { node.ratio = target.value; if (!media(node)) delete node.size; } else if (name === 'recipeId') node.recipeId = target.value;
+    touch(); paint(); }
+
+  // --- boards -------------------------------------------------------------------
+  function show(board) { s.board = board; s.picked = new Set(); s.wire = ''; s.menu = null; s.history = []; s.dirty = false; copies = {}; for (const el of els.values()) el.remove(); els.clear(); geom.clear(); barKey = toolKey = topKey = '';
+    try { storage?.setItem('awiw.director.canvas.v1', board.id); } catch {}
+    paint(true); fit(); schedule(); void loadRecipes(); }
+  async function openBoard(id) { try { await flush(); show(await request('/api/canvas/boards/' + encodeURIComponent(id))); } catch (error) { report(error); } }
+  async function createBoard() { try { await flush(); if (!s.environments.length) throw new Error(tr('noEnvironment'));
+      const binding = newComposerEnvironment(s.environments), board = await request('/api/canvas/boards', { name: tr('boardName', { number: s.boards.length + 1 }), environmentId: binding.environmentId, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}) });
+      s.boards.unshift({ id: board.id, name: board.name }); show(board); } catch (error) { report(error); } }
+  async function loadRecipes() { try { const catalog = await request(`/api/comfy/environments/${encodeURIComponent(s.board.environmentId)}/image/catalog`);
+      s.recipes = (catalog.recipes || []).filter(row => row.available && row.defaultReady && !row.setupRequired).map(row => ({ id: row.id, name: row.name })); barKey = ''; paintBar(); } catch {} }
+  async function refresh() { const own = ++epoch; s.loading = true; s.error = ''; paintTop();
+    const [boards, environments] = await Promise.allSettled([request('/api/canvas/boards'), request('/api/comfy/environments')]); if (own !== epoch || !host) return;
+    s.loading = false; if (environments.status === 'fulfilled') s.environments = environments.value.items || [];
+    if (boards.status !== 'fulfilled') { s.error = boards.reason?.message || tr('error'); return paintTop(); }
+    s.boards = boards.value.items || []; let wanted = ''; try { wanted = storage?.getItem('awiw.director.canvas.v1') || ''; } catch {}
+    const first = s.boards.find(row => row.id === wanted) || s.boards[0];
+    if (first) await openBoard(first.id); else await createBoard(); topKey = ''; paintTop(); }
+  // While something is being made the canvas asks often; otherwise rarely.
+  function schedule() { clearTimeout(timer); if (!host || !s.board) return; const busy = s.board.state?.active || s.board.state?.queued?.length;
+    timer = setTimeout(async () => { try { const id = s.board.id, before = JSON.stringify([s.board.results, s.board.state]), data = await request(base() + '/state');
+        if (s.board?.id === id) { absorb(data); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick(); } } catch (error) { if (error?.name === 'AbortError') return; }
+      schedule(); }, busy ? pollMs : pollMs * 4); }
+  function tick() { const active = s.board?.state?.active; if (!active) return; const label = els.get(active.nodeId)?.querySelector('[data-dc-clock]');
+    if (label) label.textContent = `${tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(active.startedAt)) / 1000))}`; }
+
+  // --- hands: mouse, keys, wheel ------------------------------------------------
+  function down(event) {
+    if (event.button !== 0 || !s.board || event.target.closest('[data-dc-overlay]')) return;
+    const target = event.target, port = target.closest('[data-dc-port]'), card = target.closest('.dc-node'), wire = target.closest('[data-dc-wire]'), frame = target.closest('[data-dc-group]'), start = [event.clientX, event.clientY];
+    const closing = s.menu || s.boardsOpen; s.menu = null; s.boardsOpen = false; topKey = '';
+    const moving = () => ({ kind: 'move', start, moved: false, origin: new Map([...s.picked].map(id => [id, [byId(id).x, byId(id).y]])) });
+    if (port && card) { event.preventDefault(); s.drag = { kind: 'wire', from: card.dataset.id, side: port.dataset.dcPort, at: toCanvas(...start), start, moved: false }; }
+    else if (card) { const id = card.dataset.id, busy = target.closest('textarea,input,select,[contenteditable="true"],video[controls]');
+      if (event.shiftKey) { s.picked.has(id) ? s.picked.delete(id) : s.picked.add(id); s.wire = ''; return paint(); }
+      if (!s.picked.has(id)) { s.picked = new Set([id]); s.wire = ''; paint(); } else if (closing) paint();
+      if (busy) return; if (doc().activeElement?.matches?.('textarea,input,[contenteditable="true"]')) doc().activeElement.blur();
+      event.preventDefault(); s.drag = moving(); }
+    else if (wire) { s.wire = wire.dataset.dcWire; s.picked = new Set(); paint(); }
+    else if (frame) { const group = s.board.groups.find(row => row.id === frame.dataset.dcGroup); if (!group) return; if (target.closest('[contenteditable="true"]')) return; s.picked = new Set(group.nodeIds.filter(byId)); s.wire = ''; paint(); event.preventDefault(); s.drag = moving(); }
+    else { doc().activeElement?.blur?.(); s.drag = event.shiftKey ? { kind: 'marquee', start, from: local(...start), moved: false } : { kind: 'pan', start, view: { ...s.view }, moved: false }; if (closing) paint(); }
+  }
+  function move(event) { const drag = s.drag; if (!drag) return; const dx = (event.clientX - drag.start[0]) / ui(), dy = (event.clientY - drag.start[1]) / ui();
+    if (!drag.moved) { if (Math.hypot(dx, dy) < 4) return; drag.moved = true; if (drag.kind === 'move') checkpoint(); paintBar(); paintTools(); viewport().classList.toggle('is-panning', drag.kind === 'pan'); }
+    if (drag.kind === 'pan') { s.view.x = drag.view.x + dx; s.view.y = drag.view.y + dy; applyView(); }
+    else if (drag.kind === 'move') { for (const [id, [x, y]] of drag.origin) { const node = byId(id), el = els.get(id), box = geom.get(id); node.x = Math.round(x + dx / s.view.k); node.y = Math.round(y + dy / s.view.k); el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; if (box) { box.x = node.x; box.y = node.y; } } paintGroups(); paintWires(); }
+    else if (drag.kind === 'wire') { drag.at = toCanvas(event.clientX, event.clientY); paintWires(); }
+    else if (drag.kind === 'marquee') { const box = host.querySelector('[data-dc-marquee]'), to = local(event.clientX, event.clientY); box.hidden = false;
+      box.style.left = Math.min(drag.from[0], to[0]) + 'px'; box.style.top = Math.min(drag.from[1], to[1]) + 'px'; box.style.width = Math.abs(to[0] - drag.from[0]) + 'px'; box.style.height = Math.abs(to[1] - drag.from[1]) + 'px'; drag.to = to; } }
+  function up(event) { const drag = s.drag; if (!drag) return; s.drag = null; viewport()?.classList.remove('is-panning');
+    if (drag.kind === 'move') { if (drag.moved) touch(); }
+    else if (drag.kind === 'pan') { if (!drag.moved) { s.picked = new Set(); s.wire = ''; } }
+    else if (drag.kind === 'marquee') { host.querySelector('[data-dc-marquee]').hidden = true; if (drag.to) { const a = [(Math.min(drag.from[0], drag.to[0]) - s.view.x) / s.view.k, (Math.min(drag.from[1], drag.to[1]) - s.view.y) / s.view.k], b = [(Math.max(drag.from[0], drag.to[0]) - s.view.x) / s.view.k, (Math.max(drag.from[1], drag.to[1]) - s.view.y) / s.view.k];
+        s.picked = new Set([...geom.entries()].filter(([, box]) => box.x < b[0] && box.x + box.w > a[0] && box.y < b[1] && box.y + box.h > a[1]).map(([id]) => id)); s.wire = ''; } }
+    else if (drag.kind === 'wire') { const screen = local(event.clientX, event.clientY), other = doc().elementFromPoint(event.clientX, event.clientY)?.closest?.('.dc-node')?.dataset.id;
+      // A press on the + asks what to add next to the card; a wire let go on empty ground asks what to put there.
+      if (!drag.moved) return openMenu([screen[0] + (drag.side === 'out' ? 16 : -196), screen[1] - 18], null, { id: drag.from, side: drag.side });
+      if (other && other !== drag.from) { const [from, to] = drag.side === 'out' ? [drag.from, other] : [other, drag.from]; if (canWire(from, to)) { checkpoint(); s.board.wires.push({ id: uid(), from, to }); touch(); } else toast(tr('cannotWire'), 'error'); }
+      else if (!other) return openMenu(screen, [drag.at[0] - (drag.side === 'out' ? 0 : WIDTH.image), drag.at[1] - 120], { id: drag.from, side: drag.side }); }
+    paint(); }
+  function editName(span, commit) { span.contentEditable = 'true'; span.focus(); doc().getSelection()?.selectAllChildren(span);
+    const done = () => { span.removeEventListener('blur', done); span.removeEventListener('keydown', keys); span.contentEditable = 'false'; commit(span.textContent.trim().slice(0, 120)); };
+    const keys = event => { if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); span.blur(); } event.stopPropagation(); };
+    span.addEventListener('blur', done); span.addEventListener('keydown', keys); }
+  function twice(event) { if (!s.board || event.target.closest('[data-dc-overlay]')) return;
+    const title = event.target.closest('[data-dc-title]'), named = event.target.closest('[data-dc-group-name]');
+    if (title) { const node = byId(title.closest('.dc-node').dataset.id); s.editing = node.id; return editName(title, text => { node.title = text === tr(node.kind) ? '' : text; s.editing = ''; touch(); paint(); }); }
+    if (named) { const group = s.board.groups.find(row => row.id === named.closest('[data-dc-group]').dataset.dcGroup); return editName(named, text => { group.name = text; touch(); paint(); }); }
+    if (event.target.closest('.dc-node,[data-dc-wire]')) return;
+    openMenu(local(event.clientX, event.clientY), toCanvas(event.clientX, event.clientY)); }
+  function keys(event) { if (!host || !s.board) return; const typing = event.target.closest?.('textarea,input,select,[contenteditable="true"]'), mod = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
+    if (typing) { if (event.key === 'Escape') typing.blur(); if (event.key === 'Enter' && mod && typing.matches('[data-dc-prompt]')) { event.preventDefault(); void run([...s.picked][0]).catch(report); } return; }
+    if (!host.contains(event.target) && event.target !== doc().body) return;
+    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removePicked(); }
+    else if (event.key === 'Escape') { s.menu = null; s.boardsOpen = false; s.picked = new Set(); s.wire = ''; topKey = ''; paint(); }
+    else if (mod && key === 'z') { event.preventDefault(); undo(); } else if (mod && key === 'd') { event.preventDefault(); duplicatePicked(); } else if (mod && key === 'g') { event.preventDefault(); groupPicked(); }
+    else if (mod && key === 'a') { event.preventDefault(); s.picked = new Set(s.board.nodes.map(node => node.id)); paint(); } }
+
+  async function mount(element) {
+    host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
+    host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-top" data-dc-top data-dc-overlay></div>`
+      + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
+      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div></div>`
+      + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"></section>`;
+    const port = viewport();
+    port.addEventListener('pointerdown', down, options); doc().addEventListener('pointermove', move, options); doc().addEventListener('pointerup', up, options); doc().addEventListener('pointercancel', up, options);
+    port.addEventListener('dblclick', twice, options); doc().addEventListener('keydown', keys, options);
+    port.addEventListener('wheel', event => { if (event.target.closest('[data-dc-overlay],textarea')) return; event.preventDefault(); zoomAt(Math.exp(-event.deltaY * .0015), local(event.clientX, event.clientY)); }, { ...options, passive: false });
+    host.addEventListener('click', event => { const target = event.target.closest('[data-dc-action]'); if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
+    host.addEventListener('input', event => { const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]);
+      if (target.matches('[data-dc-text]') && node) { node.text = target.value; growText(target); measure(); paintWires(); place(); touch(); }
+      else if (target.matches('[data-dc-prompt]') && node) { node.prompt = target.value; touch(); }
+      else if (target.matches('[data-dc-rename]') && s.board) { s.board.name = target.value.slice(0, 120) || s.board.name; const row = s.boards.find(item => item.id === s.board.id); if (row) row.name = s.board.name; touch(); } }, options);
+    host.addEventListener('change', event => { const target = event.target;
+      if (target.matches('[data-dc-field]')) field(target);
+      else if (target.matches('[data-dc-file]')) { const wanted = pendingUpload || { at: centre(), from: null }, files = [...target.files]; pendingUpload = null; target.value = ''; void addFiles(files, wanted.at, wanted.from); } }, options);
+    // The real size of a picture or video is known once it has loaded; the card then takes its shape.
+    const sized = event => { const target = event.target; if (!target.matches?.('.dc-media')) return; const node = byId(target.closest('.dc-node')?.dataset.id), size = [target.naturalWidth || target.videoWidth, target.naturalHeight || target.videoHeight];
+      if (node && size[0] && size[1] && (node.size?.[0] !== size[0] || node.size?.[1] !== size[1])) { node.size = size; touch(); paint(); } };
+    host.addEventListener('load', sized, { ...options, capture: true }); host.addEventListener('loadedmetadata', sized, { ...options, capture: true });
+    port.addEventListener('dragover', event => { if ([...event.dataTransfer?.types || []].includes('Files')) event.preventDefault(); }, options);
+    port.addEventListener('drop', event => { const files = event.dataTransfer?.files; if (!files?.length || !s.board) return; event.preventDefault(); void addFiles(files, toCanvas(event.clientX, event.clientY)); }, options);
+    view.addEventListener('resize', () => place(), options);
+    applyView(); await refresh();
+  }
+  function unmount() { ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
+    events?.abort(); events = null; controller = null; host = null; els.clear(); geom.clear(); barKey = toolKey = topKey = ''; s.drag = null; s.menu = null; s.boardsOpen = false; }
+  return { mount, unmount };
+}
