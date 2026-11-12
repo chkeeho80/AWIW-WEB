@@ -11,7 +11,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { CANVAS_GUIDE } from '../mcp/app-canvas-tools.mjs';
 import { cleanCastBrief, CAST_BRIEF_FORMAT } from './director-canvas-cast.mjs';
 
-const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId'];
+const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId', 'wear'];
 const REF = /^[a-z][a-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -41,6 +41,7 @@ const ANSWER = [
   '"offer": library item ids you found that fit. They are shown to the person as choices and nothing is done with them yet: in "say", tell what you found and why it fits, and that you can make something new instead. Use a found item without offering it only when the person asked you to take what is there, or already chose it.',
   'Typical requests. "Change this picture …": add an image card with from:[the picture card]; its prompt says what to change and what must stay exactly as it is. "Make this move" / "a video of this": add a video card with from:[the picture card] and start true. "Another version": add a card of the same kind, fed by the same cards as the picked one, with new words. "Write / tidy / translate these words": add a text card with the new words. A whole scene: text cards for what is shared, then picture cards, then video cards, wired left to right.',
   `New characters. When the request needs a person who is not among the characters listed below, add one with "new" and put its ref in "make": face candidates are then made on that card. The person picks the face themselves — you cannot — and until they have, cards fed by that character wait, so do not put those in "make". "appearance" and "details" of a new character: ${CAST_BRIEF_FORMAT}. Choose a value for every key.`,
+  'Clothes. The pictures of a character show them in plain grey reference clothes, only so that face and body can be compared. A character card may carry "wear" — what that person usually wears; the canvas adds it to every picture and video made with that character. So when a scene needs other clothes, say so in that card\'s prompt; when a character has no "wear" and the scene does not say, they come out in the grey reference clothes — give such a character a "wear" (set it on the character card) or write the clothes into the scene.',
   'Titles are short and in the person\'s language. If the request cannot be done on a canvas, or you need one thing from the person first, use steps [] and say so in one sentence.',
 ].join('\n');
 
@@ -97,7 +98,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
       if (from.length) op.from = from; else if (known(step.near)) op.near = step.near;
       // A new person: the card is cast — faces are made on it and the person picks one.
       if (step.kind === 'character' && plain(step.new)) { const brief = cleanCastBrief(step.new);
-        named({ op: 'add', kind: 'character', casting: true, title: short(step.title, 120), prompt: short(step.new.description, 2000) || short(step.title, 120), ...(brief ? { brief } : {}), ...(known(step.near) ? { near: step.near } : {}) }, step); continue; }
+        named({ op: 'add', kind: 'character', casting: true, title: short(step.title, 120), prompt: short(step.new.description, 2000) || short(step.title, 120), ...(brief ? { brief } : {}), ...(brief?.wear ? { wear: brief.wear } : {}), ...(known(step.near) ? { near: step.near } : {}) }, step); continue; }
       if (step.kind === 'character') { const person = characters.find(row => row.characterId === step.characterId); if (!person) { skipped += 1; continue; }
         op.characterId = person.characterId; op.pictures = person.pictures.slice(0, 3); op.title ||= short(person.name, 120); }
       named(op, step);

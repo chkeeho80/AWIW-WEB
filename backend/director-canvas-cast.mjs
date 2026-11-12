@@ -22,9 +22,12 @@ export function cleanCastBrief(value) {
   // The Character owner's own defaults describe one tall athletic man; a person who is not him gets a plain body instead.
   if (appearance.gender) { appearance.height ||= { male: '175', female: '165', nonbinary: '170' }[appearance.gender]; appearance.bodyType ||= 'average'; if (appearance.gender !== 'male') appearance.hairStyle ||= 'medium'; }
   const details = typeof value.details === 'string' ? value.details.replace(/[\r\n\0]+/g, ' ').trim().slice(0, 400) : '';
-  return Object.keys(appearance).length || details ? { appearance, details } : null;
+  // What they usually wear is kept apart from who they are: the pictures of a character show the body in the owner's
+  // plain clothes so that it can be compared; a scene dresses them in this unless its own words say otherwise.
+  const wear = typeof value.wear === 'string' ? value.wear.replace(/[\r\n\0]+/g, ' ').trim().slice(0, 300) : '';
+  return Object.keys(appearance).length || details ? { appearance, details, ...(wear ? { wear } : {}) } : null;
 }
-export const CAST_BRIEF_FORMAT = `{"appearance": {${Object.entries(CAST_OPTIONS).map(([key, values]) => `"${key}": one of ${values.join(' | ')}`).join(', ')}}, "details": "up to 300 characters of plain English: what else makes this face and hair theirs (expression, marks, glasses, how the hair falls) — no clothes, no place, no action"}`;
+export const CAST_BRIEF_FORMAT = `{"appearance": {${Object.entries(CAST_OPTIONS).map(([key, values]) => `"${key}": one of ${values.join(' | ')}`).join(', ')}}, "details": "up to 300 characters of plain English: what else makes this face and hair theirs (expression, marks, glasses, how the hair falls) — no clothes, no place, no action", "wear": "up to 200 characters of plain English: what this person usually wears, fitting who they are (their work, their taste) — one everyday outfit"}`;
 export const castBriefPrompt = description => [
   'A person is being cast for a film. Read the description and choose how they look. Reply with ONE JSON object and nothing else:',
   CAST_BRIEF_FORMAT,

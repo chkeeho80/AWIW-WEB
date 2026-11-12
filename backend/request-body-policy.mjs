@@ -17,7 +17,9 @@ export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postproce
   // A Director canvas is saved whole (its cards with their words), and a file put on it arrives as a data URL
   // (the canvas owner accepts files up to 96 MB).
   if (/^\/api\/canvas\/boards\/[A-Za-z0-9_-]+\/files$/.test(pathname)) return Math.ceil(96 * 1024 * 1024 / 3) * 4 + 16384;
-  if (pathname.startsWith('/api/canvas/')) return 8 * 1024 * 1024;
+  // The canvas owner has its own limits (2000 cards, 20 000 characters a text) and says so; this transport limit sits
+  // far above anything those allow in practice, so it is never the first thing a person runs into.
+  if (pathname.startsWith('/api/canvas/')) return 64 * 1024 * 1024;
   if (pathname.startsWith('/api/director/') || pathname.startsWith('/api/music-video/')) return 1024 * 1024;
   if (['/api/video/ideas/runs', '/api/video/ideas/revisions', '/api/video/ideas/prompts'].includes(pathname)) return 128 * 1024;
 
