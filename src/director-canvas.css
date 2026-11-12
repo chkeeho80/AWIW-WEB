@@ -102,3 +102,27 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-blank p { margin:0; color:var(--dc-soft); font-size:13.5px; line-height:1.6; }
 .dc-blank-row { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:6px; }
 .dc-blank-row .dc-btn { height:36px; padding:0 14px; }
+
+/* Sound cards, and the picker for the library and the characters. */
+.dc-sound { position:relative; display:flex; flex-direction:column; gap:10px; min-height:96px; padding:12px; box-sizing:border-box; }
+.dc-sound .dc-empty { position:static; padding:8px; }
+.dc-sound.is-failed .dc-empty { color:var(--dc-bad); }
+.dc-sound .dc-wait { position:static; min-height:72px; }
+.dc-sound-kind { display:inline-flex; align-items:center; gap:6px; color:var(--dc-soft); font-size:12px; }
+.dc-sound-kind svg { width:14px; height:14px; }
+.dc-audio { width:100%; height:36px; cursor:auto; }
+.dc-node.dc-character .dc-body { border-radius:16px; }
+.dc-lyrics { min-height:56px; padding-top:8px; border-top:1px solid var(--dc-line); font-size:13px; }
+.dc-picker { position:absolute; z-index:10; inset:0; display:flex; align-items:center; justify-content:center; background:rgb(0 0 0 / .45); }
+.dc-picker-box { display:flex; flex-direction:column; gap:10px; width:min(760px, calc(100% - 48px)); max-height:calc(100% - 96px); padding:14px; border:1px solid var(--dc-line); border-radius:18px; background:var(--dc-panel); box-shadow:0 18px 60px rgb(0 0 0 / .55); box-sizing:border-box; }
+.dc-picker-head { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:14px; }
+.dc-tabs { display:flex; align-items:center; gap:6px; }
+.dc-tabs .dc-btn.is-on { border-color:var(--dc-accent); color:var(--dc-accent); }
+.dc-search { flex:1; min-width:120px; height:30px; margin-left:8px; padding:0 10px; border:1px solid var(--dc-line); border-radius:9px; background:transparent; color:var(--dc-ink); font:inherit; font-size:12.5px; }
+.dc-picker-list { min-height:160px; overflow:auto; }
+.dc-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:8px; }
+.dc-pick { position:relative; aspect-ratio:1; padding:0; border:1px solid var(--dc-line); border-radius:10px; background:#000; overflow:hidden; cursor:pointer; }
+.dc-pick:hover, .dc-pick:focus-visible { border-color:var(--dc-accent); outline:none; }
+.dc-pick img { width:100%; height:100%; object-fit:cover; }
+.dc-pick span { position:absolute; left:0; right:0; bottom:0; padding:14px 6px 5px; background:linear-gradient(transparent, rgb(0 0 0 / .78)); color:#fff; font-size:11.5px; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dc-rows { display:flex; flex-direction:column; gap:2px; }

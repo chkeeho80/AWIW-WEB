@@ -13,11 +13,16 @@ const uid = () => globalThis.crypto.randomUUID();
 const opaque = value => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
 const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const RATIOS = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4] };
-const WIDTH = { text: 300, image: 360, video: 360 }, HEAD = 26, GAP = 28;
+const WIDTH = { text: 300, image: 360, video: 360, audio: 300, character: 240 }, HEAD = 26, GAP = 28;
+// What may be wired into what: a text or character takes nothing in; a sound takes words; a picture takes words, pictures and people; a video takes everything.
+const TAKES = { text: [], character: [], audio: ['text'], image: ['text', 'image', 'character'], video: ['text', 'image', 'video', 'audio', 'character'] };
 const ICON = {
   text: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" /></svg>',
   image: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><circle cx="6" cy="6.3" r="1.2"/><path d="M2.5 11.5l3.2-3 2.6 2.4 2-1.8 3.2 2.9"/></svg>',
   video: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6.8 5.8v4.4L10.4 8z"/></svg>',
+  audio: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6.5v3M5.2 4v8M8 2.5v11M10.8 5v6M13.5 6.8v2.4"/></svg>',
+  character: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.4" r="2.6"/><path d="M2.8 13.5c.6-2.7 2.7-4.1 5.2-4.1s4.6 1.4 5.2 4.1"/></svg>',
+  library: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="4.6" height="4.6" rx="1"/><rect x="8.9" y="2.5" width="4.6" height="4.6" rx="1"/><rect x="2.5" y="8.9" width="4.6" height="4.6" rx="1"/><rect x="8.9" y="8.9" width="4.6" height="4.6" rx="1"/></svg>',
   upload: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5V2.8M5 5.6l3-3 3 3M2.8 10.5v2.2h10.4v-2.2"/></svg>',
   copy: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2H4a1.3 1.3 0 0 0-1.3 1.3V11"/></svg>',
   group: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5V3.3a.8.8 0 0 1 .8-.8H5M11 2.5h1.7a.8.8 0 0 1 .8.8V5M13.5 11v1.7a.8.8 0 0 1-.8.8H11M5 13.5H3.3a.8.8 0 0 1-.8-.8V11"/><rect x="5.5" y="5.5" width="5" height="5" rx="1"/></svg>',
@@ -32,7 +37,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   if (storage === undefined) try { storage = globalThis.localStorage; } catch { storage = null; }
   const esc = escapeHtml;
   let host = null, controller = null, events = null, timer = null, saveTimer = null, saving = null, epoch = 0;
-  const s = { boards: [], board: null, environments: [], recipes: [], loading: true, error: '', dirty: false, view: { x: 80, y: 80, k: 1 }, picked: new Set(), wire: '', menu: null, drag: null, editing: '', boardsOpen: false, history: [] };
+  const s = { boards: [], board: null, environments: [], recipes: [], loading: true, error: '', dirty: false, view: { x: 80, y: 80, k: 1 }, picked: new Set(), wire: '', menu: null, drag: null, editing: '', boardsOpen: false, history: [], voices: [], picker: null };
   const els = new Map(), geom = new Map(); let barKey = '', toolKey = '', topKey = '';
 
   const request = async (path, body) => {
@@ -47,23 +52,34 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const result = node => s.board?.results?.[node.id] || null;
   const made = node => result(node)?.status === 'done';
   const working = node => ['queued', 'running'].includes(result(node)?.status);
-  // What a card shows: what it made, or the file put into it.
+  // What a card shows: what it made, a file put into it, or something from the library.
+  const asset = (id, part = 'file') => `/api/gallery/images/${encodeURIComponent(id)}/${part}`;
   const media = node => { const value = result(node), file = node.fileId && s.board.files?.[node.fileId];
+    if (node.kind === 'character') return node.pictures?.[0] ? { kind: 'image', url: asset(node.pictures[0].assetId), thumb: asset(node.pictures[0].assetId, 'thumbnail'), key: node.pictures[0].assetId } : null;
+    if (value?.status === 'done' && opaque(value.fileId)) return { kind: value.kind, url: `${base()}/files/${encodeURIComponent(value.fileId)}`, key: value.fileId };
     if (value?.status === 'done' && opaque(value.promptId)) return { kind: value.kind, url: `/api/comfy/environments/${encodeURIComponent(s.board.environmentId)}/output?promptId=${encodeURIComponent(value.promptId)}&index=${Number(value.index) || 0}`, key: value.promptId + ':' + value.index };
-    return file ? { kind: file.mime.startsWith('video/') ? 'video' : 'image', url: `${base()}/files/${encodeURIComponent(node.fileId)}`, key: node.fileId, size: file.size } : null; };
+    if (file) return { kind: file.mime.startsWith('video/') ? 'video' : file.mime.startsWith('audio/') ? 'audio' : 'image', url: `${base()}/files/${encodeURIComponent(node.fileId)}`, key: node.fileId, size: file.size };
+    return opaque(node.assetId) ? { kind: node.kind, url: asset(node.assetId), thumb: asset(node.assetId, 'thumbnail'), key: node.assetId } : null; };
+  // A card that only holds something (a file, a library item, a character) is not made and has no making box.
+  const holds = node => node.kind === 'character' || Boolean(node.fileId || node.assetId) && !result(node);
   const inputs = node => s.board.wires.filter(wire => wire.to === node.id).map(wire => byId(wire.from)).filter(Boolean);
   const titleOf = node => node.title || tr(node.kind);
 
   // --- saving: the layout is the person's; results come from the server ------
   const layout = () => ({ name: s.board.name, nodes: s.board.nodes, wires: s.board.wires, groups: s.board.groups });
+  const wire = () => ({ ...layout(), layoutRevision: s.board.layoutRevision });
   let copies = {};
   function absorb(data) { if (!s.board || data.id && data.id !== s.board.id) return; for (const key of ['results', 'state', 'files', 'revision']) if (data[key] !== undefined) s.board[key] = data[key]; }
+  // The canvas as the server has it now — after it was changed in another window, or by something other than this screen.
+  async function reloadBoard() { const id = s.board.id, data = await request('/api/canvas/boards/' + encodeURIComponent(id)); if (!host || s.board?.id !== id) return;
+    s.board = data; s.dirty = false; copies = {}; s.history = []; s.picked = new Set([...s.picked].filter(key => byId(key))); s.wire = ''; barKey = toolKey = topKey = ''; paint(true); }
   function touch() { s.dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(() => void flush().catch(report), 700); }
   async function flush() {
     clearTimeout(saveTimer); if (saving) await saving.catch(() => {});
     if (!s.board || !s.dirty) return; s.dirty = false; const id = s.board.id;
     const sent = copies; copies = {};
-    saving = request('/api/canvas/boards/' + encodeURIComponent(id), { ...layout(), copies: sent }).then(data => { if (s.board?.id === id) absorb(data); }, error => { s.dirty = true; throw error; }).finally(() => { saving = null; });
+    saving = request('/api/canvas/boards/' + encodeURIComponent(id), { ...wire(), copies: sent }).then(data => { if (s.board?.id === id) { absorb(data); s.board.layoutRevision = data.layoutRevision; } },
+      async error => { if (error?.code === 'canvas_changed_elsewhere') { toast(tr('changedElsewhere')); return reloadBoard(); } s.dirty = true; copies = { ...sent, ...copies }; throw error; }).finally(() => { saving = null; });
     await saving; paint();
   }
   // One step back for what was just moved, added, wired or removed.
@@ -97,12 +113,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const shown = node.kind === 'text' ? null : media(node), value = result(node), size = node.size || shown?.size;
     const head = `<div class="dc-head"><span class="dc-ico">${ICON[node.kind]}</span><span class="dc-title" data-dc-title>${esc(titleOf(node))}</span>${size ? `<span class="dc-size">${size[0]} × ${size[1]}</span>` : ''}</div>`;
     let body;
+    const wait = working(node) ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></div>` : '';
+    const empty = hint => `<div class="dc-empty">${ICON[node.kind]}<span>${esc(value?.status === 'failed' ? value.error || tr('failed') : hint)}</span></div>`;
     if (node.kind === 'text') body = `<textarea class="dc-words" data-dc-text spellcheck="false" placeholder="${esc(tr('textPlaceholder'))}">${esc(node.text || '')}</textarea>`;
-    else { const wait = working(node) ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></div>` : '';
-      const inner = shown ? (shown.kind === 'video' ? `<video class="dc-media" src="${esc(shown.url)}#t=0.1" preload="metadata" playsinline loop ${single ? 'controls' : 'muted'}></video>` : `<img class="dc-media" src="${esc(shown.url)}" alt="" draggable="false">`)
-        : wait ? '' : `<div class="dc-empty">${ICON[node.kind]}<span>${esc(value?.status === 'failed' ? value.error || tr('failed') : tr(node.kind === 'image' ? 'emptyImage' : 'emptyVideo'))}</span></div>`;
+    else if (node.kind === 'audio') body = `<div class="dc-sound${value?.status === 'failed' ? ' is-failed' : ''}">${shown ? `<span class="dc-sound-kind">${ICON.audio}${esc(tr(node.mode === 'music' ? 'music' : 'voice'))}</span><audio class="dc-audio" src="${esc(shown.url)}" controls preload="metadata"></audio>` : wait || empty(tr(node.mode === 'music' ? 'emptyMusic' : 'emptyVoice'))}${shown ? wait : ''}</div>`;
+    else { const inner = shown ? (shown.kind === 'video' ? `<video class="dc-media" src="${esc(shown.url)}#t=0.1" preload="metadata" playsinline loop ${single ? 'controls' : 'muted'}></video>` : `<img class="dc-media" src="${esc(shown.url)}" alt="" draggable="false">`)
+        : wait ? '' : empty(tr(node.kind === 'image' ? 'emptyImage' : 'emptyVideo'));
       body = `<div class="dc-frame${value?.status === 'failed' ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>`; }
-    return `${head}<div class="dc-body">${body}</div>${node.kind === 'text' ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
+    return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
   const growText = area => { area.style.height = 'auto'; area.style.height = Math.max(120, area.scrollHeight) + 'px'; };
   function paintNodes(force = false) {
@@ -110,7 +128,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const node of s.board.nodes) { keep.add(node.id); let el = els.get(node.id);
       if (!el) { el = doc().createElement('div'); el.dataset.id = node.id; holder.append(el); els.set(node.id, el); }
       const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
-      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, shown?.kind === 'video' && single]);
+      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, node.mode, shown?.kind === 'video' && single]);
       // The card takes its place and width first: a text is measured at the width it is really shown at.
       el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
       el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px';
@@ -140,36 +158,48 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       + `<div class="dc-top-side"><span class="dc-hint">${esc(tr('hint'))}</span>${button('undo', '', { icon: '↶', title: tr('undo') })}${button('fit', tr('fit'))}${button('zoom-out', '', { icon: '−', title: tr('zoomOut') })}<span class="dc-zoom">${zoom}%</span>${button('zoom-in', '', { icon: '+', title: tr('zoomIn') })}</div>`; }
   const option = (value, label, current) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(label)}</option>`;
   function barMarkup(node) {
-    const ins = inputs(node), value = result(node), busy = working(node), has = Boolean(media(node)), pictures = ins.filter(row => row.kind === 'image' && media(row)).length;
+    const ins = inputs(node), value = result(node), busy = working(node), has = Boolean(media(node)), pictures = ins.filter(row => ['image', 'character'].includes(row.kind) && media(row)).length;
     const chips = ins.map((row, index) => { const shown = row.kind === 'text' ? null : media(row), number = ins.slice(0, index + 1).filter(item => item.kind === row.kind).length;
-      return `<span class="dc-chip" title="${esc(titleOf(row))}">${shown?.kind === 'image' ? `<img src="${esc(shown.url)}" alt="">` : ICON[row.kind]}<b>${number}</b></span>`; }).join('');
-    const model = node.kind === 'video' ? `<span class="dc-pill">FastH3 Omni</span>` : pictures ? `<span class="dc-pill">${esc(tr('editModel'))}</span>`
+      return `<span class="dc-chip" title="${esc(titleOf(row))}">${shown?.kind === 'image' ? `<img src="${esc(shown.thumb || shown.url)}" alt="">` : ICON[row.kind]}<b>${number}</b></span>`; }).join('');
+    const run = busy ? button('stop', tr('stop'), { icon: ICON.stop, cls: 'dc-run is-stop', value: node.id }) : button('run', tr(has ? 'again' : 'make'), { icon: ICON.run, cls: 'dc-run', value: node.id });
+    const failed = value?.status === 'failed' ? `<p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p>` : '';
+    const top = `<div class="dc-chips">${chips}${button('add-input', tr('reference'), { icon: '+', cls: 'dc-ghost', value: node.id })}</div>`;
+    if (node.kind === 'audio') { const music = node.mode === 'music';
+      return `${top}<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(music ? 'promptMusic' : 'promptVoice'))}">${esc(node.prompt || '')}</textarea>`
+        + (music ? `<textarea class="dc-prompt dc-lyrics" data-dc-lyrics rows="3" placeholder="${esc(tr('lyrics'))}">${esc(node.lyrics || '')}</textarea>` : '') + failed
+        + `<div class="dc-bar-row"><select class="dc-select" data-dc-field="mode" aria-label="${esc(tr('soundKind'))}">${option('voice', tr('voice'), node.mode || 'voice')}${option('music', tr('music'), node.mode || 'voice')}</select>`
+        + (music ? `<select class="dc-select" data-dc-field="seconds" aria-label="${esc(tr('length'))}">${[30, 60, 120, 180].map(n => option(n, tr('seconds', { n }), node.seconds || 60)).join('')}</select>`
+          : `<select class="dc-select" data-dc-field="voiceId" aria-label="${esc(tr('voice'))}">${option('', tr('voiceDefault'), node.voiceId || '')}${s.voices.map(row => option(row.id, row.label, node.voiceId || '')).join('')}</select>`)
+        + `<span class="dc-grow"></span>${run}</div>`; }
+    const model = node.kind === 'video' ? `<span class="dc-pill">${pictures || ins.some(row => row.kind === 'video' && media(row)) ? 'FastH3 Omni' : 'MiniMax H3'}</span>` : pictures ? `<span class="dc-pill">${esc(tr('editModel'))}</span>`
       : `<select class="dc-select" data-dc-field="recipeId" aria-label="${esc(tr('model'))}">${(s.recipes.length ? s.recipes : [{ id: 'krea2-turbo', name: 'Krea2 Turbo' }]).map(row => option(row.id, row.name, node.recipeId || 'krea2-turbo')).join('')}</select>`;
     const ratio = node.kind === 'image' && pictures ? '' : `<select class="dc-select" data-dc-field="ratio" aria-label="${esc(tr('ratio'))}">${Object.keys(RATIOS).map(name => option(name, name, node.ratio || '16:9')).join('')}</select>`;
     const length = node.kind === 'video' ? `<select class="dc-select" data-dc-field="seconds" aria-label="${esc(tr('length'))}">${[3, 5, 8, 10, 15].map(n => option(n, tr('seconds', { n }), node.seconds || 5)).join('')}</select>` : '';
-    const start = node.kind === 'video' && pictures ? `<label class="dc-check"><input type="checkbox" data-dc-field="start"${node.start !== false ? ' checked' : ''}><span>${esc(tr('startFrom'))}</span></label>` : '';
-    const note = value?.status === 'failed' ? `<p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p>` : node.kind === 'video' && !pictures ? `<p class="dc-note">${esc(tr('videoNeedsPicture'))}</p>` : node.kind === 'image' && pictures ? `<p class="dc-note">${esc(tr(pictures > 1 ? 'editNoteTwo' : 'editNote'))}</p>` : '';
-    return `<div class="dc-chips">${chips}${button('add-input', tr('reference'), { icon: '+', cls: 'dc-ghost', value: node.id })}</div>`
-      + `<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea>${note}`
-      + `<div class="dc-bar-row">${model}${ratio}${length}${start}<span class="dc-grow"></span>${busy ? button('stop', tr('stop'), { icon: ICON.stop, cls: 'dc-run is-stop', value: node.id }) : button('run', tr(has ? 'again' : 'make'), { icon: ICON.run, cls: 'dc-run', value: node.id })}</div>`;
+    const start = node.kind === 'video' && ins.some(row => row.kind === 'image' && media(row)) ? `<label class="dc-check"><input type="checkbox" data-dc-field="start"${node.start !== false ? ' checked' : ''}><span>${esc(tr('startFrom'))}</span></label>` : '';
+    const note = failed || (node.kind === 'video' && !pictures ? `<p class="dc-note">${esc(tr('videoFromWords'))}</p>` : node.kind === 'image' && pictures ? `<p class="dc-note">${esc(tr(pictures > 1 ? 'editNoteTwo' : 'editNote'))}</p>` : '');
+    return `${top}<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea>${note}`
+      + `<div class="dc-bar-row">${model}${ratio}${length}${start}<span class="dc-grow"></span>${run}</div>`;
   }
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
-    const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && !(node.fileId && !result(node));
+    const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && !holds(node);
     if (!show) { bar.hidden = true; barKey = ''; return; }
-    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, Boolean(media(node)), s.recipes.length]);
+    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, node.mode, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length]);
     if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; }
   function paintTools() { const tool = host?.querySelector('[data-dc-tool]'); if (!tool) return;
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
     const one = nodes.length === 1 ? nodes[0] : null, shown = one && one.kind !== 'text' ? media(one) : null, group = s.board.groups.find(row => row.nodeIds.length === nodes.length && row.nodeIds.every(id => s.picked.has(id)));
     const key = JSON.stringify([nodes.map(node => node.id), shown?.key, group?.id]); if (key !== toolKey) { toolKey = key;
-      tool.innerHTML = (shown?.kind === 'image' ? button('next-image', tr('changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + '<span class="dc-divider"></span>' : '')
+      tool.innerHTML = (shown?.kind === 'image' ? button('next-image', tr(one.kind === 'character' ? 'personPicture' : 'changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + '<span class="dc-divider"></span>' : '')
         + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
         + (shown ? `<a class="dc-btn" href="${esc(shown.url)}" download="${esc(titleOf(one))}">${ICON.down}<span>${esc(tr('download'))}</span></a>` : '') + button('delete', tr('remove'), { icon: ICON.trash, cls: 'is-danger' }); }
     tool.hidden = false; }
   function paintMenu() { const menu = host?.querySelector('[data-dc-menu]'); if (!menu) return; if (!s.menu) { menu.hidden = true; return; }
-    const source = s.menu.from && byId(s.menu.from.id), feeding = s.menu.from?.side === 'out', kinds = feeding ? ['image', 'video'] : ['text', 'image', 'video'];
+    const source = s.menu.from && byId(s.menu.from.id), feeding = s.menu.from?.side === 'out';
+    // From a card: only what can take it. Into a card: only what it takes. On empty ground: anything.
+    const kinds = !source ? ['text', 'image', 'video', 'audio'] : feeding ? ['image', 'video', 'audio'].filter(kind => TAKES[kind].includes(source.kind)) : ['text', 'image', 'video', 'audio'].filter(kind => TAKES[source.kind].includes(kind));
+    const brings = feeding ? [] : [['upload', 'upload', 'upload'], ['library', 'library', 'library'], ['pick-character', 'characterPick', 'character']].filter(([name]) => !source || name === 'pick-character' ? !source || TAKES[source.kind].includes('character') : TAKES[source.kind].some(kind => ['image', 'video', 'audio'].includes(kind)));
     menu.innerHTML = `<p class="dc-menu-title">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p>${kinds.map(kind => button('add', tr(kind), { icon: ICON[kind], value: kind, cls: 'dc-item' })).join('')}`
-      + (feeding ? '' : `<p class="dc-menu-title">${esc(tr('menuResource'))}</p>${button('upload', tr('upload'), { icon: ICON.upload, cls: 'dc-item' })}`);
+      + (brings.length ? `<p class="dc-menu-title">${esc(tr('menuResource'))}</p>${brings.map(([name, label, icon]) => button(name, tr(label), { icon: ICON[icon], cls: 'dc-item' })).join('')}` : '');
     menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; }
   // The floating parts follow the cards they belong to.
   function place() { const tool = host?.querySelector('[data-dc-tool]'), bar = host?.querySelector('[data-dc-bar]'), boxes = [...s.picked].map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return;
@@ -179,23 +209,25 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (tool) { const [x, y] = toScreen((left + right) / 2, top), half = tool.offsetWidth / 2; tool.style.left = hold(x, half + 12, Math.max(half + 12, width - half - 12)) + 'px'; tool.style.top = Math.max(y - 10, 58 + tool.offsetHeight) + 'px'; }
     if (bar && boxes.length === 1) { const [x, y] = toScreen(boxes[0].x, boxes[0].y + boxes[0].h); bar.style.left = hold(x, 12, Math.max(12, width - bar.offsetWidth - 12)) + 'px'; bar.style.top = hold(y + 14, 58, Math.max(58, height - bar.offsetHeight - 12)) + 'px'; } }
   function paintBlank() { const blank = host?.querySelector('[data-dc-blank]'); if (!blank) return; const show = Boolean(s.board) && !s.board.nodes.length && !s.menu; blank.hidden = !show;
-    if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}</div>`; }
+    if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video', 'audio'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}</div>`; }
   function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintMenu(); paintBlank(); place(); paintTop(); }
 
   // --- what can be done on the canvas ------------------------------------------
   // A wire may not point back at what feeds it, and a text card takes nothing in.
-  function canWire(from, to) { const a = byId(from), b = byId(to); if (!a || !b || from === to || b.kind === 'text' || s.board.wires.some(wire => wire.from === from && wire.to === to)) return false;
+  function canWire(from, to) { const a = byId(from), b = byId(to); if (!a || !b || from === to || !TAKES[b.kind].includes(a.kind) || holds(b) || s.board.wires.some(wire => wire.from === from && wire.to === to)) return false;
     const seen = new Set(), walk = id => id === from || !seen.has(id) && (seen.add(id), s.board.wires.some(wire => wire.from === id && walk(wire.to))); return !walk(to); }
   const nearestRatio = size => size ? Object.keys(RATIOS).sort((a, b) => Math.abs(RATIOS[a][0] / RATIOS[a][1] - size[0] / size[1]) - Math.abs(RATIOS[b][0] / RATIOS[b][1] - size[0] / size[1]))[0] : '16:9';
-  function addNode(kind, at, { from = null, file = null, keep = false } = {}) {
+  function addNode(kind, at, { from = null, file = null, keep = false, props = null } = {}) {
     if (!keep) checkpoint(); const source = from && byId(from.id), node = { id: uid(), kind, title: '', x: Math.round(at[0]), y: Math.round(at[1]), w: WIDTH[kind] };
     if (kind === 'text') node.text = '';
+    else if (kind === 'audio') { node.prompt = ''; node.lyrics = ''; node.mode = 'voice'; node.seconds = 60; if (file) { node.fileId = file.fileId; node.title = (file.name || '').replace(/\.[a-z0-9]+$/i, '').slice(0, 80); } }
     else { node.prompt = ''; node.ratio = nearestRatio(source && source.kind !== 'text' ? source.size || media(source)?.size : null); if (kind === 'video') { node.seconds = 5; node.start = true; }
       if (file) { node.fileId = file.fileId; node.title = (file.name || '').replace(/\.[a-z0-9]+$/i, '').slice(0, 80); if (file.size) node.size = file.size; } }
+    if (props) Object.assign(node, props);
     s.board.nodes.push(node);
     if (source) { const wire = from.side === 'out' ? { id: uid(), from: source.id, to: node.id } : { id: uid(), from: node.id, to: source.id }; if (canWire(wire.from, wire.to)) s.board.wires.push(wire); }
     s.picked = new Set([node.id]); s.wire = ''; s.menu = null; touch(); paint();
-    const focus = kind === 'text' ? els.get(node.id)?.querySelector('[data-dc-text]') : host.querySelector('[data-dc-prompt]'); if (focus && !file) focus.focus({ preventScroll: true });
+    const focus = kind === 'text' ? els.get(node.id)?.querySelector('[data-dc-text]') : host.querySelector('[data-dc-prompt]'); if (focus && !file && !props) focus.focus({ preventScroll: true });
     return node;
   }
   // Where a card made from another card lands: to its right (or its left when it feeds it), in the first empty place.
@@ -218,7 +250,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     s.board.groups = s.board.groups.map(group => ({ ...group, nodeIds: group.nodeIds.filter(id => !s.picked.has(id)) })).filter(group => group.nodeIds.length);
     s.board.groups.push({ id: uid(), name: '', nodeIds }); touch(); paint(); }
   // Making again keeps what was made: the new one is its own card, fed by the same cards, just below.
-  function branch(node) { const box = geom.get(node.id), copy = { ...structuredClone(node), id: uid(), title: '' }; delete copy.fileId; delete copy.size;
+  function branch(node) { const box = geom.get(node.id), copy = { ...structuredClone(node), id: uid(), title: '' }; delete copy.fileId; delete copy.assetId; delete copy.size;
     [copy.x, copy.y] = freeSpot(node.x, node.y + box.h + 40, node.w, box.h); s.board.nodes.push(copy);
     for (const wire of s.board.wires.filter(row => row.to === node.id)) s.board.wires.push({ id: uid(), from: wire.from, to: copy.id });
     const group = s.board.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
@@ -230,10 +262,39 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   async function stop(id) { absorb(await request(base() + '/stop', { nodeId: id })); paint(); }
   const readFile = file => new Promise((resolve, reject) => { const reader = new (doc().defaultView.FileReader)(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
   async function addFiles(files, at, from = null) { let [x, y] = at;
-    for (const file of [...files].slice(0, 12)) { if (!/^(image\/(png|jpeg|webp)|video\/(mp4|webm))$/.test(file.type)) { toast(tr('fileKind'), 'error'); continue; }
+    for (const file of [...files].slice(0, 12)) { if (!/^(image\/(png|jpeg|webp)|video\/(mp4|webm)|audio\/(wav|x-wav|wave|mpeg|mp3|flac))$/.test(file.type)) { toast(tr('fileKind'), 'error'); continue; }
       try { await flush(); const saved = await request(base() + '/files', { dataUrl: await readFile(file), name: file.name }); s.board.files[saved.fileId] = { mime: saved.mime, name: saved.name, size: saved.size };
-        const node = addNode(saved.mime.startsWith('video/') ? 'video' : 'image', [x, y], { from, file: saved }); x += node.w + 40; }
+        const node = addNode(saved.mime.startsWith('video/') ? 'video' : saved.mime.startsWith('audio/') ? 'audio' : 'image', [x, y], { from, file: saved }); x += node.w + 40; }
       catch (error) { report(error); } } }
+  // --- bringing in: the library and the characters ------------------------------
+  const VIEWS = ['front', 'portrait', 'fullbody', 'fullBody', 'bodyFront', 'threeQuarterLeft', 'threeQuarterRight', 'profileLeft', 'profileRight'];
+  let searchTimer = null;
+  function openPicker(kind) { const from = s.menu?.from || null; s.picker = { kind, tab: 'image', q: '', offset: 0, items: [], total: 0, loading: true, from, at: s.menu?.at || null }; s.menu = null; paint(); void loadPicker(); }
+  async function loadPicker() { const picker = s.picker; if (!picker) return; picker.loading = true; paintPicker();
+    try { if (picker.kind === 'character') { const data = await request('/api/character-studio/collection');
+        picker.items = (data.state?.items || data.collection?.state?.items || []).filter(item => item && typeof item === 'object').map(item => ({ id: item.id, name: item.name || '',
+          pictures: VIEWS.map(view => ({ view, ...item.references?.[view] })).filter(row => row.approved === true && opaque(row.assetId)).slice(0, 3).map(row => ({ assetId: row.assetId, view: row.view })) })).filter(item => opaque(item.id) && item.pictures.length); picker.total = picker.items.length; }
+      else { const data = await request('/api/gallery/images?' + new URLSearchParams({ mediaType: picker.tab, q: picker.q, offset: String(picker.offset), limit: '24', sort: 'recent' }));
+        picker.items = (data.items || []).filter(item => opaque(item.id) && (item.mediaType || 'image') === picker.tab); picker.total = data.total || 0; } }
+    catch (error) { report(error); picker.items = []; picker.total = 0; }
+    if (s.picker === picker) { picker.loading = false; paintPicker(); } }
+  function paintPicker() { const box = host?.querySelector('[data-dc-picker]'); if (!box) return; const picker = s.picker; if (!picker) { box.hidden = true; box.innerHTML = ''; return; }
+    const typing = doc().activeElement?.matches?.('[data-dc-search]'), people = picker.kind === 'character';
+    const tabs = people ? '' : `<div class="dc-tabs">${['image', 'video', 'audio'].map(tab => button('picker-tab', tr(tab), { value: tab, cls: tab === picker.tab ? 'is-on' : '' })).join('')}<input class="dc-search" type="search" data-dc-search placeholder="${esc(tr('search'))}" value="${esc(picker.q)}"></div>`;
+    const tile = (id, picture, label) => `<button type="button" class="dc-pick" data-dc-action="choose" data-value="${esc(id)}"><img src="${esc(asset(picture, 'thumbnail'))}" alt="" loading="lazy" draggable="false">${label ? `<span>${esc(label)}</span>` : ''}</button>`;
+    const list = picker.loading ? `<p class="dc-note">${esc(tr('loading'))}</p>` : !picker.items.length ? `<p class="dc-note">${esc(tr(people ? 'noCharacters' : 'noItems'))}</p>`
+      : people ? `<div class="dc-grid">${picker.items.map(item => tile(item.id, item.pictures[0].assetId, item.name)).join('')}</div>`
+      : picker.tab === 'audio' ? `<div class="dc-rows">${picker.items.map(item => button('choose', item.name || item.file || item.id, { value: item.id, icon: ICON.audio, cls: 'dc-item', title: clock(item.duration || 0) })).join('')}</div>`
+      : `<div class="dc-grid">${picker.items.map(item => tile(item.id, item.id, picker.tab === 'video' ? clock(item.duration || 0) : '')).join('')}</div>`;
+    const pages = people ? '' : `<div class="dc-bar-row"><span class="dc-note">${picker.total ? picker.offset + 1 : 0}–${Math.min(picker.total, picker.offset + picker.items.length)} / ${picker.total}</span><span class="dc-grow"></span>${button('picker-prev', tr('previous'), { off: !picker.offset })}${button('picker-next', tr('next'), { off: picker.offset + 24 >= picker.total })}</div>`;
+    box.innerHTML = `<div class="dc-picker-box" role="dialog" aria-label="${esc(tr(people ? 'characterPick' : 'library'))}"><header class="dc-picker-head"><strong>${esc(tr(people ? 'characterTitle' : 'libraryTitle'))}</strong>${button('picker-close', tr('close'))}</header>${tabs}<div class="dc-picker-list">${list}</div>${pages}</div>`;
+    box.hidden = false; if (typing) { const input = box.querySelector('[data-dc-search]'); input.focus(); input.setSelectionRange(input.value.length, input.value.length); } }
+  function choose(id) { const picker = s.picker, item = picker?.items.find(row => row.id === id); if (!item) return;
+    const kind = picker.kind === 'character' ? 'character' : picker.tab, from = picker.from, source = from && byId(from.id), at = picker.at || (source ? beside(source, from.side, kind) : centre()); s.picker = null;
+    const size = item.width > 0 && item.height > 0 ? [item.width, item.height] : null;
+    const props = kind === 'character' ? { characterId: item.id, pictures: item.pictures, title: (item.name || '').slice(0, 80) }
+      : { assetId: item.id, title: (item.name || item.file || '').slice(0, 80), ...(kind === 'audio' ? { mode: item.audioKind === 'music' ? 'music' : 'voice' } : size ? { size, ratio: nearestRatio(size) } : {}) };
+    addNode(kind, at, { from, props }); paintPicker(); }
   let pendingUpload = null;
   function chooseFiles(at, from = null) { pendingUpload = { at, from }; s.menu = null; paint(); host.querySelector('[data-dc-file]').click(); }
   const centre = () => { const rect = viewport().getBoundingClientRect(); return toCanvas(rect.left + rect.width / 2 - 180 * ui(), rect.top + rect.height / 2 - 160 * ui()); };
@@ -248,6 +309,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (!s.board) return;
     if (name === 'add') { const from = s.menu?.from, source = from && byId(from.id), at = source && !s.menu.at ? beside(source, from.side, value) : s.menu.at; return addNode(value, at, { from }); }
     if (name === 'upload') return chooseFiles(s.menu?.at || (s.menu?.from ? beside(byId(s.menu.from.id), s.menu.from.side, 'image') : centre()), s.menu?.from || null);
+    if (name === 'library' || name === 'pick-character') return openPicker(name === 'library' ? 'library' : 'character');
+    if (name === 'picker-close') { s.picker = null; return paintPicker(); }
+    if (name === 'picker-tab') { Object.assign(s.picker, { tab: value, offset: 0 }); return loadPicker(); }
+    if (name === 'picker-prev' || name === 'picker-next') { s.picker.offset = Math.max(0, s.picker.offset + (name === 'picker-next' ? 24 : -24)); return loadPicker(); }
+    if (name === 'choose') return choose(value);
     if (name === 'first') return addNode(value, centre());
     if (name === 'first-upload') return chooseFiles(centre());
     if (name === 'add-input') { const rect = target.getBoundingClientRect(), [x, y] = local(rect.left, rect.bottom); return openMenu([x, y + 6], null, { id: value, side: 'in' }); }
@@ -260,7 +326,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'delete') return removePicked();
   }
   function field(target) { const node = byId([...s.picked][0]); if (!node) return; const name = target.dataset.dcField;
-    if (name === 'start') node.start = target.checked; else if (name === 'seconds') node.seconds = Number(target.value) || 5; else if (name === 'ratio') { node.ratio = target.value; if (!media(node)) delete node.size; } else if (name === 'recipeId') node.recipeId = target.value;
+    if (name === 'start') node.start = target.checked; else if (name === 'seconds') node.seconds = Number(target.value) || 5; else if (name === 'mode') node.mode = target.value === 'music' ? 'music' : 'voice'; else if (name === 'voiceId') { if (target.value) node.voiceId = target.value; else delete node.voiceId; } else if (name === 'ratio') { node.ratio = target.value; if (!media(node)) delete node.size; } else if (name === 'recipeId') node.recipeId = target.value;
     touch(); paint(); }
 
   // --- boards -------------------------------------------------------------------
@@ -276,6 +342,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   async function refresh() { const own = ++epoch; s.loading = true; s.error = ''; paintTop();
     const [boards, environments] = await Promise.allSettled([request('/api/canvas/boards'), request('/api/comfy/environments')]); if (own !== epoch || !host) return;
     s.loading = false; if (environments.status === 'fulfilled') s.environments = environments.value.items || [];
+    void request('/api/voice/catalog').then(data => { s.voices = (data.voicePresets || []).filter(row => row.ready && opaque(row.id)).map(row => ({ id: row.id, label: row.label || row.name || row.title || row.id })); barKey = ''; paintBar(); }, () => {});
     if (boards.status !== 'fulfilled') { s.error = boards.reason?.message || tr('error'); return paintTop(); }
     s.boards = boards.value.items || []; let wanted = ''; try { wanted = storage?.getItem('awiw.director.canvas.v1') || ''; } catch {}
     const first = s.boards.find(row => row.id === wanted) || s.boards[0];
@@ -283,7 +350,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // While something is being made the canvas asks often; otherwise rarely.
   function schedule() { clearTimeout(timer); if (!host || !s.board) return; const busy = s.board.state?.active || s.board.state?.queued?.length;
     timer = setTimeout(async () => { try { const id = s.board.id, before = JSON.stringify([s.board.results, s.board.state]), data = await request(base() + '/state');
-        if (s.board?.id === id) { absorb(data); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick(); } } catch (error) { if (error?.name === 'AbortError') return; }
+        if (s.board?.id === id) { absorb(data); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick();
+          // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
+          if (Number.isInteger(data.layoutRevision) && data.layoutRevision !== s.board.layoutRevision && !s.dirty && !saving && !s.drag) await reloadBoard(); } } catch (error) { if (error?.name === 'AbortError') return; }
       schedule(); }, busy ? pollMs : pollMs * 4); }
   function tick() { const active = s.board?.state?.active; if (!active || !host) return; const label = els.get(active.nodeId)?.querySelector('[data-dc-clock]');
     if (label) label.textContent = `${tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(active.startedAt)) / 1000))}`; }
@@ -333,10 +402,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (event.target.closest('.dc-node,[data-dc-wire]')) return;
     openMenu(local(event.clientX, event.clientY), toCanvas(event.clientX, event.clientY)); }
   function keys(event) { if (!host || !s.board) return; const typing = event.target.closest?.('textarea,input,select,[contenteditable="true"]'), mod = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
-    if (typing) { if (event.key === 'Escape') typing.blur(); if (event.key === 'Enter' && mod && typing.matches('[data-dc-prompt]')) { event.preventDefault(); void run([...s.picked][0]).catch(report); } return; }
+    if (typing) { if (event.key === 'Escape') { typing.blur(); if (s.picker) { s.picker = null; paintPicker(); } } if (event.key === 'Enter' && mod && typing.matches('[data-dc-prompt]')) { event.preventDefault(); void run([...s.picked][0]).catch(report); } return; }
     if (!host.contains(event.target) && event.target !== doc().body) return;
     if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removePicked(); }
-    else if (event.key === 'Escape') { s.menu = null; s.boardsOpen = false; s.picked = new Set(); s.wire = ''; topKey = ''; paint(); }
+    else if (event.key === 'Escape') { s.picker = null; paintPicker(); s.menu = null; s.boardsOpen = false; s.picked = new Set(); s.wire = ''; topKey = ''; paint(); }
     else if (mod && key === 'z') { event.preventDefault(); undo(); } else if (mod && key === 'd') { event.preventDefault(); duplicatePicked(); } else if (mod && key === 'g') { event.preventDefault(); groupPicked(); }
     else if (mod && key === 'a') { event.preventDefault(); s.picked = new Set(s.board.nodes.map(node => node.id)); paint(); } }
 
@@ -344,16 +413,18 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
     host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-top" data-dc-top data-dc-overlay></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
-      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div></div>`
-      + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"></section>`;
+      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div></div>`
+      + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
     const port = viewport();
     port.addEventListener('pointerdown', down, options); doc().addEventListener('pointermove', move, options); doc().addEventListener('pointerup', up, options); doc().addEventListener('pointercancel', up, options);
     port.addEventListener('dblclick', twice, options); doc().addEventListener('keydown', keys, options);
     port.addEventListener('wheel', event => { if (event.target.closest('[data-dc-overlay],textarea')) return; event.preventDefault(); zoomAt(Math.exp(-event.deltaY * .0015), local(event.clientX, event.clientY)); }, { ...options, passive: false });
-    host.addEventListener('click', event => { const target = event.target.closest('[data-dc-action]'); if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
+    host.addEventListener('click', event => { if (event.target.matches('[data-dc-picker]')) { s.picker = null; return paintPicker(); } const target = event.target.closest('[data-dc-action]'); if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
     host.addEventListener('input', event => { const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]);
       if (target.matches('[data-dc-text]') && node) { node.text = target.value; growText(target); measure(); paintWires(); place(); touch(); }
       else if (target.matches('[data-dc-prompt]') && node) { node.prompt = target.value; touch(); }
+      else if (target.matches('[data-dc-lyrics]') && node) { node.lyrics = target.value; touch(); }
+      else if (target.matches('[data-dc-search]') && s.picker) { s.picker.q = target.value.slice(0, 120); s.picker.offset = 0; clearTimeout(searchTimer); searchTimer = setTimeout(() => void loadPicker(), 350); }
       else if (target.matches('[data-dc-rename]') && s.board) { s.board.name = target.value.slice(0, 120) || s.board.name; const row = s.boards.find(item => item.id === s.board.id); if (row) row.name = s.board.name; touch(); } }, options);
     host.addEventListener('change', event => { const target = event.target;
       if (target.matches('[data-dc-field]')) field(target);
@@ -368,6 +439,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     applyView(); await refresh();
   }
   function unmount() { ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
-    events?.abort(); events = null; controller = null; host = null; els.clear(); geom.clear(); barKey = toolKey = topKey = ''; s.drag = null; s.menu = null; s.boardsOpen = false; }
+    events?.abort(); events = null; controller = null; host = null; els.clear(); geom.clear(); barKey = toolKey = topKey = ''; s.drag = null; s.menu = null; s.picker = null; s.boardsOpen = false; clearTimeout(searchTimer); }
   return { mount, unmount };
 }

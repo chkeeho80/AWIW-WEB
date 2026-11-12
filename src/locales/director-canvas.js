@@ -2,9 +2,13 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('directorCanvas', {
   en: {
-    canvas: 'Canvas', text: 'Text', image: 'Picture', video: 'Video', group: 'Group', error: 'Something went wrong. Try again.', loading: 'Opening the canvas…',
+    canvas: 'Canvas', text: 'Text', image: 'Picture', video: 'Video', audio: 'Sound', character: 'Character', voice: 'Voice', music: 'Music', group: 'Group', error: 'Something went wrong. Try again.', loading: 'Opening the canvas…',
     textPlaceholder: 'Write here. Wire this card into a picture or video card to use these words.',
-    emptyImage: 'Write below what this picture should show, then make it.', emptyVideo: 'Wire a picture into this card, write below what happens, then make it.',
+    emptyImage: 'Write below what this picture should show, then make it.', emptyVideo: 'Write below what happens, then make it. Wire a picture in to start from it.',
+    emptyVoice: 'Write below what the voice should say, then make it.', emptyMusic: 'Describe the music below, then make it.',
+    promptVoice: 'What should the voice say?', promptMusic: 'What kind of music? (style, mood, instruments, tempo)', lyrics: 'Lyrics (leave empty for music without singing)', soundKind: 'Kind of sound', voiceDefault: 'Model voice',
+    videoFromWords: 'No picture is wired in, so this video is made from the words alone (MiniMax H3; slower). Wire a picture or a character in to keep a look.',
+    personPicture: 'Picture with this person', library: 'From the library', characterPick: 'Character', libraryTitle: 'Bring in from the library', characterTitle: 'Bring in a character', search: 'Search', previous: 'Previous', next: 'Next', close: 'Close', noItems: 'Nothing here.', noCharacters: 'No character with approved pictures yet. Make one in Create → Character.',
     queued: 'Waiting its turn', running: 'Making', failed: 'This could not be made.', statusMaking: 'Making · {waiting} waiting',
     addInput: 'Add something that goes into this card', addNext: 'Make something from this card',
     name: 'Name', newBoard: 'New canvas', boardName: 'Canvas {number}', noEnvironment: 'Start ComfyUI first: the canvas makes pictures and videos with it.',
@@ -17,12 +21,16 @@ registerMessages('directorCanvas', {
     changePicture: 'Change this picture', toVideo: 'Make a video', duplicate: 'Duplicate', groupUp: 'Group', ungroup: 'Ungroup', download: 'Download', remove: 'Remove',
     menuAdd: 'Add a card', menuNext: 'Make from this card', menuInput: 'Put into this card', menuResource: 'Bring in', upload: 'Upload',
     blankTitle: 'An empty canvas', blankText: 'Put a card anywhere. Wire cards together and each picture or video is made from what goes into it.',
-    fileKind: 'Use a PNG, JPEG or WebP picture, or an MP4 or WebM video.', cannotWire: 'These two cards cannot be wired that way.',
+    fileKind: 'Use a PNG, JPEG or WebP picture, an MP4 or WebM video, or a WAV, MP3 or FLAC sound.', changedElsewhere: 'This canvas was changed in another window, so it was opened again as it is now.', cannotWire: 'These two cards cannot be wired that way.',
   },
   ko: {
-    canvas: '캔버스', text: '글', image: '그림', video: '영상', group: '묶음', error: '문제가 생겼습니다. 다시 해 보세요.', loading: '캔버스를 여는 중…',
+    canvas: '캔버스', text: '글', image: '그림', video: '영상', audio: '소리', character: '캐릭터', voice: '목소리', music: '음악', group: '묶음', error: '문제가 생겼습니다. 다시 해 보세요.', loading: '캔버스를 여는 중…',
     textPlaceholder: '여기에 적으세요. 이 카드를 그림이나 영상 카드에 이으면 이 글이 쓰입니다.',
-    emptyImage: '아래에 어떤 그림인지 적고 만들기를 누르세요.', emptyVideo: '그림 카드를 이 카드에 잇고, 아래에 무슨 일이 일어나는지 적은 뒤 만들기를 누르세요.',
+    emptyImage: '아래에 어떤 그림인지 적고 만들기를 누르세요.', emptyVideo: '아래에 무슨 일이 일어나는지 적고 만들기를 누르세요. 그림을 이으면 그 그림에서 시작합니다.',
+    emptyVoice: '아래에 목소리가 말할 내용을 적고 만들기를 누르세요.', emptyMusic: '아래에 어떤 음악인지 적고 만들기를 누르세요.',
+    promptVoice: '목소리가 무슨 말을 할까요?', promptMusic: '어떤 음악인가요? (장르, 분위기, 악기, 빠르기)', lyrics: '가사 (비워 두면 노래 없는 음악)', soundKind: '소리 종류', voiceDefault: '모델 기본 목소리',
+    videoFromWords: '이은 그림이 없어서 글만으로 영상을 만듭니다(MiniMax H3, 더 오래 걸림). 모습을 유지하려면 그림이나 캐릭터를 이어 주세요.',
+    personPicture: '이 인물로 그림 만들기', library: '라이브러리에서', characterPick: '캐릭터', libraryTitle: '라이브러리에서 가져오기', characterTitle: '캐릭터 가져오기', search: '검색', previous: '이전', next: '다음', close: '닫기', noItems: '여기에는 아무것도 없습니다.', noCharacters: '승인된 그림이 있는 캐릭터가 아직 없습니다. Create → Character에서 만들어 주세요.',
     queued: '차례를 기다리는 중', running: '만드는 중', failed: '만들지 못했습니다.', statusMaking: '만드는 중 · 대기 {waiting}',
     addInput: '이 카드에 들어갈 것 추가', addNext: '이 카드로 새로 만들기',
     name: '이름', newBoard: '새 캔버스', boardName: '캔버스 {number}', noEnvironment: 'ComfyUI를 먼저 켜 주세요. 캔버스는 그것으로 그림과 영상을 만듭니다.',
@@ -35,6 +43,6 @@ registerMessages('directorCanvas', {
     changePicture: '이 그림 바꾸기', toVideo: '영상으로 만들기', duplicate: '사본 만들기', groupUp: '묶기', ungroup: '묶음 풀기', download: '내려받기', remove: '지우기',
     menuAdd: '카드 추가', menuNext: '이 카드로 만들기', menuInput: '이 카드에 넣기', menuResource: '가져오기', upload: '올리기',
     blankTitle: '빈 캔버스', blankText: '아무 곳에나 카드를 놓으세요. 카드를 선으로 이으면 그림과 영상은 이어진 것으로 만들어집니다.',
-    fileKind: 'PNG, JPEG, WebP 그림이나 MP4, WebM 영상을 써 주세요.', cannotWire: '이 두 카드는 그렇게 이을 수 없습니다.',
+    fileKind: 'PNG, JPEG, WebP 그림, MP4, WebM 영상, WAV, MP3, FLAC 소리를 써 주세요.', changedElsewhere: '다른 창에서 이 캔버스가 바뀌어서 지금 상태로 다시 열었습니다.', cannotWire: '이 두 카드는 그렇게 이을 수 없습니다.',
   },
 });
