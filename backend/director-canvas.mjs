@@ -119,6 +119,26 @@ export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = f
   return [...lead, prompt, NO_CAPTIONS].join(' ');
 }
 
+// How tall a card is on the screen, near enough to place another card clear of it.
+const cardHeight = node => 26 + (node.kind === 'text' ? Math.max(120, Math.ceil((node.text || '').length / 30) * 21 + 26) : node.kind === 'audio' ? 112
+  : Math.round(node.w * (node.size ? node.size[1] / node.size[0] : node.kind === 'character' ? 16 / 9 : (CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'])[1] / (CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'])[0])));
+function clearSpot(nodes, x, y, w, h, gap = 36) {
+  for (let tries = 0; tries < 400; tries++) { const hit = nodes.find(node => x < node.x + node.w + gap && x + w + gap > node.x && y < node.y + cardHeight(node) + gap && y + h + gap > node.y); if (!hit) break; y = hit.y + cardHeight(hit) + gap; }
+  return [Math.round(x), Math.round(y)];
+}
+// The canvas in words: what each card is, what it says, what goes into it and whether it has been made.
+export function describeCanvas(board, making = { active: null, queued: [] }) {
+  const STATE = { done: 'made', failed: 'failed', running: 'making', queued: 'waiting' };
+  return { boardId: board.id, name: board.name, layoutRevision: board.layoutRevision, making: { now: making.active?.nodeId || null, waiting: making.queued },
+    cards: board.nodes.map(node => { const result = board.results[node.id], held = node.kind === 'text' || node.kind === 'character' ? null : canvasMedia(board, node);
+      return { id: node.id, kind: node.kind, ...(node.title ? { title: node.title } : {}),
+        ...(node.kind === 'text' ? { text: node.text || '' } : node.kind === 'character' ? { characterId: node.characterId, pictures: node.pictures.length }
+          : { words: node.prompt || '', ...(node.kind === 'audio' ? { mode: node.mode, ...(node.voiceId ? { voiceId: node.voiceId } : {}), ...(node.lyrics ? { lyrics: node.lyrics } : {}), seconds: node.seconds } : { ratio: node.ratio, ...(node.kind === 'video' ? { seconds: node.seconds, startOnPicture: node.start !== false } : {}) }) }),
+        wiredFrom: board.wires.filter(wire => wire.to === node.id).map(wire => wire.from),
+        ...(node.kind === 'text' || node.kind === 'character' ? {} : { state: result ? STATE[result.status] : held ? 'holds' : 'empty', ...(node.assetId ? { libraryAssetId: node.assetId } : {}), ...(result?.error ? { error: result.error } : {}), ...(result?.took ? { tookSeconds: result.took } : {}) }) }; }),
+    groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
+}
+
 export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, voice, readSpeech, musicGenerate, musicJob, editAssist, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
@@ -158,6 +178,46 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       // A copied card shows what its original made.
       for (const [to, from] of Object.entries(plain(body.copies) ? body.copies : {}).slice(0, LIMITS.nodes)) if (kept.has(to) && !board.results[to] && board.results[from]?.status === 'done') board.results[to] = clone(board.results[from]);
       for (const key of Object.keys(board.results)) if (!kept.has(key)) delete board.results[key]; }));
+  }
+  // Steps taken by something other than the screen (an AI, a preset): cards are put down, wired, written and removed
+  // in one go. Screens that have the canvas open show the result within a few seconds.
+  async function apply(id, body) {
+    if (!plain(body) || !Array.isArray(body.ops) || !body.ops.length || body.ops.length > 100) throw fail(400, 'Provide 1 to 100 canvas steps.');
+    owned(id); const step = (index, message) => fail(409, `Step ${index + 1}: ${message}`, 'canvas_step_refused');
+    for (const [index, op] of body.ops.entries()) if (!plain(op)) throw step(index, 'is not a step.');
+    const refs = {}, added = [];
+    const board = await update(id, next => { let row = null;
+      const idOf = key => typeof key === 'string' ? refs[key] || key : '', find = (index, key) => { const node = next.nodes.find(item => item.id === idOf(key)); if (!node) throw step(index, `there is no card "${key}".`); return node; };
+      const wireUp = (index, from, to) => { if (from.id === to.id || !CANVAS_TAKES[to.kind].includes(from.kind)) throw step(index, `a ${from.kind} card cannot go into a ${to.kind} card.`);
+        if ((to.fileId || to.assetId) && !next.results[to.id]) throw step(index, 'a card that only holds a file or library item takes nothing in.');
+        if (!next.wires.some(wire => wire.from === from.id && wire.to === to.id)) next.wires.push({ id: randomUUID(), from: from.id, to: to.id }); };
+      for (const [index, op] of body.ops.entries()) {
+        if (op.op === 'add') { if (!KINDS.has(op.kind)) throw step(index, 'choose text, image, video, audio or character.'); if (next.nodes.length >= LIMITS.nodes) throw step(index, 'the canvas is full.');
+          const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
+          // A character card comes with its pictures, a library card with its asset: whoever takes the step has looked them up.
+          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'voiceId', 'characterId', 'pictures', 'assetId', 'size']) if (op[key] !== undefined) node[key] = op[key];
+          if (op.kind === 'character' && (!ID.test(op.characterId || '') || !Array.isArray(op.pictures) || !op.pictures.length)) throw step(index, 'a character card needs its character and approved pictures.');
+          const sources = (Array.isArray(op.from) ? op.from : op.from ? [op.from] : []).map(key => find(index, key)), near = op.near ? find(index, op.near) : null, height = cardHeight(node);
+          // Where it lands: where it was told to; else right of what goes into it; else in a column at the left, under everything,
+          // so that what is made from the cards of that column reads from left to right.
+          if (Number.isFinite(op.x) && Number.isFinite(op.y)) { node.x = Math.round(op.x); node.y = Math.round(op.y); }
+          else if (sources.length || near) { const beside = sources.length ? sources : [near]; [node.x, node.y] = clearSpot(next.nodes, Math.max(...beside.map(item => item.x + item.w)) + 120, Math.min(...beside.map(item => item.y)), node.w, height); }
+          else { if (!row) row = { x: next.nodes.length ? Math.min(...next.nodes.map(item => item.x)) : 0, y: next.nodes.length ? Math.max(...next.nodes.map(item => item.y + cardHeight(item))) + 90 : 0 };
+            [node.x, node.y] = clearSpot(next.nodes, row.x, row.y, node.w, height); row.y = node.y + height + 44; }
+          next.nodes.push(node); for (const source of sources) wireUp(index, source, node);
+          if (typeof op.ref === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(op.ref)) refs[op.ref] = node.id; added.push(node.id); }
+        else if (op.op === 'wire') wireUp(index, find(index, op.from), find(index, op.to));
+        else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
+          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'voiceId', 'x', 'y']) if (op.fields[key] !== undefined) node[key] = op.fields[key]; }
+        else if (op.op === 'remove') { const node = find(index, op.id); next.nodes = next.nodes.filter(item => item.id !== node.id); next.wires = next.wires.filter(wire => wire.from !== node.id && wire.to !== node.id); }
+        else if (op.op === 'unwire') { const from = find(index, op.from), to = find(index, op.to); next.wires = next.wires.filter(wire => !(wire.from === from.id && wire.to === to.id)); }
+        else if (op.op === 'group') { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => find(index, key).id); if (nodeIds.length < 2) throw step(index, 'a group holds at least two cards.'); next.groups.push({ id: randomUUID(), name: words(op.name, 120), nodeIds }); }
+        else throw step(index, 'use add, wire, unwire, set, remove or group.');
+      }
+      // The same rules as a save from the screen: only what a card of its kind may carry is kept.
+      const layout = cleanCanvasLayout(next, next.files), kept = new Set(layout.nodes.map(node => node.id)); Object.assign(next, layout); next.layoutRevision += 1;
+      for (const key of Object.keys(next.results)) if (!kept.has(key)) delete next.results[key]; });
+    return { refs, added, ...describeCanvas(board, state(board)) };
   }
   // A canvas is put away, not destroyed: its file moves to the trash folder.
   async function remove(id) { const board = owned(id); if (active?.boardId === id || queue.some(job => job.boardId === id)) throw fail(409, 'This canvas is still making something. Stop it first.');
@@ -288,11 +348,17 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     }
   }
   async function run(id, body) {
-    const board = owned(id), nodeId = plain(body) && body.nodeId; canvasRequest(board, nodeId);
+    let nodeId = plain(body) && body.nodeId; canvasRequest(owned(id), nodeId);
     if (active?.boardId === id && active.nodeId === nodeId || queue.some(job => job.boardId === id && job.nodeId === nodeId)) throw fail(409, 'This card is already being made.');
+    // Making again never replaces what was made: the new one is its own card just below, fed by the same cards.
+    if (owned(id).results[nodeId]?.status === 'done') await update(id, next => { const node = next.nodes.find(row => row.id === nodeId), copy = { ...clone(node), id: randomUUID(), title: '' };
+      delete copy.fileId; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
+      for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
+      const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
+      next.layoutRevision += 1; nodeId = copy.id; });
     queue.push({ boardId: id, nodeId }); await update(id, next => { next.results[nodeId] = { status: 'queued' }; });
     if (!pump) pump = drain().finally(() => { pump = null; });
-    return view(owned(id));
+    return { ...view(owned(id)), madeCardId: nodeId };
   }
   async function stop(id, body) {
     owned(id); const nodeId = plain(body) && body.nodeId, waiting = queue.findIndex(job => job.boardId === id && (!nodeId || job.nodeId === nodeId));
@@ -304,13 +370,15 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   async function handle({ method, path, body = {} }) {
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|remove))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|remove|apply|outline))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
     if (id && !action && method === 'GET') return { data: view(owned(id)) };
     if (id && !action && method === 'POST') return { data: await save(id, body) };
     if (id && action === 'state' && method === 'GET') { const board = owned(id); return { data: { revision: board.revision, layoutRevision: board.layoutRevision, results: clone(board.results), state: state(board) } }; }
+    if (id && action === 'outline' && method === 'GET') { const board = owned(id); return { data: describeCanvas(board, state(board)) }; }
+    if (id && action === 'apply' && method === 'POST') return { data: await apply(id, body) };
     if (id && action === 'run' && method === 'POST') return { status: 202, data: await run(id, body) };
     if (id && action === 'stop' && method === 'POST') return { data: await stop(id, body) };
     if (id && action === 'files' && method === 'POST') return { status: 201, data: await upload(id, body) };

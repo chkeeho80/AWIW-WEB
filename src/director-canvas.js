@@ -249,16 +249,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function groupPicked() { const nodeIds = [...s.picked].filter(byId); if (nodeIds.length < 2) return; checkpoint();
     s.board.groups = s.board.groups.map(group => ({ ...group, nodeIds: group.nodeIds.filter(id => !s.picked.has(id)) })).filter(group => group.nodeIds.length);
     s.board.groups.push({ id: uid(), name: '', nodeIds }); touch(); paint(); }
-  // Making again keeps what was made: the new one is its own card, fed by the same cards, just below.
-  function branch(node) { const box = geom.get(node.id), copy = { ...structuredClone(node), id: uid(), title: '' }; delete copy.fileId; delete copy.assetId; delete copy.size;
-    [copy.x, copy.y] = freeSpot(node.x, node.y + box.h + 40, node.w, box.h); s.board.nodes.push(copy);
-    for (const wire of s.board.wires.filter(row => row.to === node.id)) s.board.wires.push({ id: uid(), from: wire.from, to: copy.id });
-    const group = s.board.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-    return copy; }
-  async function run(id) { let node = byId(id); if (!node || node.kind === 'text' || working(node)) return;
+  // Making again keeps what was made: the server puts the new one down as its own card just below, fed by the same cards.
+  async function run(id) { const node = byId(id); if (!node || node.kind === 'text' || working(node)) return;
     if (!(node.prompt || '').trim() && !inputs(node).some(row => row.kind === 'text' && (row.text || '').trim())) { toast(tr('needWords'), 'error'); host.querySelector('[data-dc-prompt]')?.focus(); return; }
-    if (media(node)) { checkpoint(); node = branch(node); s.picked = new Set([node.id]); paint(); }
-    s.dirty = true; await flush(); absorb(await request(base() + '/run', { nodeId: node.id })); paint(); schedule(); }
+    s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id }); if (!host || s.board?.id !== data.id) return;
+    for (const key of ['nodes', 'wires', 'groups', 'layoutRevision']) s.board[key] = data[key]; absorb(data); s.history = [];
+    if (data.madeCardId && data.madeCardId !== id) s.picked = new Set([data.madeCardId]); paint(); schedule(); }
   async function stop(id) { absorb(await request(base() + '/stop', { nodeId: id })); paint(); }
   const readFile = file => new Promise((resolve, reject) => { const reader = new (doc().defaultView.FileReader)(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
   async function addFiles(files, at, from = null) { let [x, y] = at;
@@ -300,7 +296,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const centre = () => { const rect = viewport().getBoundingClientRect(); return toCanvas(rect.left + rect.width / 2 - 180 * ui(), rect.top + rect.height / 2 - 160 * ui()); };
 
   async function action(name, value, target) {
-    if (name === 'boards') { s.boardsOpen = !s.boardsOpen; s.menu = null; topKey = ''; return paint(); }
+    // The list is read again each time it is opened: a canvas may have been made somewhere else.
+    if (name === 'boards') { s.boardsOpen = !s.boardsOpen; s.menu = null; topKey = ''; paint(); if (s.boardsOpen) void request('/api/canvas/boards').then(data => { s.boards = data.items || []; topKey = ''; paintTop(); }, () => {}); return; }
     if (name === 'open') { s.boardsOpen = false; return openBoard(value); }
     if (name === 'new-board') { s.boardsOpen = false; return createBoard(); }
     if (name === 'fit') return fit();
