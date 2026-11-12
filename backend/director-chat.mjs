@@ -46,9 +46,10 @@ const validate = (body, fields) => {
 export async function createDirectorChatService({ dataDir, synavique, director, providers = {}, toolsFactory = createDirectorChatTools, workspaceState, sharedRequest, executionMode = 'production', nativeEvidenceProfile = NATIVE_CODEX_EVIDENCE_PROFILES.ordered,
   conversationPurpose = 'director-film', apiBase = '/api/director/projects', readWork, buildWorkPrompt, appProfileFactory, continuationOptions = {} } = {}) {
   const purpose = conversationPurpose;
-  if (!['director-film', 'director-ai-influencer'].includes(purpose) || !['/api/director/projects', '/api/ai-influencer/works'].includes(apiBase)
-    || (purpose === 'director-ai-influencer') !== (apiBase === '/api/ai-influencer/works')
-    || purpose === 'director-ai-influencer' && (typeof readWork !== 'function' || typeof buildWorkPrompt !== 'function' || typeof appProfileFactory !== 'function')) throw new TypeError('Use one declared work conversation owner.');
+  // Each work conversation has one declared owner: Film, an AI Influencer work, or a Director canvas.
+  if (!['director-film', 'director-ai-influencer', 'director-canvas'].includes(purpose) || !['/api/director/projects', '/api/ai-influencer/works', '/api/canvas/boards'].includes(apiBase)
+    || (purpose === 'director-ai-influencer') !== (apiBase === '/api/ai-influencer/works') || (purpose === 'director-canvas') !== (apiBase === '/api/canvas/boards')
+    || purpose !== 'director-film' && (typeof readWork !== 'function' || typeof buildWorkPrompt !== 'function' || typeof appProfileFactory !== 'function')) throw new TypeError('Use one declared work conversation owner.');
   const route = new RegExp('^' + apiBase + '/([A-Za-z0-9_-]{1,200})/chat(?:/(messages|stop|interactions|queue|approvals)(?:/([a-zA-Z0-9-]+))?)?$');
   if (!['read-only', 'production'].includes(executionMode)) throw new TypeError('Use a declared Director conversation execution mode.');
   // Native ordered-sheet consumption was checked in the blind 20-frame,
@@ -126,7 +127,7 @@ export async function createDirectorChatService({ dataDir, synavique, director, 
     const ready = (await providerReady()).find(item => item.id === body.provider);
     if (!ready?.supported) throw fail('DIRECTOR_PROVIDER_UNSUPPORTED', 'This native provider is not available for Film conversations.');
     if (!ready.installed || !ready.authenticated || ready.authMode !== 'subscription') throw fail('DIRECTOR_CHAT_LOGIN', 'Check the selected native subscription login.');
-    const defaults = store.getDefaults(), cwd = resolve(dataDir, purpose === 'director-film' ? 'director-chat' : 'ai-influencer-chat', 'workspaces', id);
+    const defaults = store.getDefaults(), cwd = resolve(dataDir, purpose === 'director-film' ? 'director-chat' : purpose === 'director-canvas' ? 'canvas-chat' : 'ai-influencer-chat', 'workspaces', id);
     await mkdir(cwd, { recursive: true });
     expected(await project(id), body.expectedRevision);
     store.createOwnedRoom({ purpose, ownerId: id, provider: body.provider, title: current.name || 'Film',

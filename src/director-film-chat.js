@@ -14,7 +14,7 @@ const approvalMode=value=>['ask','read','actions'].includes(value)?value:'ask';
 // This controller owns one work-bound view. Entering it only reads saved state;
 // opening a conversation, sending and approvals require an explicit action.
 export function createDirectorFilmChat({fetcher=(...args)=>fetch(...args),eventSourceFactory,readTimeoutMs=8000,reconnectDelays=[4000,8000,16000],onChanged=()=>{},onClearTarget=()=>{},apiBase='/api/director/projects',translate=defaultTr,readOnly=false,beforeWrite,ensureWork,filmLayout=false}={}) {
-  if(!['/api/director/projects','/api/ai-influencer/works'].includes(apiBase))throw new TypeError('Choose a supported work chat owner.');
+  if(!['/api/director/projects','/api/ai-influencer/works','/api/canvas/boards'].includes(apiBase))throw new TypeError('Choose a supported work chat owner.');
   const tr=translate,providerName=id=>id==='claude'?'Claude':id==='codex'?'Codex':tr('system');
   let host,refs={},listeners,reader,stream,readTimer,refreshTimer,reconnectTimer,epoch=0,serial=0,deltaRevision=0,reconnectAttempt=0;
   let work=null,snapshot=null,messages=new Map(),messageNodes=new Map(),interactionNodes=new Map(),loading=false,nearBottom=true,connection='',error='',continueToFinal=false,preparation=null;

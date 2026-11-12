@@ -21,7 +21,8 @@ registerMessages('directorCanvas', {
     changePicture: 'Change this picture', toVideo: 'Make a video', duplicate: 'Duplicate', groupUp: 'Group', ungroup: 'Ungroup', download: 'Download', remove: 'Remove',
     menuAdd: 'Add a card', menuNext: 'Make from this card', menuInput: 'Put into this card', menuResource: 'Bring in', upload: 'Upload',
     blankTitle: 'An empty canvas', blankText: 'Put a card anywhere. Wire cards together and each picture or video is made from what goes into it.',
-    fileKind: 'Use a PNG, JPEG or WebP picture, an MP4 or WebM video, or a WAV, MP3 or FLAC sound.', changedElsewhere: 'This canvas was changed in another window, so it was opened again as it is now.', cannotWire: 'These two cards cannot be wired that way.',
+    fileKind: 'Use a PNG, JPEG or WebP picture, an MP4 or WebM video, or a WAV, MP3 or FLAC sound.', changedElsewhere: 'This canvas was changed in another window, so it was opened again as it is now.',
+    assistant: 'AI', askAi: 'Ask AI', askPrefix: 'About these cards: {cards}', askBusy: 'There is already a message being written in the chat.', cannotWire: 'These two cards cannot be wired that way.',
   },
   ko: {
     canvas: '캔버스', text: '글', image: '그림', video: '영상', audio: '소리', character: '캐릭터', voice: '목소리', music: '음악', group: '묶음', error: '문제가 생겼습니다. 다시 해 보세요.', loading: '캔버스를 여는 중…',
@@ -43,6 +44,7 @@ registerMessages('directorCanvas', {
     changePicture: '이 그림 바꾸기', toVideo: '영상으로 만들기', duplicate: '사본 만들기', groupUp: '묶기', ungroup: '묶음 풀기', download: '내려받기', remove: '지우기',
     menuAdd: '카드 추가', menuNext: '이 카드로 만들기', menuInput: '이 카드에 넣기', menuResource: '가져오기', upload: '올리기',
     blankTitle: '빈 캔버스', blankText: '아무 곳에나 카드를 놓으세요. 카드를 선으로 이으면 그림과 영상은 이어진 것으로 만들어집니다.',
-    fileKind: 'PNG, JPEG, WebP 그림, MP4, WebM 영상, WAV, MP3, FLAC 소리를 써 주세요.', changedElsewhere: '다른 창에서 이 캔버스가 바뀌어서 지금 상태로 다시 열었습니다.', cannotWire: '이 두 카드는 그렇게 이을 수 없습니다.',
+    fileKind: 'PNG, JPEG, WebP 그림, MP4, WebM 영상, WAV, MP3, FLAC 소리를 써 주세요.', changedElsewhere: '다른 창에서 이 캔버스가 바뀌어서 지금 상태로 다시 열었습니다.',
+    assistant: 'AI', askAi: 'AI에게', askPrefix: '이 카드들에 대해: {cards}', askBusy: '채팅창에 이미 쓰던 메시지가 있습니다.', cannotWire: '이 두 카드는 그렇게 이을 수 없습니다.',
   },
 });

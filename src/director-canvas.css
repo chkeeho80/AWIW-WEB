@@ -1,8 +1,14 @@
+@import './director-film-chat.css';
 /* Director canvas: an endless board of free cards. The cards carry no chrome
    of their own — a picture is the card — and the tools float over the board. */
 body.composer-page #director-canvas-content { display:flex; flex-direction:column; flex:1 1 0px; min-width:0; min-height:0; overflow:hidden; }
+.dc-stage { position:relative; display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; }
+.dc-chat { display:flex; flex:0 0 420px; flex-direction:column; min-width:0; min-height:0; padding:10px; border-left:1px solid var(--dc-line); background:var(--dc-ground); box-sizing:border-box; }
+.dc-chat-host { display:flex; flex:1; flex-direction:column; min-height:0; }
+.dc-chat-host.director-film-chat { flex:1; }
+.dc-top .dc-btn.is-on { border-color:var(--dc-accent); color:var(--dc-accent); }
 .dc { --dc-accent:#7FB2FF; --dc-accent-soft:rgb(127 178 255 / .28); --dc-ground:#0C0D0F; --dc-dot:rgb(255 255 255 / .07); --dc-card:#17191D; --dc-panel:#1F2126; --dc-line:rgb(255 255 255 / .12); --dc-ink:#F2F3F5; --dc-soft:#9AA0AA; --dc-bad:#FF8A80;
-  position:relative; display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; color:var(--dc-ink); }
+  position:relative; display:flex; flex:1; flex-direction:row; min-width:0; min-height:0; color:var(--dc-ink); }
 :root[data-theme="light"] .dc { --dc-accent:#1D5FBF; --dc-accent-soft:rgb(29 95 191 / .2); --dc-ground:#EDEEF0; --dc-dot:rgb(0 0 0 / .1); --dc-card:#FFFFFF; --dc-panel:#FFFFFF; --dc-line:rgb(0 0 0 / .14); --dc-ink:#17191D; --dc-soft:#646A75; --dc-bad:#B3261E; }
 .dc [hidden] { display:none !important; }
 .dc svg { fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }

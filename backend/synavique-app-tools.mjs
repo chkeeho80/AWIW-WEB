@@ -28,7 +28,7 @@ export function synaviqueAppProfilePreamble(profile) {
 export function createSynaviqueAppTools({ baseUrl, appRoot, roomId, runId, provider, conversationPurpose, executionMode, lease }) {
   if (!['codex', 'claude'].includes(provider) || ![roomId, runId].every(value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value))) throw new TypeError('Bind the app connection to one current room, run and provider.');
   const hasRunContext = conversationPurpose !== undefined || executionMode !== undefined;
-  if (hasRunContext && (conversationPurpose !== 'director-ai-influencer' || !['production', 'read-only'].includes(executionMode))) throw new TypeError('Use one declared application-owned work lifecycle.');
+  if (hasRunContext && (!['director-ai-influencer', 'director-canvas'].includes(conversationPurpose) || !['production', 'read-only'].includes(executionMode))) throw new TypeError('Use one declared application-owned work lifecycle.');
   if (lease && (!hasRunContext || typeof lease.token !== 'string' || typeof lease.close !== 'function')) throw new TypeError('Use an application-owned work lease.');
   const config = localAppMcpConfiguration({ appRoot, baseUrl, presentation: 'gateway', executionConfirmation: 'client', ...(lease ? { influencerRunLease: lease.token } : {}) });
   const toolNames = [...Object.values(APP_GATEWAY_NAMES), ...MEDIA_TOOL_NAMES];

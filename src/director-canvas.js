@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 import './locales/director-canvas.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { readUiScale } from './ui-geometry.js';
+import { createDirectorCanvasChat } from './director-canvas-chat.js';
 
 const tr = (key, values) => t('directorCanvas.' + key, values);
 const uid = () => globalThis.crypto.randomUUID();
@@ -28,6 +29,7 @@ const ICON = {
   group: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5V3.3a.8.8 0 0 1 .8-.8H5M11 2.5h1.7a.8.8 0 0 1 .8.8V5M13.5 11v1.7a.8.8 0 0 1-.8.8H11M5 13.5H3.3a.8.8 0 0 1-.8-.8V11"/><rect x="5.5" y="5.5" width="5" height="5" rx="1"/></svg>',
   down: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.8v7.7M5 7.7l3 3 3-3M2.8 13.2h10.4"/></svg>',
   trash: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.2 4.5V3h3.6v1.5M4.3 4.5l.6 8.5h6.2l.6-8.5"/></svg>',
+  ai: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2l1.3 3.5 3.5 1.3-3.5 1.3L8 11.8 6.7 8.3 3.2 7l3.5-1.3zM12.6 10.6l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z"/></svg>',
   run: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.2M3.8 7.2 8 3l4.2 4.2"/></svg>',
   stop: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>',
 };
@@ -39,6 +41,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   let host = null, controller = null, events = null, timer = null, saveTimer = null, saving = null, epoch = 0;
   const s = { boards: [], board: null, environments: [], recipes: [], loading: true, error: '', dirty: false, view: { x: 80, y: 80, k: 1 }, picked: new Set(), wire: '', menu: null, drag: null, editing: '', boardsOpen: false, history: [], voices: [], picker: null };
   const els = new Map(), geom = new Map(); let barKey = '', toolKey = '', topKey = '';
+  // The canvas's own conversation with an AI. What the AI does arrives the same way as any change made elsewhere.
+  let chatOpen = false, chatMounted = false; try { chatOpen = storage?.getItem('awiw.director.canvas.chat') === '1'; } catch {}
+  const chat = createDirectorCanvasChat({ fetcher, onChanged: () => schedule(true) });
+  const chatWork = () => s.board ? { id: s.board.id, revision: 1, name: s.board.name } : null;
+  function paintChat() { const panel = host?.querySelector('[data-dc-chat]'); if (!panel) return; panel.hidden = !chatOpen;
+    if (chatOpen && !chatMounted) { chat.mount(panel.querySelector('[data-dc-chat-host]')); chatMounted = true; } if (chatMounted) chat.update(chatWork()); place(); }
 
   const request = async (path, body) => {
     const response = await fetcher(path, { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }) });
@@ -151,11 +159,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const button = (action, label, { value = '', icon = '', cls = '', title = '', off = false } = {}) => `<button type="button" class="dc-btn ${cls}" data-dc-action="${action}"${value ? ` data-value="${esc(value)}"` : ''}${title ? ` title="${esc(title)}" aria-label="${esc(title)}"` : ''}${off ? ' disabled' : ''}>${icon}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
   function paintTop() { const top = host?.querySelector('[data-dc-top]'); if (!top || top.querySelector('[data-dc-rename]') === doc().activeElement) return;
     const state = s.board?.state, waiting = state?.queued?.length || 0, zoom = Math.round(s.view.k * 100);
-    const key = JSON.stringify([s.board?.id, s.board?.name, s.boardsOpen && s.boards.map(row => [row.id, row.name]), Boolean(state?.active), waiting, zoom, s.loading, s.error]); if (key === topKey) return; topKey = key;
+    const key = JSON.stringify([s.board?.id, s.board?.name, s.boardsOpen && s.boards.map(row => [row.id, row.name]), Boolean(state?.active), waiting, zoom, s.loading, s.error, chatOpen]); if (key === topKey) return; topKey = key;
     const status = s.error || (s.loading ? tr('loading') : state?.active ? tr('statusMaking', { waiting }) : '');
     const list = s.boardsOpen ? `<div class="dc-pop dc-boards"><label class="dc-rename"><span>${esc(tr('name'))}</span><input data-dc-rename value="${esc(s.board?.name || '')}" maxlength="120"></label><div class="dc-sep"></div>${s.boards.map(row => button('open', row.name, { value: row.id, cls: 'dc-item' + (row.id === s.board?.id ? ' is-current' : '') })).join('')}<div class="dc-sep"></div>${button('new-board', tr('newBoard'), { cls: 'dc-item' })}</div>` : '';
     top.innerHTML = `<div class="dc-top-side"><div class="dc-anchor">${button('boards', (s.board?.name || tr('canvas')) + ' ▾', { cls: 'dc-name' })}${list}</div><span class="dc-status" role="status">${esc(status)}</span></div>`
-      + `<div class="dc-top-side"><span class="dc-hint">${esc(tr('hint'))}</span>${button('undo', '', { icon: '↶', title: tr('undo') })}${button('fit', tr('fit'))}${button('zoom-out', '', { icon: '−', title: tr('zoomOut') })}<span class="dc-zoom">${zoom}%</span>${button('zoom-in', '', { icon: '+', title: tr('zoomIn') })}</div>`; }
+      + `<div class="dc-top-side"><span class="dc-hint">${esc(tr('hint'))}</span>${button('undo', '', { icon: '↶', title: tr('undo') })}${button('fit', tr('fit'))}${button('zoom-out', '', { icon: '−', title: tr('zoomOut') })}<span class="dc-zoom">${zoom}%</span>${button('zoom-in', '', { icon: '+', title: tr('zoomIn') })}${button('chat', tr('assistant'), { icon: ICON.ai, cls: chatOpen ? 'is-on' : '' })}</div>`; }
   const option = (value, label, current) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(label)}</option>`;
   function barMarkup(node) {
     const ins = inputs(node), value = result(node), busy = working(node), has = Boolean(media(node)), pictures = ins.filter(row => ['image', 'character'].includes(row.kind) && media(row)).length;
@@ -190,7 +198,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const one = nodes.length === 1 ? nodes[0] : null, shown = one && one.kind !== 'text' ? media(one) : null, group = s.board.groups.find(row => row.nodeIds.length === nodes.length && row.nodeIds.every(id => s.picked.has(id)));
     const key = JSON.stringify([nodes.map(node => node.id), shown?.key, group?.id]); if (key !== toolKey) { toolKey = key;
       tool.innerHTML = (shown?.kind === 'image' ? button('next-image', tr(one.kind === 'character' ? 'personPicture' : 'changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + '<span class="dc-divider"></span>' : '')
-        + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
+        + button('ask', tr('askAi'), { icon: ICON.ai }) + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
         + (shown ? `<a class="dc-btn" href="${esc(shown.url)}" download="${esc(titleOf(one))}">${ICON.down}<span>${esc(tr('download'))}</span></a>` : '') + button('delete', tr('remove'), { icon: ICON.trash, cls: 'is-danger' }); }
     tool.hidden = false; }
   function paintMenu() { const menu = host?.querySelector('[data-dc-menu]'); if (!menu) return; if (!s.menu) { menu.hidden = true; return; }
@@ -300,6 +308,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'boards') { s.boardsOpen = !s.boardsOpen; s.menu = null; topKey = ''; paint(); if (s.boardsOpen) void request('/api/canvas/boards').then(data => { s.boards = data.items || []; topKey = ''; paintTop(); }, () => {}); return; }
     if (name === 'open') { s.boardsOpen = false; return openBoard(value); }
     if (name === 'new-board') { s.boardsOpen = false; return createBoard(); }
+    if (name === 'chat') { chatOpen = !chatOpen; try { storage?.setItem('awiw.director.canvas.chat', chatOpen ? '1' : '0'); } catch {} topKey = ''; paintChat(); return paintTop(); }
+    // The picked cards are handed to the AI by name and id; the person then says what to do with them.
+    if (name === 'ask') { const cards = [...s.picked].map(byId).filter(Boolean); if (!cards.length) return; if (!chatOpen) { chatOpen = true; try { storage?.setItem('awiw.director.canvas.chat', '1'); } catch {} topKey = ''; paintChat(); paintTop(); }
+      if (!chat.prefillMessage(tr('askPrefix', { cards: cards.map(node => `"${titleOf(node)}" (${node.id})`).join(', ') }) + '\n')) toast(tr('askBusy')); host.querySelector('[data-dc-chat] textarea')?.focus(); return; }
     if (name === 'fit') return fit();
     if (name === 'zoom-in' || name === 'zoom-out') return zoomAt(name === 'zoom-in' ? 1.25 : .8);
     if (name === 'undo') return undo();
@@ -329,7 +341,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // --- boards -------------------------------------------------------------------
   function show(board) { s.board = board; s.picked = new Set(); s.wire = ''; s.menu = null; s.history = []; s.dirty = false; copies = {}; for (const el of els.values()) el.remove(); els.clear(); geom.clear(); barKey = toolKey = topKey = '';
     try { storage?.setItem('awiw.director.canvas.v1', board.id); } catch {}
-    paint(true); fit(); schedule(); void loadRecipes(); }
+    paint(true); fit(); schedule(); void loadRecipes(); paintChat(); }
   async function openBoard(id) { try { await flush(); show(await request('/api/canvas/boards/' + encodeURIComponent(id))); } catch (error) { report(error); } }
   async function createBoard() { try { await flush(); if (!s.environments.length) throw new Error(tr('noEnvironment'));
       const binding = newComposerEnvironment(s.environments), board = await request('/api/canvas/boards', { name: tr('boardName', { number: s.boards.length + 1 }), environmentId: binding.environmentId, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}) });
@@ -345,12 +357,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const first = s.boards.find(row => row.id === wanted) || s.boards[0];
     if (first) await openBoard(first.id); else await createBoard(); topKey = ''; paintTop(); }
   // While something is being made the canvas asks often; otherwise rarely.
-  function schedule() { clearTimeout(timer); if (!host || !s.board) return; const busy = s.board.state?.active || s.board.state?.queued?.length;
+  function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length;
     timer = setTimeout(async () => { try { const id = s.board.id, before = JSON.stringify([s.board.results, s.board.state]), data = await request(base() + '/state');
         if (s.board?.id === id) { absorb(data); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick();
           // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
           if (Number.isInteger(data.layoutRevision) && data.layoutRevision !== s.board.layoutRevision && !s.dirty && !saving && !s.drag) await reloadBoard(); } } catch (error) { if (error?.name === 'AbortError') return; }
-      schedule(); }, busy ? pollMs : pollMs * 4); }
+      schedule(); }, soon ? 400 : busy ? pollMs : pollMs * 4); }
   function tick() { const active = s.board?.state?.active; if (!active || !host) return; const label = els.get(active.nodeId)?.querySelector('[data-dc-clock]');
     if (label) label.textContent = `${tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(active.startedAt)) / 1000))}`; }
 
@@ -363,9 +375,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (port && card) { event.preventDefault(); s.drag = { kind: 'wire', from: card.dataset.id, side: port.dataset.dcPort, at: toCanvas(...start), start, moved: false }; }
     else if (card) { const id = card.dataset.id, busy = target.closest('textarea,input,select,[contenteditable="true"],video[controls]');
       if (event.shiftKey) { s.picked.has(id) ? s.picked.delete(id) : s.picked.add(id); s.wire = ''; return paint(); }
+      // A card that is one of several picked: dragging moves them all, a plain press picks just that card (decided when the press ends).
+      const narrow = s.picked.has(id) && s.picked.size > 1;
       if (!s.picked.has(id)) { s.picked = new Set([id]); s.wire = ''; paint(); } else if (closing) paint();
-      if (busy) return; if (doc().activeElement?.matches?.('textarea,input,[contenteditable="true"]')) doc().activeElement.blur();
-      event.preventDefault(); s.drag = moving(); }
+      if (busy) { if (narrow) { s.picked = new Set([id]); paint(); } return; } if (doc().activeElement?.matches?.('textarea,input,[contenteditable="true"]')) doc().activeElement.blur();
+      event.preventDefault(); s.drag = { ...moving(), card: id, narrow }; }
     else if (wire) { s.wire = wire.dataset.dcWire; s.picked = new Set(); paint(); }
     else if (frame) { const group = s.board.groups.find(row => row.id === frame.dataset.dcGroup); if (!group) return; if (target.closest('[contenteditable="true"]')) return; s.picked = new Set(group.nodeIds.filter(byId)); s.wire = ''; paint(); event.preventDefault(); s.drag = moving(); }
     else { doc().activeElement?.blur?.(); s.drag = event.shiftKey ? { kind: 'marquee', start, from: local(...start), moved: false } : { kind: 'pan', start, view: { ...s.view }, moved: false }; if (closing) paint(); }
@@ -378,7 +392,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     else if (drag.kind === 'marquee') { const box = host.querySelector('[data-dc-marquee]'), to = local(event.clientX, event.clientY); box.hidden = false;
       box.style.left = Math.min(drag.from[0], to[0]) + 'px'; box.style.top = Math.min(drag.from[1], to[1]) + 'px'; box.style.width = Math.abs(to[0] - drag.from[0]) + 'px'; box.style.height = Math.abs(to[1] - drag.from[1]) + 'px'; drag.to = to; } }
   function up(event) { const drag = s.drag; if (!drag) return; s.drag = null; viewport()?.classList.remove('is-panning');
-    if (drag.kind === 'move') { if (drag.moved) touch(); }
+    if (drag.kind === 'move') { if (drag.moved) touch(); else if (drag.narrow) s.picked = new Set([drag.card]); }
     else if (drag.kind === 'pan') { if (!drag.moved) { s.picked = new Set(); s.wire = ''; } }
     else if (drag.kind === 'marquee') { host.querySelector('[data-dc-marquee]').hidden = true; if (drag.to) { const a = [(Math.min(drag.from[0], drag.to[0]) - s.view.x) / s.view.k, (Math.min(drag.from[1], drag.to[1]) - s.view.y) / s.view.k], b = [(Math.max(drag.from[0], drag.to[0]) - s.view.x) / s.view.k, (Math.max(drag.from[1], drag.to[1]) - s.view.y) / s.view.k];
         s.picked = new Set([...geom.entries()].filter(([, box]) => box.x < b[0] && box.x + box.w > a[0] && box.y < b[1] && box.y + box.h > a[1]).map(([id]) => id)); s.wire = ''; } }
@@ -400,7 +414,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     openMenu(local(event.clientX, event.clientY), toCanvas(event.clientX, event.clientY)); }
   function keys(event) { if (!host || !s.board) return; const typing = event.target.closest?.('textarea,input,select,[contenteditable="true"]'), mod = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
     if (typing) { if (event.key === 'Escape') { typing.blur(); if (s.picker) { s.picker = null; paintPicker(); } } if (event.key === 'Enter' && mod && typing.matches('[data-dc-prompt]')) { event.preventDefault(); void run([...s.picked][0]).catch(report); } return; }
-    if (!host.contains(event.target) && event.target !== doc().body) return;
+    if (!host.contains(event.target) && event.target !== doc().body || event.target.closest?.('[data-dc-chat]')) return;
     if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removePicked(); }
     else if (event.key === 'Escape') { s.picker = null; paintPicker(); s.menu = null; s.boardsOpen = false; s.picked = new Set(); s.wire = ''; topKey = ''; paint(); }
     else if (mod && key === 'z') { event.preventDefault(); undo(); } else if (mod && key === 'd') { event.preventDefault(); duplicatePicked(); } else if (mod && key === 'g') { event.preventDefault(); groupPicked(); }
@@ -408,9 +422,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
 
   async function mount(element) {
     host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
-    host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-top" data-dc-top data-dc-overlay></div>`
+    host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
-      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div></div>`
+      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div></div></div><aside class="dc-chat" data-dc-chat hidden><div class="dc-chat-host" data-dc-chat-host></div></aside>`
       + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
     const port = viewport();
     port.addEventListener('pointerdown', down, options); doc().addEventListener('pointermove', move, options); doc().addEventListener('pointerup', up, options); doc().addEventListener('pointercancel', up, options);
@@ -436,6 +450,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     applyView(); await refresh();
   }
   function unmount() { ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
+    if (chatMounted) { chat.unmount(); chatMounted = false; }
     events?.abort(); events = null; controller = null; host = null; els.clear(); geom.clear(); barKey = toolKey = topKey = ''; s.drag = null; s.menu = null; s.picker = null; s.boardsOpen = false; clearTimeout(searchTimer); }
   return { mount, unmount };
 }

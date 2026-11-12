@@ -458,7 +458,7 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
   const appConfig = appTools ? appTools.synaviqueAppProfileConfiguration(appProfile) : null;
   const appRunContext = appTools ? appTools.synaviqueAppProfileRunContext(appProfile) : null;
   const productionWork = directorConfig && directorProfile.mode === 'production'
-    || appRunContext?.purpose === 'director-ai-influencer' && appRunContext.mode === 'production';
+    || ['director-ai-influencer', 'director-canvas'].includes(appRunContext?.purpose) && appRunContext.mode === 'production';
   const timeout = productionWork ? DIRECTOR_PRODUCTION_TIMEOUT : RUN_TIMEOUT;
   if (directorConfig && typeof onInteraction !== 'function') throw error('DIRECTOR_APPROVAL_REQUIRED', 'The Director read connection needs its per-call tool permission handler.');
   if (appConfig && typeof onInteraction !== 'function') throw error('APP_APPROVAL_REQUIRED', 'The AWIW connection needs its per-call tool permission handler.');

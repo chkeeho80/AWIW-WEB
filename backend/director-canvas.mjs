@@ -103,7 +103,8 @@ export function canvasRequest(board, nodeId) {
   if (!node || node.kind === 'text' || node.kind === 'character') throw fail(409, 'Choose a picture, video or sound card to make.');
   const inputs = board.wires.filter(wire => wire.to === nodeId).map(wire => board.nodes.find(row => row.id === wire.from)).filter(Boolean);
   const prompt = [node.prompt, ...inputs.filter(row => row.kind === 'text').map(row => row.text)].map(part => (part || '').trim()).filter(Boolean).join('\n\n');
-  const held = inputs.filter(row => !['text', 'character'].includes(row.kind)).map(row => canvasMedia(board, row)), having = kind => held.filter(item => item?.kind === kind);
+  // A voice card made with a recorded voice also names that voice: a video then hears the real recording, not the synthetic line.
+  const held = inputs.filter(row => !['text', 'character'].includes(row.kind)).map(row => { const item = canvasMedia(board, row); return item && row.kind === 'audio' && row.mode !== 'music' && row.voiceId ? { ...item, voiceId: row.voiceId } : item; }), having = kind => held.filter(item => item?.kind === kind);
   // A character card brings its pictures and its name: the model is told who is in which picture.
   const people = inputs.filter(row => row.kind === 'character').map(row => ({ name: (row.title || '').trim() || 'the person', pictures: row.pictures.map(item => ({ kind: 'image', assetId: item.assetId, key: item.assetId, ...(row.size ? { size: row.size } : {}) })) }));
   return { node, prompt, pictures: having('image'), videos: having('video'), sounds: having('audio'), people, waiting: held.filter(item => !item).length };
@@ -139,7 +140,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
 
-export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, voice, readSpeech, musicGenerate, musicJob, editAssist, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
@@ -296,7 +297,9 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       for (const person of people) { const take = person.pictures.slice(0, Math.max(0, Math.min(room, 2))); if (take.length) { cast.push({ name: person.name, pictures: take }); room -= take.length; } }
       const referenceSourceIds = []; for (const item of [...scenes, ...cast.flatMap(person => person.pictures)]) referenceSourceIds.push(await forVideo(board, item));
       const referenceVideoSourceIds = []; for (const item of videos.slice(0, 1)) referenceVideoSourceIds.push(await forVideo(board, item));
-      const referenceAudioSourceIds = []; for (const item of sounds.slice(0, 1)) referenceAudioSourceIds.push(await forVideo(board, item));
+      // The voice a video speaks with is taken from how the reference sounds. A real recording gives a natural voice; a synthetic line gives a synthetic one.
+      const referenceAudioSourceIds = []; for (const item of sounds.slice(0, 1)) referenceAudioSourceIds.push(item.voiceId && typeof readVoicePreset === 'function'
+        ? await once(`recorded:${env}:${item.voiceId}`, async () => sourceId(await videoSource(env, { dataUrl: 'data:audio/wav;base64,' + (await readVoicePreset(item.voiceId)).toString('base64'), mediaType: 'audio', name: `Recorded voice ${item.voiceId}.wav` }))) : await forVideo(board, item));
       const start = node.start !== false && scenes.length > 0 && recipe.guideImageSupport?.available === true;
       settings = { ...common, mode: 'reference', prompt: canvasVideoPrompt(prompt, { pictures: scenes.length, people: cast.map(person => ({ name: person.name, pictures: person.pictures.length })), start, voice: referenceAudioSourceIds.length > 0 }),
         referenceSourceIds, referenceVideoSourceIds, referenceAudioSourceIds, generateAudio: true, ...(start ? { guideSourceId: referenceSourceIds[0] } : {}) };
