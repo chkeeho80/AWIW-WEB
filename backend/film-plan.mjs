@@ -236,6 +236,25 @@ export function filmLayoutShot(scene, index) {
     if (MASTER_FRAMINGS.has(master.framing) && shot.castIds.every(id => master.castIds.includes(id))) return master; }
   return null;
 }
+// How large the face should be in the first frame of a closer shot, as a
+// share of the frame height.
+export const FILM_COVERAGE_FACE = Object.freeze({ medium: 0.15, 'medium-close': 0.24, 'close-up': 0.32, 'over-shoulder': 0.2 });
+// The part of the master frame that becomes a closer shot: a box around the
+// person's face (center x/y and face height in pixels), sized for the framing
+// and kept inside the frame. The person keeps their side of the picture.
+export function filmCoverageCrop({ width, height, face, framing }) {
+  const share = FILM_COVERAGE_FACE[framing] || 0.24, ch = Math.round(Math.min(height, Math.max(height * 0.16, face.height / share)) / 2) * 2, cw = Math.round(ch * width / height / 2) * 2;
+  const lean = (face.x / width - 0.5) * 0.5, x = Math.round(Math.min(width - cw, Math.max(0, face.x - cw * (0.5 + lean)))), y = Math.round(Math.min(height - ch, Math.max(0, face.y - ch * 0.42)));
+  return { x, y, width: cw, height: ch };
+}
+// The instruction for redrawing an enlarged piece of the master as a sharp frame.
+export function compileFilmRedrawPrompt(work, scene, shot) {
+  const subject = work.cast.find(row => row.id === shot.castIds[0]); if (!subject) return '';
+  const wardrobe = filmNotesFor(work, shot, scene.wardrobe), look = subject.description.trim() ? `, ${subject.description.trim().replace(/[.\s]+$/, '')}` : '';
+  return [`This picture is a soft enlargement of one part of a film frame. Redraw it as a sharp, detailed, photorealistic film still with exactly the same composition: every person and object stays at the same place and the same size, faces the same direction and keeps the same pose, and the background stays the same, softly out of focus.`,
+    `The main person, the one whose face is largest${look}, has exactly the face and hair of the person in the reference image.`,
+    wardrobe ? `Clothes: ${sentence(wardrobe)}` : '', `Keep the light and color of this picture. Natural skin, sharp eyes, no text.`].filter(Boolean).join(' ');
+}
 const KEYFRAME_FRAMING = { medium: 'a medium shot from the waist up', 'medium-close': 'a medium close-up from the chest up', 'close-up': 'a close-up of the head and shoulders', 'over-shoulder': 'an over-the-shoulder shot past the nearer person' };
 // The instruction the image editor reads to turn the master's last frame into
 // the first frame of a closer shot.
@@ -284,10 +303,11 @@ export function compileFilmShotPrompt(work, scene, shot, { pictures = filmShotRe
   const people = shot.castIds.map(id => work.cast.find(row => row.id === id)?.name).filter(Boolean);
   // A detail shot shows hands and objects, never a face or a whole figure.
   if (shot.framing === 'insert' && people.length) parts.push(`This is a detail shot: only the hands of ${list(people)} and the object fill the whole frame, seen from very close. No face, no whole body and no other person is visible anywhere, not in the background.`);
+  else if (layout && people.length === 1) parts.push(`${people[0]} is the subject of this shot. Anyone else already visible in the first frame stays where they are, still and silent, and nobody new comes into the frame.`);
   else if (people.length === 1) parts.push(`Exactly one person is in the frame: ${people[0]}. No other person is visible anywhere, not partly, not blurred in the background.`);
   // A single in a scene with other people: the frame must be too tight to show
   // the place next to this person, or the others would seem to have vanished.
-  if (tight && !detail && people.length === 1 && scene.shots.some(other => other.castIds.some(id => !shot.castIds.includes(id)))) parts.push(`${people[0]}'s head and shoulders fill the frame edge to edge. The space or seat beside ${people[0]} is outside the frame, so it cannot be seen whether anyone is there.`);
+  if (!layout && tight && !detail && people.length === 1 && scene.shots.some(other => other.castIds.some(id => !shot.castIds.includes(id)))) parts.push(`${people[0]}'s head and shoulders fill the frame edge to edge. The space or seat beside ${people[0]} is outside the frame, so it cannot be seen whether anyone is there.`);
   else if (people.length > 1) parts.push(`Exactly ${people.length} people are in the frame: ${list(people)}. No other person is visible anywhere.`);
   if (shot.continuity === 'continue') parts.push('This shot continues from the final frame of the previous shot without a break: the same people, wardrobe, positions, props and light carry on.');
   if (shot.continuity === 'return') parts.push('This shot opens on the exact final frame of the scene\'s earlier wide shot: the same camera position, people, places on the set, props and light. Nobody has moved from where that frame shows them.');

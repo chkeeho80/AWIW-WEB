@@ -7,7 +7,7 @@ import { mkdir, readdir, readFile, writeFile, rename, unlink, lstat, realpath, s
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startupStateMatches, withStartupState } from './saved-work-startup.mjs';
-import { filmLayoutShot, compileFilmKeyframePrompt, FILM_LIMITS, FILM_LINE_LEAD_SECONDS, FILM_LINE_TAIL_SECONDS, FILM_FRAMINGS, FILM_MOVEMENTS, FILM_DIALOGUE_MODES, FILM_SHOT_SOUNDS, FILM_NARRATOR,
+import { filmLayoutShot, compileFilmKeyframePrompt, filmCoverageCrop, compileFilmRedrawPrompt, FILM_LIMITS, FILM_LINE_LEAD_SECONDS, FILM_LINE_TAIL_SECONDS, FILM_FRAMINGS, FILM_MOVEMENTS, FILM_DIALOGUE_MODES, FILM_SHOT_SOUNDS, FILM_NARRATOR,
   normalizeFilmStory, normalizeFilmSound, normalizeFilmCast, normalizeFilmLocations, normalizeFilmScenes, filmShotSound, filmVoiceFor, filmShots, filmDuration,
   filmShotFrames, packFilmReels, filmShotReferences, compileFilmShotPrompt, filmDigest, filmOutline, filmStateShot } from './film-plan.mjs';
 import { judgeFilmTake, FILM_REVIEW, FILM_REVIEW_TEXT } from './film-review.mjs';
@@ -325,12 +325,36 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
   // alone in it or is not recognisably the cast member. Returns true when a
   // new first frame was stored. Without the image editor nothing happens and
   // the shot is generated the old way.
+  // Finds where a cast member's face is in a frame, using only what the face
+  // detector reports (how many faces a picture holds and whose face it is):
+  // the frame is cut into overlapping vertical strips, then the person's
+  // column into horizontal bands. Returns { x, y, height } in pixels, or null
+  // when the person cannot be told apart with confidence.
+  async function locateFace(work, frame, memberIds, subjectId, directory, signal) {
+    const { width, height } = work.settings, anchors = [];
+    for (const memberId of memberIds) { const member = work.cast.find(item => item.id === memberId), picture = member?.references.find(item => ['front', 'portrait'].includes(item.view)) || member?.references[0]; if (!picture) return null;
+      const image = await readImage(picture.assetId); if (!Buffer.isBuffer(image?.buffer)) return null; const path = join(directory, `anchor-${anchors.length}.img`); await writeFile(path, image.buffer); anchors.push({ memberId, path }); }
+    const cut = async (name, x, y, w, h) => { const path = join(directory, name); await runFfmpeg(ffmpegPath, ['-i', frame, '-vf', `crop=${w}:${h}:${x}:${y}`, '-frames:v', '1', '-y', path], { signal }); return path; };
+    const sw = Math.round(width / 4), strips = [];
+    for (let at = 0; at <= 12; at++) { const x = Math.round((width - sw) * at / 12); strips.push({ id: `v${at}`, center: x + sw / 2, path: await cut(`v${at}.png`, x, 0, sw, height) }); }
+    const scores = new Map();
+    for (const anchor of anchors) for (const item of (await faces.compare({ anchorPath: anchor.path, images: strips.map(({ id, path }) => ({ id, path })) })).items) {
+      const row = scores.get(item.id) || { count: item.faceCount, by: {} }; row.by[anchor.memberId] = Number.isFinite(item.cosine) ? item.cosine : -1; scores.set(item.id, row); }
+    const mine = strips.filter(strip => { const row = scores.get(strip.id); if (row?.count !== 1) return false; const own = row.by[subjectId], rest = Math.max(-1, ...Object.entries(row.by).filter(([key]) => key !== subjectId).map(([, value]) => value)); return memberIds.length === 1 || own - rest >= 0.04; });
+    if (!mine.length) return null;
+    const x = mine.reduce((sum, strip) => sum + strip.center, 0) / mine.length, left = Math.round(Math.min(width - sw, Math.max(0, x - sw / 2))), bh = Math.round(height / 3), bands = [];
+    for (let at = 0; at <= 8; at++) { const y = Math.round((height - bh) * at / 8); bands.push({ id: `h${at}`, center: y + bh / 2, path: await cut(`h${at}.png`, left, y, sw, bh) }); }
+    const seen = (await faces.compare({ anchorPath: anchors.find(anchor => anchor.memberId === subjectId).path, images: bands.map(({ id, path }) => ({ id, path })) })).items.filter(item => item.faceCount === 1 && Array.isArray(item.faceSize));
+    if (!seen.length) return null;
+    const y = seen.reduce((sum, item) => sum + bands.find(band => band.id === item.id).center, 0) / seen.length, sizes = seen.map(item => item.faceSize[1]).sort((a, b) => a - b);
+    return { x, y, height: sizes[Math.floor(sizes.length / 2)] };
+  }
   async function keyframeFor(id, row, project, signal) {
     const work = owned(id), master = filmLayoutShot(row.scene, row.shotIndex);
     if (!master || typeof imageEdit?.source !== 'function' || typeof imageEdit?.generate !== 'function' || typeof imageEdit?.getJob !== 'function' || typeof readTake !== 'function' || typeof videoSource !== 'function') return false;
     const take = selectedTake(project?.scenes.find(item => item.id === master.id)), index = outputIndex(take); if (index < 0) return false;
     const member = work.cast.find(item => item.id === row.shot.castIds[0]), anchor = member?.references.find(item => ['front', 'portrait'].includes(item.view)) || member?.references[0]; if (!anchor) return false;
-    const prompt = compileFilmKeyframePrompt(work, row.scene, row.shot), key = filmDigest({ master: take.promptId, prompt, anchor: anchor.assetId });
+    const told = compileFilmKeyframePrompt(work, row.scene, row.shot), redraw = compileFilmRedrawPrompt(work, row.scene, row.shot), key = filmDigest({ master: take.promptId, told, redraw, anchor: anchor.assetId, method: 2 });
     if (work.keyframes?.[row.shot.id]?.key === key) return false;
     const directory = join(speechRoot, `keyframe-${randomUUID()}`); await mkdir(directory);
     try {
@@ -339,7 +363,17 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       await runFfmpeg(ffmpegPath, ['-sseof', '-0.15', '-i', video, '-frames:v', '1', '-vf', `scale=${work.settings.width}:${work.settings.height}`, '-y', frame], { signal });
       await runFfmpeg(ffmpegPath, ['-f', 'lavfi', '-i', `color=white:s=${work.settings.width}x${work.settings.height}`, '-frames:v', '1', '-y', white], { signal });
       const url = async file => 'data:image/png;base64,' + (await readFile(file)).toString('base64');
-      const source = await imageEdit.source(work.environmentId, { imageDataUrl: await url(frame), name: `Film master ${master.id.slice(0, 8)}.png` });
+      // Preferred: enlarge the person's own part of the master and have it
+      // redrawn sharp, so place and direction come from the picture itself.
+      // When the person cannot be found, the editor is told in words instead.
+      let canLocate = false; try { canLocate = typeof faces?.compare === 'function' && typeof readImage === 'function' && (await faces.status())?.ready === true; } catch {}
+      const face = canLocate ? await locateFace(work, frame, master.castIds, row.shot.castIds[0], directory, signal).catch(error => { if (signal?.aborted) throw error; return null; }) : null;
+      // From a very wide master the person is too small to enlarge and words alone go wrong: the shot is then made on its own.
+      if (!face && master.framing === 'extreme-wide') { if (work.keyframes?.[row.shot.id]) { await update(id, next => { delete next.keyframes[row.shot.id]; }, { bump: false }); return true; } return false; }
+      let start = frame, prompt = told, crop = null;
+      if (face && face.height >= 14) { crop = filmCoverageCrop({ width: work.settings.width, height: work.settings.height, face, framing: row.shot.framing }); start = join(directory, 'crop.png'); prompt = redraw;
+        await runFfmpeg(ffmpegPath, ['-i', frame, '-vf', `crop=${crop.width}:${crop.height}:${crop.x}:${crop.y},scale=${work.settings.width}:${work.settings.height}:flags=lanczos`, '-frames:v', '1', '-y', start], { signal }); }
+      const source = await imageEdit.source(work.environmentId, { imageDataUrl: await url(start), name: `Film master ${master.id.slice(0, 8)}.png` });
       const reference = await imageEdit.source(work.environmentId, { assetId: anchor.assetId }), maskDataUrl = await url(white);
       let best = null; const anchorPath = join(directory, 'anchor.img'); let canLook = false;
       try { if (typeof faces?.compare === 'function' && (await faces.status())?.ready === true && typeof readImage === 'function') { const picture = await readImage(anchor.assetId); if (Buffer.isBuffer(picture?.buffer)) { await writeFile(anchorPath, picture.buffer); canLook = true; } } } catch {}
@@ -358,7 +392,7 @@ export async function createFilm({ directory, videoProjects, videoCatalog, video
       }
       const value = await videoSource(work.environmentId, { promptId: best.promptId, fileIndex: 0 });
       if (!ID.test(value?.id || '')) throw fail(502, 'The first frame of a closer shot could not be prepared.');
-      await update(id, next => { next.keyframes = { ...(next.keyframes || {}), [row.shot.id]: { key, sourceId: value.id, promptId: best.promptId, masterId: master.id, faces: best.faces, identity: best.identity } }; }, { bump: false });
+      await update(id, next => { next.keyframes = { ...(next.keyframes || {}), [row.shot.id]: { key, sourceId: value.id, promptId: best.promptId, masterId: master.id, faces: best.faces, identity: best.identity, method: crop ? 'crop' : 'told', ...(crop ? { crop } : {}) } }; }, { bump: false });
       return true;
     } finally { await rm(directory, { recursive: true, force: true }).catch(() => {}); }
   }
