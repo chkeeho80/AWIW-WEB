@@ -3,6 +3,7 @@
 // starts generation and shows each shot's takes.
 import { t } from './i18n.js';
 import './locales/composer-film.js';
+import { createFilmCanvas, filmCanvasText } from './film-canvas.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
 
 const tr = (key, values) => t('composerFilm.' + key, values);
@@ -22,6 +23,8 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
   const state = { works: [], work: null, environments: [], catalog: null, voices: [], options: null, shotId: '', collapsed: new Set(), loading: false, task: '', error: '', dirty: false, saving: false, playing: null };
   let host = null, controller = null, timer = null, saveTimer = null, savePromise = null, epoch = 0, editVersion = 0, statusKey = '', dialog = null, picker = null;
   try { state.activeId = storage?.getItem('awiw.composer.film.v1') || ''; } catch { state.activeId = ''; }
+  // The canvas is the film's main view; the list editor stays one switch away.
+  try { state.view = storage?.getItem('awiw.composer.film.view') === 'list' ? 'list' : 'canvas'; } catch { state.view = 'canvas'; }
 
   const request = async (path, body) => {
     const response = await fetcher(path, { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }) });
@@ -53,8 +56,8 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
   const title = (key, extra = '') => `<div class="cf-heading"><h2>${esc(tr(key))}</h2>${extra}</div>`;
 
   function shell() {
-    return `<section class="cf-workspace"><header class="cf-toolbar"><div class="cf-title"><h1 data-cf-name></h1><span class="cf-muted" data-cf-save></span></div><div class="cf-actions">${button('new', tr('newFilm'))}${button('open', tr('open'))}${button('rename', tr('rename'))}${button('legacy', tr('legacy'), { quiet: true })}</div></header>`
-      + `<div class="cf-empty" data-cf-empty hidden></div><div class="cf-body" data-cf-body hidden><section class="cf-card cf-timeline" data-cf-timeline></section>`
+    return `<section class="cf-workspace"><header class="cf-toolbar"><div class="cf-title"><h1 data-cf-name></h1><span class="cf-muted" data-cf-save></span></div><div class="cf-actions">${button('new', tr('newFilm'))}${button('open', tr('open'))}${button('rename', tr('rename'))}${button('view', filmCanvasText('viewList'))}${button('legacy', tr('legacy'), { quiet: true })}</div></header>`
+      + `<div class="cf-empty" data-cf-empty hidden></div><section class="fc" data-cf-canvas hidden></section><div class="cf-body" data-cf-body hidden><section class="cf-card cf-timeline" data-cf-timeline></section>`
       + `<div class="cf-columns"><aside class="cf-column cf-left" data-cf-left></aside><section class="cf-column cf-center" data-cf-center></section><aside class="cf-column cf-right" data-cf-inspector></aside></div></div>`
       + `<p class="cf-error" data-cf-error role="alert" hidden></p><footer class="cf-dock" data-cf-dock></footer><div data-cf-dialogs></div></section>`;
   }
@@ -130,8 +133,11 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
   const keys = {};
   const once = (name, key, render) => { if (keys[name] === key) return; keys[name] = key; render(); };
   const region = name => host.querySelector(`[data-cf-${name}]`);
+  const canvas = createFilmCanvas({ esc, button, input, select, request, workPath, getWork: () => state.work, getOptions: () => state.options, busy, dirty: () => state.dirty || state.saving, flush: () => flush(), report: problem => report(problem),
+    reload: async () => { const own = epoch, id = state.work?.id; if (!id) return; const data = await request(workPath()); if (own === epoch && state.work?.id === id && !state.dirty) { state.work = data; paintStatus(); } } });
   function paintStatus() {
     if (!host || !state.work) return;
+    if (state.view === 'canvas') { canvas.render(); region('error').hidden = !state.error; region('error').textContent = state.error || ''; region('save').textContent = state.saving ? tr('saving') : state.dirty ? '' : tr('saved'); return; }
     const work = state.work, shots = work.execution?.shots || [];
     once('timeline', JSON.stringify([work.name, work.duration, state.shotId, shots.map(row => [row.id, row.status]), work.scenes.map(scene => scene.shots.map(shot => shot.duration))]), () => { region('timeline').innerHTML = timelineMarkup(); });
     for (const row of shots) { const node = host.querySelector(`[data-shot="${row.id}"] [data-cf-chip]`); if (node && node.dataset.status !== row.status) { node.dataset.status = row.status; node.innerHTML = chip(row.status); } }
@@ -145,10 +151,13 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
   function paint() {
     if (!host) return;
     const work = state.work; region('name').textContent = work?.name || tr('title');
-    region('body').hidden = !work; region('empty').hidden = Boolean(work);
+    const onCanvas = state.view === 'canvas', toggle = host.querySelector('.cf-toolbar [data-cf-action="view"]');
+    region('body').hidden = !work || onCanvas; region('canvas').hidden = !work || !onCanvas; region('dock').hidden = Boolean(work) && onCanvas; region('empty').hidden = Boolean(work);
+    if (toggle) { toggle.textContent = filmCanvasText(onCanvas ? 'viewList' : 'viewCanvas'); toggle.disabled = !work; }
     for (const node of host.querySelectorAll('.cf-toolbar [data-cf-action="rename"]')) node.disabled = !work || busy();
     if (!work) { region('empty').innerHTML = state.loading ? `<p class="cf-muted">${esc(tr('loading'))}</p>` : `<h2>${esc(tr('emptyTitle'))}</h2><p class="cf-muted">${esc(tr('emptyHelp'))}</p><div class="cf-actions">${button('new', tr('newFilm'), { primary: true, small: false })}${state.works.length ? button('open', tr('open'), { small: false }) : ''}</div>`;
       region('dock').innerHTML = ''; region('error').hidden = !state.error; region('error').textContent = state.error; return; }
+    if (onCanvas) { for (const key of Object.keys(keys)) delete keys[key]; canvas.render(true); paintStatus(); return; }
     region('left').innerHTML = leftMarkup(); region('center').innerHTML = centerMarkup();
     for (const key of Object.keys(keys)) delete keys[key];
     paintStatus();
@@ -196,9 +205,9 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
     if (!opaque(id)) return; await flush().catch(() => {});
     const own = epoch; state.loading = true;
     try { const data = await request('/api/film/works/' + encodeURIComponent(id)); if (own !== epoch) return;
-      state.work = data; state.dirty = false; state.error = ''; state.playing = null; state.shotId = allShots()[0]?.shot.id || ''; remember(); await loadCatalog();
+      state.work = data; state.dirty = false; state.error = ''; state.playing = null; state.shotId = allShots()[0]?.shot.id || ''; remember(); canvas.reset(); await loadCatalog();
     } catch (problem) { if (problem.status === 404) { state.work = null; remember(); } else throw problem; }
-    finally { if (own === epoch) { state.loading = false; paint(); } }
+    finally { if (own === epoch) { state.loading = false; paint(); if (state.view === 'canvas') void canvas.tick(); } }
   }
   async function createWork() {
     if (!state.environments.length) throw new Error(tr('noEnvironment'));
@@ -209,9 +218,11 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
       settings: { ...copy(recipe.defaults || {}), recipeId: recipe.id, width: 1344, height: 768, fps: 24, output: { ...copy(recipe.defaults?.output || {}), format: 'mp4', folder: 'AWIW/Film' } },
       scenes: [{ title: '', shots: [] }] });
     state.works = [{ id: data.id, name: data.name, updatedAt: data.updatedAt, scenes: 1, shots: 0, duration: 0 }, ...state.works];
-    state.work = data; state.catalog = catalog; state.dirty = false; state.shotId = ''; remember(); paint();
+    state.work = data; state.catalog = catalog; state.dirty = false; state.shotId = ''; remember(); canvas.reset(); paint(); if (state.view === 'canvas') void canvas.tick();
   }
   async function poll() {
+    // The canvas reads the clip state on every tick, whoever started the operation.
+    if (host && state.work && state.view === 'canvas') void canvas.tick();
     if (!host || !state.work || state.dirty || state.saving || state.task || !busy()) return;
     const own = epoch, id = state.work.id;
     try { const data = await request(workPath()); if (own !== epoch || state.work?.id !== id || state.dirty) return;
@@ -260,7 +271,7 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
       found.shot.castIds = state.work.cast.map(row => row.id).filter(id => ids.has(id)).slice(0, 4); edited(); return; }
     const node = event.target.closest('[data-cf-path]'); if (!node) return;
     const result = setPath(node.dataset.cfPath, node.value, node); if (!result) return; edited();
-    if (result.structural) { region('center').innerHTML = centerMarkup(); for (const key of Object.keys(keys)) delete keys[key]; paintStatus(); }
+    if (result.structural) { region('center').innerHTML = centerMarkup(); for (const key of Object.keys(keys)) delete keys[key]; paintStatus(); if (state.view === 'canvas') canvas.render(true); }
     else if (node.dataset.cfPath === 'settings.recipeId') void loadCatalog().then(paint);
   }
   const newShot = previous => ({ id: uid(), title: '', prompt: '', castIds: previous ? [...previous.castIds] : [], duration: 6, framing: '', movement: '', continuity: 'cut', sound: 'auto', line: null });
@@ -329,7 +340,9 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
     if (name === 'open-work') { closeDialog(); return activate(value); }
     if (name === 'legacy') return navigate('director/film?legacy=1');
     if (name === 'close-dialog') return closeDialog();
+    if (name === 'view') { state.view = state.view === 'canvas' ? 'list' : 'canvas'; try { storage?.setItem('awiw.composer.film.view', state.view); } catch {} paint(); if (state.view === 'canvas') void canvas.tick(); return; }
     if (!work) return;
+    if (name.startsWith('cv-')) return canvas.action(name, value);
     if (name === 'select-shot') { if (state.shotId !== value || state.playing) { state.shotId = value; state.playing = null; for (const node of host.querySelectorAll('.cf-shot')) node.classList.toggle('is-selected', node.dataset.shot === value); paintStatus(); } return; }
     if (name === 'toggle-scene') { if (state.collapsed.has(value)) state.collapsed.delete(value); else state.collapsed.add(value); return paint(); }
     if (name === 'play-take') { state.playing = { urls: [{ id: state.shotId, url: value }], index: 0, url: value }; paintStatus(); return host.querySelector('[data-cf-video]')?.play().catch(() => {}); }
@@ -366,7 +379,7 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
   }
 
   async function mount(element) {
-    unmount(); host = element; const own = epoch; controller = new (host.ownerDocument.defaultView.AbortController)(); host.innerHTML = shell();
+    unmount(); host = element; const own = epoch; controller = new (host.ownerDocument.defaultView.AbortController)(); host.innerHTML = shell(); canvas.mount(region('canvas'));
     host.addEventListener('click', event => { const node = event.target.closest('[data-cf-action]'); if (!node || node.disabled) return;
       if (node.dataset.cfAction === 'select-shot' && event.target.closest('button') && event.target.closest('button') !== node) return;
       event.preventDefault(); void Promise.resolve(action(node.dataset.cfAction, node.dataset.value)).catch(report); }, { signal: controller.signal });
@@ -376,6 +389,6 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
     try { await refresh(); if (own !== epoch) return; const wanted = state.work?.id || state.activeId; if (opaque(wanted) && state.works.some(work => work.id === wanted)) await activate(wanted); else if (state.works[0]) await activate(state.works[0].id); } catch (problem) { report(problem); }
     if (own === epoch) timer = setInterval(() => void poll(), pollMs);
   }
-  function unmount() { ++epoch; clearInterval(timer); clearTimeout(saveTimer); closeDialog(); controller?.abort(); controller = null; host = null; for (const key of Object.keys(keys)) delete keys[key]; if (state.dirty) void flush().catch(() => {}); }
+  function unmount() { canvas.unmount(); ++epoch; clearInterval(timer); clearTimeout(saveTimer); closeDialog(); controller?.abort(); controller = null; host = null; for (const key of Object.keys(keys)) delete keys[key]; if (state.dirty) void flush().catch(() => {}); }
   return { mount, unmount, openWork(value) { const id = typeof value === 'string' ? value : value?.workId; if (!opaque(id)) return false; state.activeId = id; if (host) void activate(id).catch(report); return true; } };
 }
