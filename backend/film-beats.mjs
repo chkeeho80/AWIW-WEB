@@ -8,6 +8,11 @@ import { speechMatches } from './film-audio.mjs';
 
 export const FILM_BEAT = Object.freeze({ shots: 3, seconds: 15, shortSeconds: 5, pictures: 9, castPictures: 3, cutScore: 0.25, cutSlackSeconds: 1.5, leadSeconds: 2 });
 export const FILM_BEAT_NO_TEXT = 'The picture has no subtitles, captions or any on-screen text.';
+// Writing the script spells out between quotes (a sign, a screen) is the one
+// exception; everything else the model would invent comes out as fake letters.
+export const FILM_BEAT_WRITTEN_TEXT = 'The picture has no subtitles or captions. The only writing anywhere in the picture is the text quoted above, spelled exactly as written and sharp; every other surface is blank, with no letters or numbers.';
+const QUOTED = /"[^"\n]{1,40}"|\u201c[^\u201d\n]{1,40}\u201d/u;
+export const filmBeatWriting = beat => beat.shots.some(shot => QUOTED.test(shot.prompt || ''));
 // Inside a multi-shot clip a close view keeps a little of what is beside the
 // person (a shoulder, a bag): that is what carries the scene's geography.
 const FRAMING = { ...FILM_FRAMINGS, 'medium-close': 'Medium close-up', 'close-up': 'Close-up' };
@@ -99,7 +104,7 @@ export function compileFilmBeatPrompt(work, scene, beat, { layoutSourceId, voice
   const place = numbered.find(picture => picture.kind === 'location'), layout = numbered.find(picture => picture.kind === 'layout');
   if (location) parts.push(`${place ? `${place.tag} shows the location, ${location.name}: keep its layout, materials, colors and light. ` : `Location: ${location.name}. `}${sentence(location.description)}`.trim());
   if (layout) parts.push(`${layout.tag} shows the established layout of this scene: keep the same places, clothes, props and light as in ${layout.tag}.`);
-  const setting = [scene.time.trim() && `Time: ${scene.time.trim()}`, scene.mood.trim() && `Mood: ${scene.mood.trim()}`, general(scene.wardrobe, work.cast)].filter(Boolean);
+  const setting = [scene.time.trim() && `Time: ${scene.time.trim().replace(/[.\s]+$/, '')}`, scene.mood.trim() && `Mood: ${scene.mood.trim().replace(/[.\s]+$/, '')}`, general(scene.wardrobe, work.cast)].filter(Boolean);
   if (setting.length) parts.push(sentence(tagged(setting.join('. '))));
   const blocking = members.map(member => { const note = notesOf(scene.blocking, member.name); return note ? `${tagOf(member.id)} ${tagged(note)}` : ''; }).filter(Boolean);
   const loose = general(scene.blocking, work.cast);
@@ -124,7 +129,7 @@ export function compileFilmBeatPrompt(work, scene, beat, { layoutSourceId, voice
   });
   parts.push(!beat.speaker ? 'Nobody speaks in this video; mouths stay closed.' : narrated ? 'Only the unseen narrator is heard speaking; nobody on screen speaks.'
     : `Only ${voice} speaks in this video; everyone else stays silent with a closed mouth.`);
-  parts.push(`Sound: ${work.sound?.ambience === false ? 'no background sound' : 'the natural sound of this place and of every movement in the action, clearly audible'}, ${beat.speaker ? 'one voice only' : 'no voices'}, no music. ${FILM_BEAT_NO_TEXT}`);
+  parts.push(`Sound: ${work.sound?.ambience === false ? 'no background sound' : 'the natural sound of this place and of every movement in the action, clearly audible'}, ${beat.speaker ? 'one voice only' : 'no voices'}, no music. ${filmBeatWriting(beat) ? FILM_BEAT_WRITTEN_TEXT : FILM_BEAT_NO_TEXT}`);
   return parts.filter(Boolean).join('\n');
 }
 
