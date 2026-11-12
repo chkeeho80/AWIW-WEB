@@ -9,6 +9,7 @@
 // at) is shown first and happens only on a yes.
 import { createHash, randomUUID } from 'node:crypto';
 import { CANVAS_GUIDE } from '../mcp/app-canvas-tools.mjs';
+import { cleanCastBrief, CAST_BRIEF_FORMAT } from './director-canvas-cast.mjs';
 
 const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId'];
 const REF = /^[a-z][a-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
@@ -28,6 +29,7 @@ const ANSWER = [
   '  {"op":"add","kind":"audio","ref":"name","title":"…","mode":"voice","prompt":"the words to say","voiceId":"optional recorded voice"}',
   '  {"op":"add","kind":"audio","ref":"name","title":"…","mode":"music","prompt":"the musical style","lyrics":"optional","seconds":60}',
   '  {"op":"add","kind":"character","ref":"name","characterId":"one of the characters listed below"}',
+  '  {"op":"add","kind":"character","ref":"name","title":"their name","new":{"description":"who they are, in the person\'s own language","appearance":{…},"details":"…"}}   (a NEW person — see "New characters")',
   '  {"op":"add","kind":"image","ref":"name","assetId":"a library item you found or the person chose"}   (kind as the item says: image, video or audio; such a card takes nothing in)',
   '  {"op":"wire","from":"card id or ref","to":"card id or ref"}   {"op":"unwire","from":"card id","to":"card id"}',
   '  {"op":"set","id":"card id or ref","fields":{"title":"…","text":"…","prompt":"…","x":0,"y":0}}   {"op":"remove","id":"card id"}',
@@ -38,6 +40,7 @@ const ANSWER = [
   '"look" (optional, never required): searches in the person\'s library of everything they made or saved. Use it when the person asks for it, or when something they already have (a place, a person, an object, a look, a sound) would clearly serve the request better than starting from nothing: [{"q":"bus stop","kind":"image"}] — kind image, video or audio, up to 4 searches, "q":"" lists the newest. A search finds an exact phrase in the words a thing was made from (mostly English prompts) and in its name, so keep each "q" to one or two plain words and try different ones rather than one long phrase. When you send "look", send nothing else: you are shown what was found (pictures attached) and asked again. Do not look for a plain change to a picked card. You know nothing about the library until you have looked: never say that it holds or lacks something unless a search in this request showed you.',
   '"offer": library item ids you found that fit. They are shown to the person as choices and nothing is done with them yet: in "say", tell what you found and why it fits, and that you can make something new instead. Use a found item without offering it only when the person asked you to take what is there, or already chose it.',
   'Typical requests. "Change this picture …": add an image card with from:[the picture card]; its prompt says what to change and what must stay exactly as it is. "Make this move" / "a video of this": add a video card with from:[the picture card] and start true. "Another version": add a card of the same kind, fed by the same cards as the picked one, with new words. "Write / tidy / translate these words": add a text card with the new words. A whole scene: text cards for what is shared, then picture cards, then video cards, wired left to right.',
+  `New characters. When the request needs a person who is not among the characters listed below, add one with "new" and put its ref in "make": face candidates are then made on that card. The person picks the face themselves — you cannot — and until they have, cards fed by that character wait, so do not put those in "make". "appearance" and "details" of a new character: ${CAST_BRIEF_FORMAT}. Choose a value for every key.`,
   'Titles are short and in the person\'s language. If the request cannot be done on a canvas, or you need one thing from the person first, use steps [] and say so in one sentence.',
 ].join('\n');
 
@@ -92,6 +95,9 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
     } else if (step.op === 'add' && KINDS.includes(step.kind)) {
       const op = { op: 'add', kind: step.kind, ...fields(step) }, from = (Array.isArray(step.from) ? step.from : [step.from]).filter(known).slice(0, 12);
       if (from.length) op.from = from; else if (known(step.near)) op.near = step.near;
+      // A new person: the card is cast — faces are made on it and the person picks one.
+      if (step.kind === 'character' && plain(step.new)) { const brief = cleanCastBrief(step.new);
+        named({ op: 'add', kind: 'character', casting: true, title: short(step.title, 120), prompt: short(step.new.description, 2000) || short(step.title, 120), ...(brief ? { brief } : {}), ...(known(step.near) ? { near: step.near } : {}) }, step); continue; }
       if (step.kind === 'character') { const person = characters.find(row => row.characterId === step.characterId); if (!person) { skipped += 1; continue; }
         op.characterId = person.characterId; op.pictures = person.pictures.slice(0, 3); op.title ||= short(person.name, 120); }
       named(op, step);

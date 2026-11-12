@@ -95,7 +95,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (file) return { kind: file.mime.startsWith('video/') ? 'video' : file.mime.startsWith('audio/') ? 'audio' : 'image', url: `${base()}/files/${encodeURIComponent(node.fileId)}`, key: node.fileId, size: file.size };
     return opaque(node.assetId) ? { kind: node.kind, url: asset(node.assetId), thumb: asset(node.assetId, 'thumbnail'), key: node.assetId } : null; };
   // A card that only holds something (a file, a library item, a character) is not made and has no making box.
-  const holds = node => node.kind === 'character' || Boolean(node.fileId || node.assetId) && !result(node);
+  const holds = node => node.kind === 'character' && !node.casting || Boolean(node.fileId || node.assetId) && !result(node);
   const inputs = node => s.board.wires.filter(wire => wire.to === node.id).map(wire => byId(wire.from)).filter(Boolean);
   const titleOf = node => node.title || tr(node.kind);
 
@@ -148,13 +148,20 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const shown = node.kind === 'text' ? null : media(node), value = result(node), size = node.size || shown?.size;
     const head = `<div class="dc-head"><span class="dc-ico">${ICON[node.kind]}</span><span class="dc-title" data-dc-title>${esc(titleOf(node))}</span>${size ? `<span class="dc-size">${size[0]} × ${size[1]}</span>` : ''}</div>`;
     let body;
-    const wait = working(node) ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></div>` : '';
+    // A character that already has its face stays in view while one more picture of them is made.
+    const person = node.kind === 'character' && !node.casting, wait = working(node) && !person ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></div>` : '';
     const empty = hint => `<div class="dc-empty">${ICON[node.kind]}<span>${esc(value?.status === 'failed' ? value.error || tr('failed') : hint)}</span></div>`;
     if (node.kind === 'text') body = `<textarea class="dc-words" data-dc-text spellcheck="false" placeholder="${esc(tr('textPlaceholder'))}">${esc(node.text || '')}</textarea>`;
     else if (node.kind === 'audio') body = `<div class="dc-sound${value?.status === 'failed' ? ' is-failed' : ''}">${shown ? `<span class="dc-sound-kind">${ICON.audio}${esc(tr(node.mode === 'music' ? 'music' : 'voice'))}</span><audio class="dc-audio" src="${esc(shown.url)}" controls preload="metadata"></audio>` : wait || empty(tr(node.mode === 'music' ? 'emptyMusic' : 'emptyVoice'))}${shown ? wait : ''}</div>`;
+    // A character being cast: the faces made so far, to choose from.
+    else if (node.kind === 'character' && node.casting) { const faces = value?.candidates || [], busy = working(node);
+      body = `<div class="dc-cast">${faces.length || busy ? `<p class="dc-cast-hint">${esc(tr(faces.length ? 'castPick' : 'castMaking'))}</p><div class="dc-cast-faces">${faces.map(item => `<button type="button" class="dc-cast-face" data-dc-action="cast-choose" data-value="${esc(item.assetId)}"><img src="${esc(asset(item.assetId, 'thumbnail'))}" alt="" draggable="false"><span>${esc(tr('castChoose'))}</span></button>`).join('')}${busy ? `<span class="dc-cast-face is-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></span>` : ''}</div>${value?.status === 'failed' ? `<p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p>` : ''}` : empty(tr('emptyCast'))}</div>`; }
     else { const inner = shown ? (shown.kind === 'video' ? `<video class="dc-media" src="${esc(shown.url)}#t=0.1" preload="metadata" playsinline loop ${single ? 'controls' : 'muted'}></video>` : `<img class="dc-media" src="${esc(shown.url)}" alt="" draggable="false">`)
         : wait ? '' : empty(tr(node.kind === 'image' ? 'emptyImage' : node.mode === 'join' ? 'emptyJoin' : 'emptyVideo'));
-      body = `<div class="dc-frame${value?.status === 'failed' ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>`; }
+      // One more picture of a chosen person waits for the person to say it is really them.
+      const more = !person || value?.kind !== 'character' ? '' : value.view ? `<div class="dc-cast-view"><img src="${esc(asset(value.view.assetId, 'thumbnail'))}" alt="" draggable="false"><p>${esc(tr('castViewAsk'))}</p><div class="dc-cast-row">${button('cast-approve', tr('castUse'), { value: value.view.assetId, cls: 'is-primary' })}${button('cast-discard', tr('castDrop'))}</div></div>`
+        : working(node) ? `<div class="dc-cast-view is-wait"><span class="dc-spin"></span><span>${esc(tr('castViewMaking'))}</span></div>` : value.status === 'failed' ? `<div class="dc-cast-view"><p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p><div class="dc-cast-row">${button('cast-discard', tr('aiClose'))}</div></div>` : '';
+      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${more}`; }
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
   const growText = area => { area.style.height = 'auto'; area.style.height = Math.max(120, area.scrollHeight) + 'px'; };
@@ -163,7 +170,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const node of s.board.nodes) { keep.add(node.id); let el = els.get(node.id);
       if (!el) { el = doc().createElement('div'); el.dataset.id = node.id; holder.append(el); els.set(node.id, el); }
       const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
-      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, node.mode, shown?.kind === 'video' && single]);
+      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, value?.view?.assetId]);
       // The card takes its place and width first: a text is measured at the width it is really shown at.
       el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
       el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px';
@@ -198,6 +205,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       return `<span class="dc-chip" title="${esc(titleOf(row))}">${shown?.kind === 'image' ? `<img src="${esc(shown.thumb || shown.url)}" alt="">` : ICON[row.kind]}<b>${number}</b></span>`; }).join('');
     const run = busy ? button('stop', tr('stop'), { icon: ICON.stop, cls: 'dc-run is-stop', value: node.id }) : button('run', tr(has ? 'again' : 'make'), { icon: ICON.run, cls: 'dc-run', value: node.id });
     const failed = value?.status === 'failed' ? `<p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p>` : '';
+    // A character being cast: who they are, in words. Once the first faces exist the person is decided; more faces are of the same person.
+    if (node.kind === 'character') return `<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr('promptCast'))}"${node.characterId ? ' readonly' : ''}>${esc(node.prompt || '')}</textarea><p class="dc-note">${esc(tr(node.characterId ? 'castNoteMore' : 'castNote'))}</p>${failed}<div class="dc-bar-row"><span class="dc-grow"></span>${busy ? run : button('run', tr(node.characterId ? 'castMore' : 'castRun'), { icon: ICON.run, cls: 'dc-run', value: node.id })}</div>`;
     const top = `<div class="dc-chips">${chips}${button('add-input', tr('reference'), { icon: '+', cls: 'dc-ghost', value: node.id })}</div>`;
     if (node.kind === 'audio') { const music = node.mode === 'music';
       return `${top}<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(music ? 'promptMusic' : 'promptVoice'))}">${esc(node.prompt || '')}</textarea>`
@@ -224,7 +233,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
     const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && !holds(node) && !s.ai?.cardIds.includes(node.id);
     if (!show) { bar.hidden = true; barKey = ''; return; }
-    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, node.mode, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length]);
+    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, node.mode, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId]);
     if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; }
   function paintTools() { const tool = host?.querySelector('[data-dc-tool]'); if (!tool) return;
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
@@ -238,7 +247,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const source = s.menu.from && byId(s.menu.from.id), feeding = s.menu.from?.side === 'out';
     // From a card: only what can take it. Into a card: only what it takes. On empty ground: anything.
     const kinds = !source ? ['text', 'image', 'video', 'audio'] : feeding ? ['image', 'video', 'audio'].filter(kind => TAKES[kind].includes(source.kind)) : ['text', 'image', 'video', 'audio'].filter(kind => TAKES[source.kind].includes(kind));
-    const brings = feeding ? [] : [['upload', 'upload', 'upload'], ['library', 'library', 'library'], ['pick-character', 'characterPick', 'character']].filter(([name]) => !source || name === 'pick-character' ? !source || TAKES[source.kind].includes('character') : TAKES[source.kind].some(kind => ['image', 'video', 'audio'].includes(kind)));
+    const brings = feeding ? [] : [['upload', 'upload', 'upload'], ['library', 'library', 'library'], ['pick-character', 'characterPick', 'character'], ['new-character', 'characterNew', 'character']].filter(([name]) => !source || name.endsWith('-character') ? !source || TAKES[source.kind].includes('character') : TAKES[source.kind].some(kind => ['image', 'video', 'audio'].includes(kind)));
     menu.innerHTML = (source ? '' : button('ask-here', tr('aiHere'), { icon: ICON.ai, cls: 'dc-item dc-item-ai' }) + '<div class="dc-sep"></div>') + `<p class="dc-menu-title">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p>${kinds.map(kind => button('add', tr(kind), { icon: ICON[kind], value: kind, cls: 'dc-item' })).join('')}`
       + (brings.length ? `<p class="dc-menu-title">${esc(tr('menuResource'))}</p>${brings.map(([name, label, icon]) => button(name, tr(label), { icon: ICON[icon], cls: 'dc-item' })).join('')}` : '');
     menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; }
@@ -328,7 +337,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   async function run(id) { const node = byId(id); if (!node || node.kind === 'text' || working(node)) return;
     if (node.mode === 'join' && node.kind === 'video') { if (!inputs(node).some(row => row.kind === 'video')) { toast(tr('joinEmpty'), 'error'); return; } }
     else if (!(node.prompt || '').trim() && !inputs(node).some(row => row.kind === 'text' && (row.text || '').trim())) { toast(tr('needWords'), 'error'); host.querySelector('[data-dc-prompt]')?.focus(); return; }
-    s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id }); if (!host || s.board?.id !== data.id) return;
+    let reader = null; if (node.kind === 'character') { await loadAis(); const provider = aiProvider(), model = aiModel(provider); reader = provider ? { provider: provider.id, model: model?.id || '', reasoning: 'low' } : null; }
+    s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id, ...(reader ? { ai: reader } : {}) }); if (!host || s.board?.id !== data.id) return;
     for (const key of ['nodes', 'wires', 'groups', 'layoutRevision']) s.board[key] = data[key]; absorb(data); s.history = [];
     if (data.madeCardId && data.madeCardId !== id) s.picked = new Set([data.madeCardId]); paint(); schedule(); }
   async function stop(id) { absorb(await request(base() + '/stop', { nodeId: id })); paint(); }
@@ -412,6 +422,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       for (const node of order) s.board.wires.push({ id: uid(), from: node.id, to: made.id }); touch(); paint(); return run(made.id); }
     if (name === 'join-move') { const [from, step] = value.split('|'), to = [...s.picked][0], mine = s.board.wires.filter(wire => wire.to === to && byId(wire.from)?.kind === 'video'), at = mine.findIndex(wire => wire.from === from), other = mine[at + Number(step)]; if (at < 0 || !other) return;
       checkpoint(); const i = s.board.wires.indexOf(mine[at]), j = s.board.wires.indexOf(other); [s.board.wires[i], s.board.wires[j]] = [s.board.wires[j], s.board.wires[i]]; touch(); return paint(); }
+    // A new person: a character card to be cast. Its face is chosen on the card; one more picture of them is answered there too.
+    if (name === 'new-character') { const from = s.menu?.from, source = from && byId(from.id), at = source && !s.menu.at ? beside(source, from.side, 'character') : s.menu?.at || centre();
+      addNode('character', at, { from, props: { casting: true, prompt: '', pictures: [], w: 300 } }); return host.querySelector('[data-dc-prompt]')?.focus({ preventScroll: true }); }
+    if (name === 'cast-choose' || name === 'cast-approve' || name === 'cast-discard') { const nodeId = target.closest('.dc-node')?.dataset.id; if (!nodeId) return; s.dirty = true; await flush();
+      const data = await request(base() + '/cast', { nodeId, ...(name === 'cast-choose' ? { assetId: value } : name === 'cast-approve' ? { approve: value } : { discard: true }) }); if (!host || s.board?.id !== data.id) return;
+      for (const key of ['nodes', 'wires', 'groups', 'layoutRevision']) s.board[key] = data[key]; absorb(data); s.history = []; paint(true); return schedule(true); }
     if (name === 'duplicate') return duplicatePicked();
     if (name === 'group') return groupPicked();
     if (name === 'ungroup') { checkpoint(); s.board.groups = s.board.groups.filter(group => group.id !== value); touch(); return paint(); }
