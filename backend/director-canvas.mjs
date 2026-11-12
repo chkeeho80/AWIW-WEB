@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
+import { createCanvasAsks } from './director-canvas-ai.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
@@ -140,7 +141,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
 
-export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
@@ -186,8 +187,8 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (!plain(body) || !Array.isArray(body.ops) || !body.ops.length || body.ops.length > 100) throw fail(400, 'Provide 1 to 100 canvas steps.');
     owned(id); const step = (index, message) => fail(409, `Step ${index + 1}: ${message}`, 'canvas_step_refused');
     for (const [index, op] of body.ops.entries()) if (!plain(op)) throw step(index, 'is not a step.');
-    const refs = {}, added = [];
-    const board = await update(id, next => { let row = null;
+    const refs = {}, added = [], spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null;
+    const board = await update(id, next => { let row = spot ? { ...spot } : null;
       const idOf = key => typeof key === 'string' ? refs[key] || key : '', find = (index, key) => { const node = next.nodes.find(item => item.id === idOf(key)); if (!node) throw step(index, `there is no card "${key}".`); return node; };
       const wireUp = (index, from, to) => { if (from.id === to.id || !CANVAS_TAKES[to.kind].includes(from.kind)) throw step(index, `a ${from.kind} card cannot go into a ${to.kind} card.`);
         if ((to.fileId || to.assetId) && !next.results[to.id]) throw step(index, 'a card that only holds a file or library item takes nothing in.');
@@ -199,8 +200,8 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
           for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'voiceId', 'characterId', 'pictures', 'assetId', 'size']) if (op[key] !== undefined) node[key] = op[key];
           if (op.kind === 'character' && (!ID.test(op.characterId || '') || !Array.isArray(op.pictures) || !op.pictures.length)) throw step(index, 'a character card needs its character and approved pictures.');
           const sources = (Array.isArray(op.from) ? op.from : op.from ? [op.from] : []).map(key => find(index, key)), near = op.near ? find(index, op.near) : null, height = cardHeight(node);
-          // Where it lands: where it was told to; else right of what goes into it; else in a column at the left, under everything,
-          // so that what is made from the cards of that column reads from left to right.
+          // Where it lands: where it was told to; else right of what goes into it; else in a column — at the spot the
+          // steps were asked for, or at the left under everything — so that what is made from that column reads from left to right.
           if (Number.isFinite(op.x) && Number.isFinite(op.y)) { node.x = Math.round(op.x); node.y = Math.round(op.y); }
           else if (sources.length || near) { const beside = sources.length ? sources : [near]; [node.x, node.y] = clearSpot(next.nodes, Math.max(...beside.map(item => item.x + item.w)) + 120, Math.min(...beside.map(item => item.y)), node.w, height); }
           else { if (!row) row = { x: next.nodes.length ? Math.min(...next.nodes.map(item => item.x)) : 0, y: next.nodes.length ? Math.max(...next.nodes.map(item => item.y + cardHeight(item))) + 90 : 0 };
@@ -370,24 +371,33 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     return { stopped: waiting >= 0 || Boolean(active), ...view(owned(id)) };
   }
 
+  // Asked in place: an AI answers with steps and the canvas takes them (director-canvas-ai.mjs).
+  const asks = createCanvasAsks({ ai, owned, update, apply, run, outline: board => describeCanvas(board, state(board)),
+    readPicture: async (board, node) => { const item = node.kind === 'character' ? (node.pictures[0] ? { assetId: node.pictures[0].assetId } : null) : canvasMedia(board, node);
+      return !item ? null : item.assetId ? (readAsset ? readAsset(item.assetId) : null) : bytesOf(board, item); } });
+
   async function handle({ method, path, body = {} }) {
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|remove|apply|outline))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|remove|apply|outline|asks|ask-stop|ask-go|ask))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
     if (id && !action && method === 'GET') return { data: view(owned(id)) };
     if (id && !action && method === 'POST') return { data: await save(id, body) };
-    if (id && action === 'state' && method === 'GET') { const board = owned(id); return { data: { revision: board.revision, layoutRevision: board.layoutRevision, results: clone(board.results), state: state(board) } }; }
+    if (id && action === 'state' && method === 'GET') { const board = owned(id); return { data: { revision: board.revision, layoutRevision: board.layoutRevision, results: clone(board.results), state: state(board), asks: asks.brief(id) } }; }
     if (id && action === 'outline' && method === 'GET') { const board = owned(id); return { data: describeCanvas(board, state(board)) }; }
     if (id && action === 'apply' && method === 'POST') return { data: await apply(id, body) };
+    if (id && action === 'ask' && method === 'POST') return { status: 202, data: await asks.start(id, body) };
+    if (id && action === 'asks' && method === 'GET') return { data: asks.list(id) };
+    if (id && action === 'ask-stop' && method === 'POST') return { data: asks.stop(id, body) };
+    if (id && action === 'ask-go' && method === 'POST') return { data: asks.go(id, body) };
     if (id && action === 'run' && method === 'POST') return { status: 202, data: await run(id, body) };
     if (id && action === 'stop' && method === 'POST') return { data: await stop(id, body) };
     if (id && action === 'files' && method === 'POST') return { status: 201, data: await upload(id, body) };
     if (id && action === 'remove' && method === 'POST') return { data: await remove(id) };
     throw fail(405, 'This canvas action does not support that method.');
   }
-  return { handle, busy: () => Boolean(active) || queue.length > 0, activeCount: () => (active ? 1 : 0) + queue.length, activityJobs: () => [],
-    close() { closed = true; queue.length = 0; active?.controller.abort(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
+  return { handle, busy: () => Boolean(active) || queue.length > 0 || asks.busy(), activeCount: () => (active ? 1 : 0) + queue.length + asks.count(), activityJobs: () => [],
+    async close() { closed = true; queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
 }

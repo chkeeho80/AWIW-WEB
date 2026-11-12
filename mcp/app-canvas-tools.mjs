@@ -31,6 +31,10 @@ export const CANVAS_GUIDE = [
   'Working order: awiw_canvas_boards_list or awiw_canvas_board_create → awiw_canvas_board_get → awiw_canvas_apply (add cards with ref names, wire them in the same call with from) → awiw_canvas_make with the card ids in the order they depend on each other → awiw_canvas_board_get until nothing is making or waiting. Characters come from Character Studio (awiw_canvas_characters lists those with approved pictures); library items are added by their asset id.',
 ];
 
+// The characters a canvas can hold: those of Character Studio that have approved pictures.
+export const canvasCharacterList = data => (data?.state?.items || []).filter(item => item && typeof item === 'object' && typeof item.id === 'string').map(item => ({ characterId: item.id, name: item.name || '',
+  pictures: VIEWS.map(view => ({ view, ...item.references?.[view] })).filter(row => row.approved === true && typeof row.assetId === 'string').map(row => ({ assetId: row.assetId, view: row.view })) })).filter(item => item.pictures.length);
+
 export function createAppCanvasTools(http) {
   const tools = [];
   const request = (spec, options) => { options?.signal?.throwIfAborted(); return http.request(spec, options); };
@@ -40,9 +44,7 @@ export function createAppCanvasTools(http) {
       async execute(input, options = {}) { const parsed = inputSchema.parse(input); options.signal?.throwIfAborted(); const value = await execute(parsed, options);
         if (Buffer.byteLength(JSON.stringify(value)) > 390000) throw fail(413, 'The canvas response is too large.'); return value; } });
   };
-  const characters = async options => { const data = await request({ path: '/api/character-studio/collection' }, options);
-    return (data?.state?.items || []).filter(item => item && typeof item === 'object' && typeof item.id === 'string').map(item => ({ characterId: item.id, name: item.name || '',
-      pictures: VIEWS.map(view => ({ view, ...item.references?.[view] })).filter(row => row.approved === true && typeof row.assetId === 'string').map(row => ({ assetId: row.assetId, view: row.view })) })).filter(item => item.pictures.length); };
+  const characters = async options => canvasCharacterList(await request({ path: '/api/character-studio/collection' }, options));
 
   add('guide', 'How the Director canvas works', 'Read this first. It explains the cards, what may be wired into what, how each kind of card is made, how to write its words and the working order of the canvas tools.', {}, true, async () => ({ guide: CANVAS_GUIDE, kinds: KINDS, ratios: RATIOS }));
   add('boards_list', 'List canvases', 'List the saved Director canvases.', {}, true, (_input, options) => request({ path: root }, options));

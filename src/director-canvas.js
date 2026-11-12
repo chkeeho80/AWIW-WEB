@@ -7,7 +7,6 @@ import { t } from './i18n.js';
 import './locales/director-canvas.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { readUiScale } from './ui-geometry.js';
-import { createDirectorCanvasChat } from './director-canvas-chat.js';
 
 const tr = (key, values) => t('directorCanvas.' + key, values);
 const uid = () => globalThis.crypto.randomUUID();
@@ -33,20 +32,47 @@ const ICON = {
   run: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.2M3.8 7.2 8 3l4.2 4.2"/></svg>',
   stop: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg>',
 };
+const DEPTHS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () => {}, fetcher = (...args) => fetch(...args), storage, pollMs = 1500 } = {}) {
   if (storage === undefined) try { storage = globalThis.localStorage; } catch { storage = null; }
   const esc = escapeHtml;
   let host = null, controller = null, events = null, timer = null, saveTimer = null, saving = null, epoch = 0;
-  const s = { boards: [], board: null, environments: [], recipes: [], loading: true, error: '', dirty: false, view: { x: 80, y: 80, k: 1 }, picked: new Set(), wire: '', menu: null, drag: null, editing: '', boardsOpen: false, history: [], voices: [], picker: null };
+  const s = { boards: [], board: null, environments: [], recipes: [], loading: true, error: '', dirty: false, view: { x: 80, y: 80, k: 1 }, picked: new Set(), wire: '', menu: null, drag: null, editing: '', boardsOpen: false, history: [], voices: [], picker: null, ai: null, asks: { items: [], running: [] } };
   const els = new Map(), geom = new Map(); let barKey = '', toolKey = '', topKey = '';
-  // The canvas's own conversation with an AI. What the AI does arrives the same way as any change made elsewhere.
-  let chatOpen = false, chatMounted = false; try { chatOpen = storage?.getItem('awiw.director.canvas.chat') === '1'; } catch {}
-  const chat = createDirectorCanvasChat({ fetcher, onChanged: () => schedule(true) });
-  const chatWork = () => s.board ? { id: s.board.id, revision: 1, name: s.board.name } : null;
-  function paintChat() { const panel = host?.querySelector('[data-dc-chat]'); if (!panel) return; panel.hidden = !chatOpen;
-    if (chatOpen && !chatMounted) { chat.mount(panel.querySelector('[data-dc-chat-host]')); chatMounted = true; } if (chatMounted) chat.update(chatWork()); place(); }
+  // AI, asked right where it is needed: a small box at the picked cards, or at an empty spot. The AI answers with what to
+  // put on the canvas and the canvas does it, so what it does arrives like any change made elsewhere. The box shows what
+  // was asked at these cards and what came of it; which AI, which model and how deeply it thinks are chosen in the box.
+  const ai = { providers: null, defaults: {}, choice: {}, sig: '', key: '', formKey: '' };
+  try { const kept = JSON.parse(storage?.getItem('awiw.director.canvas.ai') || '{}'); if (kept && typeof kept === 'object') ai.choice = kept; } catch {}
+  const aiName = id => ({ claude: 'Claude', codex: 'Codex' })[id] || id;
+  const aiProvider = () => ai.providers?.find(row => row.id === ai.choice.provider) || ai.providers?.find(row => row.id === 'claude') || ai.providers?.[0] || null;
+  const aiModel = provider => { const pick = id => provider?.models.find(row => row.id === id); return pick(ai.choice.models?.[provider?.id]) || pick(ai.defaults.models?.[provider?.id]) || provider?.models.find(row => row.isDefault) || provider?.models[0] || null; };
+  const aiDepth = (provider, model) => { const list = model?.reasoningEfforts || [], pick = id => list.find(row => row.id === id); return pick(ai.choice.reasoning?.[provider?.id]) || pick(ai.defaults.reasoning?.[provider?.id]) || pick(model?.defaultReasoningEffort) || pick('medium') || list[0] || null; };
+  async function loadAis() { if (ai.providers) return;
+    try { const data = await request('/api/synavique/config');
+      ai.providers = (data.providers || []).filter(row => row && ['claude', 'codex'].includes(row.id) && row.status === 'ready' && Array.isArray(row.models)).map(row => ({ id: row.id, models: row.models.filter(model => model && typeof model.id === 'string')
+        .map(model => ({ id: model.id, name: model.name || model.id, isDefault: model.isDefault === true, defaultReasoningEffort: model.defaultReasoningEffort || '', reasoningEfforts: (model.reasoningEfforts || []).filter(item => item && typeof item.id === 'string').map(item => ({ id: item.id, name: item.name || item.id })) })) })).filter(row => row.models.length);
+      ai.defaults = data.defaults || {}; } catch (error) { if (error?.name === 'AbortError') return; ai.providers = []; }
+    ai.formKey = ''; paintAi(); placeAi(); }
+  const related = (box, item) => { const mine = new Set(box.cardIds); return box.cardIds.length ? [...item.cardIds, ...(item.added || []), ...(item.made || [])].some(id => mine.has(id)) : !item.cardIds.length; };
+  async function loadAsks() { const id = s.board.id, data = await request(base() + '/asks'); if (!host || s.board?.id !== id) return; s.asks = { items: data.items || [], running: data.running || [] }; ai.key = ''; paintAi(); paintAsking(); placeAi(); }
+  function openAi(cardIds, at = null) { s.ai = { cardIds: cardIds.filter(byId), at, text: '' }; s.menu = null; s.boardsOpen = false; ai.key = ai.formKey = ''; topKey = ''; paint(); void loadAis(); host.querySelector('[data-dc-ai-text]')?.focus(); }
+  function closeAi() { s.ai = null; topKey = ''; paintAi(); paintTop(); }
+  function chooseAi(target) { const provider = aiProvider(), what = target.dataset.dcAiChoice; if (what === 'provider') ai.choice.provider = target.value; else if (provider) (ai.choice[what === 'model' ? 'models' : 'reasoning'] ||= {})[provider.id] = target.value;
+    try { storage?.setItem('awiw.director.canvas.ai', JSON.stringify(ai.choice)); } catch {} paintAi(); placeAi(); }
+  function aiTurn(item) {
+    const by = [aiName(item.provider), item.model, item.took ? tr('aiTook', { seconds: item.took }) : ''].filter(Boolean).join(' · '), fresh = [...new Set([...(item.added || []), ...(item.made || [])])].filter(byId), live = item.status === 'thinking' || item.status === 'waiting';
+    const say = (text, cls = '') => text ? `<p class="dc-ai-say ${cls}">${esc(text)}</p>` : '';
+    const kind = value => ['text', 'image', 'video', 'audio', 'character'].includes(value) ? tr(value) : value || '', want = row => tr(row.op === 'remove' ? 'aiWantRemove' : row.op === 'unwire' ? 'aiWantUnwire' : 'aiWantSet', { title: kind(row.title), from: kind(row.from), to: kind(row.to) });
+    const body = item.status === 'thinking' ? `<p class="dc-ai-wait"><span class="dc-spin"></span><span>${esc(tr('aiThinking'))} · <span data-dc-ai-clock="${esc(item.at)}">0:00</span></span>${button('ai-stop', tr('aiStop'), { value: item.id })}</p>`
+      : item.status === 'waiting' ? say(item.say) + `<div class="dc-ai-ask"><p>${esc(tr('aiWants'))}</p><ul>${(item.wants || []).map(row => `<li>${esc(want(row))}</li>`).join('')}</ul><p class="dc-ai-row">${button('ai-go', tr('aiGo'), { value: item.id, cls: 'is-primary' })}${button('ai-stop', tr('aiNo'), { value: item.id })}</p></div>`
+      : say(item.say) + (item.status === 'failed' ? say(item.error || tr('aiFailed'), 'is-bad') : item.status === 'stopped' ? say(tr('aiStopped'), 'is-soft') : say(item.error, 'is-bad')) + (item.skipped ? say(tr('aiSkipped', { count: item.skipped }), 'is-soft') : '') + (item.looked ? say(tr(item.found ? 'aiLooked' : 'aiLookedNone', { count: item.found, words: (item.searched || []).map(word => `“${word}”`).join(', ') }), 'is-soft') : '')
+        + ((item.offer || []).length ? `<div class="dc-ai-offer">${item.offer.map(row => `<button type="button" class="dc-ai-pick" data-dc-action="ai-use" data-value="${esc(item.id + '|' + row.assetId)}" title="${esc(row.name || '')}">${row.kind === 'audio' ? `<span class="dc-ai-sound">${ICON.audio}<span>${esc(row.name || tr('audio'))}</span></span>` : `<img src="${esc(asset(row.assetId, 'thumbnail'))}" alt="${esc(row.name || '')}" loading="lazy">`}<span class="dc-ai-use">${esc(tr('aiUse'))}</span></button>`).join('')}</div>` : '')
+        + `<p class="dc-ai-row">${fresh.length ? button('ai-show', tr('aiShow', { count: fresh.length }), { value: item.id }) : ''}${(item.changed || []).some(row => byId(row.id)) ? button('ai-restore', tr('aiRestore'), { value: item.id }) : ''}${item.status !== 'done' ? button('ai-again', tr('aiAgain'), { value: item.id }) : ''}<span class="dc-ai-by">${esc(by)}</span></p>`;
+    return `<div class="dc-ai-turn${live ? ' is-live' : ''}"><p class="dc-ai-me">${esc(item.text)}</p>${body}</div>`;
+  }
 
   const request = async (path, body) => {
     const response = await fetcher(path, { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }) });
@@ -80,7 +106,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function absorb(data) { if (!s.board || data.id && data.id !== s.board.id) return; for (const key of ['results', 'state', 'files', 'revision']) if (data[key] !== undefined) s.board[key] = data[key]; }
   // The canvas as the server has it now — after it was changed in another window, or by something other than this screen.
   async function reloadBoard() { const id = s.board.id, data = await request('/api/canvas/boards/' + encodeURIComponent(id)); if (!host || s.board?.id !== id) return;
-    s.board = data; s.dirty = false; copies = {}; s.history = []; s.picked = new Set([...s.picked].filter(key => byId(key))); s.wire = ''; barKey = toolKey = topKey = ''; paint(true); }
+    s.board = data; s.asks.items = data.asks || []; if (s.ai) s.ai.cardIds = s.ai.cardIds.filter(key => data.nodes.some(node => node.id === key)); ai.key = ''; s.dirty = false; copies = {}; s.history = []; s.picked = new Set([...s.picked].filter(key => byId(key))); s.wire = ''; barKey = toolKey = topKey = ''; paint(true); }
   function touch() { s.dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(() => void flush().catch(report), 700); }
   async function flush() {
     clearTimeout(saveTimer); if (saving) await saving.catch(() => {});
@@ -159,11 +185,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const button = (action, label, { value = '', icon = '', cls = '', title = '', off = false } = {}) => `<button type="button" class="dc-btn ${cls}" data-dc-action="${action}"${value ? ` data-value="${esc(value)}"` : ''}${title ? ` title="${esc(title)}" aria-label="${esc(title)}"` : ''}${off ? ' disabled' : ''}>${icon}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
   function paintTop() { const top = host?.querySelector('[data-dc-top]'); if (!top || top.querySelector('[data-dc-rename]') === doc().activeElement) return;
     const state = s.board?.state, waiting = state?.queued?.length || 0, zoom = Math.round(s.view.k * 100);
-    const key = JSON.stringify([s.board?.id, s.board?.name, s.boardsOpen && s.boards.map(row => [row.id, row.name]), Boolean(state?.active), waiting, zoom, s.loading, s.error, chatOpen]); if (key === topKey) return; topKey = key;
+    const key = JSON.stringify([s.board?.id, s.board?.name, s.boardsOpen && s.boards.map(row => [row.id, row.name]), Boolean(state?.active), waiting, zoom, s.loading, s.error, Boolean(s.ai)]); if (key === topKey) return; topKey = key;
     const status = s.error || (s.loading ? tr('loading') : state?.active ? tr('statusMaking', { waiting }) : '');
     const list = s.boardsOpen ? `<div class="dc-pop dc-boards"><label class="dc-rename"><span>${esc(tr('name'))}</span><input data-dc-rename value="${esc(s.board?.name || '')}" maxlength="120"></label><div class="dc-sep"></div>${s.boards.map(row => button('open', row.name, { value: row.id, cls: 'dc-item' + (row.id === s.board?.id ? ' is-current' : '') })).join('')}<div class="dc-sep"></div>${button('new-board', tr('newBoard'), { cls: 'dc-item' })}</div>` : '';
     top.innerHTML = `<div class="dc-top-side"><div class="dc-anchor">${button('boards', (s.board?.name || tr('canvas')) + ' ▾', { cls: 'dc-name' })}${list}</div><span class="dc-status" role="status">${esc(status)}</span></div>`
-      + `<div class="dc-top-side"><span class="dc-hint">${esc(tr('hint'))}</span>${button('undo', '', { icon: '↶', title: tr('undo') })}${button('fit', tr('fit'))}${button('zoom-out', '', { icon: '−', title: tr('zoomOut') })}<span class="dc-zoom">${zoom}%</span>${button('zoom-in', '', { icon: '+', title: tr('zoomIn') })}${button('chat', tr('assistant'), { icon: ICON.ai, cls: chatOpen ? 'is-on' : '' })}</div>`; }
+      + `<div class="dc-top-side"><span class="dc-hint">${esc(tr('hint'))}</span>${button('undo', '', { icon: '↶', title: tr('undo') })}${button('fit', tr('fit'))}${button('zoom-out', '', { icon: '−', title: tr('zoomOut') })}<span class="dc-zoom">${zoom}%</span>${button('zoom-in', '', { icon: '+', title: tr('zoomIn') })}${button('ai-open', tr('assistant'), { icon: ICON.ai, cls: s.ai ? 'is-on' : '' })}</div>`; }
   const option = (value, label, current) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(label)}</option>`;
   function barMarkup(node) {
     const ins = inputs(node), value = result(node), busy = working(node), has = Boolean(media(node)), pictures = ins.filter(row => ['image', 'character'].includes(row.kind) && media(row)).length;
@@ -189,7 +215,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       + `<div class="dc-bar-row">${model}${ratio}${length}${start}<span class="dc-grow"></span>${run}</div>`;
   }
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
-    const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && !holds(node);
+    const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && !holds(node) && !s.ai?.cardIds.includes(node.id);
     if (!show) { bar.hidden = true; barKey = ''; return; }
     const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, node.mode, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length]);
     if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; }
@@ -206,19 +232,53 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // From a card: only what can take it. Into a card: only what it takes. On empty ground: anything.
     const kinds = !source ? ['text', 'image', 'video', 'audio'] : feeding ? ['image', 'video', 'audio'].filter(kind => TAKES[kind].includes(source.kind)) : ['text', 'image', 'video', 'audio'].filter(kind => TAKES[source.kind].includes(kind));
     const brings = feeding ? [] : [['upload', 'upload', 'upload'], ['library', 'library', 'library'], ['pick-character', 'characterPick', 'character']].filter(([name]) => !source || name === 'pick-character' ? !source || TAKES[source.kind].includes('character') : TAKES[source.kind].some(kind => ['image', 'video', 'audio'].includes(kind)));
-    menu.innerHTML = `<p class="dc-menu-title">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p>${kinds.map(kind => button('add', tr(kind), { icon: ICON[kind], value: kind, cls: 'dc-item' })).join('')}`
+    menu.innerHTML = (source ? '' : button('ask-here', tr('aiHere'), { icon: ICON.ai, cls: 'dc-item dc-item-ai' }) + '<div class="dc-sep"></div>') + `<p class="dc-menu-title">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p>${kinds.map(kind => button('add', tr(kind), { icon: ICON[kind], value: kind, cls: 'dc-item' })).join('')}`
       + (brings.length ? `<p class="dc-menu-title">${esc(tr('menuResource'))}</p>${brings.map(([name, label, icon]) => button(name, tr(label), { icon: ICON[icon], cls: 'dc-item' })).join('')}` : '');
     menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; }
+  function paintAi() { const box = host?.querySelector('[data-dc-ai]'); if (!box) return; const open = s.ai; if (!open || !s.board) { box.hidden = true; ai.key = ai.formKey = ''; return; }
+    if (box.hidden || !box.firstChild) { box.innerHTML = `<div class="dc-ai-head"><span class="dc-ai-mark">${ICON.ai}</span><span class="dc-ai-whom" data-dc-ai-whom></span>${button('ai-close', '', { icon: '✕', title: tr('aiClose'), cls: 'dc-ai-x' })}</div><div class="dc-ai-thread" data-dc-ai-thread hidden></div><div class="dc-ai-form" data-dc-ai-form></div>`; ai.key = ai.formKey = ''; }
+    const cards = open.cardIds.map(byId).filter(Boolean), turns = [...s.asks.items.filter(item => related(open, item)).slice(-4), ...s.asks.running.filter(item => related(open, item))];
+    const key = JSON.stringify([cards.map(node => [node.id, titleOf(node)]), turns.map(item => [item.id, item.status, item.say, item.error, (item.wants || []).length, (item.offer || []).length]), s.board.nodes.length]);
+    if (key !== ai.key) { ai.key = key; box.querySelector('[data-dc-ai-whom]').textContent = !cards.length ? tr('aiWhomNone') : cards.length === 1 ? titleOf(cards[0]) : tr('aiWhomMany', { name: titleOf(cards[0]), count: cards.length - 1 });
+      const thread = box.querySelector('[data-dc-ai-thread]'); thread.innerHTML = turns.map(aiTurn).join(''); thread.hidden = !turns.length; thread.scrollTop = thread.scrollHeight; tick(); }
+    const provider = aiProvider(), model = aiModel(provider), depth = aiDepth(provider, model), formKey = JSON.stringify([ai.providers?.map(row => row.id), provider?.id, model?.id, depth?.id, cards.length > 0]);
+    if (formKey !== ai.formKey) { ai.formKey = formKey; const form = box.querySelector('[data-dc-ai-form]'), kept = form.querySelector('[data-dc-ai-text]')?.value ?? open.text, focused = doc().activeElement?.matches?.('[data-dc-ai-text]');
+      form.innerHTML = `<textarea class="dc-ai-text" data-dc-ai-text rows="2" maxlength="4000" placeholder="${esc(tr(cards.length ? 'aiAskCard' : 'aiAskNew'))}"></textarea>`
+        + (!ai.providers ? `<p class="dc-note">${esc(tr('aiLooking'))}</p>` : !provider ? `<p class="dc-note is-bad">${esc(tr('aiNone'))}</p>`
+          : `<div class="dc-ai-foot"><select class="dc-select" data-dc-ai-choice="provider" aria-label="${esc(tr('aiWhich'))}" title="${esc(tr('aiWhich'))}">${ai.providers.map(row => option(row.id, aiName(row.id), provider.id)).join('')}</select>`
+            + `<select class="dc-select" data-dc-ai-choice="model" aria-label="${esc(tr('aiModel'))}" title="${esc(tr('aiModel'))}">${provider.models.map(row => option(row.id, row.name, model.id)).join('')}</select>`
+            + (depth ? `<select class="dc-select" data-dc-ai-choice="reasoning" aria-label="${esc(tr('aiDepth'))}" title="${esc(tr('aiDepth'))}">${model.reasoningEfforts.map(row => option(row.id, tr('aiDepthOption', { depth: DEPTHS.includes(row.id) ? tr('depth_' + row.id) : row.name }), depth.id)).join('')}</select>` : '')
+            + `<span class="dc-grow"></span>${button('ai-send', tr('aiSend'), { cls: 'dc-run' })}</div>`);
+      const area = form.querySelector('[data-dc-ai-text]'); area.value = kept; if (focused) area.focus(); }
+    box.hidden = false; }
+  // The cards an AI is working at show it, wherever the box is.
+  function paintAsking() { const busy = new Set(s.asks.running.flatMap(item => item.cardIds)); for (const [id, el] of els) el.classList.toggle('is-asking', busy.has(id)); }
+  async function sendAsk(words, use) { const open = s.ai, area = host.querySelector('[data-dc-ai-text]'), text = (words ?? area?.value ?? '').trim(), provider = aiProvider(), model = aiModel(provider), depth = aiDepth(provider, model); if (!open || !text || !provider) return;
+    await flush(); // the AI reads the canvas as it is saved
+    const data = await request(base() + '/ask', { text, cardIds: open.cardIds.filter(byId), ...(open.at && !open.cardIds.length ? { at: { x: Math.round(open.at[0]), y: Math.round(open.at[1]) } } : {}), ...(use ? { use } : {}), provider: provider.id, model: model?.id, reasoning: depth?.id });
+    if (!words && area?.isConnected) { area.value = ''; open.text = ''; } s.asks.running.push(data.ask); ai.key = ''; paintAi(); paintAsking(); placeAi(); schedule(true); }
+  // The box stands where it does not hide what it brings: under the cards it is about (in place of the making box; new
+  // cards land to their right), or left of the spot it was asked at (new cards land on the spot).
+  function placeAi() { const box = host?.querySelector('[data-dc-ai]'), open = s.ai; if (!box || !open || box.hidden) return;
+    const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), boxes = open.cardIds.map(id => geom.get(id)).filter(Boolean), hold = (value, low, high) => Math.max(low, Math.min(high, value)); let x, y;
+    if (boxes.length) { [x, y] = toScreen(Math.min(...boxes.map(item => item.x)), Math.max(...boxes.map(item => item.y + item.h))); y += 14; }
+    else if (open.at) { [x, y] = toScreen(...open.at); x -= box.offsetWidth + 24; }
+    else { x = width / 2 - box.offsetWidth / 2; y = height / 3; }
+    box.style.left = hold(x, 12, Math.max(12, width - box.offsetWidth - 12)) + 'px'; box.style.top = hold(y, 58, Math.max(58, height - box.offsetHeight - 12)) + 'px'; }
+  // Cards that are out of sight are brought into the middle of the screen.
+  function reveal(ids) { const boxes = ids.map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return; const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui();
+    const left = Math.min(...boxes.map(item => item.x)), top = Math.min(...boxes.map(item => item.y)), right = Math.max(...boxes.map(item => item.x + item.w)), bottom = Math.max(...boxes.map(item => item.y + item.h)), [a, b] = toScreen(left, top), [c, d] = toScreen(right, bottom);
+    if (a >= 12 && b >= 58 && c <= width - 12 && d <= height - 12) return; s.view.x = width / 2 - (left + right) / 2 * s.view.k; s.view.y = height / 2 - (top + bottom) / 2 * s.view.k; applyView(); topKey = ''; paintTop(); }
   // The floating parts follow the cards they belong to.
-  function place() { const tool = host?.querySelector('[data-dc-tool]'), bar = host?.querySelector('[data-dc-bar]'), boxes = [...s.picked].map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return;
+  function place() { placeAi(); const tool = host?.querySelector('[data-dc-tool]'), bar = host?.querySelector('[data-dc-bar]'), boxes = [...s.picked].map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return;
     const left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w));
     // Kept inside the screen: a card at the edge still has its tools and its making box in reach.
     const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), hold = (value, low, high) => Math.max(low, Math.min(high, value));
     if (tool) { const [x, y] = toScreen((left + right) / 2, top), half = tool.offsetWidth / 2; tool.style.left = hold(x, half + 12, Math.max(half + 12, width - half - 12)) + 'px'; tool.style.top = Math.max(y - 10, 58 + tool.offsetHeight) + 'px'; }
     if (bar && boxes.length === 1) { const [x, y] = toScreen(boxes[0].x, boxes[0].y + boxes[0].h); bar.style.left = hold(x, 12, Math.max(12, width - bar.offsetWidth - 12)) + 'px'; bar.style.top = hold(y + 14, 58, Math.max(58, height - bar.offsetHeight - 12)) + 'px'; } }
   function paintBlank() { const blank = host?.querySelector('[data-dc-blank]'); if (!blank) return; const show = Boolean(s.board) && !s.board.nodes.length && !s.menu; blank.hidden = !show;
-    if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video', 'audio'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}</div>`; }
-  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintMenu(); paintBlank(); place(); paintTop(); }
+    if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video', 'audio'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}${button('ai-open', tr('aiHere'), { icon: ICON.ai })}</div>`; }
+  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintMenu(); paintBlank(); paintAi(); paintAsking(); place(); paintTop(); }
 
   // --- what can be done on the canvas ------------------------------------------
   // A wire may not point back at what feeds it, and a text card takes nothing in.
@@ -308,14 +368,22 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'boards') { s.boardsOpen = !s.boardsOpen; s.menu = null; topKey = ''; paint(); if (s.boardsOpen) void request('/api/canvas/boards').then(data => { s.boards = data.items || []; topKey = ''; paintTop(); }, () => {}); return; }
     if (name === 'open') { s.boardsOpen = false; return openBoard(value); }
     if (name === 'new-board') { s.boardsOpen = false; return createBoard(); }
-    if (name === 'chat') { chatOpen = !chatOpen; try { storage?.setItem('awiw.director.canvas.chat', chatOpen ? '1' : '0'); } catch {} topKey = ''; paintChat(); return paintTop(); }
-    // The picked cards are handed to the AI by name and id; the person then says what to do with them.
-    if (name === 'ask') { const cards = [...s.picked].map(byId).filter(Boolean); if (!cards.length) return; if (!chatOpen) { chatOpen = true; try { storage?.setItem('awiw.director.canvas.chat', '1'); } catch {} topKey = ''; paintChat(); paintTop(); }
-      if (!chat.prefillMessage(tr('askPrefix', { cards: cards.map(node => `"${titleOf(node)}" (${node.id})`).join(', ') }) + '\n')) toast(tr('askBusy')); host.querySelector('[data-dc-chat] textarea')?.focus(); return; }
     if (name === 'fit') return fit();
     if (name === 'zoom-in' || name === 'zoom-out') return zoomAt(name === 'zoom-in' ? 1.25 : .8);
     if (name === 'undo') return undo();
     if (!s.board) return;
+    // AI, asked in place: at the picked cards, or at an empty spot.
+    if (name === 'ask') { const cards = [...s.picked].filter(byId); return cards.length ? openAi(cards) : undefined; }
+    if (name === 'ai-open') return s.ai && !s.ai.cardIds.length ? closeAi() : openAi([], s.board.nodes.length ? centre() : [0, 0]);
+    if (name === 'ask-here') return openAi([], s.menu?.at || centre());
+    if (name === 'ai-close') return closeAi();
+    if (name === 'ai-send') return sendAsk();
+    if (name === 'ai-stop' || name === 'ai-go') { await request(base() + (name === 'ai-go' ? '/ask-go' : '/ask-stop'), { askId: value }); return schedule(true); }
+    if (name === 'ai-use') { const [askId, assetId] = value.split('|'), item = s.asks.items.find(row => row.id === askId)?.offer?.find(row => row.assetId === assetId); return item ? sendAsk(tr('aiUseText'), [assetId]) : undefined; }
+    if (['ai-show', 'ai-restore', 'ai-again'].includes(name)) { const item = s.asks.items.find(row => row.id === value); if (!item) return;
+      if (name === 'ai-again') { const area = host.querySelector('[data-dc-ai-text]'); if (area) { area.value = item.text; if (s.ai) s.ai.text = item.text; area.focus(); } return; }
+      if (name === 'ai-restore') { checkpoint(); for (const row of item.changed || []) { const node = byId(row.id); if (!node) continue; for (const [key, was] of Object.entries(row.was || {})) { if (was === null) delete node[key]; else node[key] = was; } } touch(); return paint(true); }
+      const ids = [...new Set([...(item.added || []), ...(item.made || [])])].filter(byId); s.picked = new Set(ids); paint(); return reveal(ids); }
     if (name === 'add') { const from = s.menu?.from, source = from && byId(from.id), at = source && !s.menu.at ? beside(source, from.side, value) : s.menu.at; return addNode(value, at, { from }); }
     if (name === 'upload') return chooseFiles(s.menu?.at || (s.menu?.from ? beside(byId(s.menu.from.id), s.menu.from.side, 'image') : centre()), s.menu?.from || null);
     if (name === 'library' || name === 'pick-character') return openPicker(name === 'library' ? 'library' : 'character');
@@ -339,9 +407,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     touch(); paint(); }
 
   // --- boards -------------------------------------------------------------------
-  function show(board) { s.board = board; s.picked = new Set(); s.wire = ''; s.menu = null; s.history = []; s.dirty = false; copies = {}; for (const el of els.values()) el.remove(); els.clear(); geom.clear(); barKey = toolKey = topKey = '';
+  function show(board) { s.board = board; s.ai = null; s.asks = { items: board.asks || [], running: [] }; ai.sig = ai.key = ''; s.picked = new Set(); s.wire = ''; s.menu = null; s.history = []; s.dirty = false; copies = {}; for (const el of els.values()) el.remove(); els.clear(); geom.clear(); barKey = toolKey = topKey = '';
     try { storage?.setItem('awiw.director.canvas.v1', board.id); } catch {}
-    paint(true); fit(); schedule(); void loadRecipes(); paintChat(); }
+    paint(true); fit(); schedule(); void loadRecipes(); }
   async function openBoard(id) { try { await flush(); show(await request('/api/canvas/boards/' + encodeURIComponent(id))); } catch (error) { report(error); } }
   async function createBoard() { try { await flush(); if (!s.environments.length) throw new Error(tr('noEnvironment'));
       const binding = newComposerEnvironment(s.environments), board = await request('/api/canvas/boards', { name: tr('boardName', { number: s.boards.length + 1 }), environmentId: binding.environmentId, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}) });
@@ -357,13 +425,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const first = s.boards.find(row => row.id === wanted) || s.boards[0];
     if (first) await openBoard(first.id); else await createBoard(); topKey = ''; paintTop(); }
   // While something is being made the canvas asks often; otherwise rarely.
-  function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length;
+  function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length || s.asks.running.length;
     timer = setTimeout(async () => { try { const id = s.board.id, before = JSON.stringify([s.board.results, s.board.state]), data = await request(base() + '/state');
-        if (s.board?.id === id) { absorb(data); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick();
+        if (s.board?.id === id) { absorb(data); const sig = JSON.stringify(data.asks || null); if (sig !== ai.sig) { ai.sig = sig; void loadAsks().catch(() => {}); } if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick();
           // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
           if (Number.isInteger(data.layoutRevision) && data.layoutRevision !== s.board.layoutRevision && !s.dirty && !saving && !s.drag) await reloadBoard(); } } catch (error) { if (error?.name === 'AbortError') return; }
       schedule(); }, soon ? 400 : busy ? pollMs : pollMs * 4); }
-  function tick() { const active = s.board?.state?.active; if (!active || !host) return; const label = els.get(active.nodeId)?.querySelector('[data-dc-clock]');
+  function tick() { if (!host) return; for (const el of host.querySelectorAll('[data-dc-ai-clock]')) el.textContent = clock(Math.max(0, (Date.now() - Date.parse(el.dataset.dcAiClock)) / 1000));
+    const active = s.board?.state?.active; if (!active) return; const label = els.get(active.nodeId)?.querySelector('[data-dc-clock]');
     if (label) label.textContent = `${tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(active.startedAt)) / 1000))}`; }
 
   // --- hands: mouse, keys, wheel ------------------------------------------------
@@ -393,7 +462,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       box.style.left = Math.min(drag.from[0], to[0]) + 'px'; box.style.top = Math.min(drag.from[1], to[1]) + 'px'; box.style.width = Math.abs(to[0] - drag.from[0]) + 'px'; box.style.height = Math.abs(to[1] - drag.from[1]) + 'px'; drag.to = to; } }
   function up(event) { const drag = s.drag; if (!drag) return; s.drag = null; viewport()?.classList.remove('is-panning');
     if (drag.kind === 'move') { if (drag.moved) touch(); else if (drag.narrow) s.picked = new Set([drag.card]); }
-    else if (drag.kind === 'pan') { if (!drag.moved) { s.picked = new Set(); s.wire = ''; } }
+    else if (drag.kind === 'pan') { if (!drag.moved) { s.picked = new Set(); s.wire = ''; if (s.ai && !host.querySelector('[data-dc-ai-text]')?.value.trim()) { s.ai = null; topKey = ''; } } }
     else if (drag.kind === 'marquee') { host.querySelector('[data-dc-marquee]').hidden = true; if (drag.to) { const a = [(Math.min(drag.from[0], drag.to[0]) - s.view.x) / s.view.k, (Math.min(drag.from[1], drag.to[1]) - s.view.y) / s.view.k], b = [(Math.max(drag.from[0], drag.to[0]) - s.view.x) / s.view.k, (Math.max(drag.from[1], drag.to[1]) - s.view.y) / s.view.k];
         s.picked = new Set([...geom.entries()].filter(([, box]) => box.x < b[0] && box.x + box.w > a[0] && box.y < b[1] && box.y + box.h > a[1]).map(([id]) => id)); s.wire = ''; } }
     else if (drag.kind === 'wire') { const screen = local(event.clientX, event.clientY), other = doc().elementFromPoint(event.clientX, event.clientY)?.closest?.('.dc-node')?.dataset.id;
@@ -413,10 +482,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (event.target.closest('.dc-node,[data-dc-wire]')) return;
     openMenu(local(event.clientX, event.clientY), toCanvas(event.clientX, event.clientY)); }
   function keys(event) { if (!host || !s.board) return; const typing = event.target.closest?.('textarea,input,select,[contenteditable="true"]'), mod = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
+    if (typing?.matches('[data-dc-ai-text]')) { if (event.key === 'Escape') { event.preventDefault(); closeAi(); } else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void sendAsk().catch(report); } return; }
     if (typing) { if (event.key === 'Escape') { typing.blur(); if (s.picker) { s.picker = null; paintPicker(); } } if (event.key === 'Enter' && mod && typing.matches('[data-dc-prompt]')) { event.preventDefault(); void run([...s.picked][0]).catch(report); } return; }
-    if (!host.contains(event.target) && event.target !== doc().body || event.target.closest?.('[data-dc-chat]')) return;
+    if (!host.contains(event.target) && event.target !== doc().body) return;
     if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removePicked(); }
-    else if (event.key === 'Escape') { s.picker = null; paintPicker(); s.menu = null; s.boardsOpen = false; s.picked = new Set(); s.wire = ''; topKey = ''; paint(); }
+    else if (event.key === 'Escape') { s.picker = null; paintPicker(); s.menu = null; s.boardsOpen = false; s.ai = null; s.picked = new Set(); s.wire = ''; topKey = ''; paint(); }
     else if (mod && key === 'z') { event.preventDefault(); undo(); } else if (mod && key === 'd') { event.preventDefault(); duplicatePicked(); } else if (mod && key === 'g') { event.preventDefault(); groupPicked(); }
     else if (mod && key === 'a') { event.preventDefault(); s.picked = new Set(s.board.nodes.map(node => node.id)); paint(); } }
 
@@ -424,7 +494,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
     host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
-      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div></div></div><aside class="dc-chat" data-dc-chat hidden><div class="dc-chat-host" data-dc-chat-host></div></aside>`
+      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div></div></div>`
       + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
     const port = viewport();
     port.addEventListener('pointerdown', down, options); doc().addEventListener('pointermove', move, options); doc().addEventListener('pointerup', up, options); doc().addEventListener('pointercancel', up, options);
@@ -435,10 +505,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       if (target.matches('[data-dc-text]') && node) { node.text = target.value; growText(target); measure(); paintWires(); place(); touch(); }
       else if (target.matches('[data-dc-prompt]') && node) { node.prompt = target.value; touch(); }
       else if (target.matches('[data-dc-lyrics]') && node) { node.lyrics = target.value; touch(); }
+      else if (target.matches('[data-dc-ai-text]') && s.ai) s.ai.text = target.value;
       else if (target.matches('[data-dc-search]') && s.picker) { s.picker.q = target.value.slice(0, 120); s.picker.offset = 0; clearTimeout(searchTimer); searchTimer = setTimeout(() => void loadPicker(), 350); }
       else if (target.matches('[data-dc-rename]') && s.board) { s.board.name = target.value.slice(0, 120) || s.board.name; const row = s.boards.find(item => item.id === s.board.id); if (row) row.name = s.board.name; touch(); } }, options);
     host.addEventListener('change', event => { const target = event.target;
-      if (target.matches('[data-dc-field]')) field(target);
+      if (target.matches('[data-dc-field]')) field(target); else if (target.matches('[data-dc-ai-choice]')) chooseAi(target);
       else if (target.matches('[data-dc-file]')) { const wanted = pendingUpload || { at: centre(), from: null }, files = [...target.files]; pendingUpload = null; target.value = ''; void addFiles(files, wanted.at, wanted.from); } }, options);
     // The real size of a picture or video is known once it has loaded; the card then takes its shape.
     const sized = event => { const target = event.target; if (!target.matches?.('.dc-media')) return; const node = byId(target.closest('.dc-node')?.dataset.id), size = [target.naturalWidth || target.videoWidth, target.naturalHeight || target.videoHeight];
@@ -447,10 +518,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     port.addEventListener('dragover', event => { if ([...event.dataTransfer?.types || []].includes('Files')) event.preventDefault(); }, options);
     port.addEventListener('drop', event => { const files = event.dataTransfer?.files; if (!files?.length || !s.board) return; event.preventDefault(); void addFiles(files, toCanvas(event.clientX, event.clientY)); }, options);
     view.addEventListener('resize', () => place(), options);
+    const beat = view.setInterval(tick, 1000); events.signal.addEventListener('abort', () => view.clearInterval(beat));
     applyView(); await refresh();
   }
   function unmount() { ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
-    if (chatMounted) { chat.unmount(); chatMounted = false; }
-    events?.abort(); events = null; controller = null; host = null; els.clear(); geom.clear(); barKey = toolKey = topKey = ''; s.drag = null; s.menu = null; s.picker = null; s.boardsOpen = false; clearTimeout(searchTimer); }
+    events?.abort(); events = null; controller = null; host = null; els.clear(); geom.clear(); barKey = toolKey = topKey = ''; s.drag = null; s.menu = null; s.picker = null; s.ai = null; s.boardsOpen = false; clearTimeout(searchTimer); }
   return { mount, unmount };
 }

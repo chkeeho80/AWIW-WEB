@@ -22,7 +22,10 @@ registerMessages('directorCanvas', {
     menuAdd: 'Add a card', menuNext: 'Make from this card', menuInput: 'Put into this card', menuResource: 'Bring in', upload: 'Upload',
     blankTitle: 'An empty canvas', blankText: 'Put a card anywhere. Wire cards together and each picture or video is made from what goes into it.',
     fileKind: 'Use a PNG, JPEG or WebP picture, an MP4 or WebM video, or a WAV, MP3 or FLAC sound.', changedElsewhere: 'This canvas was changed in another window, so it was opened again as it is now.',
-    assistant: 'AI', askAi: 'Ask AI', askPrefix: 'About these cards: {cards}', askBusy: 'There is already a message being written in the chat.', cannotWire: 'These two cards cannot be wired that way.',
+    assistant: 'AI', askAi: 'AI', aiHere: 'Ask AI here', aiWhomNone: 'Something new, right here', aiWhomMany: '{name} and {count} more', aiAskCard: 'What should happen with this? e.g. keep the framing, make it daytime', aiAskNew: 'What should be made? e.g. a rainy alley scene in three pictures',
+    aiSend: 'Send', aiStop: 'Stop', aiClose: 'Close', aiThinking: 'Thinking', aiTook: '{seconds}s', aiShow: 'Show the {count} new cards', aiRestore: 'Put back as it was', aiAgain: 'Write again', aiSkipped: '{count} steps could not be taken here and were left out.', aiStopped: 'Stopped.', aiFailed: 'The AI could not answer.',
+    aiLooking: 'Looking for the AIs you are signed in to…', aiNone: 'No AI is ready. Sign in to Claude or Codex in SYNAVIQUE first.', aiWhich: 'Which AI', aiModel: 'Model', aiDepth: 'How deeply it thinks', aiDepthOption: 'Thinking: {depth}', depth_low: 'light', depth_medium: 'normal', depth_high: 'deep', depth_xhigh: 'deeper', depth_max: 'deepest', depth_ultra: 'ultra',
+    aiLooked: 'Searched your library for {words} and looked at {count} items.', aiLookedNone: 'Searched your library for {words} and found nothing.', aiUse: 'Use this', aiUseText: 'Use this one.', aiWants: 'The AI wants to do this. Shall it?', aiGo: 'Yes, do it', aiNo: 'No', aiWantRemove: 'Remove the card "{title}"', aiWantUnwire: 'Cut the wire from "{from}" to "{to}"', aiWantSet: 'Change the card "{title}"', cannotWire: 'These two cards cannot be wired that way.',
   },
   ko: {
     canvas: '캔버스', text: '글', image: '그림', video: '영상', audio: '소리', character: '캐릭터', voice: '목소리', music: '음악', group: '묶음', error: '문제가 생겼습니다. 다시 해 보세요.', loading: '캔버스를 여는 중…',
@@ -45,6 +48,9 @@ registerMessages('directorCanvas', {
     menuAdd: '카드 추가', menuNext: '이 카드로 만들기', menuInput: '이 카드에 넣기', menuResource: '가져오기', upload: '올리기',
     blankTitle: '빈 캔버스', blankText: '아무 곳에나 카드를 놓으세요. 카드를 선으로 이으면 그림과 영상은 이어진 것으로 만들어집니다.',
     fileKind: 'PNG, JPEG, WebP 그림, MP4, WebM 영상, WAV, MP3, FLAC 소리를 써 주세요.', changedElsewhere: '다른 창에서 이 캔버스가 바뀌어서 지금 상태로 다시 열었습니다.',
-    assistant: 'AI', askAi: 'AI에게', askPrefix: '이 카드들에 대해: {cards}', askBusy: '채팅창에 이미 쓰던 메시지가 있습니다.', cannotWire: '이 두 카드는 그렇게 이을 수 없습니다.',
+    assistant: 'AI', askAi: 'AI', aiHere: '여기서 AI에게 맡기기', aiWhomNone: '여기에 새로 만들기', aiWhomMany: '{name} 외 {count}장', aiAskCard: '이걸로 무엇을 할까요? 예: 구도는 두고 낮으로 바꿔줘', aiAskNew: '무엇을 만들까요? 예: 비 오는 골목 장면을 그림 세 장으로',
+    aiSend: '보내기', aiStop: '멈추기', aiClose: '닫기', aiThinking: '생각하는 중', aiTook: '{seconds}초', aiShow: '새 카드 {count}장 보기', aiRestore: '원래대로 되돌리기', aiAgain: '다시 쓰기', aiSkipped: '{count}가지는 여기서 할 수 없는 일이라 건너뛰었어요.', aiStopped: '멈췄어요.', aiFailed: 'AI가 답하지 못했어요.',
+    aiLooking: '로그인된 AI를 찾는 중…', aiNone: '쓸 수 있는 AI가 없어요. 시나비크에서 Claude나 Codex에 먼저 로그인해 주세요.', aiWhich: '어떤 AI', aiModel: '모델', aiDepth: '생각 깊이', aiDepthOption: '생각 {depth}', depth_low: '가볍게', depth_medium: '보통', depth_high: '깊게', depth_xhigh: '더 깊게', depth_max: '가장 깊게', depth_ultra: '울트라',
+    aiLooked: '보관함에서 {words}(으)로 찾아 {count}개를 살펴봤어요.', aiLookedNone: '보관함에서 {words}(으)로 찾아봤지만 나온 게 없었어요.', aiUse: '이걸로', aiUseText: '이걸로 해줘.', aiWants: 'AI가 이렇게 하려고 해요. 그렇게 할까요?', aiGo: '네, 그렇게 해요', aiNo: '아니요', aiWantRemove: '"{title}" 카드 지우기', aiWantUnwire: '"{from}"에서 "{to}"로 가는 선 끊기', aiWantSet: '"{title}" 카드 바꾸기', cannotWire: '이 두 카드는 그렇게 이을 수 없습니다.',
   },
 });
