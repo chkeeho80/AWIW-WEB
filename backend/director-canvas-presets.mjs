@@ -131,6 +131,21 @@ const mv = {
     'Videos only when the person asks: one at a time, in the order of the song, each looked at before the next. Look at each as the rules ask: does it begin on its picture; does it stay in its place; in a performance cut, is the singer at their spot with the mouth seen and moving through the lines; in an image cut, is every mouth closed and still in every moment; and next to the last moment of the cut before it — is this a cut to another view, as planned, and not the same view jumping? A video that fails is made again (its words made plainer first); a cut that cannot be made to work is changed in the list. After the last one, the joining card.',
     'A video in which someone sings cannot be listened to for words — what is heard is the song. Whether the mouth follows the song exactly is for the person to judge, and "say" tells them so.',
   ].join('\n'); },
+  // The cuts as they stand on the canvas, counted against their song: asked whenever a request has touched them.
+  count(board) {
+    const find = id => board.nodes.find(node => node.id === id), earlier = node => board.results?.[node.id]?.earlier === true, into = node => board.wires.filter(wire => wire.to === node.id).map(wire => find(wire.from)).filter(Boolean), problems = [];
+    for (const card of board.nodes.filter(node => node.kind === 'audio' && node.mode === 'music' && board.songs?.[node.id])) {
+      const cuts = board.wires.filter(wire => wire.from === card.id).map(wire => find(wire.to)).filter(node => node?.kind === 'video' && node.mode !== 'join' && Number.isFinite(node.at) && !earlier(node)).sort((one, two) => one.at - two.at);
+      if (!cuts.length) continue;
+      problems.push(...lintSongCuts(cuts.map(node => ({ title: node.title, at: node.at, seconds: node.seconds, sing: node.sing === true })), board.songs[card.id]));
+      const first = node => into(node).find(row => (row.kind === 'image' || row.kind === 'video') && !earlier(row));
+      cuts.forEach((node, index) => { const mine = first(node), before = cuts[index - 1];
+        if (mine && before && first(before)?.id === mine.id) problems.push(`${node.title || node.at} begins on the same picture as the cut before it (${before.title || before.at}): the same view twice in a row is a jump. Give it a picture of its own from another place or another distance and side, or let it continue the video before it.`); });
+      for (const join of board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && !earlier(node) && into(node).some(row => row.id === card.id))) { const taken = new Set(into(join).map(row => row.id)), missing = cuts.filter(node => !taken.has(node.id));
+        if (missing.length) problems.push(`The joining card "${join.title}" does not take ${missing.length === 1 ? 'one cut' : missing.length + ' cuts'} (${missing.slice(0, 4).map(node => node.title || node.at).join(', ')}): wire every cut video into it.`); }
+    }
+    return problems.slice(0, 12);
+  },
   // What can be counted against the song before anything is laid out.
   lint(answer, board) {
     const cuts = answer.steps.filter(step => step.op === 'add' && step.kind === 'video' && step.mode !== 'join' && Number.isFinite(step.at)), wired = cuts.flatMap(step => Array.isArray(step.from) ? step.from : []);

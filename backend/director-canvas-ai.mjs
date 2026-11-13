@@ -302,6 +302,17 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
           answer = await think(); plan = guardCanvasAiSteps(answer, { board: owned(id), picked: own, characters, found, directing: round > 0 }); if (plan.risky.length) throw error; entry.say = answer.say; if (!round) entry.offer = plan.offer; }
       }
       entry.added.push(...done.added); entry.changed.push(...plan.changed); entry.skipped += plan.skipped;
+      // What a preset can count is counted again whenever a request has touched the cuts: what does not fit is said, and put right before anything is made.
+      const count = CANVAS_PRESETS[owned(id).preset?.id]?.count, touches = op => ['remove', 'wire', 'unwire'].includes(op.op) || op.op === 'add' && op.kind === 'video' || op.op === 'set' && plain(op.fields) && ['at', 'sing', 'seconds'].some(key => op.fields[key] !== undefined);
+      for (let tries = 0; count && tries < 2 && plan.ops.some(touches); tries += 1) { const problems = count(owned(id)); if (!problems.length) break;
+        const held = more; entry.status = 'checking';
+        more += `\n\nYour previous answer was: ${JSON.stringify(answer)}\nIts steps are on the canvas now. Counted against the song, ${problems.length === 1 ? 'one thing does' : problems.length + ' things do'} not fit:\n- ${problems.join('\n- ')}\nPut ${problems.length === 1 ? 'it' : 'them'} right: answer with the JSON of the further steps only — the cards exist now, so change them by their ids and do not add them again — with "say", "make" and "watch" as they should stand in the end.`;
+        const next = await quiet(think, null); more = held; entry.controller.signal.throwIfAborted(); entry.status = 'thinking'; if (!next?.steps.length) break;
+        const fix = guardCanvasAiSteps(next, { board: owned(id), picked: [...own, ...done.added], characters, found, directing: true }); if (fix.risky.length) break;
+        let put = { refs: {}, added: [] }; try { if (fix.ops.length) put = await apply(id, { ops: fix.ops }); } catch (error) { if (error?.code !== 'canvas_step_refused') throw error; break; }
+        done = { refs: { ...done.refs, ...put.refs }, added: [...done.added, ...put.added] }; entry.added.push(...put.added); entry.changed.push(...fix.changed); entry.skipped += fix.skipped;
+        if (next.fixed?.length) entry.fixed = [...new Set([...entry.fixed, ...next.fixed])].slice(0, 12);
+        answer = next; plan = { ...fix, ops: [...plan.ops, ...fix.ops] }; entry.say = next.say; }
       // A canvas laid out by a preset remembers which, so that whoever goes on with it is told its rules again.
       if (!round && entry.preset && done.added.length) await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options }; }));
       for (const row of plan.checks) { const node = owned(id).nodes.find(item => item.id === row.id); entry.checks = [...entry.checks.filter(item => item.id !== row.id), { id: row.id, title: node?.title || '', ok: row.ok, note: row.note }].slice(-80); }
