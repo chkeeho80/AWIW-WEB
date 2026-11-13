@@ -26,4 +26,7 @@
 .ev-upscale-advanced .ev-upscale-field { margin-top:12px; }
 .ev-upscale-field > span { display:flex;justify-content:space-between;color:var(--muted); }
 .ev-upscale-field select { width:100%;min-width:0;min-height:34px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--input,var(--background));color:var(--ink);font:inherit; }
-.ev-upscale-preview { border-color:var(--accent)!important;color:var(--accent);font-size:12px; }
+.ev-upscale-output-actions { display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
+.ev-upscale-output-actions small { font-size:11px;opacity:.75;font-variant-numeric:tabular-nums;white-space:nowrap; }
+.ev-upscale-output-actions > .button { min-width:0;font-size:12px; }
+.ev-upscale-preview { font-size:12px; }
