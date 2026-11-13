@@ -25,7 +25,7 @@ const short = (value, max) => typeof value === 'string' ? value.slice(0, max) : 
 // How work with an order is directed. This is the difference between making a batch and directing: nothing is made
 // from something nobody looked at, and every card is judged next to what it follows.
 export const CONTINUITY = [
-  'People: is everyone who is in the scene at that moment there — also the ones the shot is not about — each on the side and at the distance the notes say, in the same clothes, holding the same things in the same hands and carrying them on the same side (a bag stays on its shoulder; seen from the front, a person\'s left is on the right of the picture), as wet or dry as before? Has anyone appeared, vanished or come nearer without it being shown?',
+  'People: is everyone who is in the scene at that moment there — also the ones the shot is not about — each on the side and at the distance the notes say, each the person their character picture shows (the same face; hair of the same length and cut), in the same clothes, holding the same things in the same hands and carrying them on the same side (a bag stays on its shoulder; seen from the front, a person\'s left is on the right of the picture), as wet or dry as before? Has anyone appeared, vanished or come nearer without it being shown?',
   'Posture: someone who sat still sits and someone who stood still stands, unless a shot shows them get up or sit down. Compare the first moment with where the video before really ended.',
   'The place: hold it against the picture of the place as it was first made. Is every fixed thing still there, of the same kind and in the same spot — the furniture (a bench without a back does not grow one), the structures (a shelter, its posts and glass), what stands behind (the same buildings, the same street; no road where there was a wall)?',
   'Sense: does what happens make sense in the world? A vehicle stays on the road and goes where a real one would; things do not pass through each other; nobody does what a person there would not do (opening an umbrella while sitting under a roof; turning a phone\'s screen to the camera for no one).',
@@ -229,6 +229,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
       if (source && shownNow.length < 6) { const before = await shown(await quiet(() => source.kind === 'video' ? readStrip(board, source) : readPicture(board, source), null), entry);
         if (before) { shownNow.push({ label: label(source), ...before }); line += ` What it was made from: Image ${shownNow.length} = ${label(source)}${source.kind === 'video' ? ' (six moments, from its start to its end)' : ''}.`; } }
       await anchor(source);
+      // Who is in it: the character wired into it, as their own picture shows them. Looked at only against the pictures around
+      // it, a person can become someone else — shorter hair, a fringe, another face — while the clothes stay right.
+      const person = into(node.id).find(row => row?.kind === 'character' && row.pictures?.length);
+      if (person && shownNow.length < 6) { const face = await shown(await quiet(() => readPicture(board, person), null), entry);
+        if (face) { shownNow.push({ label: label(person), ...face }); line += ` Who is in it: Image ${shownNow.length} = ${label(person)} as their own picture shows them (the clothes there are only reference clothes). The person in the picture has to BE this person: the same face, and the same hair — its length, its cut, its colour, a fringe or none. Hair of another length or cut is another person: make it again.`; } }
       if (result.again) line += ` (Made again ${result.again} time${result.again > 1 ? 's' : ''} already${result.again >= REDO ? ': it cannot be made again — if it is still off, say so in its check and go on' : ''}.)`;
       told.push(line);
     }
