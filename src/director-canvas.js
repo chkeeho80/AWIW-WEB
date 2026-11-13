@@ -312,7 +312,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         + `<div class="dc-bar-row"><select class="dc-select" data-dc-field="mode" aria-label="${esc(tr('soundKind'))}">${option('voice', tr('voice'), node.mode || 'voice')}${option('music', tr('music'), node.mode || 'voice')}</select>`
         + (music ? `<select class="dc-select" data-dc-field="seconds" aria-label="${esc(tr('length'))}">${[30, 60, 120, 180].map(n => option(n, tr('seconds', { n }), node.seconds || 60)).join('')}</select>`
           : `<select class="dc-select" data-dc-field="voiceId" aria-label="${esc(tr('voice'))}">${option('', tr('voiceDefault'), node.voiceId || '')}${s.voices.map(row => option(row.id, row.label, node.voiceId || '')).join('')}</select>`)
-        + `<span class="dc-grow"></span>${lib}${run}</div>`; }
+        + `<span class="dc-grow"></span>${lib}${music && value?.status === 'done' && s.board.preset?.id === 'mv' && !s.board.nodes.some(row => row.kind === 'video') && !s.asks.running.length ? button('songs-more', tr('songsMore'), { cls: 'dc-ghost', title: tr('songsMoreHint') }) + button('song-go', tr('songGo'), { cls: 'dc-run', value: node.id, title: tr('songGoHint') }) : ''}${run}</div>`; }
     const way = node.kind === 'video' ? `<select class="dc-select" data-dc-field="mode" aria-label="${esc(tr('makeWay'))}" title="${esc(tr('makeWay'))}">${option('make', tr('modeMake'), node.mode === 'join' ? 'join' : 'make')}${option('join', tr('modeJoin'), node.mode === 'join' ? 'join' : 'make')}</select>` : '';
     // A joining card makes nothing new: the videos wired into it play one after another, in the order shown here.
     if (node.mode === 'join' && node.kind === 'video') { const clips = ins.filter(row => row.kind === 'video'), beds = ins.filter(row => row.kind === 'audio');
@@ -335,7 +335,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
     const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && (!holds(node) || node.kind === 'character') && !s.ai?.cardIds.includes(node.id);
     if (!show) { bar.hidden = true; barKey = ''; return; }
-    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, node.mode, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.skip, value?.earlier, node.titled, node.subtitled, keptOf(value)]);
+    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, node.mode, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.skip, value?.earlier, node.titled, node.subtitled, keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video')]);
     if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; }
   function paintTools() { const tool = host?.querySelector('[data-dc-tool]'); if (!tool) return;
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
@@ -503,6 +503,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'open') { s.boardsOpen = false; return openBoard(value); }
     if (name === 'new-board') { s.boardsOpen = false; return createBoard(); }
     if (name === 'fit') return fit();
+    // A music video begins with the song the person chose: the chosen card goes with the request to go on; or three other songs are asked for.
+    if (name === 'song-go') { openAi([value], centre()); await loadAis(); return sendAsk(tr('songGoAsk')); }
+    if (name === 'songs-more') { openAi([], centre()); await loadAis(); return sendAsk(tr('songsMoreAsk')); }
     // Tidying: the first press only counts what is not used; the second, within a short while, sends it to the Recycle Bin.
     if (name === 'tidy') { void flush().then(() => request(base() + '/clear', {})).then(data => { const found = data?.found || {}; if (!found.cards && !found.files) { s.tidy = null; toast(tr('tidyNone')); } else { s.tidy = { at: Date.now(), cards: found.cards, files: found.files }; toast(tr('tidyFound', found)); setTimeout(() => paintTop(), 20500); } paintTop(); }).catch(report); return; }
     if (name === 'tidy-go') { s.tidy = null; paintTop(); void flush().then(() => request(base() + '/clear', { confirm: true })).then(data => { toast(tr('tidyDone', data?.cleared || { cards: 0, files: 0 })); return reloadBoard(); }).catch(report); return; }
