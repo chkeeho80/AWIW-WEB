@@ -1,0 +1,68 @@
+// What a canvas made belongs to that canvas. The library is told so, and keeps those things out of its general
+// list until one is kept ("Save to Assets"); the canvas stays the place where they are seen and worked with.
+// This reads the saved canvases from disk, so it works whether or not the canvas feature has been opened.
+import { readdir, readFile, stat, writeFile, rename } from 'node:fs/promises';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+
+const PROMPT = /^[A-Za-z0-9_-]{1,100}$/, ASSET = /^[A-Za-z0-9_-]{1,200}$/;
+export const CANVAS_MADE = 'canvas-made', CANVAS_KEPT = 'canvas-kept';
+
+// Every job a canvas started: what stands on its cards (earlier takes too) and the takes it tried and passed over.
+export function canvasPromptIds(board) {
+  const ids = new Set(Array.isArray(board?.made) ? board.made : []);
+  for (const result of Object.values(board?.results || {})) if (result && typeof result.promptId === 'string') ids.add(result.promptId);
+  return [...ids].filter(id => typeof id === 'string' && PROMPT.test(id));
+}
+export const canvasKeptIds = board => [...new Set(Object.values(board?.kept || {}))].filter(id => typeof id === 'string' && ASSET.test(id));
+
+export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, assetsAtFiles, signaturesOf, now = Date.now }) {
+  const boardRoot = join(directory, 'boards'), bookPath = join(directory, 'made-files.json'), held = new Map();
+  let book = null, saving = Promise.resolve(), memo = null;
+  // Where the output files of a job are is written down once known: the app forgets old jobs, the canvas must not.
+  async function openBook() { if (book) return book; try { const value = JSON.parse(await readFile(bookPath, 'utf8')); book = value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { book = {}; } return book; }
+  const saveBook = () => { const text = JSON.stringify(book); saving = saving.then(async () => { const temp = bookPath + '.' + process.pid + '.tmp'; await writeFile(temp, text); await rename(temp, bookPath); }).catch(() => {}); return saving; };
+  const safe = file => { const name = String(file.subfolder || '').replaceAll('\\', '/').split('/').filter(Boolean).concat(file.filename).join('/'), full = resolve(outputDirectory, name), inside = relative(outputDirectory, full);
+    return inside && !inside.startsWith('..') && !isAbsolute(inside) ? name : null; };
+  async function filesOf(environmentId, promptIds) {
+    const known = await openBook(), missing = promptIds.filter(id => !known[environmentId + '/' + id]);
+    if (missing.length) { const found = await outputFilesOf(environmentId, missing); let changed = false;
+      missing.forEach((id, at) => { const files = (found?.[at] || []).flatMap(file => { const name = safe(file); return name ? [[file.index, name]] : []; }); if (files.length) { known[environmentId + '/' + id] = files; changed = true; } });
+      if (changed) await saveBook(); }
+    return promptIds.map(id => known[environmentId + '/' + id] || []);
+  }
+  async function boards() {
+    let names = []; try { names = (await readdir(boardRoot)).filter(name => name.endsWith('.json')); } catch { return { list: [], stamp: '' }; }
+    const list = [], stamps = [];
+    for (const name of names.sort()) { const path = join(boardRoot, name);
+      try { const info = await stat(path), before = held.get(name);
+        if (!before || before.mtimeMs !== info.mtimeMs || before.size !== info.size) { const board = JSON.parse(await readFile(path, 'utf8'));
+          if (typeof board?.id !== 'string' || typeof board.environmentId !== 'string') continue;
+          held.set(name, { mtimeMs: info.mtimeMs, size: info.size, board: { id: board.id, environmentId: board.environmentId, prompts: canvasPromptIds(board), kept: canvasKeptIds(board) } }); }
+      } catch { /* A canvas being written right now is read as it was a moment ago. */ }
+      const row = held.get(name); if (row) { list.push(row.board); stamps.push(name + ':' + row.mtimeMs + ':' + row.size); } }
+    for (const name of held.keys()) if (!names.includes(name)) held.delete(name);
+    return { list, stamp: stamps.join('|') };
+  }
+  // The rows the library reads: one for each thing a canvas made, and one more for each that was kept.
+  async function links() {
+    const { list, stamp } = await boards();
+    if (memo && memo.stamp === stamp && now() - memo.at < 20000) return memo.rows;
+    const made = [], kept = [];
+    for (const board of list) { const files = await filesOf(board.environmentId, board.prompts);
+      for (const rows of files) for (const [, name] of rows) made.push({ workId: board.id, path: resolve(outputDirectory, name) });
+      for (const assetId of board.kept) kept.push({ workId: board.id, assetId }); }
+    const found = made.length ? await assetsAtFiles(made.map(row => row.path)) : [], rows = [];
+    made.forEach((row, at) => { const asset = found[at]; if (asset) rows.push({ assetId: asset.assetId, signature: asset.signature, workId: row.workId, role: CANVAS_MADE, generated: true, final: false, proof: 'director-canvas-made-v1' }); });
+    const signatures = kept.length ? await signaturesOf([...new Set(kept.map(row => row.assetId))]) : new Map();
+    for (const row of kept) { const signature = signatures.get(row.assetId); if (signature) rows.push({ assetId: row.assetId, signature, workId: row.workId, role: CANVAS_KEPT, generated: true, final: true, proof: 'director-canvas-kept-v1' }); }
+    memo = { stamp, at: now(), rows }; return rows;
+  }
+  // The library item that one made thing is, if the library lists it.
+  async function find(environmentId, promptId, index) {
+    if (!PROMPT.test(promptId || '') || !Number.isInteger(index)) return null;
+    // (An older card may point at the preview written beside the one saved output; that output is the item.)
+    const [files] = await filesOf(environmentId, [promptId]), file = files.find(row => row[0] === index) || (files.length === 1 ? files[0] : null); if (!file) return null;
+    const [asset] = await assetsAtFiles([resolve(outputDirectory, file[1])]); return asset || null;
+  }
+  return { links, find, forget() { memo = null; } };
+}

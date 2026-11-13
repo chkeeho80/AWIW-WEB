@@ -1271,6 +1271,10 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     peekCharacterImageAsset: assetId => imageMcp.peekAsset(assetId),
     setCharacterOutputContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the Character output owner.');characterOutputContextValidator=validator;},
     setProductionMaterialContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the production material owner.');productionMaterialContextValidator=validator;},
+    // The output files of finished jobs, as far as this app still remembers them (null where it does not).
+    recordedOutputFiles:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
+      for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&job.status==='complete')found.set(job.promptId,(job.files||[]).flatMap((file,index)=>file?.type==='output'&&typeof file.filename==='string'?[{index,filename:file.filename,subfolder:String(file.subfolder||'')}]:[]));
+      return promptIds.map(id=>found.get(id)||null);},
     productionMaterialJobs:()=>state.jobs.filter(job=>job.directorOwner||job.productionMaterial).map(job=>structuredClone(Object.fromEntries([
       'environmentId','promptId','requestId','requestFingerprint','origin','mcpComposerRequest','mcpComposerKind','directorOwner','productionMaterial','mcpImageRequest','mcpImageAsset',
       'assetRegistrations','status','outputsFinalized','files','submittedAt','finishedAt','createdAt'

@@ -239,7 +239,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
 
-export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
@@ -354,13 +354,24 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     return keepFile(id, Buffer.from(match[2], 'base64'), mime, body.name);
   }
   const filePath = (board, fileId) => { const file = board.files[fileId]; if (!file) throw fail(404, 'This file was not found.'); return join(fileRoot, board.id, fileId + '.' + UPLOADS[file.mime]); };
-  // A video that stands on the canvas as a file — a joined video, a video put there — is kept in the library too: a copy in the
-  // app's Director output folder, listed under Assets. The card remembers which library item that is.
+  // What a card made stays with its canvas, out of the library's general list. Keeping it shows it there: something made here is
+  // the same library item, now listed; a joined or added video is copied into the app's Director output folder. The card remembers.
   async function keep(id, body) { const board = owned(id), node = board.nodes.find(row => row.id === body?.nodeId), item = node && canvasMedia(board, node);
-    if (!node || node.kind !== 'video' || !item?.fileId) throw fail(409, 'Choose a video card that holds a joined or added video.'); if (typeof keepVideo !== 'function') throw fail(503, 'The library cannot take videos from the canvas here.');
-    const known = board.kept?.[item.fileId]; if (known) return { assetId: known, already: true };
-    const saved = await keepVideo(filePath(board, item.fileId), words(node.title || board.name || 'Canvas video', 80)); if (!ID.test(saved?.assetId || '')) throw fail(502, 'The video was copied, but the library did not list it.');
-    await update(id, next => { next.kept = { ...(next.kept || {}), [item.fileId]: saved.assetId }; }); return { assetId: saved.assetId }; }
+    if (!node || !item || item.assetId || !(item.fileId ? node.kind === 'video' : item.promptId)) throw fail(409, 'Choose a card that holds something made here, or a joined or added video.');
+    const known = board.kept?.[item.key];
+    if (body?.keep === false) { if (known && !item.fileId) { await update(id, next => { delete next.kept[item.key]; }); forgetAssets?.(); } return { assetId: known || null, kept: Boolean(known && item.fileId) }; }
+    if (known) return { assetId: known, already: true };
+    let assetId;
+    if (item.fileId) { if (typeof keepVideo !== 'function') throw fail(503, 'The library cannot take videos from the canvas here.');
+      const saved = await keepVideo(filePath(board, item.fileId), words(node.title || board.name || 'Canvas video', 80)); if (!ID.test(saved?.assetId || '')) throw fail(502, 'The video was copied, but the library did not list it.'); assetId = saved.assetId; }
+    else { const found = typeof assetOf === 'function' ? await assetOf(board.environmentId, item.promptId, item.index) : null; if (!ID.test(found?.assetId || '')) throw fail(409, 'The library has not listed this yet. Try again in a moment.'); assetId = found.assetId; }
+    await update(id, next => { next.kept = { ...(next.kept || {}), [item.key]: assetId }; }); forgetAssets?.(); return { assetId }; }
+  // The library item a card stands for, so everything the library can do with it is one step away from the card.
+  async function assetFor(id, body) { const board = owned(id), node = board.nodes.find(row => row.id === body?.nodeId), item = node && canvasMedia(board, node); if (!item) throw fail(409, 'This card holds nothing yet.');
+    if (item.assetId) return { assetId: item.assetId, kind: item.kind, kept: true };
+    const known = board.kept?.[item.key]; if (known) return { assetId: known, kind: item.kind, kept: true };
+    const found = item.promptId && typeof assetOf === 'function' ? await assetOf(board.environmentId, item.promptId, item.index) : null;
+    return { assetId: ID.test(found?.assetId || '') ? found.assetId : null, kind: item.kind, kept: false }; }
   async function openFile(id, fileId) { const board = owned(id); return { handle: await open(filePath(board, fileId), 'r'), mime: board.files[fileId].mime, cacheKey: fileId }; }
 
   // --- making ---------------------------------------------------------------
@@ -385,6 +396,9 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   const forEdit = (board, item) => once(`edit:${board.environmentId}:${item.key}`, async () => sourceId(await imageEdit.source(board.environmentId, item.assetId ? { assetId: item.assetId } : { imageDataUrl: await dataUrl(board, item), name: 'Canvas picture.png' })));
   const sizeOf = async (board, item) => item.size || (item.assetId ? null : canvasImageSize(await bytesOf(board, item)));
   const seed = () => Math.floor(random() * 2147483647);
+  // Every job a card starts is written on its canvas — the takes it passes over too — so the library knows whose they are.
+  const mark = (job, id) => { job.promptId = id; (job.made ||= []).push(id); };
+  const noted = (next, job) => { if (job.made?.length) next.made = [...new Set([...(next.made || []), ...job.made])].slice(-20000); };
   const binding = board => board.executionBinding ? { executionBinding: board.executionBinding } : {};
   async function wait(read, job, signal, limitMs, stop) {
     const started = Date.now();
@@ -397,7 +411,8 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (job.status !== 'complete') throw fail(409, reason || (job.status === 'canceled' ? 'Stopped.' : 'The engine could not make this.'), job.status === 'canceled' ? 'canvas_stopped' : undefined);
     return job;
   }
-  const fileIndex = (job, pattern) => (job.files || []).findIndex(file => pattern.test(file.filename || ''));
+  // The saved output is what a card holds, not the preview written beside it while it was being made.
+  const fileIndex = (job, pattern) => { const files = job.files || [], saved = files.findIndex(file => file.type === 'output' && pattern.test(file.filename || '')); return saved >= 0 ? saved : files.findIndex(file => pattern.test(file.filename || '')); };
   async function makePicture(board, request, job) {
     const env = board.environmentId, { node, prompt, pictures, people } = request, faces = people.flatMap(person => person.pictures.slice(0, 1)); let shown = [...pictures, ...faces], words = prompt, promptId, read;
     // A card with a character and no picture to change is a NEW picture of that person. The picture editor changes a picture and
@@ -406,7 +421,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     // character is put into it, as into any picture of a place. (A scene made WITH a person in it kept that person: another face, other hair.)
     if (!pictures.length && faces.length) { const [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'];
       const began = await imageGenerate(env, { settings: { recipeId: node.recipeId || CANVAS_IMAGE_RECIPE, prompt: `${prompt}\n\nThis first picture shows the place alone, as it is before anyone is there: no person in it.`, width, height, generation: { seed: seed() } }, name: 'Canvas · ' + (node.title || 'Picture') + ' · scene', ...binding(board) }), first = began?.prompt_id || began?.job?.promptId;
-      if (!ID.test(first || '')) throw fail(502, 'The picture could not be started.'); job.promptId = first;
+      if (!ID.test(first || '')) throw fail(502, 'The picture could not be started.'); mark(job, first);
       const scene = await wait(() => imageJob(env, first), null, job.controller.signal, 15 * 60000), at = fileIndex(scene, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
       shown = [{ kind: 'image', promptId: first, index: at, key: `${first}:${at}`, size: [width, height] }, ...faces]; words = `${prompt}\n\nThe person is put into this picture from the second picture and is that person: the same face, the same hair (its length, its cut, its colour), the same build.`; }
     if (shown.length) {
@@ -423,7 +438,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       promptId = started?.prompt_id || started?.job?.promptId; read = () => imageJob(env, promptId);
     }
     if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.');
-    job.promptId = promptId;
+    mark(job, promptId);
     const done = await wait(read, null, job.controller.signal, 15 * 60000), index = fileIndex(done, /\.(png|jpe?g|webp)$/i);
     if (index < 0) throw fail(409, 'The engine finished without a picture.');
     return { kind: 'image', promptId, index };
@@ -526,7 +541,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(env)).catch(() => {});
       const started = await videoGenerate(env, { settings: { ...settings, seed: take ? seed() : settings.seed }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
       if (!ID.test(promptId || '')) throw fail(502, 'The video could not be started.');
-      job.promptId = promptId;
+      mark(job, promptId);
       const done = await wait(() => videoJob(env, promptId), null, job.controller.signal, 45 * 60000, () => Promise.resolve(videoCancel?.(env, promptId)).catch(() => {})), index = fileIndex(done, /\.(mp4|webm|mov)$/i);
       if (index < 0) throw fail(409, 'The engine finished without a video.');
       const sound = listens ? await hear(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, lines, job.controller.signal) : null;
@@ -604,7 +619,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (node.mode === 'music') {
       const started = await musicGenerate(env, { settings: { style: prompt, lyrics: node.lyrics || '', maxDuration: node.seconds || 60, seed: seed() }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
       if (!ID.test(promptId || '')) throw fail(502, 'The music could not be started.');
-      job.promptId = promptId;
+      mark(job, promptId);
       const done = await wait(() => musicJob(env, promptId), null, job.controller.signal, 45 * 60000), index = fileIndex(done, /\.(flac|mp3|wav|ogg)$/i);
       if (index < 0) throw fail(409, 'The engine finished without music.');
       return { kind: 'audio', promptId, index };
@@ -630,7 +645,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     const again = board.results[job.nodeId]?.again;
     await update(job.boardId, next => { next.results[job.nodeId] = { status: 'running', startedAt: job.startedAt, ...(again ? { again } : {}) }; });
     const made = await ({ image: makePicture, video: makeVideo, audio: makeSound })[request.node.kind](board, request, job);
-    await update(job.boardId, next => { if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'done', ...made, ...(again ? { again } : {}), took: Math.round((Date.now() - started) / 1000), at: stamp() }; });
+    await update(job.boardId, next => { noted(next, job); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'done', ...made, ...(again ? { again } : {}), took: Math.round((Date.now() - started) / 1000), at: stamp() }; });
     // A song that was just made is put on the clock at once: whoever cuts pictures to it needs its length, bars and lines.
     if (request.node.kind === 'audio' && request.node.mode === 'music') await measure(job.boardId, job.nodeId, job.controller.signal).catch(() => {});
   }
@@ -642,7 +657,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       try { for (let tries = 0; ; tries += 1) { try { await make(active); break; }
           catch (error) { if (!ENGINE_STARTING.test(error?.message || '') || Date.now() - born > 6 * 60000 || tries >= 16 || active.controller.signal.aborted || closed) throw error;
             try { await delay(Math.min(15000, pollMs * 10), undefined, { signal: active.controller.signal }); } catch { throw fail(499, 'Stopped.', 'canvas_stopped'); } } } }
-      catch (error) { if (boards.has(job.boardId)) await update(job.boardId, next => { if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
+      catch (error) { if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, job); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
       finally { active = null; }
     }
   }
@@ -739,7 +754,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   async function handle({ method, path, body = {} }) {
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|remove|apply|measure|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|asset|remove|apply|measure|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -761,6 +776,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (id && action === 'cast' && method === 'POST') return { data: await cast(id, body) };
     if (id && action === 'files' && method === 'POST') return { status: 201, data: await upload(id, body) };
     if (id && action === 'keep' && method === 'POST') return { data: await keep(id, body) };
+    if (id && action === 'asset' && method === 'POST') return { data: await assetFor(id, body) };
     if (id && action === 'remove' && method === 'POST') return { data: await remove(id) };
     throw fail(405, 'This canvas action does not support that method.');
   }
