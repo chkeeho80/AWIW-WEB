@@ -401,7 +401,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
         referenceSourceIds, referenceVideoSourceIds, referenceAudioSourceIds, generateAudio: true, ...(start ? { guideSourceId: referenceSourceIds[0] } : {}) };
     } else settings = { ...common, mode: 'text', prompt: [nativeLines(prompt), sung ? SUNG : speechRule(own), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: true } : {}) };
     if (sung) { if (!recipe.supportsGuideAudio) throw fail(409, recipe.guideAudioSupport?.reason || 'This video model cannot follow a song. Singing along needs MiniMax H3 or FastH3 Omni.');
-      settings.guideAudioSourceId = await once(`sung:${env}:${song.key}:${sung.from}:${sung.to}`, async () => sourceId(await videoSource(env, { ...(song.assetId ? { assetId: song.assetId } : song.fileId ? { dataUrl: await dataUrl(board, song), name: board.files[song.fileId].name || 'Canvas song' } : { promptId: song.promptId, fileIndex: song.index }), mediaType: 'audio', trimStart: sung.from, trimEnd: sung.to }))); }
+      settings.guideAudioSourceId = await once(`sung:${env}:${song.key}:${sung.from}:${sung.to}`, async () => sourceId(await videoSource(env, { ...(song.assetId ? { assetId: song.assetId } : await songUpload(board, song)), mediaType: 'audio', trimStart: sung.from, trimEnd: sung.to }))); }
     // A video is listened to when it is done. Words that are not the line the card asked for — or any words in a
     // video where nobody speaks — are a fault of the take, so it is taken once more; the better of the two is kept
     // and what was heard is told with it.
@@ -421,6 +421,10 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   }
   // --- songs: a music card that holds a song is put on the clock once, so that videos can be cut to it -----------------
   const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
+  // A song the canvas made or was handed as a file goes to the video engine as the file itself, named for what it really is
+  // (the engine's reference store takes an uploaded file or a library item, not "what that job made").
+  const AUDIO_MIME = { flac: 'audio/flac', wav: 'audio/wav', ogg: 'audio/ogg', mp3: 'audio/mpeg' };
+  async function songUpload(board, item) { const bytes = await bytesOf(board, item), kind = AUDIO_EXT(bytes); return { dataUrl: `data:${AUDIO_MIME[kind]};base64,${bytes.toString('base64')}`, name: (item.fileId && board.files[item.fileId].name) || 'Canvas song.' + kind }; }
   const measuring = new Map(), retimed = new Set();
   // (Asked for twice at once — by the card that just made the song and by an AI about to plan with it — it is measured once.)
   function measure(id, nodeId, signal) {
