@@ -25,9 +25,10 @@ export function cleanCastBrief(value) {
   // What they usually wear is kept apart from who they are: the pictures of a character show the body in the owner's
   // plain clothes so that it can be compared; a scene dresses them in this unless its own words say otherwise.
   const wear = typeof value.wear === 'string' ? value.wear.replace(/[\r\n\0]+/g, ' ').trim().slice(0, 300) : '';
-  return Object.keys(appearance).length || details ? { appearance, details, ...(wear ? { wear } : {}) } : null;
+  const name = typeof value.name === 'string' ? value.name.replace(/[\r\n\0]+/g, ' ').trim().slice(0, 40) : '';
+  return Object.keys(appearance).length || details ? { appearance, details, ...(wear ? { wear } : {}), ...(name ? { name } : {}) } : null;
 }
-export const CAST_BRIEF_FORMAT = `{"appearance": {${Object.entries(CAST_OPTIONS).map(([key, values]) => `"${key}": one of ${values.join(' | ')}`).join(', ')}}, "details": "up to 300 characters of plain English: what else makes this face and hair theirs (expression, marks, glasses, how the hair falls) — no clothes, no place, no action", "wear": "up to 200 characters of plain English: what this person usually wears, fitting who they are (their work, their taste) — one everyday outfit"}`;
+export const CAST_BRIEF_FORMAT = `{"appearance": {${Object.entries(CAST_OPTIONS).map(([key, values]) => `"${key}": one of ${values.join(' | ')}`).join(', ')}}, "details": "up to 300 characters of plain English: what else makes this face and hair theirs (expression, marks, glasses, how the hair falls) — no clothes, no place, no action", "wear": "up to 200 characters of plain English: what this person usually wears, fitting who they are (their work, their taste) — one everyday outfit", "name": "a short given name that suits this person, in the language of the description (a Korean name for a Korean description)"}`;
 export const castBriefPrompt = description => [
   'A person is being cast for a film. Read the description and choose how they look. Reply with ONE JSON object and nothing else:',
   CAST_BRIEF_FORMAT,
@@ -77,7 +78,10 @@ export function createCanvasCasting({ characters, think, pollMs = 1500, limitMs 
       if (!data?.character?.id) throw fail(502, 'The character could not be saved.'); return data.character.id; },
     async candidate(environmentId, characterId, signal) { ready(); const requestId = randomUUID();
       await characters('POST', `/characters/${characterId}/candidate`, { requestId, environmentId }); return finish(characterId, requestId, signal); },
-    async choose(characterId, assetId) { ready(); const data = await characters('POST', `/characters/${characterId}/identity`, { assetId }); return data?.character?.name || ''; },
+    // The name on the card when the face is chosen is the character's name from then on.
+    async choose(characterId, assetId, name = '') { ready(); const called = name.replace(/[\r\n]+/g, ' ').trim().slice(0, 160);
+      if (called) await characters('POST', `/characters/${characterId}/update`, { name: called }).catch(() => {});
+      const data = await characters('POST', `/characters/${characterId}/identity`, { assetId }); return called || data?.character?.name || ''; },
     async view(environmentId, characterId, signal, role = CAST_VIEW) { ready(); const requestId = randomUUID();
       await characters('POST', `/characters/${characterId}/reference`, { requestId, environmentId, role }); return finish(characterId, requestId, signal); },
     async approve(characterId, assetId, role = CAST_VIEW) { ready(); await characters('POST', `/characters/${characterId}/approve`, { role, assetId, approved: true }); },

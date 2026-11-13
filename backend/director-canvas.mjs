@@ -74,7 +74,7 @@ export function cleanCanvasLayout(body, files = {}) {
       node.pictures = (Array.isArray(row.pictures) ? row.pictures : []).filter(item => plain(item) && ID.test(item.assetId || '')).slice(0, 3).map(item => ({ assetId: item.assetId, view: words(item.view, 40) }));
       // A card being cast holds no person yet: it carries who they should be, and the draft of the Character once there is one.
       if (row.casting === true && !node.pictures.length) { node.casting = true; node.prompt = words(row.prompt, 2000); if (ID.test(row.characterId || '')) node.characterId = row.characterId; const brief = cleanCastBrief(row.brief); if (brief) node.brief = brief; }
-      else { if (!ID.test(row.characterId || '') || !node.pictures.length) continue; node.characterId = row.characterId; } }
+      else { if (!ID.test(row.characterId || '') || !node.pictures.length) continue; node.characterId = row.characterId; const about = words(row.about, 2000).trim(); if (about) node.about = about; } }
     else if (row.kind === 'audio') { node.mode = row.mode === 'music' ? 'music' : 'voice'; node.prompt = words(row.prompt, LIMITS.prompt); node.lyrics = words(row.lyrics, LIMITS.text);
       if (typeof row.voiceId === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(row.voiceId)) node.voiceId = row.voiceId; node.seconds = Math.round(within(row.seconds, 10, 300, 60)); held(); }
     else { node.prompt = words(row.prompt, LIMITS.prompt); node.ratio = row.ratio in CANVAS_RATIOS ? row.ratio : '16:9';
@@ -145,7 +145,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
   return { boardId: board.id, name: board.name, layoutRevision: board.layoutRevision, making: { now: making.active?.nodeId || null, waiting: making.queued },
     cards: board.nodes.map(node => { const result = board.results[node.id], held = node.kind === 'text' || node.kind === 'character' ? null : canvasMedia(board, node);
       return { id: node.id, kind: node.kind, ...(node.title ? { title: node.title } : {}),
-        ...(node.kind === 'text' ? { text: node.text || '' } : node.kind === 'character' ? (node.casting ? { casting: true, description: node.prompt || '', faces: (board.results[node.id]?.candidates || []).length, note: 'No face is chosen yet: the person chooses it on the card.' } : { characterId: node.characterId, pictures: node.pictures.length, ...(node.wear ? { wear: node.wear } : {}) })
+        ...(node.kind === 'text' ? { text: node.text || '' } : node.kind === 'character' ? (node.casting ? { casting: true, description: node.prompt || '', faces: (board.results[node.id]?.candidates || []).length, note: 'No face is chosen yet: the person chooses it on the card.' } : { characterId: node.characterId, pictures: node.pictures.length, ...(node.about ? { about: node.about } : {}), ...(node.wear ? { wear: node.wear } : {}) })
           : { words: node.prompt || '', ...(node.kind === 'audio' ? { mode: node.mode, ...(node.voiceId ? { voiceId: node.voiceId } : {}), ...(node.lyrics ? { lyrics: node.lyrics } : {}), seconds: node.seconds } : { ratio: node.ratio, ...(node.kind === 'video' ? (node.mode === 'join' ? { mode: 'join' } : { seconds: node.seconds, startOnPicture: node.start !== false }) : {}) }) }),
         wiredFrom: board.wires.filter(wire => wire.to === node.id).map(wire => wire.from),
         ...(node.kind === 'text' || node.kind === 'character' ? {} : { state: result ? STATE[result.status] : held ? 'holds' : 'empty', ...(node.assetId ? { libraryAssetId: node.assetId } : {}), ...(result?.error ? { error: result.error } : {}), ...(result?.took ? { tookSeconds: result.took } : {}) }) }; }),
@@ -422,8 +422,8 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       const made = await casting.view(owned(id).environmentId, card().characterId, signal);
       return set(next => { next.results[job.nodeId] = { status: 'done', kind: 'character', candidates: [], view: { role: CAST_VIEW, assetId: made.assetId }, took: took(), at: stamp() }; }); }
     await set(next => { next.results[job.nodeId] = { status: 'running', kind: 'character', candidates: next.results[job.nodeId]?.candidates || [], startedAt: job.startedAt }; });
-    // A card without a name is called by the first words of who it is.
-    if (!card().characterId) { const name = (card().title || (card().prompt || '').replace(/\s+/g, ' ').trim().slice(0, 24)).trim(), brief = await casting.brief(card(), job.choice, signal), characterId = await casting.draft(owned(id).environmentId, name, brief);
+    // A card without a name gets the one the AI suggested for this person (or, failing that, the first words of who it is).
+    if (!card().characterId) { const brief = await casting.brief(card(), job.choice, signal), name = (card().title || brief.name || (card().prompt || '').replace(/\s+/g, ' ').trim().slice(0, 24)).trim(), characterId = await casting.draft(owned(id).environmentId, name, brief);
       await set(next => { const row = next.nodes.find(item => item.id === job.nodeId); row.characterId = characterId; row.brief = brief; if (!row.wear && brief.wear) row.wear = brief.wear; if (!row.title) row.title = words(name, 120); next.layoutRevision += 1; }); }
     for (let count = 0; count < 3; count += 1) { const made = await casting.candidate(owned(id).environmentId, card().characterId, signal);
       await set(next => { const result = next.results[job.nodeId]; result.candidates = [...result.candidates.filter(item => item.assetId !== made.assetId), made].slice(-12); }); }
@@ -436,8 +436,8 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (making(id, node.id)) throw fail(409, 'This card is still being made. Wait, or stop it first.');
     if (typeof body.assetId === 'string') {
       if (!node.casting || !node.characterId || !(result?.candidates || []).some(item => item.assetId === body.assetId)) throw fail(409, 'Choose one of the faces on this card.');
-      const name = await casting.choose(node.characterId, body.assetId);
-      await update(id, next => { const row = next.nodes.find(item => item.id === node.id); delete row.casting; delete row.brief; delete row.prompt; row.pictures = [{ assetId: body.assetId, view: 'front' }]; const face = result.candidates.find(item => item.assetId === body.assetId); if (face.size) row.size = face.size; if (!row.title) row.title = words(name, 120); delete next.results[node.id]; next.layoutRevision += 1; });
+      const name = await casting.choose(node.characterId, body.assetId, node.title || '');
+      await update(id, next => { const row = next.nodes.find(item => item.id === node.id); if ((row.prompt || '').trim()) row.about = words(row.prompt.trim(), 2000); delete row.casting; delete row.brief; delete row.prompt; row.pictures = [{ assetId: body.assetId, view: 'front' }]; const face = result.candidates.find(item => item.assetId === body.assetId); if (face.size) row.size = face.size; if (!row.title) row.title = words(name, 120); delete next.results[node.id]; next.layoutRevision += 1; });
       if (body.more !== false) { queue.push({ boardId: id, nodeId: node.id, view: true }); await update(id, next => { next.results[node.id] = { status: 'queued', kind: 'character', candidates: [], viewing: true }; }); start(); }
     } else if (typeof body.approve === 'string' || body.discard === true) {
       if (!result?.view || body.approve && result.view.assetId !== body.approve) throw fail(409, 'This picture is no longer waiting for an answer.');

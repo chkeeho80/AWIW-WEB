@@ -205,3 +205,7 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-wear { display:flex; align-items:center; gap:10px; color:var(--dc-soft); font-size:12.5px; white-space:nowrap; }
 .dc-line { flex:1; min-width:0; height:32px; padding:0 10px; border:1px solid var(--dc-line); border-radius:9px; outline:none; background:transparent; color:var(--dc-ink); font:inherit; font-size:13px; }
 .dc-line:focus { border-color:var(--dc-accent); }
+.dc-cast-wear { margin:0; padding:7px 10px; border-top:1px solid var(--dc-line); color:var(--dc-ink); font-size:11.5px; line-height:1.45; }
+.dc-cast-wear.is-none { color:var(--dc-soft); font-style:italic; }
+.dc-about b { color:var(--dc-ink); font-weight:600; }
+.dc-wear > span { min-width:52px; }
