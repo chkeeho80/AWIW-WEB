@@ -63,7 +63,12 @@ export function createCanvasCasting({ characters, think, pollMs = 1500, limitMs 
       try { await delay(pollMs, undefined, { signal }); } catch { throw fail(499, 'Stopped.', 'canvas_stopped'); }
     }
   }
+  // Faces of this character that were asked for and not yet taken in — after a stop, or when the app was closed mid-way.
+  // The picture engine goes on making them, and the Character owner changes nothing about a character until they are in.
+  const unfinished = async characterId => ((await characters('GET', `/characters/${characterId}`))?.character?.jobs || []).filter(job => job && job.kind === 'candidate' && typeof job.requestId === 'string' && !['complete', 'failed', 'canceled'].includes(job.status)).map(job => job.requestId);
   return {
+    // Takes in what was left unfinished; returns the faces that came of it.
+    async adopt(characterId, signal) { ready(); const faces = []; for (const requestId of await unfinished(characterId)) { try { faces.push(await finish(characterId, requestId, signal)); } catch (error) { if (error?.code === 'canvas_stopped') throw error; } } return faces; },
     // Who the card is about, decided once: from the brief an AI already wrote, or read from the person's description.
     async brief(node, choice, signal) {
       const given = cleanCastBrief(node.brief); if (given) return given;
@@ -80,6 +85,9 @@ export function createCanvasCasting({ characters, think, pollMs = 1500, limitMs 
       await characters('POST', `/characters/${characterId}/candidate`, { requestId, environmentId }); return finish(characterId, requestId, signal); },
     // The name on the card when the face is chosen is the character's name from then on.
     async choose(characterId, assetId, name = '') { ready(); const called = name.replace(/[\r\n]+/g, ' ').trim().slice(0, 160);
+      // A face still being made (after a stop) is waited for a little; the owner would refuse the choice while it is.
+      for (const started = Date.now(); (await unfinished(characterId)).length;) { for (const requestId of await unfinished(characterId)) await characters('GET', `/characters/${characterId}/jobs/${requestId}`).catch(() => {});
+        if (!(await unfinished(characterId)).length) break; if (Date.now() - started > 20000) throw fail(409, 'A face of this character is still being made. Wait a moment and choose again.', 'canvas_cast_busy'); await delay(pollMs); }
       if (called) await characters('POST', `/characters/${characterId}/update`, { name: called }).catch(() => {});
       const data = await characters('POST', `/characters/${characterId}/identity`, { assetId }); return called || data?.character?.name || ''; },
     async view(environmentId, characterId, signal, role = CAST_VIEW) { ready(); const requestId = randomUUID();

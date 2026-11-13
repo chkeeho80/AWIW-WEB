@@ -425,6 +425,9 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     // A card without a name gets the one the AI suggested for this person (or, failing that, the first words of who it is).
     if (!card().characterId) { const brief = await casting.brief(card(), job.choice, signal), name = (card().title || brief.name || (card().prompt || '').replace(/\s+/g, ' ').trim().slice(0, 24)).trim(), characterId = await casting.draft(owned(id).environmentId, name, brief);
       await set(next => { const row = next.nodes.find(item => item.id === job.nodeId); row.characterId = characterId; row.brief = brief; if (!row.wear && brief.wear) row.wear = brief.wear; if (!row.title) row.title = words(name, 120); next.layoutRevision += 1; }); }
+    const face = made => set(next => { const result = next.results[job.nodeId]; result.candidates = [...result.candidates.filter(item => item.assetId !== made.assetId), made].slice(-12); });
+    // Faces asked for earlier and not taken in yet (a stop, the app closed mid-way) come first: they were made anyway.
+    for (const made of await casting.adopt(card().characterId, signal)) await face(made);
     for (let count = 0; count < 3; count += 1) { const made = await casting.candidate(owned(id).environmentId, card().characterId, signal);
       await set(next => { const result = next.results[job.nodeId]; result.candidates = [...result.candidates.filter(item => item.assetId !== made.assetId), made].slice(-12); }); }
     await set(next => { next.results[job.nodeId] = { status: 'done', kind: 'character', candidates: next.results[job.nodeId].candidates, took: took(), at: stamp() }; });
