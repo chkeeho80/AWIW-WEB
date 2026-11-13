@@ -8,7 +8,7 @@ import { redactSensitiveText } from './sensitive-text.mjs';
 import { scanStatusSummary } from './activity-scan-summary.mjs';
 import { sanitizeMcpActor } from '../mcp/actor.mjs';
 import { activityPresentation, ACTIVITY_RESULT_SQL } from './activity-presentation.mjs';
-import { taskAttentionPolicy, TASK_ATTENTION_DAYS, TASK_ATTENTION_REASON_SQL } from './activity-task-policy.mjs';
+import { taskAttentionPolicy, taskLifecycleFollowupSql, TASK_ATTENTION_DAYS, TASK_ATTENTION_REASON_SQL } from './activity-task-policy.mjs';
 
 const ACTIVE = ['queued', 'running', 'paused'];
 const ATTENTION = ['failed', 'partial', 'interrupted'];
@@ -28,6 +28,7 @@ const iso = (value, fallback) => Number.isFinite(Date.parse(value)) ? new Date(v
 const scrub=value=>typeof value==='string'?activityText(value,60000):Array.isArray(value)?value.map(scrub):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([k,v])=>[k,/token|password|authorization|api.?key|secret/i.test(k)?'[redacted]':scrub(v)])):value;
 
 export async function createActivityStore({ dataDir, clock = () => Date.now() }) {
+  const ownerStartedAt=new Date(clock()).toISOString(),lifecycleFollowup=taskLifecycleFollowupSql(ownerStartedAt);
   await mkdir(dataDir, { recursive: true });
   const db = new DatabaseSync(join(dataDir, 'activity.sqlite3'));
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
@@ -94,6 +95,7 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
   function decorate(row,{includeScanHistory=true}={}) {
     const item={...JSON.parse(row.summary),dismissedAt:row.dismissed_at};
     if(row.task_attention_reason)item.taskAttentionReason=row.task_attention_reason;
+    if(row.lifecycle_followup){item.taskFollowUp='later-start-observed';item.taskFollowUpAt=ownerStartedAt;}
     const actor=sanitizeMcpActor(JSON.parse(row.record_actor||'null'));
     if(actor)item.actor=actor;
     if(item.domain==='mcp'){
@@ -119,7 +121,7 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     }
     return scrub(item);
   }
-  const projectedColumns="rowid,summary,dismissed_at,json_extract(detail,'$.facts') AS scan_facts,json_extract(detail,'$.sourceId') AS scan_source_id,json_extract(detail,'$.sourceKind') AS scan_source_kind,CASE WHEN json_type(detail,'$.actor')='object' THEN json_extract(detail,'$.actor') END AS record_actor,"+TASK_ATTENTION_REASON_SQL+" AS task_attention_reason";
+  const projectedColumns="rowid,summary,dismissed_at,json_extract(detail,'$.facts') AS scan_facts,json_extract(detail,'$.sourceId') AS scan_source_id,json_extract(detail,'$.sourceKind') AS scan_source_kind,CASE WHEN json_type(detail,'$.actor')='object' THEN json_extract(detail,'$.actor') END AS record_actor,"+"CASE WHEN NOT COALESCE(("+lifecycleFollowup+"),0) THEN "+TASK_ATTENTION_REASON_SQL+" END AS task_attention_reason,("+lifecycleFollowup+") AS lifecycle_followup";
   function resolveId(id) {
     const seen=new Set();let current=id;
     while(!seen.has(current)){
@@ -181,7 +183,7 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     if(!['current','recent','earlier','all'].includes(taskPeriod)||q.taskPeriod!==undefined&&view!=='tasks')throw fail(400,'Choose a Tasks section: current, recent, earlier or all.');
     const limit=Number(q.limit||50);if(!Number.isInteger(limit)||limit<1||limit>500)throw fail(400,'Choose a page size between 1 and 500.');
     const recent=new Date(clock()-10*60*1000).toISOString();
-    const policy=taskAttentionPolicy(clock);
+    const policy=taskAttentionPolicy(clock,{startedAt:ownerStartedAt});
     const selectedPeriod=q.id?'all':taskPeriod;
     const warningPeriod=q.id?'1':selectedPeriod==='earlier'?policy.archived:selectedPeriod==='recent'?policy.recent:selectedPeriod==='all'?policy.unresolved:policy.current;
     const failuresOnly=['recent','earlier'].includes(selectedPeriod);
