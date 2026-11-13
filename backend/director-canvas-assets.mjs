@@ -64,5 +64,11 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     const [files] = await filesOf(environmentId, [promptId]), file = files.find(row => row[0] === index) || (files.length === 1 ? files[0] : null); if (!file) return null;
     const [asset] = await assetsAtFiles([resolve(outputDirectory, file[1])]); return asset || null;
   }
-  return { links, find, forget() { memo = null; } };
+  // The library items of everything these jobs put out, job by job.
+  async function assetsOf(environmentId, promptIds) {
+    const ids = promptIds.filter(id => PROMPT.test(id || '')), lists = await filesOf(environmentId, ids), paths = lists.flatMap(rows => rows.map(row => resolve(outputDirectory, row[1])));
+    const found = paths.length ? await assetsAtFiles(paths) : []; let at = 0; const byId = new Map(ids.map((id, index) => [id, lists[index].map(() => found[at++]).filter(Boolean)]));
+    return promptIds.map(id => byId.get(id) || []);
+  }
+  return { links, find, assetsOf, forget() { memo = null; } };
 }

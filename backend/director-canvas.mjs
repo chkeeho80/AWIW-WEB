@@ -118,7 +118,7 @@ export function cleanCanvasLayout(body, files = {}) {
   const groups = [];
   for (const row of Array.isArray(body?.groups) ? body.groups.slice(0, LIMITS.groups) : []) {
     if (!plain(row) || !ID.test(row.id || '') || !Array.isArray(row.nodeIds)) continue;
-    const nodeIds = [...new Set(row.nodeIds.filter(id => seen.has(id)))]; if (nodeIds.length) groups.push({ id: row.id, name: words(row.name, 120), nodeIds });
+    const nodeIds = [...new Set(row.nodeIds.filter(id => seen.has(id)))]; if (nodeIds.length) groups.push({ id: row.id, name: words(row.name, 120), nodeIds, ...(row.folded === true ? { folded: true } : {}) });
   }
   return { nodes, wires, groups };
 }
@@ -239,7 +239,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
 
-export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
@@ -366,6 +366,27 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       const saved = await keepVideo(filePath(board, item.fileId), words(node.title || board.name || 'Canvas video', 80)); if (!ID.test(saved?.assetId || '')) throw fail(502, 'The video was copied, but the library did not list it.'); assetId = saved.assetId; }
     else { const found = typeof assetOf === 'function' ? await assetOf(board.environmentId, item.promptId, item.index) : null; if (!ID.test(found?.assetId || '')) throw fail(409, 'The library has not listed this yet. Try again in a moment.'); assetId = found.assetId; }
     await update(id, next => { next.kept = { ...(next.kept || {}), [item.key]: assetId }; }); forgetAssets?.(); return { assetId }; }
+  // Tidying up: the earlier takes still standing on the canvas and the takes it tried and passed over go to the Recycle Bin, and
+  // their cards come off the canvas. Asked once it only counts; it does it when told so. What is kept, standing on a card, or used
+  // anywhere else in the app is left alone.
+  async function clear(id, body) { const board = owned(id), standing = new Set(), earlier = [], held = new Set(Object.values(board.kept || {}));
+    // (Other canvases count too: what stands on any of them, is kept by any of them, or is used on any of them as a library item.)
+    for (const other of boards.values()) { for (const assetId of Object.values(other.kept || {})) held.add(assetId);
+      for (const node of other.nodes) { const result = other.results[node.id]; if (node.assetId) held.add(node.assetId); for (const picture of node.pictures || []) if (picture?.assetId) held.add(picture.assetId);
+        if (!result?.promptId) continue; if (other.id === board.id && result.earlier && result.status === 'done') earlier.push({ nodeId: node.id, promptId: result.promptId }); else standing.add(result.promptId); } }
+    const prompts = [...new Set([...earlier.map(row => row.promptId), ...(board.made || [])])].filter(promptId => !standing.has(promptId));
+    const lists = prompts.length && typeof assetsOf === 'function' ? await assetsOf(board.environmentId, prompts) : prompts.map(() => []);
+    for (const assetId of typeof usedAssets === 'function' ? await usedAssets() : []) held.add(assetId);
+    const rows = prompts.map((promptId, at) => ({ promptId, assets: (lists[at] || []).map(item => item.assetId) })), free = rows.filter(row => !row.assets.some(assetId => held.has(assetId)));
+    const freed = new Set(free.map(row => row.promptId)), files = [...new Set(free.flatMap(row => row.assets))], found = { cards: earlier.filter(row => freed.has(row.promptId)).length, files: files.length, left: rows.length - free.length };
+    if (body?.confirm !== true) return { found };
+    if (typeof recycleAssets !== 'function') throw fail(503, 'Files cannot be sent to the Recycle Bin from the canvas here.');
+    const gone = new Set(files.length ? await recycleAssets(files) : []), cleared = new Set(free.filter(row => row.assets.every(assetId => gone.has(assetId))).map(row => row.promptId)); let cards = 0;
+    await update(id, next => { const drop = new Set(next.nodes.filter(node => { const result = next.results[node.id]; return result?.earlier && result.status === 'done' && cleared.has(result.promptId); }).map(node => node.id)); cards = drop.size;
+      next.nodes = next.nodes.filter(node => !drop.has(node.id)); next.wires = next.wires.filter(wire => !drop.has(wire.from) && !drop.has(wire.to));
+      next.groups = next.groups.map(group => ({ ...group, nodeIds: group.nodeIds.filter(key => !drop.has(key)) })).filter(group => group.nodeIds.length);
+      for (const key of drop) delete next.results[key]; if (next.made) next.made = next.made.filter(promptId => !cleared.has(promptId)); if (drop.size) next.layoutRevision += 1; });
+    forgetAssets?.(); return { found, cleared: { cards, files: gone.size } }; }
   // The library item a card stands for, so everything the library can do with it is one step away from the card.
   async function assetFor(id, body) { const board = owned(id), node = board.nodes.find(row => row.id === body?.nodeId), item = node && canvasMedia(board, node); if (!item) throw fail(409, 'This card holds nothing yet.');
     if (item.assetId) return { assetId: item.assetId, kind: item.kind, kept: true };
@@ -754,7 +775,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   async function handle({ method, path, body = {} }) {
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|asset|remove|apply|measure|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|asset|clear|remove|apply|measure|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -776,6 +797,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (id && action === 'cast' && method === 'POST') return { data: await cast(id, body) };
     if (id && action === 'files' && method === 'POST') return { status: 201, data: await upload(id, body) };
     if (id && action === 'keep' && method === 'POST') return { data: await keep(id, body) };
+    if (id && action === 'clear' && method === 'POST') return { data: await clear(id, body) };
     if (id && action === 'asset' && method === 'POST') return { data: await assetFor(id, body) };
     if (id && action === 'remove' && method === 'POST') return { data: await remove(id) };
     throw fail(405, 'This canvas action does not support that method.');

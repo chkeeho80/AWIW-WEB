@@ -232,25 +232,34 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
   const growText = area => { area.style.height = 'auto'; area.style.height = Math.max(120, area.scrollHeight) + 'px'; };
+  // Tidying: earlier takes are folded away until asked for, and a folded group stands as one small tile. Nothing is removed by either.
+  let takesFor = '', takesOpen = false;
+  const takesShown = () => { if (takesFor !== s.board.id) { takesFor = s.board.id; try { takesOpen = storage?.getItem('awiw.director.canvas.takes.' + takesFor) === 'shown'; } catch { takesOpen = false; } } return takesOpen; };
+  const earlierTakes = () => s.board.nodes.filter(node => result(node)?.earlier && result(node).status === 'done');
+  const tucked = node => Boolean(result(node)?.earlier && result(node).status === 'done' && !takesShown() || s.board.groups.some(group => group.folded && group.nodeIds.includes(node.id)));
   function paintNodes(force = false) {
     const holder = layer(), keep = new Set(); if (!holder || !s.board) return;
+    for (const id of [...s.picked]) { const node = byId(id); if (node && tucked(node)) s.picked.delete(id); }
     for (const node of s.board.nodes) { keep.add(node.id); let el = els.get(node.id);
       if (!el) { el = doc().createElement('div'); el.dataset.id = node.id; holder.append(el); els.set(node.id, el); }
       const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
       const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, node.at, node.sing, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).length, cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
       // The card takes its place and width first: a text is measured at the width it is really shown at.
       el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
-      el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px';
+      el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px'; el.hidden = tucked(node);
       if (el.dataset.key !== key || force && !el.contains(doc().activeElement)) { el.dataset.key = key; el.innerHTML = nodeInner(node, single); const area = el.querySelector('[data-dc-text]'); if (area) growText(area); if (songOf(node)) drawSong(el, node); } }
     for (const [id, el] of els) if (!keep.has(id)) { el.remove(); els.delete(id); geom.delete(id); }
     for (const [id, row] of players) if (!keep.has(id)) { row.audio.pause(); players.delete(id); }
     measure(); paintWires(); paintPlaying();
   }
-  function measure() { for (const node of s.board.nodes) { const el = els.get(node.id); if (el) geom.set(node.id, { x: node.x, y: node.y, w: node.w, h: el.offsetHeight || 200 }); } paintGroups(); }
+  function measure() { for (const node of s.board.nodes) { const el = els.get(node.id); if (el && !el.hidden) geom.set(node.id, { x: node.x, y: node.y, w: node.w, h: el.offsetHeight || 200 }); else geom.delete(node.id); } paintGroups(); }
   function paintGroups() { const holder = host?.querySelector('[data-dc-groups]'); if (!holder) return;
-    holder.innerHTML = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return '';
+    holder.innerHTML = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean);
+      if (group.folded) { const rows = group.nodeIds.map(byId).filter(Boolean); if (!rows.length) return '';
+        return `<div class="dc-group is-folded" data-dc-group="${esc(group.id)}" style="left:${Math.min(...rows.map(row => row.x))}px;top:${Math.min(...rows.map(row => row.y))}px"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span><span class="dc-group-count">${esc(tr('groupCount', { count: rows.length }))}</span>${button('group-fold', tr('groupOpen'), { value: group.id, cls: 'dc-ghost' })}</div>`; }
+      if (!boxes.length) return '';
       const left = Math.min(...boxes.map(box => box.x)) - 22, top = Math.min(...boxes.map(box => box.y)) - 46, right = Math.max(...boxes.map(box => box.x + box.w)) + 22, bottom = Math.max(...boxes.map(box => box.y + box.h)) + 22;
-      return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span></div>`; }).join(''); }
+      return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span>${button('group-fold', tr('groupFold'), { value: group.id, cls: 'dc-ghost dc-group-fold' })}</div>`; }).join(''); }
   function paintWires() { const svg = host?.querySelector('[data-dc-wires]'); if (!svg) return;
     const drop = wire => { const from = byId(wire.from), to = byId(wire.to), item = from && songOf(from); if (!item || to?.kind !== 'video' || to.mode === 'join' || !Number.isFinite(to.at) || result(to)?.earlier) return null;
       const cuts = cutsOf(from), index = cuts.findIndex(cut => cut.id === to.id); if (index < 0) return null; const until = cuts[index + 1] ? cuts[index + 1].at : item.seconds, box = geom.get(from.id), target = geom.get(to.id);
@@ -277,7 +286,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const meter = limit ? tr('meter', { cards: cards.toLocaleString(), limit: limit.toLocaleString() }) : '';
     const list = s.boardsOpen ? `<div class="dc-pop dc-boards"><label class="dc-rename"><span>${esc(tr('name'))}</span><input data-dc-rename value="${esc(s.board?.name || '')}" maxlength="120"></label>${meter ? `<p class="dc-note dc-count">${esc(meter)}</p>` : ''}<div class="dc-sep"></div>${s.boards.map(row => button('open', row.name, { value: row.id, cls: 'dc-item' + (row.id === s.board?.id ? ' is-current' : '') })).join('')}<div class="dc-sep"></div>${button('new-board', tr('newBoard'), { cls: 'dc-item' })}</div>` : '';
     top.innerHTML = `<div class="dc-top-side"><div class="dc-anchor">${button('boards', (s.board?.name || tr('canvas')) + ' ▾', { cls: 'dc-name' })}${list}</div><span class="dc-status${s.saveError ? ' is-bad' : ''}" role="status">${esc(status)}</span>${near ? `<span class="dc-meter${cards >= limit * .9 ? ' is-near' : ''}" title="${esc(tr('meterTitle', { limit: limit.toLocaleString() }))}">${esc(meter)}</span>` : ''}</div>`
-      + `<div class="dc-top-side"><span class="dc-hint">${esc(tr('hint'))}</span>${button('undo', '', { icon: '↶', title: tr('undo') })}${button('fit', tr('fit'))}${button('zoom-out', '', { icon: '−', title: tr('zoomOut') })}<span class="dc-zoom">${zoom}%</span>${button('zoom-in', '', { icon: '+', title: tr('zoomIn') })}${button('ai-open', tr('assistant'), { icon: ICON.ai, cls: s.ai ? 'is-on' : '' })}</div>`; }
+      + `<div class="dc-top-side"><span class="dc-hint">${esc(tr('hint'))}</span>${s.board && earlierTakes().length ? button('takes-fold', tr(takesShown() ? 'takesHide' : 'takesShow', { count: earlierTakes().length }), { title: tr('takesHint') }) : ''}${s.board ? (s.tidy && Date.now() - s.tidy.at < 20000 ? button('tidy-go', tr('tidyGo', { files: s.tidy.files, cards: s.tidy.cards }), { cls: 'is-on' }) : button('tidy', tr('tidy'), { title: tr('tidyHint') })) : ''}${button('undo', '', { icon: '↶', title: tr('undo') })}${button('fit', tr('fit'))}${button('zoom-out', '', { icon: '−', title: tr('zoomOut') })}<span class="dc-zoom">${zoom}%</span>${button('zoom-in', '', { icon: '+', title: tr('zoomIn') })}${button('ai-open', tr('assistant'), { icon: ICON.ai, cls: s.ai ? 'is-on' : '' })}</div>`; }
   const option = (value, label, current) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(label)}</option>`;
   function barMarkup(node) {
     const ins = inputs(node), value = result(node), busy = working(node), has = Boolean(media(node)), pictures = ins.filter(row => ['image', 'character'].includes(row.kind) && media(row)).length;
@@ -494,6 +503,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'open') { s.boardsOpen = false; return openBoard(value); }
     if (name === 'new-board') { s.boardsOpen = false; return createBoard(); }
     if (name === 'fit') return fit();
+    // Tidying: the first press only counts what is not used; the second, within a short while, sends it to the Recycle Bin.
+    if (name === 'tidy') { void flush().then(() => request(base() + '/clear', {})).then(data => { const found = data?.found || {}; if (!found.cards && !found.files) { s.tidy = null; toast(tr('tidyNone')); } else { s.tidy = { at: Date.now(), cards: found.cards, files: found.files }; toast(tr('tidyFound', found)); setTimeout(() => paintTop(), 20500); } paintTop(); }).catch(report); return; }
+    if (name === 'tidy-go') { s.tidy = null; paintTop(); void flush().then(() => request(base() + '/clear', { confirm: true })).then(data => { toast(tr('tidyDone', data?.cleared || { cards: 0, files: 0 })); return reloadBoard(); }).catch(report); return; }
+    if (name === 'takes-fold') { takesOpen = !takesShown(); try { storage?.setItem('awiw.director.canvas.takes.' + s.board.id, takesOpen ? 'shown' : 'folded'); } catch {} return paint(true); }
+    if (name === 'group-fold') { const group = s.board.groups.find(row => row.id === value); if (!group) return; checkpoint(); if (group.folded) delete group.folded; else group.folded = true; touch(); return paint(true); }
     if (name === 'zoom-in' || name === 'zoom-out') return zoomAt(name === 'zoom-in' ? 1.25 : .8);
     if (name === 'undo') return undo();
     if (!s.board) return;
@@ -609,7 +623,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       if (busy) { if (narrow) { s.picked = new Set([id]); paint(); } return; } if (doc().activeElement?.matches?.('textarea,input,[contenteditable="true"]')) doc().activeElement.blur();
       event.preventDefault(); s.drag = { ...moving(), card: id, narrow }; }
     else if (wire) { s.wire = wire.dataset.dcWire; s.picked = new Set(); paint(); }
-    else if (frame) { const group = s.board.groups.find(row => row.id === frame.dataset.dcGroup); if (!group) return; if (target.closest('[contenteditable="true"]')) return; s.picked = new Set(group.nodeIds.filter(byId)); s.wire = ''; paint(); event.preventDefault(); s.drag = moving(); }
+    else if (frame) { const group = s.board.groups.find(row => row.id === frame.dataset.dcGroup); if (!group) return; if (target.closest('[contenteditable="true"],[data-dc-action]')) return; s.picked = new Set(group.nodeIds.filter(byId)); s.wire = ''; paint(); event.preventDefault(); s.drag = moving(); }
     else { doc().activeElement?.blur?.(); s.drag = event.shiftKey ? { kind: 'marquee', start, from: local(...start), moved: false } : { kind: 'pan', start, view: { ...s.view }, moved: false }; if (closing) paint(); }
   }
   function move(event) { const drag = s.drag; if (!drag) return; const dx = (event.clientX - drag.start[0]) / ui(), dy = (event.clientY - drag.start[1]) / ui();
@@ -647,7 +661,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removePicked(); }
     else if (event.key === 'Escape') { s.picker = null; paintPicker(); s.menu = null; s.boardsOpen = false; s.ai = null; s.picked = new Set(); s.wire = ''; topKey = ''; paint(); }
     else if (mod && key === 'z') { event.preventDefault(); undo(); } else if (mod && key === 'd') { event.preventDefault(); duplicatePicked(); } else if (mod && key === 'g') { event.preventDefault(); groupPicked(); }
-    else if (mod && key === 'a') { event.preventDefault(); s.picked = new Set(s.board.nodes.map(node => node.id)); paint(); } }
+    else if (mod && key === 'a') { event.preventDefault(); s.picked = new Set(s.board.nodes.filter(node => !tucked(node)).map(node => node.id)); paint(); } }
 
   async function mount(element) {
     host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
