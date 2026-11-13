@@ -802,7 +802,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (id && action === 'state' && method === 'GET') { const board = owned(id); return { data: { revision: board.revision, layoutRevision: board.layoutRevision, results: clone(board.results), state: state(board), asks: asks.brief(id) } }; }
     if (id && action === 'outline' && method === 'GET') { const board = owned(id); return { data: describeCanvas(board, state(board)) }; }
     // A song is put on the clock anew when asked: what was measured before is dropped first.
-    if (id && action === 'measure' && method === 'POST') { const nodeId = body?.nodeId, node = owned(id).nodes.find(row => row.id === nodeId); if (!(node?.kind === 'audio' && node.mode === 'music')) throw fail(400, 'Choose a song card.');
+    if (id && action === 'measure' && method === 'POST') { const nodeId = body?.nodeId, node = owned(id).nodes.find(row => row.id === nodeId); if (!(node?.kind === 'audio' && node.mode === 'music')) throw fail(400, 'Choose a song card.'); if (body.again === true) await update(id, next => { if (next.songs) delete next.songs[nodeId]; });
       await update(id, next => { if (next.songs?.[nodeId]) { next.songs = { ...next.songs }; delete next.songs[nodeId]; } }); const song = await measure(id, nodeId); await apply(id, { ops: [{ op: 'arrange' }] }); return { data: { song } }; }
     // (Laying a song out as a timeline needs the song on the clock first.)
     if (id && action === 'apply' && method === 'POST') { if (Array.isArray(body?.ops) && body.ops.some(op => op?.op === 'arrange')) await measureAll(id).catch(() => {}); return { data: await apply(id, body) }; }
