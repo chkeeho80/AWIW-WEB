@@ -223,7 +223,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
         else if (order.length && !after) line += ' It is the last shot.';
         // (A video begins on its own picture; the place is shown again only when that picture was itself made from an earlier one.)
         await anchor(into(node.id).find(row => row?.kind === 'image' && made(row)) || null);
-        if (result.again) line += ` (Made again ${result.again} time${result.again > 1 ? 's' : ''} already${result.again >= REDO ? ': it cannot be made again — if it is still off, say so in its check and go on' : ''}.)`;
+        if (entry.redone?.[key]) line += ` (Made again ${entry.redone[key]} time${entry.redone[key] > 1 ? 's' : ''} in this request already${entry.redone[key] >= REDO ? ': it cannot be made again now — if it is still off, say so in its check and go on' : ''}.)`;
         told.push(line); continue; }
       const source = into(node.id).find(row => row && ['image', 'video'].includes(row.kind) && made(row));
       if (source && shownNow.length < 6) { const before = await shown(await quiet(() => source.kind === 'video' ? readStrip(board, source) : readPicture(board, source), null), entry);
@@ -234,7 +234,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
       const person = into(node.id).find(row => row?.kind === 'character' && row.pictures?.length);
       if (person && shownNow.length < 6) { const face = await shown(await quiet(() => readPicture(board, person), null), entry);
         if (face) { shownNow.push({ label: label(person), ...face }); line += ` Who is in it: Image ${shownNow.length} = ${label(person)} as their own picture shows them (the clothes there are only reference clothes). The person in the picture has to BE this person: the same face, and the same hair — its length, its cut, its colour, a fringe or none. Hair of another length or cut is another person: make it again.`; } }
-      if (result.again) line += ` (Made again ${result.again} time${result.again > 1 ? 's' : ''} already${result.again >= REDO ? ': it cannot be made again — if it is still off, say so in its check and go on' : ''}.)`;
+      if (entry.redone?.[key]) line += ` (Made again ${entry.redone[key]} time${entry.redone[key] > 1 ? 's' : ''} in this request already${entry.redone[key] >= REDO ? ': it cannot be made again now — if it is still off, say so in its check and go on' : ''}.)`;
       told.push(line);
     }
     return { pictures: shownNow, told };
@@ -325,7 +325,8 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
       for (const row of plan.checks) { const node = owned(id).nodes.find(item => item.id === row.id); entry.checks = [...entry.checks.filter(item => item.id !== row.id), { id: row.id, title: node?.title || '', ok: row.ok, note: row.note }].slice(-80); }
       const queued = [];
       for (const key of plan.redo) { const state = owned(id).results[key];
-        if ((state?.again || 0) >= REDO) continue;
+        // (How often a card is made again is counted within one request: the person asking again starts the count anew.)
+        if ((entry.redone[key] || 0) >= REDO) continue; entry.redone[key] = (entry.redone[key] || 0) + 1;
         try { queued.push((await run(id, { nodeId: key, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } }
       for (const key of plan.make) { const nodeId = done.refs[key] || key, state = owned(id).results[nodeId]?.status;
         // Under watch, a card that is made is not made a second time by being named again; it is made again only as a fix.
@@ -360,7 +361,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
     // An old question nobody answered does not stay in the way.
     for (const entry of [...live.values()].filter(entry => entry.status === 'waiting').slice(0, -5)) entry.controller.abort();
     const spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null, began = Date.now();
-    const entry = { id: randomUUID(), boardId: id, at: now(), text, cardIds, use, preset, options: preset ? CANVAS_PRESETS[preset].options(kept || (plain(body.options) ? body.options : {})) : {}, provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], skipped: 0, saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, checks: [], fixed: [], log: [], watching: [], reviewed: false, decide: null, controller: new AbortController() };
+    const entry = { id: randomUUID(), boardId: id, at: now(), text, cardIds, use, preset, options: preset ? CANVAS_PRESETS[preset].options(kept || (plain(body.options) ? body.options : {})) : {}, provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], skipped: 0, saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, checks: [], fixed: [], log: [], watching: [], redone: {}, reviewed: false, decide: null, controller: new AbortController() };
     live.set(entry.id, entry);
     entry.promise = work(entry).then(() => { entry.status = 'done'; }, error => { entry.status = entry.controller.signal.aborted ? 'stopped' : 'failed'; entry.error = entry.status === 'stopped' ? '' : short(error?.message || 'The AI could not answer.', 400); })
       .then(async () => { entry.took = Math.round((Date.now() - began) / 1000);
