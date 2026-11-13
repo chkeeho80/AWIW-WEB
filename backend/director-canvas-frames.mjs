@@ -1,0 +1,57 @@
+// What a finished video is checked by and carried on with: its last moment as a
+// picture (what the next shot starts from), a few moments side by side (what an
+// AI is shown when it looks at a video), and what is said in it (written down by
+// the app's own transcriber and held against the line the card asked for).
+import { runFfmpeg, speechMatch, speechMatches } from './film-audio.mjs';
+import { probeClip } from './director-canvas-join.mjs';
+
+// The last moment of a video as a PNG. FFmpeg writes every frame of the last quarter second over the same file,
+// so what is left is the very last one.
+export const lastFrame = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-y', '-sseof', '-0.25', '-i', input, '-update', '1', '-frames:v', '60', output], { signal });
+
+// The start, the middle and the end of a video in one picture, in that order: one above the other for a wide video,
+// side by side for a tall one — so that each moment stays large enough to look at.
+export async function frameStrip(ffmpegPath, input, output, { side = 640, signal } = {}) {
+  const { seconds, width, height } = await probeClip(ffmpegPath, input, { signal }), middle = Math.max(0, seconds / 2).toFixed(2), wide = width >= height;
+  const scale = index => `[${index}:v]scale=${wide ? `${side}:-2` : `-2:${side}`},setsar=1[f${index}]`;
+  await runFfmpeg(ffmpegPath, ['-y', '-ss', '0.1', '-i', input, '-ss', middle, '-i', input, '-sseof', '-0.3', '-i', input, '-filter_complex', `${scale(0)};${scale(1)};${scale(2)};[f0][f1][f2]${wide ? 'vstack' : 'hstack'}=inputs=3[out]`, '-map', '[out]', '-frames:v', '1', '-q:v', '4', output], { signal });
+  return { seconds, wide };
+}
+// The sound of a video as the transcriber takes it: one channel, 16 kHz.
+export const soundtrack = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '16000', output], { signal });
+
+// The lines a video card asks to be spoken: what stands in quotes right after a word of speaking.
+// ('He says in Korean: "같이 쓰실래요?"' → ['같이 쓰실래요?']; a quoted sign text is not a line.)
+const SAYS = /\b(?:says?|said|asks?|asked|answers?|answered|repl(?:y|ies|ied)|whispers?|shouts?|murmurs?|mutters?|calls?(?: out)?|speaks?|tells?|adds?|continues?|narrat(?:es?|or)|voice-?over)\b[^"“”\n]{0,60}["“]([^"“”\n]{1,400})["”]/gi;
+export function spokenLines(prompt) { const lines = []; for (const match of String(prompt || '').matchAll(SAYS)) lines.push(match[1].trim()); return lines.filter(Boolean); }
+// The same words with each line written the way the video model reads speech: the speaker marked (S1) and the
+// line between <d> tags with its language. ('He says in Korean: "..."' becomes 'He (S1) says in Korean: <d>[Korean] ...</d>')
+export const nativeLines = prompt => String(prompt || '').replace(SAYS, (whole, line) => `(S1) ${whole.slice(0, whole.search(/["“]/)).trimEnd()} <d>[${lineLanguage(line)}] ${line.trim()}</d>`);
+// The language a line is spoken in, as the transcriber names it.
+export const lineLanguage = text => /[가-힯ᄀ-ᇿ㄰-㆏]/.test(text) ? 'Korean' : /[぀-ヿ]/.test(text) ? 'Japanese' : /[一-鿿]/.test(text) ? 'Chinese' : /[A-Za-z]/.test(text) ? 'English' : 'Auto';
+const letters = value => String(value || '').replace(/[^\p{L}\p{N}]/gu, '').length;
+// How long a line takes to say, roughly, and how long its video should then be: the model starts speaking a
+// little into the shot, and a video much longer than its line is filled with speech nobody wrote.
+export const lineSeconds = text => { const count = letters(text); return /[가-힯぀-ヿ一-鿿]/.test(text) ? count / 3.5 : count / 13; };
+// A video whose line leaves this many seconds over is one the model tends to fill with words of its own.
+export const lineSlack = (prompt, seconds) => { const lines = spokenLines(prompt); return lines.length ? seconds - lines.reduce((sum, line) => sum + lineSeconds(line), 0) : 0; };
+
+// What was heard against what was asked. `heard` null: nothing could be transcribed, so nothing is judged.
+export function judgeSound({ lines = [], heard = null }) {
+  if (typeof heard !== 'string') return null;
+  const expected = lines.join(' '), said = heard.trim().slice(0, 600);
+  if (expected) { const match = speechMatch(expected, heard); return { ok: speechMatches(expected, heard), heard: said, expected, match, ...(speechMatches(expected, heard) ? {} : { issue: letters(heard) ? 'words' : 'silent' }) }; }
+  return letters(heard) > 3 ? { ok: false, heard: said, issue: 'unexpected-speech' } : { ok: true, heard: said };
+}
+// Of several takes, the one whose sound is closest to what was asked.
+export const soundScore = sound => !sound ? 0.5 : sound.ok ? 2 : sound.issue === 'unexpected-speech' ? 1 / (1 + letters(sound.heard)) : sound.match || 0;
+
+// The words a video model is told about speech. A model that is not told who speaks makes voices up.
+export function speechRule(prompt, { voice = false } = {}) {
+  if (/<d>|\bOnly [^.]{1,60} speaks\b|mouths? stays? closed/i.test(prompt)) return '';
+  if (spokenLines(prompt).length) return 'Only (S1) speaks in this video, and only the line given, once and exactly as written; before and after the line nobody speaks, and everyone else stays silent with a closed mouth. Sound: the natural sound of this place and of what moves, one voice only, no music.';
+  // Words about singing, talking or narration are the person's own direction: nothing is added to them.
+  const rest = String(prompt).replace(/\b(nobody|no one|no-one)\s+(speaks|talks|says anything)\b/gi, '').replace(/\bno (dialogue|speech|voices?|talking)\b/gi, '');
+  if (/["“”]|\b(sing|speak|talk|say|narrat|voice|shout|whisper|laugh|scream|cry|cries|chant|rap)\w*\b|[가-힯]/i.test(rest) || voice) return '';
+  return 'Nobody speaks in this video; mouths stay closed. Sound: the natural sound of this place and of what moves, no voices, no music.';
+}

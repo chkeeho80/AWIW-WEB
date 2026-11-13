@@ -15,7 +15,7 @@ const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => 
 const RATIOS = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4] };
 const WIDTH = { text: 300, image: 360, video: 360, audio: 300, character: 240 }, HEAD = 26, GAP = 28;
 // What may be wired into what: a text or character takes nothing in; a sound takes words; a picture takes words, pictures and people; a video takes everything.
-const TAKES = { text: [], character: [], audio: ['text'], image: ['text', 'image', 'character'], video: ['text', 'image', 'video', 'audio', 'character'] };
+const TAKES = { text: [], character: [], audio: ['text'], image: ['text', 'image', 'video', 'character'], video: ['text', 'image', 'video', 'audio', 'character'] };
 const ICON = {
   text: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" /></svg>',
   image: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><circle cx="6" cy="6.3" r="1.2"/><path d="M2.5 11.5l3.2-3 2.6 2.4 2-1.8 3.2 2.9"/></svg>',
@@ -59,19 +59,24 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const related = (box, item) => { const mine = new Set(box.cardIds); return box.cardIds.length ? [...item.cardIds, ...(item.added || []), ...(item.made || [])].some(id => mine.has(id)) : !item.cardIds.length; };
   async function loadAsks() { const id = s.board.id, data = await request(base() + '/asks'); if (!host || s.board?.id !== id) return; s.asks = { items: data.items || [], running: data.running || [] }; ai.key = ''; paintAi(); paintAsking(); placeAi();
     // What a preset laid out is brought into view once it is all there.
-    if (ai.laying && !s.asks.running.some(item => item.id === ai.laying)) { ai.laying = ''; if (!s.dirty && !saving) await reloadBoard().catch(() => {}); fit(); } }
+    // What a preset laid out is brought into view as soon as it is on the canvas — the request itself may go on watching what it has made.
+    if (ai.laying && !s.asks.running.some(item => item.id === ai.laying && ['thinking', 'checking'].includes(item.status))) { ai.laying = ''; if (!s.dirty && !saving) await reloadBoard().catch(() => {}); fit(); } }
   // (A preset is a way of working the AI is handed with the first request made in this box: "film" lays a whole film out.)
   function openAi(cardIds, at = null, preset = '') { s.ai = { cardIds: cardIds.filter(byId), at, text: '', preset, options: { seconds: 60, ratio: '16:9' } }; s.menu = null; s.boardsOpen = false; ai.key = ai.formKey = ''; topKey = ''; paint(); void loadAis(); host.querySelector('[data-dc-ai-text]')?.focus(); }
   function closeAi() { s.ai = null; topKey = ''; paintAi(); paintTop(); }
   function chooseAi(target) { const provider = aiProvider(), what = target.dataset.dcAiChoice; if (what === 'provider') ai.choice.provider = target.value; else if (provider) (ai.choice[what === 'model' ? 'models' : 'reasoning'] ||= {})[provider.id] = target.value;
     try { storage?.setItem('awiw.director.canvas.ai', JSON.stringify(ai.choice)); } catch {} paintAi(); placeAi(); }
   function aiTurn(item) {
-    const by = [aiName(item.provider), item.model, item.took ? tr('aiTook', { seconds: item.took }) : ''].filter(Boolean).join(' · '), fresh = [...new Set([...(item.added || []), ...(item.made || [])])].filter(byId), live = item.status === 'thinking' || item.status === 'waiting';
+    const by = [aiName(item.provider), item.model, item.took ? tr('aiTook', { seconds: item.took }) : ''].filter(Boolean).join(' · '), fresh = [...new Set([...(item.added || []), ...(item.made || [])])].filter(byId), busy = ['thinking', 'checking', 'making', 'looking'].includes(item.status), live = busy || item.status === 'waiting';
     const say = (text, cls = '') => text ? `<p class="dc-ai-say ${cls}">${esc(text)}</p>` : '';
     const kind = value => ['text', 'image', 'video', 'audio', 'character'].includes(value) ? tr(value) : value || '', want = row => tr(row.op === 'remove' ? 'aiWantRemove' : row.op === 'unwire' ? 'aiWantUnwire' : 'aiWantSet', { title: kind(row.title), from: kind(row.from), to: kind(row.to) });
-    const body = item.status === 'thinking' ? `<p class="dc-ai-wait"><span class="dc-spin"></span><span>${esc(tr('aiThinking'))} · <span data-dc-ai-clock="${esc(item.at)}">0:00</span></span>${button('ai-stop', tr('aiStop'), { value: item.id })}</p>`
+    // What the AI found when it looked: the plan it corrected before laying it out, and each card it was shown.
+    const found = ((item.fixed || []).length ? `<div class="dc-ai-found"><p>${esc(tr('aiFixed'))}</p><ul>${item.fixed.map(row => `<li>${esc(row)}</li>`).join('')}</ul></div>` : '')
+      + ((item.checks || []).length ? `<div class="dc-ai-found"><p>${esc(tr('aiChecked', { count: item.checks.length, off: item.checks.filter(row => !row.ok).length }))}</p><ul>${item.checks.filter(row => !row.ok).map(row => `<li class="is-off">${esc((row.title || '—') + (row.note ? ' — ' + row.note : ''))}</li>`).join('')}</ul></div>` : '');
+    const doing = item.status === 'checking' ? tr('aiChecking') : item.status === 'making' ? tr('aiMaking', { count: (item.watching || []).length || 1 }) : item.status === 'looking' ? tr('aiWatching') : tr('aiThinking');
+    const body = busy ? say(item.say) + found + `<p class="dc-ai-wait"><span class="dc-spin"></span><span>${esc(doing)} · <span data-dc-ai-clock="${esc(item.at)}">0:00</span></span>${button('ai-stop', tr('aiStop'), { value: item.id })}</p>`
       : item.status === 'waiting' ? say(item.say) + `<div class="dc-ai-ask"><p>${esc(tr('aiWants'))}</p><ul>${(item.wants || []).map(row => `<li>${esc(want(row))}</li>`).join('')}</ul><p class="dc-ai-row">${button('ai-go', tr('aiGo'), { value: item.id, cls: 'is-primary' })}${button('ai-stop', tr('aiNo'), { value: item.id })}</p></div>`
-      : say(item.say) + (item.status === 'failed' ? say(item.error || tr('aiFailed'), 'is-bad') : item.status === 'stopped' ? say(tr('aiStopped'), 'is-soft') : say(item.error, 'is-bad')) + (item.skipped ? say(tr('aiSkipped', { count: item.skipped }), 'is-soft') : '') + (item.looked ? say(tr(item.found ? 'aiLooked' : 'aiLookedNone', { count: item.found, words: (item.searched || []).map(word => `“${word}”`).join(', ') }), 'is-soft') : '')
+      : say(item.say) + found + (item.status === 'failed' ? say(item.error || tr('aiFailed'), 'is-bad') : item.status === 'stopped' ? say(tr('aiStopped'), 'is-soft') : say(item.error, 'is-bad')) + (item.skipped ? say(tr('aiSkipped', { count: item.skipped }), 'is-soft') : '') + (item.looked ? say(tr(item.found ? 'aiLooked' : 'aiLookedNone', { count: item.found, words: (item.searched || []).map(word => `“${word}”`).join(', ') }), 'is-soft') : '')
         + ((item.offer || []).length ? `<div class="dc-ai-offer">${item.offer.map(row => `<button type="button" class="dc-ai-pick" data-dc-action="ai-use" data-value="${esc(item.id + '|' + row.assetId)}" title="${esc(row.name || '')}">${row.kind === 'audio' ? `<span class="dc-ai-sound">${ICON.audio}<span>${esc(row.name || tr('audio'))}</span></span>` : `<img src="${esc(asset(row.assetId, 'thumbnail'))}" alt="${esc(row.name || '')}" loading="lazy">`}<span class="dc-ai-use">${esc(tr('aiUse'))}</span></button>`).join('')}</div>` : '')
         + `<p class="dc-ai-row">${fresh.length ? button('ai-show', tr('aiShow', { count: fresh.length }), { value: item.id }) : ''}${(item.changed || []).some(row => byId(row.id)) ? button('ai-restore', tr('aiRestore'), { value: item.id }) : ''}${item.status !== 'done' ? button('ai-again', tr('aiAgain'), { value: item.id }) : ''}<span class="dc-ai-by">${esc(by)}</span></p>`;
     return `<div class="dc-ai-turn${live ? ' is-live' : ''}"><p class="dc-ai-me">${esc(item.text)}</p>${body}</div>`;
@@ -169,7 +174,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const more = !person || value?.kind !== 'character' ? '' : value.view ? `<div class="dc-cast-view"><img src="${esc(asset(value.view.assetId))}" alt="" draggable="false"><p>${esc(tr('castViewAsk'))}</p><div class="dc-cast-row">${button('cast-approve', tr('castUse'), { value: value.view.assetId, cls: 'is-primary' })}${button('cast-discard', tr('castDrop'))}</div></div>`
         : working(node) ? `<div class="dc-cast-view is-wait"><span class="dc-spin"></span><span>${esc(tr('castViewMaking'))}</span></div>` : value.status === 'failed' ? `<div class="dc-cast-view"><p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p><div class="dc-cast-row">${button('cast-discard', tr('aiClose'))}</div></div>` : '';
       const clothes = person ? `<p class="dc-cast-wear${node.wear ? '' : ' is-none'}">${esc(node.wear ? tr('wearCaption', { wear: node.wear }) : tr('wearNone'))}</p>` : '';
-      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${clothes}${more}`; }
+      // What whoever directed this found on looking at it and listening to it.
+      const marks = value?.status !== 'done' || person ? [] : [value.earlier ? ['is-soft', tr('markEarlier')] : null,
+        value.check ? [value.check.ok ? 'is-ok' : 'is-off', value.check.ok ? tr('markFine') : tr('markOff', { note: value.check.note || '' }).replace(/[:\s]+$/, '')] : null,
+        value.sound ? [value.sound.ok ? 'is-ok' : 'is-off', value.sound.ok ? (value.sound.expected ? tr('markHeard', { heard: value.sound.heard }) : tr('markQuiet')) : tr(value.sound.issue === 'unexpected-speech' ? 'markSpeech' : value.sound.issue === 'silent' ? 'markSilent' : 'markWords', { heard: value.sound.heard })] : null,
+        value.takes > 1 ? ['is-soft', tr('markTakes', { count: value.takes })] : null].filter(Boolean);
+      const verdict = marks.length ? `<div class="dc-marks">${marks.map(([cls, text]) => `<span class="dc-mark ${cls}">${esc(text)}</span>`).join('')}</div>` : '';
+      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${verdict}${clothes}${more}`; }
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
   const growText = area => { area.style.height = 'auto'; area.style.height = Math.max(120, area.scrollHeight) + 'px'; };
@@ -178,7 +189,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const node of s.board.nodes) { keep.add(node.id); let el = els.get(node.id);
       if (!el) { el = doc().createElement('div'); el.dataset.id = node.id; holder.append(el); els.set(node.id, el); }
       const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
-      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, value?.view?.assetId, node.kind === 'character' && node.wear]);
+      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes]);
       // The card takes its place and width first: a text is measured at the width it is really shown at.
       el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
       el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px';
