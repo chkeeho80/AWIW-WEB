@@ -20,7 +20,10 @@ export function probeClip(ffmpegPath, path, { signal } = {}) {
 }
 
 // clips: file paths in the order they play. beds: [{ path, gain }] laid under the whole from its start.
-export async function joinClips({ ffmpegPath, clips, beds = [], output, signal }) {
+// song: { path, from, slots } — the clips are cut to a song: clip n fills exactly slots[n] seconds (cut short, or held
+// on its last frame), the song from `from` on is the one soundtrack at its own level, and the clips' own sound is left out.
+export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, song = null }) {
+  if (song) return joinToSong({ ffmpegPath, clips, song, output, signal });
   const info = [];
   for (const path of clips) { const item = await probeClip(ffmpegPath, path, { signal }); if (!item.width || !item.height || !(item.seconds > 0)) throw fail(422, 'One of the wired videos could not be read.'); info.push(item); }
   if (!info.length) throw fail(409, 'There is no video to join.');
@@ -40,4 +43,19 @@ export async function joinClips({ ffmpegPath, clips, beds = [], output, signal }
   try { await runFfmpeg(ffmpegPath, ['-y', ...inputs, '-filter_complex', filters.join(';'), '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '19', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output], { signal }); }
   catch (error) { if (error?.name === 'AbortError') throw error; throw fail(422, 'These videos could not be joined. ' + String(error?.message || '').replace(/^Film sound could not be prepared\.\s*/, '').slice(-400)); }
   return { width, height, seconds: Number(total.toFixed(2)), clips: info.length };
+}
+async function joinToSong({ ffmpegPath, clips, song, output, signal }) {
+  const info = [];
+  for (const path of clips) { const item = await probeClip(ffmpegPath, path, { signal }); if (!item.width || !item.height || !(item.seconds > 0)) throw fail(422, 'One of the wired videos could not be read.'); info.push(item); }
+  if (!info.length || song.slots.length !== info.length || song.slots.some(slot => !(slot > 0))) throw fail(409, 'The videos do not fit the song: every video needs its place in it.');
+  const even = value => Math.max(2, Math.round(value / 2) * 2), width = even(info[0].width), height = even(info[0].height), fps = info[0].fps >= 1 && info[0].fps <= 120 ? info[0].fps : 24, total = song.slots.reduce((sum, slot) => sum + slot, 0);
+  const inputs = [], filters = [];
+  for (const [index] of info.entries()) { inputs.push('-i', clips[index]); const slot = song.slots[index].toFixed(3);
+    filters.push(`[${index}:v]scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p,tpad=stop_mode=clone:stop_duration=${slot},trim=duration=${slot},setpts=PTS-STARTPTS[v${index}]`); }
+  inputs.push('-i', song.path);
+  filters.push(`${info.map((_, index) => `[v${index}]`).join('')}concat=n=${info.length}:v=1:a=0[v]`,
+    `[${info.length}:a]atrim=start=${Math.max(0, song.from || 0).toFixed(3)},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=${total.toFixed(3)}[a]`);
+  try { await runFfmpeg(ffmpegPath, ['-y', ...inputs, '-filter_complex', filters.join(';'), '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '19', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', output], { signal }); }
+  catch (error) { if (error?.name === 'AbortError') throw error; throw fail(422, 'These videos could not be joined to the song. ' + String(error?.message || '').replace(/^Film sound could not be prepared\.\s*/, '').slice(-400)); }
+  return { width, height, seconds: Number(total.toFixed(2)), clips: info.length, song: true };
 }

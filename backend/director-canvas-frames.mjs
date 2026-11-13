@@ -9,12 +9,15 @@ import { probeClip } from './director-canvas-join.mjs';
 // so what is left is the very last one.
 export const lastFrame = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-y', '-sseof', '-0.25', '-i', input, '-update', '1', '-frames:v', '60', output], { signal });
 
-// The start, the middle and the end of a video in one picture, in that order: one above the other for a wide video,
-// side by side for a tall one — so that each moment stays large enough to look at.
-export async function frameStrip(ffmpegPath, input, output, { side = 640, signal } = {}) {
-  const { seconds, width, height } = await probeClip(ffmpegPath, input, { signal }), middle = Math.max(0, seconds / 2).toFixed(2), wide = width >= height;
-  const scale = index => `[${index}:v]scale=${wide ? `${side}:-2` : `-2:${side}`},setsar=1[f${index}]`;
-  await runFfmpeg(ffmpegPath, ['-y', '-ss', '0.1', '-i', input, '-ss', middle, '-i', input, '-sseof', '-0.3', '-i', input, '-filter_complex', `${scale(0)};${scale(1)};${scale(2)};[f0][f1][f2]${wide ? 'vstack' : 'hstack'}=inputs=3[out]`, '-map', '[out]', '-frames:v', '1', '-q:v', '4', output], { signal });
+// Six moments of a video in one picture, in reading order (left to right, top to bottom): its start, every fifth of
+// its length, and its end. Two across for a wide video, three across for a tall one, so each moment stays large enough
+// to look at. Three moments showed where a shot begins and ends; what goes wrong in between was not seen.
+export async function frameStrip(ffmpegPath, input, output, { side = 512, signal } = {}) {
+  const { seconds, width, height } = await probeClip(ffmpegPath, input, { signal }), wide = width >= height, moments = [0.2, 0.4, 0.6, 0.8].map(part => Math.max(0.1, seconds * part).toFixed(2));
+  const inputs = ['-ss', '0.1', '-i', input, ...moments.flatMap(time => ['-ss', time, '-i', input]), '-sseof', '-0.3', '-i', input];
+  const scale = index => `[${index}:v]scale=${wide ? `${side}:-2` : `-2:${side}`},setsar=1[f${index}]`, row = (name, cells) => `${cells.map(index => `[f${index}]`).join('')}hstack=inputs=${cells.length}[${name}]`;
+  const grid = wide ? `${row('r0', [0, 1])};${row('r1', [2, 3])};${row('r2', [4, 5])};[r0][r1][r2]vstack=inputs=3[out]` : `${row('r0', [0, 1, 2])};${row('r1', [3, 4, 5])};[r0][r1]vstack=inputs=2[out]`;
+  await runFfmpeg(ffmpegPath, ['-y', ...inputs, '-filter_complex', `${[0, 1, 2, 3, 4, 5].map(scale).join(';')};${grid}`, '-map', '[out]', '-frames:v', '1', '-q:v', '4', output], { signal });
   return { seconds, wide };
 }
 // The sound of a video as the transcriber takes it: one channel, 16 kHz.
