@@ -35,14 +35,15 @@ export function resourceSummary(value) {
 
 function activitySummary(item) {
   return { ...pick(item, ['id', 'domain', 'action', 'titleEn', 'titleKo', 'target', 'status', 'createdAt',
-    'startedAt', 'updatedAt', 'finishedAt', 'dismissedAt', 'route']), progress: progress(item.progress),
+    'startedAt', 'updatedAt', 'finishedAt', 'dismissedAt', 'route', 'taskAttentionReason', 'taskFollowUp', 'taskFollowUpAt']), progress: progress(item.progress),
   availableActions: list(item.controls).slice(0, 8).map(control => control.action)
     .filter(action => ['pause', 'resume', 'cancel', 'retry'].includes(action)) };
 }
 
 export function activityPage(value) {
   return { items: list(value.items).slice(0, 100).map(activitySummary), total: value.total,
-    counts: pick(value.counts, ['active', 'attention', 'recent', 'history']), nextCursor: value.nextCursor ?? null };
+    counts: pick(value.counts, ['active', 'attention', 'actionRequired', 'recentFailures', 'earlier', 'resolved', 'recent', 'history']),
+    ...(value.taskPolicy?{taskPolicy:pick(value.taskPolicy,['period','days','attentionMeaning','failureHistorySeparated','historyRetained'])}:{}), nextCursor: value.nextCursor ?? null };
 }
 
 export function activityDetail(value) {

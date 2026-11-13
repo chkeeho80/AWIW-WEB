@@ -3,7 +3,7 @@ import { createActivityView, TERMINAL, workspaceRoute, scopeConfig, escape } fro
 
 export function createActivity({ escapeHtml = escape, toast = () => {}, navigate = () => {}, openModel = () => {}, openMedia } = {}) {
   const e = escapeHtml, tr = (en, ko) => getLocale() === 'ko' ? ko : en;
-  const fresh = () => ({ items: [], counts: {}, total: 0, nextCursor: null, visibleLimit: 50, scope:'', linkedId:'', sourceKind:'', sourceId:'', actorKind:'',clientId:'',routeKey:null, routeDefaults:null, domain: '', status: 'all', q: '', qDraft: '', from: '', to: '', selected: '', selecting:false, checked:[], loading: true, more: false, error: '', loaded: false });
+  const fresh = () => ({ items: [], counts: {}, total: 0, nextCursor: null, visibleLimit: 50, scope:'', linkedId:'', sourceKind:'', sourceId:'', actorKind:'',clientId:'',routeKey:null, routeDefaults:null, domain: '', status: 'all', q: '', qDraft: '', from: '', to: '', selected: '', expandedTaskGroups:[], selecting:false, checked:[], loading: true, more: false, error: '', loaded: false });
   const states = { tasks: fresh(), history: fresh() }, details = new Map(), detailErrors = new Map(), actionErrors = new Map(), detailErrorVersions = new Map(), pending = new Set(), requests = new Set(), logStates = new Map(), reads = new Map();
   const expandedCategories = new Set(['assets', 'prompts', 'comfy', 'civitai', 'mcp']);
   let root = null, view = 'tasks', epoch = 0, listSequence = 0, detailSequence = 0, timer = null, reading = '', parts = new Map(), visibilityDocument = null;
@@ -207,6 +207,10 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
         const url=URL.createObjectURL(blob),link=root.ownerDocument.createElement('a');link.href=url;link.download='awiw-activity.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
       }
       else if (action === 'switch-view') navigate(id === 'history' ? 'activity/all' : 'tasks/all');
+      else if(action==='task-group'&&view==='tasks'){
+        const groups=new Set(s.expandedTaskGroups);if(groups.has(id))groups.delete(id);else groups.add(id);
+        s.expandedTaskGroups=[...groups].slice(-200);repaint();
+      }
       else if (action === 'refresh') load('refresh');
       else if (action === 'more' && s.nextCursor && (!s.loading || s.background)) load('more');
       else if(action==='toggle-selection'&&view==='tasks'&&!pending.size){s.selecting=!s.selecting;s.checked=[];repaint();}
