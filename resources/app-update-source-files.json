@@ -3207,8 +3207,8 @@
     },
     {
       "path": "backend/remote-ai-connections.mjs",
-      "sha256": "48a4adefe9536d4f27c4b62a3ba2ff7962880ed45c4056761d10e395bc712369",
-      "size": 44073,
+      "sha256": "b02aa8560b2ef08e05ae8ae4af5174387cafc2c41b2cc906fe79174a8989eced",
+      "size": 44083,
       "text": true
     },
     {
@@ -3759,20 +3759,20 @@
     },
     {
       "path": "docs/local-mcp-partner-2026-10-19.md",
-      "sha256": "9369344b5ad3e50dac16c412d5f914c1e4023954a09ef2307cd8a8cdc4add64e",
-      "size": 20782,
+      "sha256": "920ecfd64fa90e5b243ef459e3cf1f3350ef418c2f6d5ff7c48d6d8c403940e9",
+      "size": 21063,
       "text": true
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "b5d5d823be67eb4c0bf285fb30e71b81b7b5f8d3aa23e3446b1a8a3c9d04b30e",
-      "size": 33073,
+      "sha256": "0bd1428b8a53b450c3641861bf6123a99e0323a240a3f238dfa5254ffb6af8c9",
+      "size": 34034,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "ebd5209ed4a120e0fbc1c6695ebf1d0e2105fb1cf291dcc74579f95116e70306",
-      "size": 77056,
+      "sha256": "49d2fb71a227539ee8c67413dc5938dc654c3608dddc80dd5b0e39b8c6d5fa48",
+      "size": 78227,
       "text": true
     },
     {
@@ -4545,7 +4545,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "e74a86911aa7f4e7fc02953241149a6a36a05328c4b221a1977423d88fafa6fa",
+      "sha256": "9c4f92f81d75f84a510f806614cc66140ff2ba32175889b123ea566e760800d9",
       "size": 820373,
       "text": false
     },
@@ -4556,9 +4556,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/ai-connection-settings-VM2FAZQZ.js",
-      "sha256": "a9d0260b9c0ac576eb431c070fb570d875acf243d862929355867044bdc3c24c",
-      "size": 149329,
+      "path": "public/app/chunks/ai-connection-settings-UNHHUMSQ.js",
+      "sha256": "1bfe95e78035a913faeec079eff355aa855bc8fd52f5cff25e83057f991b61ef",
+      "size": 151188,
       "text": false
     },
     {
@@ -5067,7 +5067,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "d2c14b247f800ab5b6a226aead02d8540ebdd0c0a4093df9a1a83547903ec793",
+      "sha256": "4fb933e2ff91d99e4bc2e0d2e524e8e77a8cee2a234b54f94e66843e0e0c8def",
       "size": 84908,
       "text": false
     },
@@ -5079,7 +5079,7 @@
     },
     {
       "path": "public/app/route-preload.js",
-      "sha256": "1277f0282567f4832a9737977a473e6bc0751ce8c8c6dadddae5b5acf28d9cf7",
+      "sha256": "11c6554256987564393b03a3657c0ba99257aa92e554b6c2d7f69446050d6192",
       "size": 997,
       "text": false
     },
@@ -9087,8 +9087,8 @@
     },
     {
       "path": "src/ai-connection-settings.js",
-      "sha256": "8f282b7e2a8c31b0b6057ebce438b8503b02b6d96e0b5aef7e531f32ed6eb2a3",
-      "size": 59962,
+      "sha256": "6b386236d149c33c5fe4d982882abe30fffaf306593941aa3337d31af3ce5efe",
+      "size": 60120,
       "text": true
     },
     {
@@ -11613,8 +11613,8 @@
     },
     {
       "path": "src/remote-ai-connection-settings.js",
-      "sha256": "3c0f1eca842b009776c117021f0ffc164922291a4be5a0d4b01d93f139e8f7f9",
-      "size": 109905,
+      "sha256": "c24580c0eb1660c2df84978dd41d15a96bb43d33ca081f5b1fead891f28e8014",
+      "size": 111703,
       "text": true
     },
     {
@@ -11655,8 +11655,8 @@
     },
     {
       "path": "src/settings-layout-v2.js",
-      "sha256": "54fb893bba2d0946d50eeb958afd7b748968813794171879a25fe7bb2bc32d0c",
-      "size": 16697,
+      "sha256": "234e76d021541a5cce29c2f3a24d0e76517fdf357647791a6d1635ebf6333bc8",
+      "size": 16730,
       "text": true
     },
     {

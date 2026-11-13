@@ -158,7 +158,7 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
     const approvals = oauth?.approvalStatus?.();
     const approval = creationEndpointEnabled() ? approvals?.app : approvals?.planning;
     const observed = requestDiagnostics?.serviceEvidence?.[creationEndpointEnabled() ? '/mcp-image' : '/mcp'];
-    const serviceEvidence = Object.fromEntries(['claude', 'grok'].map(provider => [provider, {
+    const serviceEvidence = Object.fromEntries(['claude', 'grok', 'gemini'].map(provider => [provider, {
       approval: { confirmed: runtime.state === 'ready' && (approval?.byProvider?.[provider] || 0) > 0,
         checkedAt: isoNow(), pendingCount: approval?.pendingByProvider?.[provider] || 0 },
       discovery: runtime.state === 'ready' && observed?.[provider]?.discovery || { confirmed: false, lastSuccessAt: null, toolCount: null },
