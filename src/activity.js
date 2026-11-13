@@ -208,8 +208,8 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
         const url=URL.createObjectURL(blob),link=root.ownerDocument.createElement('a');link.href=url;link.download='awiw-activity.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
       }
       else if (action === 'switch-view') navigate(id === 'history' ? 'activity/all' : 'tasks/all');
-      else if(action==='task-period'&&view==='tasks'&&['current','earlier'].includes(id)&&!pending.size){
-        s.taskPeriod=id;s.linkedId='';s.selected='';s.checked=[];s.selecting=false;s.expandedTaskGroups=[];s.visibleLimit=50;changeFilters();
+      else if(action==='task-period'&&view==='tasks'&&['current','recent','earlier'].includes(id)&&!pending.size){
+        s.taskPeriod=id;s.items=[];s.total=0;s.loaded=false;s.linkedId='';s.selected='';s.checked=[];s.selecting=false;s.expandedTaskGroups=[];s.visibleLimit=50;changeFilters();
       }
       else if(action==='task-group'&&view==='tasks'){
         const groups=new Set(s.expandedTaskGroups);if(groups.has(id))groups.delete(id);else groups.add(id);
