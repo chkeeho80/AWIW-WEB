@@ -28,6 +28,7 @@ const SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-
 // videos (a video hands over its last moment as a picture); a video takes everything.
 export const CANVAS_TAKES = { text: [], character: [], audio: ['text'], image: ['text', 'image', 'video', 'character'], video: ['text', 'image', 'video', 'audio', 'character'] };
 const mediaKind = mime => mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'image';
+const ENGINE_STARTING = /ComfyUI is not running or cannot be reached|ComfyUI could not be reached/i;
 // A take whose sound is off is taken once more by itself; beyond that, whoever directs decides (other words, a shorter video).
 const CANVAS_VIDEO_TAKES = 2;
 // A video made on a stretch of a song: the sound is given, and the one who sings follows it.
@@ -193,6 +194,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   const owned = id => { const board = ID.test(id || '') && boards.get(id); if (!board) throw fail(404, 'This canvas was not found.'); return board; };
   const persist = async board => { const file = join(boardRoot, board.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(board), { mode: 0o600 }); await rename(temp, file); };
   // One change at a time per canvas.
+  const born = Date.now();
   const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const next = clone(owned(id)); await change(next); next.revision += 1; next.updatedAt = stamp(); await persist(next); boards.set(id, next); return next; });
     locks.set(id, run); return run; };
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
@@ -489,7 +491,11 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   async function drain() {
     while (queue.length && !closed) {
       const job = queue.shift(); active = { ...job, controller: new AbortController(), startedAt: stamp() };
-      try { await make(active); }
+      // Right after the app starts, its picture engine is still coming up for a minute or two. A card asked for in that
+      // time waits for the engine instead of failing with "start it and try again".
+      try { for (let tries = 0; ; tries += 1) { try { await make(active); break; }
+          catch (error) { if (!ENGINE_STARTING.test(error?.message || '') || Date.now() - born > 6 * 60000 || tries >= 16 || active.controller.signal.aborted || closed) throw error;
+            try { await delay(Math.min(15000, pollMs * 10), undefined, { signal: active.controller.signal }); } catch { throw fail(499, 'Stopped.', 'canvas_stopped'); } } } }
       catch (error) { if (boards.has(job.boardId)) await update(job.boardId, next => { if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
       finally { active = null; }
     }
