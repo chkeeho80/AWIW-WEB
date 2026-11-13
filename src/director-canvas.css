@@ -222,9 +222,14 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-song-parts { position:relative; height:18px; }
 .dc-song-part { position:absolute; top:2px; height:14px; box-sizing:border-box; padding:0 5px; overflow:hidden; white-space:nowrap; font-size:10px; line-height:14px; letter-spacing:.04em; color:var(--dc-soft); border-left:2px solid var(--dc-accent, #7aa7ff); background:color-mix(in srgb, var(--dc-accent, #7aa7ff) 10%, transparent); }
 .dc-song-wave { display:block; width:100%; height:64px; }
-.dc-song-lines { position:relative; height:22px; }
+.dc-song-lines { position:relative; height:26px; }
+.dc-song-line::before, .dc-song-line::after { content:''; position:absolute; top:0; bottom:0; width:7px; cursor:ew-resize; } .dc-song-line::before { left:0; } .dc-song-line::after { right:0; }
+.dc-song-line.is-now { background:color-mix(in srgb, var(--dc-accent, #7aa7ff) 34%, transparent); color:var(--dc-ink); font-weight:600; }
+.dc-song-line.is-moving { outline:1.5px solid var(--dc-accent, #7aa7ff); z-index:2; }
+.dc-song-saying { margin-left:auto; padding-right:4px; color:var(--dc-ink); font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:60%; }
+.dc-song-cut::before { content:''; position:absolute; left:-1px; top:0; bottom:0; width:8px; cursor:ew-resize; }
 .dc-song-line.is-about { background:none; border:1px dashed color-mix(in srgb, var(--dc-ink) 34%, transparent); line-height:16px; color:var(--dc-dim, var(--dc-ink)); }
-.dc-song-line { position:absolute; top:2px; height:18px; box-sizing:border-box; padding:0 5px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; line-height:18px; color:var(--dc-ink); border-radius:4px; background:color-mix(in srgb, var(--dc-ink) 9%, transparent); }
+.dc-song-line { cursor:grab; position:absolute; top:2px; height:22px; box-sizing:border-box; padding:0 5px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; line-height:22px; color:var(--dc-ink); border-radius:5px; background:color-mix(in srgb, var(--dc-ink) 9%, transparent); }
 .dc-song-cuts { position:relative; height:40px; margin-top:4px; }
 .dc-song-cut { position:absolute; top:0; height:40px; box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; gap:1px; padding:0 7px; overflow:hidden; text-align:left; white-space:nowrap; font:inherit; font-size:11px; color:var(--dc-ink); cursor:pointer; border:1px dashed var(--dc-line); border-left:2px solid var(--dc-soft); border-radius:0 6px 6px 0; background:color-mix(in srgb, var(--dc-ink) 4%, transparent); }
 .dc-song-cut strong { font-size:11.5px; } .dc-song-cut span { color:var(--dc-soft); font-size:10.5px; font-variant-numeric:tabular-nums; }

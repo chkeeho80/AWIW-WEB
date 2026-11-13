@@ -108,8 +108,8 @@ export async function measureSong({ ffmpegPath, input, folder, lyrics = '', alig
   const song = { seconds: round(seconds) };
   try { const pcm = join(folder, 'song.f32'); await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '11025', '-f', 'f32le', pcm], { signal });
     const bytes = await readFile(pcm), samples = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + Math.floor(bytes.length / 4) * 4));
-    // The shape of the song for drawing it on its timeline: about eight loudness values a second.
-    song.wave = songWaveform(samples, Math.max(120, Math.min(2400, Math.round(seconds * 8))));
+    // The shape of the song for drawing it on its timeline: about forty loudness values a second.
+    song.wave = songWaveform(samples, Math.max(240, Math.min(6000, Math.round(seconds * 40))));
     const beat = analyzeSong(samples, 11025, { duration: seconds });
     if (Number.isFinite(beat.bpm) && beat.downbeats.length) { song.bpm = Math.round(beat.bpm); song.bars = beat.downbeats.map(round).filter(time => time >= 0 && time <= seconds).slice(0, 600);
       song.energy = beat.sections.map(part => ({ from: round(part.start), to: round(part.end), level: part.kind })).slice(0, 60); } }

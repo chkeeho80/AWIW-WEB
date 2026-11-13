@@ -172,11 +172,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const total = item.seconds, at = time => (Math.max(0, Math.min(total, time)) / total * 100).toFixed(3) + '%', cuts = cutsOf(node), step = total <= 45 ? 5 : total <= 150 ? 10 : 20;
     const ruler = Array.from({ length: Math.floor(total / step) + 1 }, (_, index) => `<span class="dc-song-tick" style="left:${at(index * step)}">${clock(index * step)}</span>`).join('');
     const about = (item.lines || []).filter(line => line.about).length, note = item.timing === 'partly measured' ? tr('songPartly', { count: (item.lines || []).length, about }) : item.timing === 'measured' ? (item.notSung?.length ? tr('songCutShort', { count: item.notSung.length }) : tr('songTimed', { count: (item.lines || []).length })) : item.timing === 'no lyrics' ? tr('songNoWords') : tr('songNotTimed');
-    return `<div class="dc-song" data-dc-song="${esc(node.id)}"><div class="dc-song-head"><button type="button" class="dc-song-play" data-dc-action="song-play" data-value="${esc(node.id)}" aria-label="${esc(tr('songPlay'))}">▶</button><span class="dc-song-clock" data-dc-song-clock>0:00 / ${clock(total)}</span>${item.bpm ? `<span>${item.bpm} bpm</span>` : ''}<span class="dc-song-note">${esc(note)}</span><span class="dc-song-note">${esc(tr('songCuts', { count: cuts.length }))}</span></div>`
+    return `<div class="dc-song" data-dc-song="${esc(node.id)}"><div class="dc-song-head"><button type="button" class="dc-song-play" data-dc-action="song-play" data-value="${esc(node.id)}" aria-label="${esc(tr('songPlay'))}">▶</button><span class="dc-song-clock" data-dc-song-clock>0:00 / ${clock(total)}</span>${item.bpm ? `<span>${item.bpm} bpm</span>` : ''}<span class="dc-song-note">${esc(note)}</span><span class="dc-song-note">${esc(tr('songCuts', { count: cuts.length }))}</span><span class="dc-song-saying" data-dc-song-saying></span></div>`
       + `<div class="dc-song-lane" data-dc-song-lane><div class="dc-song-ruler">${ruler}</div>`
       + `<div class="dc-song-parts">${(item.parts || []).map(part => `<span class="dc-song-part" style="left:${at(part.from)};width:${at(part.to - part.from)}">${esc(part.name)}</span>`).join('')}</div>`
       + `<canvas class="dc-song-wave" data-dc-song-wave height="64"></canvas>`
-      + `<div class="dc-song-lines">${(item.lines || []).map(line => `<span class="dc-song-line${line.about ? ' is-about' : ''}" style="left:${at(line.from)};width:${at(line.to - line.from)}" title="${esc(`${clock(line.from)} ${line.text}${line.about ? ' · ' + tr('songAbout') : ''}`)}">${esc(line.text)}</span>`).join('')}</div>`
+      + `<div class="dc-song-lines">${(item.lines || []).map((line, index) => `<span class="dc-song-line${line.about ? ' is-about' : ''}" data-line="${index}" style="left:${at(line.from)};width:${at(line.to - line.from)}" title="${esc(`${clock(line.from)} ${line.text}${line.about ? ' · ' + tr('songAbout') : ''} — ${tr('songLineHint')}`)}">${esc(line.text)}</span>`).join('')}</div>`
       + `<div class="dc-song-cuts">${cuts.map((cut, index) => { const until = cuts[index + 1] ? cuts[index + 1].at : total;
         return `<button type="button" class="dc-song-cut${cut.sing ? ' is-sung' : ''}${made(cut) ? ' is-made' : ''}" data-dc-action="song-cut" data-value="${esc(cut.id)}" data-cut="${esc(cut.id)}" style="left:${at(cut.at)};width:${at(until - cut.at)}" title="${esc(`${clock(cut.at)}–${clock(until)} ${titleOf(cut)}`)}"><strong>${esc((cut.title || '').split(' ')[0] || String(index + 1))}</strong><span>${esc(clock(cut.at))}${cut.sing ? ' ♪' : ''}</span></button>`; }).join('')}</div>`
       + `<div class="dc-song-now" data-dc-song-now></div></div></div>`;
@@ -187,13 +187,41 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const style = doc().defaultView.getComputedStyle(el), wave = item.wave || [];
     pen.clearRect(0, 0, width, height); pen.fillStyle = style.getPropertyValue('--dc-soft') || '#888'; pen.globalAlpha = .28;
     for (const bar of item.bars || []) pen.fillRect(Math.round(bar / item.seconds * width), 0, 1, height);
-    pen.globalAlpha = .85; pen.fillStyle = style.getPropertyValue('--dc-accent') || '#7aa7ff';
-    const slot = width / Math.max(1, wave.length); wave.forEach((value, index) => { const tall = Math.max(1, value * (height - 6)); pen.fillRect(index * slot, (height - tall) / 2, Math.max(1, slot - 1), tall); }); }
+    // The shape of the sound as one outline, mirrored about its middle — quiet behind the lines and the cuts.
+    pen.globalAlpha = .5; pen.fillStyle = style.getPropertyValue('--dc-soft') || '#888'; if (!wave.length) return;
+    const slot = width / wave.length, mid = height / 2, half = value => Math.max(.6, value * (height - 8) / 2);
+    pen.beginPath(); pen.moveTo(0, mid); wave.forEach((value, index) => pen.lineTo((index + .5) * slot, mid - half(value))); pen.lineTo(width, mid);
+    for (let index = wave.length - 1; index >= 0; index -= 1) pen.lineTo((index + .5) * slot, mid + half(wave[index])); pen.closePath(); pen.fill(); }
+  // The song is edited by hand on its own timeline: a line is dragged to where it is sung (its ends stretch it), and the
+  // beginning of a cut is dragged along the song. An AI does the same through the same steps.
+  let songDrag = null, songDragged = false; const within = (value, low, high) => Math.max(low, Math.min(high, value)), cents = value => Math.round(value * 100) / 100;
+  function songDown(event) { const lane = event.target.closest?.('[data-dc-song-lane]'); if (!lane || event.button !== 0) return;
+    const el = lane.closest('[data-dc-song]'), node = byId(el.dataset.dcSong), item = node && songOf(node); if (!item) return;
+    const line = event.target.closest('[data-line]'), cut = event.target.closest('[data-cut]'), per = item.seconds / lane.getBoundingClientRect().width, share = time => (time / item.seconds * 100).toFixed(3) + '%';
+    if (line) { const index = Number(line.dataset.line), row = item.lines[index], box = line.getBoundingClientRect(), grip = Math.min(8, box.width / 3);
+      songDrag = { kind: 'line', node, item, index, edge: event.clientX - box.left < grip ? 'from' : box.right - event.clientX < grip ? 'to' : 'move', x: event.clientX, per, share, from: row.from, to: row.to, el: line }; }
+    else if (cut && event.clientX - cut.getBoundingClientRect().left < 8) { const cuts = cutsOf(node), index = cuts.findIndex(row => row.id === cut.dataset.cut); if (index < 1) return;
+      songDrag = { kind: 'cut', node, item, cuts, index, x: event.clientX, per, share, at: cuts[index].at, el: cut, before: el.querySelector(`[data-cut="${cuts[index - 1].id}"]`) }; }
+    else return;
+    songDragged = false; event.preventDefault(); event.stopPropagation(); }
+  function songMove(event) { const drag = songDrag; if (!drag) return; if (Math.abs(event.clientX - drag.x) > 2) songDragged = true; if (!songDragged) return; const shift = (event.clientX - drag.x) * drag.per;
+    if (drag.kind === 'line') { const lines = drag.item.lines, before = lines[drag.index - 1], after = lines[drag.index + 1], low = before ? before.from + .1 : 0, high = after ? after.to - .1 : drag.item.seconds, length = drag.to - drag.from; let from = drag.from, to = drag.to;
+      if (drag.edge === 'move') { from = within(drag.from + shift, low, Math.max(low, high - length)); to = Math.min(high, from + length); } else if (drag.edge === 'from') from = within(drag.from + shift, low, drag.to - .2); else to = within(drag.to + shift, drag.from + .2, high);
+      drag.now = { from: cents(from), to: cents(to) }; drag.el.style.left = drag.share(from); drag.el.style.width = drag.share(to - from); drag.el.classList.add('is-moving'); }
+    else { const before = drag.cuts[drag.index - 1], after = drag.cuts[drag.index + 1], until = after ? after.at : drag.item.seconds; drag.now = cents(within(drag.at + shift, before.at + 2, until - 2));
+      drag.el.style.left = drag.share(drag.now); drag.el.style.width = drag.share(until - drag.now); if (drag.before) drag.before.style.width = drag.share(drag.now - before.at); } }
+  function songUp() { const drag = songDrag; if (!drag) return; songDrag = null; if (!songDragged || drag.now == null) return;
+    if (drag.kind === 'line') { const id = drag.node.id; void request(base() + '/line', { nodeId: id, index: drag.index, from: drag.now.from, to: drag.now.to }).then(data => { if (data?.song && s.board?.songs) { s.board.songs[id] = data.song; paint(true); } }).catch(error => { paint(true); report(error); }); return; }
+    // A cut that begins elsewhere is as long as the stretch to the next one; so is the cut before it.
+    checkpoint(); const cut = drag.cuts[drag.index], before = drag.cuts[drag.index - 1], after = drag.cuts[drag.index + 1], until = after ? after.at : drag.item.seconds, whole = value => within(Math.ceil(value - .001), 2, 15);
+    cut.at = drag.now; cut.seconds = whole(until - cut.at); before.seconds = whole(cut.at - before.at); touch(); paint(true); }
   // Where the song is right now, on every timeline; and which cut is picked.
   function paintPlaying() { if (!host) return; let playing = false;
     for (const el of host.querySelectorAll('[data-dc-song]')) { const node = byId(el.dataset.dcSong), item = node && songOf(node), audio = players.get(el.dataset.dcSong)?.audio; if (!item) continue;
       const time = audio ? audio.currentTime : 0, on = Boolean(audio && !audio.paused && !audio.ended); playing ||= on;
       el.querySelector('[data-dc-song-now]').style.left = (Math.min(item.seconds, time) / item.seconds * 100).toFixed(3) + '%'; el.querySelector('[data-dc-song-clock]').textContent = `${clock(time)} / ${clock(item.seconds)}`;
+      const saying = (item.lines || []).findIndex(line => time >= line.from - .05 && time < line.to), says = el.querySelector('[data-dc-song-saying]'); if (says) says.textContent = saying >= 0 && time > 0 ? item.lines[saying].text : '';
+      for (const span of el.querySelectorAll('[data-line]')) span.classList.toggle('is-now', time > 0 && Number(span.dataset.line) === saying);
       el.querySelector('[data-dc-action="song-play"]').textContent = on ? '❚❚' : '▶'; const cuts = cutsOf(node), current = cuts.filter(cut => cut.at <= time + .02).at(-1);
       for (const block of el.querySelectorAll('[data-cut]')) { block.classList.toggle('is-picked', s.picked.has(block.dataset.cut)); block.classList.toggle('is-now', on && current?.id === block.dataset.cut); } }
     if (playing) doc().defaultView.requestAnimationFrame(paintPlaying); }
@@ -243,7 +271,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const node of s.board.nodes) { keep.add(node.id); let el = els.get(node.id);
       if (!el) { el = doc().createElement('div'); el.dataset.id = node.id; holder.append(el); els.set(node.id, el); }
       const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
-      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, value?.cut, node.at, node.sing, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).length, cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
+      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, value?.cut, node.at, node.sing, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).map(line => [line.from, line.to]), cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
       // The card takes its place and width first: a text is measured at the width it is really shown at.
       el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
       el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px'; el.hidden = tucked(node);
@@ -673,10 +701,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div></div></div>`
       + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
     const port = viewport();
+    port.addEventListener('pointerdown', songDown, { ...options, capture: true }); doc().addEventListener('pointermove', songMove, options); doc().addEventListener('pointerup', songUp, options); doc().addEventListener('pointercancel', songUp, options);
     port.addEventListener('pointerdown', down, options); doc().addEventListener('pointermove', move, options); doc().addEventListener('pointerup', up, options); doc().addEventListener('pointercancel', up, options);
     port.addEventListener('dblclick', twice, options); doc().addEventListener('keydown', keys, options);
     port.addEventListener('wheel', event => { if (event.target.closest('[data-dc-overlay],textarea')) return; event.preventDefault(); zoomAt(Math.exp(-event.deltaY * .0015), local(event.clientX, event.clientY)); }, { ...options, passive: false });
-    host.addEventListener('click', event => { if (event.target.matches('[data-dc-picker]')) { s.picker = null; return paintPicker(); } const target = event.target.closest('[data-dc-action]'); if (!target && event.target.closest('[data-dc-song-lane]')) return seekSong(event); if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
+    host.addEventListener('click', event => { if (event.target.matches('[data-dc-picker]')) { s.picker = null; return paintPicker(); } const target = event.target.closest('[data-dc-action]'); if (songDragged) { songDragged = false; return; } if (!target && event.target.closest('[data-dc-song-lane]')) return seekSong(event); if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
     host.addEventListener('input', event => { const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]);
       if (target.matches('[data-dc-text]') && node) { node.text = target.value; growText(target); measure(); paintWires(); place(); touch(); }
       else if (target.matches('[data-dc-prompt]') && node) { node.prompt = target.value; touch(); }

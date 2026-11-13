@@ -125,6 +125,13 @@ export function cleanCanvasLayout(body, files = {}) {
   return { nodes, wires, groups };
 }
 
+// A line of a song put where it is sung. Returns what is wrong with the request, or null when the line was placed.
+export function canvasPlaceLine(song, index, from, to) { const line = Number.isInteger(index) ? song?.lines?.[index] : null; if (!line) return 'that line of the song was not found.';
+  const before = song.lines[index - 1], after = song.lines[index + 1];
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to > song.seconds + .01 || to - from < .15 || before && from < before.from + .05 || after && to > after.to - .05) return 'a line stays inside the song, begins after the line before it begins and ends before the line after it ends.';
+  line.from = Math.round(from * 100) / 100; line.to = Math.round(Math.min(song.seconds, to) * 100) / 100; delete line.about; line.byHand = true;
+  if (before && before.to > line.from) before.to = line.from; if (after && after.from < line.to) after.from = line.to;
+  song.timing = song.lines.some(row => row.about) || song.untimed?.length ? 'partly measured' : 'measured'; return null; }
 // What a card holds: what it made, a file put on the canvas, or something from the library.
 export function canvasMedia(board, row) {
   const result = board.results?.[row.id];
@@ -321,6 +328,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
         // An earlier take is taken back: what it made and what the card it was a take of made change places. (The words stay: the
         // card under a remade card is a copy of it as it was when it was made again, so its words are already the later ones.)
         // (A take made again is not always the better one: a remake that fixed a strap flickered where the first take was clean.)
+        else if (op.op === 'line') placeLine(next, find(index, op.id).id, op.index, Number(op.from), Number(op.to), message => step(index, message));
         else if (op.op === 'take') { const earlier = find(index, op.id), old = next.results[earlier.id]; if (!old?.earlier || old.status !== 'done') throw step(index, 'that card is not an earlier take.');
           const fed = id => next.wires.filter(wire => wire.to === id).map(wire => wire.from).sort().join(' ');
           const main = next.nodes.find(row => row.id !== earlier.id && row.kind === earlier.kind && (row.mode || '') === (earlier.mode || '') && (row.at ?? null) === (earlier.at ?? null) && next.results[row.id]?.status === 'done' && !next.results[row.id].earlier && fed(row.id) === fed(earlier.id));
@@ -389,6 +397,11 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       next.groups = next.groups.map(group => ({ ...group, nodeIds: group.nodeIds.filter(key => !drop.has(key)) })).filter(group => group.nodeIds.length);
       for (const key of drop) delete next.results[key]; if (next.made) next.made = next.made.filter(promptId => !cleared.has(promptId)); if (drop.size) next.layoutRevision += 1; });
     forgetAssets?.(); return { found, cleared: { cards, files: gone.size } }; }
+  // A line of a song is put where it is sung — by hand (dragged along the song) or by an AI: the same step either way.
+  // The lines beside it give way: none begins before the one before it, and none runs into the next.
+  function placeLine(next, nodeId, index, from, to, wrong = message => fail(400, message)) { const problem = canvasPlaceLine(next.songs?.[nodeId], index, from, to); if (problem) throw wrong(problem); }
+  async function line(id, body) { const board = owned(id); if (!plain(body) || !board.songs?.[body.nodeId]) throw fail(400, 'Choose a line of a song on this canvas.');
+    await update(id, next => { placeLine(next, body.nodeId, body.index, Number(body.from), Number(body.to)); }); return { song: owned(id).songs[body.nodeId] }; }
   // The library item a card stands for, so everything the library can do with it is one step away from the card.
   async function assetFor(id, body) { const board = owned(id), node = board.nodes.find(row => row.id === body?.nodeId), item = node && canvasMedia(board, node); if (!item) throw fail(409, 'This card holds nothing yet.');
     if (item.assetId) return { assetId: item.assetId, kind: item.kind, kept: true };
@@ -793,7 +806,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   async function handle({ method, path, body = {} }) {
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|asset|clear|remove|apply|measure|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|asset|clear|line|remove|apply|measure|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -816,6 +829,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (id && action === 'files' && method === 'POST') return { status: 201, data: await upload(id, body) };
     if (id && action === 'keep' && method === 'POST') return { data: await keep(id, body) };
     if (id && action === 'clear' && method === 'POST') return { data: await clear(id, body) };
+    if (id && action === 'line' && method === 'POST') return { data: await line(id, body) };
     if (id && action === 'asset' && method === 'POST') return { data: await assetFor(id, body) };
     if (id && action === 'remove' && method === 'POST') return { data: await remove(id) };
     throw fail(405, 'This canvas action does not support that method.');
