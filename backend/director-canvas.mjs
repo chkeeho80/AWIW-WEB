@@ -181,8 +181,14 @@ export function arrangeCanvasSongs(board) {
     const others = board.nodes.filter(node => !mine.has(node.id)), left = others.length ? Math.max(...others.map(node => node.x + node.w)) + 200 : song.x, top = others.length ? Math.min(...others.map(node => node.y)) : song.y;
     const place = (node, x, y) => { const moved = takes(node), dx = Math.round(x) - node.x, dy = Math.round(y) - node.y; node.x += dx; node.y += dy; for (const row of moved) { row.x += dx; row.y += dy; } };
     song.w = plan.width; place(song, left, top);
-    const row1 = song.y + cardHeight(song) + 70, tall = pictures.filter(Boolean).reduce((most, node) => Math.max(most, cardHeight(node)), 0), row2 = row1 + (tall ? tall + 50 : 0), lane = (tall ? tall + 50 : 0) + cuts.reduce((most, node) => Math.max(most, cardHeight(node)), 0) + 110;
-    cuts.forEach((cut, index) => { const column = plan.columns[index], x = song.x + column.x, down = column.lane * lane; if (pictures[index]) { place(pictures[index], x, row1 + down); place(cut, x, row2 + down); } else place(cut, x, row2 + down); });
+    const row1 = song.y + cardHeight(song) + 70, tall = pictures.filter(Boolean).reduce((most, node) => Math.max(most, cardHeight(node)), 0), head = tall ? tall + 50 : 0, put = (node, x, y) => { node.x = Math.round(x); node.y = Math.round(y); };
+    // A column, top to bottom: the cut's picture, its video, and under them what either held before it was made again.
+    const stacks = cuts.map((cut, index) => { const below = [...(pictures[index] ? takes(pictures[index]) : []), ...takes(cut)]; return { cut, picture: pictures[index], below, lane: plan.columns[index].lane, x: song.x + plan.columns[index].x, height: head + cardHeight(cut) + below.reduce((sum, row) => sum + cardHeight(row) + 40, 0) }; });
+    const lanes = []; for (const stack of stacks) lanes[stack.lane] = Math.max(lanes[stack.lane] || 0, stack.height);
+    const tops = Array.from(lanes, (height, index) => row1 + Array.from(lanes).slice(0, index).reduce((sum, value) => sum + (value || 0) + 110, 0));
+    for (const stack of stacks) { const top = tops[stack.lane]; if (stack.picture) put(stack.picture, stack.x, top); put(stack.cut, stack.x, top + head); let y = top + head + cardHeight(stack.cut) + 40; for (const row of stack.below) { put(row, stack.x, y); y += cardHeight(row) + 40; } }
+    // The cards of a timeline stand where the song puts them, not inside a group drawn around something else.
+    for (const group of board.groups || []) group.nodeIds = group.nodeIds.filter(id => !mine.has(id)); board.groups = (board.groups || []).filter(group => group.nodeIds.length > 1);
     joins.forEach((node, index) => place(node, song.x + song.w + 160, song.y + index * (cardHeight(node) + 60)));
   }
 }
