@@ -11,7 +11,7 @@ import { probeClip } from './director-canvas-join.mjs';
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const round = value => Math.round(value * 100) / 100;
 export const SONG_CUT = Object.freeze({ min: 2, max: 15, slack: 0.06 });
-const SONG_PAD = 1.5;
+const SONG_PAD = 1.5, SONG_LINE_TRIES = 8;
 
 // input: the song as a file. folder: a place for working files. align: ({ inputPath, text, duration, signal }) →
 // { lines: [{ text, start, end }], sections: [{ label, start, end }] }, or absent when lyrics cannot be aligned here.
@@ -29,10 +29,18 @@ export async function measureSong({ ffmpegPath, input, folder, lyrics = '', alig
   else if (typeof align !== 'function') { song.timing = 'not measured'; song.note = 'The lyric aligner is not available here: when each line is sung is not known.'; }
   // The aligner is handed the song with a little silence after it: a last syllable it places a few hundredths of a second
   // past the end of the recording is otherwise thrown out as an invalid time, and with it every line.
+  // A song made to a length often ends before its words do. The aligner then has words left over with nowhere to put them
+  // and fails as a whole — so when all the lines cannot be placed, the last line is left off and it is tried again, until
+  // what is asked for is what is really sung. The lines that were left off are told, not hidden.
   else try { const padded = join(folder, 'song-for-lines.flac'); await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-af', `aresample=16000,apad=pad_len=${Math.round(SONG_PAD * 16000)}`, '-c:a', 'flac', padded], { signal });
-    const timed = await align({ inputPath: padded, text, duration: seconds + SONG_PAD, signal }), inside = value => round(Math.min(seconds, Math.max(0, value)));
+    const rows = text.split(/\r?\n/u).map(row => row.trim()).filter(Boolean), tag = row => /^\[[^\]]{1,40}\]$/u.test(row), sung = rows.filter(row => !tag(row)), inside = value => round(Math.min(seconds, Math.max(0, value)));
+    const first = count => { const kept = []; let lines = 0; for (const row of rows) { if (tag(row)) { if (lines < count) kept.push(row); continue; } if (lines < count) kept.push(row); lines += 1; } while (kept.length && tag(kept.at(-1))) kept.pop(); return kept.join('\n'); };
+    let timed = null, kept = sung.length, why = null;
+    for (let tries = 0; kept >= 1 && tries < SONG_LINE_TRIES; tries += 1, kept -= 1) { try { timed = await align({ inputPath: padded, text: first(kept), duration: seconds + SONG_PAD, signal }); break; } catch (error) { if (signal?.aborted) throw error; why ||= error; } }
+    if (!timed) throw why || new Error('The lines could not be timed.');
     song.timing = 'measured'; song.lines = timed.lines.map(line => ({ from: inside(line.start), to: inside(line.end), text: String(line.text).slice(0, 200) })).slice(0, 400);
-    song.parts = (timed.sections || []).map(part => ({ from: inside(part.start), to: inside(part.end), name: String(part.label || '').slice(0, 40) })).filter(part => part.to > part.from).slice(0, 60); }
+    song.parts = (timed.sections || []).map(part => ({ from: inside(part.start), to: inside(part.end), name: String(part.label || '').slice(0, 40) })).filter(part => part.to > part.from).slice(0, 60);
+    if (kept < sung.length) { song.notSung = sung.slice(kept).map(row => row.slice(0, 200)).slice(0, 40); song.note = `Only the first ${kept} of the ${sung.length} lines are in this recording: the song ends before its words do. The lines under "notSung" are not sung.`; } }
   catch (error) { if (signal?.aborted) throw error; song.timing = 'not measured'; song.note = String(error?.message || 'The lines could not be timed.').slice(0, 240); }
   return song;
 }
