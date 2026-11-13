@@ -331,9 +331,15 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
         // (How often a card is made again is counted within one request: the person asking again starts the count anew.)
         if ((entry.redone[key] || 0) >= REDO) continue; entry.redone[key] = (entry.redone[key] || 0) + 1;
         try { queued.push((await run(id, { nodeId: key, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } }
+      // (A made card is out of date when something wired into it was made after it, or when this answer rewrote it.)
+      const stale = nodeId => { const now = owned(id), when = key => Date.parse(now.results[key]?.at || '') || 0, mine = when(nodeId); return plan.changed.some(row => row.id === nodeId) || now.wires.some(wire => wire.to === nodeId && when(wire.from) > mine); };
       for (const key of plan.make) { const nodeId = done.refs[key] || key, state = owned(id).results[nodeId]?.status;
-        // Under watch, a card that is made is not made a second time by being named again; it is made again only as a fix.
-        if (queued.includes(nodeId) || ['queued', 'running'].includes(state) || round && state === 'done') continue;
+        // Under watch, a card that is made is not made a second time by being named again (the same list is often named round after round) —
+        // unless it is out of date: then naming it means making it again, in place. (Otherwise the AI says "making it again now",
+        // nothing is made, and the request ends there.)
+        if (queued.includes(nodeId) || ['queued', 'running'].includes(state)) continue;
+        if (round && state === 'done') { if (!stale(nodeId) || (entry.redone[nodeId] || 0) >= REDO) continue; entry.redone[nodeId] = (entry.redone[nodeId] || 0) + 1;
+          try { queued.push((await run(id, { nodeId, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } continue; }
         try { queued.push((await run(id, { nodeId })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made.', 400); } }
       entry.made.push(...queued.filter(key => !entry.made.includes(key))); entry.rounds = round + 1;
       if (!answer.watch || !queued.length || round + 1 >= ROUNDS) break;
