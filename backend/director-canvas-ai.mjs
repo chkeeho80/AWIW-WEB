@@ -258,9 +258,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
     // A song on the canvas is put on the clock before anyone plans with it.
     const timed = () => measure ? quiet(() => measure(id, entry.controller.signal), null) : null; await timed();
     const base = (round, shownNow) => canvasAiPrompt({ outline: outline(owned(id)), cardIds: entry.cardIds, text: entry.text, thread, characters, voices, seen: round ? [] : seen, preset: round && entry.reviewed ? '' : entry.preset, options: entry.options, watching: round > 0, going: owned(id).preset || (round && entry.preset ? { id: entry.preset, options: entry.options } : null) });
-    let more = chosen.length ? `\n\nThe person chose these library items for this request (source data): ${JSON.stringify(chosen)}. Put them on the canvas by assetId and carry on with what was asked.` : '', extra = [], prompt = base(0);
+    let more = chosen.length ? `\n\nThe person chose these library items for this request (source data): ${JSON.stringify(chosen)}. Put them on the canvas by assetId and carry on with what was asked.` : '', extra = [], watched = false, prompt = base(0);
     // (A request stopped before the AI was even asked is not sent at all.)
-    const think = async () => { entry.controller.signal.throwIfAborted(); const pictures = [...seen, ...extra].slice(0, 6), text = await ai.think({ provider: entry.provider, model: entry.model, reasoning: entry.reasoning, prompt: prompt + more, signal: entry.controller.signal,
+    const think = async () => { entry.controller.signal.throwIfAborted(); // (Once it is watching, the AI is told about the pictures of what was just made, numbered from 1 — and is handed exactly those.
+      // The pictures of the cards the request was asked at belong to the first round only: sent again in front, every number would name another picture.)
+      const pictures = (watched ? extra : [...seen, ...extra]).slice(0, 6), text = await ai.think({ provider: entry.provider, model: entry.model, reasoning: entry.reasoning, prompt: prompt + more, signal: entry.controller.signal,
         attachments: pictures.map((item, index) => ({ id: 'picture-' + (index + 1), kind: 'image', mime: item.mime, name: `image-${index + 1}.${item.mime === 'image/png' ? 'png' : 'jpg'}`, size: item.bytes.length, bytes: item.bytes, sha256: createHash('sha256').update(item.bytes).digest('hex') })) });
       entry.controller.signal.throwIfAborted(); return readCanvasAiAnswer(text); };
     let answer = await think();
@@ -336,7 +338,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
       if (!answer.watch || !queued.length || round + 1 >= ROUNDS) break;
       entry.status = 'making'; entry.watching = queued; await settle(entry, queued); entry.watching = [];
       entry.status = 'looking'; entry.error = '';
-      const now = await fresh(entry, queued); extra = now.pictures; entry.saw += now.pictures.length;
+      const now = await fresh(entry, queued); extra = now.pictures; watched = true; entry.saw += now.pictures.length;
       entry.log.push({ said: answer.say, made: queued.map(key => owned(id).nodes.find(node => node.id === key)?.title || key) }); entry.log = entry.log.slice(-12);
       await timed(); prompt = base(round + 1);
       more = `\n\nYOU ARE IN THE MIDDLE OF THIS WORK, watching it. What you said and had made so far, oldest first: ${JSON.stringify(entry.log)}`
