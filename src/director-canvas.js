@@ -162,6 +162,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The song is stretched out to its length (the card is as wide as the song is long): its shape, its bars, its parts,
   // the lines where they are sung, and the cuts — each a block from where its video begins to where the next one does.
   // The cards of a cut stand right under its block. The song plays from here, and a block picks its cut.
+  const arranged = new Set();
   const songOf = node => song(node) && node.w > 600 && media(node) ? s.board.songs?.[node.id] || null : null;
   const cutsOf = node => s.board.wires.filter(wire => wire.from === node.id).map(wire => byId(wire.to)).filter(row => row?.kind === 'video' && row.mode !== 'join' && Number.isFinite(row.at) && !result(row)?.earlier).sort((a, b) => a.at - b.at);
   const players = new Map();
@@ -551,7 +552,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // --- boards -------------------------------------------------------------------
   function show(board) { s.board = board; s.ai = null; s.asks = { items: board.asks || [], running: [] }; ai.sig = ai.key = ''; s.picked = new Set(); s.wire = ''; s.menu = null; s.history = []; s.dirty = false; copies = {}; for (const el of els.values()) el.remove(); els.clear(); geom.clear(); barKey = toolKey = topKey = '';
     try { storage?.setItem('awiw.director.canvas.v1', board.id); } catch {}
-    paint(true); fit(); schedule(); void loadRecipes(); }
+    paint(true); fit(); schedule(); void loadRecipes();
+    // A song with cuts that was laid out before songs lay along the canvas is laid out now, once.
+    const late = board.nodes.some(node => song(node) && media(node) && cutsOf(node).length && !(board.songs?.[node.id]?.wave && node.w > 600));
+    if (late && !arranged.has(board.id)) { arranged.add(board.id); void request(base() + '/apply', { ops: [{ op: 'arrange' }] }).then(() => reloadBoard()).then(() => fit()).catch(() => {}); } }
   async function openBoard(id) { try { await flush(); show(await request('/api/canvas/boards/' + encodeURIComponent(id))); } catch (error) { report(error); } }
   async function createBoard() { try { await flush(); if (!s.environments.length) throw new Error(tr('noEnvironment'));
       const binding = newComposerEnvironment(s.environments), board = await request('/api/canvas/boards', { name: tr('boardName', { number: s.boards.length + 1 }), environmentId: binding.environmentId, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}) });

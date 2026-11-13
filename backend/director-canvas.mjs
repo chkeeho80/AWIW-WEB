@@ -463,9 +463,10 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   // (Asked for twice at once — by the card that just made the song and by an AI about to plan with it — it is measured once.)
   function measure(id, nodeId, signal) {
     const board = owned(id), node = board.nodes.find(row => row.id === nodeId), item = node?.kind === 'audio' && node.mode === 'music' ? canvasMedia(board, node) : null;
-    // (A song whose lines could not be timed is tried once more in each run of the app: the aligner may not have been ready.)
+    // (A song whose lines could not be timed is tried once more in each run of the app: the aligner may not have been ready.
+    // So is one measured before songs were drawn: it has no shape to draw yet.)
     if (!item) return Promise.resolve(null);
-    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known?.timing === 'not measured' && !retimed.has(`${id}:${nodeId}:${item.key}`);
+    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known && (known.timing === 'not measured' || !Array.isArray(known.wave)) && !retimed.has(`${id}:${nodeId}:${item.key}`);
     if (known && !again) return Promise.resolve(known); if (again) retimed.add(`${id}:${nodeId}:${item.key}`);
     const key = `${id}:${nodeId}:${item.key}`; if (!measuring.has(key)) measuring.set(key, measureNow(id, node, item, signal).finally(() => measuring.delete(key))); return measuring.get(key);
   }
@@ -642,7 +643,8 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (id && !action && method === 'POST') return { data: await save(id, body) };
     if (id && action === 'state' && method === 'GET') { const board = owned(id); return { data: { revision: board.revision, layoutRevision: board.layoutRevision, results: clone(board.results), state: state(board), asks: asks.brief(id) } }; }
     if (id && action === 'outline' && method === 'GET') { const board = owned(id); return { data: describeCanvas(board, state(board)) }; }
-    if (id && action === 'apply' && method === 'POST') return { data: await apply(id, body) };
+    // (Laying a song out as a timeline needs the song on the clock first.)
+    if (id && action === 'apply' && method === 'POST') { if (Array.isArray(body?.ops) && body.ops.some(op => op?.op === 'arrange')) await measureAll(id).catch(() => {}); return { data: await apply(id, body) }; }
     if (id && action === 'ask' && method === 'POST') return { status: 202, data: await asks.start(id, body) };
     if (id && action === 'asks' && method === 'GET') return { data: asks.list(id) };
     if (id && action === 'ask-stop' && method === 'POST') return { data: asks.stop(id, body) };
