@@ -209,3 +209,6 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-cast-wear.is-none { color:var(--dc-soft); font-style:italic; }
 .dc-about b { color:var(--dc-ink); font-weight:600; }
 .dc-wear > span { min-width:52px; }
+/* presets */
+.dc-blank-or { margin:14px 0 0; color:var(--dc-soft); font-size:12.5px; }
+.dc-ai-form .dc-ai-foot .dc-select[data-dc-ai-option] { max-width:150px; }

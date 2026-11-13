@@ -12,11 +12,11 @@ const root = '/api/canvas/boards', route = boardId => `${root}/${encodeURICompon
 const recover = ' After an uncertain reply, read the canvas with awiw_canvas_board_get before doing anything else: the step may already have been taken. Never repeat a step or a making request blindly.';
 const KINDS = ['text', 'image', 'video', 'audio', 'character'], RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4'];
 const VIEWS = ['front', 'portrait', 'fullbody', 'fullBody', 'bodyFront', 'threeQuarterLeft', 'threeQuarterRight', 'profileLeft', 'profileRight'];
-const name = z.union([id, z.string().regex(/^[a-z][a-z0-9_]{0,31}$/)]);
+const name = z.union([id, z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/)]);
 const fields = { title: text(120).optional(), text: text(20000).optional(), prompt: text(8000).optional(), lyrics: text(20000).optional(), ratio: z.enum(RATIOS).optional(), seconds: z.number().finite().min(2).max(300).optional(),
   start: z.boolean().optional(), mode: z.enum(['voice', 'music', 'join']).optional(), voiceId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/).optional(), recipeId: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,79}$/).optional() };
 const step = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('add'), kind: z.enum(KINDS), ref: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/).optional(), ...fields, characterId: id.optional(), assetId: id.optional(), from: z.array(name).max(12).optional(), near: name.optional(), x: z.number().finite().optional(), y: z.number().finite().optional() }),
+  z.strictObject({ op: z.literal('add'), kind: z.enum(KINDS), ref: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/).optional(), ...fields, characterId: id.optional(), assetId: id.optional(), from: z.array(name).max(12).optional(), near: name.optional(), x: z.number().finite().optional(), y: z.number().finite().optional() }),
   z.strictObject({ op: z.literal('wire'), from: name, to: name }), z.strictObject({ op: z.literal('unwire'), from: name, to: name }),
   z.strictObject({ op: z.literal('set'), id: name, fields: z.strictObject({ ...fields, x: z.number().finite().optional(), y: z.number().finite().optional() }) }),
   z.strictObject({ op: z.literal('remove'), id: name }), z.strictObject({ op: z.literal('group'), name: text(120).optional(), ids: z.array(name).min(2).max(200) }),

@@ -44,7 +44,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // AI, asked right where it is needed: a small box at the picked cards, or at an empty spot. The AI answers with what to
   // put on the canvas and the canvas does it, so what it does arrives like any change made elsewhere. The box shows what
   // was asked at these cards and what came of it; which AI, which model and how deeply it thinks are chosen in the box.
-  const ai = { providers: null, defaults: {}, choice: {}, sig: '', key: '', formKey: '' };
+  const ai = { providers: null, defaults: {}, choice: {}, sig: '', key: '', formKey: '', laying: '' };
   try { const kept = JSON.parse(storage?.getItem('awiw.director.canvas.ai') || '{}'); if (kept && typeof kept === 'object') ai.choice = kept; } catch {}
   const aiName = id => ({ claude: 'Claude', codex: 'Codex' })[id] || id;
   const aiProvider = () => ai.providers?.find(row => row.id === ai.choice.provider) || ai.providers?.find(row => row.id === 'claude') || ai.providers?.[0] || null;
@@ -57,8 +57,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       ai.defaults = data.defaults || {}; } catch (error) { if (error?.name === 'AbortError') return; ai.providers = []; }
     ai.formKey = ''; paintAi(); placeAi(); }
   const related = (box, item) => { const mine = new Set(box.cardIds); return box.cardIds.length ? [...item.cardIds, ...(item.added || []), ...(item.made || [])].some(id => mine.has(id)) : !item.cardIds.length; };
-  async function loadAsks() { const id = s.board.id, data = await request(base() + '/asks'); if (!host || s.board?.id !== id) return; s.asks = { items: data.items || [], running: data.running || [] }; ai.key = ''; paintAi(); paintAsking(); placeAi(); }
-  function openAi(cardIds, at = null) { s.ai = { cardIds: cardIds.filter(byId), at, text: '' }; s.menu = null; s.boardsOpen = false; ai.key = ai.formKey = ''; topKey = ''; paint(); void loadAis(); host.querySelector('[data-dc-ai-text]')?.focus(); }
+  async function loadAsks() { const id = s.board.id, data = await request(base() + '/asks'); if (!host || s.board?.id !== id) return; s.asks = { items: data.items || [], running: data.running || [] }; ai.key = ''; paintAi(); paintAsking(); placeAi();
+    // What a preset laid out is brought into view once it is all there.
+    if (ai.laying && !s.asks.running.some(item => item.id === ai.laying)) { ai.laying = ''; if (!s.dirty && !saving) await reloadBoard().catch(() => {}); fit(); } }
+  // (A preset is a way of working the AI is handed with the first request made in this box: "film" lays a whole film out.)
+  function openAi(cardIds, at = null, preset = '') { s.ai = { cardIds: cardIds.filter(byId), at, text: '', preset, options: { seconds: 60, ratio: '16:9' } }; s.menu = null; s.boardsOpen = false; ai.key = ai.formKey = ''; topKey = ''; paint(); void loadAis(); host.querySelector('[data-dc-ai-text]')?.focus(); }
   function closeAi() { s.ai = null; topKey = ''; paintAi(); paintTop(); }
   function chooseAi(target) { const provider = aiProvider(), what = target.dataset.dcAiChoice; if (what === 'provider') ai.choice.provider = target.value; else if (provider) (ai.choice[what === 'model' ? 'models' : 'reasoning'] ||= {})[provider.id] = target.value;
     try { storage?.setItem('awiw.director.canvas.ai', JSON.stringify(ai.choice)); } catch {} paintAi(); placeAi(); }
@@ -107,7 +110,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The canvas as the server has it now — after it was changed in another window, or by something other than this screen.
   // (An AI box whose cards are all gone closes.)
   async function reloadBoard() { const id = s.board.id, data = await request('/api/canvas/boards/' + encodeURIComponent(id)); if (!host || s.board?.id !== id) return;
-    s.board = data; s.asks.items = data.asks || []; if (s.ai?.cardIds.length) { s.ai.cardIds = s.ai.cardIds.filter(key => data.nodes.some(node => node.id === key)); if (!s.ai.cardIds.length) s.ai = null; } ai.key = ''; s.dirty = false; copies = {}; s.history = []; s.picked = new Set([...s.picked].filter(key => byId(key))); s.wire = ''; barKey = toolKey = topKey = ''; paint(true); }
+    s.board = data; s.asks.items = data.asks || []; if (s.ai?.cardIds.length) { s.ai.cardIds = s.ai.cardIds.filter(key => data.nodes.some(node => node.id === key)); if (!s.ai.cardIds.length) s.ai = null; } ai.key = ''; s.dirty = false; copies = {}; s.history = []; s.picked = new Set([...s.picked].filter(key => byId(key))); s.wire = ''; barKey = toolKey = topKey = ''; paint(true); if (ai.laying) fit(); }
   function touch() { s.dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(() => void flush().catch(report), 700); }
   async function flush() {
     clearTimeout(saveTimer); if (saving) await saving.catch(() => {});
@@ -142,8 +145,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function fit() { const boxes = [...geom.values()], rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui();
     if (!boxes.length) { s.view = { x: 80, y: 80, k: 1 }; return applyView(); }
     const left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w)), bottom = Math.max(...boxes.map(box => box.y + box.h));
-    const k = Math.min(1, Math.max(.1, Math.min((width - 120) / (right - left), (height - 220) / (bottom - top))));
-    s.view = { k, x: (width - (right - left) * k) / 2 - left * k, y: Math.max(70, (height - (bottom - top) * k) / 2) - top * k }; applyView(); }
+    // An AI box open at a spot stands left of what it laid out: the cards are fitted into the room beside it.
+    const box = host.querySelector('[data-dc-ai]'), aside = s.ai && !s.ai.cardIds.length && s.ai.at && box && !box.hidden ? Math.min(width / 2, box.offsetWidth + 40) : 0;
+    const k = Math.min(1, Math.max(.1, Math.min((width - aside - 120) / (right - left), (height - 220) / (bottom - top))));
+    s.view = { k, x: aside + (width - aside - (right - left) * k) / 2 - left * k, y: Math.max(70, (height - (bottom - top) * k) / 2) - top * k }; applyView(); }
 
   // --- cards ------------------------------------------------------------------
   function nodeInner(node, single) {
@@ -260,18 +265,19 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // From a card: only what can take it. Into a card: only what it takes. On empty ground: anything.
     const kinds = !source ? ['text', 'image', 'video', 'audio'] : feeding ? ['image', 'video', 'audio'].filter(kind => TAKES[kind].includes(source.kind)) : ['text', 'image', 'video', 'audio'].filter(kind => TAKES[source.kind].includes(kind));
     const brings = feeding ? [] : [['upload', 'upload', 'upload'], ['library', 'library', 'library'], ['pick-character', 'characterPick', 'character'], ['new-character', 'characterNew', 'character']].filter(([name]) => !source || name.endsWith('-character') ? !source || TAKES[source.kind].includes('character') : TAKES[source.kind].some(kind => ['image', 'video', 'audio'].includes(kind)));
-    menu.innerHTML = (source ? '' : button('ask-here', tr('aiHere'), { icon: ICON.ai, cls: 'dc-item dc-item-ai' }) + '<div class="dc-sep"></div>') + `<p class="dc-menu-title">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p>${kinds.map(kind => button('add', tr(kind), { icon: ICON[kind], value: kind, cls: 'dc-item' })).join('')}`
+    menu.innerHTML = (source ? '' : button('ask-here', tr('aiHere'), { icon: ICON.ai, cls: 'dc-item dc-item-ai' }) + button('preset', tr('presetFilmMenu'), { icon: ICON.video, cls: 'dc-item dc-item-ai', value: 'film' }) + '<div class="dc-sep"></div>') + `<p class="dc-menu-title">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p>${kinds.map(kind => button('add', tr(kind), { icon: ICON[kind], value: kind, cls: 'dc-item' })).join('')}`
       + (brings.length ? `<p class="dc-menu-title">${esc(tr('menuResource'))}</p>${brings.map(([name, label, icon]) => button(name, tr(label), { icon: ICON[icon], cls: 'dc-item' })).join('')}` : '');
     menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; }
   function paintAi() { const box = host?.querySelector('[data-dc-ai]'); if (!box) return; const open = s.ai; if (!open || !s.board) { box.hidden = true; ai.key = ai.formKey = ''; return; }
     if (box.hidden || !box.firstChild) { box.innerHTML = `<div class="dc-ai-head"><span class="dc-ai-mark">${ICON.ai}</span><span class="dc-ai-whom" data-dc-ai-whom></span>${button('ai-close', '', { icon: '✕', title: tr('aiClose'), cls: 'dc-ai-x' })}</div><div class="dc-ai-thread" data-dc-ai-thread hidden></div><div class="dc-ai-form" data-dc-ai-form></div>`; ai.key = ai.formKey = ''; }
     const cards = open.cardIds.map(byId).filter(Boolean), turns = [...s.asks.items.filter(item => related(open, item)).slice(-4), ...s.asks.running.filter(item => related(open, item))];
-    const key = JSON.stringify([cards.map(node => [node.id, titleOf(node)]), turns.map(item => [item.id, item.status, item.say, item.error, (item.wants || []).length, (item.offer || []).length]), s.board.nodes.length]);
-    if (key !== ai.key) { ai.key = key; box.querySelector('[data-dc-ai-whom]').textContent = !cards.length ? tr('aiWhomNone') : cards.length === 1 ? titleOf(cards[0]) : tr('aiWhomMany', { name: titleOf(cards[0]), count: cards.length - 1 });
+    const key = JSON.stringify([open.preset, cards.map(node => [node.id, titleOf(node)]), turns.map(item => [item.id, item.status, item.say, item.error, (item.wants || []).length, (item.offer || []).length]), s.board.nodes.length]);
+    if (key !== ai.key) { ai.key = key; box.querySelector('[data-dc-ai-whom]').textContent = open.preset ? tr('presetFilm') : !cards.length ? tr('aiWhomNone') : cards.length === 1 ? titleOf(cards[0]) : tr('aiWhomMany', { name: titleOf(cards[0]), count: cards.length - 1 });
       const thread = box.querySelector('[data-dc-ai-thread]'); thread.innerHTML = turns.map(aiTurn).join(''); thread.hidden = !turns.length; thread.scrollTop = thread.scrollHeight; tick(); }
-    const provider = aiProvider(), model = aiModel(provider), depth = aiDepth(provider, model), formKey = JSON.stringify([ai.providers?.map(row => row.id), provider?.id, model?.id, depth?.id, cards.length > 0]);
+    const provider = aiProvider(), model = aiModel(provider), depth = aiDepth(provider, model), formKey = JSON.stringify([ai.providers?.map(row => row.id), provider?.id, model?.id, depth?.id, cards.length > 0, open.preset, open.options]);
     if (formKey !== ai.formKey) { ai.formKey = formKey; const form = box.querySelector('[data-dc-ai-form]'), kept = form.querySelector('[data-dc-ai-text]')?.value ?? open.text, focused = doc().activeElement?.matches?.('[data-dc-ai-text]');
-      form.innerHTML = `<textarea class="dc-ai-text" data-dc-ai-text rows="2" maxlength="4000" placeholder="${esc(tr(cards.length ? 'aiAskCard' : 'aiAskNew'))}"></textarea>`
+      const film = open.preset === 'film' ? `<p class="dc-note">${esc(tr('presetFilmNote'))}</p><div class="dc-ai-foot"><select class="dc-select" data-dc-ai-option="seconds" aria-label="${esc(tr('length'))}">${[[30, 'filmLength30'], [60, 'filmLength60'], [120, 'filmLength120']].map(([value, label]) => option(value, tr(label), open.options.seconds)).join('')}</select><select class="dc-select" data-dc-ai-option="ratio" aria-label="${esc(tr('ratio'))}">${[['16:9', 'filmWide'], ['9:16', 'filmTall'], ['1:1', 'filmSquare']].map(([value, label]) => option(value, tr(label), open.options.ratio)).join('')}</select></div>` : '';
+      form.innerHTML = `${film}<textarea class="dc-ai-text" data-dc-ai-text rows="${open.preset ? 4 : 2}" maxlength="4000" placeholder="${esc(tr(open.preset === 'film' ? 'aiAskFilm' : cards.length ? 'aiAskCard' : 'aiAskNew'))}"></textarea>`
         + (!ai.providers ? `<p class="dc-note">${esc(tr('aiLooking'))}</p>` : !provider ? `<p class="dc-note is-bad">${esc(tr('aiNone'))}</p>`
           : `<div class="dc-ai-foot"><select class="dc-select" data-dc-ai-choice="provider" aria-label="${esc(tr('aiWhich'))}" title="${esc(tr('aiWhich'))}">${ai.providers.map(row => option(row.id, aiName(row.id), provider.id)).join('')}</select>`
             + `<select class="dc-select" data-dc-ai-choice="model" aria-label="${esc(tr('aiModel'))}" title="${esc(tr('aiModel'))}">${provider.models.map(row => option(row.id, row.name, model.id)).join('')}</select>`
@@ -283,7 +289,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function paintAsking() { const busy = new Set(s.asks.running.flatMap(item => item.cardIds)); for (const [id, el] of els) el.classList.toggle('is-asking', busy.has(id)); }
   async function sendAsk(words, use) { const open = s.ai, area = host.querySelector('[data-dc-ai-text]'), text = (words ?? area?.value ?? '').trim(), provider = aiProvider(), model = aiModel(provider), depth = aiDepth(provider, model); if (!open || !text || !provider) return;
     await flush(); // the AI reads the canvas as it is saved
-    const data = await request(base() + '/ask', { text, cardIds: open.cardIds.filter(byId), ...(open.at && !open.cardIds.length ? { at: { x: Math.round(open.at[0]), y: Math.round(open.at[1]) } } : {}), ...(use ? { use } : {}), provider: provider.id, model: model?.id, reasoning: depth?.id });
+    const data = await request(base() + '/ask', { text, cardIds: open.cardIds.filter(byId), ...(open.at && !open.cardIds.length ? { at: { x: Math.round(open.at[0]), y: Math.round(open.at[1]) } } : {}), ...(use ? { use } : {}), ...(open.preset && !words ? { preset: open.preset, options: open.options } : {}), provider: provider.id, model: model?.id, reasoning: depth?.id });
+    if (open.preset && !words) { open.preset = ''; ai.formKey = ''; ai.laying = data.ask.id; } // the preset goes with the first request; the box then goes on as an ordinary one
     if (!words && area?.isConnected) { area.value = ''; open.text = ''; } s.asks.running.push(data.ask); ai.key = ''; paintAi(); paintAsking(); placeAi(); schedule(true); }
   // The box stands where it does not hide what it brings: under the cards it is about (in place of the making box; new
   // cards land to their right), or left of the spot it was asked at (new cards land on the spot).
@@ -312,7 +319,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (tool) { const [x, y] = toScreen((left + right) / 2, top), half = tool.offsetWidth / 2; tool.style.left = hold(x, half + 12, Math.max(half + 12, width - half - 12)) + 'px'; tool.style.top = Math.max(y - 10, 58 + tool.offsetHeight) + 'px'; }
     if (bar && boxes.length === 1) { const [x, y] = dock(bar, boxes[0], width, height); bar.style.left = x + 'px'; bar.style.top = y + 'px'; } }
   function paintBlank() { const blank = host?.querySelector('[data-dc-blank]'); if (!blank) return; const show = Boolean(s.board) && !s.board.nodes.length && !s.menu; blank.hidden = !show;
-    if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video', 'audio'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}${button('ai-open', tr('aiHere'), { icon: ICON.ai })}</div>`; }
+    if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video', 'audio'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}${button('ai-open', tr('aiHere'), { icon: ICON.ai })}</div><p class="dc-blank-or">${esc(tr('presetStart'))}</p><div class="dc-blank-row">${button('preset', tr('presetFilm'), { icon: ICON.video, value: 'film', cls: 'is-primary' })}</div>`; }
   function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintMenu(); paintBlank(); paintAi(); paintAsking(); place(); paintTop(); }
 
   // --- what can be done on the canvas ------------------------------------------
@@ -416,6 +423,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'ask') { const cards = [...s.picked].filter(byId); return cards.length ? openAi(cards) : undefined; }
     if (name === 'ai-open') return s.ai && !s.ai.cardIds.length ? closeAi() : openAi([], s.board.nodes.length ? centre() : [0, 0]);
     if (name === 'ask-here') return openAi([], s.menu?.at || centre());
+    if (name === 'preset') return openAi([], s.menu?.at || (s.board.nodes.length ? centre() : [0, 0]), value);
     if (name === 'ai-close') return closeAi();
     if (name === 'ai-send') return sendAsk();
     if (name === 'ai-stop' || name === 'ai-go') { await request(base() + (name === 'ai-go' ? '/ask-go' : '/ask-stop'), { askId: value }); return schedule(true); }
@@ -565,6 +573,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       else if (target.matches('[data-dc-rename]') && s.board) { s.board.name = target.value.slice(0, 120) || s.board.name; const row = s.boards.find(item => item.id === s.board.id); if (row) row.name = s.board.name; touch(); } }, options);
     host.addEventListener('change', event => { const target = event.target;
       if (target.matches('[data-dc-field]')) field(target); else if (target.matches('[data-dc-ai-choice]')) chooseAi(target);
+      else if (target.matches('[data-dc-ai-option]') && s.ai) { s.ai.options[target.dataset.dcAiOption] = target.dataset.dcAiOption === 'seconds' ? Number(target.value) : target.value; }
       else if (target.matches('[data-dc-file]')) { const wanted = pendingUpload || { at: centre(), from: null }, files = [...target.files]; pendingUpload = null; target.value = ''; void addFiles(files, wanted.at, wanted.from); } }, options);
     // The real size of a picture or video is known once it has loaded; the card then takes its shape.
     // (A face or a new picture of a person that has just loaded makes its card taller: what floats beside the card moves with it.)
