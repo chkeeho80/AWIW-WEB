@@ -3843,8 +3843,8 @@
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "e91b995b27707c76411b4f56193e3436a1ee0d3c5c07a704f33d274a8e26ef03",
-      "size": 35522,
+      "sha256": "0ab8d8769b63d6544c9ada3b7d5004f4e30adc092829b2a208ca2aca4f53730e",
+      "size": 35572,
       "text": true
     },
     {
@@ -3861,8 +3861,8 @@
     },
     {
       "path": "docs/mcp-execution-history.md",
-      "sha256": "97632ca86932d4ec11eafdc2270418a45919367b6ee733a849939ba8e917e249",
-      "size": 8019,
+      "sha256": "615116e0b703834ad62b536e28f1777f726c07115ed55358c567eae34521da3e",
+      "size": 8102,
       "text": true
     },
     {
@@ -4635,14 +4635,14 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "e033c0e5146c81a55efa1d456da3dcb706cd5d5d594ffb82308e31bd25be7f10",
+      "sha256": "e246c0e5aee73405aeee6c309b4e5609a58ca8034da54257572a4416b774912b",
       "size": 821483,
       "text": false
     },
     {
-      "path": "public/app/chunks/activity-GPK33NNY.js",
-      "sha256": "5269b6a98aa022b751e2c93f11a4d13991ef2ff8f28ea95a6ddcfaad6182e77c",
-      "size": 50459,
+      "path": "public/app/chunks/activity-VKO76HKL.js",
+      "sha256": "d95289ffee7fa0ad8a6533a10e9712f81f9b249d5706b79d6bbc610d05da79c5",
+      "size": 47956,
       "text": false
     },
     {
@@ -5169,7 +5169,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "869e8ca67e168dd991a49d9e07138711cf1881b836a872517dc434d06439bc61",
+      "sha256": "5659fe176f7c5e2b258fa0157c83935ecd62b179c71bdaac0359a2cd3577ca40",
       "size": 86252,
       "text": false
     },
@@ -5211,8 +5211,8 @@
     },
     {
       "path": "public/app/styles-05.css",
-      "sha256": "f450ce324d2e8ded2819c454605de7dca886040cfa2eeef49c51f723c0da7f3f",
-      "size": 110951,
+      "sha256": "7bff43e749b283b4a5aeab10ec8a8e71300a7c0e03bf6251c3d50c8e5c224378",
+      "size": 110039,
       "text": false
     },
     {
@@ -9171,14 +9171,14 @@
     },
     {
       "path": "src/activity.css",
-      "sha256": "a2268d112f404d01174d284b5cfad6e9cdcf06a13c17193ca9c35c6b9b4bc7c1",
-      "size": 25479,
+      "sha256": "e2df967486b994ac53075a07ce79383bbb390aeb3228512a4e810b357c7ac2a7",
+      "size": 24504,
       "text": true
     },
     {
       "path": "src/activity.js",
-      "sha256": "62263cb87f137a589067e154fe0341225bb567d26d58dd0b2994b98260239127",
-      "size": 22088,
+      "sha256": "0d2b667b757d6fbb20007077d02bf7a908a1843b66665eeef021b9764676c760",
+      "size": 21607,
       "text": true
     },
     {
@@ -11739,8 +11739,8 @@
     },
     {
       "path": "src/records-layout.js",
-      "sha256": "cc05aeea4b3ae1881438ce1de9846d738cdbd187e4be1c792e3ba80ec3ee5695",
-      "size": 31673,
+      "sha256": "b9af6ae0290d6a020d53359cbdc6991a225a63fad22fee7344e974f61d67e1bb",
+      "size": 29342,
       "text": true
     },
     {
