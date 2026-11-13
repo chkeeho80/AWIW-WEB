@@ -5,7 +5,7 @@
 // layout never loses a result and a result never moves a card.
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile, rename, open, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
@@ -13,7 +13,7 @@ import { createCanvasAsks } from './director-canvas-ai.mjs';
 import { joinClips, probeClip } from './director-canvas-join.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
-import { lastFrame, frameStrip, soundtrack, spokenLines, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule } from './director-canvas-frames.mjs';
+import { lastFrame, frameStrip, soundtrack, spokenLines, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
@@ -181,12 +181,14 @@ export function arrangeCanvasSongs(board) {
     const others = board.nodes.filter(node => !mine.has(node.id)), left = others.length ? Math.max(...others.map(node => node.x + node.w)) + 200 : song.x, top = others.length ? Math.min(...others.map(node => node.y)) : song.y;
     const place = (node, x, y) => { const moved = takes(node), dx = Math.round(x) - node.x, dy = Math.round(y) - node.y; node.x += dx; node.y += dy; for (const row of moved) { row.x += dx; row.y += dy; } };
     song.w = plan.width; place(song, left, top);
-    const row1 = song.y + cardHeight(song) + 70, tall = pictures.filter(Boolean).reduce((most, node) => Math.max(most, cardHeight(node)), 0), head = tall ? tall + 50 : 0, put = (node, x, y) => { node.x = Math.round(x); node.y = Math.round(y); };
+    // (A card on the timeline keeps room under its picture for its marks, and for what was found when it was looked at.)
+    const high = node => cardHeight(node) + 36 + (board.results?.[node.id]?.check?.note ? 30 : 0);
+    const row1 = song.y + cardHeight(song) + 70, tall = pictures.filter(Boolean).reduce((most, node) => Math.max(most, high(node)), 0), head = tall ? tall + 50 : 0, put = (node, x, y) => { node.x = Math.round(x); node.y = Math.round(y); };
     // A column, top to bottom: the cut's picture, its video, and under them what either held before it was made again.
-    const stacks = cuts.map((cut, index) => { const below = [...(pictures[index] ? takes(pictures[index]) : []), ...takes(cut)]; return { cut, picture: pictures[index], below, lane: plan.columns[index].lane, x: song.x + plan.columns[index].x, height: head + cardHeight(cut) + below.reduce((sum, row) => sum + cardHeight(row) + 40, 0) }; });
+    const stacks = cuts.map((cut, index) => { const below = [...(pictures[index] ? takes(pictures[index]) : []), ...takes(cut)]; return { cut, picture: pictures[index], below, lane: plan.columns[index].lane, x: song.x + plan.columns[index].x, height: head + high(cut) + below.reduce((sum, row) => sum + high(row) + 40, 0) }; });
     const lanes = []; for (const stack of stacks) lanes[stack.lane] = Math.max(lanes[stack.lane] || 0, stack.height);
     const tops = Array.from(lanes, (height, index) => row1 + Array.from(lanes).slice(0, index).reduce((sum, value) => sum + (value || 0) + 110, 0));
-    for (const stack of stacks) { const top = tops[stack.lane]; if (stack.picture) put(stack.picture, stack.x, top); put(stack.cut, stack.x, top + head); let y = top + head + cardHeight(stack.cut) + 40; for (const row of stack.below) { put(row, stack.x, y); y += cardHeight(row) + 40; } }
+    for (const stack of stacks) { const top = tops[stack.lane]; if (stack.picture) put(stack.picture, stack.x, top); put(stack.cut, stack.x, top + head); let y = top + head + high(stack.cut) + 40; for (const row of stack.below) { put(row, stack.x, y); y += high(row) + 40; } }
     // The cards of a timeline stand where the song puts them, not inside a group drawn around something else.
     for (const group of board.groups || []) group.nodeIds = group.nodeIds.filter(id => !mine.has(id)); board.groups = (board.groups || []).filter(group => group.nodeIds.length > 1);
     joins.forEach((node, index) => place(node, song.x + song.w + 160, song.y + index * (cardHeight(node) + 60)));
@@ -211,6 +213,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
         wiredFrom: board.wires.filter(wire => wire.to === node.id).map(wire => wire.from),
         ...(node.kind === 'text' || node.kind === 'character' ? {} : { state: result ? STATE[result.status] : held ? 'holds' : node.kind === 'audio' && node.mode !== 'music' && node.voiceId ? 'ready (a recorded voice: a video can use it without a line being made here)' : 'empty', ...(node.assetId ? { libraryAssetId: node.assetId } : {}), ...(result?.error ? { error: result.error } : {}), ...(result?.took ? { tookSeconds: result.took } : {}),
           ...(result?.again ? { madeAgain: result.again } : {}), ...(result?.earlier ? { earlierTake: true } : {}), ...(result?.check ? { looked: result.check.ok ? 'fine' : 'off', ...(result.check.note ? { lookedNote: result.check.note } : {}) } : {}),
+          ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}),
           ...(result?.sound ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}) }) }; }),
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
@@ -360,14 +363,22 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   }
   const fileIndex = (job, pattern) => (job.files || []).findIndex(file => pattern.test(file.filename || ''));
   async function makePicture(board, request, job) {
-    const env = board.environmentId, { node, prompt, pictures, people } = request, shown = [...pictures, ...people.flatMap(person => person.pictures.slice(0, 1))]; let promptId, read;
+    const env = board.environmentId, { node, prompt, pictures, people } = request, faces = people.flatMap(person => person.pictures.slice(0, 1)); let shown = [...pictures, ...faces], words = prompt, promptId, read;
+    // A card with a character and no picture to change is a NEW picture of that person. The picture editor changes a picture and
+    // gives one back in the same shape — handed only the character's portrait it would give back a portrait, whatever shape the
+    // card asks for. So the scene is made first, in the card's own shape, from its words; then the person in it is made the character.
+    if (!pictures.length && faces.length) { const [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'];
+      const began = await imageGenerate(env, { settings: { recipeId: node.recipeId || CANVAS_IMAGE_RECIPE, prompt, width, height, generation: { seed: seed() } }, name: 'Canvas · ' + (node.title || 'Picture') + ' · scene', ...binding(board) }), first = began?.prompt_id || began?.job?.promptId;
+      if (!ID.test(first || '')) throw fail(502, 'The picture could not be started.'); job.promptId = first;
+      const scene = await wait(() => imageJob(env, first), null, job.controller.signal, 15 * 60000), at = fileIndex(scene, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
+      shown = [{ kind: 'image', promptId: first, index: at, key: `${first}:${at}`, size: [width, height] }, ...faces]; words = `${prompt}\n\nThe person in this picture is the person shown in the second picture: the same face, hair and build.`; }
     if (shown.length) {
       // Wired pictures: the first is the one to change, the second (if any) is what to take from. A character counts as its first picture.
       const size = await sizeOf(board, shown[0]); if (!size) throw fail(409, 'The size of the wired picture is not known. Open the canvas again and retry.');
       // The picture editor reads English. Words written in Korean are first put into English by the app's own writing help.
-      const assisted = KOREAN.test(prompt) && typeof editAssist === 'function' ? await editAssist(env, { engine: CANVAS_EDIT_ENGINE, operation: 'modify', replacementPrompt: prompt }) : null;
+      const assisted = KOREAN.test(words) && typeof editAssist === 'function' ? await editAssist(env, { engine: CANVAS_EDIT_ENGINE, operation: 'modify', replacementPrompt: words }) : null;
       const started = (await imageEdit.generate(env, { sourceId: await forEdit(board, shown[0]), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'),
-        ...(shown[1] ? { referenceSourceId: await forEdit(board, shown[1]) } : {}), replacementPrompt: prompt, ...(assisted?.preparedId ? { preparedId: assisted.preparedId } : {}) }))?.job;
+        ...(shown[1] ? { referenceSourceId: await forEdit(board, shown[1]) } : {}), replacementPrompt: words, ...(assisted?.preparedId ? { preparedId: assisted.preparedId } : {}) }))?.job;
       promptId = started?.promptId; read = () => imageEdit.getJob(env, promptId);
     } else {
       const [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'];
@@ -424,7 +435,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     const wired = pictures.length + people.length + videos.length > 0, recipeId = wired ? CANVAS_VIDEO_RECIPE : CANVAS_TEXT_VIDEO_RECIPE;
     const recipe = (await videoCatalog(env)).recipes?.find(row => row.id === recipeId);
     if (!recipe?.available) throw fail(409, recipe?.reason || 'The video model is not ready.');
-    const fps = recipe.defaults?.fps || 24, common = { ...clone(recipe.defaults || {}), recipeId, width, height, frames: filmShotFrames(node.seconds || 5, fps, recipe), seed: seed() }; let settings;
+    const fps = recipe.defaults?.fps || 24, common = { ...clone(recipe.defaults || {}), recipeId, width, height, frames: filmShotFrames(node.seconds || 5, fps, recipe), seed: seed() }; let settings, began = null;
     if (wired) {
       // Pictures first, then each character's pictures, in the order the prompt names them.
       const limit = recipe.maxReferenceImages || 9, scenes = pictures.slice(0, limit), cast = []; let room = limit - scenes.length;
@@ -436,7 +447,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       const referenceAudioSourceIds = []; for (const item of sounds.slice(0, 1)) { if (item.recorded && typeof readVoicePreset !== 'function') throw fail(409, 'The recorded voice wired into this card cannot be read. Make a line on the voice card first.');
         referenceAudioSourceIds.push(item.voiceId && typeof readVoicePreset === 'function'
         ? await once(`recorded:${env}:${item.voiceId}`, async () => sourceId(await videoSource(env, { dataUrl: 'data:audio/wav;base64,' + (await readVoicePreset(item.voiceId)).toString('base64'), mediaType: 'audio', name: `Recorded voice ${item.voiceId}.wav` }))) : await forVideo(board, item)); }
-      const start = node.start !== false && scenes.length > 0 && recipe.guideImageSupport?.available === true;
+      const start = node.start !== false && scenes.length > 0 && recipe.guideImageSupport?.available === true; if (start) began = scenes[0];
       settings = { ...common, mode: 'reference', prompt: canvasVideoPrompt(prompt, { pictures: scenes.length, people: cast.map(person => ({ name: person.name, pictures: person.pictures.length, wear: Boolean(person.wear) })), start, voice: referenceAudioSourceIds.length > 0, speech: sung ? SUNG : cut ? QUIET : speechRule(own) }),
         referenceSourceIds, referenceVideoSourceIds, referenceAudioSourceIds, generateAudio: !cut, ...(start ? { guideSourceId: referenceSourceIds[0] } : {}) };
     } else settings = { ...common, mode: 'text', prompt: [nativeLines(prompt), sung ? SUNG : cut ? QUIET : speechRule(own), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
@@ -446,7 +457,11 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     // video where nobody speaks — are a fault of the take, so it is taken once more; the better of the two is kept
     // and what was heard is told with it.
     const lines = spokenLines(own), listens = settings.generateAudio === true && typeof voice?.putSource === 'function' && !song, takes = [];
-    for (let take = 0; take < (listens ? CANVAS_VIDEO_TAKES : 1); take += 1) {
+    // A video given a picture to begin on does not always begin on it: the engine sometimes makes another view of the
+    // same thing, and what was checked in the picture then does not hold. So the first moment is held against the
+    // picture, and a take that begins elsewhere is taken once more, like a take that says the wrong words.
+    const fine = take => (!take.sound || take.sound.ok) && !(take.off > START_OFF), rank = take => (take.off > START_OFF ? 0 : 10) + soundScore(take.sound);
+    for (let take = 0; take < (listens || began ? CANVAS_VIDEO_TAKES : 1); take += 1) {
       if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(env)).catch(() => {});
       const started = await videoGenerate(env, { settings: { ...settings, seed: take ? seed() : settings.seed }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
       if (!ID.test(promptId || '')) throw fail(502, 'The video could not be started.');
@@ -454,10 +469,11 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       const done = await wait(() => videoJob(env, promptId), null, job.controller.signal, 45 * 60000, () => Promise.resolve(videoCancel?.(env, promptId)).catch(() => {})), index = fileIndex(done, /\.(mp4|webm|mov)$/i);
       if (index < 0) throw fail(409, 'The engine finished without a video.');
       const sound = listens ? await hear(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, lines, job.controller.signal) : null;
-      takes.push({ promptId, index, sound }); if (!sound || sound.ok) break;
+      const off = began ? await beginsOff(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, began, job.controller.signal) : null;
+      takes.push({ promptId, index, sound, off }); if (fine(takes.at(-1))) break;
     }
-    const best = takes.reduce((a, b) => soundScore(b.sound) > soundScore(a.sound) ? b : a);
-    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(best.sound ? { sound: best.sound } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
+    const best = takes.reduce((a, b) => rank(b) > rank(a) ? b : a);
+    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(best.sound ? { sound: best.sound } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
   }
   // --- songs: a music card that holds a song is put on the clock once, so that videos can be cut to it -----------------
   const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
@@ -497,6 +513,12 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   }
   // Every song on a canvas that has not been put on the clock yet (at most a few at a time: timing lines takes a while).
   async function measureAll(id, signal) { for (const node of owned(id).nodes.filter(row => row.kind === 'audio' && row.mode === 'music').slice(0, 4)) await measure(id, node.id, signal).catch(error => { if (signal?.aborted) throw error; }); }
+  // How far a video's first moment is from the picture it was to begin on (see startDistance); null when it cannot be measured.
+  async function beginsOff(board, item, picture, signal) {
+    try { const start = await bytesOf(board, picture);
+      return (await fromVideo(board, item, 'off.txt', async (ffmpeg, input, output) => { const folder = dirname(output), file = join(folder, 'start.png'); await writeFile(file, start); const off = await startDistance(ffmpeg, input, file, folder, { signal }); await writeFile(output, String(off)); return { off }; })).off; }
+    catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; }
+  }
   // What is said in a video, written down by the app's transcriber and held against the lines asked for.
   // Null when it cannot be heard (no transcriber ready): the video is then used unchecked.
   async function hear(board, item, lines, signal) {

@@ -224,7 +224,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const marks = value?.status !== 'done' || person ? [] : [value.earlier ? ['is-soft', tr('markEarlier')] : null,
         value.check ? [value.check.ok ? 'is-ok' : 'is-off', value.check.ok ? tr('markFine') : tr('markOff', { note: value.check.note || '' }).replace(/[:\s]+$/, '')] : null,
         value.sound ? [value.sound.ok ? 'is-ok' : 'is-off', value.sound.ok ? (value.sound.expected ? tr('markHeard', { heard: value.sound.heard }) : tr('markQuiet')) : tr(value.sound.issue === 'unexpected-speech' ? 'markSpeech' : value.sound.issue === 'silent' ? 'markSilent' : 'markWords', { heard: value.sound.heard })] : null,
-        value.takes > 1 ? ['is-soft', tr('markTakes', { count: value.takes })] : null, value.toSong ? ['is-soft', tr('markToSong')] : null].filter(Boolean);
+        value.startOff > 0.06 ? ['is-off', tr('markStartOff')] : null, value.takes > 1 ? ['is-soft', tr('markTakes', { count: value.takes })] : null, value.toSong ? ['is-soft', tr('markToSong')] : null].filter(Boolean);
       // Where in its song a video sits is part of what the card is, made or not.
       if (node.kind === 'video' && node.mode !== 'join' && Number.isFinite(node.at)) marks.unshift(['is-soft', tr(node.sing ? 'markSongSing' : 'markSong', { at: clock(node.at) })]);
       const verdict = marks.length ? `<div class="dc-marks">${marks.map(([cls, text]) => `<span class="dc-mark ${cls}">${esc(text)}</span>`).join('')}</div>` : '';

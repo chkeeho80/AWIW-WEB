@@ -11,6 +11,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { CANVAS_GUIDE } from '../mcp/app-canvas-tools.mjs';
 import { cleanCastBrief, CAST_BRIEF_FORMAT } from './director-canvas-cast.mjs';
 import { CANVAS_PRESETS } from './director-canvas-presets.mjs';
+import { START_OFF } from './director-canvas-frames.mjs';
 
 const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing'];
 const REF = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
@@ -199,6 +200,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
         line += node.kind !== 'video' ? `Image ${shownNow.length}.` : rest ? `Images ${shownNow.length - 1} and ${shownNow.length} show twelve moments of it in order — six from its first half, then six from its second; each picture reads left to right, then the next row. Look at every one: a person, a hand or a thing that changes, doubles or bends between two moments is a fault of the take.`
           : `Image ${shownNow.length} shows six moments of it in reading order (left to right, then the next row): its start, four moments on the way, and its end. Look at every one: a person, a hand or a thing that changes, doubles or bends between two of them is a fault of the take.`; }
       else line += 'made, but it could not be shown to you: judge nothing you did not see.';
+      if (node.kind === 'video' && node.mode !== 'join' && result.startOff > START_OFF) line += ' MEASURED: its first moment is NOT the picture it was given to begin on — the engine made another view. What was checked in that picture does not hold for this video: look at where it really is, and make it again unless what it shows is right all the same.';
       if (node.kind === 'video' && node.mode !== 'join') line += result.sound ? ` Heard in it: ${JSON.stringify(result.sound.heard)}${result.sound.expected ? ` — the line asked for: ${JSON.stringify(result.sound.expected)}` : ' — no line was asked for'}${result.sound.ok ? '.' : ` → OFF (${result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line'}; ${result.takes || 1} takes were tried).`}` : ' It could not be listened to.';
       const made = row => row && board.results[row.id]?.status === 'done', into = key => board.wires.filter(wire => wire.to === key).map(wire => board.nodes.find(row => row.id === wire.from));
       // Where the place of this card was first made: the picture at the beginning of the chain of pictures it comes from.

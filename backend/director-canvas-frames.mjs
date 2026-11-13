@@ -4,6 +4,8 @@
 // the app's own transcriber and held against the line the card asked for).
 import { runFfmpeg, speechMatch, speechMatches } from './film-audio.mjs';
 import { probeClip } from './director-canvas-join.mjs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 // The last moment of a video as a PNG. FFmpeg writes every frame of the last quarter second over the same file,
 // so what is left is the very last one.
@@ -58,4 +60,14 @@ export function speechRule(prompt, { voice = false } = {}) {
   const rest = String(prompt).replace(/\b(nobody|no one|no-one)\s+(speaks|talks|says anything)\b/gi, '').replace(/\bno (dialogue|speech|voices?|talking)\b/gi, '');
   if (/["“”]|\b(sing|speak|talk|say|narrat|voice|shout|whisper|laugh|scream|cry|cries|chant|rap)\w*\b|[가-힯]/i.test(rest) || voice) return '';
   return 'Nobody speaks in this video; mouths stay closed. Sound: the natural sound of this place and of what moves, no voices, no music.';
+}
+
+// How far the first moment of a video is from the picture it was given to begin on. Both are brought down to 32 by 18
+// in grey and held against each other: 0 is the same picture, a few hundredths is that picture as a video shows it,
+// and from about a tenth it is another view. Null when either cannot be read.
+export const START_OFF = 0.06;
+export async function startDistance(ffmpegPath, video, picture, folder, { signal } = {}) {
+  const grey = async (input, name) => { const output = join(folder, name); await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-frames:v', '1', '-vf', 'scale=32:18,format=gray', '-f', 'rawvideo', output], { signal }); return readFile(output); };
+  const first = await grey(video, 'first.gray'), start = await grey(picture, 'start.gray'); if (first.length < 576 || start.length < 576) return null;
+  let sum = 0; for (let index = 0; index < 576; index += 1) sum += Math.abs(first[index] - start[index]); return Math.round(sum / 576 / 255 * 1000) / 1000;
 }
