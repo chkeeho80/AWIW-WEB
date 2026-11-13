@@ -211,6 +211,12 @@ Video `upscale_catalog` exposes per-engine output modes, readiness and limits. V
 
 ## Client capability limits
 
+### Current tasks and earlier attempts
+
+Tasks normally shows failures from the last seven days, together with unresolved file/environment recovery, folder issues, resumable downloads and unconfirmed external writes. Older ordinary attempts remain reviewable under **Earlier issues** and in Activity. Closing selected tasks retains their original Activity records and output files; aging out does not mean success.
+
+`activity_query` and `activity_list` accept `taskPeriod: "current" | "earlier" | "all"` with `view: "tasks"`; the default is `current`. Use `view: "history"` for every retained outcome. `counts.earlier`, `counts.resolved` and `taskPolicy` explain the projection. Verified, complete preparation of the exact same source can retire its older warnings from Tasks without rewriting the recorded failures. Another source's success or an incomplete scan is not recovery evidence. Similar failed MCP calls are grouped by function, authenticated connection and response code only for display; they are not merged operations or verified retries. Interrupted MCP responses are unconfirmed results, so check the original work before submitting again.
+
 Available tools and media presentation depend on the selected client, permissions and prepared runtime. Confirm the current connection with a small call before a longer task. Successful discovery, accepted execution and creative result quality are separate observations.
 
 ---

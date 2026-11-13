@@ -57,6 +57,11 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       const observed=store.getState(observationKey);
       if(observed&&Date.parse(p.startedAt)<Date.parse(observed.startedAt))return;
       store.setState(observationKey,{id:scanId,startedAt:p.startedAt});
+      // Exact-source owner evidence retires earlier warnings from Tasks only.
+      // Their failure status, errors, timestamps and dismissal stay in History.
+      if(completionProof)store.setState('task-scan-completion:'+kind+':'+j.id,{
+        verified:true,startedAt:p.startedAt,finishedAt:p.updatedAt||stamp(),activityId:scanId,
+      });
       for(const previous of store.unsettledSourceScans(j.id,kind)){
         if(previous.id===scanId||Date.parse(previous.startedAt)>Date.parse(p.startedAt))continue;
         // A restart warning is recoverable only from completed owner evidence;

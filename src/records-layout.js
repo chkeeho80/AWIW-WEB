@@ -60,6 +60,10 @@ export function createRecordsLayout({ state, view, locale, e, title, localized, 
       const failures = active.reduce((sum, item) => sum + (Number(item.issueCount) || 0), 0);
       return `<div class="records-sync-counts"><div><strong>${n(active.length)}</strong><span>${e(tr('Folders with issues', '문제가 있는 폴더'))}</span></div><div><strong>${n(failures)}</strong><span>${e(tr('Recorded file issues', '기록된 파일 문제'))}</span></div><div><strong>${n(folders.filter(item => item.resolved).length)}</strong><span>${e(tr('Resolved in the last 7 days', '최근 7일 안에 해결됨'))}</span></div></div>`;
     }
+    if(screen()==='tasks'){
+      const earlier=state().taskPeriod==='earlier';
+      return `<div class="records-task-period" role="group" aria-label="${e(tr('Task period','작업 기간'))}"><button type="button" data-ac-action="task-period" data-ac-id="current" aria-pressed="${!earlier}">${e(tr('Current','현재'))} <span>${n(Number(state().counts.attention||0)+Number(state().counts.active||0))}</span></button><button type="button" data-ac-action="task-period" data-ac-id="earlier" aria-pressed="${earlier}" ${Number.isFinite(state().counts.earlier)?"":"disabled"}>${e(tr('Earlier issues','이전 항목'))} <span>${n(state().counts.earlier)}</span></button><span class="records-task-policy">${e(earlier?tr('Past attempts. Review and close; history stays.','이전 시도를 확인하고 닫을 수 있어요. 활동 기록은 보존됩니다.'):tr('Recent 7 days, plus unresolved recovery and unconfirmed writes.','최근 7일과 미해결 복구·결과 미확인 작업'))}</span><a href="#activity/all">${e(tr('All history','전체 기록'))}</a></div>`;
+    }
     if (screen() !== 'activity') return '';
     const today = presentation().today;
     if (!today) return '';
@@ -85,6 +89,22 @@ export function createRecordsLayout({ state, view, locale, e, title, localized, 
     const actions = (item.controls || []).filter(control => control.method === 'POST' && String(control.url).startsWith('/api/') && ['retry', 'resume'].includes(control.action));
     return `<article class="activity-item records-task-card${selected ? ' is-expanded' : ''}" data-ac-item="${e(item.id)}" data-domain="${e(item.domain)}" data-status="${e(item.status)}">${selection(item)}<button type="button" class="activity-row" data-ac-action="select" data-ac-id="${e(item.id)}" data-ac-key="select:${e(item.id)}" aria-expanded="${selected}">${chip(item)}<span class="activity-primary"><strong>${e(title(item))}</strong>${item.target ? `<small title="${e(item.target)}">${e(item.target)}</small>` : ''}</span>${downloadTransfer(item)}${progress(item)}${Number(item.scanHistory?.earlierWarningCount)>0?`<small class="activity-scan-history">${e(tr(`${n(item.scanHistory.earlierWarningCount)} earlier warning attempts in Activity`, `이전 경고 ${n(item.scanHistory.earlierWarningCount)}건은 활동 기록에 보관`))}</small>`:''}${localized(item, 'message') ? `<span class="record-task-message">${e(localized(item, 'message'))}</span>` : ''}<span class="record-task-meta"><span>${e(domain(item.domain))}</span><time>${e(clock(item.updatedAt || item.createdAt))}</time></span></button>${actions.length || recordResult(item, locale)?.uncertain ? `<div class="record-card-actions">${actions.map(control => button(control.action==='retry'&&canResume(item)?tr('Resume download','이어받기'):localized(control, 'label') || tr('Retry', '다시 시도'), 'control', item.id, `data-ac-control="${e(control.action)}"${pending.has(item.id) ? ' disabled' : ''}`)).join('')}${recordResult(item, locale)?.uncertain && workspaceRoute(item) ? button(tr('Check original work', '원래 작업 확인'), 'open', item.id) : ''}</div>` : ''}</article>`;
   }
+  function taskCards(items) {
+    const groups=new Map(),entries=[];
+    for(const item of items){
+      // This is explicitly a grouping of equal call/response types, not proof
+      // of the same resource, retry, or outcome. Unknown writes stay separate.
+      const groupable=item.domain==='mcp'&&item.status==='failed'&&item.toolName&&Number.isInteger(item.responseStatusCode)&&!item.controls?.length&&!recordResult(item,locale)?.uncertain;
+      const key=groupable?JSON.stringify([item.toolName,item.responseStatusCode,item.actor?.kind||'',item.actor?.provider||'',item.actor?.clientId||'',item.actor?.grantId||'',item.target||'']):null;
+      if(!key){entries.push([item]);continue;}
+      if(!groups.has(key)){const group=[];groups.set(key,group);entries.push(group);}groups.get(key).push(item);
+    }
+    return entries.map(group=>{
+      if(group.length===1)return taskCard(group[0]);
+      const first=group[0],open=state().selecting||state().expandedTaskGroups?.includes(first.id)||group.some(item=>item.id===state().selected);
+      return `<section class="records-task-group"><button type="button" class="records-task-group-heading" data-ac-action="task-group" data-ac-id="${e(first.id)}" aria-expanded="${Boolean(open)}" title="${e(tr('Loaded calls with the same function, connection and response code. Each attempt retains its own record.','같은 기능·연결·응답 코드의 불러온 호출입니다. 각 시도의 기록은 따로 보존됩니다.'))}">${icon(open?'chevron-down':'chevron-right')}<span>${e(title(first))}</span><small>${n(group.length)} · HTTP ${first.responseStatusCode}</small></button>${open?`<div class="records-task-group-items">${group.map(taskCard).join('')}</div>`:''}</section>`;
+    }).join('');
+  }
   function foldersList() {
     const folders = presentation().folders || [];
     if (!folders.length) return empty();
@@ -99,8 +119,9 @@ export function createRecordsLayout({ state, view, locale, e, title, localized, 
   function list() {
     if (screen() === 'sync') return foldersList();
     if (screen() === 'tasks') {
+      if(state().taskPeriod==='earlier')return `<section class="records-earlier"><h2 class="records-lane-heading"><span>${e(tr('Earlier attempts','이전 시도'))}</span><small>${n(state().items.length)} / ${n(state().total)}</small></h2><div class="records-earlier-grid">${taskCards(state().items)||`<p class="records-lane-empty">${e(tr('No earlier attempts','이전 항목이 없습니다'))}</p>`}</div></section>`;
       const lanes = [['attention', tr('Needs attention', '확인 필요'), ['paused', 'failed', 'partial', 'interrupted']], ['running', tr('In progress', '진행 중'), ['running']], ['queued', tr('Queued', '대기 중'), ['queued']], ['recent', tr('Recently completed', '최근 완료'), ['complete', 'canceled']]];
-      return `<div class="records-board">${lanes.map(([key, name, statuses]) => { const items = state().items.filter(item => statuses.includes(item.status)); return `<section class="records-lane" data-lane="${key}"><h2 class="records-lane-heading"><span>${e(name)}</span><small>${n(items.length)}</small></h2><div class="records-lane-list">${key==='attention'&&state().approvalNotice?`<article class="records-task-card records-approval-card"><strong>${e(tr('AI application requests','AI 앱 작업 요청'))}</strong><p>${e(state().approvalNotice)}</p>${button(tr('Review requests','요청 검토'),'approvals')}</article>`:''}${items.map(taskCard).join('') || `<p class="records-lane-empty">${e(tr('No tasks', '작업 없음'))}</p>`}</div></section>`; }).join('')}</div>`;
+      return `<div class="records-board">${lanes.map(([key, name, statuses]) => { const items = state().items.filter(item => statuses.includes(item.status)); return `<section class="records-lane" data-lane="${key}"><h2 class="records-lane-heading"><span>${e(name)}</span><small>${n(items.length)}</small></h2><div class="records-lane-list">${key==='attention'&&state().approvalNotice?`<article class="records-task-card records-approval-card"><strong>${e(tr('AI application requests','AI 앱 작업 요청'))}</strong><p>${e(state().approvalNotice)}</p>${button(tr('Review requests','요청 검토'),'approvals')}</article>`:''}${taskCards(items) || `<p class="records-lane-empty">${e(tr('No tasks', '작업 없음'))}</p>`}</div></section>`; }).join('')}</div>`;
     }
     if (!state().items.length) return empty();
     let lastDay = '';
@@ -117,7 +138,7 @@ export function createRecordsLayout({ state, view, locale, e, title, localized, 
     return `<header class="record-detail-heading">${chip(item)}${miniButton(tr('Close details', '상세 접기'), 'select', item.id, 'x')}<h2>${e(title(item))}</h2><p>${e(date(item.createdAt))}${actor.title ? ` · ${e(actor.title)}` : ''}</p></header><div class="record-detail-body">${result?.uncertain ? `<section class="record-uncertain"><strong>${e(tr('The response stopped before the result was confirmed.', '결과 확인 전에 응답이 끊겼습니다.'))}</strong><p>${e(tr('Check the original work before retrying. Sending it again may create a second result.', '같은 요청을 다시 보내면 결과가 두 번 만들어질 수 있어요. 원래 작업부터 확인하세요.'))}</p>${workspaceRoute(item) ? button(tr('Check original work', '원래 작업 상태 확인'), 'open', item.id) : ''}</section>` : ''}${screen() === 'tasks' && stage ? `<section class="records-stages"><h3>${e(tr('Recorded stage', '기록된 단계'))}</h3><p>${icon(item.status === 'complete' ? 'check' : 'activity')}<span>${e(stage)}</span></p>${progress(item)}</section>` : ''}<dl class="record-origin"><div><dt>${e(tr('Execution origin', '실행 주체'))}</dt><dd>${e(actor.title)}</dd></div>${actor.clientId ? `<div><dt>Client ID</dt><dd>${e(actor.clientId)}</dd></div>` : ''}${actor.claimed ? `<div><dt>${e(tr('Client name (self-reported)', '클라이언트가 밝힌 이름'))}</dt><dd>${e(actor.claimed)}</dd></div>` : ''}</dl>${actor.clientId ? `<p class="record-origin-note">${e(tr('App names are self-reported, not verified identities.', '앱 이름은 클라이언트가 스스로 밝힌 값이며 확인된 신원이 아닙니다.'))}</p>` : ''}${body}${folder?.attempts?.length ? `<section class="records-scan-history"><h3>${e(tr('Recent scan attempts', '최근 스캔 이력'))}</h3>${folder.attempts.map(attempt => `<p><time>${e(date(attempt.createdAt))}</time><span>${e(label(attempt.status))}</span></p>`).join('')}</section>` : ''}</div>${actions.slice(0,-6)}${actor.clientId?button(tr('Only this client','이 클라이언트 기록만 보기'),'client',item.id,`data-ac-client="${e(actor.clientId)}"`):''}${item.scanHistory||folder?button(tr('View scan history','이 폴더의 스캔 기록'),'scan-history',item.id):''}</div>`;
   }
   function headerTools() {
-    if (screen() === 'tasks') return button(tr('Dismiss completed', '완료한 작업 닫기'), 'dismiss-completed', '', pending.size || !Number(state().counts.recent) ? 'disabled' : '');
+    if (screen() === 'tasks') return state().taskPeriod==='earlier'?'':button(tr('Dismiss completed', '완료한 작업 닫기'), 'dismiss-completed', '', pending.size || !Number(state().counts.recent) ? 'disabled' : '');
     if (screen() === 'ai') return `<a class="button" href="#settings/ai-connections">${e(tr('AI connections', 'AI 연결 설정'))}</a>`;
     if (screen() === 'sync') return `<a class="button" href="#assets/models">${e(tr('Manage folders', '폴더 관리'))}</a>`;
     return miniButton(tr('Export loaded records', '불러온 기록 내보내기'), 'export', '', 'download');
