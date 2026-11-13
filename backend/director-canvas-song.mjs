@@ -11,6 +11,7 @@ import { probeClip } from './director-canvas-join.mjs';
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const round = value => Math.round(value * 100) / 100;
 export const SONG_CUT = Object.freeze({ min: 2, max: 15, slack: 0.06 });
+const SONG_PAD = 1.5;
 
 // input: the song as a file. folder: a place for working files. align: ({ inputPath, text, duration, signal }) →
 // { lines: [{ text, start, end }], sections: [{ label, start, end }] }, or absent when lyrics cannot be aligned here.
@@ -26,9 +27,12 @@ export async function measureSong({ ffmpegPath, input, folder, lyrics = '', alig
   const text = String(lyrics || '').trim();
   if (!text) song.timing = 'no lyrics';
   else if (typeof align !== 'function') { song.timing = 'not measured'; song.note = 'The lyric aligner is not available here: when each line is sung is not known.'; }
-  else try { const timed = await align({ inputPath: input, text, duration: seconds, signal });
-    song.timing = 'measured'; song.lines = timed.lines.map(line => ({ from: round(line.start), to: round(line.end), text: String(line.text).slice(0, 200) })).slice(0, 400);
-    song.parts = (timed.sections || []).map(part => ({ from: round(part.start), to: round(part.end), name: String(part.label || '').slice(0, 40) })).slice(0, 60); }
+  // The aligner is handed the song with a little silence after it: a last syllable it places a few hundredths of a second
+  // past the end of the recording is otherwise thrown out as an invalid time, and with it every line.
+  else try { const padded = join(folder, 'song-for-lines.flac'); await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-af', `aresample=16000,apad=pad_len=${Math.round(SONG_PAD * 16000)}`, '-c:a', 'flac', padded], { signal });
+    const timed = await align({ inputPath: padded, text, duration: seconds + SONG_PAD, signal }), inside = value => round(Math.min(seconds, Math.max(0, value)));
+    song.timing = 'measured'; song.lines = timed.lines.map(line => ({ from: inside(line.start), to: inside(line.end), text: String(line.text).slice(0, 200) })).slice(0, 400);
+    song.parts = (timed.sections || []).map(part => ({ from: inside(part.start), to: inside(part.end), name: String(part.label || '').slice(0, 40) })).filter(part => part.to > part.from).slice(0, 60); }
   catch (error) { if (signal?.aborted) throw error; song.timing = 'not measured'; song.note = String(error?.message || 'The lines could not be timed.').slice(0, 240); }
   return song;
 }

@@ -421,11 +421,13 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   }
   // --- songs: a music card that holds a song is put on the clock once, so that videos can be cut to it -----------------
   const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
-  const measuring = new Map();
+  const measuring = new Map(), retimed = new Set();
   // (Asked for twice at once — by the card that just made the song and by an AI about to plan with it — it is measured once.)
   function measure(id, nodeId, signal) {
     const board = owned(id), node = board.nodes.find(row => row.id === nodeId), item = node?.kind === 'audio' && node.mode === 'music' ? canvasMedia(board, node) : null;
-    if (!item) return Promise.resolve(null); if (board.songs?.[nodeId]?.key === item.key) return Promise.resolve(board.songs[nodeId]);
+    // (A song whose lines could not be timed is tried once more in each run of the app: the aligner may not have been ready.)
+    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known?.timing === 'not measured' && !retimed.has(`${id}:${nodeId}:${item.key}`);
+    if (!item) return Promise.resolve(null); if (known && !again) return Promise.resolve(known); if (again) retimed.add(`${id}:${nodeId}:${item.key}`);
     const key = `${id}:${nodeId}:${item.key}`; if (!measuring.has(key)) measuring.set(key, measureNow(id, node, item, signal).finally(() => measuring.delete(key))); return measuring.get(key);
   }
   async function measureNow(id, node, item, signal) {
