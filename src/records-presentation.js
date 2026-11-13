@@ -11,6 +11,7 @@ export function recordActor(item={},detail={},locale='en') {
 }
 export function recordResult(item={},locale='en') {
   const ko=locale==='ko';
+  if(item.taskFollowUp==='later-start-observed')return {label:ko?'이후 서버 시작 확인':'Later server start observed',tone:'neutral',uncertain:false};
   if(item.observationStatus==='disconnected'||item.domain==='mcp'&&item.status==='interrupted')return {label:ko?'결과 불확실':'Result unconfirmed',tone:'attention',uncertain:true};
   if(item.domain==='mcp'&&[401,403].includes(item.responseStatusCode))return {label:ko?'거부됨':'Denied',tone:'failed',uncertain:false};
   return null;

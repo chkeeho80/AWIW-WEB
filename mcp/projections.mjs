@@ -35,7 +35,7 @@ export function resourceSummary(value) {
 
 function activitySummary(item) {
   return { ...pick(item, ['id', 'domain', 'action', 'titleEn', 'titleKo', 'target', 'status', 'createdAt',
-    'startedAt', 'updatedAt', 'finishedAt', 'dismissedAt', 'route', 'taskAttentionReason']), progress: progress(item.progress),
+    'startedAt', 'updatedAt', 'finishedAt', 'dismissedAt', 'route', 'taskAttentionReason', 'taskFollowUp', 'taskFollowUpAt']), progress: progress(item.progress),
   availableActions: list(item.controls).slice(0, 8).map(control => control.action)
     .filter(action => ['pause', 'resume', 'cancel', 'retry'].includes(action)) };
 }
