@@ -23,10 +23,20 @@ const short = (value, max) => typeof value === 'string' ? value.slice(0, max) : 
 
 // How work with an order is directed. This is the difference between making a batch and directing: nothing is made
 // from something nobody looked at, and every card is judged next to what it follows.
-export const CONTINUITY = 'Is everyone who is in the scene at that moment in the picture — also the ones the shot is not about — each on the side and at the distance the notes say, in the same clothes, holding the same things, as wet or dry as before? Has anyone appeared, vanished or come nearer without it being shown? Is it the same place — the same things behind and around the people as in the shot before — seen from a side that fits it? In a video: does it begin as its first picture, does what was asked happen, and does it END in the state the next shot begins from? Sound: what was heard must be the line and nothing else, and in a video without a line nothing at all is said.';
+export const CONTINUITY = [
+  'People: is everyone who is in the scene at that moment there — also the ones the shot is not about — each on the side and at the distance the notes say, in the same clothes, holding the same things in the same hands, as wet or dry as before? Has anyone appeared, vanished or come nearer without it being shown?',
+  'Posture: someone who sat still sits and someone who stood still stands, unless a shot shows them get up or sit down. Compare the first moment with where the video before really ended.',
+  'The place: hold it against the picture of the place as it was first made. Is every fixed thing still there, of the same kind and in the same spot — the furniture (a bench without a back does not grow one), the structures (a shelter, its posts and glass), what stands behind (the same buildings, the same street; no road where there was a wall)?',
+  'Sense: does what happens make sense in the world? A vehicle stays on the road and goes where a real one would; things do not pass through each other; nobody does what a person there would not do (opening an umbrella while sitting under a roof; turning a phone\'s screen to the camera for no one).',
+  'Order: what answers something comes after it — a question, then the reply, then the act. Nobody acts on an answer that has not been given.',
+  'Eyes: people who speak to each other look at each other; someone who is spoken to turns to the one who speaks.',
+  'In a video: does it begin as its first picture, does what was asked happen — and only that — and does it END in the state the next shot begins from? Look at every moment shown: a hand, a face or a thing that changes shape, doubles or jumps between two moments is a fault of the take.',
+  'Mouths: where nobody speaks or sings, every mouth is closed in every moment; where someone sings or speaks, the mouth is seen and moves.',
+  'Sound: what was heard must be the line and nothing else, and in a video without a line nothing at all is said.',
+].join(' ');
 const DIRECTING = [
   'Directing work that has an order — a film, a storyboard, anything where one card is made from another. Do not have everything made at once, and never have a card made from something nobody has looked at.',
-  'Ask for only what can be judged now: cards whose inputs you have already seen and found fine — at most three pictures or one video at a time — with "watch": true.',
+  'Ask for only what can be judged now: cards whose inputs you have already seen and found fine — at most two pictures or one video at a time — with "watch": true.',
   `When you are shown what was made, look at each card NEXT TO what it follows. ${CONTINUITY}`,
   'What is fine gets "ok": true, and the next cards are made. What is off: say what in its "note"; rewrite that card\'s words so the fault cannot happen again (name who stands where and what they hold; say what must stay as it is); put it in "redo". After two redos leave it marked as off and go on — never loop on one card.',
   'When an earlier result came out different from the plan, do not pretend it did not: either make it again, or change the later cards to follow what was really made. A video wired into a picture or video card hands over its last moment as a picture, so a later shot can start from where the earlier one really ended.',
@@ -182,11 +192,21 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
       if (result.status !== 'done') { told.push(`${label(node)} (${node.kind}): NOT made — ${result.error || 'it did not finish'}.`); continue; }
       if (node.kind === 'audio') { told.push(`${label(node)} (sound): made. You cannot hear it.`); continue; }
       let line = `${label(node)} (${node.kind}): `;
-      const picture = shownNow.length < 6 ? await shown(await quiet(() => node.kind === 'video' ? readStrip(board, node) : readPicture(board, node), null), entry) : null;
-      if (picture) { shownNow.push({ label: label(node), ...picture }); line += node.kind === 'video' ? `Image ${shownNow.length} shows six moments of it in reading order (left to right, then the next row): its start, four moments on the way, and its end. Look at every one: a person, a hand or a thing that changes, doubles or bends between two of them is a fault of the take.` : `Image ${shownNow.length}.`; }
+      const long = node.kind === 'video' && node.mode !== 'join' && (node.seconds || 5) >= 5;
+      const picture = shownNow.length < 6 ? await shown(await quiet(() => node.kind === 'video' ? readStrip(board, node, long ? [0, 0.5] : [0, 1]) : readPicture(board, node), null), entry) : null;
+      if (picture) { shownNow.push({ label: label(node), ...picture });
+        const rest = long && shownNow.length < 6 ? await shown(await quiet(() => readStrip(board, node, [0.5, 1]), null), entry) : null; if (rest) shownNow.push({ label: label(node), ...rest });
+        line += node.kind !== 'video' ? `Image ${shownNow.length}.` : rest ? `Images ${shownNow.length - 1} and ${shownNow.length} show twelve moments of it in order — six from its first half, then six from its second; each picture reads left to right, then the next row. Look at every one: a person, a hand or a thing that changes, doubles or bends between two moments is a fault of the take.`
+          : `Image ${shownNow.length} shows six moments of it in reading order (left to right, then the next row): its start, four moments on the way, and its end. Look at every one: a person, a hand or a thing that changes, doubles or bends between two of them is a fault of the take.`; }
       else line += 'made, but it could not be shown to you: judge nothing you did not see.';
       if (node.kind === 'video' && node.mode !== 'join') line += result.sound ? ` Heard in it: ${JSON.stringify(result.sound.heard)}${result.sound.expected ? ` — the line asked for: ${JSON.stringify(result.sound.expected)}` : ' — no line was asked for'}${result.sound.ok ? '.' : ` → OFF (${result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line'}; ${result.takes || 1} takes were tried).`}` : ' It could not be listened to.';
       const made = row => row && board.results[row.id]?.status === 'done', into = key => board.wires.filter(wire => wire.to === key).map(wire => board.nodes.find(row => row.id === wire.from));
+      // Where the place of this card was first made: the picture at the beginning of the chain of pictures it comes from.
+      // Each picture is made from the one before, and each time a little is lost; held only against the one before, a bench
+      // can grow a back and a shelter can vanish without any single step looking wrong.
+      const first = start => { let at = start, root = null; for (let hop = 0; at && hop < 16; hop += 1) { const before = into(at.id).find(row => row?.kind === 'image' && made(row)); if (!before) break; root = before; at = before; } return root; };
+      const anchor = async direct => { const root = first(node); if (!root || root.id === direct?.id || root.id === node.id || shownNow.length >= 6) return; const picture = await shown(await quiet(() => readPicture(board, root), null), entry);
+        if (picture) { shownNow.push({ label: label(root), ...picture }); line += ` The place as it was first made is Image ${shownNow.length} = ${label(root)}: every fixed thing in it — furniture, structures, what stands behind — must still be there, of the same kind and in the same spot.`; } };
       // A video begins on its own first picture, so that is not shown again. What it has to be held against is the shot AFTER it:
       // the picture the next video (in the order of the joining card) begins on.
       if (node.kind === 'video' && node.mode === 'join') { told.push(line + ' It is the whole, joined: look at every moment for a jump in place, people or clothes between two that follow each other.'); continue; }
@@ -199,11 +219,14 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
         if (opening && shownNow.length < 6) { const next = await shown(await quiet(() => readPicture(board, opening), null), entry);
           if (next) { shownNow.push({ label: label(opening), ...next }); line += ` The shot after it begins on Image ${shownNow.length} = ${label(opening)}: this video should END in a state that picture can follow.`; } }
         else if (order.length && !after) line += ' It is the last shot.';
+        // (A video begins on its own picture; the place is shown again only when that picture was itself made from an earlier one.)
+        await anchor(into(node.id).find(row => row?.kind === 'image' && made(row)) || null);
         if (result.again) line += ` (Made again ${result.again} time${result.again > 1 ? 's' : ''} already${result.again >= REDO ? ': it cannot be made again — if it is still off, say so in its check and go on' : ''}.)`;
         told.push(line); continue; }
       const source = into(node.id).find(row => row && ['image', 'video'].includes(row.kind) && made(row));
       if (source && shownNow.length < 6) { const before = await shown(await quiet(() => source.kind === 'video' ? readStrip(board, source) : readPicture(board, source), null), entry);
         if (before) { shownNow.push({ label: label(source), ...before }); line += ` What it was made from: Image ${shownNow.length} = ${label(source)}${source.kind === 'video' ? ' (six moments, from its start to its end)' : ''}.`; } }
+      await anchor(source);
       if (result.again) line += ` (Made again ${result.again} time${result.again > 1 ? 's' : ''} already${result.again >= REDO ? ': it cannot be made again — if it is still off, say so in its check and go on' : ''}.)`;
       told.push(line);
     }

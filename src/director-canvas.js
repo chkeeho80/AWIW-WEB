@@ -158,6 +158,47 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const k = Math.min(1, Math.max(.1, Math.min((width - aside - 120) / (right - left), (height - 220) / (bottom - top))));
     s.view = { k, x: aside + (width - aside - (right - left) * k) / 2 - left * k, y: Math.max(70, (height - (bottom - top) * k) / 2) - top * k }; applyView(); }
 
+  // --- a song that videos are cut to, as its timeline --------------------------
+  // The song is stretched out to its length (the card is as wide as the song is long): its shape, its bars, its parts,
+  // the lines where they are sung, and the cuts — each a block from where its video begins to where the next one does.
+  // The cards of a cut stand right under its block. The song plays from here, and a block picks its cut.
+  const songOf = node => song(node) && node.w > 600 && media(node) ? s.board.songs?.[node.id] || null : null;
+  const cutsOf = node => s.board.wires.filter(wire => wire.from === node.id).map(wire => byId(wire.to)).filter(row => row?.kind === 'video' && row.mode !== 'join' && Number.isFinite(row.at) && !result(row)?.earlier).sort((a, b) => a.at - b.at);
+  const players = new Map();
+  function playerOf(node) { const url = media(node)?.url; if (!url) return null; let row = players.get(node.id);
+    if (!row || row.url !== url) { row?.audio.pause(); const audio = doc().createElement('audio'); audio.preload = 'metadata'; audio.src = url; row = { url, audio }; players.set(node.id, row); audio.addEventListener('ended', () => paintPlaying()); } return row.audio; }
+  function songStrip(node, item) {
+    const total = item.seconds, at = time => (Math.max(0, Math.min(total, time)) / total * 100).toFixed(3) + '%', cuts = cutsOf(node), step = total <= 45 ? 5 : total <= 150 ? 10 : 20;
+    const ruler = Array.from({ length: Math.floor(total / step) + 1 }, (_, index) => `<span class="dc-song-tick" style="left:${at(index * step)}">${clock(index * step)}</span>`).join('');
+    const note = item.timing === 'measured' ? (item.notSung?.length ? tr('songCutShort', { count: item.notSung.length }) : tr('songTimed', { count: (item.lines || []).length })) : item.timing === 'no lyrics' ? tr('songNoWords') : tr('songNotTimed');
+    return `<div class="dc-song" data-dc-song="${esc(node.id)}"><div class="dc-song-head"><button type="button" class="dc-song-play" data-dc-action="song-play" data-value="${esc(node.id)}" aria-label="${esc(tr('songPlay'))}">▶</button><span class="dc-song-clock" data-dc-song-clock>0:00 / ${clock(total)}</span>${item.bpm ? `<span>${item.bpm} bpm</span>` : ''}<span class="dc-song-note">${esc(note)}</span><span class="dc-song-note">${esc(tr('songCuts', { count: cuts.length }))}</span></div>`
+      + `<div class="dc-song-lane" data-dc-song-lane><div class="dc-song-ruler">${ruler}</div>`
+      + `<div class="dc-song-parts">${(item.parts || []).map(part => `<span class="dc-song-part" style="left:${at(part.from)};width:${at(part.to - part.from)}">${esc(part.name)}</span>`).join('')}</div>`
+      + `<canvas class="dc-song-wave" data-dc-song-wave height="64"></canvas>`
+      + `<div class="dc-song-lines">${(item.lines || []).map(line => `<span class="dc-song-line" style="left:${at(line.from)};width:${at(line.to - line.from)}" title="${esc(`${clock(line.from)} ${line.text}`)}">${esc(line.text)}</span>`).join('')}</div>`
+      + `<div class="dc-song-cuts">${cuts.map((cut, index) => { const until = cuts[index + 1] ? cuts[index + 1].at : total;
+        return `<button type="button" class="dc-song-cut${cut.sing ? ' is-sung' : ''}${made(cut) ? ' is-made' : ''}" data-dc-action="song-cut" data-value="${esc(cut.id)}" data-cut="${esc(cut.id)}" style="left:${at(cut.at)};width:${at(until - cut.at)}" title="${esc(`${clock(cut.at)}–${clock(until)} ${titleOf(cut)}`)}"><strong>${esc((cut.title || '').split(' ')[0] || String(index + 1))}</strong><span>${esc(clock(cut.at))}${cut.sing ? ' ♪' : ''}</span></button>`; }).join('')}</div>`
+      + `<div class="dc-song-now" data-dc-song-now></div></div></div>`;
+  }
+  // The shape of the song and its bar lines, drawn once the card is on the page.
+  function drawSong(el, node) { const canvas = el.querySelector('[data-dc-song-wave]'), item = songOf(node); if (!canvas || !item) return;
+    const width = Math.max(300, Math.min(30000, node.w - 2)), height = 64; canvas.width = width; canvas.height = height; const pen = canvas.getContext?.('2d'); if (!pen) return;
+    const style = doc().defaultView.getComputedStyle(el), wave = item.wave || [];
+    pen.clearRect(0, 0, width, height); pen.fillStyle = style.getPropertyValue('--dc-soft') || '#888'; pen.globalAlpha = .28;
+    for (const bar of item.bars || []) pen.fillRect(Math.round(bar / item.seconds * width), 0, 1, height);
+    pen.globalAlpha = .85; pen.fillStyle = style.getPropertyValue('--dc-accent') || '#7aa7ff';
+    const slot = width / Math.max(1, wave.length); wave.forEach((value, index) => { const tall = Math.max(1, value * (height - 6)); pen.fillRect(index * slot, (height - tall) / 2, Math.max(1, slot - 1), tall); }); }
+  // Where the song is right now, on every timeline; and which cut is picked.
+  function paintPlaying() { if (!host) return; let playing = false;
+    for (const el of host.querySelectorAll('[data-dc-song]')) { const node = byId(el.dataset.dcSong), item = node && songOf(node), audio = players.get(el.dataset.dcSong)?.audio; if (!item) continue;
+      const time = audio ? audio.currentTime : 0, on = Boolean(audio && !audio.paused && !audio.ended); playing ||= on;
+      el.querySelector('[data-dc-song-now]').style.left = (Math.min(item.seconds, time) / item.seconds * 100).toFixed(3) + '%'; el.querySelector('[data-dc-song-clock]').textContent = `${clock(time)} / ${clock(item.seconds)}`;
+      el.querySelector('[data-dc-action="song-play"]').textContent = on ? '❚❚' : '▶'; const cuts = cutsOf(node), current = cuts.filter(cut => cut.at <= time + .02).at(-1);
+      for (const block of el.querySelectorAll('[data-cut]')) { block.classList.toggle('is-picked', s.picked.has(block.dataset.cut)); block.classList.toggle('is-now', on && current?.id === block.dataset.cut); } }
+    if (playing) doc().defaultView.requestAnimationFrame(paintPlaying); }
+  function seekSong(event) { const lane = event.target.closest('[data-dc-song-lane]'), el = lane?.closest('[data-dc-song]'), node = el && byId(el.dataset.dcSong), item = node && songOf(node), audio = node && playerOf(node); if (!item || !audio) return;
+    const box = lane.getBoundingClientRect(); audio.currentTime = Math.max(0, Math.min(item.seconds - .05, (event.clientX - box.left) / box.width * item.seconds)); paintPlaying(); }
+
   // --- cards ------------------------------------------------------------------
   function nodeInner(node, single) {
     const shown = node.kind === 'text' ? null : media(node), value = result(node), size = node.size || shown?.size;
@@ -167,6 +208,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const person = node.kind === 'character' && !node.casting, wait = working(node) && !person ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></div>` : '';
     const empty = hint => `<div class="dc-empty">${ICON[node.kind]}<span>${esc(value?.status === 'failed' ? value.error || tr('failed') : hint)}</span></div>`;
     if (node.kind === 'text') body = `<textarea class="dc-words" data-dc-text spellcheck="false" placeholder="${esc(tr('textPlaceholder'))}">${esc(node.text || '')}</textarea>`;
+    else if (songOf(node)) body = songStrip(node, songOf(node));
     else if (node.kind === 'audio') body = `<div class="dc-sound${value?.status === 'failed' ? ' is-failed' : ''}">${shown ? `<span class="dc-sound-kind">${ICON.audio}${esc(tr(node.mode === 'music' ? 'music' : 'voice'))}</span><audio class="dc-audio" src="${esc(shown.url)}" controls preload="metadata"></audio>` : wait || empty(tr(node.mode === 'music' ? 'emptyMusic' : 'emptyVoice'))}${shown ? wait : ''}</div>`;
     // A character being cast: the faces made so far, to choose from.
     else if (node.kind === 'character' && node.casting) { const faces = value?.candidates || [], busy = working(node);
@@ -194,13 +236,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const node of s.board.nodes) { keep.add(node.id); let el = els.get(node.id);
       if (!el) { el = doc().createElement('div'); el.dataset.id = node.id; holder.append(el); els.set(node.id, el); }
       const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
-      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, node.at, node.sing, value?.toSong]);
+      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, node.at, node.sing, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).length, cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
       // The card takes its place and width first: a text is measured at the width it is really shown at.
       el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
       el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px';
-      if (el.dataset.key !== key || force && !el.contains(doc().activeElement)) { el.dataset.key = key; el.innerHTML = nodeInner(node, single); const area = el.querySelector('[data-dc-text]'); if (area) growText(area); } }
+      if (el.dataset.key !== key || force && !el.contains(doc().activeElement)) { el.dataset.key = key; el.innerHTML = nodeInner(node, single); const area = el.querySelector('[data-dc-text]'); if (area) growText(area); if (songOf(node)) drawSong(el, node); } }
     for (const [id, el] of els) if (!keep.has(id)) { el.remove(); els.delete(id); geom.delete(id); }
-    measure(); paintWires();
+    for (const [id, row] of players) if (!keep.has(id)) { row.audio.pause(); players.delete(id); }
+    measure(); paintWires(); paintPlaying();
   }
   function measure() { for (const node of s.board.nodes) { const el = els.get(node.id); if (el) geom.set(node.id, { x: node.x, y: node.y, w: node.w, h: el.offsetHeight || 200 }); } paintGroups(); }
   function paintGroups() { const holder = host?.querySelector('[data-dc-groups]'); if (!holder) return;
@@ -208,8 +251,17 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const left = Math.min(...boxes.map(box => box.x)) - 22, top = Math.min(...boxes.map(box => box.y)) - 46, right = Math.max(...boxes.map(box => box.x + box.w)) + 22, bottom = Math.max(...boxes.map(box => box.y + box.h)) + 22;
       return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span></div>`; }).join(''); }
   function paintWires() { const svg = host?.querySelector('[data-dc-wires]'); if (!svg) return;
-    const lines = s.board.wires.filter(wire => geom.has(wire.from) && geom.has(wire.to)).map(wire => { const d = curve(outOf(wire.from), into(wire.to)), hot = wire.id === s.wire || s.picked.has(wire.from) || s.picked.has(wire.to);
-      return `<path class="dc-wire-hit" data-dc-wire="${esc(wire.id)}" d="${d}"/><path class="dc-wire${hot ? ' is-hot' : ''}${wire.id === s.wire ? ' is-picked' : ''}" d="${d}"/>`; });
+    const drop = wire => { const from = byId(wire.from), to = byId(wire.to), item = from && songOf(from); if (!item || to?.kind !== 'video' || to.mode === 'join' || !Number.isFinite(to.at) || result(to)?.earlier) return null;
+      const cuts = cutsOf(from), index = cuts.findIndex(cut => cut.id === to.id); if (index < 0) return null; const until = cuts[index + 1] ? cuts[index + 1].at : item.seconds, box = geom.get(from.id), target = geom.get(to.id);
+      // (It ends on top of whatever stands highest in the cut's column: its picture, when it has one.)
+      const top = [...geom.entries()].filter(([id, row]) => id !== from.id && Math.abs(row.x - target.x) < 4 && row.y >= box.y + box.h && row.y <= target.y).reduce((best, [, row]) => row.y < best.y ? row : best, target);
+      const a = [box.x + (to.at + (until - to.at) / 2) / item.seconds * box.w, box.y + box.h], b = [top.x + Math.min(top.w / 2, 60), top.y]; return `M${a[0]} ${a[1]}C${a[0]} ${a[1] + 34},${b[0]} ${b[1] - 34},${b[0]} ${b[1]}`; };
+    // A card standing right under the card it is made from (a cut's video under its picture) is joined to it straight down.
+    const stack = wire => { const a = geom.get(wire.from), b = geom.get(wire.to); return Math.abs(a.x - b.x) < 4 && a.y + a.h <= b.y && b.y - (a.y + a.h) < 160 ? `M${a.x + a.w / 2} ${a.y + a.h}L${b.x + b.w / 2} ${b.y}` : null; };
+    // What goes into many cards (a look, a singer, a song) would cover the canvas with lines: those stay faint until one of their ends is picked.
+    const fan = new Map(); for (const wire of s.board.wires) fan.set(wire.from, (fan.get(wire.from) || 0) + 1);
+    const lines = s.board.wires.filter(wire => geom.has(wire.from) && geom.has(wire.to)).map(wire => { const down = drop(wire), d = down || stack(wire) || curve(outOf(wire.from), into(wire.to)), hot = wire.id === s.wire || s.picked.has(wire.from) || s.picked.has(wire.to);
+      return `<path class="dc-wire-hit" data-dc-wire="${esc(wire.id)}" d="${d}"/><path class="dc-wire${hot ? ' is-hot' : ''}${wire.id === s.wire ? ' is-picked' : ''}${!hot && !down && fan.get(wire.from) >= 4 ? ' is-faint' : ''}" d="${d}"/>`; });
     if (s.drag?.kind === 'wire' && geom.has(s.drag.from)) lines.push(`<path class="dc-wire is-drawing" d="${s.drag.side === 'out' ? curve(outOf(s.drag.from), s.drag.at) : curve(s.drag.at, into(s.drag.from))}"/>`);
     svg.innerHTML = lines.join(''); }
 
@@ -445,6 +497,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'ask-here') return openAi([], s.menu?.at || centre());
     // (A music video starts from its song: a picked song card goes with the request.)
     if (name === 'preset') return openAi(value === 'mv' ? [...s.picked].filter(id => song(byId(id)) && media(byId(id))).slice(0, 1) : [], s.menu?.at || (s.board.nodes.length ? centre() : [0, 0]), value);
+    if (name === 'song-play') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; for (const [id, row] of players) if (id !== value) row.audio.pause(); if (audio.paused || audio.ended) { if (audio.ended) audio.currentTime = 0; await audio.play().catch(() => {}); } else audio.pause(); return paintPlaying(); }
+    // A block of the timeline picks its cut, and the song goes to where that cut begins.
+    if (name === 'song-cut') { const cut = byId(value), from = target.closest('[data-dc-song]'), node = from && byId(from.dataset.dcSong), audio = node && playerOf(node); if (!cut) return; if (audio) audio.currentTime = Math.max(0, cut.at); s.picked = new Set([value]); s.wire = ''; paint(); return; }
     if (name === 'preset-here' && s.ai) { s.ai.preset = value; ai.key = ai.formKey = ''; paintAi(); placeAi(); host.querySelector('[data-dc-ai-text]')?.focus(); return; }
     if (name === 'ai-close') return closeAi();
     if (name === 'ai-send') return sendAsk();
@@ -486,7 +541,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'delete') return removePicked();
   }
   function field(target) { const node = byId([...s.picked][0]); if (!node) return; const name = target.dataset.dcField;
-    if (name === 'at') { const at = Number(target.value); if (target.value !== '' && Number.isFinite(at) && at >= 0) node.at = Math.round(at * 100) / 100; else delete node.at; touch(); return; }
+    if (name === 'at') { const at = Number(target.value); if (target.value !== '' && Number.isFinite(at) && at >= 0) node.at = Math.round(at * 100) / 100; else delete node.at; touch();
+      // Its cards move under its new place in the song.
+      void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).catch(report); return; }
     if (name === 'sing') { if (target.checked) node.sing = true; else delete node.sing; touch(); return paint(); }
     if (name === 'start') node.start = target.checked; else if (name === 'seconds') node.seconds = Number(target.value) || 5; else if (name === 'mode') { if (node.kind === 'video') { if (target.value === 'join') node.mode = 'join'; else delete node.mode; } else node.mode = target.value === 'music' ? 'music' : 'voice'; } else if (name === 'voiceId') { if (target.value) node.voiceId = target.value; else delete node.voiceId; } else if (name === 'ratio') { node.ratio = target.value; if (!media(node)) delete node.size; } else if (name === 'recipeId') node.recipeId = target.value;
     touch(); paint(); }
@@ -527,7 +584,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const closing = s.menu || s.boardsOpen; s.menu = null; s.boardsOpen = false; topKey = '';
     const moving = () => ({ kind: 'move', start, moved: false, origin: new Map([...s.picked].map(id => [id, [byId(id).x, byId(id).y]])) });
     if (port && card) { event.preventDefault(); s.drag = { kind: 'wire', from: card.dataset.id, side: port.dataset.dcPort, at: toCanvas(...start), start, moved: false }; }
-    else if (card) { const id = card.dataset.id, busy = target.closest('textarea,input,select,[contenteditable="true"],video[controls]');
+    else if (card) { const id = card.dataset.id, busy = target.closest('textarea,input,select,[contenteditable="true"],video[controls],[data-dc-song-lane]');
       if (event.shiftKey) { s.picked.has(id) ? s.picked.delete(id) : s.picked.add(id); s.wire = ''; return paint(); }
       // A card that is one of several picked: dragging moves them all, a plain press picks just that card (decided when the press ends).
       const narrow = s.picked.has(id) && s.picked.size > 1;
@@ -585,7 +642,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     port.addEventListener('pointerdown', down, options); doc().addEventListener('pointermove', move, options); doc().addEventListener('pointerup', up, options); doc().addEventListener('pointercancel', up, options);
     port.addEventListener('dblclick', twice, options); doc().addEventListener('keydown', keys, options);
     port.addEventListener('wheel', event => { if (event.target.closest('[data-dc-overlay],textarea')) return; event.preventDefault(); zoomAt(Math.exp(-event.deltaY * .0015), local(event.clientX, event.clientY)); }, { ...options, passive: false });
-    host.addEventListener('click', event => { if (event.target.matches('[data-dc-picker]')) { s.picker = null; return paintPicker(); } const target = event.target.closest('[data-dc-action]'); if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
+    host.addEventListener('click', event => { if (event.target.matches('[data-dc-picker]')) { s.picker = null; return paintPicker(); } const target = event.target.closest('[data-dc-action]'); if (!target && event.target.closest('[data-dc-song-lane]')) return seekSong(event); if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
     host.addEventListener('input', event => { const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]);
       if (target.matches('[data-dc-text]') && node) { node.text = target.value; growText(target); measure(); paintWires(); place(); touch(); }
       else if (target.matches('[data-dc-prompt]') && node) { node.prompt = target.value; touch(); }

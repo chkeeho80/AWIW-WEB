@@ -12,7 +12,7 @@ import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks } from './director-canvas-ai.mjs';
 import { joinClips, probeClip } from './director-canvas-join.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
-import { measureSong } from './director-canvas-song.mjs';
+import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { lastFrame, frameStrip, soundtrack, spokenLines, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule } from './director-canvas-frames.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -33,6 +33,7 @@ const ENGINE_STARTING = /ComfyUI is not running or cannot be reached|ComfyUI cou
 const CANVAS_VIDEO_TAKES = 2;
 // A video made on a stretch of a song: the sound is given, and the one who sings follows it.
 const SUNG = 'The soundtrack of this video is fixed: it is the real song. Whoever sings in this video sings exactly this vocal — lips, jaw and breath follow it from the first frame to the last; nobody speaks. No other sound is added.';
+const QUIET = 'This is a silent picture: it has no sound of its own. Nobody in it sings or speaks; every mouth stays closed and still from the first frame to the last.';
 const NO_CAPTIONS = 'No captions, subtitles or on-screen text.', KOREAN = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
 
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -73,7 +74,8 @@ export function cleanCanvasLayout(body, files = {}) {
   const nodes = [], seen = new Set();
   for (const row of Array.isArray(body?.nodes) ? body.nodes.slice(0, LIMITS.nodes) : []) {
     if (!plain(row) || !ID.test(row.id || '') || seen.has(row.id) || !KINDS.has(row.kind)) continue; seen.add(row.id);
-    const node = { id: row.id, kind: row.kind, title: words(row.title, 120), x: Math.round(within(row.x, -1e6, 1e6, 0)), y: Math.round(within(row.y, -1e6, 1e6, 0)), w: Math.round(within(row.w, 180, 1600, WIDTHS[row.kind] || 360)) };
+    // (A music card that is shown as its song's timeline is as wide as the song is long.)
+    const node = { id: row.id, kind: row.kind, title: words(row.title, 120), x: Math.round(within(row.x, -1e6, 1e6, 0)), y: Math.round(within(row.y, -1e6, 1e6, 0)), w: Math.round(within(row.w, 180, row.kind === 'audio' && row.mode === 'music' ? 30000 : 1600, WIDTHS[row.kind] || 360)) };
     const sized = () => { if (Array.isArray(row.size) && row.size.length === 2 && row.size.every(part => Number.isInteger(part) && part > 0 && part < 20000)) node.size = [row.size[0], row.size[1]]; };
     // A card may hold a file put on the canvas, or something from the library.
     const held = () => { if (ID.test(row.fileId || '') && files[row.fileId]) node.fileId = row.fileId; else if (ID.test(row.assetId || '')) node.assetId = row.assetId; };
@@ -156,8 +158,34 @@ export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = f
 }
 
 // How tall a card is on the screen, near enough to place another card clear of it.
-const cardHeight = node => 26 + (node.kind === 'text' ? Math.max(120, Math.ceil((node.text || '').length / 30) * 21 + 26) : node.kind === 'audio' ? 112
+const SONG_STRIP = 250;
+const cardHeight = node => node.kind === 'audio' && node.mode === 'music' && node.w > 600 ? 26 + SONG_STRIP : 26 + (node.kind === 'text' ? Math.max(120, Math.ceil((node.text || '').length / 30) * 21 + 26) : node.kind === 'audio' ? 112
   : Math.round(node.w * (node.size ? node.size[1] / node.size[0] : node.kind === 'character' ? 16 / 9 : (CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'])[1] / (CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'])[0])));
+// A song that videos are cut to is laid out as a timeline: the song card is stretched to the song's length, every cut's
+// picture and video stand right under the stretch of the song they belong to, and the card that joins them stands at
+// the end. Everything that is not part of the timeline stays where it is, to the left of it.
+export function arrangeCanvasSongs(board) {
+  const find = id => board.nodes.find(node => node.id === id), into = id => board.wires.filter(wire => wire.to === id).map(wire => find(wire.from)).filter(Boolean), earlier = node => board.results?.[node.id]?.earlier === true;
+  for (const song of board.nodes.filter(node => node.kind === 'audio' && node.mode === 'music')) {
+    const seconds = board.songs?.[song.id]?.seconds; if (!(seconds > 0)) continue;
+    const cuts = board.wires.filter(wire => wire.from === song.id).map(wire => find(wire.to)).filter(node => node?.kind === 'video' && node.mode !== 'join' && Number.isFinite(node.at) && !earlier(node)).sort((a, b) => a.at - b.at);
+    if (!cuts.length) continue;
+    const cutIds = new Set(cuts.map(cut => cut.id)), plan = layoutSong(seconds, cuts.map(cut => ({ at: cut.at, seconds: cut.seconds })));
+    // A cut's own picture: the first picture wired into it that no other cut is made from.
+    const pictures = cuts.map(cut => into(cut.id).find(node => node.kind === 'image' && !earlier(node) && board.wires.filter(wire => wire.from === node.id && cutIds.has(wire.to)).length === 1) || null);
+    const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && !earlier(node) && into(node.id).some(row => cutIds.has(row.id)));
+    const mine = new Set([song.id, ...cutIds, ...pictures.filter(Boolean).map(node => node.id), ...joins.map(node => node.id)]);
+    // What a card held before it was made again stands just below it and moves with it.
+    const takes = node => board.nodes.filter(row => row.id !== node.id && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y);
+    for (const id of [...mine]) for (const row of takes(find(id))) mine.add(row.id);
+    const others = board.nodes.filter(node => !mine.has(node.id)), left = others.length ? Math.max(...others.map(node => node.x + node.w)) + 200 : song.x, top = others.length ? Math.min(...others.map(node => node.y)) : song.y;
+    const place = (node, x, y) => { const moved = takes(node), dx = Math.round(x) - node.x, dy = Math.round(y) - node.y; node.x += dx; node.y += dy; for (const row of moved) { row.x += dx; row.y += dy; } };
+    song.w = plan.width; place(song, left, top);
+    const row1 = song.y + cardHeight(song) + 70, tall = pictures.filter(Boolean).reduce((most, node) => Math.max(most, cardHeight(node)), 0), row2 = row1 + (tall ? tall + 50 : 0), lane = (tall ? tall + 50 : 0) + cuts.reduce((most, node) => Math.max(most, cardHeight(node)), 0) + 110;
+    cuts.forEach((cut, index) => { const column = plan.columns[index], x = song.x + column.x, down = column.lane * lane; if (pictures[index]) { place(pictures[index], x, row1 + down); place(cut, x, row2 + down); } else place(cut, x, row2 + down); });
+    joins.forEach((node, index) => place(node, song.x + song.w + 160, song.y + index * (cardHeight(node) + 60)));
+  }
+}
 function clearSpot(nodes, x, y, w, h, gap = 36) {
   for (let tries = 0; tries < 400; tries++) { const hit = nodes.find(node => x < node.x + node.w + gap && x + w + gap > node.x && y < node.y + cardHeight(node) + gap && y + h + gap > node.y); if (!hit) break; y = hit.y + cardHeight(hit) + gap; }
   return [Math.round(x), Math.round(y)];
@@ -169,7 +197,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
   const holds = id => { const node = board.nodes.find(row => row.id === id); return Boolean(node) && !(node.kind === 'character' && !node.casting); };
   return { boardId: board.id, name: board.name, layoutRevision: board.layoutRevision, making: { now: holds(making.active?.nodeId) ? making.active.nodeId : null, waiting: making.queued.filter(holds) },
     cards: board.nodes.map(node => { const result = board.results[node.id], held = node.kind === 'text' || node.kind === 'character' ? null : canvasMedia(board, node);
-      const song = node.kind === 'audio' && node.mode === 'music' && held && board.songs?.[node.id]?.key === held.key ? (({ key, ...facts }) => facts)(board.songs[node.id]) : null;
+      const song = node.kind === 'audio' && node.mode === 'music' && held && board.songs?.[node.id]?.key === held.key ? (({ key, wave, ...facts }) => facts)(board.songs[node.id]) : null;
       return { id: node.id, kind: node.kind, ...(node.title ? { title: node.title } : {}), ...(song ? { song } : {}),
         ...(node.kind === 'video' && node.mode !== 'join' && Number.isFinite(node.at) ? { atInSong: node.at, ...(node.sing ? { sings: true } : {}) } : {}),
         ...(node.kind === 'text' ? { text: node.text || '' } : node.kind === 'character' ? (node.casting ? { casting: true, description: node.prompt || '', ...(node.wear ? { wear: node.wear } : {}), faces: (board.results[node.id]?.candidates || []).length, note: 'No face is chosen yet: the person chooses it on the card.' } : { characterId: node.characterId, ready: true, pictures: node.pictures.length, ...(node.about ? { about: node.about } : {}), ...(node.wear ? { wear: node.wear } : {}) })
@@ -261,8 +289,11 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
         else if (op.op === 'group') { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => find(index, key).id); if (nodeIds.length < 2) throw step(index, 'a group holds at least two cards.'); next.groups.push({ id: randomUUID(), name: words(op.name, 120), nodeIds }); }
         // What whoever looked at a made card found: fine, or what is off. It stays with what the card made.
         else if (op.op === 'check') { const node = find(index, op.id), result = next.results[node.id]; if (result?.status === 'done') result.check = { ok: op.ok !== false, note: words(op.note, 300), at: stamp() }; }
+        else if (op.op === 'arrange') { /* the timeline of every song is laid out anew after the steps */ }
         else throw step(index, 'use add, wire, unwire, set, remove, group or check.');
       }
+      // Videos were given their place in a song, or it was changed: the song's timeline is laid out anew.
+      if (body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange')) arrangeCanvasSongs(next);
       // The same rules as a save from the screen: only what a card of its kind may carry is kept.
       const layout = cleanCanvasLayout(next, next.files), kept = new Set(layout.nodes.map(node => node.id)); Object.assign(next, layout); next.layoutRevision += 1;
       for (const key of Object.keys(next.results)) if (!kept.has(key)) delete next.results[key]; });
@@ -297,7 +328,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
   }
   const lastOf = (board, item) => kept(`last:${board.environmentId}:${item.key}`, async () => (await fromVideo(board, item, 'last.png', (ffmpeg, input, output) => lastFrame(ffmpeg, input, output))).bytes);
-  const stripOf = (board, item) => kept(`strip:${board.environmentId}:${item.key}`, async () => (await fromVideo(board, item, 'strip.jpg', (ffmpeg, input, output) => frameStrip(ffmpeg, input, output))).bytes);
+  const stripOf = (board, item, span = [0, 1]) => kept(`strip:${board.environmentId}:${item.key}:${span.join('-')}`, async () => (await fromVideo(board, item, 'strip.jpg', (ffmpeg, input, output) => frameStrip(ffmpeg, input, output, { span }))).bytes);
   const bytesOf = (board, item) => item.frame ? lastOf(board, item.of) : item.fileId ? readFile(filePath(board, item.fileId)) : readOutput(board.environmentId, item.promptId, item.index);
   const mimeOf = (board, item) => item.frame ? 'image/png' : item.fileId ? board.files[item.fileId].mime : item.kind === 'audio' ? 'audio/flac' : item.kind === 'video' ? 'video/mp4' : 'image/png';
   const dataUrl = async (board, item) => `data:${mimeOf(board, item)};base64,${(await bytesOf(board, item)).toString('base64')}`;
@@ -380,6 +411,9 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     // (The stretch ends with the song: a last cut made a little longer than what is left of it is sung only as far as the song goes.)
     const song = sounds.find(item => item.music) || null, ends = song && node.sing === true ? (await measure(board.id, song.cardId, job.controller.signal).catch(() => null))?.seconds : null;
     const sung = song && node.sing === true && Number.isFinite(node.at) ? { from: node.at, to: Math.round(Math.min(node.at + (node.seconds || 5), ends || Infinity) * 100) / 100 } : null;
+    // A video that sits in a song makes no sound of its own — the song is the sound of the whole. (A model asked for sound
+    // gives a silent person something to say, and the mouth moves; that is how a singer "talked" before her song began.)
+    const cut = Boolean(song && Number.isFinite(node.at));
     if (sung && sung.to - sung.from < 2) throw fail(409, 'This video sits at the very end of its song (or past it): there are not two seconds left to sing along to. Move it earlier in the song.');
     const wired = pictures.length + people.length + videos.length > 0, recipeId = wired ? CANVAS_VIDEO_RECIPE : CANVAS_TEXT_VIDEO_RECIPE;
     const recipe = (await videoCatalog(env)).recipes?.find(row => row.id === recipeId);
@@ -397,9 +431,9 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
         referenceAudioSourceIds.push(item.voiceId && typeof readVoicePreset === 'function'
         ? await once(`recorded:${env}:${item.voiceId}`, async () => sourceId(await videoSource(env, { dataUrl: 'data:audio/wav;base64,' + (await readVoicePreset(item.voiceId)).toString('base64'), mediaType: 'audio', name: `Recorded voice ${item.voiceId}.wav` }))) : await forVideo(board, item)); }
       const start = node.start !== false && scenes.length > 0 && recipe.guideImageSupport?.available === true;
-      settings = { ...common, mode: 'reference', prompt: canvasVideoPrompt(prompt, { pictures: scenes.length, people: cast.map(person => ({ name: person.name, pictures: person.pictures.length, wear: Boolean(person.wear) })), start, voice: referenceAudioSourceIds.length > 0, speech: sung ? SUNG : speechRule(own) }),
-        referenceSourceIds, referenceVideoSourceIds, referenceAudioSourceIds, generateAudio: true, ...(start ? { guideSourceId: referenceSourceIds[0] } : {}) };
-    } else settings = { ...common, mode: 'text', prompt: [nativeLines(prompt), sung ? SUNG : speechRule(own), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: true } : {}) };
+      settings = { ...common, mode: 'reference', prompt: canvasVideoPrompt(prompt, { pictures: scenes.length, people: cast.map(person => ({ name: person.name, pictures: person.pictures.length, wear: Boolean(person.wear) })), start, voice: referenceAudioSourceIds.length > 0, speech: sung ? SUNG : cut ? QUIET : speechRule(own) }),
+        referenceSourceIds, referenceVideoSourceIds, referenceAudioSourceIds, generateAudio: !cut, ...(start ? { guideSourceId: referenceSourceIds[0] } : {}) };
+    } else settings = { ...common, mode: 'text', prompt: [nativeLines(prompt), sung ? SUNG : cut ? QUIET : speechRule(own), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
     if (sung) { if (!recipe.supportsGuideAudio) throw fail(409, recipe.guideAudioSupport?.reason || 'This video model cannot follow a song. Singing along needs MiniMax H3 or FastH3 Omni.');
       settings.guideAudioSourceId = await once(`sung:${env}:${song.key}:${sung.from}:${sung.to}`, async () => sourceId(await videoSource(env, { ...(song.assetId ? { assetId: song.assetId } : await songUpload(board, song)), mediaType: 'audio', trimStart: sung.from, trimEnd: sung.to }))); }
     // A video is listened to when it is done. Words that are not the line the card asked for — or any words in a
@@ -430,8 +464,9 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   function measure(id, nodeId, signal) {
     const board = owned(id), node = board.nodes.find(row => row.id === nodeId), item = node?.kind === 'audio' && node.mode === 'music' ? canvasMedia(board, node) : null;
     // (A song whose lines could not be timed is tried once more in each run of the app: the aligner may not have been ready.)
+    if (!item) return Promise.resolve(null);
     const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known?.timing === 'not measured' && !retimed.has(`${id}:${nodeId}:${item.key}`);
-    if (!item) return Promise.resolve(null); if (known && !again) return Promise.resolve(known); if (again) retimed.add(`${id}:${nodeId}:${item.key}`);
+    if (known && !again) return Promise.resolve(known); if (again) retimed.add(`${id}:${nodeId}:${item.key}`);
     const key = `${id}:${nodeId}:${item.key}`; if (!measuring.has(key)) measuring.set(key, measureNow(id, node, item, signal).finally(() => measuring.delete(key))); return measuring.get(key);
   }
   async function measureNow(id, node, item, signal) {
@@ -591,7 +626,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   const asks = createCanvasAsks({ ai, owned, update, apply, run, pollMs, measure: measureAll, outline: board => describeCanvas(board, state(board)),
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
-    readStrip: async (board, node) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item) : null; },
+    readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
     readLast: async (board, node) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? lastOf(board, item) : null; },
     readPicture: async (board, node) => { const item = node.kind === 'character' ? (node.pictures[0] ? { assetId: node.pictures[0].assetId } : null) : canvasMedia(board, node);
       return !item ? null : item.assetId ? (readAsset ? readAsset(item.assetId) : null) : bytesOf(board, item); } });
