@@ -203,7 +203,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
   const holds = id => { const node = board.nodes.find(row => row.id === id); return Boolean(node) && !(node.kind === 'character' && !node.casting); };
   return { boardId: board.id, name: board.name, layoutRevision: board.layoutRevision, making: { now: holds(making.active?.nodeId) ? making.active.nodeId : null, waiting: making.queued.filter(holds) },
     cards: board.nodes.map(node => { const result = board.results[node.id], held = node.kind === 'text' || node.kind === 'character' ? null : canvasMedia(board, node);
-      const song = node.kind === 'audio' && node.mode === 'music' && held && board.songs?.[node.id]?.key === held.key ? (({ key, wave, ...facts }) => facts)(board.songs[node.id]) : null;
+      const song = node.kind === 'audio' && node.mode === 'music' && held && board.songs?.[node.id]?.key === held.key ? (({ key, wave, alignError, ...facts }) => facts)(board.songs[node.id]) : null;
       return { id: node.id, kind: node.kind, ...(node.title ? { title: node.title } : {}), ...(song ? { song } : {}),
         ...(node.kind === 'video' && node.mode !== 'join' && Number.isFinite(node.at) ? { atInSong: node.at, ...(node.sing ? { sings: true } : {}) } : {}),
         ...(node.kind === 'text' ? { text: node.text || '' } : node.kind === 'character' ? (node.casting ? { casting: true, description: node.prompt || '', ...(node.wear ? { wear: node.wear } : {}), faces: (board.results[node.id]?.candidates || []).length, note: 'No face is chosen yet: the person chooses it on the card.' } : { characterId: node.characterId, ready: true, pictures: node.pictures.length, ...(node.about ? { about: node.about } : {}), ...(node.wear ? { wear: node.wear } : {}) })
@@ -482,10 +482,18 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     try { ffmpegPath ??= (await import('ffmpeg-static')).default; const bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item), input = join(folder, 'song.' + AUDIO_EXT(bytes)); await writeFile(input, bytes);
       // The words of a song from the library are the ones it was made with.
       const lyrics = (node.lyrics || '').trim() || (item.assetId && typeof songWords === 'function' ? await Promise.resolve(songWords(item.assetId)).catch(() => '') : '') || '';
-      const song = await measureSong({ ffmpegPath, input, folder, lyrics, align: typeof songLines === 'function' ? songLines : undefined, signal });
+      const song = await measureSong({ ffmpegPath, input, folder, lyrics, align: typeof songLines === 'function' ? songLines : undefined, hear: typeof voice?.putSource === 'function' ? songHear : undefined, signal });
       await update(id, next => { if (next.nodes.some(row => row.id === nodeId)) next.songs = { ...(next.songs || {}), [nodeId]: { key: item.key, ...song } }; });
       return owned(id).songs?.[nodeId] || null; }
     finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
+  }
+  // What is sung in a stretch of a song, written down by the app's transcriber — null when it cannot be listened to.
+  async function songHear({ inputPath, text, signal }) {
+    try { const source = await voice.putSource({ name: 'canvas-song-check.wav', dataUrl: 'data:audio/wav;base64,' + (await readFile(inputPath)).toString('base64') });
+      let run = await voice.submit({ kind: 'stt', settings: { language: lineLanguage(text) }, sourceId: source?.id || source?.source?.id }); const began = Date.now();
+      while (['queued', 'running'].includes(run?.status)) { if (Date.now() - began > 5 * 60000) return null; await delay(Math.max(250, pollMs), undefined, { signal }); run = await voice.get(run.id); }
+      return run?.status === 'complete' && typeof run.result?.text === 'string' ? run.result.text : null; }
+    catch (error) { if (signal?.aborted) throw error; return null; }
   }
   // Every song on a canvas that has not been put on the clock yet (at most a few at a time: timing lines takes a while).
   async function measureAll(id, signal) { for (const node of owned(id).nodes.filter(row => row.kind === 'audio' && row.mode === 'music').slice(0, 4)) await measure(id, node.id, signal).catch(error => { if (signal?.aborted) throw error; }); }
@@ -641,7 +649,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   async function handle({ method, path, body = {} }) {
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|remove|apply|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|remove|apply|measure|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -649,6 +657,9 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (id && !action && method === 'POST') return { data: await save(id, body) };
     if (id && action === 'state' && method === 'GET') { const board = owned(id); return { data: { revision: board.revision, layoutRevision: board.layoutRevision, results: clone(board.results), state: state(board), asks: asks.brief(id) } }; }
     if (id && action === 'outline' && method === 'GET') { const board = owned(id); return { data: describeCanvas(board, state(board)) }; }
+    // A song is put on the clock anew when asked: what was measured before is dropped first.
+    if (id && action === 'measure' && method === 'POST') { const nodeId = body?.nodeId, node = owned(id).nodes.find(row => row.id === nodeId); if (!(node?.kind === 'audio' && node.mode === 'music')) throw fail(400, 'Choose a song card.');
+      await update(id, next => { if (next.songs?.[nodeId]) { next.songs = { ...next.songs }; delete next.songs[nodeId]; } }); const song = await measure(id, nodeId); await apply(id, { ops: [{ op: 'arrange' }] }); return { data: { song } }; }
     // (Laying a song out as a timeline needs the song on the clock first.)
     if (id && action === 'apply' && method === 'POST') { if (Array.isArray(body?.ops) && body.ops.some(op => op?.op === 'arrange')) await measureAll(id).catch(() => {}); return { data: await apply(id, body) }; }
     if (id && action === 'ask' && method === 'POST') return { status: 202, data: await asks.start(id, body) };
