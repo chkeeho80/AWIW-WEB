@@ -12,7 +12,7 @@ import {createProductionMediaPreview} from './production-media-preview.js';
 import {createVideoEditPreview} from './edit-video-preview.js';
 import {createVideoEditTimeline} from './edit-video-timeline.js';
 import {videoEditControlValue,videoEditControlDisplay,syncVideoEditControls} from './edit-video-controls.js';
-import {createEditVideoUpscale,renderEditVideoUpscale,videoEditUpscaleStatus,videoEditUpscaleWithDefaults} from './edit-video-upscale.js';
+import {createEditVideoUpscale,renderEditVideoUpscale,renderEditVideoUpscaleActions,videoEditUpscaleStatus,videoEditUpscaleWithDefaults} from './edit-video-upscale.js';
 import {createVideoEditHistory,videoEditIdentifier,videoEditFingerprint,videoEditRenderFingerprint,videoEditMediaUrl,setVideoEditField,changeVideoEditCaption,videoEditCaptionCues} from './edit-video-state.js';
 import {renderVideoEditWorkspace,renderVideoEditDialogs,renderVideoEditSavedRows,renderVideoEditCaptionList,renderVideoEditSourceButton,renderVideoEditSourceActions,videoEditSummaryRows,renderVideoEditPreviewReceipt,videoEditResultState,editVideoText as tr} from './edit-video-view.js';
 
@@ -159,7 +159,9 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     const title=busy?progressLabel:state.job?.status==='canceled'?tr('stopped'):failed?state.conflict?tr('conflict'):state.error:state.work.transient&&!state.dirty?tr('chooseSource'):tr(state.saving?'saving':state.dirty?'unsaved':'savedState');
     paintComposerExecution(host,{state:failed?'failed':busy?'running':state.job?.status==='succeeded'?'complete':'ready',active:busy,title,detail:'',value:measured?Math.max(0,Math.min(1,amount)):null,max:1,progressLabel});
     const stop=host.querySelector('[data-composer-execution] [data-ev-action=stop]');if(stop){stop.hidden=!busy;stop.disabled=admitting||state.job?.status==='stopping';}
-    const upscale=videoEditUpscaleStatus(state);
+    const upscale=videoEditUpscaleStatus(state),outputActions=host.querySelector('[data-ev-upscale-output-actions]');
+    if(outputActions){outputActions.hidden=state.panel!=='upscale';const markup=renderEditVideoUpscaleActions(state);if(outputActions.innerHTML!==markup)outputActions.innerHTML=markup;}
+    const outputButton=host.querySelector('[data-ev-action=export]');if(outputButton){outputButton.hidden=state.panel==='upscale';outputButton.textContent=tr(state.draft.upscale?.enabled?'upscale':'export');}
     for(const action of ['preview','export']){const control=host.querySelector('[data-ev-action='+action+']');if(control)control.disabled=!hasSource()||busy||state.loading||state.conflict||state.saving||state.draft.upscale?.enabled&&!(action==='preview'?upscale.previewReady:upscale.exportReady);}
     for(const control of host.querySelectorAll('[data-ev-action=crop-tool],[data-ev-action=move-tool],[data-ev-action=trim-start-here],[data-ev-action=trim-end-here]'))control.disabled=!hasSource();
     const watermarkText=host.querySelector('[data-ev-watermark-text]'),watermarkImage=host.querySelector('[data-ev-watermark-image]');
@@ -203,7 +205,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     state.panel=panel;if(subtool&&['frame','letterbox','title','watermark'].includes(subtool))state.subtools[panel]=subtool;
     if(panel!=='frame'||state.subtools.frame!=='frame')state.tool='arrange';
     if(state.collapsed){state.collapsed=false;host.querySelector('[data-ev-layout]')?.classList.remove('is-collapsed');store();region?.refresh();}
-    patchInspector();livePreview?.update();syncVideoEditControls(host,state);patchUpscale();if(panel==='upscale')void ensureUpscale();
+    patchInspector();livePreview?.update();syncVideoEditControls(host,state);patchUpscale();patch();if(panel==='upscale')void ensureUpscale();
   }
   function canvasPreset(value){
     if(!state.draft)return;
@@ -330,7 +332,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
       const prior=work.latestJob||jobs[work.id];
       if(videoEditIdentifier(prior?.id)){
         try{state.jobSettings=prior.settings&&typeof prior.settings==='object'?videoEditRenderFingerprint({sourceId:prior.sourceId||work.sourceId,settings:prior.settings}):jobs[work.id]?.settings?videoEditRenderFingerprint(JSON.parse(jobs[work.id].settings)):'';}catch{state.jobSettings='';}
-        jobs[work.id]={id:prior.id,settings:state.jobSettings};await pollJob(prior.id);
+        jobs[work.id]={id:prior.id,settings:state.jobSettings,...(jobs[work.id]?.id===prior.id&&jobs[work.id]?.autoSave?{autoSave:jobs[work.id].autoSave}:{})};await pollJob(prior.id);
       }
       return true;
     }catch(problem){if(current(own)&&serial===loadSerial&&problem.name!=='AbortError'){state.error=problem.message;patch();}return false;}
@@ -426,15 +428,24 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     })();
     savePromise=pending;const saved=await pending;if(savePromise===pending)savePromise=null;return saved;
   }
+  function syncPreviewRange(){
+    const source=state.work?.source,trim=state.draft?.trim||{},range=Math.max(.01,Math.min(trim.end??source?.duration??30,source?.duration??30)-(trim.start||0));
+    state.previewStart=Math.max(0,Math.min(Number(state.previewStart)||0,range-.01));
+    state.previewDuration=Math.max(.01,Math.min(Number(state.previewDuration)||4,30,range-state.previewStart));
+    for(const [name,value] of [['start',state.previewStart],['duration',state.previewDuration]]){
+      const input=host?.querySelector('[data-ev-preview-'+name+']');if(input)input.value=String(Math.round(value*100)/100);
+    }
+  }
   async function render(mode){
     if(!hasSource()||running(state.job)||state.importing||admission)return;
+    syncPreviewRange();
     const own=epoch,serial=loadSerial,workId=state.work.id,ticket={epoch:own,workId};admission=ticket;patch();
     try{
       const saved=await flush();if(!workCurrent(own,workId)||serial!==loadSerial)return;
       if(!saved){state.error=state.error||tr('saveBeforeRender');return;}
-      const settings=videoEditRenderFingerprint({sourceId:state.work.sourceId,settings:state.draft}),start=mode==='preview'?state.previewStart:0;state.error='';
+      const settings=videoEditRenderFingerprint({sourceId:state.work.sourceId,settings:state.draft}),start=mode==='preview'?state.previewStart:0,autoSave=mode==='export'&&state.draft.upscale?.enabled?{name:state.work.name,...(state.folder?{folder:state.folder}:{})}:null;state.error='';
       const result=await api('/works/'+workId+'/render',{method:'POST',body:{mode,expectedRevision:state.work.revision,requestId:id(),...(mode==='preview'?{start,duration:state.previewDuration}:{})}});
-      if(!current(own))return;jobs[workId]={id:result.job.id,settings,start};store();
+      if(!current(own))return;jobs[workId]={id:result.job.id,settings,start,...(autoSave?{autoSave}:{})};store();
       if(!workCurrent(own,workId))return;state.job=result.job;state.jobSettings=settings;state.compare='after';patch();
       if(running(state.job))schedulePoll(state.job.id);else await settleJob();
     }catch(problem){if(workCurrent(own,workId)&&problem.name!=='AbortError'){state.error=problem.message;patch();}}
@@ -445,7 +456,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     const job=state.job;if(!terminal(job))return;
     if(job.status==='failed')state.error=job.error?.message||tr('error');
     else if(job.status==='canceled')state.error=tr('stopped');
-    else if(job.result){state.compare='after';}
+    else if(job.result){state.compare='after';if(job.mode==='export'&&jobs[state.work.id]?.autoSave&&!job.saved?.assetId)await saveAsset();}
     patch();
   }
   async function pollJob(jobId){
@@ -463,8 +474,8 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   async function saveAsset(){
     const job=state.job;if(job?.status!=='succeeded'||job.saved?.assetId)return;
     const own=epoch,workId=state.work.id;
-    try{const result=await api('/jobs/'+job.id+'/save',{method:'POST',body:{name:state.work.name,...(state.folder?{folder:state.folder}:{})}});
-      if(!workCurrent(own,workId))return;state.job=result.job;await refreshCurrent();await loadWorks();toast(tr('savedAsset'));patch();
+    try{const result=await api('/jobs/'+job.id+'/save',{method:'POST',body:jobs[workId]?.autoSave||{name:state.work.name,...(state.folder?{folder:state.folder}:{})}});
+      if(!workCurrent(own,workId))return;state.job=result.job;if(jobs[workId]?.id===job.id){delete jobs[workId].autoSave;store();}await refreshCurrent();await loadWorks();toast(tr('savedAsset'));patch();
     }catch(problem){if(workCurrent(own,workId)&&problem.name!=='AbortError'){state.error=problem.message;patch();}}
   }
   async function matchColors(){
@@ -538,9 +549,16 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     else if(name==='upscale-engine'&&['seedvr2','rtx-vsr'].includes(control.dataset.evEngine)){
       state.draft.upscale=videoEditUpscaleWithDefaults({...state.draft.upscale,engine:control.dataset.evEngine},state.upscaleCatalog);changed('upscale-engine');
     }
+    else if(name==='upscale-full'||name==='upscale-selection'){
+      if(!hasSource()||running(state.job)||state.importing||state.loading||state.saving||state.conflict||admission)return;
+      const status=videoEditUpscaleStatus(state);if(!(name==='upscale-full'?status.fullExportReady:status.exportReady))return;
+      state.draft.upscale={...state.draft.upscale,enabled:true};
+      if(name==='upscale-full')state.draft.trim={start:0,end:null};
+      changed(name);await render('export');
+    }
     else if(name==='upscale-preview'){
       const own=epoch,workId=state.work.id;state.draft.upscale=videoEditUpscaleWithDefaults({...state.draft.upscale,enabled:true},state.upscaleCatalog);await ensureUpscale();if(!workCurrent(own,workId))return;
-      changed('upscale-preview');if(videoEditUpscaleStatus(state).previewReady)await render('preview');
+      syncPreviewRange();changed('upscale-preview');if(videoEditUpscaleStatus(state).previewReady)await render('preview');
     }
     else if(name==='upscale-hub'){const environmentId=state.draft.upscale?.environmentId||'',rtx=state.draft.upscale?.engine==='rtx-vsr';navigate('comfy/'+(rtx?'workspace?'+new URLSearchParams({setup:'nodes',environmentId,returnTo:'edit/video'}):modelHubTarget({environmentId,bundleId:'seedvr2',returnTo:'edit/video'})));}
     else if(name==='subtool')selectPanel(state.panel,control.dataset.evSubtool);
@@ -620,7 +638,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     else if(element.matches('[data-ev-caption-end]'))state.caption.end=Number(element.value);
     else if(element.matches('[data-ev-caption-text]'))state.caption.text=element.value;
     else if(element.matches('[data-ev-preview-start]'))state.previewStart=Math.max(0,Number(element.value)||0);
-    else if(element.matches('[data-ev-preview-duration]'))state.previewDuration=Math.max(.1,Math.min(30,Number(element.value)||4));
+    else if(element.matches('[data-ev-preview-duration]')){const entered=Number(element.value);state.previewDuration=Math.max(.1,Math.min(30,entered||4));if(entered>30)element.value=String(state.previewDuration);}
     else if(element.matches('[data-ev-source-time]')){state.matchSourceTime=Math.max(0,Number(element.value)||0);invalidateMatch();patch();}
     else if(element.matches('[data-ev-reference-time]')){state.matchReferenceTime=Math.max(0,Number(element.value)||0);invalidateMatch();patch();}
     else if(element.matches('[data-ev-folder]')){state.folder=element.value;store();}
@@ -658,7 +676,8 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
       if(event.key==='Escape'){const popup=host.querySelector('.ev-preview-range[open]');if(popup){popup.open=false;event.preventDefault();}}
     },{signal});
     host.addEventListener('change',event=>{
-      if(event.target.matches('input[type=file]'))void filesChanged(event);
+      if(event.target.matches('[data-ev-preview-start],[data-ev-preview-duration]'))syncPreviewRange();
+      else if(event.target.matches('input[type=file]'))void filesChanged(event);
       else if(event.target.matches('[data-ev-canvas]')){
         canvasPreset(event.target.value);
       }else if(event.target.matches('select[data-ev-field],input[type=checkbox][data-ev-field],input[type=color][data-ev-field]'))fieldInput(event);

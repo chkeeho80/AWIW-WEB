@@ -42,9 +42,9 @@ export function videoEditUpscaleStatus(state){
     return reason||!Number.isFinite(duration)||duration<=0||Number.isFinite(limits.maxDuration)&&duration>limits.maxDuration
       ||Number.isFinite(limits.maxFrames)&&frames>limits.maxFrames||Number.isFinite(limits.maxWorkingBytes)&&workingBytes>limits.maxWorkingBytes?reason||tr('upscaleLimit'):'';
   };
-  const previewIssue=checkRange(seconds),exportIssue=checkRange(range);
+  const previewIssue=checkRange(seconds),exportIssue=checkRange(range),fullIssue=checkRange(source?.duration);
   const engineReady=Boolean(source?.id&&selection.environmentId&&state.upscaleEnvironmentId===selection.environmentId&&!state.upscaleLoading&&!state.upscaleError&&engine?.ready);
-  return {selection,engine,shape,ready:!reason,engineReady,reason,previewReady:!previewIssue,previewReason:previewIssue,exportReady:!exportIssue,exportReason:exportIssue};
+  return {selection,engine,shape,ready:!reason,engineReady,reason,previewReady:!previewIssue,previewReason:previewIssue,exportReady:!exportIssue,exportReason:exportIssue,fullExportReady:!fullIssue,fullExportReason:fullIssue,range};
 }
 export function renderEditVideoUpscale(state){
   const {selection,engine,shape,engineReady,reason,previewReady,previewReason}=videoEditUpscaleStatus(state);
@@ -63,6 +63,14 @@ export function renderEditVideoUpscale(state){
     ? field('model',tr('upscaleModel'),selection.model,[...new Set([selection.model,...names(seed?.models)])].filter(Boolean))+field('vae',tr('upscaleVae'),selection.vae,[...new Set([selection.vae,...names(seed?.vaes)])].filter(Boolean))
     : field('quality',tr('upscaleRtxQuality'),selection.quality,[...new Set([selection.quality,...names(engine?.qualities)])].filter(Boolean))+`<label class="ev-upscale-field"><span>${esc(tr('upscaleStrength'))} <output>${Math.round(selection.strength*100)}%</output></span><input type="range" min="0" max="1" step="0.05" data-ev-field="upscale.strength" value="${selection.strength}"${disabled}></label>`;
   return `<section class="ev-upscale-controls" data-ev-section="upscale"><header><h3>${esc(tr('upscale'))}</h3><label class="ev-toggle ev-switch"><input type="checkbox" data-ev-field="upscale.enabled"${selection.enabled?' checked':''} aria-label="${esc(tr('upscale'))}"${disabled}><span class="ev-switch-track" aria-hidden="true"></span></label></header><p class="ev-upscale-help">${esc(tr('upscaleHelp'))}</p>${environmentControl}${engineControl}<div class="ev-upscale-scale"><span>${esc(tr('upscaleScale'))}</span>${outputControl}${limitBadge}<button class="button composer-control-bare" type="button" data-ev-action="upscale-refresh" title="${esc(tr('refresh'))}" aria-label="${esc(tr('refresh'))}"${disabled}>${renderIcon('refresh-cw',{size:16})}</button></div><div class="ev-upscale-dimensions"><div><small>${shape.inputWidth||'—'} × ${shape.inputHeight||'—'} →</small><strong>${shape.width||'—'} × ${shape.height||'—'}</strong>${selection.target==='4k'?`<small>${esc(tr('upscale4kFit'))}</small>`:''}</div><span class="ev-upscale-readiness${engineReady?' is-ready':''}" role="status">${esc(engineReady?tr('upscaleReady'):state.upscaleLoading?tr('upscaleChecking'):tr('upscaleUnavailable'))}</span></div>${reason?`<p class="ev-upscale-issue" role="status">${esc(reason)}</p>`:''}<details class="ev-upscale-advanced"><summary>${esc(tr('upscaleAdvanced'))}</summary>${options}</details>${!engineReady?`<button class="button" type="button" data-ev-action="upscale-hub">${esc(tr('upscaleHub'))}</button>`:''}<button class="button ev-upscale-preview" type="button" data-ev-action="upscale-preview"${busy||!previewReady?' disabled':''}${previewReason?` title="${esc(previewReason)}"`:''}>${esc(tr('upscalePreview'))}</button></section>`;
+}
+
+export function renderEditVideoUpscaleActions(state){
+  const {exportReady,exportReason,fullExportReady,fullExportReason,range}=videoEditUpscaleStatus(state);
+  const busy=state.loading||state.importing||state.saving||state.conflict||state.admitting||['queued','running','stopping'].includes(state.job?.status);
+  const partial=(state.draft?.trim?.start||0)>0||(state.draft?.trim?.end??state.work?.source?.duration)<state.work?.source?.duration;
+  const outputAction=(action,label,seconds,ready,issue,primary=false)=>`<button class="button${primary?' primary':''}" type="button" data-ev-action="${action}"${busy||!ready?' disabled':''}${issue?` title="${esc(issue)}"`:''}>${esc(label)}<small>${Number.isFinite(seconds)?esc(tr('upscaleSeconds',{seconds:Math.round(seconds*100)/100})):''}</small></button>`;
+  return (partial?outputAction('upscale-selection',tr('upscaleSelection'),range,exportReady,exportReason):'')+outputAction('upscale-full',tr('upscaleFull'),state.work?.source?.duration,fullExportReady,fullExportReason,true);
 }
 
 // Catalog reads never start installation, restart Comfy or run a generation.
