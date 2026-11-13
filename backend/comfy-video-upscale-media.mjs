@@ -70,9 +70,12 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
     if (!video) throw fail(422, 'The upscale processor returned no video stream.');
     return { width: Number(video.width), height: Number(video.height), fps: rate(video.avg_frame_rate), frames: Number(video.nb_read_frames), duration: Number(video.duration || data.format?.duration), hasAudio: data.streams.some(item => item.codec_type === 'audio') };
   }
+  function matchesShape(actual, expected) {
+    return actual.width === expected.width && actual.height === expected.height && actual.frames === expected.frames && positive(actual.fps) && Math.abs(actual.fps - expected.fps) <= .0001
+      && positive(actual.duration) && Math.abs(actual.duration - expected.frames / expected.fps) <= Math.max(.02, 1 / expected.fps);
+  }
   function requireShape(actual, expected, description) {
-    if (actual.width !== expected.width || actual.height !== expected.height || actual.frames !== expected.frames || !positive(actual.fps) || Math.abs(actual.fps - expected.fps) > .0001
-      || !positive(actual.duration) || Math.abs(actual.duration - expected.frames / expected.fps) > Math.max(.02, 1 / expected.fps)) {
+    if (!matchesShape(actual, expected)) {
       throw fail(422, `${description} must preserve the expected dimensions, frame count and FPS.`);
     }
   }
@@ -127,8 +130,7 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
         // full MP4 needs no intermediate lossy encode or giant FFV1 staging.
         const direct = rtx && start === 0 && end === input.duration && sourceWidth === input.width && sourceHeight === input.height
           && /\.mp4$/i.test(original.path) && original.size <= normalizedBudget;
-        if (direct) {
-          requireShape(await inspect(original.path, own), { width: sourceWidth, height: sourceHeight, fps, frames }, 'The streaming source');
+        if (direct && matchesShape(await inspect(original.path, own), { width: sourceWidth, height: sourceHeight, fps, frames })) {
           normalized = original.path;
         } else await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', original.path, '-ss', String(start), '-t', String(Math.min(end, input.duration) - start), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-vf', `scale=${sourceWidth}:${sourceHeight},setsar=1,fps=${fps},tpad=stop_mode=clone:stop_duration=${1 / fps}`, '-frames:v', String(frames),
           ...(rtx ? ['-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-bf', '0', '-movflags', '+faststart'] : ['-c:v', 'ffv1', '-level', '3']),

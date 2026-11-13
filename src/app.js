@@ -124,6 +124,12 @@ const aiInfluencer = createLazyWorkspace({...lazyWorkspaceOptions,
 const aiInfluencerCreate = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./ai-influencer-create.js'),create:module=>module.createAiInfluencerCreate({icon,toast,navigate,workStore:composerWorkStore}),
   styles:['/src/ai-influencer-create.css',...directorWorkspaceStyles]});
+// Film is the new direct-editing workspace. The previous experimental Film
+// (directorComposer) stays reachable as a backup at director/film?legacy=1
+// and for links that open one of its saved projects.
+// Director opens on its canvas; the earlier Director screens stay in the menu beside it.
+const directorCanvas=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('canvas'),load:()=>import('./director-canvas.js'),create:module=>module.createDirectorCanvas({icon,escapeHtml,toast,navigate}),styles:['/src/director-canvas.css']});
+const filmComposer=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('film'),load:()=>import('./composer-film.js'),create:module=>module.createFilmComposer({icon,escapeHtml,toast,navigate}),styles:['/src/composer-film.css']});
 const musicVideoComposer=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('music-video'),load:()=>import('./composer-music-video.js'),create:module=>module.createMusicVideoComposer({icon,escapeHtml,toast,navigate}),styles:['/src/composer-music-video.css']});
 const radioSavedWorkspace=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./director-saved-workspace.js'),create:module=>module.createDirectorSavedWorkspace({kind:'radio',navigate}),styles:[...directorWorkspaceStyles,'/src/director-saved-v2.css']});
 const musicComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
@@ -177,7 +183,7 @@ function applyAssetRoute(route,options={}){
 }
 function navLink(c) {
   const name=escapeHtml(categoryName(c));
-  const leaves=visibleLeaves(c),last=(c.id==='settings'&&appUpdates.snapshot?.available?leaves.find(leaf=>leaf[0]==='updates'):null)||leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id])||leaves[0];
+  const leaves=visibleLeaves(c),last=(c.id==='settings'&&appUpdates.snapshot?.available?leaves.find(leaf=>leaf[0]==='updates'):null)||(c.id==='director'?null:leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id]))||leaves[0];
   const active=c.id===state.category,children=active&&c.leaves.length>1?'<div class="nav-subnavigation"'+(c.id==='settings'?' data-settings-navigation':'')+'>'+sectionNavigation(c)+'</div>':'';
   return '<div class="nav-group" data-nav-group="'+c.id+'"><a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+(c.id==='home'?icon('grid-2x2'):renderNavigationIcon(c.id))+'<span class="nav-name">'+name+'</span></a>'+children+'</div>';
 }
@@ -225,12 +231,12 @@ function renderRoute({restoreCurrent=false}={}) {
   startupDiagnostics.beginRoute(canonicalHash);
   localModels.unmount();homeWorkspace.unmount();
   localComponents.unmount();
-  synaviqueWorkspace.unmount();directorComposer.unmount();characterStudio.unmount();aiInfluencer.unmount();aiInfluencerCreate.unmount();musicVideoComposer.unmount();radioSavedWorkspace.unmount();productionAssets.unmount();characterAssets.unmount();
+  synaviqueWorkspace.unmount();directorComposer.unmount();characterStudio.unmount();aiInfluencer.unmount();aiInfluencerCreate.unmount();musicVideoComposer.unmount();filmComposer.unmount();directorCanvas.unmount();radioSavedWorkspace.unmount();productionAssets.unmount();characterAssets.unmount();
   assets.unmount();videoAssets.unmount();musicAssets.unmount();prompts.unmount?.();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
   const category = categories.find(c=>c.id === categoryId) || categories[0];
-  const leaf = category.leaves.find(l=>l[0]===leafId) || category.leaves.find(l=>l[0]===state.lastLeaves[category.id]) || category.leaves[0];
+  const leaf = category.leaves.find(l=>l[0]===leafId) || (category.id==='director'?null:category.leaves.find(l=>l[0]===state.lastLeaves[category.id])) || category.leaves[0];
   const changed = state.category !== category.id || state.leaf !== leaf[0];
   state.category=category.id; state.leaf=leaf[0]; state.lastLeaves[category.id]=leaf[0]; state.navOpen=false;
   mountedRoute=category.id+'/'+leaf[0];
@@ -240,7 +246,7 @@ function renderRoute({restoreCurrent=false}={}) {
     restoreCurrent=restoreCurrent||visitedWorkRoutes.has(workRoute);
     visitedWorkRoutes.add(workRoute);
   }
-  document.documentElement.dataset.studioPage = ({'synavique/chat':'synavique-chat','composer/prompt':'prompt-composer','composer/image':'image','edit/image':'image','edit/video':'video-edit','composer/video':'video','director/film':'director','composer/character-studio':'character-studio','director/ai-influencer':'ai-influencer','composer/music':'music','composer/voice':'voice','director/music-video':'music-video','director/radio':'radio','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/prompts':'prompts-library','assets/production':'production-materials','assets/characters':'character-references','comfy/launcher':'comfy-launcher','comfy/workspace':'comfy-workspace','comfy/model-hub':'comfy-model-hub','comfy/updates':'comfy-updates','comfy/custom-nodes':'comfy-nodes','comfy/console':'comfy-console','civitai/curate':'civitai-curate','civitai/search':'civitai-search','civitai/studio':'civitai-studio','civitai/updates':'civitai-updates','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/youtube':'settings-youtube','settings/downloads':'settings-downloads','settings/updates':'settings-updates'})[mountedRoute] || '';
+  document.documentElement.dataset.studioPage = ({'synavique/chat':'synavique-chat','composer/prompt':'prompt-composer','composer/image':'image','edit/image':'image','edit/video':'video-edit','composer/video':'video','director/canvas':'director-canvas','director/film':'director','composer/character-studio':'character-studio','director/ai-influencer':'ai-influencer','composer/music':'music','composer/voice':'voice','director/music-video':'music-video','director/radio':'radio','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/prompts':'prompts-library','assets/production':'production-materials','assets/characters':'character-references','comfy/launcher':'comfy-launcher','comfy/workspace':'comfy-workspace','comfy/model-hub':'comfy-model-hub','comfy/updates':'comfy-updates','comfy/custom-nodes':'comfy-nodes','comfy/console':'comfy-console','civitai/curate':'civitai-curate','civitai/search':'civitai-search','civitai/studio':'civitai-studio','civitai/updates':'civitai-updates','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/youtube':'settings-youtube','settings/downloads':'settings-downloads','settings/updates':'settings-updates'})[mountedRoute] || '';
   mountedUtilityQuery=utilityParams.toString();
   syncNav();
   const activityPage=['tasks','activity'].includes(category.id);
@@ -282,7 +288,9 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='edit'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent,workspace:'edit'});}
   else if(category.id==='edit'&&leaf[0]==='video') {host.innerHTML='<div id="video-editor-content"></div>';videoEditor.mount($('#video-editor-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='video') {host.innerHTML='<div id="video-composer-content"></div>';videoComposer.mount($('#video-composer-content'),{restoreCurrent});}
-  else if(category.id==='director'&&leaf[0]==='film') {host.innerHTML='<div id="director-composer-content"></div>';directorComposer.mount($('#director-composer-content'),{restoreCurrent});}
+  else if(category.id==='director'&&leaf[0]==='film'&&(utilityParams.has('legacy')||utilityParams.has('project'))) {host.innerHTML='<div id="director-composer-content"></div>';directorComposer.mount($('#director-composer-content'),{restoreCurrent});}
+  else if(category.id==='director'&&leaf[0]==='canvas') {host.innerHTML='<div id="director-canvas-content"></div>';directorCanvas.mount($('#director-canvas-content'));}
+  else if(category.id==='director'&&leaf[0]==='film') {host.innerHTML='<div id="film-composer-content"></div>';filmComposer.mount($('#film-composer-content'));}
   else if(category.id==='director'&&leaf[0]==='ai-influencer') {
     if(utilityParams.get('view')==='ai'){host.innerHTML='<div id="ai-influencer-create-content"></div>';aiInfluencerCreate.mount($('#ai-influencer-create-content'),{restoreCurrent});}
     else{host.innerHTML='<div id="ai-influencer-content"></div>';aiInfluencer.mount($('#ai-influencer-content'),{restoreCurrent});}

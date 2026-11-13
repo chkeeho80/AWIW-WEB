@@ -69,3 +69,8 @@ registerMessages('editVideo',{
   en:{beforeUpscale:'Before upscale',afterUpscale:'Upscaled'},
   ko:{beforeUpscale:'업스케일 전',afterUpscale:'업스케일 후'}
 });
+
+registerMessages('editVideo',{
+  en:{upscalePreview:'Preview · up to 30 s',upscaleFull:'Upscale full video',upscaleSelection:'Upscale selected clip',upscaleSeconds:'{seconds} s',previewDurationShort:'Length (s)',previewLimit:'Max 30 s',latestResult:'Latest result',previewRange:'Preview range'},
+  ko:{upscalePreview:'미리보기 · 최대 30초',upscaleFull:'전체 영상 업스케일',upscaleSelection:'선택 구간 업스케일',upscaleSeconds:'{seconds}초',previewDurationShort:'길이(초)',previewLimit:'최대 30초',latestResult:'최근 결과',previewRange:'미리보기 구간'}
+});
