@@ -3,21 +3,21 @@ import { createActivityView, TERMINAL, workspaceRoute, scopeConfig, escape } fro
 
 export function createActivity({ escapeHtml = escape, toast = () => {}, navigate = () => {}, openModel = () => {}, openMedia } = {}) {
   const e = escapeHtml, tr = (en, ko) => getLocale() === 'ko' ? ko : en;
-  const fresh = () => ({ items: [], counts: {}, total: 0, nextCursor: null, visibleLimit: 50, scope:'', linkedId:'', sourceKind:'', sourceId:'', actorKind:'',clientId:'',routeKey:null, routeDefaults:null, domain: '', status: 'all', q: '', qDraft: '', from: '', to: '', selected: '', taskPeriod:'current', expandedTaskGroups:[], selecting:false, checked:[], loading: true, more: false, error: '', loaded: false });
+  const fresh = () => ({ items: [], counts: {}, total: 0, nextCursor: null, visibleLimit: 50, scope:'', linkedId:'', sourceKind:'', sourceId:'', actorKind:'',clientId:'',routeKey:null, routeDefaults:null, domain: '', status: 'all', q: '', qDraft: '', from: '', to: '', selected: '', expandedTaskGroups:[], selecting:false, checked:[], loading: true, more: false, error: '', loaded: false });
   const states = { tasks: fresh(), history: fresh() }, details = new Map(), detailErrors = new Map(), actionErrors = new Map(), detailErrorVersions = new Map(), pending = new Set(), requests = new Set(), logStates = new Map(), reads = new Map();
   const expandedCategories = new Set(['assets', 'prompts', 'comfy', 'civitai', 'mcp']);
   let root = null, view = 'tasks', epoch = 0, listSequence = 0, detailSequence = 0, timer = null, reading = '', parts = new Map(), visibilityDocument = null;
   const state = () => states[view];
   function applyRoute(params, force = false) {
     const query = params instanceof URLSearchParams ? params : new URLSearchParams(typeof params === 'string' ? params.replace(/^.*\?/, '') : params || {});
-    const routeFields=['domain','scope','id','sourceKind','sourceId','clientId','actorKind','status','taskPeriod'];
+    const routeFields=['domain','scope','id','sourceKind','sourceId','clientId','actorKind','status'];
     const s=state(), explicit=routeFields.some(key=>query.has(key)), key=routeFields.map(key=>query.get(key)||'').join('|');
     if(!force&&s.routeKey===key)return false;
-    const fields=['domain','scope','status','q','qDraft','from','to','sourceKind','sourceId','clientId','actorKind','taskPeriod'];
+    const fields=['domain','scope','status','q','qDraft','from','to','sourceKind','sourceId','clientId','actorKind'];
     if(explicit){
       if(!s.routeDefaults)s.routeDefaults=Object.fromEntries(fields.map(field=>[field,s[field]]));
       const scope=query.get('scope')||'';
-      Object.assign(s,{domain:scopeConfig(scope)?.domain||query.get('domain')||'',scope,linkedId:query.get('id')||'',sourceKind:query.get('sourceKind')||'',sourceId:query.get('sourceId')||'',actorKind:query.get('actorKind')||'',clientId:query.get('clientId')||'',status:query.get('status')||'all',taskPeriod:query.get('taskPeriod')||'current',q:'',qDraft:'',from:'',to:'',selected:query.get('id')||'',checked:[],selecting:false});
+      Object.assign(s,{domain:scopeConfig(scope)?.domain||query.get('domain')||'',scope,linkedId:query.get('id')||'',sourceKind:query.get('sourceKind')||'',sourceId:query.get('sourceId')||'',actorKind:query.get('actorKind')||'',clientId:query.get('clientId')||'',status:query.get('status')||'all',q:'',qDraft:'',from:'',to:'',selected:query.get('id')||'',checked:[],selecting:false});
       expandedCategories.add(s.domain);
     }else if(s.routeDefaults){
       Object.assign(s,s.routeDefaults);
@@ -93,7 +93,6 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
     s.loading = true; s.background = background && s.loaded; s.more = mode === 'more'; repaint();
     const requested = view === 'tasks' ? s.visibleLimit + (mode === 'more' ? 50 : 0) : 50;
     const query = new URLSearchParams({ view, domain: s.domain, status: s.status, q: s.q, limit: String(Math.min(500, requested)) });
-    if(view==='tasks'&&s.taskPeriod!=='current')query.set('taskPeriod',s.taskPeriod);
     if(s.scope)query.set('scope',s.scope);
     if(s.linkedId)query.set('id',s.linkedId);
     if(s.sourceKind)query.set('sourceKind',s.sourceKind);
@@ -208,9 +207,6 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
         const url=URL.createObjectURL(blob),link=root.ownerDocument.createElement('a');link.href=url;link.download='awiw-activity.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
       }
       else if (action === 'switch-view') navigate(id === 'history' ? 'activity/all' : 'tasks/all');
-      else if(action==='task-period'&&view==='tasks'&&['current','recent','earlier'].includes(id)&&!pending.size){
-        s.taskPeriod=id;s.items=[];s.total=0;s.loaded=false;s.linkedId='';s.selected='';s.checked=[];s.selecting=false;s.expandedTaskGroups=[];s.visibleLimit=50;changeFilters();
-      }
       else if(action==='task-group'&&view==='tasks'){
         const groups=new Set(s.expandedTaskGroups);if(groups.has(id))groups.delete(id);else groups.add(id);
         s.expandedTaskGroups=[...groups].slice(-200);repaint();
