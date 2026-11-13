@@ -37,6 +37,8 @@ const CANVAS_VIDEO_TAKES = 2;
 const SUNG = 'The soundtrack of this video is fixed: it is the real song. Whoever sings in this video sings exactly this vocal — lips, jaw and breath follow it from the first frame to the last; nobody speaks. No other sound is added.';
 // A video that sings begins this many frames before its place in the song and is cut into there (the first take, then each time
 // it is made again): see makeVideo.
+// A song that did not end is made again with more room: this many times at most, and never longer than this.
+const CANVAS_SONG_ROUNDS = 3, CANVAS_SONG_ROOM = 600;
 const CANVAS_SUNG_LEADS = [10, 14, 6, 18];
 // The face a title and the lines of a song are set in when they are laid over a joined video (MaruBuri, with the app's subtitle faces).
 const CANVAS_TITLE_FONT = pathOfUrl(new URL('../resources/fonts/mv-subtitles/faces/MaruBuri-SemiBold.otf', import.meta.url));
@@ -239,7 +241,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
 
-export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
@@ -635,15 +637,31 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       return run?.status === 'complete' && typeof run.result?.text === 'string' ? judgeSound({ lines, heard: run.result.text }) : null;
     } catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; }
   }
+  // How long a made song is, in seconds (null when it cannot be measured: the song is then used as it is).
+  async function lengthOfSong(board, item, signal) {
+    if (typeof songLength === 'function') return songLength(item);
+    const folder = join(fileRoot, 'length-' + randomUUID()); await mkdir(folder, { recursive: true });
+    try { ffmpegPath ??= (await import('ffmpeg-static')).default; const input = join(folder, 'song'); await writeFile(input, await bytesOf(board, item)); const seconds = (await probeClip(ffmpegPath, input, { signal })).seconds; return seconds > 0 ? seconds : null; }
+    catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; } finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
+  }
   async function makeSound(board, request, job) {
     const env = board.environmentId, { node, prompt } = request;
     if (node.mode === 'music') {
-      const started = await musicGenerate(env, { settings: { style: prompt, lyrics: node.lyrics || '', maxDuration: node.seconds || 60, seed: seed() }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
-      if (!ID.test(promptId || '')) throw fail(502, 'The music could not be started.');
-      mark(job, promptId);
-      const done = await wait(() => musicJob(env, promptId), null, job.controller.signal, 45 * 60000), index = fileIndex(done, /\.(flac|mp3|wav|ogg)$/i);
-      if (index < 0) throw fail(409, 'The engine finished without music.');
-      return { kind: 'audio', promptId, index };
+      // The length asked for is a ceiling: the model ends a song itself when it gets there in time. A song exactly as long as its
+      // ceiling did not end — it was cut off. It is then made again as the same song (the same seed) with more room, until it ends
+      // on its own; if it never does, the card says its end is cut.
+      const asked = node.seconds || 60, own = seed(); let room = asked, made = null, cut = false;
+      for (let round = 0; round < CANVAS_SONG_ROUNDS; round++) {
+        const started = await musicGenerate(env, { settings: { style: prompt, lyrics: node.lyrics || '', maxDuration: room, seed: own }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
+        if (!ID.test(promptId || '')) throw fail(502, 'The music could not be started.');
+        mark(job, promptId);
+        const done = await wait(() => musicJob(env, promptId), null, job.controller.signal, 45 * 60000), index = fileIndex(done, /\.(flac|mp3|wav|ogg)$/i);
+        if (index < 0) throw fail(409, 'The engine finished without music.');
+        made = { promptId, index }; const length = await lengthOfSong(board, { kind: 'audio', promptId, index, key: `${promptId}:${index}` }, job.controller.signal);
+        cut = Number.isFinite(length) && length >= room - .5; if (!cut || room >= CANVAS_SONG_ROOM) break;
+        if (round < CANVAS_SONG_ROUNDS - 1) room = Math.min(CANVAS_SONG_ROOM, Math.ceil(room * 1.5));
+      }
+      return { kind: 'audio', ...made, ...(room !== asked ? { room } : {}), ...(cut ? { cut: true } : {}) };
     }
     // A voice card says its words. A recorded voice is copied; without one the speech model's own voice speaks.
     if (prompt.length > 3000) throw fail(400, 'A voice card says at most 3,000 characters at a time.');
