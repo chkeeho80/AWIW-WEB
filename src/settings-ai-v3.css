@@ -25,6 +25,7 @@
   & .settings-provider-status { justify-content:flex-start; gap:10px; min-height:52px; padding:12px var(--settings-inline-inset) 8px; border:0; background:transparent; }
   & .settings-provider-status strong { font-size:20px; line-height:1.4; font-weight:600; }
   & .settings-provider-status p { display:none; }
+  & .settings-provider-status p[data-remote-service-mode][data-mode=spark] { display:block; margin:3px 0 0; font-size:12px; line-height:1.5; color:var(--muted); }
   & .ai-v3-local-heading { flex:none; min-height:52px; height:auto; padding:12px var(--settings-inline-inset) 8px; border:0; background:transparent; }
   & .ai-v3-local-heading h2 { font-size:20px; line-height:1.4; }
   & .settings-region-feedback { padding:0 28px; }
