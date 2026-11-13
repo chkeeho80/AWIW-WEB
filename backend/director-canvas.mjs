@@ -119,6 +119,12 @@ export function canvasMedia(board, row) {
   const file = row.fileId && board.files?.[row.fileId]; if (file) return { kind: mediaKind(file.mime), fileId: row.fileId, key: row.fileId, ...(file.size ? { size: file.size } : {}) };
   return row.assetId && row.kind !== 'character' && row.kind !== 'text' ? { kind: row.kind, assetId: row.assetId, key: row.assetId, ...(row.size ? { size: row.size } : {}) } : null;
 }
+// Clothes keep their length. Small in the frame, far away or seen from behind, a person is drawn in whatever a figure of that
+// size usually wears — a long coat came out as a hip-length jacket — unless the words say how far each long garment reaches.
+const LONG_WEAR = /\b(?:long|knee-length|calf-length|ankle-length|full-length|maxi)\s+(?:[a-z-]+\s+){0,3}?(trench coat|overcoat|coat|parka|cardigan|skirt|dress|robe|cloak|cape)\b/gi;
+export function canvasKeptLength(wear) { const long = [...new Set([...String(wear || '').matchAll(LONG_WEAR)].map(match => match[1].toLowerCase()))];
+  return ' Every garment keeps its length and outline at any size and from any side: small in the frame, far away or seen from behind it is the same garment, exactly as long as described.'
+    + long.map(name => ` The long ${name} ends at the knees or lower: from behind it is one long shape from the shoulders down to the knees, and it never ends at the waist or the hips.`).join(''); }
 // What a card is told to make, from its own words and the cards wired into it.
 export function canvasRequest(board, nodeId) {
   const node = board.nodes.find(row => row.id === nodeId);
@@ -141,7 +147,7 @@ export function canvasRequest(board, nodeId) {
   const clothes = people.map((person, index) => person.wear ? `${called(person, index)} wears ${person.wear.replace(/[.\s]+$/, '')}.` : '').filter(Boolean).join(' ');
   // A joining card is told where each wired video sits in a song (its "at") and how long it was made.
   const clips = node.mode === 'join' ? inputs.filter(row => row.kind === 'video' && canvasMedia(board, row)) : [];
-  return { node, prompt, clothes: clothes ? 'Clothes, unless the words above say otherwise: ' + clothes : '', pictures: having('image'), videos: having('video'), sounds: having('audio'), people, timed: clips.map(row => row.at), lengths: clips.map(row => row.seconds || 5), waiting: held.filter(item => !item).length + inputs.filter(row => row.kind === 'character' && !row.pictures.length).length };
+  return { node, prompt, clothes: clothes ? 'Clothes, unless the words above say otherwise: ' + clothes + canvasKeptLength(people.map(person => person.wear || '').join('. ')) : '', pictures: having('image'), videos: having('video'), sounds: having('audio'), people, timed: clips.map(row => row.at), lengths: clips.map(row => row.seconds || 5), waiting: held.filter(item => !item).length + inputs.filter(row => row.kind === 'character' && !row.pictures.length).length };
 }
 const tagList = (from, count) => Array.from({ length: count }, (_, index) => `<Image ${from + index}>`).join(' and ');
 // A video prompt names the wired pictures, because the model only uses a picture it is told about.
