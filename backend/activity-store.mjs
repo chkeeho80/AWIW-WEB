@@ -8,6 +8,7 @@ import { redactSensitiveText } from './sensitive-text.mjs';
 import { scanStatusSummary } from './activity-scan-summary.mjs';
 import { sanitizeMcpActor } from '../mcp/actor.mjs';
 import { activityPresentation, ACTIVITY_RESULT_SQL } from './activity-presentation.mjs';
+import { taskAttentionPolicy, TASK_ATTENTION_DAYS } from './activity-task-policy.mjs';
 
 const ACTIVE = ['queued', 'running', 'paused'];
 const ATTENTION = ['failed', 'partial', 'interrupted'];
@@ -175,9 +176,14 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
   function list(query = {}) {
     const q=query instanceof URLSearchParams?Object.fromEntries(query):query;
     const view=q.view||'tasks';if(!['tasks','history'].includes(view))throw fail(400,'Choose Tasks or Activity.');
+    const taskPeriod=q.taskPeriod||'current';
+    if(!['current','earlier','all'].includes(taskPeriod)||q.taskPeriod!==undefined&&view!=='tasks')throw fail(400,'Choose a Tasks period: current, earlier or all.');
     const limit=Number(q.limit||50);if(!Number.isInteger(limit)||limit<1||limit>500)throw fail(400,'Choose a page size between 1 and 500.');
     const recent=new Date(clock()-10*60*1000).toISOString();
-    const taskSql=`dismissed_at IS NULL AND (status IN ('queued','running','paused','failed','partial','interrupted') OR (status IN ('complete','canceled') AND finished_at>=?)) AND ${LATEST_SCAN_WARNING_SQL}`;
+    const policy=taskAttentionPolicy(clock);
+    const selectedPeriod=q.id?'all':taskPeriod;
+    const warningPeriod=q.id?'1':selectedPeriod==='earlier'?policy.archived:selectedPeriod==='all'?policy.unresolved:policy.current;
+    const taskSql=`dismissed_at IS NULL AND (${selectedPeriod==='earlier'?'':"status IN ('queued','running','paused') OR "}(${WARNING_SQL} AND (${warningPeriod}))${selectedPeriod==='earlier'?'':" OR (status IN ('complete','canceled') AND finished_at>=?)"}) AND ${q.id?'1':LATEST_SCAN_WARNING_SQL}`;
     const where=[],params=[],scopeWhere=[CANONICAL_SQL],scopeParams=[];
     const presentationGroups={canonical:[{sql:CANONICAL_SQL,params:[]}],scope:[],actor:[],source:[],id:[],tasks:[],status:[],search:[],date:[]};
     const scopePart=(group,sql,values=[])=>{scopeWhere.push(sql);scopeParams.push(...values);presentationGroups[group].push({sql,params:values});};
@@ -205,7 +211,7 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     where.push(...scopeWhere);params.push(...scopeParams);
     let resolvedActivityId;
     if(q.id){if(!/^[a-f0-9]{32}$/.test(q.id))throw fail(400,'Invalid activity record ID.');const resolved=db.prepare('SELECT id FROM activity WHERE id=?').get(q.id)?resolveId(q.id):q.id;if(resolved!==q.id)resolvedActivityId=resolved;listPart('id','id=?',[resolved]);}
-    if(view==='tasks')listPart('tasks','('+taskSql+')',[recent]);
+    if(view==='tasks')listPart('tasks','('+taskSql+')',selectedPeriod==='earlier'?[]:[recent]);
     if(q.status&&q.status!=='all'){
       const groups={active:ACTIVE,attention:ATTENTION,recent:['complete','canceled']};
       const statuses=groups[q.status]||([...ACTIVE,...TERMINAL].includes(q.status)?[q.status]:null);
@@ -222,9 +228,9 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     const items=rows.slice(0,limit).map(row=>decorate(row,{includeScanHistory:view==='tasks'}));
     const last=items.at(-1),nextCursor=rows.length>limit?Buffer.from(JSON.stringify([last.createdAt,last.id])).toString('base64url'):null;
     const countRows=(extra='',values=[])=>db.prepare('SELECT COUNT(*) AS n FROM activity'+([...scopeWhere,...(extra?[extra]:[])].length?' WHERE '+[...scopeWhere,...(extra?[extra]:[])].join(' AND '):'')).get(...scopeParams,...values).n;
-    const counts={active:countRows("dismissed_at IS NULL AND status IN ('queued','running','paused')"),attention:countRows(`dismissed_at IS NULL AND ${WARNING_SQL} AND ${LATEST_SCAN_WARNING_SQL}`),attentionRaw:countRows(`dismissed_at IS NULL AND ${WARNING_SQL}`),recent:countRows("dismissed_at IS NULL AND status IN ('complete','canceled') AND finished_at>=?",[recent]),history:countRows()};
+    const counts={active:countRows("dismissed_at IS NULL AND status IN ('queued','running','paused')"),attention:countRows(`dismissed_at IS NULL AND ${WARNING_SQL} AND ${LATEST_SCAN_WARNING_SQL} AND (${policy.current})`),earlier:countRows(`dismissed_at IS NULL AND ${WARNING_SQL} AND ${LATEST_SCAN_WARNING_SQL} AND (${policy.archived})`),resolved:countRows(`dismissed_at IS NULL AND ${WARNING_SQL} AND ${LATEST_SCAN_WARNING_SQL} AND NOT (${policy.unresolved})`),attentionRaw:countRows(`dismissed_at IS NULL AND ${WARNING_SQL}`),recent:countRows("dismissed_at IS NULL AND status IN ('complete','canceled') AND finished_at>=?",[recent]),history:countRows()};
     const presentation=activityPresentation({db,groups:presentationGroups,clock,folderScope:q.scope==='folder-sync-failures',decorate,projectedColumns,scrub});
-    return {items,total,counts,nextCursor,presentation,...(resolvedActivityId?{resolvedActivityId}:{})};
+    return {items,total,counts,nextCursor,presentation,...(view==='tasks'?{taskPolicy:{period:selectedPeriod,days:TASK_ATTENTION_DAYS,historyRetained:true}}:{}),...(resolvedActivityId?{resolvedActivityId}:{})};
   }
   function dismissSelected(ids){
     if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(id=>typeof id!=='string'||!id.length)||new Set(ids).size!==ids.length)throw fail(400,'Choose one to one hundred distinct finished tasks.');

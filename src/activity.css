@@ -1,4 +1,18 @@
 /* Tasks and Activity share adjacent navigation, controls and list regions. */
+.records-task-period { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 16px; border-bottom:1px solid var(--line); font-size:12px; }
+.records-task-period button { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; min-height:30px; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--ink); white-space:nowrap; }
+.records-task-period button[aria-pressed=true] { color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,var(--surface)); border-color:color-mix(in srgb,var(--accent) 36%,var(--line)); }
+.records-task-period button span { font-variant-numeric:tabular-nums; }
+.records-task-policy { flex:1; min-width:150px; color:var(--muted); }
+.records-task-period a { color:var(--muted); text-decoration:none; }
+.records-task-period a:hover { color:var(--ink); }
+.records-task-group { min-width:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.records-task-group-heading { display:flex; align-items:center; gap:8px; width:100%; min-height:42px; padding:10px; border:0; border-radius:0; background:var(--surface); color:var(--ink); text-align:left; }
+.records-task-group-heading>span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:12px; font-weight:600; }
+.records-task-group-heading small { flex:0 0 auto; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.records-task-group-heading>.icon { flex:0 0 14px; width:14px; height:14px; }
+.records-task-group-items { display:grid; gap:6px; padding:6px; border-top:1px solid var(--line); }
+.records-earlier-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); align-items:start; gap:12px; }
 body.activity-page { overflow:hidden; }
 body.activity-page .app-shell { height:100dvh; min-height:0; }
 body.activity-page :is(.shell-main,#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities) { display:flex; flex-direction:column; min-height:0; min-width:0; }

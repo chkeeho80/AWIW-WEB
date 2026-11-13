@@ -42,7 +42,8 @@ function activitySummary(item) {
 
 export function activityPage(value) {
   return { items: list(value.items).slice(0, 100).map(activitySummary), total: value.total,
-    counts: pick(value.counts, ['active', 'attention', 'recent', 'history']), nextCursor: value.nextCursor ?? null };
+    counts: pick(value.counts, ['active', 'attention', 'earlier', 'resolved', 'recent', 'history']),
+    ...(value.taskPolicy?{taskPolicy:pick(value.taskPolicy,['period','days','historyRetained'])}:{}), nextCursor: value.nextCursor ?? null };
 }
 
 export function activityDetail(value) {

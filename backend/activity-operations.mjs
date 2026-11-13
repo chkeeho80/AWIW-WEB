@@ -3,7 +3,7 @@ import { activityText } from './activity-store.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const ID = /^[a-f0-9]{32}$/;
-const FILTERS = ['view', 'limit', 'scope', 'domain', 'id', 'status', 'q', 'from', 'since', 'to', 'until', 'before', 'sourceId', 'sourceKind','actorKind','clientId'];
+const FILTERS = ['view', 'limit', 'scope', 'domain', 'id', 'status', 'q', 'from', 'since', 'to', 'until', 'before', 'sourceId', 'sourceKind','actorKind','clientId','taskPeriod'];
 const ACTIONS = new Set(['pause', 'resume', 'cancel', 'retry']);
 const ACTIVE = new Set(['queued', 'running', 'paused']);
 const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 24);
