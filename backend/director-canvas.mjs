@@ -34,6 +34,8 @@ const CANVAS_VIDEO_TAKES = 2;
 // A video made on a stretch of a song: the sound is given, and the one who sings follows it.
 const SUNG = 'The soundtrack of this video is fixed: it is the real song. Whoever sings in this video sings exactly this vocal — lips, jaw and breath follow it from the first frame to the last; nobody speaks. No other sound is added.';
 const CARRIED = 'The video carries its first picture on in one continuous take, without a cut: the same framing to begin with, the same people, clothes, place and light.', CANVAS_CARRY_SAMPLING = 'lightx2v-fl2va-v1.2-4step';
+// (Left to itself the model drifts back from a singer until the whole body is in view and the mouth is too small to follow.)
+const HELD = 'The framing of the first picture is held: the face of whoever sings stays at least as large in the frame as it is there, and the camera does not move back.';
 const QUIET = 'This is a silent picture: it has no sound of its own. Nobody in it sings or speaks; every mouth stays closed and still from the first frame to the last.';
 const NO_CAPTIONS = 'No captions, subtitles or on-screen text.', KOREAN = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
 
@@ -446,7 +448,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     const fps = recipe.defaults?.fps || 24, common = { ...clone(recipe.defaults || {}), recipeId, width, height, frames: filmShotFrames(node.seconds || 5, fps, recipe), seed: seed() }; let settings, began = null;
     if (carried) { const quick = (recipe.samplingProfiles || []).find(row => row.id === CANVAS_CARRY_SAMPLING && row.available !== false); began = pictures[0];
       settings = { ...common, mode: 'image', sourceId: await forVideo(board, pictures[0]), ...(quick ? { samplingProfileId: quick.id, steps: quick.steps } : {}),
-        prompt: [nativeLines(prompt), CARRIED, sung ? SUNG : cut ? QUIET : speechRule(own), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
+        prompt: [nativeLines(prompt), CARRIED, sung ? `${SUNG} ${HELD}` : cut ? QUIET : speechRule(own), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
     } else if (wired) {
       // Pictures first, then each character's pictures, in the order the prompt names them.
       const limit = recipe.maxReferenceImages || 9, scenes = pictures.slice(0, limit), cast = []; let room = limit - scenes.length;
