@@ -194,7 +194,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (let index = wave.length - 1; index >= 0; index -= 1) pen.lineTo((index + .5) * slot, mid + half(wave[index])); pen.closePath(); pen.fill(); }
   // The song is edited by hand on its own timeline: a line is dragged to where it is sung (its ends stretch it), and the
   // beginning of a cut is dragged along the song. An AI does the same through the same steps.
-  let songDrag = null, songDragged = false; const within = (value, low, high) => Math.max(low, Math.min(high, value)), cents = value => Math.round(value * 100) / 100;
+  let songDrag = null, songDragged = false, songPress = null; const within = (value, low, high) => Math.max(low, Math.min(high, value)), cents = value => Math.round(value * 100) / 100;
   function songDown(event) { const lane = event.target.closest?.('[data-dc-song-lane]'); if (!lane || event.button !== 0) return;
     const el = lane.closest('[data-dc-song]'), node = byId(el.dataset.dcSong), item = node && songOf(node); if (!item) return;
     const line = event.target.closest('[data-line]'), cut = event.target.closest('[data-cut]'), per = item.seconds / lane.getBoundingClientRect().width, share = time => (time / item.seconds * 100).toFixed(3) + '%';
@@ -202,20 +202,32 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       songDrag = { kind: 'line', node, item, index, edge: event.clientX - box.left < grip ? 'from' : box.right - event.clientX < grip ? 'to' : 'move', x: event.clientX, per, share, from: row.from, to: row.to, el: line }; }
     else if (cut && event.clientX - cut.getBoundingClientRect().left < 8) { const cuts = cutsOf(node), index = cuts.findIndex(row => row.id === cut.dataset.cut); if (index < 1) return;
       songDrag = { kind: 'cut', node, item, cuts, index, x: event.clientX, per, share, at: cuts[index].at, el: cut, before: el.querySelector(`[data-cut="${cuts[index - 1].id}"]`) }; }
-    else return;
-    songDragged = false; event.preventDefault(); event.stopPropagation(); }
+    // A plain press on the song goes there and plays from there (decided when the press ends: the card may be picked and drawn again in between).
+    else { songDragged = false; if (!cut) songPress = { node, x: event.clientX, time: within((event.clientX - lane.getBoundingClientRect().left) * per, 0, item.seconds - .05) }; return; }
+    songPress = { node, x: event.clientX, time: within((event.clientX - lane.getBoundingClientRect().left) * per, 0, item.seconds - .05) }; songDragged = false; event.preventDefault(); event.stopPropagation(); }
   function songMove(event) { const drag = songDrag; if (!drag) return; if (Math.abs(event.clientX - drag.x) > 2) songDragged = true; if (!songDragged) return; const shift = (event.clientX - drag.x) * drag.per;
     if (drag.kind === 'line') { const lines = drag.item.lines, before = lines[drag.index - 1], after = lines[drag.index + 1], low = before ? before.from + .1 : 0, high = after ? after.to - .1 : drag.item.seconds, length = drag.to - drag.from; let from = drag.from, to = drag.to;
       if (drag.edge === 'move') { from = within(drag.from + shift, low, Math.max(low, high - length)); to = Math.min(high, from + length); } else if (drag.edge === 'from') from = within(drag.from + shift, low, drag.to - .2); else to = within(drag.to + shift, drag.from + .2, high);
       drag.now = { from: cents(from), to: cents(to) }; drag.el.style.left = drag.share(from); drag.el.style.width = drag.share(to - from); drag.el.classList.add('is-moving'); }
     else { const before = drag.cuts[drag.index - 1], after = drag.cuts[drag.index + 1], until = after ? after.at : drag.item.seconds; drag.now = cents(within(drag.at + shift, before.at + 2, until - 2));
       drag.el.style.left = drag.share(drag.now); drag.el.style.width = drag.share(until - drag.now); if (drag.before) drag.before.style.width = drag.share(drag.now - before.at); } }
-  function songUp() { const drag = songDrag; if (!drag) return; songDrag = null; if (!songDragged || drag.now == null) return;
+  function songUp(event) { const press = songPress, drag = songDrag; songPress = null; songDrag = null;
+    if (press && !songDragged && event?.type === 'pointerup' && Math.abs(event.clientX - press.x) < 4) void playSong(press.node, press.time);
+    if (!drag || !songDragged || drag.now == null) return;
     if (drag.kind === 'line') { const id = drag.node.id; void request(base() + '/line', { nodeId: id, index: drag.index, from: drag.now.from, to: drag.now.to }).then(data => { if (data?.song && s.board?.songs) { s.board.songs[id] = data.song; paint(true); } }).catch(error => { paint(true); report(error); }); return; }
     // A cut that begins elsewhere is as long as the stretch to the next one; so is the cut before it.
     checkpoint(); const cut = drag.cuts[drag.index], before = drag.cuts[drag.index - 1], after = drag.cuts[drag.index + 1], until = after ? after.at : drag.item.seconds, whole = value => within(Math.ceil(value - .001), 2, 15);
     cut.at = drag.now; cut.seconds = whole(until - cut.at); before.seconds = whole(cut.at - before.at); touch(); paint(true); }
   // Where the song is right now, on every timeline; and which cut is picked.
+  let songActive = '';
+  const activeSong = () => { const nodes = s.board ? s.board.nodes.filter(node => songOf(node)) : []; return nodes.find(node => node.id === songActive) || nodes.find(node => players.get(node.id) && !players.get(node.id).audio.paused) || nodes[0] || null; };
+  async function playSong(node, from = null) { const audio = node && playerOf(node); if (!audio) return; songActive = node.id; for (const [id, row] of players) if (id !== node.id) row.audio.pause();
+    if (from !== null) audio.currentTime = from; else if (audio.ended) audio.currentTime = 0; await audio.play().catch(() => {}); paintPlaying(); }
+  // The player that stays in view however far the canvas is moved or zoomed: play and pause, back to the start, the clock, the line being sung.
+  function paintTransport(playing) { const bar = host.querySelector('[data-dc-transport]'); if (!bar) return; const node = activeSong(), item = node && songOf(node); if (!item) { bar.hidden = true; bar.dataset.song = ''; return; }
+    if (bar.dataset.song !== node.id) { bar.dataset.song = node.id; bar.innerHTML = `${button('song-start', '', { icon: '⏮', value: node.id, title: tr('songStart') })}<button type="button" class="dc-btn dc-transport-play" data-dc-action="song-play" data-value="${esc(node.id)}" aria-label="${esc(tr('songPlay'))}"></button><span class="dc-transport-clock" data-dc-transport-clock></span><span class="dc-transport-name">${esc(titleOf(node))}</span><span class="dc-transport-line" data-dc-transport-line></span>`; }
+    const audio = players.get(node.id)?.audio, time = audio ? audio.currentTime : 0, on = Boolean(audio && !audio.paused && !audio.ended), line = (item.lines || []).find(row => time >= row.from - .05 && time < row.to);
+    bar.hidden = false; bar.querySelector('.dc-transport-play').textContent = on ? '❚❚' : '▶'; bar.querySelector('[data-dc-transport-clock]').textContent = `${clock(time)} / ${clock(item.seconds)}`; bar.querySelector('[data-dc-transport-line]').textContent = line && time > 0 ? line.text : ''; }
   function paintPlaying() { if (!host) return; let playing = false;
     for (const el of host.querySelectorAll('[data-dc-song]')) { const node = byId(el.dataset.dcSong), item = node && songOf(node), audio = players.get(el.dataset.dcSong)?.audio; if (!item) continue;
       const time = audio ? audio.currentTime : 0, on = Boolean(audio && !audio.paused && !audio.ended); playing ||= on;
@@ -224,9 +236,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       for (const span of el.querySelectorAll('[data-line]')) span.classList.toggle('is-now', time > 0 && Number(span.dataset.line) === saying);
       el.querySelector('[data-dc-action="song-play"]').textContent = on ? '❚❚' : '▶'; const cuts = cutsOf(node), current = cuts.filter(cut => cut.at <= time + .02).at(-1);
       for (const block of el.querySelectorAll('[data-cut]')) { block.classList.toggle('is-picked', s.picked.has(block.dataset.cut)); block.classList.toggle('is-now', on && current?.id === block.dataset.cut); } }
-    if (playing) doc().defaultView.requestAnimationFrame(paintPlaying); }
+    paintTransport(playing); if (playing) doc().defaultView.requestAnimationFrame(paintPlaying); }
   function seekSong(event) { const lane = event.target.closest('[data-dc-song-lane]'), el = lane?.closest('[data-dc-song]'), node = el && byId(el.dataset.dcSong), item = node && songOf(node), audio = node && playerOf(node); if (!item || !audio) return;
-    const box = lane.getBoundingClientRect(); audio.currentTime = Math.max(0, Math.min(item.seconds - .05, (event.clientX - box.left) / box.width * item.seconds)); paintPlaying(); }
+    const box = lane.getBoundingClientRect(); void playSong(node, Math.max(0, Math.min(item.seconds - .05, (event.clientX - box.left) / box.width * item.seconds))); }
 
   // --- cards ------------------------------------------------------------------
   function nodeInner(node, single) {
@@ -548,7 +560,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'ask-here') return openAi([], s.menu?.at || centre());
     // (A music video starts from its song: a picked song card goes with the request.)
     if (name === 'preset') return openAi(value === 'mv' ? [...s.picked].filter(id => song(byId(id)) && media(byId(id))).slice(0, 1) : [], s.menu?.at || (s.board.nodes.length ? centre() : [0, 0]), value);
-    if (name === 'song-play') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; for (const [id, row] of players) if (id !== value) row.audio.pause(); if (audio.paused || audio.ended) { if (audio.ended) audio.currentTime = 0; await audio.play().catch(() => {}); } else audio.pause(); return paintPlaying(); }
+    if (name === 'song-play') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; if (audio.paused || audio.ended) return playSong(node); songActive = value; audio.pause(); return paintPlaying(); }
+    if (name === 'song-start') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; const on = !audio.paused && !audio.ended; audio.currentTime = 0; songActive = value; return on ? playSong(node, 0) : paintPlaying(); }
     // A block of the timeline picks its cut, and the song goes to where that cut begins.
     if (name === 'keep') { void flush().then(() => request(base() + '/keep', { nodeId: value })).then(data => { toast(tr(data?.already ? 'keptAlready' : 'keptToast')); return reloadBoard(); }).catch(report); return; }
     if (name === 'unkeep') { void flush().then(() => request(base() + '/keep', { nodeId: value, keep: false })).then(() => { toast(tr('unkeptToast')); return reloadBoard(); }).catch(report); return; }
@@ -686,6 +699,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (event.target.closest('.dc-node,[data-dc-wire]')) return;
     openMenu(local(event.clientX, event.clientY), toCanvas(event.clientX, event.clientY)); }
   function keys(event) { if (!host || !s.board) return; const typing = event.target.closest?.('textarea,input,select,[contenteditable="true"]'), mod = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
+    // The space bar plays and pauses the song, wherever the canvas is looking.
+    if (key === ' ' && !typing && !mod && !event.target.closest?.('button')) { const node = activeSong(); if (node) { event.preventDefault(); return void action('song-play', node.id); } }
     if (typing?.matches('[data-dc-ai-text]')) { if (event.key === 'Escape') { event.preventDefault(); closeAi(); } else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void sendAsk().catch(report); } return; }
     if (typing) { if (event.key === 'Escape') { typing.blur(); if (s.picker) { s.picker = null; paintPicker(); } } if (event.key === 'Enter' && mod && typing.matches('[data-dc-prompt]')) { event.preventDefault(); void run([...s.picked][0]).catch(report); } return; }
     if (!host.contains(event.target) && event.target !== doc().body) return;
@@ -698,14 +713,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
     host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
-      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div></div></div>`
+      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div></div></div>`
       + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
     const port = viewport();
     port.addEventListener('pointerdown', songDown, { ...options, capture: true }); doc().addEventListener('pointermove', songMove, options); doc().addEventListener('pointerup', songUp, options); doc().addEventListener('pointercancel', songUp, options);
     port.addEventListener('pointerdown', down, options); doc().addEventListener('pointermove', move, options); doc().addEventListener('pointerup', up, options); doc().addEventListener('pointercancel', up, options);
     port.addEventListener('dblclick', twice, options); doc().addEventListener('keydown', keys, options);
     port.addEventListener('wheel', event => { if (event.target.closest('[data-dc-overlay],textarea')) return; event.preventDefault(); zoomAt(Math.exp(-event.deltaY * .0015), local(event.clientX, event.clientY)); }, { ...options, passive: false });
-    host.addEventListener('click', event => { if (event.target.matches('[data-dc-picker]')) { s.picker = null; return paintPicker(); } const target = event.target.closest('[data-dc-action]'); if (songDragged) { songDragged = false; return; } if (!target && event.target.closest('[data-dc-song-lane]')) return seekSong(event); if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
+    host.addEventListener('click', event => { if (event.target.matches('[data-dc-picker]')) { s.picker = null; return paintPicker(); } const target = event.target.closest('[data-dc-action]'); if (songDragged) { songDragged = false; return; } if (!target && event.target.closest('[data-dc-song-lane]')) return; if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
     host.addEventListener('input', event => { const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]);
       if (target.matches('[data-dc-text]') && node) { node.text = target.value; growText(target); measure(); paintWires(); place(); touch(); }
       else if (target.matches('[data-dc-prompt]') && node) { node.prompt = target.value; touch(); }
