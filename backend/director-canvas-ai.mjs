@@ -297,7 +297,8 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
       answer = await supervise(answer);
       const own = [...entry.cardIds, ...entry.added, ...entry.made];
       // While it watches work it was asked to carry through, rewriting the words of a card is the work itself (it can still be put back); taking a card or a wire away still waits for a yes.
-      let plan = guardCanvasAiSteps(answer, { board: owned(id), picked: own, characters, found, directing: round > 0 }), done = { refs: {}, added: [] };
+      // So it is on a canvas a preset laid out: the cards are its own work from the first round, and every "go on" would otherwise wait for a yes to its own corrections.
+      let plan = guardCanvasAiSteps(answer, { board: owned(id), picked: own, characters, found, directing: round > 0 || Boolean(owned(id).preset) }), done = { refs: {}, added: [] };
       entry.say = answer.say; if (!round) entry.offer = plan.offer;
       // Steps that take something away wait for the person's yes; a stop is a no.
       if (plan.risky.length) { entry.wants = plan.risky; entry.status = 'waiting';
@@ -308,7 +309,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
         // The canvas said no (a wire that cannot be, a card that is gone): the AI hears why and answers once more.
         catch (error) { if (error?.code !== 'canvas_step_refused' || again || plan.risky.length) throw error;
           more += `\n\nYour previous answer was: ${JSON.stringify(answer)}\nThe canvas refused it and changed nothing: ${error.message} Answer again with the whole corrected JSON, without "look".`;
-          answer = await think(); plan = guardCanvasAiSteps(answer, { board: owned(id), picked: own, characters, found, directing: round > 0 }); if (plan.risky.length) throw error; entry.say = answer.say; if (!round) entry.offer = plan.offer; }
+          answer = await think(); plan = guardCanvasAiSteps(answer, { board: owned(id), picked: own, characters, found, directing: round > 0 || Boolean(owned(id).preset) }); if (plan.risky.length) throw error; entry.say = answer.say; if (!round) entry.offer = plan.offer; }
       }
       entry.added.push(...done.added); entry.changed.push(...plan.changed); entry.skipped += plan.skipped;
       // What a preset can count is counted again whenever a request has touched the cuts: what does not fit is said, and put right before anything is made.
