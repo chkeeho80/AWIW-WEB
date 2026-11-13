@@ -203,7 +203,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     else if (cut && event.clientX - cut.getBoundingClientRect().left < 8) { const cuts = cutsOf(node), index = cuts.findIndex(row => row.id === cut.dataset.cut); if (index < 1) return;
       songDrag = { kind: 'cut', node, item, cuts, index, x: event.clientX, per, share, at: cuts[index].at, el: cut, before: el.querySelector(`[data-cut="${cuts[index - 1].id}"]`) }; }
     // A plain press on the song goes there and plays from there (decided when the press ends: the card may be picked and drawn again in between).
-    else { songDragged = false; if (!cut) songPress = { node, x: event.clientX, time: within((event.clientX - lane.getBoundingClientRect().left) * per, 0, item.seconds - .05) }; return; }
+    else { songDragged = false; if (!cut) event.stopPropagation(); if (!cut) songPress = { node, x: event.clientX, time: within((event.clientX - lane.getBoundingClientRect().left) * per, 0, item.seconds - .05) }; return; }
     songPress = { node, x: event.clientX, time: within((event.clientX - lane.getBoundingClientRect().left) * per, 0, item.seconds - .05) }; songDragged = false; event.preventDefault(); event.stopPropagation(); }
   function songMove(event) { const drag = songDrag; if (!drag) return; if (Math.abs(event.clientX - drag.x) > 2) songDragged = true; if (!songDragged) return; const shift = (event.clientX - drag.x) * drag.per;
     if (drag.kind === 'line') { const lines = drag.item.lines, before = lines[drag.index - 1], after = lines[drag.index + 1], low = before ? before.from + .1 : 0, high = after ? after.to - .1 : drag.item.seconds, length = drag.to - drag.from; let from = drag.from, to = drag.to;

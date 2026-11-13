@@ -80,8 +80,8 @@ async function timeLines({ ffmpegPath, input, folder, text, seconds, align, hear
       const head = sung[index].slice(0, Math.max(4, Math.ceil(sung[index].length / 2))); let found = null, tries = 0;
       for (let from = line.from; from < line.to - 1 && tries < 5; from += SONG_EAR_STEP, tries += 1) { let heard = null; try { heard = await hear({ inputPath: await piece(from, 'wav', SONG_EAR), text: sung[index], signal }); } catch (error) { if (signal?.aborted) throw error; }
         if (typeof heard !== 'string') break; if (heardShare(head, heard) >= SONG_HEARD) { found = { from, first: tries === 0 }; break; } }
-      // Heard in a stretch but not in the one before it: its first words end in the part the two do not share.
-      if (found && !found.first) { const begins = inside(Math.max(found.from, found.from + SONG_EAR - SONG_EAR_STEP - usual / 2)); moved.push({ text: sung[index].slice(0, 80), was: line.from, from: begins }); line.from = begins; line.to = inside(Math.min(line.to, begins + usual * 1.25)); line.about = true; }
+      // Heard in a stretch but not in the one before it: its first words end in the part the two do not share (taken as the middle of that part).
+      if (found && !found.first) { const begins = inside(Math.max(found.from, found.from + SONG_EAR - SONG_EAR_STEP / 2 - usual / 2)); moved.push({ text: sung[index].slice(0, 80), was: line.from, from: begins }); line.from = begins; line.to = inside(Math.min(line.to, begins + usual * 1.25)); line.about = true; }
       else if (found) line.to = inside(Math.min(line.to, line.from + usual * 1.25)); } }
   const lines = at.map((line, index) => line ? { from: line.from, to: line.to, text: sung[index].slice(0, 200), ...(line.about ? { about: true } : {}) } : null).filter(Boolean), guessed = lines.filter(line => line.about).length;
   // The parts of the song: as the aligner tells them when it placed the whole; otherwise from the [tags] and where their first lines are sung.
