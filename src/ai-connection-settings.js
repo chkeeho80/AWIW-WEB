@@ -144,11 +144,11 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
       button.setAttribute('aria-current', selected ? 'page' : 'false');
       let label = loading ? tr('Checking…', '확인 중…') : tr('Check connection', '확인 필요'), ready = false;
       if (id === 'openai' && loaded) { ready = verifiedReady(runtime); label = ready ? tr('Relay ready', '중계 준비됨') : active() ? tr('Connecting', '연결 중') : tr('Stopped', '중지됨'); }
-      else if (['remote', 'grok'].includes(id) && remoteStatus) {
+      else if (['remote', 'grok', 'gemini-web'].includes(id) && remoteStatus) {
         ready = remoteStatus.loaded && remoteStatus.ready && !remoteStatus.error;
         label = remoteStatus.error ? tr('Check connection', '확인 필요') : !remoteStatus.loaded ? tr('Checking…', '확인 중…') : remoteStatus.recovering ? tr('Reconnecting…', '재연결 중…') : remoteStatus.pending ? tr(`${remoteStatus.pending} pending`, `요청 ${remoteStatus.pending}`) : ready ? tr('HTTPS ready', 'HTTPS 준비됨') : remoteStatus.state === 'starting' ? tr('Connecting', '연결 중') : remoteStatus.supported === false ? tr('Unavailable', '사용 불가') : remoteStatus.state === 'error' ? tr('Connection error', '연결 오류') : tr('Stopped', '중지됨');
       }
-      else if (!['openai','remote','grok'].includes(id) && loaded) label = tr('Config ready', '설정 준비됨');
+      else if (!['openai','remote','grok','gemini-web'].includes(id) && loaded) label = tr('Config ready', '설정 준비됨');
       const status = button.querySelector('[data-ai-target-status]'); if (status && status.textContent !== label) status.textContent = label;
       button.dataset.state = ready ? 'ready' : 'neutral';
     }
@@ -161,12 +161,12 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     }
   }
   function selectTarget(value) {
-    if (!['openai','remote','grok','json','toml','gemini','generic'].includes(value)) return;
+    if (!['openai','remote','grok','gemini-web','json','toml','gemini','generic'].includes(value)) return;
     selectedTarget = value;
-    const webTarget = ['openai','remote','grok'].includes(value), useRemote = ['remote','grok'].includes(value);
+    const webTarget = ['openai','remote','grok','gemini-web'].includes(value), useRemote = ['remote','grok','gemini-web'].includes(value);
     const local = find('.ai-v3-local-panel'), web = find('.ai-tunnel-region'); if (local) local.hidden = webTarget; if (web) web.hidden = !webTarget;
     const provider = find('#ai-web-provider'); if (webTarget && provider) provider.value = value;
-    if (useRemote) remote.setService(value === 'grok' ? 'grok' : 'claude');
+    if (useRemote) remote.setService(value === 'gemini-web' ? 'gemini' : value === 'grok' ? 'grok' : 'claude');
     const openai = find('[data-ai-web-provider="openai"]'), panel = find('[data-ai-web-provider="remote"]'); if (openai) openai.hidden = !webTarget || useRemote; if (panel) panel.hidden = !useRemote;
     if (useRemote && !remoteMounted) { remoteMounted = true; void remote.mount(panel); } else if (remoteMounted) remote.setVisible(useRemote);
     if (!webTarget) { const format = find('#ai-config-format'); if (format) format.value = value; updateCode(); setText('[data-ai-local-selected-title]', ({ json:'Claude Desktop', toml:'Codex', gemini:'Gemini CLI', generic:tr('Other MCP app','기타 MCP 앱') })[value]); }
@@ -195,7 +195,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
           </div>
         </section>
         <section class="settings-region ai-tunnel-region" aria-labelledby="ai-web-provider-label">
-          <header class="settings-region-header ai-web-provider-selector"><div class="settings-region-heading"><h2 id="ai-web-provider-label">${tr('Web service', '웹 서비스')}</h2><p>ChatGPT · Claude · Grok</p></div><select id="ai-web-provider" aria-labelledby="ai-web-provider-label"><option value="openai">ChatGPT web</option><option value="remote">Claude web</option><option value="grok">Grok web</option></select></header>
+          <header class="settings-region-header ai-web-provider-selector"><div class="settings-region-heading"><h2 id="ai-web-provider-label">${tr('Web service', '웹 서비스')}</h2><p>ChatGPT · Claude · Grok · Gemini</p></div><select id="ai-web-provider" aria-labelledby="ai-web-provider-label"><option value="openai">ChatGPT web</option><option value="remote">Claude web</option><option value="grok">Grok web</option><option value="gemini-web">Gemini web</option></select></header>
           <div class="ai-web-provider-panel" data-ai-web-provider="openai">
           <div class="settings-provider-status"><div><strong id="ai-tunnel-title">ChatGPT web</strong><p>${tr('Official Secure MCP Tunnel', '공식 Secure MCP Tunnel')}</p></div><span class="settings-state" data-ai-tunnel-status role="status">${tr('Loading…', '불러오는 중…')}</span></div>
           <div class="settings-region-feedback"><p class="notice warning" data-ai-error role="alert" hidden></p><p class="notice" data-ai-feedback role="status" hidden></p></div>

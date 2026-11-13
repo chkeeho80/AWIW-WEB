@@ -16,6 +16,7 @@ const EXIT_REASONS = new Set(['remote_tailscale_exited', 'remote_client_exited',
 const EXIT_SIGNALS = new Set(['SIGTERM', 'SIGINT', 'SIGKILL', 'SIGHUP', 'SIGBREAK', 'SIGABRT', 'SIGSEGV', 'SIGILL', 'SIGFPE', 'SIGQUIT']);
 const WEB_SERVICES = Object.freeze({
   claude: { name: 'Claude', title: 'Claude web', connectors: 'https://claude.ai/customize/connectors', guide: 'https://claude.com/docs/connectors/custom/add-unlisted', authentication: 'https://claude.com/docs/connectors/building/authentication' },
+  gemini: { name: 'Gemini', title: 'Gemini web', connectors: 'https://gemini.google.com/customize/connectors', guide: 'https://support.google.com/gemini/answer/17209137?hl=en', appEntryToolCount: 7 },
   grok: { name: 'Grok', title: 'Grok web', connectors: 'https://grok.com/connectors', guide: 'https://docs.x.ai/grok/connectors', appEntryToolCount: 7 },
 });
 
@@ -57,6 +58,7 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
 
   function patchServiceGuide() {
     setText('[data-remote-service-title]', webService().title);
+    setText('[data-remote-service-mode]', serviceId === 'gemini' ? tr('Spark · Tasks mode · @AWIW', 'Spark · 작업 모드 · @AWIW') : tr('HTTPS connection · OAuth approval', 'HTTPS 연결 · OAuth 승인'));
     for (const [key, copy] of serviceCopies) setText(`[data-remote-service-copy="${key}"]`, tr(...copy));
     for (const [selector, href] of [['[data-remote-service-connectors]', webService().connectors], ['[data-remote-service-guide]', webService().guide], ['[data-remote-service-authentication]', webService().authentication]]) {
       const link = find(selector);
@@ -67,14 +69,16 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
     // Claude's plan limits and registration controls do not describe Grok.
     const plan = find('[data-remote-partner-plan]'); if (plan) plan.hidden = serviceId !== 'claude';
     const steps = root?.querySelectorAll('.ai-remote-registration-steps > li');
-    const authenticationStep = serviceId === 'grok'
+    const authenticationStep = serviceId === 'gemini'
+      ? tr('In Gemini, open Customise → Connectors → Custom apps. Keep an existing AWIW connector at the same URL; otherwise add the server URL and follow its sign-in flow. Review the matching OAuth request in AWIW when prompted.', 'Gemini의 맞춤설정 → 커넥터 → 맞춤 앱에서 등록하세요. 같은 주소의 AWIW가 있으면 유지하고, 없으면 서버 주소를 추가한 뒤 로그인 안내를 따르세요. 요청이 나타나면 AWIW에서 해당 OAuth 권한을 확인하세요.')
+      : serviceId === 'grok'
       ? tr('Enter a name and the server URL, then choose Add Connector. Grok opens OAuth automatically. Leave that page open and return to AWIW to review the request.', '이름과 서버 주소를 입력하고 Add Connector를 누르세요. Grok이 OAuth 화면을 자동으로 엽니다. 해당 페이지를 열어둔 채 AWIW로 돌아와 요청을 확인하세요.')
       : tr('For OAuth / Sign in, choose “Sign in now” and “Automatically register (DCR)”, then connect. Leave the OAuth page open and return to AWIW.', 'OAuth / Sign in 인증에서는 ‘지금 로그인’과 ‘자동으로 등록(DCR)’을 선택하고 연결하세요. OAuth 페이지를 열어둔 채 AWIW로 돌아오세요.');
     if (steps?.[1] && steps[1].textContent !== authenticationStep) steps[1].textContent = authenticationStep;
   }
 
   function render() {
-    return `<div class="settings-provider-status"><div><strong data-remote-service-title>${webService().title}</strong><p>${tr('HTTPS connection · OAuth approval', 'HTTPS 연결 · OAuth 승인')}</p></div><span class="settings-state" data-remote-status role="status">${tr('Loading…', '불러오는 중…')}</span></div>
+    return `<div class="settings-provider-status"><div><strong data-remote-service-title>${webService().title}</strong><p data-remote-service-mode>${serviceId === 'gemini' ? tr('Spark · Tasks mode · @AWIW', 'Spark · 작업 모드 · @AWIW') : tr('HTTPS connection · OAuth approval', 'HTTPS 연결 · OAuth 승인')}</p></div><span class="settings-state" data-remote-status role="status">${tr('Loading…', '불러오는 중…')}</span></div>
       <div class="settings-region-feedback"><p class="notice warning" data-remote-error role="alert" hidden></p><p class="notice" data-remote-feedback role="status" hidden></p></div>
       <div class="settings-region-body">
         <div class="settings-section"><p class="settings-field-note">${serviceCopy('guide-1', 'Connect {service} web to local AWIW. Choose an address type below, register the MCP server URL in {service}, and approve its OAuth request here. Verify actual tool calls in {service}.', '{service} 웹을 로컬 AWIW에 연결합니다. 아래에서 주소 방식을 선택하고 MCP 서버 주소를 {service}에 등록한 뒤, 이 화면에서 OAuth 요청을 승인하세요. 실제 도구 호출은 {service}에서 확인합니다.')}</p><p class="settings-field-note muted">${tr('Shares 7 read-only planning tools by default. Choose Use all AWIW features below to authorize app functions through the same connection. Existing approvals keep their original permissions. Director remains on hold.', '기획용 조회 도구 7개를 기본 제공합니다. 아래에서 AWIW 전체 기능 사용을 선택하고 같은 연결에서 앱 기능을 허용하세요. 기존 승인은 원래 권한을 유지합니다. 디렉터는 계속 보류합니다.')}</p><p class="settings-field-note muted">${tr('Claude and Grok share this HTTPS connection, tool settings and saved approval store. Switching this guide does not change or reconnect either service. Each service has its own OAuth approval.', 'Claude와 Grok은 이 HTTPS 연결·도구 설정·승인 저장소를 공유합니다. 안내를 전환해도 설정이나 기존 연결은 바뀌지 않습니다. 각 서비스의 OAuth 승인은 별도로 진행합니다.')}</p><p class="settings-field-note muted" data-remote-unsupported hidden>${serviceCopy('guide-2', 'The {service} web connection runtime is not supported on this system. Local MCP configuration is still available.', '이 시스템에서는 {service} 웹 연결 런타임을 지원하지 않습니다. 로컬 MCP 설정은 사용할 수 있습니다.')}</p></div>
@@ -381,7 +385,7 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
       ? tr('Use one permission for all existing and future AWIW features. Switching requires a separate OAuth approval; saved creative and legacy approvals remain unchanged. Review sensitive actions in {service} chat before execution; no extra AWIW approval button is needed.', '현재와 앞으로 제공되는 AWIW 전체 기능을 하나의 권한으로 사용합니다. 전환하려면 별도 OAuth 승인이 필요하며 저장된 창작·기존 권한은 유지됩니다. 민감한 작업은 {service} 채팅에서 실행 전에 확인하며 AWIW의 승인 버튼을 다시 누를 필요가 없습니다.')
       : tr('Restart AWIW after the update to configure full app access. Existing connection settings and approvals stay unchanged.', '업데이트 후 AWIW 서버를 재시작하면 전체 앱 권한을 설정할 수 있습니다. 기존 연결 설정과 승인은 유지됩니다.'));
     setText('[data-remote-tool-status]', toolPermissions.supported
-      ? serviceId === 'grok' && hasAppPermission(toolPermissions.selected)
+      ? webService().appEntryToolCount && hasAppPermission(toolPermissions.selected)
         ? tr(`Saved: ${appToolSummary(toolPermissions.toolCount)} · Use all AWIW features`, `저장됨: ${appToolSummary(toolPermissions.toolCount)} · AWIW 전체 기능 사용`)
         : savedPermissionSummary(toolPermissions, tr) : '');
     const selected = toolPermissions.supported ? toolDraft : imageDraft ? ['image-create'] : [];
@@ -453,8 +457,10 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
         ? tr('Keep this URL and the same {service} registration. Approve unified creative access once when upgrading from legacy permissions. Future creative tools use that same approval; a tool-list refresh may still be needed in {service}.', '같은 주소와 {service} 등록을 유지하세요. 이전 세부 권한에서 통합 창작 권한으로 전환할 때 한 번 승인합니다. 이후 창작 도구는 같은 승인을 사용하며 {service}의 도구 목록 갱신은 필요할 수 있습니다.')
         : tr('Use this one URL for all selected features. If your existing {service} connector already uses this URL, reconnect it to request added permissions; no new registration is needed. Existing approvals keep their original scope.', '선택한 모든 기능은 이 주소 하나로 사용합니다. 기존 {service} 커넥터가 이미 같은 주소라면 다시 연결해 추가 권한을 요청하세요. 새 등록은 필요하지 않으며 기존 승인은 원래 권한을 유지합니다.'));
       setText('[data-remote-partner-plan]', tr('If an existing connector uses only the read-only URL, keep it or choose to replace it with this Partner URL. {service} may limit custom connectors by plan. AWIW never removes a {service} registration automatically.', '기존 커넥터가 조회 전용 주소를 사용한다면 그대로 유지하거나 Partner 주소로 교체할 수 있습니다. {service} 요금제에 따라 등록 수가 제한될 수 있으며 AWIW가 기존 등록을 자동으로 삭제하지는 않습니다.'));
-      setText('[data-remote-call-help]', serviceId === 'grok' && hasAppPermission(toolPermissions.selected)
-        ? tr(`Grok imports ${webService().appEntryToolCount} entry tools for ${toolPermissions.toolCount} AWIW functions. Ask it to discover a function, read its schema and make a read-only call. HTTPS readiness, an OAuth approval and successful execution are separate checks.`, `Grok에는 AWIW 기능 ${toolPermissions.toolCount}개를 사용하는 진입 도구 ${webService().appEntryToolCount}개가 등록됩니다. 기능 검색·입력 형식 확인·실제 조회를 요청하세요. HTTPS 준비·OAuth 승인·실제 실행 성공은 서로 다른 확인 단계입니다.`)
+      setText('[data-remote-call-help]', serviceId === 'gemini'
+        ? tr('Start a new Tasks (Spark) thread in Gemini, select @AWIW and request a read-only status check first. Ordinary Chat may not expose AWIW tools for your account or model. Approval, tool discovery and a successful call are checked separately; read-only success does not verify generation or previews.', 'Gemini에서 새 작업(Spark)을 시작하고 @AWIW를 선택한 뒤 조회부터 요청하세요. 계정·모델에 따라 일반 채팅에는 AWIW 도구가 제공되지 않을 수 있습니다. 승인·도구 목록·실제 호출은 별도로 확인하며, 조회 성공만으로 생성·미리보기가 검증되지는 않습니다.')
+        : webService().appEntryToolCount && hasAppPermission(toolPermissions.selected)
+        ? tr(`{service} imports ${webService().appEntryToolCount} entry tools for ${toolPermissions.toolCount} AWIW functions. Ask it to discover a function, read its schema and make a read-only call. HTTPS readiness, an OAuth approval and successful execution are separate checks.`, `{service}에는 AWIW 기능 ${toolPermissions.toolCount}개를 사용하는 진입 도구 ${webService().appEntryToolCount}개가 등록됩니다. 기능 검색·입력 형식 확인·실제 조회를 요청하세요. HTTPS 준비·OAuth 승인·실제 실행 성공은 서로 다른 확인 단계입니다.`)
         : tr('Verify the selected tools and an actual call in {service}. HTTPS readiness, an OAuth approval and successful execution are separate checks.', '{service}에서 선택한 도구 목록과 실제 호출을 확인하세요. HTTPS 준비·OAuth 승인·실제 실행 성공은 서로 다른 확인 단계입니다.'));
     }
     const sharedApproval = snapshot?.oauth.partnerApprovedCount > 0 || !toolPermissions.supported && snapshot?.oauth.imageApprovedCount > 0;

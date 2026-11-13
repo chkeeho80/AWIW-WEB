@@ -224,3 +224,10 @@ Available tools and media presentation depend on the selected client, permission
 ---
 
 [English guides](README.en.md) · [SYNAVIQUE](synavique.en.md) · [Support and requirements](current-support.en.md) · [Data and backups](user-data-backup.en.md)
+
+
+### Gemini web
+
+Choose **Settings → AI connections → Gemini web**. This reuses the existing HTTPS owner and address; each service needs its own OAuth approval. The approval and successful-call checks use current, resource-scoped Gemini evidence, not shared approval totals or Claude/Grok calls. Gemini CLI remains a separate local STDIO option.
+
+Open Gemini's **Customise → Connectors → Custom apps**. Keep an existing AWIW connector at the same URL, or register the App features URL for a new connection and review any matching OAuth request in AWIW. Start a new **Tasks (Spark)** thread, select **@AWIW**, and ask for a read-only status query first. Ordinary Chat mode may expose different tools for the selected account or model. Successful reads do not establish that generation, previews or protected writes work. Availability varies by account and region; consult [Google's setup guide](https://support.google.com/gemini/answer/17209137?hl=en).
