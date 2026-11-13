@@ -23,8 +23,11 @@ export const TASK_PERSISTENT_SQL = `(
   OR (domain='civitai' AND action='source-sync')
   OR (domain='comfy' AND action NOT IN ('execution','launch','video-sequence','influencer-assembly'))
   OR json_extract(summary,'$.resumeAvailable')=1
-  OR json_extract(summary,'$.observationStatus')='disconnected'
+  OR (domain<>'mcp' AND json_extract(summary,'$.observationStatus')='disconnected')
   OR (domain='mcp' AND (status='interrupted' OR json_extract(summary,'$.observationStatus')='disconnected')
+    AND NOT EXISTS (SELECT 1 FROM json_each(detail,'$.facts') AS gateway
+      WHERE gateway.type='object' AND json_extract(gateway.value,'$.labelEn')='Gateway'
+      AND json_extract(gateway.value,'$.value')='awiw_app_read')
     AND NOT EXISTS (SELECT 1 FROM json_each(detail,'$.facts') AS effect
       WHERE effect.type='object' AND json_extract(effect.value,'$.labelEn')='Effect'
       AND (json_extract(effect.value,'$.value') LIKE '% · read'
