@@ -777,7 +777,7 @@
     },
     {
       "path": "src/edit-video-view.js",
-      "sha256": "7e29edf63592ae692c52afb9f68d2d63c65b4c286170486238cd6fd4c5e60f9f"
+      "sha256": "bd2d29e6e0fb886ff64929f869c283f84a9bfe7370ea1fcbc998257595195b95"
     },
     {
       "path": "src/edit-video.js",
@@ -1165,7 +1165,7 @@
     },
     {
       "path": "src/locales/edit-video.js",
-      "sha256": "24996bde01c103892989c8b488870f51864ebefa1630466287e62183dfdee88a"
+      "sha256": "329eb18c3b9b76bcb712302b7abb92acdcab350ae58b3b235efa6dc2d67f0396"
     },
     {
       "path": "src/locales/folder-picker.js",
@@ -1716,7 +1716,7 @@
     {
       "path": "public/app/app.js",
       "size": 820373,
-      "sha256": "3c59b7cc2f337370afaeb6bcfb69c49185e4092359361cefdef6ad20ed50212b"
+      "sha256": "80d26251f28b3fe837091e8d103f0aa7fb40fff71f951ec2e0d76950b13e099c"
     },
     {
       "path": "public/app/chunks/activity-VKO76HKL.js",
@@ -2104,9 +2104,9 @@
       "sha256": "6af90764b2b30f4d513c87ce61753c86411a0db2010558307d106c039a1e61da"
     },
     {
-      "path": "public/app/chunks/edit-video-LBU5BFEK.js",
-      "size": 151421,
-      "sha256": "6a121540b9989d09ec38d90ee49ca4ecb681064c0abbc0fcd12d108a61dc8371"
+      "path": "public/app/chunks/edit-video-ZLJZYDJZ.js",
+      "size": 151627,
+      "sha256": "7e2da1e93fb35f2196ff86d11c2ce9d08cefaa5ffd2dd0f6dd2e23fb8518fc1e"
     },
     {
       "path": "public/app/chunks/image-edit-source-picker-EEPF6LOB.js",
@@ -2437,7 +2437,7 @@
     "/src/director-film-workspace.js": "/public/app/chunks/director-film-workspace-E5R27UBY.js",
     "/src/director-saved-workspace.js": "/public/app/chunks/director-saved-workspace-X2BICO57.js",
     "/src/download-settings.js": "/public/app/chunks/download-settings-M6WCNXPS.js",
-    "/src/edit-video.js": "/public/app/chunks/edit-video-LBU5BFEK.js",
+    "/src/edit-video.js": "/public/app/chunks/edit-video-ZLJZYDJZ.js",
     "/src/image-edit-source-picker.js": "/public/app/chunks/image-edit-source-picker-EEPF6LOB.js",
     "/src/lazy-workspace.js": "/public/app/chunks/lazy-workspace-RYJTC7MI.js",
     "/src/production-assets.js": "/public/app/chunks/production-assets-2M2OZ374.js",
