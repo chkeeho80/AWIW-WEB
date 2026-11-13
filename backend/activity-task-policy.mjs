@@ -21,6 +21,7 @@ export const TASK_RESOLVED_SQL = `(${scan}) AND (${validSource}) AND (
 export const TASK_PERSISTENT_SQL = `(
   domain='assets'
   OR (domain='civitai' AND action='source-sync')
+  OR (domain='civitai' AND action='studio-submit' AND status='interrupted')
   OR (domain='comfy' AND action NOT IN ('execution','launch','video-sequence','influencer-assembly'))
   OR json_extract(summary,'$.resumeAvailable')=1
   OR (domain<>'mcp' AND json_extract(summary,'$.observationStatus')='disconnected')
@@ -41,9 +42,22 @@ export const TASK_PERSISTENT_SQL = `(
 
 export function taskAttentionPolicy(clock) {
   const cutoff = new Date(clock() - TASK_ATTENTION_DAYS * 86400000).toISOString();
-  const earlier = `NOT COALESCE((${TASK_PERSISTENT_SQL}),0) AND COALESCE(finished_at,updated_at,created_at)<'${cutoff}'`;
+  const ordinary = `NOT COALESCE((${TASK_PERSISTENT_SQL}),0)`;
+  const earlier = `${ordinary} AND COALESCE(finished_at,updated_at,created_at)<'${cutoff}'`;
   const unresolved = `NOT COALESCE((${TASK_RESOLVED_SQL}),0)`;
   return { cutoff, unresolved, earlier,
-    current: `${unresolved} AND NOT (${earlier})`,
+    current: `${unresolved} AND COALESCE((${TASK_PERSISTENT_SQL}),0)`,
+    recent: `${unresolved} AND ${ordinary} AND COALESCE(finished_at,updated_at,created_at)>='${cutoff}'`,
     archived: `${unresolved} AND (${earlier})` };
 }
+
+// Read-only explanation for why a retained warning still needs a check.
+// This does not certify that an old operation is currently broken.
+export const TASK_ATTENTION_REASON_SQL = `CASE WHEN status IN ('failed','partial','interrupted')
+  AND NOT COALESCE((${TASK_RESOLVED_SQL}),0) AND COALESCE((${TASK_PERSISTENT_SQL}),0) THEN CASE
+    WHEN domain='mcp' OR (domain='civitai' AND action='studio-submit') THEN 'unconfirmed-result'
+    WHEN json_extract(summary,'$.resumeAvailable')=1 THEN 'resumable-download'
+    WHEN json_extract(summary,'$.observationStatus')='disconnected' THEN 'disconnected-task'
+    WHEN (domain='assets' AND action='scan') OR (domain='civitai' AND action='source-sync') THEN 'folder-recovery'
+    WHEN domain='assets' THEN 'file-recovery'
+    ELSE 'environment-recovery' END END`;
