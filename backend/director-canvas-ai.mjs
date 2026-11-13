@@ -309,14 +309,17 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
     if (!text || text.length > 4000) throw fail(400, 'Write what the AI should do, in up to 4000 characters.');
     if (cardIds.length > 12 || cardIds.some(key => !ID.test(key || '') || !board.nodes.some(node => node.id === key))) throw fail(409, 'Pick up to 12 cards that are on this canvas.');
     if (use.length > 6 || use.some(key => !ID.test(key || ''))) throw fail(400, 'Choose up to 6 library items.');
-    const preset = body.preset == null || body.preset === '' ? '' : body.preset; if (preset && !Object.hasOwn(CANVAS_PRESETS, preset)) throw fail(400, 'This preset does not exist.');
+    let preset = body.preset == null || body.preset === '' ? '' : body.preset, kept = null; if (preset && !Object.hasOwn(CANVAS_PRESETS, preset)) throw fail(400, 'This preset does not exist.');
+    // A canvas that was started with a preset but holds none of its videos yet (its song could not be made; the request was stopped
+    // before the layout) is still at the preset's beginning: whoever goes on is handed the whole method again, not only its rules.
+    if (!preset && board.preset && Object.hasOwn(CANVAS_PRESETS, board.preset.id) && !board.nodes.some(node => node.kind === 'video')) { preset = board.preset.id; kept = board.preset.options; }
     if (!['claude', 'codex'].includes(body.provider)) throw fail(400, 'Choose which AI to ask.');
     if (body.model != null && (typeof body.model !== 'string' || !MODEL.test(body.model)) || body.reasoning != null && body.reasoning !== '' && (typeof body.reasoning !== 'string' || !EFFORT.test(body.reasoning))) throw fail(400, 'Choose a model and a thinking depth from the list.');
     if ([...live.values()].filter(entry => THINKING.includes(entry.status)).length >= 3) throw fail(429, 'The AI is still working on earlier requests. Wait for one to finish, or stop it.', 'canvas_ai_busy');
     // An old question nobody answered does not stay in the way.
     for (const entry of [...live.values()].filter(entry => entry.status === 'waiting').slice(0, -5)) entry.controller.abort();
     const spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null, began = Date.now();
-    const entry = { id: randomUUID(), boardId: id, at: now(), text, cardIds, use, preset, options: preset ? CANVAS_PRESETS[preset].options(plain(body.options) ? body.options : {}) : {}, provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], skipped: 0, saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, checks: [], fixed: [], log: [], watching: [], reviewed: false, decide: null, controller: new AbortController() };
+    const entry = { id: randomUUID(), boardId: id, at: now(), text, cardIds, use, preset, options: preset ? CANVAS_PRESETS[preset].options(kept || (plain(body.options) ? body.options : {})) : {}, provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], skipped: 0, saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, checks: [], fixed: [], log: [], watching: [], reviewed: false, decide: null, controller: new AbortController() };
     live.set(entry.id, entry);
     entry.promise = work(entry).then(() => { entry.status = 'done'; }, error => { entry.status = entry.controller.signal.aborted ? 'stopped' : 'failed'; entry.error = entry.status === 'stopped' ? '' : short(error?.message || 'The AI could not answer.', 400); })
       .then(async () => { entry.took = Math.round((Date.now() - began) / 1000);
