@@ -13,7 +13,9 @@ import { createCanvasAsks } from './director-canvas-ai.mjs';
 import { joinClips, probeClip } from './director-canvas-join.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
-import { lastFrame, frameStrip, soundtrack, spokenLines, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
+import { layOver } from './director-canvas-titles.mjs';
+import { fileURLToPath as pathOfUrl } from 'node:url';
+import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
@@ -36,6 +38,8 @@ const SUNG = 'The soundtrack of this video is fixed: it is the real song. Whoeve
 // A video that sings begins this many frames before its place in the song and is cut into there (the first take, then each time
 // it is made again): see makeVideo.
 const CANVAS_SUNG_LEADS = [10, 14, 6, 18];
+// The face a title and the lines of a song are set in when they are laid over a joined video (MaruBuri, with the app's subtitle faces).
+const CANVAS_TITLE_FONT = pathOfUrl(new URL('../resources/fonts/mv-subtitles/faces/MaruBuri-SemiBold.otf', import.meta.url));
 const CARRIED = 'The video carries its first picture on in one continuous take, without a cut: the same framing to begin with, the same people, clothes, place and light.', CANVAS_CARRY_SAMPLING = 'lightx2v-fl2va-v1.2-4step';
 // (Left to itself the model drifts back from a singer until the whole body is in view and the mouth is too small to follow.)
 const HELD = 'The framing of the first picture is held: the face of whoever sings stays at least as large in the frame as it is there, and the camera does not move back.';
@@ -95,7 +99,9 @@ export function cleanCanvasLayout(body, files = {}) {
       if (typeof row.voiceId === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(row.voiceId)) node.voiceId = row.voiceId; node.seconds = Math.round(within(row.seconds, 10, 300, 60)); held(); }
     else { node.prompt = words(row.prompt, LIMITS.prompt); node.ratio = row.ratio in CANVAS_RATIOS ? row.ratio : '16:9';
       if (typeof row.recipeId === 'string' && /^[a-z0-9][a-z0-9.-]{0,79}$/.test(row.recipeId)) node.recipeId = row.recipeId;
-      if (row.kind === 'video') { node.seconds = Math.round(within(row.seconds, 2, 15, 5)); node.start = row.start === false ? false : true; if (row.hold === true) node.hold = true; if (row.mode === 'join') node.mode = 'join';
+      if (row.kind === 'video') { node.seconds = Math.round(within(row.seconds, 2, 15, 5)); node.start = row.start === false ? false : true; if (row.hold === true) node.hold = true;
+        // A joining card may lay the song's title over its opening ("titled") and the song's lines over the whole ("subtitled").
+        if (row.mode === 'join') { node.mode = 'join'; if (row.titled === true) node.titled = true; if (row.subtitled === true) node.subtitled = true; }
         // A video cut to a song says where in the song it sits (seconds from its start) and whether the person in it sings along.
         else { if (Number.isFinite(row.at) && row.at >= 0 && row.at <= 3600) node.at = Math.round(row.at * 100) / 100; if (row.sing === true) node.sing = true;
           // How many frames at its start a joining card leaves out, when someone has said so (a sung video says it by itself).
@@ -228,7 +234,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
         wiredFrom: board.wires.filter(wire => wire.to === node.id).map(wire => wire.from),
         ...(node.kind === 'text' || node.kind === 'character' ? {} : { state: result ? STATE[result.status] : held ? 'holds' : node.kind === 'audio' && node.mode !== 'music' && node.voiceId ? 'ready (a recorded voice: a video can use it without a line being made here)' : 'empty', ...(node.assetId ? { libraryAssetId: node.assetId } : {}), ...(result?.error ? { error: result.error } : {}), ...(result?.took ? { tookSeconds: result.took } : {}),
           ...(node.kind === 'video' && node.hold ? { hold: true } : {}), ...(result?.again ? { madeAgain: result.again } : {}), ...(result?.earlier ? { earlierTake: true } : {}), ...(result?.check ? { looked: result.check.ok ? 'fine' : 'off', ...(result.check.note ? { lookedNote: result.check.note } : {}) } : {}),
-          ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}),
+          ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}), ...(result?.flicker > FLICKER ? { flickers: 'measured: the brightness of a large part of the picture goes up and down from frame to frame' } : {}),
           ...(result?.sound ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}) }) }; }),
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
@@ -294,7 +300,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
         if (op.op === 'add') { if (!KINDS.has(op.kind)) throw step(index, 'choose text, image, video, audio or character.'); if (next.nodes.length >= LIMITS.nodes) throw step(index, 'the canvas holds the most cards it can (2000).');
           const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
           // A character card comes with its pictures, a library card with its asset: whoever takes the step has looked them up.
-          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'wear', 'at', 'sing', 'skip', 'hold']) if (op[key] !== undefined) node[key] = op[key];
+          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled']) if (op[key] !== undefined) node[key] = op[key];
           if (op.kind === 'character' && op.casting !== true && (!ID.test(op.characterId || '') || !Array.isArray(op.pictures) || !op.pictures.length)) throw step(index, 'a character card needs its character and approved pictures, or is a new character to cast.');
           const sources = (Array.isArray(op.from) ? op.from : op.from ? [op.from] : []).map(key => find(index, key)), near = op.near ? find(index, op.near) : null, height = cardHeight(node);
           // Where it lands: where it was told to; else right of what goes into it; else in a column — at the spot the
@@ -307,7 +313,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
           if (typeof op.ref === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(op.ref)) refs[op.ref] = node.id; added.push(node.id); }
         else if (op.op === 'wire') wireUp(index, find(index, op.from), find(index, op.to));
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
-          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
+          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id); next.nodes = next.nodes.filter(item => item.id !== node.id); next.wires = next.wires.filter(wire => wire.from !== node.id && wire.to !== node.id); }
         else if (op.op === 'unwire') { const from = find(index, op.from), to = find(index, op.to); next.wires = next.wires.filter(wire => !(wire.from === from.id && wire.to === to.id)); }
         // An earlier take is taken back: what it made and what the card it was a take of made change places. (The words stay: the
@@ -432,7 +438,11 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
         const length = (await probeClip(ffmpegPath, songPath, { signal: job.controller.signal })).seconds || 0;
         const slots = order.map((row, index) => Math.max(0.2, Math.round(((order[index + 1] ? order[index + 1].at : Math.min(length || Infinity, row.at + row.seconds)) - row.at) * 1000) / 1000));
         const output = join(work, 'joined.mp4'), made = await joinClips({ ffmpegPath, clips: paths, song: { path: songPath, from: order[0].at, slots, skips: order.map(row => row.skip) }, output, signal: job.controller.signal }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
-        const size = Number((await stat(output)).size); await mkdir(folder, { recursive: true }); await rename(output, join(folder, fileId + '.mp4'));
+        // The title of the song as an effect in the opening, and its lines along the bottom, when the card asks for them.
+        const begins = order[0].at, sungLines = request.node.subtitled === true ? (board.songs?.[music.cardId]?.lines || []).map(line => ({ from: line.from - begins, to: line.to - begins, text: line.text })).filter(line => line.to > 0.2 && line.from < made.seconds) : [];
+        const named = request.node.titled === true ? words(request.node.title || board.nodes.find(row => row.id === music.cardId)?.title || '', 60).trim() : '';
+        const laid = (named || sungLines.length) && await layOver({ ffmpegPath, work, input: 'joined.mp4', output: 'laid.mp4', font: CANVAS_TITLE_FONT, signal: job.controller.signal, width: made.width, height: made.height, fps: 24, seconds: made.seconds, title: named, lines: sungLines }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
+        const done = laid ? join(work, 'laid.mp4') : output, size = Number((await stat(done)).size); await mkdir(folder, { recursive: true }); await rename(done, join(folder, fileId + '.mp4'));
         await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((request.node.title || 'Music video') + '.mp4', 200), bytes: size, size: [made.width, made.height] }; });
         return { kind: 'video', fileId, seconds: made.seconds, clips: made.clips, toSong: true }; }
       for (const [index, item] of request.videos.entries()) { job.controller.signal.throwIfAborted(); const path = join(work, `clip${index}.mp4`); await writeFile(path, await bytes(item)); clips.push(path); }
@@ -504,8 +514,8 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     // A video given a picture to begin on does not always begin on it: the engine sometimes makes another view of the
     // same thing, and what was checked in the picture then does not hold. So the first moment is held against the
     // picture, and a take that begins elsewhere is taken once more, like a take that says the wrong words.
-    const fine = take => (!take.sound || take.sound.ok) && !(take.off > START_OFF), rank = take => (take.off > START_OFF ? 0 : 10) + soundScore(take.sound);
-    for (let take = 0; take < (listens || began ? CANVAS_VIDEO_TAKES : 1); take += 1) {
+    const fine = take => (!take.sound || take.sound.ok) && !(take.off > START_OFF) && !(take.flicker > FLICKER), rank = take => (take.off > START_OFF ? 0 : 10) + (take.flicker > FLICKER ? 0 : 5) + soundScore(take.sound);
+    for (let take = 0; take < CANVAS_VIDEO_TAKES; take += 1) {
       if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(env)).catch(() => {});
       const started = await videoGenerate(env, { settings: { ...settings, seed: take ? seed() : settings.seed }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
       if (!ID.test(promptId || '')) throw fail(502, 'The video could not be started.');
@@ -514,10 +524,12 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       if (index < 0) throw fail(409, 'The engine finished without a video.');
       const sound = listens ? await hear(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, lines, job.controller.signal) : null;
       const off = began ? await beginsOff(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, began, job.controller.signal) : null;
-      takes.push({ promptId, index, sound, off }); if (fine(takes.at(-1))) break;
+      // A take that flickers is taken once more, like one that begins elsewhere; the steadier of the two is kept.
+      const flicker = await flickers(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, job.controller.signal);
+      takes.push({ promptId, index, sound, off, flicker }); if (fine(takes.at(-1))) break;
     }
     const best = takes.reduce((a, b) => rank(b) > rank(a) ? b : a);
-    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
+    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
   }
   // --- songs: a music card that holds a song is put on the clock once, so that videos can be cut to it -----------------
   const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
@@ -558,6 +570,11 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   // Every song on a canvas that has not been put on the clock yet (at most a few at a time: timing lines takes a while).
   async function measureAll(id, signal) { for (const node of owned(id).nodes.filter(row => row.kind === 'audio' && row.mode === 'music').slice(0, 4)) await measure(id, node.id, signal).catch(error => { if (signal?.aborted) throw error; }); }
   // How far a video's first moment is from the picture it was to begin on (see startDistance); null when it cannot be measured.
+  // Whether a video flickers (see flickerOf). Null when it cannot be measured: the video is then used unchecked.
+  async function flickers(board, item, signal) {
+    try { return (await fromVideo(board, item, 'flicker.txt', async (ffmpeg, input, output) => { const flicker = await flickerOf(ffmpeg, input, dirname(output), { signal }); await writeFile(output, String(flicker)); return { flicker }; })).flicker; }
+    catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; }
+  }
   async function beginsOff(board, item, picture, signal) {
     try { const start = await bytesOf(board, picture);
       return (await fromVideo(board, item, 'off.txt', async (ffmpeg, input, output) => { const folder = dirname(output), file = join(folder, 'start.png'); await writeFile(file, start); const off = await startDistance(ffmpeg, input, file, folder, { signal }); await writeFile(output, String(off)); return { off }; })).off; }

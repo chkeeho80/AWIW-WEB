@@ -66,6 +66,18 @@ export function speechRule(prompt, { voice = false } = {}) {
 // in grey and held against each other: 0 is the same picture, a few hundredths is that picture as a video shows it,
 // and from about a tenth it is another view. Null when either cannot be read.
 export const START_OFF = 0.06;
+// Flicker: the brightness of a large part of the picture going up and straight down again from one frame to the next.
+// Stills of a video do not show it. Each quarter of the picture is followed through every frame (a quarter, so that
+// something moving past — a train's windows — averages out while a shimmering ground or wall does not): the mean
+// second difference of its brightness. A steady video stays near 0.5; one that was seen to flicker measured 1.85.
+export const FLICKER = 1.3;
+export async function flickerOf(ffmpegPath, video, folder, { signal } = {}) {
+  const output = join(folder, 'flicker.gray'); await runFfmpeg(ffmpegPath, ['-y', '-i', video, '-an', '-vf', 'scale=16:16:flags=area,format=gray', '-f', 'rawvideo', output], { signal });
+  const bytes = await readFile(output), frames = Math.floor(bytes.length / 256); if (frames < 12) return null;
+  const quarter = (frame, q) => { let sum = 0; const x0 = q % 2 * 8, y0 = (q >> 1) * 8; for (let y = 0; y < 8; y += 1) for (let x = 0; x < 8; x += 1) sum += bytes[frame * 256 + (y0 + y) * 16 + x0 + x]; return sum / 64; };
+  let worst = 0; for (let q = 0; q < 4; q += 1) { const row = Array.from({ length: frames }, (_, frame) => quarter(frame, q)); let sum = 0; for (let t = 2; t < frames; t += 1) sum += Math.abs(row[t] - 2 * row[t - 1] + row[t - 2]); worst = Math.max(worst, sum / (frames - 2)); }
+  return Math.round(worst * 100) / 100;
+}
 export async function startDistance(ffmpegPath, video, picture, folder, { signal } = {}) {
   const grey = async (input, name) => { const output = join(folder, name); await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-frames:v', '1', '-vf', 'scale=32:18,format=gray', '-f', 'rawvideo', output], { signal }); return readFile(output); };
   const first = await grey(video, 'first.gray'), start = await grey(picture, 'start.gray'); if (first.length < 576 || start.length < 576) return null;
