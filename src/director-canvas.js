@@ -313,15 +313,16 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const length = node.kind === 'video' ? `<select class="dc-select" data-dc-field="seconds" aria-label="${esc(tr('length'))}">${[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(n => option(n, tr('seconds', { n }), node.seconds || 5)).join('')}</select>` : '';
     // A video with a song wired in is cut to that song: where in the song it sits, and whether the person in it sings along.
     const cut = node.kind === 'video' && node.mode !== 'join' && ins.some(song) ? `<label class="dc-check" title="${esc(tr('songAtHint'))}"><span>${esc(tr('songAt'))}</span><input type="number" class="dc-number" data-dc-field="at" min="0" max="3600" step="0.01" value="${Number.isFinite(node.at) ? node.at : ''}" placeholder="0"></label><label class="dc-check" title="${esc(tr('songSingHint'))}"><input type="checkbox" data-dc-field="sing"${node.sing ? ' checked' : ''}><span>${esc(tr('songSing'))}</span></label><label class="dc-check" title="${esc(tr('songSkipHint'))}"><span>${esc(tr('songSkip'))}</span><input type="number" class="dc-number" data-dc-field="skip" min="0" max="96" step="1" value="${Number.isInteger(node.skip) ? node.skip : ''}" placeholder="${Number(s.board.results?.[node.id]?.lead) || 0}"></label>` : '';
-    const start = node.kind === 'video' && ins.some(row => row.kind === 'image' && media(row)) ? `<label class="dc-check"><input type="checkbox" data-dc-field="start"${node.start !== false ? ' checked' : ''}><span>${esc(tr('startFrom'))}</span></label>` : '';
+    const start = node.kind === 'video' && ins.some(row => row.kind === 'image' && media(row)) ? `<label class="dc-check"><input type="checkbox" data-dc-field="start"${node.start !== false ? ' checked' : ''}><span>${esc(tr('startFrom'))}</span></label>${node.start !== false && ins.filter(row => row.kind === 'image' && media(row)).length === 1 ? `<label class="dc-check" title="${esc(tr('holdShotHint'))}"><input type="checkbox" data-dc-field="hold"${node.hold ? ' checked' : ''}><span>${esc(tr('holdShot'))}</span></label>` : ''}` : '';
+    const take = result(node)?.earlier && result(node).status === 'done' ? `<button type="button" class="dc-btn" data-dc-action="take" data-value="${esc(node.id)}" title="${esc(tr('useTakeHint'))}">${esc(tr('useTake'))}</button>` : '';
     const note = failed || (node.kind === 'video' && !pictures ? `<p class="dc-note">${esc(tr('videoFromWords'))}</p>` : node.kind === 'image' && pictures ? `<p class="dc-note">${esc(tr(pictures > 1 ? 'editNoteTwo' : 'editNote'))}</p>` : '');
     return `${top}<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea>${note}`
-      + `<div class="dc-bar-row">${way}${model}${ratio}${length}${start}${cut}<span class="dc-grow"></span>${run}</div>`;
+      + `<div class="dc-bar-row">${way}${model}${ratio}${length}${start}${cut}<span class="dc-grow"></span>${take}${run}</div>`;
   }
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
     const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && (!holds(node) || node.kind === 'character') && !s.ai?.cardIds.includes(node.id);
     if (!show) { bar.hidden = true; barKey = ''; return; }
-    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, node.mode, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId]);
+    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, node.mode, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.skip, value?.earlier]);
     if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; }
   function paintTools() { const tool = host?.querySelector('[data-dc-tool]'); if (!tool) return;
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
@@ -500,6 +501,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'preset') return openAi(value === 'mv' ? [...s.picked].filter(id => song(byId(id)) && media(byId(id))).slice(0, 1) : [], s.menu?.at || (s.board.nodes.length ? centre() : [0, 0]), value);
     if (name === 'song-play') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; for (const [id, row] of players) if (id !== value) row.audio.pause(); if (audio.paused || audio.ended) { if (audio.ended) audio.currentTime = 0; await audio.play().catch(() => {}); } else audio.pause(); return paintPlaying(); }
     // A block of the timeline picks its cut, and the song goes to where that cut begins.
+    if (name === 'take') { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'take', id: value }] })).then(() => reloadBoard()).catch(report); return; }
     if (name === 'song-cut') { const cut = byId(value), from = target.closest('[data-dc-song]'), node = from && byId(from.dataset.dcSong), audio = node && playerOf(node); if (!cut) return; if (audio) audio.currentTime = Math.max(0, cut.at); s.picked = new Set([value]); s.wire = ''; paint(); return; }
     if (name === 'preset-here' && s.ai) { s.ai.preset = value; ai.key = ai.formKey = ''; paintAi(); placeAi(); host.querySelector('[data-dc-ai-text]')?.focus(); return; }
     if (name === 'ai-close') return closeAi();
@@ -542,6 +544,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'delete') return removePicked();
   }
   function field(target) { const node = byId([...s.picked][0]); if (!node) return; const name = target.dataset.dcField;
+    if (name === 'hold') { if (target.checked) node.hold = true; else delete node.hold; touch(); return paint(); }
     if (name === 'skip') { const skip = Number(target.value); if (target.value !== '' && Number.isInteger(skip) && skip >= 0 && skip <= 96) node.skip = skip; else delete node.skip; touch(); return paint(); }
     if (name === 'at') { const at = Number(target.value); if (target.value !== '' && Number.isFinite(at) && at >= 0) node.at = Math.round(at * 100) / 100; else delete node.at; touch();
       // Its cards move under its new place in the song.

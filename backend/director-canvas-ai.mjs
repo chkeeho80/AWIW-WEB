@@ -13,7 +13,7 @@ import { cleanCastBrief, CAST_BRIEF_FORMAT } from './director-canvas-cast.mjs';
 import { CANVAS_PRESETS } from './director-canvas-presets.mjs';
 import { START_OFF } from './director-canvas-frames.mjs';
 
-const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing'];
+const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold'];
 const REF = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
 // A request the AI watches: how many rounds of "make, look, go on" it may take, how often one card may be made again as a fix,
 // and how long one round of making may take.
@@ -31,7 +31,7 @@ export const CONTINUITY = [
   'Sense: does what happens make sense in the world? A vehicle stays on the road and goes where a real one would; things do not pass through each other; nobody does what a person there would not do (opening an umbrella while sitting under a roof; turning a phone\'s screen to the camera for no one).',
   'Order: what answers something comes after it — a question, then the reply, then the act. Nobody acts on an answer that has not been given.',
   'Eyes: people who speak to each other look at each other; someone who is spoken to turns to the one who speaks.',
-  'In a video: does it begin as its first picture, does what was asked happen — and only that — and does it END in the state the next shot begins from? Look at every moment shown: a hand, a face or a thing that changes shape, doubles or jumps between two moments is a fault of the take.',
+  'In a video: does it begin as its first picture, does what was asked happen — and only that — and does it END in the state the next shot begins from? Look at every moment shown: a hand, a face or a thing that changes shape, doubles or jumps between two moments is a fault of the take. So is a person who was to stay where they are and stands somewhere else, or at another size, in a later moment — sliding or drifting without walking: make that video again with "hold": true on its card.',
   'Mouths: where nobody speaks or sings, every mouth is closed in every moment; where someone sings or speaks, the mouth is seen and moves.',
   'Sound: what was heard must be the line and nothing else, and in a video without a line nothing at all is said.',
 ].join(' ');
@@ -60,6 +60,7 @@ const ANSWER = [
   '  {"op":"add","kind":"character","ref":"name","title":"their name","new":{"description":"who they are, in the person\'s own language","appearance":{…},"details":"…"}}   (a NEW person — see "New characters")',
   '  {"op":"add","kind":"image","ref":"name","assetId":"a library item you found or the person chose"}   (kind as the item says: image, video or audio; such a card takes nothing in)',
   '  {"op":"wire","from":"card id or ref","to":"card id or ref"}   {"op":"unwire","from":"card id","to":"card id"}',
+  '  {"op":"take","id":"card id of an earlier take"}   (a card marked "earlierTake" and the card it was a take of change places in what they made; for when the earlier take is the better one. What was made from that card — a joined video — is then made again.)',
   '  {"op":"set","id":"card id or ref","fields":{"title":"…","text":"…","prompt":"…","x":0,"y":0}}   {"op":"remove","id":"card id"}',
   '  {"op":"group","name":"…","ids":["card id or ref", "card id or ref"]}',
   '"ref" is a short name you give a new card (letters, digits, _) so that later steps and "make" can point at it. "from" wires existing cards or earlier refs into the new card; the new card lands to the right of what goes into it.',
@@ -76,6 +77,7 @@ const ANSWER = [
   `New characters. When the request needs a person who is not among the characters listed below, add one with "new" and put its ref in "make": face candidates are then made on that card. The person picks the face themselves — you cannot — and until they have, cards fed by that character wait, so do not put those in "make". "appearance" and "details" of a new character: ${CAST_BRIEF_FORMAT}. Choose a value for every key.`,
   'Clothes. The pictures of a character show them in plain grey reference clothes, only so that face and body can be compared. A character card may carry "wear" — what that person usually wears; the canvas adds it to every picture and video made with that character. So when a scene needs other clothes, say so in that card\'s prompt; when a character has no "wear" and the scene does not say, they come out in the grey reference clothes — give such a character a "wear" (set it on the character card) or write the clothes into the scene.',
   'Songs. A music card that holds a song shows "song": its length in seconds, its bar lines ("bars"), where it is loud and quiet ("energy") and — when its lyrics could be timed — "parts" and "lines" with the second each line is sung from and to. A line with "about": true is sung, but its time is worked out from the rhythm of the lines around it and may be off by a second: keep a cut a second away from its ends. "notSung": lines of its words that the recording ends before. "untimed": lines that could not be timed and may or may not be sung. A video is cut to a song by wiring that music card into it and giving "at": the second of the song where the video begins. With "sing": true the video is made on that very stretch of the song, so the mouth of whoever sings follows the real vocal (2 to 15 seconds; the singer\'s face must be seen). The app makes such a video beginning a few frames before its place in the song and leaves those frames out when it is joined: a video card shows that number as "skip", and "skip" can be set on a video card (a whole number of frames, 0 for none) to say how many of its first frames a joining card leaves out. The words of such a video never quote the lyrics — the song is the sound; they say what the singer does and what the camera does. A joining card that takes those videos AND the music card joins them on the song\'s clock: each video fills the time until the next one\'s "at", and the song itself is the sound, at its own level. A music card wired into a video is never a voice.',
+  'Held shots. A video card that begins on one picture may carry "hold": true: the video then also ENDS on that picture. Use it for a locked-off shot in which the camera does not move and nobody leaves their place — water, light, birds, hair and breath still move. Without it a person who is small and far away drifts, slides or shrinks across the picture although the words say they stand still. Never use it where someone walks, turns away or the camera moves: the video would have to bring everything back to where it began.',
   'Titles are short and in the person\'s language. If the request cannot be done on a canvas, or you need one thing from the person first, use steps [] and say so in one sentence.',
 ].join('\n');
 
@@ -144,6 +146,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
     } else if (step.op === 'wire' && known(step.from) && known(step.to)) ops.push({ op: 'wire', from: step.from, to: step.to });
     // (Cutting a wire loses nothing — both cards stay as they are — so while directing it is part of the work: a shot is re-wired to start from what was really made before it.)
     else if (step.op === 'unwire' && card(step.from) && card(step.to)) { ops.push({ op: 'unwire', from: step.from, to: step.to }); if (!directing) risky.push({ op: 'unwire', from: title(step.from), to: title(step.to) }); }
+    else if (step.op === 'take' && card(step.id)) ops.push({ op: 'take', id: step.id });
     else if (step.op === 'remove' && card(step.id)) { ops.push({ op: 'remove', id: step.id }); risky.push({ op: 'remove', title: title(step.id) }); }
     else if (step.op === 'set' && plain(step.fields) && known(step.id)) {
       const node = card(step.id), wanted = fields(step.fields, ['x', 'y']); if (!Object.keys(wanted).length) continue;
