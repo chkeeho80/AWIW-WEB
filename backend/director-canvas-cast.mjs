@@ -92,6 +92,7 @@ export function createCanvasCasting({ characters, think, pollMs = 1500, limitMs 
       const data = await characters('POST', `/characters/${characterId}/identity`, { assetId }); return called || data?.character?.name || ''; },
     async view(environmentId, characterId, signal, role = CAST_VIEW) { ready(); const requestId = randomUUID();
       await characters('POST', `/characters/${characterId}/reference`, { requestId, environmentId, role }); return finish(characterId, requestId, signal); },
+    async rename(characterId, name) { ready(); const called = String(name || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 160); if (called) await characters('POST', `/characters/${characterId}/update`, { name: called }); },
     async approve(characterId, assetId, role = CAST_VIEW) { ready(); await characters('POST', `/characters/${characterId}/approve`, { role, assetId, approved: true }); },
   };
 }

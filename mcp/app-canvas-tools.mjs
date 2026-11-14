@@ -11,7 +11,8 @@ const writeHints = { readOnlyHint: false, destructiveHint: false, idempotentHint
 const root = '/api/canvas/boards', route = boardId => `${root}/${encodeURIComponent(boardId)}`;
 const recover = ' After an uncertain reply, read the canvas with awiw_canvas_board_get before doing anything else: the step may already have been taken. Never repeat a step or a making request blindly.';
 const KINDS = ['text', 'image', 'video', 'audio', 'character'], RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4'];
-const VIEWS = ['front', 'portrait', 'fullbody', 'fullBody', 'bodyFront', 'threeQuarterLeft', 'threeQuarterRight', 'profileLeft', 'profileRight'];
+// Every reference view the Character owner keeps (its seven identity views, the two body views, and the old three-quarter ones).
+const VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack', 'left', 'right'];
 const name = z.union([id, z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/)]);
 const fields = { title: text(120).optional(), text: text(20000).optional(), prompt: text(8000).optional(), lyrics: text(20000).optional(), ratio: z.enum(RATIOS).optional(), seconds: z.number().finite().min(2).max(300).optional(),
   start: z.boolean().optional(), mode: z.enum(['voice', 'music', 'join']).optional(), voiceId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/).optional(), recipeId: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,79}$/).optional() };
