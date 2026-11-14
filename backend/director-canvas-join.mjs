@@ -22,17 +22,42 @@ export function probeClip(ffmpegPath, path, { signal } = {}) {
 // clips: file paths in the order they play. beds: [{ path, gain }] laid under the whole from its start.
 // song: { path, from, slots, skips } — the clips are cut to a song: clip n fills exactly slots[n] seconds (cut short, or held
 // on its last frame) and begins skips[n] frames in (a video that sings was made beginning that much before its place), the song from `from` on is the one soundtrack at its own level, and the clips' own sound is left out.
-export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, song = null }) {
+// Small gray frames of a clip, from `from` seconds on for `seconds` (to its end when not given): enough to tell two moments apart.
+function grayFrames(ffmpegPath, path, { from = 0, seconds, signal } = {}) {
+  return new Promise((resolve, reject) => { const W = 64, H = 36, size = W * H;
+    const child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-v', 'error', ...(from > 0 ? ['-ss', from.toFixed(3)] : []), '-i', path, ...(seconds ? ['-t', seconds.toFixed(3)] : []), '-vf', `scale=${W}:${H}`, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], signal }), chunks = [];
+    child.stdout.on('data', chunk => chunks.push(chunk)); child.on('error', reject);
+    child.on('close', () => { const all = Buffer.concat(chunks), frames = []; for (let at = 0; at + size <= all.length; at += size) frames.push(all.subarray(at, at + size)); resolve(frames); }); });
+}
+const apart = (one, two) => { let sum = 0; for (let index = 0; index < one.length; index += 1) sum += Math.abs(one[index] - two[index]); return sum / one.length; };
+// How far back from a piece's end its seam is looked for, and how alike (mean gray difference, 0-255) two moments must be to be the same one.
+export const SEAM_LOOK = 1.2, SEAM_ALIKE = 14;
+// Pieces of one shot: a piece made on the last moment of the piece before begins on (about) that moment, so played one after the
+// other that moment would show twice and the movement would jump back. Where the next piece's first moment is found again near
+// the end of the one before, the one before stops just before it. Returns how long each piece plays.
+export async function seamLengths(ffmpegPath, clips, info, { signal } = {}) {
+  const lengths = info.map(item => item.seconds);
+  for (let index = 0; index + 1 < clips.length; index += 1) {
+    const [first] = await grayFrames(ffmpegPath, clips[index + 1], { seconds: 0.1, signal }); if (!first) continue;
+    const look = Math.min(SEAM_LOOK, info[index].seconds / 2), from = info[index].seconds - look, tail = await grayFrames(ffmpegPath, clips[index], { from, signal });
+    let best = -1, low = Infinity; tail.forEach((frame, at) => { const gap = apart(frame, first); if (gap < low) { low = gap; best = at; } });
+    if (best >= 0 && low <= SEAM_ALIKE) lengths[index] = Math.max(0.2, Math.round((from + best / (info[index].fps || 24)) * 1000) / 1000); }
+  return lengths;
+}
+
+// seams: the clips are pieces of one shot (see seamLengths).
+export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, song = null, seams = false }) {
   if (song) return joinToSong({ ffmpegPath, clips, song, output, signal });
   const info = [];
   for (const path of clips) { const item = await probeClip(ffmpegPath, path, { signal }); if (!item.width || !item.height || !(item.seconds > 0)) throw fail(422, 'One of the wired videos could not be read.'); info.push(item); }
   if (!info.length) throw fail(409, 'There is no video to join.');
-  const even = value => Math.max(2, Math.round(value / 2) * 2), width = even(info[0].width), height = even(info[0].height), fps = info[0].fps >= 1 && info[0].fps <= 120 ? info[0].fps : 24, total = info.reduce((sum, item) => sum + item.seconds, 0);
+  const plays = seams && info.length > 1 ? await seamLengths(ffmpegPath, clips, info, { signal }) : info.map(item => item.seconds);
+  const even = value => Math.max(2, Math.round(value / 2) * 2), width = even(info[0].width), height = even(info[0].height), fps = info[0].fps >= 1 && info[0].fps <= 120 ? info[0].fps : 24, total = plays.reduce((sum, seconds) => sum + seconds, 0);
   const inputs = [], filters = [], parts = [];
-  for (const [index, item] of info.entries()) { inputs.push('-i', clips[index]);
-    filters.push(`[${index}:v]scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`,
-      item.audio ? `[${index}:a]aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, item.seconds - 0.03).toFixed(3)}:d=0.03[a${index}]`
-        : `anullsrc=r=48000:cl=stereo,atrim=duration=${item.seconds.toFixed(3)}[a${index}]`);
+  for (const [index, item] of info.entries()) { inputs.push('-i', clips[index]); const seconds = plays[index], cut = seconds < item.seconds - 0.001;
+    filters.push(`[${index}:v]${cut ? `trim=duration=${seconds.toFixed(3)},setpts=PTS-STARTPTS,` : ''}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`,
+      item.audio ? `[${index}:a]${cut ? `atrim=duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, seconds - 0.03).toFixed(3)}:d=0.03[a${index}]`
+        : `anullsrc=r=48000:cl=stereo,atrim=duration=${seconds.toFixed(3)}[a${index}]`);
     parts.push(`[v${index}][a${index}]`); }
   filters.push(`${parts.join('')}concat=n=${info.length}:v=1:a=1[v][${beds.length ? 'clips' : 'a'}]`);
   // A bed lasts exactly as long as the whole (silence after it ends, a fade at the end), so the mix never changes level;

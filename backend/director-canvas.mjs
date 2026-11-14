@@ -106,11 +106,13 @@ export function cleanCanvasLayout(body, files = {}) {
       if (typeof row.recipeId === 'string' && /^[a-z0-9][a-z0-9.-]{0,79}$/.test(row.recipeId)) node.recipeId = row.recipeId;
       if (row.kind === 'video') { node.seconds = Math.round(within(row.seconds, 2, 15, 5)); node.start = row.start === false ? false : true; if (row.hold === true) node.hold = true;
         // A joining card may lay the song's title over its opening ("titled") and the song's lines over the whole ("subtitled").
-        if (row.mode === 'join') { node.mode = 'join'; if (row.titled === true) node.titled = true; if (row.subtitled === true) node.subtitled = true; }
         // A video cut to a song says where in the song it sits (seconds from its start) and whether the person in it sings along.
-        else { if (Number.isFinite(row.at) && row.at >= 0 && row.at <= 3600) node.at = Math.round(row.at * 100) / 100; if (row.sing === true) node.sing = true;
-          // How many frames at its start a joining card leaves out, when someone has said so (a sung video says it by itself).
-          if (Number.isInteger(row.skip) && row.skip >= 0 && row.skip <= 96) node.skip = row.skip; } }
+        // A joining card with a place in the song is one cut made of pieces (a shot too long or too eventful for one video).
+        if (Number.isFinite(row.at) && row.at >= 0 && row.at <= 3600) node.at = Math.round(row.at * 100) / 100;
+        // How many frames at its start a joining card leaves out, when someone has said so (a sung video says it by itself).
+        if (Number.isInteger(row.skip) && row.skip >= 0 && row.skip <= 96) node.skip = row.skip;
+        if (row.mode === 'join') { node.mode = 'join'; if (!Number.isFinite(node.at)) { if (row.titled === true) node.titled = true; if (row.subtitled === true) node.subtitled = true; } }
+        else if (row.sing === true) node.sing = true; }
       held(); sized(); }
     nodes.push(node);
   }
@@ -201,12 +203,12 @@ export function arrangeCanvasSongs(board) {
   const find = id => board.nodes.find(node => node.id === id), into = id => board.wires.filter(wire => wire.to === id).map(wire => find(wire.from)).filter(Boolean), earlier = node => board.results?.[node.id]?.earlier === true;
   for (const song of board.nodes.filter(node => node.kind === 'audio' && node.mode === 'music')) {
     const seconds = board.songs?.[song.id]?.seconds; if (!(seconds > 0)) continue;
-    const cuts = board.wires.filter(wire => wire.from === song.id).map(wire => find(wire.to)).filter(node => node?.kind === 'video' && node.mode !== 'join' && Number.isFinite(node.at) && !earlier(node)).sort((a, b) => a.at - b.at);
+    const cuts = board.wires.filter(wire => wire.from === song.id).map(wire => find(wire.to)).filter(node => node?.kind === 'video' && Number.isFinite(node.at) && !earlier(node)).sort((a, b) => a.at - b.at);
     if (!cuts.length) continue;
     const cutIds = new Set(cuts.map(cut => cut.id)), plan = layoutSong(seconds, cuts.map(cut => ({ at: cut.at, seconds: cut.seconds })));
     // A cut's own picture: the first picture wired into it that no other cut is made from.
     const pictures = cuts.map(cut => into(cut.id).find(node => node.kind === 'image' && !earlier(node) && board.wires.filter(wire => wire.from === node.id && cutIds.has(wire.to)).length === 1) || null);
-    const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && !earlier(node) && into(node.id).some(row => cutIds.has(row.id)));
+    const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at) && !earlier(node) && into(node.id).some(row => cutIds.has(row.id)));
     const mine = new Set([song.id, ...cutIds, ...pictures.filter(Boolean).map(node => node.id), ...joins.map(node => node.id)]);
     // What a card held before it was made again stands just below it and moves with it.
     const takes = node => board.nodes.filter(row => row.id !== node.id && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y);
@@ -240,7 +242,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     cards: board.nodes.map(node => { const result = board.results[node.id], held = node.kind === 'text' || node.kind === 'character' ? null : canvasMedia(board, node);
       const song = node.kind === 'audio' && node.mode === 'music' && held && board.songs?.[node.id]?.key === held.key ? (({ key, wave, alignError, ...facts }) => facts)(board.songs[node.id]) : null;
       return { id: node.id, kind: node.kind, ...(node.title ? { title: node.title } : {}), ...(song ? { song } : {}),
-        ...(node.kind === 'video' && node.mode !== 'join' && Number.isFinite(node.at) ? { atInSong: node.at, ...(node.sing ? { sings: true } : {}), ...(Number.isInteger(node.skip) ? { skip: node.skip } : board.results?.[node.id]?.lead ? { skip: board.results[node.id].lead } : {}) } : {}),
+        ...(node.kind === 'video' && Number.isFinite(node.at) ? { atInSong: node.at, ...(node.mode === 'join' ? { madeOfPieces: true } : {}), ...(node.sing ? { sings: true } : {}), ...(Number.isInteger(node.skip) ? { skip: node.skip } : board.results?.[node.id]?.lead ? { skip: board.results[node.id].lead } : {}) } : {}),
         ...(node.kind === 'text' ? { text: node.text || '' } : node.kind === 'character' ? (node.casting ? { casting: true, description: node.prompt || '', ...(node.wear ? { wear: node.wear } : {}), faces: (board.results[node.id]?.candidates || []).length, note: 'No face is chosen yet: the person chooses it on the card.' } : { characterId: node.characterId, ready: true, pictures: node.pictures.length, ...(node.about ? { about: node.about } : {}), ...(node.wear ? { wear: node.wear } : {}) })
           : { words: node.prompt || '', ...(node.kind === 'audio' ? { mode: node.mode, ...(node.voiceId ? { voiceId: node.voiceId } : {}), ...(node.lyrics ? { lyrics: node.lyrics } : {}), seconds: node.seconds } : { ratio: node.ratio, ...(node.kind === 'video' ? (node.mode === 'join' ? { mode: 'join' } : { seconds: node.seconds, startOnPicture: node.start !== false, ...(lineSlack(node.prompt, node.seconds || 5) > 3.5 ? { tooLongForItsLine: 'this video is much longer than its line takes to say; the rest tends to be filled with speech nobody wrote — shorten it to the line plus 2 or 3 seconds' } : {}) }) : {}) }) }),
         wiredFrom: board.wires.filter(wire => wire.to === node.id).map(wire => wire.from),
@@ -492,7 +494,10 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     const work = join(fileRoot, 'join-' + randomUUID()), folder = join(fileRoot, board.id), fileId = randomUUID(); await mkdir(work, { recursive: true });
     // Videos that were cut to a song are joined on the song's clock: each fills the time until the next one begins, and the song
     // itself — the music card wired into this card — is the soundtrack. (`timed` is told by canvasRequest: where each wired video sits.)
-    const music = request.sounds.find(sound => sound.music && !sound.recorded), timed = music && request.timed?.length === request.videos.length && request.timed.every(Number.isFinite) ? request.timed : null;
+    // A joining card that has its own place in the song is one cut made of pieces: the pieces play one after the other with their
+    // seams closed (see seamLengths), silent — the song is laid under the whole by the card that joins the cuts.
+    const pieces = Number.isFinite(request.node.at);
+    const music = request.sounds.find(sound => sound.music && !sound.recorded), timed = !pieces && music && request.timed?.length === request.videos.length && request.timed.every(Number.isFinite) ? request.timed : null;
     try { const clips = [], beds = [];
       if (timed) { const order = request.videos.map((item, index) => ({ item, at: timed[index], seconds: request.lengths[index], skip: request.leads?.[index] || 0 })).sort((a, b) => a.at - b.at), paths = [];
         for (const [index, row] of order.entries()) { job.controller.signal.throwIfAborted(); const path = join(work, `clip${index}.mp4`); await writeFile(path, await bytes(row.item)); paths.push(path); }
@@ -508,9 +513,9 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
         await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((request.node.title || 'Music video') + '.mp4', 200), bytes: size, size: [made.width, made.height] }; });
         return { kind: 'video', fileId, seconds: made.seconds, clips: made.clips, toSong: true }; }
       for (const [index, item] of request.videos.entries()) { job.controller.signal.throwIfAborted(); const path = join(work, `clip${index}.mp4`); await writeFile(path, await bytes(item)); clips.push(path); }
-      for (const [index, item] of request.sounds.filter(sound => !sound.recorded).entries()) { const path = join(work, `bed${index}`); await writeFile(path, await bytes(item)); beds.push({ path, gain: item.music ? 0.3 : 1 }); }
+      for (const [index, item] of (pieces ? [] : request.sounds.filter(sound => !sound.recorded)).entries()) { const path = join(work, `bed${index}`); await writeFile(path, await bytes(item)); beds.push({ path, gain: item.music ? 0.3 : 1 }); }
       ffmpegPath ??= (await import('ffmpeg-static')).default;
-      const output = join(work, 'joined.mp4'), made = await joinClips({ ffmpegPath, clips, beds, output, signal: job.controller.signal }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
+      const output = join(work, 'joined.mp4'), made = await joinClips({ ffmpegPath, clips, beds, output, seams: pieces, signal: job.controller.signal }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
       const size = Number((await stat(output)).size); await mkdir(folder, { recursive: true }); await rename(output, join(folder, fileId + '.mp4'));
       await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((request.node.title || 'Joined video') + '.mp4', 200), bytes: size, size: [made.width, made.height] }; });
       return { kind: 'video', fileId, seconds: made.seconds, clips: made.clips };

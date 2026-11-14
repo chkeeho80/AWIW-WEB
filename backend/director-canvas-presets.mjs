@@ -146,21 +146,21 @@ const mv = {
   count(board) {
     const find = id => board.nodes.find(node => node.id === id), earlier = node => board.results?.[node.id]?.earlier === true, into = node => board.wires.filter(wire => wire.to === node.id).map(wire => find(wire.from)).filter(Boolean), problems = [];
     for (const card of board.nodes.filter(node => node.kind === 'audio' && node.mode === 'music' && board.songs?.[node.id])) {
-      const cuts = board.wires.filter(wire => wire.from === card.id).map(wire => find(wire.to)).filter(node => node?.kind === 'video' && node.mode !== 'join' && Number.isFinite(node.at) && !earlier(node)).sort((one, two) => one.at - two.at);
+      const cuts = board.wires.filter(wire => wire.from === card.id).map(wire => find(wire.to)).filter(node => node?.kind === 'video' && Number.isFinite(node.at) && !earlier(node)).sort((one, two) => one.at - two.at);
       if (!cuts.length) continue;
       for (const node of cuts) { const made = board.results?.[node.id]; if (node.sing && made?.status === 'done' && Number.isFinite(made.sungAt) && Math.abs(made.sungAt - node.at) > .08) problems.push(`${node.title || node.at} was moved in the song after its video was made (made at ${made.sungAt}s, now at ${node.at}s): the mouth follows another stretch of the song. Make it again.`); }
       problems.push(...lintSongCuts(cuts.map(node => ({ title: node.title, at: node.at, seconds: node.seconds, sing: node.sing === true })), board.songs[card.id]));
       const first = node => into(node).find(row => (row.kind === 'image' || row.kind === 'video') && !earlier(row));
       cuts.forEach((node, index) => { const mine = first(node), before = cuts[index - 1];
         if (mine && before && first(before)?.id === mine.id) problems.push(`${node.title || node.at} begins on the same picture as the cut before it (${before.title || before.at}): the same view twice in a row is a jump. Give it a picture of its own from another place or another distance and side, or let it continue the video before it.`); });
-      for (const join of board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && !earlier(node) && into(node).some(row => row.id === card.id))) { const taken = new Set(into(join).map(row => row.id)), missing = cuts.filter(node => !taken.has(node.id));
+      for (const join of board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at) && !earlier(node) && into(node).some(row => row.id === card.id))) { const taken = new Set(into(join).map(row => row.id)), missing = cuts.filter(node => !taken.has(node.id));
         if (missing.length) problems.push(`The joining card "${join.title}" does not take ${missing.length === 1 ? 'one cut' : missing.length + ' cuts'} (${missing.slice(0, 4).map(node => node.title || node.at).join(', ')}): wire every cut video into it.`); }
     }
     return problems.slice(0, 12);
   },
   // What can be counted against the song before anything is laid out.
   lint(answer, board) {
-    const cuts = answer.steps.filter(step => step.op === 'add' && step.kind === 'video' && step.mode !== 'join' && Number.isFinite(step.at)), wired = cuts.flatMap(step => Array.isArray(step.from) ? step.from : []);
+    const cuts = answer.steps.filter(step => step.op === 'add' && step.kind === 'video' && Number.isFinite(step.at)), wired = cuts.flatMap(step => Array.isArray(step.from) ? step.from : []);
     const cards = (board.nodes || []).filter(node => node.kind === 'audio' && node.mode === 'music' && board.songs?.[node.id]), card = cards.find(node => wired.includes(node.id)) || (cards.length === 1 ? cards[0] : null);
     if (!cuts.length) return answer.steps.some(step => step.op === 'add' && step.kind === 'video' && step.mode !== 'join') ? ['No video card says where in the song it sits: give every cut video "at" (the second of the song where it begins) and wire the song card into it.'] : [];
     if (!card) return [];
@@ -168,7 +168,7 @@ const mv = {
     const loose = cuts.filter(step => !(Array.isArray(step.from) ? step.from : []).includes(card.id)); if (loose.length) problems.push(`${loose.length} cut video(s) do not have the song card (${card.id}) in "from": ${loose.slice(0, 4).map(step => step.title || step.at).join(', ')}.`);
     const first = step => (Array.isArray(step.from) ? step.from : [])[0], order = [...cuts].sort((one, two) => one.at - two.at);
     order.forEach((step, index) => { const before = order[index - 1]; if (before && first(step) && first(step) === first(before) && first(step) !== card.id) problems.push(`${step.title || step.at} begins on the same picture as the cut before it (${before.title || before.at}): the same view twice in a row is a jump. Give it a picture of its own from another place or another distance and side, or let it continue the video before it.`); });
-    const join = answer.steps.find(step => step.op === 'add' && step.kind === 'video' && step.mode === 'join'); if (join && !(Array.isArray(join.from) ? join.from : []).includes(card.id)) problems.push(`The joining card does not have the song card (${card.id}) in "from": without it the videos are not joined on the song.`);
+    const join = answer.steps.find(step => step.op === 'add' && step.kind === 'video' && step.mode === 'join' && !Number.isFinite(step.at)); if (join && !(Array.isArray(join.from) ? join.from : []).includes(card.id)) problems.push(`The joining card does not have the song card (${card.id}) in "from": without it the videos are not joined on the song.`);
     return problems;
   },
 };
