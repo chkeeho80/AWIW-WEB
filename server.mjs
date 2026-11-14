@@ -476,7 +476,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       for(let at=0;at<assetIds.length;at+=200){const lot=assetIds.slice(at,at+200);try{await send(lot);}catch{for(const id of lot)if(!done.includes(id))await send([id]).catch(()=>{});}}return done;},
     // How alike a picture's face is to a Character's chosen face (Character face comparison): the canvas keeps the most alike of a few tries.
     faceScore:async(characterId,assetIds)=>(await characterFaceSimilarity.score({characterId,assetIds}))?.items||[],
-    bodyDifference:async(baseAssetId,assetIds)=>(await characterFaceSimilarity.body({baseAssetId,assetIds}))?.items||[],
+    // (bodyDifference — the body outline check — is held back until it measures full-body and back views reliably.)
     keepVideo:async(source,name)=>{const fsp=await import('node:fs/promises'),folder=resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Director');await fsp.mkdir(folder,{recursive:true});
       const safe=String(name||'').replace(/[<>:"/\\|?*\x00-\x1f]/g,' ').replace(/\s+/g,' ').trim().slice(0,80)||'Canvas video';let target=null;
       for(let count=0;count<1000&&!target;count++){const candidate=resolve(folder,`${safe}${count?' - '+count:''}.mp4`);try{await fsp.copyFile(source,candidate,fsp.constants.COPYFILE_EXCL);target=candidate;}catch(error){if(error.code!=='EEXIST')throw error;}}
