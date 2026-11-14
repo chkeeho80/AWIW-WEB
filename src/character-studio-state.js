@@ -12,7 +12,7 @@ export const APPEARANCE_GROUPS = [
   { key: 'body', labelKey: 'characterStudio.group.body', fields: [
     // Every height from 140 to 210 cm, chosen from the list or typed.
     field('height', Array.from({ length: CHARACTER_HEIGHT_MAX - CHARACTER_HEIGHT_MIN + 1 }, (_, index) => { const height = CHARACTER_HEIGHT_MIN + index; return [String(height), `${height} cm tall`]; })),
-    field('bodyType', [['slim', 'slim build'], ['average', 'average build'], ['athletic', 'athletic muscular build with broad shoulders and natural body proportions'], ['muscular', 'muscular build with natural body proportions'], ['curvy', 'curvy build'], ['stocky', 'stocky build']]),
+    field('bodyType', [['slim', 'slim build'], ['average', 'average build'], ['athletic', 'athletic muscular build with broad shoulders and natural body proportions'], ['muscular', 'heavily muscular build: big, clearly defined chest, broad shoulders and wide back, thick muscular arms, deep defined six-pack abs, low body fat, natural proportions'], ['curvy', 'curvy build'], ['stocky', 'stocky build']]),
     field('skinTone', [['fair', 'fair skin'], ['light', 'light skin'], ['medium', 'medium skin'], ['tan', 'tan skin'], ['brown', 'brown skin'], ['deep', 'deep dark skin']]),
     field('skinDetails', [['natural', 'subtle natural skin detail'], ['freckles', 'light freckles across the nose and cheeks'], ['beautyMark', 'a small beauty mark on the left cheek'], ['lightScars', 'a few subtle healed facial scars']]),
   ] },

@@ -427,3 +427,7 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-done {display:flex !important;align-items:center;gap:12px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-box-column {display:grid;gap:14px;align-content:start;min-width:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card {align-content:start;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-cover-making {display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-spin {width:14px;height:14px;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:cs-spin .8s linear infinite;}
+@keyframes cs-spin {to {transform:rotate(360deg);}}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card .cs-error {margin:0;color:#e5484d;font-size:12.5px;}

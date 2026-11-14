@@ -937,8 +937,10 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   async function coverAsset(env, promptId, index) { for (let tries = 0; tries < 20; tries += 1) { const found = typeof assetOf === 'function' ? await assetOf(env, promptId, index).catch(() => null) : null; if (ID.test(found?.assetId || '')) return found.assetId; await delay(1500); } throw fail(409, 'The picture was made but the library did not list it.'); }
   async function makeCovers(characterId, theme, asked, choice) {
     const state = covering.get(characterId), signal = state.controller.signal, character = (await characters('GET', `/characters/${characterId}`))?.character;
-    const env = character?.environmentId, refs = character?.references || {}, face = refs.portrait?.approved ? refs.portrait.assetId : '', body = refs.front?.approved ? refs.front.assetId : '';
-    if (!ID.test(env || '') || !face) throw fail(409, 'Approve this character\'s face close-up first: the display picture is made from it.');
+    // Where the pictures are made: the character's own place, else the one its pictures were made in, else the one asked for.
+    const env = [character?.environmentId, ...(character?.jobs || []).map(job => job?.environmentId).reverse(), state.environmentId].find(value => ID.test(value || '')), refs = character?.references || {}, face = refs.portrait?.approved ? refs.portrait.assetId : '', body = refs.front?.approved ? refs.front.assetId : '';
+    if (!face) throw fail(409, 'Approve this character\'s face close-up first: the display picture is made from it.');
+    if (!env) throw fail(409, 'Choose where pictures are made for this character (its image model settings) first.');
     // What a canvas knows about this person — who they are and what they usually wear — helps imagine them.
     const card = [...boards.values()].flatMap(board => board.nodes).find(node => node.kind === 'character' && node.characterId === characterId && (node.about || node.wear));
     let concepts = [];
@@ -971,7 +973,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (body?.stop === true) { covering.get(characterId)?.controller.abort(); return read(); }
     const theme = Object.hasOwn(CANVAS_COVER_THEMES, body?.theme) ? body.theme : 'normal', asked = words(body?.words, 400).replace(/[\r\n]+/g, ' ').trim();
     if (coverBusy) throw fail(409, coverBusy === characterId ? 'Display pictures of this character are being made.' : 'Display pictures of another character are being made. Wait for them first.');
-    const state = { status: 'running', theme, made: [], controller: new AbortController() }; covering.set(characterId, state); coverBusy = characterId;
+    const state = { status: 'running', theme, made: [], controller: new AbortController(), ...(ID.test(body?.environmentId || '') ? { environmentId: body.environmentId } : {}) }; covering.set(characterId, state); coverBusy = characterId;
     makeCovers(characterId, theme, asked, plain(body?.choice) ? body.choice : null).then(() => { state.status = 'done'; }, error => { state.status = state.controller.signal.aborted ? 'stopped' : 'failed'; if (!state.controller.signal.aborted) state.error = words(error?.message || 'This could not be made.', 300); }).finally(() => { coverBusy = null; });
     return read();
   }
