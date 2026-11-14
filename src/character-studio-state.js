@@ -27,7 +27,7 @@ export const APPEARANCE_GROUPS = [
     field('facialHair', [['cleanShaven', 'a clean-shaven face'], ['stubble', 'light facial stubble'], ['shortBeard', 'a neat short beard']]),
   ] },
   { key: 'presentation', labelKey: 'characterStudio.group.presentation', fields: [
-    field('outfit', [['tankShorts', 'a plain charcoal sleeveless athletic tank top and plain black mid-thigh athletic shorts, with shoulders and arms unobstructed and no outerwear or extra layers'], ['charcoalSports', 'plain charcoal athletic T-shirt and black athletic shorts'], ['whiteCasual', 'plain white casual shirt and black trousers'], ['blackCasual', 'plain black T-shirt and blue jeans'], ['smartCasual', 'simple smart casual clothing'], ['streetwear', 'plain relaxed streetwear']]),
+    field('outfit', [['swimwear', 'only plain black speedo swim briefs, bare chest'], ['tankShorts', 'a plain charcoal sleeveless athletic tank top and plain black mid-thigh athletic shorts, with shoulders and arms unobstructed and no outerwear or extra layers'], ['charcoalSports', 'plain charcoal athletic T-shirt and black athletic shorts'], ['whiteCasual', 'plain white casual shirt and black trousers'], ['blackCasual', 'plain black T-shirt and blue jeans'], ['smartCasual', 'simple smart casual clothing'], ['streetwear', 'plain relaxed streetwear']]),
     field('style', [['photoreal', 'photorealistic editorial photograph, realistic skin texture'], ['cinematic', 'cinematic realistic photograph with soft film lighting'], ['illustration', 'polished digital character illustration'], ['anime', 'clean detailed anime character art'], ['threeD', 'stylized 3D character render']]),
   ] },
 ];
@@ -122,7 +122,7 @@ function record(value) {
 
 /** A local character draft keeps asset IDs and exact request receipts, never image bytes. */
 export function createCharacterDraft(overrides = {}) {
-  return normalizeCharacterDraft({ version: 1, id: id(), name: '', environmentId: '', candidateRecipeId: 'z-image-turbo', candidatePrompt: '', candidates: [], canonicalId: '', references: {}, referenceHistory: {}, generation: {}, referenceGeneration: {}, referencePrompts: {}, jobs: [], updatedAt: now(), ...overrides, appearance: { ...defaults, outfit: 'tankShorts', ...overrides.appearance } });
+  return normalizeCharacterDraft({ version: 1, id: id(), name: '', environmentId: '', candidateRecipeId: 'z-image-turbo', candidatePrompt: '', candidates: [], canonicalId: '', references: {}, referenceHistory: {}, generation: {}, referenceGeneration: {}, referencePrompts: {}, jobs: [], updatedAt: now(), ...overrides, appearance: { ...defaults, outfit: 'swimwear', ...overrides.appearance } });
 }
 
 /** A version starts from one representative source, never the source's outputs. */
@@ -303,6 +303,9 @@ export function buildCandidatePrompt(value) {
   const a = appearance(value), p = selectedPrompts(a);
   const age = Number(a.age) < 30 ? 'young ' : '';
   const hair = a.hairStyle === 'bald' ? p.hairStyle : `${p.hairColor} ${p.hairStyle}`;
+  // In swimwear (the default) a candidate already shows the body the reference views keep, framed like the upper-body front view.
+  if (a.outfit === 'swimwear') { const woman = a.gender === 'female';
+    return `${p.style}. The subject is an adult. One ${age}${p.heritage} ${p.gender}, ${p.age}, ${p.height}, ${p.bodyType}, ${p.skinTone}, ${p.skinDetails}, ${p.faceShape}, ${p.eyes}, ${p.eyeColor}, ${p.brows}, ${p.nose}, ${p.lips}, ${hair}, ${p.facialHair}. Wearing ${woman ? 'only a plain black sports bra and plain black swim briefs' : 'only plain black speedo swim briefs, bare chest'}, nothing else: no shirt, other clothing or accessories. Single upper-body character portrait framed from the top of the head down to the waistband of the swimwear at the bottom edge of the frame, the face large and sharp, the chest, shoulders, arms and stomach fully visible, shoulders square to the camera, facing the camera, relaxed neutral expression, closed mouth, face fully visible, natural posture, soft even studio lighting, plain light gray background. Natural anatomy and proportions, detailed face, consistent natural appearance. One person only, no text, logo, collage or character sheet.`; }
   return `${p.style}. One ${age}${p.heritage} ${p.gender}, ${p.age}, ${p.height}, ${p.bodyType}, ${p.skinTone}, ${p.skinDetails}, ${p.faceShape}, ${p.eyes}, ${p.eyeColor}, ${p.brows}, ${p.nose}, ${p.lips}, ${hair}, ${p.facialHair}. Wearing ${p.outfit}. Single waist-up character portrait, facing the camera, relaxed neutral expression, closed mouth, face fully visible, natural posture, soft even studio lighting, plain light gray background. Natural anatomy and proportions, detailed face, consistent natural appearance. One person only, no text, logo, collage or character sheet.`;
 }
 
