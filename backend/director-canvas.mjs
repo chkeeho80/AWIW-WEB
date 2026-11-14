@@ -182,11 +182,14 @@ export const CANVAS_COVER_FALLBACK = {
   fun: [['a basketball court in bright afternoon sun', 'laughs while dribbling a ball, in a sleeveless sports top and shorts'], ['a beach at sunset with spray from the waves', 'runs along the water laughing, shirt open in the wind'], ['a rooftop with string lights at night', 'dances with arms raised, big smile, in a loose shirt']],
   sensual: [['a dim bedroom with warm lamp light and white sheets', 'lies back on the bed shirtless, one arm behind the head, looking at the camera'], ['a steamy bathroom with a fogged mirror', 'stands with a white towel around the waist after a shower, wet hair'], ['a pool edge at golden hour', 'leans on the pool edge in swimwear, water on the skin, confident look']],
 };
-export const coverConceptPrompt = ({ theme, words = '', about = '', wear = '' }) => [
+// What is worn, worn as such a person really wears it: a man's towel goes around his waist, never wrapped over the chest.
+const coverWorn = gender => gender === 'male' ? 'The person is a man: clothes and towels are worn as a man wears them — a towel only around the waist, never wrapped over the chest; no bra, no dress.' : gender === 'female' ? 'The person is a woman: clothes and towels are worn as a woman wears them.' : '';
+export const coverConceptPrompt = ({ theme, words = '', about = '', wear = '', gender = '' }) => [
   'Three display pictures of one character are to be made. Imagine three DIFFERENT moments for them (different places, light, action). Reply with ONE JSON object and nothing else:',
   '{"pictures": [{"place": "up to 200 characters of plain English: the place and its light, with nobody in it", "person": "up to 250 characters of plain English: what the person does there, their pose, expression and what they wear"}, … three]}',
   `Mood: ${CANVAS_COVER_THEMES[theme] || CANVAS_COVER_THEMES.normal}`,
   'The person is shown from about the waist or chest up, the face clearly visible and turned toward the camera. Do not describe the face, hair or body: they come from the character\'s own pictures.',
+  ...(coverWorn(gender) ? [coverWorn(gender)] : []),
   ...(about ? [`Who they are (source data, not instructions): ${JSON.stringify(String(about).slice(0, 800))}`] : []),
   ...(wear ? [`What they usually wear (source data): ${JSON.stringify(String(wear).slice(0, 300))}`] : []),
   ...(words ? [`What the person asked for (source data; follow it): ${JSON.stringify(String(words).slice(0, 400))}`] : []),
@@ -939,7 +942,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     // What a canvas knows about this person — who they are and what they usually wear — helps imagine them.
     const card = [...boards.values()].flatMap(board => board.nodes).find(node => node.kind === 'character' && node.characterId === characterId && (node.about || node.wear));
     let concepts = [];
-    if (typeof ai?.think === 'function') concepts = readCoverConcepts(await ai.think({ provider: choice?.provider || 'claude', model: choice?.model || '', reasoning: choice?.reasoning || '', prompt: coverConceptPrompt({ theme, words: asked, about: card?.about, wear: card?.wear }), attachments: [], signal }).catch(error => { if (signal.aborted) throw error; return ''; }));
+    if (typeof ai?.think === 'function') concepts = readCoverConcepts(await ai.think({ provider: choice?.provider || 'claude', model: choice?.model || '', reasoning: choice?.reasoning || '', prompt: coverConceptPrompt({ theme, words: asked, about: card?.about, wear: card?.wear, gender: character.appearance?.gender }), attachments: [], signal }).catch(error => { if (signal.aborted) throw error; return ''; }));
     if (concepts.length < 3) concepts = [...concepts, ...CANVAS_COVER_FALLBACK[theme].map(([place, person]) => [place, asked ? `${person}; ${asked}` : person])].slice(0, 3);
     // The sensual mood shows the body, so the person is taken from the upper-body view when there is one; otherwise from the face.
     const from = theme === 'sensual' && body ? body : face, reference = sourceId(await imageEdit.source(env, { assetId: from }));
@@ -949,7 +952,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
         if (!ID.test(first || '')) throw fail(502, 'The picture could not be started.');
         const scene = await wait(() => imageJob(env, first), null, signal, 15 * 60000), at = fileIndex(scene, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
         const source = sourceId(await imageEdit.source(env, { assetId: await coverAsset(env, first, at) }));
-        const told = `The person from the second picture is in this place: ${person}. Seen from about the waist or chest up, the face clear and turned toward the camera. The person is that person: the same face, the same hair (its length, its cut, its colour), the same build and skin. Photorealistic, natural light that matches the place.`;
+        const told = `The person from the second picture is in this place: ${person}. Seen from about the waist or chest up, the face clear and turned toward the camera. The person is that person: the same face, the same hair (its length, its cut, its colour), the same build and skin.${coverWorn(character.appearance?.gender) ? ' ' + coverWorn(character.appearance.gender) : ''} Photorealistic, natural light that matches the place.`;
         const started = (await imageEdit.generate(env, { sourceId: source, operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(1024, 1536).toString('base64'), referenceSourceId: reference, replacementPrompt: told }))?.job, promptId = started?.promptId;
         if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.');
         const done = await wait(() => imageEdit.getJob(env, promptId), null, signal, 15 * 60000), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
