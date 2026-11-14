@@ -1532,6 +1532,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   function renderComposer() {
     renderInteractions();
     if (!refs.send) return;
+    for (const button of refs.health.querySelectorAll('[data-syn-action="cli-login"]')) button.disabled = busy() || Boolean(loginPending) || !provider(button.dataset.provider)?.installed;
     for (const button of refs.targets.querySelectorAll('[data-target]')) button.setAttribute('aria-pressed', String(button.dataset.target === target));
     refs.review.checked = automaticEnabled();
     refs.review.disabled = busy() || singleOnly();
