@@ -5,8 +5,8 @@ const failure = (code, message) => Object.assign(new Error(message), { code });
 const MAX_LINE = 1024 * 1024;
 
 /** One owned ACP process. No shell, persistent approvals or arbitrary client RPC. */
-export function connectSynaviqueAcp({ provider, spec, cwd, env, signal, terminate, onUpdate = () => {}, onPermission }) {
-  const args = provider === 'grok' ? ['agent', '--no-leader', 'stdio'] : ['acp'];
+export function connectSynaviqueAcp({ provider, spec, cwd, env, signal, terminate, onUpdate = () => {}, onPermission, additionalDirectories = [] }) {
+  const args = provider === 'grok' ? ['agent', '--no-leader', 'stdio'] : ['acp', ...additionalDirectories.flatMap(directory => ['--add-dir', directory])];
   const child = spawn(spec.executable, [...spec.prefix, ...args], {
     cwd, env, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -117,12 +117,13 @@ export function synaviqueAcpCatalog(session, provider) {
     })) };
 }
 
-export async function runSynaviqueAcp({ client, provider, cwd, material, settings, mcpServers, onEvent, onPermissionReady }) {
+export async function runSynaviqueAcp({ client, provider, cwd, material, settings, readOnly = false, mcpServers, onEvent, onPermissionReady }) {
   const { initialize, session } = await initializeSynaviqueAcp(client, provider, cwd, mcpServers);
   onPermissionReady?.(session.sessionId);
   // Grok accepts the standard request but currently omits availableModes.
-  // Require the request to succeed; never fall back to a permissive mode.
-  await client.request('session/set_mode', { sessionId: session.sessionId, modeId: 'plan' });
+  // Default mode preserves native permission prompts. Never select auto,
+  // accept-edits, allow-always, or any permission-bypass mode.
+  await client.request('session/set_mode', { sessionId: session.sessionId, modeId: !readOnly && settings.permissions?.mode === 'work' ? 'default' : 'plan' });
   const model = settings.models?.[provider], effort = settings.reasoning?.[provider];
   if (model) {
     const options = session.configOptions?.find(option => option.category === 'model');

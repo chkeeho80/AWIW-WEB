@@ -185,12 +185,26 @@ function readRateLimits(provider, spec, { cwd, signal }) {
 export async function inspectProviderUsage(provider, { command, cwd, signal } = {}) {
   const checkedAt = new Date().toISOString();
   const base = { provider, status: 'unavailable', windows: [], checkedAt, message: '', source: provider === 'codex' ? SOURCE : provider === 'claude' ? CLAUDE_SOURCE : 'unavailable' };
-  if (!['codex', 'claude'].includes(provider)) return { ...base, message: 'Subscription usage lookup is not supported for this provider.' };
+  if (!['codex', 'claude', 'grok', 'gemini'].includes(provider)) return { ...base, message: 'Subscription usage lookup is not supported for this provider.' };
   if (signal?.aborted) return { ...base, status: 'error', message: 'Usage lookup was cancelled.' };
   const auth = await inspectProvider(provider, { command, cwd, signal });
   if (signal?.aborted) return { ...base, status: 'error', message: 'Usage lookup was cancelled.' };
   if (!auth.installed) return { ...base, message: 'The native AI CLI is not installed.' };
   if (!auth.authenticated || auth.authMode !== 'subscription') return { ...base, status: 'auth_required', message: 'A native CLI subscription login is required to read usage. API authentication is not used.' };
+  // ACP's current account/catalog metadata omits quota windows; /usage is
+  // an interactive TUI panel and is not an advertised ACP slash command.
+  // Do not send it as a model prompt, read credentials or invent percentages.
+  if (provider === 'gemini') return { ...base, source: 'antigravity-acp', reason: 'interactive_only',
+    message: 'Antigravity exposes model quotas through its interactive /usage panel, not the current ACP account interface. No remaining percentage was returned.' };
+  if (provider === 'grok') {
+    try {
+      const interactive = await grokUsageIsInteractive(resolveProviderCommand(provider, command), { cwd, signal });
+      return { ...base, source: 'grok-cli-usage', reason: interactive ? 'interactive_only' : 'unrecognized_response',
+        message: interactive ? 'The installed Grok CLI says this plan is not supported by usage --json. Use /usage inside the official CLI; no remaining percentage was returned.' : 'The native Grok usage response did not provide a supported quota export. No percentage is inferred.' };
+    } catch {
+      return { ...base, source: 'grok-cli-usage', status: 'error', message: 'The native Grok usage lookup could not complete. No account usage is inferred.' };
+    }
+  }
   try {
     const spec = resolveProviderCommand(provider, command);
     const result = await readRateLimits(provider, spec, { cwd, signal });
@@ -199,4 +213,24 @@ export async function inspectProviderUsage(provider, { command, cwd, signal } = 
   } catch (err) {
     return { ...base, status: err?.code === 'USAGE_AUTH_REQUIRED' ? 'auth_required' : 'error', message: err instanceof ProviderError ? err.message : 'The native CLI usage lookup failed.' };
   }
+}
+
+function grokUsageIsInteractive(spec, { cwd, signal }) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new Error('Cancelled')); return; }
+    const child = spawn(spec.executable, [...spec.prefix, 'usage', '--json'], { cwd, env: subscriptionEnvironment(), windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '', bytes = 0, finished = false;
+    const finish = (error, value) => { if (finished) return; finished = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); terminateProviderProcess(child); if (error) reject(error); else resolve(value); };
+    const abort = () => finish(new Error('Cancelled'));
+    const timer = setTimeout(() => finish(new Error('Timeout')), LOOKUP_TIMEOUT); timer.unref?.();
+    const read = data => { bytes += data.length; if (bytes > MAX_BYTES) finish(new Error('Output limit')); else output += data.toString('utf8'); };
+    child.stdout.on('data', read); child.stderr.on('data', read);
+    child.once('error', () => finish(new Error('CLI unavailable')));
+    child.once('close', code => {
+      if (/can't show your plan.s usage here yet|run \/usage inside grok instead/i.test(output)) finish(null, true);
+      else if (code === 0) finish(null, false);
+      else finish(new Error('Usage unavailable'));
+    });
+    signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) abort();
+  });
 }

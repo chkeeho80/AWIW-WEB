@@ -3375,14 +3375,20 @@
     },
     {
       "path": "backend/synavique-acp-approval.mjs",
-      "sha256": "f52ac3a142ea379d23d5bb5ca8dea5368092aa0f7ec38f1bb82ce815bf6858ea",
-      "size": 2474,
+      "sha256": "f985a5ff526b562e6cc80fbb869708c9ec6562d7c8844c9430885274cd35e020",
+      "size": 2664,
+      "text": true
+    },
+    {
+      "path": "backend/synavique-acp-permissions.mjs",
+      "sha256": "5fcc5adaab742eb76e93deece62bea9b00f77a9cd82b08feffd5ee20b231e747",
+      "size": 3681,
       "text": true
     },
     {
       "path": "backend/synavique-acp.mjs",
-      "sha256": "4525278fe58a12a00375d7a65ebb8430ecb7541c673e796be85906c58b6db3a0",
-      "size": 9570,
+      "sha256": "80219027ecc101d303905ee00fd8b6cfcc887ca85d693c19524712df31375dfa",
+      "size": 9817,
       "text": true
     },
     {
@@ -3483,8 +3489,8 @@
     },
     {
       "path": "backend/synavique-providers.mjs",
-      "sha256": "db018cbcf9f7128b49293136eabde509b8471f9a59bb5cdc816494eecb2c8fc0",
-      "size": 51556,
+      "sha256": "bef46d34f0561d4ea5578dde9187fdcd04b481f52f8f0938b0da9ed4b1889ace",
+      "size": 52316,
       "text": true
     },
     {
@@ -3501,8 +3507,8 @@
     },
     {
       "path": "backend/synavique-usage.mjs",
-      "sha256": "95f73bf33fa334d396a28b368eddfc425c18f93de94d3c0a2cf59d838bca970e",
-      "size": 12004,
+      "sha256": "42d7a4d5321865629bf6877c6dafef4cefc7a23c3df7c438d2463cd6f2adaff7",
+      "size": 14693,
       "text": true
     },
     {
@@ -3939,14 +3945,14 @@
     },
     {
       "path": "docs/synavique.en.md",
-      "sha256": "3c7f8b13b77546cef8396cb06973c1c41cbfa0ab2e32587608f788f558ff00d2",
-      "size": 17560,
+      "sha256": "68121d33e067386324ebc932532c81c48432832f41f981ed06b29abac1f1b5d5",
+      "size": 18138,
       "text": true
     },
     {
       "path": "docs/synavique.md",
-      "sha256": "6a2e1bd91757ad6c1ab2eb3ad72885a06bf6d8ce4cf2f90df8e4c8658290e865",
-      "size": 56668,
+      "sha256": "7417074a366a269bb5afb4c20739071be0588e161bf35afb5018d5d865512ef2",
+      "size": 57419,
       "text": true
     },
     {
@@ -4665,7 +4671,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "161ddff2e80269878ec5d1798946fe82550735e14c8f4d61d66a20dbb92ae7e0",
+      "sha256": "7bd8097b25fc321094ee3d8a735ceaf3106ea51715049cf99da8c5d8a229a1c5",
       "size": 821483,
       "text": false
     },
@@ -5180,9 +5186,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/synavique-BOHLHTRD.js",
-      "sha256": "20bfdb8a57eec673fe685e01a16bf56aa92067f6cd92ff18cc089b1d41fe0723",
-      "size": 186427,
+      "path": "public/app/chunks/synavique-6BO6XVND.js",
+      "sha256": "76e99faad5c926844cfa4cfabd1da17c3aef59fd9f1de475d352e2aa72648210",
+      "size": 186259,
       "text": false
     },
     {
@@ -5199,7 +5205,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "a58f17fca8f9787597aace1a87d5d150962c0dd5b402d5fc69dded9446c66df5",
+      "sha256": "358311cecd3c0ddb83c1edd646372dd774902f6575a04c773ab1a0cc3f60bc6c",
       "size": 86395,
       "text": false
     },
@@ -5301,8 +5307,8 @@
     },
     {
       "path": "public/app/styles-15.css",
-      "sha256": "70c2e8a7e7c10503afa4c487bb53efbe180a1db992ebc73054dbcb959f00dcdc",
-      "size": 55139,
+      "sha256": "ec2c5aeed4801efbcca17e4f81edea5724444fb1e4724da68803edcd732f2e34",
+      "size": 55369,
       "text": false
     },
     {
@@ -12195,8 +12201,8 @@
     },
     {
       "path": "src/synavique-v2.css",
-      "sha256": "afb49a0ea6fdd462ef9a774023a1b7fcbe7feec3df59bd6d86c9059bfdd7c12b",
-      "size": 59198,
+      "sha256": "7b5c66bbcbff5faa4798d882dbab19d09aa353cf2e60d2bd6004a6129677700c",
+      "size": 59441,
       "text": true
     },
     {
@@ -12207,8 +12213,8 @@
     },
     {
       "path": "src/synavique.js",
-      "sha256": "69304689018587d516eb368e00822b327b69626c48e34b6359fca4965efd6a6f",
-      "size": 255515,
+      "sha256": "bc274e4c529aaa984b96b0831feac8d498cae2dd0bc93cc3e4e5d47abba63d47",
+      "size": 255518,
       "text": true
     },
     {
