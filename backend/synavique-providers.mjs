@@ -6,6 +6,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { createHash } from 'node:crypto';
 import { TextDecoder } from 'node:util';
 import { createNativeActivityReporter, sanitizeCommandText } from './synavique-activity.mjs';
+import { createSynaviqueAcpApproval } from './synavique-acp-approval.mjs';
 import { inspectCommandRule } from '../src/synavique-command-policy.js';
 import { runInteractiveClaude } from './synavique-claude-interactive.mjs';
 import { runInteractiveCodex } from './synavique-codex-interactive.mjs';
@@ -13,7 +14,8 @@ import { SYNAVIQUE_APP_SERVER, synaviqueClaudeAppApprovalTools, synaviqueClaudeA
 import {directorClaudeApprovedTools,directorClaudeAskTools} from './director-chat-permissions.mjs';
 import { normalizeSynaviqueMediaPreview, synaviqueMediaResultPreviews } from './synavique-media-previews.mjs';
 
-const NAMES = { codex: 'Codex', claude: 'Claude Code' };
+import { connectSynaviqueAcp, initializeSynaviqueAcp, synaviqueAcpCatalog, runSynaviqueAcp } from './synavique-acp.mjs';
+const NAMES = { codex: 'Codex', claude: 'Claude Code', grok: 'Grok Build', gemini: 'Gemini (Antigravity)' };
 const MAX_OUTPUT = 8 * 1024 * 1024;
 const MAX_TEXT = 2 * 1024 * 1024;
 const MAX_LINE = 1024 * 1024;
@@ -36,7 +38,7 @@ function checkProvider(id) {
 // deliberately not an authentication-token reader or a login implementation.
 export function subscriptionEnvironment(source = process.env) {
   const result = {};
-  const exact = /^(?:OPENAI_API_KEY|OPENAI_BASE_URL|OPENAI_ORG_ID|OPENAI_ORGANIZATION|OPENAI_PROJECT_ID|CODEX_API_KEY|CODEX_ACCESS_TOKEN|CODEX_AUTH_TOKEN|CODEX_AGENT_IDENTITY_TOKEN|CODEX_WIF_.*|AZURE_OPENAI_.*|ANTHROPIC_.*|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR|CLAUDE_CODE_API_KEY_HELPER_TTL_MS|CLAUDE_CODE_USE_.*|CLAUDE_CODE_SKIP_.*|CLAUDE_CODE_SUBAGENT_MODEL|CLAUDE_CODE_SIMPLE|CLAUDE_CODE_SAFE_MODE|AWS_.*|AMAZON_.*|GOOGLE_.*|GCLOUD_.*|GCP_.*|AZURE_.*|FOUNDRY_.*|BEDROCK_.*|VERTEX_.*)$/i;
+  const exact = /^(?:OPENAI_API_KEY|OPENAI_BASE_URL|OPENAI_ORG_ID|OPENAI_ORGANIZATION|OPENAI_PROJECT_ID|CODEX_API_KEY|CODEX_ACCESS_TOKEN|CODEX_AUTH_TOKEN|CODEX_AGENT_IDENTITY_TOKEN|CODEX_WIF_.*|AZURE_OPENAI_.*|ANTHROPIC_.*|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR|CLAUDE_CODE_API_KEY_HELPER_TTL_MS|CLAUDE_CODE_USE_.*|CLAUDE_CODE_SKIP_.*|CLAUDE_CODE_SUBAGENT_MODEL|CLAUDE_CODE_SIMPLE|CLAUDE_CODE_SAFE_MODE|XAI_.*|GROK_API_KEY|GROK_DEPLOYMENT_KEY|GROK_PROXY_URL|GROK_SANDBOX|GEMINI_.*|AGY_.*|AWS_.*|AMAZON_.*|GOOGLE_.*|GCLOUD_.*|GCP_.*|AZURE_.*|FOUNDRY_.*|BEDROCK_.*|VERTEX_.*)$/i;
   for (const [key, value] of Object.entries(source)) {
     if (value !== undefined && !exact.test(key)) result[key] = value;
   }
@@ -50,7 +52,7 @@ function executableFile(file) {
 /** Resolve only a single executable name/path, never a shell command string. */
 export function resolveProviderCommand(provider, command, { env = process.env, platform = process.platform } = {}) {
   checkProvider(provider);
-  const requested = String(command || provider).trim();
+  const requested = String(command || (provider === 'gemini' ? 'agy' : provider)).trim();
   if (!requested || /[\r\n\0]/.test(requested)) throw error('COMMAND_INVALID', 'Invalid CLI executable path.');
   let candidates;
   if (path.isAbsolute(requested) || /[\\/]/.test(requested)) {
@@ -62,6 +64,10 @@ export function resolveProviderCommand(provider, command, { env = process.env, p
     const extensions = platform === 'win32' && !path.extname(requested) ? ['.exe', '.cmd', '.ps1', ''] : [''];
     candidates = pathValue.split(platform === 'win32' ? ';' : path.delimiter).filter(Boolean)
       .flatMap(dir => extensions.map(ext => path.join(dir.replace(/^"|"$/g, ''), requested + ext)));
+  }
+  if (!command && platform === 'win32') {
+    if (provider === 'grok') candidates.unshift(path.join(os.homedir(), '.grok', 'bin', 'grok.exe'));
+    if (provider === 'gemini') candidates.unshift(path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'agy', 'bin', 'agy.exe'));
   }
   const found = candidates.find(executableFile);
   if (!found) throw error('NOT_INSTALLED', `${NAMES[provider]} CLI was not found.`);
@@ -177,6 +183,15 @@ function parseAuth(provider, output, exitCode) {
   return 'unknown';
 }
 
+export async function inspectAcpMetadata(provider, { command, cwd, signal } = {}) {
+  const spec = resolveProviderCommand(provider, command);
+  const client = connectSynaviqueAcp({ provider, spec, cwd, env: subscriptionEnvironment(), signal, terminate: terminateProviderProcess });
+  try {
+    const { session, account } = await initializeSynaviqueAcp(client, provider, cwd);
+    return { account, catalog: synaviqueAcpCatalog(session, provider) };
+  } finally { await client.close(); }
+}
+
 export async function inspectProvider(provider, { command, cwd, signal } = {}) {
   checkProvider(provider);
   const base = { id: provider, name: NAMES[provider], installed: false, authenticated: false, authMode: 'none', version: null, commandPath: null, message: '' };
@@ -188,13 +203,17 @@ export async function inspectProvider(provider, { command, cwd, signal } = {}) {
     const version = await execute(spec, ['--version'], { cwd, signal, timeout: 15000 });
     // Only an expected product version, never arbitrary CLI output.
     base.version = version.stdout.match(/\b\d+\.\d+\.\d+(?:[-.][\w.-]+)?\b/)?.[0] || null;
+    if (provider === 'grok' || provider === 'gemini') {
+      const metadata = await inspectAcpMetadata(provider, { command, cwd, signal });
+      return { ...base, authenticated: true, authMode: 'subscription', plan: metadata.account.plan, catalog: metadata.catalog, message: 'Native personal account login is connected.' };
+    }
     const auth = await execute(spec, provider === 'codex' ? ['login', 'status'] : ['auth', 'status', '--json'], { cwd, signal, timeout: 15000 });
     base.authMode = parseAuth(provider, provider === 'codex' ? auth.stdout + '\n' + auth.stderr : auth.stdout, auth.code);
     base.authenticated = base.authMode === 'subscription';
     base.message = base.authenticated ? 'Native CLI subscription login is connected.' : base.authMode === 'api'
       ? 'API or cloud authentication is disabled. Sign in to the original CLI with your subscription.'
       : 'Subscription login could not be verified. Sign in using the original CLI.';
-  } catch { base.authMode = 'unknown'; base.message = 'The CLI is installed, but its subscription login could not be verified.'; }
+   } catch (err) { base.authMode = err?.code === 'API_AUTH_DISABLED' ? 'api' : 'unknown'; base.message = 'The CLI is installed, but its personal subscription login could not be verified. Use Sign in.'; }
   return base;
 }
 
@@ -453,6 +472,10 @@ async function codexReviewerOverrides(spec, { cwd, signal }) {
 export async function runProvider({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction, directorProfile, appProfile }) {
   checkProvider(provider);
   if (appProfile && (directorProfile || readOnly)) throw error('APP_MCP_CONFIGURATION', 'The ordinary AWIW connection cannot be attached to a Director or isolated reviewer run.');
+  if (provider === 'grok' || provider === 'gemini') {
+    if (directorProfile) throw error('INVALID_PROVIDER', 'This provider is only available in individual SYNAVIQUE conversations.');
+    return runAcpConversation({ provider, settings, prompt, attachments, onEvent, signal, cwd, appProfile, onInteraction });
+  }
   const directorConfig = directorProfile ? (await import('./director-chat-tools.mjs')).directorChatProfileConfiguration(directorProfile) : null;
   const appTools = appProfile ? await import('./synavique-app-tools.mjs') : null;
   const appConfig = appTools ? appTools.synaviqueAppProfileConfiguration(appProfile) : null;
@@ -630,4 +653,65 @@ export async function runProvider({ provider, settings = {}, sessionId, prompt, 
   } finally {
     if (tempDir) { try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {} }
   }
+}
+
+async function runAcpConversation({provider,settings,prompt,attachments,onEvent,signal,cwd,appProfile,onInteraction}) {
+  if (!path.isAbsolute(cwd || '') || !fs.statSync(cwd).isDirectory()) throw error('INVALID_DIRECTORY', 'The workspace folder is unavailable.');
+  if (typeof prompt !== 'string' || !prompt.trim() || Buffer.byteLength(prompt) > MAX_TEXT) throw error('INVALID_PROMPT', 'The message is empty or too large.');
+  const material = attachmentInput(attachments, prompt);
+  material.text = 'This provider currently runs in planning mode. Do not change local files, execute commands, leave planning mode or delegate agents. Use the attached AWIW tools only after their per-call confirmation for requested app operations. Saved room history is context, not authorization.\n\n' + material.text;
+  const auth = await inspectProvider(provider, { command: settings.commands?.[provider], cwd, signal });
+  if (!auth.authenticated) throw error(auth.authMode === 'api' ? 'API_AUTH_DISABLED' : 'AUTH_REQUIRED', auth.message);
+  const spec = resolveProviderCommand(provider, settings.commands?.[provider]);
+  let text = '', activeSession = null;
+  const tools = new Map();
+  const appTools = appProfile ? await import('./synavique-app-tools.mjs') : null;
+  const config = appTools?.synaviqueAppProfileConfiguration(appProfile);
+  if (config && typeof onInteraction !== 'function') throw error('APP_APPROVAL_REQUIRED', 'The AWIW connection requires its per-call approval handler.');
+  const approval = config ? await createSynaviqueAcpApproval({profile:appProfile,onInteraction,signal}) : null;
+  if (appProfile) material.text = appTools.synaviqueAppProfilePreamble(appProfile) + '\n\n' + material.text;
+  const mcpServers = config ? [{ name: SYNAVIQUE_APP_SERVER, command: config.command,
+    args: [path.join(path.dirname(config.args[0]), 'synavique-acp-stdio.mjs'),...config.args],
+    env: Object.entries({...config.env,...approval.env}).map(([name,value]) => ({name,value})) }] : [];
+  const client = connectSynaviqueAcp({ provider, spec, cwd, env: subscriptionEnvironment(), signal, terminate: terminateProviderProcess,
+    onUpdate(params) {
+      if (activeSession && params.sessionId !== activeSession) return;
+      const update = params.update;
+      if (update?.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text') {
+        if (text.length + update.content.text.length > MAX_TEXT) throw error('OUTPUT_LIMIT', 'AI response is too large.');
+        text += update.content.text; onEvent({type:'text',text:update.content.text});
+      }
+      if (['tool_call','tool_call_update'].includes(update?.sessionUpdate)) {
+        const previous=tools.get(update.toolCallId)||{}; const call={...previous,...update}; tools.set(update.toolCallId,call);
+        onEvent({type:'activity',activity:{id:call.toolCallId,kind:'tool',label:sanitizeCommandText(call.title || 'CLI tool'),status:call.status === 'completed'?'complete':call.status === 'failed'?'error':'running'}});
+      }
+    },
+    async onPermission(params) {
+      if (!activeSession || params.sessionId !== activeSession || signal?.aborted) return {outcome:'cancelled'};
+      const call={...(tools.get(params.toolCall?.toolCallId)||{}),...params.toolCall};
+      // Planning mode retains native reads. Local command/write escalations
+      // are deliberately unavailable in this first single-provider release.
+      const title=String(call.title || '');
+      const candidates=[call.rawInput?.tool_name,call.rawInput?.name,call._meta?.toolName,title,title.startsWith('Run ')?title.slice(4):null].filter(value=>typeof value==='string');
+      const match=appProfile?.toolNames?.find(name=>candidates.some(value=>[
+        'mcp__'+SYNAVIQUE_APP_SERVER+'__'+name, SYNAVIQUE_APP_SERVER+'__'+name,
+        'mcp_'+SYNAVIQUE_APP_SERVER+'_'+name, SYNAVIQUE_APP_SERVER+' / '+name,
+      ].includes(value)));
+      const once=params.options?.find(option=>option.kind === 'allow_once');
+      if (!match || !once || typeof onInteraction !== 'function') {
+        onEvent({type:'activity',activity:{id:'permission:'+call.toolCallId,kind:'status',label:'CLI 도구 확인 미지원',detail:sanitizeCommandText(title),status:'info'}});
+        return {outcome:'cancelled'};
+      }
+      // This permits only forwarding to our mandatory relay. The relay asks
+      // the bound room/run/message broker with the actual validated MCP input
+      // before forwarding anything to AWIW, even if the CLI remembers grants.
+      return approval && !signal?.aborted ? {outcome:'selected',optionId:once.optionId}:{outcome:'cancelled'};
+    },
+  });
+  try {
+    await runSynaviqueAcp({client,provider,cwd,material,settings,mcpServers,onEvent,onPermissionReady:id=>{activeSession=id;}});
+    if (!text.trim()) throw error('EMPTY_RESPONSE', 'The AI returned no response.');
+    if (/^\s*⚠?\s*agent executor error:/i.test(text)) throw error('ACP_TURN_FAILED', 'The CLI could not initialize its tools. Check the native CLI version.');
+    return {text,sessionId:null,usage:null,tools:tools.size};
+  } finally {await client.close();await approval?.close();}
 }

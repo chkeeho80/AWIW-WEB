@@ -152,6 +152,7 @@ AWIW.lnk
 !/scripts/run-awiw.mjs
 !/scripts/start-awiw.ps1
 !/scripts/studio-browser-bundles.mjs
+!/scripts/synavique-cli-login.ps1
 
 # New test/fixture/benchmark artifacts belong in local development folders.
 **/__tests__/

@@ -1,8 +1,9 @@
-const providers = ['codex', 'claude'];
+import { SYNAVIQUE_PROVIDERS, SYNAVIQUE_PEERS } from './synavique-provider-ids.js';
+const providers = SYNAVIQUE_PEERS;
 
 /** The room switch grants capability; the model interprets the user's task. */
 export function resolveTaskPolicy({ content, target = 'both', settings = {}, automaticLimit = 0 } = {}) {
-  const selected = target === 'both' ? providers : providers.includes(target) ? [target] : [];
+  const selected = target === 'both' ? providers : SYNAVIQUE_PROVIDERS.includes(target) ? [target] : [];
   return Object.freeze({
     requested: null,
     authorized: settings.permissions?.mode === 'work',

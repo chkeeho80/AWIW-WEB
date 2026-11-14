@@ -2,7 +2,13 @@
 
 [AWIW](../README.md) · [English guides](README.en.md) · [한국어](synavique.md)
 
-SYNAVIQUE is a shared conversation room inside AWIW. You bring **Codex** and **Claude** into one chat, ask either one or both, and keep the replies, sources, and tool activity together on your PC.
+SYNAVIQUE is a conversation room inside AWIW. Select **Codex**, **Claude**, **Grok**, or **Gemini**, and keep replies and tool activity on your PC. **Both** and automatic cross replies still use Codex and Claude only.
+
+Grok uses the official Grok Build CLI (`grok`). Personal Google accounts use the official Antigravity CLI (`agy`), following Google's migration from Gemini CLI. Use an existing personal account login; API keys and cloud billing are not used as a fallback. Model access and credits depend on the provider account. Gemini's picker shows Gemini models reported by that account.
+
+In **Participants**, **Sign in** opens the official CLI sign-in window for the selected service. Complete any browser/terminal consent there; AWIW does not collect passwords or authorization codes. Account state is checked again after the window closes. An installed CLI is required; this button does not install software or sign out another account. Finish current SYNAVIQUE replies before signing in.
+
+Grok and Gemini initially support individual text/image conversations, saved room-history continuation, model/reasoning selection, cancellation and per-call AWIW tool approval. Their native file writes and shell commands remain disabled in planning mode. They do not participate in automatic discussion. Percentage quota reporting is currently available only for Codex and Claude; missing quota is not zero remaining. New providers always ask before an AWIW tool call in this first integration, including when another provider uses remembered room approvals.
 
 Ordinary conversations also receive the running app's common AWIW connection. Ask either AI to use Image Composer, browse assets or perform another available AWIW task. It discovers the same app functions used by the ChatGPT connection and checks that the connection is ready before sending your message. Existing native MCP/plugin configuration stays unchanged. Isolated automatic review replies retain their separate read-only restrictions.
 
@@ -15,12 +21,12 @@ Images, videos and audio selected by Codex or Claude through the current app con
 If your installed Codex supports native image generation, ask it to **generate with GPT Image**. Completed images are preserved separately in that conversation and displayed in the reply. This uses your Codex subscription without adding an API key. Conversation copies are separate from automatic registration in the image library. Each reply supports up to 24 previews; video/audio files are limited to 128MiB each and native generated images to 20MiB. Arbitrary external URLs, local paths and MCP HTML are not executed.
 
 > [!NOTE]
-> SYNAVIQUE does not provide its own AI or its own sign-in. It runs the official **Codex CLI** and **Claude Code** that are already installed and signed in on your computer, using your own subscriptions. Requests go to those providers and use their usage limits.
+> SYNAVIQUE runs the official installed CLIs with your personal accounts. The sign-in button launches each provider's own login; AWIW does not manage provider credentials. Requests use the provider account's limits.
 
 ## Before you start
 
 1. Install the official [Codex CLI](https://developers.openai.com/codex/cli) and [Claude Code](https://code.claude.com/docs/en/setup) on your PC, following their installation and sign-in instructions. You can use just one of them.
-2. Sign in to each CLI with your own subscription account. Do this outside AWIW; SYNAVIQUE has no provider sign-in window or provider-token management screen. Existing MCP and plugin connections stay managed by the native CLIs.
+2. Sign in with your own personal subscription account. **Participants → Sign in** opens the official CLI login window. Existing MCP and plugin credentials remain managed by the native CLIs.
 3. Start AWIW and open **SYNAVIQUE**.
 4. Check the **Participants** cards on the right; on narrow screens, open them with **Settings & notes**. Green means a subscription sign-in was confirmed, red means sign-in is required, and gray means the status is unknown or still being checked. After you install or sign in, press **Refresh status**.
 
@@ -30,7 +36,7 @@ If a CLI is installed somewhere unusual, enter its full path in the room's **Set
 
 1. Create a conversation.
 2. Open **Settings & notes** and check the **project folder**, any extra folders, and **Work permissions**. A new room is **read-only**.
-3. Choose who should answer: **Codex**, **Claude**, or **Both**.
+3. Choose **Codex**, **Claude**, **Grok**, **Gemini**, or **Both** (Codex and Claude).
 4. Type your message and send it.
 
 You can also start a message with `@codex`, `@claude`, or `@both` to choose the first responder.

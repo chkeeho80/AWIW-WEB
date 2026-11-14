@@ -184,6 +184,7 @@ async function providerCatalog(id, { commands = {}, cwd, signal, mode }) {
   if (signal?.aborted) return { ...base, message: 'Model catalog lookup was cancelled.' };
   const auth = await inspectProvider(id, { command: commands[id], cwd, signal });
   if (!auth.installed) return { ...base, status: 'unavailable', message: 'The native CLI is not installed.' };
+  if (auth.authenticated && ['grok', 'gemini'].includes(id)) return {...base,...auth.catalog,source:'native-acp',status:'ready',message:'Models reported by your personal account CLI.'};
   if (!auth.authenticated) return { ...base, status: 'auth_required', message: 'A native CLI subscription login is required to query model choices.' };
   try {
     const spec = resolveProviderCommand(id, commands[id]);
@@ -195,6 +196,6 @@ async function providerCatalog(id, { commands = {}, cwd, signal, mode }) {
 }
 
 export async function inspectModelCatalog({ commands = {}, cwd, signal, mode = 'read' } = {}) {
-  const providers = await Promise.all(['codex', 'claude'].map(id => providerCatalog(id, { commands, cwd, signal, mode })));
+  const providers = await Promise.all(['codex', 'claude', 'grok', 'gemini'].map(id => providerCatalog(id, { commands, cwd, signal, mode })));
   return { providers, checkedAt: new Date().toISOString() };
 }
