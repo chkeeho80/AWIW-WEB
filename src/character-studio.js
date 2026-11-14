@@ -681,9 +681,11 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     catch{if(usedIn.characterId===id){usedIn.rows=[];if(visible())paintResults();}}
   }
   async function coverCall(body){const response=await fetcher('/api/canvas/covers',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,...body})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data?.error?.message||tr('generationFailed'));return data;}
+  // What the server says this character's display pictures are, taken in at once (the shared copy catches up on its own).
+  function applyCovers(data){const draft=current();if(!draft||data?.characterId!==draft.id)return;if(Array.isArray(data.covers)&&data.covers.length)draft.covers=data.covers;else delete draft.covers;if(data.coverId)draft.coverId=data.coverId;else delete draft.coverId;}
   async function watchCovers(id){
     for(;coverState.characterId===id&&coverState.running;){await new Promise(resolve=>setTimeout(resolve,4000));
-      try{const data=await (await fetcher('/api/canvas/covers?characterId='+encodeURIComponent(id),{headers:{'X-AWIW-Request':'1'}})).json();coverState.made=data.making?.made||0;
+      try{const data=await (await fetcher('/api/canvas/covers?characterId='+encodeURIComponent(id),{headers:{'X-AWIW-Request':'1'}})).json();coverState.made=data.making?.made||0;applyCovers(data);
         if(data.making?.status!=='running'){coverState.running=false;if(data.making?.status==='failed')coverState.error=data.making.error||'';await sync.loadLatest?.().catch(()=>{});}}catch{coverState.running=false;}
       if(visible())paintResults();}
   }
@@ -993,7 +995,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(name==='auto-references')return autoReferences();
     if(name==='cover-theme'){coverState.theme=node.dataset.value;paintResults();return;}
     if(name==='cover-make'){coverState.error='';try{await coverCall({theme:coverState.theme,environmentId:effectiveEnvironment(current())});coverState.running=true;coverState.made=0;paintResults();void watchCovers(current().id);}catch(error){coverState.error=error.message;paintResults();}return;}
-    if(name==='cover-use'){try{await coverCall({use:node.dataset.id||''});await sync.loadLatest?.().catch(()=>{});}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}
+    if(name==='cover-use'){try{applyCovers(await coverCall({use:node.dataset.id||''}));await sync.loadLatest?.().catch(()=>{});}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}
     // Two views laid over each other (a slider fades between them): does the body line up.
     if(name==='review-overlay'||name==='review-overlay-pick'){
       const draft=currentView(),roles=[...CHARACTER_BASE_REFERENCE_ROLES,...CHARACTER_BODY_REFERENCE_ROLES].filter(role=>draft.references[role]),dialog=host.querySelector('[data-cs-inspect]');if(roles.length<2)return;
