@@ -49,6 +49,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false,versionFocusId='',editOpening=false,home=true,pendingOpenId='',presentationEpoch=0,reviewRole='',entryInitialized=false;
   const jobWaiters=new Map(),appliedEditTokens=new Set();
   let viewStep=null;
+  let faceWay={spread:false,models:[...CHARACTER_RECIPE_IDS]},candidateRun=null,candidateLook='';
   let looking={role:'',assetId:''};const tryScores=new Map();
   const loraPresentations=new Map(),loraAttempted=new Set(),loraDetails=new Map(),loraLoads=new Map();
   const profilePanel=createWorkbenchRegionPanel({key:'character-profile',label:()=>ex('profile'),defaultWidth:300,min:280,max:440,maxRatio:.38,collapsible:false});
@@ -408,10 +409,10 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     const draft=current(),locked=Boolean(draft.canonicalId),ready=Boolean(!loading&&recipe()?.available&&effectiveEnvironment(draft));
     const status=loading?tr('loading'):ready?'Ready':tr('setupNeeded');
     return `<header class="cs-pane-heading cs-model-heading"><h2>${esc(tr('imageModel'))}</h2><span class="creation-model-readiness" data-ready="${ready}" role="status">${esc(status)}</span>${renderComposerIconButton({icon:'sliders-horizontal',label:tr('modelSettings'),className:'cs-model-settings-toggle',attributes:'data-cs-action="model-settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="cs-model-settings-dialog"'})}</header>
-      <div class="cs-generation-scroll"><section class="cs-generation-settings"><label class="field cs-model-selector"><span class="sr-only">${esc(tr('model'))}</span><select data-cs-recipe${busy()||locked?' disabled':''}>${CHARACTER_RECIPE_IDS.map(id=>{const r=catalog?.recipes?.find(row=>row.id===id);return `<option value="${id}"${id===draft.candidateRecipeId?' selected':''}${r&&!r.available?' disabled':''}>${esc(r?.name||tr('model_'+id))}${r&&!r.available?' · '+esc(tr('unavailable')):''}</option>`;}).join('')}</select></label>
+      <div class="cs-generation-scroll"><section class="cs-generation-settings">${locked?'':`<div class="cs-face-way" role="group" aria-label="${esc(tr('faceWay'))}"><span>${esc(tr('faceWay'))}</span><div class="cs-face-way-options"><button type="button" data-cs-action="face-way" data-value="one" aria-pressed="${!faceWay.spread}"${candidateRun?' disabled':''}>${esc(tr('faceWayOne'))}</button><button type="button" data-cs-action="face-way" data-value="many" aria-pressed="${faceWay.spread}"${candidateRun?' disabled':''}>${esc(tr('faceWayMany'))}</button></div>${faceWay.spread?`<div class="cs-face-models">${CHARACTER_RECIPE_IDS.map(id=>{const r=catalog?.recipes?.find(row=>row.id===id),on=faceWay.models.includes(id);return `<button type="button" data-cs-action="face-model" data-value="${id}" aria-pressed="${on}"${candidateRun||r&&!r.available?' disabled':''}>${esc(r?.name||tr('model_'+id))}</button>`;}).join('')}</div>`:''}</div>`}<label class="field cs-model-selector"${faceWay.spread&&!locked?' hidden':''}><span class="sr-only">${esc(tr('model'))}</span><select data-cs-recipe${busy()||locked?' disabled':''}>${CHARACTER_RECIPE_IDS.map(id=>{const r=catalog?.recipes?.find(row=>row.id===id);return `<option value="${id}"${id===draft.candidateRecipeId?' selected':''}${r&&!r.available?' disabled':''}>${esc(r?.name||tr('model_'+id))}${r&&!r.available?' · '+esc(tr('unavailable')):''}</option>`;}).join('')}</select></label>
       ${sizeFields('candidate')}${loraFields('candidate')}</section>
       <section class="cs-prompt"><div class="cs-prompt-heading"><label for="cs-candidate-prompt" title="${esc(tr('candidatePromptHelp'))}">${esc(tr('candidatePromptLabel'))}</label><div class="cs-prompt-tools">${workButton('reset-candidate-prompt',tr('resetViewPrompt'),'rotate-ccw',busy()||locked)}${workButton('copy-prompt',tr('copyPrompt'),'copy')}</div></div><textarea id="cs-candidate-prompt" aria-label="${esc(tr('candidateEditablePrompt'))}" title="${esc(tr('candidatePromptHelp'))}" rows="6" maxlength="8000" data-cs-candidate-prompt${busy()||locked?' disabled':''}>${esc(characterCandidatePrompt(draft))}</textarea></section></div>
-      ${inDialog?'':`<footer class="cs-setup-footer">${connectionError?`<p class="cs-error">${esc(connectionError)}</p>`:''}${button('generate',tr(loading?'loading':'generate'),{primary:true,iconName:'sparkles',disabled:readOnly||loading||busy()||!recipe()?.available||!effectiveEnvironment(draft)})+button('assets',tr('fromAssets'),{iconName:'folder-open',disabled:loading||busy()})}</footer>`}`;
+      ${inDialog?'':`<footer class="cs-setup-footer">${connectionError?`<p class="cs-error">${esc(connectionError)}</p>`:''}${candidateRun?`<p class="cs-face-run" role="status">${esc(tr('faceRunning',{done:candidateRun.done,total:candidateRun.total}))}</p>`+button('candidates-stop',tr('faceStop'),{iconName:'square',disabled:candidateRun.stopped}):button('generate',loading?tr('loading'):tr('generateFaces',{count:faceWay.spread?faceWay.models.length:3}),{primary:true,iconName:'sparkles',disabled:readOnly||loading||busy()||!recipe()?.available||!effectiveEnvironment(draft)})}${button('assets',tr('fromAssets'),{iconName:'folder-open',disabled:loading||busy()})}</footer>`}`;
   }
   function originalSettingsView(){
     return `<header><h2 id="cs-original-settings-title">${esc(tr('originalGenerationSettings'))}</h2>${workButton('close-original-settings',tr('close'),'x')}</header><div class="cs-model-settings-body cs-original-settings-body">${generationView({inDialog:true})}</div><footer>${button('close-original-settings',tr('done'))}</footer>`;
@@ -438,6 +439,14 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       ${!confirmed&&draft.candidates.length>1?`<div class="cs-candidate-strip" role="group" aria-label="${esc(tr('candidateList'))}">${draft.candidates.map((item,index)=>`<button type="button" data-cs-action="preview" data-id="${esc(item.assetId)}" aria-label="${esc(tr('candidateNumber',{number:index+1}))}" aria-pressed="${item.assetId===row?.assetId}"><img src="${esc(imageUrl(item))}" alt="" loading="lazy"><span>${esc(item.assetId===draft.canonicalId?tr('canonical'):String(index+1))}</span></button>`).join('')}</div>`:''}
       ${draft.candidates.length?`<div class="cs-result-actions">${confirmed?'<span class="cs-confirmed-identity" aria-label="'+esc(tr('canonicalSelected'))+'" title="'+esc(tr('canonicalSelected'))+'">'+icon('check')+'</span>':draft.parentId&&draft.canonicalId&&row?.assetId!==draft.canonicalId?button('use-baseline',ex('useRepresentative'),{primary:true,iconName:'check',disabled:busy()||readOnly||!row,attributes:'data-id="'+esc(row?.assetId)+'"'}):button('confirm',tr(row?.assetId===draft.canonicalId?'canonicalSelected':'confirmFace'),{primary:true,iconName:'check',disabled:busy()||Boolean(draft.canonicalId)||!row})}${confirmed&&archived.length?`<a class="cs-candidate-history-link" href="${esc(assetUrl(archived[0].assetId))}" aria-label="${esc(tr('candidateArchive',{count:archived.length}))}" title="${esc(tr('candidateArchive',{count:archived.length}))}">${icon('history')}<span>${archived.length}</span></a>`:''}${row?assetLink(row.assetId,tr('openCharacterAssets')):''}</div>`:''}`;
   }
+  // A face candidate seen large, with the others a step away; choosing it happens only here.
+  function openCandidateLook(){
+    const draft=currentView(),rows=draft.candidates.filter(row=>!row.versionSource),at=rows.findIndex(row=>row.assetId===candidateLook),dialog=host?.querySelector('[data-cs-inspect]');if(at<0||!dialog)return;
+    const row=rows[at],variant=Boolean(draft.parentId&&draft.canonicalId),chosen=row.assetId===draft.canonicalId,canChoose=variant?!chosen:!draft.canonicalId;
+    const choose=chosen?'<span class="cs-candidate-chosen">'+icon('check')+esc(tr('canonicalSelected'))+'</span>':button(variant?'use-baseline':'confirm',variant?ex('useRepresentative'):tr('confirmFace'),{primary:true,disabled:busy()||readOnly||!canChoose,iconName:'check',attributes:'data-id="'+esc(row.assetId)+'"'});
+    dialog.innerHTML='<header><h2>'+esc(tr('candidateList'))+(row.recipeName?' · '+esc(row.recipeName):'')+' · '+(at+1)+' / '+rows.length+'</h2>'+button('close-inspect',tr('close'),{iconName:'x'})+'</header><div class="cs-look-stage">'+(rows.length>1?button('candidate-look-move','‹',{attributes:'data-value="-1" aria-label="'+esc(tr('lookPrev'))+'"'}):'')+'<img src="'+esc(imageUrl(row))+'" alt="'+esc(tr('candidateNumber',{number:at+1}))+'">'+(rows.length>1?button('candidate-look-move','›',{attributes:'data-value="1" aria-label="'+esc(tr('lookNext'))+'"'}):'')+'</div><footer class="cs-look-foot"><p class="cs-muted">'+esc(tr(draft.canonicalId?'lookChosenNote':'lookChooseNote'))+'</p>'+choose+'</footer>';
+    if(!dialog.open)dialog.showModal();
+  }
   function candidateGridView(){
     const draft=currentView(),cards=draft.candidates.map((row,index)=>{
       const label=tr('candidateNumber',{number:index+1}),source=Boolean(row.versionSource),variant=Boolean(draft.parentId&&draft.canonicalId),canChoose=variant?row.assetId!==draft.canonicalId:!draft.canonicalId;
@@ -445,7 +454,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       const choose=button(variant?'use-baseline':'confirm',variant?ex('useRepresentative'):tr('confirmFace'),{primary:true,disabled:busy()||readOnly||source||!canChoose,iconName:'check',attributes:'data-id="'+esc(row.assetId)+'" title="'+esc((variant?ex('useRepresentative'):tr('confirmFace'))+' · '+label)+'"'});
       const assetUrl='#assets/characters?'+new URLSearchParams({character:draft.id,asset:row.assetId});
       const chosen=row.assetId===draft.canonicalId;
-      return '<article class="cs-candidate-card'+(chosen?' is-chosen':'')+'" data-candidate-id="'+esc(row.assetId)+'"><button type="button" class="cs-candidate-image" data-cs-action="inspect-candidate" data-id="'+esc(row.assetId)+'" aria-label="'+esc(tr('viewLarger')+' · '+label)+'" title="'+esc(tr('viewLarger')+' · '+label)+'"><img src="'+esc(imageUrl(row))+'" alt="'+esc(label)+'" loading="lazy"></button><div class="cs-candidate-caption"><strong>'+esc(label)+'</strong><small title="'+esc(metadata)+'">'+esc(metadata)+'</small></div><div class="cs-candidate-actions">'+(chosen&&!variant?'<span class="cs-candidate-chosen">'+icon('check')+esc(tr('canonicalSelected'))+'</span>':choose)+'<a class="button composer-icon-button cs-identity-asset-link" href="'+esc(assetUrl)+'" aria-label="'+esc(tr('openCharacterAssets'))+'" title="'+esc(tr('openCharacterAssets'))+'">'+icon('arrow-up-right')+'</a></div></article>';
+      return '<article class="cs-candidate-card'+(chosen?' is-chosen':'')+'" data-candidate-id="'+esc(row.assetId)+'"><button type="button" class="cs-candidate-image" data-cs-action="candidate-look" data-id="'+esc(row.assetId)+'" aria-label="'+esc(tr('viewLarger')+' · '+label)+'" title="'+esc(tr('viewLarger')+' · '+label)+'"><img src="'+esc(imageUrl(row))+'" alt="'+esc(label)+'" loading="lazy">'+(row.recipeName&&!source?'<span class="cs-candidate-model">'+esc(row.recipeName)+'</span>':'')+'</button><div class="cs-candidate-caption"><strong>'+esc(label)+'</strong><small title="'+esc(metadata)+'">'+esc(metadata)+'</small></div><div class="cs-candidate-actions">'+(chosen&&!variant?'<span class="cs-candidate-chosen">'+icon('check')+esc(tr('canonicalSelected'))+'</span>':variant?choose:button('candidate-look',tr('lookLarger'),{iconName:'scan',attributes:'data-id="'+esc(row.assetId)+'"'}))+'<a class="button composer-icon-button cs-identity-asset-link" href="'+esc(assetUrl)+'" aria-label="'+esc(tr('openCharacterAssets'))+'" title="'+esc(tr('openCharacterAssets'))+'">'+icon('arrow-up-right')+'</a></div></article>';
     }).join('');
     return '<section class="cs-candidates-pane" aria-label="'+esc(tr('candidateList'))+'"><header class="cs-candidates-heading"><h3>'+esc(tr('candidateList'))+'</h3></header><div class="cs-candidates-scroll">'+(cards?'<div class="cs-candidate-grid">'+cards+'</div>':'<div class="cs-candidate-empty"><div class="cs-empty"><span class="cs-empty-icon" aria-hidden="true">'+icon('image')+'</span><h3>'+esc(tr('emptyTitle'))+'</h3><p>'+esc(tr('emptyHelp'))+'</p></div></div>')+'</div></section>';
   }
@@ -695,7 +704,19 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     draft.jobs.push(job);paint();if(!await persist({immediate:true})){draft.jobs=draft.jobs.filter(row=>row!==job);sync.stage?.(structuredClone(collection));paint();throw new Error(tr('saveError'));}
     try{if(!visible())throw new Error(tr('requestPaused'));const result=await api.generateCandidate(job.environmentId,{requestId:job.requestId,settings,characterContext:characterGenerationOutputContext(draft,job),name:'Character Studio · '+named(draft)},{owner:job.owner});job.promptId=result.promptId||'';job.status=result.status==='failed'?'failed':'running';}
     catch(error){job.status=error.uncertain?'uncertain':'failed';job.error=error.message;toast(error.message,{kind:'error'});}
-    await persist({immediate:true});paintStatus();schedule();
+    await persist({immediate:true});paintStatus();schedule();return job;
+  }
+  // Face candidates made in one go: three from the chosen model (quick), or one from each model turned on (each has to be
+  // loaded in turn, so it takes minutes). The same choice the Director canvas offers for a new character.
+  async function runCandidates(){
+    if(readOnly||busy()||!current()||current().canonicalId||loading||candidateRun)return;
+    const draft=current(),models=faceWay.spread?CHARACTER_RECIPE_IDS.filter(id=>faceWay.models.includes(id)&&catalog?.recipes?.find(row=>row.id===id)?.available):[draft.candidateRecipeId,draft.candidateRecipeId,draft.candidateRecipeId];
+    if(!models.length)throw new Error(tr('faceWayNone'));
+    const first=draft.candidateRecipeId;candidateRun={total:models.length,done:0,stopped:false};paint();
+    try{for(const model of models){if(candidateRun.stopped||current()?.id!==draft.id||draft.canonicalId)break;
+        draft.candidateRecipeId=model;let job=null;try{job=await submitCandidate();if(job)await waitForJob(job);}catch(error){if(job)toast(error.message,{kind:'error'});}
+        candidateRun.done+=1;paint();}}
+    finally{if(faceWay.spread&&!draft.canonicalId)draft.candidateRecipeId=first;candidateRun=null;persist();if(visible())paint();}
   }
   async function submitReference(role,{requestId=crypto.randomUUID(),queued=false,signal,retainedJob}={}) {
     if(readOnly||(queued?nativeBusy()||!sharedReady:busy())||!referenceIdentityReady()||!CHARACTER_REFERENCE_ROLES.includes(role))return;
@@ -852,7 +873,12 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       const saved=transient||await persist({immediate:true,touch:false,touchId:target.id});if(!openedDefault){if(active)await refresh();else paint();}
       if(!saved)throw new Error(storageError||tr('sharedSaveError'));if(name==='delete')toast(workText('deleted'));return;
     }
-    if(name==='generate')return submitCandidate();
+    if(name==='generate')return runCandidates();
+    if(name==='candidates-stop'){if(candidateRun)candidateRun.stopped=true;paint();return;}
+    if(name==='face-way'){faceWay.spread=node.dataset.value==='many';paint();return;}
+    if(name==='face-model'){const id=node.dataset.value,next=faceWay.models.includes(id)?faceWay.models.filter(row=>row!==id):[...faceWay.models,id];if(next.length){faceWay.models=next;paint();}return;}
+    if(name==='candidate-look'){candidateLook=node.dataset.id||'';return openCandidateLook();}
+    if(name==='candidate-look-move'){const rows=currentView().candidates.filter(row=>!row.versionSource),at=rows.findIndex(row=>row.assetId===candidateLook);if(at<0)return;candidateLook=rows[(at+Number(node.dataset.value)+rows.length)%rows.length].assetId;return openCandidateLook();}
     if(name==='assets'){sourceTarget='';sourceSelection++;return sourcePicker.openAssets();}
     if(name==='choose-baseline'){if(!current()?.parentId||readOnly)return;sourceTarget='baseline';sourceSelection++;return sourcePicker.openAssets();}
     if(name==='use-baseline')return promoteBaseline(node.dataset.id);
@@ -869,6 +895,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       persist();host.querySelector('[data-cs-inspect]').close();paintResults();return;
     }
     if(name==='confirm'){
+      if(host.querySelector('[data-cs-inspect]')?.open)host.querySelector('[data-cs-inspect]').close();
       if(current().canonicalId)return;const row=node.dataset.id?current().candidates.find(item=>item.assetId===node.dataset.id):selectedRow();if(!row)return;selectedAsset=row.assetId;if(row.appearance)current().appearance={...row.appearance};current().canonicalId=row.assetId;current().references.front={...row,approved:true};persist();paint();return;
     }
     if(name==='approve'||name==='unapprove'){const row=currentView().references[node.dataset.role];if(row&&CHARACTER_REFERENCE_ROLES.includes(node.dataset.role)){current().references[node.dataset.role].approved=name==='approve';persist();paintResults();}return;}
