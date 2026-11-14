@@ -3,7 +3,8 @@ import { identifier } from './tool-support.mjs';
 import { mediaAssetIds } from './media-results.mjs';
 import { civitaiImageIds, civitaiResultId, mediaItemId } from './media-identities.mjs';
 
-const text = max => z.string().max(max).regex(/^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/);
+// Hex escapes preserve the same controls rule in both JS and Go/RE2 clients.
+const text = max => z.string().max(max).regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$/);
 export const presentationSchema = z.strictObject({
   title: text(160).optional(), description: text(3000).optional(),
   groups: z.array(z.strictObject({ title: text(160).optional(), description: text(2000).optional(),

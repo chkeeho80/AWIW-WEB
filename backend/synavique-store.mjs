@@ -1,3 +1,4 @@
+import { SYNAVIQUE_PROVIDERS } from '../src/synavique-provider-ids.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir } from 'node:fs/promises';
 import { resolve, isAbsolute } from 'node:path';
@@ -14,9 +15,9 @@ export function defaultSettings(projectPath = '') {
   return {
     projectPath,
     editAgent: 'auto',
-    models: { codex: '', claude: '' },
-    reasoning: { codex: '', claude: '' },
-    commands: { codex: '', claude: '' },
+    models: { codex: '', claude: '', grok: '', gemini: '' },
+    reasoning: { codex: '', claude: '', grok: '', gemini: '' },
+    commands: { codex: '', claude: '', grok: '', gemini: '' },
     permissions: { mode: 'read', web: true, allowedDirectories: [], commands: [], mcpTools: [], appApproval: 'ask' },
   };
 }
@@ -54,7 +55,7 @@ export function normalizeSettings(value = {}, previous = defaultSettings()) {
   for (const group of ['models', 'commands', 'reasoning']) {
     if (!(group in value)) continue;
     if (!value[group] || typeof value[group] !== 'object' || Array.isArray(value[group])) throw synaviqueError('AI 설정을 확인해 주세요.');
-    for (const provider of ['codex', 'claude']) {
+    for (const provider of SYNAVIQUE_PROVIDERS) {
       if (!(provider in value[group])) continue;
       const label = group === 'models' ? '모델' : group === 'reasoning' ? '추론 단계' : 'CLI 경로';
       const entry = shortString(value[group][provider], label, group === 'models' ? 150 : group === 'reasoning' ? 80 : 2000);
@@ -200,11 +201,11 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   // Read only recorded participation and the latest user's exact run mode.
   // Old assistant metadata normalized multiple behaviors to "mention", so it
   // cannot identify the mode that a historical user actually chose.
-  const roomSummaryColumns = `(SELECT group_concat(DISTINCT p.provider) FROM messages p WHERE p.room_id=r.id AND p.role='assistant' AND p.provider IN ('codex','claude')) provider_ids,
+  const roomSummaryColumns = `(SELECT group_concat(DISTINCT p.provider) FROM messages p WHERE p.room_id=r.id AND p.role='assistant' AND p.provider IN ('codex','claude','grok','gemini')) provider_ids,
     (SELECT u.execution FROM messages u WHERE u.room_id=r.id AND u.role='user' ORDER BY u.seq DESC LIMIT 1) last_request_execution`;
   function roomSummary(row) {
     const request = decode(row.last_request_execution), present = new Set((row.provider_ids || '').split(','));
-    return { providerIds: ['codex', 'claude'].filter(id => present.has(id)),
+    return { providerIds: SYNAVIQUE_PROVIDERS.filter(id => present.has(id)),
       lastFollowupMode: request?.followupVersion >= 3 && request.automaticLimit > 0 && ['discussion', 'review', 'mention'].includes(request.followupMode) ? request.followupMode : null };
   }
   const roomFrom = row => row && ({
@@ -457,7 +458,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       db.prepare('UPDATE rooms SET title=?,note=?,settings=?,updated_at=? WHERE id=?').run(
         title || '새로운 대화', note, JSON.stringify(settings), new Date().toISOString(), id,
       );
-      if (changed) for (const provider of ['codex', 'claude']) {
+      if (changed) for (const provider of SYNAVIQUE_PROVIDERS) {
         if (provider !== 'codex' && settingsFingerprint(settings, provider) !== settingsFingerprint(room.settings, provider)) {
           sessionReset = true;
           db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(id, provider);

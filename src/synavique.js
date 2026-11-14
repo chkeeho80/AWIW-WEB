@@ -11,7 +11,8 @@ import { consumeHomeChatDraft, homeConversationId } from './home-dashboard-actio
 import { attachmentLimits, attachmentAccept, inspectAttachmentFile, readAttachmentChunk, attachmentChunkBase64, attachmentMediaURL, executionContextSummary, isRoomHistoryContinuation } from './synavique-materials-ui.js';
 
 const API = '/api/synavique';
-const PROVIDERS = ['codex', 'claude'];
+import { SYNAVIQUE_PROVIDERS, SYNAVIQUE_PEERS, synaviqueProviderName, synaviqueProviderMark } from './synavique-provider-ids.js';
+const PROVIDERS = SYNAVIQUE_PROVIDERS;
 const FOLLOWUP_MODES = ['discussion', 'review', 'mention'];
 const VIEW_PREFERENCES_KEY = 'awiw.synavique.view.v1';
 function readViewPreferences() {
@@ -22,7 +23,7 @@ function readViewPreferences() {
       target: PROVIDERS.includes(value?.target) || value?.target === 'both' ? value.target : 'both' };
   } catch { return { autoScroll: true, review: false, automaticLimit: 1, target: 'both', followupMode: 'discussion' }; }
 }
-const providerName = id => id === 'codex' ? 'Codex' : id === 'claude' ? 'Claude' : 'SYNAVIQUE';
+const providerName = synaviqueProviderName;
 const string = value => typeof value === 'string' ? value : '';
 const lines = value => [...new Set(string(value).split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
 const folderKey = value => {
@@ -39,8 +40,8 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ 
 const normalizeSettings = value => ({
   projectPath: string(value?.projectPath),
   editAgent: PROVIDERS.includes(value?.editAgent) ? value.editAgent : 'auto',
-  models: { codex: string(value?.models?.codex), claude: string(value?.models?.claude) },
-  reasoning: { codex: string(value?.reasoning?.codex), claude: string(value?.reasoning?.claude) },
+  models: Object.fromEntries(PROVIDERS.map(id => [id, string(value?.models?.[id])])),
+  reasoning: Object.fromEntries(PROVIDERS.map(id => [id, string(value?.reasoning?.[id])])),
   permissions: {
     mode: value?.permissions?.mode === 'work' ? 'work' : 'read', web: value?.permissions?.web !== false,
     appApproval: appApprovalValue(value?.permissions?.appApproval),
@@ -48,7 +49,7 @@ const normalizeSettings = value => ({
     commands: Array.isArray(value?.permissions?.commands) ? value.permissions.commands.filter(item => typeof item === 'string') : [],
     mcpTools: Array.isArray(value?.permissions?.mcpTools) ? value.permissions.mcpTools.filter(item => typeof item === 'string') : [],
   },
-  commands: { codex: string(value?.commands?.codex), claude: string(value?.commands?.claude) },
+  commands: Object.fromEntries(PROVIDERS.map(id => [id, string(value?.commands?.[id])])),
 });
 
 function node(tag, className, text) {
@@ -133,6 +134,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   let loadingRooms = false, loadingRoom = false, checkingHealth = false, sending = false, saving = false, stopping = false;
   let roomError = '', healthError = '', listError = '', activity = '', streamState = '';
   let searchQuery = '', searchResults = [], searching = false, searchError = '', searchRevision = 0, roomRevision = 0, deltaRevision = 0;
+  let loginPending = null, loginPollTimer = null;
   let searchTimer, refreshTimer, fallbackTimer, highlightTimer, roomRefreshPending = false, roomRefreshAgain = false;
   let messageRenderTimer, lastStreamRender = 0, pendingFullRender = false;
   const dirtyMessageIds = new Set(), parentMessages = new Map(), detailRequests = new Map();
@@ -172,10 +174,12 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   const providerReady = id => provider(id)?.installed === true && provider(id)?.authenticated === true
     && !/api|third.party|console|bedrock|vertex|foundry/i.test(string(provider(id)?.authMode));
   function effectiveTarget() {
-    const mention = currentDraft().trim().match(/^@(codex|claude|both|둘다|둘\s*다)\s+/i);
+    const mention = currentDraft().trim().match(/^@(codex|claude|grok|gemini|both|둘다|둘\s*다)\s+/i);
     return mention ? /^둘/.test(mention[1]) ? 'both' : mention[1].toLowerCase() : target;
   }
-  const requiredProviders = () => effectiveTarget() === 'both' || review ? PROVIDERS : [effectiveTarget()];
+  const singleOnly = () => ['grok', 'gemini'].includes(effectiveTarget());
+  const automaticEnabled = () => review && !singleOnly();
+  const requiredProviders = () => effectiveTarget() === 'both' || automaticEnabled() ? SYNAVIQUE_PEERS : [effectiveTarget()];
   const isReady = () => requiredProviders().every(providerReady);
   const busy = () => sending || saving || quickSaving || Boolean(roomMutation) || Boolean(running) || Boolean(topics?.isRunning(selectedId));
   function notify(message, kind = 'success') { toast(message, { kind }); }
@@ -326,9 +330,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const form = refs.defaultsForm, value = name => string(form.elements.namedItem(name)?.value);
     const previous = normalizeSettings(defaultDraft);
     defaultDraft = { ...previous,
-      models: { codex: value('default-model-codex'), claude: value('default-model-claude') },
-      reasoning: { codex: value('default-reasoning-codex'), claude: value('default-reasoning-claude') },
-      commands: { codex: value('default-command-codex').trim(), claude: value('default-command-claude').trim() },
+      models: Object.fromEntries(PROVIDERS.map(id => [id, value('default-model-' + id)])),
+      reasoning: Object.fromEntries(PROVIDERS.map(id => [id, value('default-reasoning-' + id)])),
+      commands: Object.fromEntries(PROVIDERS.map(id => [id, value('default-command-' + id).trim()])),
       permissions: { ...previous.permissions, appApproval: appApprovalValue(value('default-appApproval')) } };
     defaultDirty = true; defaultError = ''; renderDefaults();
   }
@@ -577,14 +581,17 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       checking.classList.toggle('is-checking', usageLoading);
       checking.setAttribute('aria-hidden', String(!usageLoading));
       checking.title = tr('Checking usage…', '사용량 확인 중…');
-      const mark = node('span', 'synavique-participant-mark', id === 'codex' ? 'Cx' : 'Cl'); mark.setAttribute('aria-hidden', 'true');
+      const mark = node('span', 'synavique-participant-mark', synaviqueProviderMark(id)); mark.setAttribute('aria-hidden', 'true');
       const identity = node('div', 'synavique-participant-identity');
-      identity.append(node('strong', '', providerName(id)), node('small', 'synavique-cli-version', [item?.version ? `CLI ${item.version}` : tr('CLI not detected', 'CLI 미확인'), statusText(item)].join(' · ')));
+      identity.append(node('strong', '', providerName(id)), node('small', 'synavique-cli-version', [item?.plan || (item?.version ? `CLI ${item.version}` : tr('CLI not detected', 'CLI 미확인')), statusText(item)].join(' · ')));
       const state = node('span', 'synavique-participant-state'); state.hidden = true;
-      top.append(mark, identity, state, checking, indicator, login);
+      const signIn = actionButton('cli-login', tr('Sign in', '로그인'), 'synavique-cli-login', tr('Open the official CLI account sign-in window', '공식 CLI 계정 로그인 창 열기'));
+      signIn.dataset.provider = id; signIn.disabled = busy() || loginPending === id || !item?.installed;
+      if (loginPending === id) signIn.textContent = tr('Signing in…', '로그인 중…');
+      top.append(mark, identity, state, checking, indicator, login, signIn);
       const model = refs.quickButtons[id]; model.classList.add('synavique-participant-model');
       const modelLine = node('div', 'synavique-participant-model-line'); modelLine.append(node('span', 'synavique-participant-model-label', tr('Model · reasoning', '모델·추론')), model);
-      card.append(top, modelLine, usageRows(id));
+      card.append(top, modelLine); if (SYNAVIQUE_PEERS.includes(id)) card.append(usageRows(id));
       card.title = [string(item?.commandPath), string(item?.version) ? `${tr('CLI version', 'CLI 버전')}: ${item.version}` : '', string(item?.authMode) ? `${tr('Authentication', '인증')}: ${item.authMode}` : '', string(item?.message)].filter(Boolean).join('\n');
       refs.health.append(card);
     }
@@ -635,7 +642,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
         button.title = string(preview).slice(0, 500);
         const participants = node('span', 'synavique-room-providers');
         for (const provider of PROVIDERS.filter(value => Array.isArray(item.providerIds) && item.providerIds.includes(value))) {
-          const mark = node('span', 'synavique-room-provider', provider === 'codex' ? 'Cx' : 'Cl'); mark.dataset.provider = provider; mark.title = providerName(provider); mark.setAttribute('aria-label', providerName(provider)); participants.append(mark);
+          const mark = node('span', 'synavique-room-provider', synaviqueProviderMark(provider)); mark.dataset.provider = provider; mark.title = providerName(provider); mark.setAttribute('aria-label', providerName(provider)); participants.append(mark);
         }
         if (participants.childElementCount) meta.append(participants);
         if (FOLLOWUP_MODES.includes(item.lastFollowupMode)) meta.append(node('span', 'synavique-room-kind', followupLabel(item.lastFollowupMode)));
@@ -1088,7 +1095,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       let record = messageNodes.get(item.id);
       if (!record) {
         const article = node('article', 'synavique-message'); article.tabIndex = -1;
-        const avatar = node('span', 'synavique-message-avatar', item.role === 'user' ? 'U' : item.role === 'system' ? 'S' : item.provider === 'claude' ? 'Cl' : 'Cx'); avatar.setAttribute('aria-hidden', 'true');
+        const avatar = node('span', 'synavique-message-avatar', item.role === 'user' ? 'U' : item.role === 'system' ? 'S' : synaviqueProviderMark(item.provider)); avatar.setAttribute('aria-hidden', 'true');
         const heading = node('header', 'synavique-message-heading');
         const author = node('strong', 'synavique-message-author'), label = node('span', 'synavique-message-kind'), pass = node('span', 'synavique-message-pass'); pass.hidden = true;
         const turn = node('span', 'synavique-message-turn'); turn.hidden = true;
@@ -1237,7 +1244,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.runStatus.hidden = false;
     refs.runStatus.title = running ? refs.activity.textContent : tr('No AI reply is currently running.', '현재 실행 중인 AI 답변이 없습니다.');
     for (const provider of PROVIDERS) {
-      const state = refs.providerStatuses[provider], working = Boolean(running && activeProviders.includes(provider));
+      const state = refs.providerStatuses[provider]; state.root.hidden = !requiredProviders().includes(provider) && !activeProviders.includes(provider);
+      const working = Boolean(running && activeProviders.includes(provider));
       state.root.dataset.state = working ? 'working' : 'waiting'; state.dots.hidden = !working;
       state.label.textContent = `${providerName(provider)} ${working ? tr('Working', '작업 중') : tr('Waiting', '대기')}`;
     }
@@ -1525,24 +1533,25 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     renderInteractions();
     if (!refs.send) return;
     for (const button of refs.targets.querySelectorAll('[data-target]')) button.setAttribute('aria-pressed', String(button.dataset.target === target));
-    refs.review.checked = review;
-    refs.review.disabled = busy();
+    refs.review.checked = automaticEnabled();
+    refs.review.disabled = busy() || singleOnly();
     for (const button of refs.followupModes.children) {
-      const mode = button.dataset.mode; button.setAttribute('aria-pressed', String(mode === followupMode)); button.disabled = busy() || !supportsFollowupMode(mode);
+      const mode = button.dataset.mode; button.setAttribute('aria-pressed', String(mode === followupMode)); button.disabled = busy() || singleOnly() || !supportsFollowupMode(mode);
       button.title = supportsFollowupMode(mode) ? discussionDescription(mode) : tr('Restart the updated local server to use this conversation mode.', '업데이트된 로컬 서버를 재시작하면 이 방식을 사용할 수 있습니다.');
     }
-    refs.automaticLimit.value = String(automaticLimit); refs.automaticLimit.disabled = !review || busy();
+    refs.automaticLimit.value = String(automaticLimit); refs.automaticLimit.disabled = !automaticEnabled() || busy();
     refs.automaticLimit.title = discussionDescription();
     for (const option of refs.automaticLimit.options) option.textContent = option.value;
     for (const button of refs.targets.querySelectorAll('[data-target]')) button.disabled = busy();
-    refs.send.disabled = busy() || quickDirty || loadingRoom || Boolean(selectedId && !room) || (!currentDraft().trim() && !currentAttachments().length) || !isReady() || review && !supportsFollowupMode();
+    refs.send.disabled = busy() || quickDirty || loadingRoom || Boolean(selectedId && !room) || (!currentDraft().trim() && !currentAttachments().length) || !isReady() || automaticEnabled() && !supportsFollowupMode();
     refs.send.textContent = sending ? tr('Sending…', '보내는 중…') : tr('Send', '보내기');
     refs.stop.hidden = !running; refs.stop.disabled = stopping;
     refs.stop.textContent = stopping ? tr('Stopping…', '중지 중…') : tr('Stop', '중지');
     refs.composer.setAttribute('aria-busy', String(busy()));
     renderDraftAttachments();
     let help = tr('Enter to send · Shift+Enter for a new line', 'Enter로 보내기 · Shift+Enter로 줄바꿈');
-    if (review && !supportsFollowupMode()) help = tr('Restart the updated local server, or select Discussion to use the current server.', '업데이트된 서버를 재시작하거나 현재 서버에서 사용할 상호 논의를 선택하세요.');
+    if (singleOnly()) help = tr('Individual conversation · AWIW tools ask for approval. Native file edits and commands are not enabled yet.', '개별 대화 · AWIW 도구는 실행 전 확인합니다. CLI 파일 수정·명령 실행은 아직 지원하지 않습니다.');
+    else if (review && !supportsFollowupMode()) help = tr('Restart the updated local server, or select Discussion to use the current server.', '업데이트된 서버를 재시작하거나 현재 서버에서 사용할 상호 논의를 선택하세요.');
     else if (quickDirty) help = tr('Apply or cancel the pending model change before sending.', '모델 변경을 적용하거나 취소한 뒤 메시지를 보내세요.');
     else if (topics?.isRunning(selectedId)) help = tr('Finish or stop organizing points before sending a new message.', '논점 정리를 마치거나 중지한 뒤 새 메시지를 보내세요.');
     else if (saving) help = tr('Saving conversation settings…', '대화 설정을 저장하고 있습니다…');
@@ -1561,7 +1570,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       help = tr(`${who} · up to ${total} replies (${automaticLimit} automatic extra). The AIs can ask each other to check concrete points and finish early. The room file permission applies to every reply; native tool limits and both plan limits apply.`,
         `${who} · 답변 최대 ${total}개(자동 추가 ${automaticLimit}개). 서로 구체적인 확인을 요청하며 더할 내용이 없으면 한도 전에 끝납니다. 방의 파일 권한은 모든 답변에 적용하며 원본 도구 제한과 두 CLI 구독 한도를 따릅니다.`);
     }
-    const task = resolveTaskPolicy({ content: currentDraft(), target: effectiveTarget(), settings: normalizeSettings(room?.settings || defaultConfig?.defaults), automaticLimit: review ? automaticLimit : 0 });
+    const task = resolveTaskPolicy({ content: currentDraft(), target: effectiveTarget(), settings: normalizeSettings(room?.settings || defaultConfig?.defaults), automaticLimit: automaticEnabled() ? automaticLimit : 0 });
     const taskHelp = taskPermissionHint(task);
     if (running) {
       const activeHint = running.task ? taskPermissionHint(running.task) : tr('Task permissions unavailable', '작업 권한 정보 없음');
@@ -1617,11 +1626,11 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const value = name => string(form.elements.namedItem(name)?.value);
     settingDrafts.set(selectedId, { dirty: true, title: value('title'), note: value('note'), settings: {
       ...normalizeSettings(room.settings), projectPath: value('projectPath').trim(),
-      models: { codex: value('model-codex').trim(), claude: value('model-claude').trim() },
-      reasoning: { codex: value('reasoning-codex'), claude: value('reasoning-claude') },
+      models: Object.fromEntries(PROVIDERS.map(id => [id, value('model-' + id).trim()])),
+      reasoning: Object.fromEntries(PROVIDERS.map(id => [id, value('reasoning-' + id)])),
       permissions: { mode: value('mode') === 'work' ? 'work' : 'read', web: form.elements.namedItem('web').checked, appApproval: appApprovalValue(value('appApproval')),
         allowedDirectories: lines(value('allowedDirectories')), commands: lines(value('allowedCommands')), mcpTools: lines(value('mcpTools')) },
-      commands: { codex: value('command-codex').trim(), claude: value('command-claude').trim() },
+      commands: Object.fromEntries(PROVIDERS.map(id => [id, value('command-' + id).trim()])),
     } });
     refs.settingsStatus.textContent = tr('Unsaved changes', '저장하지 않은 변경 사항'); renderAiControls('room'); renderComposer();
   }
@@ -1983,15 +1992,15 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       // Existing workers understand bounded mention calls. Never fall back to
       // the old fixed-round review route while new server code awaits restart.
       const automatic = (roomConfig || defaultConfig)?.automaticConversation?.version >= 3
-        ? { automaticLimit: review ? automaticLimit : 0, followupMode }
-        : (roomConfig || defaultConfig)?.automaticConversation?.version >= 2 ? { automaticLimit: review ? automaticLimit : 0 }
+        ? { automaticLimit: automaticEnabled() ? automaticLimit : 0, followupMode }
+        : (roomConfig || defaultConfig)?.automaticConversation?.version >= 2 ? { automaticLimit: automaticEnabled() ? automaticLimit : 0 }
         : { review, reviewRounds: automaticLimit, followupMode: 'mention' };
       const data = await request(`/rooms/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { content, target, ...automatic, ...(attachmentIds.length ? { attachmentIds } : {}) } });
       if (!mounted(epoch)) return;
       drafts.delete(id); for (const item of attached) disposeAttachmentPreview(item); attachmentDrafts.delete(id);
       if (selectedId === id) {
         const streamedRun = running?.id === data.runId ? running : null;
-        refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, activeProviders: [], requestedProviders: data.requestedProviders || [], currentProvider: data.currentProvider || null, waitingProviders: data.waitingProviders || [], currentRound: 0, followupMode: review ? followupMode : null, automaticUsed: 0, automaticLimit: review ? automaticLimit : 0, editAgent: data.editAgent, task: data.task, ...streamedRun }; nearBottom = true;
+        refs.prompt.value = ''; resizePrompt(); deltaRevision++; running = { id: data.runId, providers: runProviders, activeProviders: [], requestedProviders: data.requestedProviders || [], currentProvider: data.currentProvider || null, waitingProviders: data.waitingProviders || [], currentRound: 0, followupMode: review ? followupMode : null, automaticUsed: 0, automaticLimit: automaticEnabled() ? automaticLimit : 0, editAgent: data.editAgent, task: data.task, ...streamedRun }; nearBottom = true;
         await refreshRoom({ latest: true }); refs.prompt.focus();
       }
       void refreshRooms();
@@ -2113,6 +2122,25 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
   }
   async function handleAction(button) {
     const action = button.dataset.synAction;
+    if (action === 'cli-login') {
+      const id = button.dataset.provider, epoch = lifecycle;
+      if (!PROVIDERS.includes(id) || busy() || loginPending) return;
+      loginPending = id; renderHealth();
+      try {
+        await request('/providers/' + id + '/login', {method:'POST',body:{}});
+        notify(tr('The CLI sign-in window is open. Complete sign-in there.', 'CLI 로그인 창을 열었습니다. 해당 창에서 계정 로그인을 완료하세요.'));
+        const poll = async () => {
+          if (!mounted(epoch)) return;
+          try {
+            const state = await request('/providers/' + id + '/login');
+            if (state.status === 'waiting') { loginPollTimer = setTimeout(poll, 1500); return; }
+            loginPending = null; await refreshHealth({refresh:true}); await loadDefaultConfig({refresh:true});
+          } catch { loginPending = null; renderHealth(); }
+        };
+        loginPollTimer = setTimeout(poll, 1500);
+      } catch (error) {loginPending = null; setError(error.message); renderHealth();}
+      return;
+    }
     if (action === 'load-earlier') return loadEarlier();
     if (action === 'settings-tab') { selectSettingsTab(button.dataset.tab); return; }
     if (action === 'retry-details') { const record = messageNodes.get(button.dataset.messageId); if (record) record.detailError = ''; return ensureMessageDetails(button.dataset.messageId); }
@@ -2178,7 +2206,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     }
     if (action === 'close-settings') { settingsOpen = false; updateLayout(); refs.settingsToggle.focus(); return; }
     if (action === 'rooms-toggle') { roomsOpen = !roomsOpen; updateLayout(); return; }
-    if (action === 'target') { target = button.dataset.target; saveViewPreferences(); renderComposer(); return; }
+    if (action === 'target') { target = button.dataset.target; if (singleOnly()) review = false; saveViewPreferences(); renderComposer(); return; }
     if (action === 'followup-mode') {
       if (!busy() && FOLLOWUP_MODES.includes(button.dataset.mode) && supportsFollowupMode(button.dataset.mode)) { followupMode = button.dataset.mode; review = true; saveViewPreferences(); }
       renderComposer(); return;
@@ -2428,8 +2456,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const logWrap = node('div', 'synavique-log-wrap'); refs.log = node('div', 'synavique-log'); refs.log.tabIndex = 0; refs.log.setAttribute('role', 'log'); refs.log.setAttribute('aria-label', tr('Shared conversation messages', '공동 대화 메시지')); refs.log.setAttribute('aria-live', 'off');
     refs.loadingRoom = node('p', 'synavique-loading', tr('Loading conversation…', '대화를 불러오는 중…')); refs.loadingRoom.setAttribute('role', 'status');
     refs.empty = node('div', 'synavique-welcome');
-    refs.empty.append(node('span', 'synavique-welcome-mark', 'S'), node('h3', '', tr('Bring two perspectives to one table.', '서로 다른 두 관점을 한자리에.')),
-      node('p', '', tr('Ask Codex or Claude directly, invite both, and let them ask each other for concrete checks within the automatic extra-reply limit.', 'Codex 또는 Claude에게 직접 묻거나 둘을 함께 초대해 보세요. 자동 추가 답변 한도 안에서 서로 필요한 확인을 요청하며 대화를 이어갑니다.')));
+    refs.empty.append(node('span', 'synavique-welcome-mark', 'S'), node('h3', '', tr('Choose your AI and start a conversation.', '함께할 AI를 선택하고 대화를 시작하세요.')),
+      node('p', '', tr('Chat with Codex, Claude, Grok or Gemini. Joint replies and automatic discussion use Codex and Claude.', 'Codex, Claude, Grok, Gemini를 개별 선택해 대화하세요. 함께 답변과 자동 대화는 Codex·Claude가 지원합니다.')));
     const hints = node('div', 'synavique-welcome-hints'); hints.append(node('span', '', tr('Choose who answers below', '아래에서 답변할 AI 선택')), node('span', '', tr('Set a project folder when needed', '필요할 때 프로젝트 폴더 지정')), node('span', '', tr('Return to saved conversations anytime', '저장한 대화에서 계속 이어가기'))); refs.empty.append(hints);
     refs.earlier = actionButton('load-earlier', tr('Load earlier messages', '이전 메시지 더 보기'), 'synavique-earlier'); refs.earlier.hidden = true;
     refs.messageList = node('div', 'synavique-messages'); refs.log.append(refs.loadingRoom, refs.empty, refs.earlier, refs.messageList);
@@ -2440,16 +2468,16 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     const toolbar = node('div', 'synavique-composer-toolbar'); refs.targets = node('div', 'synavique-targets'); refs.targets.setAttribute('role', 'group'); refs.targets.setAttribute('aria-label', tr('Who should answer?', '답변할 AI'));
     refs.targets.append(node('span', 'synavique-target-caption', tr('Reply to', '답변할 AI')));
     refs.quickScope = node('span', 'synavique-quick-scope'); refs.quickScope.id = 'synavique-quick-scope'; refs.quickButtons = {};
-    for (const id of ['codex', 'claude', 'both']) {
+    for (const id of [...PROVIDERS, 'both']) {
       const button = actionButton('target', id === 'both' ? tr('@Both', '@함께') : `@${providerName(id)}`, 'synavique-target'); button.dataset.target = id;
       if (id !== 'both') {
         button.setAttribute('aria-label', `@${providerName(id)}`);
-        const mark = node('span', 'synavique-target-mark', id === 'codex' ? 'Cx' : 'Cl'); mark.dataset.provider = id; mark.setAttribute('aria-hidden', 'true');
+        const mark = node('span', 'synavique-target-mark', synaviqueProviderMark(id)); mark.dataset.provider = id; mark.setAttribute('aria-hidden', 'true');
         button.replaceChildren(mark, node('span', '', providerName(id)));
       }
       if (id === 'both') {
         const marks = node('span', 'synavique-target-pair'); marks.setAttribute('aria-hidden', 'true');
-        for (const provider of PROVIDERS) { const mark = node('span', 'synavique-target-mark', provider === 'codex' ? 'Cx' : 'Cl'); mark.dataset.provider = provider; marks.append(mark); }
+        for (const provider of SYNAVIQUE_PEERS) { const mark = node('span', 'synavique-target-mark', synaviqueProviderMark(provider)); mark.dataset.provider = provider; marks.append(mark); }
         button.replaceChildren(marks, node('span', '', tr('@Both', '@함께'))); refs.targets.append(button); continue;
       }
       const seat = node('div', 'synavique-seat');
@@ -2622,7 +2650,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     roomConfigController?.abort(); defaultConfigController?.abort(); roomConfigRevision++; defaultConfigRevision++;
     commandCandidatesController?.abort(); commandCandidatesRevision++;
     events?.abort(); requestController?.abort(); searchController?.abort(); healthController?.abort(); healthRevision++; healthPending = null; healthCheckedAt = 0; picker.cancel(); closeStream();
-    clearTimeout(searchTimer); clearTimeout(highlightTimer); clearInterval(usageTimer); usageTimer = null;
+    clearTimeout(loginPollTimer); loginPending = null; clearTimeout(searchTimer); clearTimeout(highlightTimer); clearInterval(usageTimer); usageTimer = null;
     loadingRooms = false; loadingRoom = false; checkingHealth = false; sending = false; saving = false; stopping = false; composition = false; exporting = false;
     roomConfigLoading = false; defaultLoading = false; defaultSaving = false;
     roomMutation = ''; loadingTrash = false; trashError = '';
