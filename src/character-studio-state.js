@@ -359,7 +359,7 @@ export function buildReferencePrompt(role, value, { sourceOnly = false, withRefe
     : swim ? `The subject is an adult. ${woman ? 'Only a plain black one-piece swimsuit' : 'Only plain black speedo swim briefs'}, nothing else: no other clothing, footwear or accessories. A neutral whole-body reference for proportions, muscle shape and skin, in a relaxed natural standing pose.`
     : shirtless ? `The subject is an adult. ${woman ? 'Only a plain black sports bra above the waist' : 'No shirt or top: the upper body is bare'}; the chest, abs, shoulders, arms and collarbones are exactly those of the source image. Keep what is worn below the waist as in the source.`
     : bodyReference
-    ? 'The subject is an adult. No clothing, underwear, swimsuit, footwear or accessories. This is a neutral, non-sexual whole-body reference for anatomical proportions, muscle distribution and natural skin details. Use a relaxed non-erotic pose and even whole-body framing, without emphasizing intimate areas.'
+    ? 'The subject is an adult. No clothing, underwear, swimsuit, footwear or accessories. A whole-body reference for anatomical proportions, muscle distribution and natural skin details, in a relaxed natural standing pose with even whole-body framing.'
     : sourceOnly ? 'Preserve the source clothing, accessories, colors and materials.' : `Keep the same clothing as the source: ${p.outfit}.`;
   const bareFeet = ['fullbody', 'fullbodyBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack'].includes(role)
     ? 'For this full-body view, show both natural feet entirely bare: no socks, stockings, shoes or other footwear, even if present in the source image.'

@@ -431,3 +431,33 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-spin {width:14px;height:14px;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:cs-spin .8s linear infinite;}
 @keyframes cs-spin {to {transform:rotate(360deg);}}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card .cs-error {margin:0;color:#e5484d;font-size:12.5px;}
+
+/* Making one view: the dialog. */
+.character-studio .cs-generation-dialog {width:min(1180px,calc(100vw - 40px));padding:0;border-radius:16px;overflow:hidden;display:none;}
+.character-studio .cs-generation-dialog[open] {display:flex;flex-direction:column;}
+.character-studio .cs-generation-dialog>.cs-rg-head {display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:20px 24px 16px;border-bottom:1px solid var(--line);}
+.character-studio .cs-rg-kicker {font-size:11.5px;color:var(--accent);font-weight:600;letter-spacing:.02em;}
+.character-studio .cs-rg-head h2 {margin:2px 0 4px;font-size:20px;}
+.character-studio .cs-rg-head p {margin:0;color:var(--muted);font-size:12.5px;}
+.character-studio .cs-rg-body {display:grid;grid-template-columns:320px minmax(0,1fr);min-height:0;flex:1;overflow:auto;}
+.character-studio .cs-rg-side {display:grid;gap:18px;align-content:start;padding:18px 20px;border-right:1px solid var(--line);background:var(--surface-2,rgb(255 255 255 / .02));}
+.character-studio .cs-rg-side h3, .character-studio .cs-rg-main h3 {margin:0;font-size:13px;}
+.character-studio .cs-rg-side section {display:grid;gap:10px;}
+.character-studio .cs-rg-sources {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.character-studio .cs-rg-sources figure {margin:0;display:grid;gap:4px;}
+.character-studio .cs-rg-sources img {display:block;width:100%;aspect-ratio:2/3;object-fit:cover;object-position:50% 15%;border:1px solid var(--line);border-radius:10px;background:#000;}
+.character-studio .cs-rg-sources figcaption {font-size:11.5px;color:var(--muted);text-align:center;}
+.character-studio .cs-rg-main {display:grid;gap:18px;align-content:start;padding:18px 24px;}
+.character-studio .cs-rg-main section {display:grid;gap:8px;}
+.character-studio .cs-rg-main section>header {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.character-studio .cs-rg-main textarea {width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--canvas,rgb(0 0 0 / .2));color:inherit;font:inherit;font-size:13px;line-height:1.55;resize:vertical;}
+.character-studio .cs-rg-prompt textarea {min-height:220px;}
+.character-studio .cs-rg-main p {margin:0;}
+.character-studio .cs-rg-note {display:flex;gap:8px;align-items:flex-start;margin:0;padding:10px 12px;border-radius:10px;font-size:12.5px;line-height:1.55;}
+.character-studio .cs-rg-note .icon {flex:none;width:16px;height:16px;margin-top:1px;}
+.character-studio .cs-rg-note.is-added {background:rgb(245 165 36 / .12);border:1px solid rgb(245 165 36 / .45);color:#f5c26b;}
+.character-studio .cs-rg-note.is-lora {background:rgb(110 168 255 / .12);border:1px solid rgb(110 168 255 / .45);color:#9cc2ff;}
+.character-studio .cs-rg-history details {padding:8px 12px;border:1px solid var(--line);border-radius:10px;}
+.character-studio .cs-rg-history pre {white-space:pre-wrap;font-size:12px;color:var(--muted);}
+.character-studio .cs-generation-dialog>.cs-rg-foot {display:flex;align-items:center;gap:10px;padding:14px 24px;border-top:1px solid var(--line);}
+.character-studio .cs-rg-foot p {flex:1;margin:0;color:var(--muted);font-size:12px;}
