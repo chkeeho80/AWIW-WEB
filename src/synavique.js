@@ -1584,7 +1584,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.composerHint.dataset.important = refs.composerHelp.dataset.important;
     refs.composerHint.hidden = refs.composerHelp.dataset.important !== 'true';
     refs.send.title = !isReady() ? help : '';
-    const appApproval = normalizeSettings(room?.settings || defaultConfig?.defaults).permissions.appApproval;
+    const appApproval = singleOnly() ? 'ask' : normalizeSettings(room?.settings || defaultConfig?.defaults).permissions.appApproval;
     refs.appApprovalButton.textContent = `AWIW · ${appApprovalLabel(appApproval)}`;
     refs.appApprovalButton.dataset.policy = appApproval;
     refs.appApprovalButton.title = tr(`AWIW MCP approvals: ${appApprovalLabel(appApproval)}. Open ${selectedId ? 'conversation settings' : 'defaults for new conversations'}. Deletion, installation and external uploads still need individual confirmation.`,
