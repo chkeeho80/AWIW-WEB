@@ -218,7 +218,8 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
     const base = await outline(await read(value.baseAssetId));
     const items = []; for (const id of ids) { const row = await outline(await read(id)).catch(() => null);
       if (!base || !row) { items.push({ assetId:id, status:'no-outline', difference:null }); continue; }
-      const difference = Math.abs(row.shoulderHead - base.shoulderHead) / base.shoulderHead * 0.6 + Math.abs(row.bottomHead - base.bottomHead) / Math.max(base.bottomHead, 0.01) * 0.4;
+      // (Only the shoulders: what reaches the bottom of the frame differs with how the arms hang and where the frame cuts them.)
+      const difference = Math.abs(row.shoulderHead - base.shoulderHead) / base.shoulderHead;
       items.push({ assetId:id, status:'ready', difference:Math.round(difference * 1000) / 1000, shoulderHead:Math.round(row.shoulderHead * 100) / 100, ...(row.edge || base.edge ? { warning:'touches-edge' } : {}) }); }
     return { baseAssetId:value.baseAssetId, base: base ? { shoulderHead:Math.round(base.shoulderHead * 100) / 100 } : null, items };
   }

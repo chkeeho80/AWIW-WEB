@@ -165,7 +165,7 @@ export function canvasKeptLength(wear) { const long = [...new Set([...String(wea
 // face; the body is set there), every other one turned or widened from it. (The full nude views are the person's own to make.)
 // A view that shows the face is held against the chosen face (Character face comparison, cosine); a back view's body outline against
 // the front view it was turned from (difference, 0 the same). Up to three tries; kept as soon as it is alike enough.
-export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.5, profileRight: 0.5, fullbody: 0.6 }, CANVAS_BODY_ENOUGH = 0.06;
+export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.35, profileRight: 0.35, fullbody: 0.6 }, CANVAS_BODY_ENOUGH = 0.08;
 export const CANVAS_CAST_ROLES = ['front', 'portrait', 'back', 'profileLeft', 'profileRight', 'fullbody', 'fullbodyBack'];
 export const CANVAS_BACK_OF = { back: 'front', fullbodyBack: 'fullbody' };
 export const CANVAS_FACE_VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'left', 'right'];
