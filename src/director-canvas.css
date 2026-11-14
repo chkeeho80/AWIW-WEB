@@ -91,6 +91,11 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-chip { position:relative; display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; border-radius:10px; background:rgb(127 127 127 / .18); color:var(--dc-soft); overflow:hidden; }
 .dc-chip img { width:100%; height:100%; object-fit:cover; }
 .dc-chip svg { width:18px; height:18px; }
+.dc-chip-x { position:absolute; right:2px; top:2px; width:16px; height:16px; padding:0; border:0; border-radius:8px; background:rgb(0 0 0 / .72); color:#fff; font-size:12px; line-height:16px; cursor:pointer; opacity:0; transition:opacity .12s; }
+.dc-chip:hover .dc-chip-x, .dc-chip:focus-within .dc-chip-x { opacity:1; }
+.dc-chip.is-taken { outline:1px dashed var(--dc-soft); }
+.dc-chip.is-taken.is-off { opacity:.45; }
+.dc-chip.is-taken.is-off .dc-chip-x { opacity:1; }
 .dc-chip b { position:absolute; left:3px; top:3px; min-width:15px; height:15px; border-radius:8px; background:rgb(0 0 0 / .72); color:#fff; font-size:10px; font-weight:600; line-height:15px; text-align:center; }
 .dc-ghost { height:44px; border-style:dashed; background:transparent; color:var(--dc-soft); }
 .dc-prompt { box-sizing:border-box; width:100%; min-height:68px; max-height:220px; padding:4px 2px; border:0; outline:none; resize:vertical; background:transparent; color:var(--dc-ink); font:inherit; font-size:14px; line-height:1.6; }

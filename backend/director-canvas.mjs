@@ -104,6 +104,8 @@ export function cleanCanvasLayout(body, files = {}) {
       // What a viewer must see in it — the moment, written before it is made and held against what is seen once it is.
       { const intent = words(row.intent, 400).trim(); if (intent) node.intent = intent; if (row.kind === 'video' && row.ends === true) node.ends = true; }
       if (typeof row.recipeId === 'string' && /^[a-z0-9][a-z0-9.-]{0,79}$/.test(row.recipeId)) node.recipeId = row.recipeId;
+      // A picture card can be told not to take a face from the picture it is made from (see canvasInheritedCast).
+      if (row.kind === 'image' && row.inherit === false) node.inherit = false;
       if (row.kind === 'video') { node.seconds = Math.round(within(row.seconds, 2, 15, 5)); node.start = row.start === false ? false : true; if (row.hold === true) node.hold = true;
         // A joining card may lay the song's title over its opening ("titled") and the song's lines over the whole ("subtitled").
         // A video cut to a song says where in the song it sits (seconds from its start) and whether the person in it sings along.
@@ -151,6 +153,21 @@ const LONG_WEAR = /\b(?:long|knee-length|calf-length|ankle-length|full-length|ma
 export function canvasKeptLength(wear) { const long = [...new Set([...String(wear || '').matchAll(LONG_WEAR)].map(match => match[1].toLowerCase()))];
   return ' Every garment keeps its length at any size and from any side: also when the person is small in the picture, far away or seen from behind it is the same garment, exactly as long as described.'
     + long.map(name => ` The long ${name} reaches the knees or lower; it never ends at the waist or the hips.`).join(''); }
+// The characters in the pictures a picture card is made from: wired into those pictures, or into the pictures they were made
+// from, and so on back. A picture changed again and again from the one before drifts a little each time unless the character is
+// handed in again, so a picture card with no character of its own takes the one it is made from (the picture editor takes one
+// reference picture: with one character it is that one; with more, the card must say whom — "ask").
+export function canvasInheritedCast(board, nodeId) {
+  const find = id => board.nodes.find(row => row.id === id), into = id => board.wires.filter(wire => wire.to === id).map(wire => find(wire.from)).filter(Boolean);
+  const node = find(nodeId); if (node?.kind !== 'image' || node.inherit === false) return { cast: [] };
+  const own = into(nodeId); if (own.some(row => row.kind === 'character') || own.filter(row => row.kind === 'image').length !== 1) return { cast: [] };
+  const seen = new Set(), cast = new Map(); let open = own.filter(row => row.kind === 'image');
+  for (let depth = 0; open.length && depth < 12; depth += 1) { const next = [];
+    for (const card of open) { if (seen.has(card.id)) continue; seen.add(card.id);
+      for (const row of into(card.id)) { if (row.kind === 'character' && !row.casting && row.pictures?.length) cast.set(row.id, row); else if (row.kind === 'image') next.push(row); } }
+    if (cast.size) break; open = next; }
+  return { cast: [...cast.values()], ...(cast.size > 1 ? { ask: true } : {}) };
+}
 // What a card is told to make, from its own words and the cards wired into it.
 export function canvasRequest(board, nodeId) {
   const node = board.nodes.find(row => row.id === nodeId);
@@ -165,7 +182,8 @@ export function canvasRequest(board, nodeId) {
     if (item?.kind === 'video' && node.mode !== 'join') return { kind: 'image', frame: 'last', of: item, key: item.key + '@last' };
     return item && row.kind === 'audio' ? { ...item, cardId: row.id, music: row.mode === 'music', ...(row.mode !== 'music' && row.voiceId ? { voiceId: row.voiceId } : {}) } : item; }), having = kind => held.filter(item => item?.kind === kind);
   // A character card brings its pictures and its name: the model is told who is in which picture.
-  const people = inputs.filter(row => row.kind === 'character').map(row => ({ name: (row.title || '').trim() || 'the person', ...(row.wear ? { wear: row.wear } : {}), pictures: row.pictures.map(item => ({ kind: 'image', assetId: item.assetId, key: item.assetId, ...(row.size ? { size: row.size } : {}) })) }));
+  const inherited = canvasInheritedCast(board, nodeId), cast = [...inputs.filter(row => row.kind === 'character'), ...(inherited.cast.length === 1 ? inherited.cast : [])];
+  const people = cast.map(row => ({ name: (row.title || '').trim() || 'the person', ...(row.wear ? { wear: row.wear } : {}), pictures: row.pictures.map(item => ({ kind: 'image', assetId: item.assetId, key: item.assetId, ...(row.size ? { size: row.size } : {}) })) }));
   // The pictures of a character show them in plain reference clothes. What they usually wear goes with the words, so a
   // scene that does not say what they wear does not dress them in the reference clothes.
   // (A name is used only when it is plain Latin text: the picture editor refuses words it cannot read as English.)
@@ -242,6 +260,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     cards: board.nodes.map(node => { const result = board.results[node.id], held = node.kind === 'text' || node.kind === 'character' ? null : canvasMedia(board, node);
       const song = node.kind === 'audio' && node.mode === 'music' && held && board.songs?.[node.id]?.key === held.key ? (({ key, wave, alignError, ...facts }) => facts)(board.songs[node.id]) : null;
       return { id: node.id, kind: node.kind, ...(node.title ? { title: node.title } : {}), ...(song ? { song } : {}),
+        ...(node.kind === 'image' ? (({ cast, ask }) => cast.length ? (ask ? { facesWithoutReference: cast.map(row => row.title || 'a character'), note: 'Made from a picture with these characters in it but no character card wired: wire the card of the one this picture changes, or faces drift.' } : { takesCharacterFrom: cast[0].title || 'a character' }) : {})(canvasInheritedCast(board, node.id)) : {}),
         ...(node.kind === 'video' && Number.isFinite(node.at) ? { atInSong: node.at, ...(node.mode === 'join' ? { madeOfPieces: true } : {}), ...(node.sing ? { sings: true } : {}), ...(Number.isInteger(node.skip) ? { skip: node.skip } : board.results?.[node.id]?.lead ? { skip: board.results[node.id].lead } : {}) } : {}),
         ...(node.kind === 'text' ? { text: node.text || '' } : node.kind === 'character' ? (node.casting ? { casting: true, description: node.prompt || '', ...(node.wear ? { wear: node.wear } : {}), faces: (board.results[node.id]?.candidates || []).length, note: 'No face is chosen yet: the person chooses it on the card.' } : { characterId: node.characterId, ready: true, pictures: node.pictures.length, ...(node.about ? { about: node.about } : {}), ...(node.wear ? { wear: node.wear } : {}) })
           : { words: node.prompt || '', ...(node.kind === 'audio' ? { mode: node.mode, ...(node.voiceId ? { voiceId: node.voiceId } : {}), ...(node.lyrics ? { lyrics: node.lyrics } : {}), seconds: node.seconds } : { ratio: node.ratio, ...(node.kind === 'video' ? (node.mode === 'join' ? { mode: 'join' } : { seconds: node.seconds, startOnPicture: node.start !== false, ...(lineSlack(node.prompt, node.seconds || 5) > 3.5 ? { tooLongForItsLine: 'this video is much longer than its line takes to say; the rest tends to be filled with speech nobody wrote — shorten it to the line plus 2 or 3 seconds' } : {}) }) : {}) }) }),
@@ -314,7 +333,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
         if (op.op === 'add') { if (!KINDS.has(op.kind)) throw step(index, 'choose text, image, video, audio or character.'); if (next.nodes.length >= LIMITS.nodes) throw step(index, 'the canvas holds the most cards it can (2000).');
           const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
           // A character card comes with its pictures, a library card with its asset: whoever takes the step has looked them up.
-          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends']) if (op[key] !== undefined) node[key] = op[key];
+          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'mode', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends']) if (op[key] !== undefined) node[key] = op[key];
           if (op.kind === 'character' && op.casting !== true && (!ID.test(op.characterId || '') || !Array.isArray(op.pictures) || !op.pictures.length)) throw step(index, 'a character card needs its character and approved pictures, or is a new character to cast.');
           const sources = (Array.isArray(op.from) ? op.from : op.from ? [op.from] : []).map(key => find(index, key)), near = op.near ? find(index, op.near) : null, height = cardHeight(node);
           // Where it lands: where it was told to; else right of what goes into it; else in a column — at the spot the

@@ -108,6 +108,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // A card that only holds something (a file, a library item, a character) is not made and has no making box.
   const holds = node => node.kind === 'character' && !node.casting || Boolean(node.fileId || node.assetId) && !result(node);
   const inputs = node => s.board.wires.filter(wire => wire.to === node.id).map(wire => byId(wire.from)).filter(Boolean);
+  // The characters a picture card takes from the picture it is made from (the same walk back as the app's: see canvasInheritedCast).
+  const inheritedCast = (node, always) => { if (node.kind !== 'image' || node.inherit === false && !always) return []; const own = inputs(node); if (own.some(row => row.kind === 'character') || own.filter(row => row.kind === 'image').length !== 1) return [];
+    const seen = new Set(), cast = new Map(); let open = own.filter(row => row.kind === 'image');
+    for (let depth = 0; open.length && depth < 12 && !cast.size; depth += 1) { const next = []; for (const card of open) { if (seen.has(card.id)) continue; seen.add(card.id);
+      for (const row of inputs(card)) { if (row.kind === 'character' && !row.casting && row.pictures?.length) cast.set(row.id, row); else if (row.kind === 'image') next.push(row); } } open = next; }
+    return [...cast.values()]; };
   const titleOf = node => node.title || tr(node.kind);
 
   // --- saving: the layout is the person's; results come from the server ------
@@ -267,6 +273,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         value.startOff > 0.06 ? ['is-off', tr('markStartOff')] : null, value.flicker > 1.3 ? ['is-off', tr('markFlicker')] : null, value.takes > 1 ? ['is-soft', tr('markTakes', { count: value.takes })] : null, value.cut ? ['is-off', tr('markCut')] : null, node.sing && Number.isFinite(value.sungAt) && Math.abs(value.sungAt - node.at) > .08 ? ['is-off', tr('markMoved')] : null, value.toSong ? ['is-soft', tr('markToSong')] : null].filter(Boolean);
       // Where in its song a video sits is part of what the card is, made or not.
       if (node.kind === 'video' && Number.isFinite(node.at)) marks.unshift(['is-soft', tr(node.sing ? 'markSongSing' : 'markSong', { at: clock(node.at) })]);
+      { const cast = inheritedCast(node); if (cast.length === 1) marks.push(['is-soft', tr('castTaken', { name: titleOf(cast[0]) })]); else if (cast.length > 1) marks.push(['is-off', tr('castAsk', { names: cast.map(titleOf).join(', ') })]); }
       const verdict = marks.length ? `<div class="dc-marks">${marks.map(([cls, text]) => `<span class="dc-mark ${cls}">${esc(text)}</span>`).join('')}</div>` : '';
       // What the card is to show, and what was seen in it when it was looked at: the two things it is judged by, kept on the card.
       const notes = (node.intent ? `<p class="dc-intent" title="${esc(node.intent)}"><b>${esc(tr('intentLabel'))}</b>${esc(node.intent)}</p>` : '') + (value?.check?.sees ? `<p class="dc-sees" title="${esc(value.check.sees)}"><b>${esc(tr('seesLabel'))}</b>${esc(value.check.sees)}</p>` : '');
@@ -333,7 +340,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function barMarkup(node) {
     const ins = inputs(node), value = result(node), busy = working(node), has = Boolean(media(node)), pictures = ins.filter(row => ['image', 'character'].includes(row.kind) && media(row)).length;
     const chips = ins.map((row, index) => { const shown = row.kind === 'text' ? null : media(row), number = ins.slice(0, index + 1).filter(item => item.kind === row.kind).length;
-      return `<span class="dc-chip" title="${esc(titleOf(row))}">${shown?.kind === 'image' ? `<img src="${esc(shown.thumb || shown.url)}" alt="">` : ICON[row.kind]}<b>${number}</b></span>`; }).join('');
+      return `<span class="dc-chip" title="${esc(titleOf(row))}">${shown?.kind === 'image' ? `<img src="${esc(shown.thumb || shown.url)}" alt="">` : ICON[row.kind]}<b>${number}</b><button type="button" class="dc-chip-x" data-dc-action="drop-input" data-value="${esc(row.id + '|' + node.id)}" title="${esc(tr('dropInput'))}" aria-label="${esc(tr('dropInput'))}">×</button></span>`; }).join('')
+      // A face taken from the picture it is made from shows as a chip too, and can be turned off (and on again) like any reference.
+      + (() => { const cast = inheritedCast(node, true); if (cast.length !== 1) return ''; const off = node.inherit === false;
+        return `<span class="dc-chip is-taken${off ? ' is-off' : ''}" title="${esc(tr(off ? 'castOff' : 'castTaken', { name: titleOf(cast[0]) }))}">${ICON.character}<button type="button" class="dc-chip-x" data-dc-action="inherit" data-value="${esc(node.id)}" title="${esc(tr(off ? 'castOn' : 'dropInput'))}" aria-label="${esc(tr(off ? 'castOn' : 'dropInput'))}">${off ? '↺' : '×'}</button></span>`; })();
     const run = busy ? button('stop', tr('stop'), { icon: ICON.stop, cls: 'dc-run is-stop', value: node.id }) : button('run', tr(has ? 'again' : 'make'), { icon: ICON.run, cls: 'dc-run', value: node.id });
     const failed = value?.status === 'failed' ? `<p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p>` : '';
     // What a card made stays with the canvas and out of the general list in Assets. From the card it opens there, and can be listed there.
@@ -386,7 +396,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
     const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && (!holds(node) || node.kind === 'character') && !s.ai?.cardIds.includes(node.id);
     if (!show) { bar.hidden = true; barKey = ''; return; }
-    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, node.mode, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.ends, node.skip, value?.earlier, node.titled, node.subtitled, s.symptoms?.id === node.id ? [...s.symptoms.ids].join() : '', keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video')]);
+    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.seconds, node.start, node.mode, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.ends, node.skip, node.inherit, value?.earlier, node.titled, node.subtitled, s.symptoms?.id === node.id ? [...s.symptoms.ids].join() : '', keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video')]);
     if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; }
   function paintTools() { const tool = host?.querySelector('[data-dc-tool]'); if (!tool) return;
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
@@ -604,6 +614,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'choose') return choose(value);
     if (name === 'first') return addNode(value, centre());
     if (name === 'first-upload') return chooseFiles(centre());
+    if (name === 'drop-input') { const [from, to] = value.split('|'); checkpoint(); s.board.wires = s.board.wires.filter(wire => !(wire.from === from && wire.to === to)); touch(); return paint(); }
+    if (name === 'inherit') { const node = byId(value); if (!node) return; checkpoint(); if (node.inherit === false) delete node.inherit; else node.inherit = false; touch(); return paint(); }
     if (name === 'add-input') { const rect = target.getBoundingClientRect(), [x, y] = local(rect.left, rect.bottom); return openMenu([x, y + 6], null, { id: value, side: 'in' }); }
     if (name === 'next-image' || name === 'next-video') { const source = byId(value), kind = name === 'next-image' ? 'image' : 'video'; return addNode(kind, beside(source, 'out', kind), { from: { id: value, side: 'out' } }); }
     if (name === 'run') return run(value);
