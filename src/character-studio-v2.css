@@ -253,3 +253,5 @@
 :root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .cs-progress-steps {overflow:auto;gap:20px;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .cs-progress-steps li {min-width:140px;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .workbench-region-rail {display:none;}
+
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-group-title {margin:18px 0 10px;font-size:13px;font-weight:600;color:var(--muted, inherit);opacity:.8;}

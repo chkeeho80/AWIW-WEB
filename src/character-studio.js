@@ -472,7 +472,9 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function referenceView() {
     const ready=Boolean(!readOnly&&editCatalog?.editing?.flux3ReferenceEdit?.available);
     return '<div class="cs-batch-toolbar">'+button('batch-select',ex('batchSelect'),{disabled:busy()||readOnly||!ready,iconName:'list-todo'})+'<div data-cs-batch-status>'+batchStatusView()+'</div></div>'+
-      '<div class="cs-reference-grid cs-reference-grid--base">'+CHARACTER_REFERENCE_ROLES.map(role=>referenceCard(role)).join('')+'</div>'+
+      // The seven identity views, then the optional body views on rows of their own: swimwear and shirtless (made automatically), then the nude ones.
+      '<div class="cs-reference-grid cs-reference-grid--base">'+CHARACTER_BASE_REFERENCE_ROLES.map(role=>referenceCard(role)).join('')+'</div>'+
+      '<h4 class="cs-reference-group-title">'+esc(tr('referenceOptionalTitle'))+'</h4><div class="cs-reference-grid cs-reference-grid--base cs-reference-grid--optional">'+CHARACTER_BODY_REFERENCE_ROLES.map(role=>referenceCard(role)).join('')+'</div>'+
       (!ready?'<p class="cs-muted">'+esc(tr(loading?'loading':readOnly?'previewReadOnly':'referenceUnavailable'))+'</p>':'');
   }
   function batchStatusView(){
