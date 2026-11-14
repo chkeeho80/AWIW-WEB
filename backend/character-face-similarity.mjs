@@ -183,6 +183,22 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
     })).finally(() => tasks.delete(characterId));
     tail = task.promise.catch(() => {}); tasks.set(characterId, task); return task.promise;
   }
+  // Any saved pictures held against the Character's representative face — a new reference view before it is approved, or a
+  // picture made with the Character elsewhere — so the most alike can be kept. Nothing about the Character is changed.
+  async function score(value) {
+    input(value, ['characterId', 'assetIds']); const characterId = characterInput({ characterId: value.characterId }), ids = [...new Set(Array.isArray(value.assetIds) ? value.assetIds : [])].filter(id => typeof id === 'string' && ID.test(id)).slice(0, 8);
+    if (!ids.length) throw fail(400, 'Choose up to eight saved pictures to compare.'); open();
+    const meta = await metadata(characterId), state = await runtimeStatus(); if (meta.needsRepresentative || !meta.canonicalId) throw fail(409, 'Choose this Character\'s representative face first.');
+    if (!state.ready) throw fail(503, 'Face comparison is not ready. Prepare it in the Character menu first.');
+    const model = state.modelVersion || 'unavailable', read = async id => { const image = await gallery.readImageForEdit(id, { original:true }); if (!Buffer.isBuffer(image?.buffer) || !image.buffer.length || image.buffer.length > MAX_IMAGE_BYTES) throw fail(409, 'A picture could not be read.'); return image.buffer; };
+    let directory;
+    try { directory = await temporaryDirectory(); const anchorPath = path.join(directory, 'anchor.image'); await fs.writeFile(anchorPath, await read(meta.canonicalId), { flag:'wx', mode:0o600 });
+      const images = []; for (const [index, id] of ids.entries()) { const filename = path.join(directory, `target-${index}.image`); await fs.writeFile(filename, await read(id), { flag:'wx', mode:0o600 }); images.push({ id, path:filename }); }
+      const result = await runtime.compare({ anchorPath, images }), anchor = workerStatus(result.anchor?.status), rows = new Map((result.items || []).map(row => [row.id, row]));
+      return { characterId, canonicalId:meta.canonicalId, modelVersion:result.modelVersion || model, items: ids.map(id => { const row = rows.get(id), status = anchorStatus(anchor) || workerStatus(row?.status), cosine = status === 'ready' ? finiteScore(row?.cosine) : null;
+        return { assetId:id, status:status === 'ready' && cosine === null ? 'error' : status, score:cosine, faceCount:Number.isSafeInteger(row?.faceCount) ? row.faceCount : 0 }; }) }; }
+    finally { await discard(directory); }
+  }
   async function activityJobs() {
     const jobs = [...tasks.values()].map(task => ({ id:'character-face-'+task.id, action:'character-face-comparison', status:task.status,
       titleEn:'Character face comparison', titleKo:'캐릭터 얼굴 비교' }));
@@ -190,9 +206,10 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
     if (preparing || state.state === 'preparing') jobs.push({ id:'character-face-prepare', action:'character-face-prepare', status:'running', titleEn:'Preparing face comparison', titleKo:'얼굴 비교 준비' });
     return jobs;
   }
-  return { read, analyze, prepare, activityJobs, async activeCount() { return (await activityJobs()).length; }, async busy() { return (await activityJobs()).length > 0; },
+  return { read, analyze, prepare, score, activityJobs, async activeCount() { return (await activityJobs()).length; }, async busy() { return (await activityJobs()).length > 0; },
     async handle({ method, path:route, query = {}, body = {} } = {}) {
-      if (!/^\/api\/character-studio\/face-similarity(?:\/(?:analyze|prepare))?$/.test(route || '')) return null;
+      if (!/^\/api\/character-studio\/face-similarity(?:\/(?:analyze|prepare|score))?$/.test(route || '')) return null;
+      if (route.endsWith('/score')) { if (method !== 'POST') throw fail(405, 'Use POST to score pictures against a Character face.'); return { data:await score(body) }; }
       if (route.endsWith('/prepare')) { if (method !== 'POST') throw fail(405, 'Use POST to prepare face comparison.'); input(query instanceof URLSearchParams ? Object.fromEntries(query) : query, []); return { data:await prepare(body) }; }
       if (route.endsWith('/analyze')) { if (method !== 'POST') throw fail(405, 'Use POST to compare Character faces.'); input(query instanceof URLSearchParams ? Object.fromEntries(query) : query, []); return { data:await analyze(body) }; }
       if (method !== 'GET') throw fail(405, 'Use GET to read Character face comparisons.');
