@@ -11,7 +11,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { CANVAS_GUIDE } from '../mcp/app-canvas-tools.mjs';
 import { cleanCastBrief, CAST_BRIEF_FORMAT } from './director-canvas-cast.mjs';
 import { CANVAS_PRESETS } from './director-canvas-presets.mjs';
-import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED, symptomBrief } from './director-canvas-symptoms.mjs';
+import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED, FIX_BUDGET, symptomBrief } from './director-canvas-symptoms.mjs';
 import { START_OFF, FLICKER } from './director-canvas-frames.mjs';
 
 const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends'];
@@ -349,14 +349,14 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
       // A canvas laid out by a preset remembers which, so that whoever goes on with it is told its rules again.
       if (!round && entry.preset && done.added.length) await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options }; }));
       for (const row of plan.checks) { const node = owned(id).nodes.find(item => item.id === row.id); entry.checks = [...entry.checks.filter(item => item.id !== row.id), { id: row.id, title: node?.title || '', ok: row.ok, note: row.note }].slice(-80); }
-      const queued = [];
-      for (const key of plan.redo) { const state = owned(id).results[key];
+      const queued = [], spent = () => entry.symptoms?.length && entry.made.length + queued.length >= FIX_BUDGET;
+      for (const key of plan.redo) { const state = owned(id).results[key]; if (spent()) break;
         // (How often a card is made again is counted within one request: the person asking again starts the count anew.)
         if ((entry.redone[key] || 0) >= REDO) continue; entry.redone[key] = (entry.redone[key] || 0) + 1;
         try { queued.push((await run(id, { nodeId: key, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } }
       // (A made card is out of date when something wired into it was made after it, or when this answer rewrote it.)
       const stale = nodeId => { const now = owned(id), when = key => Date.parse(now.results[key]?.at || '') || 0, mine = when(nodeId); return plan.changed.some(row => row.id === nodeId) || now.wires.some(wire => wire.to === nodeId && when(wire.from) > mine); };
-      for (const key of plan.make) { const nodeId = done.refs[key] || key, state = owned(id).results[nodeId]?.status;
+      for (const key of plan.make) { const nodeId = done.refs[key] || key, state = owned(id).results[nodeId]?.status; if (spent()) break;
         // Under watch, a card that is made is not made a second time by being named again (the same list is often named round after round) —
         // unless it is out of date: then naming it means making it again, in place. (Otherwise the AI says "making it again now",
         // nothing is made, and the request ends there.)
@@ -375,6 +375,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
       await timed(); prompt = base(round + 1);
       more = `\n\nYOU ARE IN THE MIDDLE OF THIS WORK, watching it. What you said and had made so far, oldest first: ${JSON.stringify(entry.log)}`
         + `\n\nJust made, for you to look at now${now.pictures.length ? ` (${now.pictures.length} pictures attached, in this order)` : ''}:\n- ${now.told.join('\n- ') || 'nothing'}`
+        + (entry.symptoms?.length ? `\n\nThis fix has made ${entry.made.length} of at most ${FIX_BUDGET} things.${entry.made.length >= FIX_BUDGET ? ' The budget is used up: nothing more will be made. Answer without "make" and "redo": wire in the best of what there is, and tell the person plainly where it stands.' : entry.made.length >= FIX_BUDGET - 3 ? ' Nearly used up: finish with the best you have.' : ''}` : '')
         + `\n\nThis is round ${round + 2} of at most ${ROUNDS}. Look, then answer with the JSON: a "check" for every card you were just shown; fixes ("set" the card's words, then "redo") for what is off; in "make" what comes next; "watch": true as long as you still have to look at what you ask for.`;
       answer = await think();
     }

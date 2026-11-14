@@ -12,6 +12,7 @@ export const CANVAS_SYMPTOMS = Object.freeze({
   'appears': { says: 'Something appears, vanishes or changes that should not.', remedy: 'Say in the words what stays exactly as it is, by name. In a video that ends on a second picture the two pictures must be the same room: make the end picture FROM the first picture (that card first in its "from"), changing only what happens. Where nobody leaves their place, "hold": true keeps the frame.' },
   'drift': { says: 'Clothes, place or things are not the same as in the cut before.', remedy: 'Hold the card against what was seen in the cut before ("seen") and against the notes; make the picture again from the picture of that place or of the cut before, naming what each person wears and holds and on which side.' },
   'moment': { says: 'It does not show what the line or the intent says.', remedy: 'Restage it, do not reword it: write the "intent" as the moment a viewer must see; if something happens, give the video the instant before and the instant after as two pictures with "ends": true; if a face or a feeling is named, that face is in the frame, large.' },
+  'restage': { says: 'Show this another way — this staging is not working.', remedy: 'Do not repair this cut: replace its staging. Find a different moment that says the same thing at this place in the song or story and that these models do well (people near, facing each other, a small gesture), keep its place in time ("at", "seconds", "sing"), rewrite its "intent" and its line in the notes, and make new pictures and a new video for it. Say in one sentence what the cut shows now instead.' },
   'again': { says: 'Nothing in particular — make another take.', remedy: 'Make it again as it is.' },
 });
 
@@ -22,12 +23,18 @@ export const CANVAS_LESSONS_SEED = Object.freeze([
   'A video that ends on a second picture needs both pictures to be the same place in every detail: make the end picture from the first picture, not from the place picture again.',
   'A sung cut\'s mouth follows the stretch of the song it was made on. Move the cut in the song and it must be made again.',
   'Rapped or very fast lines are lip-synced badly. Plan those stretches so that the mouth is not what is seen.',
+  'What these models do well: one or two people near the camera (waist up or closer), facing each other or side by side, with a small action — a look that is held, a smile, a cup lifted, a hand taking a hand, a head turning; a slow push of the camera; people walking seen from behind. What they do badly: mechanisms (a door swinging open, a drawer, a lid), someone coming in through an opening, hands gripping things, fast action, crowds, and any wide view in which faces must be recognised. Tell a moment with what works: "he opens the door and you are there" can be the face of the one outside as the light of the opening door falls on it.',
 ]);
 
+// How many things one fix may make before it has to stop with the best it has.
+export const FIX_BUDGET = 10;
 // The words given to an AI when the person pressed symptoms on a card.
 export function symptomBrief(ids = []) {
   const rows = [...new Set(ids)].filter(id => Object.hasOwn(CANVAS_SYMPTOMS, id)).map(id => `• ${CANVAS_SYMPTOMS[id].says} What has worked: ${CANVAS_SYMPTOMS[id].remedy}`);
   return rows.length ? ['THE PERSON LOOKED AT THE PICKED CARD AND MARKED WHAT IS WRONG WITH IT (they see this at full size and in motion; you see small stills — believe them, do not argue from your stills):', ...rows,
-    'Fix exactly this. Find the cause before you make anything again — the same request made again gives the same fault. Change what the remedy says to change (the picture it begins on, the framing, the words), then make it again and look. If the first remedy does not help, change the staging instead of repeating it; after two tries say plainly that this model cannot do it this way and what you did instead. Do not touch cards the person did not mark, except those that have to follow (a video made from a picture you changed; the joining card).',
+    'Fix exactly this. Find the cause before you make anything again — the same request made again gives the same fault. Change what the remedy says to change (the picture it begins on, the framing, the words), then make it again and look.',
+    `Do not hold on to a staging that will not come out. One staging gets two tries (a try is a picture or a video made for it and found off). After that it is given up: tell the moment another way — one of the things these models do well — with a new "intent", new pictures and a new video, and say what the cut shows now instead. A result that is good enough and shows the moment beats a perfect idea that is never made. The whole fix may make at most ${FIX_BUDGET} things; you are told how many are used. When the budget is nearly gone, finish with the best you have instead of starting something new.`,
+    'Keep the canvas tidy: do not add a card for every attempt — make an attempt again on its own card ("redo"), and add a card only for a picture that did not exist before (an end picture, a new staging).',
+    ' Do not touch cards the person did not mark, except those that have to follow (a video made from a picture you changed; the joining card).',
     'If you found out something about these models that would have prevented the fault, put it in "learned": one plain sentence in English that holds for any work, not only this one. It is kept and read before every later work — so only what is general and true.'].join('\n') : '';
 }
