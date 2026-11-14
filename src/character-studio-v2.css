@@ -295,7 +295,7 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-read dd {margin:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-prompt p {margin:0;font-size:12.5px;line-height:1.5;color:var(--muted);}
 
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-character-workspace:is([data-cs-result-stage=appearance],[data-cs-result-stage=chosen]) {grid-template-columns:minmax(0,1fr);align-content:start;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed] .cs-character-workspace:is([data-cs-result-stage=appearance],[data-cs-result-stage=chosen]) {grid-template-columns:minmax(0,1fr);align-content:start;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-step-view {align-content:start;}
 
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-card.is-chosen {border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
