@@ -1,10 +1,12 @@
+export const CHARACTER_AGE_MIN = 18, CHARACTER_AGE_MAX = 80;
 const option = (field, value, prompt) => ({ value, labelKey: `characterStudio.option.${field}.${value}`, prompt });
 const field = (key, entries) => ({ key, labelKey: `characterStudio.appearance.${key}`, options: entries.map(([value, prompt]) => option(key, value, prompt)) });
 
 export const APPEARANCE_GROUPS = [
   { key: 'identity', labelKey: 'characterStudio.group.identity', fields: [
     field('gender', [['male', 'man'], ['female', 'woman'], ['nonbinary', 'androgynous person']]),
-    field('age', [['20', '20 years old'], ['22', '22 years old'], ['25', '25 years old'], ['30', '30 years old'], ['40', '40 years old'], ['50', '50 years old']]),
+    // Every age from 18 to 80, chosen from the list or typed: a character is always an adult.
+    field('age', Array.from({ length: CHARACTER_AGE_MAX - CHARACTER_AGE_MIN + 1 }, (_, index) => { const age = CHARACTER_AGE_MIN + index; return [String(age), `${age} years old`]; })),
     field('heritage', [['korean', 'Korean'], ['eastAsian', 'East Asian'], ['southAsian', 'South Asian'], ['black', 'Black'], ['white', 'White'], ['latino', 'Latino'], ['middleEastern', 'Middle Eastern'], ['mixed', 'mixed heritage']]),
   ] },
   { key: 'body', labelKey: 'characterStudio.group.body', fields: [

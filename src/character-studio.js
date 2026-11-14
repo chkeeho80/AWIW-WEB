@@ -10,7 +10,7 @@ import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
 import { renderCharacterLoraRows } from './character-lora-view.js';
 import { resolveComposerLoraAsset, safeComposerLoraPreviewUrl } from './composer-lora-assets.js';
-import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, createCharacterDraft, createCharacterStudioStore, buildCandidatePrompt } from './character-studio-state.js';
+import { APPEARANCE_GROUPS, CHARACTER_AGE_MIN, CHARACTER_AGE_MAX, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, createCharacterDraft, createCharacterStudioStore, buildCandidatePrompt } from './character-studio-state.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterFaceSimilarity, characterFaceComparisonContext, characterFaceComparisonPresentation } from './character-face-similarity.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
@@ -359,6 +359,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     const draft=current(), value=draft.appearance[field.key], label=t(field.labelKey);
     const chips=['gender','bodyType','faceShape','eyes','style','skinTone'].includes(field.key);
     if(chips)return `<fieldset class="cs-choice-field"><legend>${esc(label)}</legend><div class="cs-options${field.key==='skinTone'?' cs-swatches':''}">${field.options.map(option=>`<button type="button" data-cs-field="${field.key}" data-value="${esc(option.value)}" aria-pressed="${value===option.value}"${draft.canonicalId||busy()?' disabled':''}${field.key==='skinTone'?` style="--cs-swatch:${skinColors[option.value]}"`:''}>${field.key==='skinTone'?'<span class="cs-swatch" aria-hidden="true"></span>':''}<span>${esc(t(option.labelKey))}</span></button>`).join('')}</div></fieldset>`;
+    // Age: any age from the list, or typed in the same box.
+    if(field.key==='age')return `<label class="field"><span>${esc(label)}</span><input type="number" inputmode="numeric" min="${CHARACTER_AGE_MIN}" max="${CHARACTER_AGE_MAX}" step="1" list="cs-age-list" data-cs-input="age" value="${esc(value)}"${draft.canonicalId||busy()?' disabled':''}><datalist id="cs-age-list">${field.options.map(option=>`<option value="${esc(option.value)}"></option>`).join('')}</datalist></label>`;
     return `<label class="field"><span>${esc(label)}</span><select data-cs-input="${field.key}"${draft.canonicalId||busy()?' disabled':''}>${field.options.map(option=>`<option value="${esc(option.value)}"${value===option.value?' selected':''}>${esc(t(option.labelKey))}</option>`).join('')}</select></label>`;
   }
   function summary() {
@@ -880,7 +882,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
         if(node.matches('[data-cs-lora-weight]'))paintLoras(target);
         return;
       }
-      if(node.matches('[data-cs-input]')&&!current().canonicalId){current().appearance[node.dataset.csInput]=node.value;persist();paintEditableControls();}
+      if(node.matches('[data-cs-input]')&&!current().canonicalId){let chosen=node.value;if(node.dataset.csInput==='age'){const age=Math.round(Number(chosen));chosen=String(Number.isFinite(age)?Math.min(CHARACTER_AGE_MAX,Math.max(CHARACTER_AGE_MIN,age)):current().appearance.age);node.value=chosen;}current().appearance[node.dataset.csInput]=chosen;persist();paintEditableControls();}
       if(node.matches('[data-cs-recipe]')&&!current().canonicalId){current().candidateRecipeId=node.value;persist();paintEditableControls();}
       if(node.matches('[data-cs-environment]')){current().environmentId=node.value;persist();void refresh();}
       if(node.matches('[data-cs-name]'))paintStatus();

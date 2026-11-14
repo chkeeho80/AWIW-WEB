@@ -62,7 +62,7 @@ const choices={
 for(const [key,pair] of Object.entries(fields)){en['appearance.'+key]=pair[0];ko['appearance.'+key]=pair[1];}
 for(const [key,pair] of Object.entries({eyeColor:['Eye color','눈동자 색'],brows:['Eyebrows','눈썹'],nose:['Nose','코'],lips:['Lips','입술'],facialHair:['Facial hair','수염'],skinDetails:['Skin details','피부 특징']})){en['appearance.'+key]=pair[0];ko['appearance.'+key]=pair[1];}
 for(const [field,entries] of Object.entries(choices))for(const [value,pair] of Object.entries(entries)){en[`option.${field}.${value}`]=pair[0];ko[`option.${field}.${value}`]=pair[1];}
-for(const age of [20,22,25,30,40,50]){en['option.age.'+age]=age+' years';ko['option.age.'+age]=age+'세';}
+for(let age=18;age<=80;age+=1){en['option.age.'+age]=age+' years';ko['option.age.'+age]=age+'세';}
 for(const height of [160,165,170,175,180,185,190]){en['option.height.'+height]=height+' cm';ko['option.height.'+height]=height+' cm';}
 en.startInfluencer='Make a video in AI Influencer';
 ko.startInfluencer='AI 인플루언서에서 영상 만들기';
