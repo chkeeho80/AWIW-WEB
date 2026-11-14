@@ -144,7 +144,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   }
   function renderDetail() {
     if(!payload||!root)return;
-    const key=JSON.stringify([payload.character,payload.canonical,payload.preview,payload.approved,history,historyTotal,payload.generatedCount,payload.history?.generatedCount,view,restoring,historyFilter]);
+    const key=JSON.stringify([renaming,renameError,payload.character,payload.canonical,payload.preview,payload.approved,history,historyTotal,payload.generatedCount,payload.history?.generatedCount,view,restoring,historyFilter]);
     if(key===contentKey)return;
     contentKey=key;mediaById.clear();
     const character=payload.character,draft=character.identityStatus==='draft'&&!character.archived,headerImage=payload.preview||payload.canonical,headerLabel=text(character.archived?'archived':draft?'candidatePreview':character.representativePending?'sourceRepresentative':'baseline'),approved=(Array.isArray(payload.approved)?payload.approved:[]).filter(row=>[...coreRoles,...CHARACTER_BODY_REFERENCE_ROLES].includes(row.role));
@@ -154,7 +154,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     const filters=[['all',getLocale()==='ko'?'전체':'All'],['candidate',getLocale()==='ko'?'얼굴 후보':'Face candidates'],['replaced',getLocale()==='ko'?'교체된 참조':'Replaced references'],['generated',getLocale()==='ko'?'생성된 이미지':'Generated images'],['existing',text('existingAsset')]];
     el('[data-ca-content]').innerHTML=`<div class="ca-detail-layout"><div class="ca-detail-main"><div class="ca-v2-breadcrumb">${button(text('all'),'all')}<span aria-hidden="true">›</span><strong>${h(character.name||text('unnamed'))}</strong></div><header class="ca-character-heading">
       <a class="ca-baseline${headerImage?.assetId===focusAssetId?' is-targeted':''}" href="#assets/images?asset=${encodeURIComponent(headerImage?.assetId||'')}" data-ca-details="${h(headerImage?.assetId||'')}" data-ca-summary-asset="${h(headerImage?.assetId||'')}" aria-label="${h(text('details')+' · '+headerLabel)}">${image(headerImage,{large:true,alt:headerLabel})}</a>
-      <div class="ca-character-info"><div class="ca-title-copy"><span class="ca-eyebrow">${h(text(character.archived?'archived':view==='trash'?'inTrash':draft?'draft':character.representativePending?'sourceRepresentative':character.parentId?'parent':'baseline'))}</span><h2>${h(character.name||text('unnamed'))}</h2><p class="ca-character-counts"><span>${draft?h(text('candidateCount',{count:character.candidateCount||0})):h(text('approvedCount',{count:approved.length}))}</span><span>${h(text('generatedCount',{count:Number(payload.generatedCount??payload.history?.generatedCount)||0}))}</span></p>${draft?`<p>${h(text('draftHelp'))}</p>`:character.representativePending?`<p>${h(text('sourceRepresentativeHelp'))}</p>`:''}</div>
+      <div class="ca-character-info"><div class="ca-title-copy"><span class="ca-eyebrow">${h(text(character.archived?'archived':view==='trash'?'inTrash':draft?'draft':character.representativePending?'sourceRepresentative':character.parentId?'parent':'baseline'))}</span>${renaming?`<form class="ca-rename" data-ca-rename><input data-ca-rename-input maxlength="160" value="${h(character.name||'')}" aria-label="${h(text('renameLabel'))}" required><button type="submit" class="button">${h(text('renameSave'))}</button>${button(text('cancel'),'rename-cancel')}</form>`:`<h2 class="ca-name">${h(character.name||text('unnamed'))}${view!=='trash'&&!character.archived?`<button type="button" class="ca-rename-button" data-ca-action="rename" title="${h(text('renameLabel'))}" aria-label="${h(text('renameLabel'))}">${icon('pencil')||'✎'}</button>`:''}</h2>`}${renameError?`<p class="ca-hint is-bad">${h(renameError)}</p>`:''}<p class="ca-character-counts"><span>${draft?h(text('candidateCount',{count:character.candidateCount||0})):h(text('approvedCount',{count:approved.length}))}</span><span>${h(text('generatedCount',{count:Number(payload.generatedCount??payload.history?.generatedCount)||0}))}</span></p>${draft?`<p>${h(text('draftHelp'))}</p>`:character.representativePending?`<p>${h(text('sourceRepresentativeHelp'))}</p>`:''}</div>
       ${appearanceDetails(character)}
       <div class="ca-character-actions"><div class="ca-main-actions">${view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(character.id)}">${h(text('openComposer'))} ${icon('arrow-up-right')}</a>`:''}${detailLink(headerImage)}${previewButton(headerImage)}</div><div class="ca-lifecycle-actions">${button(text('refresh'),'refresh')}${character.canRestore?button(text('restore'),'restore',restoring?'disabled':''):view!=='trash'?button(text('moveToTrash'),'trash-character',restoring?'disabled':''):''}${character.canPermanentlyDelete?`<button type="button" class="button asset-delete-danger" data-ca-action="permanent-delete">${h(text('permanentDelete'))}</button>`:''}</div></div></div></header>
       ${view==='trash'?`<p class="ca-trash-notice">${h(text(character.archived?'archiveHelp':'deletedHelp'))}</p>`:''}
@@ -169,6 +169,12 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   }
   // Display pictures (made by the canvas cover maker): what shows who this character is in the list and at the top here.
   // They are never used to make anything; the face close-up shows until one is chosen.
+  // The name, changed in place: the Character owner keeps it, and every canvas card of this character shows it from then on.
+  let renaming=false,renameError='';
+  async function rename(name){const id=characterId,called=name.replace(/[\r\n]+/g,' ').trim();if(!called||!id)return;
+    try{const response=await fetcher('/api/mcp-characters/characters/'+encodeURIComponent(id)+'/update',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({name:called})});
+      const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data?.error?.message||text('renameFailed'));renaming=false;renameError='';}
+    catch(error){renameError=error.message;}contentKey='';renderDetail();void loadList();void loadDetail(id,{quiet:true});}
   let cover={characterId:'',data:null,theme:'normal',words:'',busy:false,error:''},coverTimer=null;
   const coverText=key=>t('characterAssets.cover.'+key);
   async function coverCall(method,body){const id=cover.characterId,response=await fetcher(method==='GET'?'/api/canvas/covers?characterId='+encodeURIComponent(id):'/api/canvas/covers',{method,headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(method==='GET'?{}:{body:JSON.stringify({characterId:id,...body})})});
@@ -343,6 +349,8 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       else if(action==='cancel-restore'){restoreRequest=null;el('[data-ca-restore-dialog]').close();}
       else if(action==='refresh'){void loadList();if(characterId)void loadDetail(characterId,{quiet:true});}
       else if(action==='list-more')void loadList({append:true});
+      else if(action==='rename'){renaming=true;renameError='';renderDetail();const input=el('[data-ca-rename-input]');input?.focus();input?.select();}
+      else if(action==='rename-cancel'){renaming=false;renameError='';renderDetail();}
       else if(action==='cover-theme'){cover.theme=target.dataset.value;paintCover();}
       else if(action==='cover-make'){cover.words=el('[data-ca-cover-words]')?.value||'';void coverAction({theme:cover.theme,words:cover.words});}
       else if(action==='cover-stop')void coverAction({stop:true});
@@ -351,6 +359,8 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       else if(action==='retry-detail')void loadDetail(characterId);
       else if(action==='history-more'){target.disabled=true;void loadDetail(characterId,{append:true});}
     },{signal});
+    root.addEventListener('submit',event=>{if(!event.target.matches('[data-ca-rename]'))return;event.preventDefault();void rename(el('[data-ca-rename-input]')?.value||'');},{signal});
+    root.addEventListener('keydown',event=>{if(event.key==='Escape'&&event.target.matches('[data-ca-rename-input]')){renaming=false;renameError='';renderDetail();}},{signal});
     root.addEventListener('input',event=>{if(!event.target.matches('[data-ca-search]'))return;query=event.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>void loadList(),250);},{signal});
     root.addEventListener('change',event=>{if(event.target.matches('[data-ca-sort]')){listSort=event.target.value;renderOverview();}},{signal});
     const onRoute=()=>{if(win.location.hash.split('?')[0]==='#assets/characters'){const route=readRoute();select(route.id,{write:false,nextView:route.view,asset:route.asset});}};

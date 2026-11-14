@@ -224,3 +224,11 @@ body.asset-library-page .ca-navigation .asset-navigation-actions { display:flex;
 .ca-cover-item figcaption { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12px; }
 .ca-cover-item figcaption b { color:var(--accent, #6b8afd); }
 .ca-cover .is-bad { color:#e5484d; }
+
+/* The name, changed in place. */
+.ca-name { display:flex; align-items:center; gap:6px; }
+.ca-rename-button { display:inline-grid; place-items:center; width:28px; height:28px; padding:0; border:0; border-radius:8px; background:transparent; color:inherit; opacity:.55; cursor:pointer; font-size:15px; }
+.ca-rename-button:hover, .ca-rename-button:focus-visible { opacity:1; background:rgb(127 127 127 / .16); }
+.ca-rename-button svg { width:16px; height:16px; }
+.ca-rename { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:4px 0; }
+.ca-rename input { flex:1 1 200px; min-width:0; padding:6px 10px; border:1px solid var(--border, rgb(127 127 127 / .3)); border-radius:10px; background:transparent; color:inherit; font:inherit; font-size:18px; font-weight:600; }
