@@ -207,11 +207,12 @@ body.asset-library-page .ca-navigation .asset-navigation-actions { display:flex;
 .ca-reference-group-title { margin:18px 0 10px; font-size:13px; font-weight:600; opacity:.75; }
 
 /* Display pictures: made only to show who a character is (the list and the top of its page). */
-.ca-cover { display:grid; gap:10px; margin-top:18px; }
+.ca-cover { display:grid; gap:10px; margin:18px 0; padding:18px; border:1px solid var(--line, var(--library-line)); border-radius:14px; background:var(--surface); }
+.ca-cover > .ca-hint { margin:0; }
 .ca-cover-form { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .ca-cover-themes { display:inline-flex; gap:4px; padding:3px; border:1px solid var(--border, rgb(127 127 127 / .3)); border-radius:999px; }
 .ca-cover-theme { padding:5px 12px; border:0; border-radius:999px; background:transparent; color:inherit; font:inherit; font-size:13px; cursor:pointer; opacity:.75; }
-.ca-cover-theme[aria-pressed="true"] { background:var(--accent, #6b8afd); color:#fff; opacity:1; }
+.ca-cover-theme[aria-pressed="true"] { background:var(--accent, #6b8afd); color:var(--on-accent, #10120a); font-weight:600; opacity:1; }
 .ca-cover-words { flex:1 1 260px; min-width:0; padding:7px 10px; border:1px solid var(--border, rgb(127 127 127 / .3)); border-radius:10px; background:transparent; color:inherit; font:inherit; font-size:13px; }
 .ca-cover-status { display:flex; align-items:center; gap:8px; }
 .ca-cover-spin { width:14px; height:14px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:ca-cover-spin .8s linear infinite; }
