@@ -18,7 +18,7 @@ const publicJob=row=>({...Object.fromEntries(['requestId','environmentId','canon
 function publicCharacter(row,characters){
   if(characterIsPurged(row))return select(row,['id','lifecycleVersion','deletedAt','purgedAt']);
   row=characterVersionView(row,characters);
-  return {...select(row,['id','parentId','lifecycleVersion','environmentId','appearance','candidateRecipeId','generation','updatedAt','deletedAt','saveKind']),name:redactSensitiveText(row.name),
+  return {...select(row,['id','parentId','lifecycleVersion','environmentId','appearance','candidateRecipeId','generation','updatedAt','deletedAt','saveKind','covers','coverId']),name:redactSensitiveText(row.name),
     candidatePrompt:redactSensitiveText(row.candidatePrompt),canonicalId:row.canonicalId,candidates:row.candidates.map(value=>({...receipt(value),...(value.versionSource?{purpose:'representative-source',sourceCharacterId:row.parentId}:{})})),representativeRequired:characterVersionNeedsRepresentative(row),
     appearanceSettingsMeaning:characterReferenceUsesSourceAppearance(row)?'original-design; current reference appearance comes from the representative image':'current-authoring',
     referencePrompts:Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role=>[role,redactSensitiveText(row.referencePrompts[role])])),referenceGeneration:clone(row.referenceGeneration),
