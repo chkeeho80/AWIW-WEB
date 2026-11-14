@@ -3957,14 +3957,14 @@
     },
     {
       "path": "docs/synavique.en.md",
-      "sha256": "68121d33e067386324ebc932532c81c48432832f41f981ed06b29abac1f1b5d5",
-      "size": 18138,
+      "sha256": "2ba36871fe3ae6f2271073f07c5f8d447aa2aa7d30a6b61fe3421595c35ff49f",
+      "size": 18246,
       "text": true
     },
     {
       "path": "docs/synavique.md",
-      "sha256": "7417074a366a269bb5afb4c20739071be0588e161bf35afb5018d5d865512ef2",
-      "size": 57419,
+      "sha256": "a1a59e53c073c1cce529fcf0fe53b4b2c7a12b8b4f1015b6b86e853307d2aaa0",
+      "size": 57579,
       "text": true
     },
     {
@@ -4683,7 +4683,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "aa8530f81d48e28be76237480e5393126ff00eadaccfb9de1da6318ec67de285",
+      "sha256": "0b5ba84fcbea4e036fda4216e69622895ed75946c9f52f0ccb6032aa33a3192a",
       "size": 821483,
       "text": false
     },
@@ -5198,9 +5198,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/synavique-6BO6XVND.js",
-      "sha256": "76e99faad5c926844cfa4cfabd1da17c3aef59fd9f1de475d352e2aa72648210",
-      "size": 186259,
+      "path": "public/app/chunks/synavique-QUCYODWB.js",
+      "sha256": "3366bccbc6e58a99fd67f79744b67ca12eb76820f3e2c2b9c1bcd2326b37ea15",
+      "size": 186406,
       "text": false
     },
     {
@@ -5217,7 +5217,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "de297881afa50eccb21c1ca68638054fa3165ad7b4437a047645fc587e37bd22",
+      "sha256": "2551570bca43858d0b4b49c7bd955468e5c36a4fa66524586a006b9b6f2adc55",
       "size": 86396,
       "text": false
     },
@@ -5319,8 +5319,8 @@
     },
     {
       "path": "public/app/styles-15.css",
-      "sha256": "ec2c5aeed4801efbcca17e4f81edea5724444fb1e4724da68803edcd732f2e34",
-      "size": 55369,
+      "sha256": "dc6a9c8b36f4de03e740548d8a51dd2d34329c106943b7e5e0f5af53d57b58a4",
+      "size": 55459,
       "text": false
     },
     {
@@ -12213,8 +12213,8 @@
     },
     {
       "path": "src/synavique-v2.css",
-      "sha256": "7b5c66bbcbff5faa4798d882dbab19d09aa353cf2e60d2bd6004a6129677700c",
-      "size": 59441,
+      "sha256": "8a691ea43249283224a02a0e76000807f756048116cec0c1b30142702d5ff3da",
+      "size": 59537,
       "text": true
     },
     {
@@ -12225,8 +12225,8 @@
     },
     {
       "path": "src/synavique.js",
-      "sha256": "bc274e4c529aaa984b96b0831feac8d498cae2dd0bc93cc3e4e5d47abba63d47",
-      "size": 255518,
+      "sha256": "d431f2a551439759324a3a832861eec9604c0b3f76491ce09c5eaa3177756ea6",
+      "size": 255734,
       "text": true
     },
     {
