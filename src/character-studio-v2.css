@@ -364,3 +364,53 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-used-list>div:last-child {border-bottom:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-used-list span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-used-list small {color:var(--muted);}
+
+/* Visual pass to the agreed layout (1920x1080). */
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-card {display:grid;gap:10px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-label {margin:0;font-size:11.5px;color:var(--muted);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-image {display:block;width:100%;aspect-ratio:1;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#000;cursor:zoom-in;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-image img {display:block;width:100%;height:100%;object-fit:cover;object-position:50% 15%;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-name {display:flex;align-items:center;gap:6px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-name input {flex:1;min-width:0;padding:2px 4px;margin:0 -4px;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:19px;font-weight:700;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-name input:hover, :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-name input:focus {border-color:var(--line);outline:none;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-name .icon {width:14px;height:14px;opacity:.5;flex:none;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-line {margin:0;font-size:12px;color:var(--muted);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-buttons {display:grid;gap:6px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-buttons>.button {justify-content:center;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-image {position:relative;height:auto;aspect-ratio:2/3;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-select>.cs-reference-image>img {object-fit:cover;object-position:50% 15%;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-ref-badge {position:absolute;left:7px;top:7px;padding:2px 7px;border-radius:7px;background:rgb(0 0 0/.75);font-size:11px;font-weight:600;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-ref-badge.is-approved {color:var(--accent);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-ref-badge.is-waiting {color:#f5a524;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-ref-tries {position:absolute;right:7px;top:7px;padding:2px 7px;border-radius:7px;background:rgb(0 0 0/.75);color:#fff;font-size:11px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-ref-empty {position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;color:var(--muted);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-caption .cs-reference-status-icon {display:none !important;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-body-cell {display:grid;grid-template-rows:auto 1fr;gap:8px;padding:10px;border:1px dashed var(--line);border-radius:10px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-body-cell>p {margin:0;font-size:12px;color:var(--muted);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-body-cell>div {display:grid;grid-template-columns:1fr 1fr;gap:8px;min-height:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-body-slot {position:relative;display:flex;align-items:flex-end;padding:0;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--surface);color:inherit;font:inherit;cursor:pointer;min-height:120px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-body-slot.is-reviewing {border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-body-slot img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-body-slot>span {position:relative;display:grid;width:100%;padding:6px 8px;background:rgb(0 0 0/.65);color:#fff;font-size:11.5px;text-align:left;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-body-slot small {font-size:10.5px;opacity:.8;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-pane:has(.cs-identity-card)>.cs-identity-heading {display:none;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-edit {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-edit>article {display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-edit h4 {margin:0;font-size:13px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-edit .field, :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-edit .cs-choice-field {margin:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-fresh-left {display:grid;gap:12px;padding:16px 18px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-summary {display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:12.5px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-summary dt {color:var(--muted);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-summary dd {margin:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-bar {display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 20px 14px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-bar .cs-face-way-options {width:auto;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-face-model-select select {height:34px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:inherit;font:inherit;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-panel {display:grid;gap:10px;padding:16px 18px;align-content:start;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-panel.is-empty {place-items:center;align-content:center;min-height:300px;color:var(--muted);text-align:center;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-panel>header {display:flex;align-items:center;gap:6px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-panel>header h3 {flex:1;margin:0;font-size:15px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-image {display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#000;cursor:zoom-in;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-image img {display:block;width:100%;aspect-ratio:2/3;object-fit:contain;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-panel>p {margin:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-panel>.button {justify-content:center;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-card {cursor:default;}
