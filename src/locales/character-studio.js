@@ -121,7 +121,7 @@ Object.assign(ko,{openCharacterAssets:'캐릭터 자산에서 보기',candidateA
 Object.assign(en,{reviewReference:'Review reference',reviewReferenceHelp:'Choose a generated view to compare it with the representative image. Approve only the same character.',productionSteps:'Character production steps',stepAppearance:'Appearance',stepIdentity:'Reference face',stepReferences:'Reference views',stepReview:'Review',stepVideo:'Use in video'});
 Object.assign(ko,{reviewReference:'참조 확인',reviewReferenceHelp:'생성된 시점을 선택해 대표 이미지와 비교하세요. 같은 캐릭터로 보이는 이미지만 승인하세요.',productionSteps:'캐릭터 제작 단계',stepAppearance:'외형 설정',stepIdentity:'기준 얼굴 확정',stepReferences:'시점 생성',stepReview:'비교 · 승인',stepVideo:'영상에 사용'});
 Object.assign(en,{
-  tryCurrent:'In use',tryLooking:'Try #{number} · looking',useTry:'Use this one (approves it)',useTryHelp:'The one in use now goes back to the earlier tries; it can be chosen again any time.',triesTitle:'Tries ({count})',triesNewest:'Newest first',manageView:'This view',displayFace:'Display face',faceSimilarity:'Face similarity',faceShort:'Face',faceSideShort:'Side view',faceFrontal:'Frontal',faceProfile:'Side view',faceBackLabel:'Back view',
+  tryCurrent:'In use',tryLooking:'Try #{number} · looking',useTry:'Use this one (approves it)',useTryHelp:'The one in use now goes back to the earlier tries; it can be chosen again any time.',triesTitle:'Tries ({count})',triesNewest:'Newest first',manageView:'This view',displayFace:'Display face',stepFaceChosen:'{model}',stepFaceCount:'{count} faces',stepRefsCount:'{count} / 7 approved',stepBodyCount:'body {count}',stepReviewWaiting:'{count} to check',stepReviewDone:'All approved',appearanceLocked:'Locked: the look the face was made from',faceSimilarity:'Face similarity',faceShort:'Face',faceSideShort:'Side view',faceFrontal:'Frontal',faceProfile:'Side view',faceBackLabel:'Back view',
   faceBack:'No visible face',faceBackHelp:'Back views are kept separate and receive no face score.',
   faceRepresentative:'Representative',faceRepresentativeHelp:'This is the representative image used for comparison.',
   faceAgainstRepresentative:'vs. representative',faceScoreHelp:'Cosine similarity, not an identity probability. Compare the images before approving.',
@@ -135,7 +135,7 @@ Object.assign(en,{
   faceBasePython:'Prepare the local ComfyUI environment first',
 });
 Object.assign(ko,{
-  tryCurrent:'현재',tryLooking:'시도 #{number} · 보고 있음',useTry:'이걸로 바꾸기 (승인까지)',useTryHelp:'지금 쓰는 사진은 이전 시도로 돌아가고, 언제든 다시 고를 수 있어요.',triesTitle:'시도 {count}장',triesNewest:'최신 순',manageView:'이 시점 다루기',displayFace:'대표 얼굴',faceSimilarity:'얼굴 유사도',faceShort:'얼굴',faceSideShort:'옆얼굴',faceFrontal:'정면',faceProfile:'옆얼굴',faceBackLabel:'뒷모습',
+  tryCurrent:'현재',tryLooking:'시도 #{number} · 보고 있음',useTry:'이걸로 바꾸기 (승인까지)',useTryHelp:'지금 쓰는 사진은 이전 시도로 돌아가고, 언제든 다시 고를 수 있어요.',triesTitle:'시도 {count}장',triesNewest:'최신 순',manageView:'이 시점 다루기',displayFace:'대표 얼굴',stepFaceChosen:'{model}로 고름',stepFaceCount:'후보 {count}장',stepRefsCount:'{count} / 7 승인',stepBodyCount:'몸 {count}',stepReviewWaiting:'{count}장 확인 필요',stepReviewDone:'모두 승인',appearanceLocked:'잠김 · 얼굴을 만들 때 쓴 값',faceSimilarity:'얼굴 유사도',faceShort:'얼굴',faceSideShort:'옆얼굴',faceFrontal:'정면',faceProfile:'옆얼굴',faceBackLabel:'뒷모습',
   faceBack:'얼굴 비교 제외',faceBackHelp:'얼굴이 보이지 않는 뒷모습에는 점수를 매기지 않습니다.',
   faceRepresentative:'대표 이미지',faceRepresentativeHelp:'얼굴 비교의 기준으로 사용하는 대표 이미지입니다.',
   faceAgainstRepresentative:'대표 이미지 기준',faceScoreHelp:'동일인 확률이 아닌 특징 유사도입니다. 이미지를 비교한 뒤 직접 승인하세요.',

@@ -48,6 +48,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   let sharedReady=readOnly,sharedStatus={phase:'loading'},saveTimer=null,dirty=false,editVersion=0,generationRole='',loraTarget='candidate',workQuery='',syncPaintNeeded=false,syncRefreshNeeded=false,syncPaintTimer=null;
   let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false,versionFocusId='',editOpening=false,home=true,pendingOpenId='',presentationEpoch=0,reviewRole='',entryInitialized=false;
   const jobWaiters=new Map(),appliedEditTokens=new Set();
+  let viewStep=null;
   let looking={role:'',assetId:''};const tryScores=new Map();
   const loraPresentations=new Map(),loraAttempted=new Set(),loraDetails=new Map(),loraLoads=new Map();
   const profilePanel=createWorkbenchRegionPanel({key:'character-profile',label:()=>ex('profile'),defaultWidth:300,min:280,max:440,maxRatio:.38,collapsible:false});
@@ -63,7 +64,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   const transientCapacityBlocked = () => transientIds.has(collection.activeId)&&liveItems().filter(item=>!transientIds.has(item.id)).length>=64;
   const currentView = () => characterVersionView(current(),collection.items);
   // The home screen is a view, not a mutation of the saved workspace tabs.
-  function showCharacter(id){const draft=liveItems().find(item=>item.id===id);if(!draft)return false;if(collection.activeId!==id)reviewRole='';presentationEpoch++;home=false;collection.activeId=id;if(!collection.openIds.includes(id))collection.openIds.push(id);selectedAsset=draft.canonicalId||'';if(!visible())pendingOpenId=id;return true;}
+  function showCharacter(id){const draft=liveItems().find(item=>item.id===id);if(!draft)return false;if(collection.activeId!==id){reviewRole='';viewStep=null;}presentationEpoch++;home=false;collection.activeId=id;if(!collection.openIds.includes(id))collection.openIds.push(id);selectedAsset=draft.canonicalId||'';if(!visible())pendingOpenId=id;return true;}
   async function openWork(value){
     const id=typeof value==='string'?value:value?.characterId||value?.workId||value?.id;
     if(typeof id!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id))return false;
@@ -443,7 +444,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       const metadata=[source?ex('versionSource'):row.recipeName||row.name,row.width?row.width+' × '+row.height:''].filter(Boolean).join(' · ');
       const choose=button(variant?'use-baseline':'confirm',variant?ex('useRepresentative'):tr('confirmFace'),{primary:true,disabled:busy()||readOnly||source||!canChoose,iconName:'check',attributes:'data-id="'+esc(row.assetId)+'" title="'+esc((variant?ex('useRepresentative'):tr('confirmFace'))+' · '+label)+'"'});
       const assetUrl='#assets/characters?'+new URLSearchParams({character:draft.id,asset:row.assetId});
-      return '<article class="cs-candidate-card" data-candidate-id="'+esc(row.assetId)+'"><button type="button" class="cs-candidate-image" data-cs-action="inspect-candidate" data-id="'+esc(row.assetId)+'" aria-label="'+esc(tr('viewLarger')+' · '+label)+'" title="'+esc(tr('viewLarger')+' · '+label)+'"><img src="'+esc(imageUrl(row))+'" alt="'+esc(label)+'" loading="lazy"></button><div class="cs-candidate-caption"><strong>'+esc(label)+'</strong><small title="'+esc(metadata)+'">'+esc(metadata)+'</small></div><div class="cs-candidate-actions">'+choose+'<a class="button composer-icon-button cs-identity-asset-link" href="'+esc(assetUrl)+'" aria-label="'+esc(tr('openCharacterAssets'))+'" title="'+esc(tr('openCharacterAssets'))+'">'+icon('arrow-up-right')+'</a></div></article>';
+      const chosen=row.assetId===draft.canonicalId;
+      return '<article class="cs-candidate-card'+(chosen?' is-chosen':'')+'" data-candidate-id="'+esc(row.assetId)+'"><button type="button" class="cs-candidate-image" data-cs-action="inspect-candidate" data-id="'+esc(row.assetId)+'" aria-label="'+esc(tr('viewLarger')+' · '+label)+'" title="'+esc(tr('viewLarger')+' · '+label)+'"><img src="'+esc(imageUrl(row))+'" alt="'+esc(label)+'" loading="lazy"></button><div class="cs-candidate-caption"><strong>'+esc(label)+'</strong><small title="'+esc(metadata)+'">'+esc(metadata)+'</small></div><div class="cs-candidate-actions">'+(chosen&&!variant?'<span class="cs-candidate-chosen">'+icon('check')+esc(tr('canonicalSelected'))+'</span>':choose)+'<a class="button composer-icon-button cs-identity-asset-link" href="'+esc(assetUrl)+'" aria-label="'+esc(tr('openCharacterAssets'))+'" title="'+esc(tr('openCharacterAssets'))+'">'+icon('arrow-up-right')+'</a></div></article>';
     }).join('');
     return '<section class="cs-candidates-pane" aria-label="'+esc(tr('candidateList'))+'"><header class="cs-candidates-heading"><h3>'+esc(tr('candidateList'))+'</h3></header><div class="cs-candidates-scroll">'+(cards?'<div class="cs-candidate-grid">'+cards+'</div>':'<div class="cs-candidate-empty"><div class="cs-empty"><span class="cs-empty-icon" aria-hidden="true">'+icon('image')+'</span><h3>'+esc(tr('emptyTitle'))+'</h3><p>'+esc(tr('emptyHelp'))+'</p></div></div>')+'</div></section>';
   }
@@ -557,10 +559,32 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       +'<section class="cs-review-manage"><h3>'+esc(tr('manageView'))+'</h3><div class="cs-review-actions">'+manage+'</div></section>'
       +'<section class="cs-face-comparison" data-cs-face-panel data-face-role="'+role+'" data-face-asset="'+esc(row?.assetId||'')+'">'+facePanelView(role,row?.assetId)+'</section>'+(row?'':'<p class="cs-muted">'+esc(tr('emptyViewHelp'))+'</p>')+'</aside>';
   }
+  // How far this character has come (the step it is at) and which step is being looked at: every step reached can be opened
+  // again to see what was decided there. Each step says in a few words what it holds.
+  function stepProgress(draft){
+    const chosen=Boolean(draft.canonicalId&&!characterVersionNeedsRepresentative(draft)),created=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]).length,approved=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]?.approved).length;
+    return !draft.candidates.length?0:!chosen?1:created<CHARACTER_BASE_REFERENCE_ROLES.length?2:approved<CHARACTER_BASE_REFERENCE_ROLES.length?3:5;
+  }
+  function stepSummaries(draft){
+    const a=draft.appearance,face=draft.candidates.find(row=>row.assetId===draft.canonicalId),approved=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]?.approved).length,body=CHARACTER_BODY_REFERENCE_ROLES.filter(role=>draft.references[role]?.approved).length;
+    const waiting=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]&&!draft.references[role].approved).length;
+    return [[optionLabel('age',a.age),optionLabel('height',a.height),optionLabel('bodyType',a.bodyType)].join(' · '),
+      draft.canonicalId?tr('stepFaceChosen',{model:face?.recipeName||tr('candidate')}):draft.candidates.length?tr('stepFaceCount',{count:draft.candidates.length}):'',
+      draft.canonicalId?tr('stepRefsCount',{count:approved})+(body?' · '+tr('stepBodyCount',{count:body}):''):'',
+      draft.canonicalId?(waiting?tr('stepReviewWaiting',{count:waiting}):approved===CHARACTER_BASE_REFERENCE_ROLES.length?tr('stepReviewDone'):''):'',''];
+  }
+  function viewedStep(draft){const progress=Math.min(stepProgress(draft),4);return Number.isInteger(viewStep)&&viewStep>=0&&viewStep<=Math.max(progress,draft.canonicalId?4:progress)?viewStep:Math.min(progress,draft.canonicalId?2:progress);}
   function stepsView(){
-    const draft=currentView(),chosen=Boolean(draft.canonicalId&&!characterVersionNeedsRepresentative(draft)),created=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]).length,approved=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]?.approved).length;
-    const active=!draft.candidates.length?0:!chosen?1:created<CHARACTER_BASE_REFERENCE_ROLES.length?2:approved<CHARACTER_BASE_REFERENCE_ROLES.length?3:4;
-    return '<ol class="cs-progress-steps" aria-label="'+esc(tr('productionSteps'))+'">'+['stepAppearance','stepIdentity','stepReferences','stepReview','stepVideo'].map((key,index)=>'<li class="'+(index<active?'is-complete':index===active?'is-current':'')+'"'+(index===active?' aria-current="step"':'')+'><span>'+(index<active?'✓':index+1)+'</span>'+esc(tr(key))+'</li>').join('')+'</ol>';
+    const draft=currentView(),progress=stepProgress(draft),shown=viewedStep(draft),notes=stepSummaries(draft);
+    return '<ol class="cs-progress-steps" aria-label="'+esc(tr('productionSteps'))+'">'+['stepAppearance','stepIdentity','stepReferences','stepReview','stepVideo'].map((key,index)=>{const done=index<progress,open=index<=Math.max(progress,draft.canonicalId?4:0);
+      return '<li class="'+(done?'is-complete':'')+(index===shown?' is-current':'')+'"'+(index===shown?' aria-current="step"':'')+'><button type="button" data-cs-action="step" data-index="'+index+'"'+(open?'':' disabled')+'><span>'+(done?'✓':index+1)+'</span><b>'+esc(tr(key))+'</b>'+(notes[index]?'<small>'+esc(notes[index])+'</small>':'')+'</button></li>';}).join('')+'</ol>';
+  }
+  // What the first two steps decided, seen again once the face is chosen: the look it was made from, and the faces it was chosen among.
+  function appearanceReadView(){
+    const draft=currentView();
+    return '<section class="cs-step-view"><header class="cs-step-heading"><h3>'+esc(tr('stepAppearance'))+'</h3><span class="cs-muted">'+esc(tr('appearanceLocked'))+'</span><span class="cs-grow"></span>'+button('variant',ex('newVersion'),{disabled:busy()||readOnly,iconName:'copy'})+'</header><div class="cs-appearance-read">'
+      +APPEARANCE_GROUPS.map(group=>'<article><h4>'+esc(t(group.labelKey))+'</h4><dl>'+group.fields.map(field=>'<dt>'+esc(t(field.labelKey))+'</dt><dd>'+esc(optionLabel(field.key,draft.appearance[field.key]))+'</dd>').join('')+'</dl></article>').join('')
+      +'</div><article class="cs-appearance-prompt"><h4>'+esc(tr('candidatePromptLabel'))+'</h4><p>'+esc(characterCandidatePrompt(draft))+'</p></article></section>';
   }
   function placeCharacterLayout(){
     const target=host?.querySelector('[data-cs-results]'),identity=target?.querySelector('.cs-identity-pane'),profile=host?.querySelector('.cs-setup .workbench-region-content');
@@ -571,6 +595,10 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   }
   function resultView() {
     if(!referenceIdentityReady())return '<div class="cs-character-workspace" data-cs-result-stage="candidates">'+candidateGridView()+'</div>';
+    // The chosen face stays on the left whatever step is open (placeCharacterLayout moves it there).
+    const step=viewedStep(currentView()),identity=()=>'<section class="cs-identity-pane" aria-label="'+esc(tr('referencePortrait'))+'"><h3 class="cs-identity-heading">'+esc(tr('referencePortrait'))+'</h3>'+candidateView()+'</section>';
+    if(step===0)return '<div class="cs-character-workspace" data-cs-result-stage="appearance">'+identity()+appearanceReadView()+'</div>';
+    if(step===1)return '<div class="cs-character-workspace" data-cs-result-stage="chosen">'+identity()+candidateGridView()+'</div>';
     const draft=current(),otherCandidate=Boolean(draft.canonicalId&&selectedRow()?.assetId!==draft.canonicalId),identityTitle=tr(draft.canonicalId&&!otherCandidate?'referencePortrait':'candidate');
     const approved=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>currentView().references[role]?.approved).length;
     return `<header class="cs-pane-heading"><div class="studio-workarea-heading"><span class="studio-workarea-kicker">IDENTITY & REFERENCES</span><h2>${esc(tr('referenceTitle'))}</h2></div></header><div class="cs-character-workspace" data-cs-result-stage="references"><section class="cs-identity-pane" aria-label="${esc(identityTitle)}"><h3 class="cs-identity-heading">${esc(identityTitle)}</h3>${otherCandidate?`<p class="cs-candidate-note">${esc(tr('candidateReviewHelp'))}</p>`:''}${candidateView()}</section><section class="cs-reference-pane" aria-label="${esc(tr('references'))}"><header class="cs-reference-heading"><h3>${esc(tr('references'))}</h3><span class="cs-reference-progress">${esc(tr('baseReferenceCount',{count:approved}))}</span></header><div class="cs-reference-scroll">${referenceView()}</div></section>${reviewView()}</div>`;
@@ -769,6 +797,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(name==='refresh'){if(!readOnly){if(dirty&&!await persist({immediate:true,touch:false}))return;await sync.loadLatest({apply:true});}return refresh();}if(name==='recover')return poll();
     if(name==='preview'){selectedAsset=node.dataset.id;paintResults();return;}
     if(name==='inspect-candidate'){const row=node.dataset.id?currentView().candidates.find(item=>item.assetId===node.dataset.id):selectedRow();if(row)mediaPreview.open({mediaType:'image',mediaUrl:imageUrl(row),title:named(current())+' · '+tr('candidateImage')},{origin:node});return;}
+    if(name==='step'){const index=Number(node.dataset.index);if(Number.isInteger(index)){viewStep=index;paintResults();}return;}
     if(name==='look-try'){const role=node.dataset.role;if(!CHARACTER_REFERENCE_ROLES.includes(role))return;looking={role,assetId:node.dataset.id||''};paintResults();return;}
     // Another try becomes the view in use, approved in the same step: what was in use goes back to its history.
     if(name==='use-try'){
