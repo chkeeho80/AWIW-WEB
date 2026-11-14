@@ -169,7 +169,7 @@ export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profile
 export const CANVAS_CAST_ROLES = ['front', 'portrait', 'back', 'profileLeft', 'profileRight', 'fullbody', 'fullbodyBack'];
 export const CANVAS_BACK_OF = { back: 'front', fullbodyBack: 'fullbody' };
 // The picture models a new face is made with: one face from each chosen model, so that the faces on offer are not all alike.
-export const CANVAS_CAST_MODELS = ['z-image-turbo', 'moss-image-sft', 'krea2-turbo', 'flux3-image-klein'];
+export const CANVAS_CAST_MODELS = ['z-image-turbo', 'moss-image-sft', 'flux3-image-klein'];
 // A character's display picture (cover): made to show who they are, in a mood the person picks. An AI imagines three different
 // moments for them; each place is made first with nobody in it, then the character is put into it from their own reference picture.
 export const CANVAS_COVER_THEMES = {

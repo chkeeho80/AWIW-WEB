@@ -17,7 +17,7 @@ const WIDTH = { text: 300, image: 360, video: 360, audio: 300, character: 240 },
 // What may be wired into what: a text or character takes nothing in; a sound takes words; a picture takes words, pictures and people; a video takes everything.
 const TAKES = { text: [], character: [], audio: ['text'], image: ['text', 'image', 'video', 'character'], video: ['text', 'image', 'video', 'audio', 'character'] };
 // The picture models a new character's faces can come from (backend CANVAS_CAST_MODELS), by the names people know them by.
-const CAST_MODELS = { 'z-image-turbo': 'Z-Image', 'moss-image-sft': 'MOSS', 'krea2-turbo': 'Krea2', 'flux3-image-klein': 'FLUX.3 Klein' };
+const CAST_MODELS = { 'z-image-turbo': 'Z-Image', 'moss-image-sft': 'MOSS', 'flux3-image-klein': 'FLUX.3 Klein' };
 const ICON = {
   text: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" /></svg>',
   image: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><circle cx="6" cy="6.3" r="1.2"/><path d="M2.5 11.5l3.2-3 2.6 2.4 2-1.8 3.2 2.9"/></svg>',
@@ -414,8 +414,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const source = s.menu.from && byId(s.menu.from.id), feeding = s.menu.from?.side === 'out';
     // From a card: only what can take it. Into a card: only what it takes. On empty ground: anything.
     const kinds = !source ? ['text', 'image', 'video', 'audio'] : feeding ? ['image', 'video', 'audio'].filter(kind => TAKES[kind].includes(source.kind)) : ['text', 'image', 'video', 'audio'].filter(kind => TAKES[source.kind].includes(kind));
-    const brings = feeding ? [] : [['upload', 'upload', 'upload'], ['library', 'library', 'library'], ['pick-character', 'characterPick', 'character'], ['new-character', 'characterNew', 'character']].filter(([name]) => !source || name.endsWith('-character') ? !source || TAKES[source.kind].includes('character') : TAKES[source.kind].some(kind => ['image', 'video', 'audio'].includes(kind)));
-    menu.innerHTML = (source ? '' : button('ask-here', tr('aiHere'), { icon: ICON.ai, cls: 'dc-item dc-item-ai' }) + Object.entries(PRESETS).map(([id, row]) => button('preset', tr(row.menu), { icon: ICON[row.icon], cls: 'dc-item dc-item-ai', value: id })).join('') + '<div class="dc-sep"></div>') + `<p class="dc-menu-title">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p>${kinds.map(kind => button('add', tr(kind), { icon: ICON[kind], value: kind, cls: 'dc-item' })).join('')}`
+    // A new character is a new card, so it is offered with the other cards; an existing one is brought in.
+    const newPerson = !feeding && (!source || TAKES[source.kind].includes('character'));
+    const brings = feeding ? [] : [['upload', 'upload', 'upload'], ['library', 'library', 'library'], ['pick-character', 'characterPick', 'character']].filter(([name]) => !source || name.endsWith('-character') ? !source || TAKES[source.kind].includes('character') : TAKES[source.kind].some(kind => ['image', 'video', 'audio'].includes(kind)));
+    menu.innerHTML = (source ? '' : button('ask-here', tr('aiHere'), { icon: ICON.ai, cls: 'dc-item dc-item-ai' }) + Object.entries(PRESETS).map(([id, row]) => button('preset', tr(row.menu), { icon: ICON[row.icon], cls: 'dc-item dc-item-ai', value: id })).join('') + '<div class="dc-sep"></div>') + `<p class="dc-menu-title">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p>${kinds.map(kind => button('add', tr(kind), { icon: ICON[kind], value: kind, cls: 'dc-item' })).join('')}${newPerson ? button('new-character', tr('characterNew'), { icon: ICON.character, cls: 'dc-item' }) : ''}`
       + (brings.length ? `<p class="dc-menu-title">${esc(tr('menuResource'))}</p>${brings.map(([name, label, icon]) => button(name, tr(label), { icon: ICON[icon], cls: 'dc-item' })).join('')}` : '');
     menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; }
   function paintAi() { const box = host?.querySelector('[data-dc-ai]'); if (!box) return; const open = s.ai; if (!open || !s.board) { box.hidden = true; ai.key = ai.formKey = ''; return; }

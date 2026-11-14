@@ -38,7 +38,10 @@ export const APPEARANCE_GROUPS = [
 // The moods a character's display picture can be made in (see the canvas cover maker), and how many made ones are kept.
 export const CHARACTER_COVER_THEMES = ['normal', 'fun', 'sensual'];
 export const CHARACTER_COVER_LIMIT = 30;
-export const CHARACTER_RECIPE_IDS = ['z-image-turbo', 'moss-image-sft', 'krea2-turbo', 'flux3-image-klein'];
+// The models a new face can be made with. Krea2 is no longer offered: it would not keep to the reference framing (the face
+// alone, no body); characters that were set to it still load.
+export const CHARACTER_RECIPE_IDS = ['z-image-turbo', 'moss-image-sft', 'flux3-image-klein'];
+const CHARACTER_STORED_RECIPE_IDS = [...CHARACTER_RECIPE_IDS, 'krea2-turbo'];
 export const CHARACTER_BASE_REFERENCE_ROLES = Object.freeze(['portrait', 'front', 'back', 'fullbody', 'fullbodyBack', 'profileLeft', 'profileRight']);
 // The seven views show the person in swimwear only, so that the body is one body in every view (it is set once, in the upper-body
 // front view, and every other view is turned or widened from it) and no clothes of the reference follow the person into a scene;
@@ -239,7 +242,7 @@ export function normalizeCharacterDraft(value = {}) {
   if (value.name !== undefined && (typeof value.name !== 'string' || value.name.length > 160 || /[\0\r\n]/.test(value.name))) throw fail('Invalid character name.');
   if (value.environmentId && !identifier(value.environmentId)) throw fail('Invalid environment ID.');
   if (value.canonicalId && !identifier(value.canonicalId)) throw fail('Invalid canonical asset ID.');
-  if (value.candidateRecipeId !== undefined && !CHARACTER_RECIPE_IDS.includes(value.candidateRecipeId)) throw fail('Unsupported candidate recipe.');
+  if (value.candidateRecipeId !== undefined && !CHARACTER_STORED_RECIPE_IDS.includes(value.candidateRecipeId)) throw fail('Unsupported candidate recipe.');
   const candidatePrompt = value.candidatePrompt === undefined ? '' : value.candidatePrompt;
   if (typeof candidatePrompt !== 'string' || candidatePrompt.length > 8000 || candidatePrompt.includes('\0')) throw fail('Keep the candidate prompt within 8000 characters.');
   if (value.references !== undefined && !plain(value.references)) throw fail('Invalid reference set.');
