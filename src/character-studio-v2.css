@@ -345,7 +345,7 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-done {display:grid;gap:6px;margin-top:8px;}
 
 /* Using the character. */
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card {display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card h4 {margin:0;font-size:13px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card p {margin:0;}
@@ -395,7 +395,7 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-body-slot small {font-size:10.5px;opacity:.8;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-identity-pane:has(.cs-identity-card)>.cs-identity-heading {display:none;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-edit {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-edit>article {display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-edit article {display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-edit h4 {margin:0;font-size:13px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-edit .field, :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-edit .cs-choice-field {margin:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-fresh-left {display:grid;gap:12px;padding:16px 18px;}
@@ -425,3 +425,5 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-checks {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-checks>h4, :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-checks>.cs-review-done {grid-column:1/-1;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-done {display:flex !important;align-items:center;gap:12px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-box-column {display:grid;gap:14px;align-content:start;min-width:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card {align-content:start;}
