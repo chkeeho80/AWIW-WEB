@@ -654,7 +654,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       +check(Boolean(refs.back?.approved&&refs.fullbodyBack?.approved),tr('checkBacks'))+check(body>0,tr('checkBody',{count:body}),'',body?'':'<small>'+esc(tr('optional'))+'</small>')
       +waiting.map(role=>check(false,tr('checkWaiting',{view:tr('role_'+role)}),'',button('review-open',tr('lookLarger'),{attributes:'data-role="'+role+'"'}))).join('');
     return '<section class="cs-step-view cs-review-step"><header class="cs-step-heading"><h3>'+esc(tr('stepReview'))+'</h3><span class="cs-muted">'+esc(tr('reviewLineupHelp'))+'</span><span class="cs-grow"></span><div class="cs-face-way-options cs-review-toggle"><button type="button" data-cs-action="review-body" data-value="0" aria-pressed="'+!reviewWithBody+'">'+esc(tr('reviewBase'))+'</button><button type="button" data-cs-action="review-body" data-value="1" aria-pressed="'+reviewWithBody+'">'+esc(tr('reviewWithBody'))+'</button></div></header>'
-      +'<div class="cs-review-columns"><div>'+lineup+'<p class="cs-muted">'+esc(tr('reviewOpenHelp'))+'</p></div><aside class="cs-review-checks"><h4>'+esc(tr('checksTitle'))+'</h4>'+checks+'<div class="cs-review-done">'+button('step',tr('reviewToUse'),{primary:true,attributes:'data-index="4"',disabled:Boolean(waiting.length),iconName:'check'})+'<p class="cs-muted">'+esc(tr('reviewToUseHelp'))+'</p></div></aside></div></section>';
+      +'<div class="cs-review-columns"><div>'+lineup+'<p class="cs-muted">'+esc(tr('reviewOpenHelp'))+'</p><div class="cs-review-tools">'+button('review-overlay',tr('reviewOverlay'),{iconName:'layers'})+button('review-sheet',tr('reviewSheet'),{iconName:'download'})+'</div></div><aside class="cs-review-checks"><h4>'+esc(tr('checksTitle'))+'</h4>'+checks+'<div class="cs-review-done">'+button('step',tr('reviewToUse'),{primary:true,attributes:'data-index="4"',disabled:Boolean(waiting.length),iconName:'check'})+'<p class="cs-muted">'+esc(tr('reviewToUseHelp'))+'</p></div></aside></div></section>';
   }
   // What shows who the character is (as in the Character list): the display picture chosen for it, else its approved face close-up.
   function displayRow(draft){return draft.covers?.find(row=>row.assetId===draft.coverId)||(draft.references.portrait?.approved?draft.references.portrait:null);}
@@ -991,6 +991,23 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(name==='cover-theme'){coverState.theme=node.dataset.value;paintResults();return;}
     if(name==='cover-make'){coverState.error='';try{await coverCall({theme:coverState.theme});coverState.running=true;coverState.made=0;paintResults();void watchCovers(current().id);}catch(error){coverState.error=error.message;paintResults();}return;}
     if(name==='cover-use'){try{await coverCall({use:node.dataset.id||''});await sync.loadLatest?.().catch(()=>{});}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}
+    // Two views laid over each other (a slider fades between them): does the body line up.
+    if(name==='review-overlay'||name==='review-overlay-pick'){
+      const draft=currentView(),roles=[...CHARACTER_BASE_REFERENCE_ROLES,...CHARACTER_BODY_REFERENCE_ROLES].filter(role=>draft.references[role]),dialog=host.querySelector('[data-cs-inspect]');if(roles.length<2)return;
+      const pick=(key,fallback)=>{const value=dialog.querySelector('[data-cs-overlay="'+key+'"]')?.value;return roles.includes(value)?value:fallback;};
+      const one=name==='review-overlay'?(roles.includes('front')?'front':roles[0]):pick('a',roles[0]),two=name==='review-overlay'?(roles.includes('back')?'back':roles[1]):pick('b',roles[1]);
+      const select=(key,value)=>'<select data-cs-overlay="'+key+'">'+roles.map(role=>'<option value="'+role+'"'+(role===value?' selected':'')+'>'+esc(tr('role_'+role))+'</option>').join('')+'</select>';
+      dialog.innerHTML='<header><h2>'+esc(tr('reviewOverlay'))+'</h2>'+button('close-inspect',tr('close'),{iconName:'x'})+'</header><div class="cs-overlay-controls">'+select('a',one)+'<input type="range" min="0" max="1" step="0.01" value="0.5" data-cs-overlay-mix aria-label="'+esc(tr('reviewOverlayMix'))+'">'+select('b',two)+'</div><div class="cs-overlay-stage"><img src="'+esc(imageUrl(draft.references[one]))+'" alt=""><img data-cs-overlay-top src="'+esc(imageUrl(draft.references[two]))+'" alt="" style="opacity:.5"></div>';
+      if(!dialog.open)dialog.showModal();return;
+    }
+    // The whole set as one picture, side by side, saved to the computer.
+    if(name==='review-sheet'){
+      const draft=currentView(),rows=[...CHARACTER_BASE_REFERENCE_ROLES,...(reviewWithBody?CHARACTER_BODY_REFERENCE_ROLES:[])].map(role=>draft.references[role]).filter(Boolean);if(!rows.length)return;
+      const images=await Promise.all(rows.map(row=>new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=imageUrl(row);})));
+      const height=900,widths=images.map(image=>Math.round(image.naturalWidth*height/image.naturalHeight)),sheet=host.ownerDocument.createElement('canvas');sheet.width=widths.reduce((a,b)=>a+b,0);sheet.height=height;
+      const context=sheet.getContext('2d');let x=0;images.forEach((image,index)=>{context.drawImage(image,x,0,widths[index],height);x+=widths[index];});
+      const link=host.ownerDocument.createElement('a');link.download=(named(current())||'character')+'-references.png';link.href=sheet.toDataURL('image/png');link.click();return;
+    }
     if(name==='review-body'){reviewWithBody=node.dataset.value==='1';paintResults();return;}
     if(name==='review-open'){const role=node.dataset.role;if(!CHARACTER_REFERENCE_ROLES.includes(role))return;viewStep=2;reviewRole=role;looking={role:'',assetId:''};paintResults();return;}
     if(name==='auto-stop'){if(autoRun)autoRun.stopped=true;paint();return;}
@@ -1064,6 +1081,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       if(control&&!control.disabled)void action(control.dataset.csAction,control).catch(error=>toast(error.message,{kind:'error'}));
     },{signal});
     host.addEventListener('input',event=>{
+      if(event.target.matches('[data-cs-overlay-mix]')){const top=host.querySelector('[data-cs-overlay-top]');if(top)top.style.opacity=event.target.value;return;}
       if(transientCapacityBlocked()&&event.target.closest('.cs-workspace'))return;
       if(event.target.matches('[data-work-query]')){workQuery=event.target.value;paintLibrary();return;}
       if(event.target.matches('[data-cs-zoom]')){const scale=Math.max(1,Math.min(3,Number(event.target.value)||1)),figure=event.target.closest('figure'),frame=figure.querySelector('.cs-compare-frame');figure.style.setProperty('--cs-compare-zoom',String(scale));figure.querySelector('output').textContent=Math.round(scale*100)+'%';frame.scrollLeft=(frame.scrollWidth-frame.clientWidth)/2;return;}
@@ -1103,6 +1121,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
         if(node.matches('[data-cs-lora-weight]'))paintLoras(target);
         return;
       }
+      if(node.matches('[data-cs-overlay]')){void action('review-overlay-pick',node);return;}
       if(node.matches('[data-cs-wear]')&&!readOnly){const wear=node.value.replace(/[\r\n]+/g,' ').trim().slice(0,300);if(wear)current().wear=wear;else delete current().wear;persist();return;}
       if(node.matches('[data-cs-input]')&&!current().canonicalId){let chosen=node.value;const range=NUMBER_FIELDS[node.dataset.csInput];if(range){const number=Math.round(Number(chosen));chosen=String(chosen.trim()&&Number.isFinite(number)?Math.min(range[1],Math.max(range[0],number)):current().appearance[node.dataset.csInput]);node.value=chosen;}current().appearance[node.dataset.csInput]=chosen;persist();paintEditableControls();}
       if(node.matches('[data-cs-recipe]')&&!current().canonicalId){current().candidateRecipeId=node.value;persist();paintEditableControls();}

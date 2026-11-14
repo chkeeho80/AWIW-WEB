@@ -414,3 +414,14 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-panel>p {margin:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-look-panel>.button {justify-content:center;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-card {cursor:default;}
+
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-tools {display:flex;gap:8px;margin-top:8px;}
+.character-studio .cs-overlay-controls {display:flex;align-items:center;gap:12px;margin-bottom:12px;}
+.character-studio .cs-overlay-controls input[type=range] {flex:1;min-width:240px;width:auto;}
+.character-studio .cs-overlay-controls select {height:32px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:inherit;font:inherit;}
+.character-studio .cs-overlay-stage {position:relative;display:grid;justify-items:center;}
+.character-studio .cs-overlay-stage img {grid-area:1/1;display:block;max-height:min(70dvh,760px);max-width:100%;object-fit:contain;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-columns {grid-template-columns:minmax(0,1fr);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-checks {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-checks>h4, :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-checks>.cs-review-done {grid-column:1/-1;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-done {display:flex !important;align-items:center;gap:12px;}
