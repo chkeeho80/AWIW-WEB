@@ -1,4 +1,4 @@
-export const CHARACTER_AGE_MIN = 18, CHARACTER_AGE_MAX = 80;
+export const CHARACTER_AGE_MIN = 18, CHARACTER_AGE_MAX = 80, CHARACTER_HEIGHT_MIN = 140, CHARACTER_HEIGHT_MAX = 210;
 const option = (field, value, prompt) => ({ value, labelKey: `characterStudio.option.${field}.${value}`, prompt });
 const field = (key, entries) => ({ key, labelKey: `characterStudio.appearance.${key}`, options: entries.map(([value, prompt]) => option(key, value, prompt)) });
 
@@ -10,7 +10,8 @@ export const APPEARANCE_GROUPS = [
     field('heritage', [['korean', 'Korean'], ['eastAsian', 'East Asian'], ['southAsian', 'South Asian'], ['black', 'Black'], ['white', 'White'], ['latino', 'Latino'], ['middleEastern', 'Middle Eastern'], ['mixed', 'mixed heritage']]),
   ] },
   { key: 'body', labelKey: 'characterStudio.group.body', fields: [
-    field('height', [['160', '160 cm tall'], ['165', '165 cm tall'], ['170', '170 cm tall'], ['175', '175 cm tall'], ['180', '180 cm tall'], ['185', '185 cm tall'], ['190', '190 cm tall']]),
+    // Every height from 140 to 210 cm, chosen from the list or typed.
+    field('height', Array.from({ length: CHARACTER_HEIGHT_MAX - CHARACTER_HEIGHT_MIN + 1 }, (_, index) => { const height = CHARACTER_HEIGHT_MIN + index; return [String(height), `${height} cm tall`]; })),
     field('bodyType', [['slim', 'slim build'], ['average', 'average build'], ['athletic', 'athletic muscular build with broad shoulders and natural body proportions'], ['muscular', 'muscular build with natural body proportions'], ['curvy', 'curvy build'], ['stocky', 'stocky build']]),
     field('skinTone', [['fair', 'fair skin'], ['light', 'light skin'], ['medium', 'medium skin'], ['tan', 'tan skin'], ['brown', 'brown skin'], ['deep', 'deep dark skin']]),
     field('skinDetails', [['natural', 'subtle natural skin detail'], ['freckles', 'light freckles across the nose and cheeks'], ['beautyMark', 'a small beauty mark on the left cheek'], ['lightScars', 'a few subtle healed facial scars']]),
