@@ -198,6 +198,11 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-cast-face > span:not(.dc-spin) { position:absolute; left:6px; bottom:6px; padding:3px 8px; border-radius:8px; background:rgb(0 0 0 / .72); font-size:11.5px; opacity:0; transition:opacity .12s; }
 .dc-cast-face:hover, .dc-cast-face:focus-visible { border-color:var(--dc-accent); outline:none; }
 .dc-cast-face:hover > span, .dc-cast-face:focus-visible > span { opacity:1; }
+.dc-cast-model { position:absolute; left:6px; top:6px; padding:2px 7px; border-radius:7px; background:rgb(0 0 0 / .72); color:#fff; font-size:11px; font-style:normal; font-weight:600; }
+.dc-cast-models { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:6px 0 2px; font-size:11.5px; color:var(--dc-soft); }
+.dc-cast-models > span { margin-right:2px; }
+.dc-cast-model-pick { padding:3px 9px; border:1px solid var(--dc-line); border-radius:999px; background:transparent; color:var(--dc-soft); font-size:11.5px; cursor:pointer; }
+.dc-cast-model-pick.is-on { border-color:var(--dc-accent); background:color-mix(in srgb, var(--dc-accent) 18%, transparent); color:var(--dc-text, inherit); }
 .dc-cast-face.is-wait { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; background:var(--dc-card); color:var(--dc-soft); font-size:11.5px; cursor:default; }
 .dc-cast-face.is-wait > span:not(.dc-spin) { position:static; padding:0; background:none; opacity:1; }
 .dc-cast-view { display:flex; flex-direction:column; gap:8px; padding:10px; border-top:1px solid var(--dc-line); color:var(--dc-soft); font-size:12px; }

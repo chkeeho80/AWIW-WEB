@@ -81,14 +81,17 @@ export function createCanvasCasting({ characters, think, pollMs = 1500, limitMs 
     async draft(environmentId, name, brief) { ready();
       const data = await characters('POST', '/characters', { requestId: randomUUID(), ...(name ? { name: name.slice(0, 160).replace(/[\r\n]+/g, ' ') } : {}), appearance: brief.appearance, prompt: castPrompt(brief), environmentId });
       if (!data?.character?.id) throw fail(502, 'The character could not be saved.'); return data.character.id; },
-    async candidate(environmentId, characterId, signal) { ready(); const requestId = randomUUID();
-      await characters('POST', `/characters/${characterId}/candidate`, { requestId, environmentId }); return finish(characterId, requestId, signal); },
+    // A face made with the given picture model (the Character's own choice of model when none is given); the face says which.
+    async candidate(environmentId, characterId, signal, model = '') { ready(); const requestId = randomUUID();
+      if (model) await characters('POST', `/characters/${characterId}/update`, { recipeId: model });
+      await characters('POST', `/characters/${characterId}/candidate`, { requestId, environmentId }); const made = await finish(characterId, requestId, signal); return model ? { ...made, model } : made; },
     // The name on the card when the face is chosen is the character's name from then on.
-    async choose(characterId, assetId, name = '') { ready(); const called = name.replace(/[\r\n]+/g, ' ').trim().slice(0, 160);
+    async choose(characterId, assetId, name = '', model = '') { ready(); const called = name.replace(/[\r\n]+/g, ' ').trim().slice(0, 160);
       // A face still being made (after a stop) is waited for a little; the owner would refuse the choice while it is.
       for (const started = Date.now(); (await unfinished(characterId)).length;) { for (const requestId of await unfinished(characterId)) await characters('GET', `/characters/${characterId}/jobs/${requestId}`).catch(() => {});
         if (!(await unfinished(characterId)).length) break; if (Date.now() - started > 20000) throw fail(409, 'A face of this character is still being made. Wait a moment and choose again.', 'canvas_cast_busy'); await delay(pollMs); }
-      if (called) await characters('POST', `/characters/${characterId}/update`, { name: called }).catch(() => {});
+      // The model of the chosen face stays the Character's model; the name on the card becomes its name.
+      if (called || model) await characters('POST', `/characters/${characterId}/update`, { ...(called ? { name: called } : {}), ...(model ? { recipeId: model } : {}) }).catch(() => {});
       const data = await characters('POST', `/characters/${characterId}/identity`, { assetId }); return called || data?.character?.name || ''; },
     async view(environmentId, characterId, signal, role = CAST_VIEW) { ready(); const requestId = randomUUID();
       await characters('POST', `/characters/${characterId}/reference`, { requestId, environmentId, role }); return finish(characterId, requestId, signal); },
