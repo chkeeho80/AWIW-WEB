@@ -49,6 +49,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false,versionFocusId='',editOpening=false,home=true,pendingOpenId='',presentationEpoch=0,reviewRole='',entryInitialized=false;
   const jobWaiters=new Map(),appliedEditTokens=new Set();
   let viewStep=null;
+  let autoRun=null;
   let faceWay={spread:false,models:[...CHARACTER_RECIPE_IDS]},candidateRun=null,candidateLook='';
   let looking={role:'',assetId:''};const tryScores=new Map();
   const loraPresentations=new Map(),loraAttempted=new Set(),loraDetails=new Map(),loraLoads=new Map();
@@ -488,7 +489,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   }
   function referenceView() {
     const ready=Boolean(!readOnly&&editCatalog?.editing?.flux3ReferenceEdit?.available);
-    return '<div class="cs-batch-toolbar">'+button('batch-select',ex('batchSelect'),{disabled:busy()||readOnly||!ready,iconName:'list-todo'})+'<div data-cs-batch-status>'+batchStatusView()+'</div></div>'+
+    const auto=autoRun?'<span class="cs-auto-run" role="status">'+esc(tr('autoRunning',{view:tr('role_'+(autoRun.role||'front')),done:autoRun.done,total:autoRun.total,attempt:autoRun.attempt}))+'</span>'+button('auto-stop',tr('faceStop'),{iconName:'square',disabled:autoRun.stopped}):button('auto-references',tr('autoReferences'),{primary:true,disabled:busy()||readOnly||!ready,iconName:'sparkles',attributes:'title="'+esc(tr('autoReferencesHelp'))+'"'});
+    return '<div class="cs-batch-toolbar">'+auto+button('batch-select',ex('batchSelect'),{disabled:busy()||readOnly||!ready,iconName:'list-todo'})+'<div data-cs-batch-status>'+batchStatusView()+'</div></div>'+
       // The seven identity views, then the optional body views on rows of their own: swimwear and shirtless (made automatically), then the nude ones.
       '<div class="cs-reference-grid cs-reference-grid--base">'+CHARACTER_BASE_REFERENCE_ROLES.map(role=>referenceCard(role)).join('')+'</div>'+
       '<h4 class="cs-reference-group-title">'+esc(tr('referenceOptionalTitle'))+'</h4><div class="cs-reference-grid cs-reference-grid--base cs-reference-grid--optional">'+CHARACTER_BODY_REFERENCE_ROLES.map(role=>referenceCard(role)).join('')+'</div>'+
@@ -718,6 +720,33 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
         candidateRun.done+=1;paint();}}
     finally{if(faceWay.spread&&!draft.canonicalId)draft.candidateRecipeId=first;candidateRun=null;persist();if(visible())paint();}
   }
+  // Every base view not approved yet, made the way the Director canvas makes them: each up to three times and held against the
+  // chosen face (Character face comparison); a try alike enough is approved at once. A view none of whose tries is alike enough
+  // keeps its most alike try, unapproved, for the person to choose. Back views show no face: their first try is approved.
+  const AUTO_ROLES=['front','portrait','back','profileLeft','profileRight','fullbody','fullbodyBack'],AUTO_ENOUGH={default:.7,profileLeft:.35,profileRight:.35,fullbody:.6},NO_FACE=['back','fullbodyBack'];
+  async function faceScoreOf(assetId){
+    try{const response=await fetcher('/api/character-studio/face-similarity/score',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,assetIds:[assetId]})});
+      const value=(await response.json())?.items?.[0]?.score;if(Number.isFinite(value)){tryScores.set(assetId,value);return value;}}catch{}
+    return null;
+  }
+  async function autoReferences(){
+    if(readOnly||busy()||!referenceIdentityReady()||autoRun)return;
+    const draft=current(),roles=AUTO_ROLES.filter(role=>!draft.references[role]?.approved);
+    if(!roles.length){toast(tr('autoNothing'));return;}
+    autoRun={total:roles.length,done:0,role:'',attempt:0,stopped:false,review:[]};paint();
+    try{for(const role of roles){if(autoRun.stopped||current()?.id!==draft.id)break;autoRun.role=role;const tries=[];
+        for(let attempt=1;attempt<=3&&!autoRun.stopped;attempt+=1){autoRun.attempt=attempt;paint();let job=null;
+          try{job=await submitReference(role,{queued:true});if(!job||['failed','canceled'].includes(job.status))break;await waitForJob(job);}catch(error){toast(error.message,{kind:'error'});break;}
+          const made=current().references[role];if(!made)break;const score=NO_FACE.includes(role)?null:await faceScoreOf(made.assetId);tries.push({assetId:made.assetId,score});
+          if(score===null&&NO_FACE.includes(role)||Number.isFinite(score)&&score>=(AUTO_ENOUGH[role]??AUTO_ENOUGH.default)){made.approved=true;persist();break;}}
+        const now=current().references[role];
+        if(tries.length&&!now?.approved){const best=tries.reduce((one,two)=>(two.score??-1)>(one.score??-1)?two:one,tries[0]);
+          if(best.assetId!==now?.assetId){const history=draft.referenceHistory[role]||[],previous=history.find(row=>row.assetId===best.assetId);
+            if(previous){const retained=[...history];if(now&&!retained.some(row=>row.assetId===now.assetId))retained.push({...now});draft.referenceHistory[role]=retained;draft.references[role]={...previous,canonicalId:draft.canonicalId,approved:false};}}
+          autoRun.review.push(role);persist();}
+        autoRun.done+=1;paint();}}
+    finally{const review=autoRun?.review||[];autoRun=null;if(visible())paint();if(review.length)toast(tr('autoReview',{views:review.map(role=>tr('role_'+role)).join(', ')}));}
+  }
   async function submitReference(role,{requestId=crypto.randomUUID(),queued=false,signal,retainedJob}={}) {
     if(readOnly||(queued?nativeBusy()||!sharedReady:busy())||!referenceIdentityReady()||!CHARACTER_REFERENCE_ROLES.includes(role))return;
     const capability=editCatalog?.editing?.flux3ReferenceEdit;
@@ -874,6 +903,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       if(!saved)throw new Error(storageError||tr('sharedSaveError'));if(name==='delete')toast(workText('deleted'));return;
     }
     if(name==='generate')return runCandidates();
+    if(name==='auto-references')return autoReferences();
+    if(name==='auto-stop'){if(autoRun)autoRun.stopped=true;paint();return;}
     if(name==='candidates-stop'){if(candidateRun)candidateRun.stopped=true;paint();return;}
     if(name==='face-way'){faceWay.spread=node.dataset.value==='many';paint();return;}
     if(name==='face-model'){const id=node.dataset.value,next=faceWay.models.includes(id)?faceWay.models.filter(row=>row!==id):[...faceWay.models,id];if(next.length){faceWay.models=next;paint();}return;}
