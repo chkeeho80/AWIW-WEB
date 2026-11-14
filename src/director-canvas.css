@@ -211,6 +211,8 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-wear { display:flex; align-items:center; gap:10px; color:var(--dc-soft); font-size:12.5px; white-space:nowrap; }
 .dc-line { flex:1; min-width:0; height:32px; padding:0 10px; border:1px solid var(--dc-line); border-radius:9px; outline:none; background:transparent; color:var(--dc-ink); font:inherit; font-size:13px; }
 .dc-line:focus { border-color:var(--dc-accent); }
+.dc-intent, .dc-sees { margin:6px 2px 0; font-size:12px; line-height:1.45; color:var(--dc-soft); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.dc-intent b, .dc-sees b { margin-right:6px; color:var(--dc-ink); font-weight:600; }
 .dc-song { display:flex; flex-direction:column; gap:6px; padding:8px 0 10px; }
 .dc-song-head { display:flex; align-items:center; gap:12px; padding:0 10px; color:var(--dc-soft); font-size:12.5px; font-variant-numeric:tabular-nums; }
 .dc-song-play { width:30px; height:30px; border-radius:50%; border:1px solid var(--dc-line); background:var(--dc-ink); color:var(--dc-card); font-size:12px; cursor:pointer; }
