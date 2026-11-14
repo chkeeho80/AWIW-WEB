@@ -199,6 +199,29 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
         return { assetId:id, status:status === 'ready' && cosine === null ? 'error' : status, score:cosine, faceCount:Number.isSafeInteger(row?.faceCount) ? row.faceCount : 0 }; }) }; }
     finally { await discard(directory); }
   }
+  // How alike two views' body outlines are (on the plain reference background): the width of the shoulders, and of the body at the
+  // bottom of the frame, each against the width of the head. A back view is held against the front view it was turned from.
+  async function outline(buffer) {
+    const { default: sharp } = await import('sharp'), W = 256, H = 384, { data } = await sharp(buffer).removeAlpha().resize(W, H, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
+    const at = (x, y) => (y * W + x) * 3, corner = []; for (let y = 0; y < 12; y++) for (const x of [...Array(12).keys(), ...Array.from({ length: 12 }, (_, i) => W - 1 - i)]) corner.push([data[at(x, y)], data[at(x, y) + 1], data[at(x, y) + 2]]);
+    const bg = [0, 1, 2].map(c => corner.map(p => p[c]).sort((a, b) => a - b)[corner.length >> 1]), inside = (x, y) => Math.abs(data[at(x, y)] - bg[0]) + Math.abs(data[at(x, y) + 1] - bg[1]) + Math.abs(data[at(x, y) + 2] - bg[2]) > 60;
+    const widths = Array.from({ length: H }, (_, y) => { let first = -1, last = -1; for (let x = 0; x < W; x++) if (inside(x, y)) { if (first < 0) first = x; last = x; } return last - first >= 4 ? last - first : 0; });
+    const top = widths.findIndex(w => w > 4); if (top < 0) return null;
+    let neck = top + 20; for (let y = top + 20; y < Math.min(H, top + 130); y++) if (widths[y] < widths[neck]) neck = y;
+    const head = Math.max(...widths.slice(top, neck)), shoulder = Math.max(...widths.slice(neck, Math.min(H, neck + 80))), bottom = widths.slice(H - 30, H - 5).sort((a, b) => a - b)[12] || 0;
+    return head > 0 ? { shoulderHead: shoulder / head, bottomHead: bottom / head, edge: shoulder >= W - 4 } : null;
+  }
+  async function bodyCompare(value) {
+    input(value, ['baseAssetId', 'assetIds']); if (typeof value.baseAssetId !== 'string' || !ID.test(value.baseAssetId)) throw fail(400, 'Choose the view to compare with.');
+    const ids = [...new Set(Array.isArray(value.assetIds) ? value.assetIds : [])].filter(id => typeof id === 'string' && ID.test(id)).slice(0, 8); if (!ids.length) throw fail(400, 'Choose up to eight saved pictures to compare.'); open();
+    const read = async id => { const image = await gallery.readImageForEdit(id, { original:true }); if (!Buffer.isBuffer(image?.buffer)) throw fail(409, 'A picture could not be read.'); return image.buffer; };
+    const base = await outline(await read(value.baseAssetId));
+    const items = []; for (const id of ids) { const row = await outline(await read(id)).catch(() => null);
+      if (!base || !row) { items.push({ assetId:id, status:'no-outline', difference:null }); continue; }
+      const difference = Math.abs(row.shoulderHead - base.shoulderHead) / base.shoulderHead * 0.6 + Math.abs(row.bottomHead - base.bottomHead) / Math.max(base.bottomHead, 0.01) * 0.4;
+      items.push({ assetId:id, status:'ready', difference:Math.round(difference * 1000) / 1000, shoulderHead:Math.round(row.shoulderHead * 100) / 100, ...(row.edge || base.edge ? { warning:'touches-edge' } : {}) }); }
+    return { baseAssetId:value.baseAssetId, base: base ? { shoulderHead:Math.round(base.shoulderHead * 100) / 100 } : null, items };
+  }
   async function activityJobs() {
     const jobs = [...tasks.values()].map(task => ({ id:'character-face-'+task.id, action:'character-face-comparison', status:task.status,
       titleEn:'Character face comparison', titleKo:'캐릭터 얼굴 비교' }));
@@ -206,9 +229,10 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
     if (preparing || state.state === 'preparing') jobs.push({ id:'character-face-prepare', action:'character-face-prepare', status:'running', titleEn:'Preparing face comparison', titleKo:'얼굴 비교 준비' });
     return jobs;
   }
-  return { read, analyze, prepare, score, activityJobs, async activeCount() { return (await activityJobs()).length; }, async busy() { return (await activityJobs()).length > 0; },
+  return { read, analyze, prepare, score, body: bodyCompare, activityJobs, async activeCount() { return (await activityJobs()).length; }, async busy() { return (await activityJobs()).length > 0; },
     async handle({ method, path:route, query = {}, body = {} } = {}) {
-      if (!/^\/api\/character-studio\/face-similarity(?:\/(?:analyze|prepare|score))?$/.test(route || '')) return null;
+      if (!/^\/api\/character-studio\/face-similarity(?:\/(?:analyze|prepare|score|body))?$/.test(route || '')) return null;
+      if (route.endsWith('/body')) { if (method !== 'POST') throw fail(405, 'Use POST to compare body outlines.'); return { data:await bodyCompare(body) }; }
       if (route.endsWith('/score')) { if (method !== 'POST') throw fail(405, 'Use POST to score pictures against a Character face.'); return { data:await score(body) }; }
       if (route.endsWith('/prepare')) { if (method !== 'POST') throw fail(405, 'Use POST to prepare face comparison.'); input(query instanceof URLSearchParams ? Object.fromEntries(query) : query, []); return { data:await prepare(body) }; }
       if (route.endsWith('/analyze')) { if (method !== 'POST') throw fail(405, 'Use POST to compare Character faces.'); input(query instanceof URLSearchParams ? Object.fromEntries(query) : query, []); return { data:await analyze(body) }; }

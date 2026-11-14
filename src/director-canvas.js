@@ -264,7 +264,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         : wait ? '' : empty(tr(node.kind === 'image' ? 'emptyImage' : node.mode === 'join' ? 'emptyJoin' : 'emptyVideo'));
       // One more picture of a chosen person waits for the person to say it is really them.
       const more = !person || value?.kind !== 'character' ? '' : value.view ? `<div class="dc-cast-view"><img src="${esc(asset(value.view.assetId))}" alt="" draggable="false"><p>${esc(tr('castViewAsk'))}</p><div class="dc-cast-row">${button('cast-approve', tr('castUse'), { value: value.view.assetId, cls: 'is-primary' })}${button('cast-discard', tr('castDrop'))}</div></div>`
-        : working(node) ? `<div class="dc-cast-view is-wait"><span class="dc-spin"></span><span>${esc(tr('castViewMaking'))}${value?.views ? ` (${value.views.length}/10)` : ''}</span></div>` : value.status === 'failed' ? `<div class="dc-cast-view"><p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p><div class="dc-cast-row">${button('cast-discard', tr('aiClose'))}</div></div>` : '';
+        : working(node) ? `<div class="dc-cast-view is-wait"><span class="dc-spin"></span><span>${esc(tr('castViewMaking'))}${value?.views ? ` (${value.views.length}/7)` : ''}</span></div>` : value.status === 'failed' ? `<div class="dc-cast-view"><p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p><div class="dc-cast-row">${button('cast-discard', tr('aiClose'))}</div></div>` : '';
       const clothes = person ? `<p class="dc-cast-wear${node.wear ? '' : ' is-none'}">${esc(node.wear ? tr('wearCaption', { wear: node.wear }) : tr('wearNone'))}</p>` : '';
       // What whoever directed this found on looking at it and listening to it.
       const marks = value?.status !== 'done' || person ? [] : [value.earlier ? ['is-soft', tr('markEarlier')] : null,
@@ -528,7 +528,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         const node = addNode(saved.mime.startsWith('video/') ? 'video' : saved.mime.startsWith('audio/') ? 'audio' : 'image', [x, y], { from, file: saved }); if (!node) break; x += node.w + 40; }
       catch (error) { report(error); } } }
   // --- bringing in: the library and the characters ------------------------------
-  const FACE_VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack'];
+  const FACE_VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack'];
   const VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack', 'left', 'right'];
   let searchTimer = null;
   function openPicker(kind) { const from = s.menu?.from || null; s.picker = { kind, tab: 'image', q: '', offset: 0, items: [], total: 0, loading: true, from, at: s.menu?.at || null }; s.menu = null; paint(); void loadPicker(); }

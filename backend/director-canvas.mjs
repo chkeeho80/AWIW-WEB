@@ -161,25 +161,30 @@ export function canvasKeptLength(wear) { const long = [...new Set([...String(wea
 // a whole figure the full body; anything else the face. A video made from references takes the first few in this order.
 // The views a Character made on the canvas is given, in the order the Character owner can make them (a body view is made from the
 // full body, the back body view from the front one).
-// (The full nude views are the person's own to make, from the swim views, in the Character menu.)
-// How alike a made view's face must be to the chosen face to be kept at once (Character face comparison, cosine), and how many tries.
-export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.5, profileRight: 0.5, fullbody: 0.6, swimFront: 0.6 };
-export const CANVAS_CAST_ROLES = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'swimFront', 'swimBack', 'shirtlessFront', 'shirtlessBack'];
-export const CANVAS_FACE_VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack', 'left', 'right'];
+// The seven views a Character made on the canvas is given, in the order they are made: the upper-body front first (from the chosen
+// face; the body is set there), every other one turned or widened from it. (The full nude views are the person's own to make.)
+// A view that shows the face is held against the chosen face (Character face comparison, cosine); a back view's body outline against
+// the front view it was turned from (difference, 0 the same). Up to three tries; kept as soon as it is alike enough.
+export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.5, profileRight: 0.5, fullbody: 0.6 }, CANVAS_BODY_ENOUGH = 0.06;
+export const CANVAS_CAST_ROLES = ['front', 'portrait', 'back', 'profileLeft', 'profileRight', 'fullbody', 'fullbodyBack'];
+export const CANVAS_BACK_OF = { back: 'front', fullbodyBack: 'fullbody' };
+export const CANVAS_FACE_VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'left', 'right'];
 export function canvasViewFor(text) {
   const said = String(text || '').toLowerCase(), behind = /\b(from behind|seen from behind|back to the camera|his back|her back|their backs?|rear view|over (his|her) shoulder)\b/.test(said);
-  // Whole bare body (shower, changing room): the nude views; swimwear and sport shorts: the swim views; a bare upper body: shirtless.
+  // The references show the body in swimwear: a whole bare body (shower, changing room) takes the nude views where there are some;
+  // swimwear and sport shorts the full-body views; a bare upper body the upper-body views (the face is largest there).
   if (/\b(naked|nude|unclothed|shower|bath(ing|tub)?|changing room|locker room|undress)/.test(said)) return behind ? 'bodyBack' : 'bodyFront';
-  if (/\b(swim(suit|ming|wear| briefs| trunks)?|speedo|beach|pool|sauna|(gym|sport|running|athletic) shorts|in (his|her|their) shorts)\b/.test(said)) return behind ? 'swimBack' : 'swimFront';
-  if (/\b(shirtless|bare[- ](chest|chested|torso|back|upper bod(y|ies))|topless|no shirt|abs\b|six[- ]pack)/.test(said)) return behind ? 'shirtlessBack' : 'shirtlessFront';
+  if (/\b(swim(suit|ming|wear| briefs| trunks)?|speedo|beach|pool|sauna|(gym|sport|running|athletic) shorts|in (his|her|their) shorts)\b/.test(said)) return behind ? 'fullbodyBack' : 'fullbody';
+  if (/\b(shirtless|bare[- ](chest|chested|torso|back|upper bod(y|ies))|topless|no shirt|abs\b|six[- ]pack)/.test(said)) return behind ? 'back' : 'front';
   if (behind) return /\b(full[- ]body|head to toe|whole figure|full figure|walks? away)\b/.test(said) ? 'fullbodyBack' : 'back';
   if (/\b(in profile|profile view|side view|from the side|side-on)\b/.test(said)) return /\bleft\b/.test(said) ? 'profileLeft' : 'profileRight';
   if (/\b(full[- ]body|head to toe|whole figure|full figure|full length)\b/.test(said)) return 'fullbody';
   return 'portrait';
 }
-const VIEW_FALLBACK = { portrait: ['portrait', 'front'], front: ['front', 'portrait'], bodyFront: ['bodyFront', 'swimFront', 'shirtlessFront', 'portrait', 'fullbody'], bodyBack: ['bodyBack', 'swimBack', 'shirtlessBack', 'back', 'fullbodyBack'],
-  shirtlessFront: ['shirtlessFront', 'swimFront', 'bodyFront', 'portrait', 'front'], shirtlessBack: ['shirtlessBack', 'swimBack', 'bodyBack', 'back'], swimFront: ['swimFront', 'shirtlessFront', 'bodyFront', 'fullbody', 'portrait'], swimBack: ['swimBack', 'shirtlessBack', 'bodyBack', 'fullbodyBack', 'back'],
-  back: ['back', 'fullbodyBack', 'portrait'], fullbodyBack: ['fullbodyBack', 'back', 'portrait'], fullbody: ['fullbody', 'portrait', 'front'], profileLeft: ['profileLeft', 'left', 'portrait'], profileRight: ['profileRight', 'right', 'portrait'] };
+// (A Character made before the views showed the body still has its shirtless and swimwear views: they stand in where they fit.)
+const VIEW_FALLBACK = { portrait: ['portrait', 'front'], front: ['front', 'shirtlessFront', 'portrait'], back: ['back', 'shirtlessBack', 'fullbodyBack', 'portrait'],
+  bodyFront: ['bodyFront', 'fullbody', 'swimFront', 'front', 'portrait'], bodyBack: ['bodyBack', 'fullbodyBack', 'swimBack', 'back'],
+  fullbodyBack: ['fullbodyBack', 'swimBack', 'back', 'portrait'], fullbody: ['fullbody', 'swimFront', 'portrait', 'front'], profileLeft: ['profileLeft', 'left', 'portrait'], profileRight: ['profileRight', 'right', 'portrait'] };
 export function canvasViewOrder(pictures = [], view = 'portrait') {
   const order = [...(VIEW_FALLBACK[view] || [view]), 'portrait', 'front', 'bodyFront', 'profileLeft', 'profileRight', 'left', 'right', 'back', 'fullbody', 'fullbodyBack', 'bodyBack'], rank = item => { const at = order.indexOf(item.view || 'front'); return at < 0 ? order.length : at; };
   return [...pictures].sort((one, two) => rank(one) - rank(two));
@@ -303,7 +308,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
 
-export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, bodyDifference = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
@@ -832,20 +837,24 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     // Once the face is chosen the Character gets its whole reference set, as the Character menu makes it: the seven views of who
     // they are and the two unclothed body views (front and back) that keep the build — abs, arms, collarbones, legs — the same in
     // every scene that shows the body. Each is kept as it is made; one the person does not like is made again in the Character menu.
-    if (job.view) { const have = new Set((card().pictures || []).map(item => item.view)), roles = CANVAS_CAST_ROLES.filter(role => !have.has(role));
+    if (job.view) { const roles = [...CANVAS_CAST_ROLES], kept = {};
       await set(next => { next.results[job.nodeId] = { status: 'running', kind: 'character', candidates: [], viewing: true, views: [], startedAt: job.startedAt }; });
       // A view that shows the face is made up to three times and held against the chosen face (Character face comparison): it is
       // kept as soon as it is alike enough. Each new try replaces the one before in the Character (the earlier ones stay in its
       // history), so when the last try is not the most alike, the view is left for the person to choose in the Character menu.
       const review = [];
-      for (const role of roles) { const faced = !/Back$|^back$/.test(role), enough = CANVAS_FACE_ENOUGH[role] ?? CANVAS_FACE_ENOUGH.default, tries = [];
-        for (let attempt = 0; attempt < (faced && typeof faceScore === 'function' ? CANVAS_FACE_TRIES : 1); attempt += 1) {
-          const made = await casting.view(owned(id).environmentId, card().characterId, signal, role), score = faced && typeof faceScore === 'function' ? (await faceScore(card().characterId, [made.assetId]).catch(() => []))[0]?.score ?? null : null;
-          tries.push({ ...made, score }); if (score === null || score >= enough) break; }
-        const last = tries.at(-1), best = tries.reduce((one, two) => (two.score ?? -1) > (one.score ?? -1) ? two : one, tries[0]);
-        if (last.score === null || last.score >= enough || best === last) await casting.approve(card().characterId, last.assetId, role); else review.push(role);
+      for (const role of roles) { const front = CANVAS_BACK_OF[role], faced = !front, enough = faced ? CANVAS_FACE_ENOUGH[role] ?? CANVAS_FACE_ENOUGH.default : CANVAS_BODY_ENOUGH, tries = [];
+        // A score: the face's likeness (higher is better), or for a back view minus its outline's difference from the front (nearer 0 is better).
+        const judge = async assetId => faced ? (typeof faceScore === 'function' ? (await faceScore(card().characterId, [assetId]).catch(() => []))[0]?.score ?? null : null)
+          : typeof bodyDifference === 'function' && kept[front] ? -((await bodyDifference(kept[front], [assetId]).catch(() => []))[0]?.difference ?? Infinity) : null;
+        const good = score => score === null || (faced ? score >= enough : -score <= enough);
+        for (let attempt = 0; attempt < CANVAS_FACE_TRIES; attempt += 1) {
+          const made = await casting.view(owned(id).environmentId, card().characterId, signal, role), score = await judge(made.assetId);
+          tries.push({ ...made, score: Number.isFinite(score) ? score : null }); if (good(tries.at(-1).score)) break; }
+        const last = tries.at(-1), best = tries.reduce((one, two) => (two.score ?? -Infinity) > (one.score ?? -Infinity) ? two : one, tries[0]);
+        if (good(last.score) || best === last) { await casting.approve(card().characterId, last.assetId, role); kept[role] = last.assetId; } else review.push(role);
         await set(next => { const row = next.nodes.find(item => item.id === job.nodeId); if (!review.includes(role)) row.pictures = [...row.pictures.filter(item => item.view !== role), { assetId: last.assetId, view: role }].slice(0, 16);
-          next.results[job.nodeId].views.push(role); next.results[job.nodeId].scores = { ...(next.results[job.nodeId].scores || {}), [role]: tries.map(item => item.score) }; next.layoutRevision += 1; }); }
+          next.results[job.nodeId].views.push(role); next.results[job.nodeId].scores = { ...(next.results[job.nodeId].scores || {}), [role]: tries.map(item => item.score === null ? null : Math.round(item.score * 1000) / 1000) }; next.layoutRevision += 1; }); }
       return set(next => { next.results[job.nodeId] = { status: 'done', kind: 'character', candidates: [], views: next.results[job.nodeId]?.views || [], scores: next.results[job.nodeId]?.scores || {}, ...(review.length ? { review } : {}), took: took(), at: stamp() }; }); }
     await set(next => { next.results[job.nodeId] = { status: 'running', kind: 'character', candidates: next.results[job.nodeId]?.candidates || [], startedAt: job.startedAt }; });
     // A card without a name gets the one the AI suggested for this person (or, failing that, the first words of who it is).

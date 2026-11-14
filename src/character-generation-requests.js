@@ -19,10 +19,11 @@ export function characterReferencePlan(draft,role,{canonical,capability,added}={
   if(!capability?.available||capability.outputSize?.available!==true)throw fail('CHARACTER_REFERENCE_UNAVAILABLE','FLUX.3 reference creation is unavailable in this environment.');
   const generationSettings=normalizeCharacterGeneration(draft.referenceGeneration[role],{dimensions:capability.outputSize});
   if(generationSettings.loras.length&&capability.loraSupport?.available!==true)throw fail('CHARACTER_REFERENCE_LORA_UNAVAILABLE','This reference owner cannot use the selected LoRAs.');
-  // Each body view is made from the view that shows best what it must keep: the shirtless upper body from the upper-body views
-  // (the face as large as there), swimwear from the full-body views, the nude ones from the swimwear ones.
+  // The body is set once, in the upper-body front view (made from the chosen face); every other view is turned or widened from
+  // it, so the build is one build: back and profiles from the front, the full body from the front, its back from the full body,
+  // and the nude views from the full-body ones. (A view whose source is not approved yet is made from the chosen face.)
   const ok=key=>draft.references[key]?.approved?draft.references[key]:null;
-  const anchor=({swimFront:ok('fullbody'),swimBack:ok('fullbodyBack')||ok('swimFront'),shirtlessFront:ok('front'),shirtlessBack:ok('back'),bodyFront:ok('swimFront')||ok('fullbody'),bodyBack:ok('swimBack')||ok('bodyFront')})[role]||canonical;
+  const anchor=({back:ok('front'),profileLeft:ok('front'),profileRight:ok('front'),fullbody:ok('front'),fullbodyBack:ok('fullbody')||ok('back'),bodyFront:ok('fullbody'),bodyBack:ok('fullbodyBack')||ok('bodyFront')})[role]||canonical;
   return {generationSettings,replacementPrompt:characterReferencePrompt(draft,role,{sourceOnly:characterReferenceUsesSourceAppearance(draft),added}),sourceAssetId:anchor.assetId};
 }
 
