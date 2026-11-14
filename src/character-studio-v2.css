@@ -295,7 +295,7 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-read dd {margin:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-appearance-prompt p {margin:0;font-size:12.5px;line-height:1.5;color:var(--muted);}
 
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed] .cs-character-workspace:is([data-cs-result-stage=appearance],[data-cs-result-stage=chosen]) {grid-template-columns:minmax(0,1fr);align-content:start;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed] .cs-character-workspace:is([data-cs-result-stage=appearance],[data-cs-result-stage=chosen],[data-cs-result-stage=review],[data-cs-result-stage=use]) {grid-template-columns:minmax(0,1fr);align-content:start;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-step-view {align-content:start;}
 
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-candidate-card.is-chosen {border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
@@ -321,3 +321,25 @@
 .character-studio .cs-look-foot p {margin:0;}
 
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-auto-run {font-size:12.5px;color:var(--muted);}
+
+/* Review: the whole set in one row, and what was checked. */
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-columns {display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-lineup {display:grid;grid-template-columns:repeat(var(--cs-lineup,7),minmax(0,1fr));gap:10px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-lineup figure {margin:0;min-width:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-lineup button {display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#000;cursor:pointer;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-lineup img {display:block;width:100%;aspect-ratio:2/3;object-fit:cover;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-missing {display:grid;place-items:center;aspect-ratio:2/3;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:12px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-lineup figcaption {display:flex;justify-content:space-between;gap:6px;margin-top:4px;font-size:12px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-lineup figcaption span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-lineup figcaption b {color:var(--warning,#f5a524);font-weight:600;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-lineup small {color:var(--muted);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-toggle {width:auto;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-checks {display:grid;gap:6px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-checks h4 {margin:0 0 4px;font-size:13px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-check {display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;font-size:12.5px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-check>b {display:grid;place-items:center;flex:none;width:18px;height:18px;border-radius:50%;font-size:11px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-check>b.is-good {background:var(--accent-soft);color:var(--accent);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-check>b.is-warn {background:rgb(245 165 36 / .18);color:#f5a524;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-check>span {flex:1;min-width:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-check>small {color:var(--muted);white-space:nowrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-done {display:grid;gap:6px;margin-top:8px;}

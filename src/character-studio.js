@@ -49,7 +49,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false,versionFocusId='',editOpening=false,home=true,pendingOpenId='',presentationEpoch=0,reviewRole='',entryInitialized=false;
   const jobWaiters=new Map(),appliedEditTokens=new Set();
   let viewStep=null;
-  let autoRun=null;
+  let autoRun=null,reviewWithBody=false;
   let faceWay={spread:false,models:[...CHARACTER_RECIPE_IDS]},candidateRun=null,candidateLook='';
   let looking={role:'',assetId:''};const tryScores=new Map();
   const loraPresentations=new Map(),loraAttempted=new Set(),loraDetails=new Map(),loraLoads=new Map();
@@ -604,12 +604,29 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     const steps=host.querySelector('[data-cs-progress]');if(steps)steps.innerHTML=stepsView();
     const workspace=host.querySelector('.cs-workspace');if(workspace){workspace.dataset.csIdentityConfirmed=String(Boolean(current()?.canonicalId));workspace.dataset.csHasCandidates=String(Boolean(current()?.candidates.length));}
   }
+  // The whole set side by side at one size: is it one person, does the body carry over. Each picture leads to its view.
+  function reviewStepView(){
+    const draft=currentView(),roles=[...CHARACTER_BASE_REFERENCE_ROLES,...(reviewWithBody?CHARACTER_BODY_REFERENCE_ROLES:[])],refs=draft.references;
+    for(const role of roles)if(refs[role])loadTryScores(role);
+    const score=role=>{const value=refs[role]&&tryScores.get(refs[role].assetId);return Number.isFinite(value)?value:null;};
+    const fmt=role=>NO_FACE.includes(role)||role==='bodyBack'?'–':score(role)===null?'':score(role).toFixed(2);
+    const lineup='<div class="cs-review-lineup" style="--cs-lineup:'+roles.length+'">'+roles.map(role=>'<figure>'+(refs[role]?'<button type="button" data-cs-action="review-open" data-role="'+role+'"><img src="'+esc(imageUrl(refs[role]))+'" alt="'+esc(tr('role_'+role))+'"></button>':'<div class="cs-review-missing">'+esc(tr('notCreated'))+'</div>')+'<figcaption><span>'+esc(tr('role_'+role))+(refs[role]&&!refs[role].approved?' · <b>'+esc(tr('needsReview'))+'</b>':'')+'</span><small>'+esc(fmt(role))+'</small></figcaption></figure>').join('')+'</div>';
+    const frontal=['portrait','front','fullbody'],profiles=['profileLeft','profileRight'],ok=(list,limit)=>list.every(role=>score(role)!==null&&score(role)>=limit),range=list=>list.map(score).filter(value=>value!==null).map(value=>value.toFixed(2)).join(' · ');
+    const waiting=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>!refs[role]?.approved),body=CHARACTER_BODY_REFERENCE_ROLES.filter(role=>refs[role]?.approved).length;
+    const check=(good,text,detail='',extra='')=>'<div class="cs-check"><b class="'+(good?'is-good':'is-warn')+'">'+(good?'✓':'!')+'</b><span>'+esc(text)+'</span><small>'+esc(detail)+'</small>'+extra+'</div>';
+    const checks=check(ok(frontal,.6),tr('checkFrontal'),range(frontal))+check(ok(profiles,.35),tr('checkProfiles'),range(profiles))
+      +check(Boolean(refs.back?.approved&&refs.fullbodyBack?.approved),tr('checkBacks'))+check(body>0,tr('checkBody',{count:body}),'',body?'':'<small>'+esc(tr('optional'))+'</small>')
+      +waiting.map(role=>check(false,tr('checkWaiting',{view:tr('role_'+role)}),'',button('review-open',tr('lookLarger'),{attributes:'data-role="'+role+'"'}))).join('');
+    return '<section class="cs-step-view cs-review-step"><header class="cs-step-heading"><h3>'+esc(tr('stepReview'))+'</h3><span class="cs-muted">'+esc(tr('reviewLineupHelp'))+'</span><span class="cs-grow"></span><div class="cs-face-way-options cs-review-toggle"><button type="button" data-cs-action="review-body" data-value="0" aria-pressed="'+!reviewWithBody+'">'+esc(tr('reviewBase'))+'</button><button type="button" data-cs-action="review-body" data-value="1" aria-pressed="'+reviewWithBody+'">'+esc(tr('reviewWithBody'))+'</button></div></header>'
+      +'<div class="cs-review-columns"><div>'+lineup+'<p class="cs-muted">'+esc(tr('reviewOpenHelp'))+'</p></div><aside class="cs-review-checks"><h4>'+esc(tr('checksTitle'))+'</h4>'+checks+'<div class="cs-review-done">'+button('step',tr('reviewToUse'),{primary:true,attributes:'data-index="4"',disabled:Boolean(waiting.length),iconName:'check'})+'<p class="cs-muted">'+esc(tr('reviewToUseHelp'))+'</p></div></aside></div></section>';
+  }
   function resultView() {
     if(!referenceIdentityReady())return '<div class="cs-character-workspace" data-cs-result-stage="candidates">'+candidateGridView()+'</div>';
     // The chosen face stays on the left whatever step is open (placeCharacterLayout moves it there).
     const step=viewedStep(currentView()),identity=()=>'<section class="cs-identity-pane" aria-label="'+esc(tr('referencePortrait'))+'"><h3 class="cs-identity-heading">'+esc(tr('referencePortrait'))+'</h3>'+candidateView()+'</section>';
     if(step===0)return '<div class="cs-character-workspace" data-cs-result-stage="appearance">'+identity()+appearanceReadView()+'</div>';
     if(step===1)return '<div class="cs-character-workspace" data-cs-result-stage="chosen">'+identity()+candidateGridView()+'</div>';
+    if(step===3)return '<div class="cs-character-workspace" data-cs-result-stage="review">'+identity()+reviewStepView()+'</div>';
     const draft=current(),otherCandidate=Boolean(draft.canonicalId&&selectedRow()?.assetId!==draft.canonicalId),identityTitle=tr(draft.canonicalId&&!otherCandidate?'referencePortrait':'candidate');
     const approved=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>currentView().references[role]?.approved).length;
     return `<header class="cs-pane-heading"><div class="studio-workarea-heading"><span class="studio-workarea-kicker">IDENTITY & REFERENCES</span><h2>${esc(tr('referenceTitle'))}</h2></div></header><div class="cs-character-workspace" data-cs-result-stage="references"><section class="cs-identity-pane" aria-label="${esc(identityTitle)}"><h3 class="cs-identity-heading">${esc(identityTitle)}</h3>${otherCandidate?`<p class="cs-candidate-note">${esc(tr('candidateReviewHelp'))}</p>`:''}${candidateView()}</section><section class="cs-reference-pane" aria-label="${esc(tr('references'))}"><header class="cs-reference-heading"><h3>${esc(tr('references'))}</h3><span class="cs-reference-progress">${esc(tr('baseReferenceCount',{count:approved}))}</span></header><div class="cs-reference-scroll">${referenceView()}</div></section>${reviewView()}</div>`;
@@ -904,6 +921,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     }
     if(name==='generate')return runCandidates();
     if(name==='auto-references')return autoReferences();
+    if(name==='review-body'){reviewWithBody=node.dataset.value==='1';paintResults();return;}
+    if(name==='review-open'){const role=node.dataset.role;if(!CHARACTER_REFERENCE_ROLES.includes(role))return;viewStep=2;reviewRole=role;looking={role:'',assetId:''};paintResults();return;}
     if(name==='auto-stop'){if(autoRun)autoRun.stopped=true;paint();return;}
     if(name==='candidates-stop'){if(candidateRun)candidateRun.stopped=true;paint();return;}
     if(name==='face-way'){faceWay.spread=node.dataset.value==='many';paint();return;}
