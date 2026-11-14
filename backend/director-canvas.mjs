@@ -11,6 +11,7 @@ import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks } from './director-canvas-ai.mjs';
 import { joinClips, probeClip } from './director-canvas-join.mjs';
+import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
@@ -244,7 +245,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
           : { words: node.prompt || '', ...(node.kind === 'audio' ? { mode: node.mode, ...(node.voiceId ? { voiceId: node.voiceId } : {}), ...(node.lyrics ? { lyrics: node.lyrics } : {}), seconds: node.seconds } : { ratio: node.ratio, ...(node.kind === 'video' ? (node.mode === 'join' ? { mode: 'join' } : { seconds: node.seconds, startOnPicture: node.start !== false, ...(lineSlack(node.prompt, node.seconds || 5) > 3.5 ? { tooLongForItsLine: 'this video is much longer than its line takes to say; the rest tends to be filled with speech nobody wrote — shorten it to the line plus 2 or 3 seconds' } : {}) }) : {}) }) }),
         wiredFrom: board.wires.filter(wire => wire.to === node.id).map(wire => wire.from),
         ...(node.kind === 'text' || node.kind === 'character' ? {} : { state: result ? STATE[result.status] : held ? 'holds' : node.kind === 'audio' && node.mode !== 'music' && node.voiceId ? 'ready (a recorded voice: a video can use it without a line being made here)' : 'empty', ...(node.assetId ? { libraryAssetId: node.assetId } : {}), ...(result?.error ? { error: result.error } : {}), ...(result?.took ? { tookSeconds: result.took } : {}),
-          ...(node.kind === 'video' && node.hold ? { hold: true } : {}), ...(node.kind === 'video' && node.ends ? { ends: true } : {}), ...(node.intent ? { intent: node.intent } : {}), ...(result?.check?.sees ? { seen: result.check.sees } : {}), ...(result?.again ? { madeAgain: result.again } : {}), ...(result?.earlier ? { earlierTake: true } : {}), ...(result?.check ? { looked: result.check.ok ? 'fine' : 'off', ...(result.check.note ? { lookedNote: result.check.note } : {}) } : {}),
+          ...(node.kind === 'video' && node.hold ? { hold: true } : {}), ...(node.kind === 'video' && node.ends ? { ends: true } : {}), ...(node.intent ? { intent: node.intent } : {}), ...(result?.check?.sees ? { seen: result.check.sees } : {}), ...(node.kind === 'video' && node.sing && Number.isFinite(result?.sungAt) && Math.abs(result.sungAt - node.at) > .08 ? { movedSinceMade: `made at ${result.sungAt}s of the song, now stands at ${node.at}s: its mouth follows the wrong stretch — make it again` } : {}), ...(result?.again ? { madeAgain: result.again } : {}), ...(result?.earlier ? { earlierTake: true } : {}), ...(result?.check ? { looked: result.check.ok ? 'fine' : 'off', ...(result.check.note ? { lookedNote: result.check.note } : {}) } : {}),
           ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}), ...(result?.flicker > FLICKER ? { flickers: 'measured: the brightness of a large part of the picture goes up and down from frame to frame' } : {}),
           ...(result?.sound ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}) }) }; }),
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
@@ -592,7 +593,8 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       takes.push({ promptId, index, sound, off, flicker }); if (fine(takes.at(-1))) break;
     }
     const best = takes.reduce((a, b) => rank(b) > rank(a) ? b : a);
-    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
+    // (Where in the song a sung video was made: moved afterwards, its mouth follows another stretch.)
+    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(sung ? { sungAt: node.at } : {}), ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
   }
   // --- songs: a music card that holds a song is put on the clock once, so that videos can be cut to it -----------------
   const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
@@ -800,7 +802,11 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   }
 
   // Asked in place: an AI answers with steps and the canvas takes them (director-canvas-ai.mjs).
-  const asks = createCanvasAsks({ ai, owned, update, apply, run, pollMs, measure: measureAll, outline: board => describeCanvas(board, state(board)),
+  // What was learned about the models on the way: kept beside the canvases, read before every later request, and open to the person.
+  const lessonPath = join(directory, 'lessons.json'); let lessonList = []; try { const kept = JSON.parse(await readFile(lessonPath, 'utf8')); if (Array.isArray(kept)) lessonList = kept.filter(row => typeof row === 'string' && row.trim()).map(row => row.trim().slice(0, 300)).slice(0, 60); } catch {}
+  const saveLessons = async () => { const temp = lessonPath + '.tmp'; await writeFile(temp, JSON.stringify(lessonList, null, 1)); await rename(temp, lessonPath); };
+  const learn = async text => { const line = words(text, 300).trim(); if (!line || lessonList.some(row => row.toLowerCase() === line.toLowerCase())) return; lessonList = [...lessonList, line].slice(-60); await saveLessons(); };
+  const asks = createCanvasAsks({ ai, owned, update, apply, run, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: board => describeCanvas(board, state(board)),
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
@@ -809,6 +815,9 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       return !item ? null : item.assetId ? (readAsset ? readAsset(item.assetId) : null) : bytesOf(board, item); } });
 
   async function handle({ method, path, body = {} }) {
+    // What was learned about the models: read, added to and taken from by hand as well.
+    if (path === '/api/canvas/lessons') { if (method === 'POST') { if (typeof body?.add === 'string') await learn(body.add); if (Number.isInteger(body?.remove) && body.remove >= 0 && body.remove < lessonList.length) { lessonList = lessonList.filter((row, index) => index !== body.remove); await saveLessons(); } }
+      return { data: { known: [...CANVAS_LESSONS_SEED], learned: lessonList, symptoms: Object.keys(CANVAS_SYMPTOMS) } }; }
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
     const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|asset|clear|line|remove|apply|measure|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;

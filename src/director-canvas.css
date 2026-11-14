@@ -211,6 +211,11 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-wear { display:flex; align-items:center; gap:10px; color:var(--dc-soft); font-size:12.5px; white-space:nowrap; }
 .dc-line { flex:1; min-width:0; height:32px; padding:0 10px; border:1px solid var(--dc-line); border-radius:9px; outline:none; background:transparent; color:var(--dc-ink); font:inherit; font-size:13px; }
 .dc-line:focus { border-color:var(--dc-accent); }
+.dc-fix { flex-wrap:wrap; gap:6px; padding-bottom:6px; margin-bottom:6px; border-bottom:1px solid var(--dc-line); }
+.dc-fix-label { font-size:12px; color:var(--dc-soft); margin-right:2px; }
+.dc-chipbtn { font:inherit; font-size:12px; padding:4px 10px; border-radius:999px; border:1px solid var(--dc-line); background:transparent; color:var(--dc-ink); cursor:pointer; }
+.dc-chipbtn:hover { border-color:var(--dc-soft); }
+.dc-chipbtn.is-on { background:color-mix(in srgb, #ff5a4d 22%, transparent); border-color:#ff5a4d; }
 .dc-intent, .dc-sees { margin:6px 2px 0; font-size:12px; line-height:1.45; color:var(--dc-soft); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .dc-intent b, .dc-sees b { margin-right:6px; color:var(--dc-ink); font-weight:600; }
 .dc-song { display:flex; flex-direction:column; gap:6px; padding:8px 0 10px; }

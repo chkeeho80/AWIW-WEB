@@ -147,6 +147,7 @@ const mv = {
     for (const card of board.nodes.filter(node => node.kind === 'audio' && node.mode === 'music' && board.songs?.[node.id])) {
       const cuts = board.wires.filter(wire => wire.from === card.id).map(wire => find(wire.to)).filter(node => node?.kind === 'video' && node.mode !== 'join' && Number.isFinite(node.at) && !earlier(node)).sort((one, two) => one.at - two.at);
       if (!cuts.length) continue;
+      for (const node of cuts) { const made = board.results?.[node.id]; if (node.sing && made?.status === 'done' && Number.isFinite(made.sungAt) && Math.abs(made.sungAt - node.at) > .08) problems.push(`${node.title || node.at} was moved in the song after its video was made (made at ${made.sungAt}s, now at ${node.at}s): the mouth follows another stretch of the song. Make it again.`); }
       problems.push(...lintSongCuts(cuts.map(node => ({ title: node.title, at: node.at, seconds: node.seconds, sing: node.sing === true })), board.songs[card.id]));
       const first = node => into(node).find(row => (row.kind === 'image' || row.kind === 'video') && !earlier(row));
       cuts.forEach((node, index) => { const mine = first(node), before = cuts[index - 1];
