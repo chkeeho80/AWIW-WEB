@@ -546,7 +546,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function openPicker(kind) { const from = s.menu?.from || null; s.picker = { kind, tab: 'image', q: '', offset: 0, items: [], total: 0, loading: true, from, at: s.menu?.at || null }; s.menu = null; paint(); void loadPicker(); }
   async function loadPicker() { const picker = s.picker; if (!picker) return; picker.loading = true; paintPicker();
     try { if (picker.kind === 'character') { const data = await request('/api/character-studio/collection');
-        picker.items = (data.state?.items || data.collection?.state?.items || []).filter(item => item && typeof item === 'object').map(item => ({ id: item.id, name: item.name || '',
+        picker.items = (data.state?.items || data.collection?.state?.items || []).filter(item => item && typeof item === 'object').map(item => ({ id: item.id, name: item.name || '', ...(typeof item.wear === 'string' && item.wear ? { wear: item.wear } : {}),
           pictures: VIEWS.map(view => ({ view, ...item.references?.[view] })).filter(row => row.approved === true && opaque(row.assetId)).map(row => ({ assetId: row.assetId, view: row.view })) })).filter(item => opaque(item.id) && item.pictures.length); picker.total = picker.items.length; }
       else { const data = await request('/api/gallery/images?' + new URLSearchParams({ mediaType: picker.tab, q: picker.q, offset: String(picker.offset), limit: '24', sort: 'recent' }));
         picker.items = (data.items || []).filter(item => opaque(item.id) && (item.mediaType || 'image') === picker.tab); picker.total = data.total || 0; } }
@@ -579,7 +579,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function choose(id) { const picker = s.picker, item = picker?.items.find(row => row.id === id); if (!item) return;
     const kind = picker.kind === 'character' ? 'character' : picker.tab, from = picker.from, source = from && byId(from.id), at = picker.at || (source ? beside(source, from.side, kind) : centre()); s.picker = null;
     const size = item.width > 0 && item.height > 0 ? [item.width, item.height] : null;
-    const props = kind === 'character' ? { characterId: item.id, pictures: item.pictures, title: (item.name || '').slice(0, 80) }
+    const props = kind === 'character' ? { characterId: item.id, pictures: item.pictures, title: (item.name || '').slice(0, 80), ...(item.wear ? { wear: item.wear.slice(0, 300) } : {}) }
       : { assetId: item.id, title: (item.name || item.file || '').slice(0, 80), ...(kind === 'audio' ? { mode: item.audioKind === 'music' ? 'music' : 'voice' } : size ? { size, ratio: nearestRatio(size) } : {}) };
     addNode(kind, at, { from, props }); paintPicker(); }
   let pendingUpload = null;

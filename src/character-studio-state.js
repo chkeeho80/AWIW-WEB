@@ -301,6 +301,8 @@ export function normalizeCharacterDraft(value = {}) {
     lifecycleVersion: value.lifecycleVersion || 0, ...(value.parentId !== undefined ? { parentId: value.parentId } : {}),
     ...(referenceBatch ? { referenceBatch } : {}),
     // Pictures made only to show who this character is (the Character list and header): never a source or a reference for anything.
+    // What this person usually wears in a scene that does not say otherwise (their reference pictures show them in swimwear).
+    ...(typeof value.wear === 'string' && value.wear.trim() ? { wear: value.wear.replace(/[\r\n\0]+/g, ' ').trim().slice(0, 300) } : {}),
     ...(covers.length ? { covers } : {}), ...(covers.some(row => row.assetId === value.coverId) ? { coverId: value.coverId } : {}),
     ...(referencePromptHistory ? { referencePromptHistory } : {}),
     ...(versionEdit !== undefined ? { versionEdit: { role: versionEdit.role, prompt: versionEdit.prompt } } : {}),
@@ -394,7 +396,7 @@ function collection(value, strict = false) {
   if (strict && Object.keys(value).some(key => !['items', 'activeId', 'openIds'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId'].includes(key))) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId', 'wear'].includes(key))) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       if (!characterIsPurged(item)) appearance(item.appearance, true);
     }

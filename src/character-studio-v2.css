@@ -343,3 +343,24 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-check>span {flex:1;min-width:0;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-check>small {color:var(--muted);white-space:nowrap;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-done {display:grid;gap:6px;margin-top:8px;}
+
+/* Using the character. */
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card {display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card h4 {margin:0;font-size:13px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card p {margin:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card textarea {width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--canvas,transparent);color:inherit;font:inherit;resize:vertical;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-actions {display:grid;gap:6px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-actions>* {justify-content:center;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-cover-row {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-cover-row .cs-face-way-options {grid-template-columns:repeat(3,auto);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-cover-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-cover-grid figure {margin:0;display:grid;gap:4px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-cover-grid img {display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border:2px solid transparent;border-radius:9px;background:#000;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-cover-grid figure.is-on img {border-color:var(--accent);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-cover-grid figcaption {display:flex;justify-content:center;font-size:12px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-cover-grid figcaption b {color:var(--accent);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-used-list>div {display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12.5px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-used-list>div:last-child {border-bottom:0;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-used-list span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-used-list small {color:var(--muted);}
