@@ -560,7 +560,9 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (resetText) caption.append(node('small', 'synavique-quota-reset', `${tr('Resets', '초기화')} ${resetText}`));
     }
     if (!shown) {
-      const note = node('p', 'synavique-quota-unavailable', usageLoading ? tr('Checking usage…', '사용량 확인 중…') : current?.reason === 'interactive_only' ? tr('Usage · CLI only', '사용량 · CLI에서 확인') : tr('Usage unavailable', '사용량 확인 불가'));
+      const cliUsage = !usageLoading && current?.reason === 'interactive_only';
+      const note = node('p', 'synavique-quota-unavailable', usageLoading ? tr('Checking usage…', '사용량 확인 중…') : cliUsage ? tr('Check /usage in CLI', 'CLI에서 /usage 확인 권장') : tr('Usage unavailable', '사용량 확인 불가'));
+      if (cliUsage) note.append(node('span', 'synavique-quota-explanation', tr('Official usage export unavailable', '공식 자동 사용량 조회 미지원')));
       note.title = usageError || string(current?.message); details.append(note);
     }
     return details;
