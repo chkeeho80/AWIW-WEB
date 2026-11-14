@@ -641,17 +641,17 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     const plan=characterReferencePlan(characterVersionView(draft,collection.items),role,{canonical:canonical(),capability,added:referenceDefaults}),{generationSettings,replacementPrompt}=plan;
     if(generationSettings.loras.length&&capability.loraSupport?.available!==true)throw new Error(tr('referenceLoraUnavailable'));
     if(signal?.aborted)return;
-    const job=retainedJob||{requestId,environmentId:effectiveEnvironment(draft),kind:'reference',role,canonicalId:draft.canonicalId,sourceAssetId:plan.sourceAssetId,width:generationSettings.width,height:generationSettings.height,generationSettings,replacementPrompt,status:'pending',createdAt:new Date().toISOString()};
+    const job=retainedJob||{requestId,environmentId:effectiveEnvironment(draft),kind:'reference',role,canonicalId:draft.canonicalId,sourceAssetId:plan.sourceAssetId,...(plan.referenceAssetId?{referenceAssetId:plan.referenceAssetId}:{}),width:generationSettings.width,height:generationSettings.height,generationSettings,replacementPrompt,status:'pending',createdAt:new Date().toISOString()};
     if(retainedJob){job.status='pending';delete job.error;delete job.preSubmitCanceled;}else draft.jobs.push(job);
     paint();if(!await persist({immediate:true})){if(!retainedJob)draft.jobs=draft.jobs.filter(row=>row!==job);sync.stage?.(structuredClone(collection));paint();throw new Error(tr('saveError'));}
     const checkAdmission=()=>{if(signal?.aborted||!visible())throw Object.assign(new Error(ex('batchPaused')),{name:'AbortError',preSubmitCanceled:true});};
     try{
       checkAdmission();
-      const source=await api.prepareReferenceSource(job.environmentId,{assetId:job.sourceAssetId});
+      const source=await api.prepareReferenceSource(job.environmentId,{assetId:job.sourceAssetId}),reference=job.referenceAssetId?await api.prepareReferenceSource(job.environmentId,{assetId:job.referenceAssetId}):null;
       job.sourceWidth=source.width;job.sourceHeight=source.height;
       checkAdmission();
       const canvas=host.ownerDocument.createElement('canvas');canvas.width=source.width;canvas.height=source.height;const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);
-      const settings=characterReferenceSettings({generationSettings,replacementPrompt},{source,maskDataUrl:canvas.toDataURL('image/png'),capability});
+      const settings=characterReferenceSettings({generationSettings,replacementPrompt,referenceAssetId:job.referenceAssetId},{source,reference,maskDataUrl:canvas.toDataURL('image/png'),capability});
       job.settings={...settings};delete job.settings.maskDataUrl;if(!await persist({immediate:true}))throw new Error(tr('saveError'));
       checkAdmission();
       const result=await api.generateReference(job.environmentId,{requestId:job.requestId,settings,characterContext:characterGenerationOutputContext(draft,job),name:'Character Studio · '+named(draft)+' · '+role});job.nativeId=result.nativeId||'';job.status=result.status==='failed'?'failed':'running';

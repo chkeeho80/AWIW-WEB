@@ -138,7 +138,7 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
       assertCharacterReferenceRoom(draft,input.role);
       const added=typeof characterStudio.referenceDefaults==='function'?await characterStudio.referenceDefaults().catch(()=>({})):{};
       const plan=characterReferencePlan(characterVersionView(draft,initial.state.items),input.role,{canonical:draft.candidates.find(row=>row.assetId===draft.canonicalId),capability,added});
-      job=previous||{requestId:input.requestId,environmentId:input.environmentId,kind,role:input.role,canonicalId:draft.canonicalId,sourceAssetId:plan.sourceAssetId,width:plan.generationSettings.width,height:plan.generationSettings.height,generationSettings:plan.generationSettings,replacementPrompt:plan.replacementPrompt,status:'pending',createdAt:new Date().toISOString()};
+      job=previous||{requestId:input.requestId,environmentId:input.environmentId,kind,role:input.role,canonicalId:draft.canonicalId,sourceAssetId:plan.sourceAssetId,...(plan.referenceAssetId?{referenceAssetId:plan.referenceAssetId}:{}),width:plan.generationSettings.width,height:plan.generationSettings.height,generationSettings:plan.generationSettings,replacementPrompt:plan.replacementPrompt,status:'pending',createdAt:new Date().toISOString()};
     }
     job=clone(job);job.status='pending';job.characterMcpFingerprint=intent;delete job.preSubmitCanceled;delete job.error;delete job.errorCode;
     checkSignal(context);
@@ -149,7 +149,8 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
       if(kind==='candidate'){dispatched=true;result=await api.generateCandidate(job.environmentId,{requestId:job.requestId,settings:job.settings,characterContext:characterGenerationOutputContext(draft,job),name:'Character Studio · '+(draft.name||'Untitled')},{owner:'advanced'});}
       else{
         const source=await api.prepareReferenceSource(job.environmentId,{assetId:job.sourceAssetId});checkSignal(context);
-        const settings=characterReferenceSettings(job,{source,maskDataUrl:'',capability});
+        const reference=job.referenceAssetId?await api.prepareReferenceSource(job.environmentId,{assetId:job.referenceAssetId}):null;checkSignal(context);
+        const settings=characterReferenceSettings(job,{source,reference,maskDataUrl:'',capability});
         const mask=await sharp({create:{width:source.width,height:source.height,channels:3,background:'#fff'}}).png().toBuffer();settings.maskDataUrl='data:image/png;base64,'+mask.toString('base64');
         job.sourceWidth=source.width;job.sourceHeight=source.height;job.settings={...settings};delete job.settings.maskDataUrl;
         await mutate(draft.id,row=>{const retained=row.jobs.find(value=>value.requestId===job.requestId);if(!retained)throw fail(409,'CHARACTER_REQUEST_MISSING','The retained reference request changed.');Object.assign(retained,clone(job));});

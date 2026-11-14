@@ -312,7 +312,7 @@ export function characterCandidatePrompt(draft) {
   return override?.trim() || buildCandidatePrompt(draft?.appearance);
 }
 
-export function buildReferencePrompt(role, value, { sourceOnly = false } = {}) {
+export function buildReferencePrompt(role, value, { sourceOnly = false, withReference = false } = {}) {
   if (!CHARACTER_REFERENCE_ROLES.includes(role)) throw fail('Unknown reference role.');
   const p = selectedPrompts(value);
   const fullLength = 'the complete head and both bare feet visible with space around them, standing upright in a neutral pose with arms held slightly away from the torso';
@@ -348,6 +348,7 @@ export function buildReferencePrompt(role, value, { sourceOnly = false } = {}) {
     : '';
   const style = sourceOnly ? 'Preserve the visual medium and rendering style of the source image.' : `${p.style}.`;
   const expression = ['back', 'fullbodyBack', 'bodyBack'].includes(role) ? 'Keep the head facing directly away from the camera.' : 'Relaxed neutral expression and closed mouth.';
+  if (role === 'fullbodyBack' && withReference) views.fullbodyBack = `full-body rear view widened from the source image: the back of the head, the back, shoulder blades, spine and the muscles along it, the shoulders and the arms exactly as in the source image, now seen whole from the top of the head to the bare feet; the hips, legs, calves and feet are those of the person in the reference image, seen from behind, with the same leg length, thickness and muscle, ${fullLength}`;
   return `Create one ${views[role]} of the exact same person in the source image. Preserve the source person's facial identity, apparent age, face shape, eye shape and color, eyebrows, nose, lips, jaw, skin tone and distinctive skin details, hairline, hairstyle, hair color and facial hair. ${proportions} ${clothing}${bareFeet?' '+bareFeet:''} ${style} ${expression} Soft even studio lighting, plain light gray background. One person in one image. Keep the identity from the source image rather than inventing another person. No text, logo, collage or character sheet.`;
 }
 
