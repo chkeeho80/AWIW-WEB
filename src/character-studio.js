@@ -48,6 +48,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   let sharedReady=readOnly,sharedStatus={phase:'loading'},saveTimer=null,dirty=false,editVersion=0,generationRole='',loraTarget='candidate',workQuery='',syncPaintNeeded=false,syncRefreshNeeded=false,syncPaintTimer=null;
   let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false,versionFocusId='',editOpening=false,home=true,pendingOpenId='',presentationEpoch=0,reviewRole='',entryInitialized=false;
   const jobWaiters=new Map(),appliedEditTokens=new Set();
+  let looking={role:'',assetId:''};const tryScores=new Map();
   const loraPresentations=new Map(),loraAttempted=new Set(),loraDetails=new Map(),loraLoads=new Map();
   const profilePanel=createWorkbenchRegionPanel({key:'character-profile',label:()=>ex('profile'),defaultWidth:300,min:280,max:440,maxRatio:.38,collapsible:false});
   const generationPanel=createWorkbenchRegionPanel({key:'character-generation',label:()=>tr('generationPanel'),prefix:'character-generation',defaultWidth:340,min:300,max:480,maxRatio:.58,collapsible:false});
@@ -510,21 +511,51 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function comparisonFigure(value,label){
     return '<figure><div class="cs-compare-frame"><img src="'+esc(imageUrl(value))+'" alt="'+esc(label)+'"></div><figcaption>'+esc(label)+'</figcaption><label class="cs-compare-zoom"><span>'+esc(tr('viewZoom'))+'</span><input type="range" data-cs-zoom min="1" max="3" step="0.1" value="1" aria-label="'+esc(tr('zoomFor',{view:label}))+'"><output>100%</output></label></figure>';
   }
+  // The tries of one view: every picture made for it (the earlier ones kept in its history and the one in use), newest first,
+  // numbered in the order they were made. One is chosen here by looking at it large first — never by a single click.
+  function triesFor(role){
+    const draft=currentView(),now=draft.references[role],seen=new Set(),rows=[];
+    for(const row of [...(draft.referenceHistory[role]||[]),...(now?[now]:[])].reverse())if(row?.assetId&&!seen.has(row.assetId)){seen.add(row.assetId);rows.push(row);}
+    return rows.map((row,index)=>({row,number:rows.length-index,current:row.assetId===now?.assetId}));
+  }
+  const thumbUrl=row=>row?.assetId?'/api/gallery/images/'+encodeURIComponent(row.assetId)+'/thumbnail':'';
+  // How alike each try's face is to the chosen face (Character face comparison), asked once per picture and kept.
+  function loadTryScores(role){
+    if(readOnly||!referenceIdentityReady()||['back','fullbodyBack','bodyBack'].includes(role))return;
+    const ids=triesFor(role).map(item=>item.row.assetId).filter(id=>!tryScores.has(id));if(!ids.length)return;
+    for(const id of ids)tryScores.set(id,null);
+    void fetcher('/api/character-studio/face-similarity/score',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,assetIds:ids})})
+      .then(response=>response.ok?response.json():null).then(data=>{let changed=false;for(const item of data?.items||[])if(Number.isFinite(item?.score)){tryScores.set(item.assetId,item.score);changed=true;}if(changed&&visible())paintResults();})
+      .catch(()=>{for(const id of ids)tryScores.delete(id);});
+  }
   function reviewView(){
     const draft=currentView(),role=reviewedRole(),row=draft.references[role],base=canonical();
     if(!role||!base)return '<aside class="cs-review-pane"><header><h2>'+esc(tr('reviewReference'))+'</h2></header><div class="cs-review-empty">'+icon('scan-face')+'<p>'+esc(tr('referenceNeedsFace'))+'</p></div></aside>';
     reviewRole=role;
-    const history=draft.referenceHistory[role]||[],blocked=busy()||readOnly||characterVersionNeedsRepresentative(draft),ready=Boolean(editCatalog?.editing?.flux3ReferenceEdit?.available),settings=generation(role);
+    const tries=triesFor(role),lookId=looking.role===role&&tries.some(item=>item.row.assetId===looking.assetId)?looking.assetId:row?.assetId||'',look=tries.find(item=>item.row.assetId===lookId);
+    const blocked=busy()||readOnly||characterVersionNeedsRepresentative(draft),ready=Boolean(editCatalog?.editing?.flux3ReferenceEdit?.available),settings=generation(role);
     const details=tr('viewSettings')+' · '+tr('referenceEngine')+' · '+settings.width+' × '+settings.height+' · LoRA '+settings.loras.length+(role==='front'&&row?.assetId===draft.canonicalId?' · '+tr('canonicalHelp'):'');
     const attributes='data-role="'+role+'"';
-    const comparison=row?comparisonFigure(row,tr('role_'+role)):'<figure><div class="cs-compare-frame"><div class="cs-compare-empty">'+icon('image')+'<span>'+esc(tr('notCreated'))+'</span></div></div><figcaption>'+esc(tr('role_'+role))+'</figcaption></figure>';
-    const actions=button('reference',tr(row?'regenerate':'createView'),{primary:!row,attributes,disabled:blocked||!ready,iconName:row?'refresh-cw':'sparkles'})
-      +button('reference-assets',tr(row?'replaceImage':'chooseReferenceAsset'),{attributes,disabled:blocked,iconName:'folder-open'})
-      +button(row?.approved?'unapprove':'approve',tr(row?.approved?'unapprove':'approve'),{primary:Boolean(row&&!row.approved),attributes,disabled:blocked||!row,iconName:row?.approved?'x':'check'})
+    // Held against the character's display face (its approved face close-up) when there is one, else against the chosen face.
+    const shown=role!=='portrait'&&draft.references.portrait?.approved?draft.references.portrait:base;
+    const comparison=look?comparisonFigure(look.row,look.current?tr('role_'+role)+' · '+tr('tryCurrent'):tr('tryLooking',{number:look.number})):'<figure><div class="cs-compare-frame"><div class="cs-compare-empty">'+icon('image')+'<span>'+esc(tr('notCreated'))+'</span></div></div><figcaption>'+esc(tr('role_'+role))+'</figcaption></figure>';
+    const other=Boolean(look&&!look.current);
+    const primary=(other?button('use-try',tr('useTry'),{primary:true,attributes:attributes+' data-id="'+esc(look.row.assetId)+'"',disabled:blocked,iconName:'check'})
+        :button(row?.approved?'unapprove':'approve',tr(row?.approved?'unapprove':'approve'),{primary:Boolean(row&&!row.approved),attributes,disabled:blocked||!row,iconName:row?.approved?'x':'check'}))
+      +button('inspect-reference-image',tr('viewLarger'),{attributes:attributes+(look?' data-id="'+esc(look.row.assetId)+'"':''),disabled:!look,iconName:'scan'});
+    const score=item=>{const value=tryScores.get(item.row.assetId);return Number.isFinite(value)?value.toFixed(2):'';};
+    if(tries.length)loadTryScores(role);
+    const grid=tries.length?'<section class="cs-tries"><header><h3>'+esc(tr('triesTitle',{count:tries.length}))+'</h3><span>'+esc(tr('triesNewest'))+'</span></header><div class="cs-tries-grid">'+tries.map(item=>'<button type="button" class="cs-try'+(item.current?' is-current':'')+(item.row.assetId===lookId?' is-looking':'')+'" data-cs-action="look-try" '+attributes+' data-id="'+esc(item.row.assetId)+'" aria-pressed="'+(item.row.assetId===lookId)+'" title="'+esc('#'+item.number+(item.current?' · '+tr('tryCurrent'):'')+(score(item)?' · '+tr('faceShort')+' '+score(item):''))+'"><img src="'+esc(thumbUrl(item.row))+'" alt="" loading="lazy"><span class="cs-try-number">#'+item.number+'</span>'+(item.current?'<em>'+esc(tr('tryCurrent'))+'</em>':'')+(score(item)?'<small>'+score(item)+'</small>':'')+'</button>').join('')+'</div></section>':'';
+    const manage=button('reference',tr(row?'regenerate':'createView'),{primary:!row,attributes,disabled:blocked||!ready,iconName:row?'refresh-cw':'sparkles'})
       +button('edit-reference',tr('reviewEdit'),{attributes:attributes+' title="'+esc(ex('partialEdit'))+'"',disabled:blocked||!row||!openImageEdit,iconName:'pencil'})
-      +button('inspect-reference-image',tr('viewLarger'),{attributes,disabled:!row,iconName:'scan'})
+      +button('reference-assets',tr(row?'replaceImage':'chooseReferenceAsset'),{attributes,disabled:blocked,iconName:'folder-open'})
       +button('reference-settings',tr('reviewSettings'),{attributes:attributes+' title="'+esc(details)+'" aria-label="'+esc(tr('viewSettings'))+'"',disabled:blocked,iconName:'settings-2'});
-    return '<aside class="cs-review-pane" data-cs-review-role="'+role+'"><header><h2>'+esc(tr('role_'+role))+'</h2><span class="cs-reference-state'+(row?.approved?' is-approved':'')+'">'+esc(tr(row?.approved?'approved':row?'needsReview':'notCreated'))+'</span></header><div class="cs-review-comparison">'+comparisonFigure(base,tr('referencePortrait'))+comparison+'</div><section class="cs-face-comparison" data-cs-face-panel data-face-role="'+role+'" data-face-asset="'+esc(row?.assetId||'')+'">'+facePanelView(role,row?.assetId)+'</section>'+(row?'<p class="cs-muted">'+esc(tr('zoomHelp'))+'</p>':'')+'<div class="cs-review-actions">'+actions+'</div><p class="cs-muted">'+esc(tr(row?'reviewHelp':'emptyViewHelp'))+'</p>'+(history.length?'<section class="cs-review-history"><header><h3>'+esc(tr('previousImages',{count:history.length}))+'</h3>'+button('reference-history',tr('referenceHistoryTitle',{view:tr('role_'+role)}),{attributes,disabled:busy(),iconName:'history'})+'</header><div>'+history.map((item,index)=>'<button type="button" data-cs-action="restore-reference" data-role="'+role+'" data-index="'+current().referenceHistory[role].indexOf(item)+'"'+(blocked?' disabled':'')+' aria-label="'+esc(tr('restoreReference')+' '+(index+1))+'"><img src="'+esc(imageUrl(item))+'" alt="'+esc(tr('previousImage',{number:index+1}))+'" loading="lazy"></button>').join('')+'</div></section>':'')+'</aside>';
+    return '<aside class="cs-review-pane" data-cs-review-role="'+role+'"><header><h2>'+esc(tr('role_'+role))+'</h2><span class="cs-reference-state'+(row?.approved?' is-approved':'')+'">'+esc(tr(row?.approved?'approved':row?'needsReview':'notCreated'))+'</span></header>'
+      +'<div class="cs-review-comparison">'+comparisonFigure(shown,shown===base?tr('referencePortrait'):tr('displayFace'))+comparison+'</div>'
+      +'<div class="cs-review-primary">'+primary+'</div>'+(other?'<p class="cs-muted">'+esc(tr('useTryHelp'))+'</p>':'')
+      +grid
+      +'<section class="cs-review-manage"><h3>'+esc(tr('manageView'))+'</h3><div class="cs-review-actions">'+manage+'</div></section>'
+      +'<section class="cs-face-comparison" data-cs-face-panel data-face-role="'+role+'" data-face-asset="'+esc(row?.assetId||'')+'">'+facePanelView(role,row?.assetId)+'</section>'+(row?'':'<p class="cs-muted">'+esc(tr('emptyViewHelp'))+'</p>')+'</aside>';
   }
   function stepsView(){
     const draft=currentView(),chosen=Boolean(draft.canonicalId&&!characterVersionNeedsRepresentative(draft)),created=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]).length,approved=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>draft.references[role]?.approved).length;
@@ -738,10 +769,21 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(name==='refresh'){if(!readOnly){if(dirty&&!await persist({immediate:true,touch:false}))return;await sync.loadLatest({apply:true});}return refresh();}if(name==='recover')return poll();
     if(name==='preview'){selectedAsset=node.dataset.id;paintResults();return;}
     if(name==='inspect-candidate'){const row=node.dataset.id?currentView().candidates.find(item=>item.assetId===node.dataset.id):selectedRow();if(row)mediaPreview.open({mediaType:'image',mediaUrl:imageUrl(row),title:named(current())+' · '+tr('candidateImage')},{origin:node});return;}
-    if(name==='inspect-reference-image'){const role=node.dataset.role,row=CHARACTER_REFERENCE_ROLES.includes(role)&&currentView().references[role];if(row)mediaPreview.open({mediaType:'image',mediaUrl:imageUrl(row),title:named(current())+' · '+tr('role_'+role)},{origin:node});return;}
+    if(name==='look-try'){const role=node.dataset.role;if(!CHARACTER_REFERENCE_ROLES.includes(role))return;looking={role,assetId:node.dataset.id||''};paintResults();return;}
+    // Another try becomes the view in use, approved in the same step: what was in use goes back to its history.
+    if(name==='use-try'){
+      const role=node.dataset.role,assetId=node.dataset.id;if(!CHARACTER_REFERENCE_ROLES.includes(role)||readOnly)return;
+      const draft=current(),history=draft.referenceHistory[role]||[],existing=draft.references[role];
+      if(existing?.assetId===assetId){existing.approved=true;}
+      else{const previous=history.find(row=>row.assetId===assetId);if(!previous)return;assertReferenceRoom(draft,role);
+        const retained=[...history];if(existing&&!retained.some(row=>row.assetId===existing.assetId))retained.push({...existing});
+        draft.referenceHistory[role]=retained;draft.references[role]={...previous,canonicalId:draft.canonicalId,approved:true};}
+      looking={role:'',assetId:''};persist();paintResults();return;
+    }
+    if(name==='inspect-reference-image'){const role=node.dataset.role,row=CHARACTER_REFERENCE_ROLES.includes(role)&&(triesFor(role).find(item=>item.row.assetId===node.dataset.id)?.row||currentView().references[role]);if(row)mediaPreview.open({mediaType:'image',mediaUrl:imageUrl(row),title:named(current())+' · '+tr('role_'+role)},{origin:node});return;}
     if(name==='inspect-reference'){
       const role=node.dataset.role;if(!referenceIdentityReady()||!CHARACTER_REFERENCE_ROLES.includes(role))return;
-      reviewRole=role;paintResults();return;
+      reviewRole=role;looking={role:'',assetId:''};paintResults();return;
     }
     if(name==='close-inspect'){host.querySelector('[data-cs-inspect]').close();return;}
     if(name==='reference-history'){

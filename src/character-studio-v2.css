@@ -255,3 +255,19 @@
 :root[data-ui=studio][data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .workbench-region-rail {display:none;}
 
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-reference-group-title {margin:18px 0 10px;font-size:13px;font-weight:600;color:var(--muted, inherit);opacity:.8;}
+
+/* The view being reviewed: its tries chosen by looking at them large, then what else can be done to it. */
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-primary {display:flex;gap:8px;flex-wrap:wrap;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-tries {display:grid;gap:8px;padding-top:14px;border-top:1px solid var(--line);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-tries>header {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-tries h3 {margin:0;font-size:13px;color:var(--text,inherit);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-tries-grid {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-try {position:relative;display:block;aspect-ratio:2/3;padding:0;border:2px solid transparent;border-radius:8px;background:#000;overflow:hidden;cursor:pointer;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-try img {display:block;width:100%;height:100%;object-fit:cover;object-position:50% 15%;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-try.is-current {border-color:var(--accent);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-try.is-looking {border-color:#fff;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-try .cs-try-number {position:absolute;left:3px;bottom:3px;padding:1px 5px;border-radius:5px;background:rgb(0 0 0/.75);color:#fff;font-size:10px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-try em {position:absolute;right:3px;top:3px;padding:1px 5px;border-radius:5px;background:var(--accent);color:var(--on-accent,#10120a);font-size:10px;font-style:normal;font-weight:700;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-try small {position:absolute;right:3px;bottom:3px;padding:1px 5px;border-radius:5px;background:rgb(0 0 0/.75);color:#fff;font-size:10px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-manage {display:grid;gap:8px;padding-top:14px;border-top:1px solid var(--line);}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-review-manage h3 {margin:0;font-size:13px;}
