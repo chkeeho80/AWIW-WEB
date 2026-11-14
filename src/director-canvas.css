@@ -291,3 +291,15 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-look-arrow { flex:none; width:40px; height:40px; border-radius:50%; font-size:22px; }
 .dc-look-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .dc-look-foot .dc-note { margin:0; }
+
+/* A character's seven reference views under its picture. */
+.dc-refs { display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; margin-top:6px; }
+.dc-ref { margin:0; display:flex; flex-direction:column; gap:2px; min-width:0; }
+.dc-ref > button, .dc-ref-empty { display:block; aspect-ratio:2 / 3; padding:0; border:1px solid var(--dc-line); border-radius:6px; background:#000; overflow:hidden; cursor:zoom-in; }
+.dc-ref-empty { display:flex; align-items:center; justify-content:center; background:var(--dc-card); cursor:default; }
+.dc-ref-empty .dc-spin { width:12px; height:12px; }
+.dc-ref img { display:block; width:100%; height:100%; object-fit:cover; object-position:50% 20%; }
+.dc-ref figcaption { display:flex; flex-direction:column; align-items:center; font-size:9.5px; line-height:1.2; color:var(--dc-soft); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dc-ref figcaption small { font-size:9px; opacity:.8; }
+.dc-ref figcaption b { color:var(--dc-warn, #f5a524); font-weight:600; }
+.dc-ref.is-review > .dc-ref-empty, .dc-ref.is-review > button { border-color:var(--dc-warn, #f5a524); }

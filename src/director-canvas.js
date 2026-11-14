@@ -17,6 +17,8 @@ const WIDTH = { text: 300, image: 360, video: 360, audio: 300, character: 240 },
 // What may be wired into what: a text or character takes nothing in; a sound takes words; a picture takes words, pictures and people; a video takes everything.
 const TAKES = { text: [], character: [], audio: ['text'], image: ['text', 'image', 'video', 'character'], video: ['text', 'image', 'video', 'audio', 'character'] };
 // The picture models a new character's faces can come from (backend CANVAS_CAST_MODELS), by the names people know them by.
+// The seven reference views a character card shows under its picture, in this order.
+const REF_VIEWS = ['portrait', 'front', 'back', 'profileLeft', 'profileRight', 'fullbody', 'fullbodyBack'];
 const CAST_MODELS = { 'z-image-turbo': 'Z-Image', 'moss-image-sft': 'MOSS', 'flux3-image-klein': 'FLUX.3 Klein' };
 const ICON = {
   text: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" /></svg>',
@@ -267,6 +269,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // One more picture of a chosen person waits for the person to say it is really them.
       const more = !person || value?.kind !== 'character' ? '' : value.view ? `<div class="dc-cast-view"><img src="${esc(asset(value.view.assetId))}" alt="" draggable="false"><p>${esc(tr('castViewAsk'))}</p><div class="dc-cast-row">${button('cast-approve', tr('castUse'), { value: value.view.assetId, cls: 'is-primary' })}${button('cast-discard', tr('castDrop'))}</div></div>`
         : working(node) ? `<div class="dc-cast-view is-wait"><span class="dc-spin"></span><span>${esc(tr('castViewMaking'))}${value?.views ? ` (${value.views.length}/7)` : ''}</span></div>` : value.status === 'failed' ? `<div class="dc-cast-view"><p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p><div class="dc-cast-row">${button('cast-discard', tr('aiClose'))}</div></div>` : '';
+      // The character's reference views, one small picture each: made or still being made, with how alike its face came out;
+      // one left for the person to choose in the Character menu says so. Each opens large.
+      const refs = !person ? '' : `<div class="dc-refs">${REF_VIEWS.map(role => { const picture = (node.pictures || []).find(item => item.view === role), making = working(node) && value?.viewing && !(value.views || []).includes(role), review = (value?.review || []).includes(role), score = value?.scores?.[role]?.filter(Number.isFinite).at(-1);
+        return `<figure class="dc-ref${review ? ' is-review' : ''}">${picture && !making ? `<button type="button" data-dc-action="ref-look" data-value="${esc(node.id + '|' + picture.assetId)}"><img src="${esc(asset(picture.assetId, 'thumbnail'))}" alt="" loading="lazy" draggable="false"></button>` : `<span class="dc-ref-empty">${making ? '<span class="dc-spin"></span>' : ''}</span>`}<figcaption>${esc(tr('view_' + role))}${review ? `<b>${esc(tr('refReview'))}</b>` : Number.isFinite(score) && !making ? `<small>${score.toFixed(2)}</small>` : ''}</figcaption></figure>`; }).join('')}</div>`;
       const clothes = person ? `<p class="dc-cast-wear${node.wear ? '' : ' is-none'}">${esc(node.wear ? tr('wearCaption', { wear: node.wear }) : tr('wearNone'))}</p>` : '';
       // What whoever directed this found on looking at it and listening to it.
       const marks = value?.status !== 'done' || person ? [] : [value.earlier ? ['is-soft', tr('markEarlier')] : null,
@@ -279,7 +285,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const verdict = marks.length ? `<div class="dc-marks">${marks.map(([cls, text]) => `<span class="dc-mark ${cls}">${esc(text)}</span>`).join('')}</div>` : '';
       // What the card is to show, and what was seen in it when it was looked at: the two things it is judged by, kept on the card.
       const notes = (node.intent ? `<p class="dc-intent" title="${esc(node.intent)}"><b>${esc(tr('intentLabel'))}</b>${esc(node.intent)}</p>` : '') + (value?.check?.sees ? `<p class="dc-sees" title="${esc(value.check.sees)}"><b>${esc(tr('seesLabel'))}</b>${esc(value.check.sees)}</p>` : '');
-      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${verdict}${notes}${clothes}${more}`; }
+      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${verdict}${notes}${refs}${clothes}${more}`; }
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
   const growText = area => { area.style.height = 'auto'; area.style.height = Math.max(120, area.scrollHeight) + 'px'; };
@@ -546,9 +552,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (s.picker === picker) { picker.loading = false; paintPicker(); } }
   // A face candidate seen whole and large before it is chosen: choosing makes the character and starts its reference views,
   // so it is done here, after a proper look, never by a single click on the small picture on the card.
-  function paintLook() { const box = host?.querySelector('[data-dc-look]'); if (!box) return; const look = s.look, faces = look && (s.board?.results?.[look.nodeId]?.candidates || []), at = faces ? faces.findIndex(item => item.assetId === look.assetId) : -1;
-    if (!look || at < 0 || !byId(look.nodeId)?.casting) { s.look = null; box.hidden = true; box.innerHTML = ''; return; }
+  const lookList = look => { const node = look && byId(look.nodeId); if (!node) return [];
+    return look.refs ? REF_VIEWS.map(role => node.pictures?.find(item => item.view === role)).filter(Boolean) : node.casting ? s.board?.results?.[look.nodeId]?.candidates || [] : []; };
+  function paintLook() { const box = host?.querySelector('[data-dc-look]'); if (!box) return; const look = s.look, faces = lookList(look), at = faces.findIndex(item => item.assetId === look?.assetId);
+    if (!look || at < 0) { s.look = null; box.hidden = true; box.innerHTML = ''; return; }
     const face = faces[at], model = face.model && CAST_MODELS[face.model];
+    if (look.refs) { const score = s.board.results?.[look.nodeId]?.scores?.[face.view]?.filter(Number.isFinite).at(-1);
+      box.hidden = false; box.innerHTML = `<div class="dc-look-box" role="dialog" aria-modal="true" aria-label="${esc(tr('refLookTitle'))}"><div class="dc-look-head"><span>${esc(titleOf(byId(look.nodeId)))} · <b>${esc(tr('view_' + face.view))}</b>${Number.isFinite(score) ? ` · ${esc(tr('refScore', { score: score.toFixed(2) }))}` : ''} · ${at + 1} / ${faces.length}</span>${button('cast-look-close', '×', { cls: 'dc-ghost', title: tr('aiClose') })}</div>
+        <div class="dc-look-stage">${faces.length > 1 ? button('cast-look-move', '‹', { value: '-1', cls: 'dc-look-arrow', title: tr('castLookPrev') }) : ''}<img src="${esc(asset(face.assetId))}" alt="" draggable="false">${faces.length > 1 ? button('cast-look-move', '›', { value: '1', cls: 'dc-look-arrow', title: tr('castLookNext') }) : ''}</div></div>`; return; }
     box.hidden = false; box.innerHTML = `<div class="dc-look-box" role="dialog" aria-modal="true" aria-label="${esc(tr('castLookTitle'))}"><div class="dc-look-head"><span>${esc(tr('castLookTitle'))}${model ? ` · <b>${esc(model)}</b>` : ''} · ${at + 1} / ${faces.length}</span>${button('cast-look-close', '×', { cls: 'dc-ghost', title: tr('aiClose') })}</div>
       <div class="dc-look-stage">${faces.length > 1 ? button('cast-look-move', '‹', { value: '-1', cls: 'dc-look-arrow', title: tr('castLookPrev') }) : ''}<img src="${esc(asset(face.assetId))}" alt="" draggable="false">${faces.length > 1 ? button('cast-look-move', '›', { value: '1', cls: 'dc-look-arrow', title: tr('castLookNext') }) : ''}</div>
       <div class="dc-look-foot"><p class="dc-note">${esc(tr('castLookNote'))}</p><button type="button" class="dc-btn dc-run" data-dc-action="cast-choose" data-node="${esc(look.nodeId)}" data-value="${esc(face.assetId)}">${esc(tr('castChoose'))}</button></div></div>`; }
@@ -650,7 +661,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       addNode('character', at, { from, props: { casting: true, prompt: '', pictures: [], w: 300 } }); return host.querySelector('[data-dc-prompt]')?.focus({ preventScroll: true }); }
     if (name === 'cast-look') { const [nodeId, assetId] = value.split('|'); s.look = { nodeId, assetId }; return paintLook(); }
     if (name === 'cast-look-close') { s.look = null; return paintLook(); }
-    if (name === 'cast-look-move') { const faces = s.look && (s.board.results?.[s.look.nodeId]?.candidates || []), at = faces ? faces.findIndex(item => item.assetId === s.look.assetId) : -1; if (at < 0) return;
+    if (name === 'ref-look') { const [nodeId, assetId] = value.split('|'); s.look = { nodeId, assetId, refs: true }; return paintLook(); }
+    if (name === 'cast-look-move') { const faces = lookList(s.look), at = faces.findIndex(item => item.assetId === s.look?.assetId); if (at < 0) return;
       s.look.assetId = faces[(at + Number(value) + faces.length) % faces.length].assetId; return paintLook(); }
     if (name === 'cast-choose' || name === 'cast-approve' || name === 'cast-discard') { const nodeId = target.dataset.node || target.closest('.dc-node')?.dataset.id; if (!nodeId) return; if (name === 'cast-choose') { s.look = null; paintLook(); } s.dirty = true; await flush();
       const data = await request(base() + '/cast', { nodeId, ...(name === 'cast-choose' ? { assetId: value } : name === 'cast-approve' ? { approve: value } : { discard: true }) }); if (!host || s.board?.id !== data.id) return;
