@@ -441,7 +441,8 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   const binding = board => board.executionBinding ? { executionBinding: board.executionBinding } : {};
   async function wait(read, job, signal, limitMs, stop) {
     const started = Date.now();
-    while (!['complete', 'failed', 'canceled'].includes(job?.status)) {
+    // (A finished job lists its files a moment after it says it is complete: it is read again until they are there, for a short while.)
+    for (let settled = 0; !['complete', 'failed', 'canceled'].includes(job?.status) || job.status === 'complete' && job.outputsFinalized === false && settled++ < 30;) {
       if (Date.now() - started > limitMs) { await stop?.(); throw fail(504, 'This took too long and was stopped.'); }
       try { await delay(pollMs, undefined, { signal }); } catch (error) { await stop?.(); throw fail(499, 'Stopped.', 'canvas_stopped'); }
       job = await read();
