@@ -205,3 +205,22 @@ body.asset-library-page .ca-navigation .asset-navigation-actions { display:flex;
 .character-assets .ca-face-comparison>p {margin:0;color:var(--muted);font-size:11px;line-height:1.55;overflow-wrap:anywhere;}
 
 .ca-reference-group-title { margin:18px 0 10px; font-size:13px; font-weight:600; opacity:.75; }
+
+/* Display pictures: made only to show who a character is (the list and the top of its page). */
+.ca-cover { display:grid; gap:10px; margin-top:18px; }
+.ca-cover-form { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.ca-cover-themes { display:inline-flex; gap:4px; padding:3px; border:1px solid var(--border, rgb(127 127 127 / .3)); border-radius:999px; }
+.ca-cover-theme { padding:5px 12px; border:0; border-radius:999px; background:transparent; color:inherit; font:inherit; font-size:13px; cursor:pointer; opacity:.75; }
+.ca-cover-theme[aria-pressed="true"] { background:var(--accent, #6b8afd); color:#fff; opacity:1; }
+.ca-cover-words { flex:1 1 260px; min-width:0; padding:7px 10px; border:1px solid var(--border, rgb(127 127 127 / .3)); border-radius:10px; background:transparent; color:inherit; font:inherit; font-size:13px; }
+.ca-cover-status { display:flex; align-items:center; gap:8px; }
+.ca-cover-spin { width:14px; height:14px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:ca-cover-spin .8s linear infinite; }
+@keyframes ca-cover-spin { to { transform:rotate(360deg); } }
+.ca-cover-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.ca-cover-item { margin:0; display:grid; gap:6px; }
+.ca-cover-image { padding:0; border:2px solid transparent; border-radius:12px; overflow:hidden; background:#000; cursor:zoom-in; aspect-ratio:2 / 3; }
+.ca-cover-item.is-on .ca-cover-image { border-color:var(--accent, #6b8afd); }
+.ca-cover-image img { display:block; width:100%; height:100%; object-fit:cover; }
+.ca-cover-item figcaption { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12px; }
+.ca-cover-item figcaption b { color:var(--accent, #6b8afd); }
+.ca-cover .is-bad { color:#e5484d; }

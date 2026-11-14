@@ -147,7 +147,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     const key=JSON.stringify([payload.character,payload.canonical,payload.preview,payload.approved,history,historyTotal,payload.generatedCount,payload.history?.generatedCount,view,restoring,historyFilter]);
     if(key===contentKey)return;
     contentKey=key;mediaById.clear();
-    const character=payload.character,draft=character.identityStatus==='draft'&&!character.archived,headerImage=payload.canonical||payload.preview,headerLabel=text(character.archived?'archived':draft?'candidatePreview':character.representativePending?'sourceRepresentative':'baseline'),approved=(Array.isArray(payload.approved)?payload.approved:[]).filter(row=>[...coreRoles,...CHARACTER_BODY_REFERENCE_ROLES].includes(row.role));
+    const character=payload.character,draft=character.identityStatus==='draft'&&!character.archived,headerImage=payload.preview||payload.canonical,headerLabel=text(character.archived?'archived':draft?'candidatePreview':character.representativePending?'sourceRepresentative':'baseline'),approved=(Array.isArray(payload.approved)?payload.approved:[]).filter(row=>[...coreRoles,...CHARACTER_BODY_REFERENCE_ROLES].includes(row.role));
     const core=approved.filter(row=>coreRoles.includes(row.role)),extra=approved.filter(row=>CHARACTER_BODY_REFERENCE_ROLES.includes(row.role));
     if(headerImage?.assetId)mediaById.set(headerImage.assetId,headerImage);for(const row of history)mediaById.set(row.assetId,row);
     el('.character-assets')?.setAttribute('data-ca-active','true');
@@ -159,13 +159,35 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       <div class="ca-character-actions"><div class="ca-main-actions">${view!=='trash'?`<a class="button" href="#composer/character-studio?characterId=${encodeURIComponent(character.id)}">${h(text('openComposer'))} ${icon('arrow-up-right')}</a>`:''}${detailLink(headerImage)}${previewButton(headerImage)}</div><div class="ca-lifecycle-actions">${button(text('refresh'),'refresh')}${character.canRestore?button(text('restore'),'restore',restoring?'disabled':''):view!=='trash'?button(text('moveToTrash'),'trash-character',restoring?'disabled':''):''}${character.canPermanentlyDelete?`<button type="button" class="button asset-delete-danger" data-ca-action="permanent-delete">${h(text('permanentDelete'))}</button>`:''}</div></div></div></header>
       ${view==='trash'?`<p class="ca-trash-notice">${h(text(character.archived?'archiveHelp':'deletedHelp'))}</p>`:''}
       <p class="ca-read-error" data-ca-detail-error role="status" hidden></p>
+      ${!character.archived&&!draft&&view!=='trash'?'<section class="ca-cover" data-ca-cover></section>':''}
       ${!character.archived&&!draft?`<section class="ca-approved"><header class="ca-section-heading"><h2>${h(text(view==='trash'?'approvedBeforeDelete':'approved'))}</h2><span>${core.length} / 7</span></header><p class="ca-hint">${h(text(view==='trash'?'deletedHelp':'approvedHelp'))}</p>
       ${!core.length?`<p class="ca-hint">${h(text('noApproved'))}</p>`:''}<div class="ca-approved-rows"><div class="ca-reference-grid" style="--ca-approved-columns:${Math.max(1,Math.min(9,core.length))}">${core.map(row=>mediaCard(row,{role:row.role,approved:true})).join('')}</div>${extra.length?`<h4 class="ca-reference-group-title">${h(text('optional',{count:extra.length}))}</h4><div class="ca-reference-grid ca-reference-grid--optional" style="--ca-approved-columns:${Math.max(1,Math.min(9,core.length||extra.length))}">${extra.map(row=>mediaCard(row,{role:row.role,approved:true,optional:true})).join('')}</div>`:''}</div></section>`:''}
       <section class="ca-history"><header class="ca-section-heading"><h2>${h(text(draft?'candidateHistory':'history'))}</h2><span>${historyTotal}</span></header><p class="ca-hint">${h(text(draft?'candidateHistoryHelp':'historyHelp'))}</p><nav class="ca-history-filters" aria-label="${h(text('history'))}">${filters.map(([value,label])=>`<button type="button" data-ca-filter="${value}" aria-pressed="${historyFilter===value}">${h(label)} <small>${characterAssetHistoryRows(history,value,approved).length}</small></button>`).join('')}</nav><p class="ca-hint ca-target-feedback" data-ca-target-feedback role="status" hidden></p>
       ${history.length?`<div class="ca-history-grid">${characterAssetHistoryRows(history,historyFilter,approved).map(row=>mediaCard(row,{approved:approved.some(value=>value.assetId===row.assetId)})).join('')}</div>`:`<p class="ca-hint">${h(text('noHistory'))}</p>`}
       ${button(text('more'),'history-more',`data-ca-history-more${history.length>=historyTotal?' hidden':''}`)}</section></div><aside class="ca-inspector" data-ca-inspector></aside></div>`;
-    syncFaceSimilarity();renderInspector();renderDetailError();markTarget();
+    syncFaceSimilarity();renderInspector();renderDetailError();markTarget();paintCover();if(cover.characterId!==character.id){cover={characterId:character.id,data:null,theme:cover.theme||'normal',words:'',busy:false,error:''};void loadCover();}
   }
+  // Display pictures (made by the canvas cover maker): what shows who this character is in the list and at the top here.
+  // They are never used to make anything; the face close-up shows until one is chosen.
+  let cover={characterId:'',data:null,theme:'normal',words:'',busy:false,error:''},coverTimer=null;
+  const coverText=key=>t('characterAssets.cover.'+key);
+  async function coverCall(method,body){const id=cover.characterId,response=await fetcher(method==='GET'?'/api/canvas/covers?characterId='+encodeURIComponent(id):'/api/canvas/covers',{method,headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(method==='GET'?{}:{body:JSON.stringify({characterId:id,...body})})});
+    const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data?.error?.message||coverText('failed'));return data;}
+  async function loadCover({quiet=false}={}){const id=cover.characterId;if(!id)return;clearTimeout(coverTimer);
+    try{const data=await coverCall('GET');if(cover.characterId!==id)return;const before=cover.data,was=before?.making?.status;cover.data=data;if(!quiet)cover.error='';
+      if(data.making?.status==='running')coverTimer=setTimeout(()=>void loadCover({quiet:true}),4000);
+      // Once new pictures are in, or another one is shown, the list and the top of this page show it too.
+      else if(before&&(was==='running'||before.coverId!==data.coverId)){contentKey='';void loadList();void loadDetail(id,{quiet:true});}}
+    catch(error){if(cover.characterId===id)cover.error=error.message;}paintCover();}
+  async function coverAction(body){if(cover.busy)return;cover.busy=true;cover.error='';paintCover();try{cover.data=await coverCall('POST',body);}catch(error){cover.error=error.message;}cover.busy=false;paintCover();void loadCover({quiet:true});}
+  function paintCover(){const holder=el('[data-ca-cover]');if(!holder)return;const data=cover.data,making=data?.making,running=making?.status==='running',list=[...(data?.covers||[])].reverse();
+    const themes=['normal','fun','sensual'].map(value=>`<button type="button" class="ca-cover-theme" data-ca-action="cover-theme" data-value="${value}" aria-pressed="${cover.theme===value}">${h(coverText('theme_'+value))}</button>`).join('');
+    const status=running?`<p class="ca-hint ca-cover-status"><span class="ca-cover-spin"></span>${h(coverText('making').replace('{count}',String(making.made)))}</p>`:making?.status==='failed'&&making.error?`<p class="ca-hint is-bad">${h(making.error)}</p>`:making?.error?`<p class="ca-hint">${h(making.error)}</p>`:'';
+    holder.innerHTML=`<header class="ca-section-heading"><h2>${h(coverText('title'))}</h2>${data?.coverId?button(coverText('useDefault'),'cover-default',cover.busy?'disabled':''):''}</header><p class="ca-hint">${h(coverText(data&&!data.ready?'needFace':'help'))}</p>
+      ${data?.ready?`<div class="ca-cover-form"><div class="ca-cover-themes" role="group" aria-label="${h(coverText('themeLabel'))}">${themes}</div><input class="ca-cover-words" data-ca-cover-words maxlength="400" placeholder="${h(coverText('wordsPlaceholder'))}" value="${h(cover.words)}"${running?' disabled':''}>${running?button(coverText('stop'),'cover-stop'):button(coverText('make'),'cover-make',cover.busy?'disabled':'')}</div>`:''}
+      ${status}${cover.error?`<p class="ca-hint is-bad">${h(cover.error)}</p>`:''}
+      ${list.length?`<div class="ca-cover-grid">${list.map(row=>{const on=row.assetId===data.coverId;return `<figure class="ca-cover-item${on?' is-on':''}"><button type="button" class="ca-cover-image" data-ca-details="${h(row.assetId)}"><img src="/api/gallery/images/${encodeURIComponent(row.assetId)}/thumbnail" alt="" loading="lazy"></button><figcaption>${row.theme?`<span>${h(coverText('theme_'+row.theme))}</span>`:''}${on?`<b>${h(coverText('current'))}</b>`:`<button type="button" class="button" data-ca-action="cover-use" data-value="${h(row.assetId)}"${cover.busy?' disabled':''}>${h(coverText('use'))}</button>`}</figcaption></figure>`;}).join('')}</div>`:''}`;}
+
   function renderInspector(){
     const holder=el('[data-ca-inspector]');if(!holder)return;
     const row=mediaById.get(focusAssetId);holder.dataset.collapsed=String(!row);el('.ca-detail-layout')?.setAttribute('data-inspector-open',String(Boolean(row)));
@@ -321,6 +343,11 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       else if(action==='cancel-restore'){restoreRequest=null;el('[data-ca-restore-dialog]').close();}
       else if(action==='refresh'){void loadList();if(characterId)void loadDetail(characterId,{quiet:true});}
       else if(action==='list-more')void loadList({append:true});
+      else if(action==='cover-theme'){cover.theme=target.dataset.value;paintCover();}
+      else if(action==='cover-make'){cover.words=el('[data-ca-cover-words]')?.value||'';void coverAction({theme:cover.theme,words:cover.words});}
+      else if(action==='cover-stop')void coverAction({stop:true});
+      else if(action==='cover-use')void coverAction({use:target.dataset.value});
+      else if(action==='cover-default')void coverAction({use:''});
       else if(action==='retry-detail')void loadDetail(characterId);
       else if(action==='history-more'){target.disabled=true;void loadDetail(characterId,{append:true});}
     },{signal});

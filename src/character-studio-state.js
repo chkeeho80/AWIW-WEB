@@ -32,6 +32,9 @@ export const APPEARANCE_GROUPS = [
   ] },
 ];
 
+// The moods a character's display picture can be made in (see the canvas cover maker), and how many made ones are kept.
+export const CHARACTER_COVER_THEMES = ['normal', 'fun', 'sensual'];
+export const CHARACTER_COVER_LIMIT = 30;
 export const CHARACTER_RECIPE_IDS = ['z-image-turbo', 'moss-image-sft', 'krea2-turbo', 'flux3-image-klein'];
 export const CHARACTER_BASE_REFERENCE_ROLES = Object.freeze(['portrait', 'front', 'back', 'fullbody', 'fullbodyBack', 'profileLeft', 'profileRight']);
 // The seven views show the person in swimwear only, so that the body is one body in every view (it is set once, in the upper-body
@@ -285,10 +288,14 @@ export function normalizeCharacterDraft(value = {}) {
     if (!Array.isArray(rows) || rows.length > CHARACTER_REFERENCE_HISTORY_LIMIT) throw fail('Keep at most 12 saved references per role in history.');
     return [role, rows.map(row => validateReference(role, record(row)))];
   }));
+  const covers = (Array.isArray(value.covers) ? value.covers : []).filter(row => plain(row) && identifier(row.assetId)).slice(-CHARACTER_COVER_LIMIT)
+    .map(row => ({ assetId: row.assetId, ...(CHARACTER_COVER_THEMES.includes(row.theme) ? { theme: row.theme } : {}), ...(Number.isInteger(row.width) && row.width > 0 ? { width: row.width } : {}), ...(Number.isInteger(row.height) && row.height > 0 ? { height: row.height } : {}), ...(typeof row.createdAt === 'string' && Number.isFinite(Date.parse(row.createdAt)) ? { createdAt: row.createdAt } : {}) }));
   return { version: 1, id: value.id || id(), name: value.name || '', appearance: appearance(value.appearance), environmentId: value.environmentId || '', candidateRecipeId: value.candidateRecipeId || 'z-image-turbo', candidatePrompt,
     candidates, canonicalId: value.canonicalId || '', references, referenceHistory, generation: normalizeCharacterGeneration(value.generation), referenceGeneration, referencePrompts, jobs: list('jobs'), updatedAt: value.updatedAt || now(), saveKind: value.saveKind || 'auto',
     lifecycleVersion: value.lifecycleVersion || 0, ...(value.parentId !== undefined ? { parentId: value.parentId } : {}),
     ...(referenceBatch ? { referenceBatch } : {}),
+    // Pictures made only to show who this character is (the Character list and header): never a source or a reference for anything.
+    ...(covers.length ? { covers } : {}), ...(covers.some(row => row.assetId === value.coverId) ? { coverId: value.coverId } : {}),
     ...(referencePromptHistory ? { referencePromptHistory } : {}),
     ...(versionEdit !== undefined ? { versionEdit: { role: versionEdit.role, prompt: versionEdit.prompt } } : {}),
     ...(value.savedAt !== undefined ? { savedAt: value.savedAt } : {}), ...(value.deletedAt !== undefined ? { deletedAt: value.deletedAt } : {}) };
@@ -381,7 +388,7 @@ function collection(value, strict = false) {
   if (strict && Object.keys(value).some(key => !['items', 'activeId', 'openIds'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit'].includes(key))) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId'].includes(key))) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       if (!characterIsPurged(item)) appearance(item.appearance, true);
     }

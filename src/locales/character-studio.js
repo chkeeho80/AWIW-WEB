@@ -67,7 +67,7 @@ for(const height of [160,165,170,175,180,185,190]){en['option.height.'+height]=h
 en.startInfluencer='Make a video in AI Influencer';
 ko.startInfluencer='AI 인플루언서에서 영상 만들기';
 Object.assign(en,{
-  role_portrait:'Face close-up',role_front:'Upper body · front',role_back:'Upper body · back',role_fullbody:'Full body · front',role_fullbodyBack:'Full body · back',role_profileLeft:'Left profile · 90°',role_profileRight:'Right profile · 90°',role_shirtlessFront:'Shirtless · front',role_shirtlessBack:'Shirtless · back',role_swimFront:'Swimwear full body · front',role_swimBack:'Swimwear full body · back',role_bodyFront:'Full-body nude · front',role_bodyBack:'Full-body nude · back',
+  role_portrait:'Face close-up',role_cover:'Display picture',role_front:'Upper body · front',role_back:'Upper body · back',role_fullbody:'Full body · front',role_fullbodyBack:'Full body · back',role_profileLeft:'Left profile · 90°',role_profileRight:'Right profile · 90°',role_shirtlessFront:'Shirtless · front',role_shirtlessBack:'Shirtless · back',role_swimFront:'Swimwear full body · front',role_swimBack:'Swimwear full body · back',role_bodyFront:'Full-body nude · front',role_bodyBack:'Full-body nude · back',
   referencePackHelp:'Keep the same character in seven core views. Choose existing images or create a view, compare it, then approve it.',baseReferenceCount:'Core views approved: {count} / 7',
   bodyReferencesTitle:'Optional body references · full-body nude front & back',bodyReferencesHelp:'Optional adult-character references for body proportions, muscles and skin details. AI Influencer includes these two images only when you turn on body references.',
   legacyReferencesTitle:'Previously saved three-quarter views',legacyReferencesHelp:'Your existing left and right three-quarter images are preserved here. They are not automatically sent with the new core reference pack.',
@@ -75,7 +75,7 @@ Object.assign(en,{
   previousImages:'Previous images ({count})',previousImage:'Previous image {number}',referenceHistoryTitle:'Previous images · {view}',referenceHistoryHelp:'Replacing an image keeps the previous version here. Restoring an image requires approval again.',restoreReference:'Restore this image',historyLimit:'This view has 12 previous images. Export the character to preserve its history before reorganizing this reference set.',
 });
 Object.assign(ko,{
-  role_portrait:'얼굴 정면 클로즈업',role_front:'상반신 정면',role_back:'상반신 후면',role_fullbody:'전신 정면',role_fullbodyBack:'전신 후면',role_profileLeft:'왼쪽 측면 · 90°',role_profileRight:'오른쪽 측면 · 90°',role_shirtlessFront:'상반신 탈의 정면',role_shirtlessBack:'상반신 탈의 후면',role_swimFront:'수영복 전신 정면',role_swimBack:'수영복 전신 후면',role_bodyFront:'전신 누드 정면',role_bodyBack:'전신 누드 후면',
+  role_portrait:'얼굴 정면 클로즈업',role_cover:'대표 이미지',role_front:'상반신 정면',role_back:'상반신 후면',role_fullbody:'전신 정면',role_fullbodyBack:'전신 후면',role_profileLeft:'왼쪽 측면 · 90°',role_profileRight:'오른쪽 측면 · 90°',role_shirtlessFront:'상반신 탈의 정면',role_shirtlessBack:'상반신 탈의 후면',role_swimFront:'수영복 전신 정면',role_swimBack:'수영복 전신 후면',role_bodyFront:'전신 누드 정면',role_bodyBack:'전신 누드 후면',
   referencePackHelp:'같은 캐릭터의 기본 7개 시점을 보관합니다. 기존 이미지를 선택하거나 새로 생성한 뒤 비교하고 승인하세요.',baseReferenceCount:'기본 참조 승인: {count} / 7',
   bodyReferencesTitle:'선택 체형 참조 · 전신 누드 앞·뒤',bodyReferencesHelp:'성인 캐릭터의 체형·근육·피부 특징을 위한 선택 참조입니다. AI 인플루언서에서 체형 참조 포함을 켠 경우에만 이 두 이미지를 함께 전달합니다.',
   legacyReferencesTitle:'기존 사선 참조 보관',legacyReferencesHelp:'이전에 만든 좌우 사선 이미지는 그대로 보관됩니다. 새 기본 참조 세트에 자동으로 포함되지는 않습니다.',

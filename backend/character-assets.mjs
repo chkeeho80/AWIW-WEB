@@ -35,6 +35,8 @@ function imageRows(character) {
     rows.set(row.assetId, item);
   }
   for (const row of character.candidates || []) add(row, 'candidate', row.assetId === character.canonicalId);
+  // Display pictures made for this character: shown, never used to make anything.
+  for (const row of character.covers || []) add(row, 'cover', row.assetId === character.coverId);
   for (const [role, row] of Object.entries(character.references || {})) add(row, role, true, row?.approved === true);
   for (const [role, history] of Object.entries(character.referenceHistory || {})) for (const row of history || []) add(row, role);
   for (const row of character.jobs || []) if (row.status === 'complete') add(row, row.role || 'candidate');
@@ -154,7 +156,10 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
     const nameFor = character => text(character.name) || text(receiptGroups.get(character.id)?.find(row => row.characterName)?.characterName);
     const canonicalFor = character => valid(character.canonicalId) ? character.canonicalId : characterIsPurged(character)
       ? receiptGroups.get(character.id)?.find(row => row.canonical && rowsFor(character).has(row.assetId))?.assetId || rowsFor(character).keys().next().value || '' : '';
-    const previewFor = character => canonicalFor(character)
+    // What shows who a character is: the display picture chosen for it; else its approved face close-up; else the chosen face.
+    const coverFor = character => valid(character.coverId) && rowsFor(character).has(character.coverId) ? character.coverId
+      : character.references?.portrait?.approved && valid(character.references.portrait.assetId) && rowsFor(character).has(character.references.portrait.assetId) ? character.references.portrait.assetId : '';
+    const previewFor = character => coverFor(character) || canonicalFor(character)
       || views.get(character.id)?.candidates?.findLast(row => valid(row.assetId) && rowsFor(character).has(row.assetId))?.assetId
       || [...rowsFor(character).values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)?.assetId || '';
     const identityStatusFor = character => !valid(character.canonicalId) ? 'draft'
