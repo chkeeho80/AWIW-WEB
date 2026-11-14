@@ -94,7 +94,7 @@ export function cleanCanvasLayout(body, files = {}) {
     const held = () => { if (ID.test(row.fileId || '') && files[row.fileId]) node.fileId = row.fileId; else if (ID.test(row.assetId || '')) node.assetId = row.assetId; };
     if (row.kind === 'text') node.text = words(row.text, LIMITS.text);
     else if (row.kind === 'character') { sized(); const wear = words(row.wear, 300).replace(/[\r\n]+/g, ' ').trim(); if (wear) node.wear = wear;
-      node.pictures = (Array.isArray(row.pictures) ? row.pictures : []).filter(item => plain(item) && ID.test(item.assetId || '')).slice(0, 12).map(item => ({ assetId: item.assetId, view: words(item.view, 40) }));
+      node.pictures = (Array.isArray(row.pictures) ? row.pictures : []).filter(item => plain(item) && ID.test(item.assetId || '')).slice(0, 16).map(item => ({ assetId: item.assetId, view: words(item.view, 40) }));
       // A card being cast holds no person yet: it carries who they should be, and the draft of the Character once there is one.
       if (row.casting === true && !node.pictures.length) { node.casting = true; node.prompt = words(row.prompt, 2000); if (ID.test(row.characterId || '')) node.characterId = row.characterId; const brief = cleanCastBrief(row.brief); if (brief) node.brief = brief; }
       else { if (!ID.test(row.characterId || '') || !node.pictures.length) continue; node.characterId = row.characterId; const about = words(row.about, 2000).trim(); if (about) node.about = about; } }
@@ -161,17 +161,24 @@ export function canvasKeptLength(wear) { const long = [...new Set([...String(wea
 // a whole figure the full body; anything else the face. A video made from references takes the first few in this order.
 // The views a Character made on the canvas is given, in the order the Character owner can make them (a body view is made from the
 // full body, the back body view from the front one).
-export const CANVAS_CAST_ROLES = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack'];
-export const CANVAS_FACE_VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack', 'left', 'right'];
+// (The full nude views are the person's own to make, from the swim views, in the Character menu.)
+// How alike a made view's face must be to the chosen face to be kept at once (Character face comparison, cosine), and how many tries.
+export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.5, profileRight: 0.5, fullbody: 0.6, swimFront: 0.6 };
+export const CANVAS_CAST_ROLES = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'swimFront', 'swimBack', 'shirtlessFront', 'shirtlessBack'];
+export const CANVAS_FACE_VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack', 'left', 'right'];
 export function canvasViewFor(text) {
   const said = String(text || '').toLowerCase(), behind = /\b(from behind|seen from behind|back to the camera|his back|her back|their backs?|rear view|over (his|her) shoulder)\b/.test(said);
-  if (/\b(shirtless|bare[- ](chest|chested|torso|back|upper bod(y|ies))|topless|naked|nude|unclothed|no shirt|abs\b|six[- ]pack|swim(suit|ming|wear)?|shower|changing room|locker room|undress)/.test(said)) return behind ? 'bodyBack' : 'bodyFront';
+  // Whole bare body (shower, changing room): the nude views; swimwear and sport shorts: the swim views; a bare upper body: shirtless.
+  if (/\b(naked|nude|unclothed|shower|bath(ing|tub)?|changing room|locker room|undress)/.test(said)) return behind ? 'bodyBack' : 'bodyFront';
+  if (/\b(swim(suit|ming|wear| briefs| trunks)?|speedo|beach|pool|sauna|(gym|sport|running|athletic) shorts|in (his|her|their) shorts)\b/.test(said)) return behind ? 'swimBack' : 'swimFront';
+  if (/\b(shirtless|bare[- ](chest|chested|torso|back|upper bod(y|ies))|topless|no shirt|abs\b|six[- ]pack)/.test(said)) return behind ? 'shirtlessBack' : 'shirtlessFront';
   if (behind) return /\b(full[- ]body|head to toe|whole figure|full figure|walks? away)\b/.test(said) ? 'fullbodyBack' : 'back';
   if (/\b(in profile|profile view|side view|from the side|side-on)\b/.test(said)) return /\bleft\b/.test(said) ? 'profileLeft' : 'profileRight';
   if (/\b(full[- ]body|head to toe|whole figure|full figure|full length)\b/.test(said)) return 'fullbody';
   return 'portrait';
 }
-const VIEW_FALLBACK = { portrait: ['portrait', 'front'], front: ['front', 'portrait'], bodyFront: ['bodyFront', 'portrait', 'front', 'fullbody'], bodyBack: ['bodyBack', 'back', 'fullbodyBack', 'portrait'],
+const VIEW_FALLBACK = { portrait: ['portrait', 'front'], front: ['front', 'portrait'], bodyFront: ['bodyFront', 'swimFront', 'shirtlessFront', 'portrait', 'fullbody'], bodyBack: ['bodyBack', 'swimBack', 'shirtlessBack', 'back', 'fullbodyBack'],
+  shirtlessFront: ['shirtlessFront', 'swimFront', 'bodyFront', 'portrait', 'front'], shirtlessBack: ['shirtlessBack', 'swimBack', 'bodyBack', 'back'], swimFront: ['swimFront', 'shirtlessFront', 'bodyFront', 'fullbody', 'portrait'], swimBack: ['swimBack', 'shirtlessBack', 'bodyBack', 'fullbodyBack', 'back'],
   back: ['back', 'fullbodyBack', 'portrait'], fullbodyBack: ['fullbodyBack', 'back', 'portrait'], fullbody: ['fullbody', 'portrait', 'front'], profileLeft: ['profileLeft', 'left', 'portrait'], profileRight: ['profileRight', 'right', 'portrait'] };
 export function canvasViewOrder(pictures = [], view = 'portrait') {
   const order = [...(VIEW_FALLBACK[view] || [view]), 'portrait', 'front', 'bodyFront', 'profileLeft', 'profileRight', 'left', 'right', 'back', 'fullbody', 'fullbodyBack', 'bodyBack'], rank = item => { const at = order.indexOf(item.view || 'front'); return at < 0 ? order.length : at; };
@@ -296,7 +303,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
 
-export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
@@ -753,7 +760,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
   async function freshCast(boardId) { if (typeof ai?.characters !== 'function') return; let list; try { list = await ai.characters(); } catch { return; }
     const byId = new Map((list || []).map(item => [item.characterId, item])), board = owned(boardId);
     const stale = board.nodes.filter(node => node.kind === 'character' && !node.casting && byId.get(node.characterId)?.pictures?.length && JSON.stringify(byId.get(node.characterId).pictures) !== JSON.stringify(node.pictures));
-    if (stale.length) await update(boardId, next => { for (const node of next.nodes) { const found = node.kind === 'character' && !node.casting ? byId.get(node.characterId) : null; if (found?.pictures?.length) node.pictures = found.pictures.slice(0, 12).map(item => ({ assetId: item.assetId, view: item.view })); } }); }
+    if (stale.length) await update(boardId, next => { for (const node of next.nodes) { const found = node.kind === 'character' && !node.casting ? byId.get(node.characterId) : null; if (found?.pictures?.length) node.pictures = found.pictures.slice(0, 16).map(item => ({ assetId: item.assetId, view: item.view })); } }); }
   async function make(job) {
     if (owned(job.boardId).nodes.find(row => row.id === job.nodeId)?.kind === 'character') return castCharacter(job);
     await freshCast(job.boardId);
@@ -827,9 +834,19 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     // every scene that shows the body. Each is kept as it is made; one the person does not like is made again in the Character menu.
     if (job.view) { const have = new Set((card().pictures || []).map(item => item.view)), roles = CANVAS_CAST_ROLES.filter(role => !have.has(role));
       await set(next => { next.results[job.nodeId] = { status: 'running', kind: 'character', candidates: [], viewing: true, views: [], startedAt: job.startedAt }; });
-      for (const role of roles) { const made = await casting.view(owned(id).environmentId, card().characterId, signal, role); await casting.approve(card().characterId, made.assetId, role);
-        await set(next => { const row = next.nodes.find(item => item.id === job.nodeId); row.pictures = [...row.pictures.filter(item => item.view !== role), { assetId: made.assetId, view: role }].slice(0, 12); next.results[job.nodeId].views.push(role); next.layoutRevision += 1; }); }
-      return set(next => { next.results[job.nodeId] = { status: 'done', kind: 'character', candidates: [], views: next.results[job.nodeId]?.views || [], took: took(), at: stamp() }; }); }
+      // A view that shows the face is made up to three times and held against the chosen face (Character face comparison): it is
+      // kept as soon as it is alike enough. Each new try replaces the one before in the Character (the earlier ones stay in its
+      // history), so when the last try is not the most alike, the view is left for the person to choose in the Character menu.
+      const review = [];
+      for (const role of roles) { const faced = !/Back$|^back$/.test(role), enough = CANVAS_FACE_ENOUGH[role] ?? CANVAS_FACE_ENOUGH.default, tries = [];
+        for (let attempt = 0; attempt < (faced && typeof faceScore === 'function' ? CANVAS_FACE_TRIES : 1); attempt += 1) {
+          const made = await casting.view(owned(id).environmentId, card().characterId, signal, role), score = faced && typeof faceScore === 'function' ? (await faceScore(card().characterId, [made.assetId]).catch(() => []))[0]?.score ?? null : null;
+          tries.push({ ...made, score }); if (score === null || score >= enough) break; }
+        const last = tries.at(-1), best = tries.reduce((one, two) => (two.score ?? -1) > (one.score ?? -1) ? two : one, tries[0]);
+        if (last.score === null || last.score >= enough || best === last) await casting.approve(card().characterId, last.assetId, role); else review.push(role);
+        await set(next => { const row = next.nodes.find(item => item.id === job.nodeId); if (!review.includes(role)) row.pictures = [...row.pictures.filter(item => item.view !== role), { assetId: last.assetId, view: role }].slice(0, 16);
+          next.results[job.nodeId].views.push(role); next.results[job.nodeId].scores = { ...(next.results[job.nodeId].scores || {}), [role]: tries.map(item => item.score) }; next.layoutRevision += 1; }); }
+      return set(next => { next.results[job.nodeId] = { status: 'done', kind: 'character', candidates: [], views: next.results[job.nodeId]?.views || [], scores: next.results[job.nodeId]?.scores || {}, ...(review.length ? { review } : {}), took: took(), at: stamp() }; }); }
     await set(next => { next.results[job.nodeId] = { status: 'running', kind: 'character', candidates: next.results[job.nodeId]?.candidates || [], startedAt: job.startedAt }; });
     // A card without a name gets the one the AI suggested for this person (or, failing that, the first words of who it is).
     if (!card().characterId) { const brief = await casting.brief(card(), job.choice, signal), name = (card().title || brief.name || (card().prompt || '').replace(/\s+/g, ' ').trim().slice(0, 24)).trim(), characterId = await casting.draft(owned(id).environmentId, name, brief);

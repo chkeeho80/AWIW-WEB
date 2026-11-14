@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { characterIsDeleted, characterIsPurged, characterVersionView, characterVersionNeedsRepresentative, CHARACTER_PRIMARY_REFERENCE_ROLES } from '../src/character-studio-state.js';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
-const BACK = new Set(['back', 'fullbodyBack', 'bodyBack']);
+const BACK = new Set(['back', 'fullbodyBack', 'bodyBack', 'swimBack', 'shirtlessBack']);
 const PROFILE = new Set(['profileLeft', 'profileRight']);
 const MAX_CANDIDATES = 16;
 const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
