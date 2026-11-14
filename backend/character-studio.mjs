@@ -1,12 +1,12 @@
-import { mkdir, readFile, lstat } from 'node:fs/promises';
+import { mkdir, readFile, lstat, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterVersionView } from '../src/character-studio-state.js';
+import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterVersionView, normalizeCharacterReferenceDefaults } from '../src/character-studio-state.js';
 
 export const CHARACTER_COLLECTION_MAX_BYTES = 4 * 1024 * 1024;
-const collectionPath = '/api/character-studio/collection';
+const collectionPath = '/api/character-studio/collection', defaultsRoute = '/api/character-studio/reference-defaults';
 const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const clone = value => structuredClone(value);
@@ -180,12 +180,18 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
     }
     return { assetIds, promptIds: new Set(), complete: !storageError };
   }
-  return { get, save, importCollection, lifecycle: body => lifecycle(body), referenceUsage,
+  // Words the person adds to a reference view's prompt for every character (kept apart from the characters themselves).
+  const defaultsPath = join(dataDir, 'character-reference-defaults.json');
+  async function referenceDefaults() { try { return normalizeCharacterReferenceDefaults(JSON.parse(await readFile(defaultsPath, 'utf8'))); } catch { return {}; } }
+  async function saveReferenceDefaults(body) { const value = normalizeCharacterReferenceDefaults(body?.defaults ?? body); await writeFile(defaultsPath + '.tmp', JSON.stringify(value, null, 2)); await rename(defaultsPath + '.tmp', defaultsPath); return value; }
+  return { get, save, importCollection, lifecycle: body => lifecycle(body), referenceUsage, referenceDefaults,
     purgeReviewed(body, token) {
       if (!reviewedPurgeToken || token !== reviewedPurgeToken || body?.action !== 'purge') throw fail(403, 'CHARACTER_PURGE_REVIEW_REQUIRED', 'Use the reviewed Character deletion owner.');
       return lifecycle(body, token);
     },
     async handle({ method, path: route, body = {} } = {}) {
+      if (route === defaultsRoute && method === 'GET') return { data: { defaults: await referenceDefaults() } };
+      if (route === defaultsRoute && method === 'PUT') return { data: { defaults: await saveReferenceDefaults(body) } };
       if (![collectionPath, collectionPath + '/import', collectionPath + '/lifecycle'].includes(route)) return null;
       if (route === collectionPath && ['GET', 'HEAD'].includes(method)) return { data: await get() };
       if (route === collectionPath && method === 'PUT') return { data: await save(body) };

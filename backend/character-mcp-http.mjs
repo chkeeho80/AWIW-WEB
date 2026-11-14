@@ -136,7 +136,8 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
       if(input.prompt!==undefined)draft.referencePrompts[input.role]=input.prompt;
       if(input.generation)draft.referenceGeneration[input.role]={...draft.referenceGeneration[input.role],...input.generation};
       assertCharacterReferenceRoom(draft,input.role);
-      const plan=characterReferencePlan(characterVersionView(draft,initial.state.items),input.role,{canonical:draft.candidates.find(row=>row.assetId===draft.canonicalId),capability});
+      const added=typeof characterStudio.referenceDefaults==='function'?await characterStudio.referenceDefaults().catch(()=>({})):{};
+      const plan=characterReferencePlan(characterVersionView(draft,initial.state.items),input.role,{canonical:draft.candidates.find(row=>row.assetId===draft.canonicalId),capability,added});
       job=previous||{requestId:input.requestId,environmentId:input.environmentId,kind,role:input.role,canonicalId:draft.canonicalId,sourceAssetId:plan.sourceAssetId,width:plan.generationSettings.width,height:plan.generationSettings.height,generationSettings:plan.generationSettings,replacementPrompt:plan.replacementPrompt,status:'pending',createdAt:new Date().toISOString()};
     }
     job=clone(job);job.status='pending';job.characterMcpFingerprint=intent;delete job.preSubmitCanceled;delete job.error;delete job.errorCode;

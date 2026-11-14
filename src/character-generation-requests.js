@@ -13,14 +13,14 @@ export function characterCandidateSettings(draft,recipe,{seed=randomSeed()}={}){
   return settings;
 }
 
-export function characterReferencePlan(draft,role,{canonical,capability}={}){
+export function characterReferencePlan(draft,role,{canonical,capability,added}={}){
   if(!draft?.canonicalId||!canonical?.assetId||!CHARACTER_REFERENCE_ROLES.includes(role))throw fail('CHARACTER_IDENTITY_REQUIRED','Choose a saved character face and a known reference view.');
   if(characterVersionNeedsRepresentative(draft))throw fail('CHARACTER_REPRESENTATIVE_REQUIRED','Create or choose this version’s new representative before creating its reference views. The inherited image is a source only.');
   if(!capability?.available||capability.outputSize?.available!==true)throw fail('CHARACTER_REFERENCE_UNAVAILABLE','FLUX.3 reference creation is unavailable in this environment.');
   const generationSettings=normalizeCharacterGeneration(draft.referenceGeneration[role],{dimensions:capability.outputSize});
   if(generationSettings.loras.length&&capability.loraSupport?.available!==true)throw fail('CHARACTER_REFERENCE_LORA_UNAVAILABLE','This reference owner cannot use the selected LoRAs.');
   const anchor=role==='bodyBack'&&draft.references.bodyFront?.approved?draft.references.bodyFront:role==='bodyFront'&&draft.references.fullbody?.approved?draft.references.fullbody:canonical;
-  return {generationSettings,replacementPrompt:characterReferencePrompt(draft,role,{sourceOnly:characterReferenceUsesSourceAppearance(draft)}),sourceAssetId:anchor.assetId};
+  return {generationSettings,replacementPrompt:characterReferencePrompt(draft,role,{sourceOnly:characterReferenceUsesSourceAppearance(draft),added}),sourceAssetId:anchor.assetId};
 }
 
 export function characterReferenceSettings(plan,{source,maskDataUrl,capability,seed=randomSeed()}={}){
