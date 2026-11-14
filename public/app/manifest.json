@@ -1645,11 +1645,11 @@
     },
     {
       "path": "src/synavique-v2.css",
-      "sha256": "afb49a0ea6fdd462ef9a774023a1b7fcbe7feec3df59bd6d86c9059bfdd7c12b"
+      "sha256": "7b5c66bbcbff5faa4798d882dbab19d09aa353cf2e60d2bd6004a6129677700c"
     },
     {
       "path": "src/synavique.js",
-      "sha256": "69304689018587d516eb368e00822b327b69626c48e34b6359fca4965efd6a6f"
+      "sha256": "bc274e4c529aaa984b96b0831feac8d498cae2dd0bc93cc3e4e5d47abba63d47"
     },
     {
       "path": "src/system-tools-v2.css",
@@ -1744,7 +1744,7 @@
     {
       "path": "public/app/app.js",
       "size": 821483,
-      "sha256": "8896233b72eac09135588a1f8cb6b22abcabecc2965caf377b6f4df2b21fdcc9"
+      "sha256": "aa8530f81d48e28be76237480e5393126ff00eadaccfb9de1da6318ec67de285"
     },
     {
       "path": "public/app/chunks/activity-VKO76HKL.js",
@@ -2172,9 +2172,9 @@
       "sha256": "8ac85ccf09de70273d56b4d4c2c92520c98dc578b0fb29a4f37b765acd7d8cb7"
     },
     {
-      "path": "public/app/chunks/synavique-BOHLHTRD.js",
-      "size": 186427,
-      "sha256": "20bfdb8a57eec673fe685e01a16bf56aa92067f6cd92ff18cc089b1d41fe0723"
+      "path": "public/app/chunks/synavique-6BO6XVND.js",
+      "size": 186259,
+      "sha256": "76e99faad5c926844cfa4cfabd1da17c3aef59fd9f1de475d352e2aa72648210"
     },
     {
       "path": "public/app/chunks/utilities-IUMOKKUT.js",
@@ -2268,8 +2268,8 @@
     },
     {
       "path": "public/app/styles-15.css",
-      "size": 55139,
-      "sha256": "70c2e8a7e7c10503afa4c487bb53efbe180a1db992ebc73054dbcb959f00dcdc"
+      "size": 55369,
+      "sha256": "ec2c5aeed4801efbcca17e4f81edea5724444fb1e4724da68803edcd732f2e34"
     },
     {
       "path": "public/app/styles-16.css",
@@ -2483,7 +2483,7 @@
     "/src/production-assets.js": "/public/app/chunks/production-assets-2M2OZ374.js",
     "/src/prompts.js": "/public/app/chunks/prompts-HZC7E5RZ.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
-    "/src/synavique.js": "/public/app/chunks/synavique-BOHLHTRD.js",
+    "/src/synavique.js": "/public/app/chunks/synavique-6BO6XVND.js",
     "/src/utilities.js": "/public/app/chunks/utilities-IUMOKKUT.js",
     "/src/youtube-connection-settings.js": "/public/app/chunks/youtube-connection-settings-TBXTBV27.js"
   }

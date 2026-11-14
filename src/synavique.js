@@ -560,7 +560,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       if (resetText) caption.append(node('small', 'synavique-quota-reset', `${tr('Resets', '초기화')} ${resetText}`));
     }
     if (!shown) {
-      const note = node('p', 'synavique-quota-unavailable', usageLoading ? tr('Checking usage…', '사용량 확인 중…') : tr('Usage unavailable', '사용량 확인 불가'));
+      const note = node('p', 'synavique-quota-unavailable', usageLoading ? tr('Checking usage…', '사용량 확인 중…') : current?.reason === 'interactive_only' ? tr('Usage · CLI only', '사용량 · CLI에서 확인') : tr('Usage unavailable', '사용량 확인 불가'));
       note.title = usageError || string(current?.message); details.append(note);
     }
     return details;
@@ -585,13 +585,20 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
       const identity = node('div', 'synavique-participant-identity');
       identity.append(node('strong', '', providerName(id)), node('small', 'synavique-cli-version', [item?.plan || (item?.version ? `CLI ${item.version}` : tr('CLI not detected', 'CLI 미확인')), statusText(item)].join(' · ')));
       const state = node('span', 'synavique-participant-state'); state.hidden = true;
-      const signIn = actionButton('cli-login', tr('Sign in', '로그인'), 'synavique-cli-login', tr('Open the official CLI account sign-in window', '공식 CLI 계정 로그인 창 열기'));
-      signIn.dataset.provider = id; signIn.disabled = busy() || loginPending === id || !item?.installed;
-      if (loginPending === id) signIn.textContent = tr('Signing in…', '로그인 중…');
-      top.append(mark, identity, state, checking, indicator, login, signIn);
+      top.append(mark, identity, state, checking, indicator, login);
+      const signedOut = ['signed-out', 'subscription-required'].includes(authState(item));
+      if (signedOut || loginPending === id) {
+        const signIn = actionButton('cli-login', tr('Sign in', '로그인'), 'synavique-cli-login', tr('Open the official CLI account sign-in window', '공식 CLI 계정 로그인 창 열기'));
+        signIn.dataset.provider = id; signIn.disabled = busy() || loginPending === id || !item?.installed;
+        if (loginPending === id) signIn.textContent = tr('Signing in…', '로그인 중…');
+        top.append(signIn);
+      } else {
+        const connected = node('span', 'synavique-cli-connection', authState(item) === 'signed-in' ? tr('Connected', '연결됨') : tr('Unconfirmed', '미확인'));
+        connected.dataset.state = authState(item); top.append(connected);
+      }
       const model = refs.quickButtons[id]; model.classList.add('synavique-participant-model');
       const modelLine = node('div', 'synavique-participant-model-line'); modelLine.append(node('span', 'synavique-participant-model-label', tr('Model · reasoning', '모델·추론')), model);
-      card.append(top, modelLine); if (SYNAVIQUE_PEERS.includes(id)) card.append(usageRows(id));
+      card.append(top, modelLine, usageRows(id));
       card.title = [string(item?.commandPath), string(item?.version) ? `${tr('CLI version', 'CLI 버전')}: ${item.version}` : '', string(item?.authMode) ? `${tr('Authentication', '인증')}: ${item.authMode}` : '', string(item?.message)].filter(Boolean).join('\n');
       refs.health.append(card);
     }
@@ -1551,7 +1558,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.composer.setAttribute('aria-busy', String(busy()));
     renderDraftAttachments();
     let help = tr('Enter to send · Shift+Enter for a new line', 'Enter로 보내기 · Shift+Enter로 줄바꿈');
-    if (singleOnly()) help = tr('Individual conversation · AWIW tools ask for approval. Native file edits and commands are not enabled yet.', '개별 대화 · AWIW 도구는 실행 전 확인합니다. CLI 파일 수정·명령 실행은 아직 지원하지 않습니다.');
+    if (singleOnly()) help = tr('Individual work · follows the room file and command permissions and AWIW approval policy.', '개별 작업 · 방의 파일·명령 권한과 AWIW 승인 설정을 따릅니다.');
     else if (review && !supportsFollowupMode()) help = tr('Restart the updated local server, or select Discussion to use the current server.', '업데이트된 서버를 재시작하거나 현재 서버에서 사용할 상호 논의를 선택하세요.');
     else if (quickDirty) help = tr('Apply or cancel the pending model change before sending.', '모델 변경을 적용하거나 취소한 뒤 메시지를 보내세요.');
     else if (topics?.isRunning(selectedId)) help = tr('Finish or stop organizing points before sending a new message.', '논점 정리를 마치거나 중지한 뒤 새 메시지를 보내세요.');
@@ -1585,7 +1592,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.composerHint.dataset.important = refs.composerHelp.dataset.important;
     refs.composerHint.hidden = refs.composerHelp.dataset.important !== 'true';
     refs.send.title = !isReady() ? help : '';
-    const appApproval = singleOnly() ? 'ask' : normalizeSettings(room?.settings || defaultConfig?.defaults).permissions.appApproval;
+    const appApproval = normalizeSettings(room?.settings || defaultConfig?.defaults).permissions.appApproval;
     refs.appApprovalButton.textContent = `AWIW · ${appApprovalLabel(appApproval)}`;
     refs.appApprovalButton.dataset.policy = appApproval;
     refs.appApprovalButton.title = tr(`AWIW MCP approvals: ${appApprovalLabel(appApproval)}. Open ${selectedId ? 'conversation settings' : 'defaults for new conversations'}. Deletion, installation and external uploads still need individual confirmation.`,
@@ -2292,8 +2299,8 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     additional.append(field(tr('Additional folders · one per line', '추가 접근 폴더 · 한 줄에 하나'), area('allowedDirectories', 2, tr('Absolute folder paths', '폴더의 전체 경로'))),
       actionButton('pick-additional-folder', tr('Add folder…', '폴더 추가…')));
     fields.append(additional, node('p', 'synavique-field-help', tr('Choose folders or enter paths. Changes apply after saving settings.', '탐색기로 선택하거나 경로를 입력하세요. 설정을 저장하면 적용합니다.')));
-    const claude = node('details', 'synavique-settings-details'); claude.append(node('summary', '', tr('Claude · command and MCP permissions', 'Claude · 명령·MCP 권한')));
-    claude.append(node('p', 'synavique-field-help', tr('These saved allow lists apply to Claude only. The AWIW common connection follows AWIW MCP approvals above; its legacy tool names remain saved. With no saved commands, Bash is not provided. An empty MCP list adds no pre-approval; eligible MCP calls can ask for one-call approval here. Native restrictions still apply. Set up other connections in each CLI.', '저장한 허용 목록은 Claude에만 적용됩니다. AWIW 공통 연결은 위의 AWIW MCP 승인 설정을 따르며, 기존에 입력한 도구 이름은 보존됩니다. 명령 목록이 비어 있으면 Bash 도구를 제공하지 않습니다. MCP 목록이 비어 있으면 추가 사전 허용 없이 필요한 MCP 호출마다 일회 승인을 요청할 수 있습니다. 원본 제한은 유지하며 다른 도구 연결은 각 CLI에서 설정합니다.')));
+    const claude = node('details', 'synavique-settings-details'); claude.append(node('summary', '', tr('Command and MCP permissions', '명령·MCP 권한')));
+    claude.append(node('p', 'synavique-field-help', tr('Exact command rules apply to Claude, Grok and Gemini in work mode. Other Grok/Gemini commands ask for one-call approval. Codex keeps its native policy. Legacy pattern rules and additional MCP tool grants apply to Claude only; AWIW follows the common approval setting above.', '작업 모드의 정확한 명령 규칙은 Claude·Grok·Gemini에 적용됩니다. Grok·Gemini의 그 외 명령은 이번 호출 승인을 요청합니다. Codex는 원본 정책을 유지합니다. 기존 패턴 규칙·추가 MCP 도구 목록은 Claude에만 적용하고, AWIW는 위의 공통 승인 설정을 따릅니다.')));
     claude.append(field(tr('Allowed commands · one per line', '허용할 명령 · 한 줄에 하나'), area('allowedCommands', 3, 'git status\ngit diff *')));
     refs.commandRulesStatus = node('p', 'synavique-field-help synavique-command-rules-status'); refs.commandRulesStatus.setAttribute('role', 'status'); claude.append(refs.commandRulesStatus);
     const candidates = node('section', 'synavique-command-candidates'); candidates.setAttribute('aria-label', tr('Project command candidates for Claude', 'Claude 프로젝트 명령 후보'));
@@ -2307,7 +2314,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.commandCandidatesAdd = actionButton('add-command-candidates', tr('Add selected to draft', '선택한 명령을 초안에 추가')); refs.commandCandidatesAdd.hidden = true;
     candidates.append(refs.commandCandidatesStatus, refs.commandCandidatesProject, refs.commandCandidatesList, refs.commandCandidatesWarnings, refs.commandCandidatesNote, refs.commandCandidatesAdd); claude.append(candidates);
     const commandHelp = node('details', 'synavique-command-help'); commandHelp.append(node('summary', '', tr('Command permission scope', '명령 권한 범위')));
-    commandHelp.append(node('p', 'synavique-field-help', tr('These saved command rules apply to Claude replies in rooms that allow project file edits, including automatic replies. Read-only rooms do not inherit them. Only matching saved commands may run; unlisted commands and local permission escalations remain denied. Codex follows its native local policy. The new one-call confirmation flow handles MCP tools only.', '이 목록은 프로젝트 파일 수정 허용 방의 Claude 최초·자동 답변에 적용하며 읽기 전용 방에는 승계하지 않습니다. 저장된 규칙과 일치하는 명령만 실행할 수 있고 미허용 명령과 로컬 권한 확대는 계속 거부합니다. Codex는 원본 로컬 정책을 따릅니다. 새 일회 확인 기능은 MCP 도구만 처리합니다.')),
+    commandHelp.append(node('p', 'synavique-field-help', tr('Read-only rooms never inherit command grants. Grok and Gemini use one-call confirmation for commands without an exact saved match, including compound commands. No permission rule is saved by that confirmation. Claude retains its existing command-tool availability and pattern semantics.', '읽기 전용 방에는 명령 허용을 승계하지 않습니다. Grok·Gemini는 정확히 일치하는 규칙이 없는 명령과 복합 명령을 호출별로 확인하며, 이 승인으로 영구 규칙을 저장하지 않습니다. Claude의 기존 명령 도구 제공 방식과 패턴 의미는 유지합니다.')),
       node('p', 'synavique-field-help', tr('npm scripts, including pre/post hooks, execute project code and are not guaranteed read-only. File-edit and MCP permissions are separate.', 'npm 스크립트와 pre/post 훅은 프로젝트 코드를 실행하므로 읽기 전용을 보장하지 않습니다. 파일 수정·MCP 허용은 별개입니다.')),
       node('p', 'synavique-field-help', tr('Local Git inspection does not grant commit, push or PR permissions. Remote-writing commands are not default candidates. Existing project completion and explicit PR-request rules remain in place.', '로컬 Git 확인은 commit·push·PR 허용과 다릅니다. 원격 쓰기 명령은 기본 후보에 없으며 프로젝트의 기존 완료·게시 규칙과 PR 명시 요청 규칙은 유지합니다.')));
     claude.append(commandHelp, field(tr('Allowed MCP tool names · one per line', '허용할 MCP 도구 이름 · 한 줄에 하나'), area('mcpTools', 3, 'mcp__server__tool')));
@@ -2347,7 +2354,7 @@ export function createSynaviqueWorkspace({ icon, escapeHtml = escape, toast = ()
     refs.settingsSections.general.append(workspace, permissions, notesCard);
     refs.settingsSections.models.append(...PROVIDERS.map(id => refs.roomAi[id].card));
     const allowedCommands = claude.querySelector('[name="allowedCommands"]').closest('.synavique-field'), mcpTools = claude.querySelector('[name="mcpTools"]').closest('.synavique-field');
-    const rules = card(tr('Claude command rules', 'Claude 명령 규칙'), allowedCommands, refs.commandRulesStatus, mcpTools, commandHelp);
+    const rules = card(tr('Command rules', '명령 규칙'), allowedCommands, refs.commandRulesStatus, mcpTools, commandHelp);
     commandHelp.append(...[...claude.children].filter(child => child.tagName === 'P'));
     const candidatesCard = card(tr('Project command candidates', '프로젝트 명령 후보'), candidates);
     refs.settingsSections.rules.append(rules, candidatesCard);
