@@ -91,8 +91,8 @@ export function createLipsyncRuntime({ appRoot, getBasePython = async () => '', 
     if (!absolute(input) || !absolute(output)) throw fail('Use absolute paths.', 400);
     return queued(async () => {
       await usable(); const work = path.join(temp, 'separate-' + randomUUID()); await fs.mkdir(work, { recursive: true });
-      try { await runProcess(python, ['-m', 'demucs', '--two-stems=vocals', '-n', 'htdemucs_ft', '-o', work, input], { cwd: work, signal, timeoutMs: 20 * 60000, env });
-        const stem = path.join(work, 'htdemucs_ft', path.parse(input).name, 'vocals.wav'); if (!await exists(stem)) throw fail('The vocal track was not written.', 502);
+      try { const stem = path.join(work, 'vocals.wav'); await runProcess(python, [path.join(resources, 'separate.py'), input, stem], { cwd: work, signal, timeoutMs: 20 * 60000, env });
+        if (!await exists(stem)) throw fail('The vocal track was not written.', 502);
         await fs.copyFile(stem, output); return output; }
       finally { await fs.rm(work, { recursive: true, force: true }).catch(() => {}); }
     });

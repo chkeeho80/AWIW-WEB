@@ -723,7 +723,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     try { ffmpegPath ??= (await import('ffmpeg-static')).default; const bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item), input = join(folder, 'song.' + AUDIO_EXT(bytes)); await writeFile(input, bytes);
       // The words of a song from the library are the ones it was made with.
       const lyrics = (node.lyrics || '').trim() || (item.assetId && typeof songWords === 'function' ? await Promise.resolve(songWords(item.assetId)).catch(() => '') : '') || '';
-      const song = await measureSong({ ffmpegPath, input, folder, lyrics, align: typeof songLines === 'function' ? songLines : undefined, hear: typeof voice?.putSource === 'function' ? songHear : undefined, signal });
+      // The voice alone, when the lip-sync component is there to take the band out (kept with the song card for lip sync too).
+      let sung = null, apart = ''; if (lyrics && (await lipsync?.status().catch(() => null))?.ready) try { const fileId = await vocalsOf(id, nodeId, signal), file = owned(id).files[fileId];
+        if (file) sung = join(fileRoot, id, fileId + '.' + UPLOADS[file.mime]); } catch (error) { if (signal?.aborted) throw error; apart = String(error?.message || error).slice(0, 300); }
+      const song = await measureSong({ ffmpegPath, input, folder, lyrics, voice: sung, align: typeof songLines === 'function' ? songLines : undefined, hear: typeof voice?.putSource === 'function' ? songHear : undefined, signal });
+      if (apart) song.note = [song.note, 'The voice could not be taken out of the song, so the lines were placed on the whole mix: ' + apart].filter(Boolean).join(' ');
       await update(id, next => { if (next.nodes.some(row => row.id === nodeId)) next.songs = { ...(next.songs || {}), [nodeId]: { key: item.key, ...song } }; });
       return owned(id).songs?.[nodeId] || null; }
     finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }

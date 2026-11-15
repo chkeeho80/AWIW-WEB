@@ -103,7 +103,30 @@ async function timeLines({ ffmpegPath, input, folder, text, seconds, align, hear
 // input: the song as a file. folder: a place for working files. align: ({ inputPath, text, duration, signal }) →
 // { lines: [{ text, start, end }], sections: [{ label, start, end }] }, or absent when lyrics cannot be aligned here.
 // hear: ({ inputPath, text, signal }) → what is sung in that file, written down — or null/absent when it cannot be listened to here.
-export async function measureSong({ ffmpegPath, input, folder, lyrics = '', align, hear, signal }) {
+// Where a voice is heard in the voice track of a song (the band taken out): stretches of at least a second and a half,
+// as [from, to] in seconds. A frame is voice when it is within 24 dB of the loudest tenth of the track.
+async function voicedStretches(ffmpegPath, voice, folder, signal) {
+  const pcm = join(folder, 'voice.f32'); await runFfmpeg(ffmpegPath, ['-y', '-i', voice, '-vn', '-ac', '1', '-ar', '8000', '-f', 'f32le', pcm], { signal });
+  const bytes = await readFile(pcm), x = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + Math.floor(bytes.length / 4) * 4)), hop = 800, db = [];
+  for (let at = 0; at + hop <= x.length; at += hop) { let sum = 0; for (let i = at; i < at + hop; i++) sum += x[i] * x[i]; db.push(10 * Math.log10(sum / hop + 1e-12)); }
+  const loud = [...db].sort((a, b) => b - a)[Math.floor(db.length * 0.1)] ?? -60, on = db.map(value => value > loud - 24), out = [];
+  for (let i = 0; i < on.length;) { if (!on[i]) { i++; continue; } let j = i; while (j < on.length && (on[j] || on.slice(j, j + 4).some(Boolean))) j++; if ((j - i) * 0.1 >= 1.5) out.push([round(i * 0.1), round(j * 0.1)]); i = j + 1; }
+  return out;
+}
+// Singing the written lyrics do not account for — the model repeats a chorus, adds a line or an ad-lib: each stretch of
+// voice that no placed line covers is listened to and written down as a line of its own, marked "heard" (not written).
+async function unwrittenLines({ ffmpegPath, voice, folder, lines, seconds, hear, signal, limit = 8 }) {
+  const stretches = await voicedStretches(ffmpegPath, voice, folder, signal), covered = (from, to) => lines.some(line => line.from < to - 0.4 && line.to > from + 0.4), found = [];
+  let n = 0;
+  for (const [from, to] of stretches) { if (found.length >= limit) break;
+    // (A long stretch is split into pieces about as long as a sung line, so each is written down by itself.)
+    for (let at = from; at < to - 1 && found.length < limit; at += 6) { const end = Math.min(to, at + 6); if (covered(at, end)) continue;
+      const file = join(folder, `unwritten-${n += 1}.wav`); await runFfmpeg(ffmpegPath, ['-y', '-ss', String(at), '-i', voice, '-t', String(round(end - at)), '-vn', '-ac', '1', '-ar', '16000', file], { signal });
+      const text = String(await hear({ inputPath: file, text: lines.map(line => line.text).join(' '), signal }) || '').replace(/\s+/g, ' ').trim();
+      if (text && /[\p{L}]/u.test(text)) found.push({ from: round(at), to: round(Math.min(seconds, end)), text: text.slice(0, 200), heard: true }); } }
+  return found;
+}
+export async function measureSong({ ffmpegPath, input, folder, lyrics = '', align, hear, voice = null, signal }) {
   const { seconds } = await probeClip(ffmpegPath, input, { signal }); if (!(seconds > 0)) throw fail(422, 'This sound could not be read as a song.');
   const song = { seconds: round(seconds) };
   try { const pcm = join(folder, 'song.f32'); await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '11025', '-f', 'f32le', pcm], { signal });
@@ -117,8 +140,14 @@ export async function measureSong({ ffmpegPath, input, folder, lyrics = '', alig
   const text = String(lyrics || '').trim();
   if (!text) song.timing = 'no lyrics';
   else if (typeof align !== 'function') { song.timing = 'not measured'; song.note = 'The lyric aligner is not available here: when each line is sung is not known.'; }
-  else try { Object.assign(song, await timeLines({ ffmpegPath, input, folder, text, seconds, align, hear, signal })); }
+  // With the voice alone (the band taken out, when the lip-sync component can do it) the lines are placed on what is sung, not
+  // on a mix where drums and brass cover the words.
+  else try { Object.assign(song, await timeLines({ ffmpegPath, input: voice || input, folder, text, seconds, align, hear, signal })); if (voice) song.onVoice = true; }
   catch (error) { if (signal?.aborted) throw error; song.timing = 'not measured'; song.note = String(error?.message || 'The lines could not be timed.').trim().slice(-240); }
+  if (voice && typeof hear === 'function' && Array.isArray(song.lines)) try { const extra = await unwrittenLines({ ffmpegPath, voice, folder, lines: song.lines, seconds, hear, signal });
+    if (extra.length) { song.lines = [...song.lines, ...extra].sort((one, two) => one.from - two.from); song.unwritten = extra.length;
+      song.note = [song.note, `${extra.length} stretch${extra.length > 1 ? 'es' : ''} of singing not in the written lyrics ${extra.length > 1 ? 'were' : 'was'} heard and written down as lines marked "heard".`].filter(Boolean).join(' '); } }
+  catch (error) { if (signal?.aborted) throw error; }
   return song;
 }
 
