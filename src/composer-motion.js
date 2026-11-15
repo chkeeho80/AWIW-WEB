@@ -4,6 +4,7 @@
 // in the app's backend; this screen chooses the inputs, shows what was done and plays the result.
 import { getLocale } from './i18n.js';
 import { createComposerWorkSession } from './composer-work-session.js';
+import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
@@ -22,7 +23,7 @@ const WORDS = {
     empty: '그림과 영상을 고르고 만들기를 누르면 여기에 결과가 나와', making: '만드는 중… {step}', play: '재생', pause: '일시정지', loop: '반복',
     steps: '자동 처리', stepsHint: '사람이 하기 힘든 부분만 로컬 AI가 해. {ai} 표시가 붙은 단계야.', localAi: '로컬 AI',
     s1: '기본 그림 사람 오려내기', s1n: '사람 마스크 {n}개', s2: '얼굴 크기 확인', s2n: '얼굴 높이 {p}% · {v}', enough: '충분', small: '작음',
-    s3: '참조 영상 구도 맞추기', s3n: '{from} → {to}로 잘라 기본 그림과 맞춤', s3same: '구도가 비슷해서 사람만 따라가며 잘라', s3off: '꺼 둠', s3follow: ' · 사람을 따라가며 잘라',
+    s3: '참조 영상 화면 맞추기', s3fit: '{w}×{h}로 잘라 움직임이 다 들어오게 맞춤 (확대 없이)', s3n: '{from} → {to}로 잘라 기본 그림과 맞춤', s3same: '구도가 비슷해서 사람만 따라가며 잘라', s3off: '꺼 둠', s3follow: ' · 사람을 따라가며 잘라',
     noOthers: '옆 사람 없음', others: '옆 사람은 빼고 따라 해',
     s4: '원래 얼굴 지우기', s4n: '{total}프레임 중 {n}프레임에서 찾아 흐림 처리', s4none: '얼굴을 찾지 못해서 그대로 둠',
     s5: '사람 따라가며 구분', s5n: 'SAM3 · {n}명', s6: '영상 만들기', s6n: 'SCAIL-2 · {mode}', fastMode: '속도 모드 6스텝', qualityMode: '품질 모드 40스텝',
@@ -31,14 +32,14 @@ const WORDS = {
     make: '만들기', stop: '멈추기',
     engine: '엔진', ready: 'Ready', notReady: '준비 안 됨', mode: '모드', fast: '속도 (6스텝)', quality: '품질 (40스텝)',
     sizeTitle: '크기', direction: '방향', portrait: '세로', landscape: '가로', width: '너비', height: '높이', length: '길이', fps: 'FPS', frames: '{s}초 ({f}프레임)',
-    auto: '자동 처리', oFrame: '구도 자동 맞추기', oFrameHint: '참조 영상을 기본 그림 구도에 맞춰 잘라', oFaces: '원래 얼굴 지우기', oFacesHint: '참조 영상 얼굴이 결과에 섞이지 않게',
+    auto: '자동 처리', oFrame: '구도 자동 맞추기', oFrameHint: '움직임이 다 들어오게 결과 화면 모양으로 잘라', oFaces: '원래 얼굴 지우기', oFacesHint: '참조 영상 얼굴이 결과에 섞이지 않게',
     oNeighbors: '옆 사람 빼기', oNeighborsHint: '화면 끝에 걸린 다른 사람을 잘라내', oSound: '참조 영상 소리 넣기', oSoundHint: '원본 음악이나 소리를 결과에 붙여',
     estimate: '예상', estimateText: '3.4초 한 컷에 <b>약 {one}</b> · 지금 {s}초 구간이면 {n}컷, <b>약 {m}</b>', save: '저장', format: '형식', folder: '폴더', auto2: '자동 (video/Motion)',
     pickRef: '참조 영상 고르기', pickBase: '기본 그림 고르기', close: '닫기', searchAssets: '자산에서 찾기', noItems: '찾은 항목이 없어', loading: '불러오는 중…',
     query: '예: hip hop dance', keyNeeded: '키 필요', filter: '로컬 AI로 후보 거르기', vertical: '세로', horizontal: '가로',
     keyHelp: '{site} 키를 넣으면 앱에서 바로 찾을 수 있어.', keySave: '키 저장', keyGet: '키 받는 곳', business: '{site}는 사업자 요금제에서만 키를 줘서 아직 연결하지 않았어.',
     footer: '받은 영상은 출처·올린 사람·라이선스와 함께 자산에 저장돼. API가 없는 곳(Mixkit 등)은 <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">사이트 열기</a> → 받아서 "내 컴퓨터" 탭으로.',
-    use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 줘',
+    pickRefHelp: '동작을 따라 할 영상을 골라 줘.', pickBaseHelp: '결과에 나올 사람이 크게 나온 그림을 골라 줘.', searchVideos: '영상 찾기', searchPictures: '그림 찾기', usePicture: '이 그림 쓰기', uploading: '올리는 중…', use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 줘',
     bSolo: '사람 1명', bGroup: '여러 명', bFull: '전신', bPart: '몸 일부', bFar: '사람이 멀리 있음', bFace: '얼굴 보임', bNoPerson: '사람 없음', bAi: 'AI 생성 영상', bCg: '3D 캐릭터',
     bGraphic: '그래픽 효과 (사람 아님)', bSilhouette: '실루엣 (얼굴 없음)', bSide: '옆모습', bBack: '뒷모습', bFixed: '고정 카메라', bMoving: '카메라 움직임', bDance: '춤', bLong: '4초 이상', bShort: '짧음',
     faceGood: '얼굴 크기 충분', faceSmall: '얼굴이 작아서 다른 사람처럼 나올 수 있어', noFace: '얼굴을 찾지 못했어', maskReady: '사람 1명 · 마스크 완료',
@@ -58,7 +59,7 @@ const WORDS = {
     empty: 'Choose a picture and a video, then press Make', making: 'Making… {step}', play: 'Play', pause: 'Pause', loop: 'Loop',
     steps: 'Automatic steps', stepsHint: 'Local AI does only what is hard by hand: the steps marked {ai}.', localAi: 'Local AI',
     s1: 'Cut out the person in the picture', s1n: '{n} person mask', s2: 'Check the face size', s2n: 'Face height {p}% · {v}', enough: 'enough', small: 'small',
-    s3: 'Frame the reference like the picture', s3n: 'Cut from {from} to {to} to match the picture', s3same: 'Similar framing: the cut only follows the person', s3off: 'Off', s3follow: ' · the cut follows the person',
+    s3: 'Fit the reference to the result', s3fit: 'Cut to {w}×{h}, keeping all the movement (no zoom)', s3n: 'Cut from {from} to {to} to match the picture', s3same: 'Similar framing: the cut only follows the person', s3off: 'Off', s3follow: ' · the cut follows the person',
     noOthers: 'no one else', others: 'others left out',
     s4: 'Blur the original face', s4n: 'Found in {n} of {total} frames and blurred', s4none: 'No face found; left as it is',
     s5: 'Follow each person', s5n: 'SAM3 · {n} person(s)', s6: 'Make the video', s6n: 'SCAIL-2 · {mode}', fastMode: 'speed mode, 6 steps', qualityMode: 'quality mode, 40 steps',
@@ -67,14 +68,14 @@ const WORDS = {
     make: 'Make', stop: 'Stop',
     engine: 'Engine', ready: 'Ready', notReady: 'Not ready', mode: 'Mode', fast: 'Speed (6 steps)', quality: 'Quality (40 steps)',
     sizeTitle: 'Size', direction: 'Orientation', portrait: 'Portrait', landscape: 'Landscape', width: 'Width', height: 'Height', length: 'Length', fps: 'FPS', frames: '{s} s ({f} frames)',
-    auto: 'Automatic steps', oFrame: 'Match the framing', oFrameHint: 'Cut the reference to frame the person like the picture', oFaces: 'Blur the original face', oFacesHint: 'Keep the reference face out of the result',
+    auto: 'Automatic steps', oFrame: 'Match the framing', oFrameHint: 'Cut the reference to the result shape, keeping all the movement', oFaces: 'Blur the original face', oFacesHint: 'Keep the reference face out of the result',
     oNeighbors: 'Leave out other people', oNeighborsHint: 'Cut out other people at the edges', oSound: 'Keep the reference sound', oSoundHint: 'Add the original music or sound',
     estimate: 'Estimate', estimateText: 'About <b>{one}</b> per 3.4 s · this {s} s stretch is {n} piece(s), <b>about {m}</b>', save: 'Save', format: 'Format', folder: 'Folder', auto2: 'Automatic (video/Motion)',
     pickRef: 'Choose a reference video', pickBase: 'Choose a base picture', close: 'Close', searchAssets: 'Search assets', noItems: 'Nothing found', loading: 'Loading…',
     query: 'e.g. hip hop dance', keyNeeded: 'key needed', filter: 'Screen with local AI', vertical: 'Vertical', horizontal: 'Horizontal',
     keyHelp: 'Add a {site} key to search it from the app.', keySave: 'Save key', keyGet: 'Get a key', business: '{site} gives keys only with a business plan, so it is not connected yet.',
     footer: 'Imported videos are saved with their source, uploader and license. Sites without an API (Mixkit and others): <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">open the site</a> → download → "This computer".',
-    use: 'Use this video', importing: 'Downloading…', checking: 'Looking', out: 'Dimmed: does not fit', pickFile: 'Choose file', pickComputer: 'Choose a file from this computer',
+    pickRefHelp: 'Choose the video whose movement will be followed.', pickBaseHelp: 'Choose a picture where the person appears large.', searchVideos: 'Search videos', searchPictures: 'Search pictures', usePicture: 'Use this picture', uploading: 'Uploading…', use: 'Use this video', importing: 'Downloading…', checking: 'Looking', out: 'Dimmed: does not fit', pickFile: 'Choose file', pickComputer: 'Choose a file from this computer',
     bSolo: 'One person', bGroup: 'Several people', bFull: 'Full body', bPart: 'Part of body', bFar: 'Person far away', bFace: 'Face visible', bNoPerson: 'No person', bAi: 'AI-made video', bCg: '3D character',
     bGraphic: 'Graphics (not a person)', bSilhouette: 'Silhouette (no face)', bSide: 'Side view', bBack: 'Back view', bFixed: 'Fixed camera', bMoving: 'Moving camera', bDance: 'Dance', bLong: '4 s or longer', bShort: 'Short',
     faceGood: 'Face is large enough', faceSmall: 'Small face: may look like someone else', noFace: 'No face found', maskReady: 'One person · mask ready',
@@ -94,7 +95,7 @@ export function motionFrames(seconds) { const pieces = motionPieces(seconds); re
 export function estimateSeconds(seconds, quality) { return Math.round(25 + motionPieces(seconds) * (quality === 'quality' ? 520 : 105)); }
 const freshDraft = () => ({ quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } });
 
-export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = () => {}, workStore } = {}) {
+export function createMotionComposer({ escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, workStore } = {}) {
   const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`));
   const lang = () => getLocale?.() === 'ko' ? 'ko' : 'en';
   const tr = (key, values = {}) => String(WORDS[lang()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
@@ -117,6 +118,15 @@ export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = 
   const workSession = createComposerWorkSession({ kind: 'motion', store: workStore, toast, getSnapshot: snapshot, applySnapshot, createSnapshot: () => ({ draft: freshDraft() }),
     deferEmptyWork: true, hasAuthoredContent: value => Boolean(value.base || value.ref || value.jobId || value.draft?.prompt), isBusy: () => state.busy,
     onLastClose: () => workSession.createWork({ snapshot: { draft: freshDraft() }, transient: true }), onChange: () => paint() });
+  // Assets are chosen in the app's shared library browser, the same one the other Create screens use.
+  const assetPickers = Object.fromEntries(['base', 'ref'].map(kind => [kind, createImageEditSourcePicker({ escapeHtml: esc, icon, assetsOnly: true, assetMediaType: kind === 'ref' ? 'video' : 'image',
+    getMessage: key => ({ assetsTitle: tr(kind === 'ref' ? 'pickRef' : 'pickBase'), assetsDescription: tr(kind === 'ref' ? 'pickRefHelp' : 'pickBaseHelp'), search: tr(kind === 'ref' ? 'searchVideos' : 'searchPictures'), choose: tr(kind === 'ref' ? 'use' : 'usePicture'), useThis: tr(kind === 'ref' ? 'use' : 'usePicture') })[key],
+    onChoose: async value => { await fromAsset(kind, value); return true; } })]));
+  async function fromAsset(kind, value) {
+    const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { assetId: value.assetId, mediaType: kind === 'ref' ? 'video' : 'image' } });
+    const item = value.asset || {};
+    choose(kind, { id: saved.id, from: 'assets', name: String(value.name || item.name || '').replace(/\.[a-z0-9]+$/i, ''), url: saved.url, duration: item.duration, width: saved.width || item.width, height: saved.height || item.height });
+  }
   const edited = () => { try { workSession.capture({ userEdit: true }); } catch { /* The work bar shows its own state. */ } };
   const title = () => { const works = workSession.getState(), id = workSession.getActiveId(); return works.items.find(item => item.id === id)?.title || tr('untitled'); };
 
@@ -157,7 +167,7 @@ export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = 
         <div class="cmo-body"><main class="cmo-main"><div class="cmo-inputs"><section class="cmo-card cmo-base" data-cmo-region="base"></section><section class="cmo-card cmo-ref" data-cmo-region="ref"></section></div>
           <div class="cmo-result"><section class="cmo-stage" data-cmo-region="stage"></section><section class="cmo-steps" data-cmo-region="steps"></section></div>
           <div class="cmo-bar" data-cmo-region="bar"></div></main>
-        <aside class="cmo-side" data-cmo-region="side"></aside></div><div data-cmo-region="picker"></div></section>`;
+        <aside class="cmo-side" data-cmo-region="side"></aside></div><div data-cmo-region="picker"></div><input type="file" hidden data-file="base" accept="image/png,image/jpeg,image/webp"><input type="file" hidden data-file="ref" accept="video/mp4,video/webm,video/quicktime"></section>`;
     }
     const bar = host.querySelector('[data-cmo-workbar]');
     if (!bar.firstElementChild) bar.innerHTML = workSession.render(); else workSession.paint();
@@ -167,6 +177,7 @@ export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = 
   function baseCard() {
     const base = state.base, look = state.look;
     const head = `<div class="cmo-ch"><h3>${esc(tr('base'))}</h3><span class="cmo-sub">${esc(tr('baseHint'))}</span><div class="cmo-acts">${base ? `<button type="button" class="cmo-btn" data-pick="base" data-tab="assets">${esc(tr('change'))}</button>` : ''}</div></div>`;
+    if (state.uploading === 'base') return head + `<div class="cmo-row"><div class="cmo-ph cmo-ph-empty"><i class="cmo-spin"></i></div><div class="cmo-meta"><p class="cmo-muted">${esc(tr('uploading'))}</p></div></div>`;
     if (!base) return head + `<div class="cmo-row"><button type="button" class="cmo-ph cmo-ph-empty" data-pick="base" data-tab="assets">${esc(tr('chooseBase'))}</button><div class="cmo-meta"><div class="cmo-actline"><button type="button" class="cmo-btn" data-pick="base" data-tab="assets">${esc(tr('assets'))}</button><button type="button" class="cmo-btn" data-pick="base" data-tab="computer">${esc(tr('computer'))}</button></div><p class="cmo-note">${esc(tr('baseNote'))}</p></div></div>`;
     const badges = look?.loading ? `<span class="cmo-muted">${esc(tr('looking'))}</span>` : look?.error ? `<span class="cmo-badge bad"><i></i>${esc(look.error)}</span>` : look ? look.badges.map(key => `<div>${badge(key)}</div>`).join('') : '';
     return head + `<div class="cmo-row"><img class="cmo-ph" src="${esc(base.url)}" alt="">
@@ -179,13 +190,14 @@ export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = 
   function refCard() {
     const ref = state.ref, d = state.draft, look = state.refLook;
     const head = `<div class="cmo-ch"><h3>${esc(tr('ref'))}</h3><span class="cmo-sub">${esc(tr('refHint'))}</span><div class="cmo-acts"><button type="button" class="cmo-btn" data-pick="ref" data-tab="assets">${esc(tr('assets'))}</button><button type="button" class="cmo-btn" data-pick="ref" data-tab="computer">${esc(tr('computer'))}</button><button type="button" class="cmo-btn primary" data-pick="ref" data-tab="search">${esc(tr('search'))}</button></div></div>`;
+    if (state.uploading === 'ref') return head + `<div class="cmo-refrow"><div class="cmo-ph cmo-ph-empty"><i class="cmo-spin"></i></div><div class="cmo-refcol"><p class="cmo-muted">${esc(tr('uploading'))}</p></div></div>`;
     if (!ref) return head + `<div class="cmo-refrow"><button type="button" class="cmo-ph cmo-ph-empty" data-pick="ref" data-tab="search">${esc(tr('chooseRef'))}</button><div class="cmo-refcol"><div class="cmo-strip cmo-strip-empty"></div></div></div>`;
     const duration = ref.duration || look?.duration || 0, seconds = motionFrames(d.seconds) / FPS, end = Math.min(duration || d.start + seconds, d.start + seconds);
     const left = duration ? d.start / duration * 100 : 0, width = duration ? Math.max(2, (end - d.start) / duration * 100) : 100;
     const marks = duration ? Math.min(8, Math.max(1, Math.floor(duration))) : 0;
     const ticks = Array.from({ length: marks ? marks + 1 : 0 }, (_, index) => Math.round(index * duration / marks * 10) / 10);
     const info = [ref.name, duration ? `${duration.toFixed(1)}${tr('sec')}` : '', ref.width ? `${ref.width}×${ref.height}` : '', look?.fps ? `${Math.round(look.fps)}fps` : ''].filter(Boolean).join(' · ');
-    const compare = state.look?.framing && look?.framing && FRAMING_ORDER.indexOf(look.framing) > FRAMING_ORDER.indexOf(state.look.framing) ? `<span class="cmo-badge warn"><i></i>${esc(tr('wider'))}</span>` : '';
+    const compare = '';
     const badges = look?.loading ? `<span class="cmo-muted">${esc(tr('lookingRef'))}</span>` : (look?.badges || []).filter(key => SHOWN.includes(key)).map(badge).join('') + compare;
     const src = ref.source, site = { pixabay: 'Pixabay', coverr: 'Coverr', pexels: 'Pexels' }[src?.site] || src?.site;
     return head + `<div class="cmo-refrow"><video class="cmo-ph" src="${esc(ref.url)}" muted loop autoplay playsinline data-refvideo></video>
@@ -233,8 +245,7 @@ export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = 
     const people = state.refLook?.people || (a.others ? 2 : 1);
     const face = a.baseFace || state.look?.face, facePct = face ? Math.round(face.h * 100) : 0, faceSmall = face && face.h < 0.07;
     const lookDone = Boolean(settled(state.look)), frameOn = job ? job.options?.frame : state.draft.options.frame, facesOn = job ? job.options?.faces : state.draft.options.faces;
-    const frameNote = !job ? '' : !frameOn ? tr('s3off') : job.crop
-      ? (a.refFraming && a.baseFraming && a.refFraming !== a.baseFraming ? tr('s3n', { from: tr(a.refFraming), to: tr(a.baseFraming) }) + (job.crop.follows ? tr('s3follow') : '') : tr('s3same')) + ' · ' + tr(a.others ? 'others' : 'noOthers') : '';
+    const frameNote = !job ? '' : !frameOn ? tr('s3off') : job.crop ? (job.crop.by === 'movement' ? tr('s3fit', { w: job.crop.w, h: job.crop.h }) : tr('s3same')) + ' · ' + tr(a.others ? 'others' : 'noOthers') : '';
     const rows = [
       row(job ? s.analyze : lookDone ? 'done' : 'wait', tr('s1'), lookDone || a.basePerson ? tr('s1n', { n: 1 }) : '', true, t.analyze ? clock(t.analyze) : ''),
       row(face ? (faceSmall ? 'warn' : 'done') : 'wait', tr('s2'), face ? tr('s2n', { p: facePct, v: tr(faceSmall ? 'small' : 'enough') }) : '', false, ''),
@@ -275,19 +286,10 @@ export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = 
     const p = state.picker, kind = p.kind, tabs = [['assets', tr('assets')], ['computer', tr('computer')], ...(kind === 'ref' ? [['search', tr('search')]] : [])];
     return `<div class="cmo-shade" data-act="close-picker"></div><div class="cmo-modal" role="dialog" aria-modal="true" aria-label="${esc(kind === 'ref' ? tr('pickRef') : tr('pickBase'))}">
       <header class="cmo-mh"><h2>${esc(kind === 'ref' ? tr('pickRef') : tr('pickBase'))}</h2><div class="cmo-tabs">${tabs.map(([id, label]) => `<button type="button" class="${p.tab === id ? 'on' : ''}" data-tab-switch="${id}">${esc(label)}</button>`).join('')}</div><button type="button" class="cmo-x" data-act="close-picker" aria-label="${esc(tr('close'))}">✕</button></header>
-      ${p.tab === 'assets' ? assetTab() : p.tab === 'computer' ? computerTab() : searchTab()}
+      ${searchTab()}
       ${p.error ? `<p class="cmo-error cmo-pad">${esc(p.error)}</p>` : ''}
-      ${p.tab === 'search' ? `<footer class="cmo-mf"><span class="cmo-lic">${tr('footer')}</span><button type="button" class="cmo-btn primary" data-act="use-hit" ${p.chosen && !p.importing ? '' : 'disabled'}>${esc(p.importing ? tr('importing') : tr('use'))}</button></footer>` : ''}
+      ${true ? `<footer class="cmo-mf"><span class="cmo-lic">${tr('footer')}</span><button type="button" class="cmo-btn primary" data-act="use-hit" ${p.chosen && !p.importing ? '' : 'disabled'}>${esc(p.importing ? tr('importing') : tr('use'))}</button></footer>` : ''}
     </div>`;
-  }
-  function assetTab() {
-    const p = state.picker;
-    return `<div class="cmo-q"><input class="cmo-inp" type="search" data-asset-query value="${esc(p.assetQuery || '')}" placeholder="${esc(tr('searchAssets'))}"></div>
-      <div class="cmo-grid">${p.loading ? `<p class="cmo-muted">${esc(tr('loading'))}</p>` : (p.assets || []).map(item => `<button type="button" class="cmo-it" data-asset="${esc(item.id)}"><img src="${esc(item.thumbnailUrl || '')}" alt="" loading="lazy"><span class="ib"><span class="cr">${esc(item.name || item.file)}${item.duration ? ` · ${Number(item.duration).toFixed(1)}${esc(tr('sec'))}` : ''}${item.width ? ` · ${item.width}×${item.height}` : ''}</span></span></button>`).join('') || `<p class="cmo-muted">${esc(tr('noItems'))}</p>`}</div>`;
-  }
-  function computerTab() {
-    const kind = state.picker.kind;
-    return `<div class="cmo-computer"><p>${esc(tr('pickComputer'))}</p><label class="cmo-btn primary">${esc(tr('pickFile'))}<input type="file" hidden data-file accept="${kind === 'ref' ? 'video/mp4,video/webm,video/quicktime' : 'image/png,image/jpeg,image/webp'}"></label>${state.picker.loading ? `<p class="cmo-muted">${esc(tr('importing'))}</p>` : ''}</div>`;
   }
   function searchTab() {
     const p = state.picker, sites = (p.sites || []).filter(row => !row.manual);
@@ -308,41 +310,26 @@ export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = 
       <button type="button" class="cmo-chip ${p.filter ? 'on' : ''}" data-act="filter">${esc(tr('filter'))}</button></div>${keyPanel}<div class="cmo-grid">${grid}</div>`;
   }
 
+  // Assets open the shared library browser and This computer opens the file dialog at once; only stock search is a window of its own.
   async function openPicker(kind, tab) {
+    if (tab === 'assets') { if (state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); } assetPickers[kind].openAssets(); return; }
+    if (tab === 'computer') { if (state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); } host?.querySelector(`[data-file="${kind}"]`)?.click(); return; }
     const previous = state.picker || state.lastPicker;
-    state.picker = { kind, tab, assetQuery: '', assets: [], query: previous?.query || 'dance', selected: previous?.selected || [], filter: previous?.filter ?? true, orientation: previous?.orientation || '', scans: previous?.scans || {}, results: previous?.results || [], sites: previous?.sites, searched: previous?.searched, error: '' };
-    paint(); await switchTab(tab);
-  }
-  async function switchTab(tab) {
-    const p = state.picker; if (!p) return; p.tab = tab; p.error = '';
-    if (tab === 'assets') await loadAssets();
-    if (tab === 'search' && !p.sites) {
-      try { p.sites = (await api(route('stock/sites'))).items; if (!p.selected.length) p.selected = p.sites.filter(row => row.configured).map(row => row.id); } catch (error) { p.error = error.message; }
-    }
+    state.picker = { kind, tab: 'search', query: previous?.query || 'dance', selected: previous?.selected || [], filter: previous?.filter ?? true, orientation: previous?.orientation || '', scans: previous?.scans || {}, results: previous?.results || [], sites: previous?.sites, searched: previous?.searched, error: '' };
     paint();
+    if (!state.picker.sites) {
+      try { state.picker.sites = (await api(route('stock/sites'))).items; if (!state.picker.selected.length) state.picker.selected = state.picker.sites.filter(row => row.configured).map(row => row.id); } catch (error) { state.picker.error = error.message; }
+      paint();
+    }
   }
-  async function loadAssets() {
-    const p = state.picker; p.loading = true; paint();
-    try {
-      const params = new URLSearchParams({ mediaType: p.kind === 'ref' ? 'video' : 'image', q: p.assetQuery || '', sort: 'recent', limit: '36' });
-      p.assets = ((await api('/api/gallery/images?' + params)).items || []).filter(item => item.mediaType === (p.kind === 'ref' ? 'video' : 'image'));
-    } catch (error) { p.error = error.message; } finally { p.loading = false; paint(); }
-  }
-  async function useAsset(id) {
-    const p = state.picker, item = p.assets.find(row => row.id === id); if (!item) return;
-    p.loading = true; paint();
-    try {
-      const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { assetId: id, mediaType: p.kind === 'ref' ? 'video' : 'image' } });
-      choose(p.kind, { id: saved.id, from: 'assets', name: item.name || item.file, url: saved.url || item.previewUrl, duration: item.duration, width: saved.width || item.width, height: saved.height || item.height });
-    } catch (error) { p.error = error.message; p.loading = false; paint(); }
-  }
-  async function useFile(file) {
-    const p = state.picker; if (!file) return; p.loading = true; paint();
+  async function useFile(kind, file) {
+    if (!file) return;
+    state.uploading = kind; state.error = ''; paint();
     try {
       const dataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
-      const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { dataUrl, name: file.name, mediaType: p.kind === 'ref' ? 'video' : 'image' } });
-      choose(p.kind, { id: saved.id, from: 'computer', name: file.name, url: saved.url, width: saved.width, height: saved.height });
-    } catch (error) { p.error = error.message; p.loading = false; paint(); }
+      const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { dataUrl, name: file.name, mediaType: kind === 'ref' ? 'video' : 'image' } });
+      state.uploading = ''; choose(kind, { id: saved.id, from: 'computer', name: file.name.replace(/\.[a-z0-9]+$/i, ''), url: saved.url, width: saved.width, height: saved.height });
+    } catch (error) { state.uploading = ''; state.error = error.message; paint(); }
   }
   async function stockSearch() {
     const p = state.picker, sites = (p.sites || []).filter(row => p.selected.includes(row.id) && row.configured);
@@ -445,14 +432,13 @@ export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = 
     const target = event.target.closest('button, [data-act]'); if (!target || !host.contains(target) || target.closest('[data-composer-workbar]')) return;
     const d = state.draft, p = state.picker;
     if (target.dataset.pick) { openPicker(target.dataset.pick, target.dataset.tab); return; }
-    if (target.dataset.tabSwitch) { switchTab(target.dataset.tabSwitch); return; }
+    if (target.dataset.tabSwitch) { openPicker(state.picker?.kind || 'ref', target.dataset.tabSwitch); return; }
     if (target.dataset.view) { state.view = target.dataset.view; edited(); paint(); return; }
     if (target.dataset.seg) {
       const { seg, value } = target.dataset;
       if (seg === 'orientation') { d.orientation = value; [d.width, d.height] = SIZES[value]; } else d[seg] = value;
       edited(); paint(); return;
     }
-    if (target.dataset.asset) { useAsset(target.dataset.asset); return; }
     if (target.dataset.hit) { p.chosen = target.dataset.hit; paint(); return; }
     if (target.dataset.site) {
       const row = p.sites.find(item => item.id === target.dataset.site);
@@ -485,13 +471,12 @@ export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = 
       const duration = state.ref?.duration || 0, length = motionFrames(d.seconds) / FPS; if (duration && d.start + length > duration) d.start = Math.max(0, Math.round((duration - length) * 10) / 10);
       edited(); paint();
     }
-    else if (target.dataset.file) useFile(target.files?.[0]);
+    else if (target.dataset.file) { const file = target.files?.[0]; target.value = ''; useFile(target.dataset.file, file); }
   }
   function onInput(event) { if (event.target.dataset.prompt !== undefined) { state.draft.prompt = event.target.value; edited(); } }
   function onKey(event) {
     if (event.key === 'Escape' && state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); }
     if (event.key === 'Enter' && event.target.matches('[data-stock-query]')) { state.picker.query = event.target.value; stockSearch(); }
-    if (event.key === 'Enter' && event.target.matches('[data-asset-query]')) { state.picker.assetQuery = event.target.value; loadAssets(); }
   }
   function onPointer(event) { if (event.button === 0 && event.target.closest('[data-strip]')) stripPointer(event); }
 
@@ -500,6 +485,7 @@ export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = 
       host = element; controller = new AbortController(); lastHtml = {}; host.innerHTML = '';
       for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer]]) host.addEventListener(name, fn);
       paint();
+      for (const picker of Object.values(assetPickers)) picker.mount(host);
       try { await findEnvironment(); } catch (error) { state.error = error.message; }
       if (!host) return;
       paint();
@@ -514,6 +500,7 @@ export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = 
     unmount() {
       clearTimeout(timer); clearTimeout(catalogTimer); controller?.abort();
       try { workSession.capture(); workSession.unmount(); } catch { /* Nothing to keep. */ }
+      for (const picker of Object.values(assetPickers)) { try { picker.closeAssets({ restoreFocus: false }); picker.unmount(); } catch { /* Already closed. */ } }
       if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
       host = null;
     },

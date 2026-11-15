@@ -212,6 +212,24 @@ export function judgeBadges(text) {
   return badges;
 }
 
+// The cut made before the engine reads the video: the shape of the result, still like a fixed camera, holding everything
+// the person does in the stretch with a little room around it. It never zooms in to copy the picture's framing: the engine
+// already frames the person as the picture does, and a closer cut only makes small movements look large and shaky.
+export function envelopeCrop({ video, person, aspect, margin = 0.08 }) {
+  const [W, H] = video;
+  if (!person) return null;
+  const left = Math.max(0, (person.x - margin) * W), right = Math.min(W, (person.x + person.w + margin) * W);
+  const top = Math.max(0, (person.y - margin) * H), bottom = Math.min(H, (person.y + person.h + margin / 2) * H);
+  let ch = bottom - top, cw = ch * aspect;
+  if (cw < right - left) { cw = right - left; ch = cw / aspect; }
+  if (ch > H) { ch = H; cw = ch * aspect; }
+  if (cw > W) { cw = W; ch = cw / aspect; }
+  let x = (left + right) / 2 - cw / 2, y = top - Math.max(0, ch - (bottom - top)) * 0.25;
+  x = Math.max(0, Math.min(W - cw, x)); y = Math.max(0, Math.min(H - ch, y));
+  const even = value => Math.max(2, Math.floor(value / 2) * 2);
+  return { x: Math.round(x), y: Math.round(y), w: even(cw), h: even(ch), by: 'movement' };
+}
+
 // --- the engine graph: the picture does what the video does, piece after piece -----------------------------------
 export function motionWorkflow({ video, image, models, width, height, pieces, frames = 0, people = '0', prompt, negative = '', quality = 'fast', seed = 1, prefix, audio = false }) {
   const fast = quality !== 'quality', steps = fast ? 6 : 40, cfg = fast ? 1 : 5;
@@ -399,15 +417,11 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
         job.timings.blur = (clock() - started) / 1000; started = clock();
       }
       if (job.options.frame) {
-        const crop = framingCrop({ video: [info.width, info.height], person: job.analysis.person, basePerson: job.analysis.basePerson, face: job.analysis.face, baseFace: job.analysis.baseFace, aspect: job.width / job.height });
+        const crop = envelopeCrop({ video: [info.width, info.height], person: job.analysis.person, aspect: job.width / job.height });
         if (crop) {
-          // The cut follows the person, like a camera operator would: it keeps its size, and moves as the person moves.
-          const path_ = followPath({ crop, video: [info.width, info.height], person, basePerson: job.analysis.basePerson, baseFace: job.analysis.baseFace, fps: ANALYSIS_FPS });
-          const framed = path.join(dir, 'framed.mp4'), commands = path.join(dir, 'follow.cmd');
-          await fs.writeFile(commands, path_.map(row => `${row.t.toFixed(3)} crop x ${row.x}, crop y ${row.y};`).join('\n'));
-          const filter = `sendcmd=f=follow.cmd,crop=${crop.w}:${crop.h}:${path_[0]?.x ?? crop.x}:${path_[0]?.y ?? crop.y},scale=${job.width}:${job.height}`;
-          await execute(ffmpegPath, ['-v', 'error', '-y', '-i', prepared, '-vf', filter, '-frames:v', String(read), '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', ...(job.options.sound ? ['-c:a', 'copy'] : ['-an']), framed], { cwd: dir });
-          prepared = framed; job.crop = { ...crop, follows: path_.length > 1 };
+          const framed = path.join(dir, 'framed.mp4');
+          await execute(ffmpegPath, ['-v', 'error', '-y', '-i', prepared, '-vf', `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y},scale=${job.width}:${job.height}`, '-frames:v', String(read), '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', ...(job.options.sound ? ['-c:a', 'copy'] : ['-an']), framed]);
+          prepared = framed; job.crop = crop;
           job.timings.frame = (clock() - started) / 1000;
         }
       }
