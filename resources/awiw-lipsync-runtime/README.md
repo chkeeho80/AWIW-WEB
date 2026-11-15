@@ -12,3 +12,6 @@ model files downloaded from their original publishers (about 6–7 GB in all).
 `lipsync.py` wraps LatentSync's own inference: the face landmarks are smoothed over time, and only the mouth area
 is pasted back, so the real jaw line of the frame stays (LatentSync alone pastes the whole lower face, and the jaw
 line it draws shows as a second chin that pops out for a frame).
+
+The redrawn mouth is sharpened before it is pasted (it comes back softer than the frame, which reads as a smeared
+mouth in motion).

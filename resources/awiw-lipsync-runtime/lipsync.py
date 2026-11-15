@@ -46,6 +46,10 @@ LipsyncPipeline.affine_transform_video = affine_transform_video
 # well above the jaw line and feathered); the real jaw line, chin edge and neck of the frame stay as they were.
 # AWIW_LIPSYNC_PASTE=face pastes the whole face back as LatentSync does by itself.
 PASTE = os.environ.get('AWIW_LIPSYNC_PASTE', 'mouth')
+# The redrawn mouth comes back softer than the frame around it (a 512 px face, through the VAE): next to a sharp face
+# that reads as a smeared mouth, most of all in motion. So it is sharpened (unsharp mask, 1.5: about the frame's own
+# detail, measured on a rap cut: source 180, as made 100, at 1.5 193) before it is pasted.
+SHARPEN = float(os.environ.get('AWIW_LIPSYNC_SHARPEN', '1.5'))
 _restore = LipsyncPipeline.restore_video
 
 def _mouth_mask(shape, lm):
@@ -66,7 +70,9 @@ def restore_video(self, faces, video_frames, boxes, affine_matrices):
     n = len(marks); order = [(i % n) if (i // n) % 2 == 0 else n - 1 - (i % n) for i in range(len(out))]
     for i in range(len(out)):
         m = _mouth_mask(out[i].shape[:2], marks[order[i]])[..., None]
-        out[i] = (out[i].astype(np.float32) * m + np.asarray(frames[i], dtype=np.float32) * (1 - m)).round().clip(0, 255).astype(out.dtype)
+        made = out[i].astype(np.float32)
+        if SHARPEN > 0: made = np.clip(made + SHARPEN * (made - cv2.GaussianBlur(made, (0, 0), 1.4)), 0, 255)
+        out[i] = (made * m + np.asarray(frames[i], dtype=np.float32) * (1 - m)).round().clip(0, 255).astype(out.dtype)
     print(f'Pasted back only the mouth area on {len(out)} frames.')
     return out
 
