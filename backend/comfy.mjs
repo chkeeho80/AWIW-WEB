@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
 import { createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
 import { createComfyImageHdr } from './comfy-image-hdr.mjs';
+import { createComfyMotion } from './comfy-motion.mjs';
 import { createComposerModelPurposeFilter } from './composer-model-purpose-filter.mjs';
 import { filterImageModelInputs } from './comfy-image-workflow.mjs';
 import { filterVideoModelInputs } from './comfy-video-workflow.mjs';
@@ -90,14 +91,14 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   const lifecycle = createServiceLifecycle({ order: [
     'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
     'video-job-assets', 'music-job-assets', 'radio-job-assets', 'video-projects', 'video-delivery', 'director-film-media', 'video-project-media', 'video-audio-sources', 'video-storage', 'image-edits',
-    'music', 'music-sources', 'radio', 'image-remix-runtime', 'video-ideas-runtime', 'video-prompt', 'video', 'video-sources', 'observation', 'resources', 'runtime', 'terminal',
+    'music', 'music-sources', 'radio', 'image-remix-runtime', 'video-ideas-runtime', 'video-prompt', 'motion', 'video', 'video-sources', 'observation', 'resources', 'runtime', 'terminal',
     'management', 'model-notices', 'state',
   ] });
   const factories = { management: createComfyManagement, runtime: createComfyRuntime, managedSetup: createComfyManagedSetup, terminal: createComfyTerminal,
     nodePack: createComfyNodePackService, nvidiaVfx: createComfyNvidiaVfxService, image: createComfyImageService, imageEdits: createComfyImageEditService,
     music: createComfyMusicService, musicSources: createComfyMusicSources, radio: createComfyRadioService, video: createComfyVideoService, videoPrompt: createComfyVideoPromptService,
     videoIdeasRuntime: createVideoIdeasComfyRuntime, imageRemixRuntime: createVideoIdeasComfyRuntime,
-    videoSources: createComfyVideoSources, videoAudioSources: createVideoAudioSources, videoStorage: createVideoStorageInspector,
+    videoSources: createComfyVideoSources, motion: createComfyMotion, videoAudioSources: createVideoAudioSources, videoStorage: createVideoStorageInspector,
     videoOutputCache: createComfyVideoOutputCache, videoProjectMedia: createComfyVideoProjectMedia,
     videoUpscale: createComfyVideoUpscaleService, videoUpscaleMedia: createVideoUpscaleMedia, videoUpscaleOutputCache: createComfyVideoOutputCache,
     videoDelivery: createComfyVideoDelivery, videoProjects: createComfyVideoProjects, modelNotices: createComfyModelNotices, ...serviceFactories };
@@ -765,6 +766,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     } }));
   const videoSources = await lifecycle.start('video-sources', () => factories.videoSources({ directory: join(dir, 'video-sources'), getEnvironment: env,
     request, readGalleryImage, readJobFile: readImageJobFile, resolveGalleryVideo, resolveGalleryAudio }));
+  const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, check, submit: submitWorkflow, sources: videoSources }));
   const videoStorage = await lifecycle.start('video-storage', () => factories.videoStorage({ getContext: id => ({ environment: publicEnv(env(id)),
     launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }) }));
   const videoService = await lifecycle.start('video', () => factories.video({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow,
@@ -1235,6 +1237,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     const videoPromptResult = await videoPromptService.handle({ method, path, body }); if (videoPromptResult) return videoPromptResult;
     const videoAssetResult = await videoJobAssets.handle({ method, path, body }); if (videoAssetResult) return videoAssetResult;
     const videoResult = await videoService.handle({ method, path, body }); if (videoResult) return videoResult;
+    const motionResult = await motionService.handle({ method, path, body, query }); if (motionResult) return motionResult;
     const nodePackResult = await nodePackService.handle({method, path, body, query}); if (nodePackResult) return nodePackResult;
     const resourceResult = await resourceHttp({ method, path, signal }); if (resourceResult) return resourceResult;
     if (method === 'POST' && /\/review$/.test(path) && body.kind === 'install') {
