@@ -27,7 +27,7 @@ const anchorStatus = status => status === 'no-face' ? 'anchor-no-face' : status 
 const finiteScore = value => typeof value === 'number' && Number.isFinite(value) && value >= -1.00001 && value <= 1.00001 ? Math.max(-1, Math.min(1, value)) : null;
 
 /** Local review aid only. No Character save/approval or original-media writes. */
-export function createCharacterFaceSimilarityService({ dataDir, characterStudio, gallery, runtime, now = () => Date.now(), validationTtlMs = 5000, cacheLimit = 1000, snapshotLimit = 20 } = {}) {
+export function createCharacterFaceSimilarityService({ dataDir, characterStudio, gallery, runtime, think = null, now = () => Date.now(), validationTtlMs = 5000, cacheLimit = 1000, snapshotLimit = 20 } = {}) {
   if (!dataDir || typeof characterStudio?.get !== 'function' || typeof gallery?.readImageForEdit !== 'function'
     || typeof runtime?.status !== 'function' || typeof runtime?.compare !== 'function' || typeof runtime?.prepare !== 'function') throw new TypeError('Use the shared Character, Gallery and face runtime owners.');
   const temporaryRoot = path.resolve(dataDir, 'character-face-comparison');
@@ -223,6 +223,39 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
       items.push({ assetId:id, status:'ready', difference:Math.round(difference * 1000) / 1000, shoulderHead:Math.round(row.shoulderHead * 100) / 100, ...(row.edge || base.edge ? { warning:'touches-edge' } : {}) }); }
     return { baseAssetId:value.baseAssetId, base: base ? { shoulderHead:Math.round(base.shoulderHead * 100) / 100 } : null, items };
   }
+  // A back view has no face to compare, so a person looks — here the signed-in AI (Claude or Codex), as a person would: the
+  // view it was turned from beside the tries, "is this that same person, seen from straight behind?". Measured outlines could
+  // not tell the tries a person picked from the ones they passed over (they all overlapped the front by 82–87 %). A try where
+  // a face can be found is not a back view at all and is set aside before the AI is asked.
+  const BACK_ROLES = { back: 'upper-body (head to waist)', fullbodyBack: 'full-body (head to feet)' };
+  async function backJudge(value) {
+    input(value, ['characterId', 'role', 'baseAssetId', 'assetIds', 'provider']);
+    const characterId = characterInput({ characterId: value.characterId }), role = value.role;
+    if (!BACK_ROLES[role]) throw fail(400, 'Choose a back view to judge.');
+    if (typeof value.baseAssetId !== 'string' || !ID.test(value.baseAssetId)) throw fail(400, 'Choose the view the back view was turned from.');
+    const ids = [...new Set(Array.isArray(value.assetIds) ? value.assetIds : [])].filter(id => typeof id === 'string' && ID.test(id)).slice(0, 4);
+    if (!ids.length) throw fail(400, 'Choose up to four tries to judge.'); open();
+    if (typeof think !== 'function') throw fail(503, 'No AI is available to look at back views. Sign in to Claude or Codex in Synavique.');
+    let faces = new Map(); try { faces = new Map(((await score({ characterId, assetIds: ids }))?.items || []).map(row => [row.assetId, row.faceCount || 0])); } catch { /* face check unavailable: the AI still looks */ }
+    const turned = ids.filter(id => !(faces.get(id) > 0)), items = ids.filter(id => faces.get(id) > 0).map(id => ({ assetId: id, score: 0, ok: false, note: 'A face is visible: this is not a view from behind.' }));
+    if (!turned.length) return { role, best: null, ok: false, items };
+    const read = async id => { const image = await gallery.readImageForEdit(id, { original:true }); if (!Buffer.isBuffer(image?.buffer) || !image.buffer.length || image.buffer.length > MAX_IMAGE_BYTES) throw fail(409, 'A picture could not be read.');
+      const png = image.buffer.subarray(0, 4).toString('hex') === '89504e47'; return { bytes: image.buffer, mime: png ? 'image/png' : 'image/jpeg' }; };
+    const pictures = [await read(value.baseAssetId), ...await Promise.all(turned.map(read))];
+    const attachments = pictures.map((item, index) => ({ id: 'picture-' + (index + 1), kind: 'image', mime: item.mime, name: `image-${index + 1}.${item.mime === 'image/png' ? 'png' : 'jpg'}`, size: item.bytes.length, bytes: item.bytes, sha256: createHash('sha256').update(item.bytes).digest('hex') }));
+    const prompt = [`You check reference pictures of one character for an app. Image 1 is the ${role === 'back' ? 'upper-body front view' : 'full-body front view'} of the character.`,
+      `Images 2 to ${pictures.length} are tries at the same character's ${BACK_ROLES[role]} BACK view: the same person turned around, straight from behind, in the same framing, scale and swimwear.`,
+      'For each try, judge it the way a person picking references would — "this feels like the very same person from behind": hair (colour, length, shape, how it sits at the nape), build and musculature (shoulder width, back, arms, waist, legs), skin tone, proportions and height in the frame, the same swimwear; and that it really is from straight behind (no face, no turned head or body), with nothing cut off that the front view shows. Small changes of light are fine.',
+      'Give each try a score from 0 to 10 (10: unmistakably the same person from behind; 7: good enough to use; below 7: something a person would notice) and one short note in English of what differs (or "matches").',
+      'Answer with JSON only, no other text: {"items":[{"image":2,"score":8,"note":"…"}, …]}'].join('\n');
+    const text = await think({ prompt, attachments, provider: value.provider });
+    const json = (() => { const match = String(text || '').match(/\{[\s\S]*\}/); try { return JSON.parse(match ? match[0] : ''); } catch { return null; } })();
+    if (!Array.isArray(json?.items)) throw fail(502, 'The AI did not answer with a judgement. Try again.');
+    for (const [index, id] of turned.entries()) { const row = json.items.find(item => Number(item?.image) === index + 2), points = Number(row?.score);
+      items.push({ assetId: id, score: Number.isFinite(points) ? Math.max(0, Math.min(10, points)) : null, ok: Number.isFinite(points) && points >= 7, note: String(row?.note || '').slice(0, 300) }); }
+    const ranked = items.filter(row => Number.isFinite(row.score)).sort((one, two) => two.score - one.score), best = ranked[0] || null;
+    return { role, best: best?.assetId || null, ok: Boolean(best?.ok), items: ids.map(id => items.find(row => row.assetId === id)) };
+  }
   async function activityJobs() {
     const jobs = [...tasks.values()].map(task => ({ id:'character-face-'+task.id, action:'character-face-comparison', status:task.status,
       titleEn:'Character face comparison', titleKo:'캐릭터 얼굴 비교' }));
@@ -230,9 +263,10 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
     if (preparing || state.state === 'preparing') jobs.push({ id:'character-face-prepare', action:'character-face-prepare', status:'running', titleEn:'Preparing face comparison', titleKo:'얼굴 비교 준비' });
     return jobs;
   }
-  return { read, analyze, prepare, score, body: bodyCompare, activityJobs, async activeCount() { return (await activityJobs()).length; }, async busy() { return (await activityJobs()).length > 0; },
+  return { read, analyze, prepare, score, body: bodyCompare, backJudge, activityJobs, async activeCount() { return (await activityJobs()).length; }, async busy() { return (await activityJobs()).length > 0; },
     async handle({ method, path:route, query = {}, body = {} } = {}) {
-      if (!/^\/api\/character-studio\/face-similarity(?:\/(?:analyze|prepare|score|body))?$/.test(route || '')) return null;
+      if (!/^\/api\/character-studio\/face-similarity(?:\/(?:analyze|prepare|score|body|back-judge))?$/.test(route || '')) return null;
+      if (route.endsWith('/back-judge')) { if (method !== 'POST') throw fail(405, 'Use POST to judge back views.'); return { data:await backJudge(body) }; }
       if (route.endsWith('/body')) { if (method !== 'POST') throw fail(405, 'Use POST to compare body outlines.'); return { data:await bodyCompare(body) }; }
       if (route.endsWith('/score')) { if (method !== 'POST') throw fail(405, 'Use POST to score pictures against a Character face.'); return { data:await score(body) }; }
       if (route.endsWith('/prepare')) { if (method !== 'POST') throw fail(405, 'Use POST to prepare face comparison.'); input(query instanceof URLSearchParams ? Object.fromEntries(query) : query, []); return { data:await prepare(body) }; }

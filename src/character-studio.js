@@ -535,7 +535,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   }
   function referenceView() {
     const ready=Boolean(!readOnly&&editCatalog?.editing?.flux3ReferenceEdit?.available);
-    const auto=autoRun?'<span class="cs-auto-run" role="status">'+esc(tr('autoRunning',{view:tr('role_'+(autoRun.role||'front')),done:autoRun.done,total:autoRun.total,attempt:autoRun.attempt}))+'</span>'+button('auto-stop',tr('faceStop'),{iconName:'square',disabled:autoRun.stopped}):button('auto-references',tr('autoReferences'),{primary:true,disabled:busy()||readOnly||!ready,iconName:'sparkles',attributes:'title="'+esc(tr('autoReferencesHelp'))+'"'});
+    const auto=autoRun?'<span class="cs-auto-run" role="status">'+esc(tr(autoRun.judging?'autoJudging':'autoRunning',{view:tr('role_'+(autoRun.role||'front')),done:autoRun.done,total:autoRun.total,attempt:autoRun.attempt}))+'</span>'+button('auto-stop',tr('faceStop'),{iconName:'square',disabled:autoRun.stopped}):button('auto-references',tr('autoReferences'),{primary:true,disabled:busy()||readOnly||!ready,iconName:'sparkles',attributes:'title="'+esc(tr('autoReferencesHelp'))+'"'});
     return '<div class="cs-batch-toolbar">'+auto+button('batch-select',ex('batchSelect'),{disabled:busy()||readOnly||!ready,iconName:'list-todo'})+'<div data-cs-batch-status>'+batchStatusView()+'</div></div>'+
       // The seven identity views, then the optional body views on rows of their own: swimwear and shirtless (made automatically), then the nude ones.
       '<div class="cs-reference-grid cs-reference-grid--base">'+CHARACTER_BASE_REFERENCE_ROLES.map(role=>referenceCard(role)).join('')+bodyCell()+'</div>'+
@@ -603,7 +603,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       +button('inspect-reference-image',tr('viewLarger'),{attributes:attributes+(look?' data-id="'+esc(look.row.assetId)+'"':''),disabled:!look,iconName:'scan'});
     const score=item=>{const value=tryScores.get(item.row.assetId);return Number.isFinite(value)?value.toFixed(2):'';};
     if(tries.length)loadTryScores(role);
-    const grid=tries.length?'<section class="cs-tries"><header><h3>'+esc(tr('triesTitle',{count:tries.length}))+'</h3><span>'+esc(tr('triesNewest'))+'</span></header><div class="cs-tries-grid">'+tries.map(item=>'<button type="button" class="cs-try'+(item.current?' is-current':'')+(item.row.assetId===lookId?' is-looking':'')+'" data-cs-action="look-try" '+attributes+' data-id="'+esc(item.row.assetId)+'" aria-pressed="'+(item.row.assetId===lookId)+'" title="'+esc('#'+item.number+(item.current?' · '+tr('tryCurrent'):'')+(score(item)?' · '+tr('faceShort')+' '+score(item):''))+'"><img src="'+esc(thumbUrl(item.row))+'" alt="" loading="lazy"><span class="cs-try-number">#'+item.number+'</span>'+(item.current?'<em>'+esc(tr('tryCurrent'))+'</em>':'')+(score(item)?'<small>'+score(item)+'</small>':'')+'</button>').join('')+'</div></section>':'';
+    const grid=tries.length?'<section class="cs-tries"><header><h3>'+esc(tr('triesTitle',{count:tries.length}))+'</h3><span>'+esc(tr('triesNewest'))+'</span></header><div class="cs-tries-grid">'+tries.map(item=>'<button type="button" class="cs-try'+(item.current?' is-current':'')+(item.row.assetId===lookId?' is-looking':'')+'" data-cs-action="look-try" '+attributes+' data-id="'+esc(item.row.assetId)+'" aria-pressed="'+(item.row.assetId===lookId)+'" title="'+esc('#'+item.number+(item.current?' · '+tr('tryCurrent'):'')+(score(item)?' · '+tr(['back','fullbodyBack'].includes(role)?'backJudgeShort':'faceShort')+' '+score(item):'')+(backNotes.get(item.row.assetId)?' · '+backNotes.get(item.row.assetId):''))+'"><img src="'+esc(thumbUrl(item.row))+'" alt="" loading="lazy"><span class="cs-try-number">#'+item.number+'</span>'+(item.current?'<em>'+esc(tr('tryCurrent'))+'</em>':'')+(score(item)?'<small>'+score(item)+'</small>':'')+'</button>').join('')+'</div></section>':'';
     const manage=button('reference',tr(row?'regenerate':'createView'),{primary:!row,attributes,disabled:blocked||!ready,iconName:row?'refresh-cw':'sparkles'})
       +button('edit-reference',tr('reviewEdit'),{attributes:attributes+' title="'+esc(ex('partialEdit'))+'"',disabled:blocked||!row||!openImageEdit,iconName:'pencil'})
       +button('reference-assets',tr(row?'replaceImage':'chooseReferenceAsset'),{attributes,disabled:blocked,iconName:'folder-open'})
@@ -830,6 +830,26 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       const value=(await response.json())?.items?.[0]?.score;if(Number.isFinite(value)){tryScores.set(assetId,value);return value;}}catch{}
     return null;
   }
+  // Back views have no face to score: the signed-in AI looks at the tries beside the view they were turned from (the
+  // upper-body front, or the full-body front) and says how surely each is the same person from behind (0–10, 7 is enough).
+  // Without an AI to ask, the first try is approved as before.
+  const backNotes=new Map();
+  async function judgeBacks(role,tries){
+    const base=current().references[role==='back'?'front':'fullbody'];if(!base?.assetId||tries.length<1)return null;
+    try{const response=await fetcher('/api/character-studio/face-similarity/back-judge',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,role,baseAssetId:base.assetId,assetIds:tries.map(row=>row.assetId)})});
+      if(!response.ok)return null;const verdict=await response.json();
+      for(const item of verdict?.items||[]){if(Number.isFinite(item?.score))tryScores.set(item.assetId,item.score/10);if(item?.note)backNotes.set(item.assetId,item.note);}
+      for(const row of tries)row.score=tryScores.get(row.assetId)??0;return verdict;}
+    catch{return null;}
+  }
+  // A try that is not the current reference becomes it again (the current one stays among the tries), approved or not.
+  function adoptTry(draft,role,assetId,approved){
+    const now=draft.references[role];
+    if(assetId!==now?.assetId){const history=draft.referenceHistory[role]||[],previous=history.find(row=>row.assetId===assetId);if(!previous)return false;
+      const retained=[...history];if(now&&!retained.some(row=>row.assetId===now.assetId))retained.push({...now});draft.referenceHistory[role]=retained;draft.references[role]={...previous,canonicalId:draft.canonicalId,approved};}
+    else draft.references[role].approved=approved;
+    persist();return true;
+  }
   async function autoReferences(){
     if(readOnly||busy()||!referenceIdentityReady()||autoRun)return;
     const draft=current(),roles=AUTO_ROLES.filter(role=>!draft.references[role]?.approved);
@@ -838,13 +858,16 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     try{for(const role of roles){if(autoRun.stopped||current()?.id!==draft.id)break;autoRun.role=role;const tries=[];
         for(let attempt=1;attempt<=3&&!autoRun.stopped;attempt+=1){autoRun.attempt=attempt;paint();let job=null;
           try{job=await submitReference(role,{queued:true});if(!job||['failed','canceled'].includes(job.status))break;await waitForJob(job);}catch(error){toast(error.message,{kind:'error'});break;}
-          const made=current().references[role];if(!made)break;const score=NO_FACE.includes(role)?null:await faceScoreOf(made.assetId);tries.push({assetId:made.assetId,score});
-          if(score===null&&NO_FACE.includes(role)||Number.isFinite(score)&&score>=(AUTO_ENOUGH[role]??AUTO_ENOUGH.default)){made.approved=true;persist();break;}}
+          const made=current().references[role];if(!made)break;
+          if(NO_FACE.includes(role)){tries.push({assetId:made.assetId,score:null});
+            autoRun.judging=true;paint();const verdict=await judgeBacks(role,tries);autoRun.judging=false;
+            if(!verdict){made.approved=true;persist();break;}
+            if(verdict.ok&&verdict.best&&adoptTry(draft,role,verdict.best,true))break;continue;}
+          const score=await faceScoreOf(made.assetId);tries.push({assetId:made.assetId,score});
+          if(Number.isFinite(score)&&score>=(AUTO_ENOUGH[role]??AUTO_ENOUGH.default)){made.approved=true;persist();break;}}
         const now=current().references[role];
         if(tries.length&&!now?.approved){const best=tries.reduce((one,two)=>(two.score??-1)>(one.score??-1)?two:one,tries[0]);
-          if(best.assetId!==now?.assetId){const history=draft.referenceHistory[role]||[],previous=history.find(row=>row.assetId===best.assetId);
-            if(previous){const retained=[...history];if(now&&!retained.some(row=>row.assetId===now.assetId))retained.push({...now});draft.referenceHistory[role]=retained;draft.references[role]={...previous,canonicalId:draft.canonicalId,approved:false};}}
-          autoRun.review.push(role);persist();}
+          adoptTry(draft,role,best.assetId,false);autoRun.review.push(role);persist();}
         autoRun.done+=1;paint();}}
     finally{const review=autoRun?.review||[];autoRun=null;if(visible())paint();if(review.length)toast(tr('autoReview',{views:review.map(role=>tr('role_'+role)).join(', ')}));}
   }

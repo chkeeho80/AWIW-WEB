@@ -358,7 +358,12 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     const [{createCharacterFaceRuntime},{createCharacterFaceSimilarityService}]=await Promise.all([
       import('./backend/character-face-runtime.mjs'),import('./backend/character-face-similarity.mjs')]);
     const factory=serviceFactories.characterFaceSimilarity||createCharacterFaceSimilarityService;
-    return factory({dataDir:resolve(dataDir),characterStudio,gallery,runtime:createCharacterFaceRuntime({appRoot:resolve(appRoot),dataDir:resolve(dataDir),
+    // Back views are looked at by the signed-in AI (read-only, a fresh session each time), as the Director canvas looks at what it made.
+    const think=async({prompt,attachments,provider,signal})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
+      const defaults=store.getDefaults(),cwd=resolve(dataDir,'character-studio','ai');await mkdir(cwd,{recursive:true});const who=['claude','codex'].includes(provider)?provider:['claude','codex'].includes(defaults.editAgent)?defaults.editAgent:'claude';
+      return (await runProvider({provider:who,cwd,prompt,attachments,signal,readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[who]:defaults.models?.[who]},
+        reasoning:{[who]:defaults.reasoning?.[who]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;};
+    return factory({dataDir:resolve(dataDir),characterStudio,gallery,think,runtime:createCharacterFaceRuntime({appRoot:resolve(appRoot),dataDir:resolve(dataDir),
       getBasePython:async()=>resolve(managedComfyPaths(resolve(appRoot)).root,'venv',process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python')})});
   },{workspace:false});
   resolveCharacterOutput=createCharacterOutputResolver({characterStudio});
@@ -478,7 +483,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       for(let at=0;at<assetIds.length;at+=200){const lot=assetIds.slice(at,at+200);try{await send(lot);}catch{for(const id of lot)if(!done.includes(id))await send([id]).catch(()=>{});}}return done;},
     // How alike a picture's face is to a Character's chosen face (Character face comparison): the canvas keeps the most alike of a few tries.
     faceScore:async(characterId,assetIds)=>(await characterFaceSimilarity.score({characterId,assetIds}))?.items||[],
-    // (bodyDifference — the body outline check — is held back until it measures full-body and back views reliably.)
+    // A back view, looked at by the signed-in AI beside the view it was turned from (Character face comparison's back-view check).
+    backJudge:async value=>characterFaceSimilarity.backJudge(value),
     keepVideo:async(source,name)=>{const fsp=await import('node:fs/promises'),folder=resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Director');await fsp.mkdir(folder,{recursive:true});
       const safe=String(name||'').replace(/[<>:"/\\|?*\x00-\x1f]/g,' ').replace(/\s+/g,' ').trim().slice(0,80)||'Canvas video';let target=null;
       for(let count=0;count<1000&&!target;count++){const candidate=resolve(folder,`${safe}${count?' - '+count:''}.mp4`);try{await fsp.copyFile(source,candidate,fsp.constants.COPYFILE_EXCL);target=candidate;}catch(error){if(error.code!=='EEXIST')throw error;}}

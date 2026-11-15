@@ -168,7 +168,7 @@ export function canvasKeptLength(wear) { const long = [...new Set([...String(wea
 // face; the body is set there), every other one turned or widened from it. (The full nude views are the person's own to make.)
 // A view that shows the face is held against the chosen face (Character face comparison, cosine); a back view's body outline against
 // the front view it was turned from (difference, 0 the same). Up to three tries; kept as soon as it is alike enough.
-export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.35, profileRight: 0.35, fullbody: 0.6 }, CANVAS_BODY_ENOUGH = 0.08;
+export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.35, profileRight: 0.35, fullbody: 0.6 }, CANVAS_BODY_ENOUGH = 0.7;
 export const CANVAS_CAST_ROLES = ['front', 'portrait', 'back', 'profileLeft', 'profileRight', 'fullbody', 'fullbodyBack'];
 export const CANVAS_BACK_OF = { back: 'front', fullbodyBack: 'fullbody' };
 // The picture models a new face is made with: one face from each chosen model, so that the faces on offer are not all alike.
@@ -344,7 +344,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
 
-export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, bodyDifference = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
@@ -935,10 +935,13 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       // history), so when the last try is not the most alike, the view is left for the person to choose in the Character menu.
       const review = [];
       for (const role of roles) { const front = CANVAS_BACK_OF[role], faced = !front, enough = faced ? CANVAS_FACE_ENOUGH[role] ?? CANVAS_FACE_ENOUGH.default : CANVAS_BODY_ENOUGH, tries = [];
-        // A score: the face's likeness (higher is better), or for a back view minus its outline's difference from the front (nearer 0 is better).
+        // A score: the face's likeness; for a back view, how surely the signed-in AI sees the same person from behind, beside the
+        // view it was turned from (0–1, all tries so far shown together). Without a way to judge, a try is taken as it is.
         const judge = async assetId => faced ? (typeof faceScore === 'function' ? (await faceScore(card().characterId, [assetId]).catch(() => []))[0]?.score ?? null : null)
-          : typeof bodyDifference === 'function' && kept[front] ? -((await bodyDifference(kept[front], [assetId]).catch(() => []))[0]?.difference ?? Infinity) : null;
-        const good = score => score === null || (faced ? score >= enough : -score <= enough);
+          : typeof backJudge === 'function' && kept[front] ? await backJudge({ characterId: card().characterId, role, baseAssetId: kept[front], assetIds: [...tries.map(item => item.assetId), assetId] }).then(verdict => {
+            for (const row of verdict?.items || []) { const item = tries.find(one => one.assetId === row.assetId); if (item && Number.isFinite(row.score)) item.score = row.score / 10; }
+            const own = (verdict?.items || []).find(row => row.assetId === assetId); return Number.isFinite(own?.score) ? own.score / 10 : null; }).catch(() => null) : null;
+        const good = score => score === null || score >= enough;
         for (let attempt = 0; attempt < CANVAS_FACE_TRIES; attempt += 1) {
           const made = await casting.view(owned(id).environmentId, card().characterId, signal, role), score = await judge(made.assetId);
           tries.push({ ...made, score: Number.isFinite(score) ? score : null }); if (good(tries.at(-1).score)) break; }
