@@ -52,6 +52,11 @@ const CARRIED = 'The video carries its first picture on in one continuous take, 
 const HELD = 'The framing of the first picture is held: the face of whoever sings stays at least as large in the frame as it is there, and the camera does not move back.';
 const QUIET = 'This is a silent picture: it has no sound of its own. Nobody in it sings or speaks; every mouth stays closed and still from the first frame to the last.';
 const NO_CAPTIONS = 'No captions, subtitles or on-screen text.', KOREAN = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
+// Skin is clean unless the words ask otherwise: a picture made to be a reference carries whatever its skin shows into every
+// video made from it, and blotchy, grimy skin nobody asked for reads as dirt. Words that ask for marks or grime keep them.
+const CLEAN_SKIN = 'Every person has clean, clear, smooth skin: no blemishes, blotches, grime or stains.';
+const ASKS_FOR_SKIN = /\b(dirt|dirty|grime|grimy|mud|muddy|acne|pimples?|freckle[sd]?|blemish|pores|scars?|scarred|wrinkle[sd]?|weathered|rough skin|skin texture|blood|bloody|bruise[sd]?|soot|stains?)\b|피부 결|잡티|주근깨|여드름|흉터|주름|땀구멍|더러운|진흙|피투성이/i;
+export const withCleanSkin = words => ASKS_FOR_SKIN.test(String(words || '')) ? words : `${words}\n\n${CLEAN_SKIN}`;
 
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -564,6 +569,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       if (!ID.test(first || '')) throw fail(502, 'The picture could not be started.'); mark(job, first);
       const scene = await wait(() => imageJob(env, first), null, job.controller.signal, 15 * 60000), at = fileIndex(scene, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
       shown = [{ kind: 'image', promptId: first, index: at, key: `${first}:${at}`, size: [width, height] }, ...faces]; words = `${prompt}\n\nThe person is put into this picture from the second picture and is that person: the same face, the same hair (its length, its cut, its colour), the same build.`; }
+    words = withCleanSkin(words);
     if (shown.length) {
       // Wired pictures: the first is the one to change, the second (if any) is what to take from. A character counts as its first picture.
       const size = await sizeOf(board, shown[0]); if (!size) throw fail(409, 'The size of the wired picture is not known. Open the canvas again and retry.');
@@ -574,7 +580,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       promptId = started?.promptId; read = () => imageEdit.getJob(env, promptId);
     } else {
       const [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'];
-      const started = await imageGenerate(env, { settings: { recipeId: node.recipeId || CANVAS_IMAGE_RECIPE, prompt, width, height, generation: { seed: seed() } }, name: 'Canvas · ' + (node.title || 'Picture'), ...binding(board) });
+      const started = await imageGenerate(env, { settings: { recipeId: node.recipeId || CANVAS_IMAGE_RECIPE, prompt: words, width, height, generation: { seed: seed() } }, name: 'Canvas · ' + (node.title || 'Picture'), ...binding(board) });
       promptId = started?.prompt_id || started?.job?.promptId; read = () => imageJob(env, promptId);
     }
     if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.');
@@ -1042,7 +1048,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         const scene = await wait(() => imageJob(env, first), null, signal, 15 * 60000), at = fileIndex(scene, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
         const source = sourceId(await imageEdit.source(env, { assetId: await coverAsset(env, first, at) }));
         const told = `The person from the second picture is in this place: ${person}. Seen from about the waist or chest up, the face clear and turned toward the camera. The person is that person: the same face, the same hair (its length, its cut, its colour), the same build and skin.${coverWorn(character.appearance?.gender) ? ' ' + coverWorn(character.appearance.gender) : ''} Photorealistic, natural light that matches the place.`;
-        const started = (await imageEdit.generate(env, { sourceId: source, operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(1024, 1536).toString('base64'), referenceSourceId: reference, replacementPrompt: told }))?.job, promptId = started?.promptId;
+        const started = (await imageEdit.generate(env, { sourceId: source, operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(1024, 1536).toString('base64'), referenceSourceId: reference, replacementPrompt: withCleanSkin(told) }))?.job, promptId = started?.promptId;
         if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.');
         const done = await wait(() => imageEdit.getJob(env, promptId), null, signal, 15 * 60000), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
         const assetId = await coverAsset(env, promptId, index); await characters('POST', `/characters/${characterId}/cover`, { add: { assetId, theme } }); state.made.push(assetId);

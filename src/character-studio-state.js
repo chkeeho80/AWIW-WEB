@@ -14,7 +14,7 @@ export const APPEARANCE_GROUPS = [
     field('height', Array.from({ length: CHARACTER_HEIGHT_MAX - CHARACTER_HEIGHT_MIN + 1 }, (_, index) => { const height = CHARACTER_HEIGHT_MIN + index; return [String(height), `${height} cm tall`]; })),
     field('bodyType', [['slim', 'slim build'], ['average', 'average build'], ['athletic', 'athletic muscular build with broad shoulders and natural body proportions'], ['muscular', 'heavily muscular build: big, clearly defined chest, broad shoulders and wide back, thick muscular arms, deep defined six-pack abs, low body fat, natural proportions'], ['curvy', 'curvy build'], ['stocky', 'stocky build']]),
     field('skinTone', [['fair', 'fair skin'], ['light', 'light skin'], ['medium', 'medium skin'], ['tan', 'tan skin'], ['brown', 'brown skin'], ['deep', 'deep dark skin']]),
-    field('skinDetails', [['natural', 'subtle natural skin detail'], ['freckles', 'light freckles across the nose and cheeks'], ['beautyMark', 'a small beauty mark on the left cheek'], ['lightScars', 'a few subtle healed facial scars']]),
+    field('skinDetails', [['natural', 'clean, clear, smooth skin with subtle natural detail'], ['freckles', 'light freckles across the nose and cheeks'], ['beautyMark', 'a small beauty mark on the left cheek'], ['lightScars', 'a few subtle healed facial scars']]),
   ] },
   { key: 'face', labelKey: 'characterStudio.group.face', fields: [
     field('faceShape', [['oval', 'oval face'], ['round', 'round face'], ['angular', 'angular face with a defined jaw'], ['heart', 'heart-shaped face'], ['long', 'long face']]),
@@ -31,7 +31,7 @@ export const APPEARANCE_GROUPS = [
   ] },
   { key: 'presentation', labelKey: 'characterStudio.group.presentation', fields: [
     field('outfit', [['swimwear', 'only plain black speedo swim briefs, bare chest'], ['tankShorts', 'a plain charcoal sleeveless athletic tank top and plain black mid-thigh athletic shorts, with shoulders and arms unobstructed and no outerwear or extra layers'], ['charcoalSports', 'plain charcoal athletic T-shirt and black athletic shorts'], ['whiteCasual', 'plain white casual shirt and black trousers'], ['blackCasual', 'plain black T-shirt and blue jeans'], ['smartCasual', 'simple smart casual clothing'], ['streetwear', 'plain relaxed streetwear']]),
-    field('style', [['photoreal', 'photorealistic editorial photograph, realistic skin texture'], ['cinematic', 'cinematic realistic photograph with soft film lighting'], ['illustration', 'polished digital character illustration'], ['anime', 'clean detailed anime character art'], ['threeD', 'stylized 3D character render']]),
+    field('style', [['photoreal', 'photorealistic editorial photograph, clean and clear natural skin'], ['cinematic', 'cinematic realistic photograph with soft film lighting'], ['illustration', 'polished digital character illustration'], ['anime', 'clean detailed anime character art'], ['threeD', 'stylized 3D character render']]),
   ] },
 ];
 
