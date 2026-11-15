@@ -15,6 +15,7 @@ export const STOCK_SITES = [
   { id: 'pixabay', label: 'Pixabay', keyUrl: 'https://pixabay.com/api/docs/', license: 'Pixabay Content License', home: 'https://pixabay.com/videos/' },
   { id: 'coverr', label: 'Coverr', keyUrl: 'https://coverr.co/developers', license: 'Coverr License', home: 'https://coverr.co/' },
   { id: 'pexels', label: 'Pexels', keyUrl: 'https://www.pexels.com/api/', license: 'Pexels License', home: 'https://www.pexels.com/videos/' },
+  { id: 'storyblocks', label: 'Storyblocks', keyUrl: 'https://www.storyblocks.com/resources/business-solutions/api', license: 'Storyblocks License', home: 'https://www.storyblocks.com/video', business: true },
   { id: 'mixkit', label: 'Mixkit', manual: true, license: 'Mixkit Free License', home: 'https://mixkit.co/free-stock-video/dance/' },
 ];
 const site = id => { const row = STOCK_SITES.find(item => item.id === id); if (!row) throw fail(400, 'Choose a stock video site.'); return row; };
@@ -102,11 +103,12 @@ export async function createMotionStock({ directory, fetch: fetchImpl = globalTh
   const recall = key => { const row = cache.get(key); if (!row) return null; if (now() - row.at > DAY) { cache.delete(key); return null; } return row.value; };
 
   function sites() {
-    return STOCK_SITES.map(row => ({ id: row.id, label: row.label, home: row.home, license: row.license, manual: Boolean(row.manual),
+    return STOCK_SITES.map(row => ({ id: row.id, label: row.label, home: row.home, license: row.license, manual: Boolean(row.manual), business: Boolean(row.business),
       ...(row.manual ? {} : { configured: Boolean(keyOf(row.id)), keySource: envKey(row.id) ? 'environment' : keys[row.id] ? 'local' : 'none', keyUrl: row.keyUrl }) }));
   }
   async function setKey(id, value) {
     const row = site(id); if (row.manual) throw fail(400, 'This site has no key.');
+    if (row.business) throw fail(409, `${row.label} gives keys only with a business plan; searching it from the app is not ready yet.`, 'stock_business');
     const key = typeof value === 'string' ? value.trim() : '';
     if (key && !/^[\w.-]{8,200}$/.test(key)) throw fail(400, 'That does not look like a key.');
     if (key) await adapters[id].search(key, 'dance', 1, get); // A key that the site refuses is not saved.
@@ -117,7 +119,8 @@ export async function createMotionStock({ directory, fetch: fetchImpl = globalTh
     return sites();
   }
   async function search(id, query, page = 1) {
-    const row = site(id); if (row.manual) throw fail(400, `${row.label} cannot be searched from the app. Open the site, download a video, then choose it from your computer.`, 'stock_manual');
+    const row = site(id); if (row.business) throw fail(409, `${row.label} gives keys only with a business plan; searching it from the app is not ready yet.`, 'stock_business');
+    if (row.manual) throw fail(400, `${row.label} cannot be searched from the app. Open the site, download a video, then choose it from your computer.`, 'stock_manual');
     const key = keyOf(id); if (!key) throw fail(409, `${row.label} needs a key. Add it in settings.`, 'stock_key_missing');
     const words = String(query || '').trim().replace(/\s+/g, ' '); if (!words) throw fail(400, 'Type what to search for.');
     const n = Math.max(1, Math.min(10, Math.floor(Number(page) || 1))), cacheKey = `${id}:search:${words.toLowerCase()}:${n}`;

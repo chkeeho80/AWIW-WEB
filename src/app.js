@@ -146,7 +146,7 @@ const prompts = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepare
   return workspace;
 },styles:promptWorkspaceStyles});
 const motionComposer = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./composer-motion.js'),create:module=>module.createMotionComposer({escapeHtml,toast}),styles:['/src/composer-motion.css']});
+  load:()=>import('./composer-motion.js'),create:module=>module.createMotionComposer({escapeHtml,toast,navigate,workStore:composerWorkStore}),styles:['/src/composer-motion.css']});
 const mediaOptions={icon,escapeHtml,toast,navigate,openMusicVideo:data=>musicVideoComposer.openAsset(data),openMusicVideoWork:id=>musicVideoComposer.openWork(id),openMedia:showImage,openImage:data=>imageComposer.openImage(data),openImageSettings:data=>imageComposer.openSettings(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openVideoEdit:data=>videoEditor.openAsset(data),openVideoSettings:data=>videoComposer.openSettings(data),openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openPrompt: draft => prompts.openFromAsset(draft),openPromptReference:data=>prompts.openReferenceImage(data),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data)};
 const assets = createGallery({...mediaOptions,mediaType:'image'});
 const videoAssets = createGallery({...mediaOptions,mediaType:'video'});

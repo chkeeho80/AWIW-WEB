@@ -3,91 +3,123 @@
 // The hard parts (finding people, framing, blurring the reference face, following the person) run on local AI
 // in the app's backend; this screen chooses the inputs, shows what was done and plays the result.
 import { getLocale } from './i18n.js';
+import { createComposerWorkSession } from './composer-work-session.js';
 
-const STORAGE = 'awiw.composer.motion.v1';
 const FPS = 24, CHUNK = 81, STEP = 76;
-const SIZES = { portrait: [640, 1120], landscape: [1120, 640], square: [832, 832] };
+const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
+const LENGTHS = [3.4, 6.5, 9.7, 12.9, 16.0, 19.2, 22.4, 25.5, 28.7];
 const WORDS = {
   ko: {
-    title: '동작 따라하기', lead: '그림 속 사람이 참조 영상의 동작과 표정을 따라 해요.',
-    base: '기본 그림', baseHint: '결과의 얼굴·옷·배경이 이 그림에서 와요', ref: '참조 영상', refHint: '여기서는 동작과 표정만 가져와요',
-    assets: '자산', computer: '내 컴퓨터', search: '외부 검색', change: '바꾸기', chooseBase: '사람이 크게 나온 그림을 고르세요', chooseRef: '춤이나 동작이 담긴 영상을 고르세요',
-    looking: '그림을 살펴보는 중…', faceGood: '얼굴 크기 충분', faceSmall: '얼굴이 작아서 다른 사람처럼 나올 수 있어요', noFace: '얼굴을 찾지 못했어요', noPerson: '사람을 찾지 못했어요',
-    closeUp: '얼굴 가까이', upperBody: '상반신', kneeUp: '무릎 위', fullBody: '전신', framing: '구도',
-    range: '사용 구간', start: '시작', length: '길이', seconds: '초', frames: '프레임',
-    result: '결과', resultHint: '왼쪽은 엔진이 따라 한 참조(자동 처리 후), 오른쪽은 결과예요', empty: '만들기를 누르면 여기에 결과가 나와요',
-    steps: '자동 처리', stepsHint: '사람이 하기 힘든 부분만 로컬 AI가 해요', localAi: '로컬 AI',
-    sBase: '기본 그림 사람·얼굴 찾기', sFace: '얼굴 크기 확인', sFrame: '참조 영상 구도 맞추기', sBlur: '참조 영상 원래 얼굴 흐리기', sTrack: '사람 따라가며 구분 (SAM3)', sMake: '영상 만들기', sJoin: '이어 붙이기',
-    wait: '대기', skipped: '건너뜀', running: '진행 중', done: '완료', failed: '실패',
-    joinNote: '{n}조각으로 나눠 만들고 끝 5프레임을 겹쳐 이어 붙여요', oneNote: '한 조각이라 이어 붙일 필요 없어요',
-    cropNote: '{w}×{h}로 잘라 기본 그림 구도에 맞춤 ({by})', follows: ' · 사람을 따라 움직이며 자름', byFace: '얼굴 기준', byPerson: '몸 기준', noCrop: '자를 필요 없음',
-    blurNote: '참조 영상 얼굴을 흐리게 처리', faceShare: '얼굴 높이 {p}%',
-    engine: '엔진', ready: '준비됨', notReady: '준비 안 됨', mode: '모드', fast: '속도 (6스텝)', quality: '품질 (40스텝)',
-    size: '크기', orientation: '방향', portrait: '세로', landscape: '가로', square: '정사각', width: '너비', height: '높이',
-    auto: '자동 처리', oFrame: '구도 자동 맞추기', oFrameHint: '참조 영상을 기본 그림 구도에 맞춰 잘라요', oFaces: '원래 얼굴 지우기', oFacesHint: '참조 영상 얼굴이 결과에 섞이지 않게 해요',
-    oNeighbors: '옆 사람 빼기', oNeighborsHint: '가장 크게 나온 한 사람만 따라 해요', oSound: '참조 영상 소리 넣기', oSoundHint: '원본 소리를 결과에 붙여요',
-    estimate: '예상', estimateText: '{n}조각 · 약 {m}', minutes: '{n}분', save: '저장', saveText: '결과는 자산 › 영상의 video/Motion 폴더에 저장돼요',
-    prompt: '보충 설명 (선택) · 배경과 분위기는 기본 그림에서 오니까 비워둬도 돼요', make: '만들기', making: '만드는 중…', stop: '멈추기',
-    history: '최근 결과', took: '{t} 걸림', sideBySide: '나란히', resultOnly: '결과만',
-    pickTitle: '참조 영상 고르기', pickBaseTitle: '기본 그림 고르기', close: '닫기', searchAssets: '자산 검색', noItems: '찾은 항목이 없어요',
-    query: '예: hip hop dance', go: '검색', filter: '로컬 AI로 후보 거르기', keyNeeded: '키 필요', keyHelp: '{site} 키를 넣으면 앱에서 바로 검색할 수 있어요.',
-    keySave: '키 저장', keyGet: '키 받는 곳', openSite: '사이트 열기', manual: '{site}는 앱에서 검색할 수 없어요. 사이트에서 받은 뒤 "내 컴퓨터"로 넣어 주세요.',
-    useThis: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', license: '받은 영상은 출처·올린 사람·라이선스와 함께 기록돼요.',
-    bSolo: '사람 1명', bGroup: '여러 명', bFull: '전신', bPart: '몸 일부', bFar: '사람이 멀리 있음', bFace: '얼굴 보임', bNoPerson: '사람 없음', bDance: '춤', bLong: '4초 이상', bShort: '짧음', bVertical: '세로', bHd: 'HD',
-    pickComputer: '이 컴퓨터에서 파일을 고르세요', pickFile: '파일 고르기', from: '출처', by: '올린 사람', page: '원본 페이지',
-    wNoPersonInBase: '기본 그림에서 사람을 찾지 못했어요', wNoPersonInReference: '참조 영상에서 사람을 찾지 못했어요', wFaceSmall: '기본 그림 얼굴이 작아요', wFaceBlurFailed: '얼굴 흐리기를 하지 못했어요',
-    noEngine: 'ComfyUI가 꺼져 있어요. 런처에서 켜 주세요.', needInputs: '기본 그림과 참조 영상을 골라 주세요.', tooLong: '한 번에 {n}초까지 만들 수 있어요.',
+    base: '기본 그림', baseHint: '결과의 얼굴·옷·배경이 이 그림에서 와', ref: '참조 영상', refHint: '여기서는 동작과 표정만 가져와',
+    change: '바꾸기', assets: '자산', computer: '내 컴퓨터', search: '외부 검색', chooseBase: '사람이 크고 또렷하게 나온 그림을 골라 줘', chooseRef: '따라 할 춤이나 동작 영상을 골라 줘',
+    source: '출처', framing: '구도', size: '크기', video: '영상', fromAsset: '자산 · {name}', fromComputer: '내 컴퓨터 · {name}',
+    looking: '그림을 살펴보는 중…', lookingRef: '영상을 살펴보는 중…', baseNote: '얼굴이 작게 나온 그림이면 결과가 다른 사람처럼 보일 수 있어.',
+    closeUp: '얼굴 가까이', upperBody: '상반신', kneeUp: '무릎 위', fullBody: '전신',
+    used: '사용 구간 {a} ~ {b}초', sec: '초', wider: '기본 그림보다 넓은 구도 → 자동으로 맞춰 자름',
+    sourceLine: '출처 {site} #{id}', uploader: '올린 사람 {name}', page: '원본 페이지',
+    result: '결과', resultHint: '왼쪽 참조 · 오른쪽 결과 (나란히 보기)', resultOnlyHint: '결과만 보기', pair: '나란히', single: '결과만', saveAsset: '자산에 저장',
+    savedNote: '결과는 이미 자산 › 영상의 video/Motion 폴더에 저장돼 있어', refCaption: '참조 영상', refCaptionDone: '참조 영상 (자동 처리 후)', resultCaption: '결과 · {s}초 · {t} 걸림',
+    empty: '그림과 영상을 고르고 만들기를 누르면 여기에 결과가 나와', making: '만드는 중… {step}', play: '재생', pause: '일시정지', loop: '반복',
+    steps: '자동 처리', stepsHint: '사람이 하기 힘든 부분만 로컬 AI가 해. {ai} 표시가 붙은 단계야.', localAi: '로컬 AI',
+    s1: '기본 그림 사람 오려내기', s1n: '사람 마스크 {n}개', s2: '얼굴 크기 확인', s2n: '얼굴 높이 {p}% · {v}', enough: '충분', small: '작음',
+    s3: '참조 영상 구도 맞추기', s3n: '{from} → {to}로 잘라 기본 그림과 맞춤', s3same: '구도가 비슷해서 사람만 따라가며 잘라', s3off: '꺼 둠', s3follow: ' · 사람을 따라가며 잘라',
+    noOthers: '옆 사람 없음', others: '옆 사람은 빼고 따라 해',
+    s4: '원래 얼굴 지우기', s4n: '{total}프레임 중 {n}프레임에서 찾아 흐림 처리', s4none: '얼굴을 찾지 못해서 그대로 둠',
+    s5: '사람 따라가며 구분', s5n: 'SAM3 · {n}명', s6: '영상 만들기', s6n: 'SCAIL-2 · {mode}', fastMode: '속도 모드 6스텝', qualityMode: '품질 모드 40스텝',
+    s7: '이어 붙이기 (긴 구간일 때)', s7n: '3.4초씩 나눠 만들고 끝 5프레임을 겹쳐 이어 붙여', s7many: '{n}조각으로 나눠 만들고 끝 5프레임을 겹쳐 이어 붙여',
+    prompt: 'A young Korean man in a shiny burnt-orange satin suit dances on a city rooftop at golden hour.', hint: '보충 설명 (선택) · 배경과 분위기는 기본 그림에서 오니까 비워둬도 돼',
+    make: '만들기', stop: '멈추기',
+    engine: '엔진', ready: 'Ready', notReady: '준비 안 됨', mode: '모드', fast: '속도 (6스텝)', quality: '품질 (40스텝)',
+    sizeTitle: '크기', direction: '방향', portrait: '세로', landscape: '가로', width: '너비', height: '높이', length: '길이', fps: 'FPS', frames: '{s}초 ({f}프레임)',
+    auto: '자동 처리', oFrame: '구도 자동 맞추기', oFrameHint: '참조 영상을 기본 그림 구도에 맞춰 잘라', oFaces: '원래 얼굴 지우기', oFacesHint: '참조 영상 얼굴이 결과에 섞이지 않게',
+    oNeighbors: '옆 사람 빼기', oNeighborsHint: '화면 끝에 걸린 다른 사람을 잘라내', oSound: '참조 영상 소리 넣기', oSoundHint: '원본 음악이나 소리를 결과에 붙여',
+    estimate: '예상', estimateText: '3.4초 한 컷에 <b>약 {one}</b> · 지금 {s}초 구간이면 {n}컷, <b>약 {m}</b>', save: '저장', format: '형식', folder: '폴더', auto2: '자동 (video/Motion)',
+    pickRef: '참조 영상 고르기', pickBase: '기본 그림 고르기', close: '닫기', searchAssets: '자산에서 찾기', noItems: '찾은 항목이 없어', loading: '불러오는 중…',
+    query: '예: hip hop dance', keyNeeded: '키 필요', filter: '로컬 AI로 후보 거르기', vertical: '세로', horizontal: '가로',
+    keyHelp: '{site} 키를 넣으면 앱에서 바로 찾을 수 있어.', keySave: '키 저장', keyGet: '키 받는 곳', business: '{site}는 사업자 요금제에서만 키를 줘서 아직 연결하지 않았어.',
+    footer: '받은 영상은 출처·올린 사람·라이선스와 함께 자산에 저장돼. API가 없는 곳(Mixkit 등)은 <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">사이트 열기</a> → 받아서 "내 컴퓨터" 탭으로.',
+    use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 줘',
+    bSolo: '사람 1명', bGroup: '여러 명', bFull: '전신', bPart: '몸 일부', bFar: '사람이 멀리 있음', bFace: '얼굴 보임', bNoPerson: '사람 없음', bAi: 'AI 생성 영상', bCg: '3D 캐릭터',
+    bGraphic: '그래픽 효과 (사람 아님)', bSilhouette: '실루엣 (얼굴 없음)', bSide: '옆모습', bBack: '뒷모습', bFixed: '고정 카메라', bMoving: '카메라 움직임', bDance: '춤', bLong: '4초 이상', bShort: '짧음',
+    faceGood: '얼굴 크기 충분', faceSmall: '얼굴이 작아서 다른 사람처럼 나올 수 있어', noFace: '얼굴을 찾지 못했어', maskReady: '사람 1명 · 마스크 완료',
+    wNoPersonInBase: '기본 그림에서 사람을 찾지 못했어', wNoPersonInReference: '참조 영상에서 사람을 찾지 못했어', wFaceSmall: '기본 그림 얼굴이 작아', wFaceBlurFailed: '얼굴 흐리기를 하지 못했어',
+    needInputs: '기본 그림과 참조 영상을 골라 줘.', stopped: '멈췄어', failed: '만들지 못했어', untitled: '새 동작 따라하기', min: '{n}분', minSec: '{m}분 {s}초', secOnly: '{s}초',
   },
   en: {
-    title: 'Motion', lead: 'The person in a picture follows the motion and expression of a reference video.',
     base: 'Base picture', baseHint: 'Face, clothes and place come from this picture', ref: 'Reference video', refHint: 'Only the motion and expression come from here',
-    assets: 'Assets', computer: 'This computer', search: 'Stock search', change: 'Change', chooseBase: 'Choose a picture with a large, clear person', chooseRef: 'Choose a video of a dance or movement',
-    looking: 'Looking at the picture…', faceGood: 'Face is large enough', faceSmall: 'The face is small; the result may look like someone else', noFace: 'No face found', noPerson: 'No person found',
-    closeUp: 'Close-up', upperBody: 'Upper body', kneeUp: 'Knee-up', fullBody: 'Full body', framing: 'Framing',
-    range: 'Stretch used', start: 'Start', length: 'Length', seconds: 's', frames: 'frames',
-    result: 'Result', resultHint: 'Left: the reference the engine followed (after automatic steps). Right: the result.', empty: 'Press Make and the result appears here',
-    steps: 'Automatic steps', stepsHint: 'Local AI does only what is hard by hand', localAi: 'Local AI',
-    sBase: 'Find the person and face in the picture', sFace: 'Check the face size', sFrame: 'Frame the reference like the picture', sBlur: 'Blur the face in the reference', sTrack: 'Follow each person (SAM3)', sMake: 'Make the video', sJoin: 'Join the pieces',
-    wait: 'Waiting', skipped: 'Skipped', running: 'Running', done: 'Done', failed: 'Failed',
-    joinNote: 'Made in {n} pieces that overlap by 5 frames', oneNote: 'One piece: nothing to join',
-    cropNote: 'Cut to {w}×{h} to match the picture ({by})', follows: ' · the cut follows the person', byFace: 'by face', byPerson: 'by body', noCrop: 'No cut needed',
-    blurNote: 'The reference face was blurred', faceShare: 'Face height {p}%',
+    change: 'Change', assets: 'Assets', computer: 'This computer', search: 'Stock search', chooseBase: 'Choose a picture with a large, clear person', chooseRef: 'Choose a video of the dance or movement to follow',
+    source: 'Source', framing: 'Framing', size: 'Size', video: 'Video', fromAsset: 'Assets · {name}', fromComputer: 'This computer · {name}',
+    looking: 'Looking at the picture…', lookingRef: 'Looking at the video…', baseNote: 'If the face is small in the picture, the result may look like someone else.',
+    closeUp: 'Close-up', upperBody: 'Upper body', kneeUp: 'Knee-up', fullBody: 'Full body',
+    used: 'Stretch {a} – {b} s', sec: 's', wider: 'Wider than the picture → cut to match automatically',
+    sourceLine: 'Source {site} #{id}', uploader: 'by {name}', page: 'Original page',
+    result: 'Result', resultHint: 'Left: reference · Right: result (side by side)', resultOnlyHint: 'Result only', pair: 'Side by side', single: 'Result only', saveAsset: 'Save to assets',
+    savedNote: 'The result is already saved in Assets › Videos, folder video/Motion', refCaption: 'Reference', refCaptionDone: 'Reference (after automatic steps)', resultCaption: 'Result · {s} s · took {t}',
+    empty: 'Choose a picture and a video, then press Make', making: 'Making… {step}', play: 'Play', pause: 'Pause', loop: 'Loop',
+    steps: 'Automatic steps', stepsHint: 'Local AI does only what is hard by hand: the steps marked {ai}.', localAi: 'Local AI',
+    s1: 'Cut out the person in the picture', s1n: '{n} person mask', s2: 'Check the face size', s2n: 'Face height {p}% · {v}', enough: 'enough', small: 'small',
+    s3: 'Frame the reference like the picture', s3n: 'Cut from {from} to {to} to match the picture', s3same: 'Similar framing: the cut only follows the person', s3off: 'Off', s3follow: ' · the cut follows the person',
+    noOthers: 'no one else', others: 'others left out',
+    s4: 'Blur the original face', s4n: 'Found in {n} of {total} frames and blurred', s4none: 'No face found; left as it is',
+    s5: 'Follow each person', s5n: 'SAM3 · {n} person(s)', s6: 'Make the video', s6n: 'SCAIL-2 · {mode}', fastMode: 'speed mode, 6 steps', qualityMode: 'quality mode, 40 steps',
+    s7: 'Join the pieces (long stretches)', s7n: 'Made 3.4 s at a time, joined over 5 frames', s7many: 'Made in {n} pieces joined over 5 frames',
+    prompt: 'A young man in a shiny satin suit dances on a city rooftop at golden hour.', hint: 'Extra description (optional). The place and mood come from the picture, so this can stay empty.',
+    make: 'Make', stop: 'Stop',
     engine: 'Engine', ready: 'Ready', notReady: 'Not ready', mode: 'Mode', fast: 'Speed (6 steps)', quality: 'Quality (40 steps)',
-    size: 'Size', orientation: 'Orientation', portrait: 'Portrait', landscape: 'Landscape', square: 'Square', width: 'Width', height: 'Height',
-    auto: 'Automatic steps', oFrame: 'Match the framing', oFrameHint: 'Cut the reference to frame the person like the picture', oFaces: 'Blur the reference face', oFacesHint: 'Keep the reference face out of the result',
-    oNeighbors: 'Leave out other people', oNeighborsHint: 'Follow only the largest person', oSound: 'Keep the reference sound', oSoundHint: 'Add the original sound to the result',
-    estimate: 'Estimate', estimateText: '{n} piece(s) · about {m}', minutes: '{n} min', save: 'Save', saveText: 'Results are saved in Assets › Videos, folder video/Motion',
-    prompt: 'Extra description (optional). The place and mood come from the picture.', make: 'Make', making: 'Making…', stop: 'Stop',
-    history: 'Recent results', took: 'took {t}', sideBySide: 'Side by side', resultOnly: 'Result only',
-    pickTitle: 'Choose a reference video', pickBaseTitle: 'Choose a base picture', close: 'Close', searchAssets: 'Search assets', noItems: 'Nothing found',
-    query: 'e.g. hip hop dance', go: 'Search', filter: 'Screen with local AI', keyNeeded: 'key needed', keyHelp: 'Add a {site} key to search it from the app.',
-    keySave: 'Save key', keyGet: 'Get a key', openSite: 'Open site', manual: '{site} cannot be searched from the app. Download there, then use "This computer".',
-    useThis: 'Use this video', importing: 'Downloading…', checking: 'Looking', license: 'Imported videos keep their source, uploader and license.',
-    bSolo: 'One person', bGroup: 'Several people', bFull: 'Full body', bPart: 'Part of body', bFar: 'Person far away', bFace: 'Face visible', bNoPerson: 'No person', bDance: 'Dance', bLong: '4 s or longer', bShort: 'Short', bVertical: 'Vertical', bHd: 'HD',
-    pickComputer: 'Choose a file from this computer', pickFile: 'Choose file', from: 'Source', by: 'by', page: 'Original page',
+    sizeTitle: 'Size', direction: 'Orientation', portrait: 'Portrait', landscape: 'Landscape', width: 'Width', height: 'Height', length: 'Length', fps: 'FPS', frames: '{s} s ({f} frames)',
+    auto: 'Automatic steps', oFrame: 'Match the framing', oFrameHint: 'Cut the reference to frame the person like the picture', oFaces: 'Blur the original face', oFacesHint: 'Keep the reference face out of the result',
+    oNeighbors: 'Leave out other people', oNeighborsHint: 'Cut out other people at the edges', oSound: 'Keep the reference sound', oSoundHint: 'Add the original music or sound',
+    estimate: 'Estimate', estimateText: 'About <b>{one}</b> per 3.4 s · this {s} s stretch is {n} piece(s), <b>about {m}</b>', save: 'Save', format: 'Format', folder: 'Folder', auto2: 'Automatic (video/Motion)',
+    pickRef: 'Choose a reference video', pickBase: 'Choose a base picture', close: 'Close', searchAssets: 'Search assets', noItems: 'Nothing found', loading: 'Loading…',
+    query: 'e.g. hip hop dance', keyNeeded: 'key needed', filter: 'Screen with local AI', vertical: 'Vertical', horizontal: 'Horizontal',
+    keyHelp: 'Add a {site} key to search it from the app.', keySave: 'Save key', keyGet: 'Get a key', business: '{site} gives keys only with a business plan, so it is not connected yet.',
+    footer: 'Imported videos are saved with their source, uploader and license. Sites without an API (Mixkit and others): <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">open the site</a> → download → "This computer".',
+    use: 'Use this video', importing: 'Downloading…', checking: 'Looking', out: 'Dimmed: does not fit', pickFile: 'Choose file', pickComputer: 'Choose a file from this computer',
+    bSolo: 'One person', bGroup: 'Several people', bFull: 'Full body', bPart: 'Part of body', bFar: 'Person far away', bFace: 'Face visible', bNoPerson: 'No person', bAi: 'AI-made video', bCg: '3D character',
+    bGraphic: 'Graphics (not a person)', bSilhouette: 'Silhouette (no face)', bSide: 'Side view', bBack: 'Back view', bFixed: 'Fixed camera', bMoving: 'Moving camera', bDance: 'Dance', bLong: '4 s or longer', bShort: 'Short',
+    faceGood: 'Face is large enough', faceSmall: 'Small face: may look like someone else', noFace: 'No face found', maskReady: 'One person · mask ready',
     wNoPersonInBase: 'No person found in the picture', wNoPersonInReference: 'No person found in the reference', wFaceSmall: 'The face in the picture is small', wFaceBlurFailed: 'The reference face could not be blurred',
-    noEngine: 'ComfyUI is off. Start it in Launcher.', needInputs: 'Choose a base picture and a reference video.', tooLong: 'Up to {n} s at a time.',
+    needInputs: 'Choose a base picture and a reference video.', stopped: 'Stopped', failed: 'Could not make it', untitled: 'New motion', min: '{n} min', minSec: '{m} min {s} s', secOnly: '{s} s',
   },
 };
-const BADGE = { solo: ['bSolo', 'ok'], group: ['bGroup', 'warn'], fullBody: ['bFull', 'ok'], partBody: ['bPart', 'warn'], far: ['bFar', 'bad'], face: ['bFace', 'ok'], noPerson: ['bNoPerson', 'bad'],
-  dance: ['bDance', 'ok'], long: ['bLong', 'ok'], short: ['bShort', 'warn'], vertical: ['bVertical', ''], hd: ['bHd', ''], faceGood: ['faceGood', 'ok'], faceSmall: ['faceSmall', 'warn'], noFace: ['noFace', 'bad'] };
-const BAD = new Set(['group', 'far', 'noPerson']);
+const BADGE = { solo: ['bSolo', 'ok'], group: ['bGroup', 'bad'], fullBody: ['bFull', 'ok'], partBody: ['bPart', 'warn'], far: ['bFar', 'bad'], face: ['bFace', 'ok'], noPerson: ['bNoPerson', 'bad'],
+  aiMade: ['bAi', 'warn'], cg: ['bCg', 'bad'], graphic: ['bGraphic', 'bad'], silhouette: ['bSilhouette', 'warn'], side: ['bSide', 'warn'], back: ['bBack', 'warn'], fixedCamera: ['bFixed', 'ok'], movingCamera: ['bMoving', 'warn'],
+  dance: ['bDance', 'ok'], long: ['bLong', 'ok'], short: ['bShort', 'warn'], faceGood: ['faceGood', 'ok'], faceSmall: ['faceSmall', 'warn'], noFace: ['noFace', 'bad'], maskReady: ['maskReady', 'ok'] };
+const OUT = new Set(['group', 'far', 'noPerson', 'cg', 'graphic']);
+const SHOWN = ['solo', 'group', 'fullBody', 'partBody', 'far', 'noPerson', 'fixedCamera', 'movingCamera', 'side', 'back', 'silhouette', 'aiMade', 'cg', 'graphic'];
+const FRAMING_ORDER = ['closeUp', 'upperBody', 'kneeUp', 'fullBody'];
 
 export function motionPieces(seconds) { const frames = Math.max(CHUNK, Math.round(seconds * FPS)); return Math.max(1, Math.ceil((frames - 7) / STEP)); }
-export function estimateSeconds(seconds, quality) { const pieces = motionPieces(seconds); return Math.round(25 + pieces * (quality === 'quality' ? 520 : 100)); }
+export function motionFrames(seconds) { const pieces = motionPieces(seconds); return Math.min(Math.max(CHUNK, Math.round(seconds * FPS)), CHUNK + (pieces - 1) * STEP); }
+export function estimateSeconds(seconds, quality) { return Math.round(25 + motionPieces(seconds) * (quality === 'quality' ? 520 : 105)); }
+const freshDraft = () => ({ quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } });
 
-export function createMotionComposer({ escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), toast = () => {} } = {}) {
-  const esc = escapeHtml;
-  const words = () => WORDS[getLocale?.() === 'ko' ? 'ko' : 'en'];
-  const tr = (key, values = {}) => String(words()[key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
-  let host = null, timer = null, controller = null;
-  const state = { env: '', catalog: null, draft: load(), base: null, ref: null, look: null, job: null, jobs: [], view: 'pair', picker: null, busy: false, error: '' };
+export function createMotionComposer({ escapeHtml, toast = () => {}, navigate = () => {}, workStore } = {}) {
+  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`));
+  const lang = () => getLocale?.() === 'ko' ? 'ko' : 'en';
+  const tr = (key, values = {}) => String(WORDS[lang()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
+  let host = null, timer = null, catalogTimer = null, controller = null, lastHtml = {};
+  const state = { env: '', catalog: null, draft: freshDraft(), base: null, ref: null, look: null, refLook: null, job: null, view: 'pair', picker: null, busy: false, error: '', loop: true, playing: true };
 
-  function load() {
-    const fallback = { quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } };
-    try { const saved = JSON.parse(localStorage.getItem(STORAGE) || 'null'); return saved && typeof saved === 'object' ? { ...fallback, ...saved, options: { ...fallback.options, ...(saved.options || {}) } } : fallback; } catch { return fallback; }
+  // --- works: the same tabs, rename and duplicate as the other Create screens ------------------------------------------
+  const settled = value => value && !value.loading && !value.error ? value : null;
+  const snapshot = () => JSON.parse(JSON.stringify({ draft: state.draft, base: state.base, ref: state.ref, look: settled(state.look), refLook: settled(state.refLook), jobId: state.job?.id || '', view: state.view }));
+  async function applySnapshot(value = {}) {
+    clearTimeout(timer);
+    state.draft = { ...freshDraft(), ...(value.draft || {}), options: { ...freshDraft().options, ...(value.draft?.options || {}) } };
+    state.base = value.base || null; state.ref = value.ref || null; state.look = value.look || null; state.refLook = value.refLook || null; state.view = value.view === 'single' ? 'single' : 'pair';
+    state.job = null; state.error = ''; state.picker = null;
+    if (value.jobId && state.env) { try { state.job = await api(route(`jobs/${value.jobId}`)); } catch { state.job = null; } if (['queued', 'running'].includes(state.job?.status)) poll(); }
+    paint();
+    if (state.base && !state.look && state.catalog?.ready) lookAtBase();
+    if (state.ref && !state.refLook && state.catalog?.ready) lookAtRef();
   }
-  function keep() { try { localStorage.setItem(STORAGE, JSON.stringify({ ...state.draft, base: state.base, ref: state.ref })); } catch { /* Only a convenience. */ } }
+  const workSession = createComposerWorkSession({ kind: 'motion', store: workStore, toast, getSnapshot: snapshot, applySnapshot, createSnapshot: () => ({ draft: freshDraft() }),
+    deferEmptyWork: true, hasAuthoredContent: value => Boolean(value.base || value.ref || value.jobId || value.draft?.prompt), isBusy: () => state.busy,
+    onLastClose: () => workSession.createWork({ snapshot: { draft: freshDraft() }, transient: true }), onChange: () => paint() });
+  const edited = () => { try { workSession.capture({ userEdit: true }); } catch { /* The work bar shows its own state. */ } };
+  const title = () => { const works = workSession.getState(), id = workSession.getActiveId(); return works.items.find(item => item.id === id)?.title || tr('untitled'); };
+
   async function api(url, { method = 'GET', body, signal } = {}) {
     const response = await fetch(url, { method, signal: signal || controller?.signal, headers: { 'x-awiw-request': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const data = await response.json().catch(() => ({}));
@@ -95,168 +127,198 @@ export function createMotionComposer({ escapeHtml = value => String(value ?? '')
     return data;
   }
   const route = rest => `/api/comfy/environments/${encodeURIComponent(state.env)}/motion/${rest}`;
-  const badge = (key, extra = '') => { const [label, tone] = BADGE[key] || [key, '']; return `<span class="cmo-badge ${tone}"><i></i>${esc(tr(label))}${extra}</span>`; };
-  const clock = seconds => { const ko = getLocale?.() === 'ko', m = Math.floor(seconds / 60), r = Math.round(seconds % 60); return m ? (ko ? `${m}분 ${r}초` : `${m}m ${r}s`) : (ko ? `${r}초` : `${r}s`); };
+  const badge = key => { const [label, tone] = BADGE[key] || [key, '']; return `<span class="cmo-badge ${tone}"><i></i>${esc(tr(label))}</span>`; };
+  const clock = seconds => { const s = Math.max(0, Math.round(seconds)); const m = Math.floor(s / 60), r = s % 60; return m ? (r ? tr('minSec', { m, s: r }) : tr('min', { n: m })) : tr('secOnly', { s }); };
+  const timeText = seconds => { const s = Math.max(0, Number(seconds) || 0); return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
 
-  // While ComfyUI is starting, look again every few seconds.
-  let catalogTimer = null;
   async function refreshCatalog() {
     clearTimeout(catalogTimer);
     try { state.catalog = await api(route('catalog')); } catch (error) { state.catalog = { ready: false, reason: error.message }; }
-    if (!state.catalog?.ready && host) catalogTimer = setTimeout(async () => { await refreshCatalog(); paint(); if (state.catalog?.ready && state.base && !state.look) lookAtBase(); }, 5000);
+    if (!state.catalog?.ready && host) catalogTimer = setTimeout(async () => { await refreshCatalog(); paint(); if (state.catalog?.ready) { if (state.base && !state.look) lookAtBase(); if (state.ref && !state.refLook) lookAtRef(); } }, 5000);
   }
   async function findEnvironment() {
-    const data = await api('/api/comfy/environments');
-    const rows = (data.items || data.environments || data || []);
-    const list = Array.isArray(rows) ? rows : [];
+    const data = await api('/api/comfy/environments'), list = Array.isArray(data.items) ? data.items : [];
     const preferred = list.find(row => row.currentForNewWork) || list.find(row => row.defaultForNewWork) || list.find(row => row.connection === 'connected') || list[0];
     state.env = preferred?.id || '';
-    if (!state.env) return;
-    await refreshCatalog();
-    try { state.jobs = (await api(route('jobs'))).items || []; } catch { state.jobs = []; }
-    const running = state.jobs.find(job => ['queued', 'running'].includes(job.status));
-    state.job = running || state.jobs[0] || null;
-    if (running) poll();
+    if (state.env) await refreshCatalog();
   }
 
-  // --- painting -----------------------------------------------------------------------------------------------------
+  // --- painting: each region is replaced only when its markup changed, so playing videos keep playing ----------------
+  function region(name, html) {
+    const element = host?.querySelector(`[data-cmo-region="${name}"]`); if (!element) return;
+    if (lastHtml[name] === html) return; lastHtml[name] = html; element.innerHTML = html;
+    if (name === 'stage') bindPlayers();
+  }
   function paint() {
     if (!host) return;
-    const d = state.draft, job = state.job, cat = state.catalog;
-    const ready = Boolean(cat?.ready), working = ['queued', 'running'].includes(job?.status);
-    const pieces = motionPieces(d.seconds), estimate = estimateSeconds(d.seconds, d.quality);
-    host.innerHTML = `<div class="cmo">
-      <header class="cmo-head"><h1>${esc(tr('title'))}</h1><p>${esc(tr('lead'))}</p></header>
-      <div class="cmo-body">
-        <main class="cmo-main">
-          <div class="cmo-inputs">${baseCard()}${refCard()}</div>
-          <div class="cmo-result">${stage()}${steps()}</div>
-          <div class="cmo-bar"><label><textarea data-prompt maxlength="2000" placeholder="${esc(tr('prompt'))}">${esc(d.prompt)}</textarea></label>
-            ${working ? `<button class="cmo-btn" data-act="stop">${esc(tr('stop'))}</button>` : ''}
-            <button class="cmo-make" data-act="make" ${!ready || working || state.busy ? 'disabled' : ''}>${esc(working ? tr('making') : tr('make'))}</button></div>
-          ${state.error ? `<p class="cmo-error" role="alert">${esc(state.error)}</p>` : ''}
-        </main>
-        <aside class="cmo-side">
-          <section><h4>${esc(tr('engine'))} <span class="cmo-ready ${ready ? '' : 'off'}">${esc(ready ? tr('ready') : tr('notReady'))}</span></h4>
-            <div class="cmo-field">SCAIL-2 · ${esc(/fp8/i.test(cat?.models?.model || 'fp8') ? 'fp8' : 'fp16')}</div>
-            ${!ready && cat?.reason ? `<p class="cmo-muted">${esc(cat.reason)}</p>` : ''}
-            <label class="cmo-label">${esc(tr('mode'))}</label>${seg('quality', [['fast', tr('fast')], ['quality', tr('quality')]], d.quality)}</section>
-          <section><h4>${esc(tr('size'))}</h4><label class="cmo-label">${esc(tr('orientation'))}</label>${seg('orientation', [['portrait', tr('portrait')], ['landscape', tr('landscape')], ['square', tr('square')]], d.orientation)}
-            <div class="cmo-two"><label>${esc(tr('width'))}<input type="number" step="32" min="256" max="1280" data-num="width" value="${d.width}"></label><label>${esc(tr('height'))}<input type="number" step="32" min="256" max="1280" data-num="height" value="${d.height}"></label></div></section>
-          <section><h4>${esc(tr('auto'))}</h4>${toggle('frame', tr('oFrame'), tr('oFrameHint'))}${toggle('faces', tr('oFaces'), tr('oFacesHint'))}${toggle('neighbors', tr('oNeighbors'), tr('oNeighborsHint'))}${toggle('sound', tr('oSound'), tr('oSoundHint'))}</section>
-          <section><h4>${esc(tr('estimate'))}</h4><div class="cmo-est">${esc(tr('estimateText', { n: pieces, m: clock(estimate) }))}</div></section>
-          <section><h4>${esc(tr('save'))}</h4><p class="cmo-muted">${esc(tr('saveText'))}</p></section>
-          ${historyList()}
-        </aside>
-      </div>
-      ${state.picker ? picker() : ''}
-    </div>`;
+    if (!host.querySelector('[data-cmo-root]')) {
+      lastHtml = {};
+      host.innerHTML = `<section class="cmo" data-cmo-root><div class="cmo-workbar" data-cmo-workbar></div>
+        <div class="cmo-body"><main class="cmo-main"><div class="cmo-inputs"><section class="cmo-card cmo-base" data-cmo-region="base"></section><section class="cmo-card cmo-ref" data-cmo-region="ref"></section></div>
+          <div class="cmo-result"><section class="cmo-stage" data-cmo-region="stage"></section><section class="cmo-steps" data-cmo-region="steps"></section></div>
+          <div class="cmo-bar" data-cmo-region="bar"></div></main>
+        <aside class="cmo-side" data-cmo-region="side"></aside></div><div data-cmo-region="picker"></div></section>`;
+    }
+    const bar = host.querySelector('[data-cmo-workbar]');
+    if (!bar.firstElementChild) bar.innerHTML = workSession.render(); else workSession.paint();
+    region('base', baseCard()); region('ref', refCard()); region('stage', stage()); region('steps', steps()); region('bar', promptBar()); region('side', side()); region('picker', state.picker ? picker() : '');
   }
-  const seg = (name, items, value) => `<div class="cmo-seg" role="radiogroup">${items.map(([id, label]) => `<button type="button" role="radio" aria-checked="${id === value}" class="${id === value ? 'on' : ''}" data-seg="${name}" data-value="${id}">${esc(label)}</button>`).join('')}</div>`;
-  const toggle = (name, label, hint) => `<label class="cmo-toggle"><input type="checkbox" data-opt="${name}" ${state.draft.options[name] ? 'checked' : ''}><span class="cmo-switch"></span><span><b>${esc(label)}</b><small>${esc(hint)}</small></span></label>`;
-  const sourceButtons = kind => `<div class="cmo-acts"><button class="cmo-btn" data-pick="${kind}" data-tab="assets">${esc(tr('assets'))}</button><button class="cmo-btn" data-pick="${kind}" data-tab="computer">${esc(tr('computer'))}</button>${kind === 'ref' ? `<button class="cmo-btn primary" data-pick="ref" data-tab="search">${esc(tr('search'))}</button>` : ''}</div>`;
 
   function baseCard() {
     const base = state.base, look = state.look;
-    const badges = look?.loading ? `<span class="cmo-muted">${esc(tr('looking'))}</span>` : look?.error ? `<span class="cmo-badge bad"><i></i>${esc(look.error)}</span>` : look ? [...look.badges.map(key => badge(key)), look.framing ? `<span class="cmo-badge"><i></i>${esc(tr('framing'))} · ${esc(tr(look.framing))}</span>` : ''].join('') : '';
-    return `<section class="cmo-card"><div class="cmo-ch"><h3>${esc(tr('base'))}</h3><span>${esc(tr('baseHint'))}</span>${sourceButtons('base')}</div>
-      ${base ? `<div class="cmo-row"><img class="cmo-ph" src="${esc(base.url)}" alt=""><div class="cmo-meta"><div class="cmo-kv">${esc(base.name || '')}</div><div class="cmo-badges">${badges}</div></div></div>`
-        : `<button class="cmo-empty" data-pick="base" data-tab="assets">${esc(tr('chooseBase'))}</button>`}</section>`;
+    const head = `<div class="cmo-ch"><h3>${esc(tr('base'))}</h3><span class="cmo-sub">${esc(tr('baseHint'))}</span><div class="cmo-acts">${base ? `<button type="button" class="cmo-btn" data-pick="base" data-tab="assets">${esc(tr('change'))}</button>` : ''}</div></div>`;
+    if (!base) return head + `<div class="cmo-row"><button type="button" class="cmo-ph cmo-ph-empty" data-pick="base" data-tab="assets">${esc(tr('chooseBase'))}</button><div class="cmo-meta"><div class="cmo-actline"><button type="button" class="cmo-btn" data-pick="base" data-tab="assets">${esc(tr('assets'))}</button><button type="button" class="cmo-btn" data-pick="base" data-tab="computer">${esc(tr('computer'))}</button></div><p class="cmo-note">${esc(tr('baseNote'))}</p></div></div>`;
+    const badges = look?.loading ? `<span class="cmo-muted">${esc(tr('looking'))}</span>` : look?.error ? `<span class="cmo-badge bad"><i></i>${esc(look.error)}</span>` : look ? look.badges.map(key => `<div>${badge(key)}</div>`).join('') : '';
+    return head + `<div class="cmo-row"><img class="cmo-ph" src="${esc(base.url)}" alt="">
+      <div class="cmo-meta"><div class="cmo-kv">${esc(tr('source'))} <b>${esc(tr(base.from === 'computer' ? 'fromComputer' : 'fromAsset', { name: base.name || '' }))}</b></div>
+        <div class="cmo-kv">${esc(tr('framing'))} <b>${look?.framing ? esc(tr(look.framing)) : '–'}</b></div>
+        <div class="cmo-kv">${esc(tr('size'))} <b>${base.width ? `${base.width} × ${base.height}` : '–'}</b></div>
+        <div class="cmo-badgecol">${badges}</div>
+        <p class="cmo-note">${esc(tr('baseNote'))}</p></div></div>`;
   }
   function refCard() {
-    const ref = state.ref, d = state.draft;
-    if (!ref) return `<section class="cmo-card"><div class="cmo-ch"><h3>${esc(tr('ref'))}</h3><span>${esc(tr('refHint'))}</span>${sourceButtons('ref')}</div><button class="cmo-empty" data-pick="ref" data-tab="search">${esc(tr('chooseRef'))}</button></section>`;
-    const duration = ref.duration || 0, max = Math.max(0, duration - 0.5), end = Math.min(duration || d.start + d.seconds, d.start + d.seconds);
-    const left = duration ? d.start / duration * 100 : 0, width = duration ? (end - d.start) / duration * 100 : 100;
-    const src = ref.source;
-    return `<section class="cmo-card"><div class="cmo-ch"><h3>${esc(tr('ref'))}</h3><span>${esc(tr('refHint'))}</span>${sourceButtons('ref')}</div>
-      <div class="cmo-row"><video class="cmo-ph" src="${esc(ref.url)}" muted loop autoplay playsinline data-refvideo></video>
-        <div class="cmo-meta"><div class="cmo-kv">${esc(ref.name || '')}${duration ? ` · ${duration.toFixed(1)}${esc(tr('seconds'))}` : ''}${ref.width ? ` · ${ref.width}×${ref.height}` : ''}</div>
-          <div class="cmo-range"><div class="cmo-track"><div class="cmo-sel" style="left:${left}%;width:${width}%"><span>${esc(tr('range'))} ${d.start.toFixed(1)} ~ ${end.toFixed(1)}${esc(tr('seconds'))}</span></div></div>
-            <div class="cmo-two"><label>${esc(tr('start'))}<input type="range" min="0" max="${max.toFixed(1)}" step="0.1" value="${d.start}" data-num="start"></label>
-              <label>${esc(tr('length'))} <b>${d.seconds.toFixed(1)}${esc(tr('seconds'))} · ${Math.round(d.seconds * FPS)} ${esc(tr('frames'))}</b><input type="range" min="3.4" max="30" step="0.1" value="${d.seconds}" data-num="seconds"></label></div></div>
-          ${ref.badges?.length ? `<div class="cmo-badges">${ref.badges.map(key => badge(key)).join('')}</div>` : ''}
-          ${src ? `<p class="cmo-src">${esc(tr('from'))} ${esc(src.site)} #${esc(src.id)}${src.author ? ` · ${esc(tr('by'))} ${esc(src.author)}` : ''} · ${esc(src.license)}${src.page ? ` · <a href="${esc(src.page)}" target="_blank" rel="noopener noreferrer">${esc(tr('page'))}</a>` : ''}</p>` : ''}</div></div></section>`;
+    const ref = state.ref, d = state.draft, look = state.refLook;
+    const head = `<div class="cmo-ch"><h3>${esc(tr('ref'))}</h3><span class="cmo-sub">${esc(tr('refHint'))}</span><div class="cmo-acts"><button type="button" class="cmo-btn" data-pick="ref" data-tab="assets">${esc(tr('assets'))}</button><button type="button" class="cmo-btn" data-pick="ref" data-tab="computer">${esc(tr('computer'))}</button><button type="button" class="cmo-btn primary" data-pick="ref" data-tab="search">${esc(tr('search'))}</button></div></div>`;
+    if (!ref) return head + `<div class="cmo-refrow"><button type="button" class="cmo-ph cmo-ph-empty" data-pick="ref" data-tab="search">${esc(tr('chooseRef'))}</button><div class="cmo-refcol"><div class="cmo-strip cmo-strip-empty"></div></div></div>`;
+    const duration = ref.duration || look?.duration || 0, seconds = motionFrames(d.seconds) / FPS, end = Math.min(duration || d.start + seconds, d.start + seconds);
+    const left = duration ? d.start / duration * 100 : 0, width = duration ? Math.max(2, (end - d.start) / duration * 100) : 100;
+    const marks = duration ? Math.min(8, Math.max(1, Math.floor(duration))) : 0;
+    const ticks = Array.from({ length: marks ? marks + 1 : 0 }, (_, index) => Math.round(index * duration / marks * 10) / 10);
+    const info = [ref.name, duration ? `${duration.toFixed(1)}${tr('sec')}` : '', ref.width ? `${ref.width}×${ref.height}` : '', look?.fps ? `${Math.round(look.fps)}fps` : ''].filter(Boolean).join(' · ');
+    const compare = state.look?.framing && look?.framing && FRAMING_ORDER.indexOf(look.framing) > FRAMING_ORDER.indexOf(state.look.framing) ? `<span class="cmo-badge warn"><i></i>${esc(tr('wider'))}</span>` : '';
+    const badges = look?.loading ? `<span class="cmo-muted">${esc(tr('lookingRef'))}</span>` : (look?.badges || []).filter(key => SHOWN.includes(key)).map(badge).join('') + compare;
+    const src = ref.source, site = { pixabay: 'Pixabay', coverr: 'Coverr', pexels: 'Pexels' }[src?.site] || src?.site;
+    return head + `<div class="cmo-refrow"><video class="cmo-ph" src="${esc(ref.url)}" muted loop autoplay playsinline data-refvideo></video>
+      <div class="cmo-refcol"><div class="cmo-kv">${esc(tr('video'))} <b>${esc(info)}</b></div>
+        <div class="cmo-strip" data-strip><img src="${esc(route(`strip/${encodeURIComponent(ref.id)}`))}" alt="" draggable="false"><div class="cmo-sel" style="left:${left}%;width:${width}%" data-sel><span>${esc(tr('used', { a: d.start.toFixed(1), b: end.toFixed(1) }))}</span></div></div>
+        <div class="cmo-ruler">${ticks.map((tick, index) => `<span>${index === 0 ? '0s' : index === ticks.length - 1 ? `${tick}s` : tick}</span>`).join('')}</div>
+        <div class="cmo-badges">${badges}</div>
+        ${src ? `<p class="cmo-src">${esc(tr('sourceLine', { site, id: src.id }))}${src.author ? ` · ${esc(tr('uploader', { name: src.author }))}` : ''} · ${esc(src.license || '')}${src.page ? ` · <a href="${esc(src.page)}" target="_blank" rel="noopener noreferrer">${esc(tr('page'))}</a>` : ''}</p>` : ''}</div></div>`;
   }
   function stage() {
-    const job = state.job;
-    if (!job) return `<section class="cmo-stage"><div class="cmo-ch"><h3>${esc(tr('result'))}</h3></div><p class="cmo-empty-text">${esc(tr('empty'))}</p></section>`;
+    const job = state.job, single = state.view === 'single';
+    const head = `<div class="cmo-ch"><h3>${esc(tr('result'))}</h3><span class="cmo-sub">${esc(single ? tr('resultOnlyHint') : tr('resultHint'))}</span><div class="cmo-acts">
+      <button type="button" class="cmo-btn ${!single ? 'on' : ''}" data-view="pair">${esc(tr('pair'))}</button><button type="button" class="cmo-btn ${single ? 'on' : ''}" data-view="single">${esc(tr('single'))}</button>
+      <button type="button" class="cmo-btn" data-act="save-asset" ${job?.status === 'done' ? '' : 'disabled'}>${esc(tr('saveAsset'))}</button></div></div>`;
+    if (!job) return head + `<div class="cmo-pair"><p class="cmo-empty-text">${esc(tr('empty'))}</p></div>`;
     const took = job.startedAt && job.finishedAt ? (Date.parse(job.finishedAt) - Date.parse(job.startedAt)) / 1000 : 0;
-    const result = job.status === 'done' ? `<figure><video src="${esc(route(`jobs/${job.id}/file`))}" controls loop autoplay muted playsinline class="big" data-sync></video><figcaption>${esc(job.title)} · ${job.result?.seconds ?? ''}${esc(tr('seconds'))}${took ? ' · ' + esc(tr('took', { t: clock(took) })) : ''}</figcaption></figure>`
-      : `<figure class="cmo-wait"><div>${esc(job.status === 'failed' ? (job.error || tr('failed')) : job.status === 'stopped' ? tr('stop') : tr('making'))}</div></figure>`;
-    const prepared = job.prepared && state.view === 'pair' ? `<figure><video src="${esc(route(`jobs/${job.id}/prepared`))}" loop autoplay muted playsinline data-sync></video><figcaption>${esc(tr('ref'))}</figcaption></figure>` : '';
+    const refSrc = job.prepared ? route(`jobs/${job.id}/prepared`) : state.ref?.url;
+    const refFigure = single || !refSrc ? '' : `<figure><video src="${esc(refSrc)}" muted loop playsinline data-player="ref"></video><figcaption>${esc(job.prepared ? tr('refCaptionDone') : tr('refCaption'))}</figcaption></figure>`;
+    const running = ['queued', 'running'].includes(job.status), stepName = job.steps?.find(row => row.status === 'running')?.id;
+    const resultFigure = job.status === 'done'
+      ? `<figure><video class="big" src="${esc(route(`jobs/${job.id}/file`))}" muted loop playsinline data-player="result"></video><figcaption>${esc(tr('resultCaption', { s: job.result?.seconds ?? '', t: clock(took) }))}</figcaption></figure>`
+      : `<figure><div class="cmo-wait big">${running ? `<i class="cmo-spin"></i>${esc(tr('making', { step: stepName ? '· ' + tr({ analyze: 's1', prepare: 's3', generate: 's6' }[stepName] || 's6') : '' }))}` : esc(job.status === 'stopped' ? tr('stopped') : (job.error || tr('failed')))}</div><figcaption>&nbsp;</figcaption></figure>`;
     const warnings = (job.warnings || []).map(key => `<span class="cmo-badge warn"><i></i>${esc(tr('w' + key[0].toUpperCase() + key.slice(1)))}</span>`).join('');
-    return `<section class="cmo-stage"><div class="cmo-ch"><h3>${esc(tr('result'))}</h3><span>${esc(tr('resultHint'))}</span>
-      <div class="cmo-acts">${seg('view', [['pair', tr('sideBySide')], ['single', tr('resultOnly')]], state.view)}</div></div>
-      <div class="cmo-pair">${prepared}${result}</div>${warnings ? `<div class="cmo-badges">${warnings}</div>` : ''}</section>`;
+    const controls = job.status === 'done' ? `<div class="cmo-ctrl"><button type="button" data-act="play">${state.playing ? '❚❚ ' + esc(tr('pause')) : '▶ ' + esc(tr('play'))}</button><span>·</span><span data-time>0:00.0 / ${timeText(job.result?.seconds)}</span><span>·</span><button type="button" data-act="loop" class="${state.loop ? 'on' : ''}">${esc(tr('loop'))}</button></div>` : '';
+    return head + `<div class="cmo-pair">${refFigure}${resultFigure}</div>${warnings ? `<div class="cmo-badges cmo-center">${warnings}</div>` : ''}${controls}`;
+  }
+  // The two videos play as one: the result leads and the reference follows it.
+  function bindPlayers() {
+    const result = host.querySelector('[data-player="result"]'), ref = host.querySelector('[data-player="ref"]');
+    for (const video of [result, ref]) if (video) { video.loop = state.loop; if (state.playing) video.play().catch(() => {}); }
+    if (!result) return;
+    result.addEventListener('timeupdate', () => {
+      const label = host?.querySelector('[data-time]'); if (label) label.textContent = `${timeText(result.currentTime)} / ${timeText(result.duration)}`;
+      if (ref && Math.abs(ref.currentTime - result.currentTime) > 0.15 && ref.duration >= result.currentTime) ref.currentTime = result.currentTime;
+    });
+    result.addEventListener('ended', () => { ref?.pause(); state.playing = false; const button = host?.querySelector('[data-act="play"]'); if (button) button.textContent = '▶ ' + tr('play'); });
   }
   function steps() {
-    const job = state.job, a = job?.analysis, step = id => job?.steps?.find(row => row.id === id)?.status || 'waiting';
-    const took = id => { const row = job?.steps?.find(item => item.id === id); return row?.startedAt && row?.finishedAt ? clock((Date.parse(row.finishedAt) - Date.parse(row.startedAt)) / 1000) : ''; };
-    const analyze = step('analyze'), generate = step('generate'), pieces = job?.result?.pieces || job?.steps?.find(row => row.id === 'generate')?.detail?.pieces || motionPieces(state.draft.seconds);
-    const row = (status, label, note, ai, time = '') => `<li class="cmo-st ${status}"><i></i><div><b>${esc(label)}${ai ? `<em>${esc(tr('localAi'))}</em>` : ''}</b>${note ? `<p>${esc(note)}</p>` : ''}</div><span>${esc(time || tr(status === 'waiting' ? 'wait' : status))}</span></li>`;
-    const face = a?.baseFace ? tr('faceShare', { p: Math.round(a.baseFace.h * 100) }) : '';
-    const rows = !job ? [] : [
-      row(analyze, tr('sBase'), a ? (a.basePerson ? tr('bSolo') : tr('noPerson')) : '', true, took('analyze')),
-      row(analyze === 'done' ? ((job.warnings || []).includes('faceSmall') ? 'warn' : 'done') : analyze, tr('sFace'), face, false, '-'),
-      row(!job.options?.frame ? 'skipped' : step('prepare') === 'done' ? 'done' : analyze === 'running' ? 'running' : step('prepare'), tr('sFrame'), job.crop ? tr('cropNote', { w: job.crop.w, h: job.crop.h, by: tr(job.crop.by === 'face' ? 'byFace' : 'byPerson') }) + (job.crop.follows ? tr('follows') : '') : step('prepare') === 'done' ? tr('noCrop') : '', true),
-      row(!job.options?.faces ? 'skipped' : job.facesBlurred ? 'done' : (job.warnings || []).includes('faceBlurFailed') ? 'warn' : step('prepare') === 'done' ? 'skipped' : step('prepare'), tr('sBlur'), job.facesBlurred ? tr('blurNote') : '', true),
-      row(generate, tr('sTrack'), '', true),
-      row(generate, tr('sMake'), `SCAIL-2 · ${job.quality === 'quality' ? tr('quality') : tr('fast')}`, false, took('generate')),
-      row(pieces > 1 ? generate : 'skipped', tr('sJoin'), pieces > 1 ? tr('joinNote', { n: pieces }) : tr('oneNote'), false),
+    const job = state.job, a = job?.analysis || {}, t = job?.timings || {}, stepOf = id => job?.steps?.find(row => row.id === id)?.status || 'wait';
+    const s = { analyze: stepOf('analyze'), prepare: stepOf('prepare'), generate: stepOf('generate') };
+    const icon = status => ({ done: 'done', running: 'run', failed: 'bad', skipped: 'skip', skip: 'skip', warn: 'warn', waiting: 'wait', wait: 'wait' })[status] || 'wait';
+    const row = (status, label, note, ai, time) => `<div class="cmo-st ${icon(status)}"><span class="i"></span><div><b>${esc(label)}${ai ? `<em>${esc(tr('localAi'))}</em>` : ''}</b>${note ? `<p>${esc(note)}</p>` : ''}</div><span class="t">${esc(time || (['done', 'skip', 'skipped', 'warn'].includes(status) ? '-' : ''))}</span></div>`;
+    const pieces = job?.result?.pieces || job?.steps?.find(item => item.id === 'generate')?.detail?.pieces || motionPieces(state.draft.seconds);
+    const generate = job?.steps?.find(item => item.id === 'generate'), genTime = generate?.startedAt && generate?.finishedAt ? (Date.parse(generate.finishedAt) - Date.parse(generate.startedAt)) / 1000 : 0;
+    const people = state.refLook?.people || (a.others ? 2 : 1);
+    const face = a.baseFace || state.look?.face, facePct = face ? Math.round(face.h * 100) : 0, faceSmall = face && face.h < 0.07;
+    const lookDone = Boolean(settled(state.look)), frameOn = job ? job.options?.frame : state.draft.options.frame, facesOn = job ? job.options?.faces : state.draft.options.faces;
+    const frameNote = !job ? '' : !frameOn ? tr('s3off') : job.crop
+      ? (a.refFraming && a.baseFraming && a.refFraming !== a.baseFraming ? tr('s3n', { from: tr(a.refFraming), to: tr(a.baseFraming) }) + (job.crop.follows ? tr('s3follow') : '') : tr('s3same')) + ' · ' + tr(a.others ? 'others' : 'noOthers') : '';
+    const rows = [
+      row(job ? s.analyze : lookDone ? 'done' : 'wait', tr('s1'), lookDone || a.basePerson ? tr('s1n', { n: 1 }) : '', true, t.analyze ? clock(t.analyze) : ''),
+      row(face ? (faceSmall ? 'warn' : 'done') : 'wait', tr('s2'), face ? tr('s2n', { p: facePct, v: tr(faceSmall ? 'small' : 'enough') }) : '', false, ''),
+      row(!frameOn ? 'skip' : !job ? 'wait' : job.crop || s.prepare === 'done' ? 'done' : s.analyze === 'done' ? 'running' : 'wait', tr('s3'), frameNote, true, t.frame ? clock(t.frame) : ''),
+      row(!facesOn ? 'skip' : !job ? 'wait' : job.facesBlurred ? 'done' : s.prepare === 'done' ? 'skip' : s.analyze === 'done' ? 'running' : 'wait', tr('s4'),
+        !job ? '' : job.facesBlurred ? tr('s4n', { n: a.blurFrames ?? 0, total: a.totalFrames ?? 0 }) : s.prepare === 'done' && facesOn ? tr('s4none') : '', true, t.blur ? clock(t.blur) : ''),
+      row(job ? s.generate : 'wait', tr('s5'), job && s.generate !== 'wait' ? tr('s5n', { n: people }) : '', true, ''),
+      row(job ? s.generate : 'wait', tr('s6'), tr('s6n', { mode: tr((job?.quality || state.draft.quality) === 'quality' ? 'qualityMode' : 'fastMode') }), false, genTime ? clock(genTime) : ''),
+      row(job && pieces > 1 ? s.generate : 'wait', tr('s7'), pieces > 1 ? tr('s7many', { n: pieces }) : tr('s7n'), false, ''),
     ];
-    return `<details class="cmo-steps" open data-steps><summary><h3>${esc(tr('steps'))}</h3><span>${esc(tr('stepsHint'))}</span></summary><ol>${rows.join('') || `<li class="cmo-muted">${esc(tr('empty'))}</li>`}</ol></details>`;
+    return `<h3>${esc(tr('steps'))}</h3><div class="cmo-sub cmo-stepsub">${esc(tr('stepsHint', { ai: '\u0000' })).replace('\u0000', `<span class="cmo-ai">${esc(tr('localAi'))}</span>`)}</div>${rows.join('')}`;
   }
-  function historyList() {
-    const done = state.jobs.filter(job => job.status === 'done').slice(0, 8);
-    if (!done.length) return '';
-    return `<section><h4>${esc(tr('history'))}</h4><div class="cmo-history">${done.map(job => `<button type="button" data-job="${esc(job.id)}" class="${job.id === state.job?.id ? 'on' : ''}">${esc(job.title)}<small>${esc(new Date(job.createdAt).toLocaleString())}</small></button>`).join('')}</div></section>`;
+  function promptBar() {
+    const running = ['queued', 'running'].includes(state.job?.status), ready = Boolean(state.catalog?.ready);
+    return `<div class="cmo-barin"><textarea data-prompt maxlength="2000" placeholder="${esc(tr('prompt'))}">${esc(state.draft.prompt)}</textarea><div class="cmo-hint">${esc(tr('hint'))}${state.error ? ` · <span class="cmo-error">${esc(state.error)}</span>` : ''}</div></div>
+      <div class="cmo-baracts">${running ? `<button type="button" class="cmo-btn" data-act="stop">${esc(tr('stop'))}</button>` : ''}<button type="button" class="cmo-make" data-act="make" ${!ready || running || state.busy ? 'disabled' : ''}>${esc(tr('make'))}</button></div>`;
+  }
+  function side() {
+    const d = state.draft, cat = state.catalog, ready = Boolean(cat?.ready), seconds = motionFrames(d.seconds) / FPS;
+    const seg = (name, items, value) => `<div class="cmo-seg">${items.map(([id, label]) => `<button type="button" class="${id === value ? 'on' : ''}" data-seg="${name}" data-value="${id}" aria-pressed="${id === value}">${esc(label)}</button>`).join('')}</div>`;
+    const toggle = (name, label, hint) => `<label class="cmo-tg"><input type="checkbox" data-opt="${name}" ${d.options[name] ? 'checked' : ''}><span class="cmo-sw"></span><span><b>${esc(label)}</b><small>${esc(hint)}</small></span></label>`;
+    const known = LENGTHS.some(value => Math.abs(value - d.seconds) < 0.05);
+    return `<div class="cmo-sec"><h4>${esc(tr('engine'))} <span class="cmo-ready ${ready ? '' : 'off'}">${esc(ready ? tr('ready') : tr('notReady'))}</span></h4>
+        <div class="cmo-f"><div class="cmo-inp">SCAIL-2 · ${/fp8/i.test(cat?.models?.model || 'fp8') ? 'fp8' : 'fp16'}</div></div>${!ready && cat?.reason ? `<p class="cmo-muted">${esc(cat.reason)}</p>` : ''}
+        <div class="cmo-f"><label>${esc(tr('mode'))}</label>${seg('quality', [['fast', tr('fast')], ['quality', tr('quality')]], d.quality)}</div></div>
+      <div class="cmo-sec"><h4>${esc(tr('sizeTitle'))}</h4>
+        <div class="cmo-f"><label>${esc(tr('direction'))}</label>${seg('orientation', [['portrait', tr('portrait')], ['landscape', tr('landscape')]], d.orientation)}</div>
+        <div class="cmo-two"><div class="cmo-f"><label>${esc(tr('width'))}</label><input class="cmo-inp" type="number" step="32" min="256" max="1280" data-num="width" value="${d.width}"></div><div class="cmo-f"><label>${esc(tr('height'))}</label><input class="cmo-inp" type="number" step="32" min="256" max="1280" data-num="height" value="${d.height}"></div></div>
+        <div class="cmo-two"><div class="cmo-f"><label>${esc(tr('length'))}</label><select class="cmo-inp" data-num="seconds">${LENGTHS.map(value => `<option value="${value}" ${Math.abs(value - d.seconds) < 0.05 ? 'selected' : ''}>${esc(tr('frames', { s: value.toFixed(1), f: motionFrames(value) }))}</option>`).join('')}${known ? '' : `<option selected value="${d.seconds}">${esc(tr('frames', { s: seconds.toFixed(1), f: motionFrames(d.seconds) }))}</option>`}</select></div>
+          <div class="cmo-f"><label>${esc(tr('fps'))}</label><div class="cmo-inp">24</div></div></div></div>
+      <div class="cmo-sec"><h4>${esc(tr('auto'))}</h4>${toggle('frame', tr('oFrame'), tr('oFrameHint'))}${toggle('faces', tr('oFaces'), tr('oFacesHint'))}${toggle('neighbors', tr('oNeighbors'), tr('oNeighborsHint'))}${toggle('sound', tr('oSound'), tr('oSoundHint'))}</div>
+      <div class="cmo-sec"><h4>${esc(tr('estimate'))}</h4><div class="cmo-est">${tr('estimateText', { one: esc(clock(estimateSeconds(3.4, d.quality))), s: seconds.toFixed(1), n: motionPieces(d.seconds), m: esc(clock(estimateSeconds(d.seconds, d.quality))) })}</div></div>
+      <div class="cmo-sec"><h4>${esc(tr('save'))}</h4><div class="cmo-f"><label>${esc(tr('format'))}</label><div class="cmo-inp">MP4</div></div><div class="cmo-f"><label>${esc(tr('folder'))}</label><div class="cmo-inp dim">${esc(tr('auto2'))}</div></div></div>`;
   }
 
   // --- the chooser: assets, this computer, stock search --------------------------------------------------------------
   function picker() {
-    const p = state.picker, kind = p.kind;
-    const tabs = [['assets', tr('assets')], ['computer', tr('computer')], ...(kind === 'ref' ? [['search', tr('search')]] : [])];
-    return `<div class="cmo-shade" data-act="close-picker"></div><div class="cmo-modal" role="dialog" aria-modal="true" aria-label="${esc(kind === 'ref' ? tr('pickTitle') : tr('pickBaseTitle'))}">
-      <header><h2>${esc(kind === 'ref' ? tr('pickTitle') : tr('pickBaseTitle'))}</h2><div class="cmo-tabs">${tabs.map(([id, label]) => `<button type="button" class="${p.tab === id ? 'on' : ''}" data-tab-switch="${id}">${esc(label)}</button>`).join('')}</div><button class="cmo-btn" data-act="close-picker">${esc(tr('close'))}</button></header>
+    const p = state.picker, kind = p.kind, tabs = [['assets', tr('assets')], ['computer', tr('computer')], ...(kind === 'ref' ? [['search', tr('search')]] : [])];
+    return `<div class="cmo-shade" data-act="close-picker"></div><div class="cmo-modal" role="dialog" aria-modal="true" aria-label="${esc(kind === 'ref' ? tr('pickRef') : tr('pickBase'))}">
+      <header class="cmo-mh"><h2>${esc(kind === 'ref' ? tr('pickRef') : tr('pickBase'))}</h2><div class="cmo-tabs">${tabs.map(([id, label]) => `<button type="button" class="${p.tab === id ? 'on' : ''}" data-tab-switch="${id}">${esc(label)}</button>`).join('')}</div><button type="button" class="cmo-x" data-act="close-picker" aria-label="${esc(tr('close'))}">✕</button></header>
       ${p.tab === 'assets' ? assetTab() : p.tab === 'computer' ? computerTab() : searchTab()}
-      ${p.error ? `<p class="cmo-error" role="alert">${esc(p.error)}</p>` : ''}
+      ${p.error ? `<p class="cmo-error cmo-pad">${esc(p.error)}</p>` : ''}
+      ${p.tab === 'search' ? `<footer class="cmo-mf"><span class="cmo-lic">${tr('footer')}</span><button type="button" class="cmo-btn primary" data-act="use-hit" ${p.chosen && !p.importing ? '' : 'disabled'}>${esc(p.importing ? tr('importing') : tr('use'))}</button></footer>` : ''}
     </div>`;
   }
   function assetTab() {
     const p = state.picker;
-    return `<div class="cmo-q"><input type="search" data-asset-query value="${esc(p.assetQuery || '')}" placeholder="${esc(tr('searchAssets'))}"><button class="cmo-btn" data-act="asset-search">${esc(tr('go'))}</button></div>
-      <div class="cmo-grid">${p.loading ? `<p class="cmo-muted">…</p>` : (p.assets || []).map(item => `<button type="button" class="cmo-it" data-asset="${esc(item.id)}"><img src="${esc(item.thumbnailUrl || '')}" alt="" loading="lazy"><span class="cmo-cr">${esc(item.name || item.file)}${item.duration ? ` · ${Number(item.duration).toFixed(1)}${esc(tr('seconds'))}` : ''}</span></button>`).join('') || `<p class="cmo-muted">${esc(tr('noItems'))}</p>`}</div>`;
+    return `<div class="cmo-q"><input class="cmo-inp" type="search" data-asset-query value="${esc(p.assetQuery || '')}" placeholder="${esc(tr('searchAssets'))}"></div>
+      <div class="cmo-grid">${p.loading ? `<p class="cmo-muted">${esc(tr('loading'))}</p>` : (p.assets || []).map(item => `<button type="button" class="cmo-it" data-asset="${esc(item.id)}"><img src="${esc(item.thumbnailUrl || '')}" alt="" loading="lazy"><span class="ib"><span class="cr">${esc(item.name || item.file)}${item.duration ? ` · ${Number(item.duration).toFixed(1)}${esc(tr('sec'))}` : ''}${item.width ? ` · ${item.width}×${item.height}` : ''}</span></span></button>`).join('') || `<p class="cmo-muted">${esc(tr('noItems'))}</p>`}</div>`;
   }
   function computerTab() {
     const kind = state.picker.kind;
     return `<div class="cmo-computer"><p>${esc(tr('pickComputer'))}</p><label class="cmo-btn primary">${esc(tr('pickFile'))}<input type="file" hidden data-file accept="${kind === 'ref' ? 'video/mp4,video/webm,video/quicktime' : 'image/png,image/jpeg,image/webp'}"></label>${state.picker.loading ? `<p class="cmo-muted">${esc(tr('importing'))}</p>` : ''}</div>`;
   }
   function searchTab() {
-    const p = state.picker, sites = p.sites || [], current = sites.find(row => row.id === p.site);
-    const chips = sites.map(row => `<button type="button" class="cmo-chip ${row.id === p.site ? 'on' : ''} ${row.manual || !row.configured ? 'lock' : ''}" data-site="${esc(row.id)}">${esc(row.label)}${row.manual ? '' : row.configured ? '' : ` · ${esc(tr('keyNeeded'))}`}</button>`).join('');
-    let body;
-    if (current?.manual) body = `<div class="cmo-computer"><p>${esc(tr('manual', { site: current.label }))}</p><a class="cmo-btn primary" href="${esc(current.home)}" target="_blank" rel="noopener noreferrer">${esc(tr('openSite'))}</a> <button class="cmo-btn" data-tab-switch="computer">${esc(tr('computer'))}</button></div>`;
-    else if (current && !current.configured) body = `<div class="cmo-computer"><p>${esc(tr('keyHelp', { site: current.label }))}</p><div class="cmo-q"><input type="password" autocomplete="off" data-key placeholder="API key"><button class="cmo-btn primary" data-act="save-key">${esc(tr('keySave'))}</button><a class="cmo-btn" href="${esc(current.keyUrl)}" target="_blank" rel="noopener noreferrer">${esc(tr('keyGet'))}</a></div></div>`;
-    else body = `<div class="cmo-grid">${p.loading ? `<p class="cmo-muted">…</p>` : (p.results || []).map(item => {
-      const scan = p.scans?.[`${item.site}:${item.id}`], badges = scan?.badges || [], out = p.filter && badges.some(key => BAD.has(key));
-      return `<button type="button" class="cmo-it ${p.chosen === item.id ? 'pick' : ''} ${out ? 'out' : ''}" data-hit="${esc(item.id)}"><img src="${esc(route(`stock/${item.site}/${item.id}/thumb`))}" alt="" loading="lazy">
-        <span class="cmo-badges">${[...badges, ...item.badges.filter(key => ['dance', 'long', 'short', 'vertical'].includes(key))].map(key => badge(key)).join('')}${p.filter && !scan ? `<span class="cmo-badge"><i></i>${esc(tr('checking'))}…</span>` : ''}</span>
-        <span class="cmo-cr">${esc(current?.label || item.site)} #${esc(item.id)}${item.author ? ` · ${esc(item.author)}` : ''} · ${item.duration}${esc(tr('seconds'))}<br>${esc(item.title)}</span></button>`;
-    }).join('') || `<p class="cmo-muted">${esc(p.searched ? tr('noItems') : '')}</p>`}</div>`;
-    return `<div class="cmo-q"><input type="search" data-stock-query value="${esc(p.query || '')}" placeholder="${esc(tr('query'))}"><button class="cmo-btn" data-act="stock-search">${esc(tr('go'))}</button>${chips}
-      <label class="cmo-chip ${p.filter ? 'on' : ''}"><input type="checkbox" hidden data-filter ${p.filter ? 'checked' : ''}>${esc(tr('filter'))}</label></div>${body}
-      <footer class="cmo-mf"><span>${esc(tr('license'))}</span><button class="cmo-btn primary" data-act="use-hit" ${p.chosen && !p.loading ? '' : 'disabled'}>${esc(p.importing ? tr('importing') : tr('useThis'))}</button></footer>`;
+    const p = state.picker, sites = (p.sites || []).filter(row => !row.manual);
+    const chips = sites.map(row => { const on = p.selected.includes(row.id) && row.configured; return `<button type="button" class="cmo-chip ${on ? 'on' : ''} ${row.configured ? '' : 'lock'}" data-site="${esc(row.id)}">${esc(row.label)}${row.configured ? '' : ` · ${esc(tr('keyNeeded'))}`}</button>`; }).join('');
+    const keySite = sites.find(row => row.id === p.keySite);
+    const keyPanel = !keySite ? '' : keySite.business ? `<div class="cmo-keyrow"><span>${esc(tr('business', { site: keySite.label }))}</span><a class="cmo-btn" href="${esc(keySite.keyUrl)}" target="_blank" rel="noopener noreferrer">${esc(tr('keyGet'))}</a></div>`
+      : `<div class="cmo-keyrow"><span>${esc(tr('keyHelp', { site: keySite.label }))}</span><input class="cmo-inp" type="password" autocomplete="off" data-key placeholder="API key"><button type="button" class="cmo-btn primary" data-act="save-key">${esc(tr('keySave'))}</button><a class="cmo-btn" href="${esc(keySite.keyUrl)}" target="_blank" rel="noopener noreferrer">${esc(tr('keyGet'))}</a></div>`;
+    const items = (p.results || []).filter(item => !p.orientation || (p.orientation === 'vertical' ? item.height > item.width : item.width >= item.height));
+    const grid = p.loading ? `<p class="cmo-muted">${esc(tr('loading'))}</p>` : items.map(item => {
+      const scan = p.scans[`${item.site}:${item.id}`], badges = (scan?.badges || []).filter(key => SHOWN.includes(key)), out = p.filter && badges.some(key => OUT.has(key));
+      const label = sites.find(row => row.id === item.site)?.label || item.site;
+      return `<button type="button" class="cmo-it ${p.chosen === `${item.site}:${item.id}` ? 'pick' : ''} ${out ? 'out' : ''}" data-hit="${esc(item.site)}:${esc(item.id)}"><img src="${esc(route(`stock/${item.site}/${item.id}/thumb`))}" alt="" loading="lazy">
+        <span class="ib"><span class="row">${badges.map(badge).join('')}${p.filter && !scan ? `<span class="cmo-badge"><i></i>${esc(tr('checking'))}…</span>` : ''}</span>
+        <span class="cr">${esc(label)} #${esc(item.id)}${item.author ? ` · ${esc(item.author)}` : ''} · ${item.duration}${esc(tr('sec'))}${out ? ` · ${esc(tr('out'))}` : ''}</span></span></button>`;
+    }).join('') || `<p class="cmo-muted">${esc(p.searched ? tr('noItems') : '')}</p>`;
+    return `<div class="cmo-q"><input class="cmo-inp" type="search" data-stock-query value="${esc(p.query || '')}" placeholder="${esc(tr('query'))}">${chips}
+      <button type="button" class="cmo-chip ${p.orientation === 'vertical' ? 'on' : ''}" data-orient="vertical">${esc(tr('vertical'))}</button><button type="button" class="cmo-chip ${p.orientation === 'horizontal' ? 'on' : ''}" data-orient="horizontal">${esc(tr('horizontal'))}</button>
+      <button type="button" class="cmo-chip ${p.filter ? 'on' : ''}" data-act="filter">${esc(tr('filter'))}</button></div>${keyPanel}<div class="cmo-grid">${grid}</div>`;
   }
 
   async function openPicker(kind, tab) {
-    state.picker = { kind, tab, assetQuery: '', assets: [], query: state.picker?.query || 'dance', site: 'pixabay', filter: true, scans: {}, results: [], error: '' };
+    const previous = state.picker || state.lastPicker;
+    state.picker = { kind, tab, assetQuery: '', assets: [], query: previous?.query || 'dance', selected: previous?.selected || [], filter: previous?.filter ?? true, orientation: previous?.orientation || '', scans: previous?.scans || {}, results: previous?.results || [], sites: previous?.sites, searched: previous?.searched, error: '' };
     paint(); await switchTab(tab);
   }
   async function switchTab(tab) {
     const p = state.picker; if (!p) return; p.tab = tab; p.error = '';
     if (tab === 'assets') await loadAssets();
-    if (tab === 'search' && !p.sites) { try { p.sites = (await api(route('stock/sites'))).items; const first = p.sites.find(row => row.configured); if (first) p.site = first.id; } catch (error) { p.error = error.message; } }
+    if (tab === 'search' && !p.sites) {
+      try { p.sites = (await api(route('stock/sites'))).items; if (!p.selected.length) p.selected = p.sites.filter(row => row.configured).map(row => row.id); } catch (error) { p.error = error.message; }
+    }
     paint();
   }
   async function loadAssets() {
@@ -271,7 +333,7 @@ export function createMotionComposer({ escapeHtml = value => String(value ?? '')
     p.loading = true; paint();
     try {
       const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { assetId: id, mediaType: p.kind === 'ref' ? 'video' : 'image' } });
-      choose(p.kind, { id: saved.id, name: item.name || item.file, url: saved.url || item.previewUrl, duration: item.duration, width: item.width, height: item.height });
+      choose(p.kind, { id: saved.id, from: 'assets', name: item.name || item.file, url: saved.url || item.previewUrl, duration: item.duration, width: saved.width || item.width, height: saved.height || item.height });
     } catch (error) { p.error = error.message; p.loading = false; paint(); }
   }
   async function useFile(file) {
@@ -279,19 +341,18 @@ export function createMotionComposer({ escapeHtml = value => String(value ?? '')
     try {
       const dataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
       const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { dataUrl, name: file.name, mediaType: p.kind === 'ref' ? 'video' : 'image' } });
-      const url = saved.url || URL.createObjectURL(file);
-      const meta = p.kind === 'ref' ? await videoMeta(url) : {};
-      choose(p.kind, { id: saved.id, name: file.name, url, ...meta });
+      choose(p.kind, { id: saved.id, from: 'computer', name: file.name, url: saved.url, width: saved.width, height: saved.height });
     } catch (error) { p.error = error.message; p.loading = false; paint(); }
   }
-  const videoMeta = url => new Promise(resolve => { const video = document.createElement('video'); video.preload = 'metadata'; video.muted = true; video.onloadedmetadata = () => resolve({ duration: video.duration, width: video.videoWidth, height: video.videoHeight }); video.onerror = () => resolve({}); video.src = url; });
   async function stockSearch() {
-    const p = state.picker; p.loading = true; p.chosen = null; p.searched = true; paint();
+    const p = state.picker, sites = (p.sites || []).filter(row => p.selected.includes(row.id) && row.configured);
+    p.loading = true; p.chosen = null; p.searched = true; paint();
     try {
-      const params = new URLSearchParams({ site: p.site, q: p.query || 'dance' });
-      const data = await api(route(`stock/search?${params}`));
-      // Dance first: the listing's own words are a first, cheap filter.
-      p.results = data.items.sort((a, b) => b.badges.includes('dance') - a.badges.includes('dance'));
+      const answers = await Promise.allSettled(sites.map(row => api(route(`stock/search?${new URLSearchParams({ site: row.id, q: p.query || 'dance' })}`))));
+      const lists = answers.filter(row => row.status === 'fulfilled').map(row => row.value.items.sort((a, b) => b.badges.includes('dance') - a.badges.includes('dance')));
+      // Sites take turns, so one site does not fill the first rows.
+      p.results = []; for (let index = 0; lists.some(list => list[index]); index++) for (const list of lists) if (list[index]) p.results.push(list[index]);
+      const failed = answers.find(row => row.status === 'rejected'); p.error = failed && !p.results.length ? failed.reason.message : '';
     } catch (error) { p.error = error.message; p.results = []; } finally { p.loading = false; paint(); }
     if (p.filter) scanResults();
   }
@@ -306,31 +367,39 @@ export function createMotionComposer({ escapeHtml = value => String(value ?? '')
     }
   }
   async function useHit() {
-    const p = state.picker, item = (p.results || []).find(row => row.id === p.chosen); if (!item) return;
-    p.importing = true; p.loading = true; paint();
+    const p = state.picker, [site, id] = String(p.chosen || '').split(':'), item = (p.results || []).find(row => row.site === site && row.id === id); if (!item) return;
+    p.importing = true; paint();
     try {
       const saved = await api(route(`stock/${item.site}/${item.id}/import`), { method: 'POST', body: {} });
-      const scan = p.scans[`${item.site}:${item.id}`];
-      choose('ref', { id: saved.id, name: `${item.site} #${item.id}`, url: saved.url, duration: item.duration, width: item.width, height: item.height, source: saved.source, badges: scan?.badges || [] });
-    } catch (error) { p.error = error.message; p.importing = false; p.loading = false; paint(); }
+      choose('ref', { id: saved.id, from: 'search', name: item.title || `${item.site} #${item.id}`, url: saved.url, duration: item.duration, width: item.width, height: item.height, source: saved.source });
+    } catch (error) { p.error = error.message; p.importing = false; paint(); }
   }
   async function saveKey() {
     const p = state.picker, input = host.querySelector('[data-key]'), value = input?.value || '';
     if (input) input.value = '';
-    try { p.sites = (await api(route(`stock/keys/${p.site}`), { method: 'PUT', body: { key: value } })).items; p.error = ''; } catch (error) { p.error = error.message; }
+    try { p.sites = (await api(route(`stock/keys/${p.keySite}`), { method: 'PUT', body: { key: value } })).items; if (p.sites.find(row => row.id === p.keySite)?.configured) { p.selected = [...new Set([...p.selected, p.keySite])]; p.keySite = ''; } p.error = ''; } catch (error) { p.error = error.message; }
     paint();
   }
   function choose(kind, value) {
-    state.picker = null;
+    state.lastPicker = state.picker; state.picker = null;
     if (kind === 'base') { state.base = value; state.look = null; lookAtBase(); }
-    else { state.ref = value; state.draft.start = 0; if (value.duration) state.draft.seconds = Math.min(30, Math.max(3.4, Math.min(state.draft.seconds, value.duration))); }
-    keep(); paint();
+    else { state.ref = value; state.refLook = null; state.draft.start = 0; lookAtRef(); }
+    edited(); paint();
   }
   async function lookAtBase() {
-    if (!state.base) return;
-    state.look = { loading: true }; paint();
-    try { state.look = await api(route('look'), { method: 'POST', body: { baseSourceId: state.base.id } }); } catch (error) { state.look = { error: error.message }; }
-    paint();
+    if (!state.base || !state.env) return;
+    const id = state.base.id; state.look = { loading: true }; paint();
+    try { const look = await api(route('look'), { method: 'POST', body: { baseSourceId: id } }); if (state.base?.id === id) state.look = look; } catch (error) { if (state.base?.id === id) state.look = { error: error.message }; }
+    edited(); paint();
+  }
+  async function lookAtRef() {
+    if (!state.ref || !state.env) return;
+    const id = state.ref.id; state.refLook = { loading: true }; paint();
+    try {
+      const look = await api(route('look-reference'), { method: 'POST', body: { referenceSourceId: id } });
+      if (state.ref?.id === id) { state.refLook = look; if (!state.ref.duration && look.duration) state.ref.duration = look.duration; if (!state.ref.width && look.width) Object.assign(state.ref, { width: look.width, height: look.height }); }
+    } catch (error) { if (state.ref?.id === id) state.refLook = { error: error.message, badges: [] }; }
+    edited(); paint();
   }
 
   // --- making ---------------------------------------------------------------------------------------------------------
@@ -339,10 +408,9 @@ export function createMotionComposer({ escapeHtml = value => String(value ?? '')
     if (!state.base || !state.ref) { state.error = tr('needInputs'); paint(); return; }
     state.busy = true; paint();
     try {
-      const title = `${state.base.name || 'Motion'}`.replace(/\.[a-z0-9]+$/i, '').slice(0, 60);
       state.job = await api(route('jobs'), { method: 'POST', body: { baseSourceId: state.base.id, referenceSourceId: state.ref.id, start: d.start, seconds: d.seconds, width: d.width, height: d.height,
-        quality: d.quality, prompt: d.prompt, title, options: d.options, ...(state.ref.source ? { source: state.ref.source } : {}) } });
-      state.jobs = [state.job, ...state.jobs]; poll();
+        quality: d.quality, prompt: d.prompt, title: title(), options: d.options, ...(state.ref.source ? { source: state.ref.source } : {}) } });
+      state.playing = true; edited(); poll();
     } catch (error) { state.error = error.message; } finally { state.busy = false; paint(); }
   }
   function poll() {
@@ -350,74 +418,103 @@ export function createMotionComposer({ escapeHtml = value => String(value ?? '')
     timer = setTimeout(async () => {
       if (!host || !state.job) return;
       try {
-        const job = await api(route(`jobs/${state.job.id}`)); const changed = JSON.stringify(job) !== JSON.stringify(state.job);
-        state.job = job; state.jobs = state.jobs.map(row => row.id === job.id ? job : row);
-        if (changed) paint();
-        if (['queued', 'running'].includes(job.status)) poll(); else if (job.status === 'done') toast?.(tr('done'));
+        const job = await api(route(`jobs/${state.job.id}`)); if (job.id !== state.job?.id) return;
+        state.job = job; paint();
+        if (['queued', 'running'].includes(job.status)) poll();
       } catch { poll(); }
     }, 2500);
   }
 
+  // --- choosing the stretch on the strip -----------------------------------------------------------------------------
+  let drag = null;
+  function stripPointer(event) {
+    const strip = event.target.closest('[data-strip]'); if (!strip || !state.ref) return;
+    const duration = state.ref.duration || state.refLook?.duration || 0; if (!duration) return;
+    const rect = strip.getBoundingClientRect(), length = Math.min(duration, motionFrames(state.draft.seconds) / FPS);
+    const at = x => Math.max(0, Math.min(1, (x - rect.left) / rect.width)) * duration;
+    const grab = event.target.closest('[data-sel]') ? at(event.clientX) - state.draft.start : length / 2;
+    const move = x => { state.draft.start = Math.round(Math.max(0, Math.min(duration - length, at(x) - grab)) * 10) / 10; region('ref', refCard()); };
+    move(event.clientX);
+    drag = { move: e => move(e.clientX), up: () => { window.removeEventListener('pointermove', drag.move); window.removeEventListener('pointerup', drag.up); drag = null; const video = host?.querySelector('[data-refvideo]'); if (video) video.currentTime = state.draft.start; edited(); } };
+    window.addEventListener('pointermove', drag.move); window.addEventListener('pointerup', drag.up);
+    event.preventDefault();
+  }
+
   // --- events ---------------------------------------------------------------------------------------------------------
   function onClick(event) {
-    const target = event.target.closest('button, [data-act]'); if (!target || !host.contains(target)) return;
-    const d = state.draft;
+    const target = event.target.closest('button, [data-act]'); if (!target || !host.contains(target) || target.closest('[data-composer-workbar]')) return;
+    const d = state.draft, p = state.picker;
     if (target.dataset.pick) { openPicker(target.dataset.pick, target.dataset.tab); return; }
     if (target.dataset.tabSwitch) { switchTab(target.dataset.tabSwitch); return; }
+    if (target.dataset.view) { state.view = target.dataset.view; edited(); paint(); return; }
     if (target.dataset.seg) {
       const { seg, value } = target.dataset;
-      if (seg === 'view') state.view = value;
-      else if (seg === 'orientation') { d.orientation = value; [d.width, d.height] = SIZES[value]; }
-      else d[seg] = value;
-      keep(); paint(); return;
+      if (seg === 'orientation') { d.orientation = value; [d.width, d.height] = SIZES[value]; } else d[seg] = value;
+      edited(); paint(); return;
     }
     if (target.dataset.asset) { useAsset(target.dataset.asset); return; }
-    if (target.dataset.hit) { state.picker.chosen = target.dataset.hit; paint(); return; }
-    if (target.dataset.site) { state.picker.site = target.dataset.site; state.picker.results = []; state.picker.searched = false; paint(); return; }
-    if (target.dataset.job) { state.job = state.jobs.find(job => job.id === target.dataset.job) || state.job; paint(); return; }
+    if (target.dataset.hit) { p.chosen = target.dataset.hit; paint(); return; }
+    if (target.dataset.site) {
+      const row = p.sites.find(item => item.id === target.dataset.site);
+      if (!row?.configured) { p.keySite = p.keySite === row.id ? '' : row.id; paint(); return; }
+      p.selected = p.selected.includes(row.id) ? p.selected.filter(id => id !== row.id) : [...p.selected, row.id]; paint(); return;
+    }
+    if (target.dataset.orient) { p.orientation = p.orientation === target.dataset.orient ? '' : target.dataset.orient; paint(); return; }
     const act = target.dataset.act;
-    if (act === 'close-picker') { state.picker = null; paint(); }
-    else if (act === 'asset-search') { state.picker.assetQuery = host.querySelector('[data-asset-query]')?.value || ''; loadAssets(); }
-    else if (act === 'stock-search') { state.picker.query = host.querySelector('[data-stock-query]')?.value || ''; stockSearch(); }
+    if (act === 'close-picker') { state.lastPicker = state.picker; state.picker = null; paint(); }
+    else if (act === 'filter') { p.filter = !p.filter; paint(); if (p.filter) scanResults(); }
     else if (act === 'use-hit') useHit();
     else if (act === 'save-key') saveKey();
     else if (act === 'make') make();
+    else if (act === 'save-asset') { toast(tr('savedNote')); navigate('assets', 'videos'); }
+    else if (act === 'play') {
+      state.playing = !state.playing;
+      for (const video of host.querySelectorAll('[data-player]')) state.playing ? video.play().catch(() => {}) : video.pause();
+      target.textContent = state.playing ? '❚❚ ' + tr('pause') : '▶ ' + tr('play');
+    }
+    else if (act === 'loop') { state.loop = !state.loop; for (const video of host.querySelectorAll('[data-player]')) video.loop = state.loop; target.classList.toggle('on', state.loop); }
     else if (act === 'stop' && state.job) api(route(`jobs/${state.job.id}/stop`), { method: 'POST', body: {} }).then(job => { state.job = job; paint(); }).catch(error => { state.error = error.message; paint(); });
   }
   function onChange(event) {
     const target = event.target, d = state.draft;
-    if (target.dataset.opt) { d.options[target.dataset.opt] = target.checked; keep(); paint(); }
+    if (target.dataset.opt) { d.options[target.dataset.opt] = target.checked; edited(); paint(); }
     else if (target.dataset.num) {
       const value = Number(target.value); if (!Number.isFinite(value)) return;
       if (['width', 'height'].includes(target.dataset.num)) d[target.dataset.num] = Math.min(1280, Math.max(256, Math.round(value / 32) * 32));
       else d[target.dataset.num] = Math.round(value * 10) / 10;
-      if (state.ref?.duration && d.start + 0.5 > state.ref.duration) d.start = Math.max(0, state.ref.duration - 0.5);
-      keep(); paint();
-      if (target.dataset.num === 'start') { const video = host.querySelector('[data-refvideo]'); if (video) video.currentTime = d.start; }
+      const duration = state.ref?.duration || 0, length = motionFrames(d.seconds) / FPS; if (duration && d.start + length > duration) d.start = Math.max(0, Math.round((duration - length) * 10) / 10);
+      edited(); paint();
     }
     else if (target.dataset.file) useFile(target.files?.[0]);
-    else if (target.dataset.filter !== undefined && state.picker) { state.picker.filter = target.checked; paint(); if (target.checked) scanResults(); }
   }
-  function onInput(event) { if (event.target.dataset.prompt !== undefined) { state.draft.prompt = event.target.value; keep(); } }
+  function onInput(event) { if (event.target.dataset.prompt !== undefined) { state.draft.prompt = event.target.value; edited(); } }
   function onKey(event) {
-    if (event.key === 'Escape' && state.picker) { state.picker = null; paint(); }
+    if (event.key === 'Escape' && state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); }
     if (event.key === 'Enter' && event.target.matches('[data-stock-query]')) { state.picker.query = event.target.value; stockSearch(); }
     if (event.key === 'Enter' && event.target.matches('[data-asset-query]')) { state.picker.assetQuery = event.target.value; loadAssets(); }
   }
+  function onPointer(event) { if (event.button === 0 && event.target.closest('[data-strip]')) stripPointer(event); }
 
   return {
-    async mount(element) {
-      host = element; controller = new AbortController();
-      try { const saved = JSON.parse(localStorage.getItem(STORAGE) || 'null'); if (saved?.base) state.base = saved.base; if (saved?.ref) state.ref = saved.ref; } catch { /* Fresh start. */ }
-      host.addEventListener('click', onClick); host.addEventListener('change', onChange); host.addEventListener('input', onInput); host.addEventListener('keydown', onKey);
+    async mount(element, options = {}) {
+      host = element; controller = new AbortController(); lastHtml = {}; host.innerHTML = '';
+      for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer]]) host.addEventListener(name, fn);
       paint();
       try { await findEnvironment(); } catch (error) { state.error = error.message; }
+      if (!host) return;
       paint();
-      if (state.base && state.env && state.catalog?.ready) lookAtBase();
+      await workSession.mount(host, { restoreCurrent: true, ...options });
+      if (!workSession.hasCurrent()) {
+        const works = workSession.getState(), open = works.openIds.filter(id => works.items.some(item => item.id === id && !item.deletedAt));
+        if (open.length) await workSession.openWork(open.includes(works.activeId) ? works.activeId : open.at(-1));
+        else await workSession.createWork({ snapshot: { draft: freshDraft() }, transient: true });
+      }
+      paint();
     },
     unmount() {
       clearTimeout(timer); clearTimeout(catalogTimer); controller?.abort();
-      if (host) { host.removeEventListener('click', onClick); host.removeEventListener('change', onChange); host.removeEventListener('input', onInput); host.removeEventListener('keydown', onKey); host.innerHTML = ''; }
+      try { workSession.capture(); workSession.unmount(); } catch { /* Nothing to keep. */ }
+      if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
       host = null;
     },
   };

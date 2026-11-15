@@ -59,6 +59,9 @@ export function motionCatalog(schemas) {
     const name = pick(options(schemas, spec.node, spec.field), spec.match);
     models[key] = name; if (!name) missingModels.push({ key, label: spec.label, folder: spec.folder });
   }
+  // A small local vision model, when present, says what kind of video a candidate is (filmed, 3D, graphics…). It is optional.
+  const judges = options(schemas, 'CLIPLoader', 'clip_name');
+  models.judge = schemas?.TextGenerateV2 ? (judges.find(name => /gemma[-_]?4.*e4b/i.test(name)) || judges.find(name => /gemma[-_]?3[-_]12b[-_]it/i.test(name) && !/heretic/i.test(name)) || null) : null;
   const ready = !missingNodes.length && !missingModels.length;
   return { ready, models, missingNodes, missingModels, fps: MOTION_FPS, chunkFrames: MOTION_CHUNK, overlapFrames: MOTION_OVERLAP, maxSeconds: MOTION_MAX_SECONDS,
     reason: ready ? '' : missingNodes.length ? `ComfyUI is missing nodes: ${missingNodes.join(', ')}. Update ComfyUI.` : `Model files are missing: ${missingModels.map(row => row.label).join(', ')}.` };
@@ -176,6 +179,37 @@ export function followPath({ crop, video, person, basePerson, baseFace, fps }) {
     const y = Math.round(Math.max(0, Math.min(H - crop.h, top - anchorTop * crop.h)));
     return { t: index / fps, x, y };
   });
+}
+
+// How much of the person a picture shows, from the person's box and the face's box (fractions of the frame).
+export function framingOf(body, face) {
+  if (!body) return '';
+  if (face && face.h >= 0.3) return 'closeUp';
+  if (body.y + body.h < 0.97) return 'fullBody';
+  return face && face.h >= 0.14 ? 'upperBody' : 'kneeUp';
+}
+export const JUDGE_PROMPT = 'These two pictures are frames from one short stock video (an early frame and a later one). Answer with one JSON object only, no other words: '
+  + '{"kind": "real" | "ai" | "3d" | "graphic" | "silhouette" | "none", "people": number of people, "view": "front" | "side" | "back", "camera": "fixed" | "moving"}. '
+  + 'kind: real = a real person filmed by a camera; ai = looks real but has the smooth look of an AI-made video; 3d = a 3D, CG, cartoon or animated character; '
+  + 'graphic = abstract graphics, lights or effects with no real body; silhouette = a person seen only as a flat solid shape; none = no person. '
+  + 'view: which way the main person mostly faces. camera: fixed if the background stays in place between the two frames, moving if it shifts.';
+export function judgeWorkflow({ images, model }) {
+  const graph = { 1: { class_type: 'CLIPLoader', inputs: { clip_name: model, type: 'ltxv', device: 'default' } } };
+  const generator = { clip: ['1', 0], prompt: JUDGE_PROMPT, max_length: 160, sampling_mode: 'off', thinking: false, mtp: 'off' };
+  images.forEach((image, index) => { graph[10 + index] = { class_type: 'LoadImage', inputs: { image } }; generator[`images.image${index + 1}`] = [String(10 + index), 0]; });
+  graph[2] = { class_type: 'TextGenerateV2', inputs: generator };
+  graph[3] = { class_type: 'PreviewAny', inputs: { source: ['2', 0] } };
+  return graph;
+}
+// What the vision model said, as badges. Anything it did not say clearly says nothing.
+export function judgeBadges(text) {
+  let value; try { value = JSON.parse(String(text).match(/\{[\s\S]*\}/)?.[0] || ''); } catch { return []; }
+  const badges = [];
+  const kind = { ai: 'aiMade', '3d': 'cg', graphic: 'graphic', silhouette: 'silhouette', none: 'noPerson' }[value?.kind];
+  if (kind) badges.push(kind);
+  if (value?.view === 'side') badges.push('side'); else if (value?.view === 'back') badges.push('back');
+  if (value?.camera === 'fixed') badges.push('fixedCamera'); else if (value?.camera === 'moving') badges.push('movingCamera');
+  return badges;
 }
 
 // --- the engine graph: the picture does what the video does, piece after piece -----------------------------------
@@ -332,7 +366,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
 
     let prepared = trimmed;
     if (job.options.frame || job.options.faces) {
-      step(job, 'analyze', { status: 'running' });
+      step(job, 'analyze', { status: 'running' }); const clock = () => Date.now(); let started = clock();
       const small = path.join(dir, 'analysis.mp4');
       await execute(ffmpegPath, ['-v', 'error', '-y', '-i', trimmed, '-vf', `fps=${ANALYSIS_FPS},scale=${ANALYSIS_EDGE * 2}:-2`, '-an', '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', small]);
       const videoRef = await upload(environment, await fs.readFile(small), `awiw_motion_scan_${job.id.slice(7)}.mp4`, 'video/mp4');
@@ -342,6 +376,10 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       const box = value => value ? boxOf(value.frames, value.width, value.height) : null;
       job.analysis = { face: face ? typicalBox(face.frames, face.width, face.height) : null, person: box(person), others: Boolean(box(second)), basePerson: box(basePerson), baseFace: box(baseFace), faceFrames: face ? face.frames.filter(frame => frame.some(v => v > 40)).length : 0, frames: person?.frames.length || 0 };
       job.analysis.faceHeight = job.analysis.baseFace?.h ?? null;
+      job.analysis.baseFraming = framingOf(job.analysis.basePerson, job.analysis.baseFace);
+      job.analysis.refFraming = framingOf(person ? typicalBox(person.frames, person.width, person.height) : null, job.analysis.face);
+      job.analysis.blurFrames = job.analysis.frames ? Math.round(job.analysis.faceFrames / job.analysis.frames * frames) : 0; job.analysis.totalFrames = frames;
+      job.timings = { analyze: (clock() - started) / 1000 }; started = clock();
       step(job, 'analyze', { status: 'done', detail: job.analysis });
       // The face the result gets comes from the picture alone: a small face in the picture gives an unsure face.
       if (job.analysis.faceHeight !== null && job.analysis.faceHeight < 0.07) job.warnings.push('faceSmall');
@@ -358,6 +396,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
             '-map', '[out]', '-frames:v', String(read), '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', ...(job.options.sound ? ['-map', '0:a?', '-c:a', 'copy'] : ['-an']), faceless]);
           prepared = faceless; job.facesBlurred = true;
         } catch { job.warnings.push('faceBlurFailed'); }
+        job.timings.blur = (clock() - started) / 1000; started = clock();
       }
       if (job.options.frame) {
         const crop = framingCrop({ video: [info.width, info.height], person: job.analysis.person, basePerson: job.analysis.basePerson, face: job.analysis.face, baseFace: job.analysis.baseFace, aspect: job.width / job.height });
@@ -369,6 +408,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
           const filter = `sendcmd=f=follow.cmd,crop=${crop.w}:${crop.h}:${path_[0]?.x ?? crop.x}:${path_[0]?.y ?? crop.y},scale=${job.width}:${job.height}`;
           await execute(ffmpegPath, ['-v', 'error', '-y', '-i', prepared, '-vf', filter, '-frames:v', String(read), '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', ...(job.options.sound ? ['-c:a', 'copy'] : ['-an']), framed], { cwd: dir });
           prepared = framed; job.crop = { ...crop, follows: path_.length > 1 };
+          job.timings.frame = (clock() - started) / 1000;
         }
       }
     } else { step(job, 'analyze', { status: 'skipped' }); }
@@ -421,26 +461,65 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   }
   const find = (environmentId, id) => { if (!JOB_ID.test(id)) throw fail(404, 'This motion job was not found.'); const job = jobs.find(row => row.id === id && row.environmentId === environmentId); if (!job) throw fail(404, 'This motion job was not found.'); return job; };
 
-  // A quick look at a stock video's small preview, before a person chooses it.
+  // A quick look at a video: who is in it (SAM3) and what kind of video it is (the small vision model, when present).
+  async function lookAtVideo(environmentId, file, key, label) {
+    const environment = getEnvironment(environmentId), cat = await catalog(environmentId, { wait: 10 }); if (!cat.ready) throw fail(409, cat.reason);
+    const dir = path.join(work, `look-${randomUUID()}`); await fs.mkdir(dir, { recursive: true });
+    const tag = String(key).replace(/\W/g, '').slice(-48);
+    try {
+      const small = path.join(dir, 'look.mp4');
+      await execute(ffmpegPath, ['-v', 'error', '-y', '-t', '6', '-i', file, '-vf', `fps=3,scale=${ANALYSIS_EDGE * 2}:-2`, '-an', '-c:v', 'libx264', '-crf', '22', '-pix_fmt', 'yuv420p', small]);
+      const ref = await upload(environment, await fs.readFile(small), `awiw_motion_look_${tag}.mp4`, 'video/mp4');
+      const { outputs } = await run(environment, analysisWorkflow({ video: ref, models: cat.models }), label, {}, new AbortController().signal);
+      const take = async id => { const images = outputs[id]?.images || []; return images.length ? grayFrames(environment, images) : null; };
+      const person = await take(ANALYSIS_OUTPUTS.person), second = await take(ANALYSIS_OUTPUTS.second), face = await take(ANALYSIS_OUTPUTS.face);
+      const seen = scanBadges({ person, second, face, frames: person?.frames.length || 0 });
+      const typical = person ? typicalBox(person.frames, person.width, person.height) : null, faceBox = face ? typicalBox(face.frames, face.width, face.height) : null;
+      let judged = [];
+      if (cat.models.judge) {
+        try {
+          const duration = (await probe(file)).duration || 1, names = [];
+          for (const [index, at] of [Math.min(0.5, duration / 4), duration * 0.7].entries()) {
+            const still = await execute(ffmpegPath, ['-v', 'error', '-ss', at.toFixed(2), '-i', file, '-frames:v', '1', '-vf', 'scale=448:-2', '-f', 'image2', '-c:v', 'png', 'pipe:1']);
+            names.push(await upload(environment, still, `awiw_motion_look_${tag}_${index}.png`, 'image/png'));
+          }
+          const answer = await run(environment, judgeWorkflow({ images: names, model: cat.models.judge }), `${label} (kind)`, {}, new AbortController().signal);
+          const text = Object.values(answer.outputs).flatMap(row => [row?.text].flat()).filter(value => typeof value === 'string').join(' ');
+          judged = judgeBadges(text);
+        } catch { judged = []; }
+      }
+      const badges = [...new Set([...seen.badges.filter(key => !(judged.includes('noPerson') && key !== 'noPerson')), ...judged])];
+      return { ...seen, badges, framing: framingOf(typical, faceBox) };
+    } finally { await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+  }
   const scans = new Map();
-  async function scan(environmentId, siteId, itemId) {
+  function scan(environmentId, siteId, itemId) {
     const key = `${siteId}:${itemId}`; if (scans.has(key)) return scans.get(key);
+    const task = (async () => { const { path: file } = await stock.preview(siteId, itemId); return { site: siteId, id: String(itemId), ...await lookAtVideo(environmentId, file, `${siteId}_${itemId}`, 'Motion · looking at a stock video') }; })();
+    scans.set(key, task); task.catch(() => scans.delete(key));
+    return task;
+  }
+  function lookAtReference(environmentId, sourceId) {
+    if (typeof sourceId !== 'string' || !sourceId) throw fail(400, 'Choose a reference video.');
+    const key = `source:${sourceId}`; if (scans.has(key)) return scans.get(key);
     const task = (async () => {
-      const environment = getEnvironment(environmentId), cat = await catalog(environmentId, { wait: 10 }); if (!cat.ready) throw fail(409, cat.reason);
-      const { path: file } = await stock.preview(siteId, itemId), dir = path.join(work, `scan-${randomUUID()}`); await fs.mkdir(dir, { recursive: true });
-      try {
-        const small = path.join(dir, 'scan.mp4');
-        await execute(ffmpegPath, ['-v', 'error', '-y', '-t', '6', '-i', file, '-vf', `fps=3,scale=${ANALYSIS_EDGE * 2}:-2`, '-an', '-c:v', 'libx264', '-crf', '22', '-pix_fmt', 'yuv420p', small]);
-        const name = `awiw_motion_look_${siteId}_${String(itemId).replace(/\W/g, '')}.mp4`;
-        const ref = await upload(environment, await fs.readFile(small), name, 'video/mp4');
-        const { outputs } = await run(environment, analysisWorkflow({ video: ref, models: cat.models }), 'Motion · looking at a stock video', {}, new AbortController().signal);
-        const take = async id => { const images = outputs[id]?.images || []; return images.length ? grayFrames(environment, images) : null; };
-        const person = await take(ANALYSIS_OUTPUTS.person), second = await take(ANALYSIS_OUTPUTS.second), face = await take(ANALYSIS_OUTPUTS.face);
-        return { site: siteId, id: String(itemId), ...scanBadges({ person, second, face, frames: person?.frames.length || 0 }) };
-      } finally { await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+      const value = await sources.read(environmentId, sourceId); let file = value.path;
+      if (!file) { file = path.join(work, `${sourceId.replace(/\W/g, '')}.look.mp4`); await fs.writeFile(file, value.buffer); }
+      const info = await probe(file);
+      return { sourceId, duration: info.duration, width: info.width, height: info.height, fps: Math.round(info.fps * 100) / 100, ...await lookAtVideo(environmentId, file, sourceId, 'Motion · looking at the reference') };
     })();
     scans.set(key, task); task.catch(() => scans.delete(key));
     return task;
+  }
+  // A strip of frames across the whole reference, to choose the stretch on.
+  async function strip(environmentId, sourceId) {
+    const file = path.join(work, `strip-${String(sourceId).replace(/\W/g, '').slice(-60)}.jpg`);
+    try { await fs.access(file); return file; } catch { /* Made below. */ }
+    const value = await sources.read(environmentId, sourceId); let video = value.path;
+    if (!video) { video = path.join(work, `${String(sourceId).replace(/\W/g, '')}.strip.mp4`); await fs.writeFile(video, value.buffer); }
+    const duration = (await probe(video)).duration || 1, count = 12;
+    await execute(ffmpegPath, ['-v', 'error', '-y', '-i', video, '-vf', `fps=${(count / duration).toFixed(4)},scale=-2:120,tile=${count}x1`, '-frames:v', '1', '-q:v', '4', file]);
+    return file;
   }
   // The base picture, looked at as soon as it is chosen: is there one person, and is the face big enough to keep.
   const looks = new Map();
@@ -456,9 +535,9 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       const person = await take(ANALYSIS_OUTPUTS.basePerson), face = await take(ANALYSIS_OUTPUTS.baseFace);
       const body = person ? boxOf(person.frames, person.width, person.height) : null, faceBox = face ? boxOf(face.frames, face.width, face.height) : null;
       const badges = [];
-      if (!body) badges.push('noPerson');
+      if (!body) badges.push('noPerson'); else badges.push('maskReady');
       if (!faceBox) badges.push('noFace'); else badges.push(faceBox.h < 0.07 ? 'faceSmall' : 'faceGood');
-      const framing = !body ? '' : faceBox && faceBox.h >= 0.3 ? 'closeUp' : body.y + body.h >= 0.97 ? (faceBox && faceBox.h >= 0.14 ? 'upperBody' : 'kneeUp') : 'fullBody';
+      const framing = framingOf(body, faceBox);
       return { sourceId, person: body, face: faceBox, badges, framing, width: person?.width || 0, height: person?.height || 0 };
     })();
     looks.set(sourceId, task); task.catch(() => looks.delete(sourceId));
@@ -488,6 +567,13 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   async function handle({ method, path: route, body = {}, query = new URLSearchParams() }) {
     const stockMatch = route.match(/^\/api\/comfy\/environments\/([^/]+)\/motion\/stock\/(.+)$/);
     if (stockMatch) { await ready; getEnvironment(stockMatch[1]); return stockRoute({ method, environmentId: stockMatch[1], rest: stockMatch[2], body, query: query instanceof URLSearchParams ? query : new URLSearchParams(query || {}) }); }
+    const extra = route.match(/^\/api\/comfy\/environments\/([^/]+)\/motion\/(look-reference|strip)(?:\/([^/]+))?$/);
+    if (extra) {
+      await ready; getEnvironment(extra[1]);
+      if (extra[2] === 'look-reference' && method === 'POST') return { data: await lookAtReference(extra[1], body?.referenceSourceId) };
+      if (extra[2] === 'strip' && extra[3] && ['GET', 'HEAD'].includes(method)) return fileOf(await strip(extra[1], decodeURIComponent(extra[3])), 'image/jpeg', 'strip.jpg');
+      throw fail(405, 'This motion action does not support that method.');
+    }
     const lookMatch = route.match(/^\/api\/comfy\/environments\/([^/]+)\/motion\/look$/);
     if (lookMatch && method === 'POST') { await ready; getEnvironment(lookMatch[1]); return { data: await lookAtBase(lookMatch[1], body?.baseSourceId) }; }
     const match = route.match(/^\/api\/comfy\/environments\/([^/]+)\/motion\/(catalog|jobs)(?:\/([^/]+)(?:\/(stop|file|prepared))?)?$/);
