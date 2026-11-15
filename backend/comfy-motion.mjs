@@ -64,7 +64,8 @@ export function motionCatalog(schemas) {
     models[key] = name; if (!name) missingModels.push({ key, label: spec.label, folder: spec.folder, component: spec.component, bytes: spec.bytes });
   }
   // A small local vision model, when present, says what kind of video a candidate is (filmed, 3D, graphics…). It is optional.
-  const judges = options(schemas, 'CLIPLoader', 'clip_name');
+  // The published file first; a modified variant of the same model only when nothing else is there.
+  const judges = options(schemas, 'CLIPLoader', 'clip_name').slice().sort((a, b) => (/heretic|uncensored|abliterat/i.test(a) - /heretic|uncensored|abliterat/i.test(b)) || (b === 'gemma4_e4b_it_fp8_scaled.safetensors') - (a === 'gemma4_e4b_it_fp8_scaled.safetensors'));
   models.judge = schemas?.TextGenerateV2 ? (judges.find(name => /gemma[-_]?4.*e4b/i.test(name)) || judges.find(name => /gemma[-_]?3[-_]12b[-_]it/i.test(name) && !/heretic/i.test(name)) || null) : null;
   const ready = !missingNodes.length && !missingModels.length;
   const optional = models.judge ? [] : [{ key: 'judge', ...MOTION_JUDGE }];
@@ -305,7 +306,7 @@ function execute(binary, args, { input, cwd, limit = 64 * 1024 * 1024, timeoutMs
 }
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return b ? a / b : 0; };
 
-export async function createComfyMotion({ directory, getEnvironment, request, check, submit, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch }) {
+export async function createComfyMotion({ directory, getEnvironment, request, check, submit, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset }) {
   const jobsFile = path.join(directory, 'jobs.json'), work = path.join(directory, 'work');
   const stock = await createMotionStock({ directory: path.join(directory, 'stock'), ...(stockFetch ? { fetch: stockFetch } : {}) });
   let jobs = [], saving = Promise.resolve(), closed = false; const running = new Map();
@@ -446,6 +447,16 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     if (!file) throw fail(409, 'The engine finished without a video.');
     job.result = { promptId, file: { filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output' }, frames: frames, seconds: Math.round(frames / MOTION_FPS * 100) / 100, pieces, seed };
     await fs.writeFile(path.join(work, `${job.id}.result.mp4`), await readOutput(environment, job.result.file));
+    // The result is registered in Assets at once, with what made it, so it can be opened and reused like any video.
+    try {
+      const location = getOutputLocation ? await getOutputLocation(job.environmentId) : null;
+      if (location?.browseable && typeof indexVideoAsset === 'function') {
+        const filename = path.join(location.root, ...String(job.result.file.subfolder || '').split(/[\\/]/).filter(Boolean), job.result.file.filename);
+        const asset = await indexVideoAsset(filename, { outputRoot: location.root, videoGeneration: { version: 1, kind: 'motion', environmentId: job.environmentId, promptId, engine: 'scail-2', quality: job.quality,
+          baseSourceId: job.baseSourceId, referenceSourceId: job.referenceSourceId, start: job.start, seconds: job.seconds, width: job.width, height: job.height, options: job.options, ...(job.source ? { referenceSource: job.source } : {}) } });
+        if (asset?.assetId) job.result.assetId = asset.assetId;
+      }
+    } catch (error) { job.warnings.push('assetNotRegistered'); }
     step(job, 'generate', { status: 'done', detail: { pieces } });
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
@@ -456,10 +467,13 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     const text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
     const num = (value, lo, hi, fallback) => Number.isFinite(Number(value)) ? Math.min(hi, Math.max(lo, Number(value))) : fallback;
     if (typeof body.baseSourceId !== 'string' || typeof body.referenceSourceId !== 'string') throw fail(400, 'Choose a base picture and a reference video.');
+    // A caller that did not hear back sends the same requestId again and gets the same job, never a second one.
+    const requestId = typeof body.requestId === 'string' && /^[A-Za-z0-9-]{8,80}$/.test(body.requestId) ? body.requestId : '';
+    if (requestId) { const same = jobs.find(row => row.environmentId === environmentId && row.requestId === requestId); if (same) return view(same); }
     const width = Math.round(num(body.width, SIZES.min, SIZES.max, 640) / 32) * 32, height = Math.round(num(body.height, SIZES.min, SIZES.max, 1120) / 32) * 32;
     const seconds = num(body.seconds, MOTION_CHUNK / MOTION_FPS, MOTION_MAX_SECONDS, MOTION_CHUNK / MOTION_FPS);
     const opts = plain(body.options) ? body.options : {};
-    const job = { id: `motion_${randomUUID()}`, environmentId, status: 'queued', createdAt: now().toISOString(), title: text(body.title, 80) || 'Motion',
+    const job = { id: `motion_${randomUUID()}`, environmentId, ...(requestId ? { requestId } : {}), status: 'queued', createdAt: now().toISOString(), title: text(body.title, 80) || 'Motion',
       baseSourceId: body.baseSourceId, referenceSourceId: body.referenceSourceId, start: num(body.start, 0, 3600, 0), seconds, width, height,
       quality: body.quality === 'quality' ? 'quality' : 'fast', prompt: text(body.prompt, 2000),
       options: { frame: opts.frame !== false, faces: opts.faces !== false, neighbors: opts.neighbors !== false, sound: opts.sound === true },

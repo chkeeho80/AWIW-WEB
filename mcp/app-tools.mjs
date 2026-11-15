@@ -15,11 +15,12 @@ import { createAppCanvasTools } from './app-canvas-tools.mjs';
 import { createAppYouTubeTools } from './app-youtube-tools.mjs';
 import {createAppVideoEditTools} from './app-video-edit-tools.mjs';
 import {createAppImageTransformTools} from './app-image-transform-tools.mjs';
+import {createAppMotionTools} from './app-motion-tools.mjs';
 
 export function createAppTools(http) {
   return [
     ...createAppManagementTools(http), ...createAppAssetTools(http), ...createAppCivitaiTools(http),
-    ...createAppVideoTools(http), ...createAppVideoEditTools(http), ...createAppImageTransformTools(http), ...createAppNativeComposerTools(http),
+    ...createAppVideoTools(http), ...createAppVideoEditTools(http), ...createAppMotionTools(http), ...createAppImageTransformTools(http), ...createAppNativeComposerTools(http),
     ...createAppAuthoringTools(http), ...createAppDirectorTools(http), ...createAppCharacterTools(http), ...createAppInfluencerTools(http), ...createAppMusicVideoTools(http), ...createAppFilmTools(http), ...createAppCanvasTools(http), ...createAppYouTubeTools(http), ...createAppManagementExtraTools(http),
     createHttpTool(http, { name: 'operations_list', title: 'Read requested application operations',
       description: 'Read recent MCP operations awaiting local approval or their execution receipts. Chat-confirmed connections execute through their host tool-permission policy without another AWIW click. This read tool cannot approve, deny or execute a request.',
