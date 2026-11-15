@@ -7,7 +7,7 @@
 .cmo [hidden] { display: none !important; }
 .cmo-workbar { flex: none; }
 .cmo-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
-.cmo-main { padding: 14px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; min-height: 0; min-width: 0; }
+.cmo-main { padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
 .cmo-inputs { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 12px; }
 .cmo-card, .cmo-stage, .cmo-steps, .cmo-bar { background: var(--cmo-panel); border: 1px solid var(--cmo-line); border-radius: 10px; padding: 12px; min-width: 0; }
 .cmo-ch { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0; }
@@ -43,7 +43,7 @@
 .cmo-sel { position: absolute; top: 0; bottom: 0; border: 2px solid var(--cmo-accent); border-radius: 6px; background: rgba(201, 232, 106, .08); cursor: grab; box-sizing: border-box; }
 .cmo-sel span { position: absolute; top: -1px; left: -2px; background: var(--cmo-accent); color: var(--cmo-accent-ink); font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px 0 4px 0; white-space: nowrap; pointer-events: none; }
 .cmo-ruler { display: flex; justify-content: space-between; color: var(--cmo-dim); font-size: 10.5px; margin-top: -4px; }
-.cmo-result { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 12px; min-height: 0; }
+.cmo-result { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 12px; min-height: 0; }
 .cmo-stage { display: flex; flex-direction: column; min-height: 0; }
 .cmo-pair { flex: 1; display: flex; gap: 14px; align-items: center; justify-content: center; min-height: 0; }
 .cmo-pair figure { margin: 0; text-align: center; color: var(--cmo-muted); font-size: 11.5px; height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -161,3 +161,12 @@
 .cmo-takeinfo small { color: var(--cmo-muted); font-size: 10.5px; }
 .cmo-takex { position: absolute; top: 3px; right: 4px; background: none; border: 0; color: var(--cmo-dim); font-size: 11px; cursor: pointer; padding: 2px; }
 .cmo-takex:hover { color: var(--cmo-bad); }
+/* what is missing before anything can be made */
+.cmo-notice:empty { display: none; }
+.cmo-noticebox { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; padding: 12px 14px; border: 1px solid #5a4a1c; background: #1f1a0c; border-radius: 10px; }
+.cmo-noticebox b { font-size: 13px; color: var(--cmo-warn); }
+.cmo-noticebox p { margin: 3px 0 0; color: var(--cmo-muted); font-size: 12px; }
+.cmo-noticebox ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 3px 18px; font-size: 12px; }
+.cmo-noticebox li { display: flex; justify-content: space-between; gap: 10px; }
+.cmo-noticebox li span { color: var(--cmo-dim); }
+.cmo-noticebox .cmo-acts { flex: none; align-self: center; }

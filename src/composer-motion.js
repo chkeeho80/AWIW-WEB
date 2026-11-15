@@ -5,6 +5,7 @@
 import { getLocale } from './i18n.js';
 import { createComposerWorkSession } from './composer-work-session.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
+import { modelHubTarget } from './composer-hints.js';
 
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
@@ -39,7 +40,7 @@ const WORDS = {
     query: '예: hip hop dance', keyNeeded: '키 필요', filter: '로컬 AI로 후보 거르기', vertical: '세로', horizontal: '가로',
     keyHelp: '{site} 키를 넣으면 앱에서 바로 찾을 수 있어.', keySave: '키 저장', keyGet: '키 받는 곳', business: '{site}는 사업자 요금제에서만 키를 줘서 아직 연결하지 않았어.',
     footer: '받은 영상은 출처·올린 사람·라이선스와 함께 자산에 저장돼. API가 없는 곳(Mixkit 등)은 <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">사이트 열기</a> → 받아서 "내 컴퓨터" 탭으로.',
-    pickRefHelp: '동작을 따라 할 영상을 골라 줘.', pickBaseHelp: '결과에 나올 사람이 크게 나온 그림을 골라 줘.', searchVideos: '영상 찾기', searchPictures: '그림 찾기', takes: '결과 기록', takesHint: '이 작업에서 만든 결과 {n}개 · 눌러서 다시 보기', takeLine: '{s}초 · {mode}', fastShort: '속도', qualityShort: '품질', removeTake: '목록에서 빼기 (자산 › 영상에는 그대로 남아)', takeRunning: '만드는 중', takeFailed: '실패', takeStopped: '멈춤', useSettings: '이 설정 다시 쓰기', settingsBack: '이 결과를 만든 그림·영상·설정을 다시 불러왔어', usePicture: '이 그림 쓰기', uploading: '올리는 중…', use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 줘',
+    pickRefHelp: '동작을 따라 할 영상을 골라 줘.', pickBaseHelp: '결과에 나올 사람이 크게 나온 그림을 골라 줘.', searchVideos: '영상 찾기', searchPictures: '그림 찾기', nModels: '동작 따라하기에 필요한 모델이 아직 없어', nModelsHelp: '모델 허브에서 한 번에 받을 수 있어. 받은 뒤 이 화면으로 돌아오면 바로 쓸 수 있어.', nGet: '모델 허브에서 받기 · {size}', nCheck: '다시 확인', nOffline: 'ComfyUI가 꺼져 있어', nOfflineHelp: '동작 따라하기는 ComfyUI로 돌아가. 런처에서 켜면 이 화면이 알아서 준비돼.', nLauncher: '런처 열기', nNodes: 'ComfyUI를 업데이트해야 해', nNodesHelp: '이 ComfyUI에는 SCAIL-2와 SAM3 영상 추적 기본 노드가 없어: {nodes}', nUpdate: 'ComfyUI 업데이트 열기', nJudge: '3D·그래픽·실루엣 구분은 선택 모델(Gemma 4 E4B · {size})이 있어야 돼. 없으면 사람 수와 몸 크기만 봐.', nJudgeGet: '받기', takes: '결과 기록', takesHint: '이 작업에서 만든 결과 {n}개 · 눌러서 다시 보기', takeLine: '{s}초 · {mode}', fastShort: '속도', qualityShort: '품질', removeTake: '목록에서 빼기 (자산 › 영상에는 그대로 남아)', takeRunning: '만드는 중', takeFailed: '실패', takeStopped: '멈춤', useSettings: '이 설정 다시 쓰기', settingsBack: '이 결과를 만든 그림·영상·설정을 다시 불러왔어', usePicture: '이 그림 쓰기', uploading: '올리는 중…', use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 줘',
     bSolo: '사람 1명', bGroup: '여러 명', bFull: '전신', bPart: '몸 일부', bFar: '사람이 멀리 있음', bFace: '얼굴 보임', bNoPerson: '사람 없음', bAi: 'AI 생성 영상', bCg: '3D 캐릭터',
     bGraphic: '그래픽 효과 (사람 아님)', bSilhouette: '실루엣 (얼굴 없음)', bSide: '옆모습', bBack: '뒷모습', bFixed: '고정 카메라', bMoving: '카메라 움직임', bDance: '춤', bLong: '4초 이상', bShort: '짧음',
     faceGood: '얼굴 크기 충분', faceSmall: '얼굴이 작아서 다른 사람처럼 나올 수 있어', noFace: '얼굴을 찾지 못했어', maskReady: '사람 1명 · 마스크 완료',
@@ -75,7 +76,7 @@ const WORDS = {
     query: 'e.g. hip hop dance', keyNeeded: 'key needed', filter: 'Screen with local AI', vertical: 'Vertical', horizontal: 'Horizontal',
     keyHelp: 'Add a {site} key to search it from the app.', keySave: 'Save key', keyGet: 'Get a key', business: '{site} gives keys only with a business plan, so it is not connected yet.',
     footer: 'Imported videos are saved with their source, uploader and license. Sites without an API (Mixkit and others): <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">open the site</a> → download → "This computer".',
-    pickRefHelp: 'Choose the video whose movement will be followed.', pickBaseHelp: 'Choose a picture where the person appears large.', searchVideos: 'Search videos', searchPictures: 'Search pictures', takes: 'Takes', takesHint: '{n} result(s) made in this work · click to view again', takeLine: '{s} s · {mode}', fastShort: 'Speed', qualityShort: 'Quality', removeTake: 'Remove from this list (it stays in Assets › Videos)', takeRunning: 'Making', takeFailed: 'Failed', takeStopped: 'Stopped', useSettings: 'Reuse these settings', settingsBack: 'The picture, video and settings of this take are back in place', usePicture: 'Use this picture', uploading: 'Uploading…', use: 'Use this video', importing: 'Downloading…', checking: 'Looking', out: 'Dimmed: does not fit', pickFile: 'Choose file', pickComputer: 'Choose a file from this computer',
+    pickRefHelp: 'Choose the video whose movement will be followed.', pickBaseHelp: 'Choose a picture where the person appears large.', searchVideos: 'Search videos', searchPictures: 'Search pictures', nModels: 'Motion needs models that are not on this computer yet', nModelsHelp: 'Model Hub downloads them in one go. Come back to this screen afterwards and it is ready to use.', nGet: 'Download in Model Hub · {size}', nCheck: 'Check again', nOffline: 'ComfyUI is off', nOfflineHelp: 'Motion runs on ComfyUI. Start it in Launcher and this screen gets ready by itself.', nLauncher: 'Open Launcher', nNodes: 'ComfyUI needs an update', nNodesHelp: 'This ComfyUI does not have the native SCAIL-2 and SAM3 video tracking nodes: {nodes}', nUpdate: 'Open ComfyUI updates', nJudge: 'Telling 3D, graphics and silhouettes apart needs the optional Gemma 4 E4B ({size}). Without it, only people and body size are checked.', nJudgeGet: 'Download', takes: 'Takes', takesHint: '{n} result(s) made in this work · click to view again', takeLine: '{s} s · {mode}', fastShort: 'Speed', qualityShort: 'Quality', removeTake: 'Remove from this list (it stays in Assets › Videos)', takeRunning: 'Making', takeFailed: 'Failed', takeStopped: 'Stopped', useSettings: 'Reuse these settings', settingsBack: 'The picture, video and settings of this take are back in place', usePicture: 'Use this picture', uploading: 'Uploading…', use: 'Use this video', importing: 'Downloading…', checking: 'Looking', out: 'Dimmed: does not fit', pickFile: 'Choose file', pickComputer: 'Choose a file from this computer',
     bSolo: 'One person', bGroup: 'Several people', bFull: 'Full body', bPart: 'Part of body', bFar: 'Person far away', bFace: 'Face visible', bNoPerson: 'No person', bAi: 'AI-made video', bCg: '3D character',
     bGraphic: 'Graphics (not a person)', bSilhouette: 'Silhouette (no face)', bSide: 'Side view', bBack: 'Back view', bFixed: 'Fixed camera', bMoving: 'Moving camera', bDance: 'Dance', bLong: '4 s or longer', bShort: 'Short',
     faceGood: 'Face is large enough', faceSmall: 'Small face: may look like someone else', noFace: 'No face found', maskReady: 'One person · mask ready',
@@ -172,16 +173,30 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (!host.querySelector('[data-cmo-root]')) {
       lastHtml = {};
       host.innerHTML = `<section class="cmo" data-cmo-root><div class="cmo-workbar" data-cmo-workbar></div>
-        <div class="cmo-body"><main class="cmo-main"><div class="cmo-inputs"><section class="cmo-card cmo-base" data-cmo-region="base"></section><section class="cmo-card cmo-ref" data-cmo-region="ref"></section></div>
+        <div class="cmo-body"><main class="cmo-main"><div class="cmo-notice" data-cmo-region="notice"></div><div class="cmo-inputs"><section class="cmo-card cmo-base" data-cmo-region="base"></section><section class="cmo-card cmo-ref" data-cmo-region="ref"></section></div>
           <div class="cmo-result"><section class="cmo-stage"><div class="cmo-stagein" data-cmo-region="stage"></div><div class="cmo-takes" data-cmo-region="takes"></div></section><section class="cmo-steps" data-cmo-region="steps"></section></div>
 </main>
         <aside class="cmo-side"><div class="cmo-sidein" data-cmo-region="side"></div><div class="cmo-sidefoot" data-cmo-region="bar"></div></aside></div><div data-cmo-region="picker"></div><input type="file" hidden data-file="base" accept="image/png,image/jpeg,image/webp"><input type="file" hidden data-file="ref" accept="video/mp4,video/webm,video/quicktime"></section>`;
     }
     const bar = host.querySelector('[data-cmo-workbar]');
     if (!bar.firstElementChild) bar.innerHTML = workSession.render(); else workSession.paint();
-    region('base', baseCard()); region('ref', refCard()); region('stage', stage()); region('takes', takesRow()); region('steps', steps()); region('bar', promptBar()); region('side', side()); region('picker', state.picker ? picker() : '');
+    region('notice', notice()); region('base', baseCard()); region('ref', refCard()); region('stage', stage()); region('takes', takesRow()); region('steps', steps()); region('bar', promptBar()); region('side', side()); region('picker', state.picker ? picker() : '');
   }
 
+  const gb = bytes => `${(bytes / 1e9).toFixed(bytes > 1e10 ? 0 : 1)} GB`;
+  const hub = componentIds => navigate('comfy', modelHubTarget({ environmentId: state.env, bundleId: state.catalog?.bundleId || 'scail-2', returnTo: 'composer/motion', ...(componentIds ? { componentIds } : {}) }));
+  // What is missing before anything can be made, and the one place to fix it.
+  function notice() {
+    const cat = state.catalog; if (!cat || cat.ready) return '';
+    if (cat.offline) return `<div class="cmo-noticebox"><div><b>${esc(tr('nOffline'))}</b><p>${esc(tr('nOfflineHelp'))}</p></div><div class="cmo-acts"><button type="button" class="cmo-btn primary" data-act="launcher">${esc(tr('nLauncher'))}</button></div></div>`;
+    if (cat.missingModels?.length) {
+      const total = cat.missingModels.reduce((sum, row) => sum + (row.bytes || 0), 0);
+      return `<div class="cmo-noticebox"><div><b>${esc(tr('nModels'))}</b><p>${esc(tr('nModelsHelp'))}</p><ul>${cat.missingModels.map(row => `<li>${esc(row.label)}<span>${esc(gb(row.bytes || 0))}</span></li>`).join('')}</ul></div>
+        <div class="cmo-acts"><button type="button" class="cmo-btn" data-act="recheck">${esc(tr('nCheck'))}</button><button type="button" class="cmo-btn primary" data-act="hub">${esc(tr('nGet', { size: gb(total) }))}</button></div></div>`;
+    }
+    if (cat.missingNodes?.length) return `<div class="cmo-noticebox"><div><b>${esc(tr('nNodes'))}</b><p>${esc(tr('nNodesHelp', { nodes: cat.missingNodes.join(', ') }))}</p></div><div class="cmo-acts"><button type="button" class="cmo-btn primary" data-act="updates">${esc(tr('nUpdate'))}</button></div></div>`;
+    return `<div class="cmo-noticebox"><div><b>${esc(cat.reason || '')}</b></div><div class="cmo-acts"><button type="button" class="cmo-btn" data-act="recheck">${esc(tr('nCheck'))}</button></div></div>`;
+  }
   function baseCard() {
     const base = state.base, look = state.look;
     const head = `<div class="cmo-ch"><h3>${esc(tr('base'))}</h3><span class="cmo-sub">${esc(tr('baseHint'))}</span><div class="cmo-acts">${base ? `<button type="button" class="cmo-btn" data-pick="base" data-tab="assets">${esc(tr('change'))}</button>` : ''}</div></div>`;
@@ -328,9 +343,11 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
         <span class="ib"><span class="row">${badges.map(badge).join('')}${p.filter && !scan ? `<span class="cmo-badge"><i></i>${esc(tr('checking'))}…</span>` : ''}</span>
         <span class="cr">${esc(label)} #${esc(item.id)}${item.author ? ` · ${esc(item.author)}` : ''} · ${item.duration}${esc(tr('sec'))}${out ? ` · ${esc(tr('out'))}` : ''}</span></span></button>`;
     }).join('') || `<p class="cmo-muted">${esc(p.searched ? tr('noItems') : '')}</p>`;
+    const judge = state.catalog?.optional?.find(row => row.key === 'judge');
+    const judgeNote = judge && p.filter ? `<div class="cmo-keyrow"><span>${esc(tr('nJudge', { size: gb(judge.bytes) }))}</span><button type="button" class="cmo-btn" data-act="hub-judge">${esc(tr('nJudgeGet'))}</button></div>` : '';
     return `<div class="cmo-q"><input class="cmo-inp" type="search" data-stock-query value="${esc(p.query || '')}" placeholder="${esc(tr('query'))}">${chips}
       <button type="button" class="cmo-chip ${p.orientation === 'vertical' ? 'on' : ''}" data-orient="vertical">${esc(tr('vertical'))}</button><button type="button" class="cmo-chip ${p.orientation === 'horizontal' ? 'on' : ''}" data-orient="horizontal">${esc(tr('horizontal'))}</button>
-      <button type="button" class="cmo-chip ${p.filter ? 'on' : ''}" data-act="filter">${esc(tr('filter'))}</button></div>${keyPanel}<div class="cmo-grid">${grid}</div>`;
+      <button type="button" class="cmo-chip ${p.filter ? 'on' : ''}" data-act="filter">${esc(tr('filter'))}</button></div>${keyPanel}${judgeNote}<div class="cmo-grid">${grid}</div>`;
   }
 
   // Assets open the shared library browser and This computer opens the file dialog at once; only stock search is a window of its own.
@@ -491,6 +508,11 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     else if (act === 'use-hit') useHit();
     else if (act === 'save-key') saveKey();
     else if (act === 'make') make();
+    else if (act === 'hub') hub(state.catalog?.missingModels?.map(row => row.component).filter(Boolean));
+    else if (act === 'hub-judge') { state.lastPicker = state.picker; state.picker = null; paint(); hub(['judge']); }
+    else if (act === 'launcher') navigate('comfy', 'launcher');
+    else if (act === 'updates') navigate('comfy', 'updates');
+    else if (act === 'recheck') refreshCatalog().then(() => { paint(); if (state.catalog?.ready) { if (state.base && !state.look) lookAtBase(); if (state.ref && !state.refLook) lookAtRef(); } });
     else if (act === 'reuse' && state.job) reuse(state.job);
     else if (act === 'save-asset') { toast(tr('savedNote')); navigate('assets', 'videos'); }
     else if (act === 'play') {

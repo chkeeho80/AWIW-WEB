@@ -5,7 +5,7 @@ const known = code => Object.hasOwn(composerHintMessages.en, code);
 
 const hubAliases = Object.freeze({'krea2-turbo':'krea2','sd15-checkpoint':'sd15','sdxl-checkpoint':'sdxl',seedvr2:'seedvr2-core'});
 const hubIdentifier = value => typeof value === 'string' && /^[A-Za-z0-9_.-]{1,120}$/.test(value);
-const hubReturns = new Set(['assets/models','composer/image','edit/image','edit/video','composer/video','composer/music','composer/voice','composer/music-video','director/music-video','composer/radio','director/radio','composer/prompt','comfy/workspace','comfy/launcher']);
+const hubReturns = new Set(['assets/models','composer/image','edit/image','edit/video','composer/video','composer/motion','composer/music','composer/voice','composer/music-video','director/music-video','composer/radio','director/radio','composer/prompt','comfy/workspace','comfy/launcher']);
 export function modelHubBundleId(value) { return hubIdentifier(value) ? hubAliases[value] || value : ''; }
 export function modelHubTarget({environmentId='',bundleId='',returnTo='',componentIds}={}) {
   const params=new URLSearchParams();

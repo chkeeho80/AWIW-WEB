@@ -32,15 +32,19 @@ export function motionPieces(frames) {
 }
 
 // Model files the engine needs. Each is matched by its name, so another precision of the same file is found too.
+// Each file is matched by its name, so another precision of the same file is found too. `component` is the file's
+// place in the Model Hub bundle 'scail-2', where a missing file can be downloaded; `bytes` is the default file's size.
+export const MOTION_BUNDLE = 'scail-2';
 export const MOTION_MODELS = {
-  model: { folder: 'diffusion_models', node: 'UNETLoader', field: 'unet_name', match: /scail[_-]?2/i, label: 'SCAIL-2 model' },
-  dpo: { folder: 'loras', node: 'LoraLoaderModelOnly', field: 'lora_name', match: /scail[_-]?2.*dpo/i, label: 'SCAIL-2 DPO LoRA' },
-  fast: { folder: 'loras', node: 'LoraLoaderModelOnly', field: 'lora_name', match: /lightx2v.*i2v.*14b.*480p/i, label: 'lightx2v speed LoRA' },
-  text: { folder: 'text_encoders', node: 'CLIPLoader', field: 'clip_name', match: /umt5[_-]?xxl/i, label: 'UMT5 text encoder' },
-  vision: { folder: 'clip_vision', node: 'CLIPVisionLoader', field: 'clip_name', match: /clip_vision_h/i, label: 'CLIP vision H' },
-  vae: { folder: 'vae', node: 'VAELoader', field: 'vae_name', match: /wan[_ .-]?2[._]1[_ ]?vae/i, label: 'Wan 2.1 VAE' },
-  sam: { folder: 'checkpoints', node: 'CheckpointLoaderSimple', field: 'ckpt_name', match: /sam3/i, label: 'SAM3 tracker' },
+  model: { folder: 'diffusion_models', node: 'UNETLoader', field: 'unet_name', match: /scail[_-]?2/i, label: 'SCAIL-2 model', component: 'primary', bytes: 17694586857 },
+  dpo: { folder: 'loras', node: 'LoraLoaderModelOnly', field: 'lora_name', match: /scail[_-]?2.*dpo/i, label: 'SCAIL-2 DPO LoRA', component: 'dpo', bytes: 1226936552 },
+  fast: { folder: 'loras', node: 'LoraLoaderModelOnly', field: 'lora_name', match: /lightx2v.*i2v.*14b.*480p/i, label: 'LightX2V speed LoRA', component: 'speed', bytes: 738005744 },
+  text: { folder: 'text_encoders', node: 'CLIPLoader', field: 'clip_name', match: /umt5[_-]?xxl/i, label: 'UMT5 text encoder', component: 'textEncoder', bytes: 6735906897 },
+  vision: { folder: 'clip_vision', node: 'CLIPVisionLoader', field: 'clip_name', match: /clip_vision_h/i, label: 'CLIP vision H', component: 'vision', bytes: 1264219396 },
+  vae: { folder: 'vae', node: 'VAELoader', field: 'vae_name', match: /wan[_ .-]?2[._]1[_ ]?vae/i, label: 'Wan 2.1 VAE', component: 'vae', bytes: 253815318 },
+  sam: { folder: 'checkpoints', node: 'CheckpointLoaderSimple', field: 'ckpt_name', match: /sam3/i, label: 'SAM 3.1 tracker', component: 'tracker', bytes: 1745546848 },
 };
+export const MOTION_JUDGE = { label: 'Gemma 4 E4B (stock video screening)', component: 'judge', bytes: 9057782194 };
 export const MOTION_NODES = ['WanSCAILToVideo', 'SCAIL2ColoredMask', 'SAM3_VideoTrack', 'SAM3_TrackToMask', 'LoadVideo', 'GetVideoComponents', 'CreateVideo', 'SaveVideo', 'ColorTransfer', 'ImageFromBatch', 'ResizeImageMaskNode', 'MaskToImage'];
 
 const options = (schemas, node, field) => {
@@ -57,13 +61,14 @@ export function motionCatalog(schemas) {
   const models = {}, missingModels = [];
   for (const [key, spec] of Object.entries(MOTION_MODELS)) {
     const name = pick(options(schemas, spec.node, spec.field), spec.match);
-    models[key] = name; if (!name) missingModels.push({ key, label: spec.label, folder: spec.folder });
+    models[key] = name; if (!name) missingModels.push({ key, label: spec.label, folder: spec.folder, component: spec.component, bytes: spec.bytes });
   }
   // A small local vision model, when present, says what kind of video a candidate is (filmed, 3D, graphics…). It is optional.
   const judges = options(schemas, 'CLIPLoader', 'clip_name');
   models.judge = schemas?.TextGenerateV2 ? (judges.find(name => /gemma[-_]?4.*e4b/i.test(name)) || judges.find(name => /gemma[-_]?3[-_]12b[-_]it/i.test(name) && !/heretic/i.test(name)) || null) : null;
   const ready = !missingNodes.length && !missingModels.length;
-  return { ready, models, missingNodes, missingModels, fps: MOTION_FPS, chunkFrames: MOTION_CHUNK, overlapFrames: MOTION_OVERLAP, maxSeconds: MOTION_MAX_SECONDS,
+  const optional = models.judge ? [] : [{ key: 'judge', ...MOTION_JUDGE }];
+  return { ready, models, missingNodes, missingModels, optional, bundleId: MOTION_BUNDLE, fps: MOTION_FPS, chunkFrames: MOTION_CHUNK, overlapFrames: MOTION_OVERLAP, maxSeconds: MOTION_MAX_SECONDS,
     reason: ready ? '' : missingNodes.length ? `ComfyUI is missing nodes: ${missingNodes.join(', ')}. Update ComfyUI.` : `Model files are missing: ${missingModels.map(row => row.label).join(', ')}.` };
 }
 
@@ -317,7 +322,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   async function catalog(environmentId, { wait = 0 } = {}) {
     const environment = getEnvironment(environmentId); let connection = await check(environment);
     for (let tries = 0; connection.connection !== 'connected' && tries < wait; tries++) { await delay(2000); connection = await check(environment); }
-    if (connection.connection !== 'connected') return { ready: false, reason: 'ComfyUI is not running. Start it in Launcher.', models: {}, missingNodes: [], missingModels: [] };
+    if (connection.connection !== 'connected') return { ready: false, offline: true, reason: 'ComfyUI is not running. Start it in Launcher.', models: {}, missingNodes: [], missingModels: [], optional: [] };
     return motionCatalog(await request(environment, 'object_info'));
   }
   async function probe(file) {
