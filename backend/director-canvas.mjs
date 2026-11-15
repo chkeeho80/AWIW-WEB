@@ -41,6 +41,9 @@ const SUNG = 'The soundtrack of this video is fixed: it is the real song. Whoeve
 // it is made again): see makeVideo.
 // A song that did not end is made again with more room: this many times at most, and never longer than this.
 const CANVAS_SONG_ROUNDS = 3, CANVAS_SONG_ROOM = 600;
+// A song is about two and a half minutes unless asked otherwise (most released songs run 2:30–3:30). The model makes a song as
+// long as its lyrics, so the lyrics have to be a whole song for it: see the Songs rules for the AI.
+export const CANVAS_SONG_SECONDS = 150;
 const CANVAS_SUNG_LEADS = [10, 14, 6, 18];
 // The face a title and the lines of a song are set in when they are laid over a joined video (MaruBuri, with the app's subtitle faces).
 const CANVAS_TITLE_FONT = pathOfUrl(new URL('../resources/fonts/mv-subtitles/faces/MaruBuri-SemiBold.otf', import.meta.url));
@@ -100,7 +103,7 @@ export function cleanCanvasLayout(body, files = {}) {
       if (row.casting === true && !node.pictures.length) { node.casting = true; node.prompt = words(row.prompt, 2000); { const models = Array.isArray(row.models) ? [...new Set(row.models.filter(id => CANVAS_CAST_MODELS.includes(id)))] : []; if (models.length) node.models = models; if (row.spread === true) node.spread = true; } if (ID.test(row.characterId || '')) node.characterId = row.characterId; const brief = cleanCastBrief(row.brief); if (brief) node.brief = brief; }
       else { if (!ID.test(row.characterId || '') || !node.pictures.length) continue; node.characterId = row.characterId; const about = words(row.about, 2000).trim(); if (about) node.about = about; } }
     else if (row.kind === 'audio') { node.mode = row.mode === 'music' ? 'music' : 'voice'; node.prompt = words(row.prompt, LIMITS.prompt); node.lyrics = words(row.lyrics, LIMITS.text);
-      if (typeof row.voiceId === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(row.voiceId)) node.voiceId = row.voiceId; node.seconds = Math.round(within(row.seconds, 10, 300, 60)); held();
+      if (typeof row.voiceId === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(row.voiceId)) node.voiceId = row.voiceId; node.seconds = Math.round(within(row.seconds, 10, 300, row.mode === 'music' ? CANVAS_SONG_SECONDS : 60)); held();
       // A song card may also hold its voice alone (the vocal track separated from the band): lip sync follows that voice.
       if (node.mode === 'music' && ID.test(row.vocalsFileId || '') && String(files[row.vocalsFileId]?.mime || '').startsWith('audio/')) node.vocalsFileId = row.vocalsFileId; }
     else { node.prompt = words(row.prompt, LIMITS.prompt); node.ratio = row.ratio in CANVAS_RATIOS ? row.ratio : '16:9';
@@ -765,13 +768,26 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     try { ffmpegPath ??= (await import('ffmpeg-static')).default; const input = join(folder, 'song'); await writeFile(input, await bytesOf(board, item)); const seconds = (await probeClip(ffmpegPath, input, { signal })).seconds; return seconds > 0 ? seconds : null; }
     catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; } finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
   }
+  // How a song ends: the loudness of its last second against the whole (dB). A song that ends is quieter at its end — a fade,
+  // a last chord ringing out; one that stops at full level was cut off in the middle of its music.
+  async function endOfSong(board, item, signal) {
+    const folder = join(fileRoot, 'end-' + randomUUID()); await mkdir(folder, { recursive: true });
+    const level = args => new Promise(resolve => { const child = spawn(ffmpegPath, ['-hide_banner', '-nostats', ...args, '-af', 'volumedetect', '-f', 'null', '-'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }); let err = '';
+      child.stderr.on('data', bytes => { err += bytes; }); child.on('error', () => resolve(null)); child.on('close', () => { const m = err.match(/mean_volume:\s*(-?[\d.]+) dB/); resolve(m ? Number(m[1]) : null); }); });
+    try { ffmpegPath ??= (await import('ffmpeg-static')).default; const input = join(folder, 'song'); await writeFile(input, await bytesOf(board, item));
+      const whole = await level(['-i', input]), last = await level(['-sseof', '-1', '-i', input]); if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped');
+      return Number.isFinite(whole) && Number.isFinite(last) ? Math.round((last - whole) * 10) / 10 : null; }
+    finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
+  }
   async function makeSound(board, request, job) {
     const env = board.environmentId, { node, prompt } = request;
     if (node.mode === 'music') {
       // The length asked for is a ceiling: the model ends a song itself when it gets there in time. A song exactly as long as its
       // ceiling did not end — it was cut off. It is then made again as the same song (the same seed) with more room, until it ends
       // on its own; if it never does, the card says its end is cut.
-      const asked = node.seconds || 60, own = seed(); let room = asked, made = null, cut = false;
+      // A song that stops at full level (its last second within 6 dB of the whole) did not end either: it is made once more with
+      // another seed, and the better ending is kept. (Length itself comes from the lyrics: a short song needs more of them.)
+      const asked = node.seconds || CANVAS_SONG_SECONDS; let own = seed(), room = asked, made = null, cut = false, abrupt = false, best = null;
       for (let round = 0; round < CANVAS_SONG_ROUNDS; round++) {
         const started = await musicGenerate(env, { settings: { style: prompt, lyrics: node.lyrics || '', maxDuration: room, seed: own }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
         if (!ID.test(promptId || '')) throw fail(502, 'The music could not be started.');
@@ -779,10 +795,16 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         const done = await wait(() => musicJob(env, promptId), null, job.controller.signal, 45 * 60000), index = fileIndex(done, /\.(flac|mp3|wav|ogg)$/i);
         if (index < 0) throw fail(409, 'The engine finished without music.');
         made = { promptId, index }; const length = await lengthOfSong(board, { kind: 'audio', promptId, index, key: `${promptId}:${index}` }, job.controller.signal);
-        cut = Number.isFinite(length) && length >= room - .5; if (!cut || room >= CANVAS_SONG_ROOM) break;
-        if (round < CANVAS_SONG_ROUNDS - 1) room = Math.min(CANVAS_SONG_ROOM, Math.ceil(room * 1.5));
+        cut = Number.isFinite(length) && length >= room - .5;
+        if (cut) { if (room >= CANVAS_SONG_ROOM) break; if (round < CANVAS_SONG_ROUNDS - 1) room = Math.min(CANVAS_SONG_ROOM, Math.ceil(room * 1.5)); continue; }
+        const drop = typeof songLength === 'function' ? null : await endOfSong(board, { kind: 'audio', promptId, index, key: `${promptId}:${index}` }, job.controller.signal).catch(error => { if (error?.statusCode === 499) throw error; return null; });
+        abrupt = Number.isFinite(drop) && drop > -6;
+        if (!best || (best.abrupt && !abrupt) || (best.abrupt === abrupt && (drop ?? 0) < (best.drop ?? 0))) best = { made, drop, abrupt, length };
+        if (!abrupt) break; own = seed();
       }
-      return { kind: 'audio', ...made, ...(room !== asked ? { room } : {}), ...(cut ? { cut: true } : {}) };
+      if (best && !cut) { made = best.made; abrupt = best.abrupt; }
+      const short = best && Number.isFinite(best.length) && best.length < Math.min(asked, CANVAS_SONG_SECONDS) * .75;
+      return { kind: 'audio', ...made, ...(room !== asked ? { room } : {}), ...(cut ? { cut: true } : {}), ...(!cut && abrupt ? { abrupt: true } : {}), ...(short ? { short: Math.round(best.length) } : {}) };
     }
     // A voice card says its words. A recorded voice is copied; without one the speech model's own voice speaks.
     if (prompt.length > 3000) throw fail(400, 'A voice card says at most 3,000 characters at a time.');

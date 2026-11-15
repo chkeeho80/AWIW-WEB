@@ -56,7 +56,7 @@ const ANSWER = [
   '  {"op":"add","kind":"video","ref":"name","title":"…","prompt":"…","seconds":7,"start":true,"at":12.4,"sing":true,"from":["its picture","the singer","the music card"]}   (a video cut to a song — see "Songs")',
   '  {"op":"add","kind":"video","ref":"name","title":"…","mode":"join","from":["first video card","second video card"]}   (joins those videos, in that order, into one; add a sound card to from to lay music or a narration under it)',
   '  {"op":"add","kind":"audio","ref":"name","title":"…","mode":"voice","prompt":"the words to say","voiceId":"optional recorded voice"}',
-  '  {"op":"add","kind":"audio","ref":"name","title":"…","mode":"music","prompt":"the musical style","lyrics":"optional","seconds":60}',
+  '  {"op":"add","kind":"audio","ref":"name","title":"…","mode":"music","prompt":"the musical style","lyrics":"the whole song, section by section","seconds":150}   (a song is as long as its lyrics: about 2:30 needs intro, two verses, pre-choruses, three choruses, a bridge and an outro)',
   '  {"op":"add","kind":"character","ref":"name","characterId":"one of the characters listed below"}',
   '  {"op":"add","kind":"character","ref":"name","title":"their name","new":{"description":"who they are, in the person\'s own language","appearance":{…},"details":"…"}}   (a NEW person — see "New characters")',
   '  {"op":"add","kind":"image","ref":"name","assetId":"a library item you found or the person chose"}   (kind as the item says: image, video or audio; such a card takes nothing in)',
