@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import './locales/image-edit-source-picker.js';
+import { buildGalleryFolderTree } from './gallery-folder-tree.js';
 
 const defaultText = (key, values) => t('imageEditSource.' + key, values);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
@@ -43,43 +44,131 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
     host.querySelector('[data-ies-landing]')?.setAttribute('aria-busy', String(busy()));
     host.querySelector('[data-ies-drop]')?.classList.toggle('is-dragging', dragDepth > 0 && !busy());
   }
+  // --- Choosing from assets: a browser with ways to get to a picture (favourites, recently used, a character's pictures,
+  // folders, models), search and sort, pictures by day, and one picture looked at closely before it is used. ---------------
+  const sizes = { s: 8, m: 6, l: 4 }, recentKey = 'awiw.assetPicker.recent.' + assetMediaType, sizeKey = 'awiw.assetPicker.size';
+  let scope = { kind: 'all' }, sort = 'recent', size = 'm', selected = '', more = true, rail = null, railRevision = 0, expanded = new Set(), scrollObserver = null;
+  const store = () => { try { return host?.ownerDocument.defaultView?.localStorage || null; } catch { return null; } };
+  const readRecent = () => { try { const rows = JSON.parse(store()?.getItem(recentKey) || '[]'); return Array.isArray(rows) ? rows.filter(item => supportedAsset(item, assetMediaType)).slice(0, 40) : []; } catch { return []; } };
+  const keepRecent = item => { try { store()?.setItem(recentKey, JSON.stringify([item, ...readRecent().filter(row => row.id !== item.id)].slice(0, 40))); } catch {} };
+  const localDay = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const dayOf = value => { const date = new Date(value || 0); return value && Number.isFinite(date.getTime()) ? localDay(date) : ''; };
+  const dayLabel = day => {
+    if (!day) return tr('dayUnknown'); const today = new Date(), at = new Date(day + 'T00:00:00'), diff = Math.round((new Date(localDay(today) + 'T00:00:00') - at) / 86400000);
+    const shown = at.toLocaleDateString(host?.ownerDocument.documentElement.lang || undefined, { month: 'long', day: 'numeric', ...(at.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
+    return diff === 0 ? tr('today') + ' · ' + shown : diff === 1 ? tr('yesterday') + ' · ' + shown : shown;
+  };
+  const sameScope = (a, b) => a.kind === b.kind && (a.sourceId || '') === (b.sourceId || '') && (a.folder || '') === (b.folder || '') && (a.family || '') === (b.family || '') && (a.characterId || '') === (b.characterId || '');
+  const count = value => Number(value || 0).toLocaleString();
+  function railView() {
+    const row = (target, label, amount, extra = '', depth = 0, toggle = '') => `<div class="ies-row-wrap" style="--ies-depth:${depth}">${toggle}<button type="button" class="ies-row${sameScope(scope, target) ? ' is-on' : ''}" data-ies-scope='${esc(JSON.stringify(target))}'>${extra}<span class="ies-row-label" title="${esc(label)}">${esc(label)}</span>${amount === undefined ? '' : `<small>${count(amount)}</small>`}</button></div>`;
+    const quick = `<section><h4>${esc(tr('quick'))}</h4>${row({ kind: 'all' }, tr('all'), rail?.total, '<span class="ies-mark is-all"></span>')}${row({ kind: 'favorite' }, tr('favorites'), rail?.favorites, '<span class="ies-mark is-star"></span>')}${row({ kind: 'recent' }, tr('recent'), readRecent().length, '<span class="ies-mark is-recent"></span>')}</section>`;
+    const people = rail?.characters?.length ? `<section><h4>${esc(tr('characters'))}</h4>${rail.characters.map(person => row({ kind: 'character', characterId: person.id, label: person.name }, person.name, person.ids.length, '<span class="ies-mark is-person"></span>')).join('')}</section>` : '';
+    const branch = (node, depth) => { const key = JSON.stringify([node.sourceId, node.path]), open = expanded.has(key), kids = node.children?.length;
+      return row({ kind: 'folder', sourceId: node.sourceId, folder: node.path || '', label: node.name }, node.name, node.count, '<span class="ies-mark is-folder"></span>', depth, kids ? `<button type="button" class="ies-caret" data-ies-expand='${esc(key)}' aria-expanded="${open}" aria-label="${esc(tr(open ? 'collapse' : 'expand'))}">${open ? '▾' : '▸'}</button>` : '<span class="ies-caret"></span>')
+        + (open && kids ? node.children.map(child => branch(child, depth + 1)).join('') : ''); };
+    const folders = rail?.tree?.length ? `<section><h4>${esc(tr('folders'))}</h4>${rail.tree.map(node => branch(node, 0)).join('')}</section>` : '';
+    const families = (rail?.families || []).filter(row => row.count > 0 && row.value !== 'OTHER');
+    const models = families.length ? `<section><h4>${esc(tr('models'))}</h4>${families.map(family => row({ kind: 'model', family: family.value, label: family.label }, family.label, family.count, '<span class="ies-mark is-model"></span>')).join('')}</section>` : '';
+    return quick + people + folders + models;
+  }
+  function crumbView() {
+    if (scope.kind !== 'folder') return `<span>${esc(tr('all'))}</span>${scope.kind === 'all' ? '' : ` › <b>${esc(scope.kind === 'favorite' ? tr('favorites') : scope.kind === 'recent' ? tr('recent') : scope.label || '')}</b>`}`;
+    const root = rail?.tree?.find(node => node.sourceId === scope.sourceId), parts = String(scope.folder || '').split(/[\\/]/).filter(Boolean), steps = [];
+    let path = ''; for (const part of parts) { path = path ? path + (scope.folder.includes('\\') ? '\\' : '/') + part : part; steps.push([part, path]); }
+    return `<button type="button" data-ies-scope='${esc(JSON.stringify({ kind: 'all' }))}'>${esc(tr('all'))}</button> › <button type="button" data-ies-scope='${esc(JSON.stringify({ kind: 'folder', sourceId: scope.sourceId, folder: '', label: root?.name || '' }))}'>${esc(root?.name || '')}</button>`
+      + steps.map(([name, value], index) => ' › ' + (index === steps.length - 1 ? `<b>${esc(name)}</b>` : `<button type="button" data-ies-scope='${esc(JSON.stringify({ kind: 'folder', sourceId: scope.sourceId, folder: value, label: name }))}'>${esc(name)}</button>`)).join('');
+  }
+  function tileView(item) {
+    const image = thumbnail(item.thumbnailUrl), name = item.file || item.name || item.id;
+    return `<div class="ies-tile${item.id === selected ? ' is-selected' : ''}" data-ies-pick="${esc(item.id)}" title="${esc(name)}"><div class="ies-thumb" aria-hidden="true">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : icon(assetMediaType === 'audio' ? 'music' : assetMediaType === 'video' ? 'video' : 'image')}</div>${item.favorite ? '<span class="ies-mark is-star ies-tile-star"></span>' : ''}<span class="ies-tile-name">${esc(name)}</span><button type="button" class="ies-quick" data-ies-choose="${esc(item.id)}" ${busy() ? 'disabled' : ''}>${esc(choosing ? tr('choosing') : tr('choose'))}</button></div>`;
+  }
+  function detailView() {
+    const item = items.find(row => row.id === selected);
+    if (!item) return `<div class="ies-detail-empty">${icon(assetMediaType === 'audio' ? 'music' : assetMediaType === 'video' ? 'video' : 'image')}<p>${esc(tr('pickHint'))}</p></div>`;
+    const name = item.file || item.name || item.id, large = assetMediaType === 'image' && typeof item.previewUrl === 'string' && /^\/api\/gallery\/images\/[\w-]+\/file$/.test(item.previewUrl) ? item.previewUrl : thumbnail(item.thumbnailUrl);
+    const when = item.modified ? new Date(item.modified).toLocaleString(host?.ownerDocument.documentElement.lang || undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const facts = [[tr('detailFolder'), [item.sourceName, item.folder].filter(Boolean).join(' › ')], [tr('detailDate'), when], [tr('detailSize'), [item.width && item.height ? `${item.width} × ${item.height}` : '', String(item.format || '').toUpperCase()].filter(Boolean).join(' · ')], [tr('detailModel'), item.summary?.baseModel || item.summary?.modelName || '']].filter(([, value]) => value);
+    return `<div class="ies-detail-image">${large ? `<img src="${esc(large)}" alt="">` : icon('image')}</div><h3 title="${esc(name)}">${esc(name)}</h3><dl>${facts.map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join('')}</dl><div class="ies-detail-tools"><button type="button" class="button" data-ies-action="favorite">${esc(tr(item.favorite ? 'favoriteRemove' : 'favoriteAdd'))}</button></div>`;
+  }
   function paintAssets() {
     if (!modal) return;
     const errorRow = modal.querySelector('[data-ies-asset-error]'); errorRow.hidden = !assetError;
     errorRow.querySelector('p').textContent = assetError;
     const retry = errorRow.querySelector('button'); retry.disabled = loading || busy();
-    const list = modal.querySelector('[data-ies-list]'); list.setAttribute('aria-busy', String(loading || choosing));
-    list.innerHTML = loading ? `<p class="ies-empty" role="status">${esc(tr('loading'))}</p>` : items.length ? items.map(item => {
-      const image = thumbnail(item.thumbnailUrl), name = item.file || item.name || item.id;
-      const duration = Number(item.durationSeconds ?? item.duration ?? item.video?.duration ?? item.audio?.duration);
-      const info = [item.width && item.height ? `${item.width} × ${item.height}` : '', assetMediaType !== 'image' && duration > 0 ? duration.toFixed(2)+' s' : '', String(item.format || '').toUpperCase()].filter(Boolean).join(' · ');
-      return `<article class="ies-card"><div class="ies-thumb" aria-hidden="true">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : icon(assetMediaType === 'audio' ? 'music' : assetMediaType === 'video' ? 'video' : 'image')}</div><strong title="${esc(name)}">${esc(name)}</strong><small>${esc(info)}</small><small class="ies-folder" title="${esc([item.sourceName, item.folder].filter(Boolean).join(' / '))}">${esc([item.sourceName, item.folder].filter(Boolean).join(' / '))}</small><button type="button" class="button" data-ies-choose="${esc(item.id)}" ${busy() ? 'disabled' : ''}>${esc(choosing ? tr('choosing') : tr('choose'))}</button></article>`;
-    }).join('') : `<p class="ies-empty">${esc(tr(assetError ? 'loadFailed' : total ? 'pageEmpty' : query.trim() ? 'noMatches' : 'empty'))}</p>`;
-    modal.querySelector('[data-ies-pages]').innerHTML = `<span>${esc(tr('range', { first: total ? offset + 1 : 0, last: Math.min(offset + pageCount, total), total }))}</span><div>${button('previous', tr('previous'), loading || busy() || offset === 0)}${button('next', tr('next'), loading || busy() || offset + limit >= total)}</div>`;
+    modal.querySelector('[data-ies-rail]').innerHTML = railView();
+    modal.querySelector('[data-ies-crumb]').innerHTML = crumbView();
+    const list = modal.querySelector('[data-ies-list]'); list.setAttribute('aria-busy', String(loading || choosing)); list.style.setProperty('--ies-columns', sizes[size]);
+    const groups = []; for (const item of items) { const day = scope.kind === 'recent' ? 'recent' : sort === 'name' ? 'all' : dayOf(item.modified); if (groups.at(-1)?.day !== day) groups.push({ day, rows: [] }); groups.at(-1).rows.push(item); }
+    list.innerHTML = items.length ? groups.map(group => `${['recent', 'all'].includes(group.day) ? '' : `<p class="ies-day">${esc(dayLabel(group.day))}</p>`}<div class="ies-tiles">${group.rows.map(tileView).join('')}</div>`).join('')
+      + (loading ? `<p class="ies-empty" role="status">${esc(tr('loading'))}</p>` : more && !['recent', 'character'].includes(scope.kind) ? `<div class="ies-more" data-ies-more>${button('next', tr('loadMore'), loading || busy())}</div>` : '')
+      : loading ? `<p class="ies-empty" role="status">${esc(tr('loading'))}</p>` : `<p class="ies-empty">${esc(tr(assetError ? 'loadFailed' : total ? 'pageEmpty' : query.trim() ? 'noMatches' : 'empty'))}</p>`;
+    modal.querySelector('[data-ies-pages]').innerHTML = `<span>${esc(tr('range', { first: items.length ? 1 : 0, last: items.length, total }))}</span>`;
+    modal.querySelector('[data-ies-detail]').innerHTML = detailView();
+    const use = modal.querySelector('[data-ies-use]'); use.disabled = busy() || !items.some(row => row.id === selected); use.textContent = choosing ? tr('choosing') : (assetMediaType === 'image' ? tr('useThis') : tr('choose'));
     modal.querySelector('[data-ies-search]').disabled = busy();
+    for (const node of modal.querySelectorAll('[data-ies-size]')) node.setAttribute('aria-pressed', String(node.dataset.iesSize === size));
+    watchMore();
   }
+  // More pictures come in as the end of the list is scrolled into view (or with the button where that cannot be watched).
+  function watchMore() {
+    scrollObserver?.disconnect(); scrollObserver = null;
+    const View = host?.ownerDocument.defaultView; if (View?.requestAnimationFrame) View.requestAnimationFrame(() => checkMore());
+  }
+  function checkMore() {
+    const list = modal?.querySelector('[data-ies-list]');
+    if (!list || !modal.querySelector('[data-ies-more]') || loading || busy() || !more || !list.clientHeight) return;
+    if (list.scrollTop + list.clientHeight >= list.scrollHeight - 400) { offset += pageCount || limit; void loadAssets({ append: true }); }
+  }
+
   function report(message) { error = message; paintLanding(); onError(message); }
-  async function loadAssets() {
+  async function loadRail() {
+    const own = epoch, revision = dialogRevision, mine = ++railRevision, get = async url => { try { const response = await fetcher(url, {}); return response.ok ? await response.json() : null; } catch { return null; } };
+    const [sources, facets, people] = await Promise.all([get('/api/gallery/sources'), get('/api/gallery/facets?' + new URLSearchParams({ mediaType: assetMediaType })), assetMediaType === 'image' ? get('/api/character-studio/collection') : null]);
+    if (!dialogCurrent(own, revision) || mine !== railRevision) return;
+    const characters = (people?.state?.items || []).filter(row => row && !row.deletedAt && row.canonicalId).map(row => ({ id: row.id, name: row.name || tr('unnamed'),
+      ids: [...new Set([...(row.covers || []), ...Object.values(row.references || {}).filter(Boolean), ...Object.values(row.referenceHistory || {}).flat(), ...(row.candidates || [])].map(item => item?.assetId).filter(id => typeof id === 'string' && /^[\w-]+$/.test(id)))] })).filter(row => row.ids.length);
+    rail = { ...(rail || {}), sources: (sources?.items || []).filter(row => Number(row.count) > 0), families: facets?.families || [], characters };
+    buildTree(); paintAssets();
+  }
+  function buildTree() { if (rail?.sources && rail.folders) rail.tree = buildGalleryFolderTree(rail.sources, rail.folders, host?.ownerDocument.documentElement.lang || 'en', 'name'); }
+  async function loadAssets({ append = false } = {}) {
     if (!modal) return;
     clearTimeout(timer); timer = null;
     const own = epoch, revision = dialogRevision, request = ++requestId;
     requestController?.abort(); requestController = new AbortController(); const signal = requestController.signal;
+    if (!append) { offset = 0; items = []; selected = ''; more = true; }
     loading = true; assetError = ''; paintAssets();
     try {
-      const params = new URLSearchParams({ mediaType: assetMediaType, limit: String(limit), offset: String(offset), sort: 'recent', q: query.trim(), characterScope:'all' });
-      const response = await fetcher('/api/gallery/images?' + params, { signal });
-      const data = await response.json();
+      let rows, all;
+      if (scope.kind === 'recent') { rows = readRecent().filter(item => !query.trim() || (item.file || item.name || '').toLowerCase().includes(query.trim().toLowerCase())); all = rows.length; more = false; }
+      else if (scope.kind === 'character') {
+        const ids = rail?.characters?.find(row => row.id === scope.characterId)?.ids || [];
+        const found = await Promise.all(ids.map(async id => { try { const response = await fetcher('/api/gallery/images/' + encodeURIComponent(id), { signal }); return response.ok ? await response.json() : null; } catch { return null; } }));
+        rows = found.filter(item => supportedAsset(item, assetMediaType)).sort((a, b) => sort === 'name' ? String(a.file).localeCompare(String(b.file)) : (sort === 'oldest' ? 1 : -1) * String(a.modified).localeCompare(String(b.modified)))
+          .filter(item => !query.trim() || (item.file || item.name || '').toLowerCase().includes(query.trim().toLowerCase())); all = rows.length; more = false;
+      } else {
+        const params = new URLSearchParams({ mediaType: assetMediaType, limit: String(limit), offset: String(offset), sort, q: query.trim(), characterScope: 'all',
+          ...(scope.kind === 'favorite' ? { favorite: 'true' } : {}), ...(scope.kind === 'folder' ? { sourceId: scope.sourceId, ...(scope.folder ? { folder: scope.folder } : {}) } : {}), ...(scope.kind === 'model' ? { modelFamily: scope.family } : {}) });
+        const response = await fetcher('/api/gallery/images?' + params, { signal });
+        const data = await response.json();
+        if (!dialogCurrent(own, revision) || request !== requestId || signal.aborted) return;
+        if (!response.ok) throw new Error(data?.error?.message || tr('loadFailed'));
+        if (!Array.isArray(data?.items) || !Number.isSafeInteger(data.total) || data.total < 0) throw new Error(tr('loadFailed'));
+        pageCount = data.items.length; rows = data.items.filter(item => supportedAsset(item, assetMediaType)); all = data.total; more = offset + pageCount < data.total;
+        if (scope.kind === 'all' && !query.trim()) { rail = { ...(rail || {}), total: data.total, favorites: data.favorites }; if (Array.isArray(data.folders) && !rail.folders) { rail.folders = data.folders; buildTree(); } }
+      }
       if (!dialogCurrent(own, revision) || request !== requestId || signal.aborted) return;
-      if (!response.ok) throw new Error(data?.error?.message || tr('loadFailed'));
-      if (!Array.isArray(data?.items) || !Number.isSafeInteger(data.total) || data.total < 0) throw new Error(tr('loadFailed'));
-      pageCount = data.items.length; items = data.items.filter(item => supportedAsset(item, assetMediaType)); total = data.total;
+      items = append ? [...new Map([...items, ...rows].map(item => [item.id, item])).values()] : rows; total = all;
+      if (!selected && items.length) selected = items[0].id;
     } catch (problem) {
-      if (dialogCurrent(own, revision) && request === requestId && !signal.aborted) { assetError = problem.message || tr('loadFailed'); items = []; pageCount = 0; total = 0; }
+      if (dialogCurrent(own, revision) && request === requestId && !signal.aborted) { assetError = problem.message || tr('loadFailed'); if (!append) { items = []; pageCount = 0; total = 0; } }
     } finally {
       if (dialogCurrent(own, revision) && request === requestId && !signal.aborted) { loading = false; paintAssets(); }
     }
   }
   function closeAssets({ restoreFocus = true } = {}) {
+    scrollObserver?.disconnect(); scrollObserver = null;
     dialogRevision++; requestId++; requestController?.abort(); requestController = null; clearTimeout(timer); timer = null; loading = false;
     const dialog = modal, focus = opener; modal = null; opener = null;
     if (dialog) { try { dialog.close(); } catch {} dialog.remove(); onAssetsClose(); }
@@ -160,36 +249,51 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
     if (!host?.isConnected || busy()) return false;
     closeAssets({ restoreFocus: false });
     error = ''; onError(''); paintLanding(); opener = host.ownerDocument.activeElement;
-    query = ''; offset = 0; total = 0; pageCount = 0; items = []; assetError = '';
+    query = ''; offset = 0; total = 0; pageCount = 0; items = []; assetError = ''; scope = { kind: 'all' }; sort = 'recent'; selected = ''; more = true; rail = null; expanded = new Set();
+    try { const kept = store()?.getItem(sizeKey); if (Object.hasOwn(sizes, kept)) size = kept; } catch {}
     modal = host.ownerDocument.createElement('dialog'); const dialog = modal;
-    dialog.className = 'ies-dialog'; dialog.setAttribute('aria-labelledby', titleId);
-    dialog.innerHTML = `<header><div><h2 id="${titleId}">${esc(tr('assetsTitle'))}</h2><p>${esc(tr('assetsDescription'))}</p></div>${button('close', tr('close'))}</header><input type="search" data-ies-search placeholder="${esc(tr('search'))}" aria-label="${esc(tr('search'))}"><div class="ies-error-row" data-ies-asset-error hidden><p class="ies-error" role="alert"></p>${button('retry', tr('retry'))}</div><div class="ies-grid" data-ies-list></div><footer data-ies-pages></footer>`;
+    dialog.className = 'ies-dialog ies-browser'; dialog.setAttribute('aria-labelledby', titleId);
+    dialog.innerHTML = `<header><div><h2 id="${titleId}">${esc(tr('assetsTitle'))}</h2><p>${esc(tr('assetsDescription'))}</p></div>${button('close', tr('close'))}</header>`
+      + `<div class="ies-body"><aside class="ies-rail" data-ies-rail></aside><main class="ies-center"><div class="ies-tools"><input type="search" data-ies-search placeholder="${esc(assetMediaType === 'image' ? tr('searchWide') : tr('search'))}" aria-label="${esc(tr('search'))}"><select data-ies-sort aria-label="${esc(tr('sort'))}">${['recent', 'oldest', 'name'].map(value => `<option value="${value}">${esc(tr('sort_' + value))}</option>`).join('')}</select><div class="ies-sizes" role="group" aria-label="${esc(tr('tileSize'))}">${Object.keys(sizes).map(value => `<button type="button" data-ies-size="${value}" aria-pressed="${value === size}">${esc(tr('size_' + value))}</button>`).join('')}</div></div>`
+      + `<nav class="ies-crumb" data-ies-crumb aria-label="${esc(tr('where'))}"></nav><div class="ies-error-row" data-ies-asset-error hidden><p class="ies-error" role="alert"></p>${button('retry', tr('retry'))}</div><div class="ies-grid" data-ies-list></div></main><aside class="ies-detail" data-ies-detail></aside></div>`
+      + `<footer><span data-ies-pages></span><p class="ies-keys">${esc(tr('keysHelp'))}</p>${button('close', tr('close'))}<button type="button" class="button primary" data-ies-use disabled>${esc((assetMediaType === 'image' ? tr('useThis') : tr('choose')))}</button></footer>`;
     const container=typeof dialogContainer==='function'?dialogContainer(host):dialogContainer;
     (container?.ownerDocument===host.ownerDocument&&container.isConnected?container:host).append(dialog);
+    const use = async item => { if (!supportedAsset(item, assetMediaType)) return; const done = await choose({ assetId: item.id, name: item.file || item.name || item.id, ...(assetMediaType === 'image' ? {} : { asset:item }) }, true); if (done) keepRecent(item); };
     dialog.addEventListener('cancel', event => { event.preventDefault(); closeAssets(); });
     dialog.addEventListener('close', () => { if (modal === dialog) closeAssets(); });
     dialog.addEventListener('error', event => { if (event.target.matches?.('.ies-thumb img')) event.target.remove(); }, true);
+    dialog.addEventListener('scroll', event => { if (event.target.matches?.('[data-ies-list]')) checkMore(); }, true);
     dialog.addEventListener('input', event => {
       if (!event.target.matches('[data-ies-search]') || busy()) return;
       query = event.target.value; offset = 0; clearTimeout(timer); requestController?.abort(); requestId++; loading = true; assetError = ''; paintAssets();
       timer = setTimeout(() => void loadAssets(), 180);
     });
+    dialog.addEventListener('change', event => { if (event.target.matches('[data-ies-sort]') && !busy()) { sort = event.target.value; void loadAssets(); } });
+    dialog.addEventListener('dblclick', event => { const tile = event.target.closest('[data-ies-pick]'); if (tile && !busy() && !loading) void use(items.find(value => value.id === tile.dataset.iesPick)); });
+    dialog.addEventListener('keydown', event => {
+      if (event.target.matches('input,select,textarea') || !items.length || busy()) return;
+      const at = items.findIndex(row => row.id === selected), step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: sizes[size], ArrowUp: -sizes[size] }[event.key];
+      if (step) { event.preventDefault(); selected = items[Math.min(items.length - 1, Math.max(0, (at < 0 ? 0 : at) + step))].id; paintAssets(); modal?.querySelector('.ies-tile.is-selected')?.scrollIntoView({ block: 'nearest' }); }
+      else if (event.key === 'Enter' && at >= 0) { event.preventDefault(); void use(items[at]); }
+    });
     dialog.addEventListener('click', event => {
       const source = event.target.closest('[data-ies-choose]');
-      if (source && !source.disabled && !loading) {
-        const item = items.find(value => value.id === source.dataset.iesChoose);
-        if (supportedAsset(item, assetMediaType)) void choose({ assetId: item.id, name: item.file || item.name || item.id, ...(assetMediaType === 'image' ? {} : { asset:item }) }, true);
-        return;
-      }
+      if (source && !source.disabled && !loading) { void use(items.find(value => value.id === source.dataset.iesChoose)); return; }
+      if (event.target.closest('[data-ies-use]') && !busy()) { void use(items.find(value => value.id === selected)); return; }
+      const toggle = event.target.closest('[data-ies-expand]'); if (toggle) { const key = toggle.dataset.iesExpand; if (expanded.has(key)) expanded.delete(key); else expanded.add(key); paintAssets(); return; }
+      const place = event.target.closest('[data-ies-scope]'); if (place && !busy()) { try { scope = JSON.parse(place.dataset.iesScope); } catch { return; } if (scope.kind === 'folder') expanded.add(JSON.stringify([scope.sourceId, scope.folder || ''])); void loadAssets(); return; }
+      const tile = event.target.closest('[data-ies-pick]'); if (tile) { selected = tile.dataset.iesPick; paintAssets(); return; }
+      const sized = event.target.closest('[data-ies-size]'); if (sized) { size = sized.dataset.iesSize; try { store()?.setItem(sizeKey, size); } catch {} paintAssets(); return; }
       const control = event.target.closest('[data-ies-action]'); if (!control || control.disabled) return;
       const action = control.dataset.iesAction;
       if (action === 'close') closeAssets();
-      else if (!busy() && ['retry', 'previous', 'next'].includes(action)) {
-        if (action !== 'retry') offset = Math.max(0, offset + (action === 'next' ? limit : -limit));
-        void loadAssets();
-      }
+      else if (action === 'favorite') { const item = items.find(value => value.id === selected); if (!item) return; const next = !item.favorite;
+        void fetcher('/api/gallery/batch', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify({ ids: [item.id], action: 'favorite', favorite: next }) }).then(response => { if (response.ok) { item.favorite = next; if (rail) rail.favorites = Math.max(0, (rail.favorites || 0) + (next ? 1 : -1)); paintAssets(); } }).catch(() => {}); }
+      else if (!busy() && action === 'retry') void loadAssets();
+      else if (!busy() && ['previous', 'next'].includes(action)) { offset = Math.max(0, offset + (action === 'next' ? pageCount || limit : -limit)); void loadAssets({ append: action === 'next' }); }
     });
-    dialog.showModal(); dialog.querySelector('[data-ies-search]').focus(); void loadAssets(); return true;
+    dialog.showModal(); dialog.querySelector('[data-ies-search]').focus(); void loadAssets(); void loadRail(); return true;
   }
   function hasFiles(event) { return [...(event.dataTransfer?.types || [])].includes('Files'); }
   function unmount() {
