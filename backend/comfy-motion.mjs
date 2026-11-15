@@ -462,7 +462,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       warnings: [], steps: [{ id: 'analyze', status: 'waiting' }, { id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }] };
     jobs.push(job);
     // Only the latest jobs are remembered; the videos kept for older ones go with them.
-    while (jobs.length > 200) { const old = jobs.shift(); for (const end of ['.mp4', '.result.mp4']) fs.rm(path.join(work, `${old.id}${end}`), { force: true }).catch(() => {}); }
+    while (jobs.length > 200) { const old = jobs.shift(); for (const end of ['.mp4', '.result.mp4', '.thumb.jpg']) fs.rm(path.join(work, `${old.id}${end}`), { force: true }).catch(() => {}); }
     save();
     const controller = new AbortController(); running.set(job.id, controller);
     (async () => {
@@ -590,7 +590,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     }
     const lookMatch = route.match(/^\/api\/comfy\/environments\/([^/]+)\/motion\/look$/);
     if (lookMatch && method === 'POST') { await ready; getEnvironment(lookMatch[1]); return { data: await lookAtBase(lookMatch[1], body?.baseSourceId) }; }
-    const match = route.match(/^\/api\/comfy\/environments\/([^/]+)\/motion\/(catalog|jobs)(?:\/([^/]+)(?:\/(stop|file|prepared))?)?$/);
+    const match = route.match(/^\/api\/comfy\/environments\/([^/]+)\/motion\/(catalog|jobs)(?:\/([^/]+)(?:\/(stop|file|prepared|thumb))?)?$/);
     if (!match) return null;
     await ready;
     const [, environmentId, action, id, sub] = match; getEnvironment(environmentId);
@@ -599,6 +599,13 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     if (action === 'jobs' && method === 'POST' && !id) return { status: 202, data: await start(environmentId, body) };
     if (action === 'jobs' && method === 'GET' && id && !sub) return { data: view(find(environmentId, decodeURIComponent(id))) };
     if (action === 'jobs' && method === 'POST' && id && sub === 'stop') { const job = find(environmentId, decodeURIComponent(id)); running.get(job.id)?.abort(); return { data: view(job) }; }
+    if (action === 'jobs' && ['GET', 'HEAD'].includes(method) && id && sub === 'thumb') {
+      // A still from the result, for the list of takes.
+      const job = find(environmentId, decodeURIComponent(id)); if (!job.result) throw fail(404, 'This video is not ready.');
+      const still = path.join(work, `${job.id}.thumb.jpg`);
+      try { await fs.access(still); } catch { await execute(ffmpegPath, ['-v', 'error', '-y', '-ss', '1', '-i', path.join(work, `${job.id}.result.mp4`), '-frames:v', '1', '-vf', 'scale=-2:240', '-q:v', '4', still]); }
+      return fileOf(still, 'image/jpeg', 'take.jpg');
+    }
     if (action === 'jobs' && ['GET', 'HEAD'].includes(method) && id && (sub === 'file' || sub === 'prepared')) {
       const job = find(environmentId, decodeURIComponent(id)), file = path.join(work, `${job.id}${sub === 'file' ? '.result' : ''}.mp4`);
       if (sub === 'file' ? !job.result : !job.prepared) throw fail(404, 'This video is not ready.');

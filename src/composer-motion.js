@@ -39,7 +39,7 @@ const WORDS = {
     query: '예: hip hop dance', keyNeeded: '키 필요', filter: '로컬 AI로 후보 거르기', vertical: '세로', horizontal: '가로',
     keyHelp: '{site} 키를 넣으면 앱에서 바로 찾을 수 있어.', keySave: '키 저장', keyGet: '키 받는 곳', business: '{site}는 사업자 요금제에서만 키를 줘서 아직 연결하지 않았어.',
     footer: '받은 영상은 출처·올린 사람·라이선스와 함께 자산에 저장돼. API가 없는 곳(Mixkit 등)은 <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">사이트 열기</a> → 받아서 "내 컴퓨터" 탭으로.',
-    pickRefHelp: '동작을 따라 할 영상을 골라 줘.', pickBaseHelp: '결과에 나올 사람이 크게 나온 그림을 골라 줘.', searchVideos: '영상 찾기', searchPictures: '그림 찾기', usePicture: '이 그림 쓰기', uploading: '올리는 중…', use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 줘',
+    pickRefHelp: '동작을 따라 할 영상을 골라 줘.', pickBaseHelp: '결과에 나올 사람이 크게 나온 그림을 골라 줘.', searchVideos: '영상 찾기', searchPictures: '그림 찾기', takes: '결과 기록', takesHint: '이 작업에서 만든 결과 {n}개 · 눌러서 다시 보기', takeLine: '{s}초 · {mode}', fastShort: '속도', qualityShort: '품질', removeTake: '목록에서 빼기 (자산 › 영상에는 그대로 남아)', takeRunning: '만드는 중', takeFailed: '실패', takeStopped: '멈춤', useSettings: '이 설정 다시 쓰기', settingsBack: '이 결과를 만든 그림·영상·설정을 다시 불러왔어', usePicture: '이 그림 쓰기', uploading: '올리는 중…', use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 줘',
     bSolo: '사람 1명', bGroup: '여러 명', bFull: '전신', bPart: '몸 일부', bFar: '사람이 멀리 있음', bFace: '얼굴 보임', bNoPerson: '사람 없음', bAi: 'AI 생성 영상', bCg: '3D 캐릭터',
     bGraphic: '그래픽 효과 (사람 아님)', bSilhouette: '실루엣 (얼굴 없음)', bSide: '옆모습', bBack: '뒷모습', bFixed: '고정 카메라', bMoving: '카메라 움직임', bDance: '춤', bLong: '4초 이상', bShort: '짧음',
     faceGood: '얼굴 크기 충분', faceSmall: '얼굴이 작아서 다른 사람처럼 나올 수 있어', noFace: '얼굴을 찾지 못했어', maskReady: '사람 1명 · 마스크 완료',
@@ -75,7 +75,7 @@ const WORDS = {
     query: 'e.g. hip hop dance', keyNeeded: 'key needed', filter: 'Screen with local AI', vertical: 'Vertical', horizontal: 'Horizontal',
     keyHelp: 'Add a {site} key to search it from the app.', keySave: 'Save key', keyGet: 'Get a key', business: '{site} gives keys only with a business plan, so it is not connected yet.',
     footer: 'Imported videos are saved with their source, uploader and license. Sites without an API (Mixkit and others): <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">open the site</a> → download → "This computer".',
-    pickRefHelp: 'Choose the video whose movement will be followed.', pickBaseHelp: 'Choose a picture where the person appears large.', searchVideos: 'Search videos', searchPictures: 'Search pictures', usePicture: 'Use this picture', uploading: 'Uploading…', use: 'Use this video', importing: 'Downloading…', checking: 'Looking', out: 'Dimmed: does not fit', pickFile: 'Choose file', pickComputer: 'Choose a file from this computer',
+    pickRefHelp: 'Choose the video whose movement will be followed.', pickBaseHelp: 'Choose a picture where the person appears large.', searchVideos: 'Search videos', searchPictures: 'Search pictures', takes: 'Takes', takesHint: '{n} result(s) made in this work · click to view again', takeLine: '{s} s · {mode}', fastShort: 'Speed', qualityShort: 'Quality', removeTake: 'Remove from this list (it stays in Assets › Videos)', takeRunning: 'Making', takeFailed: 'Failed', takeStopped: 'Stopped', useSettings: 'Reuse these settings', settingsBack: 'The picture, video and settings of this take are back in place', usePicture: 'Use this picture', uploading: 'Uploading…', use: 'Use this video', importing: 'Downloading…', checking: 'Looking', out: 'Dimmed: does not fit', pickFile: 'Choose file', pickComputer: 'Choose a file from this computer',
     bSolo: 'One person', bGroup: 'Several people', bFull: 'Full body', bPart: 'Part of body', bFar: 'Person far away', bFace: 'Face visible', bNoPerson: 'No person', bAi: 'AI-made video', bCg: '3D character',
     bGraphic: 'Graphics (not a person)', bSilhouette: 'Silhouette (no face)', bSide: 'Side view', bBack: 'Back view', bFixed: 'Fixed camera', bMoving: 'Moving camera', bDance: 'Dance', bLong: '4 s or longer', bShort: 'Short',
     faceGood: 'Face is large enough', faceSmall: 'Small face: may look like someone else', noFace: 'No face found', maskReady: 'One person · mask ready',
@@ -100,23 +100,31 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   const lang = () => getLocale?.() === 'ko' ? 'ko' : 'en';
   const tr = (key, values = {}) => String(WORDS[lang()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
   let host = null, timer = null, catalogTimer = null, controller = null, lastHtml = {};
-  const state = { env: '', catalog: null, draft: freshDraft(), base: null, ref: null, look: null, refLook: null, job: null, view: 'pair', picker: null, busy: false, error: '', loop: true, playing: true };
+  const state = { env: '', catalog: null, draft: freshDraft(), base: null, ref: null, look: null, refLook: null, job: null, takes: [], view: 'pair', picker: null, busy: false, error: '', loop: true, playing: true };
 
   // --- works: the same tabs, rename and duplicate as the other Create screens ------------------------------------------
   const settled = value => value && !value.loading && !value.error ? value : null;
-  const snapshot = () => JSON.parse(JSON.stringify({ draft: state.draft, base: state.base, ref: state.ref, look: settled(state.look), refLook: settled(state.refLook), jobId: state.job?.id || '', view: state.view }));
+  const snapshot = () => JSON.parse(JSON.stringify({ draft: state.draft, base: state.base, ref: state.ref, look: settled(state.look), refLook: settled(state.refLook), jobId: state.job?.id || '', jobIds: state.takes.map(take => take.id), view: state.view }));
   async function applySnapshot(value = {}) {
     clearTimeout(timer);
     state.draft = { ...freshDraft(), ...(value.draft || {}), options: { ...freshDraft().options, ...(value.draft?.options || {}) } };
     state.base = value.base || null; state.ref = value.ref || null; state.look = value.look || null; state.refLook = value.refLook || null; state.view = value.view === 'single' ? 'single' : 'pair';
     state.job = null; state.error = ''; state.picker = null;
-    if (value.jobId && state.env) { try { state.job = await api(route(`jobs/${value.jobId}`)); } catch { state.job = null; } if (['queued', 'running'].includes(state.job?.status)) poll(); }
+    state.takes = [];
+    // Every take made in this work is listed, newest first; older works kept only their last one.
+    const ids = [...new Set([...(Array.isArray(value.jobIds) ? value.jobIds : []), ...(value.jobId ? [value.jobId] : [])])].slice(0, 40);
+    if (ids.length && state.env) {
+      const found = await Promise.all(ids.map(id => api(route(`jobs/${id}`)).catch(() => null)));
+      state.takes = found.filter(Boolean).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+      state.job = state.takes.find(take => take.id === value.jobId) || state.takes[0] || null;
+      if (state.takes.some(take => ['queued', 'running'].includes(take.status))) poll();
+    }
     paint();
     if (state.base && !state.look && state.catalog?.ready) lookAtBase();
     if (state.ref && !state.refLook && state.catalog?.ready) lookAtRef();
   }
   const workSession = createComposerWorkSession({ kind: 'motion', store: workStore, toast, getSnapshot: snapshot, applySnapshot, createSnapshot: () => ({ draft: freshDraft() }),
-    deferEmptyWork: true, hasAuthoredContent: value => Boolean(value.base || value.ref || value.jobId || value.draft?.prompt), isBusy: () => state.busy,
+    deferEmptyWork: true, hasAuthoredContent: value => Boolean(value.base || value.ref || value.jobId || value.jobIds?.length || value.draft?.prompt), isBusy: () => state.busy,
     onLastClose: () => workSession.createWork({ snapshot: { draft: freshDraft() }, transient: true }), onChange: () => paint() });
   // Assets are chosen in the app's shared library browser, the same one the other Create screens use.
   const assetPickers = Object.fromEntries(['base', 'ref'].map(kind => [kind, createImageEditSourcePicker({ escapeHtml: esc, icon, assetsOnly: true, assetMediaType: kind === 'ref' ? 'video' : 'image',
@@ -165,13 +173,13 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       lastHtml = {};
       host.innerHTML = `<section class="cmo" data-cmo-root><div class="cmo-workbar" data-cmo-workbar></div>
         <div class="cmo-body"><main class="cmo-main"><div class="cmo-inputs"><section class="cmo-card cmo-base" data-cmo-region="base"></section><section class="cmo-card cmo-ref" data-cmo-region="ref"></section></div>
-          <div class="cmo-result"><section class="cmo-stage" data-cmo-region="stage"></section><section class="cmo-steps" data-cmo-region="steps"></section></div>
+          <div class="cmo-result"><section class="cmo-stage"><div class="cmo-stagein" data-cmo-region="stage"></div><div class="cmo-takes" data-cmo-region="takes"></div></section><section class="cmo-steps" data-cmo-region="steps"></section></div>
           <div class="cmo-bar" data-cmo-region="bar"></div></main>
         <aside class="cmo-side" data-cmo-region="side"></aside></div><div data-cmo-region="picker"></div><input type="file" hidden data-file="base" accept="image/png,image/jpeg,image/webp"><input type="file" hidden data-file="ref" accept="video/mp4,video/webm,video/quicktime"></section>`;
     }
     const bar = host.querySelector('[data-cmo-workbar]');
     if (!bar.firstElementChild) bar.innerHTML = workSession.render(); else workSession.paint();
-    region('base', baseCard()); region('ref', refCard()); region('stage', stage()); region('steps', steps()); region('bar', promptBar()); region('side', side()); region('picker', state.picker ? picker() : '');
+    region('base', baseCard()); region('ref', refCard()); region('stage', stage()); region('takes', takesRow()); region('steps', steps()); region('bar', promptBar()); region('side', side()); region('picker', state.picker ? picker() : '');
   }
 
   function baseCard() {
@@ -234,6 +242,19 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       if (ref && Math.abs(ref.currentTime - result.currentTime) > 0.15 && ref.duration >= result.currentTime) ref.currentTime = result.currentTime;
     });
     result.addEventListener('ended', () => { ref?.pause(); state.playing = false; const button = host?.querySelector('[data-act="play"]'); if (button) button.textContent = '▶ ' + tr('play'); });
+  }
+  function takesRow() {
+    if (!state.takes.length) return '';
+    const cards = state.takes.map((take, index) => {
+      const running = ['queued', 'running'].includes(take.status), done = take.status === 'done';
+      const seconds = take.result?.seconds ?? Math.round(motionFrames(take.seconds) / FPS * 10) / 10;
+      const took = take.startedAt && take.finishedAt ? clock((Date.parse(take.finishedAt) - Date.parse(take.startedAt)) / 1000) : '';
+      const picture = done ? `<img src="${esc(route(`jobs/${take.id}/thumb`))}" alt="" loading="lazy">` : `<span class="cmo-takeph">${running ? '<i class="cmo-spin"></i>' : ''}<em>${esc(tr(running ? 'takeRunning' : take.status === 'stopped' ? 'takeStopped' : 'takeFailed'))}</em></span>`;
+      return `<div class="cmo-take ${take.id === state.job?.id ? 'on' : ''}" data-take="${esc(take.id)}" role="button" tabindex="0" title="${esc(take.error || '')}">${picture}
+        <span class="cmo-takeinfo"><b>#${state.takes.length - index}</b> ${esc(tr('takeLine', { s: seconds, mode: tr(take.quality === 'quality' ? 'qualityShort' : 'fastShort') }))}<small>${esc(new Date(take.createdAt).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-US', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}${took ? ' · ' + esc(took) : ''}</small></span>
+        <button type="button" class="cmo-takex" data-remove-take="${esc(take.id)}" title="${esc(tr('removeTake'))}" aria-label="${esc(tr('removeTake'))}">✕</button></div>`;
+    }).join('');
+    return `<div class="cmo-takeshead"><b>${esc(tr('takes'))}</b><span>${esc(tr('takesHint', { n: state.takes.length }))}</span>${state.job ? `<button type="button" class="cmo-btn" data-act="reuse">${esc(tr('useSettings'))}</button>` : ''}</div><div class="cmo-takelist">${cards}</div>`;
   }
   function steps() {
     const job = state.job, a = job?.analysis || {}, t = job?.timings || {}, stepOf = id => job?.steps?.find(row => row.id === id)?.status || 'wait';
@@ -397,18 +418,27 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     try {
       state.job = await api(route('jobs'), { method: 'POST', body: { baseSourceId: state.base.id, referenceSourceId: state.ref.id, start: d.start, seconds: d.seconds, width: d.width, height: d.height,
         quality: d.quality, prompt: d.prompt, title: title(), options: d.options, ...(state.ref.source ? { source: state.ref.source } : {}) } });
-      state.playing = true; edited(); poll();
+      state.takes = [state.job, ...state.takes.filter(take => take.id !== state.job.id)]; state.playing = true; edited(); poll();
     } catch (error) { state.error = error.message; } finally { state.busy = false; paint(); }
+  }
+  // A take's own picture, video and settings, put back to make a variation of it.
+  function reuse(job) {
+    const d = state.draft, file = id => `/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources/${encodeURIComponent(id)}/file`;
+    Object.assign(d, { start: job.start, seconds: job.seconds, width: job.width, height: job.height, quality: job.quality, prompt: job.prompt || '', orientation: job.width > job.height ? 'landscape' : 'portrait', options: { ...d.options, ...job.options } });
+    if (state.base?.id !== job.baseSourceId) { state.base = { id: job.baseSourceId, from: 'assets', name: job.title, url: file(job.baseSourceId) }; state.look = null; lookAtBase(); }
+    if (state.ref?.id !== job.referenceSourceId) { state.ref = { id: job.referenceSourceId, from: 'assets', name: job.source?.title || job.title, url: file(job.referenceSourceId), ...(job.source ? { source: job.source } : {}) }; state.refLook = null; lookAtRef(); }
+    toast(tr('settingsBack')); edited(); paint();
   }
   function poll() {
     clearTimeout(timer);
     timer = setTimeout(async () => {
-      if (!host || !state.job) return;
-      try {
-        const job = await api(route(`jobs/${state.job.id}`)); if (job.id !== state.job?.id) return;
-        state.job = job; paint();
-        if (['queued', 'running'].includes(job.status)) poll();
-      } catch { poll(); }
+      if (!host) return;
+      const running = state.takes.filter(take => ['queued', 'running'].includes(take.status)); if (!running.length) return;
+      await Promise.all(running.map(async take => {
+        try { const job = await api(route(`jobs/${take.id}`)); state.takes = state.takes.map(row => row.id === job.id ? job : row); if (state.job?.id === job.id) state.job = job; } catch { /* Next round. */ }
+      }));
+      paint();
+      if (state.takes.some(take => ['queued', 'running'].includes(take.status))) poll();
     }, 2500);
   }
 
@@ -429,6 +459,8 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
 
   // --- events ---------------------------------------------------------------------------------------------------------
   function onClick(event) {
+    const take = event.target.closest('[data-take]');
+    if (take && !event.target.closest('[data-remove-take]') && host.contains(take)) { state.job = state.takes.find(row => row.id === take.dataset.take) || state.job; state.playing = true; edited(); paint(); return; }
     const target = event.target.closest('button, [data-act]'); if (!target || !host.contains(target) || target.closest('[data-composer-workbar]')) return;
     const d = state.draft, p = state.picker;
     if (target.dataset.pick) { openPicker(target.dataset.pick, target.dataset.tab); return; }
@@ -446,12 +478,18 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       p.selected = p.selected.includes(row.id) ? p.selected.filter(id => id !== row.id) : [...p.selected, row.id]; paint(); return;
     }
     if (target.dataset.orient) { p.orientation = p.orientation === target.dataset.orient ? '' : target.dataset.orient; paint(); return; }
+    if (target.dataset.removeTake) {
+      const id = target.dataset.removeTake; state.takes = state.takes.filter(take => take.id !== id);
+      if (state.job?.id === id) state.job = state.takes[0] || null;
+      edited(); paint(); return;
+    }
     const act = target.dataset.act;
     if (act === 'close-picker') { state.lastPicker = state.picker; state.picker = null; paint(); }
     else if (act === 'filter') { p.filter = !p.filter; paint(); if (p.filter) scanResults(); }
     else if (act === 'use-hit') useHit();
     else if (act === 'save-key') saveKey();
     else if (act === 'make') make();
+    else if (act === 'reuse' && state.job) reuse(state.job);
     else if (act === 'save-asset') { toast(tr('savedNote')); navigate('assets', 'videos'); }
     else if (act === 'play') {
       state.playing = !state.playing;
@@ -459,7 +497,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       target.textContent = state.playing ? '❚❚ ' + tr('pause') : '▶ ' + tr('play');
     }
     else if (act === 'loop') { state.loop = !state.loop; for (const video of host.querySelectorAll('[data-player]')) video.loop = state.loop; target.classList.toggle('on', state.loop); }
-    else if (act === 'stop' && state.job) api(route(`jobs/${state.job.id}/stop`), { method: 'POST', body: {} }).then(job => { state.job = job; paint(); }).catch(error => { state.error = error.message; paint(); });
+    else if (act === 'stop' && state.job) api(route(`jobs/${state.job.id}/stop`), { method: 'POST', body: {} }).then(job => { state.job = job; state.takes = state.takes.map(row => row.id === job.id ? job : row); paint(); }).catch(error => { state.error = error.message; paint(); });
   }
   function onChange(event) {
     const target = event.target, d = state.draft;
@@ -475,6 +513,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   }
   function onInput(event) { if (event.target.dataset.prompt !== undefined) { state.draft.prompt = event.target.value; edited(); } }
   function onKey(event) {
+    if (event.key === 'Enter' && event.target.matches('[data-take]')) { event.target.click(); return; }
     if (event.key === 'Escape' && state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); }
     if (event.key === 'Enter' && event.target.matches('[data-stock-query]')) { state.picker.query = event.target.value; stockSearch(); }
   }
