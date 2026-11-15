@@ -29,7 +29,7 @@ const WORDS = {
     s5: '사람 따라가며 구분', s5n: 'SAM3 · {n}명', s6: '영상 만들기', s6n: 'SCAIL-2 · {mode}', fastMode: '속도 모드 6스텝', qualityMode: '품질 모드 40스텝',
     s7: '이어 붙이기 (긴 구간일 때)', s7n: '3.4초씩 나눠 만들고 끝 5프레임을 겹쳐 이어 붙여', s7many: '{n}조각으로 나눠 만들고 끝 5프레임을 겹쳐 이어 붙여',
     prompt: 'A young Korean man in a shiny burnt-orange satin suit dances on a city rooftop at golden hour.', hint: '보충 설명 (선택) · 배경과 분위기는 기본 그림에서 오니까 비워둬도 돼',
-    make: '만들기', stop: '멈추기',
+    make: '만들기', makingShort: '만드는 중…', stop: '멈추기',
     engine: '엔진', ready: 'Ready', notReady: '준비 안 됨', mode: '모드', fast: '속도 (6스텝)', quality: '품질 (40스텝)',
     sizeTitle: '크기', direction: '방향', portrait: '세로', landscape: '가로', width: '너비', height: '높이', length: '길이', fps: 'FPS', frames: '{s}초 ({f}프레임)',
     auto: '자동 처리', oFrame: '구도 자동 맞추기', oFrameHint: '움직임이 다 들어오게 결과 화면 모양으로 잘라', oFaces: '원래 얼굴 지우기', oFacesHint: '참조 영상 얼굴이 결과에 섞이지 않게',
@@ -65,7 +65,7 @@ const WORDS = {
     s5: 'Follow each person', s5n: 'SAM3 · {n} person(s)', s6: 'Make the video', s6n: 'SCAIL-2 · {mode}', fastMode: 'speed mode, 6 steps', qualityMode: 'quality mode, 40 steps',
     s7: 'Join the pieces (long stretches)', s7n: 'Made 3.4 s at a time, joined over 5 frames', s7many: 'Made in {n} pieces joined over 5 frames',
     prompt: 'A young man in a shiny satin suit dances on a city rooftop at golden hour.', hint: 'Extra description (optional). The place and mood come from the picture, so this can stay empty.',
-    make: 'Make', stop: 'Stop',
+    make: 'Make', makingShort: 'Making…', stop: 'Stop',
     engine: 'Engine', ready: 'Ready', notReady: 'Not ready', mode: 'Mode', fast: 'Speed (6 steps)', quality: 'Quality (40 steps)',
     sizeTitle: 'Size', direction: 'Orientation', portrait: 'Portrait', landscape: 'Landscape', width: 'Width', height: 'Height', length: 'Length', fps: 'FPS', frames: '{s} s ({f} frames)',
     auto: 'Automatic steps', oFrame: 'Match the framing', oFrameHint: 'Cut the reference to the result shape, keeping all the movement', oFaces: 'Blur the original face', oFacesHint: 'Keep the reference face out of the result',
@@ -174,8 +174,8 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       host.innerHTML = `<section class="cmo" data-cmo-root><div class="cmo-workbar" data-cmo-workbar></div>
         <div class="cmo-body"><main class="cmo-main"><div class="cmo-inputs"><section class="cmo-card cmo-base" data-cmo-region="base"></section><section class="cmo-card cmo-ref" data-cmo-region="ref"></section></div>
           <div class="cmo-result"><section class="cmo-stage"><div class="cmo-stagein" data-cmo-region="stage"></div><div class="cmo-takes" data-cmo-region="takes"></div></section><section class="cmo-steps" data-cmo-region="steps"></section></div>
-          <div class="cmo-bar" data-cmo-region="bar"></div></main>
-        <aside class="cmo-side" data-cmo-region="side"></aside></div><div data-cmo-region="picker"></div><input type="file" hidden data-file="base" accept="image/png,image/jpeg,image/webp"><input type="file" hidden data-file="ref" accept="video/mp4,video/webm,video/quicktime"></section>`;
+</main>
+        <aside class="cmo-side"><div class="cmo-sidein" data-cmo-region="side"></div><div class="cmo-sidefoot" data-cmo-region="bar"></div></aside></div><div data-cmo-region="picker"></div><input type="file" hidden data-file="base" accept="image/png,image/jpeg,image/webp"><input type="file" hidden data-file="ref" accept="video/mp4,video/webm,video/quicktime"></section>`;
     }
     const bar = host.querySelector('[data-cmo-workbar]');
     if (!bar.firstElementChild) bar.innerHTML = workSession.render(); else workSession.paint();
@@ -279,10 +279,13 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     ];
     return `<h3>${esc(tr('steps'))}</h3><div class="cmo-sub cmo-stepsub">${esc(tr('stepsHint', { ai: '\u0000' })).replace('\u0000', `<span class="cmo-ai">${esc(tr('localAi'))}</span>`)}</div>${rows.join('')}`;
   }
+  // Make sits under the settings it uses, with the time it will take right above it.
   function promptBar() {
-    const running = ['queued', 'running'].includes(state.job?.status), ready = Boolean(state.catalog?.ready);
-    return `<div class="cmo-barin"><textarea data-prompt maxlength="2000" placeholder="${esc(tr('prompt'))}">${esc(state.draft.prompt)}</textarea><div class="cmo-hint">${esc(tr('hint'))}${state.error ? ` · <span class="cmo-error">${esc(state.error)}</span>` : ''}</div></div>
-      <div class="cmo-baracts">${running ? `<button type="button" class="cmo-btn" data-act="stop">${esc(tr('stop'))}</button>` : ''}<button type="button" class="cmo-make" data-act="make" ${!ready || running || state.busy ? 'disabled' : ''}>${esc(tr('make'))}</button></div>`;
+    const d = state.draft, running = ['queued', 'running'].includes(state.job?.status) || state.takes.some(take => ['queued', 'running'].includes(take.status)), ready = Boolean(state.catalog?.ready);
+    const runningJob = state.takes.find(take => ['queued', 'running'].includes(take.status));
+    return `<div class="cmo-est">${tr('estimateText', { one: esc(clock(estimateSeconds(3.4, d.quality))), s: (motionFrames(d.seconds) / FPS).toFixed(1), n: motionPieces(d.seconds), m: esc(clock(estimateSeconds(d.seconds, d.quality))) })}</div>
+      ${state.error ? `<p class="cmo-error cmo-small">${esc(state.error)}</p>` : ''}
+      <div class="cmo-baracts">${running && runningJob ? `<button type="button" class="cmo-btn" data-act="stop" data-stop="${esc(runningJob.id)}">${esc(tr('stop'))}</button>` : ''}<button type="button" class="cmo-make" data-act="make" ${!ready || running || state.busy ? 'disabled' : ''}>${esc(running ? tr('makingShort') : tr('make'))}</button></div>`;
   }
   function side() {
     const d = state.draft, cat = state.catalog, ready = Boolean(cat?.ready), seconds = motionFrames(d.seconds) / FPS;
@@ -298,7 +301,6 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
         <div class="cmo-two"><div class="cmo-f"><label>${esc(tr('length'))}</label><select class="cmo-inp" data-num="seconds">${LENGTHS.map(value => `<option value="${value}" ${Math.abs(value - d.seconds) < 0.05 ? 'selected' : ''}>${esc(tr('frames', { s: value.toFixed(1), f: motionFrames(value) }))}</option>`).join('')}${known ? '' : `<option selected value="${d.seconds}">${esc(tr('frames', { s: seconds.toFixed(1), f: motionFrames(d.seconds) }))}</option>`}</select></div>
           <div class="cmo-f"><label>${esc(tr('fps'))}</label><div class="cmo-inp">24</div></div></div></div>
       <div class="cmo-sec"><h4>${esc(tr('auto'))}</h4>${toggle('frame', tr('oFrame'), tr('oFrameHint'))}${toggle('faces', tr('oFaces'), tr('oFacesHint'))}${toggle('neighbors', tr('oNeighbors'), tr('oNeighborsHint'))}${toggle('sound', tr('oSound'), tr('oSoundHint'))}</div>
-      <div class="cmo-sec"><h4>${esc(tr('estimate'))}</h4><div class="cmo-est">${tr('estimateText', { one: esc(clock(estimateSeconds(3.4, d.quality))), s: seconds.toFixed(1), n: motionPieces(d.seconds), m: esc(clock(estimateSeconds(d.seconds, d.quality))) })}</div></div>
       <div class="cmo-sec"><h4>${esc(tr('save'))}</h4><div class="cmo-f"><label>${esc(tr('format'))}</label><div class="cmo-inp">MP4</div></div><div class="cmo-f"><label>${esc(tr('folder'))}</label><div class="cmo-inp dim">${esc(tr('auto2'))}</div></div></div>`;
   }
 
@@ -417,7 +419,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     state.busy = true; paint();
     try {
       state.job = await api(route('jobs'), { method: 'POST', body: { baseSourceId: state.base.id, referenceSourceId: state.ref.id, start: d.start, seconds: d.seconds, width: d.width, height: d.height,
-        quality: d.quality, prompt: d.prompt, title: title(), options: d.options, ...(state.ref.source ? { source: state.ref.source } : {}) } });
+        quality: d.quality, prompt: '', title: title(), options: d.options, ...(state.ref.source ? { source: state.ref.source } : {}) } });
       state.takes = [state.job, ...state.takes.filter(take => take.id !== state.job.id)]; state.playing = true; edited(); poll();
     } catch (error) { state.error = error.message; } finally { state.busy = false; paint(); }
   }
@@ -497,7 +499,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       target.textContent = state.playing ? '❚❚ ' + tr('pause') : '▶ ' + tr('play');
     }
     else if (act === 'loop') { state.loop = !state.loop; for (const video of host.querySelectorAll('[data-player]')) video.loop = state.loop; target.classList.toggle('on', state.loop); }
-    else if (act === 'stop' && state.job) api(route(`jobs/${state.job.id}/stop`), { method: 'POST', body: {} }).then(job => { state.job = job; state.takes = state.takes.map(row => row.id === job.id ? job : row); paint(); }).catch(error => { state.error = error.message; paint(); });
+    else if (act === 'stop' && (target.dataset.stop || state.job)) api(route(`jobs/${target.dataset.stop || state.job.id}/stop`), { method: 'POST', body: {} }).then(job => { state.job = job; state.takes = state.takes.map(row => row.id === job.id ? job : row); paint(); }).catch(error => { state.error = error.message; paint(); });
   }
   function onChange(event) {
     const target = event.target, d = state.draft;
@@ -511,7 +513,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     }
     else if (target.dataset.file) { const file = target.files?.[0]; target.value = ''; useFile(target.dataset.file, file); }
   }
-  function onInput(event) { if (event.target.dataset.prompt !== undefined) { state.draft.prompt = event.target.value; edited(); } }
+  function onInput() {}
   function onKey(event) {
     if (event.key === 'Enter' && event.target.matches('[data-take]')) { event.target.click(); return; }
     if (event.key === 'Escape' && state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); }
