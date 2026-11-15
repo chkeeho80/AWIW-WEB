@@ -4,6 +4,7 @@
 // as sent; what a card made belongs to the server (results), so saving the
 // layout never loses a result and a result never moves a card.
 import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, writeFile, rename, open, rm, stat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -99,7 +100,9 @@ export function cleanCanvasLayout(body, files = {}) {
       if (row.casting === true && !node.pictures.length) { node.casting = true; node.prompt = words(row.prompt, 2000); { const models = Array.isArray(row.models) ? [...new Set(row.models.filter(id => CANVAS_CAST_MODELS.includes(id)))] : []; if (models.length) node.models = models; if (row.spread === true) node.spread = true; } if (ID.test(row.characterId || '')) node.characterId = row.characterId; const brief = cleanCastBrief(row.brief); if (brief) node.brief = brief; }
       else { if (!ID.test(row.characterId || '') || !node.pictures.length) continue; node.characterId = row.characterId; const about = words(row.about, 2000).trim(); if (about) node.about = about; } }
     else if (row.kind === 'audio') { node.mode = row.mode === 'music' ? 'music' : 'voice'; node.prompt = words(row.prompt, LIMITS.prompt); node.lyrics = words(row.lyrics, LIMITS.text);
-      if (typeof row.voiceId === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(row.voiceId)) node.voiceId = row.voiceId; node.seconds = Math.round(within(row.seconds, 10, 300, 60)); held(); }
+      if (typeof row.voiceId === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(row.voiceId)) node.voiceId = row.voiceId; node.seconds = Math.round(within(row.seconds, 10, 300, 60)); held();
+      // A song card may also hold its voice alone (the vocal track separated from the band): lip sync follows that voice.
+      if (node.mode === 'music' && ID.test(row.vocalsFileId || '') && String(files[row.vocalsFileId]?.mime || '').startsWith('audio/')) node.vocalsFileId = row.vocalsFileId; }
     else { node.prompt = words(row.prompt, LIMITS.prompt); node.ratio = row.ratio in CANVAS_RATIOS ? row.ratio : '16:9';
       // What a viewer must see in it — the moment, written before it is made and held against what is seen once it is.
       { const intent = words(row.intent, 400).trim(); if (intent) node.intent = intent; if (row.kind === 'video' && row.ends === true) node.ends = true; }
@@ -341,7 +344,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
 
-export async function createDirectorCanvas({ directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, bodyDifference = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, bodyDifference = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
@@ -799,8 +802,59 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     const byId = new Map((list || []).map(item => [item.characterId, item])), board = owned(boardId);
     const stale = board.nodes.filter(node => node.kind === 'character' && !node.casting && byId.get(node.characterId)?.pictures?.length && JSON.stringify(byId.get(node.characterId).pictures) !== JSON.stringify(node.pictures));
     if (stale.length) await update(boardId, next => { for (const node of next.nodes) { const found = node.kind === 'character' && !node.casting ? byId.get(node.characterId) : null; if (found?.pictures?.length) node.pictures = found.pictures.slice(0, 16).map(item => ({ assetId: item.assetId, view: item.view })); } }); }
+  // --- lip sync (the optional lip-sync runtime: LatentSync redraws the mouth, Demucs gives the song's voice alone) -------
+  // A video can be lip-synced when it was made and sits in a song wired into it: the voice it follows is that stretch
+  // of the song. What it holds is captured now, before the card is made again in place.
+  function lipRequest(board, nodeId) {
+    const node = board.nodes.find(row => row.id === nodeId), result = board.results[nodeId], item = node && canvasMedia(board, node);
+    if (node?.kind !== 'video' || node.mode === 'join') throw fail(409, 'Lip sync works on a video card.');
+    if (result?.status !== 'done' || item?.kind !== 'video') throw fail(409, 'Make this video first: lip sync redraws the mouth of a video that is already made.');
+    const song = board.wires.filter(wire => wire.to === nodeId).map(wire => board.nodes.find(row => row.id === wire.from)).find(row => row?.kind === 'audio' && row.mode === 'music' && canvasMedia(board, row));
+    if (!song || !Number.isFinite(node.at)) throw fail(409, 'Lip sync follows the song this video sits in: wire its song into it and give it its place in the song.');
+    return { source: item, songId: song.id, from: Math.max(0, Math.round((node.at - (result.lead || 0) / 24) * 1000) / 1000), keep: { ...(result.lead ? { lead: result.lead } : {}), ...(Number.isFinite(result.sungAt) ? { sungAt: result.sungAt } : {}) } };
+  }
+  const ffmpegRun = (args, signal) => new Promise((resolve, reject) => { const child = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }); let err = '';
+    const abort = () => child.kill(); signal?.addEventListener('abort', abort, { once: true }); child.stderr.on('data', bytes => { err = (err + bytes).slice(-2000); });
+    child.on('error', reject); child.on('close', code => { signal?.removeEventListener('abort', abort); code === 0 ? resolve() : reject(signal?.aborted ? fail(499, 'Stopped.', 'canvas_stopped') : fail(502, 'A sound or video step failed: ' + err.trim().slice(-300))); }); });
+  // The song's voice alone, kept with the song card the first time it is needed (or asked for).
+  async function vocalsOf(id, songId, signal) {
+    const board = owned(id), song = board.nodes.find(row => row.id === songId);
+    if (song?.vocalsFileId && board.files[song.vocalsFileId]) return song.vocalsFileId;
+    if (!lipsync) throw fail(409, 'Lip sync is not available in this app.');
+    ffmpegPath ??= (await import('ffmpeg-static')).default; const work = join(fileRoot, 'vocals-' + randomUUID()); await mkdir(work, { recursive: true });
+    try { const bytes = await bytesOf(board, canvasMedia(board, song)), input = join(work, 'given.' + AUDIO_EXT(bytes)), wav = join(work, 'song.wav'), output = join(work, 'vocals.wav');
+      await writeFile(input, bytes); await ffmpegRun(['-i', input, '-ac', '2', '-ar', '44100', wav], signal);
+      await lipsync.separate({ input: wav, output, signal });
+      const kept = await keepFile(id, await readFile(output), 'audio/wav', words((song.title || 'Song') + ' - vocals.wav', 200));
+      await update(id, next => { const row = next.nodes.find(item => item.id === songId); if (row) row.vocalsFileId = kept.fileId; next.layoutRevision += 1; });
+      return kept.fileId; }
+    finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
+  }
+  async function lipMake(job) {
+    const id = job.boardId, started = Date.now(), signal = job.controller.signal, again = owned(id).results[job.nodeId]?.again;
+    const set = change => update(id, next => { if (next.nodes.some(row => row.id === job.nodeId)) change(next); });
+    await set(next => { next.results[job.nodeId] = { status: 'running', startedAt: job.startedAt, lipsync: true, ...(again ? { again } : {}) }; });
+    const vocals = await vocalsOf(id, job.lip.songId, signal), board = owned(id);
+    ffmpegPath ??= (await import('ffmpeg-static')).default; const work = join(fileRoot, 'lipsync-' + randomUUID()), folder = join(fileRoot, id), fileId = randomUUID(); await mkdir(work, { recursive: true });
+    try { const video = join(work, 'video.mp4'), voice = join(work, 'voice.wav'), synced = join(work, 'synced.mp4'), output = join(work, 'out.mp4');
+      await writeFile(video, await bytesOf(board, job.lip.source)); const length = (await probeClip(ffmpegPath, video, { signal })).seconds || 0;
+      if (!(length > 1)) throw fail(409, 'This video is too short to lip-sync.');
+      // The voice is a hair shorter than the video: a longer one makes LatentSync play the video on and back again.
+      await ffmpegRun(['-ss', String(job.lip.from), '-t', String(Math.max(0.5, length - 0.06)), '-i', join(fileRoot, id, vocals + '.' + UPLOADS[board.files[vocals].mime]), '-ac', '1', '-ar', '16000', voice], signal);
+      // The picture engine gives the GPU back first: lip sync needs most of it.
+      if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(board.environmentId)).catch(() => {});
+      await lipsync.lipsync({ video, audio: voice, output: synced, signal });
+      // Back to the video's own frame rate and without a sound of its own: a cut in a song is heard through the song.
+      await ffmpegRun(['-i', synced, '-r', '24', '-an', '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', output], signal);
+      const size = Number((await stat(output)).size); await mkdir(folder, { recursive: true }); await rename(output, join(folder, fileId + '.mp4'));
+      const node = owned(id).nodes.find(row => row.id === job.nodeId), [width, height] = board.files[job.lip.source.fileId]?.size || CANVAS_RATIOS[node?.ratio] || CANVAS_RATIOS['16:9'];
+      await update(id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((node?.title || 'Video') + ' - lip sync.mp4', 200), bytes: size, size: [width, height] };
+        noted(next, job); if (next.nodes.some(row => row.id === job.nodeId)) next.results[job.nodeId] = { status: 'done', kind: 'video', fileId, seconds: node?.seconds || Math.round(length), ...job.lip.keep, lipsync: true, ...(again ? { again } : {}), took: Math.round((Date.now() - started) / 1000), at: stamp() }; }); }
+    finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
+  }
   async function make(job) {
     if (owned(job.boardId).nodes.find(row => row.id === job.nodeId)?.kind === 'character') return castCharacter(job);
+    if (job.lip) return lipMake(job);
     await freshCast(job.boardId);
     const board = owned(job.boardId), request = canvasRequest(board, job.nodeId), started = Date.now();
     if (!request.prompt && request.node.mode !== 'join') throw fail(409, 'Write what this card should make.');
@@ -830,6 +884,10 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (cast?.kind === 'character') return castRun(id, cast, body);
     canvasRequest(owned(id), nodeId);
     if (active?.boardId === id && active.nodeId === nodeId || queue.some(job => job.boardId === id && job.nodeId === nodeId)) throw fail(409, 'This card is already being made.');
+    // Lip sync: the video this card made is kept and its mouth redrawn to follow the voice of its song. Like a take made
+    // again in place, the card gets the new video and what it held before goes to a card of its own just below.
+    let lip = null;
+    if (plain(body) && body.lipsync === true) { lip = lipRequest(owned(id), nodeId); if (!(await lipsync?.status())?.ready) throw fail(409, `Lip sync is not prepared yet. Prepare it once (about ${(await lipsync?.status())?.downloadGB || 7} GB is downloaded).`, 'lipsync_not_prepared'); body = { ...body, again: true }; }
     // Made again in place (a fix by whoever is directing): the card keeps its place and its wires, so what is made
     // from it gets the new one; what it held before moves to a card of its own just below, for comparison.
     let again = 0;
@@ -846,7 +904,7 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
       for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
       const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
       next.layoutRevision += 1; nodeId = copy.id; });
-    queue.push({ boardId: id, nodeId }); await update(id, next => { next.results[nodeId] = { status: 'queued', ...(again ? { again } : {}) }; });
+    queue.push({ boardId: id, nodeId, ...(lip ? { lip } : {}) }); await update(id, next => { next.results[nodeId] = { status: 'queued', ...(again ? { again } : {}), ...(lip ? { lipsync: true } : {}) }; });
     if (!pump) pump = drain().finally(() => { pump = null; });
     return { ...view(owned(id)), madeCardId: nodeId };
   }
@@ -996,6 +1054,8 @@ export async function createDirectorCanvas({ directory, imageGenerate, imageJob,
     if (path === '/api/canvas/lessons') { if (method === 'POST') { if (typeof body?.add === 'string') await learn(body.add); if (Number.isInteger(body?.remove) && body.remove >= 0 && body.remove < lessonList.length) { lessonList = lessonList.filter((row, index) => index !== body.remove); await saveLessons(); } }
       return { data: { known: [...CANVAS_LESSONS_SEED], learned: lessonList, symptoms: Object.keys(CANVAS_SYMPTOMS) } }; }
     if (path === '/api/canvas/covers') return { data: await covers(method, body, query) };
+    // The optional lip-sync component: how it stands, and preparing it (only when someone asks for it).
+    if (path === '/api/canvas/lipsync') { if (!lipsync) throw fail(404, 'Lip sync is not available in this app.'); if (method === 'POST') { if (!plain(body) || body.prepare !== true) throw fail(400, 'Say prepare: true.'); return { data: await lipsync.prepare() }; } return { data: await lipsync.status() }; }
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
     const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|asset|clear|line|remove|apply|measure|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;

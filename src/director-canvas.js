@@ -358,6 +358,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const failed = value?.status === 'failed' ? `<p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p>` : '';
     // What a card made stays with the canvas and out of the general list in Assets. From the card it opens there, and can be listed there.
     const keptKey = value?.status === 'done' ? value.fileId || (value.promptId ? value.promptId + ':' + value.index : '') : '', keptHere = Boolean(keptKey && s.board.kept?.[keptKey]);
+    // A video in a song can have its mouth redrawn to the song's voice (the optional lip-sync component).
+    const syncs = node.kind === 'video' && node.mode !== 'join' && value?.status === 'done' && !busy && Number.isFinite(node.at) && ins.some(row => row.kind === 'audio' && row.mode === 'music' && media(row))
+      ? button('lipsync', tr(value.lipsync ? 'lipsyncAgain' : 'lipsync'), { cls: 'dc-ghost', value: node.id, title: tr('lipsyncHint') }) : '';
     const lib = value?.status === 'done' && value.promptId && !busy ? `${button('asset-open', tr('assetOpen'), { cls: 'dc-ghost', value: node.id, title: tr('assetOpenHint') })}${button(keptHere ? 'unkeep' : 'keep', tr(keptHere ? 'keepUndo' : 'keepList'), { cls: 'dc-ghost', value: node.id, title: tr(keptHere ? 'keepUndoHint' : 'keepListHint') })}` : '';
     // What is wrong with it, said with a press: the marked symptoms go to the AI with what is known to help, and it fixes the card.
     const marked = s.symptoms?.id === node.id ? s.symptoms.ids : new Set(), fixRow = value?.status === 'done' && !busy && !s.asks.running.length ? `<div class="dc-bar-row dc-fix"><span class="dc-fix-label">${esc(tr('fixLabel'))}</span>${SYMPTOMS.filter(key => node.kind === 'video' || !['lips', 'frozen', 'stutter'].includes(key)).map(key => `<button type="button" class="dc-chipbtn${marked.has(key) ? ' is-on' : ''}" data-dc-action="symptom" data-value="${key}">${esc(tr('fix_' + key))}</button>`).join('')}<span class="dc-grow"></span>${marked.size ? button('symptom-go', tr('fixGo'), { cls: 'dc-run', value: node.id }) : ''}</div>` : '';
@@ -401,7 +404,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const picturesIn = ins.filter(row => row.kind === 'image' && media(row)).length, ends = node.kind === 'video' && node.start !== false && picturesIn >= 2 ? `<label class="dc-check" title="${esc(tr('endsShotHint'))}"><input type="checkbox" data-dc-field="ends"${node.ends ? ' checked' : ''}><span>${esc(tr('endsShot'))}</span></label>` : '';
     const intent = `<label class="dc-wear"><span>${esc(tr('intentLabel'))}</span><input class="dc-line" data-dc-field="intent" maxlength="400" value="${esc(node.intent || '')}" placeholder="${esc(tr('intentPlaceholder'))}"></label>`;
     return `${top}${intent}<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea>${note}`
-      + fixRow + `<div class="dc-bar-row">${way}${model}${ratio}${length}${start}${cut}${ends}${faceView}<span class="dc-grow"></span>${take}${lib}${run}</div>`;
+      + fixRow + `<div class="dc-bar-row">${way}${model}${ratio}${length}${start}${cut}${ends}${faceView}<span class="dc-grow"></span>${take}${syncs}${lib}${run}</div>`;
   }
   const SYMPTOMS = ['face-other', 'face-mush', 'lips', 'frozen', 'stutter', 'appears', 'drift', 'moment', 'restage', 'again'];
   const keptOf = value => { const key = value?.status === 'done' ? value.fileId || (value.promptId ? value.promptId + ':' + value.index : '') : ''; return Boolean(key && s.board?.kept?.[key]); };
@@ -532,6 +535,19 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id, ...(reader ? { ai: reader } : {}) }); if (!host || s.board?.id !== data.id) return;
     for (const key of ['nodes', 'wires', 'groups', 'layoutRevision']) s.board[key] = data[key]; absorb(data); s.history = [];
     if (data.madeCardId && data.madeCardId !== id) s.picked = new Set([data.madeCardId]); paint(); schedule(); }
+  // Lip sync: made at once when its component is ready; otherwise asked for once (it is a download), prepared in the
+  // background, and pressed again when it is ready.
+  async function lipsyncRun(id) { const node = byId(id); if (!node || working(node)) return;
+    let ready = await request('/api/canvas/lipsync');
+    if (!ready.ready) { if (ready.state === 'preparing') return toast(tr('lipsyncPreparing', { phase: ready.phase || '…' }));
+      if (!ready.canPrepare) return toast(tr('lipsyncCannot', { reason: ready.reason || '' }), 'error');
+      if (!doc().defaultView.confirm(tr('lipsyncAsk', { gb: ready.downloadGB || 7 }))) return;
+      ready = await request('/api/canvas/lipsync', { prepare: true }); if (!ready.ready) { toast(tr('lipsyncPreparing', { phase: ready.phase || '…' })); return watchLipsync(); } }
+    s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: id, lipsync: true }); if (!host || s.board?.id !== data.id) return;
+    for (const key of ['nodes', 'wires', 'groups', 'layoutRevision']) s.board[key] = data[key]; absorb(data); s.history = []; paint(); schedule(); }
+  // While it is being prepared, the canvas says when it is ready (or why it could not be).
+  function watchLipsync() { const tick = async () => { if (!host) return; let value; try { value = await request('/api/canvas/lipsync'); } catch { return; }
+      if (value.ready) return toast(tr('lipsyncReady')); if (value.state === 'failed') return toast(tr('lipsyncFailed', { reason: value.error || '' }), 'error'); setTimeout(tick, 15000); }; setTimeout(tick, 15000); }
   async function stop(id) { absorb(await request(base() + '/stop', { nodeId: id })); paint(); }
   const readFile = file => new Promise((resolve, reject) => { const reader = new (doc().defaultView.FileReader)(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
   async function addFiles(files, at, from = null) { let [x, y] = at;
@@ -618,6 +634,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'song-play') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; if (audio.paused || audio.ended) return playSong(node); songActive = value; audio.pause(); return paintPlaying(); }
     if (name === 'song-start') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; const on = !audio.paused && !audio.ended; audio.currentTime = 0; songActive = value; return on ? playSong(node, 0) : paintPlaying(); }
     // A block of the timeline picks its cut, and the song goes to where that cut begins.
+    if (name === 'lipsync') { void lipsyncRun(value).catch(report); return; }
     if (name === 'keep') { void flush().then(() => request(base() + '/keep', { nodeId: value })).then(data => { toast(tr(data?.already ? 'keptAlready' : 'keptToast')); return reloadBoard(); }).catch(report); return; }
     if (name === 'unkeep') { void flush().then(() => request(base() + '/keep', { nodeId: value, keep: false })).then(() => { toast(tr('unkeptToast')); return reloadBoard(); }).catch(report); return; }
     if (name === 'asset-open') { void flush().then(() => request(base() + '/asset', { nodeId: value })).then(data => { if (!data?.assetId) return toast(tr('assetNotListed'));

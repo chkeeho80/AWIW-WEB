@@ -47,7 +47,7 @@ const DIRECTING = [
 
 const ANSWER = [
   'How you answer. Reply with ONE JSON object and nothing else — no code fence, no words before or after:',
-  '{"say": "…", "look": [ … ], "offer": [ … ], "steps": [ … ], "make": [ … ], "check": [ … ], "redo": [ … ], "watch": true}   (leave out what you do not need)',
+  '{"say": "…", "look": [ … ], "offer": [ … ], "steps": [ … ], "make": [ … ], "check": [ … ], "redo": [ … ], "lipsync": [ … ], "watch": true}   (leave out what you do not need)',
   '"say": one or two short sentences for the person, in the language of their request, in plain words: what you put on the canvas and what is being made, or the answer when they only asked a question (then it may be longer). Never mention JSON, steps, ids, refs or tools.',
   '"steps": what the canvas should do, in order; [] when nothing should change. A step is one of:',
   '  {"op":"add","kind":"text","ref":"name","title":"…","text":"…"}',
@@ -77,6 +77,7 @@ const ANSWER = [
   'A moment that happens. A video card that begins on a picture and has a SECOND picture wired in may carry "ends": true — the video then begins on the first and ends on the second. This is how something happens in a cut with the right people in it: the first picture is the instant before (the closed door, a hand on the handle), the second the instant after (the door open, the two of them face to face, each made from their own character picture), and the video\'s words say what happens in between. A person who is in neither picture cannot be brought in by the video with their own face.',
   '"check" verdicts are shown on the card, so the person sees what was looked at and what was found. The verdict is shown on the card, so the person sees what was looked at and what was found.',
   '"see": ids of cards that are ALREADY made which you want to look at now — at most three at a time, with "watch": true. Nothing is made: you are shown them exactly as you are shown what was just made (a picture; a video as its moments, with what was heard, next to the cut before and after it), and you answer with a "check" and "sees" for each. Use it to judge work that is there — when the person asks what you think of it, when you go on with a canvas whose cards carry no "seen" yet, or to read the whole once more as a viewer.',
+  '"lipsync": ids of made video cards that sit in a song with someone singing or rapping on camera: the mouth of what was made is redrawn to that stretch of the song\'s voice; everything else stays (what was made before moves just below, as with redo). Give it to a sung cut once it was looked at and is fine apart from the mouth — always for rap and fast lines. It needs the lip-sync component; if it is not prepared you are told so: then say so to the person (it is a download of about 7 GB they decide on) and go on without it.',
   '"redo": ids of made cards to make again in place, after you changed their words with a "set" step. The card keeps its place and its wires — what is made from it gets the new one — and what it held before moves just below it. Only for a card you looked at and found off; a card can be made again twice.',
   DIRECTING,
   'Care. Removing a card, cutting a wire, or changing a card the person did not pick is shown to the person first and happens only when they say yes, together with the rest of your steps — so ask for it only when the request really means it. To change a picture or to try another version, do not rewrite the picked card: add a new card fed by it, so the earlier one stays for comparison. Rewrite a picked card in place only when the person asks to fix that very card.',
@@ -129,11 +130,11 @@ export function readCanvasAiAnswer(raw) {
   const text = String(raw || '').trim(), start = text.indexOf('{'), end = text.lastIndexOf('}'); let value = null;
   if (start >= 0 && end > start) try { value = JSON.parse(text.slice(start, end + 1)); } catch {}
   const list = key => Array.isArray(value[key]) ? value[key] : [];
-  if (!plain(value) || !['say', 'steps', 'look', 'offer', 'check', 'make', 'redo', 'see'].some(key => key in value)) { if (!text) throw fail(502, 'The AI gave no answer.', 'canvas_ai_empty'); return { say: text.slice(0, 4000), look: [], offer: [], steps: [], make: [], check: [], redo: [], see: [], watch: false, fixed: [] }; }
+  if (!plain(value) || !['say', 'steps', 'look', 'offer', 'check', 'make', 'redo', 'lipsync', 'see'].some(key => key in value)) { if (!text) throw fail(502, 'The AI gave no answer.', 'canvas_ai_empty'); return { say: text.slice(0, 4000), look: [], offer: [], steps: [], make: [], check: [], redo: [], lipsync: [], see: [], watch: false, fixed: [] }; }
   return { say: short(value.say, 4000).trim(), steps: list('steps').filter(plain).slice(0, 100), make: list('make').filter(key => typeof key === 'string').slice(0, 60), offer: list('offer').filter(key => typeof key === 'string').slice(0, 8),
     look: list('look').filter(plain).slice(0, 4).map(row => ({ q: short(row.q, 120).trim(), kind: ['image', 'video', 'audio'].includes(row.kind) ? row.kind : 'image' })),
     check: list('check').filter(row => plain(row) && typeof row.id === 'string').slice(0, 40).map(row => ({ id: row.id, ok: row.ok !== false, note: short(row.note, 300).trim(), sees: short(row.sees, 700).trim() })),
-    learned: short(value.learned, 300).trim(), redo: list('redo').filter(key => typeof key === 'string').slice(0, 12), see: list('see').filter(key => typeof key === 'string').slice(0, 3), watch: value.watch === true, fixed: list('fixed').filter(row => typeof row === 'string' && row.trim()).slice(0, 12).map(row => row.trim().slice(0, 300)) };
+    learned: short(value.learned, 300).trim(), redo: list('redo').filter(key => typeof key === 'string').slice(0, 12), lipsync: list('lipsync').filter(key => typeof key === 'string').slice(0, 12), see: list('see').filter(key => typeof key === 'string').slice(0, 3), watch: value.watch === true, fixed: list('fixed').filter(row => typeof row === 'string' && row.trim()).slice(0, 12).map(row => row.trim().slice(0, 300)) };
 }
 
 // The steps as the canvas takes them. What a changed card said or where it stood is kept, so it can be put back.
@@ -171,7 +172,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
   }
   // What was found on looking at made cards is written onto them before anything is made again.
   const checks = (answer.check || []).filter(row => card(row.id) && board.results?.[row.id]?.status === 'done'); ops.unshift(...checks.map(row => ({ op: 'check', id: row.id, ok: row.ok, note: row.note, ...(row.sees ? { sees: row.sees } : {}) })));
-  return { ops, changed, risky, skipped, checks, redo: [...new Set(answer.redo || [])].filter(key => card(key) && board.results?.[key]), see: [...new Set(answer.see || [])].filter(key => card(key) && board.results?.[key]?.status === 'done'), make: answer.make.filter(known), offer: [...new Set(answer.offer)].filter(key => found.has(key)).map(key => { const item = found.get(key); return { assetId: item.assetId, name: item.name || '', kind: item.kind }; }) };
+  return { ops, changed, risky, skipped, checks, redo: [...new Set(answer.redo || [])].filter(key => card(key) && board.results?.[key]), lipsync: [...new Set(answer.lipsync || [])].filter(key => card(key)?.kind === 'video' && board.results?.[key]?.status === 'done'), see: [...new Set(answer.see || [])].filter(key => card(key) && board.results?.[key]?.status === 'done'), make: answer.make.filter(known), offer: [...new Set(answer.offer)].filter(key => found.has(key)).map(key => { const item = found.get(key); return { assetId: item.assetId, name: item.name || '', kind: item.kind }; }) };
 }
 
 const PNG = bytes => bytes.length >= 24 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
@@ -358,6 +359,8 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
         // (How often a card is made again is counted within one request: the person asking again starts the count anew.)
         if ((entry.redone[key] || 0) >= REDO) continue; entry.redone[key] = (entry.redone[key] || 0) + 1;
         try { queued.push((await run(id, { nodeId: key, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } }
+      for (const key of plan.lipsync || []) { if (spent()) break;
+        try { queued.push((await run(id, { nodeId: key, lipsync: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'Lip sync could not be started.', 400); } }
       // (A made card is out of date when something wired into it was made after it, or when this answer rewrote it.)
       const stale = nodeId => { const now = owned(id), when = key => Date.parse(now.results[key]?.at || '') || 0, mine = when(nodeId); return plan.changed.some(row => row.id === nodeId) || now.wires.some(wire => wire.to === nodeId && when(wire.from) > mine); };
       for (const key of plan.make) { const nodeId = done.refs[key] || key, state = owned(id).results[nodeId]?.status; if (spent()) break;

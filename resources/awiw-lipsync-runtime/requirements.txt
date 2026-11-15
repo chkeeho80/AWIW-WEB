@@ -1,0 +1,23 @@
+# AWIW lip-sync runtime (LatentSync 1.6 + Demucs vocal separation).
+# Installed into runtimes/lipsync/venv; torch/torchvision/torchaudio come from the built-in ComfyUI environment.
+diffusers==0.32.2
+transformers==4.48.0
+huggingface_hub==0.36.2
+accelerate==1.15.0
+decord==0.6.0
+einops
+omegaconf
+python_speech_features
+librosa
+ffmpeg-python
+imageio
+imageio-ffmpeg
+kornia
+insightface==2.1
+onnxruntime-gpu
+DeepCache==0.1.1
+opencv-python-headless
+matplotlib
+more_itertools
+soundfile
+demucs==4.0.1
