@@ -1749,8 +1749,8 @@
     },
     {
       "path": "backend/director-canvas-ai.mjs",
-      "sha256": "c28f32aa31d0296acbd4599733ef717008403123b1705ae364de97a8867be174",
-      "size": 71716,
+      "sha256": "9008f63910ae856a72d514d6002db0d3f3816ea4a0960d786e9ae6e90236ad89",
+      "size": 72841,
       "text": true
     },
     {
@@ -1779,8 +1779,8 @@
     },
     {
       "path": "backend/director-canvas-presets.mjs",
-      "sha256": "a0f01194d9c77ef13f67f3e443fa8b17334025c9f6753245c5037d21c2a9c9a4",
-      "size": 40190,
+      "sha256": "1a894cdc6499f7b59158d08692d35a3cfa788148b1e95e90079500bf2053498e",
+      "size": 60058,
       "text": true
     },
     {
@@ -1803,8 +1803,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "bcef3de24ca55f4b3557815cb6fcb6cfa6f6555d1256a421a0d43581e6168c79",
-      "size": 155371,
+      "sha256": "b9fef7e25b95c8de40976c015879f8da6ee8fd6e51171e6354ed8ac973ff562a",
+      "size": 161864,
       "text": true
     },
     {
@@ -3681,8 +3681,8 @@
     },
     {
       "path": "backend/youtube-action-card.mjs",
-      "sha256": "6fd07e790e5f94cf83a616fbd7f66e756655de8a2230c37f9ac12b9442fff41c",
-      "size": 29681,
+      "sha256": "dd5c3428fe0804050cda0cee5e9e6eb09ac2bc2d96bfb62861ed3a68be84f20d",
+      "size": 29879,
       "text": true
     },
     {
@@ -3710,6 +3710,12 @@
       "text": true
     },
     {
+      "path": "backend/youtube-card-review-errors.mjs",
+      "sha256": "de58a666f801291f4acd3d63f92d5404163cfbc71f1b26b23908f776cb1175d6",
+      "size": 2392,
+      "text": true
+    },
+    {
       "path": "backend/youtube-channel-management.mjs",
       "sha256": "0cd03e1087657aa5fa1b6e3cc017d3bdf3617cc1b248f6b86a32f257ff13a553",
       "size": 32242,
@@ -3729,8 +3735,8 @@
     },
     {
       "path": "backend/youtube-upload-card.mjs",
-      "sha256": "8d33f722e52f018f94e17a4f632827f51a314fae0bd6b428935ff3d82cd92543",
-      "size": 24216,
+      "sha256": "5aca6647c768aaa596d6c8981879e19f72f8ac078dee4eb00c0490e410d60778",
+      "size": 24414,
       "text": true
     },
     {
@@ -3909,14 +3915,14 @@
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "fcb902315d50bd27af46eba6dc44042f7ed86dbb23c8f1b1d4e93c3c2332447e",
-      "size": 37614,
+      "sha256": "0bac0b877b5839c8ffa14a44fee28eb927c9c2f2b8226308aade79690e635c3a",
+      "size": 38204,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "8c78219e9c038ba542eee3f657af36755842d9527f5e98c666b1f42b8356e719",
-      "size": 79472,
+      "sha256": "e1e3bb17d5e0ae99235c6f5cea380bc78c7cec41259d541b2e8393abdd982e21",
+      "size": 80176,
       "text": true
     },
     {
@@ -4653,8 +4659,8 @@
     },
     {
       "path": "mcp/youtube-action-card-tools.mjs",
-      "sha256": "638bff4d13d6d3c61d0c47f6d31609aeb894f9e4ec2a74294e0c302bbb53e962",
-      "size": 14679,
+      "sha256": "8848ce95371b64397558a5625090969a5d66addbd13e97c4ea9f4f8d566493ac",
+      "size": 14955,
       "text": true
     },
     {
@@ -4676,6 +4682,12 @@
       "text": true
     },
     {
+      "path": "mcp/youtube-card-errors.mjs",
+      "sha256": "7f9808d3161001f379b1a7018544254122ed5883e27f014e1c298326c00ca657",
+      "size": 3152,
+      "text": true
+    },
+    {
       "path": "mcp/youtube-processing-card.mjs",
       "sha256": "c34c711f10737e7f99c3cbfd1029948319f9e8b7ab948dee004f31a4ab4d0414",
       "size": 6956,
@@ -4683,14 +4695,14 @@
     },
     {
       "path": "mcp/youtube-public-errors.mjs",
-      "sha256": "d2982d40a588f9854522d0e592c36f7dfce2c93e5ac5fdc923205e3c5e022e14",
-      "size": 6158,
+      "sha256": "e6ac726ad1555577b163c4e3d7836fb9de8da3c5369865964787dac1fa1752cb",
+      "size": 7608,
       "text": true
     },
     {
       "path": "mcp/youtube-upload-card-tools.mjs",
-      "sha256": "fc43b0e7a9ad96431338e826f73137629805cd0ad4405566e1d095b1f1396fe2",
-      "size": 10628,
+      "sha256": "4ee183bc6cb4c96065981fc65d1e6ff958663c6161c0fd4ad870350785c3aee9",
+      "size": 10956,
       "text": true
     },
     {
@@ -4713,7 +4725,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "2b3c529562893453f3960aae398e40c5c90fa1d63fb3696ae4e8644d18d09c97",
+      "sha256": "efc098e4c4deb8598c835fd1a8a1581b19ee56cc7af93edb193ce905fe6fe8e6",
       "size": 819371,
       "text": false
     },
@@ -5186,9 +5198,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/director-canvas-CTNJVIVA.js",
-      "sha256": "aedada4202bbaa627c36c3ceb136012571cb5834701176087003f46381c398b9",
-      "size": 131585,
+      "path": "public/app/chunks/director-canvas-V6LKFNDI.js",
+      "sha256": "29ea0b5903f0fdda2e5940f87e86395c044fb8f6e72fc2cd4c13530b1822d2cf",
+      "size": 133363,
       "text": false
     },
     {
@@ -5271,7 +5283,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "e9c00a3dd57039bd2d9aab886d994c65b2d1d39edfdd719eda6a82bf8245dcfc",
+      "sha256": "119db3770c1d0dfd6815cdda3abffaa973f30a639ff9b25b40c25cf6aed69526",
       "size": 87729,
       "text": false
     },
@@ -10623,8 +10635,8 @@
     },
     {
       "path": "src/director-canvas.js",
-      "sha256": "4e337a0f54c8eb64f86644064192d83b474e7e1eabc47ccbb73ef810f539cf97",
-      "size": 147130,
+      "sha256": "bcf70ca5d0dc961a9810e86d8cff5f46021b8fc674c090180a53f55f4cd9e6bd",
+      "size": 147447,
       "text": true
     },
     {
@@ -11433,8 +11445,8 @@
     },
     {
       "path": "src/locales/director-canvas.js",
-      "sha256": "f917e1b02c21d0196ef28153b6efea475a6bdd23a49912d002b4a404a3888148",
-      "size": 39911,
+      "sha256": "973531efdc963f9dbe9e1d53735428e15d4b57fb39b37ddac6fc6b63fd7a88a0",
+      "size": 41465,
       "text": true
     },
     {

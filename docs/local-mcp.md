@@ -16,6 +16,8 @@ AI 사용(YouTube의 변경되거나 합성된 콘텐츠) 입력 이름은 **`sy
 
 ChatGPT 도구 인자에 `syntheticMedia`가 없으면 오래된 도구 정의일 수 있습니다. 최신 코드로 **MCP 연결을 재시작한 뒤 ChatGPT의 해당 연결에서 Refresh하고 새 대화에서 인자 목록을 다시 확인**하세요. 설명·태그에 AI 사용 문구를 적는 것은 해당 선언을 전송하는 것과 다릅니다. 이 갱신이나 카드 준비 자체로 업로드·설정 변경이 실행되지는 않습니다.
 
+승인 카드 오류의 `operation`·`stage`는 입력 검증, 서버 요청, 응답 검증 중 어디에서 실패했는지 구분합니다. 확인된 계정·권한·자산·할당량 오류는 안전한 원인 코드로 전달하며, Google 원문·개인 경로·키는 노출하지 않습니다. `requestId`는 카드 준비 요청 ID이고 `cardId`와 다릅니다. 준비가 실패해 `cardId`를 받지 못했다면 요청 ID를 `get`에 넣지 말고, 원인을 바로잡은 뒤 같은 요청 ID와 동일 인자로 준비 결과를 확인하세요. 결정 응답이 끊겼다면 같은 카드/작업을 조회하며 승인을 반복하거나 새 업로드를 자동 생성하지 않습니다.
+
 관리형 ChatGPT 전체 앱 연결에서 `awiw_youtube_action_prepare`에 `{requestId,action,input}`을 전달합니다. `action`은 `upload`, `video_update`, `playlist_create`, `playlist_add`, `playlist_remove`, `comment_reply` 중 하나입니다. 준비는 실제 변경을 실행하지 않습니다. 카드에 표시된 채널·대상·변경 전후 내용·공개 상태를 사람이 확인하고 승인하면, 휴대폰에서도 로컬 AWIW 창을 열지 않고 해당 작업만 실행합니다. 공개 업로드나 공개 전환도 각각의 카드에서 명시적으로 승인해야 합니다. 업로드는 이미 등록된 AWIW 영상 자산만 받으며, 이 일반 카드의 `privacyStatus`는 `private`·`unlisted`·`public` 중 하나를 명시합니다.
 
 `awiw_youtube_action_get`으로 같은 `cardId`의 결정과 `jobId`를 조회합니다. 승인 버튼의 `awiw_youtube_action_decide`는 앱 UI 전용이며 모델이나 일반 도구 gateway에는 노출하지 않습니다. 숨겨진 일회용 키와 현재 인증된 관리형 연결·대화 실행·Google 계정·전체 검토 내용에 묶인 서버 권한을 사용합니다. AI의 `approved:true`, 직렬화한 승인 객체나 일반 HTTP 요청은 승인이 아닙니다. 대상·검토 내용·계정·업로드 파일이 바뀌면 승인하지 않으며, 승인 전 10분이 지나거나 서버/연결이 재시작되면 다시 검토합니다. `Always allow`로 카드의 사람 승인을 생략하지 않습니다.

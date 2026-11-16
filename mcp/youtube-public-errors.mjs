@@ -41,6 +41,18 @@ const definitions = new Map([
   ['youtube_analytics_invalid_response',502,'YouTube returned an incomplete or unsupported Analytics report format.'],
   ['youtube_analytics_failed',502,'The YouTube Analytics report could not be read.'],
   ['youtube_analytics_closed',503,'The YouTube Analytics service is closing.'],
+  ...['upload', 'action'].flatMap(kind => [
+    [`youtube_${kind}_card_invalid_request`,400,'Check the declared fields for this YouTube approval card.'],
+    [`youtube_${kind}_card_forbidden`,403,'Reconnect the managed ChatGPT connection in AWIW. Its card authorization is not current.'],
+    [`youtube_${kind}_card_not_found`,404,'This card is unavailable for the current connection and account. Use an actual cardId, not its requestId.'],
+    [`youtube_${kind}_card_capability_invalid`,403,'This card decision is not authorized. Read the same card before another action.'],
+    [`youtube_${kind}_card_conflict`,409,'The request conflicts with the original card. Keep its original ID and reviewed arguments.'],
+    [`youtube_${kind}_card_review_unavailable`,503,'The exact card review could not be verified. No successful preparation has been established.'],
+    [`youtube_${kind}_card_capacity`,409,'The card journal is full. Preserve its records before archiving.'],
+    [`youtube_${kind}_card_storage`,503,'The protected card records could not be safely read or saved. Preserve the original request before recovery.'],
+    [`youtube_${kind}_card_canceled`,499,'The card request was canceled. Read its original state before another action.'],
+    [`youtube_${kind}_card_closed`,503,'The card service is closing. Wait for AWIW to be ready.'],
+  ]),
 ].map(([code,status,message])=>[code,{status,message}]));
 
 const tools = new Set(['status','channels_get','uploads_list','analytics_get','video_get','video_processing_get','playlists_list','playlist_items_list','comments_list','comment_replies_list','jobs_list','job_get','asset_links_list','video_upload','video_update','playlist_create','playlist_video_add','playlist_video_remove','comment_reply'].map(name=>'awiw_youtube_'+name));
@@ -49,6 +61,7 @@ export const isYouTubeMcpErrorPath = path => typeof path === 'string' && (
   || /^\/api\/youtube\/videos\/[A-Za-z0-9_-]{11}$/.test(path)
   || /^\/api\/youtube\/videos\/[A-Za-z0-9_-]{11}\/processing$/.test(path)
   || /^\/api\/youtube\/jobs\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(path)
+  || /^\/api\/youtube\/(?:private-upload-card|action-card)\/(?:prepare|status|decide)$/.test(path)
 );
 
 function project(value,status) {
