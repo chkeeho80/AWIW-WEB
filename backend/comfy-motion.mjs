@@ -340,6 +340,13 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     if (result?.name !== name) throw fail(502, 'ComfyUI did not confirm the upload.');
     return name;
   }
+  // What was put into ComfyUI's input folder for one job or one look is taken out again when it is over, so the folder does
+  // not fill up with every picture and clip ever used. Only this feature's own files, and only on a ComfyUI on this computer.
+  async function clearInputs(environment, names) {
+    if (!environment?.root || typeof environment.root !== 'string') return;
+    const folder = path.join(environment.root, 'input');
+    for (const name of new Set(names)) if (/^awiw_motion_[\w.-]+$/.test(name)) await fs.rm(path.join(folder, name), { force: true }).catch(() => {});
+  }
   async function run(environment, prompt, name, job, signal) {
     const submitted = await submit(environment, { prompt, name });
     const promptId = submitted?.prompt_id || submitted?.job?.promptId; if (typeof promptId !== 'string') throw fail(502, 'ComfyUI did not start the work.');
@@ -488,7 +495,8 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       job.status = 'running'; job.startedAt = now().toISOString(); save();
       try { await make(job, controller.signal); job.status = 'done'; }
       catch (error) { job.status = error.code === 'motion_stopped' ? 'stopped' : 'failed'; job.error = error.message; for (const row of job.steps) if (row.status === 'running') row.status = 'failed'; }
-      finally { job.finishedAt = now().toISOString(); running.delete(job.id); save(); }
+      finally { job.finishedAt = now().toISOString(); running.delete(job.id); save();
+        const tag = job.id.slice(7); await clearInputs(getEnvironment(job.environmentId), [`awiw_motion_base_${tag}.png`, `awiw_motion_scan_${tag}.mp4`, `awiw_motion_ref_${tag}.mp4`]).catch(() => {}); }
     })();
     return view(job);
   }
@@ -523,7 +531,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       }
       const badges = [...new Set([...seen.badges.filter(key => !(judged.includes('noPerson') && key !== 'noPerson')), ...judged])];
       return { ...seen, badges, framing: framingOf(typical, faceBox) };
-    } finally { await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+    } finally { await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); await clearInputs(environment, [`awiw_motion_look_${tag}.mp4`, `awiw_motion_look_${tag}_0.png`, `awiw_motion_look_${tag}_1.png`]); }
   }
   const scans = new Map();
   function scan(environmentId, siteId, itemId) {
@@ -563,7 +571,8 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       const environment = getEnvironment(environmentId), cat = await catalog(environmentId, { wait: 10 }); if (!cat.ready) throw fail(409, cat.reason);
       const base = await sources.read(environmentId, sourceId);
       const imageRef = await upload(environment, base.buffer, `awiw_motion_base_${sourceId.replace(/\W/g, '').slice(-40)}.png`, 'image/png');
-      const { outputs } = await run(environment, analysisWorkflow({ image: imageRef, models: cat.models }), 'Motion · looking at the picture', {}, new AbortController().signal);
+      const { outputs } = await run(environment, analysisWorkflow({ image: imageRef, models: cat.models }), 'Motion · looking at the picture', {}, new AbortController().signal)
+        .finally(() => clearInputs(environment, [imageRef]));
       const take = async id => { const images = outputs[id]?.images || []; return images.length ? grayFrames(environment, images) : null; };
       const person = await take(ANALYSIS_OUTPUTS.basePerson), face = await take(ANALYSIS_OUTPUTS.baseFace);
       const body = person ? boxOf(person.frames, person.width, person.height) : null, faceBox = face ? boxOf(face.frames, face.width, face.height) : null;
