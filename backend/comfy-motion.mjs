@@ -21,6 +21,7 @@ export const MOTION_FPS = 24;
 // The engine makes 81 frames at a time; a longer stretch is made in pieces that overlap by 5 frames.
 export const MOTION_CHUNK = 81, MOTION_OVERLAP = 5, MOTION_STEP = MOTION_CHUNK - MOTION_OVERLAP;
 export const MOTION_MAX_SECONDS = 30;
+const RELEASE_AFTER_MS = 5 * 60 * 1000;
 const SIZES = { min: 256, max: 1280 };
 const JOB_ID = /^motion_[a-f0-9-]{36}$/;
 
@@ -310,7 +311,7 @@ const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Num
 export async function createComfyMotion({ directory, getEnvironment, request, check, submit, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset, releaseMemory }) {
   const jobsFile = path.join(directory, 'jobs.json'), work = path.join(directory, 'work');
   const stock = await createMotionStock({ directory: path.join(directory, 'stock'), ...(stockFetch ? { fetch: stockFetch } : {}) });
-  let jobs = [], saving = Promise.resolve(), closed = false; const running = new Map();
+  let jobs = [], saving = Promise.resolve(), closed = false, releaseTimer = null; const running = new Map();
   const ready = (async () => {
     await fs.mkdir(work, { recursive: true });
     try { jobs = JSON.parse(await fs.readFile(jobsFile, 'utf8')); if (!Array.isArray(jobs)) jobs = []; } catch { jobs = []; }
@@ -421,7 +422,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     step(job, 'prepare', { status: 'done' });
 
     step(job, 'generate', { status: 'running' });
-    const seed = Math.floor(random() * 2 ** 31), prefix = `video/Motion/${job.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'Motion'}`;
+    const seed = Number.isInteger(job.options.seed) ? job.options.seed : Math.floor(random() * 2 ** 31), prefix = `video/Motion/${job.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'Motion'}`;
     const location = getOutputLocation ? await getOutputLocation(job.environmentId).catch(() => null) : null;
     const savedOf = file => location?.browseable ? path.join(location.root, ...String(file.subfolder || '').split(/[\\/]/).filter(Boolean), file.filename) : null;
     // Each piece is its own run with the same picture, seed and recipe; the pieces are joined frame-exactly afterwards.
@@ -437,7 +438,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       }
       const name = pieces.length > 1 ? `awiw_motion_ref_${tag}_p${index}.mp4` : `awiw_motion_ref_${tag}.mp4`;
       const videoRef = await upload(environment, await fs.readFile(input), name, 'video/mp4');
-      const done = await run(environment, swapWorkflow({ video: videoRef, image: imageRef, models: cat.models, seconds: piece.frames / SWAP_FPS, seed, prefix }), `Motion · ${job.title}${pieces.length > 1 ? ` · ${index + 1}/${pieces.length}` : ''}`, job, signal,
+      const done = await run(environment, swapWorkflow({ video: videoRef, image: imageRef, models: cat.models, seconds: piece.frames / SWAP_FPS, seed, prefix, tune: job.options.tune || {} }), `Motion · ${job.title}${pieces.length > 1 ? ` · ${index + 1}/${pieces.length}` : ''}`, job, signal,
         // Measured on an RTX 5090 (3 s ≈ 2 min, 12 s ≈ 13 min); the relay reports almost no sampler steps.
         Math.max(120, piece.frames / SWAP_FPS * 75 - 90));
       const output = swapOutput(done.outputs); if (!output) throw fail(409, 'The engine finished without a video.');
@@ -580,7 +581,10 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     const job = { id: `motion_${randomUUID()}`, environmentId, ...(requestId ? { requestId } : {}), status: 'queued', createdAt: now().toISOString(), title: text(body.title, 80) || 'Motion', engine,
       baseSourceId: body.baseSourceId, referenceSourceId: body.referenceSourceId, start: num(body.start, 0, 3600, 0), seconds, width, height,
       quality: body.quality === 'quality' ? 'quality' : 'fast', prompt: text(body.prompt, 2000),
-      options: { frame: engine === 'swap' ? opts.frame === true : opts.frame !== false, faces: opts.faces !== false, neighbors: opts.neighbors !== false, sound: engine === 'swap' ? opts.sound !== false : opts.sound === true },
+      options: { frame: engine === 'swap' ? opts.frame === true : opts.frame !== false, faces: opts.faces !== false, neighbors: opts.neighbors !== false, sound: engine === 'swap' ? opts.sound !== false : opts.sound === true,
+        // Engine tuning under trial (swap only): the relay window length.
+        ...(engine === 'swap' && [124, 141, 158].includes(opts.windowFrames) ? { tune: { windowFrames: opts.windowFrames } } : {}),
+        ...(engine === 'swap' && Number.isInteger(opts.seed) && opts.seed >= 0 && opts.seed < 2 ** 31 ? { seed: opts.seed } : {}) },
       source: stock.attribution(body.referenceSourceId) || (plain(body.source) ? { site: text(body.source.site, 40), id: text(String(body.source.id ?? ''), 40), author: text(body.source.author, 80), page: text(body.source.page, 300), license: text(body.source.license, 120) } : null),
       warnings: [], steps: engine === 'swap' ? [{ id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }, { id: 'sound', status: 'waiting' }]
         : [{ id: 'analyze', status: 'waiting' }, { id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }] };
@@ -595,8 +599,13 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       catch (error) { job.status = error.code === 'motion_stopped' ? 'stopped' : 'failed'; job.error = error.message; for (const row of job.steps) if (row.status === 'running') row.status = 'failed'; }
       finally { job.finishedAt = now().toISOString(); running.delete(job.id); save();
         const tag = job.id.slice(7); await clearInputs(getEnvironment(job.environmentId), [`awiw_motion_base_${tag}.png`, `awiw_motion_scan_${tag}.mp4`, `awiw_motion_ref_${tag}.mp4`, ...Array.from({ length: 4 }, (_, index) => `awiw_motion_ref_${tag}_p${index}.mp4`)]).catch(() => {});
-        // Motion models fill most of the graphics card and system memory; give it back once nothing else of Motion is running.
-        if (typeof releaseMemory === 'function' && ![...running.values()].length) await Promise.resolve(releaseMemory(job.environmentId)).catch(() => {}); }
+        // Motion models fill most of the graphics card and system memory. They stay loaded for a few minutes so a next take
+        // starts at once, and go back when nothing of Motion has run in that time.
+        if (typeof releaseMemory === 'function' && ![...running.values()].length) {
+          clearTimeout(releaseTimer); const environmentId = job.environmentId;
+          releaseTimer = setTimeout(() => { if (!closed && ![...running.values()].length) Promise.resolve(releaseMemory(environmentId)).catch(() => {}); }, RELEASE_AFTER_MS);
+          releaseTimer.unref?.();
+        } }
     })();
     return view(job);
   }
@@ -749,5 +758,5 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   const file = async (environmentId, id) => { await ready; const job = find(environmentId, id); if (!job.result) throw fail(404, 'This video is not ready.'); return fs.readFile(path.join(work, `${job.id}.result.mp4`)); };
   return { catalog, start, get, stop, file, handle, list: environmentId => jobs.filter(row => row.environmentId === environmentId).map(view),
     busy: environmentId => [...running.keys()].some(id => jobs.find(row => row.id === id)?.environmentId === environmentId),
-    async close() { closed = true; for (const controller of running.values()) controller.abort(); await saving; } };
+    async close() { closed = true; clearTimeout(releaseTimer); for (const controller of running.values()) controller.abort(); await saving; } };
 }

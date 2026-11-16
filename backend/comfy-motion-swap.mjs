@@ -56,7 +56,8 @@ const graphFile = fileURLToPath(new URL('../resources/motion/h3-character-swap-a
 let template = null;
 const base = () => (template ||= JSON.parse(fs.readFileSync(graphFile, 'utf8')));
 // The graph as published, with this job's files, seed and length; nothing else of the recipe changes.
-export function swapWorkflow({ video, image, models, seconds, seed, prefix, prompt = SWAP_PROMPT, maskExpansion = SWAP_RECIPE.maskExpansion }) {
+// tune: { windowFrames } changes the relay window (17n+5 frames). ComfyUI's Sol sparse attention was tried and was slower here (RTX 5090).
+export function swapWorkflow({ video, image, models, seconds, seed, prefix, prompt = SWAP_PROMPT, maskExpansion = SWAP_RECIPE.maskExpansion, tune = {} }) {
   if (!(seconds >= SWAP_MIN_SECONDS && seconds <= SWAP_PIECE_SECONDS + 1e-6)) throw Object.assign(new Error(`One run makes ${SWAP_MIN_SECONDS}–${SWAP_PIECE_SECONDS} seconds.`), { statusCode: 400 });
   const g = structuredClone(base()), r = SWAP_RECIPE, set = (id, values) => Object.assign(g[id].inputs, values);
   set('model', { unet_name: models.base }); set('text', { clip_name: models.text }); set('video_vae', { vae_name: models.vae }); set('audio_vae', { vae_name: models.audioVae });
@@ -64,7 +65,7 @@ export function swapWorkflow({ video, image, models, seconds, seed, prefix, prom
   set('shift', { shift_video: r.shiftVideo, shift_audio: r.shiftAudio });
   set('turbo', { lora_name: models.turbo, strength_model: r.loraStrength }); set('adapter', { lora_name: models.adapter, strength_model: r.adapterStrength });
   set('attention', { attention: r.attention }); set('prepare', { resolution: r.resolution, duration_seconds: Math.round(seconds * 1000) / 1000 });
-  set('plan', { seed, window_frames: String(r.windowFrames), history_frames: String(r.historyFrames) });
+  set('plan', { seed, window_frames: String(tune.windowFrames || r.windowFrames), history_frames: String(r.historyFrames) });
   set('expand_mask', { expansion_px: maskExpansion }); set('reference_conditioning', { prompt });
   set('sampling_memory', { activation_memory_gib: r.activationMemoryGib }); set('guider', { cfg: r.cfg });
   set('sampler', { sampler_name: r.sampler }); set('schedule', { scheduler: r.scheduler, steps: r.steps });
