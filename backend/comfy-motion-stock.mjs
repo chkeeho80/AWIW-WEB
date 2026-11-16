@@ -24,7 +24,7 @@ const site = id => { const row = STOCK_SITES.find(item => item.id === id); if (!
 const adapters = {
   pixabay: {
     async search(key, query, page, get) {
-      const data = await get(`https://pixabay.com/api/videos/?${new URLSearchParams({ key, q: query.slice(0, 100), page: String(page), per_page: '20', safesearch: 'true' })}`);
+      const data = await get(`https://pixabay.com/api/videos/?${new URLSearchParams({ key, q: query.slice(0, 100), page: String(page), per_page: '50', safesearch: 'true', video_type: 'film' })}`);
       return { total: data.totalHits || 0, items: (data.hits || []).map(hit => {
         const files = ['tiny', 'small', 'medium', 'large'].map(size => hit.videos?.[size]).filter(row => row?.url && row.width).map(row => ({ url: row.url, width: row.width, height: row.height, size: row.size || 0 }));
         return { id: String(hit.id), title: String(hit.tags || '').split(',').slice(0, 4).join(', '), tags: String(hit.tags || '').split(',').map(tag => tag.trim()).filter(Boolean),
@@ -34,7 +34,7 @@ const adapters = {
   },
   coverr: {
     async search(key, query, page, get) {
-      const data = await get(`https://api.coverr.co/videos?${new URLSearchParams({ query: query.slice(0, 100), page: String(page - 1), page_size: '20', urls: 'true' })}`, { 'x-api-key': key });
+      const data = await get(`https://api.coverr.co/videos?${new URLSearchParams({ query: query.slice(0, 100), page: String(page - 1), page_size: '40', urls: 'true' })}`, { 'x-api-key': key });
       return { total: data.total || 0, items: (data.hits || []).map(hit => ({ id: String(hit.id), title: hit.title || '', tags: Array.isArray(hit.tags) ? hit.tags.map(String) : [],
         page: `https://coverr.co/videos/${hit.slug || hit.id}`, author: '', duration: Number(hit.duration) || 0, thumb: hit.thumbnail || hit.poster || '',
         files: [hit.urls?.mp4_preview && { url: hit.urls.mp4_preview, width: 0, height: 0, preview: true }, hit.urls?.mp4_download && { url: hit.urls.mp4_download, width: hit.max_width || 0, height: hit.max_height || 0 }].filter(Boolean) })) };
@@ -42,7 +42,7 @@ const adapters = {
   },
   pexels: {
     async search(key, query, page, get) {
-      const data = await get(`https://api.pexels.com/videos/search?${new URLSearchParams({ query: query.slice(0, 100), page: String(page), per_page: '20' })}`, { Authorization: key });
+      const data = await get(`https://api.pexels.com/videos/search?${new URLSearchParams({ query: query.slice(0, 100), page: String(page), per_page: '40' })}`, { Authorization: key });
       return { total: data.total_results || 0, items: (data.videos || []).map(hit => ({ id: String(hit.id), title: String(hit.url || '').split('/').filter(Boolean).pop()?.replace(/-\d+$/, '').replace(/-/g, ' ') || '', tags: [],
         page: hit.url, author: hit.user?.name || '', duration: hit.duration || 0, thumb: hit.image || '',
         files: (hit.video_files || []).filter(row => row.file_type === 'video/mp4' && row.link && row.width).sort((a, b) => a.width * a.height - b.width * b.height).map(row => ({ url: row.link, width: row.width, height: row.height })) })) };

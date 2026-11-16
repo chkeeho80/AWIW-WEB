@@ -16,6 +16,10 @@ const fact = (labelEn,labelKo,value) => ({labelEn,labelKo,value:text(value,4000)
 const control = (action,labelEn,labelKo,url,body={}) => ({action,labelEn,labelKo,method:'POST',url,body});
 const progress = (done,total,unit='files') => Number.isFinite(Number(total))&&Number(total)>0 ? {completed:Math.max(0,Number(done)||0),total:Number(total),unit} : null;
 const executionProgress = job => {
+  // Work that reports few node steps (H3 Relay windows) shows elapsed time against its expected time, held below 100% until it really ends.
+  const started=Date.parse(job.startedAt||job.submittedAt||'');
+  if(Number.isFinite(job.expectedSeconds)&&job.expectedSeconds>0&&job.status==='running'&&Number.isFinite(started))
+    return {completed:Math.max(1,Math.min(97,Math.floor((Date.now()-started)/1000/job.expectedSeconds*100))),total:100,unit:'percent',scope:'estimate'};
   const node=job.progress?.node;
   if(job.progress?.status==='disconnected'||!Number.isFinite(node?.value)||!Number.isFinite(node?.max)||node.max<=0)return null;
   return {completed:Math.max(0,Math.min(node.max,node.value)),total:node.max,unit:'steps',scope:'node',label:text(node.label,200)};

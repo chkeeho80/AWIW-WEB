@@ -286,6 +286,8 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     const job = body.jobReservation || {};
     Object.assign(job, { id: result.prompt_id, promptId: result.prompt_id, environmentId: item.id, kind: 'execution', status: 'queued',
       name: cleanText(body.name, 160) || 'Workflow', submittedAt: job.submittedAt || new Date().toISOString(),
+      // A caller that knows how long its work takes (one long node with few progress messages) may say so; Tasks then shows time instead of node steps.
+      ...(Number.isFinite(body.expectedSeconds) && body.expectedSeconds >= 10 && body.expectedSeconds <= 7200 ? { expectedSeconds: Math.round(body.expectedSeconds) } : {}),
       prompt: structuredClone(normalized.prompt), graph: JSON.parse(JSON.stringify(graph)), files: [],
       outputNodeIds: Object.entries(normalized.prompt).filter(([, node]) => schemas[node.class_type]?.output_node).map(([id]) => id) });
     const composer = body.videoUpscale || body.videoIdeas || body.imageRemix || body.promptAssist || body.radioPreview || body.radio || body.music || body.video || body.image;

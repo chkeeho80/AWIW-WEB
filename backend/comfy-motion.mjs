@@ -350,8 +350,8 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     const folder = path.join(environment.root, 'input');
     for (const name of new Set(names)) if (/^awiw_motion_[\w.-]+$/.test(name)) await fs.rm(path.join(folder, name), { force: true }).catch(() => {});
   }
-  async function run(environment, prompt, name, job, signal) {
-    const submitted = await submit(environment, { prompt, name });
+  async function run(environment, prompt, name, job, signal, expectedSeconds) {
+    const submitted = await submit(environment, { prompt, name, ...(expectedSeconds ? { expectedSeconds } : {}) });
     const promptId = submitted?.prompt_id || submitted?.job?.promptId; if (typeof promptId !== 'string') throw fail(502, 'ComfyUI did not start the work.');
     job.promptIds = [...(job.promptIds || []), promptId]; save();
     for (;;) {
@@ -406,7 +406,9 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
 
     step(job, 'generate', { status: 'running' });
     const seed = Math.floor(random() * 2 ** 31), prefix = `video/Motion/${job.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'Motion'}`;
-    const { promptId, outputs } = await run(environment, swapWorkflow({ video: videoRef, image: imageRef, models: cat.models, seconds: frames / SWAP_FPS, seed, prefix }), `Motion · ${job.title}`, job, signal);
+    const { promptId, outputs } = await run(environment, swapWorkflow({ video: videoRef, image: imageRef, models: cat.models, seconds: frames / SWAP_FPS, seed, prefix }), `Motion · ${job.title}`, job, signal,
+      // Measured on an RTX 5090 (3 s ≈ 2 min, 12 s ≈ 13 min); the relay reports almost no sampler steps.
+      Math.max(120, frames / SWAP_FPS * 75 - 90));
     const file = swapOutput(outputs); if (!file) throw fail(409, 'The engine finished without a video.');
     const resultFile = path.join(work, `${job.id}.result.mp4`); await fs.writeFile(resultFile, await readOutput(environment, file));
     const shape = await probe(resultFile); job.width = shape.width; job.height = shape.height;
