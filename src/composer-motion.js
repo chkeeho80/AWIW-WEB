@@ -48,7 +48,7 @@ const WORDS = {
     bSolo: '사람 1명', bGroup: '여러 명', bFull: '전신', bPart: '몸 일부', bFar: '사람이 멀리 있음', bFace: '얼굴 보임', bNoPerson: '사람 없음', bAi: 'AI 생성 영상', bCg: '3D 캐릭터',
     bGraphic: '그래픽 효과 (사람 아님)', bSilhouette: '실루엣 (얼굴 없음)', bSide: '옆모습', bBack: '뒷모습', bFixed: '고정 카메라', bMoving: '카메라 움직임', bDance: '춤', bLong: '4초 이상', bShort: '짧음',
     faceGood: '얼굴 크기 충분', faceSmall: '얼굴이 작아서 다른 사람처럼 나올 수 있어요', noFace: '얼굴을 찾지 못했어요', maskReady: '사람 1명 · 마스크 완료',
-    wNoPersonInBase: '기본 그림에서 사람을 찾지 못했어요', wNoPersonInReference: '참조 영상에서 사람을 찾지 못했어요', wFaceSmall: '기본 그림 얼굴이 작아요', wFaceBlurFailed: '얼굴 흐리기를 하지 못했어요',
+    wNoPersonInBase: '기본 그림에서 사람을 찾지 못했어요', wCloserNoGain: '사람이 이미 화면을 넓게 써서 세로 구도로 자르지 않았어요', oCloser: '사람 중심 세로 구도', oCloserHint: '사람이 움직이는 범위를 모두 담아 세로로 잘라요. 사람이 화면을 크게 채워 얼굴이 더 선명해져요 (배경 양옆은 잘려요)', smallPerson: '사람이 화면 높이의 {p}%라 얼굴이 흐릿하게 나올 수 있어요. 사람이 크게 나오는 영상이 좋아요', smallPersonCloser: "'사람 중심 세로 구도'를 켜면 나아져요", wNoPersonInReference: '참조 영상에서 사람을 찾지 못했어요', wFaceSmall: '기본 그림 얼굴이 작아요', wFaceBlurFailed: '얼굴 흐리기를 하지 못했어요',
     way: '방식', wayMove: '내 사진 움직이기', waySwap: '사람만 바꾸기', wayMoveHint: '사진 속 사람·옷·장소로 새로', waySwapHint: '영상의 무대·음악은 그대로',
     swapEngine: 'MiniMax H3 · 사람 바꾸기', basePerson: '바꿔 넣을 사람', basePersonHint: '얼굴·머리·옷을 이 사진에서 가져와요', basePersonNote: '사진 속 배경과 자세는 쓰지 않아요. 머리부터 발끝까지 나온 전신 사진이 좋아요.',
     refSwapHint: '동작·무대·카메라·음악을 이 영상에서 가져와요', chooseBasePerson: '바꿔 넣을 사람의 전신 사진을 골라 주세요', swapLength: '{s}초 ({f}프레임)',
@@ -90,7 +90,7 @@ const WORDS = {
     bSolo: 'One person', bGroup: 'Several people', bFull: 'Full body', bPart: 'Part of body', bFar: 'Person far away', bFace: 'Face visible', bNoPerson: 'No person', bAi: 'AI-made video', bCg: '3D character',
     bGraphic: 'Graphics (not a person)', bSilhouette: 'Silhouette (no face)', bSide: 'Side view', bBack: 'Back view', bFixed: 'Fixed camera', bMoving: 'Moving camera', bDance: 'Dance', bLong: '4 s or longer', bShort: 'Short',
     faceGood: 'Face is large enough', faceSmall: 'Small face: may look like someone else', noFace: 'No face found', maskReady: 'One person · mask ready',
-    wNoPersonInBase: 'No person found in the picture', wNoPersonInReference: 'No person found in the reference', wFaceSmall: 'The face in the picture is small', wFaceBlurFailed: 'The reference face could not be blurred',
+    wNoPersonInBase: 'No person found in the picture', wCloserNoGain: 'The person already spans most of the width, so the upright crop was not applied', oCloser: 'Closer, upright', oCloserHint: 'Crops upright around everywhere the person goes, so they fill the picture and the face comes out sharper (the sides of the background are cut)', smallPerson: 'The person is {p}% of the frame height, so the face may come out soft. A video where the person is large works best', smallPersonCloser: "Turning on 'Closer, upright' helps", wNoPersonInReference: 'No person found in the reference', wFaceSmall: 'The face in the picture is small', wFaceBlurFailed: 'The reference face could not be blurred',
     way: 'Way', wayMove: 'Move my picture', waySwap: 'Swap the person', wayMoveHint: 'Your person, outfit and place', waySwapHint: "The video's stage and music stay",
     swapEngine: 'MiniMax H3 · Character swap', basePerson: 'Person to put in', basePersonHint: 'Face, hair and clothes come from this picture', basePersonNote: "The picture's background and pose are not used. A full-body picture, head to feet, works best.",
     refSwapHint: 'Movement, stage, camera and music come from this video', chooseBasePerson: 'Choose a full-body picture of the person to put in', swapLength: '{s} s ({f} frames)',
@@ -243,7 +243,9 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const marks = duration ? Math.min(8, Math.max(1, Math.floor(duration))) : 0;
     const ticks = Array.from({ length: marks ? marks + 1 : 0 }, (_, index) => Math.round(index * duration / marks * 10) / 10);
     const info = [ref.name, duration ? `${duration.toFixed(1)}${tr('sec')}` : '', ref.width ? `${ref.width}×${ref.height}` : '', look?.fps ? `${Math.round(look.fps)}fps` : ''].filter(Boolean).join(' · ');
-    const compare = '';
+    // The swap redraws the person at the reference's own scale: a small person means few pixels for the face.
+    const smallPerson = swapOn() && !look?.loading && look?.body?.h > 0 && look.body.h < 0.75;
+    const compare = smallPerson ? `<p class="cmo-warnline">${esc(tr('smallPerson', { p: Math.round(look.body.h * 100) }))}${d.options.frame ? '' : ` · ${esc(tr('smallPersonCloser'))}`}</p>` : '';
     const badges = look?.loading ? `<span class="cmo-muted">${esc(tr('lookingRef'))}</span>` : (look?.badges || []).filter(key => SHOWN.includes(key)).map(badge).join('') + compare;
     const src = ref.source, site = { pixabay: 'Pixabay', coverr: 'Coverr', pexels: 'Pexels' }[src?.site] || src?.site;
     return head + `<div class="cmo-refrow"><video class="cmo-ph" src="${esc(ref.url)}" muted loop autoplay playsinline data-refvideo></video>
@@ -357,7 +359,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       <div class="cmo-sec"><h4>${esc(tr('sizeTitle'))}</h4>
         <div class="cmo-two"><div class="cmo-f"><label>${esc(tr('length'))}</label><select class="cmo-inp" data-num="seconds">${SWAP_LENGTHS.map(value => `<option value="${value}" ${value === d.seconds ? 'selected' : ''}>${esc(tr('swapLength', { s: value, f: value * FPS }))}</option>`).join('')}${swapKnown ? '' : `<option selected value="${d.seconds}">${esc(tr('swapLength', { s: d.seconds, f: Math.round(d.seconds * FPS) }))}</option>`}</select></div>
           <div class="cmo-f"><label>${esc(tr('fps'))}</label><div class="cmo-inp">24</div></div></div></div>
-      <div class="cmo-sec"><h4>${esc(tr('auto'))}</h4>${toggle('sound', tr('oSoundSwap'), tr('oSoundSwapHint'))}</div>
+      <div class="cmo-sec"><h4>${esc(tr('auto'))}</h4>${toggle('frame', tr('oCloser'), tr('oCloserHint'))}${toggle('sound', tr('oSoundSwap'), tr('oSoundSwapHint'))}</div>
       <div class="cmo-sec"><h4>${esc(tr('save'))}</h4><div class="cmo-f"><label>${esc(tr('format'))}</label><div class="cmo-inp">MP4</div></div><div class="cmo-f"><label>${esc(tr('folder'))}</label><div class="cmo-inp dim">${esc(tr('auto2'))}</div></div></div>`;
     }
     return way + `<div class="cmo-sec"><h4>${esc(tr('engine'))} <span class="cmo-ready ${ready ? '' : 'off'}">${esc(ready ? tr('ready') : tr('notReady'))}</span></h4>
@@ -532,8 +534,8 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
         if (d.engine === value) return;
         // Each way has its own lengths; the music is kept by default when the person is swapped.
         d.engine = value === 'swap' ? 'swap' : 'scail';
-        if (d.engine === 'swap') { d.seconds = 8; d.options.sound = true; }
-        else { d.seconds = LENGTHS.reduce((best, value) => Math.abs(value - d.seconds) < Math.abs(best - d.seconds) ? value : best, LENGTHS[0]); d.options.sound = false; }
+        if (d.engine === 'swap') { d.seconds = 8; d.options.sound = true; d.options.frame = false; }
+        else { d.seconds = LENGTHS.reduce((best, value) => Math.abs(value - d.seconds) < Math.abs(best - d.seconds) ? value : best, LENGTHS[0]); d.options.sound = false; d.options.frame = true; }
         const duration = state.ref?.duration || 0, length = usedSeconds(d.seconds); if (duration && d.start + length > duration) d.start = Math.max(0, Math.round((duration - length) * 10) / 10);
       }
       else d[seg] = value;

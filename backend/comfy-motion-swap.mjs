@@ -72,4 +72,15 @@ export function swapWorkflow({ video, image, models, seconds, seed, prefix, prom
   delete g.mask_preview;
   return g;
 }
+// "Closer, upright": a fixed crop around everywhere the person goes, as tall as the video and at least 9:16,
+// widened only as far as the movement needs. The engine then spends its pixels on the person instead of the sides.
+// Returns null when the crop would gain little (a person who already fills most of the width).
+export function swapCloserCrop({ video, body, margin = 0.06 }) {
+  const [W, H] = video; if (!body || !(body.w > 0) || !(body.h > 0)) return null;
+  const even = value => Math.max(2, Math.floor(value / 2) * 2);
+  const need = (body.w + margin * 2) * W, width = Math.min(W, Math.max(H * 9 / 16, need));
+  if (width > W * 0.8) return null;
+  const centre = (body.x + body.w / 2) * W, x = Math.max(0, Math.min(W - width, centre - width / 2));
+  return { x: Math.floor(x / 2) * 2, y: 0, w: even(width), h: even(H), gain: Math.round(W / width * 100) / 100 };
+}
 export const swapOutput = outputs => { const saved = outputs?.save; return [...(saved?.videos || []), ...(saved?.images || []), ...(saved?.gifs || [])][0] || null; };

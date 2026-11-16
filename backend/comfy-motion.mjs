@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createMotionStock } from './comfy-motion-stock.mjs';
-import { swapCatalog, swapWorkflow, swapOutput, swapPieces, SWAP_FPS, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS } from './comfy-motion-swap.mjs';
+import { swapCatalog, swapWorkflow, swapOutput, swapPieces, swapCloserCrop, SWAP_FPS, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS } from './comfy-motion-swap.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -400,6 +400,23 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     await execute(ffmpegPath, ['-v', 'error', '-y', '-ss', String(job.start), '-i', referenceFile, '-vf', `fps=${SWAP_FPS},tpad=stop_mode=clone:stop_duration=${job.seconds.toFixed(3)}`, '-frames:v', String(frames),
       '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', ...(info.audio ? ['-c:a', 'aac', '-t', (frames / SWAP_FPS).toFixed(3)] : ['-an']), clip]);
     const tag = job.id.slice(7), imageRef = await upload(environment, base.buffer, `awiw_motion_base_${tag}.png`, 'image/png');
+    if (job.options.frame) {
+      // SAM finds everywhere the person goes in the stretch; the crop keeps all of it, upright, so the person fills the picture.
+      const small = path.join(dir, 'analysis.mp4');
+      await execute(ffmpegPath, ['-v', 'error', '-y', '-i', clip, '-vf', `fps=${ANALYSIS_FPS},scale=${ANALYSIS_EDGE * 2}:-2`, '-an', '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', small]);
+      const scanRef = await upload(environment, await fs.readFile(small), `awiw_motion_scan_${tag}.mp4`, 'video/mp4');
+      const { outputs } = await run(environment, analysisWorkflow({ video: scanRef, models: all.models }), 'Motion · finding the person', job, signal);
+      const images = outputs[ANALYSIS_OUTPUTS.person]?.images || [], person = images.length ? await grayFrames(environment, images) : null;
+      const body = person ? boxOf(person.frames, person.width, person.height) : null, shape = await probe(clip);
+      const crop = swapCloserCrop({ video: [shape.width, shape.height], body });
+      job.analysis = { person: body, crop };
+      if (!body) job.warnings.push('noPersonInReference');
+      else if (crop) {
+        const closer = path.join(dir, 'closer.mp4');
+        await execute(ffmpegPath, ['-v', 'error', '-y', '-i', clip, '-vf', `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}`, '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', '-c:a', 'copy', closer]);
+        await fs.rename(closer, clip);
+      } else job.warnings.push('closerNoGain');
+    }
     await fs.copyFile(clip, path.join(work, `${job.id}.mp4`)); job.prepared = true;
     step(job, 'prepare', { status: 'done' });
 
@@ -563,7 +580,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     const job = { id: `motion_${randomUUID()}`, environmentId, ...(requestId ? { requestId } : {}), status: 'queued', createdAt: now().toISOString(), title: text(body.title, 80) || 'Motion', engine,
       baseSourceId: body.baseSourceId, referenceSourceId: body.referenceSourceId, start: num(body.start, 0, 3600, 0), seconds, width, height,
       quality: body.quality === 'quality' ? 'quality' : 'fast', prompt: text(body.prompt, 2000),
-      options: { frame: opts.frame !== false, faces: opts.faces !== false, neighbors: opts.neighbors !== false, sound: engine === 'swap' ? opts.sound !== false : opts.sound === true },
+      options: { frame: engine === 'swap' ? opts.frame === true : opts.frame !== false, faces: opts.faces !== false, neighbors: opts.neighbors !== false, sound: engine === 'swap' ? opts.sound !== false : opts.sound === true },
       source: stock.attribution(body.referenceSourceId) || (plain(body.source) ? { site: text(body.source.site, 40), id: text(String(body.source.id ?? ''), 40), author: text(body.source.author, 80), page: text(body.source.page, 300), license: text(body.source.license, 120) } : null),
       warnings: [], steps: engine === 'swap' ? [{ id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }, { id: 'sound', status: 'waiting' }]
         : [{ id: 'analyze', status: 'waiting' }, { id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }] };
