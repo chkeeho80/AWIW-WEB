@@ -27,8 +27,9 @@ export async function frameStrip(ffmpegPath, input, output, { side = 512, span =
 export const soundtrack = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '16000', output], { signal });
 
 // The lines a video card asks to be spoken: what stands in quotes right after a word of speaking.
-// ('He says in Korean: "같이 쓰실래요?"' → ['같이 쓰실래요?']; a quoted sign text is not a line.)
-const SAYS = /\b(?:says?|said|asks?|asked|answers?|answered|repl(?:y|ies|ied)|whispers?|shouts?|murmurs?|mutters?|calls?(?: out)?|speaks?|tells?|adds?|continues?|narrat(?:es?|or)|voice-?over)\b[^"“”\n]{0,60}["“]([^"“”\n]{1,400})["”]/gi;
+// ('He says in Korean: "같이 쓰실래요?"' → ['같이 쓰실래요?']; a quoted sign text is not a line. A sound made with the voice in quotes —
+// 'then laughs softly: "하하"' — is said too, so it is a line: the transcript will hear it.)
+const SAYS = /\b(?:says?|said|asks?|asked|answers?|answered|repl(?:y|ies|ied)|whispers?|shouts?|murmurs?|mutters?|calls?(?: out)?|speaks?|tells?|adds?|continues?|narrat(?:es?|or)|voice-?over|laugh(?:s|ed|ing)?|chuckl(?:es?|ed|ing)|giggl(?:es?|ed|ing)|sigh(?:s|ed|ing)?|exclaim(?:s|ed|ing)?|cheer(?:s|ed|ing)?|sings?|sang|hums?|hummed)\b[^"“”\n]{0,60}["“]([^"“”\n]{1,400})["”]/gi;
 export function spokenLines(prompt) { const lines = []; for (const match of String(prompt || '').matchAll(SAYS)) lines.push(match[1].trim()); return lines.filter(Boolean); }
 // The same words with each line written the way the video model reads speech: the speaker marked (S1) and the
 // line between <d> tags with its language. ('He says in Korean: "..."' becomes 'He (S1) says in Korean: <d>[Korean] ...</d>')
