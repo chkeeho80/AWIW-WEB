@@ -309,8 +309,9 @@ const cardHeight = node => node.kind === 'audio' && node.mode === 'music' && nod
 // put until the canvas is arranged again (the Tidy up button, or any change an AI makes).
 export function arrangeCanvasShorts(board) {
   const earlier = node => board.results?.[node.id]?.earlier === true, gap = 40;
-  // A character card shows its faces under its picture: it stands taller on the screen than its picture alone.
-  const tall = node => cardHeight(node) + (node.kind === 'character' ? 170 : 0);
+  // On the screen a card is taller than its picture: its title, what it is about ("intent"), the face likeness and what
+  // was found when it was looked at. Measured on the canvas: a made picture stands about 120 px taller, a video about 60.
+  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 70, text: 40, audio: 20 }[node.kind] || 40);
   const takes = node => board.nodes.filter(row => row.id !== node.id && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   const live = board.nodes.filter(node => !earlier(node)), joins = live.filter(node => node.kind === 'video' && node.mode === 'join');
   const cuts = new Map(); for (const node of live) { const key = shortsCut(node.title); if (!key || !['image', 'video'].includes(node.kind) || node.mode === 'join') continue; const row = cuts.get(key.id) || { key, cards: [] }; row.cards.push(node); cuts.set(key.id, row); }
@@ -319,7 +320,7 @@ export function arrangeCanvasShorts(board) {
   const rank = { text: 0, character: 1, image: 2, audio: 3, video: 4 }, shared = live.filter(node => !inCut.has(node.id) && !joins.includes(node)).sort((a, b) => (rank[a.kind] ?? 5) - (rank[b.kind] ?? 5) || a.y - b.y);
   const left = Math.min(...live.map(node => node.x)), top = Math.min(...live.map(node => node.y));
   // A card and what it held before, top to bottom from y; returns where the next card begins.
-  const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + tall(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += cardHeight(row) + gap; } return next; };
+  const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + tall(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += tall(row) + gap; } return next; };
   // The shared cards in four groups, one under the other: the plan (title, cut list, Look), the people, the places, the sound.
   const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), SHARED = korean ? ['기획', '인물', '장소', '소리'] : ['Plan', 'People', 'Places', 'Sound'];
   const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' ? 3 : 2, parts = [[], [], [], []]; for (const node of shared) parts[part(node)].push(node);
@@ -327,10 +328,10 @@ export function arrangeCanvasShorts(board) {
   let x = left + Math.max(360, ...shared.map(node => node.w)) + 160;
   // In a cut column the cards that count come first (so every cut's video stands at the same height), and what they held
   // before (folded away unless the person shows earlier takes) below them.
-  const pictureRow = Math.max(0, ...order.map(row => row.cards.filter(node => node.kind === 'image').reduce((sum, node) => sum + cardHeight(node) + gap, 0)));
+  const pictureRow = Math.max(0, ...order.map(row => row.cards.filter(node => node.kind === 'image').reduce((sum, node) => sum + tall(node) + gap, 0)));
   for (const row of order) { const cards = row.cards.sort((a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'image' ? -1 : 1)), held = cards.map(node => takes(node)); let at = top;
-    for (const node of cards) { if (node.kind === 'video') at = Math.max(at, top + pictureRow); node.x = Math.round(x); node.y = Math.round(at); at += cardHeight(node) + gap; }
-    for (const rows of held) for (const take of rows) { take.x = Math.round(x); take.y = Math.round(at); at += cardHeight(take) + gap; }
+    for (const node of cards) { if (node.kind === 'video') at = Math.max(at, top + pictureRow); node.x = Math.round(x); node.y = Math.round(at); at += tall(node) + gap; }
+    for (const rows of held) for (const take of rows) { take.x = Math.round(x); take.y = Math.round(at); at += tall(take) + gap; }
     x += Math.max(...cards.map(node => node.w)) + 60; }
   x += 100; let at = top; for (const node of joins) at = stack(node, x, at) + 20;
   // Every cut is also a group of its own (its pictures, its videos and their earlier takes), so it shows as one box that
