@@ -170,3 +170,5 @@
 .cmo-noticebox li { display: flex; justify-content: space-between; gap: 10px; }
 .cmo-noticebox li span { color: var(--cmo-dim); }
 .cmo-noticebox .cmo-acts { flex: none; align-self: center; }
+.cmo-seg button { white-space: normal; line-height: 1.3; padding-left: 4px; padding-right: 4px; }
+.cmo-wayhint { margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; }

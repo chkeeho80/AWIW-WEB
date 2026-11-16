@@ -10,6 +10,7 @@ import { modelHubTarget } from './composer-hints.js';
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
 const LENGTHS = [3.4, 6.5, 9.7, 12.9, 16.0, 19.2, 22.4, 25.5, 28.7];
+const SWAP_LENGTHS = [2, 3, 4, 5, 6, 8, 10, 12, 15];
 const WORDS = {
   ko: {
     base: '기본 그림', baseHint: '결과의 얼굴·옷·배경이 이 그림에서 와요', ref: '참조 영상', refHint: '여기서는 동작과 표정만 가져와요',
@@ -36,7 +37,7 @@ const WORDS = {
     auto: '자동 처리', oFrame: '구도 자동 맞추기', oFrameHint: '움직임이 다 들어오게 결과 화면 모양으로 잘라요', oFaces: '원래 얼굴 지우기', oFacesHint: '참조 영상 얼굴이 결과에 섞이지 않게',
     oNeighbors: '옆 사람 빼기', oNeighborsHint: '화면 끝에 걸린 다른 사람을 잘라내요', oSound: '참조 영상 소리 넣기', oSoundHint: '원본 음악이나 소리를 결과에 붙여요',
     estimate: '예상', estimateText: '3.4초 한 컷에 <b>약 {one}</b> · 지금 {s}초 구간이면 {n}컷, <b>약 {m}</b>', save: '저장', format: '형식', folder: '폴더', auto2: '자동 (video/Motion)',
-    pickRef: '참조 영상 고르기', pickBase: '기본 그림 고르기', close: '닫기', searchAssets: '자산에서 찾기', noItems: '찾은 항목이 없어요', loading: '불러오는 중…',
+    pickRef: '참조 영상 고르기', pickBase: '기본 그림 고르기', pickPerson: '바꿔 넣을 사람 고르기', pickPersonHelp: '얼굴·머리·옷이 잘 보이는 전신 사진을 골라 주세요.', close: '닫기', searchAssets: '자산에서 찾기', noItems: '찾은 항목이 없어요', loading: '불러오는 중…',
     query: '예: hip hop dance', keyNeeded: '키 필요', filter: '로컬 AI로 후보 거르기', vertical: '세로', horizontal: '가로',
     keyHelp: '{site} 키를 넣으면 앱에서 바로 찾을 수 있어요.', keySave: '키 저장', keyGet: '키 받는 곳', business: '{site}는 사업자 요금제에서만 키를 줘서 아직 연결하지 않았어요.',
     footer: '받은 영상은 출처·올린 사람·라이선스와 함께 자산에 저장돼요. API가 없는 곳(Mixkit 등)은 <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">사이트 열기</a> → 받아서 "내 컴퓨터"에서 고르세요.',
@@ -45,6 +46,12 @@ const WORDS = {
     bGraphic: '그래픽 효과 (사람 아님)', bSilhouette: '실루엣 (얼굴 없음)', bSide: '옆모습', bBack: '뒷모습', bFixed: '고정 카메라', bMoving: '카메라 움직임', bDance: '춤', bLong: '4초 이상', bShort: '짧음',
     faceGood: '얼굴 크기 충분', faceSmall: '얼굴이 작아서 다른 사람처럼 나올 수 있어요', noFace: '얼굴을 찾지 못했어요', maskReady: '사람 1명 · 마스크 완료',
     wNoPersonInBase: '기본 그림에서 사람을 찾지 못했어요', wNoPersonInReference: '참조 영상에서 사람을 찾지 못했어요', wFaceSmall: '기본 그림 얼굴이 작아요', wFaceBlurFailed: '얼굴 흐리기를 하지 못했어요',
+    way: '방식', wayMove: '내 사진을 움직이기', waySwap: '영상 속 사람 바꾸기', wayMoveHint: '사진 속 사람·옷·장소가 영상의 동작을 따라 해요', waySwapHint: '영상의 무대·카메라·동작·음악은 그대로, 사람만 사진 속 사람으로 바꿔요',
+    swapEngine: 'MiniMax H3 · 사람 바꾸기', basePerson: '바꿔 넣을 사람', basePersonHint: '얼굴·머리·옷을 이 사진에서 가져와요', basePersonNote: '사진 속 배경과 자세는 쓰지 않아요. 머리부터 발끝까지 나온 전신 사진이 좋아요.',
+    refSwapHint: '동작·무대·카메라·음악을 이 영상에서 가져와요', chooseBasePerson: '바꿔 넣을 사람의 전신 사진을 골라 주세요', swapLength: '{s}초 ({f}프레임)',
+    oSoundSwap: '원본 음악 그대로 쓰기', oSoundSwapHint: '참조 영상의 소리를 결과에 그대로 붙여요',
+    x1: '구간 잘라내기', x1n: '{s}초 · 24fps · 원본 소리 포함', x2: '사람 찾고 따라가기', x2n: 'SAM 3.1 · 가장 큰 사람 한 명', x3: '사람 바꾸기', x3n: 'H3 Ref2VA + 사람 바꾸기 LoRA v1.5 · 8스텝 · 구간을 이어 만들기 (H3 Relay)', x4: '원본 소리 붙이기', x4off: '꺼 둠', x4none: '원본에 소리가 없어요',
+    estimateSwap: '{s}초면 <b>약 {m}</b> · 처음 한 번은 모델을 불러오느라 더 걸려요', h3Short: 'H3 사람 바꾸기', nRelay: 'ComfyUI에 H3 Relay 노드가 필요해요', nRelayHelp: '영상 속 사람 바꾸기는 H3 Relay 커스텀 노드로 구간을 이어 만들어요. 설치한 뒤 ComfyUI를 다시 켜면 이 화면이 알아서 준비돼요.', nRelayOpen: 'H3 Relay 페이지 열기', wSoundFailed: '원본 소리를 붙이지 못했어요',
     needInputs: '기본 그림과 참조 영상을 골라 주세요.', stopped: '멈췄어요', failed: '만들지 못했어요', untitled: '새 동작 따라하기', min: '{n}분', minSec: '{m}분 {s}초', secOnly: '{s}초',
   },
   en: {
@@ -72,7 +79,7 @@ const WORDS = {
     auto: 'Automatic steps', oFrame: 'Match the framing', oFrameHint: 'Cut the reference to the result shape, keeping all the movement', oFaces: 'Blur the original face', oFacesHint: 'Keep the reference face out of the result',
     oNeighbors: 'Leave out other people', oNeighborsHint: 'Cut out other people at the edges', oSound: 'Keep the reference sound', oSoundHint: 'Add the original music or sound',
     estimate: 'Estimate', estimateText: 'About <b>{one}</b> per 3.4 s · this {s} s stretch is {n} piece(s), <b>about {m}</b>', save: 'Save', format: 'Format', folder: 'Folder', auto2: 'Automatic (video/Motion)',
-    pickRef: 'Choose a reference video', pickBase: 'Choose a base picture', close: 'Close', searchAssets: 'Search assets', noItems: 'Nothing found', loading: 'Loading…',
+    pickRef: 'Choose a reference video', pickBase: 'Choose a base picture', pickPerson: 'Choose the person to put in', pickPersonHelp: 'Choose a full-body picture where the face, hair and clothes are clear.', close: 'Close', searchAssets: 'Search assets', noItems: 'Nothing found', loading: 'Loading…',
     query: 'e.g. hip hop dance', keyNeeded: 'key needed', filter: 'Screen with local AI', vertical: 'Vertical', horizontal: 'Horizontal',
     keyHelp: 'Add a {site} key to search it from the app.', keySave: 'Save key', keyGet: 'Get a key', business: '{site} gives keys only with a business plan, so it is not connected yet.',
     footer: 'Imported videos are saved with their source, uploader and license. Sites without an API (Mixkit and others): <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">open the site</a> → download → "This computer".',
@@ -81,6 +88,12 @@ const WORDS = {
     bGraphic: 'Graphics (not a person)', bSilhouette: 'Silhouette (no face)', bSide: 'Side view', bBack: 'Back view', bFixed: 'Fixed camera', bMoving: 'Moving camera', bDance: 'Dance', bLong: '4 s or longer', bShort: 'Short',
     faceGood: 'Face is large enough', faceSmall: 'Small face: may look like someone else', noFace: 'No face found', maskReady: 'One person · mask ready',
     wNoPersonInBase: 'No person found in the picture', wNoPersonInReference: 'No person found in the reference', wFaceSmall: 'The face in the picture is small', wFaceBlurFailed: 'The reference face could not be blurred',
+    way: 'Way', wayMove: 'Move my picture', waySwap: 'Swap the person in the video', wayMoveHint: "The picture's person, clothes and place follow the video's movement", waySwapHint: "The video's stage, camera, movement and music stay; only its person becomes the picture's",
+    swapEngine: 'MiniMax H3 · Character swap', basePerson: 'Person to put in', basePersonHint: 'Face, hair and clothes come from this picture', basePersonNote: "The picture's background and pose are not used. A full-body picture, head to feet, works best.",
+    refSwapHint: 'Movement, stage, camera and music come from this video', chooseBasePerson: 'Choose a full-body picture of the person to put in', swapLength: '{s} s ({f} frames)',
+    oSoundSwap: 'Keep the original music', oSoundSwapHint: "Put the reference video's sound on the result as it is",
+    x1: 'Cut the stretch', x1n: '{s} s · 24 fps · with its sound', x2: 'Find and follow the person', x2n: 'SAM 3.1 · the largest person', x3: 'Swap the person', x3n: 'H3 Ref2VA + Character Swap LoRA v1.5 · 8 steps · made in joined windows (H3 Relay)', x4: 'Put the original sound back', x4off: 'Off', x4none: 'The reference has no sound',
+    estimateSwap: '<b>About {m}</b> for {s} s · the first run takes longer while the models load', h3Short: 'H3 swap', nRelay: 'ComfyUI needs the H3 Relay nodes', nRelayHelp: 'Swapping the person makes the video in joined windows with the H3 Relay custom nodes. Install them and restart ComfyUI; this screen gets ready by itself.', nRelayOpen: 'Open H3 Relay', wSoundFailed: 'The original sound could not be put back',
     needInputs: 'Choose a base picture and a reference video.', stopped: 'Stopped', failed: 'Could not make it', untitled: 'New motion', min: '{n} min', minSec: '{m} min {s} s', secOnly: '{s} s',
   },
 };
@@ -93,8 +106,9 @@ const FRAMING_ORDER = ['closeUp', 'upperBody', 'kneeUp', 'fullBody'];
 
 export function motionPieces(seconds) { const frames = Math.max(CHUNK, Math.round(seconds * FPS)); return Math.max(1, Math.ceil((frames - 7) / STEP)); }
 export function motionFrames(seconds) { const pieces = motionPieces(seconds); return Math.min(Math.max(CHUNK, Math.round(seconds * FPS)), CHUNK + (pieces - 1) * STEP); }
+export function estimateSwapSeconds(seconds) { return Math.round(60 + seconds * 45); }
 export function estimateSeconds(seconds, quality) { return Math.round(25 + motionPieces(seconds) * (quality === 'quality' ? 520 : 105)); }
-const freshDraft = () => ({ quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } });
+const freshDraft = () => ({ engine: 'scail', quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } });
 
 export function createMotionComposer({ escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, workStore } = {}) {
   const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`));
@@ -129,7 +143,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     onLastClose: () => workSession.createWork({ snapshot: { draft: freshDraft() }, transient: true }), onChange: () => paint() });
   // Assets are chosen in the app's shared library browser, the same one the other Create screens use.
   const assetPickers = Object.fromEntries(['base', 'ref'].map(kind => [kind, createImageEditSourcePicker({ escapeHtml: esc, icon, assetsOnly: true, assetMediaType: kind === 'ref' ? 'video' : 'image',
-    getMessage: key => ({ assetsTitle: tr(kind === 'ref' ? 'pickRef' : 'pickBase'), assetsDescription: tr(kind === 'ref' ? 'pickRefHelp' : 'pickBaseHelp'), search: tr(kind === 'ref' ? 'searchVideos' : 'searchPictures'), choose: tr(kind === 'ref' ? 'use' : 'usePicture'), useThis: tr(kind === 'ref' ? 'use' : 'usePicture') })[key],
+    getMessage: key => ({ assetsTitle: tr(kind === 'ref' ? 'pickRef' : state.draft?.engine === 'swap' ? 'pickPerson' : 'pickBase'), assetsDescription: tr(kind === 'ref' ? 'pickRefHelp' : state.draft?.engine === 'swap' ? 'pickPersonHelp' : 'pickBaseHelp'), search: tr(kind === 'ref' ? 'searchVideos' : 'searchPictures'), choose: tr(kind === 'ref' ? 'use' : 'usePicture'), useThis: tr(kind === 'ref' ? 'use' : 'usePicture') })[key],
     onChoose: async value => { await fromAsset(kind, value); return true; } })]));
   async function fromAsset(kind, value) {
     const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { assetId: value.assetId, mediaType: kind === 'ref' ? 'video' : 'image' } });
@@ -148,6 +162,10 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   const route = rest => `/api/comfy/environments/${encodeURIComponent(state.env)}/motion/${rest}`;
   const badge = key => { const [label, tone] = BADGE[key] || [key, '']; return `<span class="cmo-badge ${tone}"><i></i>${esc(tr(label))}</span>`; };
   const clock = seconds => { const s = Math.max(0, Math.round(seconds)); const m = Math.floor(s / 60), r = s % 60; return m ? (r ? tr('minSec', { m, s: r }) : tr('min', { n: m })) : tr('secOnly', { s }); };
+  // Which way of making is chosen, and the readiness that belongs to it.
+  const swapOn = () => state.draft.engine === 'swap';
+  const wayCat = () => swapOn() ? (state.catalog?.offline ? state.catalog : state.catalog?.swap) : state.catalog;
+  const usedSeconds = seconds => swapOn() ? seconds : motionFrames(seconds) / FPS;
   const timeText = seconds => { const s = Math.max(0, Number(seconds) || 0); return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
 
   async function refreshCatalog() {
@@ -184,38 +202,40 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   }
 
   const gb = bytes => `${(bytes / 1e9).toFixed(bytes > 1e10 ? 0 : 1)} GB`;
-  const hub = componentIds => navigate('comfy', modelHubTarget({ environmentId: state.env, bundleId: state.catalog?.bundleId || 'scail-2', returnTo: 'composer/motion', ...(componentIds ? { componentIds } : {}) }));
+  const hub = componentIds => navigate('comfy', modelHubTarget({ environmentId: state.env, bundleId: wayCat()?.bundleId || 'scail-2', returnTo: 'composer/motion', ...(componentIds ? { componentIds } : {}) }));
   // What is missing before anything can be made, and the one place to fix it.
   function notice() {
-    const cat = state.catalog; if (!cat || cat.ready) return '';
+    const cat = wayCat(); if (!cat || cat.ready) return '';
     if (cat.offline) return `<div class="cmo-noticebox"><div><b>${esc(tr('nOffline'))}</b><p>${esc(tr('nOfflineHelp'))}</p></div><div class="cmo-acts"><button type="button" class="cmo-btn primary" data-act="launcher">${esc(tr('nLauncher'))}</button></div></div>`;
     if (cat.missingModels?.length) {
       const total = cat.missingModels.reduce((sum, row) => sum + (row.bytes || 0), 0);
       return `<div class="cmo-noticebox"><div><b>${esc(tr('nModels'))}</b><p>${esc(tr('nModelsHelp'))}</p><ul>${cat.missingModels.map(row => `<li>${esc(row.label)}<span>${esc(gb(row.bytes || 0))}</span></li>`).join('')}</ul></div>
         <div class="cmo-acts"><button type="button" class="cmo-btn" data-act="recheck">${esc(tr('nCheck'))}</button><button type="button" class="cmo-btn primary" data-act="hub">${esc(tr('nGet', { size: gb(total) }))}</button></div></div>`;
     }
+    if (cat.relay) return `<div class="cmo-noticebox"><div><b>${esc(tr('nRelay'))}</b><p>${esc(tr('nRelayHelp'))}</p></div><div class="cmo-acts"><button type="button" class="cmo-btn" data-act="recheck">${esc(tr('nCheck'))}</button><a class="cmo-btn primary" href="${esc(cat.relay.repository)}" target="_blank" rel="noopener noreferrer">${esc(tr('nRelayOpen'))}</a></div></div>`;
     if (cat.missingNodes?.length) return `<div class="cmo-noticebox"><div><b>${esc(tr('nNodes'))}</b><p>${esc(tr('nNodesHelp', { nodes: cat.missingNodes.join(', ') }))}</p></div><div class="cmo-acts"><button type="button" class="cmo-btn primary" data-act="updates">${esc(tr('nUpdate'))}</button></div></div>`;
     return `<div class="cmo-noticebox"><div><b>${esc(cat.reason || '')}</b></div><div class="cmo-acts"><button type="button" class="cmo-btn" data-act="recheck">${esc(tr('nCheck'))}</button></div></div>`;
   }
   function baseCard() {
     const base = state.base, look = state.look;
-    const head = `<div class="cmo-ch"><h3>${esc(tr('base'))}</h3><span class="cmo-sub">${esc(tr('baseHint'))}</span><div class="cmo-acts">${base ? `<button type="button" class="cmo-btn" data-pick="base" data-tab="assets">${esc(tr('change'))}</button>` : ''}</div></div>`;
+    const swap = swapOn();
+    const head = `<div class="cmo-ch"><h3>${esc(tr(swap ? 'basePerson' : 'base'))}</h3><span class="cmo-sub">${esc(tr(swap ? 'basePersonHint' : 'baseHint'))}</span><div class="cmo-acts">${base ? `<button type="button" class="cmo-btn" data-pick="base" data-tab="assets">${esc(tr('change'))}</button>` : ''}</div></div>`;
     if (state.uploading === 'base') return head + `<div class="cmo-row"><div class="cmo-ph cmo-ph-empty"><i class="cmo-spin"></i></div><div class="cmo-meta"><p class="cmo-muted">${esc(tr('uploading'))}</p></div></div>`;
-    if (!base) return head + `<div class="cmo-row"><button type="button" class="cmo-ph cmo-ph-empty" data-pick="base" data-tab="assets">${esc(tr('chooseBase'))}</button><div class="cmo-meta"><div class="cmo-actline"><button type="button" class="cmo-btn" data-pick="base" data-tab="assets">${esc(tr('assets'))}</button><button type="button" class="cmo-btn" data-pick="base" data-tab="computer">${esc(tr('computer'))}</button></div><p class="cmo-note">${esc(tr('baseNote'))}</p></div></div>`;
+    if (!base) return head + `<div class="cmo-row"><button type="button" class="cmo-ph cmo-ph-empty" data-pick="base" data-tab="assets">${esc(tr(swap ? 'chooseBasePerson' : 'chooseBase'))}</button><div class="cmo-meta"><div class="cmo-actline"><button type="button" class="cmo-btn" data-pick="base" data-tab="assets">${esc(tr('assets'))}</button><button type="button" class="cmo-btn" data-pick="base" data-tab="computer">${esc(tr('computer'))}</button></div><p class="cmo-note">${esc(tr(swap ? 'basePersonNote' : 'baseNote'))}</p></div></div>`;
     const badges = look?.loading ? `<span class="cmo-muted">${esc(tr('looking'))}</span>` : look?.error ? `<span class="cmo-badge bad"><i></i>${esc(look.error)}</span>` : look ? look.badges.map(key => `<div>${badge(key)}</div>`).join('') : '';
     return head + `<div class="cmo-row"><img class="cmo-ph" src="${esc(base.url)}" alt="">
       <div class="cmo-meta"><div class="cmo-kv">${esc(tr('source'))} <b>${esc(tr(base.from === 'computer' ? 'fromComputer' : 'fromAsset', { name: base.name || '' }))}</b></div>
         <div class="cmo-kv">${esc(tr('framing'))} <b>${look?.framing ? esc(tr(look.framing)) : '–'}</b></div>
         <div class="cmo-kv">${esc(tr('size'))} <b>${base.width ? `${base.width} × ${base.height}` : '–'}</b></div>
         <div class="cmo-badgecol">${badges}</div>
-        <p class="cmo-note">${esc(tr('baseNote'))}</p></div></div>`;
+        <p class="cmo-note">${esc(tr(swap ? 'basePersonNote' : 'baseNote'))}</p></div></div>`;
   }
   function refCard() {
     const ref = state.ref, d = state.draft, look = state.refLook;
-    const head = `<div class="cmo-ch"><h3>${esc(tr('ref'))}</h3><span class="cmo-sub">${esc(tr('refHint'))}</span><div class="cmo-acts"><button type="button" class="cmo-btn" data-pick="ref" data-tab="assets">${esc(tr('assets'))}</button><button type="button" class="cmo-btn" data-pick="ref" data-tab="computer">${esc(tr('computer'))}</button><button type="button" class="cmo-btn primary" data-pick="ref" data-tab="search">${esc(tr('search'))}</button></div></div>`;
+    const head = `<div class="cmo-ch"><h3>${esc(tr('ref'))}</h3><span class="cmo-sub">${esc(tr(swapOn() ? 'refSwapHint' : 'refHint'))}</span><div class="cmo-acts"><button type="button" class="cmo-btn" data-pick="ref" data-tab="assets">${esc(tr('assets'))}</button><button type="button" class="cmo-btn" data-pick="ref" data-tab="computer">${esc(tr('computer'))}</button><button type="button" class="cmo-btn primary" data-pick="ref" data-tab="search">${esc(tr('search'))}</button></div></div>`;
     if (state.uploading === 'ref') return head + `<div class="cmo-refrow"><div class="cmo-ph cmo-ph-empty"><i class="cmo-spin"></i></div><div class="cmo-refcol"><p class="cmo-muted">${esc(tr('uploading'))}</p></div></div>`;
     if (!ref) return head + `<div class="cmo-refrow"><button type="button" class="cmo-ph cmo-ph-empty" data-pick="ref" data-tab="search">${esc(tr('chooseRef'))}</button><div class="cmo-refcol"><div class="cmo-strip cmo-strip-empty"></div></div></div>`;
-    const duration = ref.duration || look?.duration || 0, seconds = motionFrames(d.seconds) / FPS, end = Math.min(duration || d.start + seconds, d.start + seconds);
+    const duration = ref.duration || look?.duration || 0, seconds = usedSeconds(d.seconds), end = Math.min(duration || d.start + seconds, d.start + seconds);
     const left = duration ? d.start / duration * 100 : 0, width = duration ? Math.max(2, (end - d.start) / duration * 100) : 100;
     const marks = duration ? Math.min(8, Math.max(1, Math.floor(duration))) : 0;
     const ticks = Array.from({ length: marks ? marks + 1 : 0 }, (_, index) => Math.round(index * duration / marks * 10) / 10);
@@ -242,7 +262,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const running = ['queued', 'running'].includes(job.status), stepName = job.steps?.find(row => row.status === 'running')?.id;
     const resultFigure = job.status === 'done'
       ? `<figure><video class="big" src="${esc(route(`jobs/${job.id}/file`))}" muted loop playsinline data-player="result"></video><figcaption>${esc(tr('resultCaption', { s: job.result?.seconds ?? '', t: clock(took) }))}</figcaption></figure>`
-      : `<figure><div class="cmo-wait big">${running ? `<i class="cmo-spin"></i>${esc(tr('making', { step: stepName ? '· ' + tr({ analyze: 's1', prepare: 's3', generate: 's6' }[stepName] || 's6') : '' }))}` : esc(job.status === 'stopped' ? tr('stopped') : (job.error || tr('failed')))}</div><figcaption>&nbsp;</figcaption></figure>`;
+      : `<figure><div class="cmo-wait big">${running ? `<i class="cmo-spin"></i>${esc(tr('making', { step: stepName ? '· ' + tr((job.engine === 'swap' ? { prepare: 'x1', generate: 'x3', sound: 'x4' } : { analyze: 's1', prepare: 's3', generate: 's6' })[stepName] || 's6') : '' }))}` : esc(job.status === 'stopped' ? tr('stopped') : (job.error || tr('failed')))}</div><figcaption>&nbsp;</figcaption></figure>`;
     const warnings = (job.warnings || []).map(key => `<span class="cmo-badge warn"><i></i>${esc(tr('w' + key[0].toUpperCase() + key.slice(1)))}</span>`).join('');
     const controls = job.status === 'done' ? `<div class="cmo-ctrl"><button type="button" data-act="play">${state.playing ? '❚❚ ' + esc(tr('pause')) : '▶ ' + esc(tr('play'))}</button><span>·</span><span data-time>0:00.0 / ${timeText(job.result?.seconds)}</span><span>·</span><button type="button" data-act="loop" class="${state.loop ? 'on' : ''}">${esc(tr('loop'))}</button></div>` : '';
     return head + `<div class="cmo-pair">${refFigure}${resultFigure}</div>${warnings ? `<div class="cmo-badges cmo-center">${warnings}</div>` : ''}${controls}`;
@@ -262,16 +282,32 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (!state.takes.length) return '';
     const cards = state.takes.map((take, index) => {
       const running = ['queued', 'running'].includes(take.status), done = take.status === 'done';
-      const seconds = take.result?.seconds ?? Math.round(motionFrames(take.seconds) / FPS * 10) / 10;
+      const seconds = take.result?.seconds ?? (take.engine === 'swap' ? take.seconds : Math.round(motionFrames(take.seconds) / FPS * 10) / 10);
       const took = take.startedAt && take.finishedAt ? clock((Date.parse(take.finishedAt) - Date.parse(take.startedAt)) / 1000) : '';
       const picture = done ? `<img src="${esc(route(`jobs/${take.id}/thumb`))}" alt="" loading="lazy">` : `<span class="cmo-takeph">${running ? '<i class="cmo-spin"></i>' : ''}<em>${esc(tr(running ? 'takeRunning' : take.status === 'stopped' ? 'takeStopped' : 'takeFailed'))}</em></span>`;
       return `<div class="cmo-take ${take.id === state.job?.id ? 'on' : ''}" data-take="${esc(take.id)}" role="button" tabindex="0" title="${esc(take.error || '')}">${picture}
-        <span class="cmo-takeinfo"><b>#${state.takes.length - index}</b> ${esc(tr('takeLine', { s: seconds, mode: tr(take.quality === 'quality' ? 'qualityShort' : 'fastShort') }))}<small>${esc(new Date(take.createdAt).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-US', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}${took ? ' · ' + esc(took) : ''}</small></span>
+        <span class="cmo-takeinfo"><b>#${state.takes.length - index}</b> ${esc(tr('takeLine', { s: seconds, mode: tr(take.engine === 'swap' ? 'h3Short' : take.quality === 'quality' ? 'qualityShort' : 'fastShort') }))}<small>${esc(new Date(take.createdAt).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-US', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}${took ? ' · ' + esc(took) : ''}</small></span>
         <button type="button" class="cmo-takex" data-remove-take="${esc(take.id)}" title="${esc(tr('removeTake'))}" aria-label="${esc(tr('removeTake'))}">✕</button></div>`;
     }).join('');
     return `<div class="cmo-takeshead"><b>${esc(tr('takes'))}</b><span>${esc(tr('takesHint', { n: state.takes.length }))}</span>${state.job ? `<button type="button" class="cmo-btn" data-act="reuse">${esc(tr('useSettings'))}</button>` : ''}</div><div class="cmo-takelist">${cards}</div>`;
   }
+  // The swap way has its own short list: cut, follow the person, swap, sound.
+  function swapSteps(job) {
+    const stepOf = id => job?.steps?.find(row => row.id === id);
+    const icon = status => ({ done: 'done', running: 'run', failed: 'bad', skipped: 'skip', waiting: 'wait' })[status] || 'wait';
+    const took = row => row?.startedAt && row?.finishedAt ? clock((Date.parse(row.finishedAt) - Date.parse(row.startedAt)) / 1000) : '';
+    const row = (status, label, note, ai, time) => `<div class="cmo-st ${icon(status)}"><span class="i"></span><div><b>${esc(label)}${ai ? `<em>${esc(tr('localAi'))}</em>` : ''}</b>${note ? `<p>${esc(note)}</p>` : ''}</div><span class="t">${esc(time || (['done', 'skipped'].includes(status) ? '-' : ''))}</span></div>`;
+    const prepare = stepOf('prepare'), generate = stepOf('generate'), sound = stepOf('sound');
+    const seconds = job?.seconds ?? state.draft.seconds, soundOn = job ? job.options?.sound : state.draft.options.sound;
+    const soundNote = !soundOn ? tr('x4off') : sound?.status === 'skipped' ? tr('x4none') : '';
+    return `<h3>${esc(tr('steps'))}</h3><div class="cmo-sub cmo-stepsub">${esc(tr('stepsHint', { ai: '\u0000' })).replace('\u0000', `<span class="cmo-ai">${esc(tr('localAi'))}</span>`)}</div>`
+      + row(prepare?.status || 'wait', tr('x1'), tr('x1n', { s: seconds }), false, took(prepare))
+      + row(generate?.status || 'wait', tr('x2'), tr('x2n'), true, '')
+      + row(generate?.status || 'wait', tr('x3'), tr('x3n'), false, took(generate))
+      + row(!soundOn ? 'skipped' : sound?.status || 'wait', tr('x4'), soundNote, false, took(sound));
+  }
   function steps() {
+    if (state.job ? state.job.engine === 'swap' : swapOn()) return swapSteps(state.job);
     const job = state.job, a = job?.analysis || {}, t = job?.timings || {}, stepOf = id => job?.steps?.find(row => row.id === id)?.status || 'wait';
     const s = { analyze: stepOf('analyze'), prepare: stepOf('prepare'), generate: stepOf('generate') };
     const icon = status => ({ done: 'done', running: 'run', failed: 'bad', skipped: 'skip', skip: 'skip', warn: 'warn', waiting: 'wait', wait: 'wait' })[status] || 'wait';
@@ -296,18 +332,30 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   }
   // Make sits under the settings it uses, with the time it will take right above it.
   function promptBar() {
-    const d = state.draft, running = ['queued', 'running'].includes(state.job?.status) || state.takes.some(take => ['queued', 'running'].includes(take.status)), ready = Boolean(state.catalog?.ready);
+    const d = state.draft, running = ['queued', 'running'].includes(state.job?.status) || state.takes.some(take => ['queued', 'running'].includes(take.status)), ready = Boolean(wayCat()?.ready);
     const runningJob = state.takes.find(take => ['queued', 'running'].includes(take.status));
-    return `<div class="cmo-est">${tr('estimateText', { one: esc(clock(estimateSeconds(3.4, d.quality))), s: (motionFrames(d.seconds) / FPS).toFixed(1), n: motionPieces(d.seconds), m: esc(clock(estimateSeconds(d.seconds, d.quality))) })}</div>
+    const estimate = swapOn() ? tr('estimateSwap', { s: d.seconds, m: esc(clock(estimateSwapSeconds(d.seconds))) }) : tr('estimateText', { one: esc(clock(estimateSeconds(3.4, d.quality))), s: (motionFrames(d.seconds) / FPS).toFixed(1), n: motionPieces(d.seconds), m: esc(clock(estimateSeconds(d.seconds, d.quality))) });
+    return `<div class="cmo-est">${estimate}</div>
       ${state.error ? `<p class="cmo-error cmo-small">${esc(state.error)}</p>` : ''}
       <div class="cmo-baracts">${running && runningJob ? `<button type="button" class="cmo-btn" data-act="stop" data-stop="${esc(runningJob.id)}">${esc(tr('stop'))}</button>` : ''}<button type="button" class="cmo-make" data-act="make" ${!ready || running || state.busy ? 'disabled' : ''}>${esc(running ? tr('makingShort') : tr('make'))}</button></div>`;
   }
   function side() {
-    const d = state.draft, cat = state.catalog, ready = Boolean(cat?.ready), seconds = motionFrames(d.seconds) / FPS;
+    const d = state.draft, cat = wayCat(), ready = Boolean(cat?.ready), seconds = usedSeconds(d.seconds), swap = swapOn();
     const seg = (name, items, value) => `<div class="cmo-seg">${items.map(([id, label]) => `<button type="button" class="${id === value ? 'on' : ''}" data-seg="${name}" data-value="${id}" aria-pressed="${id === value}">${esc(label)}</button>`).join('')}</div>`;
     const toggle = (name, label, hint) => `<label class="cmo-tg"><input type="checkbox" data-opt="${name}" ${d.options[name] ? 'checked' : ''}><span class="cmo-sw"></span><span><b>${esc(label)}</b><small>${esc(hint)}</small></span></label>`;
     const known = LENGTHS.some(value => Math.abs(value - d.seconds) < 0.05);
-    return `<div class="cmo-sec"><h4>${esc(tr('engine'))} <span class="cmo-ready ${ready ? '' : 'off'}">${esc(ready ? tr('ready') : tr('notReady'))}</span></h4>
+    const way = `<div class="cmo-sec"><h4>${esc(tr('way'))}</h4>${seg('engine', [['scail', tr('wayMove')], ['swap', tr('waySwap')]], swap ? 'swap' : 'scail')}<p class="cmo-muted cmo-wayhint">${esc(tr(swap ? 'waySwapHint' : 'wayMoveHint'))}</p></div>`;
+    if (swap) {
+      const swapKnown = SWAP_LENGTHS.includes(d.seconds);
+      return way + `<div class="cmo-sec"><h4>${esc(tr('engine'))} <span class="cmo-ready ${ready ? '' : 'off'}">${esc(ready ? tr('ready') : tr('notReady'))}</span></h4>
+        <div class="cmo-f"><div class="cmo-inp">${esc(tr('swapEngine'))}</div></div>${!ready && cat?.reason ? `<p class="cmo-muted">${esc(cat.reason)}</p>` : ''}</div>
+      <div class="cmo-sec"><h4>${esc(tr('sizeTitle'))}</h4>
+        <div class="cmo-two"><div class="cmo-f"><label>${esc(tr('length'))}</label><select class="cmo-inp" data-num="seconds">${SWAP_LENGTHS.map(value => `<option value="${value}" ${value === d.seconds ? 'selected' : ''}>${esc(tr('swapLength', { s: value, f: value * FPS }))}</option>`).join('')}${swapKnown ? '' : `<option selected value="${d.seconds}">${esc(tr('swapLength', { s: d.seconds, f: Math.round(d.seconds * FPS) }))}</option>`}</select></div>
+          <div class="cmo-f"><label>${esc(tr('fps'))}</label><div class="cmo-inp">24</div></div></div></div>
+      <div class="cmo-sec"><h4>${esc(tr('auto'))}</h4>${toggle('sound', tr('oSoundSwap'), tr('oSoundSwapHint'))}</div>
+      <div class="cmo-sec"><h4>${esc(tr('save'))}</h4><div class="cmo-f"><label>${esc(tr('format'))}</label><div class="cmo-inp">MP4</div></div><div class="cmo-f"><label>${esc(tr('folder'))}</label><div class="cmo-inp dim">${esc(tr('auto2'))}</div></div></div>`;
+    }
+    return way + `<div class="cmo-sec"><h4>${esc(tr('engine'))} <span class="cmo-ready ${ready ? '' : 'off'}">${esc(ready ? tr('ready') : tr('notReady'))}</span></h4>
         <div class="cmo-f"><div class="cmo-inp">SCAIL-2 · ${/fp8/i.test(cat?.models?.model || 'fp8') ? 'fp8' : 'fp16'}</div></div>${!ready && cat?.reason ? `<p class="cmo-muted">${esc(cat.reason)}</p>` : ''}
         <div class="cmo-f"><label>${esc(tr('mode'))}</label>${seg('quality', [['fast', tr('fast')], ['quality', tr('quality')]], d.quality)}</div></div>
       <div class="cmo-sec"><h4>${esc(tr('sizeTitle'))}</h4>
@@ -322,8 +370,8 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   // --- the chooser: assets, this computer, stock search --------------------------------------------------------------
   function picker() {
     const p = state.picker, kind = p.kind, tabs = [['assets', tr('assets')], ['computer', tr('computer')], ...(kind === 'ref' ? [['search', tr('search')]] : [])];
-    return `<div class="cmo-shade" data-act="close-picker"></div><div class="cmo-modal" role="dialog" aria-modal="true" aria-label="${esc(kind === 'ref' ? tr('pickRef') : tr('pickBase'))}">
-      <header class="cmo-mh"><h2>${esc(kind === 'ref' ? tr('pickRef') : tr('pickBase'))}</h2><div class="cmo-tabs">${tabs.map(([id, label]) => `<button type="button" class="${p.tab === id ? 'on' : ''}" data-tab-switch="${id}">${esc(label)}</button>`).join('')}</div><button type="button" class="cmo-x" data-act="close-picker" aria-label="${esc(tr('close'))}">✕</button></header>
+    return `<div class="cmo-shade" data-act="close-picker"></div><div class="cmo-modal" role="dialog" aria-modal="true" aria-label="${esc(kind === 'ref' ? tr('pickRef') : tr(swapOn() ? 'pickPerson' : 'pickBase'))}">
+      <header class="cmo-mh"><h2>${esc(kind === 'ref' ? tr('pickRef') : tr(swapOn() ? 'pickPerson' : 'pickBase'))}</h2><div class="cmo-tabs">${tabs.map(([id, label]) => `<button type="button" class="${p.tab === id ? 'on' : ''}" data-tab-switch="${id}">${esc(label)}</button>`).join('')}</div><button type="button" class="cmo-x" data-act="close-picker" aria-label="${esc(tr('close'))}">✕</button></header>
       ${searchTab()}
       ${p.error ? `<p class="cmo-error cmo-pad">${esc(p.error)}</p>` : ''}
       ${true ? `<footer class="cmo-mf"><span class="cmo-lic">${tr('footer')}</span><button type="button" class="cmo-btn primary" data-act="use-hit" ${p.chosen && !p.importing ? '' : 'disabled'}>${esc(p.importing ? tr('importing') : tr('use'))}</button></footer>` : ''}
@@ -435,7 +483,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (!state.base || !state.ref) { state.error = tr('needInputs'); paint(); return; }
     state.busy = true; paint();
     try {
-      state.job = await api(route('jobs'), { method: 'POST', body: { baseSourceId: state.base.id, referenceSourceId: state.ref.id, start: d.start, seconds: d.seconds, width: d.width, height: d.height,
+      state.job = await api(route('jobs'), { method: 'POST', body: { engine: swapOn() ? 'swap' : 'scail', baseSourceId: state.base.id, referenceSourceId: state.ref.id, start: d.start, seconds: d.seconds, width: d.width, height: d.height,
         quality: d.quality, prompt: '', title: title(), options: d.options, ...(state.ref.source ? { source: state.ref.source } : {}) } });
       state.takes = [state.job, ...state.takes.filter(take => take.id !== state.job.id)]; state.playing = true; edited(); poll();
     } catch (error) { state.error = error.message; } finally { state.busy = false; paint(); }
@@ -443,7 +491,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   // A take's own picture, video and settings, put back to make a variation of it.
   function reuse(job) {
     const d = state.draft, file = id => `/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources/${encodeURIComponent(id)}/file`;
-    Object.assign(d, { start: job.start, seconds: job.seconds, width: job.width, height: job.height, quality: job.quality, prompt: job.prompt || '', orientation: job.width > job.height ? 'landscape' : 'portrait', options: { ...d.options, ...job.options } });
+    Object.assign(d, { engine: job.engine === 'swap' ? 'swap' : 'scail', start: job.start, seconds: job.seconds, ...(job.engine === 'swap' ? {} : { width: job.width, height: job.height }), quality: job.quality || d.quality, prompt: job.prompt || '', orientation: (job.engine === 'swap' ? d.width > d.height : job.width > job.height) ? 'landscape' : 'portrait', options: { ...d.options, ...job.options } });
     if (state.base?.id !== job.baseSourceId) { state.base = { id: job.baseSourceId, from: 'assets', name: job.title, url: file(job.baseSourceId) }; state.look = null; lookAtBase(); }
     if (state.ref?.id !== job.referenceSourceId) { state.ref = { id: job.referenceSourceId, from: 'assets', name: job.source?.title || job.title, url: file(job.referenceSourceId), ...(job.source ? { source: job.source } : {}) }; state.refLook = null; lookAtRef(); }
     toast(tr('settingsBack')); edited(); paint();
@@ -466,7 +514,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   function stripPointer(event) {
     const strip = event.target.closest('[data-strip]'); if (!strip || !state.ref) return;
     const duration = state.ref.duration || state.refLook?.duration || 0; if (!duration) return;
-    const rect = strip.getBoundingClientRect(), length = Math.min(duration, motionFrames(state.draft.seconds) / FPS);
+    const rect = strip.getBoundingClientRect(), length = Math.min(duration, usedSeconds(state.draft.seconds));
     const at = x => Math.max(0, Math.min(1, (x - rect.left) / rect.width)) * duration;
     const grab = event.target.closest('[data-sel]') ? at(event.clientX) - state.draft.start : length / 2;
     const move = x => { state.draft.start = Math.round(Math.max(0, Math.min(duration - length, at(x) - grab)) * 10) / 10; region('ref', refCard()); };
@@ -487,7 +535,16 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (target.dataset.view) { state.view = target.dataset.view; edited(); paint(); return; }
     if (target.dataset.seg) {
       const { seg, value } = target.dataset;
-      if (seg === 'orientation') { d.orientation = value; [d.width, d.height] = SIZES[value]; } else d[seg] = value;
+      if (seg === 'orientation') { d.orientation = value; [d.width, d.height] = SIZES[value]; }
+      else if (seg === 'engine') {
+        if (d.engine === value) return;
+        // Each way has its own lengths; the music is kept by default when the person is swapped.
+        d.engine = value === 'swap' ? 'swap' : 'scail';
+        if (d.engine === 'swap') { d.seconds = 8; d.options.sound = true; }
+        else { d.seconds = LENGTHS.reduce((best, value) => Math.abs(value - d.seconds) < Math.abs(best - d.seconds) ? value : best, LENGTHS[0]); d.options.sound = false; }
+        const duration = state.ref?.duration || 0, length = usedSeconds(d.seconds); if (duration && d.start + length > duration) d.start = Math.max(0, Math.round((duration - length) * 10) / 10);
+      }
+      else d[seg] = value;
       edited(); paint(); return;
     }
     if (target.dataset.hit) { p.chosen = target.dataset.hit; paint(); return; }
@@ -508,7 +565,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     else if (act === 'use-hit') useHit();
     else if (act === 'save-key') saveKey();
     else if (act === 'make') make();
-    else if (act === 'hub') hub(state.catalog?.missingModels?.map(row => row.component).filter(Boolean));
+    else if (act === 'hub') hub(wayCat()?.missingModels?.map(row => row.component).filter(Boolean));
     else if (act === 'hub-judge') { state.lastPicker = state.picker; state.picker = null; paint(); hub(['judge']); }
     else if (act === 'launcher') navigate('comfy', 'launcher');
     else if (act === 'updates') navigate('comfy', 'updates');
@@ -530,7 +587,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       const value = Number(target.value); if (!Number.isFinite(value)) return;
       if (['width', 'height'].includes(target.dataset.num)) d[target.dataset.num] = Math.min(1280, Math.max(256, Math.round(value / 32) * 32));
       else d[target.dataset.num] = Math.round(value * 10) / 10;
-      const duration = state.ref?.duration || 0, length = motionFrames(d.seconds) / FPS; if (duration && d.start + length > duration) d.start = Math.max(0, Math.round((duration - length) * 10) / 10);
+      const duration = state.ref?.duration || 0, length = usedSeconds(d.seconds); if (duration && d.start + length > duration) d.start = Math.max(0, Math.round((duration - length) * 10) / 10);
       edited(); paint();
     }
     else if (target.dataset.file) { const file = target.files?.[0]; target.value = ''; useFile(target.dataset.file, file); }

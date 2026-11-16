@@ -4676,6 +4676,304 @@
       ]
     },
     {
+      "id": "h3-character-swap",
+      "name": "H3 Character Swap · Motion",
+      "family": "MiniMax H3",
+      "role": "motionTransfer",
+      "purposes": [
+        "video"
+      ],
+      "summary": "Swaps the person in a dance video for the person and clothes of one picture, keeping the video's stage, camera, movement and music (Create › Motion › Swap the person). MiniMax H3 Ref2VA with the Character Swap LoRA v1.5 and the FL2V Turbo 8-step LoRA, Qwen3-VL text encoder, H3 video and audio VAE and the SAM 3.1 tracker. Needs the H3 Relay custom nodes in ComfyUI.",
+      "translations": {
+        "ko": {
+          "summary": "춤 영상의 무대·카메라·동작·음악은 그대로 두고, 영상 속 사람만 사진 한 장의 사람과 옷으로 바꿔요 (만들기 › 동작 따라하기 › 영상 속 사람 바꾸기). MiniMax H3 Ref2VA와 사람 바꾸기 LoRA v1.5, FL2V Turbo 8스텝 LoRA, Qwen3-VL 텍스트 인코더, H3 영상·오디오 VAE, SAM 3.1 사람 추적 모델 묶음이에요. ComfyUI에 H3 Relay 노드가 필요해요."
+        }
+      },
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · MiniMax H3",
+          "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/tree/54472221d27c695fca9621b0c3ed52f06c4af707",
+          "kind": "comfy"
+        },
+        {
+          "id": "swap",
+          "label": "akatz-ai · H3 Character Swap LoRA",
+          "url": "https://huggingface.co/akatz-ai/MiniMax-H3-Character-Swap-LoRA",
+          "kind": "upstream"
+        },
+        {
+          "id": "lightx2v",
+          "label": "LightX2V · MiniMax H3 Turbo",
+          "url": "https://huggingface.co/lightx2v/Minimax-h3-Turbo",
+          "kind": "upstream"
+        },
+        {
+          "id": "recipe",
+          "label": "chemny · H3 Dance Replica (recipe)",
+          "url": "https://github.com/chemny/minimax-h3-dance-replica",
+          "kind": "upstream"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "ComfyUI with the native MiniMax H3 and SAM 3.1 nodes, plus the H3 Relay custom nodes (github.com/akatz-ai/h3-relay). Model files do not install nodes.",
+          "translations": {
+            "ko": {
+              "label": "MiniMax H3와 SAM 3.1 기본 노드를 지원하는 ComfyUI와 H3 Relay 커스텀 노드(github.com/akatz-ai/h3-relay)가 필요해요. 모델 파일은 노드를 설치하지 않아요."
+            }
+          }
+        }
+      ],
+      "components": [
+        {
+          "id": "primary",
+          "label": "MiniMax H3 Ref2VA",
+          "translations": {
+            "ko": {
+              "label": "MiniMax H3 Ref2VA"
+            }
+          },
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "ref2va_int8",
+          "variants": [
+            {
+              "id": "ref2va_int8",
+              "label": "INT8 pruned",
+              "translations": {
+                "ko": {
+                  "label": "INT8 pruned"
+                }
+              },
+              "filename": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+              "revision": "54472221d27c695fca9621b0c3ed52f06c4af707",
+              "sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779",
+              "sizeBytes": 20970379616,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/54472221d27c695fca9621b0c3ed52f06c4af707/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
+        },
+        {
+          "id": "swap",
+          "label": "Character Swap LoRA v1.5",
+          "translations": {
+            "ko": {
+              "label": "사람 바꾸기 LoRA v1.5"
+            }
+          },
+          "role": "loras",
+          "required": true,
+          "defaultVariantId": "v1_5",
+          "variants": [
+            {
+              "id": "v1_5",
+              "label": "V1.5 (recommended)",
+              "translations": {
+                "ko": {
+                  "label": "V1.5 (권장)"
+                }
+              },
+              "filename": "h3_character_swap_v1.5.safetensors",
+              "repo": "akatz-ai/MiniMax-H3-Character-Swap-LoRA",
+              "path": "h3_character_swap_v1.5.safetensors",
+              "revision": "96ea3407b230b6f7df71c58c70e31df96bd7e533",
+              "sha256": "8f2c3c3eba161df8d0c6099598b4730f641f5ce01e04cd16d2427cff8a35218f",
+              "sizeBytes": 155110792,
+              "sourceUrl": "https://huggingface.co/akatz-ai/MiniMax-H3-Character-Swap-LoRA/blob/96ea3407b230b6f7df71c58c70e31df96bd7e533/h3_character_swap_v1.5.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "creative",
+          "modelUsage": "subject-modifier"
+        },
+        {
+          "id": "turbo",
+          "label": "FL2V Turbo 8-step LoRA",
+          "translations": {
+            "ko": {
+              "label": "FL2V Turbo 8스텝 LoRA"
+            }
+          },
+          "role": "loras",
+          "required": true,
+          "defaultVariantId": "turbo8_768p",
+          "variants": [
+            {
+              "id": "turbo8_768p",
+              "label": "8 steps · 768p v1.0",
+              "translations": {
+                "ko": {
+                  "label": "8스텝 · 768p v1.0"
+                }
+              },
+              "filename": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+              "repo": "lightx2v/Minimax-h3-Turbo",
+              "path": "minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+              "revision": "1a4a150fc6707329409eb52e5d75a0e987ac1928",
+              "sha256": "08cfe946033af7d27719b964b6e0a0e50c32138daabbd6ce4137e23df6bf9980",
+              "sizeBytes": 1956193000,
+              "sourceUrl": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/blob/1a4a150fc6707329409eb52e5d75a0e987ac1928/minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "sampling-acceleration"
+        },
+        {
+          "id": "textEncoder",
+          "label": "Qwen3-VL 32B text encoder",
+          "translations": {
+            "ko": {
+              "label": "Qwen3-VL 32B 텍스트 인코더"
+            }
+          },
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "nvfp4",
+          "variants": [
+            {
+              "id": "nvfp4",
+              "label": "NVFP4 AWQ",
+              "translations": {
+                "ko": {
+                  "label": "NVFP4 AWQ"
+                }
+              },
+              "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "revision": "54472221d27c695fca9621b0c3ed52f06c4af707",
+              "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+              "sizeBytes": 15687142551,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/54472221d27c695fca9621b0c3ed52f06c4af707/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
+        },
+        {
+          "id": "videoVae",
+          "label": "H3 video VAE",
+          "translations": {
+            "ko": {
+              "label": "H3 영상 VAE"
+            }
+          },
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "fp16",
+          "variants": [
+            {
+              "id": "fp16",
+              "label": "FP16",
+              "translations": {
+                "ko": {
+                  "label": "FP16"
+                }
+              },
+              "filename": "minimax_h3_video_vae_fp16.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "vae/minimax_h3_video_vae_fp16.safetensors",
+              "revision": "54472221d27c695fca9621b0c3ed52f06c4af707",
+              "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522",
+              "sizeBytes": 5207808496,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/54472221d27c695fca9621b0c3ed52f06c4af707/vae/minimax_h3_video_vae_fp16.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
+        },
+        {
+          "id": "audioVae",
+          "label": "H3 audio VAE",
+          "translations": {
+            "ko": {
+              "label": "H3 오디오 VAE"
+            }
+          },
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "fp32",
+          "variants": [
+            {
+              "id": "fp32",
+              "label": "FP32",
+              "translations": {
+                "ko": {
+                  "label": "FP32"
+                }
+              },
+              "filename": "minimax_h3_audio_vae_fp32.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+              "revision": "54472221d27c695fca9621b0c3ed52f06c4af707",
+              "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+              "sizeBytes": 605254808,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/54472221d27c695fca9621b0c3ed52f06c4af707/vae/minimax_h3_audio_vae_fp32.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
+        },
+        {
+          "id": "tracker",
+          "label": "SAM 3.1 person tracker",
+          "translations": {
+            "ko": {
+              "label": "SAM 3.1 사람 추적"
+            }
+          },
+          "role": "checkpoints",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "sam3.1_multiplex_fp16.safetensors",
+              "repo": "Comfy-Org/sam3.1",
+              "path": "checkpoints/sam3.1_multiplex_fp16.safetensors",
+              "revision": "7bb8374780a725b4353ed31f3a9395c9742b5621",
+              "sha256": "9ba99c92703c2e8b4f47de2d34a539bb8e18923049e238b780d70dbe6368eb03",
+              "sizeBytes": 1745546848,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/sam3.1/blob/7bb8374780a725b4353ed31f3a9395c9742b5621/checkpoints/sam3.1_multiplex_fp16.safetensors",
+              "gated": false,
+              "license": "sam-license",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "selection"
+        }
+      ]
+    },
+    {
       "id": "ace-step-1.5",
       "translations": {
         "ko": {

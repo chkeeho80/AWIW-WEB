@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createMotionStock } from './comfy-motion-stock.mjs';
+import { swapCatalog, swapWorkflow, swapOutput, SWAP_FPS, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS } from './comfy-motion-swap.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -323,8 +324,10 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   async function catalog(environmentId, { wait = 0 } = {}) {
     const environment = getEnvironment(environmentId); let connection = await check(environment);
     for (let tries = 0; connection.connection !== 'connected' && tries < wait; tries++) { await delay(2000); connection = await check(environment); }
-    if (connection.connection !== 'connected') return { ready: false, offline: true, reason: 'ComfyUI is not running. Start it in Launcher.', models: {}, missingNodes: [], missingModels: [], optional: [] };
-    return motionCatalog(await request(environment, 'object_info'));
+    if (connection.connection !== 'connected') return { ready: false, offline: true, reason: 'ComfyUI is not running. Start it in Launcher.', models: {}, missingNodes: [], missingModels: [], optional: [], swap: { ready: false, offline: true, models: {}, missingNodes: [], missingModels: [] } };
+    // One reading of ComfyUI answers for both ways of making: the picture moving (SCAIL-2) and the person swapped (H3).
+    const schemas = await request(environment, 'object_info');
+    return { ...motionCatalog(schemas), swap: swapCatalog(schemas) };
   }
   async function probe(file) {
     const out = JSON.parse((await execute(ffprobePath, ['-v', 'error', '-show_entries', 'stream=codec_type,width,height,avg_frame_rate:format=duration', '-of', 'json', file])).toString());
@@ -382,7 +385,57 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   }
   const step = (job, id, patch) => { const row = job.steps.find(item => item.id === id); Object.assign(row, patch); if (patch.status === 'running') row.startedAt = now().toISOString(); if (['done', 'skipped', 'failed'].includes(patch.status)) row.finishedAt = now().toISOString(); save(); };
 
+  // "Swap the person in the video": the video keeps its stage, camera and timing; only its person becomes the picture's.
+  async function makeSwap(job, signal) {
+    const environment = getEnvironment(job.environmentId), dir = path.join(work, job.id); await fs.mkdir(dir, { recursive: true });
+    const all = await catalog(job.environmentId, { wait: 15 }), cat = all.swap;
+    if (all.offline) throw fail(409, all.reason); if (!cat?.ready) throw fail(409, cat?.reason || 'This way of making is not ready.');
+    const base = await sources.read(job.environmentId, job.baseSourceId), reference = await sources.read(job.environmentId, job.referenceSourceId);
+    if (base.mediaType && base.mediaType !== 'image' && !/^image\//.test(base.mimeType || 'image/')) throw fail(400, 'The person must be a picture.');
+    const referenceFile = reference.path || path.join(dir, 'reference.mp4'); if (!reference.path) await fs.writeFile(referenceFile, reference.buffer);
+    const info = await probe(referenceFile); if (job.start >= info.duration) throw fail(400, 'The stretch starts after the reference ends.');
+    step(job, 'prepare', { status: 'running' });
+    // The stretch at 24 fps with its own sound; a video that ends early holds its last frame.
+    const frames = Math.round(job.seconds * SWAP_FPS), clip = path.join(dir, 'clip.mp4');
+    await execute(ffmpegPath, ['-v', 'error', '-y', '-ss', String(job.start), '-i', referenceFile, '-vf', `fps=${SWAP_FPS},tpad=stop_mode=clone:stop_duration=${job.seconds.toFixed(3)}`, '-frames:v', String(frames),
+      '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', ...(info.audio ? ['-c:a', 'aac', '-t', (frames / SWAP_FPS).toFixed(3)] : ['-an']), clip]);
+    const tag = job.id.slice(7), imageRef = await upload(environment, base.buffer, `awiw_motion_base_${tag}.png`, 'image/png');
+    const videoRef = await upload(environment, await fs.readFile(clip), `awiw_motion_ref_${tag}.mp4`, 'video/mp4');
+    await fs.copyFile(clip, path.join(work, `${job.id}.mp4`)); job.prepared = true;
+    step(job, 'prepare', { status: 'done' });
+
+    step(job, 'generate', { status: 'running' });
+    const seed = Math.floor(random() * 2 ** 31), prefix = `video/Motion/${job.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'Motion'}`;
+    const { promptId, outputs } = await run(environment, swapWorkflow({ video: videoRef, image: imageRef, models: cat.models, seconds: frames / SWAP_FPS, seed, prefix }), `Motion · ${job.title}`, job, signal);
+    const file = swapOutput(outputs); if (!file) throw fail(409, 'The engine finished without a video.');
+    const resultFile = path.join(work, `${job.id}.result.mp4`); await fs.writeFile(resultFile, await readOutput(environment, file));
+    const shape = await probe(resultFile); job.width = shape.width; job.height = shape.height;
+    job.result = { promptId, file: { filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output' }, frames, seconds: Math.round(frames / SWAP_FPS * 100) / 100, pieces: 1, seed, engine: 'h3-character-swap' };
+    step(job, 'generate', { status: 'done' });
+    // The music of the reference goes back on, untouched; the engine's own sound is not used.
+    const location = getOutputLocation ? await getOutputLocation(job.environmentId).catch(() => null) : null;
+    const saved = location?.browseable ? path.join(location.root, ...String(job.result.file.subfolder || '').split(/[\\/]/).filter(Boolean), job.result.file.filename) : null;
+    if (job.options.sound && info.audio) {
+      step(job, 'sound', { status: 'running' });
+      const withSound = path.join(dir, 'sound.mp4');
+      try {
+        await execute(ffmpegPath, ['-v', 'error', '-y', '-i', resultFile, '-i', clip, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'copy', '-shortest', withSound]);
+        await fs.copyFile(withSound, resultFile); if (saved) await fs.copyFile(withSound, saved).catch(() => {});
+        job.result.sound = true; step(job, 'sound', { status: 'done' });
+      } catch { job.warnings.push('soundFailed'); step(job, 'sound', { status: 'failed' }); }
+    } else step(job, 'sound', { status: 'skipped' });
+    try {
+      if (saved && typeof indexVideoAsset === 'function') {
+        const asset = await indexVideoAsset(saved, { outputRoot: location.root, videoGeneration: { version: 1, kind: 'motion', environmentId: job.environmentId, promptId, engine: 'h3-character-swap',
+          baseSourceId: job.baseSourceId, referenceSourceId: job.referenceSourceId, start: job.start, seconds: job.seconds, width: job.width, height: job.height, options: job.options, ...(job.source ? { referenceSource: job.source } : {}) } });
+        if (asset?.assetId) job.result.assetId = asset.assetId;
+      }
+    } catch { job.warnings.push('assetNotRegistered'); }
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+
   async function make(job, signal) {
+    if (job.engine === 'swap') return makeSwap(job, signal);
     const environment = getEnvironment(job.environmentId), dir = path.join(work, job.id); await fs.mkdir(dir, { recursive: true });
     const cat = await catalog(job.environmentId, { wait: 15 }); if (!cat.ready) throw fail(409, cat.reason);
     const base = await sources.read(job.environmentId, job.baseSourceId), reference = await sources.read(job.environmentId, job.referenceSourceId);
@@ -478,14 +531,16 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     const requestId = typeof body.requestId === 'string' && /^[A-Za-z0-9-]{8,80}$/.test(body.requestId) ? body.requestId : '';
     if (requestId) { const same = jobs.find(row => row.environmentId === environmentId && row.requestId === requestId); if (same) return view(same); }
     const width = Math.round(num(body.width, SIZES.min, SIZES.max, 640) / 32) * 32, height = Math.round(num(body.height, SIZES.min, SIZES.max, 1120) / 32) * 32;
-    const seconds = num(body.seconds, MOTION_CHUNK / MOTION_FPS, MOTION_MAX_SECONDS, MOTION_CHUNK / MOTION_FPS);
+    const engine = body.engine === 'swap' ? 'swap' : 'scail';
+    const seconds = engine === 'swap' ? num(body.seconds, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS, 8) : num(body.seconds, MOTION_CHUNK / MOTION_FPS, MOTION_MAX_SECONDS, MOTION_CHUNK / MOTION_FPS);
     const opts = plain(body.options) ? body.options : {};
-    const job = { id: `motion_${randomUUID()}`, environmentId, ...(requestId ? { requestId } : {}), status: 'queued', createdAt: now().toISOString(), title: text(body.title, 80) || 'Motion',
+    const job = { id: `motion_${randomUUID()}`, environmentId, ...(requestId ? { requestId } : {}), status: 'queued', createdAt: now().toISOString(), title: text(body.title, 80) || 'Motion', engine,
       baseSourceId: body.baseSourceId, referenceSourceId: body.referenceSourceId, start: num(body.start, 0, 3600, 0), seconds, width, height,
       quality: body.quality === 'quality' ? 'quality' : 'fast', prompt: text(body.prompt, 2000),
-      options: { frame: opts.frame !== false, faces: opts.faces !== false, neighbors: opts.neighbors !== false, sound: opts.sound === true },
+      options: { frame: opts.frame !== false, faces: opts.faces !== false, neighbors: opts.neighbors !== false, sound: engine === 'swap' ? opts.sound !== false : opts.sound === true },
       source: stock.attribution(body.referenceSourceId) || (plain(body.source) ? { site: text(body.source.site, 40), id: text(String(body.source.id ?? ''), 40), author: text(body.source.author, 80), page: text(body.source.page, 300), license: text(body.source.license, 120) } : null),
-      warnings: [], steps: [{ id: 'analyze', status: 'waiting' }, { id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }] };
+      warnings: [], steps: engine === 'swap' ? [{ id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }, { id: 'sound', status: 'waiting' }]
+        : [{ id: 'analyze', status: 'waiting' }, { id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }] };
     jobs.push(job);
     // Only the latest jobs are remembered; the videos kept for older ones go with them.
     while (jobs.length > 200) { const old = jobs.shift(); for (const end of ['.mp4', '.result.mp4', '.thumb.jpg']) fs.rm(path.join(work, `${old.id}${end}`), { force: true }).catch(() => {}); }
