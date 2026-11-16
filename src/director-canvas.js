@@ -251,11 +251,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const box = lane.getBoundingClientRect(); void playSong(node, Math.max(0, Math.min(item.seconds - .05, (event.clientX - box.left) / box.width * item.seconds))); }
 
   // --- cards ------------------------------------------------------------------
-  // How alike the face in a made picture is to its character's representative face (0–1): green from .6, amber from .45.
+  // How alike the face in a made picture is to its character's representative face (0–1): green from .75, amber from .6.
   function likenessBadge(value) {
     const face = value?.status === 'done' ? value.face : null; if (!face) return '';
     if (!Number.isFinite(face.score)) return `<span class="dc-face dc-face-none" title="${esc(tr('faceNoneHint'))}">${esc(tr('faceNone'))}</span>`;
-    const level = face.score >= 0.6 ? 'good' : face.score >= 0.45 ? 'mid' : 'low';
+    const level = face.score >= 0.75 ? 'good' : face.score >= 0.6 ? 'mid' : 'low';
     return `<span class="dc-face dc-face-${level}" title="${esc(tr('faceHint'))}">${esc(tr('face', { n: face.score.toFixed(2) }))}</span>`;
   }
   function nodeInner(node, single) {

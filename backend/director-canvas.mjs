@@ -309,6 +309,8 @@ const cardHeight = node => node.kind === 'audio' && node.mode === 'music' && nod
 // put until the canvas is arranged again (the Tidy up button, or any change an AI makes).
 export function arrangeCanvasShorts(board) {
   const earlier = node => board.results?.[node.id]?.earlier === true, gap = 40;
+  // A character card shows its faces under its picture: it stands taller on the screen than its picture alone.
+  const tall = node => cardHeight(node) + (node.kind === 'character' ? 170 : 0);
   const takes = node => board.nodes.filter(row => row.id !== node.id && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   const live = board.nodes.filter(node => !earlier(node)), joins = live.filter(node => node.kind === 'video' && node.mode === 'join');
   const cuts = new Map(); for (const node of live) { const key = shortsCut(node.title); if (!key || !['image', 'video'].includes(node.kind) || node.mode === 'join') continue; const row = cuts.get(key.id) || { key, cards: [] }; row.cards.push(node); cuts.set(key.id, row); }
@@ -317,8 +319,11 @@ export function arrangeCanvasShorts(board) {
   const rank = { text: 0, character: 1, image: 2, audio: 3, video: 4 }, shared = live.filter(node => !inCut.has(node.id) && !joins.includes(node)).sort((a, b) => (rank[a.kind] ?? 5) - (rank[b.kind] ?? 5) || a.y - b.y);
   const left = Math.min(...live.map(node => node.x)), top = Math.min(...live.map(node => node.y));
   // A card and what it held before, top to bottom from y; returns where the next card begins.
-  const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + cardHeight(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += cardHeight(row) + gap; } return next; };
-  let y = top; for (const node of shared) y = stack(node, left, y);
+  const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + tall(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += cardHeight(row) + gap; } return next; };
+  // The shared cards in four groups, one under the other: the plan (title, cut list, Look), the people, the places, the sound.
+  const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), SHARED = korean ? ['기획', '인물', '장소', '소리'] : ['Plan', 'People', 'Places', 'Sound'];
+  const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' ? 3 : 2, parts = [[], [], [], []]; for (const node of shared) parts[part(node)].push(node);
+  let y = top; for (const cards of parts) { if (!cards.length) continue; for (const node of cards) y = stack(node, left, y); y += 70; }
   let x = left + Math.max(360, ...shared.map(node => node.w)) + 160;
   // In a cut column the cards that count come first (so every cut's video stands at the same height), and what they held
   // before (folded away unless the person shows earlier takes) below them.
@@ -331,12 +336,17 @@ export function arrangeCanvasShorts(board) {
   // Every cut is also a group of its own (its pictures, its videos and their earlier takes), so it shows as one box that
   // can be folded; a group the person folded stays folded. Groups of cuts that are gone are taken away.
   board.groups = board.groups || [];
+  const ALL_SHARED = ['기획', '인물', '장소', '소리', 'Plan', 'People', 'Places', 'Sound'];
+  const sharedGroups = parts.map((cards, index) => { if (!cards.length) return null; const name = SHARED[index], ids = cards.flatMap(node => [node.id, ...takes(node).map(take => take.id)]);
+    let group = board.groups.find(item => ALL_SHARED.indexOf(item.name) % 4 === index); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
+    group.name = name; group.nodeIds = ids; return group; }).filter(Boolean);
   const mine = order.map(row => { const ids = row.cards.flatMap(node => [node.id, ...takes(node).map(take => take.id)]), name = (row.cards.find(node => node.kind === 'video') || row.cards[0]).title || 'C' + row.key.id;
     let group = board.groups.find(item => shortsCut(item.name)?.id === row.key.id); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
     group.name = name; group.nodeIds = ids; return group; });
+  mine.push(...sharedGroups);
   const held = new Set(mine.flatMap(group => group.nodeIds));
   for (const group of board.groups) if (!mine.includes(group)) group.nodeIds = group.nodeIds.filter(id => !held.has(id));
-  board.groups = board.groups.filter(group => mine.includes(group) || group.nodeIds.length > 1 && !shortsCut(group.name));
+  board.groups = board.groups.filter(group => mine.includes(group) || group.nodeIds.length > 1 && !shortsCut(group.name) && !ALL_SHARED.includes(group.name));
 }
 // A song that videos are cut to is laid out as a timeline: the song card is stretched to the song's length, every cut's
 // picture and video stand right under the stretch of the song they belong to, and the card that joins them stands at
@@ -392,7 +402,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
         ...(node.kind === 'text' || node.kind === 'character' ? {} : { state: result ? STATE[result.status] : held ? 'holds' : node.kind === 'audio' && node.mode !== 'music' && node.voiceId ? 'ready (a recorded voice: a video can use it without a line being made here)' : 'empty', ...(node.assetId ? { libraryAssetId: node.assetId } : {}), ...(result?.error ? { error: result.error } : {}), ...(result?.took ? { tookSeconds: result.took } : {}),
           ...(node.kind === 'video' && node.hold ? { hold: true } : {}), ...(node.kind === 'video' && node.ends ? { ends: true } : {}), ...(node.intent ? { intent: node.intent } : {}), ...(result?.check?.sees ? { seen: result.check.sees } : {}), ...(node.kind === 'video' && node.sing && Number.isFinite(result?.sungAt) && Math.abs(result.sungAt - node.at) > .08 ? { movedSinceMade: `made at ${result.sungAt}s of the song, now stands at ${node.at}s: its mouth follows the wrong stretch — make it again` } : {}), ...(result?.again ? { madeAgain: result.again } : {}), ...(result?.earlier ? { earlierTake: true } : {}), ...(result?.check ? { looked: result.check.ok ? 'fine' : 'off', ...(result.check.note ? { lookedNote: result.check.note } : {}) } : {}),
           ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}), ...(result?.flicker > FLICKER ? { flickers: 'measured: the brightness of a large part of the picture goes up and down from frame to frame' } : {}),
-          ...(result?.face ? { faceLikeness: Number.isFinite(result.face.score) ? `${result.face.score} (0–1 against the character's representative face; 0.60+ same person, under 0.45 drifted: make it again)` : 'no face found' } : {}),
+          ...(result?.face ? { faceLikeness: Number.isFinite(result.face.score) ? `${result.face.score} (0–1 against the character's representative face; 0.75+ surely the same person, 0.60–0.75 look closely, under 0.60 drifted: make it again)` : 'no face found' } : {}),
           ...(result?.sound ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}) }) }; }),
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
