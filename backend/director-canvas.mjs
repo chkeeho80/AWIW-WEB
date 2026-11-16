@@ -126,6 +126,8 @@ export function cleanCanvasLayout(body, files = {}) {
         if (Number.isFinite(row.at) && row.at >= 0 && row.at <= 3600) node.at = Math.round(row.at * 100) / 100;
         // How many frames at its start a joining card leaves out, when someone has said so (a sung video says it by itself).
         if (Number.isInteger(row.skip) && row.skip >= 0 && row.skip <= 96) node.skip = row.skip;
+        // A camera move laid on a clip when the cuts are joined: "out" starts close and widens to the whole picture, "in" the reverse.
+        if (row.move === 'out' || row.move === 'in') node.move = row.move;
         if (row.mode === 'join') { node.mode = 'join'; if (!Number.isFinite(node.at)) { if (row.titled === true) node.titled = true; if (row.subtitled === true) node.subtitled = true; } }
         // A motion card: the person in the wired picture does what the person in the wired video does, from "begin" seconds into it.
         else if (row.mode === 'motion') { node.mode = 'motion'; if (Number.isFinite(row.begin) && row.begin >= 0 && row.begin <= 3600) node.begin = Math.round(row.begin * 10) / 10; if (row.engine === 'swap') node.engine = 'swap'; if (row.pace === 'fast') node.pace = 'fast'; }
@@ -273,7 +275,7 @@ export function canvasRequest(board, nodeId) {
   const clothes = people.map((person, index) => person.wear ? `${called(person, index)} wears ${person.wear.replace(/[.\s]+$/, '')}.` : '').filter(Boolean).join(' ');
   // A joining card is told where each wired video sits in a song (its "at") and how long it was made.
   const clips = node.mode === 'join' ? inputs.filter(row => row.kind === 'video' && canvasMedia(board, row)) : [];
-  return { node, prompt, clothes: clothes ? 'Clothes, unless the words above say otherwise: ' + clothes + canvasKeptLength(people.map(person => person.wear || '').join('. ')) : '', pictures: having('image'), videos: having('video'), sounds: having('audio'), people, timed: clips.map(row => row.at), leads: clips.map(row => Number.isInteger(row.skip) ? row.skip : board.results?.[row.id]?.lead || 0), lengths: clips.map(row => row.seconds || 5), waiting: held.filter(item => !item).length + inputs.filter(row => row.kind === 'character' && !row.pictures.length).length };
+  return { node, prompt, clothes: clothes ? 'Clothes, unless the words above say otherwise: ' + clothes + canvasKeptLength(people.map(person => person.wear || '').join('. ')) : '', pictures: having('image'), videos: having('video'), sounds: having('audio'), people, timed: clips.map(row => row.at), leads: clips.map(row => Number.isInteger(row.skip) ? row.skip : board.results?.[row.id]?.lead || 0), moves: clips.map(row => row.move === 'out' || row.move === 'in' ? row.move : ''), lengths: clips.map(row => row.seconds || 5), waiting: held.filter(item => !item).length + inputs.filter(row => row.kind === 'character' && !row.pictures.length).length };
 }
 const tagList = (from, count) => Array.from({ length: count }, (_, index) => `<Image ${from + index}>`).join(' and ');
 // A video prompt names the wired pictures, because the model only uses a picture it is told about.
@@ -419,7 +421,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         if (op.op === 'add') { if (!KINDS.has(op.kind)) throw step(index, 'choose text, image, video, audio or character.'); if (next.nodes.length >= LIMITS.nodes) throw step(index, 'the canvas holds the most cards it can (2000).');
           const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
           // A character card comes with its pictures, a library card with its asset: whoever takes the step has looked them up.
-          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'begin']) if (op[key] !== undefined) node[key] = op[key];
+          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'begin', 'move']) if (op[key] !== undefined) node[key] = op[key];
           if (op.kind === 'character' && op.casting !== true && (!ID.test(op.characterId || '') || !Array.isArray(op.pictures) || !op.pictures.length)) throw step(index, 'a character card needs its character and approved pictures, or is a new character to cast.');
           const sources = (Array.isArray(op.from) ? op.from : op.from ? [op.from] : []).map(key => find(index, key)), near = op.near ? find(index, op.near) : null, height = cardHeight(node);
           // Where it lands: where it was told to; else right of what goes into it; else in a column — at the spot the
@@ -432,7 +434,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           if (typeof op.ref === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(op.ref)) refs[op.ref] = node.id; added.push(node.id); }
         else if (op.op === 'wire') wireUp(index, find(index, op.from), find(index, op.to));
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
-          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
+          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id); next.nodes = next.nodes.filter(item => item.id !== node.id); next.wires = next.wires.filter(wire => wire.from !== node.id && wire.to !== node.id); }
         else if (op.op === 'unwire') { const from = find(index, op.from), to = find(index, op.to); next.wires = next.wires.filter(wire => !(wire.from === from.id && wire.to === to.id)); }
         // An earlier take is taken back: what it made and what the card it was a take of made change places. (The words stay: the
@@ -621,7 +623,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       for (const [index, item] of request.videos.entries()) { job.controller.signal.throwIfAborted(); const path = join(work, `clip${index}.mp4`); await writeFile(path, await bytes(item)); clips.push(path); }
       for (const [index, item] of (pieces ? [] : request.sounds.filter(sound => !sound.recorded)).entries()) { const path = join(work, `bed${index}`); await writeFile(path, await bytes(item)); beds.push({ path, gain: item.music ? 0.3 : 1 }); }
       ffmpegPath ??= (await import('ffmpeg-static')).default;
-      const output = join(work, 'joined.mp4'), made = await joinClips({ ffmpegPath, clips, beds, output, seams: pieces, skips: pieces ? [] : request.leads || [], signal: job.controller.signal }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
+      const output = join(work, 'joined.mp4'), made = await joinClips({ ffmpegPath, clips, beds, output, seams: pieces, skips: pieces ? [] : request.leads || [], moves: pieces ? [] : request.moves || [], signal: job.controller.signal }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
       const size = Number((await stat(output)).size); await mkdir(folder, { recursive: true }); await rename(output, join(folder, fileId + '.mp4'));
       await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((request.node.title || 'Joined video') + '.mp4', 200), bytes: size, size: [made.width, made.height] }; });
       return { kind: 'video', fileId, seconds: made.seconds, clips: made.clips };
