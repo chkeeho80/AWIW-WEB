@@ -320,7 +320,13 @@ export function arrangeCanvasShorts(board) {
   const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + cardHeight(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += cardHeight(row) + gap; } return next; };
   let y = top; for (const node of shared) y = stack(node, left, y);
   let x = left + Math.max(360, ...shared.map(node => node.w)) + 160;
-  for (const row of order) { const cards = row.cards.sort((a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'image' ? -1 : 1)); let at = top; for (const node of cards) at = stack(node, x, at); x += Math.max(...cards.map(node => node.w)) + 60; }
+  // In a cut column the cards that count come first (so every cut's video stands at the same height), and what they held
+  // before (folded away unless the person shows earlier takes) below them.
+  const pictureRow = Math.max(0, ...order.map(row => row.cards.filter(node => node.kind === 'image').reduce((sum, node) => sum + cardHeight(node) + gap, 0)));
+  for (const row of order) { const cards = row.cards.sort((a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'image' ? -1 : 1)), held = cards.map(node => takes(node)); let at = top;
+    for (const node of cards) { if (node.kind === 'video') at = Math.max(at, top + pictureRow); node.x = Math.round(x); node.y = Math.round(at); at += cardHeight(node) + gap; }
+    for (const rows of held) for (const take of rows) { take.x = Math.round(x); take.y = Math.round(at); at += cardHeight(take) + gap; }
+    x += Math.max(...cards.map(node => node.w)) + 60; }
   x += 100; let at = top; for (const node of joins) at = stack(node, x, at) + 20;
   // Every cut is also a group of its own (its pictures, its videos and their earlier takes), so it shows as one box that
   // can be folded; a group the person folded stays folded. Groups of cuts that are gone are taken away.
@@ -1011,14 +1017,14 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           delete copy.fileId; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
           for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
           const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-          next.results[copy.id] = { ...old, earlier: true }; next.layoutRevision += 1; }
+          next.results[copy.id] = { ...old, earlier: true }; if (next.preset?.id === 'shorts') arrangeCanvasShorts(next); next.layoutRevision += 1; }
         delete next.results[nodeId]; }); }
     // Making again never replaces what was made: the new one is its own card just below, fed by the same cards.
     else if (owned(id).results[nodeId]?.status === 'done') await update(id, next => { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const node = next.nodes.find(row => row.id === nodeId), copy = { ...clone(node), id: randomUUID(), title: '' };
       delete copy.fileId; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
       for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
       const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-      next.layoutRevision += 1; nodeId = copy.id; });
+      if (next.preset?.id === 'shorts') arrangeCanvasShorts(next); next.layoutRevision += 1; nodeId = copy.id; });
     queue.push({ boardId: id, nodeId, ...(lip ? { lip } : {}) }); await update(id, next => { next.results[nodeId] = { status: 'queued', ...(again ? { again } : {}), ...(lip ? { lipsync: true } : {}) }; });
     if (!pump) pump = drain().finally(() => { pump = null; });
     return { ...view(owned(id)), madeCardId: nodeId };
