@@ -192,3 +192,6 @@
 .cmo-q:has(+ .cmo-ideas) { border-bottom: 0; padding-bottom: 8px; }
 .cmo-ideas > span { font-size: 11px; color: var(--cmo-dim); margin-right: 2px; }
 .cmo-ideas .cmo-sep { width: 1px; height: 16px; background: var(--cmo-line); margin: 0 4px; }
+.cmo-it { position: relative; }
+.cmo-it .cmo-hitvid { position: absolute; top: 0; left: 0; width: 100%; height: 190px; object-fit: cover; background: #000; opacity: 0; transition: opacity .15s; pointer-events: none; }
+.cmo-it .cmo-hitvid.on { opacity: 1; }

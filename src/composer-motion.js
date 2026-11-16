@@ -591,6 +591,23 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (event.key === 'Escape' && state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); }
     if (event.key === 'Enter' && event.target.matches('[data-stock-query]')) { state.picker.query = event.target.value; stockSearch(); }
   }
+  // A stock result plays its small preview while the pointer rests on it, so its movement can be judged before choosing.
+  let hoverTimer = null;
+  function onHover(event) {
+    const hit = event.target.closest?.('[data-hit]'); if (!hit || !host?.contains(hit) || hit.contains(event.relatedTarget)) return;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => {
+      if (!hit.isConnected || hit.querySelector('.cmo-hitvid') || !hit.matches(':hover')) return;
+      const [site, id] = hit.dataset.hit.split(':'), video = host.ownerDocument.createElement('video');
+      Object.assign(video, { muted: true, loop: true, playsInline: true, autoplay: true, preload: 'auto', className: 'cmo-hitvid', src: route(`stock/${site}/${id}/preview`) });
+      video.addEventListener('canplay', () => video.classList.add('on'), { once: true });
+      hit.prepend(video);
+    }, 250);
+  }
+  function onLeave(event) {
+    const hit = event.target.closest?.('[data-hit]'); if (!hit || hit.contains(event.relatedTarget)) return;
+    clearTimeout(hoverTimer); hit.querySelector('.cmo-hitvid')?.remove();
+  }
   function onPointer(event) { if (event.button === 0 && event.target.closest('[data-strip]')) stripPointer(event); }
 
   // Assets › "Follow a movement": a picture becomes the person, a video the movement, in the work that is open here.
@@ -613,7 +630,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     },
     async mount(element, options = {}) {
       host = element; controller = new AbortController(); lastHtml = {}; host.innerHTML = '';
-      for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer]]) host.addEventListener(name, fn);
+      for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave]]) host.addEventListener(name, fn);
       paint();
       for (const picker of Object.values(assetPickers)) picker.mount(host);
       try { await findEnvironment(); } catch (error) { state.error = error.message; }
@@ -632,7 +649,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       clearTimeout(timer); clearTimeout(catalogTimer); controller?.abort();
       try { workSession.capture(); workSession.unmount(); } catch { /* Nothing to keep. */ }
       for (const picker of Object.values(assetPickers)) { try { picker.closeAssets({ restoreFocus: false }); picker.unmount(); } catch { /* Already closed. */ } }
-      if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
+      if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
       host = null;
     },
   };
