@@ -46,7 +46,7 @@ const WORDS = {
     bGraphic: '그래픽 효과 (사람 아님)', bSilhouette: '실루엣 (얼굴 없음)', bSide: '옆모습', bBack: '뒷모습', bFixed: '고정 카메라', bMoving: '카메라 움직임', bDance: '춤', bLong: '4초 이상', bShort: '짧음',
     faceGood: '얼굴 크기 충분', faceSmall: '얼굴이 작아서 다른 사람처럼 나올 수 있어요', noFace: '얼굴을 찾지 못했어요', maskReady: '사람 1명 · 마스크 완료',
     wNoPersonInBase: '기본 그림에서 사람을 찾지 못했어요', wNoPersonInReference: '참조 영상에서 사람을 찾지 못했어요', wFaceSmall: '기본 그림 얼굴이 작아요', wFaceBlurFailed: '얼굴 흐리기를 하지 못했어요',
-    way: '방식', wayMove: '내 사진을 움직이기', waySwap: '영상 속 사람 바꾸기', wayMoveHint: '사진 속 사람·옷·장소가 영상의 동작을 따라 해요', waySwapHint: '영상의 무대·카메라·동작·음악은 그대로, 사람만 사진 속 사람으로 바꿔요',
+    way: '방식', wayMove: '내 사진 움직이기', waySwap: '사람만 바꾸기', wayMoveHint: '사진 속 사람·옷·장소로 새로', waySwapHint: '영상의 무대·음악은 그대로',
     swapEngine: 'MiniMax H3 · 사람 바꾸기', basePerson: '바꿔 넣을 사람', basePersonHint: '얼굴·머리·옷을 이 사진에서 가져와요', basePersonNote: '사진 속 배경과 자세는 쓰지 않아요. 머리부터 발끝까지 나온 전신 사진이 좋아요.',
     refSwapHint: '동작·무대·카메라·음악을 이 영상에서 가져와요', chooseBasePerson: '바꿔 넣을 사람의 전신 사진을 골라 주세요', swapLength: '{s}초 ({f}프레임)',
     oSoundSwap: '원본 음악 그대로 쓰기', oSoundSwapHint: '참조 영상의 소리를 결과에 그대로 붙여요',
@@ -88,7 +88,7 @@ const WORDS = {
     bGraphic: 'Graphics (not a person)', bSilhouette: 'Silhouette (no face)', bSide: 'Side view', bBack: 'Back view', bFixed: 'Fixed camera', bMoving: 'Moving camera', bDance: 'Dance', bLong: '4 s or longer', bShort: 'Short',
     faceGood: 'Face is large enough', faceSmall: 'Small face: may look like someone else', noFace: 'No face found', maskReady: 'One person · mask ready',
     wNoPersonInBase: 'No person found in the picture', wNoPersonInReference: 'No person found in the reference', wFaceSmall: 'The face in the picture is small', wFaceBlurFailed: 'The reference face could not be blurred',
-    way: 'Way', wayMove: 'Move my picture', waySwap: 'Swap the person in the video', wayMoveHint: "The picture's person, clothes and place follow the video's movement", waySwapHint: "The video's stage, camera, movement and music stay; only its person becomes the picture's",
+    way: 'Way', wayMove: 'Move my picture', waySwap: 'Swap the person', wayMoveHint: 'Your person, outfit and place', waySwapHint: "The video's stage and music stay",
     swapEngine: 'MiniMax H3 · Character swap', basePerson: 'Person to put in', basePersonHint: 'Face, hair and clothes come from this picture', basePersonNote: "The picture's background and pose are not used. A full-body picture, head to feet, works best.",
     refSwapHint: 'Movement, stage, camera and music come from this video', chooseBasePerson: 'Choose a full-body picture of the person to put in', swapLength: '{s} s ({f} frames)',
     oSoundSwap: 'Keep the original music', oSoundSwapHint: "Put the reference video's sound on the result as it is",
@@ -344,7 +344,9 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const seg = (name, items, value) => `<div class="cmo-seg">${items.map(([id, label]) => `<button type="button" class="${id === value ? 'on' : ''}" data-seg="${name}" data-value="${id}" aria-pressed="${id === value}">${esc(label)}</button>`).join('')}</div>`;
     const toggle = (name, label, hint) => `<label class="cmo-tg"><input type="checkbox" data-opt="${name}" ${d.options[name] ? 'checked' : ''}><span class="cmo-sw"></span><span><b>${esc(label)}</b><small>${esc(hint)}</small></span></label>`;
     const known = LENGTHS.some(value => Math.abs(value - d.seconds) < 0.05);
-    const way = `<div class="cmo-sec"><h4>${esc(tr('way'))}</h4>${seg('engine', [['scail', tr('wayMove')], ['swap', tr('waySwap')]], swap ? 'swap' : 'scail')}<p class="cmo-muted cmo-wayhint">${esc(tr(swap ? 'waySwapHint' : 'wayMoveHint'))}</p></div>`;
+    const wayIcon = { scail: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2"/><path d="M12 7.5v6l-3 6M12 13.5l3 6M7.5 10.5l4.5-1.5 4.5 1.5"/><path d="M3.5 8.5h2M2.5 12h2.5M3.5 15.5h2" opacity=".55"/></svg>',
+      swap: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" opacity=".55"/><circle cx="12" cy="9.5" r="2"/><path d="M8.5 16.5c.6-2 1.9-3 3.5-3s2.9 1 3.5 3"/><path d="M17.5 2.5l2 1.5-2 1.5M6.5 21.5l-2-1.5 2-1.5" opacity=".9"/></svg>' };
+    const way = `<div class="cmo-sec"><h4>${esc(tr('way'))}</h4><div class="cmo-ways" role="radiogroup" aria-label="${esc(tr('way'))}">${[['scail', 'wayMove', 'wayMoveHint'], ['swap', 'waySwap', 'waySwapHint']].map(([id, title, hint]) => { const on = (swap ? 'swap' : 'scail') === id; return `<button type="button" role="radio" class="cmo-way${on ? ' on' : ''}" data-seg="engine" data-value="${id}" aria-checked="${on}"><span class="cmo-way-i">${wayIcon[id]}</span><span class="cmo-way-t"><b>${esc(tr(title))}</b><small>${esc(tr(hint))}</small></span><span class="cmo-way-dot"></span></button>`; }).join('')}</div></div>`;
     if (swap) {
       const swapKnown = SWAP_LENGTHS.includes(d.seconds);
       return way + `<div class="cmo-sec"><h4>${esc(tr('engine'))} <span class="cmo-ready ${ready ? '' : 'off'}">${esc(ready ? tr('ready') : tr('notReady'))}</span></h4>
