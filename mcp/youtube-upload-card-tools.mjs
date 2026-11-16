@@ -9,8 +9,8 @@ const jobStates=['queued','running','complete','failed','uncertain'];
 const capability=z.string().regex(/^[A-Za-z0-9_-]{43}$/),uuid=z.uuid(),digest=z.string().regex(/^[a-f0-9]{64}$/);
 const cleanText=(limit,min=0)=>z.string().min(min).max(limit).refine(value=>value.isWellFormed()&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value));
 const tags=z.array(cleanText(100,1).refine(value=>Boolean(value.trim()))).max(50).refine(value=>value.join(',').length<=500);
-const prepareSchema=z.strictObject({requestId:uuid,assetId:identifier,channelId:z.string().regex(/^UC[A-Za-z0-9_-]{22}$/),title:cleanText(100,1).refine(value=>Boolean(value.trim())&&!/[<>\x00-\x1f\x7f]/.test(value)),description:cleanText(5000).refine(value=>Buffer.byteLength(value)<=5000&&!/[<>]/.test(value)).optional(),tags:tags.optional(),madeForKids:z.boolean().optional()});
-const reviewSchema=prepareSchema.omit({requestId:true}).extend({privacyStatus:z.literal('private'),categoryId:z.string().regex(/^\d{1,6}$/).optional(),madeForKids:z.boolean().optional()});
+const prepareSchema=z.strictObject({requestId:uuid,assetId:identifier,channelId:z.string().regex(/^UC[A-Za-z0-9_-]{22}$/),title:cleanText(100,1).refine(value=>Boolean(value.trim())&&!/[<>\x00-\x1f\x7f]/.test(value)),description:cleanText(5000).refine(value=>Buffer.byteLength(value)<=5000&&!/[<>]/.test(value)).optional(),tags:tags.optional(),madeForKids:z.boolean().optional(),syntheticMedia:z.boolean().optional().describe('YouTube "altered or synthetic content" (AI use) declaration. Set true when the video shows realistic AI-generated people, places or events, or when AI-generated music is its main focus (AWIW videos usually are). False only for clearly unrealistic content such as animation. Omitted sends no declaration.')});
+const reviewSchema=prepareSchema.omit({requestId:true}).extend({privacyStatus:z.literal('private'),categoryId:z.string().regex(/^\d{1,6}$/).optional(),madeForKids:z.boolean().optional(),syntheticMedia:z.boolean().optional()});
 const getSchema=z.strictObject({cardId:uuid}),decideSchema=z.strictObject({cardId:uuid,capability,decision:z.enum(['approve','deny'])});
 const channelSchema=z.strictObject({id:cleanText(128).optional(),title:cleanText(200).optional()});
 const bytes=z.number().int().min(0).max(32*1024*1024*1024);
@@ -25,7 +25,7 @@ function publicCard(value) {
   if(!value||!uuid.safeParse(value.cardId).success||!uuid.safeParse(value.requestId).success||value.operationId!==value.cardId
     ||!states.includes(value.status)||!digest.safeParse(value.reviewDigest).success||!date.safeParse(value.createdAt).success||!date.safeParse(value.expiresAt).success
     ||typeof value.uploadExecuted!=='boolean'||value.uploadExecuted!==(value.status==='complete')||value.review?.input?.privacyStatus!=='private')throw new Error('Invalid private-upload card');
-  const review=value.review,input=reviewSchema.parse(pick(review.input,['assetId','channelId','title','description','tags','privacyStatus','categoryId','madeForKids']));
+  const review=value.review,input=reviewSchema.parse(pick(review.input,['assetId','channelId','title','description','tags','privacyStatus','categoryId','madeForKids','syntheticMedia']));
   const output={...pick(value,['cardId','requestId','operationId','status','createdAt','expiresAt','reviewDigest','uploadExecuted']),review:{input,target:{channel:channelSchema.parse(pick(review.target?.channel,['id','title']))},asset:assetSchema.parse(pick(review.asset,['assetId','filename','bytes','mimeType','fingerprint']))}};
   if(value.decision!==undefined)output.decision=z.enum(['approve','deny']).parse(value.decision);
   if(value.decidedAt!==undefined)output.decidedAt=date.parse(value.decidedAt);

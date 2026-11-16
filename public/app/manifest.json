@@ -1745,14 +1745,14 @@
     },
     {
       "path": "src/youtube-management-ui.js",
-      "sha256": "86116275d8466940f35602b4624b7e95272a8cfa090086eab94f23c369fe68dd"
+      "sha256": "57537a7516ff99ca2330a93def239fc562b1f00bb579b2105e2eaa7145fa385c"
     }
   ],
   "outputs": [
     {
       "path": "public/app/app.js",
       "size": 819371,
-      "sha256": "98f63b548a6e7e2b1ff38c87413e00f025cd9cef86ad156e865c96e668c8af97"
+      "sha256": "746da33eac763da9ef22b003543168a5c87f83de954651ded6b765388b479e08"
     },
     {
       "path": "public/app/chunks/activity-VKO76HKL.js",
@@ -2205,9 +2205,9 @@
       "sha256": "c3492eaa3a696cf9360ad9cc3ccc756552b8a099b0f351382826bacafd72332f"
     },
     {
-      "path": "public/app/chunks/youtube-connection-settings-G2TENX5L.js",
-      "size": 60248,
-      "sha256": "ab1e902dc0d8a79b59e29da9ef2755db1af62fd2e19b526085e505031a9307a6"
+      "path": "public/app/chunks/youtube-connection-settings-SZTC5AEZ.js",
+      "size": 61059,
+      "sha256": "2cfd4684bf31d30950e446ec6ed5219796c6b562a1b972e12038507368012837"
     },
     {
       "path": "public/app/NOTICE",
@@ -2511,6 +2511,6 @@
     "/src/stock-video-settings.js": "/public/app/chunks/stock-video-settings-7XJEW3SN.js",
     "/src/synavique.js": "/public/app/chunks/synavique-QUCYODWB.js",
     "/src/utilities.js": "/public/app/chunks/utilities-IUMOKKUT.js",
-    "/src/youtube-connection-settings.js": "/public/app/chunks/youtube-connection-settings-G2TENX5L.js"
+    "/src/youtube-connection-settings.js": "/public/app/chunks/youtube-connection-settings-SZTC5AEZ.js"
   }
 }

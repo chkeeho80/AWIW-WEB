@@ -297,12 +297,12 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
       } else if (!permission || permission.expected !== expected || !mutationTargets[permission.action].includes(resource+':'+method+(resource==='upload-session'?'':':'+path))) throw fail('youtube_approval_required');
       if(permission?.privateUploadInput&&resource==='upload'){
         const input=permission.privateUploadInput;
-        const approvedBody={snippet:{title:input.title,description:input.description,tags:input.tags,categoryId:input.categoryId},status:{privacyStatus:'private',...(input.madeForKids===undefined?{}:{selfDeclaredMadeForKids:input.madeForKids})}};
+        const approvedBody={snippet:{title:input.title,description:input.description,tags:input.tags,categoryId:input.categoryId},status:{privacyStatus:'private',...(input.madeForKids===undefined?{}:{selfDeclaredMadeForKids:input.madeForKids}),...(input.syntheticMedia===undefined?{}:{containsSyntheticMedia:input.syntheticMedia})}};
         if(JSON.stringify(body)!==JSON.stringify(approvedBody))throw fail('youtube_approval_required');
       }
       if(permission?.actionCardApproval&&resource!=='upload-session'){
         const {action,input,review}=permission.actionCardApproval;let approvedBody;
-        if(action==='upload')approvedBody={snippet:{title:input.title,description:input.description,tags:input.tags,categoryId:input.categoryId},status:{privacyStatus:input.privacyStatus,...(input.madeForKids===undefined?{}:{selfDeclaredMadeForKids:input.madeForKids})}};
+        if(action==='upload')approvedBody={snippet:{title:input.title,description:input.description,tags:input.tags,categoryId:input.categoryId},status:{privacyStatus:input.privacyStatus,...(input.madeForKids===undefined?{}:{selfDeclaredMadeForKids:input.madeForKids}),...(input.syntheticMedia===undefined?{}:{containsSyntheticMedia:input.syntheticMedia})}};
         else if(action==='video_update')approvedBody=review.target.after;
         else if(action==='playlist_create')approvedBody={snippet:{title:input.title,description:input.description},status:{privacyStatus:input.privacyStatus}};
         else if(action==='playlist_add')approvedBody={snippet:{playlistId:input.playlistId,resourceId:{kind:'youtube#video',videoId:input.videoId}}};

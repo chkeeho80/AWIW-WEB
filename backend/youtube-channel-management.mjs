@@ -52,7 +52,7 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
   function requireOpen(){if(closed)throw error('youtube_closed');}
   function normalize(action,input) {
     if(!Object.hasOwn(tools,action)||!plain(input))throw error('youtube_invalid_request');
-    const keys={upload:['assetId','channelId','title','description','tags','privacyStatus','categoryId','madeForKids'],video_update:['videoId','title','description','tags','privacyStatus','madeForKids'],playlist_create:['channelId','title','description','privacyStatus'],playlist_add:['playlistId','videoId'],playlist_remove:['playlistId','playlistItemId'],comment_reply:['parentId','text']}[action];
+    const keys={upload:['assetId','channelId','title','description','tags','privacyStatus','categoryId','madeForKids','syntheticMedia'],video_update:['videoId','title','description','tags','privacyStatus','madeForKids','syntheticMedia'],playlist_create:['channelId','title','description','privacyStatus'],playlist_add:['playlistId','videoId'],playlist_remove:['playlistId','playlistItemId'],comment_reply:['parentId','text']}[action];
     if(Object.keys(input).some(key=>!keys.includes(key)))throw error('youtube_invalid_request');
     const result=structuredClone(input);
     for(const key of ['channelId','videoId'])if(result[key]!==undefined&&!id(result[key]))throw error('youtube_invalid_request');
@@ -61,11 +61,11 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
     if(result.title!==undefined&&(!text(result.title,action==='playlist_create'?150:100)||!result.title.trim()||/[<>]/.test(result.title)))throw error('youtube_invalid_request');
     if(result.description!==undefined&&(!text(result.description,5000)||Buffer.byteLength(result.description)>5000||/[<>]/.test(result.description)))throw error('youtube_invalid_request');
     if(result.tags!==undefined&&(!Array.isArray(result.tags)||result.tags.length>50||result.tags.some(value=>!text(value,100)||!value.trim())||result.tags.join(',').length>500))throw error('youtube_invalid_request');
-    if(result.privacyStatus!==undefined&&!privacy(result.privacyStatus)||result.madeForKids!==undefined&&typeof result.madeForKids!=='boolean'||result.categoryId!==undefined&&!/^\d{1,3}$/.test(result.categoryId))throw error('youtube_invalid_request');
+    if(result.privacyStatus!==undefined&&!privacy(result.privacyStatus)||result.madeForKids!==undefined&&typeof result.madeForKids!=='boolean'||result.syntheticMedia!==undefined&&typeof result.syntheticMedia!=='boolean'||result.categoryId!==undefined&&!/^\d{1,3}$/.test(result.categoryId))throw error('youtube_invalid_request');
     const required={upload:['assetId','channelId','title'],video_update:['videoId'],playlist_create:['channelId','title'],playlist_add:['playlistId','videoId'],playlist_remove:['playlistId','playlistItemId'],comment_reply:['parentId','text']}[action];
     if(required.some(key=>result[key]===undefined))throw error('youtube_invalid_request');
     if(action==='comment_reply'&&(!text(result.text,10000)||!result.text.trim()))throw error('youtube_invalid_request');
-    if(action==='video_update'&&!['title','description','tags','privacyStatus','madeForKids'].some(key=>result[key]!==undefined))throw error('youtube_invalid_request');
+    if(action==='video_update'&&!['title','description','tags','privacyStatus','madeForKids','syntheticMedia'].some(key=>result[key]!==undefined))throw error('youtube_invalid_request');
     if(['upload','playlist_create'].includes(action)){result.description??='';result.privacyStatus??='private';}
     if(action==='upload'){result.tags??=[];result.categoryId??='22';}
     return result;
@@ -88,7 +88,7 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
   function updateBody(input,current){
     const body={id:current.id},parts=[];
     if(['title','description','tags'].some(key=>input[key]!==undefined)){body.snippet={...pick(current.snippet,snippetFields),...pick(input,['title','description','tags'])};if(!body.snippet.title||!body.snippet.categoryId)throw error('youtube_api_error');parts.push('snippet');}
-    if(input.privacyStatus!==undefined||input.madeForKids!==undefined){body.status={...pick(current.status,statusFields),...pick(input,['privacyStatus']),...(input.madeForKids===undefined?{}:{selfDeclaredMadeForKids:input.madeForKids})};if(body.status.publishAt&&body.status.privacyStatus!=='private')throw error('youtube_invalid_request');parts.push('status');}
+    if(input.privacyStatus!==undefined||input.madeForKids!==undefined||input.syntheticMedia!==undefined){body.status={...pick(current.status,statusFields),...pick(input,['privacyStatus']),...(input.madeForKids===undefined?{}:{selfDeclaredMadeForKids:input.madeForKids}),...(input.syntheticMedia===undefined?{}:{containsSyntheticMedia:input.syntheticMedia})};if(body.status.publishAt&&body.status.privacyStatus!=='private')throw error('youtube_invalid_request');parts.push('status');}
     return {body,part:parts.join(',')};
   }
   function matchesField(actual,expected,key) {
