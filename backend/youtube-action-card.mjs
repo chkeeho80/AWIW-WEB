@@ -52,7 +52,7 @@ function normalize(value){
  strict(input,['requestId','action','input']);
  if(!uuid(input.requestId)||!Object.hasOwn(tools,input.action)||!plain(input.input))throw fail('youtube_action_card_invalid_request');
  const action=input.action,result=structuredClone(input.input);
- const keys={upload:['assetId','channelId','title','description','tags','privacyStatus','categoryId','madeForKids'],video_update:['videoId','title','description','tags','privacyStatus','madeForKids'],playlist_create:['channelId','title','description','privacyStatus'],playlist_add:['playlistId','videoId'],playlist_remove:['playlistId','playlistItemId'],comment_reply:['parentId','text']}[action];
+ const keys={upload:['assetId','channelId','title','description','tags','privacyStatus','categoryId','madeForKids','syntheticMedia'],video_update:['videoId','title','description','tags','privacyStatus','madeForKids','syntheticMedia'],playlist_create:['channelId','title','description','privacyStatus'],playlist_add:['playlistId','videoId'],playlist_remove:['playlistId','playlistItemId'],comment_reply:['parentId','text']}[action];
  strict(result,keys);
  for(const key of ['channelId','videoId'])if(result[key]!==undefined&&!id(result[key]))throw fail('youtube_action_card_invalid_request');
  for(const key of ['playlistId','playlistItemId','parentId'])if(result[key]!==undefined&&!remoteId(result[key]))throw fail('youtube_action_card_invalid_request');
@@ -60,9 +60,9 @@ function normalize(value){
  if(result.title!==undefined&&(!text(result.title,action==='playlist_create'?150:100)||!result.title.trim()||/[<>]/.test(result.title)))throw fail('youtube_action_card_invalid_request');
  if(result.description!==undefined&&(!text(result.description,5000)||Buffer.byteLength(result.description)>5000||/[<>]/.test(result.description)))throw fail('youtube_action_card_invalid_request');
  if(result.tags!==undefined&&(!Array.isArray(result.tags)||result.tags.length>50||result.tags.some(item=>!text(item,100)||!item.trim())||result.tags.join(',').length>500))throw fail('youtube_action_card_invalid_request');
- if(result.privacyStatus!==undefined&&!privacy(result.privacyStatus)||result.madeForKids!==undefined&&typeof result.madeForKids!=='boolean'||result.categoryId!==undefined&&(typeof result.categoryId!=='string'||!/^\d{1,3}$/.test(result.categoryId)))throw fail('youtube_action_card_invalid_request');
+ if(result.privacyStatus!==undefined&&!privacy(result.privacyStatus)||result.madeForKids!==undefined&&typeof result.madeForKids!=='boolean'||result.syntheticMedia!==undefined&&typeof result.syntheticMedia!=='boolean'||result.categoryId!==undefined&&(typeof result.categoryId!=='string'||!/^\d{1,3}$/.test(result.categoryId)))throw fail('youtube_action_card_invalid_request');
  const required={upload:['assetId','channelId','title','privacyStatus'],video_update:['videoId'],playlist_create:['channelId','title'],playlist_add:['playlistId','videoId'],playlist_remove:['playlistId','playlistItemId'],comment_reply:['parentId','text']}[action];
- if(required.some(key=>result[key]===undefined)||action==='comment_reply'&&(!text(result.text,10000)||!result.text.trim())||action==='video_update'&&!['title','description','tags','privacyStatus','madeForKids'].some(key=>result[key]!==undefined))throw fail('youtube_action_card_invalid_request');
+ if(required.some(key=>result[key]===undefined)||action==='comment_reply'&&(!text(result.text,10000)||!result.text.trim())||action==='video_update'&&!['title','description','tags','privacyStatus','madeForKids','syntheticMedia'].some(key=>result[key]!==undefined))throw fail('youtube_action_card_invalid_request');
  if(['upload','playlist_create'].includes(action)){result.description??='';result.privacyStatus??='private';}
  if(action==='upload'){result.tags??=[];result.categoryId??='22';}
  return {requestId:input.requestId.toLowerCase(),action,input:result};
@@ -82,6 +82,7 @@ function summarize(review,normalized){
   for(const key of ['title','description','tags'])if(input[key]!==undefined)valid(plain(target.after.snippet)&&digest(target.after.snippet[key])===digest(input[key]));
   if(input.privacyStatus!==undefined)valid(target.after.status?.privacyStatus===input.privacyStatus);
   if(input.madeForKids!==undefined)valid(target.after.status?.selfDeclaredMadeForKids===input.madeForKids);
+  if(input.syntheticMedia!==undefined)valid(target.after.status?.containsSyntheticMedia===input.syntheticMedia);
   out.target={videoId:input.videoId,channelId:target.channelId,before:{snippet:pick(target.before.snippet,['title','description','tags']),status:pick(target.before.status,['privacyStatus','selfDeclaredMadeForKids'])},after:{id:input.videoId,...(target.after.snippet?{snippet:pick(target.after.snippet,['title','description','tags'])}:{}),...(target.after.status?{status:pick(target.after.status,['privacyStatus','selfDeclaredMadeForKids'])}:{})}};
  }
  if(action==='playlist_add'||action==='playlist_remove'){

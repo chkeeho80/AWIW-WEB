@@ -43,19 +43,20 @@ function canonical(value,depth=0,budget={nodes:0}){
 }
 function digest(value){const encoded=JSON.stringify(canonical(value));if(Buffer.byteLength(encoded)>MAX_REVIEW)throw fail('youtube_upload_card_review_unavailable');return hash(encoded);}
 function normalize(input){
- strict(input,['requestId','assetId','channelId','title','description','tags','madeForKids']);
+ strict(input,['requestId','assetId','channelId','title','description','tags','madeForKids','syntheticMedia']);
  if(!uuid(input.requestId)||typeof input.assetId!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(input.assetId)||typeof input.channelId!=='string'||!/^UC[A-Za-z0-9_-]{22}$/.test(input.channelId)
   ||!text(input.title,100)||!input.title.trim()||/[<>\x00-\x1f\x7f]/.test(input.title))throw fail('youtube_upload_card_invalid_request');
  const description=input.description??'',tags=input.tags??[];
  if(!text(description,5000)||Buffer.byteLength(description)>5000||/[<>]/.test(description)||!Array.isArray(tags)||tags.length>50||tags.some(value=>!text(value,100)||!value.trim())||tags.join(',').length>500
-  ||input.madeForKids!==undefined&&typeof input.madeForKids!=='boolean')throw fail('youtube_upload_card_invalid_request');
- return {requestId:input.requestId.toLowerCase(),assetId:input.assetId,channelId:input.channelId,title:input.title.trim(),description,tags:[...tags],privacyStatus:'private',...(input.madeForKids===undefined?{}:{madeForKids:input.madeForKids})};
+  ||input.madeForKids!==undefined&&typeof input.madeForKids!=='boolean'||input.syntheticMedia!==undefined&&typeof input.syntheticMedia!=='boolean')throw fail('youtube_upload_card_invalid_request');
+ return {requestId:input.requestId.toLowerCase(),assetId:input.assetId,channelId:input.channelId,title:input.title.trim(),description,tags:[...tags],privacyStatus:'private',...(input.madeForKids===undefined?{}:{madeForKids:input.madeForKids}),...(input.syntheticMedia===undefined?{}:{syntheticMedia:input.syntheticMedia})};
 }
 function summarize(review,input){
  const channel=review?.target?.channel,asset=review?.asset;
  if(!plain(review)||review.action!=='upload'||!plain(review.input)||review.input.privacyStatus!=='private'||!hex(review.accountBinding)
   ||['assetId','channelId','title','description','tags','privacyStatus'].some(key=>digest(review.input[key])!==digest(input[key]))
   ||Object.hasOwn(review.input,'madeForKids')!==Object.hasOwn(input,'madeForKids')||review.input.madeForKids!==input.madeForKids
+  ||Object.hasOwn(review.input,'syntheticMedia')!==Object.hasOwn(input,'syntheticMedia')||review.input.syntheticMedia!==input.syntheticMedia
   ||!plain(channel)||channel.id!==input.channelId||!text(channel.title,200)||!plain(asset)||asset.assetId!==input.assetId
   ||!text(asset.filename,240)||!asset.filename||/[\\/:]/.test(asset.filename)||!Number.isSafeInteger(asset.bytes)||asset.bytes<1||asset.bytes>MAX_VIDEO
   ||!['video/mp4','video/webm','video/quicktime','video/x-matroska'].includes(asset.mimeType)||!hex(asset.fingerprint))throw fail('youtube_upload_card_review_unavailable');

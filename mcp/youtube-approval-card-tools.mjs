@@ -11,7 +11,7 @@ const publicOutput=z.object({data:z.record(z.string(),z.unknown())});
 const cleanText=(limit,min=0)=>z.string().min(min).max(limit).refine(value=>value.isWellFormed()&&!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value));
 const tagsSchema=z.array(cleanText(100,1).refine(value=>Boolean(value.trim()))).max(50).refine(values=>values.join(',').length<=500);
 const prepareSchema=z.strictObject({requestId:z.uuid(),assetId:identifier,channelId:z.string().regex(/^UC[A-Za-z0-9_-]{22}$/),title:cleanText(100,1).refine(value=>Boolean(value.trim())&&!/[<>\x00-\x1f\x7f]/.test(value)),description:cleanText(5000).refine(value=>Buffer.byteLength(value)<=5000&&!/[<>]/.test(value)).optional(),tags:tagsSchema.optional()});
-const reviewedInputSchema=prepareSchema.omit({requestId:true}).extend({privacyStatus:z.literal('private'),categoryId:z.string().regex(/^\d{1,6}$/).optional(),madeForKids:z.boolean().optional()});
+const reviewedInputSchema=prepareSchema.omit({requestId:true}).extend({privacyStatus:z.literal('private'),categoryId:z.string().regex(/^\d{1,6}$/).optional(),madeForKids:z.boolean().optional(),syntheticMedia:z.boolean().optional()});
 const channelSchema=z.strictObject({id:cleanText(128).optional(),title:cleanText(200).optional()});
 const assetSchema=z.strictObject({assetId:identifier.optional(),filename:cleanText(240).optional(),bytes:z.number().int().min(0).max(32*1024*1024*1024).optional(),mimeType:cleanText(100).optional(),fingerprint:z.string().regex(/^[a-f0-9]{64}$/).optional()});
 const getSchema=z.strictObject({probeId:z.uuid()});
@@ -28,7 +28,7 @@ function publicProbe(value) {
     ||value.createdAt!==undefined&&(typeof value.createdAt!=='string'||!Number.isFinite(Date.parse(value.createdAt)))
     ||value.review?.input?.privacyStatus!=='private')throw new Error('Invalid approval probe');
   const input=value.review.input,channel=value.review.target?.channel,asset=value.review.asset;
-  const cleanInput=reviewedInputSchema.parse({...pick(input,['assetId','channelId','title','description','tags','categoryId','madeForKids']),privacyStatus:'private'});
+  const cleanInput=reviewedInputSchema.parse({...pick(input,['assetId','channelId','title','description','tags','categoryId','madeForKids','syntheticMedia']),privacyStatus:'private'});
   return {...pick(value,['probeId','requestId','status','createdAt','expiresAt','reviewDigest']),uploadExecuted:false,
     review:{input:cleanInput,target:{channel:channelSchema.parse(pick(channel,['id','title']))},asset:assetSchema.parse(pick(asset,['assetId','filename','bytes','mimeType','fingerprint']))}};
 }
