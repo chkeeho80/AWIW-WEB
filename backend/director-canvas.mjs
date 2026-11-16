@@ -621,7 +621,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       for (const [index, item] of request.videos.entries()) { job.controller.signal.throwIfAborted(); const path = join(work, `clip${index}.mp4`); await writeFile(path, await bytes(item)); clips.push(path); }
       for (const [index, item] of (pieces ? [] : request.sounds.filter(sound => !sound.recorded)).entries()) { const path = join(work, `bed${index}`); await writeFile(path, await bytes(item)); beds.push({ path, gain: item.music ? 0.3 : 1 }); }
       ffmpegPath ??= (await import('ffmpeg-static')).default;
-      const output = join(work, 'joined.mp4'), made = await joinClips({ ffmpegPath, clips, beds, output, seams: pieces, signal: job.controller.signal }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
+      const output = join(work, 'joined.mp4'), made = await joinClips({ ffmpegPath, clips, beds, output, seams: pieces, skips: pieces ? [] : request.leads || [], signal: job.controller.signal }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
       const size = Number((await stat(output)).size); await mkdir(folder, { recursive: true }); await rename(output, join(folder, fileId + '.mp4'));
       await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((request.node.title || 'Joined video') + '.mp4', 200), bytes: size, size: [made.width, made.height] }; });
       return { kind: 'video', fileId, seconds: made.seconds, clips: made.clips };
