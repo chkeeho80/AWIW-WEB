@@ -53,7 +53,7 @@ const WORDS = {
     swapEngine: 'MiniMax H3 · 사람 바꾸기', basePerson: '바꿔 넣을 사람', basePersonHint: '얼굴·머리·옷을 이 사진에서 가져와요', basePersonNote: '사진 속 배경과 자세는 쓰지 않아요. 머리부터 발끝까지 나온 전신 사진이 좋아요.',
     refSwapHint: '동작·무대·카메라·음악을 이 영상에서 가져와요', chooseBasePerson: '바꿔 넣을 사람의 전신 사진을 골라 주세요', swapLength: '{s}초 ({f}프레임)',
     oSoundSwap: '원본 음악 그대로 쓰기', oSoundSwapHint: '참조 영상의 소리를 결과에 그대로 붙여요',
-    x1: '구간 잘라내기', x1n: '{s}초 · 24fps · 원본 소리 포함', x2: '사람 찾고 따라가기', x2n: 'SAM 3.1 · 가장 큰 사람 한 명', x3: '사람 바꾸기', x3piece: '{n}조각 중 {i}번째 만드는 중', x3pieces: '{n}조각으로 나눠 만든 뒤 이어 붙여요 (한 조각 최대 15초)', x3n: 'H3 Ref2VA + 사람 바꾸기 LoRA v1.5 · 8스텝 · 구간을 이어 만들기 (H3 Relay)', x4: '원본 소리 붙이기', x4off: '꺼 둠', x4none: '원본에 소리가 없어요',
+    x1: '구간 잘라내기', x1n: '{s}초 · 24fps · 원본 소리 포함', x2: '사람 찾고 따라가기', x2n: 'SAM 3.1 · 가장 큰 사람 한 명', x3: '사람 바꾸기', pace: '만들기', paceDetail: '디테일 우선', paceFast: '빠르게', paceDetailHint: '한 번에 약 7초씩 그려요. 얼굴·입·손 같은 작은 부분이 더 잘 살아나요', paceFastHint: '한 번에 약 5초씩 그려요. 20~25% 빠르지만 작은 부분의 디테일이 조금 덜해요', x3piece: '{n}조각 중 {i}번째 만드는 중', x3pieces: '{n}조각으로 나눠 만든 뒤 이어 붙여요 (한 조각 최대 15초)', x3n: 'H3 Ref2VA + 사람 바꾸기 LoRA v1.5 · 8스텝 · 구간을 이어 만들기 (H3 Relay)', x4: '원본 소리 붙이기', x4off: '꺼 둠', x4none: '원본에 소리가 없어요',
     estimateSwap: '{s}초면 <b>약 {m}</b> · 처음 한 번은 모델을 불러오느라 더 걸려요', swapSpec: '권장 사양: 그래픽 메모리 32GB (RTX 5090급) · 시스템 메모리 64GB. 만드는 동안 그래픽 메모리를 거의 다 써서, 다른 생성 작업이나 게임은 꺼 두는 게 좋아요.', h3Short: 'H3 사람 바꾸기', nRelay: 'ComfyUI에 H3 Relay 노드가 필요해요', nRelayHelp: '영상 속 사람 바꾸기는 H3 Relay 커스텀 노드로 구간을 이어 만들어요. 설치한 뒤 ComfyUI를 다시 켜면 이 화면이 알아서 준비돼요.', nRelayOpen: 'H3 Relay 페이지 열기', wSoundFailed: '원본 소리를 붙이지 못했어요',
     needInputs: '기본 그림과 참조 영상을 골라 주세요.', stopped: '멈췄어요', failed: '만들지 못했어요', untitled: '새 동작 따라하기', min: '{n}분', minSec: '{m}분 {s}초', secOnly: '{s}초',
   },
@@ -95,7 +95,7 @@ const WORDS = {
     swapEngine: 'MiniMax H3 · Character swap', basePerson: 'Person to put in', basePersonHint: 'Face, hair and clothes come from this picture', basePersonNote: "The picture's background and pose are not used. A full-body picture, head to feet, works best.",
     refSwapHint: 'Movement, stage, camera and music come from this video', chooseBasePerson: 'Choose a full-body picture of the person to put in', swapLength: '{s} s ({f} frames)',
     oSoundSwap: 'Keep the original music', oSoundSwapHint: "Put the reference video's sound on the result as it is",
-    x1: 'Cut the stretch', x1n: '{s} s · 24 fps · with its sound', x2: 'Find and follow the person', x2n: 'SAM 3.1 · the largest person', x3: 'Swap the person', x3piece: 'Making piece {i} of {n}', x3pieces: 'Made in {n} pieces of up to 15 s, then joined', x3n: 'H3 Ref2VA + Character Swap LoRA v1.5 · 8 steps · made in joined windows (H3 Relay)', x4: 'Put the original sound back', x4off: 'Off', x4none: 'The reference has no sound',
+    x1: 'Cut the stretch', x1n: '{s} s · 24 fps · with its sound', x2: 'Find and follow the person', x2n: 'SAM 3.1 · the largest person', x3: 'Swap the person', pace: 'Making', paceDetail: 'More detail', paceFast: 'Faster', paceDetailHint: 'Draws about 7 s at a time. Small parts such as the face, mouth and hands keep more detail', paceFastHint: 'Draws about 5 s at a time. 20–25% faster, with a little less detail in small parts', x3piece: 'Making piece {i} of {n}', x3pieces: 'Made in {n} pieces of up to 15 s, then joined', x3n: 'H3 Ref2VA + Character Swap LoRA v1.5 · 8 steps · made in joined windows (H3 Relay)', x4: 'Put the original sound back', x4off: 'Off', x4none: 'The reference has no sound',
     estimateSwap: '<b>About {m}</b> for {s} s · the first run takes longer while the models load', swapSpec: 'Recommended: 32 GB graphics memory (RTX 5090 class) and 64 GB system memory. It uses almost all graphics memory while making, so close other generation jobs and games.', h3Short: 'H3 swap', nRelay: 'ComfyUI needs the H3 Relay nodes', nRelayHelp: 'Swapping the person makes the video in joined windows with the H3 Relay custom nodes. Install them and restart ComfyUI; this screen gets ready by itself.', nRelayOpen: 'Open H3 Relay', wSoundFailed: 'The original sound could not be put back',
     needInputs: 'Choose a base picture and a reference video.', stopped: 'Stopped', failed: 'Could not make it', untitled: 'New motion', min: '{n} min', minSec: '{m} min {s} s', secOnly: '{s} s',
   },
@@ -109,7 +109,8 @@ const FRAMING_ORDER = ['closeUp', 'upperBody', 'kneeUp', 'fullBody'];
 export function motionPieces(seconds) { const frames = Math.max(CHUNK, Math.round(seconds * FPS)); return Math.max(1, Math.ceil((frames - 7) / STEP)); }
 export function motionFrames(seconds) { const pieces = motionPieces(seconds); return Math.min(Math.max(CHUNK, Math.round(seconds * FPS)), CHUNK + (pieces - 1) * STEP); }
 // Measured on an RTX 5090: 3 s took 2 min 12 s, 12 s (two H3 Relay windows) took 13 min.
-export function estimateSwapSeconds(seconds) { const pieces = Math.max(1, Math.ceil(seconds / 15 - 1e-9)), each = seconds / pieces; return Math.round(pieces * Math.max(120, each * 75 - 90)); }
+// Measured on an RTX 5090: the faster pace (124-frame windows) took 75–83% of the time at 8 s and 20 s.
+export function estimateSwapSeconds(seconds, pace = 'detail') { const pieces = Math.max(1, Math.ceil(seconds / 15 - 1e-9)), each = seconds / pieces; return Math.round(pieces * Math.max(120, each * 75 - 90) * (pace === 'fast' && each * 24 > 124 ? 0.78 : 1)); }
 export function estimateSeconds(seconds, quality) { return Math.round(25 + motionPieces(seconds) * (quality === 'quality' ? 520 : 105)); }
 const freshDraft = () => ({ engine: 'scail', quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } });
 
@@ -339,7 +340,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   function promptBar() {
     const d = state.draft, running = ['queued', 'running'].includes(state.job?.status) || state.takes.some(take => ['queued', 'running'].includes(take.status)), ready = Boolean(wayCat()?.ready);
     const runningJob = state.takes.find(take => ['queued', 'running'].includes(take.status));
-    const estimate = swapOn() ? tr('estimateSwap', { s: d.seconds, m: esc(clock(estimateSwapSeconds(d.seconds))) }) : tr('estimateText', { one: esc(clock(estimateSeconds(3.4, d.quality))), s: (motionFrames(d.seconds) / FPS).toFixed(1), n: motionPieces(d.seconds), m: esc(clock(estimateSeconds(d.seconds, d.quality))) });
+    const estimate = swapOn() ? tr('estimateSwap', { s: d.seconds, m: esc(clock(estimateSwapSeconds(d.seconds, d.swapPace))) }) : tr('estimateText', { one: esc(clock(estimateSeconds(3.4, d.quality))), s: (motionFrames(d.seconds) / FPS).toFixed(1), n: motionPieces(d.seconds), m: esc(clock(estimateSeconds(d.seconds, d.quality))) });
     return `<div class="cmo-est">${estimate}</div>
       ${state.error ? `<p class="cmo-error cmo-small">${esc(state.error)}</p>` : ''}
       <div class="cmo-baracts">${running && runningJob ? `<button type="button" class="cmo-btn" data-act="stop" data-stop="${esc(runningJob.id)}">${esc(tr('stop'))}</button>` : ''}<button type="button" class="cmo-make" data-act="make" ${!ready || running || state.busy ? 'disabled' : ''}>${esc(running ? tr('makingShort') : tr('make'))}</button></div>`;
@@ -358,7 +359,8 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
         <div class="cmo-f"><div class="cmo-inp">${esc(tr('swapEngine'))}</div></div><p class="cmo-spec">${esc(tr('swapSpec'))}</p>${!ready && cat?.reason ? `<p class="cmo-muted">${esc(cat.reason)}</p>` : ''}</div>
       <div class="cmo-sec"><h4>${esc(tr('sizeTitle'))}</h4>
         <div class="cmo-two"><div class="cmo-f"><label>${esc(tr('length'))}</label><select class="cmo-inp" data-num="seconds">${SWAP_LENGTHS.map(value => `<option value="${value}" ${value === d.seconds ? 'selected' : ''}>${esc(tr('swapLength', { s: value, f: value * FPS }))}</option>`).join('')}${swapKnown ? '' : `<option selected value="${d.seconds}">${esc(tr('swapLength', { s: d.seconds, f: Math.round(d.seconds * FPS) }))}</option>`}</select></div>
-          <div class="cmo-f"><label>${esc(tr('fps'))}</label><div class="cmo-inp">24</div></div></div></div>
+          <div class="cmo-f"><label>${esc(tr('fps'))}</label><div class="cmo-inp">24</div></div></div>
+        <div class="cmo-f"><label>${esc(tr('pace'))}</label>${seg('swapPace', [['detail', tr('paceDetail')], ['fast', tr('paceFast')]], d.swapPace === 'fast' ? 'fast' : 'detail')}<p class="cmo-muted cmo-pacehint">${esc(tr(d.swapPace === 'fast' ? 'paceFastHint' : 'paceDetailHint'))}</p></div></div>
       <div class="cmo-sec"><h4>${esc(tr('auto'))}</h4>${toggle('frame', tr('oCloser'), tr('oCloserHint'))}${toggle('sound', tr('oSoundSwap'), tr('oSoundSwapHint'))}</div>
       <div class="cmo-sec"><h4>${esc(tr('save'))}</h4><div class="cmo-f"><label>${esc(tr('format'))}</label><div class="cmo-inp">MP4</div></div><div class="cmo-f"><label>${esc(tr('folder'))}</label><div class="cmo-inp dim">${esc(tr('auto2'))}</div></div></div>`;
     }
@@ -478,7 +480,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     state.busy = true; paint();
     try {
       state.job = await api(route('jobs'), { method: 'POST', body: { engine: swapOn() ? 'swap' : 'scail', baseSourceId: state.base.id, referenceSourceId: state.ref.id, start: d.start, seconds: d.seconds, width: d.width, height: d.height,
-        quality: d.quality, prompt: '', title: title(), options: d.options, ...(state.ref.source ? { source: state.ref.source } : {}) } });
+        quality: d.quality, prompt: '', title: title(), options: swapOn() && d.swapPace === 'fast' ? { ...d.options, windowFrames: 124 } : d.options, ...(state.ref.source ? { source: state.ref.source } : {}) } });
       state.takes = [state.job, ...state.takes.filter(take => take.id !== state.job.id)]; state.playing = true; edited(); poll();
     } catch (error) { state.error = error.message; } finally { state.busy = false; paint(); }
   }
@@ -486,6 +488,9 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   function reuse(job) {
     const d = state.draft, file = id => `/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources/${encodeURIComponent(id)}/file`;
     Object.assign(d, { engine: job.engine === 'swap' ? 'swap' : 'scail', start: job.start, seconds: job.seconds, ...(job.engine === 'swap' ? {} : { width: job.width, height: job.height }), quality: job.quality || d.quality, prompt: job.prompt || '', orientation: (job.engine === 'swap' ? d.width > d.height : job.width > job.height) ? 'landscape' : 'portrait', options: { ...d.options, ...job.options } });
+    // The pace comes back from the window the job used; tuning values stay with that job.
+    if (d.engine === 'swap') d.swapPace = job.options?.tune?.windowFrames ? 'fast' : 'detail';
+    if (d.options) { delete d.options.tune; delete d.options.seed; delete d.options.windowFrames; }
     if (state.base?.id !== job.baseSourceId) { state.base = { id: job.baseSourceId, from: 'assets', name: job.title, url: file(job.baseSourceId) }; state.look = null; lookAtBase(); }
     if (state.ref?.id !== job.referenceSourceId) { state.ref = { id: job.referenceSourceId, from: 'assets', name: job.source?.title || job.title, url: file(job.referenceSourceId), ...(job.source ? { source: job.source } : {}) }; state.refLook = null; lookAtRef(); }
     toast(tr('settingsBack')); edited(); paint();
