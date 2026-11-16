@@ -10,7 +10,7 @@ import { modelHubTarget } from './composer-hints.js';
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
 const LENGTHS = [3.4, 6.5, 9.7, 12.9, 16.0, 19.2, 22.4, 25.5, 28.7];
-const SWAP_LENGTHS = [2, 3, 4, 5, 6, 8, 10, 12, 15];
+const SWAP_LENGTHS = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 45, 60];
 // Stock sites have no length filter in their search; results carry their length, so it is filtered here.
 const STOCK_LENGTHS = { short: [0, 15], mid: [15, 60], long: [60, Infinity] };
 const STOCK_IDEAS = ['solo dance', 'hip hop dance', 'k-pop dance', 'street dance', 'contemporary dance', 'dance studio', 'full body dance'];
@@ -53,7 +53,7 @@ const WORDS = {
     swapEngine: 'MiniMax H3 · 사람 바꾸기', basePerson: '바꿔 넣을 사람', basePersonHint: '얼굴·머리·옷을 이 사진에서 가져와요', basePersonNote: '사진 속 배경과 자세는 쓰지 않아요. 머리부터 발끝까지 나온 전신 사진이 좋아요.',
     refSwapHint: '동작·무대·카메라·음악을 이 영상에서 가져와요', chooseBasePerson: '바꿔 넣을 사람의 전신 사진을 골라 주세요', swapLength: '{s}초 ({f}프레임)',
     oSoundSwap: '원본 음악 그대로 쓰기', oSoundSwapHint: '참조 영상의 소리를 결과에 그대로 붙여요',
-    x1: '구간 잘라내기', x1n: '{s}초 · 24fps · 원본 소리 포함', x2: '사람 찾고 따라가기', x2n: 'SAM 3.1 · 가장 큰 사람 한 명', x3: '사람 바꾸기', x3n: 'H3 Ref2VA + 사람 바꾸기 LoRA v1.5 · 8스텝 · 구간을 이어 만들기 (H3 Relay)', x4: '원본 소리 붙이기', x4off: '꺼 둠', x4none: '원본에 소리가 없어요',
+    x1: '구간 잘라내기', x1n: '{s}초 · 24fps · 원본 소리 포함', x2: '사람 찾고 따라가기', x2n: 'SAM 3.1 · 가장 큰 사람 한 명', x3: '사람 바꾸기', x3piece: '{n}조각 중 {i}번째 만드는 중', x3pieces: '{n}조각으로 나눠 만든 뒤 이어 붙여요 (한 조각 최대 15초)', x3n: 'H3 Ref2VA + 사람 바꾸기 LoRA v1.5 · 8스텝 · 구간을 이어 만들기 (H3 Relay)', x4: '원본 소리 붙이기', x4off: '꺼 둠', x4none: '원본에 소리가 없어요',
     estimateSwap: '{s}초면 <b>약 {m}</b> · 처음 한 번은 모델을 불러오느라 더 걸려요', swapSpec: '권장 사양: 그래픽 메모리 32GB (RTX 5090급) · 시스템 메모리 64GB. 만드는 동안 그래픽 메모리를 거의 다 써서, 다른 생성 작업이나 게임은 꺼 두는 게 좋아요.', h3Short: 'H3 사람 바꾸기', nRelay: 'ComfyUI에 H3 Relay 노드가 필요해요', nRelayHelp: '영상 속 사람 바꾸기는 H3 Relay 커스텀 노드로 구간을 이어 만들어요. 설치한 뒤 ComfyUI를 다시 켜면 이 화면이 알아서 준비돼요.', nRelayOpen: 'H3 Relay 페이지 열기', wSoundFailed: '원본 소리를 붙이지 못했어요',
     needInputs: '기본 그림과 참조 영상을 골라 주세요.', stopped: '멈췄어요', failed: '만들지 못했어요', untitled: '새 동작 따라하기', min: '{n}분', minSec: '{m}분 {s}초', secOnly: '{s}초',
   },
@@ -95,7 +95,7 @@ const WORDS = {
     swapEngine: 'MiniMax H3 · Character swap', basePerson: 'Person to put in', basePersonHint: 'Face, hair and clothes come from this picture', basePersonNote: "The picture's background and pose are not used. A full-body picture, head to feet, works best.",
     refSwapHint: 'Movement, stage, camera and music come from this video', chooseBasePerson: 'Choose a full-body picture of the person to put in', swapLength: '{s} s ({f} frames)',
     oSoundSwap: 'Keep the original music', oSoundSwapHint: "Put the reference video's sound on the result as it is",
-    x1: 'Cut the stretch', x1n: '{s} s · 24 fps · with its sound', x2: 'Find and follow the person', x2n: 'SAM 3.1 · the largest person', x3: 'Swap the person', x3n: 'H3 Ref2VA + Character Swap LoRA v1.5 · 8 steps · made in joined windows (H3 Relay)', x4: 'Put the original sound back', x4off: 'Off', x4none: 'The reference has no sound',
+    x1: 'Cut the stretch', x1n: '{s} s · 24 fps · with its sound', x2: 'Find and follow the person', x2n: 'SAM 3.1 · the largest person', x3: 'Swap the person', x3piece: 'Making piece {i} of {n}', x3pieces: 'Made in {n} pieces of up to 15 s, then joined', x3n: 'H3 Ref2VA + Character Swap LoRA v1.5 · 8 steps · made in joined windows (H3 Relay)', x4: 'Put the original sound back', x4off: 'Off', x4none: 'The reference has no sound',
     estimateSwap: '<b>About {m}</b> for {s} s · the first run takes longer while the models load', swapSpec: 'Recommended: 32 GB graphics memory (RTX 5090 class) and 64 GB system memory. It uses almost all graphics memory while making, so close other generation jobs and games.', h3Short: 'H3 swap', nRelay: 'ComfyUI needs the H3 Relay nodes', nRelayHelp: 'Swapping the person makes the video in joined windows with the H3 Relay custom nodes. Install them and restart ComfyUI; this screen gets ready by itself.', nRelayOpen: 'Open H3 Relay', wSoundFailed: 'The original sound could not be put back',
     needInputs: 'Choose a base picture and a reference video.', stopped: 'Stopped', failed: 'Could not make it', untitled: 'New motion', min: '{n} min', minSec: '{m} min {s} s', secOnly: '{s} s',
   },
@@ -109,7 +109,7 @@ const FRAMING_ORDER = ['closeUp', 'upperBody', 'kneeUp', 'fullBody'];
 export function motionPieces(seconds) { const frames = Math.max(CHUNK, Math.round(seconds * FPS)); return Math.max(1, Math.ceil((frames - 7) / STEP)); }
 export function motionFrames(seconds) { const pieces = motionPieces(seconds); return Math.min(Math.max(CHUNK, Math.round(seconds * FPS)), CHUNK + (pieces - 1) * STEP); }
 // Measured on an RTX 5090: 3 s took 2 min 12 s, 12 s (two H3 Relay windows) took 13 min.
-export function estimateSwapSeconds(seconds) { return Math.round(Math.max(120, seconds * 75 - 90)); }
+export function estimateSwapSeconds(seconds) { const pieces = Math.max(1, Math.ceil(seconds / 15 - 1e-9)), each = seconds / pieces; return Math.round(pieces * Math.max(120, each * 75 - 90)); }
 export function estimateSeconds(seconds, quality) { return Math.round(25 + motionPieces(seconds) * (quality === 'quality' ? 520 : 105)); }
 const freshDraft = () => ({ engine: 'scail', quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } });
 
@@ -306,7 +306,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     return `<h3>${esc(tr('steps'))}</h3><div class="cmo-sub cmo-stepsub">${esc(tr('stepsHint', { ai: '\u0000' })).replace('\u0000', `<span class="cmo-ai">${esc(tr('localAi'))}</span>`)}</div>`
       + row(prepare?.status || 'wait', tr('x1'), tr('x1n', { s: seconds }), false, took(prepare))
       + row(generate?.status || 'wait', tr('x2'), tr('x2n'), true, '')
-      + row(generate?.status || 'wait', tr('x3'), tr('x3n'), false, took(generate))
+      + row(generate?.status || 'wait', tr('x3'), [tr('x3n'), generate?.status === 'running' && generate.detail?.pieces > 1 ? tr('x3piece', { i: generate.detail.piece, n: generate.detail.pieces }) : Math.ceil(seconds / 15 - 1e-9) > 1 ? tr('x3pieces', { n: Math.ceil(seconds / 15 - 1e-9) }) : ''].filter(Boolean).join(' · '), false, took(generate))
       + row(!soundOn ? 'skipped' : sound?.status || 'wait', tr('x4'), soundNote, false, took(sound));
   }
   function steps() {

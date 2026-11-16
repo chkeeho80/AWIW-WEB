@@ -7,7 +7,13 @@ import { fileURLToPath } from 'node:url';
 // to follow the person, and H3 Relay to make it in windows. The recipe and graph are those of the character swap route of
 // chemny/minimax-h3-dance-replica (MIT), see resources/motion/README.md.
 export const SWAP_BUNDLE = 'h3-character-swap';
-export const SWAP_MIN_SECONDS = 2, SWAP_MAX_SECONDS = 15, SWAP_FPS = 24;
+export const SWAP_MIN_SECONDS = 2, SWAP_PIECE_SECONDS = 15, SWAP_MAX_SECONDS = 60, SWAP_FPS = 24;
+// One run stays within the published 2–15 s recipe; a longer stretch is made in even pieces of at most 15 s and joined,
+// so memory stays what one piece needs (one H3 Relay run keeps every frame in RAM).
+export function swapPieces(frames) {
+  const count = Math.max(1, Math.ceil(frames / (SWAP_PIECE_SECONDS * SWAP_FPS))), size = Math.floor(frames / count), extra = frames - size * count;
+  let at = 0; return Array.from({ length: count }, (_, index) => { const length = size + (index < extra ? 1 : 0), row = { start: at, frames: length }; at += length; return row; });
+}
 export const SWAP_RECIPE = { steps: 8, loraStrength: 1, adapterStrength: 1, cfg: 1, sampler: 'er_sde', scheduler: 'normal', shiftVideo: 12, shiftAudio: 3,
   attention: 'comfy kitchen attention', activationMemoryGib: 17, resolution: '768', maskExpansion: 64, windowFrames: 175, historyFrames: 18 };
 // Each file is found by its own name, so a different checkpoint of the same family is never used silently.
@@ -42,7 +48,7 @@ export function swapCatalog(schemas) {
   const relayMissing = missingNodes.some(name => name.startsWith('H3Relay'));
   const ready = !missingNodes.length && !missingModels.length;
   return { ready, models, missingNodes, missingModels, bundleId: SWAP_BUNDLE, relay: relayMissing ? SWAP_RELAY : null,
-    minSeconds: SWAP_MIN_SECONDS, maxSeconds: SWAP_MAX_SECONDS, fps: SWAP_FPS,
+    minSeconds: SWAP_MIN_SECONDS, maxSeconds: SWAP_MAX_SECONDS, pieceSeconds: SWAP_PIECE_SECONDS, fps: SWAP_FPS,
     reason: ready ? '' : relayMissing ? 'ComfyUI needs the H3 Relay nodes.' : missingNodes.length ? `ComfyUI is missing nodes: ${missingNodes.join(', ')}. Update ComfyUI.` : `Model files are missing: ${missingModels.map(row => row.label).join(', ')}.` };
 }
 
@@ -51,7 +57,7 @@ let template = null;
 const base = () => (template ||= JSON.parse(fs.readFileSync(graphFile, 'utf8')));
 // The graph as published, with this job's files, seed and length; nothing else of the recipe changes.
 export function swapWorkflow({ video, image, models, seconds, seed, prefix, prompt = SWAP_PROMPT, maskExpansion = SWAP_RECIPE.maskExpansion }) {
-  if (!(seconds >= SWAP_MIN_SECONDS && seconds <= SWAP_MAX_SECONDS)) throw Object.assign(new Error(`Choose ${SWAP_MIN_SECONDS}–${SWAP_MAX_SECONDS} seconds.`), { statusCode: 400 });
+  if (!(seconds >= SWAP_MIN_SECONDS && seconds <= SWAP_PIECE_SECONDS + 1e-6)) throw Object.assign(new Error(`One run makes ${SWAP_MIN_SECONDS}–${SWAP_PIECE_SECONDS} seconds.`), { statusCode: 400 });
   const g = structuredClone(base()), r = SWAP_RECIPE, set = (id, values) => Object.assign(g[id].inputs, values);
   set('model', { unet_name: models.base }); set('text', { clip_name: models.text }); set('video_vae', { vae_name: models.vae }); set('audio_vae', { vae_name: models.audioVae });
   set('sam', { ckpt_name: models.sam }); set('source', { file: video }); set('reference', { image });

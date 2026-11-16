@@ -637,11 +637,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     const scale = Math.min(1, 1120 / Math.max(width, height)), size = value => Math.max(256, Math.round(value * scale / 32) * 32);
     // Swap keeps the video's stage and music and replaces only its person; SCAIL-2 moves the picture's person in the picture's place.
     const swap = node.engine === 'swap', title = words(node.title || 'Motion', 80), requestId = 'canvas-' + randomUUID();
-    const started = await motion.start(env, swap ? { engine: 'swap', baseSourceId, referenceSourceId, start: node.begin || 0, seconds: Math.max(2, Math.min(15, node.seconds || 5)), title, requestId }
+    const started = await motion.start(env, swap ? { engine: 'swap', baseSourceId, referenceSourceId, start: node.begin || 0, seconds: Math.max(2, Math.min(60, node.seconds || 5)), title, requestId }
       : { baseSourceId, referenceSourceId, start: node.begin || 0, seconds: Math.max(3.4, Math.min(30, node.seconds || 5)), width: size(width), height: size(height), quality: 'fast', title, requestId });
     let state = started;
     const read = async () => { state = await motion.job(env, started.id); return { status: state.status === 'done' ? 'complete' : state.status === 'failed' ? 'failed' : state.status === 'stopped' ? 'canceled' : 'running', error: state.error }; };
-    await wait(read, { status: 'running' }, job.controller.signal, (swap ? 30 : 20) * 60 * 1000, () => motion.stop(env, started.id).catch(() => {}));
+    await wait(read, { status: 'running' }, job.controller.signal, (swap ? 90 : 20) * 60 * 1000, () => motion.stop(env, started.id).catch(() => {}));
     const bytes = await motion.file(env, started.id), folder = join(fileRoot, board.id), fileId = randomUUID();
     await mkdir(folder, { recursive: true }); await writeFile(join(folder, fileId + '.mp4'), bytes, { flag: 'wx', mode: 0o600 });
     await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((node.title || 'Motion') + '.mp4', 200), bytes: bytes.length, size: [state.width, state.height] }; });

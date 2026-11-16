@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createMotionStock } from './comfy-motion-stock.mjs';
-import { swapCatalog, swapWorkflow, swapOutput, SWAP_FPS, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS } from './comfy-motion-swap.mjs';
+import { swapCatalog, swapWorkflow, swapOutput, swapPieces, SWAP_FPS, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS } from './comfy-motion-swap.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -383,7 +383,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     }
     return { frames, width, height, files: images };
   }
-  const step = (job, id, patch) => { const row = job.steps.find(item => item.id === id); Object.assign(row, patch); if (patch.status === 'running') row.startedAt = now().toISOString(); if (['done', 'skipped', 'failed'].includes(patch.status)) row.finishedAt = now().toISOString(); save(); };
+  const step = (job, id, patch) => { const row = job.steps.find(item => item.id === id); Object.assign(row, patch); if (patch.status === 'running' && (row.status !== 'running' || !row.startedAt)) row.startedAt = now().toISOString(); if (['done', 'skipped', 'failed'].includes(patch.status)) row.finishedAt = now().toISOString(); save(); };
 
   // "Swap the person in the video": the video keeps its stage, camera and timing; only its person becomes the picture's.
   async function makeSwap(job, signal) {
@@ -400,23 +400,47 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     await execute(ffmpegPath, ['-v', 'error', '-y', '-ss', String(job.start), '-i', referenceFile, '-vf', `fps=${SWAP_FPS},tpad=stop_mode=clone:stop_duration=${job.seconds.toFixed(3)}`, '-frames:v', String(frames),
       '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', ...(info.audio ? ['-c:a', 'aac', '-t', (frames / SWAP_FPS).toFixed(3)] : ['-an']), clip]);
     const tag = job.id.slice(7), imageRef = await upload(environment, base.buffer, `awiw_motion_base_${tag}.png`, 'image/png');
-    const videoRef = await upload(environment, await fs.readFile(clip), `awiw_motion_ref_${tag}.mp4`, 'video/mp4');
     await fs.copyFile(clip, path.join(work, `${job.id}.mp4`)); job.prepared = true;
     step(job, 'prepare', { status: 'done' });
 
     step(job, 'generate', { status: 'running' });
     const seed = Math.floor(random() * 2 ** 31), prefix = `video/Motion/${job.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'Motion'}`;
-    const { promptId, outputs } = await run(environment, swapWorkflow({ video: videoRef, image: imageRef, models: cat.models, seconds: frames / SWAP_FPS, seed, prefix }), `Motion · ${job.title}`, job, signal,
-      // Measured on an RTX 5090 (3 s ≈ 2 min, 12 s ≈ 13 min); the relay reports almost no sampler steps.
-      Math.max(120, frames / SWAP_FPS * 75 - 90));
-    const file = swapOutput(outputs); if (!file) throw fail(409, 'The engine finished without a video.');
-    const resultFile = path.join(work, `${job.id}.result.mp4`); await fs.writeFile(resultFile, await readOutput(environment, file));
+    const location = getOutputLocation ? await getOutputLocation(job.environmentId).catch(() => null) : null;
+    const savedOf = file => location?.browseable ? path.join(location.root, ...String(file.subfolder || '').split(/[\\/]/).filter(Boolean), file.filename) : null;
+    // Each piece is its own run with the same picture, seed and recipe; the pieces are joined frame-exactly afterwards.
+    const pieces = swapPieces(frames), made = [], resultFile = path.join(work, `${job.id}.result.mp4`);
+    let promptId = '', file = null;
+    for (const [index, piece] of pieces.entries()) {
+      step(job, 'generate', { status: 'running', detail: { piece: index + 1, pieces: pieces.length } });
+      let input = clip;
+      if (pieces.length > 1) {
+        input = path.join(dir, `piece-${index}.mp4`);
+        await execute(ffmpegPath, ['-v', 'error', '-y', '-i', clip, '-vf', `select='between(n\\,${piece.start}\\,${piece.start + piece.frames - 1})',setpts=N/${SWAP_FPS}/TB`, '-frames:v', String(piece.frames), '-an',
+          '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', input]);
+      }
+      const name = pieces.length > 1 ? `awiw_motion_ref_${tag}_p${index}.mp4` : `awiw_motion_ref_${tag}.mp4`;
+      const videoRef = await upload(environment, await fs.readFile(input), name, 'video/mp4');
+      const done = await run(environment, swapWorkflow({ video: videoRef, image: imageRef, models: cat.models, seconds: piece.frames / SWAP_FPS, seed, prefix }), `Motion · ${job.title}${pieces.length > 1 ? ` · ${index + 1}/${pieces.length}` : ''}`, job, signal,
+        // Measured on an RTX 5090 (3 s ≈ 2 min, 12 s ≈ 13 min); the relay reports almost no sampler steps.
+        Math.max(120, piece.frames / SWAP_FPS * 75 - 90));
+      const output = swapOutput(done.outputs); if (!output) throw fail(409, 'The engine finished without a video.');
+      const local = path.join(dir, `made-${index}.mp4`); await fs.writeFile(local, await readOutput(environment, output));
+      made.push({ local, file: output }); if (!index) { promptId = done.promptId; file = output; }
+    }
+    if (made.length === 1) await fs.copyFile(made[0].local, resultFile);
+    else {
+      // The engine's own sound is never used, so only the pictures are joined.
+      await execute(ffmpegPath, ['-v', 'error', '-y', ...made.flatMap(row => ['-i', row.local]), '-filter_complex', `${made.map((_, index) => `[${index}:v]`).join('')}concat=n=${made.length}:v=1:a=0[v]`,
+        '-map', '[v]', '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', resultFile]);
+      // The whole video takes the first piece's place in the output folder; the other pieces' files go.
+      const first = savedOf(file); if (first) await fs.copyFile(resultFile, first).catch(() => {});
+      for (const row of made.slice(1)) { const extra = savedOf(row.file); if (extra) await fs.rm(extra, { force: true }).catch(() => {}); }
+    }
     const shape = await probe(resultFile); job.width = shape.width; job.height = shape.height;
-    job.result = { promptId, file: { filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output' }, frames, seconds: Math.round(frames / SWAP_FPS * 100) / 100, pieces: 1, seed, engine: 'h3-character-swap' };
+    job.result = { promptId, file: { filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output' }, frames, seconds: Math.round(frames / SWAP_FPS * 100) / 100, pieces: pieces.length, seed, engine: 'h3-character-swap' };
     step(job, 'generate', { status: 'done' });
     // The music of the reference goes back on, untouched; the engine's own sound is not used.
-    const location = getOutputLocation ? await getOutputLocation(job.environmentId).catch(() => null) : null;
-    const saved = location?.browseable ? path.join(location.root, ...String(job.result.file.subfolder || '').split(/[\\/]/).filter(Boolean), job.result.file.filename) : null;
+    const saved = savedOf(job.result.file);
     if (job.options.sound && info.audio) {
       step(job, 'sound', { status: 'running' });
       const withSound = path.join(dir, 'sound.mp4');
@@ -553,7 +577,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       try { await make(job, controller.signal); job.status = 'done'; }
       catch (error) { job.status = error.code === 'motion_stopped' ? 'stopped' : 'failed'; job.error = error.message; for (const row of job.steps) if (row.status === 'running') row.status = 'failed'; }
       finally { job.finishedAt = now().toISOString(); running.delete(job.id); save();
-        const tag = job.id.slice(7); await clearInputs(getEnvironment(job.environmentId), [`awiw_motion_base_${tag}.png`, `awiw_motion_scan_${tag}.mp4`, `awiw_motion_ref_${tag}.mp4`]).catch(() => {});
+        const tag = job.id.slice(7); await clearInputs(getEnvironment(job.environmentId), [`awiw_motion_base_${tag}.png`, `awiw_motion_scan_${tag}.mp4`, `awiw_motion_ref_${tag}.mp4`, ...Array.from({ length: 4 }, (_, index) => `awiw_motion_ref_${tag}_p${index}.mp4`)]).catch(() => {});
         // Motion models fill most of the graphics card and system memory; give it back once nothing else of Motion is running.
         if (typeof releaseMemory === 'function' && ![...running.values()].length) await Promise.resolve(releaseMemory(job.environmentId)).catch(() => {}); }
     })();
