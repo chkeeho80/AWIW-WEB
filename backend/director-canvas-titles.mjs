@@ -14,8 +14,9 @@ export const spacedLetters = (text, gap = HAIR) => [...String(text)].map(char =>
 const FULL = "lut=y='clip((val-16)*255/219,0,255)'";
 
 // The filter graph, and the text files it reads. title: '' for none. lines: [{ from, to, text }] in seconds of the video.
-export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '', lines = [] }) {
-  const k = H / 768, texts = [], graph = []; let last = '[0:v]';
+export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '', lines = [], captions = [] }) {
+  // Sized by the shorter side, so a tall (9:16) video keeps its words inside the width.
+  const k = Math.min(W, H) / 768, texts = [], graph = []; let last = '[0:v]';
   if (title) {
     const size = Math.round(72 * k), t0 = 0.9, dur = 4.9, cy = 0.33, bh = even(size * 2.4 + 120 * k), y0 = even(Math.max(0, H * cy - bh * 0.62)), ty = H * cy - y0, top = ty - size * 0.5, bottom = ty + size * 0.5;
     const p = 'clip(T/2.2,0,1)', q = 'clip((T-3.3)/1.6,0,1)', ease = x => `((${x})*(${x})*(3-2*(${x})))`, rise = `clip((${fix(bottom)}-Y)/${fix(bottom - top)},-0.5,1.5)`, n = '(B/255)';
@@ -56,12 +57,21 @@ export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '
       `[vk][lband]overlay=0:${y0}:eof_action=pass[v2]`);
     last = '[v2]';
   }
+  // Spoken lines as short-form captions: plain bold letters with a dark edge, two thirds down a tall picture (above where a
+  // phone app lays its own buttons and title), lower on a wide one. Read in caption.otf.
+  const said = captions.filter(line => line && typeof line.text === 'string' && line.text.trim() && Number.isFinite(line.from) && Number.isFinite(line.to) && line.to > line.from);
+  if (said.length) {
+    const size = Math.round(46 * k), edge = fix(Math.max(2, 4 * k)), y = H > W ? fix(H * 0.68) : fix(H * 0.86);
+    const drawn = said.map((line, index) => { const a = fix(line.from), b = fix(line.to), name = `caption-${index}.txt`; texts.push({ name, text: line.text.trim() });
+      return `drawtext=fontfile=caption.otf:textfile=${name}:fontcolor=white:fontsize=${size}:borderw=${edge}:bordercolor=black@0.85:shadowx=0:shadowy=${fix(2 * k)}:shadowcolor=black@0.4:x=(w-text_w)/2:y=${y}-text_h/2:alpha='if(lt(t,${a}),0,if(lt(t,${a}+0.12),(t-${a})/0.12,if(lt(t,${b}-0.12),1,if(lt(t,${b}),(${b}-t)/0.12,0))))'`; });
+    graph.push(`${last}${drawn.join(',')}[v3]`); last = '[v3]';
+  }
   return { graph: graph.join(';\n'), texts, out: last, any: last !== '[0:v]' };
 }
 // Lays the title and the lines over `input` (a file name inside `work`) and writes `output` (also inside `work`).
-export async function layOver({ ffmpegPath, work, input, output, font, signal, ...what }) {
+export async function layOver({ ffmpegPath, work, input, output, font, captionFont, signal, ...what }) {
   const made = overlayGraph(what); if (!made.any) return false;
-  await copyFile(font, join(work, 'font.otf')); for (const row of made.texts) await writeFile(join(work, row.name), row.text, 'utf8'); await writeFile(join(work, 'graph.txt'), made.graph, 'utf8');
+  await copyFile(font, join(work, 'font.otf')); if (made.texts.some(row => row.name.startsWith('caption-'))) await copyFile(captionFont || font, join(work, 'caption.otf')); for (const row of made.texts) await writeFile(join(work, row.name), row.text, 'utf8'); await writeFile(join(work, 'graph.txt'), made.graph, 'utf8');
   await new Promise((resolve, reject) => { const errors = [];
     const child = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', input, '-filter_complex_script', 'graph.txt', '-map', made.out, '-map', '0:a?', '-c:v', 'libx264', '-crf', '17', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', output], { cwd: work, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal });
     child.stderr.on('data', chunk => { if (errors.length < 64) errors.push(chunk); });

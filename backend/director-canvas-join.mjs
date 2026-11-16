@@ -95,3 +95,46 @@ async function joinToSong({ ffmpegPath, clips, song, output, signal }) {
   catch (error) { if (error?.name === 'AbortError') throw error; throw fail(422, 'These videos could not be joined to the song. ' + String(error?.message || '').replace(/^Film sound could not be prepared\.\s*/, '').slice(-400)); }
   return { width, height, seconds: Number(total.toFixed(2)), clips: info.length, song: true };
 }
+
+// Where the voice is in a clip, for laying its lines under it: FFmpeg's silence detection on the speech band only,
+// so steady room sound below the voice is taken as quiet. The first and the last voiced moment (seconds from `from`);
+// the clip with a little margin when nothing clear is heard.
+export function speechSpan(ffmpegPath, path, { from = 0, seconds, signal } = {}) {
+  return new Promise(resolve => {
+    const whole = { start: Math.min(0.2, seconds / 4), end: Math.max(seconds - 0.2, seconds * 3 / 4) };
+    let child; try { child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-ss', from.toFixed(3), '-t', seconds.toFixed(3), '-i', path, '-vn', '-af', 'highpass=f=200,lowpass=f=3500,silencedetect=n=-32dB:d=0.3', '-f', 'null', '-'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal }); }
+    catch { resolve(whole); return; }
+    const chunks = []; child.stderr.on('data', chunk => { if (chunks.length < 256) chunks.push(chunk); });
+    child.on('error', () => resolve(whole));
+    child.on('close', () => {
+      const text = Buffer.concat(chunks).toString('utf8'), quiet = []; let open = null;
+      for (const match of text.matchAll(/silence_(start|end): (-?\d+(?:\.\d+)?)/g)) { const at = Math.max(0, Number(match[2])); if (match[1] === 'start') open = at; else { quiet.push([open ?? 0, at]); open = null; } }
+      if (open !== null) quiet.push([open, seconds]);
+      const voiced = []; let at = 0; for (const [a, b] of quiet) { if (a - at > 0.15) voiced.push([at, a]); at = Math.max(at, b); } if (seconds - at > 0.15) voiced.push([at, seconds]);
+      resolve(voiced.length && !(voiced.length === 1 && voiced[0][0] === 0 && voiced[0][1] === seconds) ? { start: voiced[0][0], end: voiced[voiced.length - 1][1] } : whole);
+    });
+  });
+}
+
+// The lines of each clip as captions on the joined video's clock: a clip's lines share its voiced span by their length.
+// clips: [{ offset, start, end, lines }] — offset is where the clip begins in the joined video.
+// A line longer than `maxChars` is shown in pieces: at the end of a sentence first, then at a space.
+export function captionPieces(line, maxChars = 16) {
+  const text = String(line).trim(); if (text.length <= maxChars) return text ? [text] : [];
+  const sentences = text.split(/(?<=[.?!~…。])\s+/).filter(Boolean);
+  if (sentences.length > 1) return sentences.flatMap(part => captionPieces(part, maxChars));
+  // Balanced pieces, so a line does not end on one lonely word.
+  const words = text.split(/\s+/), target = text.length / Math.ceil(text.length / maxChars), pieces = []; let piece = '';
+  for (const word of words) { const longer = piece ? piece + ' ' + word : word; if (piece && (longer.length > maxChars || piece.length >= target)) { pieces.push(piece); piece = word; } else piece = longer; }
+  if (piece) pieces.push(piece);
+  return pieces;
+}
+export function dialogueCaptions(clips, { maxChars = 16 } = {}) {
+  const out = [];
+  for (const clip of clips) {
+    const lines = (clip.lines || []).flatMap(line => captionPieces(line, maxChars)); if (!lines.length) continue;
+    const span = Math.max(0.6, clip.end - clip.start), total = lines.reduce((sum, line) => sum + line.length, 0); let at = clip.start;
+    for (const line of lines) { const length = span * line.length / total, from = clip.offset + at, to = clip.offset + at + length; out.push({ from: Number(from.toFixed(2)), to: Number(Math.max(from + 0.5, to).toFixed(2)), text: line }); at += length; }
+  }
+  return out;
+}
