@@ -51,7 +51,7 @@ const WORDS = {
     refSwapHint: '동작·무대·카메라·음악을 이 영상에서 가져와요', chooseBasePerson: '바꿔 넣을 사람의 전신 사진을 골라 주세요', swapLength: '{s}초 ({f}프레임)',
     oSoundSwap: '원본 음악 그대로 쓰기', oSoundSwapHint: '참조 영상의 소리를 결과에 그대로 붙여요',
     x1: '구간 잘라내기', x1n: '{s}초 · 24fps · 원본 소리 포함', x2: '사람 찾고 따라가기', x2n: 'SAM 3.1 · 가장 큰 사람 한 명', x3: '사람 바꾸기', x3n: 'H3 Ref2VA + 사람 바꾸기 LoRA v1.5 · 8스텝 · 구간을 이어 만들기 (H3 Relay)', x4: '원본 소리 붙이기', x4off: '꺼 둠', x4none: '원본에 소리가 없어요',
-    estimateSwap: '{s}초면 <b>약 {m}</b> · 처음 한 번은 모델을 불러오느라 더 걸려요', h3Short: 'H3 사람 바꾸기', nRelay: 'ComfyUI에 H3 Relay 노드가 필요해요', nRelayHelp: '영상 속 사람 바꾸기는 H3 Relay 커스텀 노드로 구간을 이어 만들어요. 설치한 뒤 ComfyUI를 다시 켜면 이 화면이 알아서 준비돼요.', nRelayOpen: 'H3 Relay 페이지 열기', wSoundFailed: '원본 소리를 붙이지 못했어요',
+    estimateSwap: '{s}초면 <b>약 {m}</b> · 처음 한 번은 모델을 불러오느라 더 걸려요', swapSpec: '권장 사양: 그래픽 메모리 32GB (RTX 5090급) · 시스템 메모리 64GB. 만드는 동안 그래픽 메모리를 거의 다 써서, 다른 생성 작업이나 게임은 꺼 두는 게 좋아요.', h3Short: 'H3 사람 바꾸기', nRelay: 'ComfyUI에 H3 Relay 노드가 필요해요', nRelayHelp: '영상 속 사람 바꾸기는 H3 Relay 커스텀 노드로 구간을 이어 만들어요. 설치한 뒤 ComfyUI를 다시 켜면 이 화면이 알아서 준비돼요.', nRelayOpen: 'H3 Relay 페이지 열기', wSoundFailed: '원본 소리를 붙이지 못했어요',
     needInputs: '기본 그림과 참조 영상을 골라 주세요.', stopped: '멈췄어요', failed: '만들지 못했어요', untitled: '새 동작 따라하기', min: '{n}분', minSec: '{m}분 {s}초', secOnly: '{s}초',
   },
   en: {
@@ -93,7 +93,7 @@ const WORDS = {
     refSwapHint: 'Movement, stage, camera and music come from this video', chooseBasePerson: 'Choose a full-body picture of the person to put in', swapLength: '{s} s ({f} frames)',
     oSoundSwap: 'Keep the original music', oSoundSwapHint: "Put the reference video's sound on the result as it is",
     x1: 'Cut the stretch', x1n: '{s} s · 24 fps · with its sound', x2: 'Find and follow the person', x2n: 'SAM 3.1 · the largest person', x3: 'Swap the person', x3n: 'H3 Ref2VA + Character Swap LoRA v1.5 · 8 steps · made in joined windows (H3 Relay)', x4: 'Put the original sound back', x4off: 'Off', x4none: 'The reference has no sound',
-    estimateSwap: '<b>About {m}</b> for {s} s · the first run takes longer while the models load', h3Short: 'H3 swap', nRelay: 'ComfyUI needs the H3 Relay nodes', nRelayHelp: 'Swapping the person makes the video in joined windows with the H3 Relay custom nodes. Install them and restart ComfyUI; this screen gets ready by itself.', nRelayOpen: 'Open H3 Relay', wSoundFailed: 'The original sound could not be put back',
+    estimateSwap: '<b>About {m}</b> for {s} s · the first run takes longer while the models load', swapSpec: 'Recommended: 32 GB graphics memory (RTX 5090 class) and 64 GB system memory. It uses almost all graphics memory while making, so close other generation jobs and games.', h3Short: 'H3 swap', nRelay: 'ComfyUI needs the H3 Relay nodes', nRelayHelp: 'Swapping the person makes the video in joined windows with the H3 Relay custom nodes. Install them and restart ComfyUI; this screen gets ready by itself.', nRelayOpen: 'Open H3 Relay', wSoundFailed: 'The original sound could not be put back',
     needInputs: 'Choose a base picture and a reference video.', stopped: 'Stopped', failed: 'Could not make it', untitled: 'New motion', min: '{n} min', minSec: '{m} min {s} s', secOnly: '{s} s',
   },
 };
@@ -105,7 +105,8 @@ const FRAMING_ORDER = ['closeUp', 'upperBody', 'kneeUp', 'fullBody'];
 
 export function motionPieces(seconds) { const frames = Math.max(CHUNK, Math.round(seconds * FPS)); return Math.max(1, Math.ceil((frames - 7) / STEP)); }
 export function motionFrames(seconds) { const pieces = motionPieces(seconds); return Math.min(Math.max(CHUNK, Math.round(seconds * FPS)), CHUNK + (pieces - 1) * STEP); }
-export function estimateSwapSeconds(seconds) { return Math.round(60 + seconds * 45); }
+// Measured on an RTX 5090: 3 s took 2 min 12 s, 12 s (two H3 Relay windows) took 13 min.
+export function estimateSwapSeconds(seconds) { return Math.round(Math.max(120, seconds * 75 - 90)); }
 export function estimateSeconds(seconds, quality) { return Math.round(25 + motionPieces(seconds) * (quality === 'quality' ? 520 : 105)); }
 const freshDraft = () => ({ engine: 'scail', quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } });
 
@@ -349,7 +350,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (swap) {
       const swapKnown = SWAP_LENGTHS.includes(d.seconds);
       return way + `<div class="cmo-sec"><h4>${esc(tr('engine'))} <span class="cmo-ready ${ready ? '' : 'off'}">${esc(ready ? tr('ready') : tr('notReady'))}</span></h4>
-        <div class="cmo-f"><div class="cmo-inp">${esc(tr('swapEngine'))}</div></div>${!ready && cat?.reason ? `<p class="cmo-muted">${esc(cat.reason)}</p>` : ''}</div>
+        <div class="cmo-f"><div class="cmo-inp">${esc(tr('swapEngine'))}</div></div><p class="cmo-spec">${esc(tr('swapSpec'))}</p>${!ready && cat?.reason ? `<p class="cmo-muted">${esc(cat.reason)}</p>` : ''}</div>
       <div class="cmo-sec"><h4>${esc(tr('sizeTitle'))}</h4>
         <div class="cmo-two"><div class="cmo-f"><label>${esc(tr('length'))}</label><select class="cmo-inp" data-num="seconds">${SWAP_LENGTHS.map(value => `<option value="${value}" ${value === d.seconds ? 'selected' : ''}>${esc(tr('swapLength', { s: value, f: value * FPS }))}</option>`).join('')}${swapKnown ? '' : `<option selected value="${d.seconds}">${esc(tr('swapLength', { s: d.seconds, f: Math.round(d.seconds * FPS) }))}</option>`}</select></div>
           <div class="cmo-f"><label>${esc(tr('fps'))}</label><div class="cmo-inp">24</div></div></div></div>
