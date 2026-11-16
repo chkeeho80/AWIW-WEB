@@ -1292,7 +1292,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     releaseMemory: async id => { await request(env(id), 'free', { method: 'POST', body: { unload_models: true, free_memory: true } }); return { released: true }; },
     environments, workflows, execution, inspection, jobs, runtime: runtime.operations, resources,
     management: management.operations, terminal: terminal.operations,
-    images: imageService, imageEdits: imageEditService, imageHdr, videos: videoService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService, radio: radioService,
+    images: imageService, imageEdits: imageEditService, imageHdr, videos: videoService, motion: motionService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService, radio: radioService,
     mcpComposerAdmission: {
       ...createExternalDirectorNativePins({ assertEnvironment: env, save,
         find: ({ kind, environmentId, requestId }) => state.jobs.find(item => item.mcpComposerRequest === true && item.mcpComposerKind === kind && item.environmentId === environmentId && item.requestId === requestId) }),

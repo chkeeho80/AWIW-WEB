@@ -12,40 +12,40 @@ const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
 const LENGTHS = [3.4, 6.5, 9.7, 12.9, 16.0, 19.2, 22.4, 25.5, 28.7];
 const WORDS = {
   ko: {
-    base: '기본 그림', baseHint: '결과의 얼굴·옷·배경이 이 그림에서 와', ref: '참조 영상', refHint: '여기서는 동작과 표정만 가져와',
-    change: '바꾸기', assets: '자산', computer: '내 컴퓨터', search: '외부 검색', chooseBase: '사람이 크고 또렷하게 나온 그림을 골라 줘', chooseRef: '따라 할 춤이나 동작 영상을 골라 줘',
+    base: '기본 그림', baseHint: '결과의 얼굴·옷·배경이 이 그림에서 와요', ref: '참조 영상', refHint: '여기서는 동작과 표정만 가져와요',
+    change: '바꾸기', assets: '자산', computer: '내 컴퓨터', search: '외부 검색', chooseBase: '사람이 크고 또렷하게 나온 그림을 골라 주세요', chooseRef: '따라 할 춤이나 동작 영상을 골라 주세요',
     source: '출처', framing: '구도', size: '크기', video: '영상', fromAsset: '자산 · {name}', fromComputer: '내 컴퓨터 · {name}',
-    looking: '그림을 살펴보는 중…', lookingRef: '영상을 살펴보는 중…', baseNote: '얼굴이 작게 나온 그림이면 결과가 다른 사람처럼 보일 수 있어.',
+    looking: '그림을 살펴보는 중…', lookingRef: '영상을 살펴보는 중…', baseNote: '얼굴이 작게 나온 그림이면 결과가 다른 사람처럼 보일 수 있어요.',
     closeUp: '얼굴 가까이', upperBody: '상반신', kneeUp: '무릎 위', fullBody: '전신',
     used: '사용 구간 {a} ~ {b}초', sec: '초', wider: '기본 그림보다 넓은 구도 → 자동으로 맞춰 자름',
     sourceLine: '출처 {site} #{id}', uploader: '올린 사람 {name}', page: '원본 페이지',
     result: '결과', resultHint: '왼쪽 참조 · 오른쪽 결과 (나란히 보기)', resultOnlyHint: '결과만 보기', pair: '나란히', single: '결과만', saveAsset: '자산에 저장',
-    savedNote: '결과는 이미 자산 › 영상의 video/Motion 폴더에 저장돼 있어', refCaption: '참조 영상', refCaptionDone: '참조 영상 (자동 처리 후)', resultCaption: '결과 · {s}초 · {t} 걸림',
-    empty: '그림과 영상을 고르고 만들기를 누르면 여기에 결과가 나와', making: '만드는 중… {step}', play: '재생', pause: '일시정지', loop: '반복',
-    steps: '자동 처리', stepsHint: '사람이 하기 힘든 부분만 로컬 AI가 해. {ai} 표시가 붙은 단계야.', localAi: '로컬 AI',
+    savedNote: '결과는 이미 자산 › 영상의 video/Motion 폴더에 저장돼 있어요', refCaption: '참조 영상', refCaptionDone: '참조 영상 (자동 처리 후)', resultCaption: '결과 · {s}초 · {t} 걸림',
+    empty: '그림과 영상을 고르고 만들기를 누르면 여기에 결과가 나와요', making: '만드는 중… {step}', play: '재생', pause: '일시정지', loop: '반복',
+    steps: '자동 처리', stepsHint: '사람이 하기 힘든 부분만 로컬 AI가 해요. {ai} 표시가 붙은 단계예요.', localAi: '로컬 AI',
     s1: '기본 그림 사람 오려내기', s1n: '사람 마스크 {n}개', s2: '얼굴 크기 확인', s2n: '얼굴 높이 {p}% · {v}', enough: '충분', small: '작음',
-    s3: '참조 영상 화면 맞추기', s3fit: '{w}×{h}로 잘라 움직임이 다 들어오게 맞춤 (확대 없이)', s3n: '{from} → {to}로 잘라 기본 그림과 맞춤', s3same: '구도가 비슷해서 사람만 따라가며 잘라', s3off: '꺼 둠', s3follow: ' · 사람을 따라가며 잘라',
-    noOthers: '옆 사람 없음', others: '옆 사람은 빼고 따라 해',
-    s4: '원래 얼굴 지우기', s4n: '{total}프레임 중 {n}프레임에서 찾아 흐림 처리', s4none: '얼굴을 찾지 못해서 그대로 둠',
+    s3: '참조 영상 화면 맞추기', s3fit: '{w}×{h}로 잘라 움직임이 다 들어오게 맞춤 (확대 없이)', s3n: '{from} → {to}로 잘라 기본 그림과 맞춤', s3same: '구도가 비슷해서 사람만 따라가며 잘라요', s3off: '꺼 둠', s3follow: ' · 사람을 따라가며 잘라요',
+    noOthers: '옆 사람 없음', others: '옆 사람은 빼고 따라 해요',
+    s4: '원래 얼굴 지우기', s4n: '{total}프레임 중 {n}프레임에서 찾아 흐림 처리', s4none: '얼굴을 찾지 못해서 그대로 뒀어요',
     s5: '사람 따라가며 구분', s5n: 'SAM3 · {n}명', s6: '영상 만들기', s6n: 'SCAIL-2 · {mode}', fastMode: '속도 모드 6스텝', qualityMode: '품질 모드 40스텝',
-    s7: '이어 붙이기 (긴 구간일 때)', s7n: '3.4초씩 나눠 만들고 끝 5프레임을 겹쳐 이어 붙여', s7many: '{n}조각으로 나눠 만들고 끝 5프레임을 겹쳐 이어 붙여',
-    prompt: 'A young Korean man in a shiny burnt-orange satin suit dances on a city rooftop at golden hour.', hint: '보충 설명 (선택) · 배경과 분위기는 기본 그림에서 오니까 비워둬도 돼',
+    s7: '이어 붙이기 (긴 구간일 때)', s7n: '3.4초씩 나눠 만들고 끝 5프레임을 겹쳐 이어 붙여요', s7many: '{n}조각으로 나눠 만들고 끝 5프레임을 겹쳐 이어 붙여요',
+    prompt: 'A young Korean man in a shiny burnt-orange satin suit dances on a city rooftop at golden hour.', hint: '보충 설명 (선택) · 배경과 분위기는 기본 그림에서 오니까 비워 둬도 돼요',
     make: '만들기', makingShort: '만드는 중…', stop: '멈추기',
     engine: '엔진', ready: 'Ready', notReady: '준비 안 됨', mode: '모드', fast: '속도 (6스텝)', quality: '품질 (40스텝)',
     sizeTitle: '크기', direction: '방향', portrait: '세로', landscape: '가로', width: '너비', height: '높이', length: '길이', fps: 'FPS', frames: '{s}초 ({f}프레임)',
-    auto: '자동 처리', oFrame: '구도 자동 맞추기', oFrameHint: '움직임이 다 들어오게 결과 화면 모양으로 잘라', oFaces: '원래 얼굴 지우기', oFacesHint: '참조 영상 얼굴이 결과에 섞이지 않게',
-    oNeighbors: '옆 사람 빼기', oNeighborsHint: '화면 끝에 걸린 다른 사람을 잘라내', oSound: '참조 영상 소리 넣기', oSoundHint: '원본 음악이나 소리를 결과에 붙여',
+    auto: '자동 처리', oFrame: '구도 자동 맞추기', oFrameHint: '움직임이 다 들어오게 결과 화면 모양으로 잘라요', oFaces: '원래 얼굴 지우기', oFacesHint: '참조 영상 얼굴이 결과에 섞이지 않게',
+    oNeighbors: '옆 사람 빼기', oNeighborsHint: '화면 끝에 걸린 다른 사람을 잘라내요', oSound: '참조 영상 소리 넣기', oSoundHint: '원본 음악이나 소리를 결과에 붙여요',
     estimate: '예상', estimateText: '3.4초 한 컷에 <b>약 {one}</b> · 지금 {s}초 구간이면 {n}컷, <b>약 {m}</b>', save: '저장', format: '형식', folder: '폴더', auto2: '자동 (video/Motion)',
-    pickRef: '참조 영상 고르기', pickBase: '기본 그림 고르기', close: '닫기', searchAssets: '자산에서 찾기', noItems: '찾은 항목이 없어', loading: '불러오는 중…',
+    pickRef: '참조 영상 고르기', pickBase: '기본 그림 고르기', close: '닫기', searchAssets: '자산에서 찾기', noItems: '찾은 항목이 없어요', loading: '불러오는 중…',
     query: '예: hip hop dance', keyNeeded: '키 필요', filter: '로컬 AI로 후보 거르기', vertical: '세로', horizontal: '가로',
-    keyHelp: '{site} 키를 넣으면 앱에서 바로 찾을 수 있어.', keySave: '키 저장', keyGet: '키 받는 곳', business: '{site}는 사업자 요금제에서만 키를 줘서 아직 연결하지 않았어.',
-    footer: '받은 영상은 출처·올린 사람·라이선스와 함께 자산에 저장돼. API가 없는 곳(Mixkit 등)은 <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">사이트 열기</a> → 받아서 "내 컴퓨터" 탭으로.',
-    pickRefHelp: '동작을 따라 할 영상을 골라 줘.', pickBaseHelp: '결과에 나올 사람이 크게 나온 그림을 골라 줘.', searchVideos: '영상 찾기', searchPictures: '그림 찾기', nModels: '동작 따라하기에 필요한 모델이 아직 없어', nModelsHelp: '모델 허브에서 한 번에 받을 수 있어. 받은 뒤 이 화면으로 돌아오면 바로 쓸 수 있어.', nGet: '모델 허브에서 받기 · {size}', nCheck: '다시 확인', nOffline: 'ComfyUI가 꺼져 있어', nOfflineHelp: '동작 따라하기는 ComfyUI로 돌아가. 런처에서 켜면 이 화면이 알아서 준비돼.', nLauncher: '런처 열기', nNodes: 'ComfyUI를 업데이트해야 해', nNodesHelp: '이 ComfyUI에는 SCAIL-2와 SAM3 영상 추적 기본 노드가 없어: {nodes}', nUpdate: 'ComfyUI 업데이트 열기', nJudge: '3D·그래픽·실루엣 구분은 선택 모델(Gemma 4 E4B · {size})이 있어야 돼. 없으면 사람 수와 몸 크기만 봐.', nJudgeGet: '받기', takes: '결과 기록', takesHint: '이 작업에서 만든 결과 {n}개 · 눌러서 다시 보기', takeLine: '{s}초 · {mode}', fastShort: '속도', qualityShort: '품질', removeTake: '목록에서 빼기 (자산 › 영상에는 그대로 남아)', takeRunning: '만드는 중', takeFailed: '실패', takeStopped: '멈춤', useSettings: '이 설정 다시 쓰기', settingsBack: '이 결과를 만든 그림·영상·설정을 다시 불러왔어', usePicture: '이 그림 쓰기', uploading: '올리는 중…', use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 줘',
+    keyHelp: '{site} 키를 넣으면 앱에서 바로 찾을 수 있어요.', keySave: '키 저장', keyGet: '키 받는 곳', business: '{site}는 사업자 요금제에서만 키를 줘서 아직 연결하지 않았어요.',
+    footer: '받은 영상은 출처·올린 사람·라이선스와 함께 자산에 저장돼요. API가 없는 곳(Mixkit 등)은 <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">사이트 열기</a> → 받아서 "내 컴퓨터"에서 고르세요.',
+    pickRefHelp: '동작을 따라 할 영상을 골라 주세요.', pickBaseHelp: '결과에 나올 사람이 크게 나온 그림을 골라 주세요.', searchVideos: '영상 찾기', searchPictures: '그림 찾기', nModels: '동작 따라하기에 필요한 모델이 아직 없어요', nModelsHelp: '모델 허브에서 한 번에 받을 수 있어요. 받은 뒤 이 화면으로 돌아오면 바로 쓸 수 있어요.', nGet: '모델 허브에서 받기 · {size}', nCheck: '다시 확인', nOffline: 'ComfyUI가 꺼져 있어요', nOfflineHelp: '동작 따라하기는 ComfyUI로 돌아가요. 런처에서 켜면 이 화면이 알아서 준비돼요.', nLauncher: '런처 열기', nNodes: 'ComfyUI를 업데이트해야 해요', nNodesHelp: '이 ComfyUI에는 SCAIL-2와 SAM3 영상 추적 기본 노드가 없어요: {nodes}', nUpdate: 'ComfyUI 업데이트 열기', nJudge: '3D·그래픽·실루엣 구분은 선택 모델(Gemma 4 E4B · {size})이 있어야 해요. 없으면 사람 수와 몸 크기만 봐요.', nJudgeGet: '받기', takes: '결과 기록', takesHint: '이 작업에서 만든 결과 {n}개 · 눌러서 다시 보기', takeLine: '{s}초 · {mode}', fastShort: '속도', qualityShort: '품질', removeTake: '목록에서 빼기 (자산 › 영상에는 그대로 남아요)', takeRunning: '만드는 중', takeFailed: '실패', takeStopped: '멈춤', useSettings: '이 설정 다시 쓰기', settingsBack: '이 결과를 만든 그림·영상·설정을 다시 불러왔어요', usePicture: '이 그림 쓰기', uploading: '올리는 중…', use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 주세요',
     bSolo: '사람 1명', bGroup: '여러 명', bFull: '전신', bPart: '몸 일부', bFar: '사람이 멀리 있음', bFace: '얼굴 보임', bNoPerson: '사람 없음', bAi: 'AI 생성 영상', bCg: '3D 캐릭터',
     bGraphic: '그래픽 효과 (사람 아님)', bSilhouette: '실루엣 (얼굴 없음)', bSide: '옆모습', bBack: '뒷모습', bFixed: '고정 카메라', bMoving: '카메라 움직임', bDance: '춤', bLong: '4초 이상', bShort: '짧음',
-    faceGood: '얼굴 크기 충분', faceSmall: '얼굴이 작아서 다른 사람처럼 나올 수 있어', noFace: '얼굴을 찾지 못했어', maskReady: '사람 1명 · 마스크 완료',
-    wNoPersonInBase: '기본 그림에서 사람을 찾지 못했어', wNoPersonInReference: '참조 영상에서 사람을 찾지 못했어', wFaceSmall: '기본 그림 얼굴이 작아', wFaceBlurFailed: '얼굴 흐리기를 하지 못했어',
-    needInputs: '기본 그림과 참조 영상을 골라 줘.', stopped: '멈췄어', failed: '만들지 못했어', untitled: '새 동작 따라하기', min: '{n}분', minSec: '{m}분 {s}초', secOnly: '{s}초',
+    faceGood: '얼굴 크기 충분', faceSmall: '얼굴이 작아서 다른 사람처럼 나올 수 있어요', noFace: '얼굴을 찾지 못했어요', maskReady: '사람 1명 · 마스크 완료',
+    wNoPersonInBase: '기본 그림에서 사람을 찾지 못했어요', wNoPersonInReference: '참조 영상에서 사람을 찾지 못했어요', wFaceSmall: '기본 그림 얼굴이 작아요', wFaceBlurFailed: '얼굴 흐리기를 하지 못했어요',
+    needInputs: '기본 그림과 참조 영상을 골라 주세요.', stopped: '멈췄어요', failed: '만들지 못했어요', untitled: '새 동작 따라하기', min: '{n}분', minSec: '{m}분 {s}초', secOnly: '{s}초',
   },
   en: {
     base: 'Base picture', baseHint: 'Face, clothes and place come from this picture', ref: 'Reference video', refHint: 'Only the motion and expression come from here',
@@ -105,7 +105,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
 
   // --- works: the same tabs, rename and duplicate as the other Create screens ------------------------------------------
   const settled = value => value && !value.loading && !value.error ? value : null;
-  const snapshot = () => JSON.parse(JSON.stringify({ draft: state.draft, base: state.base, ref: state.ref, look: settled(state.look), refLook: settled(state.refLook), jobId: state.job?.id || '', jobIds: state.takes.map(take => take.id), view: state.view }));
+  const snapshot = () => JSON.parse(JSON.stringify({ draft: state.draft, base: state.base, ref: state.ref, look: settled(state.look), refLook: settled(state.refLook), jobId: state.job?.id || '', resultAssetId: (state.job?.result?.assetId ? state.job : state.takes.find(take => take.result?.assetId))?.result?.assetId || '', jobIds: state.takes.map(take => take.id), view: state.view }));
   async function applySnapshot(value = {}) {
     clearTimeout(timer);
     state.draft = { ...freshDraft(), ...(value.draft || {}), options: { ...freshDraft().options, ...(value.draft?.options || {}) } };
@@ -543,7 +543,24 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   }
   function onPointer(event) { if (event.button === 0 && event.target.closest('[data-strip]')) stripPointer(event); }
 
+  // Assets › "Follow a movement": a picture becomes the person, a video the movement, in the work that is open here.
+  let pending = null;
+  async function takePending() {
+    if (!pending || !host || !state.env || !workSession.hasCurrent()) return;
+    const value = pending; pending = null;
+    // A work that already has results keeps them as they are: what is sent starts a work of its own.
+    if (state.takes.length) await workSession.createWork({ snapshot: { draft: freshDraft() } });
+    try { await fromAsset(value.role, value); edited(); } catch (error) { toast(error.message, 'error'); }
+  }
+
   return {
+    openAsset(value) {
+      const assetId = typeof value?.assetId === 'string' ? value.assetId : '';
+      if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(assetId)) return false;
+      pending = { assetId, name: value.name, asset: value.asset, role: value.mediaType === 'video' ? 'ref' : 'base' };
+      if (host) void takePending(); else navigate('composer', 'motion');
+      return true;
+    },
     async mount(element, options = {}) {
       host = element; controller = new AbortController(); lastHtml = {}; host.innerHTML = '';
       for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer]]) host.addEventListener(name, fn);
@@ -559,6 +576,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
         else await workSession.createWork({ snapshot: { draft: freshDraft() }, transient: true });
       }
       paint();
+      await takePending();
     },
     unmount() {
       clearTimeout(timer); clearTimeout(catalogTimer); controller?.abort();

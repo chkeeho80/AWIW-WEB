@@ -11,7 +11,7 @@ const text = (value, limit = 240) => typeof value === 'string' ? value.slice(0, 
 const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 const copy = value => structuredClone(value);
 const visible = row => row && identifier(row.id) && !row.deletedAt && !row.purgedAt && !row.trashed && !row.archived;
-const workKinds = ['image', 'music', 'voice', 'ai-influencer'];
+const workKinds = ['image', 'music', 'voice', 'ai-influencer', 'motion'];
 const limits = { assets: 9, works: 5, jobs: 3, featured: 6 };
 
 export const homeDashboardTimestamp = row => Math.max(0, ...['updatedAt', 'savedAt', 'createdAt', 'modified'].map(key => Date.parse(row?.[key]) || 0));
@@ -23,7 +23,10 @@ function workProjection(row, kind) {
   const snapshot = row.snapshot || {}, draft = snapshot.draft || {};
   const route = kind === 'film' ? 'director/film' : kind === 'ai-influencer' ? 'director/ai-influencer' : kind === 'character' ? 'composer/character-studio' : kind === 'image' && snapshot.editorVisible ? 'edit/image' : 'composer/' + kind;
   const parameter = kind === 'video' || kind === 'film' ? 'project' : kind === 'character' ? 'characterId' : 'work';
-  const projected = kind === 'video' ? videoRecentWorkItem(row) : kind === 'image' && !row.preview ? imageRecentWorkItem(row) : row;
+  // A Motion work shows the take it has open (or its newest finished one), as registered in Assets.
+  const motionAsset = kind === 'motion' ? [snapshot.resultAssetId].find(identifier) : null;
+  const projected = kind === 'video' ? videoRecentWorkItem(row) : kind === 'image' && !row.preview ? imageRecentWorkItem(row)
+    : motionAsset ? { ...row, preview: { type: 'image', src: assetThumbnail(motionAsset), assetId: motionAsset } } : row;
   const preview = projected.preview;
   const safePreview = ['image', 'video', 'audio'].includes(preview?.type) && mediaUrl(preview.src)
     ? { type: preview.type, src: mediaUrl(preview.src), poster: mediaUrl(preview.poster), ...(identifier(preview.assetId) ? { assetId: preview.assetId } : {}) }
@@ -35,7 +38,7 @@ function workProjection(row, kind) {
     previewStatus: safePreview ? 'ready' : text(projected.previewStatus, 30) || 'no-result',
     ...(thumbnailAssetId ? { thumbnailAssetId } : {}),
     prompt: text(draft.positive || draft.prompt || snapshot.positive || snapshot.prompt || row.workSummary),
-    model: text(draft.modelName || draft.model || draft.recipeId || snapshot.recipeId || snapshot.modelId, 160),
+    model: kind === 'motion' ? 'SCAIL-2' : text(draft.modelName || draft.model || draft.recipeId || snapshot.recipeId || snapshot.modelId, 160),
     width: number(draft.width), height: number(draft.height), duration: number(draft.duration),
   };
 }
@@ -74,7 +77,7 @@ export function homeDashboardDomains({ works = [], counts = {}, characters = [],
   const domain = (kinds, count) => ({ latestWork: works.find(row => kinds.includes(row.kind)) || null, count: number(count) });
   const selectedCharacter = works.find(row => row.kind === 'character'), character = characters.find(row => row.id === selectedCharacter?.id);
   return {
-    image: domain(['image'], counts.image), video: domain(['video'], counts.video),
+    image: domain(['image'], counts.image), video: domain(['video', 'motion'], number(counts.video) !== null ? counts.video + (number(counts.motion) || 0) : null),
     sound: domain(['music', 'voice'], number(counts.music) !== null && number(counts.voice) !== null ? counts.music + counts.voice : null),
     character: { ...domain(['character'], characterTotal), approvedCount: number(character?.approvedCount), totalViews: 7 },
     direct: domain(['film', 'ai-influencer'], number(counts.film) !== null && number(counts['ai-influencer']) !== null ? counts.film + counts['ai-influencer'] : null),

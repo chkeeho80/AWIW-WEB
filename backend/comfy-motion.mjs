@@ -634,7 +634,11 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     }
     throw fail(405, 'This motion action does not support that method.');
   }
-  return { catalog, start, handle, list: environmentId => jobs.filter(row => row.environmentId === environmentId).map(view),
+  // For other owners in the app (the Director canvas): the same jobs, read, stopped and their result file.
+  const get = async (environmentId, id) => { await ready; return view(find(environmentId, id)); };
+  const stop = async (environmentId, id) => { await ready; const job = find(environmentId, id); running.get(job.id)?.abort(); return view(job); };
+  const file = async (environmentId, id) => { await ready; const job = find(environmentId, id); if (!job.result) throw fail(404, 'This video is not ready.'); return fs.readFile(path.join(work, `${job.id}.result.mp4`)); };
+  return { catalog, start, get, stop, file, handle, list: environmentId => jobs.filter(row => row.environmentId === environmentId).map(view),
     busy: environmentId => [...running.keys()].some(id => jobs.find(row => row.id === id)?.environmentId === environmentId),
     async close() { closed = true; for (const controller of running.values()) controller.abort(); await saving; } };
 }

@@ -21,6 +21,7 @@ export function describeSavedWork(kind,value={}) {
   else if(kind==='voice')summary=snapshot.mode==='stt'?snapshot.transcript||snapshot.source?.name:draft.text;
   else if(kind==='ai-influencer')summary=[draft.location,draft.action,draft.dialogue].filter(Boolean).join(' · ');
   else if(kind==='video')summary=draft.prompt||snapshot.description;
+  else if(kind==='motion')summary=[snapshot.base?.name,snapshot.ref?.name].filter(Boolean).join(' → ');
   else if(kind==='prompt')summary=snapshot.text||snapshot.manualText||snapshot.positivePrompt||snapshot.prompt||snapshot.finalText||snapshot.idea;
   const dimensionsSource=editing?editor.source||{}:draft;
   const dimensions=Number(dimensionsSource.width)>0&&Number(dimensionsSource.height)>0?`${dimensionsSource.width} × ${dimensionsSource.height}`:'';
@@ -28,7 +29,7 @@ export function describeSavedWork(kind,value={}) {
   const promptFormat=kind==='prompt'&&snapshot.authoring_format?workText(snapshot.authoring_format==='tags'?'tagsFormat':'naturalFormat'):'';
   const promptStage=kind==='prompt'&&snapshot.savedView?workText(snapshot.savedView==='final'?'finalStage':'draftStage'):'';
   const metadata=[mode,kind==='voice'?(snapshot.mode==='stt'?'STT':'TTS'):'',model,promptFormat,promptStage,dimensions,duration>0?workText('durationSeconds',{seconds:Math.round(duration*10)/10}):''].filter(Boolean).join(' · ');
-  return {icon:kind==='music'||kind==='radio'||kind==='voice'?'music':kind==='video'||kind==='ai-influencer'?'video':kind==='prompt'?'file':'image',metadata:short(metadata,180),summary:short(summary),searchText:text(summary).slice(0,65536)};
+  return {icon:kind==='music'||kind==='radio'||kind==='voice'?'music':kind==='video'||kind==='ai-influencer'||kind==='motion'?'video':kind==='prompt'?'file':'image',metadata:short(metadata,180),summary:short(summary),searchText:text(summary).slice(0,65536)};
 }
 
 export function savedWorkMatches(kind,value,query='') {
