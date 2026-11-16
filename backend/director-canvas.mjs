@@ -278,7 +278,7 @@ export function canvasRequest(board, nodeId) {
   const clothes = people.map((person, index) => person.wear ? `${called(person, index)} wears ${person.wear.replace(/[.\s]+$/, '')}.` : '').filter(Boolean).join(' ');
   // A joining card is told where each wired video sits in a song (its "at") and how long it was made.
   const clips = node.mode === 'join' ? inputs.filter(row => row.kind === 'video' && canvasMedia(board, row)) : [];
-  return { node, prompt, clothes: clothes ? 'Clothes, unless the words above say otherwise: ' + clothes + canvasKeptLength(people.map(person => person.wear || '').join('. ')) : '', pictures: having('image'), videos: having('video'), sounds: having('audio'), people, timed: clips.map(row => row.at), leads: clips.map(row => Number.isInteger(row.skip) ? row.skip : board.results?.[row.id]?.lead || 0), moves: clips.map(row => row.move === 'out' || row.move === 'in' ? row.move : ''), mutes: clips.map(row => row.mute === true), spoken: clips.map(row => spokenLines(row.prompt || '')), lengths: clips.map(row => row.seconds || 5), waiting: held.filter(item => !item).length + inputs.filter(row => row.kind === 'character' && !row.pictures.length).length };
+  return { node, prompt, clothes: clothes ? 'Clothes, unless the words above say otherwise: ' + clothes + canvasKeptLength(people.map(person => person.wear || '').join('. ')) : '', pictures: having('image'), videos: having('video'), sounds: having('audio'), people, timed: clips.map(row => row.at), leads: clips.map(row => Number.isInteger(row.skip) ? row.skip : board.results?.[row.id]?.lead || 0), moves: clips.map(row => row.move === 'out' || row.move === 'in' ? row.move : ''), mutes: clips.map(row => row.mute === true), castIds: [...new Set(cast.map(row => row.characterId).filter(id => typeof id === 'string' && id))], spoken: clips.map(row => spokenLines(row.prompt || '')), lengths: clips.map(row => row.seconds || 5), waiting: held.filter(item => !item).length + inputs.filter(row => row.kind === 'character' && !row.pictures.length).length };
 }
 const tagList = (from, count) => Array.from({ length: count }, (_, index) => `<Image ${from + index}>`).join(' and ');
 // A video prompt names the wired pictures, because the model only uses a picture it is told about.
@@ -355,11 +355,12 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
         ...(node.kind === 'text' || node.kind === 'character' ? {} : { state: result ? STATE[result.status] : held ? 'holds' : node.kind === 'audio' && node.mode !== 'music' && node.voiceId ? 'ready (a recorded voice: a video can use it without a line being made here)' : 'empty', ...(node.assetId ? { libraryAssetId: node.assetId } : {}), ...(result?.error ? { error: result.error } : {}), ...(result?.took ? { tookSeconds: result.took } : {}),
           ...(node.kind === 'video' && node.hold ? { hold: true } : {}), ...(node.kind === 'video' && node.ends ? { ends: true } : {}), ...(node.intent ? { intent: node.intent } : {}), ...(result?.check?.sees ? { seen: result.check.sees } : {}), ...(node.kind === 'video' && node.sing && Number.isFinite(result?.sungAt) && Math.abs(result.sungAt - node.at) > .08 ? { movedSinceMade: `made at ${result.sungAt}s of the song, now stands at ${node.at}s: its mouth follows the wrong stretch — make it again` } : {}), ...(result?.again ? { madeAgain: result.again } : {}), ...(result?.earlier ? { earlierTake: true } : {}), ...(result?.check ? { looked: result.check.ok ? 'fine' : 'off', ...(result.check.note ? { lookedNote: result.check.note } : {}) } : {}),
           ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}), ...(result?.flicker > FLICKER ? { flickers: 'measured: the brightness of a large part of the picture goes up and down from frame to frame' } : {}),
+          ...(result?.face ? { faceLikeness: Number.isFinite(result.face.score) ? `${result.face.score} (0–1 against the character's representative face; 0.60+ same person, under 0.45 drifted: make it again)` : 'no face found' } : {}),
           ...(result?.sound ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}) }) }; }),
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
 
-export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
@@ -933,6 +934,9 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     await update(job.boardId, next => { next.results[job.nodeId] = { status: 'running', startedAt: job.startedAt, ...(again ? { again } : {}) }; });
     const made = await ({ image: makePicture, video: makeVideo, audio: makeSound })[request.node.kind](board, request, job);
     await update(job.boardId, next => { noted(next, job); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'done', ...made, ...(again ? { again } : {}), took: Math.round((Date.now() - started) / 1000), at: stamp() }; });
+    // A picture made with one character is held against that character's representative face (the Character menu's face
+    // comparison), so a face that drifted away is seen on the card before anything is made from it.
+    if (request.node.kind === 'image' && request.castIds.length === 1 && typeof faceScoreImages === 'function' && made.promptId) await likeness(job.boardId, job.nodeId, request.castIds[0], made).catch(() => {});
     // A song that was just made is put on the clock at once: whoever cuts pictures to it needs its length, bars and lines.
     if (request.node.kind === 'audio' && request.node.mode === 'music') await measure(job.boardId, job.nodeId, job.controller.signal).catch(() => {});
   }
@@ -947,6 +951,13 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       catch (error) { if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, job); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
       finally { active = null; }
     }
+  }
+  // How alike the face in a made picture is to the character's representative face: { score, faces } on its result, or nothing.
+  async function likeness(boardId, nodeId, characterId, made) {
+    const bytes = await readOutput(owned(boardId).environmentId, made.promptId, made.index ?? 0); if (!Buffer.isBuffer(bytes)) return;
+    const row = (await faceScoreImages(characterId, [{ id: nodeId, buffer: bytes }]))?.items?.[0];
+    const face = row?.status === 'ready' && Number.isFinite(row.score) ? { score: Math.round(row.score * 100) / 100, faces: row.faceCount || 0 } : row?.status === 'no-face' || row?.faceCount === 0 ? { score: null, faces: 0 } : null;
+    if (face) await update(boardId, next => { const value = next.results[nodeId]; if (value?.status === 'done' && value.promptId === made.promptId) value.face = face; });
   }
   async function run(id, body) {
     let nodeId = plain(body) && body.nodeId; const cast = owned(id).nodes.find(row => row.id === nodeId);

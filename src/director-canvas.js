@@ -251,9 +251,16 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const box = lane.getBoundingClientRect(); void playSong(node, Math.max(0, Math.min(item.seconds - .05, (event.clientX - box.left) / box.width * item.seconds))); }
 
   // --- cards ------------------------------------------------------------------
+  // How alike the face in a made picture is to its character's representative face (0–1): green from .6, amber from .45.
+  function likenessBadge(value) {
+    const face = value?.status === 'done' ? value.face : null; if (!face) return '';
+    if (!Number.isFinite(face.score)) return `<span class="dc-face dc-face-none" title="${esc(tr('faceNoneHint'))}">${esc(tr('faceNone'))}</span>`;
+    const level = face.score >= 0.6 ? 'good' : face.score >= 0.45 ? 'mid' : 'low';
+    return `<span class="dc-face dc-face-${level}" title="${esc(tr('faceHint'))}">${esc(tr('face', { n: face.score.toFixed(2) }))}</span>`;
+  }
   function nodeInner(node, single) {
     const shown = node.kind === 'text' ? null : media(node), value = result(node), size = node.size || shown?.size;
-    const head = `<div class="dc-head"><span class="dc-ico">${ICON[node.kind]}</span><span class="dc-title" data-dc-title>${esc(titleOf(node))}</span>${size ? `<span class="dc-size">${size[0]} × ${size[1]}</span>` : ''}</div>`;
+    const head = `<div class="dc-head"><span class="dc-ico">${ICON[node.kind]}</span><span class="dc-title" data-dc-title>${esc(titleOf(node))}</span>${likenessBadge(value)}${size ? `<span class="dc-size">${size[0]} × ${size[1]}</span>` : ''}</div>`;
     let body;
     // A character that already has its face stays in view while one more picture of them is made.
     const person = node.kind === 'character' && !node.casting, wait = working(node) && !person ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></div>` : '';
@@ -302,7 +309,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const node of s.board.nodes) { keep.add(node.id); let el = els.get(node.id);
       if (!el) { el = doc().createElement('div'); el.dataset.id = node.id; holder.append(el); els.set(node.id, el); }
       const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
-      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, (value?.views || []).length, (node.pictures || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, value?.cut, node.at, node.sing, node.intent, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).map(line => [line.from, line.to]), cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
+      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, value?.face?.score, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, (value?.views || []).length, (node.pictures || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, value?.cut, node.at, node.sing, node.intent, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).map(line => [line.from, line.to]), cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
       // The card takes its place and width first: a text is measured at the width it is really shown at.
       el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
       el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px'; el.hidden = tucked(node);
@@ -425,7 +432,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
     const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && (!holds(node) || node.kind === 'character') && !s.ai?.cardIds.includes(node.id);
     if (!show) { bar.hidden = true; barKey = ''; return; }
-    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, node.ratio, node.recipeId, node.models, node.spread, node.seconds, node.start, node.mode, node.engine, node.pace, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.ends, node.skip, node.move, node.mute, (s.board.wires || []).filter(wire => wire.from === node.id).map(wire => wire.to).join(), node.inherit, node.view, value?.earlier, node.titled, node.subtitled, s.symptoms?.id === node.id ? [...s.symptoms.ids].join() : '', keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video')]);
+    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, value?.face?.score, node.ratio, node.recipeId, node.models, node.spread, node.seconds, node.start, node.mode, node.engine, node.pace, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.ends, node.skip, node.move, node.mute, (s.board.wires || []).filter(wire => wire.from === node.id).map(wire => wire.to).join(), node.inherit, node.view, value?.earlier, node.titled, node.subtitled, s.symptoms?.id === node.id ? [...s.symptoms.ids].join() : '', keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video')]);
     if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; }
   function paintTools() { const tool = host?.querySelector('[data-dc-tool]'); if (!tool) return;
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }

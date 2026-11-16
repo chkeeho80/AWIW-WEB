@@ -185,6 +185,22 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
   }
   // Any saved pictures held against the Character's representative face — a new reference view before it is approved, or a
   // picture made with the Character elsewhere — so the most alike can be kept. Nothing about the Character is changed.
+  // Pictures that are not saved in the library yet (a Director canvas card, say), given as bytes, held against the
+  // Character's representative face the same way. Nothing is stored; at most eight at a time.
+  async function scoreImages({ characterId: raw, images } = {}) {
+    const characterId = characterInput({ characterId: raw }), rows = (Array.isArray(images) ? images : []).filter(row => row && typeof row.id === 'string' && Buffer.isBuffer(row.buffer) && row.buffer.length && row.buffer.length <= MAX_IMAGE_BYTES).slice(0, 8);
+    if (!rows.length) throw fail(400, 'Give up to eight pictures to compare.'); open();
+    const meta = await metadata(characterId), state = await runtimeStatus(); if (meta.needsRepresentative || !meta.canonicalId) throw fail(409, 'Choose this Character\'s representative face first.');
+    if (!state.ready) throw fail(503, 'Face comparison is not ready. Prepare it in the Character menu first.');
+    let directory;
+    try { directory = await temporaryDirectory(); const anchorPath = path.join(directory, 'anchor.image'), anchor = await gallery.readImageForEdit(meta.canonicalId, { original:true });
+      if (!Buffer.isBuffer(anchor?.buffer) || !anchor.buffer.length) throw fail(409, 'A picture could not be read.'); await fs.writeFile(anchorPath, anchor.buffer, { flag:'wx', mode:0o600 });
+      const list = []; for (const [index, row] of rows.entries()) { const filename = path.join(directory, `target-${index}.image`); await fs.writeFile(filename, row.buffer, { flag:'wx', mode:0o600 }); list.push({ id: row.id, path: filename }); }
+      const result = await runtime.compare({ anchorPath, images: list }), anchorState = workerStatus(result.anchor?.status), found = new Map((result.items || []).map(row => [row.id, row]));
+      return { characterId, items: rows.map(({ id }) => { const row = found.get(id), status = anchorStatus(anchorState) || workerStatus(row?.status), cosine = status === 'ready' ? finiteScore(row?.cosine) : null;
+        return { id, status: status === 'ready' && cosine === null ? 'error' : status, score: cosine, faceCount: Number.isSafeInteger(row?.faceCount) ? row.faceCount : 0 }; }) }; }
+    finally { await discard(directory); }
+  }
   async function score(value) {
     input(value, ['characterId', 'assetIds']); const characterId = characterInput({ characterId: value.characterId }), ids = [...new Set(Array.isArray(value.assetIds) ? value.assetIds : [])].filter(id => typeof id === 'string' && ID.test(id)).slice(0, 8);
     if (!ids.length) throw fail(400, 'Choose up to eight saved pictures to compare.'); open();
@@ -263,7 +279,7 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
     if (preparing || state.state === 'preparing') jobs.push({ id:'character-face-prepare', action:'character-face-prepare', status:'running', titleEn:'Preparing face comparison', titleKo:'얼굴 비교 준비' });
     return jobs;
   }
-  return { read, analyze, prepare, score, body: bodyCompare, backJudge, activityJobs, async activeCount() { return (await activityJobs()).length; }, async busy() { return (await activityJobs()).length > 0; },
+  return { read, analyze, prepare, score, scoreImages, body: bodyCompare, backJudge, activityJobs, async activeCount() { return (await activityJobs()).length; }, async busy() { return (await activityJobs()).length > 0; },
     async handle({ method, path:route, query = {}, body = {} } = {}) {
       if (!/^\/api\/character-studio\/face-similarity(?:\/(?:analyze|prepare|score|body|back-judge))?$/.test(route || '')) return null;
       if (route.endsWith('/back-judge')) { if (method !== 'POST') throw fail(405, 'Use POST to judge back views.'); return { data:await backJudge(body) }; }

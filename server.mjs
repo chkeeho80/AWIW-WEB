@@ -484,6 +484,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       for(let at=0;at<assetIds.length;at+=200){const lot=assetIds.slice(at,at+200);try{await send(lot);}catch{for(const id of lot)if(!done.includes(id))await send([id]).catch(()=>{});}}return done;},
     // How alike a picture's face is to a Character's chosen face (Character face comparison): the canvas keeps the most alike of a few tries.
     faceScore:async(characterId,assetIds)=>(await characterFaceSimilarity.score({characterId,assetIds}))?.items||[],
+    faceScoreImages:async(characterId,images)=>characterFaceSimilarity.scoreImages({characterId,images}),
     // A back view, looked at by the signed-in AI beside the view it was turned from (Character face comparison's back-view check).
     backJudge:async value=>characterFaceSimilarity.backJudge(value),
     keepVideo:async(source,name)=>{const fsp=await import('node:fs/promises'),folder=resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Director');await fsp.mkdir(folder,{recursive:true});
