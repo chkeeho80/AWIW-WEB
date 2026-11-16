@@ -54,7 +54,7 @@ export function cameraMove(move, seconds, width, height, fps) {
   const frames = Math.max(1, Math.round(seconds * fps)), ease = `(1-cos(PI*min(on/${frames},1)))/2`, z = move === 'out' ? `1.6-0.6*${ease}` : `1+0.6*${ease}`;
   return `scale=${width * 2}:${height * 2}:flags=lanczos,zoompan=z='${z}':x='iw/2-iw/zoom/2':y='(ih-ih/zoom)*0.2':d=1:s=${width}x${height}:fps=${fps},setpts=N/${fps}/TB,`;
 }
-export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, song = null, seams = false, skips = [], moves = [] }) {
+export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, song = null, seams = false, skips = [], moves = [], mutes = [] }) {
   if (song) return joinToSong({ ffmpegPath, clips, song, output, signal });
   const info = [];
   for (const path of clips) { const item = await probeClip(ffmpegPath, path, { signal }); if (!item.width || !item.height || !(item.seconds > 0)) throw fail(422, 'One of the wired videos could not be read.'); info.push(item); }
@@ -67,7 +67,7 @@ export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, 
   const inputs = [], filters = [], parts = [];
   for (const [index, item] of info.entries()) { inputs.push('-i', clips[index]); const seconds = plays[index], lead = leads[index], cut = lead > 0 || seconds < item.seconds - 0.001, from = lead > 0 ? `start=${lead.toFixed(3)}:` : '';
     filters.push(`[${index}:v]${cut ? `trim=${from}duration=${seconds.toFixed(3)},setpts=PTS-STARTPTS,` : ''}${cameraMove(moves[index], seconds, width, height, fps)}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`,
-      item.audio ? `[${index}:a]${cut ? `atrim=${from}duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, seconds - 0.03).toFixed(3)}:d=0.03[a${index}]`
+      item.audio && mutes[index] !== true ? `[${index}:a]${cut ? `atrim=${from}duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, seconds - 0.03).toFixed(3)}:d=0.03[a${index}]`
         : `anullsrc=r=48000:cl=stereo,atrim=duration=${seconds.toFixed(3)}[a${index}]`);
     parts.push(`[v${index}][a${index}]`); }
   filters.push(`${parts.join('')}concat=n=${info.length}:v=1:a=1[v][${beds.length ? 'clips' : 'a'}]`);
