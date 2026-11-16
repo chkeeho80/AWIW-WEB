@@ -1,7 +1,8 @@
-import {videoEditFieldValue,videoEditMediaUrl,videoEditCaptionCues,videoEditRenderFingerprint} from './edit-video-state.js';
+import {videoEditFieldValue,videoEditMediaUrl,videoEditCaptionCues,videoEditRenderFingerprint,videoEditResultDimensionsMatch} from './edit-video-state.js';
 import {workEscape as esc} from './composer-workbar.js';
 import {renderComposerIconButton} from './composer-controls.js';
 import {renderIcon} from './icons.js';
+import {videoUpscaleOutputSize} from './video-upscale-size.js';
 import {t} from './i18n.js';
 import './locales/edit-video.js';
 
@@ -50,8 +51,9 @@ export function renderVideoEditOutputSummary(state){
   if(value.colorTransform||value.color.brightness!==0||value.color.contrast!==1||value.color.saturation!==1||value.color.gamma!==1)applied.push(tr('colorTool'));
   if(source.hasAudio&&(value.audio.muted||value.audio.gainDb||value.audio.fadeIn||value.audio.fadeOut))applied.push(tr('audio'));
   if(value.upscale?.enabled)applied.push(tr('upscale'));
-  const current=state.jobSettings===videoEditRenderFingerprint({sourceId:state.work?.sourceId,settings:value});
-  const outputSize=value.upscale?.enabled&&value.upscale.target==='4k'?'3840 × 2160':`${width*scale} × ${height*scale}`;
+  const current=state.jobSettings===videoEditRenderFingerprint({sourceId:state.work?.sourceId,settings:value})&&videoEditResultDimensionsMatch(state);
+  const output=value.upscale?.enabled?videoUpscaleOutputSize({width,height},value.upscale.target):{width:width*scale,height:height*scale};
+  const outputSize=`${output.width} × ${output.height}`;
   return table([[tr('sizeShort'),width&&height?outputSize:''],[tr('durationShort'),duration?`${seconds(duration)} · ${round(value.trim.start)}–${round(end)}${tr('secondsSuffix')}`:''],[tr('appliedTools'),applied.join(' · ')||tr('none')],[tr('lastRenderSize'),current?bytes(state.job?.result?.bytes):'']]);
 }
 

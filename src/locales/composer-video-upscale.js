@@ -3,8 +3,8 @@ import { registerMessages } from '../i18n.js';
 registerMessages('videoUpscale',{en:{modelHub:'Prepare SeedVR2 models',nodeSetup:'Prepare AWIW nodes'},ko:{modelHub:'SeedVR2 모델 준비',nodeSetup:'AWIW 노드 준비'}});
 
 registerMessages('videoUpscale',{
-  en:{outputSize:'Output',submit4k:'Upscale to 4K',rtx4kFit:'3840 × 2160 · Original proportions with centered black padding',rtx4kScale:'4K for {name} needs 1–4× enlargement. Choose a compatible source; it will not be reduced silently.',inputTooLarge:'The input for {name} exceeds 4 megapixels. Choose a smaller source.',outputUnavailable:'This engine does not support the selected output.',memoryStreaming:'RTX processes one frame at a time; memory use does not grow with the video length.'},
-  ko:{outputSize:'출력',submit4k:'4K 업스케일',rtx4kFit:'3840 × 2160 · 원본 비율 유지·검은 여백 중앙 배치',rtx4kScale:'{name}의 4K 출력은 1~4배 확대 범위여야 해요. 해당 크기의 원본을 선택하세요. 임의로 축소하지 않아요.',inputTooLarge:'{name}의 입력 크기가 4메가픽셀을 넘어요. 더 작은 원본을 선택하세요.',outputUnavailable:'이 엔진에서 선택한 출력을 지원하지 않아요.',memoryStreaming:'RTX는 한 프레임씩 처리해 영상 길이에 따라 메모리 사용량이 늘지 않아요.'}
+  en:{outputSize:'Output',submit4k:'Upscale to 4K',rtx4kFit:'Follows video orientation · Original proportions · Padding only if needed',rtx4kScale:'4K for {name} needs 1–4× enlargement. Choose a compatible source; it will not be reduced silently.',inputTooLarge:'The input for {name} exceeds 4 megapixels. Choose a smaller source.',outputUnavailable:'This engine does not support the selected output.',memoryStreaming:'RTX processes one frame at a time; memory use does not grow with the video length.'},
+  ko:{outputSize:'출력',submit4k:'4K 업스케일',rtx4kFit:'영상 방향·원본 비율 유지 · 필요할 때만 여백',rtx4kScale:'{name}의 4K 출력은 1~4배 확대 범위여야 해요. 해당 크기의 원본을 선택하세요. 임의로 축소하지 않아요.',inputTooLarge:'{name}의 입력 크기가 4메가픽셀을 넘어요. 더 작은 원본을 선택하세요.',outputUnavailable:'이 엔진에서 선택한 출력을 지원하지 않아요.',memoryStreaming:'RTX는 한 프레임씩 처리해 영상 길이에 따라 메모리 사용량이 늘지 않아요.'}
 });
 
 registerMessages('videoUpscale', {

@@ -30,7 +30,9 @@ export function videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, e
     || sourceWidth * sourceHeight > 4194304 || frames < 1 || frames > limits.maxFrames
     || !Number.isFinite(fps) || fps < 1 || fps > limits.maxFps || frames / fps > limits.maxDuration)
     throw fail('invalid_video_upscale_settings', 'Choose a supported video size, frame rate and range up to one hour.');
-  const width = target === '4k' ? 3840 : sourceWidth * 2, height = target === '4k' ? 2160 : sourceHeight * 2;
+  const portrait = sourceHeight > sourceWidth, square = sourceHeight === sourceWidth;
+  const width = target === '4k' ? portrait ? 2160 : 3840 : sourceWidth * 2;
+  const height = target === '4k' ? portrait || square ? 3840 : 2160 : sourceHeight * 2;
   const requiredScale = Math.min(width / sourceWidth, height / sourceHeight);
   if (width > limits.maxSide || height > limits.maxSide || width * height > limits.maxPixels
     || rtx && (width < 64 || height < 64 || width % 8 || height % 8 || requiredScale < 1 || requiredScale > 4))

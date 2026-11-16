@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
+import {videoUpscaleOutputSize} from './video-upscale-size.js';
 import './locales/composer-video-upscale.js';
 
 const tr = (key, values) => t('videoUpscale.' + key, values);
@@ -32,7 +33,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
   const preparing = () => setupPosting || setup?.status === 'running';
   const busy = () => loading || submitting || preparing();
   const selectedClips = () => target === 'sequence' ? context.timeline || [] : [context.preview].filter(Boolean);
-  const outputSize = size => ({ width: outputTarget === '4k' ? 3840 : size.width * 2, height: outputTarget === '4k' ? 2160 : size.height * 2 });
+  const outputSize = size => videoUpscaleOutputSize(size,outputTarget);
   function sizeIssue() {
     const limits = engine()?.limits || {};
     if (!(limits.targetModes || engine()?.targetModes || ['2x']).includes(outputTarget)) return tr('outputUnavailable');
@@ -43,7 +44,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
       const {width,height} = outputSize(size), name = clip.name || clip.sourceInfo?.filename || tr('selectedVideo');
       if (size.width * size.height > 4194304) return tr('inputTooLarge', { name });
       if (outputTarget === '4k') {
-        const scale = Math.min(3840 / size.width, 2160 / size.height);
+        const scale = Math.min(width / size.width, height / size.height);
         if (scale < 1 || scale > 4) return tr('rtx4kScale', { name });
       }
       if (rtx() && outputTarget === '2x' && (width % 8 || height % 8)) return tr('rtxAlignment', { name, ...size });

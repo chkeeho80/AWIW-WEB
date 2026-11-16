@@ -1,8 +1,8 @@
 import {registerMessages} from '../i18n.js';
 
 registerMessages('editVideo',{
-  en:{upscale4kFit:'Original proportions · centered black padding',upscale4kScale:'4K needs 1–4× enlargement. Choose an input that fits this range; it will not be reduced silently.',upscaleInputLimit:'The edited input must contain at most 4 megapixels.',upscaleTargetUnavailable:'This engine does not support the selected output.',upscaleScale:'Output'},
-  ko:{upscale4kFit:'원본 비율 유지 · 검은 여백 중앙 배치',upscale4kScale:'4K는 1~4배 확대할 수 있는 원본이 필요해요. 해당 크기의 영상을 선택하세요. 임의로 축소하지 않아요.',upscaleInputLimit:'편집된 입력 영상은 4메가픽셀 이하여야 해요.',upscaleTargetUnavailable:'이 엔진에서 선택한 출력을 지원하지 않아요.',upscaleScale:'출력'}
+  en:{upscale4kFit:'Follows video orientation · Original proportions · Padding only if needed',upscale4kScale:'4K needs 1–4× enlargement. Choose an input that fits this range; it will not be reduced silently.',upscaleInputLimit:'The edited input must contain at most 4 megapixels.',upscaleTargetUnavailable:'This engine does not support the selected output.',upscaleScale:'Output'},
+  ko:{upscale4kFit:'영상 방향·원본 비율 유지 · 필요할 때만 여백',upscale4kScale:'4K는 1~4배 확대할 수 있는 원본이 필요해요. 해당 크기의 영상을 선택하세요. 임의로 축소하지 않아요.',upscaleInputLimit:'편집된 입력 영상은 4메가픽셀 이하여야 해요.',upscaleTargetUnavailable:'이 엔진에서 선택한 출력을 지원하지 않아요.',upscaleScale:'출력'}
 });
 registerMessages('editVideo',{
   en:{upscaleEnvironmentLabel:'Environment'},

@@ -1,3 +1,5 @@
+import {videoUpscaleOutputSize} from './video-upscale-size.js';
+
 const copy=value=>JSON.parse(JSON.stringify(value));
 const neutralUpscaleDefaults={enabled:false,environmentId:'',engine:'seedvr2',scale:2,target:'2x',model:'',vae:'',quality:'ULTRA',strength:1};
 const neutralUpscale=value=>value&&typeof value==='object'&&!Array.isArray(value)&&value.enabled!==true&&Object.entries(value).every(([key,item])=>Object.hasOwn(neutralUpscaleDefaults,key)&&item===neutralUpscaleDefaults[key]);
@@ -18,6 +20,17 @@ export const videoEditRenderFingerprint=value=>JSON.stringify(value||{},(key,ite
   if(key!=='subtitles'||!item||item.position!==null)return item;
   const {position:_position,...legacy}=item;return legacy;
 });
+
+// Preserve older exports, but don't label the former landscape-only 4K render
+// as matching today's portrait/square output merely because settings are equal.
+export function videoEditResultDimensionsMatch(state){
+  const settings=state.draft,result=state.job?.result,source=state.work?.source;
+  if(!result||!settings?.upscale?.enabled||settings.upscale.target!=='4k')return true;
+  const width=settings.canvas?.width||Math.floor((source?.width||0)/2)*2;
+  const height=settings.canvas?.height||Math.floor((source?.height||0)/2)*2;
+  const expected=videoUpscaleOutputSize({width,height},'4k');
+  return result.width===expected.width&&result.height===expected.height;
+}
 
 export function videoEditMediaUrl(value){
   if(typeof value!=='string'||value.length>1200||/[\\\u0000-\u0020]/.test(value))return '';

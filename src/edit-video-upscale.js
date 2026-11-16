@@ -1,6 +1,7 @@
 import {t} from './i18n.js';
 import {renderIcon} from './icons.js';
 import {composerHint} from './composer-hints.js';
+import {videoUpscaleOutputSize} from './video-upscale-size.js';
 import './locales/edit-video.js';
 
 const tr=(key,values)=>t('editVideo.'+key,values);
@@ -18,8 +19,9 @@ export function videoEditUpscaleStatus(state){
   const selection={...videoEditUpscaleDefaults,...state?.draft?.upscale},source=state?.work?.source;
   const catalog=state?.upscaleCatalog,engine=catalog?.engines?.find(item=>item.id===selection.engine);
   const width=state?.draft?.canvas?.width||Math.floor((source?.width||0)/2)*2,height=state?.draft?.canvas?.height||Math.floor((source?.height||0)/2)*2;
-  const rtx=selection.engine==='rtx-vsr',fourK=selection.target==='4k',factor=fourK?Math.min(3840/width,2160/height):2;
-  const shape={width:fourK?3840:width*2,height:fourK?2160:height*2,inputWidth:width,inputHeight:height};
+  const rtx=selection.engine==='rtx-vsr',fourK=selection.target==='4k';
+  const shape={...videoUpscaleOutputSize({width,height},selection.target),inputWidth:width,inputHeight:height};
+  const factor=Math.min(shape.width/width,shape.height/height);
   let reason='';
   if(!source?.id)reason=tr('chooseSource');
   else if(!selection.environmentId)reason=tr('upscaleEnvironment');
