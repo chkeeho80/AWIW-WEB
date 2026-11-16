@@ -307,7 +307,7 @@ function execute(binary, args, { input, cwd, limit = 64 * 1024 * 1024, timeoutMs
 }
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return b ? a / b : 0; };
 
-export async function createComfyMotion({ directory, getEnvironment, request, check, submit, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset }) {
+export async function createComfyMotion({ directory, getEnvironment, request, check, submit, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset, releaseMemory }) {
   const jobsFile = path.join(directory, 'jobs.json'), work = path.join(directory, 'work');
   const stock = await createMotionStock({ directory: path.join(directory, 'stock'), ...(stockFetch ? { fetch: stockFetch } : {}) });
   let jobs = [], saving = Promise.resolve(), closed = false; const running = new Map();
@@ -551,7 +551,9 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       try { await make(job, controller.signal); job.status = 'done'; }
       catch (error) { job.status = error.code === 'motion_stopped' ? 'stopped' : 'failed'; job.error = error.message; for (const row of job.steps) if (row.status === 'running') row.status = 'failed'; }
       finally { job.finishedAt = now().toISOString(); running.delete(job.id); save();
-        const tag = job.id.slice(7); await clearInputs(getEnvironment(job.environmentId), [`awiw_motion_base_${tag}.png`, `awiw_motion_scan_${tag}.mp4`, `awiw_motion_ref_${tag}.mp4`]).catch(() => {}); }
+        const tag = job.id.slice(7); await clearInputs(getEnvironment(job.environmentId), [`awiw_motion_base_${tag}.png`, `awiw_motion_scan_${tag}.mp4`, `awiw_motion_ref_${tag}.mp4`]).catch(() => {});
+        // Motion models fill most of the graphics card and system memory; give it back once nothing else of Motion is running.
+        if (typeof releaseMemory === 'function' && ![...running.values()].length) await Promise.resolve(releaseMemory(job.environmentId)).catch(() => {}); }
     })();
     return view(job);
   }
