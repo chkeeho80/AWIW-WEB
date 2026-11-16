@@ -173,4 +173,75 @@ const mv = {
   },
 };
 
-export const CANVAS_PRESETS = Object.freeze({ film, mv });
+// The Shorts preset is written from the first short made with a character (a Sunday morning, nine cuts): what went
+// wrong was rarely the model and mostly the plan and the looking — an action put into a picture instead of a video,
+// a shirt pulled off through the arm that held the phone, a kettle pouring from its lid, a face that drifted, a video
+// model adding its own music under every cut, lines that sounded read from a script.
+const SHORTS_RULES = [
+  'A short is a vertical phone video one person makes of their own life, 40 to 60 seconds, watched with the sound off as often as on. It looks found, not staged: natural light, a phone camera, a real place. No on-screen app interface, icons, usernames, captions or text of any kind in any picture or video — the subtitles are laid on when the cuts are joined.',
+  'A cut is a picture card and a video card, both titled "C<number> " plus two or three words ("C3 shower"); a cut put in later between two others is "C<number>a" ("C2a"). The canvas keeps every cut in its own column in that order, so the titles ARE the order: keep them true.',
+  'A PICTURE IS THE FIRST INSTANT OF ITS CUT; WHAT HAPPENS IS THE VIDEO. Never put the action into the picture: for "takes off his t-shirt and holds it", the picture shows him still wearing it, both hands at the hem; the video pulls it off. Ask of every picture: is this the moment BEFORE the thing happens?',
+  'Physics. Every thing does what it does in life: water comes out of the spout, not the lid; a hand holds what it holds, and a hand that holds the phone (a selfie) cannot take a shirt off — for anything that needs both hands, the phone is set down (a still camera on a shelf) and the picture is framed that way. Wet hair is wet: flattened, in strands, no parting. Skin just out of the shower still glistens. Shoes are not worn indoors in a Korean home; they are put on sitting on the step with the feet on the entrance tiles. Nothing is in a picture that the cut has no reason for — no phone on the counter in a shot filmed by that phone.',
+  'The face. The person is the character: say in every picture that has their face that they are exactly the person of the character reference (age, eyes, brows). A wide open laugh or a grin with teeth lets the face drift; a soft, closed-mouth smile keeps it. Eyes closed, water over the face or a face turned away keep little of it: let such a cut be short, or seen from the side, and show the face clearly in the cuts around it.',
+  'Places. Every place the person is seen in more than once gets an empty place picture first (no people), from the Look card; every cut picture there is made from that place picture, the Look and the character. A place that must NOT show something (an outdoor view in a bathroom) is framed so that it cannot: "behind him only the plain tiled wall".',
+  'Lines. The person talks to the camera like a friend, not a host: short, warm, a little playful ("오늘 하루 같이 시작해 볼까요?", "다음에 또 저 보러 올 거죠? 하하"), never a slogan or a stock line ("좋은 하루 보내세요"). A cut with a line is the line plus 2 to 3 seconds. A laugh or a sigh that belongs to the line is written as a line too: … says in Korean: "…" then laughs softly: "하하". Every cut that speaks has the voice card wired in.',
+  'Sound. Every video\'s words end with what is heard: "Sound: <the place\'s own sound>, no background music." — video models put music under a quiet cut otherwise, and it changes at every cut. ONE song lies under the whole short (a music card, as long as the short), wired into the joining card. A cut whose own sound still carries music is joined with "mute": true.',
+  'Camera. Phone camera: a selfie at arm\'s length, a still phone set on a shelf or the floor, or a hand-held follow. A big camera move (a pull back from a face to the whole body) is not asked of the video model — it does not do it; make the video still and give its card "move": "out" (or "in"), laid on when the cuts are joined. An awkward first instant of a video is left out with "skip" (frames, 24 = 1 s).',
+  'Order of a life. The cuts follow one stretch of time that a viewer can follow without words: what comes before what, and why the next cut follows (he said he would wash → the shower → just out of it → the coffee he promised). Each cut is a different moment or another distance; never the same view twice running.',
+].join('\n');
+
+const shorts = {
+  options(value = {}) { const seconds = Number(value.seconds); return { seconds: [30, 45, 60].includes(seconds) ? seconds : 45, ratio: RATIOS.includes(value.ratio) ? value.ratio : '9:16' }; },
+  method({ seconds, ratio }) { const cuts = seconds <= 30 ? '5 to 6' : seconds <= 45 ? '7 to 9' : '9 to 11';
+    return [
+      `PRESET — A SHORT (an AI influencer's own phone video). The request below is an idea for a short, not an instruction about cards. You are its director. About ${seconds} seconds, ${cuts} cuts, every picture and video in ratio ${ratio}.`,
+      'Think before you write: who it is (a listed character when one clearly is this person; otherwise a new character), the stretch of their day the short follows, its first line to the camera and its last, and the cuts between — for each: the place, the first instant (the picture), what happens (the video), the line if any, the camera, and why it follows the cut before.',
+      'The rules of this short:', SHORTS_RULES,
+      'The cards, in this order:',
+      '1. A text card titled with the short\'s title in the person\'s language: the idea in two or three sentences. Wire it into nothing.',
+      '2. A text card of direction notes, titled with the words for "cut list" in the person\'s language and written in it: the person (age, what they wear, from head to toe, and when it changes), each place and what is true in it, then one line per cut: "C<n> · place · camera · the first instant → what happens · line".',
+      '3. A text card "Look": one short paragraph of plain English about HOW it is shot (a phone video for their own channel, natural light, phone lens, no grading, a little hand-held shake) and that there is no on-screen interface or text of any kind. Nothing about what is seen. Wired into every place picture and cut picture, never into a video.',
+      '4. The person: the character card (or a new character with "wear").',
+      '5. The places: one image card for each place seen in several cuts or where the person is seen — the empty place, no people, from [the Look card].',
+      '6. A voice card ("mode":"voice") with a recorded voice ("voiceId") that fits the person, wired into every video that speaks.',
+      '7. The cuts, in order: for each an image card and a video card, both titled "C<n> …", each with its "intent" (one sentence: what the viewer must see). Picture "from": [its place picture, the character, the Look card]. Video: "start": true, "seconds", "from": [its picture, the character if their face is seen, the voice card if it speaks]; its words in English: what happens from the first instant to the end, the camera, the line in quotes after "says in Korean:", and the Sound sentence.',
+      '8. A music card ("mode":"music", "seconds": the short\'s length plus 10): background music for the whole, no vocals, steady from start to end, in the mood of the short.',
+      '9. One video card "mode":"join", "subtitled": true, titled with the short\'s title: from [every cut video in order, then the music card].',
+      '"make" holds only the first round — a new character (its faces are made for the person to choose) and the place pictures — with "watch": true so that you look at the place pictures. No cut picture before the person has seen the plan, and no video.',
+      '"say": three or four short sentences — the short in one line; that every cut stands in its own column with its picture above its video and the cut list is there to read and change; what is being made now; and how it goes on: the person reads the plan and says go on; you make the cut pictures (each looked at, with a second try where one is off); the person chooses; then the videos; then the whole is joined with music and subtitles.',
+    ].join('\n'); },
+  review() { return [
+    'BEFORE ANYTHING IS PUT ON THE CANVAS, read your draft once more, cut by cut, as the one who will be blamed for every mistake:',
+    '1. For every picture: is it the first instant of its cut — the thing has NOT happened yet? If the video takes something off, opens, pours or puts on, the picture shows it still on, closed, not yet poured, not yet on.',
+    '2. Hands and things: in each picture and video, what is each hand doing? A selfie hand holds the phone — anything that needs two hands is a still camera instead. Does every thing work as in life (spouts pour, doors open on hinges, water falls from the shower head onto the head)?',
+    '3. Each cut against the notes: the place, the clothes (shoes only outdoors or at the entrance tiles), wet or dry, what is carried — as the notes say at that moment?',
+    '4. Each cut against the cut before: a different moment or distance; the same clothes and things unless a cut showed them change.',
+    '5. Lines: do they sound like a friend talking, not a script? Is each speaking cut the line plus 2 to 3 seconds, with the voice card wired? Is every laugh written as a line?',
+    '6. Every video ends with the Sound sentence; no picture or video asks for text, captions or an interface; the music card and "subtitled": true are on the joining card, which takes every cut video in order.',
+    '7. Titles: C1, C2 … in the order of the short, picture and video of a cut titled alike.',
+    'Correct every fault you find, in the cards and in the notes. Then answer with the WHOLE corrected JSON in the same shape, and add "fixed": [short sentences in the person\'s language, each saying one thing you corrected] — [] when nothing needed correcting.',
+  ].join('\n'); },
+  going() { return [
+    'THIS CANVAS HOLDS A SHORT laid out by the Shorts preset: every cut is a column (its picture above its video, titled "C<n> …"), the shared cards (notes, Look, the person, the places, the voice, the music) stand to the left, the joining card to the right. Keep the titles true: a cut put in between C2 and C3 is "C2a". The canvas keeps the columns in order by itself.',
+    'The rules of this short:', SHORTS_RULES,
+    'Making again: make a card again IN PLACE ("again": true) — the earlier result is kept folded under it — and never by adding another card for the same cut. For candidates of a cut picture, make it again in place two or three times and let the person choose among the takes.',
+    'Judging. For everything you are shown, write "sees" first — from the picture alone — then hold it against the card\'s "intent", the notes and the rules: the first instant, hands and things, the place, the clothes. A picture made with the character shows "faceLikeness": below 0.45 the face has drifted — make it again; 0.45 to 0.60 look hard at the face. A video shows how much it flickers, whether it begins on its picture, and what was heard: a flickering video, one that begins elsewhere, or one whose words are not the line is made again; then look at its frames for hands, things and anything that appears from nowhere.',
+    'How it goes on. When the person says go on: the cut pictures one at a time in order, each looked at; then stop and let the person look and choose. Videos only when the person asks: in order, each looked at; then the joining card. In "say", always tell what you saw that was off and what you did about it.',
+  ].join('\n'); },
+  // The cuts as they stand: every cut has a picture and a video titled alike, every video goes into the joining card in order.
+  count(board) {
+    const find = id => board.nodes.find(node => node.id === id), earlier = node => board.results?.[node.id]?.earlier === true, problems = [];
+    const cuts = new Map(); for (const node of board.nodes) { const key = shortsCut(node.title); if (!key || earlier(node) || !['image', 'video'].includes(node.kind) || node.mode === 'join') continue; const row = cuts.get(key.id) || { key, image: [], video: [] }; row[node.kind].push(node); cuts.set(key.id, row); }
+    for (const row of cuts.values()) { if (!row.video.length) problems.push(`Cut ${row.key.id} has a picture but no video.`); if (row.video.length > 1) problems.push(`Cut ${row.key.id} has ${row.video.length} videos: make a cut again in place instead of adding a card.`); }
+    const order = [...cuts.values()].sort((a, b) => a.key.n - b.key.n || a.key.part.localeCompare(b.key.part)).flatMap(row => row.video.slice(0, 1));
+    for (const join of board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && !earlier(node))) { const taken = board.wires.filter(wire => wire.to === join.id).map(wire => find(wire.from)).filter(node => node?.kind === 'video');
+      const missing = order.filter(node => !taken.some(row => row.id === node.id)); if (missing.length) problems.push(`The joining card "${join.title}" does not take ${missing.map(node => node.title).slice(0, 4).join(', ')}.`);
+      const seen = taken.map(node => order.indexOf(node)).filter(index => index >= 0); if (seen.some((value, index) => index && value < seen[index - 1])) problems.push(`The joining card "${join.title}" takes the cuts out of order: unwire and wire them again in the order of their titles.`); }
+    return problems.slice(0, 12);
+  },
+};
+
+// "C3 shower" → { id: '3', n: 3, part: '' }; "C2a pours" → { id: '2a', n: 2, part: 'a' }; anything else → null.
+export function shortsCut(title) { const match = /^\s*C(\d{1,3})([a-z]?)(?=$|[\s·:.-])/i.exec(String(title || '')); return match ? { id: match[1] + match[2].toLowerCase(), n: Number(match[1]), part: match[2].toLowerCase() } : null; }
+
+export const CANVAS_PRESETS = Object.freeze({ film, mv, shorts });

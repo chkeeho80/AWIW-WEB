@@ -353,7 +353,9 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
         if (next.fixed?.length) entry.fixed = [...new Set([...entry.fixed, ...next.fixed])].slice(0, 12);
         answer = next; plan = { ...fix, ops: [...plan.ops, ...fix.ops] }; entry.say = next.say; }
       // A canvas laid out by a preset remembers which, so that whoever goes on with it is told its rules again.
-      if (!round && entry.preset && done.added.length) await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options }; }));
+      if (!round && entry.preset && done.added.length) { await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options }; }));
+        // A short stands in its columns as soon as it is laid out.
+        if (entry.preset === 'shorts') await quiet(() => apply(id, { ops: [{ op: 'arrange' }] })); }
       for (const row of plan.checks) { const node = owned(id).nodes.find(item => item.id === row.id); entry.checks = [...entry.checks.filter(item => item.id !== row.id), { id: row.id, title: node?.title || '', ok: row.ok, note: row.note }].slice(-80); }
       const queued = [], spent = () => entry.symptoms?.length && entry.made.length + queued.length >= FIX_BUDGET;
       for (const key of plan.redo) { const state = owned(id).results[key]; if (spent()) break;

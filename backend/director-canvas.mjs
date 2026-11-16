@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks } from './director-canvas-ai.mjs';
+import { shortsCut } from './director-canvas-presets.mjs';
 import { joinClips, probeClip, speechSpan, dialogueCaptions } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
@@ -301,6 +302,36 @@ export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = f
 const SONG_STRIP = 250;
 const cardHeight = node => node.kind === 'audio' && node.mode === 'music' && node.w > 600 ? 26 + SONG_STRIP : 26 + (node.kind === 'text' ? Math.max(120, Math.ceil((node.text || '').length / 30) * 21 + 26) : node.kind === 'audio' ? 112
   : Math.round(node.w * (node.size ? node.size[1] / node.size[0] : node.kind === 'character' ? 16 / 9 : (CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'])[1] / (CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'])[0])));
+// A canvas laid out by the Shorts preset keeps itself in columns, whatever is added, made again or put in between:
+// the shared cards (notes, Look, the person, places, voice, music) in one column on the left; then one column for every
+// cut, in the order of the cut titles ("C1", "C2", "C2a", "C3" …), its pictures above its videos; the joining card to
+// the right. What a card held before it was made again stays just below it. A card moved by hand stays where it was
+// put until the canvas is arranged again (the Tidy up button, or any change an AI makes).
+export function arrangeCanvasShorts(board) {
+  const earlier = node => board.results?.[node.id]?.earlier === true, gap = 40;
+  const takes = node => board.nodes.filter(row => row.id !== node.id && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
+  const live = board.nodes.filter(node => !earlier(node)), joins = live.filter(node => node.kind === 'video' && node.mode === 'join');
+  const cuts = new Map(); for (const node of live) { const key = shortsCut(node.title); if (!key || !['image', 'video'].includes(node.kind) || node.mode === 'join') continue; const row = cuts.get(key.id) || { key, cards: [] }; row.cards.push(node); cuts.set(key.id, row); }
+  if (!cuts.size) return;
+  const order = [...cuts.values()].sort((a, b) => a.key.n - b.key.n || a.key.part.localeCompare(b.key.part)), inCut = new Set(order.flatMap(row => row.cards.map(node => node.id)));
+  const rank = { text: 0, character: 1, image: 2, audio: 3, video: 4 }, shared = live.filter(node => !inCut.has(node.id) && !joins.includes(node)).sort((a, b) => (rank[a.kind] ?? 5) - (rank[b.kind] ?? 5) || a.y - b.y);
+  const left = Math.min(...live.map(node => node.x)), top = Math.min(...live.map(node => node.y));
+  // A card and what it held before, top to bottom from y; returns where the next card begins.
+  const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + cardHeight(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += cardHeight(row) + gap; } return next; };
+  let y = top; for (const node of shared) y = stack(node, left, y);
+  let x = left + Math.max(360, ...shared.map(node => node.w)) + 160;
+  for (const row of order) { const cards = row.cards.sort((a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'image' ? -1 : 1)); let at = top; for (const node of cards) at = stack(node, x, at); x += Math.max(...cards.map(node => node.w)) + 60; }
+  x += 100; let at = top; for (const node of joins) at = stack(node, x, at) + 20;
+  // Every cut is also a group of its own (its pictures, its videos and their earlier takes), so it shows as one box that
+  // can be folded; a group the person folded stays folded. Groups of cuts that are gone are taken away.
+  board.groups = board.groups || [];
+  const mine = order.map(row => { const ids = row.cards.flatMap(node => [node.id, ...takes(node).map(take => take.id)]), name = (row.cards.find(node => node.kind === 'video') || row.cards[0]).title || 'C' + row.key.id;
+    let group = board.groups.find(item => shortsCut(item.name)?.id === row.key.id); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
+    group.name = name; group.nodeIds = ids; return group; });
+  const held = new Set(mine.flatMap(group => group.nodeIds));
+  for (const group of board.groups) if (!mine.includes(group)) group.nodeIds = group.nodeIds.filter(id => !held.has(id));
+  board.groups = board.groups.filter(group => mine.includes(group) || group.nodeIds.length > 1 && !shortsCut(group.name));
+}
 // A song that videos are cut to is laid out as a timeline: the song card is stretched to the song's length, every cut's
 // picture and video stand right under the stretch of the song they belong to, and the card that joins them stands at
 // the end. Everything that is not part of the timeline stays where it is, to the left of it.
@@ -458,6 +489,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       }
       // Videos were given their place in a song, or it was changed: the song's timeline is laid out anew.
       if (body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange')) arrangeCanvasSongs(next);
+      // A short keeps its columns in order after every change.
+      if (next.preset?.id === 'shorts') arrangeCanvasShorts(next);
       // The same rules as a save from the screen: only what a card of its kind may carry is kept.
       const layout = cleanCanvasLayout(next, next.files), kept = new Set(layout.nodes.map(node => node.id)); Object.assign(next, layout); next.layoutRevision += 1;
       for (const key of Object.keys(next.results)) if (!kept.has(key)) delete next.results[key]; });
@@ -970,6 +1003,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (plain(body) && body.lipsync === true) { lip = lipRequest(owned(id), nodeId); if (!(await lipsync?.status())?.ready) throw fail(409, `Lip sync is not prepared yet. Prepare it once (about ${(await lipsync?.status())?.downloadGB || 7} GB is downloaded).`, 'lipsync_not_prepared'); body = { ...body, again: true }; }
     // Made again in place (a fix by whoever is directing): the card keeps its place and its wires, so what is made
     // from it gets the new one; what it held before moves to a card of its own just below, for comparison.
+    // On a short, making a made card again is always in place: its column keeps one card, the earlier take folded under it.
+    if (plain(body) && body.again !== false && owned(id).preset?.id === 'shorts' && owned(id).results[nodeId]?.status === 'done') body = { ...body, again: true };
     let again = 0;
     if (body.again === true && ['done', 'failed'].includes(owned(id).results[nodeId]?.status)) { await update(id, next => { const node = next.nodes.find(row => row.id === nodeId), old = next.results[nodeId]; again = (old.again || 0) + 1;
         if (old.status === 'done') { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const copy = { ...clone(node), id: randomUUID(), title: '' };
