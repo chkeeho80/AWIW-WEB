@@ -374,6 +374,12 @@ export function createCanvasAsks({ ai, owned, update, apply, run, halt, measure,
         if (round && state === 'done') { if (!stale(nodeId) || (entry.redone[nodeId] || 0) >= REDO) continue; entry.redone[nodeId] = (entry.redone[nodeId] || 0) + 1;
           try { queued.push((await run(id, { nodeId, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } continue; }
         try { queued.push((await run(id, { nodeId })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made.', 400); } }
+      // On a short, a made picture or video whose words or wires this answer changed is made again even when it was not named:
+      // a change that is not made shows nothing, and "the limit is reached" is no answer to a new direction.
+      if (owned(id).preset?.id === 'shorts') { const rewired = new Set(plan.ops.filter(op => op.op === 'wire' || op.op === 'unwire').map(op => done.refs[op.to] || op.to));
+        for (const nodeId of new Set([...plan.changed.map(row => row.id), ...rewired])) { const node = owned(id).nodes.find(row => row.id === nodeId), state = owned(id).results[nodeId]?.status; if (spent()) break;
+          if (!node || !['image', 'video'].includes(node.kind) || node.mode === 'join' || state !== 'done' || queued.includes(nodeId)) continue;
+          try { queued.push((await run(id, { nodeId, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } } }
       entry.made.push(...queued.filter(key => !entry.made.includes(key))); entry.rounds = round + 1;
       // Cards that are there and are only to be looked at are shown with what was just made.
       for (const key of plan.see || []) if (!queued.includes(key)) queued.push(key);
