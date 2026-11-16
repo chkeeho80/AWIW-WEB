@@ -188,6 +188,7 @@
 .cmo-way.on .cmo-way-t small { color: #8f9a6c; }
 .cmo-way.on .cmo-way-dot { border-color: var(--cmo-accent); background: radial-gradient(circle, var(--cmo-accent) 0 3.5px, transparent 4px); }
 .cmo-spec { margin: 6px 0 0; padding: 6px 8px; border-radius: 7px; background: rgba(240, 185, 85, .07); border: 1px solid rgba(240, 185, 85, .18); color: #c9a76a; font-size: 11px; line-height: 1.45; }
-.cmo-ideas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 2px; }
+.cmo-ideas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 18px 12px; border-bottom: 1px solid var(--cmo-line); flex: none; }
+.cmo-q:has(+ .cmo-ideas) { border-bottom: 0; padding-bottom: 8px; }
 .cmo-ideas > span { font-size: 11px; color: var(--cmo-dim); margin-right: 2px; }
 .cmo-ideas .cmo-sep { width: 1px; height: 16px; background: var(--cmo-line); margin: 0 4px; }
