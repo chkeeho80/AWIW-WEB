@@ -12,6 +12,10 @@ YouTube 변경은 영상 업로드·정보/공개 상태 수정, 재생목록 �
 
 ## ChatGPT 카드로 YouTube 변경 승인
 
+AI 사용(YouTube의 변경되거나 합성된 콘텐츠) 입력 이름은 **`syntheticMedia`**입니다. 비공개 전용 `awiw_youtube_private_upload_prepare`에는 최상위 인자로, 일반 `awiw_youtube_action_prepare`의 `upload`·`video_update`에는 `input.syntheticMedia`로 전달합니다. `true`는 예, `false`는 아니요이며, YouTube의 `status.containsSyntheticMedia`에 대응합니다. `madeForKids` 시청자층과는 별개이고, 생략하면 업로드 선언을 보내지 않으며 수정에서는 기존 값을 유지합니다. 승인 카드에서 선택과 수정 전후 값을 확인하세요. 기존 값은 `awiw_youtube_video_get`의 `item.status.containsSyntheticMedia`로 확인하며, 속성이 없는 응답을 아니요로 해석하지 않습니다.
+
+ChatGPT 도구 인자에 `syntheticMedia`가 없으면 오래된 도구 정의일 수 있습니다. 최신 코드로 **MCP 연결을 재시작한 뒤 ChatGPT의 해당 연결에서 Refresh하고 새 대화에서 인자 목록을 다시 확인**하세요. 설명·태그에 AI 사용 문구를 적는 것은 해당 선언을 전송하는 것과 다릅니다. 이 갱신이나 카드 준비 자체로 업로드·설정 변경이 실행되지는 않습니다.
+
 관리형 ChatGPT 전체 앱 연결에서 `awiw_youtube_action_prepare`에 `{requestId,action,input}`을 전달합니다. `action`은 `upload`, `video_update`, `playlist_create`, `playlist_add`, `playlist_remove`, `comment_reply` 중 하나입니다. 준비는 실제 변경을 실행하지 않습니다. 카드에 표시된 채널·대상·변경 전후 내용·공개 상태를 사람이 확인하고 승인하면, 휴대폰에서도 로컬 AWIW 창을 열지 않고 해당 작업만 실행합니다. 공개 업로드나 공개 전환도 각각의 카드에서 명시적으로 승인해야 합니다. 업로드는 이미 등록된 AWIW 영상 자산만 받으며, 이 일반 카드의 `privacyStatus`는 `private`·`unlisted`·`public` 중 하나를 명시합니다.
 
 `awiw_youtube_action_get`으로 같은 `cardId`의 결정과 `jobId`를 조회합니다. 승인 버튼의 `awiw_youtube_action_decide`는 앱 UI 전용이며 모델이나 일반 도구 gateway에는 노출하지 않습니다. 숨겨진 일회용 키와 현재 인증된 관리형 연결·대화 실행·Google 계정·전체 검토 내용에 묶인 서버 권한을 사용합니다. AI의 `approved:true`, 직렬화한 승인 객체나 일반 HTTP 요청은 승인이 아닙니다. 대상·검토 내용·계정·업로드 파일이 바뀌면 승인하지 않으며, 승인 전 10분이 지나거나 서버/연결이 재시작되면 다시 검토합니다. `Always allow`로 카드의 사람 승인을 생략하지 않습니다.
