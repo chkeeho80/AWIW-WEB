@@ -100,7 +100,6 @@ const WORDS = {
 const BADGE = { solo: ['bSolo', 'ok'], group: ['bGroup', 'bad'], fullBody: ['bFull', 'ok'], partBody: ['bPart', 'warn'], far: ['bFar', 'bad'], face: ['bFace', 'ok'], noPerson: ['bNoPerson', 'bad'],
   aiMade: ['bAi', 'warn'], cg: ['bCg', 'bad'], graphic: ['bGraphic', 'bad'], silhouette: ['bSilhouette', 'warn'], side: ['bSide', 'warn'], back: ['bBack', 'warn'], fixedCamera: ['bFixed', 'ok'], movingCamera: ['bMoving', 'warn'],
   dance: ['bDance', 'ok'], long: ['bLong', 'ok'], short: ['bShort', 'warn'], faceGood: ['faceGood', 'ok'], faceSmall: ['faceSmall', 'warn'], noFace: ['noFace', 'bad'], maskReady: ['maskReady', 'ok'] };
-const OUT = new Set(['group', 'far', 'noPerson', 'cg', 'graphic']);
 const SHOWN = ['solo', 'group', 'fullBody', 'partBody', 'far', 'noPerson', 'fixedCamera', 'movingCamera', 'side', 'back', 'silhouette', 'aiMade', 'cg', 'graphic'];
 const FRAMING_ORDER = ['closeUp', 'upperBody', 'kneeUp', 'fullBody'];
 
@@ -146,7 +145,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     getMessage: key => ({ assetsTitle: tr(kind === 'ref' ? 'pickRef' : state.draft?.engine === 'swap' ? 'pickPerson' : 'pickBase'), assetsDescription: tr(kind === 'ref' ? 'pickRefHelp' : state.draft?.engine === 'swap' ? 'pickPersonHelp' : 'pickBaseHelp'), search: tr(kind === 'ref' ? 'searchVideos' : 'searchPictures'), choose: tr(kind === 'ref' ? 'use' : 'usePicture'), useThis: tr(kind === 'ref' ? 'use' : 'usePicture') })[key],
     onChoose: async value => { await fromAsset(kind, value); return true; } })]));
   async function fromAsset(kind, value) {
-    const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { assetId: value.assetId, mediaType: kind === 'ref' ? 'video' : 'image' } });
+    const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { assetId: value.assetId, mediaType: kind === 'ref' ? 'video' : 'image', ...(kind === 'ref' ? { purpose: 'motion' } : {}) } });
     const item = value.asset || {};
     choose(kind, { id: saved.id, from: 'assets', name: String(value.name || item.name || '').replace(/\.[a-z0-9]+$/i, ''), url: saved.url, duration: item.duration, width: saved.width || item.width, height: saved.height || item.height });
   }
@@ -387,17 +386,12 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       : `<div class="cmo-keyrow"><span>${esc(tr('keyHelp', { site: keySite.label }))}</span><input class="cmo-inp" type="password" autocomplete="off" data-key placeholder="API key"><button type="button" class="cmo-btn primary" data-act="save-key">${esc(tr('keySave'))}</button><a class="cmo-btn" href="${esc(keySite.keyUrl)}" target="_blank" rel="noopener noreferrer">${esc(tr('keyGet'))}</a></div>`;
     const items = (p.results || []).filter(item => !p.orientation || (p.orientation === 'vertical' ? item.height > item.width : item.width >= item.height));
     const grid = p.loading ? `<p class="cmo-muted">${esc(tr('loading'))}</p>` : items.map(item => {
-      const scan = p.scans[`${item.site}:${item.id}`], badges = (scan?.badges || []).filter(key => SHOWN.includes(key)), out = p.filter && badges.some(key => OUT.has(key));
       const label = sites.find(row => row.id === item.site)?.label || item.site;
-      return `<button type="button" class="cmo-it ${p.chosen === `${item.site}:${item.id}` ? 'pick' : ''} ${out ? 'out' : ''}" data-hit="${esc(item.site)}:${esc(item.id)}"><img src="${esc(route(`stock/${item.site}/${item.id}/thumb`))}" alt="" loading="lazy">
-        <span class="ib"><span class="row">${badges.map(badge).join('')}${p.filter && !scan ? `<span class="cmo-badge"><i></i>${esc(tr('checking'))}…</span>` : ''}</span>
-        <span class="cr">${esc(label)} #${esc(item.id)}${item.author ? ` · ${esc(item.author)}` : ''} · ${item.duration}${esc(tr('sec'))}${out ? ` · ${esc(tr('out'))}` : ''}</span></span></button>`;
+      return `<button type="button" class="cmo-it ${p.chosen === `${item.site}:${item.id}` ? 'pick' : ''}" data-hit="${esc(item.site)}:${esc(item.id)}"><img src="${esc(route(`stock/${item.site}/${item.id}/thumb`))}" alt="" loading="lazy">
+        <span class="ib"><span class="cr">${esc(label)} #${esc(item.id)}${item.author ? ` · ${esc(item.author)}` : ''} · ${item.duration}${esc(tr('sec'))}</span></span></button>`;
     }).join('') || `<p class="cmo-muted">${esc(p.searched ? tr('noItems') : '')}</p>`;
-    const judge = state.catalog?.optional?.find(row => row.key === 'judge');
-    const judgeNote = judge && p.filter ? `<div class="cmo-keyrow"><span>${esc(tr('nJudge', { size: gb(judge.bytes) }))}</span><button type="button" class="cmo-btn" data-act="hub-judge">${esc(tr('nJudgeGet'))}</button></div>` : '';
     return `<div class="cmo-q"><input class="cmo-inp" type="search" data-stock-query value="${esc(p.query || '')}" placeholder="${esc(tr('query'))}">${chips}
-      <button type="button" class="cmo-chip ${p.orientation === 'vertical' ? 'on' : ''}" data-orient="vertical">${esc(tr('vertical'))}</button><button type="button" class="cmo-chip ${p.orientation === 'horizontal' ? 'on' : ''}" data-orient="horizontal">${esc(tr('horizontal'))}</button>
-      <button type="button" class="cmo-chip ${p.filter ? 'on' : ''}" data-act="filter">${esc(tr('filter'))}</button></div>${keyPanel}${judgeNote}<div class="cmo-grid">${grid}</div>`;
+      <button type="button" class="cmo-chip ${p.orientation === 'vertical' ? 'on' : ''}" data-orient="vertical">${esc(tr('vertical'))}</button><button type="button" class="cmo-chip ${p.orientation === 'horizontal' ? 'on' : ''}" data-orient="horizontal">${esc(tr('horizontal'))}</button></div>${keyPanel}<div class="cmo-grid">${grid}</div>`;
   }
 
   // Assets open the shared library browser and This computer opens the file dialog at once; only stock search is a window of its own.
@@ -405,19 +399,21 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (tab === 'assets') { if (state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); } assetPickers[kind].openAssets(); return; }
     if (tab === 'computer') { if (state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); } host?.querySelector(`[data-file="${kind}"]`)?.click(); return; }
     const previous = state.picker || state.lastPicker;
-    state.picker = { kind, tab: 'search', query: previous?.query || 'dance', selected: previous?.selected || [], filter: previous?.filter ?? true, orientation: previous?.orientation || '', scans: previous?.scans || {}, results: previous?.results || [], sites: previous?.sites, searched: previous?.searched, error: '' };
+    state.picker = { kind, tab: 'search', query: previous?.query || 'dance', selected: previous?.selected || [], orientation: previous?.orientation || '', scans: previous?.scans || {}, results: previous?.results || [], sites: previous?.sites, searched: previous?.searched, error: '' };
     paint();
     if (!state.picker.sites) {
       try { state.picker.sites = (await api(route('stock/sites'))).items; if (!state.picker.selected.length) state.picker.selected = state.picker.sites.filter(row => row.configured).map(row => row.id); } catch (error) { state.picker.error = error.message; }
       paint();
     }
+    // Opening the search shows results at once instead of waiting for Enter.
+    if (state.picker?.tab === 'search' && !state.picker.searched && !state.picker.loading) stockSearch();
   }
   async function useFile(kind, file) {
     if (!file) return;
     state.uploading = kind; state.error = ''; paint();
     try {
       const dataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
-      const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { dataUrl, name: file.name, mediaType: kind === 'ref' ? 'video' : 'image' } });
+      const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { dataUrl, name: file.name, mediaType: kind === 'ref' ? 'video' : 'image', ...(kind === 'ref' ? { purpose: 'motion' } : {}) } });
       state.uploading = ''; choose(kind, { id: saved.id, from: 'computer', name: file.name.replace(/\.[a-z0-9]+$/i, ''), url: saved.url, width: saved.width, height: saved.height });
     } catch (error) { state.uploading = ''; state.error = error.message; paint(); }
   }
@@ -431,17 +427,6 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       p.results = []; for (let index = 0; lists.some(list => list[index]); index++) for (const list of lists) if (list[index]) p.results.push(list[index]);
       const failed = answers.find(row => row.status === 'rejected'); p.error = failed && !p.results.length ? failed.reason.message : '';
     } catch (error) { p.error = error.message; p.results = []; } finally { p.loading = false; paint(); }
-    if (p.filter) scanResults();
-  }
-  // The local AI looks at the first candidates one by one: the GPU does one at a time anyway.
-  async function scanResults() {
-    const p = state.picker, list = (p.results || []).slice(0, 9);
-    for (const item of list) {
-      if (state.picker !== p || !p.filter || !p.results.includes(item)) return;
-      const key = `${item.site}:${item.id}`; if (p.scans[key]) continue;
-      try { p.scans[key] = await api(route(`stock/${item.site}/${item.id}/scan`), { method: 'POST', body: {} }); } catch { p.scans[key] = { badges: [] }; }
-      if (state.picker === p) paint();
-    }
   }
   async function useHit() {
     const p = state.picker, [site, id] = String(p.chosen || '').split(':'), item = (p.results || []).find(row => row.site === site && row.id === id); if (!item) return;
@@ -563,7 +548,6 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     }
     const act = target.dataset.act;
     if (act === 'close-picker') { state.lastPicker = state.picker; state.picker = null; paint(); }
-    else if (act === 'filter') { p.filter = !p.filter; paint(); if (p.filter) scanResults(); }
     else if (act === 'use-hit') useHit();
     else if (act === 'save-key') saveKey();
     else if (act === 'make') make();

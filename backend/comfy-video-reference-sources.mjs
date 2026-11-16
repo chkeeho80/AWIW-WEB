@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 const require = createRequire(import.meta.url);
 export const VIDEO_REFERENCE_MAX_BYTES = 64 * 1024 ** 2;
+// Motion follows a stretch of a longer dance, so its own videos may be kept whole up to five minutes.
+export const MOTION_REFERENCE_MAX_SECONDS = 300;
 export const VIDEO_REFERENCE_JSON_LIMIT = Math.ceil(VIDEO_REFERENCE_MAX_BYTES / 3) * 4 + 16384;
 const AUDIO_MAX_BYTES = 32 * 1024 ** 2;
 const ID = /^video_ref_[a-f0-9-]{36}$/;
@@ -40,7 +42,7 @@ export async function createVideoReferenceSources({ directory, resolveGalleryVid
     let value; try { const info = await fs.lstat(owned(id, '.json')); if (!info.isFile() || info.isSymbolicLink() || info.size > 16384) throw Error(); value = JSON.parse(await fs.readFile(owned(id, '.json'), 'utf8')); }
     catch { throw fail(404, 'The saved media reference was not found.'); }
     if (value.version !== 1 || value.id !== id || value.environmentId !== environmentId || !['video', 'audio'].includes(value.mediaType)
-      || !/^[a-f0-9]{64}$/.test(value.revision) || !Number.isFinite(value.duration) || value.duration < 2 || value.duration > 15 + 1e-6) throw fail(404, 'The media reference does not belong to this environment.');
+      || !/^[a-f0-9]{64}$/.test(value.revision) || !Number.isFinite(value.duration) || value.duration < 2 || value.duration > (value.purpose === 'motion' ? MOTION_REFERENCE_MAX_SECONDS : 15) + 1e-6) throw fail(404, 'The media reference does not belong to this environment.');
     return value;
   }
   async function read(environmentId, id) {
@@ -89,8 +91,10 @@ export async function createVideoReferenceSources({ directory, resolveGalleryVid
       if (!stream || !Number.isFinite(originalDuration) || originalDuration <= 0 || originalDuration > 14400
         || mediaType === 'video' && (!Number.isInteger(video.width) || !Number.isInteger(video.height) || video.width < 1 || video.height < 1 || video.width * video.height > 16777216 || !(rate(video.avg_frame_rate) > 0) || rate(video.avg_frame_rate) > 240)) throw fail(422, 'The selected file does not contain supported reference media.');
       if (audio && (!Number.isInteger(audio.channels) || audio.channels < 1 || audio.channels > 8 || Number(audio.sample_rate) < 8000 || Number(audio.sample_rate) > 192000)) throw fail(422, 'Choose audio with up to eight channels and an 8–192 kHz sample rate.');
+      if (body.purpose !== undefined && !(body.purpose === 'motion' && mediaType === 'video')) throw fail(400, 'Only Motion keeps a longer video.');
+      const maxSeconds = body.purpose === 'motion' ? MOTION_REFERENCE_MAX_SECONDS : 15;
       const trimStart = body.trimStart ?? 0, trimEnd = body.trimEnd ?? originalDuration;
-      if (![trimStart, trimEnd].every(Number.isFinite) || trimStart < 0 || trimEnd > originalDuration + 1e-6 || trimEnd <= trimStart || trimEnd - trimStart < 2 || trimEnd - trimStart > 15 + 1e-6) throw fail(400, 'Select a 2–15 second reference interval inside the original file. Longer files are never trimmed automatically.');
+      if (![trimStart, trimEnd].every(Number.isFinite) || trimStart < 0 || trimEnd > originalDuration + 1e-6 || trimEnd <= trimStart || trimEnd - trimStart < 2 || trimEnd - trimStart > maxSeconds + 1e-6) throw fail(400, maxSeconds > 15 ? `Choose a video of 2 seconds to ${maxSeconds / 60} minutes.` : 'Select a 2–15 second reference interval inside the original file. Longer files are never trimmed automatically.');
       const duration = trimEnd - trimStart;
       const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...inputOptions, '-ss', String(trimStart), '-i', original, '-t', String(duration), '-map_metadata', '-1'];
       if (mediaType === 'video') {
@@ -102,10 +106,10 @@ export async function createVideoReferenceSources({ directory, resolveGalleryVid
       args.push('-n', output); await execute(ffmpegPath, args);
       const actual = await probe(output), normalizedVideo = actual.streams?.find(item => item.codec_type === 'video'), normalizedAudio = actual.streams?.find(item => item.codec_type === 'audio');
       const normalizedDuration = Number((mediaType === 'video' ? normalizedVideo : normalizedAudio)?.duration || actual.format?.duration);
-      if (!Number.isFinite(normalizedDuration) || normalizedDuration < 2 || normalizedDuration > 15 + 1e-6) throw fail(422, 'The prepared reference interval is outside 2–15 seconds.');
+      if (!Number.isFinite(normalizedDuration) || normalizedDuration < 2 || normalizedDuration > maxSeconds + 1e-6) throw fail(422, `The prepared reference interval is outside 2–${maxSeconds} seconds.`);
       const bytes = await fs.readFile(output); if (!bytes.length || bytes.length > VIDEO_REFERENCE_MAX_BYTES) throw fail(413, 'The normalized reference is too large.');
       const value = { version: 1, id, environmentId, mediaType, name: name || `Reference${extension}`, size: bytes.length, revision: digest(bytes), originalRevision: digest(buffer), originalDuration, duration: normalizedDuration, trimStart, trimEnd,
-        ...(mediaType === 'video' ? { width: normalizedVideo.width, height: normalizedVideo.height, fps: 24, hasAudio: Boolean(normalizedAudio) } : { hasAudio: true }), ...(sourceInfo ? { sourceInfo } : {}) };
+        ...(mediaType === 'video' ? { width: normalizedVideo.width, height: normalizedVideo.height, fps: 24, hasAudio: Boolean(normalizedAudio) } : { hasAudio: true }), ...(sourceInfo ? { sourceInfo } : {}), ...(body.purpose === 'motion' ? { purpose: 'motion' } : {}) };
       await checkRoot(); await fs.writeFile(owned(id, '.json'), JSON.stringify(value), { flag: 'wx', mode: 0o600 }); committed = true; return dto(value);
     } finally {
       // Only uncommitted files of this newly allocated ID are removed.

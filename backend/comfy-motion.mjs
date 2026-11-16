@@ -654,7 +654,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     if (action === 'scan' && method === 'POST') return { data: await scan(environmentId, siteId, itemId) };
     if (action === 'import' && method === 'POST') {
       const value = await stock.download(siteId, itemId);
-      const saved = await sources.source(environmentId, { dataUrl: `data:video/mp4;base64,${value.buffer.toString('base64')}`, name: value.name, mediaType: 'video' });
+      const saved = await sources.source(environmentId, { dataUrl: `data:video/mp4;base64,${value.buffer.toString('base64')}`, name: value.name, mediaType: 'video', purpose: 'motion' });
       await stock.noteImport(saved.id, value.source);
       return { status: 201, data: { ...saved, source: value.source } };
     }
