@@ -314,6 +314,8 @@ export function normalizeCharacterDraft(value = {}) {
     ...(covers.length ? { covers } : {}), ...(covers.some(row => row.assetId === value.coverId) ? { coverId: value.coverId } : {}),
     // The character's own voice: the recorded voice every video of theirs speaks with.
     ...(typeof value.voiceId === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(value.voiceId) ? { voiceId: value.voiceId } : {}),
+    // Their own recorded voice sample, kept by the canvas (a few seconds of them speaking): what it says, and since when.
+    ...(value.voice && typeof value.voice === 'object' && !Array.isArray(value.voice) && typeof value.voice.savedAt === 'string' && Number.isFinite(Date.parse(value.voice.savedAt)) ? { voice: { text: placeText(value.voice.text, 300), savedAt: value.voice.savedAt } } : {}),
     // The character's own places (their home, their kitchen …): kept once chosen, so every video of theirs happens in the
     // same rooms. Each has a name, a few pictures and a fixed description of what is true there ("a two-burner induction hob,
     // no gas; a black frying pan; a wooden board") — what a picture alone does not hold.
@@ -410,7 +412,7 @@ function collection(value, strict = false) {
   if (strict && Object.keys(value).some(key => !['items', 'activeId', 'openIds'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId', 'wear', 'voiceId', 'places'].includes(key))) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId', 'wear', 'voiceId', 'voice', 'places'].includes(key))) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       if (!characterIsPurged(item)) appearance(item.appearance, true);
     }

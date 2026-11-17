@@ -35,7 +35,7 @@ export const CANVAS_GUIDE = [
 // The characters a canvas can hold: those of Character Studio that have approved pictures.
 export const canvasCharacterList = data => (data?.state?.items || []).filter(item => item && typeof item === 'object' && typeof item.id === 'string').map(item => ({ characterId: item.id, name: item.name || '',
   pictures: VIEWS.map(view => ({ view, ...item.references?.[view] })).filter(row => row.approved === true && typeof row.assetId === 'string').map(row => ({ assetId: row.assetId, view: row.view })),
-  ...(typeof item.voiceId === 'string' && item.voiceId ? { voiceId: item.voiceId } : {}), ...(Array.isArray(item.places) && item.places.length ? { places: item.places.map(place => ({ name: place.name, note: place.note || '', pictures: (place.pictures || []).map(row => ({ assetId: row.assetId, ...(row.view ? { view: row.view } : {}) })) })) } : {}) })).filter(item => item.pictures.length);
+  ...(typeof item.voiceId === 'string' && item.voiceId ? { voiceId: item.voiceId } : {}), ...(item.voice?.savedAt ? { ownVoice: true } : {}), ...(Array.isArray(item.places) && item.places.length ? { places: item.places.map(place => ({ name: place.name, note: place.note || '', pictures: (place.pictures || []).map(row => ({ assetId: row.assetId, ...(row.view ? { view: row.view } : {}) })) })) } : {}) })).filter(item => item.pictures.length);
 
 export function createAppCanvasTools(http) {
   const tools = [];

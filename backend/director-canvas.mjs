@@ -578,11 +578,22 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     await update(id, next => { next.kept = { ...(next.kept || {}), [item.key]: assetId }; }); forgetAssets?.(); return { assetId }; }
   // A character's own things, kept from a canvas: the pictures of a place (kept in the library, then named on the character
   // with what is true there), or the voice they speak with. A place of the same name is replaced: chosen again, not added.
+  const voiceRoot = join(directory, 'voices');
+  async function ownVoice(characterId) { if (!ID.test(characterId || '')) return null;
+    for (const kind of ['wav', 'mp3', 'flac', 'ogg']) { const path = join(voiceRoot, `${characterId}.${kind}`), info = await stat(path).catch(() => null); if (info?.isFile()) return { path, kind, stamp: Math.round(info.mtimeMs) }; }
+    return null; }
   async function own(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
     if (typeof characterAssets !== 'function') throw fail(503, 'Characters cannot be changed from the canvas here.');
     if (!ID.test(characterId)) throw fail(400, 'Choose the character.');
     const change = {};
     if (body?.voiceId !== undefined) { if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(String(body.voiceId))) throw fail(400, 'Choose a recorded voice.'); change.voiceId = String(body.voiceId); }
+    // Their own voice: a few seconds of them speaking, from a sound card (an added file or a made line) — kept with the canvases,
+    // and from then on the voice every video of theirs speaks with.
+    if (body?.voice !== undefined) { const node = board.nodes.find(row => row.id === body.voice?.nodeId), item = node?.kind === 'audio' && node.mode !== 'music' ? canvasMedia(board, node) : null;
+      if (!item) throw fail(400, 'Choose a sound card that holds the voice.');
+      const bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item); if (!Buffer.isBuffer(bytes) || bytes.length < 1000 || bytes.length > 16 * 1024 ** 2) throw fail(400, 'The voice sample cannot be used.');
+      await mkdir(voiceRoot, { recursive: true }); for (const kind of Object.keys(AUDIO_MIME)) await rm(join(voiceRoot, `${characterId}.${kind}`), { force: true });
+      await writeFile(join(voiceRoot, `${characterId}.${AUDIO_EXT(bytes)}`), bytes, { mode: 0o600 }); change.voice = { text: words(body.voice.text, 300).replace(/[\r\n]+/g, ' ').trim() }; }
     if (body?.place !== undefined) { const place = plain(body.place) ? body.place : {}, name = words(place.name, 80).replace(/[\r\n]+/g, ' ').trim(), note = words(place.note, 600).replace(/[\r\n]+/g, ' ').trim();
       const cards = (Array.isArray(place.nodeIds) ? place.nodeIds : []).slice(0, 4).map(key => board.nodes.find(row => row.id === key));
       if (!name) throw fail(400, 'Name the place.'); if (!cards.length || cards.some(node => node?.kind !== 'image')) throw fail(400, 'Choose one to four picture cards of the place.');
@@ -764,6 +775,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (request.node.mode === 'join') return joinVideo(board, request, job);
     if (request.node.mode === 'motion') return motionVideo(board, request, job);
     const env = board.environmentId, { node, prompt, words: own = prompt, pictures, videos, people } = request, [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9']; let { sounds } = request;
+    // A character with a voice of their own speaks with it: when the video has a line and no voice was wired in, theirs is taken.
+    if (!sounds.some(item => !item.music) && spokenLines(own).length) for (const characterId of request.castIds || []) { const kept = await ownVoice(characterId); if (kept) { sounds = [...sounds, { kind: 'audio', key: `own:${characterId}:${kept.stamp}`, ownVoice: kept, music: false }]; break; } }
     // A music card wired into a video is the song the video is cut to, not a voice. When the person in it sings, the video is made
     // on that very stretch of the song (a fixed soundtrack from its first frame), so the mouth follows the real vocal.
     // (The stretch ends with the song: a last cut made a little longer than what is left of it is sung only as far as the song goes.)
@@ -809,7 +822,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       sounds = sounds.filter(item => !item.music);
       // The voice a video speaks with is taken from how the reference sounds. A real recording gives a natural voice; a synthetic line gives a synthetic one.
       const referenceAudioSourceIds = []; for (const item of sounds.slice(0, 1)) { if (item.recorded && typeof readVoicePreset !== 'function') throw fail(409, 'The recorded voice wired into this card cannot be read. Make a line on the voice card first.');
-        referenceAudioSourceIds.push(item.voiceId && typeof readVoicePreset === 'function'
+        referenceAudioSourceIds.push(item.ownVoice ? await once(`${item.key}:${env}`, async () => sourceId(await videoSource(env, { dataUrl: `data:${AUDIO_MIME[item.ownVoice.kind]};base64,` + (await readFile(item.ownVoice.path)).toString('base64'), mediaType: 'audio', name: `Character voice.${item.ownVoice.kind}` })))
+        : item.voiceId && typeof readVoicePreset === 'function'
         ? await once(`recorded:${env}:${item.voiceId}`, async () => sourceId(await videoSource(env, { dataUrl: 'data:audio/wav;base64,' + (await readVoicePreset(item.voiceId)).toString('base64'), mediaType: 'audio', name: `Recorded voice ${item.voiceId}.wav` }))) : await forVideo(board, item)); }
       const start = node.start !== false && scenes.length > 0 && recipe.guideImageSupport?.available === true; if (start) began = scenes[0];
       settings = { ...common, mode: 'reference', prompt: canvasVideoPrompt(prompt, { pictures: scenes.length, people: cast.map(person => ({ name: person.name, pictures: person.pictures.length, wear: Boolean(person.wear) })), start, voice: referenceAudioSourceIds.length > 0, speech: sung ? SUNG : cut ? QUIET : speechRule(own) }),
