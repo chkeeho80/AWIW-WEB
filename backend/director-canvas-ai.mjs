@@ -100,7 +100,12 @@ const ANSWER = [
 function near(outline, cardIds) {
   const cards = outline.cards || [], text = card => card.text && card.text.length > 1500 ? { ...card, text: card.text.slice(0, 1500) + '…' } : card;
   if (cards.length <= 80) return { ...outline, cards: cards.map(card => cardIds.includes(card.id) ? card : text(card)) };
-  const close = new Set(cardIds);
+  // On a big canvas, what is put away is what is told briefly: earlier takes and cards set aside. The cards that are the work as
+  // it stands — the notes, the people, the places, every cut with its words, its face likeness and what was found — stay whole,
+  // picked or not: an AI that sees only titles writes clothes of its own and cannot tell what was made.
+  const away = card => card.earlierTake === true || /^\s*\((?:보류|set aside)\)/i.test(card.title || ''), brief = card => ({ id: card.id, kind: card.kind, ...(card.title ? { title: card.title } : {}), ...(card.earlierTake ? { earlierTake: true } : {}) });
+  if (cards.filter(card => !away(card)).length <= 120) return { ...outline, cards: cards.map(card => cardIds.includes(card.id) ? card : away(card) ? brief(card) : text(card)), note: 'Earlier takes and cards set aside are listed by id, kind and title only.' };
+  const close = new Set([...cardIds, ...cards.filter(card => card.kind === 'text' || card.kind === 'character').map(card => card.id)]);
   for (let hop = 0; hop < 2; hop++) for (const card of cards) { if (close.has(card.id)) for (const from of card.wiredFrom || []) close.add(from); else if ((card.wiredFrom || []).some(from => close.has(from))) close.add(card.id); }
   return { ...outline, cards: cards.map(card => close.has(card.id) ? text(card) : { id: card.id, kind: card.kind, ...(card.title ? { title: card.title } : {}) }), note: 'Far cards are listed by id, kind and title only.' };
 }
