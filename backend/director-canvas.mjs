@@ -433,7 +433,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
 
-export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
@@ -569,6 +569,20 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const saved = await keepVideo(filePath(board, item.fileId), words(node.title || board.name || 'Canvas video', 80)); if (!ID.test(saved?.assetId || '')) throw fail(502, 'The video was copied, but the library did not list it.'); assetId = saved.assetId; }
     else { const found = typeof assetOf === 'function' ? await assetOf(board.environmentId, item.promptId, item.index) : null; if (!ID.test(found?.assetId || '')) throw fail(409, 'The library has not listed this yet. Try again in a moment.'); assetId = found.assetId; }
     await update(id, next => { next.kept = { ...(next.kept || {}), [item.key]: assetId }; }); forgetAssets?.(); return { assetId }; }
+  // A character's own things, kept from a canvas: the pictures of a place (kept in the library, then named on the character
+  // with what is true there), or the voice they speak with. A place of the same name is replaced: chosen again, not added.
+  async function own(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
+    if (typeof characterAssets !== 'function') throw fail(503, 'Characters cannot be changed from the canvas here.');
+    if (!ID.test(characterId)) throw fail(400, 'Choose the character.');
+    const change = {};
+    if (body?.voiceId !== undefined) { if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(String(body.voiceId))) throw fail(400, 'Choose a recorded voice.'); change.voiceId = String(body.voiceId); }
+    if (body?.place !== undefined) { const place = plain(body.place) ? body.place : {}, name = words(place.name, 80).replace(/[\r\n]+/g, ' ').trim(), note = words(place.note, 600).replace(/[\r\n]+/g, ' ').trim();
+      const cards = (Array.isArray(place.nodeIds) ? place.nodeIds : []).slice(0, 4).map(key => board.nodes.find(row => row.id === key));
+      if (!name) throw fail(400, 'Name the place.'); if (!cards.length || cards.some(node => node?.kind !== 'image')) throw fail(400, 'Choose one to four picture cards of the place.');
+      const pictures = []; for (const node of cards) { const item = canvasMedia(board, node); const assetId = item?.assetId || (await keep(id, { nodeId: node.id })).assetId; pictures.push({ assetId, ...(node.title ? { view: words(node.title, 60) } : {}) }); }
+      change.place = { name, note, pictures }; }
+    if (!Object.keys(change).length) throw fail(400, 'Say what to keep: a place or a voice.');
+    return { character: await characterAssets(characterId, change) }; }
   // Tidying up: the earlier takes still standing on the canvas and the takes it tried and passed over go to the Recycle Bin, and
   // their cards come off the canvas. Asked once it only counts; it does it when told so. What is kept, standing on a card, or used
   // anywhere else in the app is left alone.
@@ -1203,7 +1217,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   const lessonPath = join(directory, 'lessons.json'); let lessonList = []; try { const kept = JSON.parse(await readFile(lessonPath, 'utf8')); if (Array.isArray(kept)) lessonList = kept.filter(row => typeof row === 'string' && row.trim()).map(row => row.trim().slice(0, 300)).slice(0, 60); } catch {}
   const saveLessons = async () => { const temp = lessonPath + '.tmp'; await writeFile(temp, JSON.stringify(lessonList, null, 1)); await rename(temp, lessonPath); };
   const learn = async text => { const line = words(text, 300).trim(); if (!line || lessonList.some(row => row.toLowerCase() === line.toLowerCase())) return; lessonList = [...lessonList, line].slice(-60); await saveLessons(); };
-  const asks = createCanvasAsks({ ai, owned, update, apply, run, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: board => describeCanvas(board, state(board)),
+  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: board => describeCanvas(board, state(board)),
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
@@ -1242,6 +1256,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (id && action === 'cast' && method === 'POST') return { data: await cast(id, body) };
     if (id && action === 'files' && method === 'POST') return { status: 201, data: await upload(id, body) };
     if (id && action === 'keep' && method === 'POST') return { data: await keep(id, body) };
+    if (id && action === 'own' && method === 'POST') return { data: await own(id, body) };
     if (id && action === 'clear' && method === 'POST') return { data: await clear(id, body) };
     if (id && action === 'line' && method === 'POST') return { data: await line(id, body) };
     if (id && action === 'asset' && method === 'POST') return { data: await assetFor(id, body) };

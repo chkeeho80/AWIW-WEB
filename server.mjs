@@ -465,6 +465,14 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       shrink:async bytes=>(await import('sharp')).default(bytes).rotate().resize({width:1024,height:1024,fit:'inside',withoutEnlargement:true}).jpeg({quality:84}).toBuffer()},
     // A new character made on a canvas is made by the app's own Character owner, the one behind the Character menu.
     characters:async(method,path,body={})=>(await characterMcp.handle({method,path:'/api/mcp-characters'+path,query:{},body}))?.data,
+    // A character's own place or voice, kept from a canvas: read the collection, change that one character, save it back
+    // (once more on a clash with a save made meanwhile).
+    characterAssets:async(characterId,change)=>{for(let attempt=0;;attempt+=1){const read=(await characterStudio.handle({method:'GET',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{}}))?.data;
+      const state=structuredClone(read?.state||{}),item=(state.items||[]).find(row=>row?.id===characterId);if(!item)throw failure(404,'This character was not found.');
+      if(change.voiceId)item.voiceId=change.voiceId;
+      if(change.place){const places=Array.isArray(item.places)?item.places.filter(row=>row?.name!==change.place.name):[];item.places=[...places,{id:'place_'+randomUUID().replace(/-/g,'').slice(0,16),...change.place}].slice(-12);}
+      try{await characterStudio.handle({method:'PUT',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{revision:read.revision,state}});return{id:item.id,name:item.name,...(item.voiceId?{voiceId:item.voiceId}:{}),places:item.places||[]};}
+      catch(error){if(attempt||error?.statusCode!==409)throw error;}}},
     readAsset:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/file',query:new URLSearchParams(),body:{}});if(!result?.file?.handle)throw failure(409,'This library picture is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     // A song on a canvas is put on the clock with the app's own lyric aligner (the one the Music Video page uses): when each line is sung.
     songLines:async({inputPath,text,duration,signal})=>{const {musicVideoAlignmentText,alignRecordedLyricsToWords,MUSIC_VIDEO_ALIGNMENT_MODEL,lyricLanguage}=await import('./backend/music-video-lyrics.mjs');

@@ -63,6 +63,14 @@ const defaults = { gender: 'male', age: '22', heritage: 'korean', height: '180',
 const fields = APPEARANCE_GROUPS.flatMap(group => group.fields);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
+export const CHARACTER_PLACE_LIMIT = 12, CHARACTER_PLACE_PICTURES = 4;
+const placeText = (value, limit) => typeof value === 'string' ? value.replace(/[\0]+/g, '').replace(/[\r\n]+/g, ' ').trim().slice(0, limit) : '';
+export function characterPlaces(value) {
+  const seen = new Set();
+  return (Array.isArray(value) ? value : []).filter(row => row && typeof row === 'object' && identifier(row.id) && placeText(row.name, 80) && !seen.has(row.id) && seen.add(row.id)).slice(0, CHARACTER_PLACE_LIMIT)
+    .map(row => ({ id: row.id, name: placeText(row.name, 80), note: placeText(row.note, 600),
+      pictures: (Array.isArray(row.pictures) ? row.pictures : []).filter(item => item && typeof item === 'object' && identifier(item.assetId)).slice(0, CHARACTER_PLACE_PICTURES).map(item => ({ assetId: item.assetId, ...(placeText(item.view, 60) ? { view: placeText(item.view, 60) } : {}) })) }))
+    .filter(row => row.pictures.length); }
 const clone = value => JSON.parse(JSON.stringify(value));
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_ITEMS = 64;
@@ -304,6 +312,12 @@ export function normalizeCharacterDraft(value = {}) {
     // What this person usually wears in a scene that does not say otherwise (their reference pictures show them in swimwear).
     ...(typeof value.wear === 'string' && value.wear.trim() ? { wear: value.wear.replace(/[\r\n\0]+/g, ' ').trim().slice(0, 300) } : {}),
     ...(covers.length ? { covers } : {}), ...(covers.some(row => row.assetId === value.coverId) ? { coverId: value.coverId } : {}),
+    // The character's own voice: the recorded voice every video of theirs speaks with.
+    ...(typeof value.voiceId === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(value.voiceId) ? { voiceId: value.voiceId } : {}),
+    // The character's own places (their home, their kitchen …): kept once chosen, so every video of theirs happens in the
+    // same rooms. Each has a name, a few pictures and a fixed description of what is true there ("a two-burner induction hob,
+    // no gas; a black frying pan; a wooden board") — what a picture alone does not hold.
+    ...(characterPlaces(value.places).length ? { places: characterPlaces(value.places) } : {}),
     ...(referencePromptHistory ? { referencePromptHistory } : {}),
     ...(versionEdit !== undefined ? { versionEdit: { role: versionEdit.role, prompt: versionEdit.prompt } } : {}),
     ...(value.savedAt !== undefined ? { savedAt: value.savedAt } : {}), ...(value.deletedAt !== undefined ? { deletedAt: value.deletedAt } : {}) };
