@@ -545,7 +545,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         else if (op.op === 'line') placeLine(next, find(index, op.id).id, op.index, Number(op.from), Number(op.to), message => step(index, message));
         else if (op.op === 'take') { const earlier = find(index, op.id), old = next.results[earlier.id]; if (!old?.earlier || old.status !== 'done') throw step(index, 'that card is not an earlier take.');
           const fed = id => next.wires.filter(wire => wire.to === id).map(wire => wire.from).sort().join(' ');
-          const main = next.nodes.find(row => row.id !== earlier.id && row.kind === earlier.kind && (row.mode || '') === (earlier.mode || '') && (row.at ?? null) === (earlier.at ?? null) && next.results[row.id]?.status === 'done' && !next.results[row.id].earlier && fed(row.id) === fed(earlier.id));
+          // Two cuts may be fed by the same cards (two pictures of one room): the card this was a take of is the one it stands with —
+          // in its group, else the nearest.
+          const together = row => next.groups.some(group => group.nodeIds.includes(row.id) && group.nodeIds.includes(earlier.id)) ? 0 : 1, far = row => Math.hypot(row.x - earlier.x, row.y - earlier.y);
+          const main = next.nodes.filter(row => row.id !== earlier.id && row.kind === earlier.kind && (row.mode || '') === (earlier.mode || '') && (row.at ?? null) === (earlier.at ?? null) && next.results[row.id]?.status === 'done' && !next.results[row.id].earlier && fed(row.id) === fed(earlier.id)).sort((one, two) => together(one) - together(two) || far(one) - far(two))[0];
           if (!main) throw step(index, 'the card this was a take of is no longer there, or is being made.');
           const now = next.results[main.id]; next.results[main.id] = { ...old }; delete next.results[main.id].earlier; next.results[earlier.id] = { ...now, earlier: true }; }
         else if (op.op === 'group') { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => find(index, key).id); if (nodeIds.length < 2) throw step(index, 'a group holds at least two cards.'); next.groups.push({ id: randomUUID(), name: words(op.name, 120), nodeIds }); }
