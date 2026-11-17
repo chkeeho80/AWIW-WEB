@@ -4,9 +4,10 @@ import { renderIcon } from './icons.js';
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const text = (en, ko) => getLocale() === 'ko' ? ko : en;
 const READ_REPORTS = ['summary','daily','videos','retention','traffic'];
+const READ_OPERATIONS = new Set(['videos','analytics','video','playlists','items','comments','replies','history']);
 const FINAL_OPERATIONS = new Set(['completed','denied','expired','failed','uncertain']);
 const FINAL_JOBS = new Set(['complete','completed','succeeded','failed','uncertain','canceled','cancelled']);
-const safeMessage = reason => ({
+const safeMessage = (reason,{readOnly=false}={}) => ({
   youtube_auth_required:text('Reconnect Google to continue.','Google 계정을 다시 연결하세요.'),
   youtube_scope_mismatch:text('Authorize the required permission first.','필요한 권한을 먼저 승인하세요.'),
   youtube_scope_required:text('Authorize the required permission first.','필요한 권한을 먼저 승인하세요.'),
@@ -18,7 +19,12 @@ const safeMessage = reason => ({
   youtube_api_disabled:text('Enable the required YouTube API in Google Cloud.','Google Cloud에서 필요한 YouTube API를 사용 설정하세요.'),
   youtube_connection_busy:text('Wait for the current YouTube task to finish.','진행 중인 YouTube 작업이 끝날 때까지 기다리세요.'),
   youtube_job_capacity:text('The retained YouTube job store is full. Existing requests are preserved.','YouTube 작업 기록 저장소가 가득 찼습니다. 기존 요청 기록은 보존되어 있어요.'),
-}[reason?.code] || text('The request could not be completed. Check the same request’s status before trying another action.','요청을 완료하지 못했습니다. 다른 작업을 요청하기 전에 현재 요청의 상태를 확인하세요.'));
+}[reason?.code] || (readOnly ? ({
+  youtube_network:text('Google could not be reached. Check your connection and read again.','Google에 연결하지 못했습니다. 연결 상태를 확인한 뒤 다시 조회하세요.'),
+  youtube_api_error:text('YouTube could not complete this read. Try reading again.','YouTube에서 조회를 완료하지 못했습니다. 다시 조회하세요.'),
+  youtube_read_timeout:text('The YouTube read timed out. Try reading again.','YouTube 조회 응답 시간이 초과됐습니다. 다시 조회하세요.'),
+  youtube_channel_not_owned:text('This channel is not available to the connected account. Read your channel again.','연결된 계정에서 이 채널을 확인할 수 없습니다. 내 채널을 다시 조회하세요.'),
+}[reason?.code] || text('Could not load YouTube data. Try reading again.','YouTube 정보를 불러오지 못했습니다. 다시 조회하세요.')) : text('The request could not be completed. Check the same request’s status before trying another action.','요청을 완료하지 못했습니다. 다른 작업을 요청하기 전에 현재 요청의 상태를 확인하세요.')));
 
 // Drafts belong to this owner, not to the account status DOM. A focus/status
 // refresh can replace that DOM without losing a typed upload or reply.
@@ -97,7 +103,7 @@ export function createYouTubeManagementUi({fetchImpl = (...args) => fetch(...arg
   function paint() {
     if(!host?.isConnected)return;
     const scroll=host.scrollTop, active=doc()?.activeElement, field=active?.dataset?.ytmField, reply=active?.dataset?.ytmReply, selection=active?.selectionStart;
-    host.innerHTML=`<div class="youtube-management" aria-busy="${Boolean(busy)}">${error?`<p class="notice warning" role="alert">${esc(error)}</p>`:''}${notice?`<p class="youtube-feedback" role="status">${esc(notice)}</p>`:''}${taskCard()}${context.tab==='overview'?historyView():context.tab==='analytics'?analyticsView():context.tab==='videos'?videosView():context.tab==='playlists'?playlistsView():commentsView()}</div>`;
+    host.innerHTML=`<div class="youtube-management" aria-busy="${Boolean(busy)}">${error?`<p class="youtube-error" role="alert">${esc(error)}</p>`:''}${notice?`<p class="youtube-feedback" role="status">${esc(notice)}</p>`:''}${taskCard()}${context.tab==='overview'?historyView():context.tab==='analytics'?analyticsView():context.tab==='videos'?videosView():context.tab==='playlists'?playlistsView():commentsView()}</div>`;
     host.scrollTop=scroll;
     if(field||reply){const target=[...host.querySelectorAll(field?'[data-ytm-field]':'[data-ytm-reply]')].find(row=>field?row.dataset.ytmField===field:row.dataset.ytmReply===reply);target?.focus({preventScroll:true});if(typeof selection==='number'&&['text','search','textarea'].includes(target?.type))target.setSelectionRange?.(selection,selection);}
     host.onclick=event=>{const target=event.target.closest('[data-ytm-action]');if(target&&!target.disabled)void act(target.dataset.ytmAction,target.dataset.ytmId);};
@@ -105,10 +111,11 @@ export function createYouTubeManagementUi({fetchImpl = (...args) => fetch(...arg
     host.onchange=event=>{const target=event.target;if(target.dataset.ytmCompare){if(target.checked&&compared.size>=20){target.checked=false;error=text('Choose at most 20 videos.','최대 20개 영상을 선택하세요.');paint();return;}if(target.checked)compared.add(target.dataset.ytmCompare);else compared.delete(target.dataset.ytmCompare);analysisLoaded=false;paint();}else if(target.dataset.ytmField){const key=target.dataset.ytmField;fields[key]=target.value;if(['report','startDate','endDate'].includes(key)){analysisLoaded=false;paint();}else if(key==='commentVideoId'){comments=[];commentsLoaded=false;commentsNext='';commentPages=[];commentPage='';replies.clear();paint();}else if(key==='playlistVideoId')paint();}};
   }
   async function api(path,body) {
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);controllers.add(controller);
-    try{const response=await fetchImpl(path,{signal:controller.signal,headers:{Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'})},...(body===undefined?{}:{method:'POST',body:JSON.stringify(body)})});const data=await response.json();if(!response.ok)throw Object.assign(new Error('YouTube request failed'),{code:data?.error?.code});return data;}finally{clearTimeout(timeout);controllers.delete(controller);}
+    const controller=new AbortController();let timedOut=false;
+    const timeout=setTimeout(()=>{timedOut=true;controller.abort();},30000);controllers.add(controller);
+    try{const response=await fetchImpl(path,{signal:controller.signal,headers:{Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'})},...(body===undefined?{}:{method:'POST',body:JSON.stringify(body)})});const data=await response.json();if(!response.ok)throw Object.assign(new Error('YouTube request failed'),{code:data?.error?.code});return data;}catch(reason){if(timedOut)throw Object.assign(new Error('YouTube request timed out'),{code:'youtube_read_timeout'});throw reason;}finally{clearTimeout(timeout);controllers.delete(controller);}
   }
-  async function run(name,work) {if(busy)return;const token=epoch;busy=name;error='';notice='';paint();try{await work(token);}catch(reason){if(valid(token)&&reason.name!=='AbortError'){error=safeMessage(reason);toast(error,{kind:'error'});}}finally{if(valid(token)){busy='';paint();}}}
+  async function run(name,work) {if(busy)return;const token=epoch,readOnly=READ_OPERATIONS.has(name);busy=name;error='';notice='';paint();try{await work(token);}catch(reason){if(valid(token)&&reason.name!=='AbortError'){error=safeMessage(reason,{readOnly});if(!readOnly)toast(error,{kind:'error'});}}finally{if(valid(token)){busy='';paint();}}}
   function query(path,values) {const params=new URLSearchParams(Object.entries(values).filter(([,value])=>value!==''&&value!==undefined).map(([key,value])=>[key,String(value)]));return '/api/youtube/'+path+(params.size?'?'+params:'');}
   function pageTarget(direction,next,pages){return direction==='next'?next:direction==='previous'?pages.at(-1):'';}
   function movePage(direction,current,pages){if(direction==='next')pages.push(current);else if(direction==='previous')pages.pop();else pages.length=0;}

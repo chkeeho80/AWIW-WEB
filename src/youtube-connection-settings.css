@@ -66,6 +66,7 @@ body.settings-page .youtube-settings .youtube-context-channel { display:flex; al
 body.settings-page .youtube-settings .youtube-context-channel > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:600; }
 body.settings-page .youtube-settings .youtube-context-channel select { max-width:220px; min-width:100px; }
 .youtube-management { min-width:0; font-size:12px; }
+body.settings-page .youtube-settings .youtube-error { margin:0 0 14px; padding:10px 12px; border:1px solid var(--danger,#ed6a65); border-radius:6px; background:transparent; color:var(--danger,#ed6a65); font-size:12px; line-height:1.6; }
 .youtube-management .ytm-section { min-width:0; padding:16px; border:1px solid var(--line); border-radius:10px; }
 .youtube-management .ytm-section-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
 .youtube-management .ytm-section-title h3 { min-width:0; font-size:13px; line-height:20px; }
