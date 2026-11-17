@@ -316,7 +316,7 @@ export function arrangeCanvasShorts(board) {
   const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 70, text: 40, audio: 20 }[node.kind] || 40);
   const takes = node => board.nodes.filter(row => row.id !== node.id && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   // A cut told as a montage is a joining card titled as the cut ("C3 …"): it stands in the cut's column, and the shots it
-  // joins ("C3-1", "C3-2" …) stand in a montage group of their own below the whole, out of the main flow.
+  // joins ("C3-1", "C3-2" …) stand in a montage group of their own, apart from the main flow.
   const live = board.nodes.filter(node => !earlier(node)), joins = live.filter(node => node.kind === 'video' && node.mode === 'join' && !shortsCut(node.title));
   const cuts = new Map(); for (const node of live) { const key = shortsCut(node.title); if (!key || !['image', 'video'].includes(node.kind)) continue; const row = cuts.get(key.id) || { key, cards: [] }; row.cards.push(node); cuts.set(key.id, row); }
   const montages = new Map(); for (const node of live) { const key = shortsShot(node.title); if (!key || !['image', 'video'].includes(node.kind) || node.mode === 'join') continue; const row = montages.get(key.cut) || { key, shots: new Map() }; const shot = row.shots.get(key.shot) || []; shot.push(node); row.shots.set(key.shot, shot); montages.set(key.cut, row); }
@@ -334,18 +334,16 @@ export function arrangeCanvasShorts(board) {
   // In a cut column the cards that count come first (so every cut's video stands at the same height), and what they held
   // before (folded away unless the person shows earlier takes) below them.
   const pictureRow = Math.max(0, ...order.map(row => row.cards.filter(node => node.kind === 'image').reduce((sum, node) => sum + tall(node) + gap, 0)));
-  const columns = new Map();
-  for (const row of order) { const cards = row.cards.sort((a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'image' ? -1 : 1)), held = cards.map(node => takes(node)); let at = top; columns.set(row.key.id, x);
+  for (const row of order) { const cards = row.cards.sort((a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'image' ? -1 : 1)), held = cards.map(node => takes(node)); let at = top;
     for (const node of cards) { if (node.kind === 'video') at = Math.max(at, top + pictureRow); node.x = Math.round(x); node.y = Math.round(at); at += tall(node) + gap; }
     for (const rows of held) for (const take of rows) { take.x = Math.round(x); take.y = Math.round(at); at += tall(take) + gap; }
     x += Math.max(...cards.map(node => node.w)) + 60; }
   x += 100; let at = top; for (const node of joins) at = stack(node, x, at) + 20;
-  // The montages, below everything above, each starting under its own cut's column (or after the montage before it).
-  const bottom = Math.max(top, ...board.nodes.filter(node => !montageIds().has(node.id)).map(node => node.y + tall(node)));
-  function montageIds() { return new Set([...montages.values()].flatMap(row => [...row.shots.values()].flat().flatMap(node => [node.id, ...takes(node).map(take => take.id)]))); }
+  // The montages stand apart from the main flow, to the right of the short's joining card, one after the other in the
+  // order of their cuts: nothing of the main flow (its earlier takes, shown or not) is ever under them.
   const montageOrder = [...montages.values()].sort((a, b) => a.key.n - b.key.n || a.key.part.localeCompare(b.key.part));
-  let reach = -Infinity; const montageY = bottom + 200;
-  for (const row of montageOrder) { let mx = Math.max(columns.get(row.key.cut) ?? left, reach + 120);
+  let reach = x + Math.max(0, ...joins.map(node => node.w)) + 160 - 120; const montageY = top;
+  for (const row of montageOrder) { let mx = reach + 120;
     const shots = [...row.shots.entries()].sort((a, b) => a[0] - b[0]).map(([, cards]) => cards.sort((a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'image' ? -1 : 1)));
     const pictures = Math.max(0, ...shots.map(cards => cards.filter(node => node.kind === 'image').reduce((sum, node) => sum + tall(node) + gap, 0)));
     for (const cards of shots) { let my = montageY; const held = cards.map(node => takes(node));
