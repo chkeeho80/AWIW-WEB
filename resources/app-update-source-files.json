@@ -1779,8 +1779,8 @@
     },
     {
       "path": "backend/director-canvas-presets.mjs",
-      "sha256": "e5b937fe4bc6fcfab94a4b521d4d139c58accb79611a330a8538e58139b990ec",
-      "size": 64877,
+      "sha256": "5ff537e5649fd4a32116bc8d5fb4b75fb4694e74b97596deba2af1f60e7c0fa9",
+      "size": 64919,
       "text": true
     },
     {
@@ -1803,8 +1803,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "e04de9da0860c35efac58105ecfc4fbd0e1d1f33cf58f4734b9735aa388276eb",
-      "size": 165694,
+      "sha256": "d5496bc64a6410ec2f5bba064cf009bc3c11ee5fe2c558f1ed291d8b47babf2f",
+      "size": 166131,
       "text": true
     },
     {
