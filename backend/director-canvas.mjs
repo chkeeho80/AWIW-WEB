@@ -254,7 +254,7 @@ export function canvasViewOrder(pictures = [], view = 'portrait') {
 // The characters in the pictures a picture card is made from: wired into those pictures, or into the pictures they were made
 // from, and so on back. A picture changed again and again from the one before drifts a little each time unless the character is
 // handed in again, so a picture card with no character of its own takes the one it is made from (the picture editor takes one
-// reference picture: with one character it is that one; with more, the card must say whom — "ask").
+// reference picture: with more than one character each is handed in by a pass of their own — see makePicture).
 export function canvasInheritedCast(board, nodeId) {
   const find = id => board.nodes.find(row => row.id === id), into = id => board.wires.filter(wire => wire.to === id).map(wire => find(wire.from)).filter(Boolean);
   const node = find(nodeId); if (node?.kind !== 'image' || node.inherit === false) return { cast: [] };
@@ -280,7 +280,7 @@ export function canvasRequest(board, nodeId) {
     if (item?.kind === 'video' && node.mode !== 'join' && node.mode !== 'motion') return { kind: 'image', frame: 'last', of: item, key: item.key + '@last' };
     return item && row.kind === 'audio' ? { ...item, cardId: row.id, music: row.mode === 'music', ...(row.mode !== 'music' && row.voiceId ? { voiceId: row.voiceId } : {}) } : item; }), having = kind => held.filter(item => item?.kind === kind);
   // A character card brings its pictures and its name: the model is told who is in which picture.
-  const inherited = canvasInheritedCast(board, nodeId), cast = [...inputs.filter(row => row.kind === 'character'), ...(inherited.cast.length === 1 ? inherited.cast : [])];
+  const inherited = canvasInheritedCast(board, nodeId), cast = [...inputs.filter(row => row.kind === 'character'), ...inherited.cast];
   const people = cast.map(row => ({ name: (row.title || '').trim() || 'the person', ...(typeof row.characterId === 'string' && row.characterId ? { characterId: row.characterId } : {}), ...(row.wear ? { wear: row.wear } : {}), pictures: canvasViewOrder(row.pictures, node.view || canvasViewFor([node.prompt, ...inputs.filter(item => item.kind === 'text').map(item => item.text)].join(' '))).map(item => ({ kind: 'image', assetId: item.assetId, key: item.assetId, view: item.view, ...(row.size && ['front', 'portrait', ''].includes(item.view || '') ? { size: row.size } : {}) })) }));
   // The pictures of a character show them in plain reference clothes. What they usually wear goes with the words, so a
   // scene that does not say what they wear does not dress them in the reference clothes.
@@ -758,6 +758,9 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       if (!ID.test(first || '')) throw fail(502, 'The picture could not be started.'); mark(job, first);
       const scene = await wait(() => imageJob(env, first), null, job.controller.signal, 15 * 60000), at = fileIndex(scene, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
       shown = [{ kind: 'image', promptId: first, index: at, key: `${first}:${at}`, size: [width, height] }, ...faces]; words = `${prompt}\n\nThe person is put into this picture from the second picture and is that person: the same face, the same hair (its length, its cut, its colour), the same build.`; }
+    // With several people, the one reference picture is said to be one of them: left unsaid, its face may land on anyone.
+    { const first = people.filter(person => person.pictures.length), lead = first[0]; if (first.length > 1 && shown[1] === lead.pictures[0]) { const named = /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(lead.name) ? lead.name : 'the first person';
+      words += `\n\nThe second picture shows ${named}${lead.wear ? ` (the one who wears ${lead.wear.replace(/[.\s]+$/, '')})` : ''}: only ${named} takes the face and hair from it, nobody else does.`; } }
     words = withCleanSkin(words);
     if (shown.length) {
       // Wired pictures: the first is the one to change, the second (if any) is what to take from. A character counts as its first picture.
@@ -773,7 +776,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       for (const person of rest) { if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.'); mark(job, promptId);
         const part = await wait(read, null, job.controller.signal, 15 * 60000), at = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
         const now = { kind: 'image', promptId, index: at, key: `${promptId}:${at}`, size }, named = /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(person.name) ? person.name : 'the other person';
-        const pass = withCleanSkin(`This picture already shows this scene: ${prompt}\n\nKeep the picture exactly as it is: the place, the light, the framing, every pose, all clothes and everyone else in it. Change only the face and hair of ${named}${person.wear ? ` (the one who wears ${person.wear.replace(/[.\s]+$/, '')})` : ''}: ${named} is the person in the second picture - the same face, the same hair (its length, its cut, its colour), the same build.`);
+        const pass = withCleanSkin(`This picture was just made with these words: ${prompt}\n\nNow keep the picture exactly as it is: the place, the light, the framing, every pose, all clothes and everyone else in it. Change only the face and hair of ${named}${person.wear ? ` (the one who wears ${person.wear.replace(/[.\s]+$/, '')})` : ''}: ${named} is the person in the second picture - the same face, the same hair (its length, its cut, its colour), the same build.`);
         const helped = KOREAN.test(pass) && typeof editAssist === 'function' ? await editAssist(env, { engine: CANVAS_EDIT_ENGINE, operation: 'modify', replacementPrompt: pass }) : null;
         promptId = (await imageEdit.generate(env, { sourceId: await forEdit(board, now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'),
           referenceSourceId: await forEdit(board, person.pictures[0]), replacementPrompt: pass, ...(helped?.preparedId ? { preparedId: helped.preparedId } : {}) }))?.job?.promptId; }
