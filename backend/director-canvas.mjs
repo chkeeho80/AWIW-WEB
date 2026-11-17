@@ -586,6 +586,24 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   // A canvas is put away, not destroyed: its file moves to the trash folder.
   async function remove(id) { const board = owned(id); if (active?.boardId === id || queue.some(job => job.boardId === id)) throw fail(409, 'This canvas is still making something. Stop it first.');
     await mkdir(trashRoot, { recursive: true }); await rename(join(boardRoot, id + '.json'), join(trashRoot, `${id}-${Date.now()}.json`)); boards.delete(id); return { removed: board.id }; }
+  // What was put away: listed, brought back, or deleted for good. Deleting for good takes the canvas and its own files
+  // (what was uploaded to it and the videos it joined); what it made stays with the engine's output and in Assets.
+  const TRASHED = /^([A-Za-z0-9_-]+)-(\d{10,})\.json$/;
+  const trashFile = key => { const name = String(key || '') + '.json', match = TRASHED.exec(name); if (!match || !ID.test(match[1])) throw fail(404, 'This is not in the trash.'); return { name, id: match[1], at: Number(match[2]) }; };
+  async function trashed() { let names = []; try { names = await readdir(trashRoot); } catch { return []; } const items = [];
+    for (const name of names) { const match = TRASHED.exec(name); if (!match || !ID.test(match[1])) continue;
+      try { const board = JSON.parse(await readFile(join(trashRoot, name), 'utf8')); if (!plain(board) || board.id !== match[1]) continue;
+        items.push({ key: name.slice(0, -5), id: board.id, name: words(board.name, 120), removedAt: new Date(Number(match[2])).toISOString(), cards: Array.isArray(board.nodes) ? board.nodes.length : 0, files: plain(board.files) ? Object.keys(board.files).length : 0 }); } catch {} }
+    return items.sort((one, two) => two.removedAt.localeCompare(one.removedAt)); }
+  async function restore(key) { const file = trashFile(key); if (boards.has(file.id)) throw fail(409, 'A canvas with the same identity is in the list already.');
+    let board; try { board = JSON.parse(await readFile(join(trashRoot, file.name), 'utf8')); } catch { throw fail(404, 'This is not in the trash.'); } if (!plain(board) || board.id !== file.id) throw fail(422, 'This canvas could not be read.');
+    for (const result of Object.values(board.results || {})) if (['queued', 'running'].includes(result.status)) { result.status = 'failed'; result.error = 'The app was closed while this was being made.'; }
+    if (!Number.isInteger(board.layoutRevision)) board.layoutRevision = 1;
+    await rename(join(trashRoot, file.name), join(boardRoot, file.id + '.json')); boards.set(board.id, board); return { restored: board.id, name: board.name }; }
+  async function purge(key) { const file = trashFile(key); await rm(join(trashRoot, file.name), { force: true });
+    // Its files go only when no canvas with that identity is left anywhere (in the list, or put away a second time).
+    const left = boards.has(file.id) || (await trashed()).some(row => row.id === file.id); if (!left) await rm(join(fileRoot, file.id), { recursive: true, force: true });
+    return { deleted: key }; }
   async function keepFile(id, bytes, mime, name) {
     const board = owned(id); if (!bytes.length || bytes.length > LIMITS.uploadBytes) throw fail(413, 'This file is too large for the canvas.');
     if (Object.keys(board.files).length >= LIMITS.files) throw fail(409, 'This canvas holds too many files.');
@@ -1287,6 +1305,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // What was learned about the models: read, added to and taken from by hand as well.
     if (path === '/api/canvas/lessons') { if (method === 'POST') { if (typeof body?.add === 'string') await learn(body.add); if (Number.isInteger(body?.remove) && body.remove >= 0 && body.remove < lessonList.length) { lessonList = lessonList.filter((row, index) => index !== body.remove); await saveLessons(); } }
       return { data: { known: [...CANVAS_LESSONS_SEED], learned: lessonList, symptoms: Object.keys(CANVAS_SYMPTOMS) } }; }
+    if (path === '/api/canvas/trash') { if (method === 'POST') { if (!plain(body)) throw fail(400, 'Say what to do.'); if (typeof body.restore === 'string') return { data: { ...(await restore(body.restore)), items: await trashed() } }; if (typeof body.purge === 'string') return { data: { ...(await purge(body.purge)), items: await trashed() } }; throw fail(400, 'Say restore or purge.'); }
+      return { data: { items: await trashed() } }; }
     if (path === '/api/canvas/covers') return { data: await covers(method, body, query) };
     // The optional lip-sync component: how it stands, and preparing it (only when someone asks for it).
     if (path === '/api/canvas/lipsync') { if (!lipsync) throw fail(404, 'Lip sync is not available in this app.'); if (method === 'POST') { if (!plain(body) || body.prepare !== true) throw fail(400, 'Say prepare: true.'); return { data: await lipsync.prepare() }; } return { data: await lipsync.status() }; }
