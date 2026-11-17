@@ -316,7 +316,7 @@ export function arrangeCanvasShorts(board) {
   const asideGroup = (board.groups || []).find(group => ASIDE_GROUP.test(group.name || '')), asideIds = new Set(asideGroup?.nodeIds || []);
   // On the screen a card is taller than its picture: its title, what it is about ("intent"), the face likeness and what
   // was found when it was looked at. Measured on the canvas: a made picture stands about 120 px taller, a video about 60.
-  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 70, text: 40, audio: 20 }[node.kind] || 40);
+  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 130, text: 40, audio: 20 }[node.kind] || 40);
   const takes = node => board.nodes.filter(row => row.id !== node.id && !asideIds.has(row.id) && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   // A cut told as a montage is a joining card titled as the cut ("C3 …"): it stands in the cut's column, and the shots it
   // joins ("C3-1", "C3-2" …) stand in a montage group of their own, apart from the main flow.

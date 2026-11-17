@@ -110,6 +110,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (file) return { kind: file.mime.startsWith('video/') ? 'video' : file.mime.startsWith('audio/') ? 'audio' : 'image', url: `${base()}/files/${encodeURIComponent(node.fileId)}`, key: node.fileId, size: file.size };
     return opaque(node.assetId) ? { kind: node.kind, url: asset(node.assetId), thumb: asset(node.assetId, 'thumbnail'), key: node.assetId } : null; };
   // A card that only holds something (a file, a library item, a character) is not made and has no making box.
+  // Which characters have a voice of their own: asked once per character, and the cards are painted again when it is known.
+  const voices = new Map();
+  function ownVoice(characterId) { if (!characterId) return false; if (!voices.has(characterId)) { voices.set(characterId, false);
+    fetch('/api/canvas/voices/' + encodeURIComponent(characterId), { method: 'HEAD' }).then(response => { if (response.ok) { voices.set(characterId, true); paint(); } }).catch(() => {}); }
+    return voices.get(characterId); }
   const holds = node => node.kind === 'character' && !node.casting || Boolean(node.fileId || node.assetId) && !result(node);
   const inputs = node => s.board.wires.filter(wire => wire.to === node.id).map(wire => byId(wire.from)).filter(Boolean);
   // The characters a picture card takes from the picture it is made from (the same walk back as the app's: see canvasInheritedCast).
@@ -282,6 +287,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         // No words under them (they would not fit): the view, its score and whether it waits to be chosen show on hover and when opened.
         const named = tr('view_' + role) + (review ? ' · ' + tr('refReview') : Number.isFinite(score) && !making ? ' · ' + tr('refScore', { score: score.toFixed(2) }) : '');
         return `<figure class="dc-ref${review ? ' is-review' : ''}" title="${esc(named)}">${picture && !making ? `<button type="button" data-dc-action="ref-look" data-value="${esc(node.id + '|' + picture.assetId)}" aria-label="${esc(named)}"><img src="${esc(asset(picture.assetId, 'thumbnail'))}" alt="" loading="lazy" draggable="false"></button>` : `<span class="dc-ref-empty" aria-label="${esc(named)}">${making ? '<span class="dc-spin"></span>' : ''}</span>`}</figure>`; }).join('')}</div>`;
+      // The character's own voice (kept on the character, taken by every video they speak in): heard right on their card.
+      const voice = person && ownVoice(node.characterId) ? `<div class="dc-cast-voice"><span>${ICON.audio}${esc(tr('castVoice'))}</span><audio src="/api/canvas/voices/${esc(encodeURIComponent(node.characterId))}" controls preload="none"></audio></div>` : '';
       const clothes = person ? `<p class="dc-cast-wear${node.wear ? '' : ' is-none'}">${esc(node.wear ? tr('wearCaption', { wear: node.wear }) : tr('wearNone'))}</p>` : '';
       // What whoever directed this found on looking at it and listening to it.
       const marks = value?.status !== 'done' || person ? [] : [value.earlier ? ['is-soft', tr('markEarlier')] : null,
@@ -294,7 +301,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const verdict = marks.length ? `<div class="dc-marks">${marks.map(([cls, text]) => `<span class="dc-mark ${cls}">${esc(text)}</span>`).join('')}</div>` : '';
       // What the card is to show, and what was seen in it when it was looked at: the two things it is judged by, kept on the card.
       const notes = (node.intent ? `<p class="dc-intent" title="${esc(node.intent)}"><b>${esc(tr('intentLabel'))}</b>${esc(node.intent)}</p>` : '') + (value?.check?.sees ? `<p class="dc-sees" title="${esc(value.check.sees)}"><b>${esc(tr('seesLabel'))}</b>${esc(value.check.sees)}</p>` : '');
-      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${verdict}${notes}${refs}${clothes}${more}`; }
+      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${verdict}${notes}${refs}${voice}${clothes}${more}`; }
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
   const growText = area => { area.style.height = 'auto'; area.style.height = Math.max(120, area.scrollHeight) + 'px'; };
@@ -309,7 +316,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const node of s.board.nodes) { keep.add(node.id); let el = els.get(node.id);
       if (!el) { el = doc().createElement('div'); el.dataset.id = node.id; holder.append(el); els.set(node.id, el); }
       const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
-      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, value?.face?.score, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, (value?.views || []).length, (node.pictures || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, value?.cut, node.at, node.sing, node.intent, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).map(line => [line.from, line.to]), cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
+      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, value?.face?.score, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, (value?.views || []).length, (node.pictures || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, node.kind === 'character' && ownVoice(node.characterId), value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, value?.cut, node.at, node.sing, node.intent, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).map(line => [line.from, line.to]), cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
       // The card takes its place and width first: a text is measured at the width it is really shown at.
       el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
       el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px'; el.hidden = tucked(node);

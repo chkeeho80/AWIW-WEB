@@ -311,3 +311,7 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-ref figcaption small { font-size:9px; opacity:.8; }
 .dc-ref figcaption b { color:var(--dc-warn, #f5a524); font-weight:600; }
 .dc-ref.is-review > .dc-ref-empty, .dc-ref.is-review > button { border-color:var(--dc-warn, #f5a524); }
+.dc-cast-voice { display:grid; gap:4px; padding:7px 10px; border-top:1px solid var(--dc-line); font-size:11.5px; color:var(--dc-ink); }
+.dc-cast-voice span { display:inline-flex; align-items:center; gap:5px; }
+.dc-cast-voice span svg { width:13px; height:13px; }
+.dc-cast-voice audio { width:100%; height:30px; }
