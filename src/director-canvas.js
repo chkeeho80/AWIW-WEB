@@ -559,7 +559,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // Making again keeps what was made: the server puts the new one down as its own card just below, fed by the same cards.
   async function run(id) { const node = byId(id); if (!node || node.kind === 'text' || working(node)) return;
     if (node.mode === 'join' && node.kind === 'video') { if (!inputs(node).some(row => row.kind === 'video')) { toast(tr('joinEmpty'), 'error'); return; } }
-    if (node.mode === 'motion' && node.kind === 'video') { const wired = inputs(node); if (wired.filter(row => row.kind === 'image').length !== 1 || wired.filter(row => row.kind === 'video').length !== 1) { toast(tr('motionNeed'), 'error'); return; } }
+    else if (node.mode === 'motion' && node.kind === 'video') { const wired = inputs(node); if (wired.filter(row => row.kind === 'image').length !== 1 || wired.filter(row => row.kind === 'video').length !== 1) { toast(tr('motionNeed'), 'error'); return; } }
     else if (!(node.prompt || '').trim() && !inputs(node).some(row => row.kind === 'text' && (row.text || '').trim())) { toast(tr('needWords'), 'error'); host.querySelector('[data-dc-prompt]')?.focus(); return; }
     let reader = null; if (node.kind === 'character') { await loadAis(); const provider = aiProvider(), model = aiModel(provider); reader = provider ? { provider: provider.id, model: model?.id || '', reasoning: 'low' } : null; }
     s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id, ...(reader ? { ai: reader } : {}) }); if (!host || s.board?.id !== data.id) return;
