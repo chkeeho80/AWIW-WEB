@@ -315,3 +315,5 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-cast-voice span { display:inline-flex; align-items:center; gap:5px; }
 .dc-cast-voice span svg { width:13px; height:13px; }
 .dc-cast-voice audio { width:100%; height:30px; }
+
+.dc-later { font-size:11px; color:var(--dc-warn, #c9a227); white-space:nowrap; align-self:center; }

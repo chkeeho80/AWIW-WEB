@@ -1119,6 +1119,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // Made again in place (a fix by whoever is directing): the card keeps its place and its wires, so what is made
     // from it gets the new one; what it held before moves to a card of its own just below, for comparison.
     // On a short, making a made card again is always in place: its column keeps one card, the earlier take folded under it.
+    // (The screen asks for that on every canvas; other callers get the new one as a card of its own unless they ask.)
     if (plain(body) && body.again !== false && owned(id).preset?.id === 'shorts' && owned(id).results[nodeId]?.status === 'done') body = { ...body, again: true };
     let again = 0;
     if (body.again === true && ['done', 'failed'].includes(owned(id).results[nodeId]?.status)) { await update(id, next => { const node = next.nodes.find(row => row.id === nodeId), old = next.results[nodeId]; again = (old.again || 0) + 1;
