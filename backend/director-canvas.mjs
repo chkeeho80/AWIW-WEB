@@ -341,6 +341,7 @@ export function arrangeCanvasShorts(board) {
       for (const node of row) { node.w = SMALL[node.kind] || node.w; put.push(...takes(node)); node.x = Math.round(cx); node.y = Math.round(y); bottom = Math.max(bottom, y + tall(node) + gap); cx += node.w + 30; }
       y = bottom; }
     y += 70; }
+  y += 40;
   // What the shared cards held before stands below all of them, three to a row: a row of the grid is as tall as its cards, not
   // as what one of them was made again from (hidden takes left a wide gap in the middle of a group).
   { let cx = left, bottom = y; for (const [index, take] of put.entries()) { if (index && index % 3 === 0) { cx = left; y = bottom; } take.w = SMALL[take.kind] || take.w; take.x = Math.round(cx); take.y = Math.round(y); bottom = Math.max(bottom, y + tall(take) + gap); cx += take.w + 30; } }
@@ -376,8 +377,8 @@ export function arrangeCanvasShorts(board) {
   // can be folded; a group the person folded stays folded. Groups of cuts that are gone are taken away.
   board.groups = board.groups || [];
   const ALL_SHARED = ['기획', '인물', '장소', '소리', 'Plan', 'People', 'Places', 'Sound'];
-  const putAt = parts[2].length ? 2 : parts.findIndex(cards => cards.length);
-  const sharedGroups = parts.map((cards, index) => { if (!cards.length) return null; const name = SHARED[index], ids = [...cards.map(node => node.id), ...(index === putAt ? put.map(take => take.id) : [])];
+  // (What the shared cards held before is a group of its own, below the others: inside one of them its box would lie across the next.)
+  const sharedGroups = parts.map((cards, index) => { if (!cards.length) return null; const name = SHARED[index], ids = cards.map(node => node.id);
     let group = board.groups.find(item => ALL_SHARED.indexOf(item.name) % 4 === index); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
     group.name = name; group.nodeIds = ids; return group; }).filter(Boolean);
   const mine = order.map(row => { const ids = row.cards.flatMap(node => [node.id, ...takes(node).map(take => take.id)]), name = (row.cards.find(node => node.kind === 'video') || row.cards[0]).title || 'C' + row.key.id;
@@ -387,6 +388,8 @@ export function arrangeCanvasShorts(board) {
     const cut = order.find(item => item.key.id === row.key.cut), name = `${korean || ids.length && /[\uac00-\ud7a3]/.test(cut?.cards[0]?.title || '') ? '몽타주' : 'Montage'} ${((cut?.cards.find(node => node.kind === 'video') || cut?.cards[0])?.title || 'C' + row.key.cut).replace(/\s*(?:몽타주|montage)\s*/gi, ' ').trim()}`;
     let group = board.groups.find(item => MONTAGE.exec(item.name || '')?.[1]?.toLowerCase() === row.key.cut); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
     group.name = name; group.nodeIds = ids; return group; });
+  if (put.length > 1) { const EARLIER = /^(?:이전 결과|Earlier takes)$/; let group = board.groups.find(item => EARLIER.test(item.name || '')); if (!group) { group = { id: randomUUID(), name: korean ? '이전 결과' : 'Earlier takes', nodeIds: [] }; board.groups.push(group); }
+    group.nodeIds = put.map(take => take.id); sharedGroups.push(group); }
   mine.push(...sharedGroups, ...montageGroups); if (asideGroup) { asideGroup.nodeIds = asideGroup.nodeIds.filter(key => board.nodes.some(node => node.id === key)); if (asideGroup.nodeIds.length) mine.push(asideGroup); }
   const held = new Set(mine.flatMap(group => group.nodeIds));
   for (const group of board.groups) if (!mine.includes(group)) group.nodeIds = group.nodeIds.filter(id => !held.has(id));
