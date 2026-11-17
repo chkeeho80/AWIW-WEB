@@ -713,7 +713,7 @@
     },
     {
       "path": "src/director-canvas.js",
-      "sha256": "25a7cb015acb59722fae93815364332ae06401a657010d23c20ebe05e30677a4"
+      "sha256": "c87b99dfeb2f40fb0780ae635bee949939f400f7fe03a5b1d97c62429d56f727"
     },
     {
       "path": "src/director-film-canvas.js",
@@ -1169,7 +1169,7 @@
     },
     {
       "path": "src/locales/director-canvas.js",
-      "sha256": "20ffae6b25b8f8b8259fdb4d6b6825400757b05ed9f6073bf9719e882cbab1d7"
+      "sha256": "199ed9c7caf32ac5033250eda497384489a5024fc0111b1b2ba3d0692dae2a7e"
     },
     {
       "path": "src/locales/director-film-chat.js",
@@ -1756,7 +1756,7 @@
     {
       "path": "public/app/app.js",
       "size": 819371,
-      "sha256": "951b39126c5e21c29e9c90b3f19c50e2ee098bad0d5c3032dc47c2388f38d4fb"
+      "sha256": "beeaa655c994751bd9aa5ff3a5968497e94be280085e5c307c76db8ccfd5b7b0"
     },
     {
       "path": "public/app/chunks/activity-VKO76HKL.js",
@@ -2149,9 +2149,9 @@
       "sha256": "2f2d9a04b7c39a30f1805745a77155bfbdefcb36073431b7811b23ba0cebb3a2"
     },
     {
-      "path": "public/app/chunks/director-canvas-4G7OVI7I.js",
-      "size": 134192,
-      "sha256": "20f25900db7ee9cce8a4a4ba174a72be2edc8ea44e948d38863eb0f0d8fa3647"
+      "path": "public/app/chunks/director-canvas-NNCVXYBJ.js",
+      "size": 134888,
+      "sha256": "34b1e5586b3afde4cac2ed0c69b1b19d71b445d0b32fb6f2866025c994868cdb"
     },
     {
       "path": "public/app/chunks/director-film-workspace-KF27TWFP.js",
@@ -2507,7 +2507,7 @@
     "/src/composer-video.js": "/public/app/chunks/composer-video-YGWJJX4E.js",
     "/src/composer-voice.js": "/public/app/chunks/composer-voice-4F33OUMP.js",
     "/src/connection-settings.js": "/public/app/chunks/connection-settings-A7Q7K3JH.js",
-    "/src/director-canvas.js": "/public/app/chunks/director-canvas-4G7OVI7I.js",
+    "/src/director-canvas.js": "/public/app/chunks/director-canvas-NNCVXYBJ.js",
     "/src/director-film-workspace.js": "/public/app/chunks/director-film-workspace-KF27TWFP.js",
     "/src/director-saved-workspace.js": "/public/app/chunks/director-saved-workspace-FSJVVGL2.js",
     "/src/download-settings.js": "/public/app/chunks/download-settings-M6WCNXPS.js",
