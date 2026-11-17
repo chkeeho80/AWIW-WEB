@@ -14,7 +14,7 @@ export const spacedLetters = (text, gap = HAIR) => [...String(text)].map(char =>
 const FULL = "lut=y='clip((val-16)*255/219,0,255)'";
 
 // The filter graph, and the text files it reads. title: '' for none. lines: [{ from, to, text }] in seconds of the video.
-export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '', lines = [], captions = [] }) {
+export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '', lines = [], captions = [], captionAt = '' }) {
   // Sized by the shorter side, so a tall (9:16) video keeps its words inside the width.
   const k = Math.min(W, H) / 768, texts = [], graph = []; let last = '[0:v]';
   if (title) {
@@ -61,7 +61,7 @@ export function overlayGraph({ width: W, height: H, fps = 24, seconds, title = '
   // phone app lays its own buttons and title), lower on a wide one. Read in caption.otf.
   const said = captions.filter(line => line && typeof line.text === 'string' && line.text.trim() && Number.isFinite(line.from) && Number.isFinite(line.to) && line.to > line.from);
   if (said.length) {
-    const size = Math.round(46 * k), edge = fix(Math.max(2, 4 * k)), y = H > W ? fix(H * 0.68) : fix(H * 0.86);
+    const size = Math.round(46 * k), edge = fix(Math.max(2, 4 * k)), y = fix(H * ({ top: 0.14, middle: 0.5, bottom: 0.86 }[captionAt] ?? (H > W ? 0.68 : 0.86)));   // where the person asked for them, else two thirds down a tall picture
     const drawn = said.map((line, index) => { const a = fix(line.from), b = fix(line.to), name = `caption-${index}.txt`; texts.push({ name, text: line.text.trim() });
       return `drawtext=fontfile=caption.otf:textfile=${name}:fontcolor=white:fontsize=${size}:borderw=${edge}:bordercolor=black@0.85:shadowx=0:shadowy=${fix(2 * k)}:shadowcolor=black@0.4:x=(w-text_w)/2:y=${y}-text_h/2:alpha='if(lt(t,${a}),0,if(lt(t,${a}+0.12),(t-${a})/0.12,if(lt(t,${b}-0.12),1,if(lt(t,${b}),(${b}-t)/0.12,0))))'`; });
     graph.push(`${last}${drawn.join(',')}[v3]`); last = '[v3]';
