@@ -335,7 +335,11 @@ export function arrangeCanvasShorts(board) {
   // before (folded away unless the person shows earlier takes) below them.
   const pictureRow = Math.max(0, ...order.map(row => row.cards.filter(node => node.kind === 'image').reduce((sum, node) => sum + tall(node) + gap, 0)));
   for (const row of order) { const cards = row.cards.sort((a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'image' ? -1 : 1)), held = cards.map(node => takes(node)); let at = top;
-    for (const node of cards) { if (node.kind === 'video') at = Math.max(at, top + pictureRow); node.x = Math.round(x); node.y = Math.round(at); at += tall(node) + gap; }
+    // A cut told as a montage has no picture: its one joining card stands in the middle of the column (between the top of
+    // the pictures and the bottom of the videos), so the column reads as one piece rather than a card left at the bottom.
+    const montageCut = !cards.some(node => node.kind === 'image') && cards.every(node => node.mode === 'join');
+    if (montageCut) { const span = pictureRow + Math.max(0, ...order.flatMap(item => item.cards.filter(node => node.kind === 'video' && node.mode !== 'join').map(tall))), own = cards.reduce((sum, node) => sum + tall(node) + gap, -gap); at = top + Math.max(0, (span - own) / 2); }
+    for (const node of cards) { if (node.kind === 'video' && !montageCut) at = Math.max(at, top + pictureRow); node.x = Math.round(x); node.y = Math.round(at); at += tall(node) + gap; }
     for (const rows of held) for (const take of rows) { take.x = Math.round(x); take.y = Math.round(at); at += tall(take) + gap; }
     x += Math.max(...cards.map(node => node.w)) + 60; }
   x += 100; let at = top; for (const node of joins) at = stack(node, x, at) + 20;
