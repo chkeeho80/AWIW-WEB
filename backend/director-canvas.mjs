@@ -364,7 +364,7 @@ export function arrangeCanvasShorts(board) {
     let group = board.groups.find(item => shortsCut(item.name)?.id === row.key.id); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
     group.name = name; group.nodeIds = ids; return group; });
   const MONTAGE = /^(?:몽타주|Montage) C(\d{1,3}[a-z]?)\b/i, montageGroups = montageOrder.map(row => { const ids = [...row.shots.values()].flat().flatMap(node => [node.id, ...takes(node).map(take => take.id)]);
-    const cut = order.find(item => item.key.id === row.key.cut), name = `${korean || ids.length && /[\uac00-\ud7a3]/.test(cut?.cards[0]?.title || '') ? '몽타주' : 'Montage'} ${(cut?.cards.find(node => node.kind === 'video') || cut?.cards[0])?.title || 'C' + row.key.cut}`;
+    const cut = order.find(item => item.key.id === row.key.cut), name = `${korean || ids.length && /[\uac00-\ud7a3]/.test(cut?.cards[0]?.title || '') ? '몽타주' : 'Montage'} ${((cut?.cards.find(node => node.kind === 'video') || cut?.cards[0])?.title || 'C' + row.key.cut).replace(/\s*(?:몽타주|montage)\s*/gi, ' ').trim()}`;
     let group = board.groups.find(item => MONTAGE.exec(item.name || '')?.[1]?.toLowerCase() === row.key.cut); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
     group.name = name; group.nodeIds = ids; return group; });
   mine.push(...sharedGroups, ...montageGroups);
