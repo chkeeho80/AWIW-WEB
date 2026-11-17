@@ -27,6 +27,8 @@ const FULL = 'This canvas holds the most cards it can (2000). Remove cards you n
 const LIMITS = { boards: 500, nodes: 2000, wires: 6000, groups: 400, text: 20000, prompt: 8000, name: 160, uploadBytes: 96 * 1024 * 1024, files: 2000 };
 // Sizes the picture and video models are comfortable with, by shape.
 export const CANVAS_RATIOS = { '16:9': [1344, 768], '9:16': [768, 1344], '1:1': [1024, 1024], '4:3': [1152, 864], '3:4': [864, 1152] };
+// A video may hold no more pixels than 1344 × 768: a square one is a little smaller than a square picture (1024 × 1024 was refused).
+const CANVAS_VIDEO_RATIOS = { ...CANVAS_RATIOS, '1:1': [992, 992] };
 export const CANVAS_IMAGE_RECIPE = 'krea2-turbo', CANVAS_VIDEO_RECIPE = 'fasth3-omni', CANVAS_TEXT_VIDEO_RECIPE = 'minimax-h3', CANVAS_EDIT_ENGINE = 'flux3-reference-edit';
 const SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b', WIDTHS = { text: 300, audio: 300, character: 240 };
 // What may be wired into what: a text or character takes nothing in; a sound takes words; a picture takes words, pictures, people and
@@ -808,7 +810,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   async function makeVideo(board, request, job) {
     if (request.node.mode === 'join') return joinVideo(board, request, job);
     if (request.node.mode === 'motion') return motionVideo(board, request, job);
-    const env = board.environmentId, { node, prompt, words: own = prompt, pictures, videos, people } = request, [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9']; let { sounds } = request;
+    const env = board.environmentId, { node, prompt, words: own = prompt, pictures, videos, people } = request, [width, height] = CANVAS_VIDEO_RATIOS[node.ratio] || CANVAS_VIDEO_RATIOS['16:9']; let { sounds } = request;
     // A character with a voice of their own speaks with it: when the video has a line and no voice was wired in, theirs is taken.
     if (!sounds.some(item => !item.music) && spokenLines(own).length) for (const characterId of request.castIds || []) { const kept = await ownVoice(characterId); if (kept) { sounds = [...sounds, { kind: 'audio', key: `own:${characterId}:${kept.stamp}`, ownVoice: kept, music: false }]; break; } }
     // A music card wired into a video is the song the video is cut to, not a voice. When the person in it sings, the video is made

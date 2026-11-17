@@ -354,10 +354,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const state = s.board?.state, waiting = state?.queued?.length || 0, zoom = Math.round(s.view.k * 100);
     // How full the canvas is: always in its menu, and beside its name once it is getting full.
     const cards = s.board?.nodes.length || 0, limit = s.board?.limits?.cards || 0, near = limit > 0 && cards >= limit * .7;
-    const key = JSON.stringify([s.board?.id, s.board?.name, s.boardsOpen && s.boards.map(row => [row.id, row.name]), Boolean(state?.active), waiting, zoom, s.loading, s.error, Boolean(s.ai), s.saveError, near ? cards : 0, s.boardsOpen && cards]); if (key === topKey) return; topKey = key;
+    const key = JSON.stringify([s.board?.id, s.board?.name, s.boardsOpen && s.boards.map(row => [row.id, row.name]), Boolean(state?.active), waiting, zoom, s.loading, s.error, Boolean(s.ai), s.saveError, near ? cards : 0, s.boardsOpen && cards, s.removing]); if (key === topKey) return; topKey = key;
     const status = s.saveError ? tr('notSaved', { reason: s.saveError }) : s.error || (s.loading ? tr('loading') : state?.active ? tr('statusMaking', { waiting }) : '');
     const meter = limit ? tr('meter', { cards: cards.toLocaleString(), limit: limit.toLocaleString() }) : '';
-    const list = s.boardsOpen ? `<div class="dc-pop dc-boards"><label class="dc-rename"><span>${esc(tr('name'))}</span><input data-dc-rename value="${esc(s.board?.name || '')}" maxlength="120"></label>${meter ? `<p class="dc-note dc-count">${esc(meter)}</p>` : ''}<div class="dc-sep"></div>${s.boards.map(row => button('open', row.name, { value: row.id, cls: 'dc-item' + (row.id === s.board?.id ? ' is-current' : '') })).join('')}<div class="dc-sep"></div>${button('new-board', tr('newBoard'), { cls: 'dc-item' })}</div>` : '';
+    const list = s.boardsOpen ? `<div class="dc-pop dc-boards"><label class="dc-rename"><span>${esc(tr('name'))}</span><input data-dc-rename value="${esc(s.board?.name || '')}" maxlength="120"></label>${meter ? `<p class="dc-note dc-count">${esc(meter)}</p>` : ''}<div class="dc-sep"></div>${s.boards.map(row => button('open', row.name, { value: row.id, cls: 'dc-item' + (row.id === s.board?.id ? ' is-current' : '') })).join('')}<div class="dc-sep"></div>${button('new-board', tr('newBoard'), { cls: 'dc-item' })}${s.board ? button('remove-board', tr(s.removing ? 'removeBoardSure' : 'removeBoard'), { cls: 'dc-item is-danger' }) : ''}</div>` : '';
     top.innerHTML = `<div class="dc-top-side"><div class="dc-anchor">${button('boards', (s.board?.name || tr('canvas')) + ' ▾', { cls: 'dc-name' })}${list}</div><span class="dc-status${s.saveError ? ' is-bad' : ''}" role="status">${esc(status)}</span>${near ? `<span class="dc-meter${cards >= limit * .9 ? ' is-near' : ''}" title="${esc(tr('meterTitle', { limit: limit.toLocaleString() }))}">${esc(meter)}</span>` : ''}</div>`
       + `<div class="dc-top-side"><span class="dc-hint">${esc(tr('hint'))}</span>${s.board && earlierTakes().length ? button('takes-fold', tr(takesShown() ? 'takesHide' : 'takesShow', { count: earlierTakes().length }), { title: tr('takesHint') }) : ''}${s.board ? (s.tidy && Date.now() - s.tidy.at < 20000 ? button('tidy-go', tr('tidyGo', { files: s.tidy.files, cards: s.tidy.cards }), { cls: 'is-on' }) : button('tidy', tr('tidy'), { title: tr('tidyHint') })) : ''}${button('undo', '', { icon: '↶', title: tr('undo') })}${button('fit', tr('fit'))}${button('zoom-out', '', { icon: '−', title: tr('zoomOut') })}<span class="dc-zoom">${zoom}%</span>${button('zoom-in', '', { icon: '+', title: tr('zoomIn') })}${button('ai-open', tr('assistant'), { icon: ICON.ai, cls: s.ai ? 'is-on' : '' })}</div>`; }
   const option = (value, label, current) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(label)}</option>`;
@@ -528,7 +528,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (!keep) checkpoint(); const source = from && byId(from.id), node = { id: uid(), kind, title: '', x: Math.round(at[0]), y: Math.round(at[1]), w: WIDTH[kind] };
     if (kind === 'text') node.text = '';
     else if (kind === 'audio') { node.prompt = ''; node.lyrics = ''; node.mode = 'voice'; node.seconds = 60; if (file) { node.fileId = file.fileId; node.title = (file.name || '').replace(/\.[a-z0-9]+$/i, '').slice(0, 80); } }
-    else { node.prompt = ''; node.ratio = nearestRatio(source && source.kind !== 'text' ? source.size || media(source)?.size : null); if (kind === 'video') { node.seconds = 5; node.start = true; }
+    else { node.prompt = ''; { const shape = source && source.kind !== 'text' ? source.size || media(source)?.size : null; node.ratio = shape ? nearestRatio(shape) : source?.ratio && source.kind !== 'text' ? source.ratio : s.board.preset?.options?.ratio || nearestRatio(null); } if (kind === 'video') { node.seconds = 5; node.start = true; }
       if (file) { node.fileId = file.fileId; node.title = (file.name || '').replace(/\.[a-z0-9]+$/i, '').slice(0, 80); if (file.size) node.size = file.size; } }
     if (props) Object.assign(node, props);
     s.board.nodes.push(node);
@@ -634,9 +634,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
 
   async function action(name, value, target) {
     // The list is read again each time it is opened: a canvas may have been made somewhere else.
-    if (name === 'boards') { s.boardsOpen = !s.boardsOpen; s.menu = null; topKey = ''; paint(); if (s.boardsOpen) void request('/api/canvas/boards').then(data => { s.boards = data.items || []; topKey = ''; paintTop(); }, () => {}); return; }
+    if (name === 'boards') { s.boardsOpen = !s.boardsOpen; s.removing = false; s.menu = null; topKey = ''; paint(); if (s.boardsOpen) void request('/api/canvas/boards').then(data => { s.boards = data.items || []; topKey = ''; paintTop(); }, () => {}); return; }
     if (name === 'open') { s.boardsOpen = false; return openBoard(value); }
     if (name === 'new-board') { s.boardsOpen = false; return createBoard(); }
+    // Putting a canvas away asks once more on the same button; it goes to the app's trash folder, not for good.
+    if (name === 'remove-board') { if (!s.removing) { s.removing = true; topKey = ''; return paintTop(); } s.removing = false;
+      try { await flush(); await request(base() + '/remove', {}); s.boardsOpen = false; try { storage?.removeItem('awiw.director.canvas.v1'); } catch {} s.board = null; await refresh(); } catch (error) { topKey = ''; paintTop(); report(error); } return; }
     if (name === 'fit') return fit();
     if (name === 'symptom') { const id = [...s.picked][0]; if (!id) return; if (s.symptoms?.id !== id) s.symptoms = { id, ids: new Set() }; if (s.symptoms.ids.has(value)) s.symptoms.ids.delete(value); else s.symptoms.ids.add(value); barKey = ''; return paintBar(); }
     if (name === 'symptom-go') { const node = byId(value), ids = s.symptoms?.id === value ? [...s.symptoms.ids] : []; if (!node || !ids.length) return; let target = node, where = '';
@@ -721,7 +724,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'ungroup') { checkpoint(); s.board.groups = s.board.groups.filter(group => group.id !== value); touch(); return paint(); }
     if (name === 'delete') return removePicked();
   }
-  function field(target) { const node = byId([...s.picked][0]); if (!node) return; const name = target.dataset.dcField;
+  function field(target) { const node = byId([...s.picked][0]); if (!node) return; const name = target.dataset.dcField; barKey = '';   // what a field shows or hides beside it follows at once
     if (name === 'captionAt') { if (['top', 'middle', 'bottom'].includes(target.value)) node.captionAt = target.value; else delete node.captionAt; touch(); return paint(); }
     if (name === 'titled' || name === 'subtitled') { if (target.checked) node[name] = true; else delete node[name]; touch(); return paint(); }
     // How a new character's faces are made: three from one model (quick), or one from each of several models (takes minutes).
