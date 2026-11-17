@@ -63,6 +63,7 @@ const ANSWER = [
   '  {"op":"add","kind":"image","ref":"name","assetId":"a library item you found or the person chose"}   (kind as the item says: image, video or audio; such a card takes nothing in)',
   '  {"op":"wire","from":"card id or ref","to":"card id or ref"}   {"op":"unwire","from":"card id","to":"card id"}',
   '  {"op":"take","id":"card id of an earlier take"}   (a card marked "earlierTake" and the card it was a take of change places in what they made; for when the earlier take is the better one. What was made from that card — a joined video — is then made again.)',
+  '  {"op":"aside","cut":"C3"}   (a short only: a cut that is given up — its cards, montage shots and takes — is folded away at the side, out of the short; see "Giving a cut up")',
   '  {"op":"set","id":"card id or ref","fields":{"title":"…","text":"…","prompt":"…","x":0,"y":0}}   {"op":"remove","id":"card id"}',
   '  {"op":"group","name":"…","ids":["card id or ref", "card id or ref"]}',
   '"ref" is a short name you give a new card (letters, digits, _) so that later steps and "make" can point at it. "from" wires existing cards or earlier refs into the new card; the new card lands to the right of what goes into it.',
@@ -164,6 +165,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
     // (Cutting a wire loses nothing — both cards stay as they are — so while directing it is part of the work: a shot is re-wired to start from what was really made before it.)
     else if (step.op === 'unwire' && card(step.from) && card(step.to)) { ops.push({ op: 'unwire', from: step.from, to: step.to }); if (!directing) risky.push({ op: 'unwire', from: title(step.from), to: title(step.to) }); }
     else if (step.op === 'take' && card(step.id)) ops.push({ op: 'take', id: step.id });
+    else if (step.op === 'aside' && typeof step.cut === 'string' && /^C?\d{1,3}[a-z]?$/i.test(step.cut.trim())) ops.push({ op: 'aside', cut: step.cut.trim() });
     else if (step.op === 'line' && card(step.id) && Number.isInteger(step.index) && Number.isFinite(step.from) && Number.isFinite(step.to)) ops.push({ op: 'line', id: step.id, index: step.index, from: step.from, to: step.to });
     else if (step.op === 'remove' && card(step.id)) { ops.push({ op: 'remove', id: step.id }); risky.push({ op: 'remove', title: title(step.id) }); }
     else if (step.op === 'set' && plain(step.fields) && known(step.id)) {

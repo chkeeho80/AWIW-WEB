@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks } from './director-canvas-ai.mjs';
-import { shortsCut, shortsShot } from './director-canvas-presets.mjs';
+import { shortsCut, shortsShot, shortsAside } from './director-canvas-presets.mjs';
 import { joinClips, probeClip, speechSpan, dialogueCaptions } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
@@ -309,15 +309,18 @@ const cardHeight = node => node.kind === 'audio' && node.mode === 'music' && nod
 // cut, in the order of the cut titles ("C1", "C2", "C2a", "C3" …), its pictures above its videos; the joining card to
 // the right. What a card held before it was made again stays just below it. A card moved by hand stays where it was
 // put until the canvas is arranged again (the Tidy up button, or any change an AI makes).
+const ASIDE_GROUP = /^(?:보류|Set aside)$/i;
 export function arrangeCanvasShorts(board) {
   const earlier = node => board.results?.[node.id]?.earlier === true, gap = 40;
+  // What was set aside is no part of the short: it is left out of everything below and stood at the far side at the end.
+  const asideGroup = (board.groups || []).find(group => ASIDE_GROUP.test(group.name || '')), asideIds = new Set(asideGroup?.nodeIds || []);
   // On the screen a card is taller than its picture: its title, what it is about ("intent"), the face likeness and what
   // was found when it was looked at. Measured on the canvas: a made picture stands about 120 px taller, a video about 60.
   const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 70, text: 40, audio: 20 }[node.kind] || 40);
-  const takes = node => board.nodes.filter(row => row.id !== node.id && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
+  const takes = node => board.nodes.filter(row => row.id !== node.id && !asideIds.has(row.id) && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   // A cut told as a montage is a joining card titled as the cut ("C3 …"): it stands in the cut's column, and the shots it
   // joins ("C3-1", "C3-2" …) stand in a montage group of their own, apart from the main flow.
-  const live = board.nodes.filter(node => !earlier(node)), joins = live.filter(node => node.kind === 'video' && node.mode === 'join' && !shortsCut(node.title));
+  const live = board.nodes.filter(node => !earlier(node) && !asideIds.has(node.id) && !shortsAside(node.title)), joins = live.filter(node => node.kind === 'video' && node.mode === 'join' && !shortsCut(node.title));
   const cuts = new Map(); for (const node of live) { const key = shortsCut(node.title); if (!key || !['image', 'video'].includes(node.kind)) continue; const row = cuts.get(key.id) || { key, cards: [] }; row.cards.push(node); cuts.set(key.id, row); }
   const montages = new Map(); for (const node of live) { const key = shortsShot(node.title); if (!key || !['image', 'video'].includes(node.kind) || node.mode === 'join') continue; const row = montages.get(key.cut) || { key, shots: new Map() }; const shot = row.shots.get(key.shot) || []; shot.push(node); row.shots.set(key.shot, shot); montages.set(key.cut, row); }
   if (!cuts.size) return;
@@ -362,6 +365,9 @@ export function arrangeCanvasShorts(board) {
       for (const rows of held) for (const take of rows) { take.x = Math.round(mx); take.y = Math.round(my); my += tall(take) + gap; }
       mx += Math.max(...cards.map(node => node.w)) + 60; }
     row.reach = reach = mx - 60; }
+  // Set aside: small cards, six to a row, beyond everything else.
+  { const cards = board.nodes.filter(node => asideIds.has(node.id)).sort((a, b) => Number(earlier(a)) - Number(earlier(b)) || (a.title || '').localeCompare(b.title || '') || (a.kind === 'image' ? -1 : 1)); let ax = reach + 300, ay = top, bottom = top;
+    for (const [index, node] of cards.entries()) { if (index && index % 6 === 0) { ax = reach + 300; ay = bottom + gap; } node.w = 200; node.x = Math.round(ax); node.y = Math.round(ay); ax += 230; bottom = Math.max(bottom, ay + tall(node)); } }
   // Every cut is also a group of its own (its pictures, its videos and their earlier takes), so it shows as one box that
   // can be folded; a group the person folded stays folded. Groups of cuts that are gone are taken away.
   board.groups = board.groups || [];
@@ -376,7 +382,7 @@ export function arrangeCanvasShorts(board) {
     const cut = order.find(item => item.key.id === row.key.cut), name = `${korean || ids.length && /[\uac00-\ud7a3]/.test(cut?.cards[0]?.title || '') ? '몽타주' : 'Montage'} ${((cut?.cards.find(node => node.kind === 'video') || cut?.cards[0])?.title || 'C' + row.key.cut).replace(/\s*(?:몽타주|montage)\s*/gi, ' ').trim()}`;
     let group = board.groups.find(item => MONTAGE.exec(item.name || '')?.[1]?.toLowerCase() === row.key.cut); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
     group.name = name; group.nodeIds = ids; return group; });
-  mine.push(...sharedGroups, ...montageGroups);
+  mine.push(...sharedGroups, ...montageGroups); if (asideGroup) { asideGroup.nodeIds = asideGroup.nodeIds.filter(key => board.nodes.some(node => node.id === key)); if (asideGroup.nodeIds.length) mine.push(asideGroup); }
   const held = new Set(mine.flatMap(group => group.nodeIds));
   for (const group of board.groups) if (!mine.includes(group)) group.nodeIds = group.nodeIds.filter(id => !held.has(id));
   board.groups = board.groups.filter(group => mine.includes(group) || group.nodeIds.length > 1 && !shortsCut(group.name) && !ALL_SHARED.includes(group.name));
@@ -536,6 +542,17 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         // What whoever looked at a made card found: fine, or what is off. It stays with what the card made.
         else if (op.op === 'check') { const node = find(index, op.id), result = next.results[node.id]; if (result?.status === 'done') { const sees = words(op.sees, 700).trim() || result.check?.sees || ''; result.check = { ok: op.ok !== false, note: words(op.note, 300), ...(sees ? { sees } : {}), at: stamp() }; } }
         else if (op.op === 'arrange') { /* the timeline of every song is laid out anew after the steps */ }
+        // A cut of a short that is given up: its cards (and its montage shots, and what they held before) are retitled as set
+        // aside, taken out of what they went into, and gathered in one folded group; arranging then stands them at the side.
+        else if (op.op === 'aside') { const cut = String(op.cut || '').replace(/^C/i, '').toLowerCase(), gone = node => next.results[node.id]?.earlier === true;
+          const cards = next.nodes.filter(node => !gone(node) && ['image', 'video'].includes(node.kind) && (shortsCut(node.title)?.id === cut || shortsShot(node.title)?.cut === cut));
+          if (!cards.length) throw step(index, 'there is no cut ' + op.cut + ' to set aside.');
+          const korean = cards.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), ids = new Set(cards.map(node => node.id));
+          for (const node of cards) for (const take of next.nodes) if (gone(take) && take.kind === node.kind && Math.abs(take.x - node.x) < 3 && take.y > node.y) ids.add(take.id);
+          next.wires = next.wires.filter(wire => !(ids.has(wire.from) && !ids.has(wire.to)));
+          for (const node of cards) node.title = words(`${korean ? '(보류)' : '(set aside)'} ${node.title}`, 120);
+          next.groups = next.groups || []; let group = next.groups.find(item => ASIDE_GROUP.test(item.name || '')); if (!group) { group = { id: randomUUID(), name: korean ? '보류' : 'Set aside', nodeIds: [] }; next.groups.push(group); }
+          group.nodeIds = [...new Set([...group.nodeIds, ...ids])]; group.folded = true; for (const other of next.groups) if (other !== group) other.nodeIds = other.nodeIds.filter(key => !ids.has(key)); }
         else throw step(index, 'use add, wire, unwire, set, remove, group or check.');
       }
       // Videos were given their place in a song, or it was changed: the song's timeline is laid out anew.
