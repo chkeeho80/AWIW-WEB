@@ -49,7 +49,10 @@ export async function seamLengths(ffmpegPath, clips, info, { signal } = {}) {
 // A camera move made in the join, for a clip whose own camera would not do it: the picture is enlarged first (so the
 // move is smooth), then zoompan eases from 1.6x on the upper middle (where a face usually is) to the whole frame ("out"),
 // or the reverse ("in").
+// "close" is no move: the whole clip is shown a quarter closer, held on the upper middle — for a clip whose lower edge
+// shows what should not be seen (a waistband under a shower).
 export function cameraMove(move, seconds, width, height, fps) {
+  if (move === 'close') return "crop=iw/1.25:ih/1.25:(iw-iw/1.25)/2:(ih-ih/1.25)*0.1,";
   if (move !== 'out' && move !== 'in') return '';
   const frames = Math.max(1, Math.round(seconds * fps)), ease = `(1-cos(PI*min(on/${frames},1)))/2`, z = move === 'out' ? `1.6-0.6*${ease}` : `1+0.6*${ease}`;
   return `scale=${width * 2}:${height * 2}:flags=lanczos,zoompan=z='${z}':x='iw/2-iw/zoom/2':y='(ih-ih/zoom)*0.2':d=1:s=${width}x${height}:fps=${fps},setpts=N/${fps}/TB,`;

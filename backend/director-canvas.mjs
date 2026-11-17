@@ -131,7 +131,7 @@ export function cleanCanvasLayout(body, files = {}) {
         // How many frames at its start a joining card leaves out, when someone has said so (a sung video says it by itself).
         if (Number.isInteger(row.skip) && row.skip >= 0 && row.skip <= 96) node.skip = row.skip;
         // A camera move laid on a clip when the cuts are joined: "out" starts close and widens to the whole picture, "in" the reverse.
-        if (row.move === 'out' || row.move === 'in') node.move = row.move;
+        if (row.move === 'out' || row.move === 'in' || row.move === 'close') node.move = row.move;
         // A clip whose own sound is left out when the cuts are joined (music the video model added under a scene, say).
         if (row.mute === true) node.mute = true;
         // How many seconds of a clip are used when the cuts are joined (after the skipped frames): a quick shot of a montage.
