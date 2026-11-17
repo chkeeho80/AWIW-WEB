@@ -226,7 +226,7 @@ export function readCoverConcepts(text) {
 
 export const CANVAS_FACE_VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'left', 'right'];
 export function canvasViewFor(text) {
-  const said = String(text || '').toLowerCase(), behind = /\b(from behind|seen from behind|back to the camera|his back|her back|their backs?|rear view|over (his|her) shoulder)\b/.test(said);
+  const said = String(text || '').toLowerCase(), behind = /\b(from behind|seen from behind|back to the camera|(?<!\bon )(his|her) back(?! (against|on|rests|resting|leaning|into)\b)|their backs?|rear view|over (his|her) shoulder)\b/.test(said);   // "his back against the headboard" and "lies on his back" are no back views
   // The references show the body in swimwear: a whole bare body (shower, changing room) takes the nude views where there are some;
   // swimwear and sport shorts the full-body views; a bare upper body the upper-body views (the face is largest there).
   // Seen from the front, the face decides whether it is the same person: unless the whole body is asked for, the portrait comes
