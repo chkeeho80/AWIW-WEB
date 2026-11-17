@@ -229,16 +229,20 @@ export function canvasViewFor(text) {
   const said = String(text || '').toLowerCase(), behind = /\b(from behind|seen from behind|back to the camera|his back|her back|their backs?|rear view|over (his|her) shoulder)\b/.test(said);
   // The references show the body in swimwear: a whole bare body (shower, changing room) takes the nude views where there are some;
   // swimwear and sport shorts the full-body views; a bare upper body the upper-body views (the face is largest there).
-  if (/\b(naked|nude|unclothed|shower|bath(ing|tub)?|changing room|locker room|undress)/.test(said)) return behind ? 'bodyBack' : 'bodyFront';
+  // Seen from the front, the face decides whether it is the same person: unless the whole body is asked for, the portrait comes
+  // first and the body views after it (with the whole-body picture first, where the face is small, a bare-chested Leo came out
+  // looking years older: likeness 0.49 to 0.61; with the portrait first 0.74 and 0.81).
+  const whole = /\b(full[- ]body|head to toe|whole (body|figure)|full figure|full length)\b/.test(said);
+  if (/\b(naked|nude|unclothed|shower|bath(ing|tub)?|changing room|locker room|undress)/.test(said)) return behind ? 'bodyBack' : whole ? 'bodyFront' : 'bareFront';
   if (/\b(swim(suit|ming|wear| briefs| trunks)?|speedo|beach|pool|sauna|(gym|sport|running|athletic) shorts|in (his|her|their) shorts)\b/.test(said)) return behind ? 'fullbodyBack' : 'fullbody';
-  if (/\b(shirtless|bare[- ](chest|chested|torso|back|upper bod(y|ies))|topless|no shirt|abs\b|six[- ]pack)/.test(said)) return behind ? 'back' : 'front';
+  if (/\b(shirtless|bare[- ](chest|chested|torso|back|upper bod(y|ies))|topless|no shirt|abs\b|six[- ]pack)/.test(said)) return behind ? 'back' : 'bareFront';
   if (behind) return /\b(full[- ]body|head to toe|whole figure|full figure|walks? away)\b/.test(said) ? 'fullbodyBack' : 'back';
   if (/\b(in profile|profile view|side view|from the side|side-on)\b/.test(said)) return /\bleft\b/.test(said) ? 'profileLeft' : 'profileRight';
   if (/\b(full[- ]body|head to toe|whole figure|full figure|full length)\b/.test(said)) return 'fullbody';
   return 'portrait';
 }
 // (A Character made before the views showed the body still has its shirtless and swimwear views: they stand in where they fit.)
-const VIEW_FALLBACK = { portrait: ['portrait', 'front'], front: ['front', 'shirtlessFront', 'portrait'], back: ['back', 'shirtlessBack', 'fullbodyBack', 'portrait'],
+const VIEW_FALLBACK = { portrait: ['portrait', 'front'], bareFront: ['portrait', 'front', 'shirtlessFront', 'bodyFront'], front: ['front', 'shirtlessFront', 'portrait'], back: ['back', 'shirtlessBack', 'fullbodyBack', 'portrait'],
   bodyFront: ['bodyFront', 'fullbody', 'swimFront', 'front', 'portrait'], bodyBack: ['bodyBack', 'fullbodyBack', 'swimBack', 'back'],
   fullbodyBack: ['fullbodyBack', 'swimBack', 'back', 'portrait'], fullbody: ['fullbody', 'swimFront', 'portrait', 'front'], profileLeft: ['profileLeft', 'left', 'portrait'], profileRight: ['profileRight', 'right', 'portrait'] };
 export function canvasViewOrder(pictures = [], view = 'portrait') {
