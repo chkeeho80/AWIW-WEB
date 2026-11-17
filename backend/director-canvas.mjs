@@ -600,10 +600,26 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     for (const result of Object.values(board.results || {})) if (['queued', 'running'].includes(result.status)) { result.status = 'failed'; result.error = 'The app was closed while this was being made.'; }
     if (!Number.isInteger(board.layoutRevision)) board.layoutRevision = 1;
     await rename(join(trashRoot, file.name), join(boardRoot, file.id + '.json')); boards.set(board.id, board); return { restored: board.id, name: board.name }; }
-  async function purge(key) { const file = trashFile(key); await rm(join(trashRoot, file.name), { force: true });
-    // Its files go only when no canvas with that identity is left anywhere (in the list, or put away a second time).
-    const left = boards.has(file.id) || (await trashed()).some(row => row.id === file.id); if (!left) await rm(join(fileRoot, file.id), { recursive: true, force: true });
-    return { deleted: key }; }
+  // Deleting a canvas for good takes everything that canvas made: the pictures, videos and sounds of its cards (earlier takes
+  // and passed-over takes too) go to the Recycle Bin, and its own folder (the videos it joined, its copies of what was uploaded
+  // to it) is removed. Left alone: what was listed in Assets from it, what a character uses (a place, a voice sample), what any
+  // other canvas holds or uses, what is used anywhere else in the app — and everything that came from elsewhere (library items
+  // and characters brought in are only pointed at). Asked once it only counts; it does it when told so.
+  async function purge(key, confirm) { const file = trashFile(key); let board; try { board = JSON.parse(await readFile(join(trashRoot, file.name), 'utf8')); } catch { throw fail(404, 'This is not in the trash.'); }
+    const twin = boards.has(file.id) || (await trashed()).some(row => row.id === file.id && row.key !== key), held = new Set(Object.values(plain(board.kept) ? board.kept : {})), standing = new Set();
+    for (const other of boards.values()) { for (const assetId of Object.values(other.kept || {})) held.add(assetId);
+      for (const node of other.nodes) { if (node.assetId) held.add(node.assetId); for (const picture of node.pictures || []) if (picture?.assetId) held.add(picture.assetId); const result = other.results[node.id]; if (result?.promptId) standing.add(result.promptId); } }
+    // (A canvas that is also in the list, or in the trash a second time, keeps what it made: only this copy of it goes.)
+    const prompts = twin || !plain(board) ? [] : [...new Set([...Object.values(board.results || {}).map(result => result?.promptId), ...(Array.isArray(board.made) ? board.made : [])])].filter(promptId => typeof promptId === 'string' && promptId && !standing.has(promptId));
+    const lists = prompts.length && typeof assetsOf === 'function' ? await assetsOf(board.environmentId, prompts) : prompts.map(() => []);
+    for (const assetId of prompts.length && typeof usedAssets === 'function' ? await usedAssets() : []) held.add(assetId);
+    const all = [...new Set(lists.flatMap(list => (list || []).map(item => item.assetId)))], files = all.filter(assetId => !held.has(assetId)), own = twin || !plain(board.files) ? 0 : Object.keys(board.files).length;
+    const found = { files: files.length, left: all.length - files.length, own };
+    if (confirm !== true) return { found };
+    if (files.length && typeof recycleAssets !== 'function') throw fail(503, 'Files cannot be sent to the Recycle Bin from the canvas here.');
+    const gone = files.length ? (await recycleAssets(files)).length : 0;
+    await rm(join(trashRoot, file.name), { force: true }); if (!twin) await rm(join(fileRoot, file.id), { recursive: true, force: true });
+    forgetAssets?.(); return { deleted: key, found, gone }; }
   async function keepFile(id, bytes, mime, name) {
     const board = owned(id); if (!bytes.length || bytes.length > LIMITS.uploadBytes) throw fail(413, 'This file is too large for the canvas.');
     if (Object.keys(board.files).length >= LIMITS.files) throw fail(409, 'This canvas holds too many files.');
@@ -1305,7 +1321,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // What was learned about the models: read, added to and taken from by hand as well.
     if (path === '/api/canvas/lessons') { if (method === 'POST') { if (typeof body?.add === 'string') await learn(body.add); if (Number.isInteger(body?.remove) && body.remove >= 0 && body.remove < lessonList.length) { lessonList = lessonList.filter((row, index) => index !== body.remove); await saveLessons(); } }
       return { data: { known: [...CANVAS_LESSONS_SEED], learned: lessonList, symptoms: Object.keys(CANVAS_SYMPTOMS) } }; }
-    if (path === '/api/canvas/trash') { if (method === 'POST') { if (!plain(body)) throw fail(400, 'Say what to do.'); if (typeof body.restore === 'string') return { data: { ...(await restore(body.restore)), items: await trashed() } }; if (typeof body.purge === 'string') return { data: { ...(await purge(body.purge)), items: await trashed() } }; throw fail(400, 'Say restore or purge.'); }
+    if (path === '/api/canvas/trash') { if (method === 'POST') { if (!plain(body)) throw fail(400, 'Say what to do.'); if (typeof body.restore === 'string') return { data: { ...(await restore(body.restore)), items: await trashed() } }; if (typeof body.purge === 'string') return { data: { ...(await purge(body.purge, body.confirm)), items: await trashed() } }; throw fail(400, 'Say restore or purge.'); }
       return { data: { items: await trashed() } }; }
     if (path === '/api/canvas/covers') return { data: await covers(method, body, query) };
     // The optional lip-sync component: how it stands, and preparing it (only when someone asks for it).

@@ -332,3 +332,6 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-trash-name b { font-weight:500; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dc-trash-name small { color:var(--dc-soft); font-size:11px; }
 .dc-trash-row .dc-btn { height:28px; font-size:12px; }
+
+.dc-trash-row { flex-wrap:wrap; }
+.dc-trash-what { flex-basis:100%; color:var(--dc-warn, #c9a227); font-size:11px; padding:0 2px 2px; }

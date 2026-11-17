@@ -177,6 +177,8 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
       if (character.canonicalId) assetIds.add(character.canonicalId);
       const rows = [...character.candidates, ...Object.values(character.references).filter(Boolean), ...Object.values(character.referenceHistory || {}).flat(), ...character.jobs];
       for (const row of rows) for (const key of ['assetId', 'sourceAssetId', 'canonicalId']) if (typeof row[key] === 'string' && row[key]) assetIds.add(row[key]);
+      // The pictures of a character's own places are in use for as long as the character names them.
+      for (const place of Array.isArray(retained.places) ? retained.places : []) for (const picture of Array.isArray(place?.pictures) ? place.pictures : []) if (typeof picture?.assetId === 'string' && picture.assetId) assetIds.add(picture.assetId);
     }
     return { assetIds, promptIds: new Set(), complete: !storageError };
   }
