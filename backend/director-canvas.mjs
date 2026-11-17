@@ -50,6 +50,8 @@ const CANVAS_SUNG_LEADS = [10, 14, 6, 18];
 const CANVAS_TITLE_FONT = pathOfUrl(new URL('../resources/fonts/mv-subtitles/faces/MaruBuri-SemiBold.otf', import.meta.url));
 const CANVAS_CAPTION_FONT = pathOfUrl(new URL('../resources/fonts/mv-subtitles/faces/Pretendard-SemiBold.otf', import.meta.url));
 const CARRIED = 'The video carries its first picture on in one continuous take, without a cut: the same framing to begin with, the same people, clothes, place and light.', CANVAS_CARRY_SAMPLING = 'lightx2v-fl2va-v1.2-4step';
+// The quick 4-step sampling for a carried video flickered and shook where the full sampling of the same engine did not: off while that is compared.
+const CANVAS_CARRY_QUICK = false;
 // (Left to itself the model drifts back from a singer until the whole body is in view and the mouth is too small to follow.)
 const HELD = 'The framing of the first picture is held: the face of whoever sings stays at least as large in the frame as it is there, and the camera does not move back.';
 const QUIET = 'This is a silent picture: it has no sound of its own. Nobody in it sings or speaks; every mouth stays closed and still from the first frame to the last.';
@@ -829,7 +831,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (sung) { const want = Math.min(CANVAS_SUNG_LEADS[(board.results?.[node.id]?.again || 0) % CANVAS_SUNG_LEADS.length], Math.floor(node.at * fps + 1e-6));
       if (want > 0) try { common.frames = filmShotFrames((node.seconds || 5) + want / fps, fps, recipe); lead = want; } catch { /* already the longest video the model makes: no room to begin early */ }
       sung.from = Math.round((node.at - lead / fps) * 1000) / 1000; sung.to = Math.round(Math.min(sung.from + common.frames / fps, ends || Infinity, sung.from + 15) * 1000) / 1000; }
-    if (carried) { const quick = (recipe.samplingProfiles || []).find(row => row.id === CANVAS_CARRY_SAMPLING && row.available !== false); began = pictures[0];
+    if (carried) { const quick = CANVAS_CARRY_QUICK ? (recipe.samplingProfiles || []).find(row => row.id === CANVAS_CARRY_SAMPLING && row.available !== false) : null; began = pictures[0];
       settings = { ...common, mode: 'image', sourceId: await forVideo(board, pictures[0]), ...(quick ? { samplingProfileId: quick.id, steps: quick.steps } : {}),
         prompt: [nativeLines(prompt), CARRIED, sung ? `${SUNG} ${HELD}` : cut ? QUIET : speechRule(own), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
       // Held: the video also ENDS on the picture it began on. Told in words to stay where they are, a small far-away figure
