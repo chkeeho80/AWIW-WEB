@@ -33,7 +33,19 @@ const SAYS = /\b(?:says?|said|asks?|asked|answers?|answered|repl(?:y|ies|ied)|wh
 export function spokenLines(prompt) { const lines = []; for (const match of String(prompt || '').matchAll(SAYS)) lines.push(match[1].trim()); return lines.filter(Boolean); }
 // The same words with each line written the way the video model reads speech: the speaker marked (S1) and the
 // line between <d> tags with its language. ('He says in Korean: "..."' becomes 'He (S1) says in Korean: <d>[Korean] ...</d>')
-export const nativeLines = prompt => String(prompt || '').replace(SAYS, (whole, line) => `(S1) ${whole.slice(0, whole.search(/["“]/)).trimEnd()} <d>[${lineLanguage(line)}] ${line.trim()}</d>`);
+// Who says each line, as a place in `names` (the people of the card, in their order): the first of them named in the
+// sentence the line is spoken in, else in the sentence before it, and so on back; with no name found, whoever spoke last.
+// ('Leo leans in and asks Jihu: "..."' is Leo's line; 'Jihu looks away. He says: "..."' is Jihu's.)
+export function lineSpeakers(prompt, names = []) { const text = String(prompt || ''), low = text.toLowerCase(), known = names.map(name => /^[A-Za-z][A-Za-z0-9 .'-]*$/.test(name || '') ? name.toLowerCase() : ''), out = []; let last = 0;
+  for (const match of text.matchAll(SAYS)) { const end = match.index + match[0].search(/["“]/); let from = end, who = -1;
+    while (who < 0 && from > 0) { const cut = Math.max(low.lastIndexOf('. ', from - 2), low.lastIndexOf('" ', from - 2), low.lastIndexOf('” ', from - 2), low.lastIndexOf('\n', from - 2)), begin = cut < 0 ? 0 : cut + 1, part = low.slice(begin, from); let at = Infinity;
+      known.forEach((name, index) => { if (!name) return; const found = part.search(new RegExp('\\b' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b')); if (found >= 0 && found < at) { at = found; who = index; } }); from = begin; }
+    if (who < 0) who = last; out.push(who); last = who; }
+  return out; }
+// The same words with each line written the way the video model reads speech: the speaker marked (S1) and the
+// line between <d> tags with its language. ('He says in Korean: "..."' becomes 'He (S1) says in Korean: <d>[Korean] ...</d>')
+// `tags` numbers the speaker of each line in turn when more than one person speaks: (S1), (S2).
+export const nativeLines = (prompt, tags = []) => { let at = 0; return String(prompt || '').replace(SAYS, (whole, line) => `(S${tags[at++] || 1}) ${whole.slice(0, whole.search(/["“]/)).trimEnd()} <d>[${lineLanguage(line)}] ${line.trim()}</d>`); };
 // The language a line is spoken in, as the transcriber names it.
 export const lineLanguage = text => /[가-힯ᄀ-ᇿ㄰-㆏]/.test(text) ? 'Korean' : /[぀-ヿ]/.test(text) ? 'Japanese' : /[一-鿿]/.test(text) ? 'Chinese' : /[A-Za-z]/.test(text) ? 'English' : 'Auto';
 const letters = value => String(value || '').replace(/[^\p{L}\p{N}]/gu, '').length;
@@ -54,8 +66,9 @@ export function judgeSound({ lines = [], heard = null }) {
 export const soundScore = sound => !sound ? 0.5 : sound.ok ? 2 : sound.issue === 'unexpected-speech' ? 1 / (1 + letters(sound.heard)) : sound.match || 0;
 
 // The words a video model is told about speech. A model that is not told who speaks makes voices up.
-export function speechRule(prompt, { voice = false } = {}) {
+export function speechRule(prompt, { voice = false, speakers = 1 } = {}) {
   if (/<d>|\bOnly [^.]{1,60} speaks\b|mouths? stays? closed/i.test(prompt)) return '';
+  if (spokenLines(prompt).length && speakers > 1) { const who = Array.from({ length: speakers }, (_, index) => `(S${index + 1})`); return `Only ${who.slice(0, -1).join(', ')} and ${who[who.length - 1]} speak in this video, each only their own lines, once and exactly as written, in the order written, one after the other and never at the same time; each speaks in their own voice; while one speaks the others listen with a closed mouth; before, between and after the lines nobody says anything else. Sound: the natural sound of this place and of what moves, only these voices, no music.`; }
   if (spokenLines(prompt).length) return 'Only (S1) speaks in this video, and only the line given, once and exactly as written; before and after the line nobody speaks, and everyone else stays silent with a closed mouth. Sound: the natural sound of this place and of what moves, one voice only, no music.';
   // Words about singing, talking or narration are the person's own direction: nothing is added to them.
   const rest = String(prompt).replace(/\b(nobody|no one|no-one)\s+(speaks|talks|says anything)\b/gi, '').replace(/\bno (dialogue|speech|voices?|talking)\b/gi, '');

@@ -18,7 +18,7 @@ import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canva
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
-import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
+import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
@@ -281,7 +281,7 @@ export function canvasRequest(board, nodeId) {
     return item && row.kind === 'audio' ? { ...item, cardId: row.id, music: row.mode === 'music', ...(row.mode !== 'music' && row.voiceId ? { voiceId: row.voiceId } : {}) } : item; }), having = kind => held.filter(item => item?.kind === kind);
   // A character card brings its pictures and its name: the model is told who is in which picture.
   const inherited = canvasInheritedCast(board, nodeId), cast = [...inputs.filter(row => row.kind === 'character'), ...(inherited.cast.length === 1 ? inherited.cast : [])];
-  const people = cast.map(row => ({ name: (row.title || '').trim() || 'the person', ...(row.wear ? { wear: row.wear } : {}), pictures: canvasViewOrder(row.pictures, node.view || canvasViewFor([node.prompt, ...inputs.filter(item => item.kind === 'text').map(item => item.text)].join(' '))).map(item => ({ kind: 'image', assetId: item.assetId, key: item.assetId, view: item.view, ...(row.size && ['front', 'portrait', ''].includes(item.view || '') ? { size: row.size } : {}) })) }));
+  const people = cast.map(row => ({ name: (row.title || '').trim() || 'the person', ...(typeof row.characterId === 'string' && row.characterId ? { characterId: row.characterId } : {}), ...(row.wear ? { wear: row.wear } : {}), pictures: canvasViewOrder(row.pictures, node.view || canvasViewFor([node.prompt, ...inputs.filter(item => item.kind === 'text').map(item => item.text)].join(' '))).map(item => ({ kind: 'image', assetId: item.assetId, key: item.assetId, view: item.view, ...(row.size && ['front', 'portrait', ''].includes(item.view || '') ? { size: row.size } : {}) })) }));
   // The pictures of a character show them in plain reference clothes. What they usually wear goes with the words, so a
   // scene that does not say what they wear does not dress them in the reference clothes.
   // (A name is used only when it is plain Latin text: the picture editor refuses words it cannot read as English.)
@@ -293,7 +293,7 @@ export function canvasRequest(board, nodeId) {
 }
 const tagList = (from, count) => Array.from({ length: count }, (_, index) => `<Image ${from + index}>`).join(' and ');
 // A video prompt names the wired pictures, because the model only uses a picture it is told about.
-export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = false, voice = false, speech } = {}) {
+export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = false, voice = false, voices = [], tags = [], speech } = {}) {
   if (/<(Image|Audio) \d+>/.test(prompt)) return `${prompt} ${NO_CAPTIONS}`;
   const lead = []; let next = pictures + 1;
   if (pictures) lead.push(start ? `The video begins on <Image 1> and continues from it, keeping the same people, clothes, place and light.${pictures > 1 ? ` Also keep what is shown in ${tagList(2, pictures - 1)}.` : ''}` : `Keep the people, clothes, things and place exactly as shown in ${tagList(1, pictures)}.`);
@@ -302,10 +302,12 @@ export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = f
   for (const person of people) { const dressed = person.wear || start && pictures > 0;
     lead.push(`${tagList(next, person.pictures)} ${person.pictures > 1 ? 'show' : 'shows'} ${person.name}: keep this face, hair${dressed ? ' and build, not the clothes worn there.' : ', build and clothes.'}`); next += person.pictures; }
   // The reference is only how the voice sounds. Left unsaid, the model also tries to say what the reference says, and it comes out as babble before the line.
-  if (voice) lead.push(`<Audio 1> is the voice-timbre reference for ${people.length === 1 ? people[0].name : 'the person who speaks'} (S1). Only the voice timbre is referenced; no words of the reference audio are repeated.`);
+  // Each voice is told whose it is: with two people in a shot, a voice left unnamed is given to whoever the model likes.
+  if (voices.length) voices.forEach((row, index) => lead.push(`<Audio ${index + 1}> is the voice-timbre reference for ${row.name} (S${row.speaker}): ${row.name} speaks with this voice and nobody else does. Only the voice timbre is referenced; no words of the reference audio are repeated.`));
+  else if (voice) lead.push(`<Audio 1> is the voice-timbre reference for ${people.length === 1 ? people[0].name : 'the person who speaks'} (S1). Only the voice timbre is referenced; no words of the reference audio are repeated.`);
   // Who speaks and who does not is said outright: a model left to itself fills a quiet shot with a voice of its own.
   // (The rule is read from the card's own words — `speech` — not from what the canvas added to them, such as the clothes.)
-  return [...lead, nativeLines(prompt), speech ?? speechRule(prompt), NO_CAPTIONS].filter(Boolean).join(' ');
+  return [...lead, nativeLines(prompt, tags), speech ?? speechRule(prompt), NO_CAPTIONS].filter(Boolean).join(' ');
 }
 
 // How tall a card is on the screen, near enough to place another card clear of it.
@@ -765,6 +767,16 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const started = (await imageEdit.generate(env, { sourceId: await forEdit(board, shown[0]), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'),
         ...(shown[1] ? { referenceSourceId: await forEdit(board, shown[1]) } : {}), replacementPrompt: words, ...(assisted?.preparedId ? { preparedId: assisted.preparedId } : {}) }))?.job;
       promptId = started?.promptId; read = () => imageEdit.getJob(env, promptId);
+      // The picture editor takes ONE picture to take from. Everyone after the first was left out — drawn from the words alone, a
+      // stranger. So each further person gets a pass of their own: the picture as it now is, changed only in who that person is.
+      const rest = people.filter(person => person.pictures.length && !shown.slice(0, 2).includes(person.pictures[0]));
+      for (const person of rest) { if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.'); mark(job, promptId);
+        const part = await wait(read, null, job.controller.signal, 15 * 60000), at = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
+        const now = { kind: 'image', promptId, index: at, key: `${promptId}:${at}`, size }, named = /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(person.name) ? person.name : 'the other person';
+        const pass = withCleanSkin(`This picture already shows this scene: ${prompt}\n\nKeep the picture exactly as it is: the place, the light, the framing, every pose, all clothes and everyone else in it. Change only the face and hair of ${named}${person.wear ? ` (the one who wears ${person.wear.replace(/[.\s]+$/, '')})` : ''}: ${named} is the person in the second picture - the same face, the same hair (its length, its cut, its colour), the same build.`);
+        const helped = KOREAN.test(pass) && typeof editAssist === 'function' ? await editAssist(env, { engine: CANVAS_EDIT_ENGINE, operation: 'modify', replacementPrompt: pass }) : null;
+        promptId = (await imageEdit.generate(env, { sourceId: await forEdit(board, now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'),
+          referenceSourceId: await forEdit(board, person.pictures[0]), replacementPrompt: pass, ...(helped?.preparedId ? { preparedId: helped.preparedId } : {}) }))?.job?.promptId; }
     } else {
       const [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'];
       const started = await imageGenerate(env, { settings: { recipeId: node.recipeId || CANVAS_IMAGE_RECIPE, prompt: words, width, height, generation: { seed: seed() } }, name: 'Canvas · ' + (node.title || 'Picture'), ...binding(board) });
@@ -846,7 +858,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (request.node.mode === 'motion') return motionVideo(board, request, job);
     const env = board.environmentId, { node, prompt, words: own = prompt, pictures, videos, people } = request, [width, height] = CANVAS_VIDEO_RATIOS[node.ratio] || CANVAS_VIDEO_RATIOS['16:9']; let { sounds } = request;
     // A character with a voice of their own speaks with it: when the video has a line and no voice was wired in, theirs is taken.
-    if (!sounds.some(item => !item.music) && spokenLines(own).length) for (const characterId of request.castIds || []) { const kept = await ownVoice(characterId); if (kept) { sounds = [...sounds, { kind: 'audio', key: `own:${characterId}:${kept.stamp}`, ownVoice: kept, music: false }]; break; } }
+    // With several people on the card, each one who has a line speaks with their own: the lines are read for who says them.
+    const said = people.length > 1 ? lineSpeakers(own, people.map(person => person.name)) : [], order = [...new Set(said)].slice(0, 3), tags = said.map(who => Math.max(1, order.indexOf(who) + 1)), voices = [];
+    if (!sounds.some(item => !item.music) && spokenLines(own).length) { if (order.length) { for (const [index, who] of order.entries()) { const kept = await ownVoice(people[who].characterId); if (kept) { sounds = [...sounds, { kind: 'audio', key: `own:${people[who].characterId}:${kept.stamp}`, ownVoice: kept, music: false }]; voices.push({ name: people[who].name, speaker: index + 1 }); } } }
+      else for (const characterId of request.castIds || []) { const kept = await ownVoice(characterId); if (kept) { sounds = [...sounds, { kind: 'audio', key: `own:${characterId}:${kept.stamp}`, ownVoice: kept, music: false }]; break; } } }
+    const talk = () => speechRule(own, { speakers: order.length || 1 });
     // A music card wired into a video is the song the video is cut to, not a voice. When the person in it sings, the video is made
     // on that very stretch of the song (a fixed soundtrack from its first frame), so the mouth follows the real vocal.
     // (The stretch ends with the song: a last cut made a little longer than what is left of it is sung only as far as the song goes.)
@@ -876,7 +892,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       sung.from = Math.round((node.at - lead / fps) * 1000) / 1000; sung.to = Math.round(Math.min(sung.from + common.frames / fps, ends || Infinity, sung.from + 15) * 1000) / 1000; }
     if (carried) { const quick = CANVAS_CARRY_QUICK ? (recipe.samplingProfiles || []).find(row => row.id === CANVAS_CARRY_SAMPLING && row.available !== false) : null; began = pictures[0];
       settings = { ...common, mode: 'image', sourceId: await forVideo(board, pictures[0]), ...(quick ? { samplingProfileId: quick.id, steps: quick.steps } : {}),
-        prompt: [nativeLines(prompt), CARRIED, sung ? `${SUNG} ${HELD}` : cut ? QUIET : speechRule(own), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
+        prompt: [nativeLines(prompt, tags), CARRIED, sung ? `${SUNG} ${HELD}` : cut ? QUIET : talk(), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
       // Held: the video also ENDS on the picture it began on. Told in words to stay where they are, a small far-away figure
       // still drifts — it slid up a breakwater without moving its legs; given the same picture to end on, it stands.
       if (node.hold === true && recipe.supportsLastFrame) settings.lastSourceId = settings.sourceId;
@@ -891,14 +907,14 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const referenceVideoSourceIds = []; for (const item of videos.slice(0, 1)) referenceVideoSourceIds.push(await forVideo(board, item));
       sounds = sounds.filter(item => !item.music);
       // The voice a video speaks with is taken from how the reference sounds. A real recording gives a natural voice; a synthetic line gives a synthetic one.
-      const referenceAudioSourceIds = []; for (const item of sounds.slice(0, 1)) { if (item.recorded && typeof readVoicePreset !== 'function') throw fail(409, 'The recorded voice wired into this card cannot be read. Make a line on the voice card first.');
+      const referenceAudioSourceIds = []; for (const item of sounds.slice(0, voices.length || 1)) { if (item.recorded && typeof readVoicePreset !== 'function') throw fail(409, 'The recorded voice wired into this card cannot be read. Make a line on the voice card first.');
         referenceAudioSourceIds.push(item.ownVoice ? await once(`${item.key}:${env}`, async () => sourceId(await videoSource(env, { dataUrl: `data:${AUDIO_MIME[item.ownVoice.kind]};base64,` + (await readFile(item.ownVoice.path)).toString('base64'), mediaType: 'audio', name: `Character voice.${item.ownVoice.kind}` })))
         : item.voiceId && typeof readVoicePreset === 'function'
         ? await once(`recorded:${env}:${item.voiceId}`, async () => sourceId(await videoSource(env, { dataUrl: 'data:audio/wav;base64,' + (await readVoicePreset(item.voiceId)).toString('base64'), mediaType: 'audio', name: `Recorded voice ${item.voiceId}.wav` }))) : await forVideo(board, item)); }
       const start = node.start !== false && scenes.length > 0 && recipe.guideImageSupport?.available === true; if (start) began = scenes[0];
-      settings = { ...common, mode: 'reference', prompt: canvasVideoPrompt(prompt, { pictures: scenes.length, people: cast.map(person => ({ name: person.name, pictures: person.pictures.length, wear: Boolean(person.wear) })), start, voice: referenceAudioSourceIds.length > 0, speech: sung ? SUNG : cut ? QUIET : speechRule(own) }),
+      settings = { ...common, mode: 'reference', prompt: canvasVideoPrompt(prompt, { pictures: scenes.length, people: cast.map(person => ({ name: person.name, pictures: person.pictures.length, wear: Boolean(person.wear) })), start, voice: referenceAudioSourceIds.length > 0, voices, tags, speech: sung ? SUNG : cut ? QUIET : talk() }),
         referenceSourceIds, referenceVideoSourceIds, referenceAudioSourceIds, generateAudio: !cut, ...(start ? { guideSourceId: referenceSourceIds[0] } : {}) };
-    } else settings = { ...common, mode: 'text', prompt: [nativeLines(prompt), sung ? SUNG : cut ? QUIET : speechRule(own), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
+    } else settings = { ...common, mode: 'text', prompt: [nativeLines(prompt, tags), sung ? SUNG : cut ? QUIET : talk(), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
     if (sung) { if (!recipe.supportsGuideAudio) throw fail(409, recipe.guideAudioSupport?.reason || 'This video model cannot follow a song. Singing along needs MiniMax H3 or FastH3 Omni.');
       settings.guideAudioSourceId = await once(`sung:${env}:${song.key}:${sung.from}:${sung.to}`, async () => sourceId(await videoSource(env, { ...(song.assetId ? { assetId: song.assetId } : await songUpload(board, song)), mediaType: 'audio', trimStart: sung.from, trimEnd: sung.to }))); }
     // A video is listened to when it is done. Words that are not the line the card asked for — or any words in a
