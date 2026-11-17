@@ -14,7 +14,7 @@ import { CANVAS_PRESETS } from './director-canvas-presets.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED, FIX_BUDGET, symptomBrief } from './director-canvas-symptoms.mjs';
 import { START_OFF, FLICKER } from './director-canvas-frames.mjs';
 
-const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'mute', 'keep'];
+const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'mute', 'tight', 'keep'];
 const REF = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
 // A request the AI watches: how many rounds of "make, look, go on" it may take, how often one card may be made again as a fix,
 // and how long one round of making may take.
@@ -328,8 +328,8 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       entry.reviewed = true; entry.status = 'checking'; const before = more; let value = draft;
       more = before + `\n\nYour draft answer was: ${JSON.stringify(value)}\n\n${way.review(entry.options)}`;
       const second = await quiet(think, null); entry.controller.signal.throwIfAborted(); if (second?.steps.length) { value = second; entry.fixed = second.fixed; }
-      for (let tries = 0; way.lint && tries < 2; tries += 1) { const problems = way.lint(value, owned(id)); if (!problems.length) break;
-        more = before + `\n\nYour answer was: ${JSON.stringify(value)}\n\nIt cannot be laid out yet. Counted against the song, ${problems.length === 1 ? 'one thing does' : problems.length + ' things do'} not fit:\n- ${problems.join('\n- ')}\nCorrect ${problems.length === 1 ? 'it' : 'them'} and answer with the whole JSON again (keep "fixed").`;
+      for (let tries = 0; way.lint && tries < 2; tries += 1) { const problems = way.lint({ ...value, options: entry.options }, owned(id)); if (!problems.length) break;
+        more = before + `\n\nYour answer was: ${JSON.stringify(value)}\n\nIt cannot be laid out yet. Counted by the app, ${problems.length === 1 ? 'one thing does' : problems.length + ' things do'} not fit:\n- ${problems.join('\n- ')}\nCorrect ${problems.length === 1 ? 'it' : 'them'} and answer with the whole JSON again (keep "fixed").`;
         const third = await quiet(think, null); entry.controller.signal.throwIfAborted(); if (!third?.steps.length) break; value = third; if (third.fixed.length) entry.fixed = [...new Set([...entry.fixed, ...third.fixed])].slice(0, 12); }
       more = before; entry.status = 'thinking'; return value; }
     // The rounds of one request: what the AI asks for is put down and made; while it watches, it is shown what was
@@ -359,7 +359,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       const count = CANVAS_PRESETS[owned(id).preset?.id]?.count, touches = op => ['remove', 'wire', 'unwire'].includes(op.op) || op.op === 'add' && op.kind === 'video' || op.op === 'set' && plain(op.fields) && ['at', 'sing', 'seconds'].some(key => op.fields[key] !== undefined);
       for (let tries = 0; count && tries < 2 && plan.ops.some(touches); tries += 1) { const problems = count(owned(id)); if (!problems.length) break;
         const held = more; entry.status = 'checking';
-        more += `\n\nYour previous answer was: ${JSON.stringify(answer)}\nIts steps are on the canvas now. Counted against the song, ${problems.length === 1 ? 'one thing does' : problems.length + ' things do'} not fit:\n- ${problems.join('\n- ')}\nPut ${problems.length === 1 ? 'it' : 'them'} right: answer with the JSON of the further steps only — the cards exist now, so change them by their ids and do not add them again — with "say", "make" and "watch" as they should stand in the end.`;
+        more += `\n\nYour previous answer was: ${JSON.stringify(answer)}\nIts steps are on the canvas now. Counted by the app, ${problems.length === 1 ? 'one thing does' : problems.length + ' things do'} not fit:\n- ${problems.join('\n- ')}\nPut ${problems.length === 1 ? 'it' : 'them'} right: answer with the JSON of the further steps only — the cards exist now, so change them by their ids and do not add them again — with "say", "make" and "watch" as they should stand in the end.`;
         const next = await quiet(think, null); more = held; entry.controller.signal.throwIfAborted(); entry.status = 'thinking'; if (!next?.steps.length) break;
         const fix = guardCanvasAiSteps(next, { board: owned(id), picked: [...own, ...done.added], characters, found, directing: true }); if (fix.risky.length) break;
         let put = { refs: {}, added: [] }; try { if (fix.ops.length) put = await apply(id, { ops: fix.ops }); } catch (error) { if (error?.code !== 'canvas_step_refused') throw error; break; }
@@ -369,7 +369,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // A canvas laid out by a preset remembers which, so that whoever goes on with it is told its rules again.
       if (!round && entry.preset && done.added.length) { await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options }; }));
         // A short stands in its columns as soon as it is laid out.
-        if (entry.preset === 'shorts') await quiet(() => apply(id, { ops: [{ op: 'arrange' }] })); }
+        if (['shorts', 'drama'].includes(entry.preset)) await quiet(() => apply(id, { ops: [{ op: 'arrange' }] })); }
       for (const row of plan.checks) { const node = owned(id).nodes.find(item => item.id === row.id); entry.checks = [...entry.checks.filter(item => item.id !== row.id), { id: row.id, title: node?.title || '', ok: row.ok, note: row.note }].slice(-80); }
       const queued = [], spent = () => entry.symptoms?.length && entry.made.length + queued.length >= FIX_BUDGET;
       for (const key of plan.redo) { const state = owned(id).results[key]; if (spent()) break;
@@ -393,7 +393,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         // On a short, no video is made from a picture in which the face has drifted from the character, or that was looked at
         // and found off: the picture is made again first. (A video costs minutes; a wrong first picture makes it worthless.)
         { const now = owned(id), card = now.nodes.find(row => row.id === nodeId);
-          if (now.preset?.id === 'shorts' && card?.kind === 'video' && card.mode !== 'join') { const bad = now.wires.filter(wire => wire.to === nodeId).map(wire => now.nodes.find(row => row.id === wire.from)).filter(row => row?.kind === 'image')
+          if (['shorts', 'drama'].includes(now.preset?.id) && card?.kind === 'video' && card.mode !== 'join') { const bad = now.wires.filter(wire => wire.to === nodeId).map(wire => now.nodes.find(row => row.id === wire.from)).filter(row => row?.kind === 'image')
               .find(row => { const made = now.results?.[row.id]; return made?.status === 'done' && (Number.isFinite(made.face?.score) && made.face.score < 0.6 || made.check?.ok === false); });
             if (bad) { entry.error = short(`"${card.title}" was not made: its picture "${bad.title}" ${now.results[bad.id].check?.ok === false ? 'was found off' : `shows a face too unlike the character (${now.results[bad.id].face.score})`}. Make the picture again first.`, 400); continue; } } }
         if (round && state === 'done') { if (!stale(nodeId) || (entry.redone[nodeId] || 0) >= REDO) continue; entry.redone[nodeId] = (entry.redone[nodeId] || 0) + 1;
@@ -402,7 +402,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // On a short, a made picture whose words or wires this answer changed is made again even when it was not named:
       // a change that is not made shows nothing, and "the limit is reached" is no answer to a new direction.
       // Videos are not: they are made only when the person asks for them, and a video is long to make.
-      if (owned(id).preset?.id === 'shorts') { const rewired = new Set(plan.ops.filter(op => op.op === 'wire' || op.op === 'unwire').map(op => done.refs[op.to] || op.to));
+      if (['shorts', 'drama'].includes(owned(id).preset?.id)) { const rewired = new Set(plan.ops.filter(op => op.op === 'wire' || op.op === 'unwire').map(op => done.refs[op.to] || op.to));
         for (const nodeId of new Set([...plan.changed.map(row => row.id), ...rewired])) { const node = owned(id).nodes.find(row => row.id === nodeId), state = owned(id).results[nodeId]?.status; if (spent()) break;
           if (!node || node.kind !== 'image' || state !== 'done' || queued.includes(nodeId)) continue;
           try { queued.push((await run(id, { nodeId, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } } }
