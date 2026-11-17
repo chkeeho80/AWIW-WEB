@@ -233,3 +233,13 @@ body.asset-library-page .ca-navigation .asset-navigation-actions { display:flex;
 .ca-rename-button svg { width:16px; height:16px; }
 .ca-rename { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:4px 0; }
 .ca-rename input { flex:1 1 200px; min-width:0; padding:6px 10px; border:1px solid var(--border, rgb(127 127 127 / .3)); border-radius:10px; background:transparent; color:inherit; font:inherit; font-size:18px; font-weight:600; }
+.ca-own h4 { margin:6px 0 6px; font-size:12px; }
+.ca-own h4 small { color:var(--muted); font-weight:400; }
+.ca-own audio { width:min(420px,100%); height:36px; }
+.ca-own-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.ca-own-grid figure { margin:0; display:grid; gap:6px; align-content:start; }
+.ca-own-pictures { display:flex; gap:4px; }
+.ca-own-pictures a { flex:1; min-width:0; }
+.ca-own-pictures img { display:block; width:100%; aspect-ratio:3/4; object-fit:cover; border:1px solid var(--line, var(--library-line)); border-radius:8px; }
+.ca-own-grid figcaption { display:grid; gap:3px; font-size:11px; line-height:1.5; }
+.ca-own-grid figcaption span { color:var(--muted); display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
