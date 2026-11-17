@@ -329,8 +329,15 @@ export function arrangeCanvasShorts(board) {
   // The shared cards in four groups, one under the other: the plan (title, cut list, Look), the people, the places, the sound.
   const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), SHARED = korean ? ['기획', '인물', '장소', '소리'] : ['Plan', 'People', 'Places', 'Sound'];
   const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' ? 3 : 2, parts = [[], [], [], []]; for (const node of shared) parts[part(node)].push(node);
-  let y = top; for (const cards of parts) { if (!cards.length) continue; for (const node of cards) y = stack(node, left, y); y += 70; }
-  let x = left + Math.max(360, ...shared.map(node => node.w)) + 160;
+  // Each group is a grid, a few small cards to a row, so that the column does not run down the canvas as the references
+  // grow: pictures and people three to a row, the plan and the sound two to a row. Each card keeps what it held below it.
+  const SMALL = { image: 200, character: 200, video: 200, text: 300, audio: 300 }, across = index => index === 0 || index === 3 ? 2 : 3, wide = 3 * 200 + 2 * 30;
+  let y = top; for (const [index, cards] of parts.entries()) { if (!cards.length) continue;
+    for (let start = 0; start < cards.length; start += across(index)) { const row = cards.slice(start, start + across(index)); let cx = left, bottom = y;
+      for (const node of row) { node.w = SMALL[node.kind] || node.w; bottom = Math.max(bottom, stack(node, cx, y)); cx += node.w + 30; }
+      y = bottom; }
+    y += 70; }
+  let x = left + Math.max(wide, ...parts.map((cards, index) => Math.min(cards.length, across(index)) * 330 - 30)) + 160;
   // In a cut column the cards that count come first (so every cut's video stands at the same height), and what they held
   // before (folded away unless the person shows earlier takes) below them.
   const pictureRow = Math.max(0, ...order.map(row => row.cards.filter(node => node.kind === 'image').reduce((sum, node) => sum + tall(node) + gap, 0)));
