@@ -280,7 +280,10 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     entry.saw = seen.length;
     const [characters, voices] = await Promise.all([quiet(() => ai.characters?.() || [], []), quiet(() => ai.voices?.() || [], [])]);
     // A character's own place pictures can be put on the canvas like anything found in the library.
-    for (const person of characters) for (const place of person.places || []) for (const [index, picture] of (place.pictures || []).entries()) if (!found.has(picture.assetId)) found.set(picture.assetId, { assetId: picture.assetId, kind: 'image', name: `${person.name} · ${place.name}${place.pictures.length > 1 ? ' ' + (picture.view || index + 1) : ''}` });
+    // They are read from the library first, so that each comes with its size (a card that holds a picture of unknown size cannot be made from).
+    { const wanted = characters.flatMap(person => (person.places || []).flatMap(place => (place.pictures || []).map((picture, index) => ({ assetId: picture.assetId, name: `${person.name} · ${place.name}${place.pictures.length > 1 ? ' ' + (picture.view || index + 1) : ''}` })))).filter(row => !found.has(row.assetId)).slice(0, 48);
+      const listed = wanted.length && ai.library ? await quiet(() => ai.library({ ids: wanted.map(row => row.assetId) }), []) : [], known = new Map(listed.map(item => [item.assetId, item]));
+      for (const row of wanted) { const item = known.get(row.assetId); if (item?.kind === 'image') found.set(row.assetId, { ...item, name: row.name }); } }
     const before = past(board).filter(item => entry.cardIds.length ? [...item.cardIds, ...item.added, ...item.made].some(key => mine.has(key)) : !item.cardIds.length).slice(-6);
     // What was offered here before, and what the person now chose, may be put on the canvas.
     for (const item of before.flatMap(row => row.offer || [])) found.set(item.assetId, item);
