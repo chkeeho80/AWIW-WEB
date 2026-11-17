@@ -132,7 +132,7 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-sound .dc-wait { position:static; min-height:72px; }
 .dc-sound-kind { display:inline-flex; align-items:center; gap:6px; color:var(--dc-soft); font-size:12px; }
 .dc-sound-kind svg { width:14px; height:14px; }
-.dc-audio { width:100%; height:36px; cursor:auto; }
+audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-node.dc-character .dc-body { border-radius:16px; }
 .dc-lyrics { min-height:56px; padding-top:8px; border-top:1px solid var(--dc-line); font-size:13px; }
 .dc-picker { position:absolute; z-index:10; inset:0; display:flex; align-items:center; justify-content:center; background:rgb(0 0 0 / .45); }
