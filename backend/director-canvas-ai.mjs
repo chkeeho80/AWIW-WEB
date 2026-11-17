@@ -385,6 +385,12 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         // unless it is out of date: then naming it means making it again, in place. (Otherwise the AI says "making it again now",
         // nothing is made, and the request ends there.)
         if (queued.includes(nodeId) || ['queued', 'running'].includes(state)) continue;
+        // On a short, no video is made from a picture in which the face has drifted from the character, or that was looked at
+        // and found off: the picture is made again first. (A video costs minutes; a wrong first picture makes it worthless.)
+        { const now = owned(id), card = now.nodes.find(row => row.id === nodeId);
+          if (now.preset?.id === 'shorts' && card?.kind === 'video' && card.mode !== 'join') { const bad = now.wires.filter(wire => wire.to === nodeId).map(wire => now.nodes.find(row => row.id === wire.from)).filter(row => row?.kind === 'image')
+              .find(row => { const made = now.results?.[row.id]; return made?.status === 'done' && (Number.isFinite(made.face?.score) && made.face.score < 0.6 || made.check?.ok === false); });
+            if (bad) { entry.error = short(`"${card.title}" was not made: its picture "${bad.title}" ${now.results[bad.id].check?.ok === false ? 'was found off' : `shows a face too unlike the character (${now.results[bad.id].face.score})`}. Make the picture again first.`, 400); continue; } } }
         if (round && state === 'done') { if (!stale(nodeId) || (entry.redone[nodeId] || 0) >= REDO) continue; entry.redone[nodeId] = (entry.redone[nodeId] || 0) + 1;
           try { queued.push((await run(id, { nodeId, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } continue; }
         try { queued.push((await run(id, { nodeId })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made.', 400); } }
