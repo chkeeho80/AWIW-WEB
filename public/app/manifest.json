@@ -213,7 +213,7 @@
     },
     {
       "path": "src/character-studio-state.js",
-      "sha256": "9bcaeef2f7c1325c8d591d13fe540909aafd1c64e9d147ff11bedaa466ba9019"
+      "sha256": "6ed90bb6d69c13f3205f318ed03efec7aaf0f0314ce8df4008a9906d6bdc651c"
     },
     {
       "path": "src/character-studio-sync.js",
@@ -1756,7 +1756,7 @@
     {
       "path": "public/app/app.js",
       "size": 819371,
-      "sha256": "bee319b592715f2f1775006932d35cf300201c4148092e4c6b538073129261a6"
+      "sha256": "b1819af5e9c6afbfa122857ba81dbad2ea92937969ab79df7c86ed39acc2a7c9"
     },
     {
       "path": "public/app/chunks/activity-VKO76HKL.js",
@@ -1769,29 +1769,29 @@
       "sha256": "2eb48e3894edf6194aa497a41ce7e74d13249e0a56388a1ae24de6a06030daea"
     },
     {
-      "path": "public/app/chunks/ai-influencer-create-WTJAW33Q.js",
+      "path": "public/app/chunks/ai-influencer-create-IVGVXSLA.js",
       "size": 1145,
-      "sha256": "877012a4d33c0c0aa422bdae02271b7c1ee2f25e7a828e41394147dfb13314f1"
+      "sha256": "ec6e4a4b330c69331341bf3e0f040a93ff22043c51596b53effcab753f3d1af6"
     },
     {
-      "path": "public/app/chunks/ai-influencer-G66XXPLH.js",
+      "path": "public/app/chunks/ai-influencer-OC26HTCI.js",
       "size": 884,
-      "sha256": "10166943b097db8e5f7a9e3647bda3e9b247ae5de2221602bfb096601c4f843b"
+      "sha256": "86359ddad7c522ceccc9f78e4406e593fb092c0d17ead8aac742009c91a09357"
     },
     {
-      "path": "public/app/chunks/character-assets-TEEVT7Q5.js",
+      "path": "public/app/chunks/character-assets-WXKJSJRX.js",
       "size": 49122,
-      "sha256": "31c6df7f0121d2d51b81040707710881048acc5701cca83b244eec996374d8fa"
+      "sha256": "9a532f8d23001cf808f135b639cfb560b1ed1476b441f3fc6e103bb58af1a364"
     },
     {
-      "path": "public/app/chunks/character-edit-session-GYIILHU6.js",
+      "path": "public/app/chunks/character-edit-session-F7N3HXWF.js",
       "size": 302,
-      "sha256": "0ee5deb80d11ece6bf41629a36d3d29547a4c1929fd3afdf2cd900a0cb2bf03f"
+      "sha256": "ec98549e2cccf0b13c90d378cd92e5d63cc487b726be3251e2bb6f692c1213a3"
     },
     {
-      "path": "public/app/chunks/character-studio-RL3JYW74.js",
+      "path": "public/app/chunks/character-studio-GIYQV7HN.js",
       "size": 133106,
-      "sha256": "87345d1b6b8f37df8adfee38a31c8e8a6b9da96be6ef1ffd32a529e205f9b0b2"
+      "sha256": "ec175ddca8bb8a137728cc7fea8fdf39475f34d5538c183c90f35c7c23306ed5"
     },
     {
       "path": "public/app/chunks/chunk-2CCTOQYJ.js",
@@ -1802,11 +1802,6 @@
       "path": "public/app/chunks/chunk-2CIVPBIN.js",
       "size": 14496,
       "sha256": "d5471011a60ce882bda20d9231975731ef0092f40b3da060120a95aead40b3c0"
-    },
-    {
-      "path": "public/app/chunks/chunk-2X2UKUHM.js",
-      "size": 2849,
-      "sha256": "df398853afc639e3ab5de7c264093e0bfd23f4b6aa70dde4d50b56318d2d85ce"
     },
     {
       "path": "public/app/chunks/chunk-3BGXLBAN.js",
@@ -1829,11 +1824,6 @@
       "sha256": "961a8507a34a1f6b23371d0c032b95e36aa63f7e33d227ffae6e04988660a81a"
     },
     {
-      "path": "public/app/chunks/chunk-4IWQWFU3.js",
-      "size": 32784,
-      "sha256": "376cd4ed8291c1f3ff3faeefaaf43ae1588f327382471196b58f33d28c64f226"
-    },
-    {
       "path": "public/app/chunks/chunk-4MT7EKIG.js",
       "size": 818,
       "sha256": "82bbc7795f765c7f3ce33df35ae4081ce980aa289174dec180ee0a5f92c1c92b"
@@ -1852,11 +1842,6 @@
       "path": "public/app/chunks/chunk-5W5HNESK.js",
       "size": 1882,
       "sha256": "65c3023257fa79a7a2908d215b129d0032986953f948207b86f48c41ed6379d1"
-    },
-    {
-      "path": "public/app/chunks/chunk-5ZXRKCEL.js",
-      "size": 169187,
-      "sha256": "c7cd4d74c6d2b873a1f8b003611027e415193f3316886b21895dfe1849601818"
     },
     {
       "path": "public/app/chunks/chunk-6AKD2IRZ.js",
@@ -1897,6 +1882,11 @@
       "path": "public/app/chunks/chunk-BIHH342R.js",
       "size": 4638,
       "sha256": "d0603dee56fc5bac781c5942e0c55eb8727e1cd08545256d76d86e921c0d4050"
+    },
+    {
+      "path": "public/app/chunks/chunk-C2FX5VQA.js",
+      "size": 11834,
+      "sha256": "d7945d13f24d04c10bcc5f28b756107ff70a49370c7d06471db2cbd384b8f617"
     },
     {
       "path": "public/app/chunks/chunk-CEXXKEJ5.js",
@@ -1959,14 +1949,14 @@
       "sha256": "5f4d33558ec5e830eda22479df31518e2121e86b7d34bb8cb8db6664c8bcdec4"
     },
     {
+      "path": "public/app/chunks/chunk-JD2S5RP6.js",
+      "size": 32996,
+      "sha256": "afab5790b5ffad6220c0428ea6a421d1164481e0ffb8a1a7dd05ada4166b9fc6"
+    },
+    {
       "path": "public/app/chunks/chunk-JGAW2P3P.js",
       "size": 2924,
       "sha256": "0add0e117ba5d77d396a886d708be15b6e2404e540ca30c39655657c4be15d56"
-    },
-    {
-      "path": "public/app/chunks/chunk-JQKBGBZZ.js",
-      "size": 11834,
-      "sha256": "b7d5d3790698009e55f669c656bd5c190e31d0744a427279edb4fb5dab9e20e3"
     },
     {
       "path": "public/app/chunks/chunk-KVV2BDLZ.js",
@@ -2034,6 +2024,11 @@
       "sha256": "9be6692ee0b2b1a6825bb7fd123c1f4a316fc6b9371ee55414d9e2a4d3cd3c3b"
     },
     {
+      "path": "public/app/chunks/chunk-SCPHTNIO.js",
+      "size": 2849,
+      "sha256": "50db76c1fe515a1676c4792efa3085e00540cf2bc712c86cfad93b625b9a6e43"
+    },
+    {
       "path": "public/app/chunks/chunk-SCVBAS45.js",
       "size": 967,
       "sha256": "6b996052903ddfd77fcd6796bde95f46a49661d621148cbec39b5fbc7adf5b83"
@@ -2089,6 +2084,11 @@
       "sha256": "83942cefc1e13a81151f16620069b9253fbb997e1b4b01aba33117d91c9297c9"
     },
     {
+      "path": "public/app/chunks/chunk-YKTVRHQS.js",
+      "size": 169187,
+      "sha256": "f725223f5633473a9219df8063778eb94a4ab024b0f120778278beb644a58e2a"
+    },
+    {
       "path": "public/app/chunks/chunk-YYABXNBK.js",
       "size": 2212,
       "sha256": "49f14d785cb53e4758c5b1e0efea1681d9930191cc8a81f133e4b57e626fafab"
@@ -2114,9 +2114,9 @@
       "sha256": "cfedd668a1b61bbfe49ff9ca77cc052745dc65ca1fd3747220fdc4d1ba36fde0"
     },
     {
-      "path": "public/app/chunks/composer-image-NGTLIVDS.js",
+      "path": "public/app/chunks/composer-image-VEW2Z5QO.js",
       "size": 443058,
-      "sha256": "165edb7c5f0d8e63065951d39fca2f3c6ce162fb4127efd95989c0d504a0abc0"
+      "sha256": "9f18daccbabb2932a101ab19c92ab5c28880067165e62e3dad61e5afc7433a79"
     },
     {
       "path": "public/app/chunks/composer-motion-YGB7DYA4.js",
@@ -2490,17 +2490,17 @@
   "entries": {
     "/src/activity.js": "/public/app/chunks/activity-VKO76HKL.js",
     "/src/ai-connection-settings.js": "/public/app/chunks/ai-connection-settings-5G2DQZ6W.js",
-    "/src/ai-influencer-create.js": "/public/app/chunks/ai-influencer-create-WTJAW33Q.js",
-    "/src/ai-influencer.js": "/public/app/chunks/ai-influencer-G66XXPLH.js",
+    "/src/ai-influencer-create.js": "/public/app/chunks/ai-influencer-create-IVGVXSLA.js",
+    "/src/ai-influencer.js": "/public/app/chunks/ai-influencer-OC26HTCI.js",
     "/src/app.js": "/public/app/app.js",
-    "/src/character-assets.js": "/public/app/chunks/character-assets-TEEVT7Q5.js",
-    "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-GYIILHU6.js",
-    "/src/character-studio.js": "/public/app/chunks/character-studio-RL3JYW74.js",
+    "/src/character-assets.js": "/public/app/chunks/character-assets-WXKJSJRX.js",
+    "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-F7N3HXWF.js",
+    "/src/character-studio.js": "/public/app/chunks/character-studio-GIYQV7HN.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-QKQSQSFY.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-YKOBRFEH.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6USYMLQ7.js",
-    "/src/composer-image.js": "/public/app/chunks/composer-image-NGTLIVDS.js",
+    "/src/composer-image.js": "/public/app/chunks/composer-image-VEW2Z5QO.js",
     "/src/composer-motion.js": "/public/app/chunks/composer-motion-YGB7DYA4.js",
     "/src/composer-music-video.js": "/public/app/chunks/composer-music-video-FWCDOKXG.js",
     "/src/composer-music.js": "/public/app/chunks/composer-music-AYJZLEOD.js",
