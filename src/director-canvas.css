@@ -324,10 +324,12 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-ref figcaption small { font-size:9px; opacity:.8; }
 .dc-ref figcaption b { color:var(--dc-warn, #f5a524); font-weight:600; }
 .dc-ref.is-review > .dc-ref-empty, .dc-ref.is-review > button { border-color:var(--dc-warn, #f5a524); }
-.dc-cast-voice { display:grid; gap:4px; padding:7px 10px; border-top:1px solid var(--dc-line); font-size:11.5px; color:var(--dc-ink); }
-.dc-cast-voice span { display:inline-flex; align-items:center; gap:5px; }
-.dc-cast-voice span svg { width:13px; height:13px; }
-.dc-cast-voice audio { width:100%; height:30px; }
+/* One row: the voice's icon (its name on hover) and the player beside it. */
+.dc-cast-voice { display:flex; align-items:center; gap:6px; padding:5px 8px; border-top:1px solid var(--dc-line); font-size:11.5px; color:var(--dc-ink); }
+.dc-cast-voice span { flex:0 0 auto; display:inline-flex; align-items:center; }
+.dc-cast-voice span b { display:none; }
+.dc-cast-voice span svg { width:14px; height:14px; }
+.dc-cast-voice audio { flex:1 1 auto; min-width:0; height:28px; }
 
 .dc-later { font-size:11px; color:var(--dc-warn, #c9a227); white-space:nowrap; align-self:center; }
 
