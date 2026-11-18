@@ -18,6 +18,8 @@ import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canva
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape } from './director-canvas-people.mjs';
+import { pickAngles, nearestAngle, yawOf } from './director-canvas-angles.mjs';
+import { runFfmpeg } from './film-audio.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
@@ -669,6 +671,33 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   async function ownVoice(characterId) { if (!ID.test(characterId || '')) return null;
     for (const kind of ['wav', 'mp3', 'flac', 'ogg']) { const path = join(voiceRoot, `${characterId}.${kind}`), info = await stat(path).catch(() => null); if (info?.isFile()) return { path, kind, stamp: Math.round(info.mtimeMs) }; }
     return null; }
+  // A character's angle set (see director-canvas-angles.mjs): made from the finished videos of them turning their head, kept
+  // with the canvases beside their own voice — the best frame for every fifteen degrees each way, and the videos themselves.
+  const angleRoot = join(directory, 'angles'), angleFolder = characterId => join(angleRoot, characterId);
+  async function anglesOf(characterId) { if (!ID.test(characterId || '')) return null; try { return JSON.parse(await readFile(join(angleFolder(characterId), 'set.json'), 'utf8')); } catch { return null; } }
+  async function framesOf(board, item, fps = 10) {
+    const folder = join(fileRoot, 'frames-' + randomUUID()); await mkdir(folder, { recursive: true });
+    try { ffmpegPath ??= (await import('ffmpeg-static')).default; const input = join(folder, 'clip.mp4');
+      await writeFile(input, item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item));
+      await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vf', `fps=${fps}`, '-q:v', '2', join(folder, 'f%04d.jpg')]);
+      const names = (await readdir(folder)).filter(name => /^f\d{4}\.jpg$/.test(name)).sort();
+      return Promise.all(names.map(async (name, index) => ({ at: Math.round(index / fps * 100) / 100, bytes: await readFile(join(folder, name)) }))); }
+    finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); } }
+  async function makeAngles(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
+    if (!ID.test(characterId)) throw fail(400, 'Choose the character.'); if (typeof faceScoreImages !== 'function') throw fail(503, 'Face comparison is not available.');
+    const cards = (Array.isArray(body?.nodeIds) ? body.nodeIds : []).slice(0, 4).map(key => board.nodes.find(row => row.id === key));
+    if (!cards.length || cards.some(node => node?.kind !== 'video' || board.results?.[node.id]?.status !== 'done')) throw fail(400, 'Choose the finished videos of the character turning their head.');
+    const frames = [], bytes = new Map(), clips = [];
+    for (const [index, node] of cards.entries()) { const item = canvasMedia(board, node); clips.push(item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item));
+      for (const shot of await framesOf(board, item)) { const key = `v${index}f${frames.length}`; bytes.set(key, shot.bytes); frames.push({ id: key, from: node.id, at: shot.at }); } }
+    for (let at = 0; at < frames.length; at += 8) { const part = frames.slice(at, at + 8), scored = await faceScoreImages(characterId, part.map(row => ({ id: row.id, buffer: bytes.get(row.id) })));
+      for (const row of scored?.items || []) { const frame = frames.find(item => item.id === row.id); if (frame) Object.assign(frame, { status: row.status, score: row.score, turn: row.turn }); } }
+    const picked = pickAngles(frames); if (picked.length < 3) throw fail(409, 'Too few angles of this face could be read from these videos. Make them again, turning the head further.');
+    const folder = angleFolder(characterId); await rm(folder, { recursive: true, force: true }); await mkdir(folder, { recursive: true });
+    const name = target => target === 0 ? 'front' : `${target < 0 ? 'left' : 'right'}-${Math.abs(target)}`, pictures = [], videos = [];
+    for (const row of picked) { const file = `${name(row.target)}.jpg`; await writeFile(join(folder, file), bytes.get(row.id)); pictures.push({ file, target: row.target, yaw: row.yaw, turn: row.turn, score: row.score, from: row.from, at: row.at }); }
+    for (const [index, clip] of clips.entries()) { const file = `turn-${index + 1}.mp4`; await writeFile(join(folder, file), clip); videos.push({ file, from: cards[index].id }); }
+    const set = { characterId, madeAt: stamp(), boardId: id, frames: frames.length, pictures, videos }; await writeFile(join(folder, 'set.json'), JSON.stringify(set, null, 1)); return set; }
   async function own(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
     if (typeof characterAssets !== 'function') throw fail(503, 'Characters cannot be changed from the canvas here.');
     if (!ID.test(characterId)) throw fail(400, 'Choose the character.');
@@ -1455,6 +1484,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (path === '/api/canvas/covers') return { data: await covers(method, body, query) };
     // The optional lip-sync component: how it stands, and preparing it (only when someone asks for it).
     if (path === '/api/canvas/lipsync') { if (!lipsync) throw fail(404, 'Lip sync is not available in this app.'); if (method === 'POST') { if (!plain(body) || body.prepare !== true) throw fail(400, 'Say prepare: true.'); return { data: await lipsync.prepare() }; } return { data: await lipsync.status() }; }
+    // A character's angle set: what it holds, and each of its pictures and videos.
+    const angleOf = path.match(/^\/api\/canvas\/angles\/([A-Za-z0-9_-]+)(?:\/([a-z0-9-]+\.(?:jpg|mp4)))?$/);
+    if (angleOf) { const set = await anglesOf(angleOf[1]); if (!['GET', 'HEAD'].includes(method)) throw fail(405, 'Use GET.'); if (!set) throw fail(404, 'This character has no angle set yet.');
+      if (!angleOf[2]) return { data: set }; if (![...set.pictures, ...set.videos].some(row => row.file === angleOf[2])) throw fail(404, 'Not in this angle set.');
+      return { file: { handle: await open(join(angleFolder(angleOf[1]), angleOf[2]), 'r'), mime: angleOf[2].endsWith('.mp4') ? 'video/mp4' : 'image/jpeg', cacheKey: `${angleOf[1]}:${set.madeAt}:${angleOf[2]}` } }; }
     // A character's own voice sample: heard on their page, and taken away there.
     const voiceOf = path.match(/^\/api\/canvas\/voices\/([A-Za-z0-9_-]+)$/);
     if (voiceOf) { const kept = await ownVoice(voiceOf[1]);
@@ -1463,7 +1497,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       return { file: { handle: await open(kept.path, 'r'), mime: AUDIO_MIME[kept.kind], cacheKey: `${voiceOf[1]}:${kept.stamp}` } }; }
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|asset|clear|line|remove|apply|measure|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|angles|asset|clear|line|remove|apply|measure|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -1486,6 +1520,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (id && action === 'files' && method === 'POST') return { status: 201, data: await upload(id, body) };
     if (id && action === 'keep' && method === 'POST') return { data: await keep(id, body) };
     if (id && action === 'own' && method === 'POST') return { data: await own(id, body) };
+    if (id && action === 'angles' && method === 'POST') return { data: await makeAngles(id, body) };
     if (id && action === 'clear' && method === 'POST') return { data: await clear(id, body) };
     if (id && action === 'line' && method === 'POST') return { data: await line(id, body) };
     if (id && action === 'asset' && method === 'POST') return { data: await assetFor(id, body) };

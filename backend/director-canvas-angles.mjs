@@ -1,0 +1,42 @@
+// A character's angle set: their face from the front to nearly side-on, every fifteen degrees each way, taken from two short
+// videos of them turning their head (made from their front picture, one turning toward each side of the picture).
+//
+// Why: a face turned toward someone else was drawn from a front picture alone and came out as another man, and a face
+// turned forty-five degrees scores far below the person's front face even when it is them (Leo turning away: 0.81 facing the
+// camera, 0.63 at about forty-five degrees, 0.46 nearly side-on — all the same video of him). So a turned face is drawn from,
+// and held against, the picture of them at the same angle.
+//
+// How far a face is turned is read from where the nose tip sits between the eyes, against the width of the face (the face
+// comparison gives it as "turn"): 0 facing the camera, negative toward the left of the picture, positive toward the right;
+// about ±0.27 side-on. Measured on Leo's two videos it rose evenly with the turn on both sides.
+
+export const ANGLE_STEP = 15, ANGLE_TARGETS = [-75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75], TURN_SIDE_ON = 0.27;
+
+// Degrees from the measured turn (negative: the face points toward the left of the picture).
+export const yawOf = turn => Math.round(Math.asin(Math.max(-1, Math.min(1, Number(turn) / TURN_SIDE_ON))) * 180 / Math.PI);
+
+// The best frame for every angle: within half a step of it, the most alike to the person's front face among the frames
+// at that angle (they are all of the same angle, so the one most like the front face is the clearest of them). Frames
+// with no single readable face are left out.
+export function pickAngles(frames = []) {
+  const ready = frames.filter(row => row && row.status === 'ready' && Number.isFinite(row.turn) && Number.isFinite(row.score)).map(row => ({ ...row, yaw: yawOf(row.turn) }));
+  const out = [];
+  for (const target of ANGLE_TARGETS) {
+    const near = ready.filter(row => Math.abs(row.yaw - target) <= ANGLE_STEP / 2);
+    if (!near.length) continue;
+    const best = near.reduce((a, b) => (b.score > a.score ? b : a));
+    out.push({ target, yaw: best.yaw, turn: best.turn, score: Math.round(best.score * 1000) / 1000, from: best.from, at: best.at, id: best.id });
+  }
+  return out;
+}
+
+// The picture of the set nearest a measured turn (null when the set is empty).
+export function nearestAngle(pictures = [], turn = 0) {
+  const yaw = yawOf(turn); let best = null;
+  for (const row of pictures) if (Number.isFinite(row?.yaw) && (!best || Math.abs(row.yaw - yaw) < Math.abs(best.yaw - yaw))) best = row;
+  return best;
+}
+
+// What the two videos are asked to show. Said by the side of the picture, never "his left": told "first to his left" the
+// model turned him the other way. Holding the last second gives the most side-on frames.
+export const turnWords = side => `The same person from the picture, head and shoulders, in front of the same plain background, in the same soft even light. Their face stays relaxed and neutral, mouth closed, eyes open, no blinking. They start facing the camera and then very slowly and evenly turn only their head toward the ${side} side of the picture, all the way until we see their face in full profile (the nose pointing straight at the ${side} edge of the picture), and hold that profile still for the last second. They do not turn back. Their shoulders and body stay still; the camera does not move or zoom. They do not speak. Sound: silence, no music.`;

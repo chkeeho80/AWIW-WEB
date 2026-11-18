@@ -92,6 +92,10 @@ def main():
             if not np.isfinite(face).all() or min(fw, fh) <= 0 or not ((points[:, 0] >= -1).all() and (points[:, 0] <= width + 1).all() and (points[:, 1] >= -1).all() and (points[:, 1] <= height + 1).all()):
                 return row, None
             row["faceSize"] = [fw, fh]
+            # Which way and how far the head is turned: where the nose tip sits between the eyes, against the face width
+            # (0 facing the camera; negative toward the left of the picture, positive toward the right).
+            eyes_mid = float(points[0, 0] + points[1, 0]) / 2
+            row["turn"] = round(float(points[2, 0] - eyes_mid) / fw, 4)
             row["detectionScore"] = float(face[14])
             if min(fw, fh) < 48:
                 row["warnings"].append("small-face")
