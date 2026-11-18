@@ -3,7 +3,7 @@
 // what it is made from. Layout and content belong to the person and are saved
 // as sent; what a card made belongs to the server (results), so saving the
 // layout never loses a result and a result never moves a card.
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, writeFile, rename, open, rm, stat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
@@ -699,6 +699,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const names = (await readdir(folder)).filter(name => /^f\d{4}\.jpg$/.test(name)).sort();
       return Promise.all(names.map(async (name, index) => ({ at: Math.round(index / fps * 100) / 100, bytes: await readFile(join(folder, name)) }))); }
     finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); } }
+  async function shutEyes(pictures) { if (typeof ai?.think !== 'function' || !pictures.length) return [];
+    try { const sharp = (await import('sharp')).default, small = await Promise.all(pictures.map(bytes => sharp(bytes).resize({ width: 320 }).jpeg({ quality: 82 }).toBuffer()));
+      const text = await ai.think({ provider: 'claude', model: '', reasoning: 'low', prompt: `You see ${small.length} pictures of one person's face, numbered 1 to ${small.length} in the order given. For each, are BOTH eyes clearly open? A picture where the eyes are closed, half closed or mid-blink is "shut". Reply with ONE JSON object and nothing else: {"shut": [the numbers of the shut pictures]} (an empty list when every picture has open eyes).`,
+        attachments: small.map((bytes, index) => ({ id: 'face-' + (index + 1), kind: 'image', mime: 'image/jpeg', name: `face-${index + 1}.jpg`, size: bytes.length, bytes, sha256: createHash('sha256').update(bytes).digest('hex') })) });
+      const found = JSON.parse(String(text || '').match(/\{[\s\S]*\}/)?.[0] || '{}'); return (Array.isArray(found.shut) ? found.shut : []).map(Number).filter(number => Number.isInteger(number) && number >= 1 && number <= small.length).map(number => number - 1); }
+    catch { return []; } }
   async function makeAngles(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
     if (!ID.test(characterId)) throw fail(400, 'Choose the character.'); if (typeof faceScoreImages !== 'function') throw fail(503, 'Face comparison is not available.');
     const cards = (Array.isArray(body?.nodeIds) ? body.nodeIds : []).slice(0, 4).map(key => board.nodes.find(row => row.id === key));
@@ -708,7 +714,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       for (const shot of await framesOf(board, item)) { const key = `v${index}f${frames.length}`; bytes.set(key, shot.bytes); frames.push({ id: key, from: node.id, at: shot.at }); } }
     for (let at = 0; at < frames.length; at += 8) { const part = frames.slice(at, at + 8), scored = await faceScoreImages(characterId, part.map(row => ({ id: row.id, buffer: bytes.get(row.id) })));
       for (const row of scored?.items || []) { const frame = frames.find(item => item.id === row.id); if (frame) Object.assign(frame, { status: row.status, score: row.score, turn: row.turn, ...(Number.isFinite(row.eyes) ? { eyes: row.eyes } : {}) }); } }
-    const picked = pickAngles(frames); if (picked.length < 3) throw fail(409, 'Too few angles of this face could be read from these videos. Make them again, turning the head further.');
+    let picked = pickAngles(frames);
+    // Told not to blink, the person still blinks: the AI that is signed in looks at the chosen frames (it tells a closed eye
+    // far better than any measure of the picture), and a frame with shut eyes gives its angle to the next best (twice at most).
+    for (let round = 0; round < 2 && picked.length; round += 1) { const shut = await shutEyes(picked.map(row => bytes.get(row.id))); if (!shut.length) break;
+      for (const at of shut) { const frame = frames.find(row => row.id === picked[at]?.id); if (frame) frame.status = 'eyes-shut'; } picked = pickAngles(frames); }
+    if (picked.length < 3) throw fail(409, 'Too few angles of this face could be read from these videos. Make them again, turning the head further.');
     const folder = angleFolder(characterId); await rm(folder, { recursive: true, force: true }); await mkdir(folder, { recursive: true });
     const name = target => target === 0 ? 'front' : `${target < 0 ? 'left' : 'right'}-${Math.abs(target)}`, pictures = [], videos = [];
     for (const row of picked) { const file = `${name(row.target)}.jpg`; await writeFile(join(folder, file), bytes.get(row.id)); pictures.push({ file, target: row.target, yaw: row.yaw, turn: row.turn, score: row.score, from: row.from, at: row.at }); }
