@@ -13,7 +13,7 @@
 import { lintSongCuts } from './director-canvas-song.mjs';
 import { spokenLines } from './director-canvas-frames.mjs';
 
-const RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4'];
+const RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '2:3', '3:2'];
 
 // What holds for a film from its first card to its last, said again whenever work on it goes on.
 const FILM_RULES = [

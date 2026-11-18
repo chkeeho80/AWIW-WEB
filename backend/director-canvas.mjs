@@ -17,7 +17,7 @@ import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
-import { placeTwo, placeOne, boxMask, closeOn, sidesTold } from './director-canvas-people.mjs';
+import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape } from './director-canvas-people.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
@@ -27,7 +27,7 @@ const UPLOADS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp',
 const FULL = 'This canvas holds the most cards it can (2000). Remove cards you no longer need, or go on in a new canvas.';
 const LIMITS = { boards: 500, nodes: 2000, wires: 6000, groups: 400, text: 20000, prompt: 8000, name: 160, uploadBytes: 96 * 1024 * 1024, files: 2000 };
 // Sizes the picture and video models are comfortable with, by shape.
-export const CANVAS_RATIOS = { '16:9': [1344, 768], '9:16': [768, 1344], '1:1': [1024, 1024], '4:3': [1152, 864], '3:4': [864, 1152] };
+export const CANVAS_RATIOS = { '16:9': [1344, 768], '9:16': [768, 1344], '1:1': [1024, 1024], '4:3': [1152, 864], '3:4': [864, 1152], '2:3': [832, 1248], '3:2': [1248, 832] };
 // A video may hold no more pixels than 1344 × 768: a square one is a little smaller than a square picture (1024 × 1024 was refused).
 const CANVAS_VIDEO_RATIOS = { ...CANVAS_RATIOS, '1:1': [992, 992] };
 // From this likeness on a face in a picture of two is left as it is.
@@ -737,6 +737,15 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   // A picture, video or sound is handed to an engine once per run of the app, then reused.
   const once = (key, make) => { if (!sources.has(key)) sources.set(key, make().catch(error => { sources.delete(key); throw error; })); return sources.get(key); };
   const sourceId = value => { const id = value?.source?.id || value?.id; if (!ID.test(id || '')) throw fail(502, 'A wired card could not be handed to the engine.'); return id; };
+  // The video model stretches a start picture to the video's shape: a 2:3 portrait started a 3:4 video with the face a tenth
+  // shorter and wider — another face. So a picture of another shape is first cut to the video's shape (keeping what draws the
+  // eye, the face), never squeezed.
+  const forVideoShaped = async (board, item, [width, height]) => { if (item.kind !== 'image') return forVideo(board, item);
+    const size = item.size || await sizeOf(board, item).catch(() => null);
+    if (Array.isArray(size) && Math.abs(size[0] / size[1] - width / height) <= 0.02 * (width / height)) return forVideo(board, item);
+    const bytes = await (item.assetId ? readAsset(item.assetId) : bytesOf(board, item)).catch(() => null), shaped = Buffer.isBuffer(bytes) ? await fitShape(bytes, width, height).catch(() => null) : null;
+    if (!shaped) return forVideo(board, item);
+    return once(`video:${board.environmentId}:${item.key}:${width}x${height}`, async () => sourceId(await videoSource(board.environmentId, { dataUrl: 'data:image/png;base64,' + shaped.toString('base64'), mediaType: 'image', name: 'Canvas start picture.png' }))); };
   const forVideo = (board, item) => once(`video:${board.environmentId}:${item.key}`, async () => sourceId(await videoSource(board.environmentId, item.assetId ? { assetId: item.assetId, ...(item.kind === 'video' || item.kind === 'audio' ? { mediaType: item.kind } : {}) }
     : item.frame || item.fileId || item.kind === 'audio' ? { dataUrl: await dataUrl(board, item), mediaType: item.kind, name: item.fileId && board.files[item.fileId].name || 'Canvas ' + item.kind } : { promptId: item.promptId, fileIndex: item.index })));
   // The picture editor is given a person's face picture to take the face from. A face turned toward someone else, drawn from a
@@ -978,14 +987,14 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       if (want > 0) try { common.frames = filmShotFrames((node.seconds || 5) + want / fps, fps, recipe); lead = want; } catch { /* already the longest video the model makes: no room to begin early */ }
       sung.from = Math.round((node.at - lead / fps) * 1000) / 1000; sung.to = Math.round(Math.min(sung.from + common.frames / fps, ends || Infinity, sung.from + 15) * 1000) / 1000; }
     if (carried) { const quick = CANVAS_CARRY_QUICK ? (recipe.samplingProfiles || []).find(row => row.id === CANVAS_CARRY_SAMPLING && row.available !== false) : null; began = pictures[0];
-      settings = { ...common, mode: 'image', sourceId: await forVideo(board, pictures[0]), ...(quick ? { samplingProfileId: quick.id, steps: quick.steps } : {}),
+      settings = { ...common, mode: 'image', sourceId: await forVideoShaped(board, pictures[0], [width, height]), ...(quick ? { samplingProfileId: quick.id, steps: quick.steps } : {}),
         prompt: [nativeLines(prompt, tags), CARRIED, sung ? `${SUNG} ${HELD}` : cut ? QUIET : talk(), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
       // Held: the video also ENDS on the picture it began on. Told in words to stay where they are, a small far-away figure
       // still drifts — it slid up a breakwater without moving its legs; given the same picture to end on, it stands.
       if (node.hold === true && recipe.supportsLastFrame) settings.lastSourceId = settings.sourceId;
       // Ends on its second picture: a moment that HAPPENS — a door that opens, someone who comes in — is given where it begins and where it
       // ends, so the people it ends on are the ones in that picture, not faces the engine makes up on the way.
-      else if (node.ends === true && pictures[1] && recipe.supportsLastFrame) settings.lastSourceId = await forVideo(board, pictures[1]);
+      else if (node.ends === true && pictures[1] && recipe.supportsLastFrame) settings.lastSourceId = await forVideoShaped(board, pictures[1], [width, height]);
     } else if (wired) {
       // Pictures first, then each character's pictures, in the order the prompt names them.
       const limit = recipe.maxReferenceImages || 9, scenes = pictures.slice(0, limit), cast = []; let room = limit - scenes.length;

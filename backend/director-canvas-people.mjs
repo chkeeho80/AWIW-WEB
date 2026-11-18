@@ -44,6 +44,14 @@ export async function placeOne(buffer, characterId, score) {
   return found ? { size, side: found.side, box: found.box, score: Math.round(found.score * 100) / 100 } : null;
 }
 // A selection for the picture editor: white where it may change, black elsewhere.
+// A picture cut to another shape without squeezing it: null when its shape is already that one (within 2 %), else the largest
+// part of that shape, centred on what draws the eye, made the given size.
+export async function fitShape(buffer, width, height, known = null) {
+  const meta = known ? { width: known[0] ?? known.width, height: known[1] ?? known.height } : await sharp(buffer).metadata();
+  if (!(meta.width > 0 && meta.height > 0) || Math.abs(meta.width / meta.height - width / height) <= 0.02 * (width / height)) return null;
+  if (!buffer) throw new Error('The picture is needed to cut it.');
+  return sharp(buffer).resize({ width, height, fit: 'cover', position: sharp.strategy.attention }).png().toBuffer();
+}
 export const boxMask = (size, box) => sharp({ create: { width: size.width, height: size.height, channels: 3, background: '#000000' } })
   .composite([{ input: { create: { width: box.width, height: box.height, channels: 3, background: '#ffffff' } }, left: box.x, top: box.y }]).png().toBuffer();
 // The part of a picture a close shot of the person in `box` shows, in the shape asked for, made as large as the card.
