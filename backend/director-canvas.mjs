@@ -722,7 +722,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (picked.length < 3) throw fail(409, 'Too few angles of this face could be read from these videos. Make them again, turning the head further.');
     const folder = angleFolder(characterId); await rm(folder, { recursive: true, force: true }); await mkdir(folder, { recursive: true });
     const name = target => target === 0 ? 'front' : `${target < 0 ? 'left' : 'right'}-${Math.abs(target)}`, pictures = [], videos = [];
-    for (const row of picked) { const file = `${name(row.target)}.jpg`; await writeFile(join(folder, file), bytes.get(row.id)); pictures.push({ file, target: row.target, yaw: row.yaw, turn: row.turn, score: row.score, from: row.from, at: row.at }); }
+    for (const row of picked) { const file = `${name(row.target)}.jpg`; await writeFile(join(folder, file), bytes.get(row.id)); pictures.push({ file, target: row.target, yaw: row.yaw, turn: row.turn, score: row.score, from: row.from, at: row.at, ...(row.near ? { near: true } : {}) }); }
     for (const [index, clip] of clips.entries()) { const file = `turn-${index + 1}.mp4`; await writeFile(join(folder, file), clip); videos.push({ file, from: cards[index].id }); }
     const set = { characterId, madeAt: stamp(), boardId: id, frames: frames.length, pictures, videos }; await writeFile(join(folder, 'set.json'), JSON.stringify(set, null, 1)); return set; }
   // Making a character's angle set from the Character composer: their front picture on a canvas of its own ("Angles · name"),
