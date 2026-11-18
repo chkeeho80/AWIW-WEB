@@ -724,7 +724,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // Told not to blink, the person still blinks: the AI that is signed in looks at the chosen frames (it tells a closed eye
     // far better than any measure of the picture), and a frame with shut eyes gives its angle to the next best (twice at most).
     // A blink lasts a few frames: the frames just around a shut one (within 0.4 s of it in the same video) go with it.
-    for (let round = 0; round < 3 && picked.length; round += 1) { const shut = await shutEyes(picked.map(row => bytes.get(row.id))); if (!shut.length) break;
+    for (let round = 0; round < 4 && picked.length; round += 1) { const shut = await shutEyes(picked.map(row => bytes.get(row.id))); if (!shut.length) break;
       for (const at of shut) { const frame = frames.find(row => row.id === picked[at]?.id); if (!frame) continue; for (const row of frames) if (row.from === frame.from && Math.abs(row.at - frame.at) <= 0.4) row.status = 'eyes-shut'; }
       picked = pickAngles(frames); }
     if (picked.length < 3) throw fail(409, 'Too few angles of this face could be read from these videos. Make them again, turning the head further.');
@@ -765,8 +765,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           job.status = 'making'; job.sides = short; job.redo = (job.redo || 0) + 1; const board = owned(job.boardId), front = board.nodes.find(node => node.kind === 'image' && node.assetId === assetId)?.id;
           const redo = await apply(job.boardId, { ops: short.flatMap(side => [{ op: 'add', kind: 'video', ref: side, title: `${name} · ${side}`, prompt: turnWords(side, true), seconds: 7, ratio: '2:3', mute: true }, ...(front ? [{ op: 'wire', from: front, to: side }] : [])]) });
           const fresh = short.map(side => redo.refs[side]), sideOf = key => owned(job.boardId).nodes.find(node => node.id === key)?.title?.split(' · ').pop();
-          job.nodeIds = [...job.nodeIds.filter(key => !short.includes(sideOf(key))), ...fresh]; for (const nodeId of fresh) await run(job.boardId, { nodeId });
-          for (;;) { await delay(4000); if (closed) return; const next = boards.get(job.boardId); const failed = fresh.find(key => next?.results?.[key]?.status === 'failed'); if (failed) throw fail(409, next.results[failed].error || 'A head-turn video could not be made.'); if (fresh.every(key => next?.results?.[key]?.status === 'done')) break; } }
+          const before = job.nodeIds; job.nodeIds = [...job.nodeIds.filter(key => !short.includes(sideOf(key))), ...fresh]; for (const nodeId of fresh) await run(job.boardId, { nodeId });
+          // A video made again that the engine fails is asked for once more; failing again, the set as it is stays.
+          let retried = false, lost = false;
+          for (;;) { await delay(4000); if (closed) return; const next = boards.get(job.boardId); const failed = fresh.find(key => next?.results?.[key]?.status === 'failed');
+            if (failed && !retried) { retried = true; await run(job.boardId, { nodeId: failed, again: true }); continue; } if (failed) { lost = true; break; } if (fresh.every(key => next?.results?.[key]?.status === 'done')) break; }
+          if (lost) { job.nodeIds = before; job.short = short; break; } }
         job.status = 'done'; }
       catch (error) { job.status = 'failed'; job.error = words(error?.message || 'The angle set could not be made.', 300); } })();
     return angleJobView(characterId, job); }

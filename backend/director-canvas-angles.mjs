@@ -36,12 +36,14 @@ export function pickAngles(frames = []) {
   const used = new Set(out.map(row => row.id));
   for (const target of ANGLE_TARGETS) { if (out.some(row => row.target === target)) continue;
     const near = ready.filter(row => !used.has(row.id) && Math.sign(row.yaw || target) === Math.sign(target || row.yaw)).sort((a, b) => Math.abs(a.yaw - target) - Math.abs(b.yaw - target))[0];
-    if (!near || Math.abs(near.yaw - target) > (Math.abs(target) >= 60 ? 25 : 10)) continue; used.add(near.id);
+    if (!near || Math.abs(near.yaw - target) > (Math.abs(target) >= 60 ? 25 : 15)) continue; used.add(near.id);
     out.push({ target, yaw: near.yaw, turn: near.turn, score: Math.round(near.score * 1000) / 1000, from: near.from, at: near.at, id: near.id, near: true }); }
   return out.sort((a, b) => a.target - b.target);
 }
 // The angles the videos did not reach (each side's, by sign): to make that side again.
-export const missingSides = pictures => ['left', 'right'].filter(side => ANGLE_TARGETS.filter(target => side === 'left' ? target < 0 : target > 0).some(target => { const row = pictures.find(item => item.target === target); return !row || row.near; }));
+// (A head turned as far as it goes with the shoulders still stops short of seventy-five: within fifteen degrees of it is the
+// angle as near as it can be had, and is no reason to make the side again.)
+export const missingSides = pictures => ['left', 'right'].filter(side => ANGLE_TARGETS.filter(target => side === 'left' ? target < 0 : target > 0).some(target => { const row = pictures.find(item => item.target === target); return !row || row.near && Math.abs(row.yaw - target) > 15; }));
 
 // The picture of the set nearest a measured turn (null when the set is empty).
 export function nearestAngle(pictures = [], turn = 0) {
