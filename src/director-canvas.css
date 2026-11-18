@@ -70,9 +70,13 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-group-head { position:absolute; left:14px; right:12px; top:8px; height:30px; display:flex; align-items:center; gap:8px; cursor:default; }
 .dc-group-head .dc-group-name { position:static; flex:none; }
 .dc-group-head .dc-group-fold { position:static; }
-.dc-group-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
+.dc-group-actions { display:flex; align-items:center; gap:8px; margin-left:auto; order:1; }
+/* Folding is the group's own (every group has it): it keeps the top right corner, apart from the stage's buttons. */
+.dc-group-head .dc-btn.dc-group-fold { order:2; margin-left:auto; height:24px; padding:0 8px; border-color:transparent; background:transparent; color:var(--dc-soft); font-size:12px; }
+.dc-group-head:not(.is-two) .dc-group-actions + .dc-btn.dc-group-fold { margin-left:14px; }
 .dc-group-head.is-two { flex-wrap:wrap; height:auto; row-gap:8px; }
-.dc-group-head.is-two .dc-group-actions { flex-basis:100%; margin-left:0; }
+.dc-group-head.is-two .dc-group-fold { margin-left:auto; }
+.dc-group-head.is-two .dc-group-actions { order:3; flex-basis:100%; margin-left:0; }
 .dc-group-head .dc-btn { height:28px; padding:0 12px; font-size:12.5px; border-radius:8px; border:1px solid var(--dc-line); background:var(--dc-panel); color:var(--dc-ink); white-space:nowrap; }
 .dc-group-head .dc-gstage-go { border-color:transparent; background:var(--dc-ink); color:var(--dc-ground); font-weight:650; }
 .dc-gstage { display:inline-flex; align-items:center; height:22px; padding:0 9px; border-radius:999px; border:1px solid var(--dc-line); font-size:12px; white-space:nowrap; }
