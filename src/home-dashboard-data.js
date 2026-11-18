@@ -1,3 +1,4 @@
+import {sharedLiveFetch} from './shared-live-fetch.js';
 import { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
 import { videoRecentWorkItem } from './composer-recent-video.js';
 import { homeReadinessEnvironment } from './home-readiness.js';
@@ -116,7 +117,7 @@ export function normalizeHomeResource(sample) {
 export function homeDashboardFeatured(result) {
   if (result !== null && (!result || !Array.isArray(result.items))) throw Error('Invalid result');
   const items = list(result?.items).filter(row => Number.isSafeInteger(row?.id) && row.id > 0 && row.contentRating?.blocked !== true).slice(0, limits.featured).map(row => ({
-    id: row.id, username: text(row.username, 96), previewUrl: typeof row.previewUrl === 'string' && /^\/api\/civitai\/media\/[a-f0-9]{64}(?:\/thumbnail)?$/.test(row.previewUrl) ? row.previewUrl.replace(/(?:\/thumbnail)?$/, '/thumbnail') : '',
+    id: row.id, username: text(row.username, 96), previewUrl: typeof row.previewUrl === 'string' && /^\/api\/civitai\/media\/[a-f0-9]{64}(?:\/thumbnail)?$/.test(row.previewUrl) ? row.previewUrl.replace(/(?:\/thumbnail)?$/, '/thumbnail?size=320') : '',
     createdAt: text(row.createdAt, 80),
   }));
   return { items, updatedAt: text(result?.at, 80) || null, total: null };
@@ -131,7 +132,7 @@ async function readOwner(fetcher, path, options, parentSignal, timeoutMs) {
   const timeout = new Promise((_, reject) => { timer = setTimeout(() => { request.abort(); reject(Error('Read timed out')); }, timeoutMs); });
   try {
     return await Promise.race([(async () => {
-      const response = await fetcher(path, { ...options, signal: request.signal, cache: 'no-store', headers: { Accept: 'application/json', ...options?.headers } });
+      const response = await sharedLiveFetch(fetcher,path, { ...options, signal: request.signal, cache: 'no-store', headers: { Accept: 'application/json', ...options?.headers } });
       if (!response?.ok) throw Error('Read failed'); const payload = await response.json(); return payload?.data ?? payload;
     })(), timeout, canceled]);
   } finally { clearTimeout(timer); parentSignal.removeEventListener('abort', abort); }
@@ -142,7 +143,7 @@ const emptyState = () => ({ assets: [], works: [], domains: homeDashboardDomains
   featured: { items: [], updatedAt: null, total: null }, updates: null, dailyCounts: null, loading: [], errors: {} });
 
 /** Bounded, independent Home reads; onChange receives detached snapshots. */
-export function createHomeDashboardData({ fetcher = (...args) => fetch(...args), storage = globalThis.localStorage, onChange = () => {}, timeoutMs = 15000, concurrency = 4, now = () => Date.now(), liveDetailsMs = 10000 } = {}) {
+export function createHomeDashboardData({ fetcher = globalThis.fetch, storage = globalThis.localStorage, onChange = () => {}, timeoutMs = 15000, concurrency = 4, now = () => Date.now(), liveDetailsMs = 10000 } = {}) {
   let state = emptyState(), epoch = 0, controller = null, active = false, cached = { rows: [], counts: {}, imageSources: new Map() };
   let video = [], director = [], characters = [], characterTotal = null, health = null, usage = null, runtime = null;
   let livePending = null, featuredPending = null, lastResourceAt = -Infinity, lastRuntimeAt = -Infinity, lastFeaturedAttemptAt = -Infinity;
@@ -165,7 +166,7 @@ export function createHomeDashboardData({ fetcher = (...args) => fetch(...args),
     const enqueue = (key, path, apply, options) => { state.loading.push(key); queue.push({ key, path, apply, options }); };
     state.loading = [];
     enqueue('assets', '/api/gallery/recent?limit=9', value => { if (!Array.isArray(value.items)) throw Error('Invalid result'); state.assets = recent(value.items).slice(0, limits.assets); });
-    enqueue('jobs', '/api/activity/work?limit=3', value => { if (!Array.isArray(value.items)) throw Error('Invalid result'); state.jobs = value.items.filter(row => identifier(row?.id)).slice(0, limits.jobs); });
+    enqueue('jobs', '/api/activity/work?limit=8', value => { if (!Array.isArray(value.items)) throw Error('Invalid result'); state.jobs = value.items.filter(row => identifier(row?.id)).slice(0, limits.jobs); });
     enqueue('environments', '/api/comfy/environments', value => {
       if (!Array.isArray(value.items)) throw Error('Invalid result');
       state.environments = value.items.filter(row => identifier(row?.id)).slice(0, 50);
@@ -205,8 +206,8 @@ export function createHomeDashboardData({ fetcher = (...args) => fetch(...args),
     }
     // These cached native CLI probes are independent of cards and media. Never
     // request /config here: that endpoint also enumerates all model choices.
-    enqueue('health', '/api/synavique/health', value => { health = value; });
-    enqueue('usage', '/api/synavique/usage', value => { usage = value; });
+    enqueue('health', '/api/synavique/health?providers=codex,claude', value => { health = value; });
+    enqueue('usage', '/api/synavique/usage?providers=codex,claude', value => { usage = value; });
     rebuild(); emit();
     async function read(task) {
       if (!current()) return;
@@ -231,7 +232,7 @@ export function createHomeDashboardData({ fetcher = (...args) => fetch(...args),
     const tasks = [];
     // A still-pending initial read already supplies this section. Avoid racing
     // it with a duplicate poll while slower independent native probes finish.
-    if (!state.loading.includes('jobs')) tasks.push({ key: 'jobs', path: '/api/activity/work?limit=3', apply(value) {
+    if (!state.loading.includes('jobs')) tasks.push({ key: 'jobs', path: '/api/activity/work?limit=8', apply(value) {
       if (!Array.isArray(value.items)) throw Error('Invalid result'); state.jobs = value.items.filter(row => identifier(row?.id)).slice(0, limits.jobs);
     } });
     if (!state.loading.includes('resource') && now() - lastResourceAt >= liveDetailsMs) tasks.push({ key: 'resource', path: '/api/comfy/system/resources', apply(value) {

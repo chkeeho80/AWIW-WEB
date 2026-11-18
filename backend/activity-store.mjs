@@ -9,6 +9,7 @@ import { scanStatusSummary } from './activity-scan-summary.mjs';
 import { sanitizeMcpActor } from '../mcp/actor.mjs';
 import { activityPresentation, ACTIVITY_RESULT_SQL } from './activity-presentation.mjs';
 import { taskAttentionPolicy, taskLifecycleFollowupSql, TASK_ATTENTION_DAYS, TASK_ATTENTION_REASON_SQL } from './activity-task-policy.mjs';
+import { createCatalogReadWorker } from './catalog-read-worker.mjs';
 
 const ACTIVE = ['queued', 'running', 'paused'];
 const ATTENTION = ['failed', 'partial', 'interrupted'];
@@ -27,21 +28,33 @@ export function activityText(value, limit = 1000) {
 const iso = (value, fallback) => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : fallback;
 const scrub=value=>typeof value==='string'?activityText(value,60000):Array.isArray(value)?value.map(scrub):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([k,v])=>[k,/token|password|authorization|api.?key|secret/i.test(k)?'[redacted]':scrub(v)])):value;
 
-export async function createActivityStore({ dataDir, clock = () => Date.now() }) {
-  const ownerStartedAt=new Date(clock()).toISOString(),lifecycleFollowup=taskLifecycleFollowupSql(ownerStartedAt);
-  await mkdir(dataDir, { recursive: true });
-  const db = new DatabaseSync(join(dataDir, 'activity.sqlite3'));
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+export async function createActivityStore({ dataDir, clock = () => Date.now(), readOnly=false, ownerStartedAt:initialStartedAt } ) {
+  const ownerStartedAt=initialStartedAt||new Date(clock()).toISOString(),lifecycleFollowup=taskLifecycleFollowupSql(ownerStartedAt);
+  if(!readOnly)await mkdir(dataDir, { recursive: true });
+  const filename=join(dataDir, 'activity.sqlite3'),db = new DatabaseSync(filename,{readOnly});
+  if(!readOnly)db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS activity(id TEXT PRIMARY KEY, domain TEXT NOT NULL, action TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, finished_at TEXT, dismissed_at TEXT, search TEXT NOT NULL, summary TEXT NOT NULL, detail TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS activity_timeline ON activity(created_at DESC,id DESC);
     CREATE INDEX IF NOT EXISTS activity_domain_status ON activity(domain,status,created_at DESC);
     CREATE INDEX IF NOT EXISTS activity_domain_action ON activity(domain,action,created_at DESC,id DESC);
+    CREATE INDEX IF NOT EXISTS activity_canonical_timeline ON activity(created_at DESC,id DESC) WHERE json_type(summary,'$.canonicalActivityId') IS NULL;
+    CREATE INDEX IF NOT EXISTS activity_canonical_domain ON activity(domain,status,created_at DESC,id DESC) WHERE json_type(summary,'$.canonicalActivityId') IS NULL;
     -- Owner observations also read running/restart scans and dismissed history;
     -- the narrower warning index cannot serve those exact-source lookups.
     CREATE INDEX IF NOT EXISTS activity_source_owner ON activity(json_extract(detail,'$.sourceId'),json_extract(detail,'$.sourceKind'),created_at DESC,id);
     CREATE INDEX IF NOT EXISTS activity_scan_attention ON activity(json_extract(detail,'$.sourceKind'),json_extract(detail,'$.sourceId'),created_at DESC) WHERE domain='assets' AND action='scan' AND status IN ('failed','partial','interrupted') AND dismissed_at IS NULL;
     CREATE TABLE IF NOT EXISTS activity_state(key TEXT PRIMARY KEY,value TEXT NOT NULL);`);
   let closed = false, transactionDepth = 0; const fingerprints=new Map();
+  const reader=readOnly?null:createCatalogReadWorker({kind:'activity',filename,ownerStartedAt});
+  const listAsync=(query={},options={})=>reader?reader.read({query:query instanceof URLSearchParams?Object.fromEntries(query):query,now:clock()},options):Promise.resolve(list(query));
+  const aggregateCache=new Map();
+  function aggregate(key,compute){
+    const revision=db.prepare('SELECT total_changes() AS n').get().n+':'+db.prepare('PRAGMA data_version').get().data_version;
+    const cached=aggregateCache.get(key);
+    if(cached&&cached.revision===revision&&cached.at===clock())return cached.value;
+    const value=compute();if(aggregateCache.size>=16)aggregateCache.delete(aggregateCache.keys().next().value);
+    aggregateCache.set(key,{revision,at:clock(),value});return value;
+  }
   const stamp = () => new Date(clock()).toISOString();
   function transaction(run) {
     if (closed) throw fail(503,'Activity storage is closed.');
@@ -177,7 +190,13 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     linkIdentity(reservations[0].id,canonicalId);
   }
   function list(query = {}) {
+    if(readOnly&&!db.isTransaction){
+      db.exec('BEGIN');
+      try{const value=list(query);db.exec('COMMIT');return value;}
+      catch(cause){db.exec('ROLLBACK');throw cause;}
+    }
     const q=query instanceof URLSearchParams?Object.fromEntries(query):query;
+    if(q.presentation!==undefined&&!['full','none'].includes(q.presentation))throw fail(400,'Choose full or no Activity presentation.');
     const view=q.view||'tasks';if(!['tasks','history'].includes(view))throw fail(400,'Choose Tasks or Activity.');
     const taskPeriod=q.taskPeriod||'current';
     if(!['current','recent','earlier','all'].includes(taskPeriod)||q.taskPeriod!==undefined&&view!=='tasks')throw fail(400,'Choose a Tasks section: current, recent, earlier or all.');
@@ -231,11 +250,21 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     const rows=db.prepare(`SELECT ${projectedColumns} FROM activity`+(where.length?' WHERE '+where.join(' AND '):'')+' ORDER BY created_at DESC,id DESC LIMIT ?').all(...params,limit+1);
     const items=rows.slice(0,limit).map(row=>decorate(row,{includeScanHistory:view==='tasks'}));
     const last=items.at(-1),nextCursor=rows.length>limit?Buffer.from(JSON.stringify([last.createdAt,last.id])).toString('base64url'):null;
-    const countRows=(extra='',values=[])=>db.prepare('SELECT COUNT(*) AS n FROM activity'+([...scopeWhere,...(extra?[extra]:[])].length?' WHERE '+[...scopeWhere,...(extra?[extra]:[])].join(' AND '):'')).get(...scopeParams,...values).n;
-    const actionRequired=countRows(`dismissed_at IS NULL AND ${WARNING_SQL} AND ${LATEST_SCAN_WARNING_SQL} AND (${policy.current})`);
-    const counts={active:countRows("dismissed_at IS NULL AND status IN ('queued','running','paused')"),attention:actionRequired,actionRequired,recentFailures:countRows(`dismissed_at IS NULL AND ${WARNING_SQL} AND ${LATEST_SCAN_WARNING_SQL} AND (${policy.recent})`),earlier:countRows(`dismissed_at IS NULL AND ${WARNING_SQL} AND ${LATEST_SCAN_WARNING_SQL} AND (${policy.archived})`),resolved:countRows(`dismissed_at IS NULL AND ${WARNING_SQL} AND ${LATEST_SCAN_WARNING_SQL} AND NOT (${policy.unresolved})`),attentionRaw:countRows(`dismissed_at IS NULL AND ${WARNING_SQL}`),recent:countRows("dismissed_at IS NULL AND status IN ('complete','canceled') AND finished_at>=?",[recent]),history:countRows()};
-    const presentation=activityPresentation({db,groups:presentationGroups,clock,folderScope:q.scope==='folder-sync-failures',decorate,projectedColumns,scrub});
-    return {items,total,counts,nextCursor,presentation,...(view==='tasks'?{taskPolicy:{period:selectedPeriod,days:TASK_ATTENTION_DAYS,attentionMeaning:'action-required',failureHistorySeparated:true,historyRetained:true}}:{}),...(resolvedActivityId?{resolvedActivityId}:{})};
+    // Evaluate warning policies once for each warning, rather than scanning the
+    // entire retained catalog separately for every badge. History stays intact.
+    const counts=aggregate('counts:'+JSON.stringify([scopeWhere,scopeParams]),()=>{
+      const bucket=`CASE WHEN dismissed_at IS NULL AND ${WARNING_SQL} AND ${LATEST_SCAN_WARNING_SQL} THEN CASE WHEN NOT (${policy.unresolved}) THEN 'resolved' WHEN ${policy.current} THEN 'current' WHEN ${policy.recent} THEN 'recent' ELSE 'earlier' END END`;
+      const sum=sql=>`COALESCE(SUM(${sql}),0)`;
+      const row=db.prepare(`WITH counted AS MATERIALIZED(SELECT status,dismissed_at,finished_at,${bucket} AS warning_bucket FROM activity WHERE ${scopeWhere.join(' AND ')}) SELECT
+        ${sum("dismissed_at IS NULL AND status IN ('queued','running','paused')")} AS active,
+        ${sum("warning_bucket='current'")} AS actionRequired,${sum("warning_bucket='recent'")} AS recentFailures,
+        ${sum("warning_bucket='earlier'")} AS earlier,${sum("warning_bucket='resolved'")} AS resolved,
+        ${sum(`dismissed_at IS NULL AND ${WARNING_SQL}`)} AS attentionRaw,
+        ${sum("dismissed_at IS NULL AND status IN ('complete','canceled') AND finished_at>=?")} AS recent,COUNT(*) AS history FROM counted`).get(...scopeParams,recent);
+      return {...row,attention:row.actionRequired};
+    });
+    const presentation=q.presentation==='none'?undefined:aggregate('presentation:'+JSON.stringify(presentationGroups),()=>activityPresentation({db,groups:presentationGroups,clock,folderScope:q.scope==='folder-sync-failures',decorate,projectedColumns,scrub}));
+    return {items,total,counts,nextCursor,...(presentation?{presentation}:{}),...(view==='tasks'?{taskPolicy:{period:selectedPeriod,days:TASK_ATTENTION_DAYS,attentionMeaning:'action-required',failureHistorySeparated:true,historyRetained:true}}:{}),...(resolvedActivityId?{resolvedActivityId}:{})};
   }
   function dismissSelected(ids){
     if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(id=>typeof id!=='string'||!id.length)||new Set(ids).size!==ids.length)throw fail(400,'Choose one to one hundred distinct finished tasks.');
@@ -271,5 +300,5 @@ export async function createActivityStore({ dataDir, clock = () => Date.now() })
     });
     return {items,total,remaining:Math.max(0,total-items.length)};
   }
-  return {record,read,list,listActiveWork,linkIdentity,linkComfyReservation,getState,setState,dismiss,dismissSelected,dismissCompleted,transaction,has:id=>!!db.prepare('SELECT 1 FROM activity WHERE id=?').get(id),unsettledSourceScans:(id,kind)=>db.prepare("SELECT id FROM activity WHERE domain='assets' AND action='scan' AND (status IN ('queued','running','paused') OR (status='interrupted' AND json_extract(detail,'$.scanInterruption.reason')='app-restart')) AND json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=? ORDER BY CASE status WHEN 'interrupted' THEN 1 ELSE 0 END,created_at DESC LIMIT 100").all(id,kind).map(r=>read(r.id,{includeScanHistory:false})),sourceRecords:(id,kind)=>db.prepare("SELECT id FROM activity WHERE json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=?").all(id,kind).map(r=>read(r.id,{includeScanHistory:false})),interruptActive(){return transaction(()=>{for(const row of db.prepare("SELECT id FROM activity WHERE "+CANONICAL_SQL+" AND status IN ('queued','running')").all()){const item=read(row.id),recoverableScan=item.domain==='assets'&&item.action==='scan'&&['gallery','models'].includes(item.detail.sourceKind)&&!item.detail.errors?.length&&!(item.detail.facts||[]).some(f=>/\([1-9]\d* failed\)/.test(f.value));record({...item,status:'interrupted',controls:[],updatedAt:stamp(),detail:{...item.detail,...(recoverableScan?{scanInterruption:{reason:'app-restart',previousStatus:item.status,at:stamp()}}:{}),message:'AWIW restarted before this operation was confirmed complete.'}});}});},close(){if(!closed){closed=true;db.close();}}};
+  return {record,read,list,listAsync,listActiveWork,linkIdentity,linkComfyReservation,getState,setState,dismiss,dismissSelected,dismissCompleted,transaction,has:id=>!!db.prepare('SELECT 1 FROM activity WHERE id=?').get(id),unsettledSourceScans:(id,kind)=>db.prepare("SELECT id FROM activity WHERE domain='assets' AND action='scan' AND (status IN ('queued','running','paused') OR (status='interrupted' AND json_extract(detail,'$.scanInterruption.reason')='app-restart')) AND json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=? ORDER BY CASE status WHEN 'interrupted' THEN 1 ELSE 0 END,created_at DESC LIMIT 100").all(id,kind).map(r=>read(r.id,{includeScanHistory:false})),sourceRecords:(id,kind)=>db.prepare("SELECT id FROM activity WHERE json_extract(detail,'$.sourceId')=? AND json_extract(detail,'$.sourceKind')=?").all(id,kind).map(r=>read(r.id,{includeScanHistory:false})),interruptActive(){return transaction(()=>{for(const row of db.prepare("SELECT id FROM activity WHERE "+CANONICAL_SQL+" AND status IN ('queued','running')").all()){const item=read(row.id),recoverableScan=item.domain==='assets'&&item.action==='scan'&&['gallery','models'].includes(item.detail.sourceKind)&&!item.detail.errors?.length&&!(item.detail.facts||[]).some(f=>/\([1-9]\d* failed\)/.test(f.value));record({...item,status:'interrupted',controls:[],updatedAt:stamp(),detail:{...item.detail,...(recoverableScan?{scanInterruption:{reason:'app-restart',previousStatus:item.status,at:stamp()}}:{}),message:'AWIW restarted before this operation was confirmed complete.'}});}});},close(){if(!closed){closed=true;db.close();return reader?.close();}}};
 }

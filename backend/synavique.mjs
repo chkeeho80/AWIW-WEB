@@ -171,7 +171,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   let usageEpoch = 0;
   const catalogController = new AbortController();
   const usageController = new AbortController();
-  let closed = false, healthCache = null, healthAt = 0, healthKey = '', healthPending = null, healthPendingKey = '';
+  let closed = false;
+  const healthCache=new Map(),healthPending=new Map();let healthEpoch=0;
   const emit = (roomId, type, data = {}) => emitter.emit(roomId, { type, data });
   const topics = await createSynaviqueTopics({ directory: storageDirectory, runtime,
     getRoom: id => { if (!store.isGeneralRoom(id)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND'); return store.getRoom(id); },
@@ -233,17 +234,26 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       })) } };
   }
 
-  async function health(force = false, commands = {}, cwd = appRoot) {
-    const key = JSON.stringify({ commands, cwd });
-    if (!force && healthCache && healthKey === key && Date.now() - healthAt < 30000) return healthCache;
-    if (healthPending && healthPendingKey === key) return healthPending;
-    const inspect = Promise.all(PROVIDERS.map(async provider => {
-      try { return await adapter.inspectProvider(provider, { command: commands[provider], cwd }); }
-      catch { return { id: provider, name: synaviqueProviderName(provider), installed: false, authenticated: false, authMode: 'unknown', message: 'CLI 상태를 확인하지 못했습니다. 설치 경로와 실행 권한을 확인해 주세요.' }; }
-    })).then(providersResult => ({ providers: providersResult, subscriptionOnly: true, checkedAt: new Date().toISOString() }));
-    healthPending = inspect; healthPendingKey = key;
-    try { const result = await inspect; healthCache = result; healthAt = Date.now(); healthKey = key; return result; }
-    finally { if (healthPending === inspect) healthPending = null; }
+  function requestedProviders(query){
+    const raw=query.get('providers');if(raw===null)return PROVIDERS;
+    const selected=[...new Set(raw.split(','))];
+    if(!selected.length||selected.some(value=>!PROVIDERS.includes(value)))throw synaviqueError('Choose supported AI providers.',400,'INVALID_PROVIDERS');
+    return PROVIDERS.filter(value=>selected.includes(value));
+  }
+  async function health(force = false, commands = {}, cwd = appRoot, providers = PROVIDERS) {
+    const epoch=healthEpoch;
+    const rows=await Promise.all(providers.map(async provider=>{
+      const key=JSON.stringify({provider,command:commands[provider],cwd}),cached=healthCache.get(key);
+      if(!force&&cached&&Date.now()-cached.at<30000)return cached;
+      const pendingKey=epoch+':'+key;if(healthPending.has(pendingKey))return healthPending.get(pendingKey);
+      const task=(async()=>{
+        let value;
+        try{value=await adapter.inspectProvider(provider,{command:commands[provider],cwd});}
+        catch{value={id:provider,name:synaviqueProviderName(provider),installed:false,authenticated:false,authMode:'unknown',message:'CLI 상태를 확인하지 못했습니다. 설치 경로와 실행 권한을 확인해 주세요.'};}
+        const row={value,at:Date.now()};if(!closed&&epoch===healthEpoch){healthCache.set(key,row);while(healthCache.size>16)healthCache.delete(healthCache.keys().next().value);}return row;
+      })().finally(()=>healthPending.delete(pendingKey));healthPending.set(pendingKey,task);return task;
+    }));
+    return{providers:rows.map(row=>row.value),subscriptionOnly:true,checkedAt:new Date(Math.min(...rows.map(row=>row.at))).toISOString()};
   }
 
   async function catalog(settings, force = false) {
@@ -287,28 +297,22 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     try { return await task; } finally { pendingUpdates.delete(key); }
   }
 
-  async function usage(settings, force = false) {
-    if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
-    const cwd = settings.projectPath || appRoot;
-    const key = JSON.stringify({ commands: settings.commands, cwd });
-    const cached = usageCache.get(key);
-    const expired = cached?.value.providers.some(item => item.windows?.some(window => window.resetsAt && window.resetsAt * 1000 <= Date.now()));
-    if (!force && cached && !expired && Date.now() - cached.at < 60000) return cached.value;
-    const epoch = usageEpoch, pendingKey = `${epoch}:${key}`;
-    if (usagePending.has(pendingKey)) return usagePending.get(pendingKey);
-    const task = Promise.all(PROVIDERS.map(async provider => {
-      try { return await adapter.inspectProviderUsage(provider, { command: settings.commands[provider], cwd, signal: usageController.signal }); }
-      catch { return { provider, status: 'error', windows: [], checkedAt: new Date().toISOString(), message: 'CLI 사용량을 확인하지 못했습니다. 다시 조회해 주세요.' }; }
-    })).then(providersResult => {
-      const value = { providers: providersResult, checkedAt: new Date().toISOString() };
-      if (!closed && epoch === usageEpoch) {
-        usageCache.set(key, { at: Date.now(), value });
-        while (usageCache.size > 16) usageCache.delete(usageCache.keys().next().value);
-      }
-      return value;
-    }).finally(() => usagePending.delete(pendingKey));
-    usagePending.set(pendingKey, task);
-    return task;
+  async function usage(settings, force = false, providers = PROVIDERS) {
+    if (closed) throw synaviqueError('웹앱이 종료 중입니다.',503,'CLOSED');
+    const cwd=settings.projectPath||appRoot,epoch=usageEpoch;
+    const rows=await Promise.all(providers.map(async provider=>{
+      const key=JSON.stringify({provider,command:settings.commands[provider],cwd}),cached=usageCache.get(key);
+      const expired=cached?.value.windows?.some(window=>window.resetsAt&&window.resetsAt*1000<=Date.now());
+      if(!force&&cached&&!expired&&Date.now()-cached.at<60000)return cached;
+      const pendingKey=epoch+':'+key;if(usagePending.has(pendingKey))return usagePending.get(pendingKey);
+      const task=(async()=>{
+        let value;
+        try{value=await adapter.inspectProviderUsage(provider,{command:settings.commands[provider],cwd,signal:usageController.signal});}
+        catch{value={provider,status:'error',windows:[],checkedAt:new Date().toISOString(),message:'CLI 사용량을 확인하지 못했습니다. 다시 조회해 주세요.'};}
+        const row={value,at:Date.now()};if(!closed&&epoch===usageEpoch){usageCache.set(key,row);while(usageCache.size>16)usageCache.delete(usageCache.keys().next().value);}return row;
+      })().finally(()=>usagePending.delete(pendingKey));usagePending.set(pendingKey,task);return task;
+    }));
+    return{providers:rows.map(row=>row.value),checkedAt:new Date(Math.min(...rows.map(row=>row.at))).toISOString()};
   }
 
   async function executeTurn(run, room, provider, { parentId, reviewRound = 0, source = null, trigger = null, inputSnapshot = null } = {}) {
@@ -742,11 +746,11 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       if (loginRoute) {
         const settings = selectedRoom ? store.getRoom(selectedRoom).settings : store.getDefaults();
         if (method === 'GET') return {status:200,data:login.status(loginRoute[1])};
-        if (method === 'POST') { healthAt = 0; return {status:202,data:await login.start(loginRoute[1], {command:settings.commands[loginRoute[1]]})}; }
+        if (method === 'POST') { healthEpoch++;healthCache.clear(); return {status:202,data:await login.start(loginRoute[1], {command:settings.commands[loginRoute[1]]})}; }
       }
       if (method === 'GET' && path === '/api/synavique/usage') {
         const roomId = query.get('roomId'), settings = roomId ? store.getRoom(roomId).settings : store.getDefaults();
-        const data = await usage(settings, query.get('refresh') === '1');
+        const data = await usage(settings, query.get('refresh') === '1',requestedProviders(query));
         if (roomId) store.getRoom(roomId);
         return { status: 200, data };
       }
@@ -767,7 +771,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       if (method === 'GET' && path === '/api/synavique/health') {
         const roomId = query.get('roomId'), room = roomId ? store.getRoom(roomId) : null;
         const settings = room?.settings || store.getDefaults();
-        const data = await health(query.get('refresh') === '1', settings.commands, settings.projectPath || appRoot);
+        const data = await health(query.get('refresh') === '1', settings.commands, settings.projectPath || appRoot,requestedProviders(query));
         if (roomId) store.getRoom(roomId);
         return { status: 200, data };
       }

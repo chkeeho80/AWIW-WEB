@@ -3,7 +3,7 @@ import { activityText } from './activity-store.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const ID = /^[a-f0-9]{32}$/;
-const FILTERS = ['view', 'limit', 'scope', 'domain', 'id', 'status', 'q', 'from', 'since', 'to', 'until', 'before', 'sourceId', 'sourceKind','actorKind','clientId','taskPeriod'];
+const FILTERS = ['view', 'limit', 'scope', 'domain', 'id', 'status', 'q', 'from', 'since', 'to', 'until', 'before', 'sourceId', 'sourceKind','actorKind','clientId','taskPeriod','presentation'];
 const ACTIONS = new Set(['pause', 'resume', 'cancel', 'retry']);
 const ACTIVE = new Set(['queued', 'running', 'paused']);
 const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 24);
@@ -105,8 +105,8 @@ export function createActivityOperations({ store, getTaskController = () => null
     try { return await task; } finally { pending.delete(task); }
   }
   const operations = Object.freeze({
-    listActivity(input = {}, options = {}) { return invoke(input, options, filters, value => store.list(value)); },
-    listTasks(input = {}, options = {}) { return invoke(input, options, value => filters(value, true), value => store.list(value)); },
+    listActivity(input = {}, options = {}) { return invoke(input, options, filters, (value,signal) => store.listAsync?store.listAsync(value,{signal}):store.list(value)); },
+    listTasks(input = {}, options = {}) { return invoke(input, options, value => filters(value, true), (value,signal) => store.listAsync?store.listAsync(value,{signal}):store.list(value)); },
     listActiveWork(input = {}, options = {}) {
       return invoke(input, options, value => {
         const copied=inputData(value,['limit']);

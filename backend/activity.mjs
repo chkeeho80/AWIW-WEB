@@ -275,7 +275,7 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
   function close(){
     if(closing)return closing;
     stop();
-    closing=drainOperations().then(()=>{closed=true;store.close();});
+    closing=drainOperations().then(async()=>{closed=true;await store.close();});
     return closing;
   }
   function setTaskController(callback){if(callback!==null&&typeof callback!=='function')throw Object.assign(new Error('Use a task controller callback.'),{statusCode:400});taskController=callback;}

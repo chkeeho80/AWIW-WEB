@@ -2,6 +2,7 @@ import { fail, allowedMedia } from './civitai-client.mjs';
 import { IMAGE_RESPONSE_BYTES, verifyMedia } from './civitai-media.mjs';
 
 export const CIVITAI_THUMBNAIL_SIDE = 768;
+export const CIVITAI_HOME_THUMBNAIL_SIDE = 320;
 export const CIVITAI_THUMBNAIL_BYTES = 512 * 1024;
 const sameFile = (before, after) => after.isFile() && ['dev', 'ino', 'size', 'mtimeNs'].every(key => before[key] === after[key]);
 
@@ -55,7 +56,7 @@ export function createCivitaiMediaThumbnails({ source, readCached, isEnabled,
       return { bytes, mime: file.mime };
     } finally { await file?.handle?.close?.(); }
   }
-  async function prepare(id, signal) {
+  async function prepare(id, signal, side) {
     const done = await admit(signal);
     try {
       check(signal);
@@ -66,7 +67,7 @@ export function createCivitaiMediaThumbnails({ source, readCached, isEnabled,
       sharpPromise ??= loadSharp(); const sharp = await sharpPromise;
       const options = { limitInputPixels: 100000000, animated: false, pages: 1, failOn: 'error', sequentialRead: true };
       const { data, info } = await sharp(input.bytes, options).rotate()
-        .resize({ width: CIVITAI_THUMBNAIL_SIDE, height: CIVITAI_THUMBNAIL_SIDE, fit: 'inside', withoutEnlargement: true })
+        .resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality: 80, mozjpeg: false }).toBuffer({ resolveWithObject: true });
       check(signal);
       if (!data.length || data.length > CIVITAI_THUMBNAIL_BYTES || !Number.isInteger(info.width) || info.width < 1 || info.width > CIVITAI_THUMBNAIL_SIDE
@@ -84,20 +85,21 @@ export function createCivitaiMediaThumbnails({ source, readCached, isEnabled,
     cache.set(id, value); cachedBytes += value.buffer.length;
     while (cache.size > maxEntries || cachedBytes > maxBytes) { const oldest = cache.keys().next().value; cachedBytes -= cache.get(oldest).buffer.length; cache.delete(oldest); }
   }
-  async function get(id, { signal } = {}) {
+  async function get(id, { signal, side=CIVITAI_THUMBNAIL_SIDE } = {}) {
     check(signal);
+    if(![CIVITAI_HOME_THUMBNAIL_SIDE,CIVITAI_THUMBNAIL_SIDE].includes(side))throw fail(400,'Choose a supported Civitai thumbnail size.');
     if (typeof id !== 'string' || !/^[a-f\d]{64}$/.test(id)) throw fail(400, 'Choose a registered Civitai preview.');
     const row = source(id);
     if (!row || row.type !== 'image' || !allowedMedia(row.url)) throw fail(404, 'The Civitai image preview is not registered.');
-    const hit = cache.get(id);
-    if (hit) { cache.delete(id); cache.set(id, hit); return hit; }
-    let job = jobs.get(id);
-    if (job?.controller.signal.aborted) { await job.promise.catch(() => {}); return get(id, { signal }); }
+    const key=id+':'+side,hit = cache.get(key);
+    if (hit) { cache.delete(key); cache.set(key, hit); return hit; }
+    let job = jobs.get(key);
+    if (job?.controller.signal.aborted) { await job.promise.catch(() => {}); return get(id, { signal,side }); }
     if (!job) {
       job = { controller: new AbortController(), waiters: new Set(), promise: null }; const current = job;
-      jobs.set(id, current);
-      current.promise = prepare(id, current.controller.signal).then(value => { remember(id, value); return value; })
-        .finally(() => { if (jobs.get(id) === current) jobs.delete(id); });
+      jobs.set(key, current);
+      current.promise = prepare(id, current.controller.signal,side).then(value => { remember(key, value); return value; })
+        .finally(() => { if (jobs.get(key) === current) jobs.delete(key); });
     }
     const waiter = {}; job.waiters.add(waiter);
     return new Promise((resolve, reject) => {

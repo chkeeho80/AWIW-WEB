@@ -182,11 +182,13 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
     const deliveryRows = measured('deliveries', () => deliveries(db, workId).filter(row => workMap.has(row.project_id)));
     const adopted = measured('adopted', () => adoptedRows(db, workId).filter(row => row.owner_id === row.project_id && workMap.has(row.project_id)));
     const native = await measured('getJobs', () => getJobs()), jobs = Array.isArray(native) ? native : native?.jobs || [], retainedLinks = measured('retainedLinks', () => completedRetainedLinks(db));
+    const jobsByPrompt=new Map();
+    for(const job of jobs){let environment=jobsByPrompt.get(job.environmentId);if(!environment){environment=new Map();jobsByPrompt.set(job.environmentId,environment);}if(!environment.has(job.promptId))environment.set(job.promptId,job);}
     const registrations = new Map(), imageRegistrations = [], assetIds = new Set([...assemblies.map(row => row.asset_id), ...adopted.map(row => row.asset_id), ...retainedLinks.map(row => row.assetId)].filter(id => ID.test(id || '')));
     for (const op of operations) {
       const result = op.result, receipt = op.receipt;
       if (op.status !== 'succeeded' || !/^[a-f0-9]{64}$/.test(op.fingerprint || '') || !result || !receipt || !Number.isSafeInteger(result.fileIndex) || result.fileIndex < 0) continue;
-      const job = jobs.find(row => row.environmentId === result.environmentId && row.promptId === result.promptId);
+      const job = jobsByPrompt.get(result.environmentId)?.get(result.promptId);
       const owner = job?.directorOwner;
       const expected = digest({ domain: 'director-external-video-v1', workId: op.project_id, operationId: op.id, snapshotFingerprint: op.fingerprint });
       if (!job || !owner || owner.workId !== op.project_id || owner.operationId !== op.id || owner.fingerprint !== expected

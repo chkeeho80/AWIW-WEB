@@ -1,3 +1,4 @@
+import {sharedLiveFetch} from './shared-live-fetch.js';
 import {getLocale,t} from './i18n.js';
 import './locales/resource-monitor.js';
 import {logicalRect,logicalViewport} from './ui-geometry.js';
@@ -106,7 +107,7 @@ export function createResourceMonitor({element,fetchImpl=globalThis.fetch,interv
     const controller=new AbortController();request=controller;
     const deadline=setTimeout(()=>controller.abort(),timeoutMs);deadline?.unref?.();
     try{
-      const response=await fetchImpl('/api/comfy/system/resources',{signal:controller.signal,cache:'no-store'});
+      const response=await sharedLiveFetch(fetchImpl,'/api/comfy/system/resources',{signal:controller.signal,cache:'no-store'});
       if(!response.ok)throw new Error('Resources unavailable');
       const data=await response.json();
       if(!data||typeof data!=='object'||!data.cpu||!data.memory||!Array.isArray(data.gpus))throw new Error('Invalid resource reading');

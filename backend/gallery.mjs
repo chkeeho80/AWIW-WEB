@@ -27,6 +27,7 @@ import { createGalleryProductionLinks } from './gallery-production-links.mjs';
 import { createGalleryCharacterLinks } from './gallery-character-links.mjs';
 import { createGalleryWaveforms, waveformBins } from './gallery-waveform.mjs';
 import { measureRuntimeSync, runtimeLatencySnapshot, runtimeLatencySince } from './runtime-latency-probe.mjs';
+import { createCatalogReadWorker } from './catalog-read-worker.mjs';
 
 const IMAGE_MIME={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.avif':'image/avif'};
 const MIME={...AUDIO_MIME,...IMAGE_MIME,'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.m4v':'video/mp4','.mkv':'video/x-matroska','.avi':'video/x-msvideo'};
@@ -76,6 +77,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   const startup=new Set(),progressTimes=new Map(),progressTimers=new Map();
   const metadataReader=createImageMetadataReader();
   const queries=createGalleryQueries({db,searchIndex,presenceIndex,isScanning:id=>scans.has(id),isWatching:id=>!!watchers.get(id)?.watcher});
+  const facetReader=createCatalogReadWorker({kind:'gallery-facets',filename:path.join(dataDir,'gallery.sqlite3')});
   const {listSources,listImages,listCollections}=queries;
   const productionLinks=createGalleryProductionLinks(db);
   const characterLinks=createGalleryCharacterLinks(db);
@@ -1009,7 +1011,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       if(method==='POST'&&match[2]==='/watch'){if(typeof body.enabled!=='boolean')throw failure(400,'Folder watching must be enabled or disabled.');db.prepare("UPDATE sources SET watch_enabled=?,watch_error='' WHERE id=?").run(body.enabled?1:0,id);if(body.enabled)await startWatch(id);else stopWatch(id);return{data:listSources().find(s=>s.id===id)};}
       if(method==='DELETE'&&!match[2]){if(deletionSources.has(id))throw failure(409,'Wait for this folder file operation before removing it.');removingSources.add(id);clearProgressTimer(id);progressTimes.delete(id);try{stopWatch(id);const scan=scans.get(id);if(scan){scan.cancel=true;await scan.promise;}await preparing;await Promise.allSettled([...thumbnailJobs].filter(([name])=>thumbnailJobSources.get(name)===id).map(([,job])=>job));if(closed)throw failure(503,'Gallery is closed.');const old=db.prepare("SELECT id,signature,thumbnail_signature FROM images WHERE source_id=?").all(id);const removedSource=source(id);db.prepare('DELETE FROM sources WHERE id=?').run(id);onActivity({kind:'source',sourceKind:'gallery',action:'removed',data:removedSource});queries.invalidateFolders();for(const r of old)for(const sig of new Set([r.signature,r.thumbnail_signature].filter(Boolean))){const cached=await cacheFile(thumbName(r,sig));if(cached){await cached.handle.close();await fs.unlink(path.join(cacheDir,thumbName(r,sig))).catch(()=>{});}}return{data:{removed:true}};}finally{removingSources.delete(id);}}
     }
-    if(route==='/api/gallery/facets'&&method==='GET')return{data:queries.listFacets(q)};
+    if(route==='/api/gallery/facets'&&method==='GET')return{data:await facetReader.read({query:q,characterIds:db.prepare('SELECT awiw_gallery_character_ids() AS ids').get().ids})};
     if(route==='/api/gallery/recent'){
       if(method!=='GET')throw failure(405,'Recent media is read-only.');
       const queryStarted=recentTiming?performance.now():0,filters={...q};delete filters.timing;
@@ -1124,6 +1126,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       // until they settle; renderer jobs alone do not cover that admission gap.
       await Promise.allSettled([...metadataJobs.keys(),...thumbnailRequests.keys(),...thumbnailJobs.values(),...waveformRequests]);
       await Promise.allSettled([...new Set([...deletionSources.values()].map(entry=>entry.finished))]);
+      await facetReader.close();
       try{db.close();catalogDisposed=true;}catch(error){errors.push(error);}
       if(errors.length)throw new AggregateError(errors,'Gallery cleanup failed.',{cause:errors[0]});
     })();

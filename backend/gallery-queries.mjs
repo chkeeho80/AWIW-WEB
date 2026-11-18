@@ -8,6 +8,7 @@ import { galleryProductionScope } from './gallery-production-links.mjs';
 import { initializeGalleryCharacterScope, galleryCharacterScope } from './gallery-character-links.mjs';
 import { classifyModelFamily, FAMILY_DESCRIPTIONS, FAMILY_ORDER } from '../src/model-families.js';
 import { createGalleryModelFamilyIndex } from './gallery-model-families.mjs';
+import { createGalleryFacetRevision } from './gallery-facet-revision.mjs';
 
 const galleryFamily = value => classifyModelFamily({group:'loras',path:'image',base:value}).family;
 
@@ -68,13 +69,14 @@ function scopedProgress(shared, mediaType, source, scanning) {
 
 // The service and HTTP adapter share these saved-catalog reads. File access,
 // preparation, watches and mutations remain in the Gallery service.
-export function createGalleryQueries({ db, searchIndex, presenceIndex, isScanning = () => false, isWatching = () => false }) {
+export function createGalleryQueries({ db, searchIndex, presenceIndex, isScanning = () => false, isWatching = () => false, facetRevision }) {
   initializeGalleryCharacterScope(db);
   const familyIndex=createGalleryModelFamilyIndex(db);
   db.function('awiw_gallery_base_key',{deterministic:true},value=>normalizeSearch(value));
   const effectiveBase=alias=>`awiw_gallery_base_key(${familyIndex.baseSql(alias)})`;
   let folderCache = Object.create(null);
   const facetCache = new Map();
+  const classificationRevision=facetRevision||createGalleryFacetRevision(db);
   const hasAudioReceipts = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gallery_music_generations'").get();
   const audioReceiptKind = `CASE WHEN json_valid(g.generation) THEN CASE
     WHEN json_extract(g.generation,'$.kind') IN ('voice','radio') THEN json_extract(g.generation,'$.kind')
@@ -161,9 +163,9 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
   function listFacets(query = {}) {
     validateQuery(query);
     const scope = browseScope(query), key = JSON.stringify([query.mediaType || 'all', query.productionScope || 'library', query.characterScope || 'library']);
-    const revision = databaseRevision();
+    const revision = classificationRevision();
     const cached = facetCache.get(key);
-    if (cached && cached.revision === revision && cached.until > Date.now()) return cached.value;
+    if (cached && cached.revision === revision) return cached.value;
     const clause = scope.sql ? ' AND ' + scope.sql : '';
     const models = db.prepare(`WITH model_bases AS MATERIALIZED (SELECT ${effectiveBase('i')} AS value FROM images i INDEXED BY images_presence_catalog${scope.sql?' WHERE '+scope.sql:''}) SELECT value,COUNT(*) AS count FROM model_bases WHERE value<>'' GROUP BY value ORDER BY count DESC,value`).all(...scope.args);
     const familyMap = new Map();

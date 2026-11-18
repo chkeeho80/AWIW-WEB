@@ -28,8 +28,8 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
   if (!library || !modelQueries) throw new Error('Model assets require the existing model library and queries.');
   const purposes = createModelPurposeCatalog(catalog === undefined ? {} : { catalog });
   const roles = createModelRoleClassifier(catalog === undefined ? {} : { catalog });
-  let cached = null, pending = null, revision = 0;
-  const invalidate = () => { revision++; cached = null; };
+  let cached = null, pending = null, revision = 0, librarySnapshot=null;
+  const invalidate = () => { revision++; cached = null; librarySnapshot=null; };
   const unsubscribe = library.subscribe?.(invalidate);
   // Civitai's semantic notifications exclude preview registration/job writes in
   // its shared cache DB. Those writes must not rebuild every browsing title.
@@ -110,15 +110,20 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
       // Inventory owners decide which real packages exist. They never trigger
       // inference, downloads or a general filesystem scan for this projection.
       const [voice, local] = await Promise.all([getVoicePackages(),getLocalAiPackages()]);
-      const raw = [];
-      for (let offset = 0; ; ) {
-        const page = library.listModels({ scope:'all', domain:'all', view:'summary', offset, limit:500 });
-        raw.push(...page.items); offset += page.items.length;
-        if (!page.items.length || offset >= page.total) break;
+      // Runtime readiness still expires and is inspected as before. The indexed
+      // file catalog and role projection only change on their owners' revisions;
+      // a readiness poll must not rebuild every model's browsing metadata.
+      let stable=librarySnapshot;
+      if(!stable||!current(stable)){
+        const raw=[];
+        for(let offset=0;;){const page=library.listModels({scope:'all',domain:'all',view:'summary',offset,limit:500});raw.push(...page.items);offset+=page.items.length;if(!page.items.length||offset>=page.total)break;}
+        const rows=[];
+        for(let offset=0;offset<raw.length;offset+=500)rows.push(...(modelQueries.decorateRoleSummaries?await modelQueries.decorateRoleSummaries(raw.slice(offset,offset+500)):raw.slice(offset,offset+500)));
+        stable={revision:generation,metadataRevision:providerRevision,rows,sources:library.listSources()};
+        if(current(stable))librarySnapshot=stable;
       }
-      const sources = [...library.listSources(),...array(local?.sources)].filter((item,index,all) => item?.id && all.findIndex(other => other.id === item.id) === index);
-      const roleRows = [];
-      for (let offset=0;offset<raw.length;offset+=500) roleRows.push(...(modelQueries.decorateRoleSummaries ? await modelQueries.decorateRoleSummaries(raw.slice(offset,offset+500)) : raw.slice(offset,offset+500)));
+      const roleRows=stable.rows;
+      const sources = [...stable.sources,...array(local?.sources)].filter((item,index,all) => item?.id && all.findIndex(other => other.id === item.id) === index);
       const rawById = new Map(roleRows.map(item => [item.id,item])), rawByPath = new Map(roleRows.filter(item => item.path).map(item => [key(item.path),item]));
       const packages = [...array(voice?.items).map(item => packageEntry(item,'voice',sources,rawByPath,rawById)),...array(local?.items).map(item => packageEntry(item,'local-ai',sources,rawByPath,rawById))];
       const byId = new Map(packages.map(item => [item.id,item])), aliases = new Map(), memberPaths = new Map();

@@ -93,6 +93,9 @@ export function createActivity({ escapeHtml = escape, toast = () => {}, navigate
     s.loading = true; s.background = background && s.loaded; s.more = mode === 'more'; repaint();
     const requested = view === 'tasks' ? s.visibleLimit + (mode === 'more' ? 50 : 0) : 50;
     const query = new URLSearchParams({ view, domain: s.domain, status: s.status, q: s.q, limit: String(Math.min(500, requested)) });
+    // The Tasks board has no history charts or actor/category facets. Keep its
+    // live rows/counts exact without rebuilding invisible history presentation.
+    if(view==='tasks'&&!s.scope)query.set('presentation','none');
     if(s.scope)query.set('scope',s.scope);
     if(s.linkedId)query.set('id',s.linkedId);
     if(s.sourceKind)query.set('sourceKind',s.sourceKind);

@@ -1,3 +1,4 @@
+import {sharedLiveFetch} from './shared-live-fetch.js';
 import { registerMessages, t } from './i18n.js';
 import { iconPath, renderIcon } from './icons.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
@@ -46,7 +47,7 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
     timer = setTimeout(() => { timer = null; void refresh(); }, delay); timer?.unref?.();
   }
   async function readJson(path, controller) {
-    const response = await fetchImpl(path, { method: 'GET', signal: controller.signal, cache: 'no-store' });
+    const response = await sharedLiveFetch(fetchImpl,path, { method: 'GET', signal: controller.signal, cache: 'no-store' });
     if (!response.ok) throw Object.assign(new Error('ComfyUI status unavailable'), { status: response.status });
     return response.json();
   }

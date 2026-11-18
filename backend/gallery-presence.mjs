@@ -41,6 +41,10 @@ export function createGalleryPresence(db,{metadataRevisionSql}){
     if(db.prepare('SELECT complete FROM gallery_presence_backfill WHERE id=1').get().complete)return 0;
     return db.prepare(`SELECT COUNT(*) AS n FROM images i LEFT JOIN gallery_presence gp ON gp.image_id=i.id WHERE gp.image_id IS NULL ${where?'AND '+where:''}`).get(...args).n;
   }
+  return{step,pending,query:createGalleryPresenceQuery(metadataRevisionSql)};
+}
+
+export function createGalleryPresenceQuery(metadataRevisionSql){
   // Signature/revision live after the potentially huge metadata column in the
   // images record. Checking them on the outer row causes thousands of overflow
   // reads. All readiness checks must stay inside this narrow covering index.
@@ -57,5 +61,5 @@ export function createGalleryPresence(db,{metadataRevisionSql}){
     if(!Object.hasOwn(choices,value))throw Object.assign(new Error(`Choose a valid ${kind} presence filter.`),{statusCode:400});
     return choices[value];
   }
-  return{step,pending,query};
+  return query;
 }

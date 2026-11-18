@@ -1,3 +1,4 @@
+import {sharedLiveFetch} from './shared-live-fetch.js';
 import {getLocale} from './i18n.js';
 
 const phases={
@@ -69,7 +70,7 @@ export function createGlobalTaskStatus({element,navigate,fetchImpl=globalThis.fe
     win.clearTimeout(timer);timer=null;inFlight=true;controller=new AbortController();
     const requestController=controller;
     try{
-      const read=async()=>{const response=await fetchImpl('/api/activity/work?limit=8',{signal:requestController.signal,cache:'no-store'});if(!response.ok)throw new Error('Work status unavailable');return response.json();};
+      const read=async()=>{const response=await sharedLiveFetch(fetchImpl,'/api/activity/work?limit=8',{signal:requestController.signal,cache:'no-store'});if(!response.ok)throw new Error('Work status unavailable');return response.json();};
       // The deadline also bounds adapters/browser requests that ignore abort.
       const data=await Promise.race([read(),new Promise((_,reject)=>{timeout=win.setTimeout(()=>{requestController.abort();reject(new Error('Work status timed out'));},timeoutMs);})]);if(disposed)return;
       if(!Array.isArray(data.items)||!Number.isSafeInteger(data.total)||data.total<0||data.items.some(item=>!item?.id||!['running','queued'].includes(item.status))||(data.total>0&&!data.items.length))throw new Error('Invalid work status');

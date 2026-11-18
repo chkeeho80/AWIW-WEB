@@ -145,13 +145,15 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
   async function mount(target, ...args) {
     unmount(); host = target;
     const own = generation;
-    message(target, false, args);
+    // An already-created workspace owns its saved state and can mount directly.
+    // Do not insert a loading page and intentionally yield on every revisit.
+    const existing=instance;
+    if(!existing)message(target, false, args);
     try {
-      await paintOpportunity();
+      if(!existing)await paintOpportunity();
       if (generation !== own || host !== target) return;
-      const module = await prepare();
+      const ui = existing||workspace(await prepare());
       if (generation !== own || host !== target) return;
-      const ui = workspace(module);
       mounted = true;
       await ui.mount(target, ...args);
       if (generation === own && host === target) {
