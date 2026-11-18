@@ -67,6 +67,9 @@ const NO_CAPTIONS = 'No captions, subtitles or on-screen text.', KOREAN = /[\u11
 // video made from it, and blotchy, grimy skin nobody asked for reads as dirt. Words that ask for marks or grime keep them.
 const CLEAN_SKIN = 'Every person has clean, clear, smooth skin: no blemishes, blotches, grime or stains.';
 const ASKS_FOR_SKIN = /\b(dirt|dirty|grime|grimy|mud|muddy|acne|pimples?|freckle[sd]?|blemish|pores|scars?|scarred|wrinkle[sd]?|weathered|rough skin|skin texture|blood|bloody|bruise[sd]?|soot|stains?)\b|피부 결|잡티|주근깨|여드름|흉터|주름|땀구멍|더러운|진흙|피투성이/i;
+// Every pass of the picture editor redraws the whole picture, and a person put in one pass at a time came out with oily,
+// blotchy skin and grain that grew with each pass (and once standing inside the island). Said on every pass that puts a person in.
+export const KEPT_CLEAN = '\n\nKeep the picture as clean and sharp as the picture being changed: the same colours, contrast and light; skin matte, with no oily shine, specks, grain or noise. A person behind a counter or table stands behind it: its near edge passes in front of their body, and no part of the body goes into or through it.';
 export const withCleanSkin = words => ASKS_FOR_SKIN.test(String(words || '')) ? words : `${words}\n\n${CLEAN_SKIN}`;
 
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -936,6 +939,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       // Wired pictures: the first is the one to change, the second (if any) is what to take from. A character counts as its first picture.
       const size = await sizeOf(board, shown[0]); if (!size) throw fail(409, 'The size of the wired picture is not known. Open the canvas again and retry.');
       // The picture editor reads English. Words written in Korean are first put into English by the app's own writing help.
+      if (shown[1] && people.some(person => person.pictures[0] === shown[1])) words += KEPT_CLEAN;
       const assisted = KOREAN.test(words) && typeof editAssist === 'function' ? await editAssist(env, { engine: CANVAS_EDIT_ENGINE, operation: 'modify', replacementPrompt: words }) : null;
       const started = (await imageEdit.generate(env, { sourceId: await forEdit(board, shown[0]), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'),
         ...(shown[1] ? await (async () => { const lead = people.find(person => person.pictures[0] === shown[1]), face = lead ? await faceFrom(lead) : null; if (face?.row) words += '\n\n' + turnedSaid(lead, face.row).trim(); return { referenceSourceId: face ? face.id : await forEdit(board, shown[1]) }; })() : {}), replacementPrompt: words, ...(assisted?.preparedId ? { preparedId: assisted.preparedId } : {}) }))?.job;
@@ -949,7 +953,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         const pass = withCleanSkin(`This picture was just made with these words: ${prompt}\n\nNow keep the picture exactly as it is: the place, the light, the framing, every pose, all clothes and everyone else in it. Change only the face and hair of ${named}${person.wear ? ` (the one who wears ${person.wear.replace(/[.\s]+$/, '')})` : ''}: ${named} is the person in the second picture - the same face, the same hair (its length, its cut, its colour), the same build.`);
         const helped = KOREAN.test(pass) && typeof editAssist === 'function' ? await editAssist(env, { engine: CANVAS_EDIT_ENGINE, operation: 'modify', replacementPrompt: pass }) : null;
         promptId = (await imageEdit.generate(env, { sourceId: await forEdit(board, now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'),
-          ...await (async () => { const face = await faceFrom(person); return { referenceSourceId: face.id, replacementPrompt: pass + turnedSaid(person, face.row) }; })(), ...(helped?.preparedId ? { preparedId: helped.preparedId } : {}) }))?.job?.promptId; }
+          ...await (async () => { const face = await faceFrom(person); return { referenceSourceId: face.id, replacementPrompt: pass + turnedSaid(person, face.row) + KEPT_CLEAN }; })(), ...(helped?.preparedId ? { preparedId: helped.preparedId } : {}) }))?.job?.promptId; }
     } else {
       const [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'];
       const started = await imageGenerate(env, { settings: { recipeId: node.recipeId || CANVAS_IMAGE_RECIPE, prompt: words, width, height, generation: { seed: seed() } }, name: 'Canvas · ' + (node.title || 'Picture'), ...binding(board) });
