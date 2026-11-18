@@ -707,7 +707,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     for (const [index, node] of cards.entries()) { const item = canvasMedia(board, node); clips.push(item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item));
       for (const shot of await framesOf(board, item)) { const key = `v${index}f${frames.length}`; bytes.set(key, shot.bytes); frames.push({ id: key, from: node.id, at: shot.at }); } }
     for (let at = 0; at < frames.length; at += 8) { const part = frames.slice(at, at + 8), scored = await faceScoreImages(characterId, part.map(row => ({ id: row.id, buffer: bytes.get(row.id) })));
-      for (const row of scored?.items || []) { const frame = frames.find(item => item.id === row.id); if (frame) Object.assign(frame, { status: row.status, score: row.score, turn: row.turn }); } }
+      for (const row of scored?.items || []) { const frame = frames.find(item => item.id === row.id); if (frame) Object.assign(frame, { status: row.status, score: row.score, turn: row.turn, ...(Number.isFinite(row.eyes) ? { eyes: row.eyes } : {}) }); } }
     const picked = pickAngles(frames); if (picked.length < 3) throw fail(409, 'Too few angles of this face could be read from these videos. Make them again, turning the head further.');
     const folder = angleFolder(characterId); await rm(folder, { recursive: true, force: true }); await mkdir(folder, { recursive: true });
     const name = target => target === 0 ? 'front' : `${target < 0 ? 'left' : 'right'}-${Math.abs(target)}`, pictures = [], videos = [];

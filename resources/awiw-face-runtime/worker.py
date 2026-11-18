@@ -96,6 +96,23 @@ def main():
             # (0 facing the camera; negative toward the left of the picture, positive toward the right).
             eyes_mid = float(points[0, 0] + points[1, 0]) / 2
             row["turn"] = round(float(points[2, 0] - eyes_mid) / fw, 4)
+            # How open the eyes are, as the contrast in a small square at each eye against the contrast of the face: an open
+            # eye (white, iris, lid line) is far more varied than a closed lid. Only for comparing frames of one person, so a
+            # frame caught mid-blink can be passed over.
+            try:
+                gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY).astype(np.float32)
+                side = max(4, int(round(fw * 0.09)))
+                def spread(cx, cy):
+                    x0, y0 = int(round(cx)) - side, int(round(cy)) - side
+                    patch = gray[max(0, y0):max(0, y0) + 2 * side, max(0, x0):max(0, x0) + 2 * side]
+                    return float(patch.std()) if patch.size >= 16 else None
+                fx, fy = int(round(face[0])), int(round(face[1]))
+                whole = gray[max(0, fy):max(0, fy) + int(fh), max(0, fx):max(0, fx) + int(fw)]
+                eyes = [value for value in (spread(points[0, 0], points[0, 1]), spread(points[1, 0], points[1, 1])) if value is not None]
+                if eyes and whole.size >= 16 and float(whole.std()) > 0:
+                    row["eyes"] = round(max(eyes) / float(whole.std()), 4)
+            except Exception:
+                pass
             row["detectionScore"] = float(face[14])
             if min(fw, fh) < 48:
                 row["warnings"].append("small-face")

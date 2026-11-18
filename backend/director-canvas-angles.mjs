@@ -10,7 +10,7 @@
 // comparison gives it as "turn"): 0 facing the camera, negative toward the left of the picture, positive toward the right;
 // about ±0.27 side-on. Measured on Leo's two videos it rose evenly with the turn on both sides.
 
-export const ANGLE_STEP = 15, ANGLE_TARGETS = [-75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75], TURN_SIDE_ON = 0.27;
+export const EYES_SHUT = 0.7, ANGLE_STEP = 15, ANGLE_TARGETS = [-75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75], TURN_SIDE_ON = 0.27;
 
 // Degrees from the measured turn (negative: the face points toward the left of the picture).
 export const yawOf = turn => Math.round(Math.asin(Math.max(-1, Math.min(1, Number(turn) / TURN_SIDE_ON))) * 180 / Math.PI);
@@ -19,7 +19,11 @@ export const yawOf = turn => Math.round(Math.asin(Math.max(-1, Math.min(1, Numbe
 // at that angle (they are all of the same angle, so the one most like the front face is the clearest of them). Frames
 // with no single readable face are left out.
 export function pickAngles(frames = []) {
-  const ready = frames.filter(row => row && row.status === 'ready' && Number.isFinite(row.turn) && Number.isFinite(row.score)).map(row => ({ ...row, yaw: yawOf(row.turn) }));
+  const readable = frames.filter(row => row && row.status === 'ready' && Number.isFinite(row.turn) && Number.isFinite(row.score));
+  // A frame caught mid-blink is left out: told not to blink, the person still blinked, and a closed-eyed face became an
+  // angle. How open the eyes are is only compared among these frames of the same person: well under the usual, they are shut.
+  const open = readable.map(row => row.eyes).filter(Number.isFinite).sort((a, b) => a - b), usual = open.length >= 5 ? open[Math.floor(open.length / 2)] : null;
+  const ready = readable.filter(row => !(usual && Number.isFinite(row.eyes) && row.eyes < usual * EYES_SHUT)).map(row => ({ ...row, yaw: yawOf(row.turn) }));
   const out = [];
   for (const target of ANGLE_TARGETS) {
     const near = ready.filter(row => Math.abs(row.yaw - target) <= ANGLE_STEP / 2);
