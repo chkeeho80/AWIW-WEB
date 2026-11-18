@@ -48,7 +48,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // AI, asked right where it is needed: a small box at the picked cards, or at an empty spot. The AI answers with what to
   // put on the canvas and the canvas does it, so what it does arrives like any change made elsewhere. The box shows what
   // was asked at these cards and what came of it; which AI, which model and how deeply it thinks are chosen in the box.
-  const ai = { providers: null, defaults: {}, choice: {}, sig: '', key: '', formKey: '', laying: '' };
+  const ai = { providers: null, defaults: {}, choice: {}, sig: '', key: '', formKey: '', laying: '', beat: 0 };
   // Which AI is offered first: Claude (Opus) wrote the best drama scripts when the four were tried on one scene, Gemini a close
   // second and fastest, then Codex; Grok took over ten minutes for a long request. What the person chose themselves wins.
   const AI_ORDER = ['claude', 'gemini', 'codex', 'grok'], AI_RECOMMENDED = { provider: 'claude', models: { claude: 'opus' } };
@@ -526,7 +526,27 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (bar && boxes.length === 1) { const [x, y] = dock(bar, boxes[0], width, height); bar.style.left = x + 'px'; bar.style.top = y + 'px'; } }
   function paintBlank() { const blank = host?.querySelector('[data-dc-blank]'); if (!blank) return; const show = Boolean(s.board) && !s.board.nodes.length && !s.menu; blank.hidden = !show;
     if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video', 'audio'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}${button('ai-open', tr('aiHere'), { icon: ICON.ai })}</div><p class="dc-blank-or">${esc(tr('presetStart'))}</p><div class="dc-blank-row">${Object.entries(PRESETS).map(([id, row]) => button('preset', tr(row.name), { icon: ICON[row.icon], value: id, cls: 'is-primary' })).join('')}</div>`; }
-  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintMenu(); paintBlank(); paintAi(); paintAsking(); if (s.look) paintLook(); place(); paintTop(); }
+  // What is going on, in one place at the bottom right: the AI at work (which, how long, what step, what it last said) and the
+  // card being made with how many wait. Work the AI does without making a card (writing, reading its plan, looking at what was
+  // made) otherwise shows nowhere, and its cards only appear at the end. When it is over it says so for a moment, then goes.
+  let pulseKey = '', pulseDone = null;
+  function paintPulse() { const box = host?.querySelector('[data-dc-pulse]'); if (!box || !s.board) return;
+    const ask = [...s.asks.running].sort((a, b) => String(b.at).localeCompare(String(a.at)))[0], full = ask && (s.asks.items.find(row => row.id === ask.id) || ask), state = s.board.state, active = state?.active, waiting = state?.queued?.length || 0;
+    if (!ask && pulseKey.startsWith('ask:')) { const last = s.asks.items.find(row => row.id === pulseKey.split(':')[1]); pulseDone = { at: Date.now(), failed: last?.status === 'failed', error: last?.error || '' }; }
+    const recent = pulseDone && Date.now() - pulseDone.at < (pulseDone.failed ? 30000 : 6000);
+    if (!ask && !active && !recent) { box.hidden = true; pulseKey = ''; return; }
+    const step = !ask ? '' : full.status === 'checking' ? tr('aiChecking') : full.status === 'making' ? tr('aiMaking', { count: (full.watching || []).length || 1 }) : full.status === 'looking' ? tr('aiWatching') : full.status === 'waiting' ? tr('pulseWaiting') : tr('aiThinking');
+    const making = active ? byId(active.nodeId) : null, card = making ? tr('pulseCard', { title: making.title || tr(making.kind), waiting }) : '';
+    const said = ask ? String(full.say || '').trim() : '', who = ask ? [aiName(full.provider), ai.providers?.find(row => row.id === full.provider)?.models.find(row => row.id === full.model)?.name || full.model].filter(Boolean).join(' · ') : '';
+    if (ask && !ai.providers && !ai.loadingNames) { ai.loadingNames = true; void loadAis().then(() => { box.dataset.key = ''; paintPulse(); }).catch(() => {}); }
+    const key = JSON.stringify([ask?.id, full?.status, said, who, active?.nodeId, waiting, recent && pulseDone]); pulseKey = ask ? 'ask:' + ask.id : active ? 'card' : pulseKey; box.hidden = false;
+    if (key === box.dataset.key) return; box.dataset.key = key;
+    box.className = 'dc-pulse' + (ask ? ' is-ai' : '') + (recent && !ask && !active ? pulseDone.failed ? ' is-bad' : ' is-done' : '');
+    box.innerHTML = ask ? `<p class="dc-pulse-head"><span class="dc-pulse-dot"></span><b>${esc(who)}</b><span class="dc-pulse-clock" data-dc-ai-clock="${esc(full.at)}"></span></p><p class="dc-pulse-step">${esc(step)}</p>${said ? `<p class="dc-pulse-said">${esc(said.length > 240 ? said.slice(0, 238) + '…' : said)}</p>` : ''}${card ? `<button type="button" class="dc-pulse-card" data-dc-action="pulse-card" data-value="${esc(active.nodeId)}"><span class="dc-pulse-bar"></span><span>${esc(card)}</span></button>` : ''}`
+      : active ? `<button type="button" class="dc-pulse-card" data-dc-action="pulse-card" data-value="${esc(active.nodeId)}"><span class="dc-pulse-bar"></span><span>${esc(card)}</span><span class="dc-pulse-clock" data-dc-ai-clock="${esc(active.startedAt)}"></span></button>`
+      : `<p class="dc-pulse-step">${esc(pulseDone.failed ? tr('pulseFailed', { reason: pulseDone.error || tr('error') }) : tr('pulseDone'))}</p>`;
+    tick(); if (recent && !ask && !active) setTimeout(paintPulse, pulseDone.failed ? 30100 : 6100); }
+  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintMenu(); paintBlank(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); }
 
   // --- what can be done on the canvas ------------------------------------------
   // A wire may not point back at what feeds it, and a text card takes nothing in.
@@ -679,6 +699,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (!s.board) return;
     // AI, asked in place: at the picked cards, or at an empty spot.
     if (name === 'ask') { const cards = [...s.picked].filter(byId); return cards.length ? openAi(cards) : undefined; }
+    if (name === 'pulse-card') { if (!byId(value)) return; s.picked = new Set([value]); paint(); return reveal([value]); }
     if (name === 'ai-open') return s.ai && !s.ai.cardIds.length ? closeAi() : openAi([], s.board.nodes.length ? centre() : [0, 0]);
     if (name === 'ask-here') return openAi([], s.menu?.at || centre());
     // (A music video starts from its song: a picked song card goes with the request.)
@@ -791,7 +812,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // While something is being made the canvas asks often; otherwise rarely.
   function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length || s.asks.running.length;
     timer = setTimeout(async () => { try { const id = s.board.id, before = JSON.stringify([s.board.results, s.board.state]), data = await request(base() + '/state');
-        if (s.board?.id === id) { absorb(data); const sig = JSON.stringify(data.asks || null); if (sig !== ai.sig) { ai.sig = sig; void loadAsks().catch(() => {}); } if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick();
+        if (s.board?.id === id) { absorb(data); const sig = JSON.stringify(data.asks || null); if (sig !== ai.sig || s.asks.running.length && ++ai.beat % 4 === 0) { ai.sig = sig; void loadAsks().then(paintPulse).catch(() => {}); } paintPulse(); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick();
           // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
           if (Number.isInteger(data.layoutRevision) && data.layoutRevision !== s.board.layoutRevision && !s.dirty && !saving && !s.drag) await reloadBoard(); } } catch (error) { if (error?.name === 'AbortError') return; }
       schedule(); }, soon ? 400 : busy ? pollMs : pollMs * 4); }
@@ -862,7 +883,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
     host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
-      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div></div></div>`
+      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div></div></div>`
       + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
     const port = viewport();
     port.addEventListener('pointerdown', songDown, { ...options, capture: true }); doc().addEventListener('pointermove', songMove, options); doc().addEventListener('pointerup', songUp, options); doc().addEventListener('pointercancel', songUp, options);
