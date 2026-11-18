@@ -38,10 +38,12 @@ export async function placeTwo(buffer, characterIds, score, told = null) {
   return { size, people: [place(one, straight ? 'left' : 'right'), place(two, straight ? 'right' : 'left')] };
 }
 // One character somewhere in a picture (of one or of several): the square it is found in. Null when it is not found.
-export async function placeOne(buffer, characterId, score) {
+// With "side" known (from the picture it was cut from), that side is taken: by likeness alone, two faces that are both only
+// half like their characters were taken the wrong way round (Leo's close view was cut on Minjun).
+export async function placeOne(buffer, characterId, score, side = null) {
   if (typeof score !== 'function') return null;
   const meta = await sharp(buffer).metadata(), size = { width: meta.width, height: meta.height }; if (!(size.width > 64 && size.height > 64)) return null;
-  const best = await sides(buffer, size, characterId, score), found = [best.left && { side: 'left', ...best.left }, best.right && { side: 'right', ...best.right }].filter(Boolean).sort((a, b) => b.score - a.score)[0];
+  const best = await sides(buffer, size, characterId, score), found = (side === 'left' || side === 'right') && best[side] ? { side, ...best[side] } : [best.left && { side: 'left', ...best.left }, best.right && { side: 'right', ...best.right }].filter(Boolean).sort((a, b) => b.score - a.score)[0];
   return found ? { size, side: found.side, box: found.box, score: Math.round(found.score * 100) / 100, ...(Number.isFinite(found.turn) ? { turn: found.turn } : {}) } : null;
 }
 // A selection for the picture editor: white where it may change, black elsewhere.

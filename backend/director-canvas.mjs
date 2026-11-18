@@ -89,7 +89,7 @@ export const canvasCutBox = cut => { if (!cut || typeof cut !== 'object') return
 export function canvasAimCut(faces, size, faceSize, ratio) {
   const [width, height] = size || [], rows = (faces || []).filter(face => face && face.w > 0 && face.h > 0); if (!(width > 0 && height > 0 && faceSize > 0.02 && faceSize < 1 && rows.length && ratio > 0)) return null;
   const tall = rows.reduce((sum, face) => sum + face.h, 0) / rows.length, left = Math.min(...rows.map(face => face.x)), right = Math.max(...rows.map(face => face.x + face.w)), top = Math.min(...rows.map(face => face.y));
-  let boxH = Math.min(height, tall / faceSize), boxW = boxH * ratio; const need = (right - left) * 1.5; if (boxW < need) { boxW = need; boxH = boxW / ratio; }
+  let boxH = Math.min(height, tall / faceSize), boxW = boxH * ratio; const need = (right - left) * 1.3; if (boxW < need) { boxW = need; boxH = boxW / ratio; }
   if (boxW > width) { boxW = width; boxH = boxW / ratio; } if (boxH > height) { boxH = height; boxW = boxH * ratio; }
   const x = Math.max(0, Math.min(width - boxW, (left + right) / 2 - boxW / 2)), y = Math.max(0, Math.min(height - boxH, top - tall * 0.9));
   return canvasCutBox({ x: x / width, y: y / height, w: boxW / width, h: boxH / height });
@@ -905,9 +905,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   const angleSource = (board, characterId, set, row) => once(`angle:${board.environmentId}:${characterId}:${set.madeAt}:${row.file}`, async () => sourceId(await imageEdit.source(board.environmentId, { imageDataUrl: 'data:image/jpeg;base64,' + (await readFile(join(angleFolder(characterId), row.file))).toString('base64'), name: `Angle ${row.file}` })));
   // The face to take, turned, AND the same person facing the camera, side by side in one picture: the editor takes one picture
   // to take from. Taken from the turned view alone, its small differences went into the picture (Leo's fringe brushed up and
-  // his sides cut short, as his 60-degree view has them); the front picture is the one the character is.
-  const pairSource = (board, person, set, row) => once(`pair:${board.environmentId}:${person.characterId}:${set.madeAt}:${row.file}:${person.pictures[0]?.key || person.pictures[0]?.assetId || ''}`, async () => {
-    const item = person.pictures[0], front = item ? await (item.assetId ? readAsset(item.assetId) : bytesOf(board, item)).catch(() => null) : null;
+  // his sides cut short, as his 60-degree view has them); the front picture is the one the character is. Always the portrait:
+  // the card's first picture can be a body view in profile, with a face too small to take from.
+  const pairSource = (board, person, set, row) => once(`pair:${board.environmentId}:${person.characterId}:${set.madeAt}:${row.file}:${canvasViewOrder(person.pictures, 'portrait')[0]?.key || ''}`, async () => {
+    const item = canvasViewOrder(person.pictures, 'portrait')[0], front = item ? await (item.assetId ? readAsset(item.assetId) : bytesOf(board, item)).catch(() => null) : null;
     if (!Buffer.isBuffer(front)) return angleSource(board, person.characterId, set, row);
     const sharp = (await import('sharp')).default, tall = 768, one = await sharp(front).resize({ height: tall }).png().toBuffer(), two = await sharp(await readFile(join(angleFolder(person.characterId), row.file))).resize({ height: tall }).png().toBuffer();
     const wide = [(await sharp(one).metadata()).width, (await sharp(two).metadata()).width], gap = 24;
@@ -972,6 +973,17 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // person cut out of it and made as large as the card; otherwise the whole moment, fitted to the card. Never drawn: what the
     // cut before left (the faces, the hands, the cup) is exactly what this one begins with. It is made again, by cutting, when
     // that video is made again. Turned off, the card is made the usual way from what is wired into it.
+    // Which side of the picture wired in the one person of this card is on, as the pictures it comes from were found to have
+    // them (a cut keeps the sides): the face check of a picture up the line, or else the side its words put them on.
+    const sideIn = name => { const seen = new Set(); let ids = board.wires.filter(wire => wire.to === node.id).map(wire => wire.from);
+      for (let depth = 0; depth < 5 && ids.length; depth += 1) { const next = [];
+        for (const id of ids) { if (seen.has(id)) continue; seen.add(id); const card = board.nodes.find(row => row.id === id); if (card?.kind !== 'image') continue;
+          const found = board.results[id]?.face?.people?.find(row => row.name === name)?.side; if (found === 'left' || found === 'right') return found;
+          const wired = board.wires.filter(wire => wire.to === id).map(wire => board.nodes.find(row => row.id === wire.from)).filter(Boolean), cast = wired.filter(row => row.kind === 'character').map(row => (row.title || '').trim());
+          if (cast.length === 2 && cast.includes(name)) { const told = sidesTold(card.prompt, cast); if (told) return told[cast.indexOf(name)]; }
+          next.push(...wired.filter(row => row.kind === 'image').map(row => row.id)); }
+        ids = next; }
+      return null; };
     const carried = pictures.find(item => item.frame === 'last');
     if (node.carry === true && carried && !(people.length === 1 && people[0].characterId)) {
       const last = await bytesOf(board, carried), sharp = (await import('sharp')).default, target = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['9:16'];
@@ -987,7 +999,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         const anyone = people.find(person => person.characterId)?.characterId || board.nodes.find(row => typeof row.characterId === 'string' && row.characterId)?.characterId; if (!anyone) return null;
         const row = (await faceScoreImages(anyone, [{ id: 'cut', buffer: whole }]))?.items?.[0]; let found = facesOf(row?.faces); if (!found.length) return null;
         const biggest = Math.max(...found.map(face => face.h)); found = found.filter(face => face.h >= biggest * 0.5);
-        if (people.length === 1 && people[0].characterId) { const where = await placeOne(whole, people[0].characterId, faceScoreImages).catch(() => null); if (!where) return null;
+        if (people.length === 1 && people[0].characterId) { const where = await placeOne(whole, people[0].characterId, faceScoreImages, sideIn(people[0].name)).catch(() => null); if (!where) return null;
           const inside = found.filter(face => face.x + face.w / 2 >= where.box.x && face.x + face.w / 2 <= where.box.x + where.box.width).sort((a, b) => b.h - a.h); found = inside.slice(0, 1); }
         return canvasAimCut(found, [meta.width, meta.height], Number(node.faceSize), target[0] / target[1]); } catch { return null; } })() : null;
       const box = aimed || canvasCutBox(node.cut);
@@ -996,7 +1008,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       return { kind: 'image', fileId: saved.fileId, cut: true, ...(aimed ? { aimed } : {}) };
     }
     if ((node.close === true || node.carry === true) && pictures.length && people.length === 1 && people[0].characterId && people[0].pictures.length && typeof faceScoreImages === 'function') {
-      const from = node.carry === true ? pictures.find(item => item.frame === 'last') || pictures[0] : pictures[0], whole = from.assetId ? await readAsset(from.assetId) : await bytesOf(board, from), where = Buffer.isBuffer(whole) ? await placeOne(whole, people[0].characterId, faceScoreImages).catch(() => null) : null, closeFace = where ? await faceFrom(people[0], where.turn ?? 0) : null;
+      const from = node.carry === true ? pictures.find(item => item.frame === 'last') || pictures[0] : pictures[0], whole = from.assetId ? await readAsset(from.assetId) : await bytesOf(board, from), where = Buffer.isBuffer(whole) ? await placeOne(whole, people[0].characterId, faceScoreImages, node.carry === true ? null : sideIn(people[0].name)).catch(() => null) : null, closeFace = where ? await faceFrom(people[0], where.turn ?? 0) : null;
       if (!where) throw fail(409, `${people[0].name} was not found in the wired picture. A close picture is cut out of a picture this person is in.`);
       const target = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['9:16'], part = await closeOn(whole, where.size, where.box, target);
       // Cut out and enlarged only — nothing in it is drawn again. Drawn again (only to make it sharp), the face changed with it:
