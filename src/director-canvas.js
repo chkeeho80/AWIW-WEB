@@ -273,7 +273,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const level = face.score >= 0.75 ? 'good' : face.score >= 0.6 ? 'mid' : 'low';
     // Judged against the person turned the same way: which angle, and what the front face alone would have said.
     const turned = Number.isFinite(face.angle) ? ` · ${face.angle < 0 ? '◂' : '▸'}${Math.abs(face.angle)}°` : '';
-    return `<span class="dc-face dc-face-${level}" title="${esc(tr('faceHint'))}${Number.isFinite(face.angle) ? esc(' ' + tr('faceAngle', { a: Math.abs(face.angle), side: tr(face.angle < 0 ? 'faceLeft' : 'faceRight') }) + '.') : ''}${Number.isFinite(face.front) ? esc(' ' + tr('faceFront', { n: face.front.toFixed(2) })) : ''}">${esc(tr('face', { n: face.score.toFixed(2) }))}${turned}</span>`;
+    return `<span class="dc-face dc-face-${level}" title="${esc(tr('face', { n: face.score.toFixed(2) }))} — ${esc(tr('faceHint'))}${Number.isFinite(face.angle) ? esc(' ' + tr('faceAngle', { a: Math.abs(face.angle), side: tr(face.angle < 0 ? 'faceLeft' : 'faceRight') }) + '.') : ''}${Number.isFinite(face.front) ? esc(' ' + tr('faceFront', { n: face.front.toFixed(2) })) : ''}">${face.score.toFixed(2)}${turned}</span>`;
   }
   function nodeInner(node, single) {
     const shown = node.kind === 'text' ? null : media(node), value = result(node), size = node.size || shown?.size;
@@ -333,7 +333,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, value?.face?.score, value?.face?.angle, JSON.stringify(value?.drawnFrom || null), node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, (value?.views || []).length, (node.pictures || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, node.kind === 'character' && ownVoice(node.characterId), value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, value?.cut, node.at, node.sing, node.intent, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).map(line => [line.from, line.to]), cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
       // The card takes its place and width first: a text is measured at the width it is really shown at.
       el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
-      el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px'; el.hidden = tucked(node);
+      el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px'; el.classList.toggle('is-narrow', node.w < 300); el.hidden = tucked(node);
       if (el.dataset.key !== key || force && !el.contains(doc().activeElement)) { el.dataset.key = key; el.innerHTML = nodeInner(node, single); const area = el.querySelector('[data-dc-text]'); if (area) growText(area); if (songOf(node)) drawSong(el, node); } }
     for (const [id, el] of els) if (!keep.has(id)) { el.remove(); els.delete(id); geom.delete(id); }
     for (const [id, row] of players) if (!keep.has(id)) { row.audio.pause(); players.delete(id); }
@@ -702,7 +702,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // Tidying: the first press only counts what is not used; the second, within a short while, sends it to the Recycle Bin.
     if (name === 'tidy') { void flush().then(() => request(base() + '/clear', {})).then(data => { const found = data?.found || {}; if (!found.cards && !found.files) { s.tidy = null; toast(tr('tidyNone')); } else { s.tidy = { at: Date.now(), cards: found.cards, files: found.files }; toast(tr('tidyFound', found)); setTimeout(() => paintTop(), 20500); } paintTop(); }).catch(report); return; }
     if (name === 'tidy-go') { s.tidy = null; paintTop(); void flush().then(() => request(base() + '/clear', { confirm: true })).then(data => { toast(tr('tidyDone', data?.cleared || { cards: 0, files: 0 })); return reloadBoard(); }).catch(report); return; }
-    if (name === 'takes-fold') { takesOpen = !takesShown(); try { storage?.setItem('awiw.director.canvas.takes.' + s.board.id, takesOpen ? 'shown' : 'folded'); } catch {} return paint(true); }
+    if (name === 'takes-fold') { takesOpen = !takesShown(); try { storage?.setItem('awiw.director.canvas.takes.' + s.board.id, takesOpen ? 'shown' : 'folded'); } catch {}
+      if (takesOpen && ['shorts', 'drama'].includes(s.board.preset?.id)) { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).then(() => paint(true)).catch(report); return; }
+      return paint(true); }
     if (name === 'group-fold') { const group = s.board.groups.find(row => row.id === value); if (!group) return; checkpoint(); if (group.folded) delete group.folded; else group.folded = true; touch(); return paint(true); }
     if (name === 'zoom-in' || name === 'zoom-out') return zoomAt(name === 'zoom-in' ? 1.25 : .8);
     if (name === 'undo') return undo();

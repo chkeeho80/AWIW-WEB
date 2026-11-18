@@ -360,6 +360,10 @@ export function arrangeCanvasShorts(board) {
   // The places a character keeps (pictures brought in from the library) stand apart from what this canvas made of them (the
   // shot of both, the close shots, a place made here): one group is what the scene is built on, the other what was made from it.
   const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' ? 4 : node.kind === 'image' && node.assetId && !(node.prompt || '').trim() ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
+  // Among what this canvas made, the pictures the videos start from come first (the shot of both, the close shots); the steps
+  // they were made through (an empty room, one person put in) come after them — they were first at the top only because made first.
+  { const feeds = node => board.wires.some(wire => wire.from === node.id && board.nodes.find(row => row.id === wire.to)?.kind === 'video'), rank = node => feeds(node) ? 0 : 1;
+    parts[3] = parts[3].map((node, index) => ({ node, index })).sort((a, b) => rank(a.node) - rank(b.node) || a.index - b.index).map(row => row.node); }
   // Each group is a grid, a few small cards to a row, so that the column does not run down the canvas as the references
   // grow: pictures and people three to a row, the plan and the sound two to a row. Each card keeps what it held below it.
   const SMALL = { image: 200, character: 200, video: 200, text: 300, audio: 300 }, across = index => index === 4 ? 2 : 3, wide = 3 * 200 + 2 * 30;
