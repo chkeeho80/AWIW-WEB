@@ -261,6 +261,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // --- cards ------------------------------------------------------------------
   // How alike the face in a made picture is to its character's representative face (0–1): green from .75, amber from .6.
   function likenessBadge(value) {
+    // The pictures the faces were taken from: the front picture, or the person turned that way (their angle set).
+    const from = value?.status === 'done' && Array.isArray(value.drawnFrom) && value.drawnFrom.length ? `<span class="dc-face dc-face-from" title="${esc(tr('faceFromHint'))}">${esc(tr('faceFrom', { list: value.drawnFrom.map(row => `${row.name} ${Number.isFinite(row.angle) ? tr('faceAngleFrom', { a: Math.abs(row.angle), side: tr(row.angle < 0 ? 'faceLeft' : 'faceRight') }) : tr('faceFront0')}`).join(', ') }))}</span>` : '';
+    return from + likenessFace(value); }
+  function likenessFace(value) {
     const face = value?.status === 'done' ? value.face : null; if (!face) return '';
     if (!Number.isFinite(face.score)) return `<span class="dc-face dc-face-none" title="${esc(tr('faceNoneHint'))}">${esc(tr('faceNone'))}</span>`;
     const level = face.score >= 0.75 ? 'good' : face.score >= 0.6 ? 'mid' : 'low';

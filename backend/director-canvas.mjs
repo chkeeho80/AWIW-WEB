@@ -816,7 +816,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     const sets = await Promise.all(people.map(person => person.characterId ? anglesOf(person.characterId) : null)), placed = people.length === 2 ? sidesTold(prompt, people.map(person => person.name)) : null;
     const turnedOf = (person, turn = null) => { const at = people.indexOf(person), set = sets[at]; if (!set?.pictures?.length) return null;
       const want = Number.isFinite(turn) ? turn : expectedTurn(prompt, person.name, placed?.[at] || null, people.length > 1); return Math.abs(want) >= ANGLE_FROM ? nearestAngle(set.pictures, want) : null; };
-    const faceFrom = async (person, turn = null) => { const row = turnedOf(person, turn); return row ? { id: await angleSource(board, person.characterId, sets[people.indexOf(person)], row), row } : { id: await forEdit(board, person.pictures[0]), row: null }; };
+    // Which picture each face was taken from is kept on the result and shown on the card: a face that does not look like
+    // the picture it was taken from is seen for what it is.
+    const drawn = [], tookFace = (person, row) => { if (!drawn.some(item => item.name === person.name && item.angle === (row ? row.target : null))) drawn.push({ name: person.name, angle: row ? row.target : null }); };
+    const faceFrom = async (person, turn = null) => { const row = turnedOf(person, turn); tookFace(person, row); return row ? { id: await angleSource(board, person.characterId, sets[people.indexOf(person)], row), row } : { id: await forEdit(board, person.pictures[0]), row: null }; };
     const turnedSaid = (person, row) => row ? ` The picture of ${named(person)} to take the face from shows them with the head turned ${Math.abs(row.target)} degrees toward the ${row.target < 0 ? 'left' : 'right'} of the picture: draw the face at that turn.` : '';
     // A card with a character and no picture to change is a NEW picture of that person. The picture editor changes a picture and
     // gives one back in the same shape — handed only the character's portrait it would give back a portrait, whatever shape the
@@ -843,7 +846,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const began = (await imageEdit.generate(env, { sourceId: source, operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(target[0], target[1]).toString('base64'), referenceSourceId: closeFace.id, replacementPrompt: told + turnedSaid(people[0], closeFace.row) }))?.job?.promptId;
       if (!ID.test(began || '')) throw fail(502, 'The picture could not be started.'); mark(job, began);
       const made = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(made, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
-      return { kind: 'image', promptId: began, index: at };
+      return { kind: 'image', promptId: began, index: at, ...(drawn.length ? { drawnFrom: drawn } : {}) };
     }
     words = withCleanSkin(words);
     if (shown.length) {
@@ -888,7 +891,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const turns = [0, 0];
       for (let turn = 0; seen?.found && turn < 4; turn += 1) { const at = [0, 1].filter(one => !(seen.found.people[one].score >= CANVAS_FACE_FINE) && turns[one] < 2).sort((one, other) => (seen.found.people[one].score ?? -1) - (seen.found.people[other].score ?? -1))[0]; if (at === undefined) break; turns[at] += 1;
         const person = two[at], spot = seen.found.people[at], now = { kind: 'image', promptId, index, key: `${promptId}:${index}`, size: [seen.found.size.width, seen.found.size.height] };
-        const turned = angleFor(at, spot), told = withCleanSkin(`In the marked part of the picture is ${named(person)}, on the ${spot.side}. Replace the face and the hair there with those of the person in the second picture${turned ? ', who is seen there with the head turned the same way' : ''}: ${named(person)} is exactly that person - the same face (its shape, eyes, brows, nose, mouth, jaw), the same hair (its length, its cut, its colour), the same age. Keep the turn of the head, where the eyes look, the expression, the body, the clothes and the light as they are, and everything outside the marked part exactly as it is.`);
+        const turned = angleFor(at, spot); tookFace(person, turned); const told = withCleanSkin(`In the marked part of the picture is ${named(person)}, on the ${spot.side}. Replace the face and the hair there with those of the person in the second picture${turned ? ', who is seen there with the head turned the same way' : ''}: ${named(person)} is exactly that person - the same face (its shape, eyes, brows, nose, mouth, jaw), the same hair (its length, its cut, its colour), the same age. Keep the turn of the head, where the eyes look, the expression, the body, the clothes and the light as they are, and everything outside the marked part exactly as it is.`);
         const next = (await imageEdit.generate(env, { sourceId: await forEdit(board, now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (await boxMask(seen.found.size, spot.box)).toString('base64'), referenceSourceId: turned ? await angleSource(board, person.characterId, sets[at], turned) : await forEdit(board, person.pictures[0]), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(next || '')) break; mark(job, next);
         const part = await wait(() => imageEdit.getJob(env, next), null, job.controller.signal, 15 * 60000), at2 = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at2 < 0) break;
@@ -900,7 +903,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         seen = after; }
       if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score, ...(Number.isFinite(row.angle) ? { angle: row.angle, front: row.front } : {}) })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(tried.length ? { tried } : {}) }; }
     } catch (error) { if (job.controller.signal.aborted) throw error; }
-    return { kind: 'image', promptId, index, ...(face ? { face } : {}) };
+    return { kind: 'image', promptId, index, ...(face ? { face } : {}), ...(drawn.length ? { drawnFrom: drawn } : {}) };
   }
   // A joining card: the videos wired into it, in the order they were wired, become one video; the sounds wired into it
   // lie under the whole — music quietly, a voice at its own level. The result is a file of the canvas.
