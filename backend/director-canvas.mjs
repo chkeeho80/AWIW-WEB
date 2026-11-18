@@ -930,7 +930,9 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     const sung = song && node.sing === true && Number.isFinite(node.at) ? { from: node.at, to: Math.round(Math.min(node.at + (node.seconds || 5), ends || Infinity) * 100) / 100 } : null;
     // A video that sits in a song makes no sound of its own — the song is the sound of the whole. (A model asked for sound
     // gives a silent person something to say, and the mouth moves; that is how a singer "talked" before her song began.)
-    const cut = Boolean(song && Number.isFinite(node.at));
+    // So does a video in which nobody speaks and whose own sound is left out when it is joined (a reaction shot): asked for
+    // sound, the model gave a silent, startled face a few words of Chinese.
+    const cut = Boolean(song && Number.isFinite(node.at)) || node.mute === true && !spokenLines(own).length;
     if (sung && sung.to - sung.from < 2) throw fail(409, 'This video sits at the very end of its song (or past it): there are not two seconds left to sing along to. Move it earlier in the song.');
     // A video that begins on one picture and takes nothing else from pictures, videos or a voice is that picture carried on:
     // it goes to the image-to-video model, whose first frame IS the picture (characters wired in are the people already in it).
