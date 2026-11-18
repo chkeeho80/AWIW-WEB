@@ -456,6 +456,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // A made card keeps the shape it was made in until it is made again: say so where another shape was chosen since.
     const madeSize = media(node) ? node.size || media(node).size : null, shapeLater = madeSize && node.ratio && nearestRatio(madeSize) !== node.ratio ? `<span class="dc-later" title="${esc(tr('ratioLaterHint'))}">${esc(tr('ratioLater'))}</span>` : '';
     // A close picture of one person, cut out of the wired picture of several: offered where a picture and exactly one character are wired in.
+    const carryBox = node.kind === 'image' && inputs(node).some(row => row.kind === 'video') ? `<label class="dc-check" title="${esc(tr('carryHint'))}"><input type="checkbox" data-dc-field="carry"${node.carry ? ' checked' : ''}><span>${esc(tr('carryOn'))}</span></label>` : '';
     const closeBox = node.kind === 'image' && pictures && inputs(node).filter(row => row.kind === 'character').length === 1 ? `<label class="dc-check" title="${esc(tr('closeHint'))}"><input type="checkbox" data-dc-field="close"${node.close ? ' checked' : ''}><span>${esc(tr('closeOn'))}</span></label>` : '';
     const ratio = node.kind === 'image' && pictures && !node.close ? '' : `<select class="dc-select" data-dc-field="ratio" aria-label="${esc(tr('ratio'))}">${Object.keys(RATIOS).map(name => option(name, name, node.ratio || '16:9')).join('')}</select>${shapeLater}`;
     // Which reference view of the character(s) it is made with: read from the words ("auto"), or chosen here.
@@ -473,7 +474,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const picturesIn = ins.filter(row => row.kind === 'image' && media(row)).length, ends = node.kind === 'video' && node.start !== false && picturesIn >= 2 ? `<label class="dc-check" title="${esc(tr('endsShotHint'))}"><input type="checkbox" data-dc-field="ends"${node.ends ? ' checked' : ''}><span>${esc(tr('endsShot'))}</span></label>` : '';
     const intent = `<label class="dc-wear"><span>${esc(tr('intentLabel'))}</span><input class="dc-line" data-dc-field="intent" maxlength="400" value="${esc(node.intent || '')}" placeholder="${esc(tr('intentPlaceholder'))}"></label>`;
     return `${top}${intent}<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea>${note}`
-      + fixRow + `<div class="dc-bar-row">${way}${model}${ratio}${closeBox}${length}${start}${cut}${ends}${faceView}<span class="dc-grow"></span>${take}${syncs}${lib}${run}</div>` + joinOpts;
+      + fixRow + `<div class="dc-bar-row">${way}${model}${ratio}${carryBox}${closeBox}${length}${start}${cut}${ends}${faceView}<span class="dc-grow"></span>${take}${syncs}${lib}${run}</div>` + joinOpts;
   }
   const SYMPTOMS = ['face-other', 'face-mush', 'lips', 'frozen', 'stutter', 'appears', 'drift', 'moment', 'restage', 'again'];
   const keptOf = value => { const key = value?.status === 'done' ? value.fileId || (value.promptId ? value.promptId + ':' + value.index : '') : ''; return Boolean(key && s.board?.kept?.[key]); };
@@ -809,6 +810,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'move') { if (target.value === 'out' || target.value === 'in' || target.value === 'close') node.move = target.value; else delete node.move; touch(); return paint(); }
     if (name === 'keep') { const keep = Number(target.value); if (target.value !== '' && Number.isFinite(keep) && keep >= 0.5 && keep <= 30) node.keep = Math.round(keep * 10) / 10; else delete node.keep; touch(); return paint(); }
     if (name === 'close') { if (target.checked) node.close = true; else delete node.close; touch(); return paint(); }
+    if (name === 'carry') { if (target.checked) node.carry = true; else delete node.carry; touch(); return paint(); }
     if (name === 'tight') { if (target.checked) node.tight = true; else delete node.tight; touch(); return paint(); }
     if (name === 'mute') { if (target.checked) node.mute = true; else delete node.mute; touch(); return paint(); }
     if (name === 'ends') { if (target.checked) { node.ends = true; delete node.hold; } else delete node.ends; touch(); return paint(); }
