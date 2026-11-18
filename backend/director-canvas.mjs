@@ -362,6 +362,16 @@ export function arrangeCanvasShorts(board) {
   { const loose = board.nodes.filter(node => shortsAside(node.title) && !asideGroup?.nodeIds?.includes(node.id));
     if (loose.length) { if (!asideGroup) { asideGroup = { id: randomUUID(), name: /[\uac00-\ud7a3]/.test(loose[0].title || '') ? '보류' : 'Set aside', nodeIds: [], folded: true }; board.groups = [...(board.groups || []), asideGroup]; }
       asideGroup.nodeIds = [...new Set([...asideGroup.nodeIds, ...loose.map(node => node.id)])]; } }
+  // A picture made for the short that was looked at and found off, and that nothing in use is made from (no cut, and no
+  // picture a cut is made from), is a failed try: it goes to the set-aside group, so the group of made pictures holds only
+  // what is in use — what the person approves there. (Three tries of a picture of both, failed for faces far too small,
+  // stood among the pictures in use, and nobody could tell which of them was being approved.)
+  { const into = new Map(); for (const wire of board.wires || []) { if (!into.has(wire.to)) into.set(wire.to, []); into.get(wire.to).push(wire.from); }
+    const used = new Set(), queue = board.nodes.filter(node => !earlier(node) && !shortsAside(node.title) && (node.kind === 'video' || shortsCut(node.title))).map(node => node.id);
+    while (queue.length) { const id = queue.pop(); if (used.has(id)) continue; used.add(id); for (const from of into.get(id) || []) queue.push(from); }
+    const failed = board.nodes.filter(node => node.kind === 'image' && !used.has(node.id) && !earlier(node) && board.results?.[node.id]?.status === 'done' && board.results[node.id].check?.ok === false && !asideGroup?.nodeIds?.includes(node.id));
+    if (failed.length) { if (!asideGroup) { asideGroup = { id: randomUUID(), name: board.nodes.some(node => /[\uac00-\ud7a3]/.test(node.title || '')) ? '보류' : 'Set aside', nodeIds: [], folded: true }; board.groups = [...(board.groups || []), asideGroup]; }
+      asideGroup.nodeIds = [...new Set([...asideGroup.nodeIds, ...failed.map(node => node.id)])]; } }
   const asideIds = new Set(asideGroup?.nodeIds || []);
   // On the screen a card is taller than its picture: its title, what it is about ("intent"), the face likeness and what
   // was found when it was looked at. Measured on the canvas: a made picture stands about 120 px taller, a video about 60.

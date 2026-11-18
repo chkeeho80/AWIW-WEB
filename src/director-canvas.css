@@ -66,6 +66,7 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-node[hidden] { display:none; }
 .dc-group-fold { position:absolute; right:12px; top:8px; font-size:12px; opacity:.75; }
 .dc-stage-bar { position:absolute; right:84px; top:6px; display:flex; align-items:center; gap:6px; font-size:12px; cursor:default; }
+.dc-stage-count { opacity:.8; white-space:nowrap; }
 .dc-stage { padding:3px 9px; border-radius:999px; border:1px solid var(--dc-line); white-space:nowrap; }
 .dc-stage.is-ok { border-color:#3fa66b; color:#3fa66b; }
 .dc-stage.is-wait { border-color:#d6a23a; color:#d6a23a; }

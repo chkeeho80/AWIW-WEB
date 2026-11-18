@@ -369,7 +369,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const STAGE_GROUP = /^(?:연출|Direction|생성된 장소|Made here)$/;
   function stageBar(group) { if (!s.board?.preset || !STAGE_GROUP.test(group.name || '')) return '';
     const state = group.approved ? (group.approved.changed ? 'groupChanged' : 'groupApproved') : 'groupWaiting';
-    return `<span class="dc-stage-bar"><span class="dc-stage is-${state === 'groupApproved' ? 'ok' : 'wait'}">${esc(tr(state))}</span>${state === 'groupApproved' ? '' : button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-stage-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-ghost dc-stage-fix' })}</span>`; }
+    const pictures = /^(?:생성된 장소|Made here)$/.test(group.name || ''), count = group.nodeIds.filter(byId).length;
+    return `<span class="dc-stage-bar"><span class="dc-stage-count">${esc(tr(pictures ? 'stagePictures' : 'stageCards', { n: count }))}</span><span class="dc-stage is-${state === 'groupApproved' ? 'ok' : 'wait'}">${esc(tr(state))}</span>${state === 'groupApproved' ? '' : button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-stage-go' })}${pictures ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-ghost dc-stage-fix' }) : ''}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-ghost dc-stage-fix' })}</span>`; }
   function paintWires() { const svg = host?.querySelector('[data-dc-wires]'); if (!svg) return;
     const drop = wire => { const from = byId(wire.from), to = byId(wire.to), item = from && songOf(from); if (!item || to?.kind !== 'video' || !Number.isFinite(to.at) || result(to)?.earlier) return null;
       const cuts = cutsOf(from), index = cuts.findIndex(cut => cut.id === to.id); if (index < 0) return null; const until = cuts[index + 1] ? cuts[index + 1].at : item.seconds, box = geom.get(from.id), target = geom.get(to.id);
@@ -742,6 +743,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       await flush(); const made = await request(base() + '/approve', { groupId: group.id }); group.approved = made.approved; paintGroups();
       const data = await request(base() + '/ask', { text: tr('approveAsk', { name: group.name }), cardIds: [], ...who });
       s.asks.running.push(data.ask); paintGroups(); paintAsking(); schedule(true); return; }
+    if (name === 'group-redo') { const group = s.board.groups.find(row => row.id === value); if (!group) return;
+      const provider = aiProvider(), model = provider && aiModel(provider), depth = provider && aiDepth(provider, model), last = [...(s.asks?.running || []), ...(s.asks?.items || [])].filter(row => row?.provider).at(-1);
+      const who = provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) };
+      await flush(); const data = await request(base() + '/ask', { text: tr('redoAsk', { name: group.name }), cardIds: [], group: group.id, ...who }); s.asks.running.push(data.ask); paintAsking(); schedule(true); return; }
     if (name === 'group-revise') { const group = s.board.groups.find(row => row.id === value); if (!group) return; openAi(group.nodeIds); s.ai.group = group.id; s.ai.groupName = group.name; return paint(); }
     if (name === 'group-fold') { const group = s.board.groups.find(row => row.id === value); if (!group) return; checkpoint(); if (group.folded) delete group.folded; else group.folded = true; touch(); return paint(true); }
     if (name === 'zoom-in' || name === 'zoom-out') return zoomAt(name === 'zoom-in' ? 1.25 : .8);
