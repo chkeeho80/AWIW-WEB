@@ -153,6 +153,14 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   for (const job of interruptedSubmissions) Object.assign(job, { status: 'unknown', activityUnverified: true,
     observedAt: new Date().toISOString(), error: 'AWIW restarted before this submission was confirmed.' });
   if (interruptedSubmissions.length) await save();
+  // A generation on the built-in ComfyUI cannot outlive it: that ComfyUI is started and stopped with AWIW, and when it dies
+  // (a graphics driver reset killed it mid-video) its jobs are gone. Left "running", such a job kept AWIW from starting
+  // ComfyUI again ("another environment action is running"), from restarting, and from cancelling it (nothing to ask) —
+  // even across a reboot. So at start, and whenever the built-in ComfyUI exits, its unfinished jobs are marked interrupted.
+  const stoppedWith = (environmentId, why) => { const at = new Date().toISOString(), hit = state.jobs.filter(job => job.environmentId === environmentId && ['queued', 'running'].includes(job.status));
+    for (const job of hit) { Object.assign(job, { status: 'interrupted', observedAt: at, error: why }); delete job.activityUnverified; } return hit; };
+  const stoppedAtStart = state.environments.filter(item => item.ownership === 'internal').flatMap(item => stoppedWith(item.id, 'ComfyUI stopped before this finished (it is started and stopped with AWIW).'));
+  if (stoppedAtStart.length) await save();
   const live = new Map(), logs = [], executionStates = new Map(), pendingSubmissions = new Map();
   previews = createComfyPreviewStore({ getJob: (environmentId, promptId) => state.jobs.find(job => job.environmentId === environmentId && job.promptId === promptId) });
   const pendingChecks = new Set(), latestChecks = new Map();
@@ -674,7 +682,9 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     stopUpdateRuntime: (item, { runId }) => runtime.operations.stopRuntime({ environmentId: item.id, runId, view: 'summary' }) }));
   const maintenanceBusy = (id, includeNvidia = true) => nodePackBusy(id) || includeNvidia && nvidiaVfxBusy(id) || management.hasActiveAction(id) || Boolean(managedSetup?.isAcceleratorBusy?.(id)) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status));
   const managementBusy = (id, includeNvidia = true) => Boolean(catalog?.environmentBusy(id)) || maintenanceBusy(id, includeNvidia) || sharedMutationBusy(id);
-  runtime = await lifecycle.start('runtime', () => factories.runtime({ dir, appRoot, getEnv: env, log, onActivity,
+  const runtimeActivity = event => { onActivity(event); const run = event?.kind === 'comfy-runtime' ? event.data : null;
+    if (run?.finishedAt && ['failed', 'stopped'].includes(run.state) && state.environments.find(item => item.id === run.environmentId)?.ownership === 'internal' && stoppedWith(run.environmentId, 'ComfyUI stopped before this finished.').length) void save().catch(() => {}); };
+  runtime = await lifecycle.start('runtime', () => factories.runtime({ dir, appRoot, getEnv: env, log, onActivity: runtimeActivity,
     isClosing: () => stopping || lifecycle.closing,
     isEnvironmentBusy: id => managementBusy(id, !nvidiaRuntimeActions.has(id)) || Boolean(terminal?.isBusy(id)) || Boolean(videoProjects?.busy(id)) }));
   terminal = await lifecycle.start('terminal', () => factories.terminal({ dir, getEnv: env, log, isEnvironmentBusy: managementBusy }));
@@ -1284,7 +1294,8 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       'environmentId','promptId','requestId','requestFingerprint','origin','mcpComposerRequest','mcpComposerKind','directorOwner','productionMaterial','mcpImageRequest','mcpImageAsset',
       'assetRegistrations','status','outputsFinalized','files','submittedAt','finishedAt','createdAt'
     ].filter(key=>job[key]!==undefined).map(key=>[key,job[key]])))),
-    attachExecutionManager: (manager,{excludedOperations=()=>[]}={}) => { executionManager=manager;excludedExecutionOperations=excludedOperations; },
+    attachExecutionManager: (manager,{excludedOperations=()=>[]}={}) => { executionManager=manager;excludedExecutionOperations=excludedOperations;
+      for (const job of stoppedAtStart) if (job.promptId) void manager.observeOwner({adapterId:'comfy',environmentId:job.environmentId,owner:{kind:'prompt',id:job.promptId},status:'interrupted'}).catch(()=>{}); },
     validateExecutionBinding,
     prepareDefault: () => managedSetup.prepareDefault(),
     managedSetupInfo: () => managedSetup.info(),
