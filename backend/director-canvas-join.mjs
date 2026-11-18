@@ -57,6 +57,27 @@ export function cameraMove(move, seconds, width, height, fps) {
   const frames = Math.max(1, Math.round(seconds * fps)), ease = `(1-cos(PI*min(on/${frames},1)))/2`, z = move === 'out' ? `1.6-0.6*${ease}` : `1+0.6*${ease}`;
   return `scale=${width * 2}:${height * 2}:flags=lanczos,zoompan=z='${z}':x='iw/2-iw/zoom/2':y='(ih-ih/zoom)*0.2':d=1:s=${width}x${height}:fps=${fps},setpts=N/${fps}/TB,`;
 }
+// The colours of one moment of a clip: mean and spread of its brightness and its two colour planes (Y, U, V), as the clip
+// itself holds them — measured and corrected there, a clip never goes through RGB and back, which tints it by itself.
+// Null when it cannot be read.
+export function frameTone(ffmpegPath, path, seconds, { signal } = {}) {
+  return new Promise(resolve => { let child; try { child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-ss', Math.max(0, seconds).toFixed(3), '-i', path, '-frames:v', '1', '-vf', 'scale=64:64', '-f', 'rawvideo', '-pix_fmt', 'yuv444p', '-'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], signal }); } catch { resolve(null); return; }
+    const chunks = []; child.stdout.on('data', chunk => chunks.push(chunk)); child.on('error', () => resolve(null));
+    child.on('close', () => { const data = Buffer.concat(chunks); if (data.length < 64 * 64 * 3) { resolve(null); return; } const count = 64 * 64, sum = [0, 0, 0], square = [0, 0, 0];
+      for (let channel = 0; channel < 3; channel += 1) for (let at = 0; at < count; at += 1) { const value = data[channel * count + at]; sum[channel] += value; square[channel] += value * value; }
+      resolve({ mean: sum.map(value => value / count), spread: sum.map((value, channel) => Math.sqrt(Math.max(1e-6, square[channel] / count - (value / count) ** 2))) }); }); });
+}
+// A clip that carries on from the clip before it shows the same moment at its start as that clip at its end — but not in
+// the same colours: a video model given a frame to begin on begins a little darker and harder than it, so every clip
+// carried on steps down. What takes the first moment of this clip to the colours of the last moment of the one before
+// (a gain and an offset for brightness and for each colour plane) is laid over the whole clip. `before` is that last moment as
+// it is shown (after its own correction); null when the two cannot be held against each other or are too far apart.
+export function toneMatch(before, first) {
+  if (!before || !first) return null;
+  const gain = before.spread.map((value, channel) => Math.max(0.8, Math.min(1.25, value / first.spread[channel]))), offset = before.mean.map((value, channel) => value - gain[channel] * first.mean[channel]);
+  return offset.some(value => Math.abs(value) > 40) ? null : { gain: gain.map(value => Math.round(value * 1000) / 1000), offset: offset.map(value => Math.round(value * 10) / 10) };
+}
+export const toned = (tone, fix) => !tone || !fix ? tone : { mean: tone.mean.map((value, channel) => fix.gain[channel] * value + fix.offset[channel]), spread: tone.spread.map((value, channel) => fix.gain[channel] * value) };
 // How loud a clip is: its mean and its peak, in dB (null when it has no sound or cannot be measured).
 export function clipLevel(ffmpegPath, path, { signal } = {}) {
   return new Promise(resolve => { let child; try { child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-i', path, '-vn', '-af', 'highpass=f=120,volumedetect', '-f', 'null', '-'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal }); } catch { resolve(null); return; }
@@ -70,7 +91,7 @@ export function levelGains(levels, speaks) {
   const sorted = [...heard].sort((a, b) => a - b), target = sorted[Math.floor(sorted.length / 2)];
   return levels.map((level, index) => speaks[index] && level ? Math.round(Math.max(-12, Math.min(12, target - level.mean, -1 - level.max)) * 10) / 10 : 0);
 }
-export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, song = null, seams = false, skips = [], moves = [], mutes = [], keeps = [], gains = [] }) {
+export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, song = null, seams = false, skips = [], moves = [], mutes = [], keeps = [], gains = [], tones = [] }) {
   if (song) return joinToSong({ ffmpegPath, clips, song, output, signal });
   const info = [];
   for (const path of clips) { const item = await probeClip(ffmpegPath, path, { signal }); if (!item.width || !item.height || !(item.seconds > 0)) throw fail(422, 'One of the wired videos could not be read.'); info.push(item); }
@@ -82,7 +103,8 @@ export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, 
   const even = value => Math.max(2, Math.round(value / 2) * 2), width = even(info[0].width), height = even(info[0].height), fps = info[0].fps >= 1 && info[0].fps <= 120 ? info[0].fps : 24, total = plays.reduce((sum, seconds) => sum + seconds, 0);
   const inputs = [], filters = [], parts = [];
   for (const [index, item] of info.entries()) { inputs.push('-i', clips[index]); const seconds = plays[index], lead = leads[index], cut = lead > 0 || seconds < item.seconds - 0.001, from = lead > 0 ? `start=${lead.toFixed(3)}:` : '';
-    filters.push(`[${index}:v]${cut ? `trim=${from}duration=${seconds.toFixed(3)},setpts=PTS-STARTPTS,` : ''}${cameraMove(moves[index], seconds, width, height, fps)}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`,
+    const tone = tones[index], channel = at => `clip(val*${tone.gain[at]}+${tone.offset[at]}\\,0\\,255)`, colour = tone ? `format=yuv444p,lutyuv=y=${channel(0)}:u=${channel(1)}:v=${channel(2)},` : '';
+    filters.push(`[${index}:v]${cut ? `trim=${from}duration=${seconds.toFixed(3)},setpts=PTS-STARTPTS,` : ''}${colour}${cameraMove(moves[index], seconds, width, height, fps)}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`,
       item.audio && mutes[index] !== true ? `[${index}:a]${cut ? `atrim=${from}duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}${Number.isFinite(gains[index]) && Math.abs(gains[index]) >= 0.5 ? `volume=${gains[index]}dB,` : ''}aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, seconds - 0.03).toFixed(3)}:d=0.03[a${index}]`
         : `anullsrc=r=48000:cl=stereo,atrim=duration=${seconds.toFixed(3)}[a${index}]`);
     parts.push(`[v${index}][a${index}]`); }

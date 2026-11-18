@@ -12,7 +12,7 @@ import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks } from './director-canvas-ai.mjs';
 import { shortsCut, shortsShot, shortsAside } from './director-canvas-presets.mjs';
-import { joinClips, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains } from './director-canvas-join.mjs';
+import { joinClips, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, toneMatch, toned } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
@@ -294,7 +294,7 @@ export function canvasRequest(board, nodeId) {
   const clothes = people.map((person, index) => person.wear ? `${called(person, index)} wears ${person.wear.replace(/[.\s]+$/, '')}.` : '').filter(Boolean).join(' ');
   // A joining card is told where each wired video sits in a song (its "at") and how long it was made.
   const clips = node.mode === 'join' ? inputs.filter(row => row.kind === 'video' && canvasMedia(board, row)) : [];
-  return { node, prompt, clothes: clothes ? 'Clothes, unless the words above say otherwise: ' + clothes + canvasKeptLength(people.map(person => person.wear || '').join('. ')) : '', pictures: having('image'), videos: having('video'), sounds: having('audio'), people, timed: clips.map(row => row.at), leads: clips.map(row => Number.isInteger(row.skip) ? row.skip : board.results?.[row.id]?.lead || 0), moves: clips.map(row => row.move === 'out' || row.move === 'in' || row.move === 'close' ? row.move : ''), mutes: clips.map(row => row.mute === true), tights: clips.map(row => row.tight === true), keeps: clips.map(row => Number.isFinite(row.keep) ? row.keep : 0), castIds: [...new Set(cast.map(row => row.characterId).filter(id => typeof id === 'string' && id))], spoken: clips.map(row => spokenLines(row.prompt || '')), lengths: clips.map(row => row.seconds || 5), waiting: held.filter(item => !item).length + inputs.filter(row => row.kind === 'character' && !row.pictures.length).length };
+  return { node, prompt, clothes: clothes ? 'Clothes, unless the words above say otherwise: ' + clothes + canvasKeptLength(people.map(person => person.wear || '').join('. ')) : '', pictures: having('image'), videos: having('video'), sounds: having('audio'), people, timed: clips.map(row => row.at), leads: clips.map(row => Number.isInteger(row.skip) ? row.skip : board.results?.[row.id]?.lead || 0), moves: clips.map(row => row.move === 'out' || row.move === 'in' || row.move === 'close' ? row.move : ''), mutes: clips.map(row => row.mute === true), carries: clips.map((row, index) => index > 0 && board.wires.some(wire => wire.from === clips[index - 1].id && wire.to === row.id)), tights: clips.map(row => row.tight === true), keeps: clips.map(row => Number.isFinite(row.keep) ? row.keep : 0), castIds: [...new Set(cast.map(row => row.characterId).filter(id => typeof id === 'string' && id))], spoken: clips.map(row => spokenLines(row.prompt || '')), lengths: clips.map(row => row.seconds || 5), waiting: held.filter(item => !item).length + inputs.filter(row => row.kind === 'character' && !row.pictures.length).length };
 }
 const tagList = (from, count) => Array.from({ length: count }, (_, index) => `<Image ${from + index}>`).join(' and ');
 // A video prompt names the wired pictures, because the model only uses a picture it is told about.
@@ -880,7 +880,15 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           if (!(request.keeps[index] > 0)) request.keeps[index] = Math.round(Math.max(1, Math.min(info.seconds, span.end + 0.45) - request.leads[index] / fps) * 100) / 100; } }
       // Clips that speak are brought to one loudness (see levelGains).
       const gains = pieces ? [] : levelGains(await Promise.all(clips.map((path, index) => request.spoken?.[index]?.length && request.mutes?.[index] !== true ? clipLevel(ffmpegPath, path, { signal: job.controller.signal }) : null)), clips.map((_, index) => Boolean(request.spoken?.[index]?.length)));
-      const output = join(work, 'joined.mp4'), made = await joinClips({ ffmpegPath, clips, beds, output, gains, seams: pieces, skips: pieces ? [] : request.leads || [], moves: pieces ? [] : request.moves || [], mutes: pieces ? [] : request.mutes || [], keeps: pieces ? [] : request.keeps || [], signal: job.controller.signal }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
+      // A clip made to carry on from the clip before it is brought to that clip's colours (see toneMatch).
+      // (It is held against the clip before a moment AFTER its start: its very first frames still have the colours of the frame it
+      // was given, and only then settle into its own — matched on the first frame, the rest of the clip stayed off.)
+      const tones = clips.map(() => null);
+      if (!pieces) { let shown = null;
+        for (const [index, path] of clips.entries()) { const info = await probeClip(ffmpegPath, path, { signal: job.controller.signal }), fps = info.fps >= 1 && info.fps <= 120 ? info.fps : 24, lead = Math.min((Number(request.leads?.[index]) || 0) / fps, Math.max(0, info.seconds - 0.2)), kept = Number(request.keeps?.[index]), ends = lead + (kept > 0 ? Math.min(info.seconds - lead, kept) : info.seconds - lead);
+          if (request.carries?.[index] && shown) tones[index] = toneMatch(shown, await frameTone(ffmpegPath, path, Math.min(lead + 0.45, Math.max(lead, ends - 0.2)), { signal: job.controller.signal }));
+          shown = toned(await frameTone(ffmpegPath, path, Math.max(0, ends - 0.12), { signal: job.controller.signal }), tones[index]); } }
+      const output = join(work, 'joined.mp4'), made = await joinClips({ ffmpegPath, clips, beds, output, gains, tones, seams: pieces, skips: pieces ? [] : request.leads || [], moves: pieces ? [] : request.moves || [], mutes: pieces ? [] : request.mutes || [], keeps: pieces ? [] : request.keeps || [], signal: job.controller.signal }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
       // The lines said in the joined videos along the bottom, when the card asks for them (a join with no song to follow).
       let done = output;
       if (!pieces && request.node.subtitled === true && (request.spoken || []).some(lines => lines?.length)) {
@@ -892,7 +900,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         if (laid) done = join(work, 'laid.mp4'); }
       const size = Number((await stat(done)).size); await mkdir(folder, { recursive: true }); await rename(done, join(folder, fileId + '.mp4'));
       await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((request.node.title || 'Joined video') + '.mp4', 200), bytes: size, size: [made.width, made.height] }; });
-      return { kind: 'video', fileId, seconds: made.seconds, clips: made.clips };
+      return { kind: 'video', fileId, seconds: made.seconds, clips: made.clips, ...(tones.some(Boolean) ? { tones } : {}), ...(gains.some(value => Math.abs(value) >= 0.5) ? { gains } : {}) };
     } finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
   }
   // Motion: the one wired picture gives the person, the place and the clothes; the one wired video gives only the movement.
