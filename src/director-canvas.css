@@ -65,25 +65,10 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-group { position:absolute; box-sizing:border-box; border:1.5px dashed var(--dc-line); border-radius:18px; background:rgb(127 127 127 / .05); cursor:grab; }
 .dc-node[hidden] { display:none; }
 .dc-group-fold { position:absolute; right:12px; top:8px; font-size:12px; opacity:.75; }
-/* A group's header: its name on the left; for a preset's stage, what is to be approved and where it stands, then its
-   buttons on the right — one row, every control the same height. */
 .dc-group-head { position:absolute; left:14px; right:12px; top:8px; height:30px; display:flex; align-items:center; gap:8px; cursor:default; }
 .dc-group-head .dc-group-name { position:static; flex:none; }
-.dc-group-head .dc-group-fold { position:static; }
-.dc-group-actions { display:flex; align-items:center; gap:8px; margin-left:auto; order:1; }
-/* Folding is the group's own (every group has it): it keeps the top right corner, apart from the stage's buttons. */
-.dc-group-head .dc-btn.dc-group-fold { order:2; margin-left:auto; height:24px; padding:0 8px; border-color:transparent; background:transparent; color:var(--dc-soft); font-size:12px; }
-.dc-group-head:not(.is-two) .dc-group-actions + .dc-btn.dc-group-fold { margin-left:14px; }
-.dc-group-head.is-two { flex-wrap:wrap; height:auto; row-gap:8px; }
-.dc-group-head.is-two .dc-group-fold { margin-left:auto; }
-.dc-group-head.is-two .dc-group-actions { order:3; flex-basis:100%; margin-left:0; }
+.dc-group-head .dc-btn.dc-group-fold { position:static; margin-left:auto; height:24px; padding:0 8px; border-color:transparent; background:transparent; color:var(--dc-soft); font-size:12px; }
 .dc-group-head .dc-btn { height:28px; padding:0 12px; font-size:12.5px; border-radius:8px; border:1px solid var(--dc-line); background:var(--dc-panel); color:var(--dc-ink); white-space:nowrap; }
-.dc-group-head .dc-gstage-go { border-color:transparent; background:var(--dc-ink); color:var(--dc-ground); font-weight:650; }
-.dc-gstage { display:inline-flex; align-items:center; height:22px; padding:0 9px; border-radius:999px; border:1px solid var(--dc-line); font-size:12px; white-space:nowrap; }
-.dc-gstage.is-ok { border-color:#3fa66b; color:#3fa66b; }
-.dc-gstage.is-wait { border-color:#d6a23a; color:#d6a23a; }
-.dc-gstage-count { font-size:12px; color:var(--dc-soft); white-space:nowrap; }
-.dc-node.is-stage-target { box-shadow:0 0 0 2px #d6a23a; }
 .dc-group.is-folded { display:flex; align-items:center; gap:10px; min-width:240px; padding:12px 14px; border-style:solid; background:var(--dc-panel); }
 .dc-group.is-folded .dc-group-name { position:static; padding:0; color:var(--dc-ink); font-size:13.5px; }
 .dc-group-count { color:var(--dc-soft); font-size:12.5px; margin-right:auto; }
@@ -390,3 +375,21 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 @keyframes dc-pulse-slide { 0% { transform:translateX(-100%); } 100% { transform:translateX(250%); } }
 @keyframes dc-pulse-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 @media (prefers-reduced-motion: reduce) { .dc-pulse, .dc-pulse-dot, .dc-pulse-bar::after { animation:none; } }
+
+/* The stages of a preset's work, once, under the top bar: where the work stands and the one thing to do next. */
+.dc-steps { position:absolute; z-index:7; left:50%; top:52px; transform:translateX(-50%); display:flex; align-items:center; gap:14px; padding:6px 8px 6px 10px; border:1px solid var(--dc-line); border-radius:12px; background:var(--dc-panel); box-shadow:0 6px 20px rgb(0 0 0 / .25); pointer-events:auto; white-space:nowrap; }
+.dc-steps[hidden] { display:none; }
+.dc-steps-row { display:flex; align-items:center; gap:4px; }
+.dc-step { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px 0 6px; border:0; border-radius:8px; background:transparent; color:var(--dc-soft); font:inherit; font-size:12.5px; cursor:pointer; }
+.dc-step:disabled { cursor:default; }
+.dc-step:not(:disabled):hover { background:rgb(127 127 127 / .12); color:var(--dc-ink); }
+.dc-step-num, .dc-step-mark { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; border:1px solid var(--dc-line); font-size:11px; }
+.dc-step.is-done { color:var(--dc-ink); }
+.dc-step.is-done .dc-step-mark { border-color:transparent; background:#3fa66b; color:#fff; }
+.dc-step.is-now { color:var(--dc-ink); font-weight:650; background:rgb(127 127 127 / .12); }
+.dc-step.is-now .dc-step-num { border-color:transparent; background:var(--dc-ink); color:var(--dc-ground); }
+.dc-step-sep { color:var(--dc-soft); opacity:.6; }
+.dc-step-what { font-size:12px; color:var(--dc-soft); }
+.dc-step-actions { display:flex; align-items:center; gap:6px; }
+.dc-step-actions .dc-btn { height:28px; padding:0 12px; font-size:12.5px; }
+.dc-node.is-stage-target { box-shadow:0 0 0 2px #3fa66b; }

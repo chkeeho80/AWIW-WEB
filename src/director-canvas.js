@@ -363,10 +363,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         return `<div class="dc-group is-folded" data-dc-group="${esc(group.id)}" style="left:${Math.min(...rows.map(row => row.x))}px;top:${Math.min(...rows.map(row => row.y))}px"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span><span class="dc-group-count">${esc(tr('groupCount', { count: rows.length }))}</span>${button('group-fold', tr('groupOpen'), { value: group.id, cls: 'dc-ghost' })}</div>`; }
       if (!boxes.length) return '';
       // A stage group's header holds its buttons on one row: the box is at least as wide as that row.
-      // A stage group whose cards leave too little width for its header and buttons on one row takes them on two rows (the
-      // buttons under the name) and a taller band above its cards — it never grows wider than its cards.
-      const stage = Boolean(s.board?.preset && STAGE_GROUP.test(group.name || '')), left = Math.min(...boxes.map(box => box.x)) - 22, right = Math.max(...boxes.map(box => box.x + box.w)) + 22, two = stage && right - left < 820, top = Math.min(...boxes.map(box => box.y)) - (two ? 84 : 46), bottom = Math.max(...boxes.map(box => box.y + box.h)) + 22;
-      return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px"><div class="dc-group-head${two ? ' is-two' : ''}"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span>${stageBar(group)}${stage ? `<span class="dc-group-actions">${stageButtons(group)}</span>` : ''}${button('group-fold', tr('groupFold'), { value: group.id, cls: 'dc-group-fold' })}</div></div>`; }).join(''); }
+      const left = Math.min(...boxes.map(box => box.x)) - 22, right = Math.max(...boxes.map(box => box.x + box.w)) + 22, top = Math.min(...boxes.map(box => box.y)) - 46, bottom = Math.max(...boxes.map(box => box.y + box.h)) + 22;
+      return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px"><div class="dc-group-head"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span>${button('group-fold', tr('groupFold'), { value: group.id, cls: 'dc-group-fold' })}</div></div>`; }).join(''); }
   // A stage of a preset's work (its direction; the pictures made for it) is approved by the person as a whole, or changed
   // within itself: approving goes on to the next stage; a change asked for there touches that group alone.
   const STAGE_GROUP = /^(?:연출|Direction|생성된 장소|Made here)$/;
@@ -374,13 +372,24 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // begins on (the others there are what they were cut or made from). Those are marked on the canvas.
   const stageTargets = group => { const ids = group.nodeIds.filter(byId); if (!/^(?:생성된 장소|Made here)$/.test(group.name || '')) return ids;
     return ids.filter(id => s.board.wires.some(wire => wire.from === id && !ids.includes(wire.to) && ['video', 'image'].includes(byId(wire.to)?.kind) && !result(byId(wire.to))?.earlier)); };
-  const stageTarget = id => Boolean(s.board?.preset) && (s.board.groups || []).some(group => /^(?:생성된 장소|Made here)$/.test(group.name || '') && group.nodeIds.includes(id) && stageTargets(group).includes(id));
-  function stageBar(group) { if (!s.board?.preset || !STAGE_GROUP.test(group.name || '')) return '';
-    const state = group.approved ? (group.approved.changed ? 'groupChanged' : 'groupApproved') : 'groupWaiting', pictures = /^(?:생성된 장소|Made here)$/.test(group.name || ''), count = stageTargets(group).length;
-    return `<span class="dc-gstage-count">${esc(tr(pictures ? (count === 1 ? 'stagePicture' : 'stagePictures') : 'stageCards', { n: count }))}</span><span class="dc-gstage is-${state === 'groupApproved' ? 'ok' : 'wait'}">${esc(tr(state))}</span>`; }
-  function stageButtons(group) { if (!s.board?.preset || !STAGE_GROUP.test(group.name || '')) return '';
-    const done = group.approved && !group.approved.changed, pictures = /^(?:생성된 장소|Made here)$/.test(group.name || '');
-    return `${done ? '' : button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gstage-go' })}${pictures ? button('group-redo', tr('groupRedo'), { value: group.id }) : ''}${button('group-revise', tr('groupRevise'), { value: group.id })}`; }
+  // A preset's work in its stages, shown once above the canvas: the direction, the base pictures, the videos, the joining.
+  // Each stage is done, current or to come; only the current one has its buttons. A stage is pointed to by its group:
+  // choosing it brings that group into view, and the cards it asks to approve are marked there.
+  const STEP_GROUPS = { direction: /^(?:연출|Direction)$/, pictures: /^(?:생성된 장소|Made here)$/ };
+  const stepGroup = key => STEP_GROUPS[key] ? (s.board?.groups || []).find(group => STEP_GROUPS[key].test(group.name || '')) : null;
+  function steps() { if (!s.board?.preset || !['drama', 'shorts'].includes(s.board.preset.id)) return [];
+    const approved = key => { const group = stepGroup(key); return Boolean(group?.approved && !group.approved.changed); };
+    const cuts = s.board.nodes.filter(node => node.kind === 'video' && node.mode !== 'join' && /^C\d/.test(node.title || '') && !result(node)?.earlier), join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !/^C\d/.test(node.title || ''));
+    const rows = [{ key: 'direction', done: approved('direction') }, { key: 'pictures', done: approved('pictures') }, { key: 'videos', done: cuts.length > 0 && cuts.every(node => result(node)?.status === 'done') }, { key: 'join', done: result(join)?.status === 'done' }];
+    const current = rows.findIndex(row => !row.done); return rows.map((row, index) => ({ ...row, current: index === current, group: stepGroup(row.key) })); }
+  function paintSteps() { const bar = host?.querySelector('[data-dc-steps]'); if (!bar) return; const rows = steps(); bar.hidden = !rows.length; if (!rows.length) { bar.innerHTML = ''; return; }
+    const now = rows.find(row => row.current), count = now?.group ? stageTargets(now.group).length : 0;
+    const chips = rows.map((row, index) => `${index ? '<span class="dc-step-sep" aria-hidden="true">›</span>' : ''}<button type="button" class="dc-step${row.done ? ' is-done' : ''}${row.current ? ' is-now' : ''}" data-dc-action="step-go" data-value="${row.key}"${row.group ? '' : ' disabled'}>${row.done ? '<span class="dc-step-mark">✓</span>' : `<span class="dc-step-num">${index + 1}</span>`}${esc(tr('step_' + row.key))}</button>`).join('');
+    const what = now?.group ? `<span class="dc-step-what">${esc(tr(now.key === 'pictures' ? 'stepPictures' : 'stepCards', { n: count }))}${now.group.approved?.changed ? ' · ' + esc(tr('groupChanged')) : ''}</span>` : now ? `<span class="dc-step-what">${esc(tr('stepAuto'))}</span>` : `<span class="dc-step-what">${esc(tr('stepDone'))}</span>`;
+    const actions = now?.group ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${now.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: now.group.id }) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
+    bar.innerHTML = `<div class="dc-steps-row">${chips}</div>${what}${actions}`; }
+  // The cards the current stage asks to approve are marked on the canvas.
+  const stageTarget = id => { const now = steps().find(row => row.current); return Boolean(now?.group && stageTargets(now.group).includes(id)); };
   function paintWires() { const svg = host?.querySelector('[data-dc-wires]'); if (!svg) return;
     const drop = wire => { const from = byId(wire.from), to = byId(wire.to), item = from && songOf(from); if (!item || to?.kind !== 'video' || !Number.isFinite(to.at) || result(to)?.earlier) return null;
       const cuts = cutsOf(from), index = cuts.findIndex(cut => cut.id === to.id); if (index < 0) return null; const until = cuts[index + 1] ? cuts[index + 1].at : item.seconds, box = geom.get(from.id), target = geom.get(to.id);
@@ -593,7 +602,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       : `<p class="dc-pulse-step">${esc(pulseDone.failed ? tr('pulseFailed', { reason: pulseDone.error || tr('error') }) : tr('pulseDone'))}</p>`;
     { const now = box.querySelector('[data-dc-pulse-said]'); if (now) now.scrollTop = now.textContent === wasText ? wasTop : 0; }
     tick(); if (recent && !ask && !active) setTimeout(paintPulse, pulseDone.failed ? 30100 : 6100); }
-  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintMenu(); paintBlank(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); }
+  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintMenu(); paintBlank(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); paintSteps(); }
 
   // --- what can be done on the canvas ------------------------------------------
   // A wire may not point back at what feeds it, and a text card takes nothing in.
@@ -745,12 +754,15 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'takes-fold') { takesOpen = !takesShown(); try { storage?.setItem('awiw.director.canvas.takes.' + s.board.id, takesOpen ? 'shown' : 'folded'); } catch {}
       if (takesOpen && ['shorts', 'drama'].includes(s.board.preset?.id)) { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).then(() => paint(true)).catch(report); return; }
       return paint(true); }
+    if (name === 'step-go') { const group = stepGroup(value); if (!group) return; const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return;
+      const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w)), bottom = Math.max(...boxes.map(box => box.y + box.h));
+      s.view.k = Math.max(0.2, Math.min(1, Math.min((width - 120) / (right - left), (height - 200) / (bottom - top)))); s.view.x = width / 2 - (left + right) / 2 * s.view.k; s.view.y = 70 + (height - 70) / 2 - (top + bottom) / 2 * s.view.k; applyView(); return paint(); }
     if (name === 'group-approve') { const group = s.board.groups.find(row => row.id === value); if (!group) return;
       // The AI that goes on is the one chosen in the AI box, or else the one that did this canvas's last request (the box
       // may never have been opened in this window, and then nothing was chosen).
       const provider = aiProvider(), model = provider && aiModel(provider), depth = provider && aiDepth(provider, model), last = [...(s.asks?.running || []), ...(s.asks?.items || [])].filter(row => row?.provider).at(-1);
       const who = provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) };
-      await flush(); const made = await request(base() + '/approve', { groupId: group.id }); group.approved = made.approved; paintGroups();
+      await flush(); const made = await request(base() + '/approve', { groupId: group.id }); group.approved = made.approved; paint();
       const data = await request(base() + '/ask', { text: tr('approveAsk', { name: group.name }), cardIds: [], ...who });
       s.asks.running.push(data.ask); paintGroups(); paintAsking(); schedule(true); return; }
     if (name === 'group-redo') { const group = s.board.groups.find(row => row.id === value); if (!group) return;
@@ -948,7 +960,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
 
   async function mount(element) {
     host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
-    host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div>`
+    host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div><div class="dc-steps" data-dc-steps data-dc-overlay hidden></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
       + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div></div></div>`
       + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
