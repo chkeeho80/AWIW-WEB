@@ -344,7 +344,7 @@ export function arrangeCanvasShorts(board) {
   // was found when it was looked at. Measured on the canvas: a made picture stands about 120 px taller, a video about 60.
   // Each line of notes under a picture (what it is about, what was seen in it, which pictures its faces came from) adds about
   // fifty more: cards with three of them overlapped the row below by forty.
-  const notes = node => { const value = board.results?.[node.id]; return [node.intent, value?.check?.sees, Array.isArray(value?.drawnFrom) && value.drawnFrom.length].filter(Boolean).length; };
+  const notes = node => { const value = board.results?.[node.id]; return [node.intent, value?.check?.sees].filter(Boolean).length + (Array.isArray(value?.drawnFrom) && value.drawnFrom.length ? 3.4 : 0); };
   const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 130, text: 40, audio: 20 }[node.kind] || 40) + (['image', 'video'].includes(node.kind) ? Math.max(0, notes(node) - 1) * 50 + (board.results?.[node.id]?.check?.ok === false && board.results[node.id].check.note ? 90 : 0) : 0);
   const takes = node => board.nodes.filter(row => row.id !== node.id && !asideIds.has(row.id) && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   // A cut told as a montage is a joining card titled as the cut ("C3 …"): it stands in the cut's column, and the shots it
@@ -828,7 +828,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const want = Number.isFinite(turn) ? turn : expectedTurn(prompt, person.name, placed?.[at] || null, people.length > 1); return Math.abs(want) >= ANGLE_FROM ? nearestAngle(set.pictures, want) : null; };
     // Which picture each face was taken from is kept on the result and shown on the card: a face that does not look like
     // the picture it was taken from is seen for what it is.
-    const drawn = [], tookFace = (person, row) => { if (!drawn.some(item => item.name === person.name && item.angle === (row ? row.target : null))) drawn.push({ name: person.name, angle: row ? row.target : null }); };
+    const drawn = [], tookFace = (person, row) => { if (drawn.some(item => item.name === person.name && item.angle === (row ? row.target : null))) return; const set = row ? sets[people.indexOf(person)] : null;
+      drawn.push({ name: person.name, angle: row ? row.target : null, ...(person.characterId ? { characterId: person.characterId } : {}), ...(row ? { file: row.file, madeAt: set?.madeAt || '' } : person.pictures[0]?.assetId ? { assetId: person.pictures[0].assetId } : {}) }); };
     const faceFrom = async (person, turn = null) => { const row = turnedOf(person, turn); tookFace(person, row); return row ? { id: await angleSource(board, person.characterId, sets[people.indexOf(person)], row), row } : { id: await forEdit(board, person.pictures[0]), row: null }; };
     const turnedSaid = (person, row) => row ? ` The picture of ${named(person)} to take the face from shows them with the head turned ${Math.abs(row.target)} degrees toward the ${row.target < 0 ? 'left' : 'right'} of the picture: draw the face at that turn.` : '';
     // A card with a character and no picture to change is a NEW picture of that person. The picture editor changes a picture and

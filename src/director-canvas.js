@@ -264,16 +264,21 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // the card under the picture, like what was seen in it — the head of the card keeps only the short face score.
   function facesFrom(value) {
     if (value?.status !== 'done' || !Array.isArray(value.drawnFrom) || !value.drawnFrom.length) return '';
-    const list = value.drawnFrom.map(row => `${row.name} ${Number.isFinite(row.angle) ? tr('faceAngleFrom', { a: Math.abs(row.angle), side: tr(row.angle < 0 ? 'faceLeft' : 'faceRight') }) : tr('faceFront0')}`).join(', ');
-    return `<p class="dc-sees" title="${esc(tr('faceFromHint'))}"><b>${esc(tr('faceFromLabel'))}</b>${esc(list)}</p>`; }
+    // Shown as the pictures themselves, like the cards wired in: what the face was drawn from can be held against the face.
+    const label = row => `${row.name} · ${Number.isFinite(row.angle) ? tr('faceAngleFrom', { a: Math.abs(row.angle), side: tr(row.angle < 0 ? 'faceLeft' : 'faceRight') }) : tr('faceFront0')}`;
+    // (Results made before the picture itself was noted carry only the name and the angle: found from the character card.)
+    const person = row => s.board.nodes.find(node => node.kind === 'character' && node.title === row.name);
+    const filled = row => row.file || row.assetId ? row : Number.isFinite(row.angle) ? { ...row, characterId: person(row)?.characterId, file: row.angle === 0 ? 'front.jpg' : `${row.angle < 0 ? 'left' : 'right'}-${Math.abs(row.angle)}.jpg` } : { ...row, assetId: person(row)?.pictures?.[0]?.assetId };
+    const src = raw => { const row = filled(raw); return row.file && row.characterId ? `/api/canvas/angles/${encodeURIComponent(row.characterId)}/${encodeURIComponent(row.file)}?v=${encodeURIComponent(row.madeAt || '')}` : row.assetId ? asset(row.assetId, 'thumbnail') : ''; };
+    return `<div class="dc-facefrom" title="${esc(tr('faceFromHint'))}"><b>${esc(tr('faceFromLabel'))}</b><div class="dc-facefrom-row">${value.drawnFrom.map(row => `<figure>${src(row) ? `<img src="${esc(src(row))}" alt="" loading="lazy" draggable="false">` : ''}<figcaption>${esc(label(row))}</figcaption></figure>`).join('')}</div></div>`; }
   function likenessBadge(value) { return likenessFace(value); }
   function likenessFace(value) {
     const face = value?.status === 'done' ? value.face : null; if (!face) return '';
     if (!Number.isFinite(face.score)) return `<span class="dc-face dc-face-none" title="${esc(tr('faceNoneHint'))}">${esc(tr('faceNone'))}</span>`;
     const level = face.score >= 0.75 ? 'good' : face.score >= 0.6 ? 'mid' : 'low';
     // Judged against the person turned the same way: which angle, and what the front face alone would have said.
-    const turned = Number.isFinite(face.angle) ? ` · ${face.angle < 0 ? '◂' : '▸'}${Math.abs(face.angle)}°` : '';
-    return `<span class="dc-face dc-face-${level}" title="${esc(tr('face', { n: face.score.toFixed(2) }))} — ${esc(tr('faceHint'))}${Number.isFinite(face.angle) ? esc(' ' + tr('faceAngle', { a: Math.abs(face.angle), side: tr(face.angle < 0 ? 'faceLeft' : 'faceRight') }) + '.') : ''}${Number.isFinite(face.front) ? esc(' ' + tr('faceFront', { n: face.front.toFixed(2) })) : ''}">${face.score.toFixed(2)}${turned}</span>`;
+    const turned = '';
+    return `<span class="dc-face dc-face-${level}" title="${esc(tr('face', { n: face.score.toFixed(2) }))} — ${esc(tr('faceHint'))}${Number.isFinite(face.angle) ? esc(' ' + tr('faceAngle', { a: Math.abs(face.angle), side: tr(face.angle < 0 ? 'faceLeft' : 'faceRight') }) + '.') : ''}${Number.isFinite(face.front) ? esc(' ' + tr('faceFront', { n: face.front.toFixed(2) })) : ''}">${esc(tr('face', { n: face.score.toFixed(2) }))}${turned}</span>`;
   }
   function nodeInner(node, single) {
     const shown = node.kind === 'text' ? null : media(node), value = result(node), size = node.size || shown?.size;

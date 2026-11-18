@@ -29,6 +29,12 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-node.is-narrow .dc-size { display:none; }
 .dc-face { flex:0 0 auto; margin-left:auto; padding:1px 6px; border-radius:999px; font-size:11px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .dc-face + .dc-size { margin-left:6px; }
+.dc-facefrom { margin:6px 2px 0; font-size:11px; color:var(--dc-soft); }
+.dc-facefrom b { display:block; margin-bottom:4px; color:var(--dc-ink); font-weight:600; font-size:12px; }
+.dc-facefrom-row { display:flex; gap:6px; flex-wrap:wrap; }
+.dc-facefrom figure { margin:0; width:calc(50% - 3px); max-width:96px; }
+.dc-facefrom img { display:block; width:100%; aspect-ratio:2/3; object-fit:cover; border-radius:6px; border:1px solid var(--dc-line, rgba(255,255,255,.12)); }
+.dc-facefrom figcaption { margin-top:2px; line-height:1.3; }
 .dc-face-good { background:rgba(52,168,83,.18); color:#5fd17f; }
 .dc-face-mid { background:rgba(234,170,40,.18); color:#f0b84a; }
 .dc-face-low { background:rgba(220,60,60,.2); color:#ff7a7a; }
