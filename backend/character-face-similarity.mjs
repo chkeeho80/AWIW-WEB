@@ -187,13 +187,15 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
   // picture made with the Character elsewhere — so the most alike can be kept. Nothing about the Character is changed.
   // Pictures that are not saved in the library yet (a Director canvas card, say), given as bytes, held against the
   // Character's representative face the same way. Nothing is stored; at most eight at a time.
-  async function scoreImages({ characterId: raw, images } = {}) {
+  // An anchor picture may be given instead of the representative face: a turned face is held against the same person
+  // turned the same way (their angle set), not against their front face.
+  async function scoreImages({ characterId: raw, images, anchor: anchorBytes = null } = {}) {
     const characterId = characterInput({ characterId: raw }), rows = (Array.isArray(images) ? images : []).filter(row => row && typeof row.id === 'string' && Buffer.isBuffer(row.buffer) && row.buffer.length && row.buffer.length <= MAX_IMAGE_BYTES).slice(0, 8);
     if (!rows.length) throw fail(400, 'Give up to eight pictures to compare.'); open();
     const meta = await metadata(characterId), state = await runtimeStatus(); if (meta.needsRepresentative || !meta.canonicalId) throw fail(409, 'Choose this Character\'s representative face first.');
     if (!state.ready) throw fail(503, 'Face comparison is not ready. Prepare it in the Character menu first.');
     let directory;
-    try { directory = await temporaryDirectory(); const anchorPath = path.join(directory, 'anchor.image'), anchor = await gallery.readImageForEdit(meta.canonicalId, { original:true });
+    try { directory = await temporaryDirectory(); const anchorPath = path.join(directory, 'anchor.image'), anchor = Buffer.isBuffer(anchorBytes) && anchorBytes.length && anchorBytes.length <= MAX_IMAGE_BYTES ? { buffer: anchorBytes } : await gallery.readImageForEdit(meta.canonicalId, { original:true });
       if (!Buffer.isBuffer(anchor?.buffer) || !anchor.buffer.length) throw fail(409, 'A picture could not be read.'); await fs.writeFile(anchorPath, anchor.buffer, { flag:'wx', mode:0o600 });
       const list = []; for (const [index, row] of rows.entries()) { const filename = path.join(directory, `target-${index}.image`); await fs.writeFile(filename, row.buffer, { flag:'wx', mode:0o600 }); list.push({ id: row.id, path: filename }); }
       const result = await runtime.compare({ anchorPath, images: list }), anchorState = workerStatus(result.anchor?.status), found = new Map((result.items || []).map(row => [row.id, row]));

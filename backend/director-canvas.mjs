@@ -17,7 +17,7 @@ import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
-import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape } from './director-canvas-people.mjs';
+import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
 import { pickAngles, nearestAngle, yawOf } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
@@ -779,13 +779,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     return once(`video:${board.environmentId}:${item.key}:${width}x${height}`, async () => sourceId(await videoSource(board.environmentId, { dataUrl: 'data:image/png;base64,' + shaped.toString('base64'), mediaType: 'image', name: 'Canvas start picture.png' }))); };
   const forVideo = (board, item) => once(`video:${board.environmentId}:${item.key}`, async () => sourceId(await videoSource(board.environmentId, item.assetId ? { assetId: item.assetId, ...(item.kind === 'video' || item.kind === 'audio' ? { mediaType: item.kind } : {}) }
     : item.frame || item.fileId || item.kind === 'audio' ? { dataUrl: await dataUrl(board, item), mediaType: item.kind, name: item.fileId && board.files[item.fileId].name || 'Canvas ' + item.kind } : { promptId: item.promptId, fileIndex: item.index })));
-  // The picture editor is given a person's face picture to take the face from. A face turned toward someone else, drawn from a
-  // front picture alone, came out as another man (a cleft chin he does not have): so the person's side views go with it.
-  const SIDE_VIEWS = ['left', 'right', 'profileLeft', 'profileRight'];
-  const sidesOf = async (board, people, item) => { const person = people.find(row => row.pictures[0] === item); if (!person || !['portrait', 'front', '', undefined].includes(item.view)) return {};
-    const more = SIDE_VIEWS.map(view => person.pictures.find(row => row.view === view)).filter(Boolean).slice(0, 2); if (!more.length) return {};
-    return { moreReferenceSourceIds: await Promise.all(more.map(row => forEdit(board, row))) }; };
-  const sidesSaid = 'The pictures after the second show the same person turned to the side: take the face from all of them together, so that it is the same face from every angle. ';
+  // A face turned toward someone is made right from, and held against, the person at that angle (their angle set): drawn
+  // from the front picture it came out as another man, and against the front face a right face turned away scores low.
+  // (Handing the front and both side views at once made it worse: 0.21 and 0.24 where one front picture had given 0.4.)
+  const angleSource = (board, characterId, set, row) => once(`angle:${board.environmentId}:${characterId}:${set.madeAt}:${row.file}`, async () => sourceId(await imageEdit.source(board.environmentId, { imageDataUrl: 'data:image/jpeg;base64,' + (await readFile(join(angleFolder(characterId), row.file))).toString('base64'), name: `Angle ${row.file}` })));
+  const ANGLE_FROM = 0.06; // a face turned less than about fifteen degrees is held against the front face
   const forEdit = (board, item) => once(`edit:${board.environmentId}:${item.key}`, async () => sourceId(await imageEdit.source(board.environmentId, item.assetId ? { assetId: item.assetId } : { imageDataUrl: await dataUrl(board, item), name: 'Canvas picture.png' })));
   const sizeOf = async (board, item) => item.size || (item.assetId ? null : canvasImageSize(await bytesOf(board, item)));
   const seed = () => Math.floor(random() * 2147483647);
@@ -831,7 +829,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const target = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['9:16'], part = await closeOn(whole, where.size, where.box, target);
       const source = sourceId(await imageEdit.source(env, { imageDataUrl: 'data:image/png;base64,' + part.toString('base64'), name: 'Canvas close picture.png' }));
       const told = withCleanSkin(`The same picture, the same framing and everything in it: the same place behind, the same light, the pose, the clothes${prompt ? '' : ' and the expression'}. Change nothing of these. Render it sharp and in full detail, as a photograph taken from this close. ${named(people[0])} is exactly the person in the second picture: the same face, the same hair (its length, its cut, its colour). Nobody else, and no part of anyone else, is in the frame: where a hand, an arm or a shoulder of someone else reaches in at an edge, there is only the place.${prompt ? `\n\nAnd: ${prompt}` : ''}`);
-      const began = (await imageEdit.generate(env, { sourceId: source, operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(target[0], target[1]).toString('base64'), referenceSourceId: await forEdit(board, people[0].pictures[0]), ...(await sidesOf(board, people, people[0].pictures[0])), replacementPrompt: told + (people[0].pictures.some(row => SIDE_VIEWS.includes(row.view)) ? ' ' + sidesSaid : '') }))?.job?.promptId;
+      const began = (await imageEdit.generate(env, { sourceId: source, operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(target[0], target[1]).toString('base64'), referenceSourceId: await forEdit(board, people[0].pictures[0]), replacementPrompt: told }))?.job?.promptId;
       if (!ID.test(began || '')) throw fail(502, 'The picture could not be started.'); mark(job, began);
       const made = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(made, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
       return { kind: 'image', promptId: began, index: at };
@@ -843,7 +841,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       // The picture editor reads English. Words written in Korean are first put into English by the app's own writing help.
       const assisted = KOREAN.test(words) && typeof editAssist === 'function' ? await editAssist(env, { engine: CANVAS_EDIT_ENGINE, operation: 'modify', replacementPrompt: words }) : null;
       const started = (await imageEdit.generate(env, { sourceId: await forEdit(board, shown[0]), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'),
-        ...(shown[1] ? { referenceSourceId: await forEdit(board, shown[1]), ...(await sidesOf(board, people, shown[1])) } : {}), replacementPrompt: words + (shown[1] && people.some(row => row.pictures[0] === shown[1] && row.pictures.some(item => SIDE_VIEWS.includes(item.view))) ? '\n\n' + sidesSaid : ''), ...(assisted?.preparedId ? { preparedId: assisted.preparedId } : {}) }))?.job;
+        ...(shown[1] ? { referenceSourceId: await forEdit(board, shown[1]) } : {}), replacementPrompt: words, ...(assisted?.preparedId ? { preparedId: assisted.preparedId } : {}) }))?.job;
       promptId = started?.promptId; read = () => imageEdit.getJob(env, promptId);
       // The picture editor takes ONE picture to take from. Everyone after the first was left out — drawn from the words alone, a
       // stranger. So each further person gets a pass of their own: the picture as it now is, changed only in who that person is.
@@ -854,7 +852,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         const pass = withCleanSkin(`This picture was just made with these words: ${prompt}\n\nNow keep the picture exactly as it is: the place, the light, the framing, every pose, all clothes and everyone else in it. Change only the face and hair of ${named}${person.wear ? ` (the one who wears ${person.wear.replace(/[.\s]+$/, '')})` : ''}: ${named} is the person in the second picture - the same face, the same hair (its length, its cut, its colour), the same build.`);
         const helped = KOREAN.test(pass) && typeof editAssist === 'function' ? await editAssist(env, { engine: CANVAS_EDIT_ENGINE, operation: 'modify', replacementPrompt: pass }) : null;
         promptId = (await imageEdit.generate(env, { sourceId: await forEdit(board, now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'),
-          referenceSourceId: await forEdit(board, person.pictures[0]), ...(await sidesOf(board, people, person.pictures[0])), replacementPrompt: pass + (person.pictures.some(item => SIDE_VIEWS.includes(item.view)) ? '\n\n' + sidesSaid : ''), ...(helped?.preparedId ? { preparedId: helped.preparedId } : {}) }))?.job?.promptId; }
+          referenceSourceId: await forEdit(board, person.pictures[0]), replacementPrompt: pass, ...(helped?.preparedId ? { preparedId: helped.preparedId } : {}) }))?.job?.promptId; }
     } else {
       const [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'];
       const started = await imageGenerate(env, { settings: { recipeId: node.recipeId || CANVAS_IMAGE_RECIPE, prompt: words, width, height, generation: { seed: seed() } }, name: 'Canvas · ' + (node.title || 'Picture'), ...binding(board) });
@@ -868,13 +866,19 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // is — the editor is given only that part of the picture, so the face it works on is large — and held against it again.
     const two = people.filter(person => person.characterId && person.pictures.length); let face = null;
     if (people.length === 2 && two.length === 2 && typeof faceScoreImages === 'function' && typeof readOutput === 'function') try {
-      const look = async () => { const bytes = await readOutput(env, promptId, index); return Buffer.isBuffer(bytes) ? { bytes, found: await placeTwo(bytes, two.map(person => person.characterId), faceScoreImages, sidesTold(prompt, two.map(person => person.name))) } : null; };
+      const sets = await Promise.all(two.map(person => anglesOf(person.characterId))), angleFor = (at, spot) => sets[at]?.pictures?.length && Math.abs(spot?.turn ?? 0) >= ANGLE_FROM ? nearestAngle(sets[at].pictures, spot.turn) : null;
+      const look = async () => { const bytes = await readOutput(env, promptId, index); if (!Buffer.isBuffer(bytes)) return null;
+        const found = await placeTwo(bytes, two.map(person => person.characterId), faceScoreImages, sidesTold(prompt, two.map(person => person.name)));
+        if (found) for (const [at, spot] of found.people.entries()) { const row = angleFor(at, spot); if (!row) continue;
+          const scored = await faceScoreImages(two[at].characterId, [{ id: 'turned', buffer: await cutBox(bytes, spot.box) }], { anchor: await readFile(join(angleFolder(two[at].characterId), row.file)) }).catch(() => null), item = scored?.items?.[0];
+          if (item?.status === 'ready' && Number.isFinite(item.score)) Object.assign(spot, { front: spot.score, score: Math.round(item.score * 100) / 100, angle: row.target }); }
+        return { bytes, found }; };
       let seen = await look(); const tried = [];
       const turns = [0, 0];
       for (let turn = 0; seen?.found && turn < 4; turn += 1) { const at = [0, 1].filter(one => !(seen.found.people[one].score >= CANVAS_FACE_FINE) && turns[one] < 2).sort((one, other) => (seen.found.people[one].score ?? -1) - (seen.found.people[other].score ?? -1))[0]; if (at === undefined) break; turns[at] += 1;
         const person = two[at], spot = seen.found.people[at], now = { kind: 'image', promptId, index, key: `${promptId}:${index}`, size: [seen.found.size.width, seen.found.size.height] };
-        const told = withCleanSkin(`In the marked part of the picture is ${named(person)}, on the ${spot.side}. Replace the face and the hair there with those of the person in the second picture: ${named(person)} is exactly that person - the same face (its shape, eyes, brows, nose, mouth, jaw), the same hair (its length, its cut, its colour), the same age. Keep the turn of the head, where the eyes look, the expression, the body, the clothes and the light as they are, and everything outside the marked part exactly as it is.`);
-        const next = (await imageEdit.generate(env, { sourceId: await forEdit(board, now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (await boxMask(seen.found.size, spot.box)).toString('base64'), referenceSourceId: await forEdit(board, person.pictures[0]), ...(await sidesOf(board, people, person.pictures[0])), replacementPrompt: told + (person.pictures.some(item => SIDE_VIEWS.includes(item.view)) ? ' ' + sidesSaid : '') }))?.job?.promptId;
+        const turned = angleFor(at, spot), told = withCleanSkin(`In the marked part of the picture is ${named(person)}, on the ${spot.side}. Replace the face and the hair there with those of the person in the second picture${turned ? ', who is seen there with the head turned the same way' : ''}: ${named(person)} is exactly that person - the same face (its shape, eyes, brows, nose, mouth, jaw), the same hair (its length, its cut, its colour), the same age. Keep the turn of the head, where the eyes look, the expression, the body, the clothes and the light as they are, and everything outside the marked part exactly as it is.`);
+        const next = (await imageEdit.generate(env, { sourceId: await forEdit(board, now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (await boxMask(seen.found.size, spot.box)).toString('base64'), referenceSourceId: turned ? await angleSource(board, person.characterId, sets[at], turned) : await forEdit(board, person.pictures[0]), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(next || '')) break; mark(job, next);
         const part = await wait(() => imageEdit.getJob(env, next), null, job.controller.signal, 15 * 60000), at2 = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at2 < 0) break;
         const before = seen.found.people.map(row => row.score), held = { promptId, index }; promptId = next; index = at2; const after = await look();
@@ -883,7 +887,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         tried.push({ name: person.name, before: before[at], after: after?.found?.people[at].score ?? null, other: [before[1 - at], after?.found?.people[1 - at].score ?? null], kept: better, promptId: next });
         if (!better) { promptId = held.promptId; index = held.index; continue; }
         seen = after; }
-      if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(tried.length ? { tried } : {}) }; }
+      if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score, ...(Number.isFinite(row.angle) ? { angle: row.angle, front: row.front } : {}) })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(tried.length ? { tried } : {}) }; }
     } catch (error) { if (job.controller.signal.aborted) throw error; }
     return { kind: 'image', promptId, index, ...(face ? { face } : {}) };
   }

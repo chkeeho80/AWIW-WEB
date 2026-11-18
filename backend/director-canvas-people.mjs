@@ -16,12 +16,13 @@ function squares(width, height, side) {
   const size = Math.min(Math.round(width * SIDE), height), x = side === 'left' ? 0 : width - size, last = Math.max(0, Math.min(height - size, Math.round(height * 0.55))), count = last ? 4 : 1;
   return Array.from({ length: count }, (_, index) => ({ x, y: Math.round(last * index / Math.max(1, count - 1)), width: size, height: size }));
 }
+export const cutBox = (buffer, box) => cut(buffer, box);
 const cut = (buffer, box) => sharp(buffer).extract({ left: box.x, top: box.y, width: box.width, height: box.height }).png().toBuffer();
 // The best square of each side for one character: { left: { box, score } | null, right: … }.
 async function sides(buffer, size, characterId, score) {
   const rows = []; for (const side of ['left', 'right']) for (const [index, box] of squares(size.width, size.height, side).entries()) rows.push({ id: `${side}${index}`, side, box, buffer: await cut(buffer, box) });
   const found = new Map(((await score(characterId, rows.map(({ id, buffer: bytes }) => ({ id, buffer: bytes }))))?.items || []).map(item => [item.id, item])), best = { left: null, right: null };
-  for (const row of rows) { const item = found.get(row.id); if (item?.status !== 'ready' || !Number.isFinite(item.score)) continue; if (!best[row.side] || item.score > best[row.side].score) best[row.side] = { box: row.box, score: item.score }; }
+  for (const row of rows) { const item = found.get(row.id); if (item?.status !== 'ready' || !Number.isFinite(item.score)) continue; if (!best[row.side] || item.score > best[row.side].score) best[row.side] = { box: row.box, score: item.score, ...(Number.isFinite(item.turn) ? { turn: item.turn } : {}) }; }
   return best;
 }
 // Two characters in one picture: who is on which side, where, and how alike. Null when it cannot be told.
@@ -33,7 +34,7 @@ export async function placeTwo(buffer, characterIds, score, told = null) {
   // Who is on which side is taken from the card's own words when they say it: the faces cannot tell — a face that came out
   // as the other person's is exactly what is to be put right, and going by likeness would move each face to the wrong body.
   const gap = of(one.left) + of(two.right) - of(one.right) - of(two.left); if (!told && Math.abs(gap) < 0.3) return null;
-  const straight = told ? told[0] === 'left' : gap >= 0, place = (best, side) => ({ side, box: best[side]?.box || squares(size.width, size.height, side)[1] || squares(size.width, size.height, side)[0], score: best[side] ? Math.round(best[side].score * 100) / 100 : null });
+  const straight = told ? told[0] === 'left' : gap >= 0, place = (best, side) => ({ side, box: best[side]?.box || squares(size.width, size.height, side)[1] || squares(size.width, size.height, side)[0], score: best[side] ? Math.round(best[side].score * 100) / 100 : null, ...(Number.isFinite(best[side]?.turn) ? { turn: best[side].turn } : {}) });
   return { size, people: [place(one, straight ? 'left' : 'right'), place(two, straight ? 'right' : 'left')] };
 }
 // One character somewhere in a picture (of one or of several): the square it is found in. Null when it is not found.
