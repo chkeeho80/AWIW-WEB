@@ -1629,7 +1629,23 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
     readLast: async (board, node) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? lastOf(board, item) : null; },
     readPicture: async (board, node) => { const item = node.kind === 'character' ? (node.pictures[0] ? { assetId: node.pictures[0].assetId } : null) : canvasMedia(board, node);
-      return !item ? null : item.assetId ? (readAsset ? readAsset(item.assetId) : null) : bytesOf(board, item); } });
+      return !item ? null : item.assetId ? (readAsset ? readAsset(item.assetId) : null) : bytesOf(board, item); },
+    // Close-ups of a made picture (or of a video's last moment) for judging what a small view hides: each face at full size,
+    // then the lower part of the picture — where hands and things on a table are — twice as large. (Shown the whole picture,
+    // an AI passed hands pressed flat and a body standing inside a counter.)
+    readClose: (board, node) => closeSheet(board, node) });
+  async function closeSheet(board, node) { try {
+      const item = canvasMedia(board, node); if (!item) return null; const sharp = (await import('sharp')).default;
+      const bytes = node.kind === 'video' ? await lastOf(board, item) : item.assetId ? (readAsset ? await readAsset(item.assetId) : null) : await bytesOf(board, item); if (!Buffer.isBuffer(bytes)) return null;
+      const meta = await sharp(bytes).metadata(), person = board.wires.filter(wire => wire.to === node.id).map(wire => board.nodes.find(row => row.id === wire.from)).find(row => row?.kind === 'character' && row.characterId);
+      if (!person) return null;
+      const found = person && typeof faceScoreImages === 'function' ? facesOf((await faceScoreImages(person.characterId, [{ id: 'close', buffer: bytes }]))?.items?.[0]?.faces).slice(0, 3) : [];
+      const tile = 360, faces = await Promise.all(found.map(face => { const side = Math.round(Math.max(face.w, face.h) * 1.5), left = Math.max(0, Math.min(meta.width - side, Math.round(face.x + face.w / 2 - side / 2))), top = Math.max(0, Math.min(meta.height - side, Math.round(face.y + face.h / 2 - side / 2)));
+        return side >= 24 && side <= Math.min(meta.width, meta.height) ? sharp(bytes).extract({ left, top, width: side, height: side }).resize(tile, tile).png().toBuffer() : null; }));
+      const shown = faces.filter(Boolean), bandTop = Math.round(meta.height * 0.55), bandWidth = Math.max(tile * Math.max(1, shown.length), 720), band = await sharp(bytes).extract({ left: 0, top: bandTop, width: meta.width, height: meta.height - bandTop }).resize({ width: bandWidth }).png().toBuffer(), bandMeta = await sharp(band).metadata();
+      const width = bandWidth, height = (shown.length ? tile : 0) + bandMeta.height;
+      return await sharp({ create: { width, height, channels: 3, background: '#000000' } }).composite([...shown.map((input, index) => ({ input, left: index * tile, top: 0 })), { input: band, left: 0, top: shown.length ? tile : 0 }]).jpeg({ quality: 88 }).toBuffer();
+    } catch { return null; } }
 
   async function handle({ method, path, body = {}, query = null }) {
     // What was learned about the models: read, added to and taken from by hand as well.
@@ -1688,6 +1704,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (id && action === 'stop' && method === 'POST') return { data: await stop(id, body) };
     // What the app measures in a made video, asked for by hand: whose mouth moves at each line. "from" names the card whose
     // words and people say who should speak (for an earlier take, the card it was a take of).
+    if (id && action === 'speakers' && method === 'POST' && body?.close === true) { const board = owned(id), node = board.nodes.find(row => row.id === body?.nodeId); if (!node) throw fail(404, 'Card not found.'); const sheet = await closeSheet(board, node); return { data: { close: sheet ? 'data:image/jpeg;base64,' + sheet.toString('base64') : null } }; }
     if (id && action === 'speakers' && method === 'POST') { const board = owned(id), result = board.results?.[body?.nodeId], card = String(body?.from || body?.nodeId || '');
       if (result?.status !== 'done' || result.kind !== 'video') throw fail(409, 'Measure a made video.');
       const request = canvasRequest(board, card), own = request.words || request.prompt, lines = spokenLines(own), people = request.people, said = people.length > 1 ? lineSpeakers(own, people.map(person => person.name)) : [];

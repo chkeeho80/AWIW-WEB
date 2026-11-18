@@ -197,7 +197,7 @@ const JPEG = bytes => bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 
 // The requests of the canvases. `ai` is what the app gives: think (one answer from the chosen AI), characters, voices,
 // library (search, or items by id), peek (a small picture of a library item), shrink (a picture made small enough to show
 // an AI). The rest are the canvas owner's own hands.
-export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null, halt, measure, outline, readPicture, readStrip = async () => null, readLast = async () => null, lessons = null, learn = null, pollMs = 1500, now = () => new Date().toISOString() }) {
+export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null, halt, measure, outline, readPicture, readStrip = async () => null, readLast = async () => null, readClose = async () => null, lessons = null, learn = null, pollMs = 1500, now = () => new Date().toISOString() }) {
   const live = new Map();
   const wait = (ms, signal) => new Promise((resolve, reject) => { if (signal.aborted) { reject(signal.reason || new Error('Stopped.')); return; } const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms), stop = () => { clearTimeout(timer); reject(signal.reason || new Error('Stopped.')); }; signal.addEventListener('abort', stop, { once: true }); });
   // What the AI does inside while it thinks — the tools its program reaches for, and whether they were let through — so that a
@@ -284,6 +284,8 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         await anchor(into(node.id).find(row => row?.kind === 'image' && made(row)) || null);
         if (entry.redone?.[key]) line += ` (Made again ${entry.redone[key]} time${entry.redone[key] > 1 ? 's' : ''} in this request already${entry.redone[key] >= REDO ? ': it cannot be made again now — if it is still off, say so in its check and go on' : ''}.)`;
         told.push(line); continue; }
+      // Close-ups of the picture itself: the faces at full size and its lower part twice as large, to judge hands, faces and skin on.
+      if (shownNow.length < 6) { const close = await shown(await quiet(() => readClose(board, node), null), entry); if (close) { shownNow.push({ label: label(node) + ' close-ups', ...close }); line += ` Image ${shownNow.length} = close-ups of it: each face at full size, then the lower part of the picture (hands, things on the table) twice as large — judge HANDS, FACES and SKIN on these.`; } }
       const source = into(node.id).find(row => row && ['image', 'video'].includes(row.kind) && made(row));
       if (source && shownNow.length < 6) { const before = await shown(await quiet(() => source.kind === 'video' ? readStrip(board, source) : readPicture(board, source), null), entry);
         if (before) { shownNow.push({ label: label(source), ...before }); line += ` What it was made from: Image ${shownNow.length} = ${label(source)}${source.kind === 'video' ? ' (six moments, from its start to its end)' : ''}.`; } }
