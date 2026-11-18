@@ -49,7 +49,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false,versionFocusId='',editOpening=false,home=true,pendingOpenId='',presentationEpoch=0,reviewRole='',entryInitialized=false;
   const jobWaiters=new Map(),appliedEditTokens=new Set();
   let viewStep=null;
-  let autoRun=null,reviewWithBody=false,usedIn={characterId:'',rows:null},angleSet={characterId:'',data:undefined},coverState={characterId:'',theme:'normal',running:false,made:0,error:''};
+  let autoRun=null,reviewWithBody=false,usedIn={characterId:'',rows:null},angleSet={characterId:'',data:undefined,job:null},coverState={characterId:'',theme:'normal',running:false,made:0,error:''};
   let faceWay={spread:false,models:[...CHARACTER_RECIPE_IDS]},candidateRun=null,candidateLook='';
   let looking={role:'',assetId:''};const tryScores=new Map();
   const loraPresentations=new Map(),loraAttempted=new Set(),loraDetails=new Map(),loraLoads=new Map();
@@ -693,11 +693,24 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     // drawn from, and checked against, the picture at its angle.
     const angleUrl=file=>'/api/canvas/angles/'+encodeURIComponent(draft.id)+'/'+encodeURIComponent(file)+'?v='+encodeURIComponent(angleSet.data?.madeAt||'');
     const angleLabel=row=>row.target===0?tr('angleFront'):tr(row.target<0?'angleLeft':'angleRight',{a:Math.abs(row.target)});
-    const angles='<article class="cs-use-card cs-use-wide"><h4>'+esc(tr('anglesTitle'))+(angleSet.data?.pictures?.length?' <small>'+angleSet.data.pictures.length+'</small>':'')+'</h4>'+(angleSet.data===undefined?'<p class="cs-muted">'+esc(tr('loading'))+'</p>':angleSet.data?.pictures?.length?'<div class="cs-angle-row">'+[...angleSet.data.pictures].sort((a,b)=>a.target-b.target).map(row=>'<figure><img src="'+esc(angleUrl(row.file))+'" alt="" loading="lazy"><figcaption>'+esc(angleLabel(row))+'</figcaption></figure>').join('')+'</div>'+(angleSet.data.videos?.length?'<h4>'+esc(tr('turnVideosTitle'))+'</h4><div class="cs-angle-videos">'+angleSet.data.videos.map(row=>'<video src="'+esc(angleUrl(row.file))+'" controls muted preload="metadata"></video>').join('')+'</div>':''):'<p class="cs-muted">'+esc(tr('anglesEmpty'))+'</p>')+'<p class="cs-muted">'+esc(tr('anglesHelp'))+'</p></article>';
+    const job=angleSet.job,busy=['making','reading'].includes(job?.status),hasSet=Boolean(angleSet.data?.pictures?.length);
+    const angleActions='<div class="cs-angle-actions">'+(busy?'<span class="cs-cover-making" role="status"><span class="cs-spin"></span>'+esc(tr(job.status==='reading'?'anglesReading':'anglesMaking'))+'</span>'
+      :button('angles-make',tr(hasSet?'anglesRemake':'anglesMake'),{iconName:'sparkles',disabled:readOnly})+(hasSet?button('angles-side',tr('anglesLeftOnly'),{attributes:'data-value="left"',disabled:readOnly})+button('angles-side',tr('anglesRightOnly'),{attributes:'data-value="right"',disabled:readOnly}):''))
+      +(job?.status==='failed'?'<p class="cs-muted is-bad">'+esc(job.error||tr('anglesFailed'))+'</p>':'')+(job?.status==='done'?'<p class="cs-muted">'+esc(tr('anglesDone',{count:job.made||0}))+'</p>':'')+'</div>';
+    const angles='<article class="cs-use-card cs-use-wide"><h4>'+esc(tr('anglesTitle'))+(angleSet.data?.pictures?.length?' <small>'+angleSet.data.pictures.length+'</small>':'')+'</h4>'+(angleSet.data===undefined?'<p class="cs-muted">'+esc(tr('loading'))+'</p>':angleSet.data?.pictures?.length?'<div class="cs-angle-row">'+[...angleSet.data.pictures].sort((a,b)=>a.target-b.target).map(row=>'<figure><img src="'+esc(angleUrl(row.file))+'" alt="" loading="lazy"><figcaption>'+esc(angleLabel(row))+'</figcaption></figure>').join('')+'</div>'+(angleSet.data.videos?.length?'<h4>'+esc(tr('turnVideosTitle'))+'</h4><div class="cs-angle-videos">'+angleSet.data.videos.map(row=>'<video src="'+esc(angleUrl(row.file))+'" controls muted preload="metadata"></video>').join('')+'</div>':''):'<p class="cs-muted">'+esc(tr('anglesEmpty'))+'</p>')+'<p class="cs-muted">'+esc(tr('anglesHelp'))+'</p>'+angleActions+'</article>';
     return '<section class="cs-step-view"><header class="cs-step-heading"><h3>'+esc(tr('stepVideo'))+'</h3></header><div class="cs-use-grid">'+angles+wear+go+voice+cover+places+used+'</div></section>';
   }
-  async function loadAngles(id){let data=null;try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(id),{headers:{'X-AWIW-Request':'1'}});if(response.ok){const body=await response.json();data=body?.data||body;}}catch{}
-    if(angleSet.characterId===id){angleSet.data=data;if(visible())paintResults();}}
+  async function loadAngles(id){let data=null,job=null;try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(id),{headers:{'X-AWIW-Request':'1'}});if(response.ok){const body=await response.json();data=body?.data||body;}}catch{}
+    try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(id)+'/job',{headers:{'X-AWIW-Request':'1'}});if(response.ok){const body=await response.json();job=body?.data||body;}}catch{}
+    if(angleSet.characterId!==id)return;angleSet.data=data;angleSet.job=job;if(visible())paintResults();
+    // While the videos are made (about three minutes each), it is asked again every few seconds.
+    if(['making','reading'].includes(job?.status))setTimeout(()=>{if(angleSet.characterId===id)void loadAngles(id);},5000);}
+  async function makeAngles(draft,sides){const assetId=draft.references.portrait?.assetId||draft.references.front?.assetId;if(!assetId){window.alert(tr('anglesNeedFace'));return;}
+    angleSet.job={status:'making',sides};paintResults();
+    try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(draft.id)+'/make',{method:'POST',headers:{'X-AWIW-Request':'1','Content-Type':'application/json'},body:JSON.stringify({assetId,environmentId:effectiveEnvironment(draft),name:draft.name||'',sides,language:getLocale()||''})});
+      const body=await response.json().catch(()=>null);if(!response.ok)throw new Error(body?.error?.message||tr('anglesFailed'));angleSet.job=body?.data||body;}
+    catch(error){angleSet.job={status:'failed',error:error.message};}
+    paintResults();void loadAngles(draft.id);}
   async function loadUsedIn(id){
     try{const list=(await (await fetcher('/api/canvas/boards',{headers:{'X-AWIW-Request':'1'}})).json())?.items||[],rows=[];
       for(const board of list){const data=await (await fetcher('/api/canvas/boards/'+encodeURIComponent(board.id),{headers:{'X-AWIW-Request':'1'}})).json().catch(()=>null);const cards=(data?.nodes||[]).filter(node=>node.kind==='character'&&node.characterId===id).length;if(cards)rows.push({id:board.id,name:board.name||'Canvas',cards});}
@@ -1042,6 +1055,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(name==='auto-references')return autoReferences();
     if(name==='cover-theme'){coverState.theme=node.dataset.value;paintResults();return;}
     if(name==='cover-make'){coverState.error='';try{await coverCall({theme:coverState.theme,environmentId:effectiveEnvironment(current())});coverState.running=true;coverState.made=0;paintResults();void watchCovers(current().id);}catch(error){coverState.error=error.message;paintResults();}return;}
+    if(name==='angles-make'){void makeAngles(current(),['left','right']);return;}
+    if(name==='angles-side'){void makeAngles(current(),[node.dataset.value]);return;}
     if(name==='voice-remove'){if(!window.confirm(tr('voiceRemoveAsk')))return;try{const response=await fetcher('/api/canvas/voices/'+encodeURIComponent(current().id),{method:'DELETE',headers:{'X-AWIW-Request':'1'}});if(!response.ok)throw new Error(tr('generationFailed'));delete current().voice;persist();}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}
     if(name==='place-remove'){if(!window.confirm(tr('placeRemoveAsk')))return;const draft=current(),rest=(draft.places||[]).filter(row=>row.id!==node.dataset.id);if(rest.length)draft.places=rest;else delete draft.places;persist();if(visible())paintResults();return;}
     if(name==='cover-use'){try{applyCovers(await coverCall({use:node.dataset.id||''}));await sync.loadLatest?.().catch(()=>{});}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}

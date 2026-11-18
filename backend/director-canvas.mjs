@@ -18,7 +18,7 @@ import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canva
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
-import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar } from './director-canvas-angles.mjs';
+import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
@@ -347,7 +347,7 @@ export function arrangeCanvasShorts(board) {
   // Each line of notes under a picture (what it is about, what was seen in it, which pictures its faces came from) adds about
   // fifty more: cards with three of them overlapped the row below by forty.
   const notes = node => { const value = board.results?.[node.id]; return [node.intent, value?.check?.sees].filter(Boolean).length; };
-  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 130, text: 40, audio: 20 }[node.kind] || 40) + (['image', 'video'].includes(node.kind) ? Math.max(0, notes(node) - 1) * 40 + (board.results?.[node.id]?.check?.ok === false && board.results[node.id].check.note ? 40 : 0) : 0);
+  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 165, text: 40, audio: 20 }[node.kind] || 40) + (['image', 'video'].includes(node.kind) ? Math.max(0, notes(node) - 1) * 40 + (board.results?.[node.id]?.check?.ok === false && board.results[node.id].check.note ? 40 : 0) : 0);
   const takes = node => board.nodes.filter(row => row.id !== node.id && !asideIds.has(row.id) && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   // A cut told as a montage is a joining card titled as the cut ("C3 …"): it stands in the cut's column, and the shots it
   // joins ("C3-1", "C3-2" …) stand in a montage group of their own, apart from the main flow.
@@ -714,6 +714,35 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     for (const row of picked) { const file = `${name(row.target)}.jpg`; await writeFile(join(folder, file), bytes.get(row.id)); pictures.push({ file, target: row.target, yaw: row.yaw, turn: row.turn, score: row.score, from: row.from, at: row.at }); }
     for (const [index, clip] of clips.entries()) { const file = `turn-${index + 1}.mp4`; await writeFile(join(folder, file), clip); videos.push({ file, from: cards[index].id }); }
     const set = { characterId, madeAt: stamp(), boardId: id, frames: frames.length, pictures, videos }; await writeFile(join(folder, 'set.json'), JSON.stringify(set, null, 1)); return set; }
+  // Making a character's angle set from the Character composer: their front picture on a canvas of its own ("Angles · name"),
+  // a video of them turning their head toward each side of the picture, and — when both are made — the angle set read from
+  // them. Asked again it makes both anew, or only one side ("sides": ["left"]) and keeps the other side's video.
+  const angleJobs = new Map();
+  const angleJobView = (characterId, job) => job ? { characterId, status: job.status, boardId: job.boardId, sides: job.sides, startedAt: job.startedAt, ...(job.error ? { error: job.error } : {}), ...(job.made ? { made: job.made } : {}) } : { characterId, status: 'idle' };
+  async function startAngles(characterId, body) {
+    if (!ID.test(characterId)) throw fail(400, 'Choose the character.');
+    const now = angleJobs.get(characterId); if (['making', 'reading'].includes(now?.status)) return angleJobView(characterId, now);
+    const assetId = String(body?.assetId || ''), environmentId = String(body?.environmentId || ''), name = words(String(body?.name || ''), 60).trim() || 'Character';
+    if (!ID.test(assetId)) throw fail(400, 'Choose their front picture.'); if (!ID.test(environmentId)) throw fail(400, 'Choose where the videos are made.');
+    let sides = (Array.isArray(body?.sides) && body.sides.length ? body.sides : ['left', 'right']).filter(side => ['left', 'right'].includes(side)); if (!sides.length) throw fail(400, 'Say which side.');
+    const title = `${/[\uac00-\ud7a3]/.test(String(body?.language || '')) || body?.language === 'ko' ? '각도 세트' : 'Angles'} · ${name}`;
+    let board = [...boards.values()].find(row => row.name === title && row.environmentId === environmentId); if (!board) board = owned((await create({ name: title, environmentId })).id);
+    // The side not made again keeps the video it was read from before (when that video is on this canvas; else both are made).
+    const set = await anglesOf(characterId), standingNodes = owned(board.id).nodes, kept = sides.length === 2 ? [] : (set?.videos || []).filter(row => set.boardId === board.id && standingNodes.find(node => node.id === row.from)?.title?.split(' · ').pop() === (sides[0] === 'left' ? 'right' : 'left')).map(row => row.from);
+    if (sides.length < 2 && !kept.length) sides = ['left', 'right'];
+    // Their front picture stands on that canvas once; each new pair of videos is wired from it.
+    const standing = owned(board.id).nodes.find(node => node.kind === 'image' && node.assetId === assetId), from = standing ? standing.id : 'front';
+    const ops = [...(standing ? [] : [{ op: 'add', kind: 'image', ref: 'front', title: `${name} · front`, assetId, ratio: '2:3' }]), ...sides.flatMap(side => [{ op: 'add', kind: 'video', ref: side, title: `${name} · ${side}`, prompt: turnWords(side), seconds: 6, ratio: '2:3', mute: true }, { op: 'wire', from, to: side }])];
+    const done = await apply(board.id, { ops }); const nodeIds = sides.map(side => done.refs[side]);
+    for (const nodeId of nodeIds) await run(board.id, { nodeId });
+    const job = { status: 'making', boardId: board.id, sides, nodeIds: [...nodeIds, ...kept], startedAt: stamp() }; angleJobs.set(characterId, job);
+    void (async () => { try {
+        for (;;) { await delay(4000); if (closed) return; const next = boards.get(job.boardId); if (!next) throw fail(404, 'The canvas of the angle videos is gone.');
+          const states = job.nodeIds.map(key => next.results?.[key]?.status); const failed = job.nodeIds.find(key => next.results?.[key]?.status === 'failed');
+          if (failed) throw fail(409, next.results[failed].error || 'A head-turn video could not be made.'); if (states.every(state => state === 'done')) break; }
+        job.status = 'reading'; const made = await makeAngles(job.boardId, { characterId, nodeIds: job.nodeIds }); job.made = made.pictures.length; job.status = 'done'; }
+      catch (error) { job.status = 'failed'; job.error = words(error?.message || 'The angle set could not be made.', 300); } })();
+    return angleJobView(characterId, job); }
   async function own(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
     if (typeof characterAssets !== 'function') throw fail(503, 'Characters cannot be changed from the canvas here.');
     if (!ID.test(characterId)) throw fail(400, 'Choose the character.');
@@ -1522,6 +1551,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (path === '/api/canvas/covers') return { data: await covers(method, body, query) };
     // The optional lip-sync component: how it stands, and preparing it (only when someone asks for it).
     if (path === '/api/canvas/lipsync') { if (!lipsync) throw fail(404, 'Lip sync is not available in this app.'); if (method === 'POST') { if (!plain(body) || body.prepare !== true) throw fail(400, 'Say prepare: true.'); return { data: await lipsync.prepare() }; } return { data: await lipsync.status() }; }
+    // Making a character's angle set (from the Character composer), and how it goes.
+    const angleMake = path.match(/^\/api\/canvas\/angles\/([A-Za-z0-9_-]+)\/(make|job)$/);
+    if (angleMake) { if (angleMake[2] === 'make') { if (method !== 'POST') throw fail(405, 'Use POST.'); return { status: 202, data: await startAngles(angleMake[1], body) }; }
+      return { data: angleJobView(angleMake[1], angleJobs.get(angleMake[1])) }; }
     // A character's angle set: what it holds, and each of its pictures and videos.
     const angleOf = path.match(/^\/api\/canvas\/angles\/([A-Za-z0-9_-]+)(?:\/([a-z0-9-]+\.(?:jpg|mp4)))?$/);
     if (angleOf) { const set = await anglesOf(angleOf[1]); if (!['GET', 'HEAD'].includes(method)) throw fail(405, 'Use GET.'); if (!set) throw fail(404, 'This character has no angle set yet.');

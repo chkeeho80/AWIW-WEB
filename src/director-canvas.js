@@ -113,6 +113,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (file) return { kind: file.mime.startsWith('video/') ? 'video' : file.mime.startsWith('audio/') ? 'audio' : 'image', url: `${base()}/files/${encodeURIComponent(node.fileId)}`, key: node.fileId, size: file.size };
     return opaque(node.assetId) ? { kind: node.kind, url: asset(node.assetId), thumb: asset(node.assetId, 'thumbnail'), key: node.assetId } : null; };
   // A card that only holds something (a file, a library item, a character) is not made and has no making box.
+  // Each character's angle set (their face every 15° from one side to the other): asked once per character, like the voice.
+  const angleSets = new Map();
+  function angleSetOf(characterId) { if (!characterId) return null; if (!angleSets.has(characterId)) { angleSets.set(characterId, null);
+    fetch('/api/canvas/angles/' + encodeURIComponent(characterId), { headers: { 'x-awiw-request': '1' } }).then(response => response.ok ? response.json() : null).then(body => { const set = body?.data || body; if (set?.pictures?.length) { angleSets.set(characterId, set); paint(true); } }).catch(() => {}); }
+    return angleSets.get(characterId); }
+  const angleUrl = (characterId, set, file) => `/api/canvas/angles/${encodeURIComponent(characterId)}/${encodeURIComponent(file)}?v=${encodeURIComponent(set?.madeAt || '')}`;
+  const angleName = row => row.target === 0 ? tr('faceFront0') : tr('faceAngleFrom', { a: Math.abs(row.target), side: tr(row.target < 0 ? 'faceLeft' : 'faceRight') });
   // Which characters have a voice of their own: asked once per character, and the cards are painted again when it is known.
   const voices = new Map();
   function ownVoice(characterId) { if (!characterId) return false; if (!voices.has(characterId)) { voices.set(characterId, false);
@@ -307,6 +314,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         // No words under them (they would not fit): the view, its score and whether it waits to be chosen show on hover and when opened.
         const named = tr('view_' + role) + (review ? ' · ' + tr('refReview') : Number.isFinite(score) && !making ? ' · ' + tr('refScore', { score: score.toFixed(2) }) : '');
         return `<figure class="dc-ref${review ? ' is-review' : ''}" title="${esc(named)}">${picture && !making ? `<button type="button" data-dc-action="ref-look" data-value="${esc(node.id + '|' + picture.assetId)}" aria-label="${esc(named)}"><img src="${esc(asset(picture.assetId, 'thumbnail'))}" alt="" loading="lazy" draggable="false"></button>` : `<span class="dc-ref-empty" aria-label="${esc(named)}">${making ? '<span class="dc-spin"></span>' : ''}</span>`}</figure>`; }).join('')}</div>`;
+      // Their angle set, a second row under the reference views: the pictures a face turned toward someone is drawn from.
+      const set = person ? angleSetOf(node.characterId) : null, angles = set?.pictures?.length ? `<div class="dc-refs dc-angle-refs" title="${esc(tr('angleRowHint'))}">${[...set.pictures].sort((a, b) => a.target - b.target).map(row => `<figure class="dc-ref" title="${esc(angleName(row))}"><button type="button" data-dc-action="angle-look" data-value="${esc(node.id + '|' + row.file)}" aria-label="${esc(angleName(row))}"><img src="${esc(angleUrl(node.characterId, set, row.file))}" alt="" loading="lazy" draggable="false"></button></figure>`).join('')}</div>` : '';
       // The character's own voice (kept on the character, taken by every video they speak in): heard right on their card.
       const voice = person && ownVoice(node.characterId) ? `<div class="dc-cast-voice"><span>${ICON.audio}${esc(tr('castVoice'))}</span><audio src="/api/canvas/voices/${esc(encodeURIComponent(node.characterId))}" controls preload="none"></audio></div>` : '';
       const clothes = person ? `<p class="dc-cast-wear${node.wear ? '' : ' is-none'}">${esc(node.wear ? tr('wearCaption', { wear: node.wear }) : tr('wearNone'))}</p>` : '';
@@ -321,7 +330,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const verdict = marks.length ? `<div class="dc-marks">${marks.map(([cls, text]) => `<span class="dc-mark ${cls}" title="${esc(text)}">${esc(text)}</span>`).join('')}</div>` : '';
       // What the card is to show, and what was seen in it when it was looked at: the two things it is judged by, kept on the card.
       const notes = (node.intent ? `<p class="dc-intent" title="${esc(node.intent)}"><b>${esc(tr('intentLabel'))}</b>${esc(node.intent)}</p>` : '') + (value?.check?.sees ? `<p class="dc-sees" title="${esc(value.check.sees)}"><b>${esc(tr('seesLabel'))}</b>${esc(value.check.sees)}</p>` : '');
-      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${verdict}${notes}${refs}${voice}${clothes}${more}`; }
+      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${verdict}${notes}${refs}${angles}${voice}${clothes}${more}`; }
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
   // A text card grows with its words up to a height, and scrolls inside beyond it: a script of twenty lines would otherwise
@@ -654,10 +663,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // A face candidate seen whole and large before it is chosen: choosing makes the character and starts its reference views,
   // so it is done here, after a proper look, never by a single click on the small picture on the card.
   const lookList = look => { const node = look && byId(look.nodeId); if (!node) return [];
+    if (look.angles) { const set = angleSetOf(node.characterId); return set ? [...set.pictures].sort((a, b) => a.target - b.target).map(row => ({ assetId: row.file, url: angleUrl(node.characterId, set, row.file), name: angleName(row) })) : []; }
     return look.refs ? REF_VIEWS.map(role => node.pictures?.find(item => item.view === role)).filter(Boolean) : node.casting ? s.board?.results?.[look.nodeId]?.candidates || [] : []; };
   function paintLook() { const box = host?.querySelector('[data-dc-look]'); if (!box) return; const look = s.look, faces = lookList(look), at = faces.findIndex(item => item.assetId === look?.assetId);
     if (!look || at < 0) { s.look = null; box.hidden = true; box.innerHTML = ''; return; }
     const face = faces[at], model = face.model && CAST_MODELS[face.model];
+    if (look.angles) { box.hidden = false; box.innerHTML = `<div class="dc-look-box" role="dialog" aria-modal="true" aria-label="${esc(tr('angleLookTitle'))}"><div class="dc-look-head"><span>${esc(titleOf(byId(look.nodeId)))} · <b>${esc(face.name)}</b> · ${at + 1} / ${faces.length}</span>${button('cast-look-close', '×', { cls: 'dc-ghost', title: tr('aiClose') })}</div>
+        <div class="dc-look-stage">${faces.length > 1 ? button('cast-look-move', '‹', { value: '-1', cls: 'dc-look-arrow', title: tr('castLookPrev') }) : ''}<img src="${esc(face.url)}" alt="" draggable="false">${faces.length > 1 ? button('cast-look-move', '›', { value: '1', cls: 'dc-look-arrow', title: tr('castLookNext') }) : ''}</div></div>`; return; }
     if (look.refs) { const score = s.board.results?.[look.nodeId]?.scores?.[face.view]?.filter(Number.isFinite).at(-1);
       box.hidden = false; box.innerHTML = `<div class="dc-look-box" role="dialog" aria-modal="true" aria-label="${esc(tr('refLookTitle'))}"><div class="dc-look-head"><span>${esc(titleOf(byId(look.nodeId)))} · <b>${esc(tr('view_' + face.view))}</b>${Number.isFinite(score) ? ` · ${esc(tr('refScore', { score: score.toFixed(2) }))}` : ''} · ${at + 1} / ${faces.length}</span>${button('cast-look-close', '×', { cls: 'dc-ghost', title: tr('aiClose') })}</div>
         <div class="dc-look-stage">${faces.length > 1 ? button('cast-look-move', '‹', { value: '-1', cls: 'dc-look-arrow', title: tr('castLookPrev') }) : ''}<img src="${esc(asset(face.assetId))}" alt="" draggable="false">${faces.length > 1 ? button('cast-look-move', '›', { value: '1', cls: 'dc-look-arrow', title: tr('castLookNext') }) : ''}</div></div>`; return; }
@@ -775,6 +787,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       addNode('character', at, { from, props: { casting: true, prompt: '', pictures: [], w: 300 } }); return host.querySelector('[data-dc-prompt]')?.focus({ preventScroll: true }); }
     if (name === 'cast-look') { const [nodeId, assetId] = value.split('|'); s.look = { nodeId, assetId }; return paintLook(); }
     if (name === 'cast-look-close') { s.look = null; return paintLook(); }
+    if (name === 'angle-look') { const [nodeId, file] = value.split('|'); s.look = { nodeId, assetId: file, angles: true }; return paintLook(); }
     if (name === 'ref-look') { const [nodeId, assetId] = value.split('|'); s.look = { nodeId, assetId, refs: true }; return paintLook(); }
     if (name === 'cast-look-move') { const faces = lookList(s.look), at = faces.findIndex(item => item.assetId === s.look?.assetId); if (at < 0) return;
       s.look.assetId = faces[(at + Number(value) + faces.length) % faces.length].assetId; return paintLook(); }

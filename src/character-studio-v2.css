@@ -477,3 +477,5 @@
 .character-studio .cs-angle-row figcaption { font-size:11px; text-align:center; color:var(--muted, #999); }
 .character-studio .cs-angle-videos { display:flex; gap:10px; }
 .character-studio .cs-angle-videos video { width:min(200px, 45%); border-radius:8px; background:#000; }
+.character-studio .cs-angle-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+.character-studio .cs-angle-actions .is-bad { color:#ff7a7a; }
