@@ -40,3 +40,17 @@ export function nearestAngle(pictures = [], turn = 0) {
 // What the two videos are asked to show. Said by the side of the picture, never "his left": told "first to his left" the
 // model turned him the other way. Holding the last second gives the most side-on frames.
 export const turnWords = side => `The same person from the picture, head and shoulders, in front of the same plain background, in the same soft even light. Their face stays relaxed and neutral, mouth closed, eyes open, no blinking. They start facing the camera and then very slowly and evenly turn only their head toward the ${side} side of the picture, all the way until we see their face in full profile (the nose pointing straight at the ${side} edge of the picture), and hold that profile still for the last second. They do not turn back. Their shoulders and body stay still; the camera does not move or zoom. They do not speak. Sound: silence, no music.`;
+
+// How far, and which way, a card's words turn a person's head (as a measured turn would read; 0 when they say nothing of
+// it): "in profile" nearly side-on, "turned toward …", "looks at …", "three-quarter" about forty-five degrees. Which way is
+// taken from "toward the left/right" in the sentence about them, else from where they are: whoever stands on the left and
+// turns to someone turns toward the right of the picture.
+export function expectedTurn(words, name, side = null, others = false) {
+  const text = String(words || ''), sentences = text.split(/(?<=[.!?])\s+/), about = name && /^[A-Za-z][A-Za-z0-9 .'-]*$/.test(name) ? sentences.filter(part => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(part)) : sentences;
+  const said = (about.length ? about : sentences).join(' ').toLowerCase();
+  const how = /\b(in profile|profile view|side-on|seen from the side)\b/.test(said) ? TURN_SIDE_ON * 0.93 : /\b(three-quarters?|quarter turn|turn(?:s|ed|ing)? (?:his|her|their)? ?(?:head|face)|head (?:is )?turned|turned toward|look(?:s|ing)? at|toward each other|at each other|face each other)\b/.test(said) ? TURN_SIDE_ON * 0.7 : 0;
+  if (!how) return 0;
+  const way = said.match(/\btoward(?:s)? the (left|right)\b/) || said.match(/\b(left|right) (?:of|edge of) the (?:frame|picture)\b/);
+  const sign = way ? (way[1] === 'left' ? -1 : 1) : others && side ? (side === 'left' ? 1 : -1) : 0;
+  return sign ? Math.round(sign * how * 1000) / 1000 : 0;
+}

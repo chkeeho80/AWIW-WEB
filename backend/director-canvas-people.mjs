@@ -42,7 +42,7 @@ export async function placeOne(buffer, characterId, score) {
   if (typeof score !== 'function') return null;
   const meta = await sharp(buffer).metadata(), size = { width: meta.width, height: meta.height }; if (!(size.width > 64 && size.height > 64)) return null;
   const best = await sides(buffer, size, characterId, score), found = [best.left && { side: 'left', ...best.left }, best.right && { side: 'right', ...best.right }].filter(Boolean).sort((a, b) => b.score - a.score)[0];
-  return found ? { size, side: found.side, box: found.box, score: Math.round(found.score * 100) / 100 } : null;
+  return found ? { size, side: found.side, box: found.box, score: Math.round(found.score * 100) / 100, ...(Number.isFinite(found.turn) ? { turn: found.turn } : {}) } : null;
 }
 // A selection for the picture editor: white where it may change, black elsewhere.
 // A picture cut to another shape without squeezing it: null when its shape is already that one (within 2 %), else the largest
