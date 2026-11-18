@@ -317,7 +317,12 @@ export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = f
 
 // How tall a card is on the screen, near enough to place another card clear of it.
 const SONG_STRIP = 250;
-const cardHeight = node => node.kind === 'audio' && node.mode === 'music' && node.w > 600 ? 26 + SONG_STRIP : 26 + (node.kind === 'text' ? Math.max(120, Math.ceil((node.text || '').length / 30) * 21 + 26) : node.kind === 'audio' ? 112
+// A text card as the screen draws it: 13 px type at 1.6 line height, about 13 px a Hangul syllable and 7 px other letters, in
+// the card's width less its padding, each paragraph on lines of its own — and no taller than the screen lets it grow (TEXT_TALL).
+const TEXT_TALL = 320;
+const textHeight = node => { const room = Math.max(120, (node.w || 300) - 28), lines = String(node.text || '').split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil([...line].reduce((px, ch) => px + (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u4e00-\u9fff]/.test(ch) ? 13 : 7.2), 0) / room)), 0);
+  return Math.max(120, Math.min(TEXT_TALL, Math.ceil(24 + lines * 20.8))); };
+const cardHeight = node => node.kind === 'audio' && node.mode === 'music' && node.w > 600 ? 26 + SONG_STRIP : 26 + (node.kind === 'text' ? textHeight(node) : node.kind === 'audio' ? 112
   : Math.round(node.w * (node.size ? node.size[1] / node.size[0] : node.kind === 'character' ? 16 / 9 : (CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'])[1] / (CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'])[0])));
 // A canvas laid out by the Shorts preset keeps itself in columns, whatever is added, made again or put in between:
 // the shared cards (notes, Look, the person, places, voice, music) in one column on the left; then one column for every
@@ -345,17 +350,20 @@ export function arrangeCanvasShorts(board) {
   // A card and what it held before, top to bottom from y; returns where the next card begins.
   const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + tall(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += tall(row) + gap; } return next; };
   // The shared cards in four groups, one under the other: the plan (title, cut list, Look), the people, the places, the sound.
-  const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), SHARED = korean ? ['기획', '인물', '장소', '소리'] : ['Plan', 'People', 'Places', 'Sound'];
-  const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' ? 3 : 2, parts = [[], [], [], []]; for (const node of shared) parts[part(node)].push(node);
+  const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), SHARED = korean ? ['기획', '인물', '기본 장소', '생성된 장소', '소리'] : ['Plan', 'People', 'Saved places', 'Made here', 'Sound'];
+  // The places a character keeps (pictures brought in from the library) stand apart from what this canvas made of them (the
+  // shot of both, the close shots, a place made here): one group is what the scene is built on, the other what was made from it.
+  const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' ? 4 : node.kind === 'image' && node.assetId && !(node.prompt || '').trim() ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
   // Each group is a grid, a few small cards to a row, so that the column does not run down the canvas as the references
   // grow: pictures and people three to a row, the plan and the sound two to a row. Each card keeps what it held below it.
-  const SMALL = { image: 200, character: 200, video: 200, text: 300, audio: 300 }, across = index => index === 0 || index === 3 ? 2 : 3, wide = 3 * 200 + 2 * 30;
+  const SMALL = { image: 200, character: 200, video: 200, text: 300, audio: 300 }, across = index => index === 4 ? 2 : 3, wide = 3 * 200 + 2 * 30;
   // Takes that stand under no card any more (they were moved below the shared cards the last time) are shared takes too.
   const claimed = new Set(live.flatMap(node => takes(node).map(take => take.id))), put = board.nodes.filter(node => earlier(node) && !asideIds.has(node.id) && !claimed.has(node.id)); let y = top; for (const [index, cards] of parts.entries()) { if (!cards.length) continue;
-    for (let start = 0; start < cards.length; start += across(index)) { const row = cards.slice(start, start + across(index)); let cx = left, bottom = y;
-      for (const node of row) { node.w = SMALL[node.kind] || node.w; put.push(...takes(node)); node.x = Math.round(cx); node.y = Math.round(y); bottom = Math.max(bottom, y + tall(node) + gap); cx += node.w + 30; }
-      y = bottom; }
-    y += 70; }
+    // Cards of one group go into its columns one by one, each into the column that ends highest, so that a tall card (a script,
+    // a 9:16 picture) leaves no hole beside it — a grid of rows as tall as their tallest card left the canvas half empty.
+    const count = Math.min(cards.length, across(index)), step = Math.max(...cards.map(node => SMALL[node.kind] || node.w)) + 30, ends = Array.from({ length: count }, () => y);
+    for (const node of cards) { node.w = SMALL[node.kind] || node.w; put.push(...takes(node)); const at = ends.indexOf(Math.min(...ends)); node.x = Math.round(left + at * step); node.y = Math.round(ends[at]); ends[at] += tall(node) + gap; }
+    y = Math.max(...ends) + 70; }
   y += 40;
   // What the shared cards held before stands below all of them, three to a row: a row of the grid is as tall as its cards, not
   // as what one of them was made again from (hidden takes left a wide gap in the middle of a group).
@@ -391,10 +399,10 @@ export function arrangeCanvasShorts(board) {
   // Every cut is also a group of its own (its pictures, its videos and their earlier takes), so it shows as one box that
   // can be folded; a group the person folded stays folded. Groups of cuts that are gone are taken away.
   board.groups = board.groups || [];
-  const ALL_SHARED = ['기획', '인물', '장소', '소리', 'Plan', 'People', 'Places', 'Sound'];
+  const SHARED_NAMES = [['기획', 'Plan'], ['인물', 'People'], ['기본 장소', 'Saved places', '장소', 'Places'], ['생성된 장소', 'Made here'], ['소리', 'Sound']], ALL_SHARED = SHARED_NAMES.flat();
   // (What the shared cards held before is a group of its own, below the others: inside one of them its box would lie across the next.)
   const sharedGroups = parts.map((cards, index) => { if (!cards.length) return null; const name = SHARED[index], ids = cards.map(node => node.id);
-    let group = board.groups.find(item => ALL_SHARED.indexOf(item.name) % 4 === index); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
+    let group = board.groups.find(item => SHARED_NAMES[index].includes(item.name)); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
     group.name = name; group.nodeIds = ids; return group; }).filter(Boolean);
   const mine = order.map(row => { const ids = row.cards.flatMap(node => [node.id, ...takes(node).map(take => take.id)]), name = (row.cards.find(node => node.kind === 'video') || row.cards[0]).title || 'C' + row.key.id;
     let group = board.groups.find(item => shortsCut(item.name)?.id === row.key.id); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }

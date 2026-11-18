@@ -307,7 +307,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${verdict}${notes}${refs}${voice}${clothes}${more}`; }
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
-  const growText = area => { area.style.height = 'auto'; area.style.height = Math.max(120, area.scrollHeight) + 'px'; };
+  // A text card grows with its words up to a height, and scrolls inside beyond it: a script of twenty lines would otherwise
+  // run a card a metre down the canvas and push everything after it out of place.
+  const TEXT_TALL = 320, growText = area => { area.style.height = 'auto'; const full = area.scrollHeight; area.style.height = Math.max(120, Math.min(TEXT_TALL, full)) + 'px'; area.classList.toggle('is-long', full > TEXT_TALL); };
   // Tidying: earlier takes are folded away until asked for, and a folded group stands as one small tile. Nothing is removed by either.
   let takesFor = '', takesOpen = false;
   const takesShown = () => { if (takesFor !== s.board.id) { takesFor = s.board.id; try { takesOpen = storage?.getItem('awiw.director.canvas.takes.' + takesFor) === 'shown'; } catch { takesOpen = false; } } return takesOpen; };
