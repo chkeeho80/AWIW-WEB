@@ -470,3 +470,10 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-pictures img {flex:1;min-width:0;aspect-ratio:3/4;object-fit:cover;border:1px solid var(--line);border-radius:8px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place input[type=text] {width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit;font-weight:600;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place textarea {font-size:12px;}
+/* A character's angle set and head-turn videos, in the Use step. */
+.character-studio .cs-angle-row { display:grid; grid-template-columns:repeat(11, minmax(0, 1fr)); gap:6px; }
+.character-studio .cs-angle-row figure { margin:0; display:grid; gap:3px; }
+.character-studio .cs-angle-row img { display:block; width:100%; aspect-ratio:2/3; object-fit:cover; border-radius:8px; border:1px solid var(--line, rgba(127,127,127,.25)); }
+.character-studio .cs-angle-row figcaption { font-size:11px; text-align:center; color:var(--muted, #999); }
+.character-studio .cs-angle-videos { display:flex; gap:10px; }
+.character-studio .cs-angle-videos video { width:min(200px, 45%); border-radius:8px; background:#000; }

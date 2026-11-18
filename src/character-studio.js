@@ -49,7 +49,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false,versionFocusId='',editOpening=false,home=true,pendingOpenId='',presentationEpoch=0,reviewRole='',entryInitialized=false;
   const jobWaiters=new Map(),appliedEditTokens=new Set();
   let viewStep=null;
-  let autoRun=null,reviewWithBody=false,usedIn={characterId:'',rows:null},coverState={characterId:'',theme:'normal',running:false,made:0,error:''};
+  let autoRun=null,reviewWithBody=false,usedIn={characterId:'',rows:null},angleSet={characterId:'',data:undefined},coverState={characterId:'',theme:'normal',running:false,made:0,error:''};
   let faceWay={spread:false,models:[...CHARACTER_RECIPE_IDS]},candidateRun=null,candidateLook='';
   let looking={role:'',assetId:''};const tryScores=new Map();
   const loraPresentations=new Map(),loraAttempted=new Set(),loraDetails=new Map(),loraLoads=new Map();
@@ -678,6 +678,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function useStepView(){
     const draft=currentView(),covers=[...(draft.covers||[])].reverse(),making=coverState.characterId===draft.id&&coverState.running;
     if(usedIn.characterId!==draft.id){usedIn={characterId:draft.id,rows:null};void loadUsedIn(draft.id);}
+    if(angleSet.characterId!==draft.id){angleSet={characterId:draft.id,data:undefined};void loadAngles(draft.id);}
     if(coverState.characterId!==draft.id)coverState={characterId:draft.id,theme:'normal',running:false,made:0,error:''};
     const wear='<article class="cs-use-card"><h4>'+esc(tr('wearTitle'))+'</h4><textarea rows="3" maxlength="300" data-cs-wear placeholder="'+esc(tr('wearPlaceholder'))+'"'+(readOnly?' disabled':'')+'>'+esc(draft.wear||'')+'</textarea><p class="cs-muted">'+esc(tr('wearHelp'))+'</p></article>';
     const go='<article class="cs-use-card"><h4>'+esc(tr('useNow'))+'</h4><div class="cs-use-actions"><a class="button primary" href="#director/canvas">'+icon('director-board')+'<span>'+esc(tr('useCanvas'))+'</span></a>'+button('video',tr('useVideo'),{iconName:'video',disabled:readOnly})+'<a class="button" href="#assets/characters?'+esc(new URLSearchParams({character:draft.id}).toString())+'">'+icon('arrow-up-right')+'<span>'+esc(tr('openCharacterAssets'))+'</span></a></div><p class="cs-muted">'+esc(tr('useCanvasHelp'))+'</p></article>';
@@ -688,8 +689,15 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     // Their own voice and places, kept from a canvas: every video of theirs speaks with this voice and happens in these rooms.
     const voice='<article class="cs-use-card"><h4>'+esc(tr('voiceTitle'))+'</h4>'+(draft.voice?.savedAt?'<audio controls preload="none" src="/api/canvas/voices/'+esc(encodeURIComponent(draft.id))+'?v='+esc(encodeURIComponent(draft.voice.savedAt))+'"></audio>'+(draft.voice.text?'<p class="cs-voice-text">“'+esc(draft.voice.text)+'”</p>':'')+'<div>'+button('voice-remove',tr('voiceRemove'),{iconName:'trash-2',disabled:readOnly})+'</div>':'<p class="cs-muted">'+esc(tr('voiceEmpty'))+'</p>')+'<p class="cs-muted">'+esc(tr('voiceHelp'))+'</p></article>';
     const places='<article class="cs-use-card cs-use-wide"><h4>'+esc(tr('placesTitle'))+'</h4>'+((draft.places||[]).length?'<div class="cs-place-grid">'+draft.places.map(place=>'<div class="cs-place"><div class="cs-place-pictures">'+place.pictures.map(row=>'<img src="'+esc(thumbUrl(row))+'" alt="" loading="lazy">').join('')+'</div><input type="text" maxlength="80" data-cs-place-name="'+esc(place.id)+'" value="'+esc(place.name)+'"'+(readOnly?' disabled':'')+'><textarea rows="4" maxlength="600" data-cs-place-note="'+esc(place.id)+'" placeholder="'+esc(tr('placeNotePlaceholder'))+'"'+(readOnly?' disabled':'')+'>'+esc(place.note||'')+'</textarea><div>'+button('place-remove',tr('placeRemove'),{iconName:'trash-2',attributes:'data-id="'+esc(place.id)+'"',disabled:readOnly})+'</div></div>').join('')+'</div>':'<p class="cs-muted">'+esc(tr('placesEmpty'))+'</p>')+'<p class="cs-muted">'+esc(tr('placesHelp'))+'</p></article>';
-    return '<section class="cs-step-view"><header class="cs-step-heading"><h3>'+esc(tr('stepVideo'))+'</h3></header><div class="cs-use-grid">'+wear+go+voice+cover+places+used+'</div></section>';
+    // Their angle set and the two head-turn videos it was taken from (made on a canvas): a face turned toward someone is
+    // drawn from, and checked against, the picture at its angle.
+    const angleUrl=file=>'/api/canvas/angles/'+encodeURIComponent(draft.id)+'/'+encodeURIComponent(file)+'?v='+encodeURIComponent(angleSet.data?.madeAt||'');
+    const angleLabel=row=>row.target===0?tr('angleFront'):tr(row.target<0?'angleLeft':'angleRight',{a:Math.abs(row.target)});
+    const angles='<article class="cs-use-card cs-use-wide"><h4>'+esc(tr('anglesTitle'))+(angleSet.data?.pictures?.length?' <small>'+angleSet.data.pictures.length+'</small>':'')+'</h4>'+(angleSet.data===undefined?'<p class="cs-muted">'+esc(tr('loading'))+'</p>':angleSet.data?.pictures?.length?'<div class="cs-angle-row">'+[...angleSet.data.pictures].sort((a,b)=>a.target-b.target).map(row=>'<figure><img src="'+esc(angleUrl(row.file))+'" alt="" loading="lazy"><figcaption>'+esc(angleLabel(row))+'</figcaption></figure>').join('')+'</div>'+(angleSet.data.videos?.length?'<h4>'+esc(tr('turnVideosTitle'))+'</h4><div class="cs-angle-videos">'+angleSet.data.videos.map(row=>'<video src="'+esc(angleUrl(row.file))+'" controls muted preload="metadata"></video>').join('')+'</div>':''):'<p class="cs-muted">'+esc(tr('anglesEmpty'))+'</p>')+'<p class="cs-muted">'+esc(tr('anglesHelp'))+'</p></article>';
+    return '<section class="cs-step-view"><header class="cs-step-heading"><h3>'+esc(tr('stepVideo'))+'</h3></header><div class="cs-use-grid">'+angles+wear+go+voice+cover+places+used+'</div></section>';
   }
+  async function loadAngles(id){let data=null;try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(id),{headers:{'X-AWIW-Request':'1'}});if(response.ok){const body=await response.json();data=body?.data||body;}}catch{}
+    if(angleSet.characterId===id){angleSet.data=data;if(visible())paintResults();}}
   async function loadUsedIn(id){
     try{const list=(await (await fetcher('/api/canvas/boards',{headers:{'X-AWIW-Request':'1'}})).json())?.items||[],rows=[];
       for(const board of list){const data=await (await fetcher('/api/canvas/boards/'+encodeURIComponent(board.id),{headers:{'X-AWIW-Request':'1'}})).json().catch(()=>null);const cards=(data?.nodes||[]).filter(node=>node.kind==='character'&&node.characterId===id).length;if(cards)rows.push({id:board.id,name:board.name||'Canvas',cards});}

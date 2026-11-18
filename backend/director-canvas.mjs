@@ -18,7 +18,7 @@ import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canva
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
-import { pickAngles, nearestAngle, yawOf, expectedTurn } from './director-canvas-angles.mjs';
+import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
@@ -33,7 +33,7 @@ export const CANVAS_RATIOS = { '16:9': [1344, 768], '9:16': [768, 1344], '1:1': 
 // A video may hold no more pixels than 1344 × 768: a square one is a little smaller than a square picture (1024 × 1024 was refused).
 const CANVAS_VIDEO_RATIOS = { ...CANVAS_RATIOS, '1:1': [992, 992] };
 // From this likeness on a face in a picture of two is left as it is.
-const CANVAS_FACE_FINE = 0.6, CANVAS_FACE_TAKE = 0.5;
+const CANVAS_FACE_TAKE = 0.5;
 export const CANVAS_IMAGE_RECIPE = 'krea2-turbo', CANVAS_VIDEO_RECIPE = 'fasth3-omni', CANVAS_TEXT_VIDEO_RECIPE = 'minimax-h3', CANVAS_EDIT_ENGINE = 'flux3-reference-edit';
 const SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b', WIDTHS = { text: 300, audio: 300, character: 240 };
 // What may be wired into what: a text or character takes nothing in; a sound takes words; a picture takes words, pictures, people and
@@ -176,6 +176,8 @@ export function canvasPlaceLine(song, index, from, to) { const line = Number.isI
 // What a card holds: what it made, a file put on the canvas, or something from the library.
 // What a face score was measured against: the representative (front) face, or — for a face turned away — the person turned
 // the same way, from their angle set; then turning the face back to the camera is no way to raise it.
+// The bars a score is read by: a turned face (judged against its angle) by the lower bars measured for turned faces.
+const faceBarSaid = face => { const angles = Array.isArray(face?.people) ? face.people.map(row => row.angle) : [face?.angle], bar = faceBar(Math.max(...angles.map(angle => Math.abs(Number(angle) || 0)))); return `${bar.good}+ surely the same person, ${bar.fine}–${bar.good} look closely, under ${bar.fine} drifted: make it again`; };
 const faceAgainst = face => { const rows = Array.isArray(face?.people) ? face.people.filter(row => Number.isFinite(row.angle)) : Number.isFinite(face?.angle) ? [face] : [];
   return rows.length ? `face turned the same way (${rows.map(row => `${row.name ? row.name + ': ' : ''}${Math.abs(row.angle)}° toward the ${row.angle < 0 ? 'left' : 'right'} of the picture, against the front face ${row.front}`).join('; ')}) — a turned face is judged at its own angle, so do not turn it to the camera to raise the score` : 'representative face'; };
 export function canvasMedia(board, row) {
@@ -344,8 +346,8 @@ export function arrangeCanvasShorts(board) {
   // was found when it was looked at. Measured on the canvas: a made picture stands about 120 px taller, a video about 60.
   // Each line of notes under a picture (what it is about, what was seen in it, which pictures its faces came from) adds about
   // fifty more: cards with three of them overlapped the row below by forty.
-  const notes = node => { const value = board.results?.[node.id]; return [node.intent, value?.check?.sees].filter(Boolean).length + (Array.isArray(value?.drawnFrom) && value.drawnFrom.length ? 3.4 : 0); };
-  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 130, text: 40, audio: 20 }[node.kind] || 40) + (['image', 'video'].includes(node.kind) ? Math.max(0, notes(node) - 1) * 50 + (board.results?.[node.id]?.check?.ok === false && board.results[node.id].check.note ? 90 : 0) : 0);
+  const notes = node => { const value = board.results?.[node.id]; return [node.intent, value?.check?.sees].filter(Boolean).length; };
+  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 130, text: 40, audio: 20 }[node.kind] || 40) + (['image', 'video'].includes(node.kind) ? Math.max(0, notes(node) - 1) * 40 + (board.results?.[node.id]?.check?.ok === false && board.results[node.id].check.note ? 40 : 0) : 0);
   const takes = node => board.nodes.filter(row => row.id !== node.id && !asideIds.has(row.id) && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   // A cut told as a montage is a joining card titled as the cut ("C3 …"): it stands in the cut's column, and the shots it
   // joins ("C3-1", "C3-2" …) stand in a montage group of their own, apart from the main flow.
@@ -488,7 +490,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
         ...(node.kind === 'text' || node.kind === 'character' ? {} : { state: result ? STATE[result.status] : held ? 'holds' : node.kind === 'audio' && node.mode !== 'music' && node.voiceId ? 'ready (a recorded voice: a video can use it without a line being made here)' : 'empty', ...(node.assetId ? { libraryAssetId: node.assetId } : {}), ...(result?.error ? { error: result.error } : {}), ...(result?.took ? { tookSeconds: result.took } : {}),
           ...(node.kind === 'video' && node.hold ? { hold: true } : {}), ...(node.kind === 'video' && node.ends ? { ends: true } : {}), ...(node.intent ? { intent: node.intent } : {}), ...(result?.check?.sees ? { seen: result.check.sees } : {}), ...(node.kind === 'video' && node.sing && Number.isFinite(result?.sungAt) && Math.abs(result.sungAt - node.at) > .08 ? { movedSinceMade: `made at ${result.sungAt}s of the song, now stands at ${node.at}s: its mouth follows the wrong stretch — make it again` } : {}), ...(result?.again ? { madeAgain: result.again } : {}), ...(result?.earlier ? { earlierTake: true } : {}), ...(result?.check ? { looked: result.check.ok ? 'fine' : 'off', ...(result.check.note ? { lookedNote: result.check.note } : {}) } : {}),
           ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}), ...(result?.flicker > FLICKER ? { flickers: 'measured: the brightness of a large part of the picture goes up and down from frame to frame' } : {}),
-          ...(result?.face ? { faceLikeness: Number.isFinite(result.face.score) ? `${result.face.score} (0–1 against the character's ${faceAgainst(result.face)}; 0.75+ surely the same person, 0.60–0.75 look closely, under 0.60 drifted: make it again)` : 'no face found' } : {}),
+          ...(result?.face ? { faceLikeness: Number.isFinite(result.face.score) ? `${result.face.score} (0–1 against the character's ${faceAgainst(result.face)}; ${faceBarSaid(result.face)})` : 'no face found' } : {}),
           ...(result?.sound ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}) }) }; }),
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
@@ -900,7 +902,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         return { bytes, found }; };
       let seen = await look(); const tried = [];
       const turns = [0, 0];
-      for (let turn = 0; seen?.found && turn < 4; turn += 1) { const at = [0, 1].filter(one => !(seen.found.people[one].score >= CANVAS_FACE_FINE) && turns[one] < 2).sort((one, other) => (seen.found.people[one].score ?? -1) - (seen.found.people[other].score ?? -1))[0]; if (at === undefined) break; turns[at] += 1;
+      for (let turn = 0; seen?.found && turn < 4; turn += 1) { const at = [0, 1].filter(one => !(seen.found.people[one].score >= faceBar(seen.found.people[one].angle).fine) && turns[one] < 2).sort((one, other) => (seen.found.people[one].score ?? -1) - (seen.found.people[other].score ?? -1))[0]; if (at === undefined) break; turns[at] += 1;
         const person = two[at], spot = seen.found.people[at], now = { kind: 'image', promptId, index, key: `${promptId}:${index}`, size: [seen.found.size.width, seen.found.size.height] };
         const turned = angleFor(at, spot); tookFace(person, turned); const told = withCleanSkin(`In the marked part of the picture is ${named(person)}, on the ${spot.side}. Replace the face and the hair there with those of the person in the second picture${turned ? ', who is seen there with the head turned the same way' : ''}: ${named(person)} is exactly that person - the same face (its shape, eyes, brows, nose, mouth, jaw), the same hair (its length, its cut, its colour), the same age. Keep the turn of the head, where the eyes look, the expression, the body, the clothes and the light as they are, and everything outside the marked part exactly as it is.`);
         const next = (await imageEdit.generate(env, { sourceId: await forEdit(board, now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (await boxMask(seen.found.size, spot.box)).toString('base64'), referenceSourceId: turned ? await angleSource(board, person.characterId, sets[at], turned) : await forEdit(board, person.pictures[0]), replacementPrompt: told }))?.job?.promptId;
@@ -1508,7 +1510,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       if (!plain(body) || typeof body.characterId !== 'string' || !Array.isArray(body.images) || !body.images.length || body.images.length > 8) throw fail(400, 'Give a character and up to eight pictures.');
       const images = body.images.map((row, index) => { const match = plain(row) && typeof row.dataUrl === 'string' && row.dataUrl.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/); if (!match) throw fail(400, 'Give each picture as a PNG, JPEG or WebP data URL.');
         return { id: `p${index}`, given: typeof row.id === 'string' ? row.id.slice(0, 80) : String(index), buffer: Buffer.from(match[2], 'base64') }; });
-      const scored = await faceScoreImages(body.characterId, images.map(({ id, buffer }) => ({ id, buffer })));
+      // Against one picture of their angle set instead of their representative face, when asked ("angle": its degrees).
+      const set = Number.isFinite(body.angle) ? await anglesOf(body.characterId) : null, row = set?.pictures?.find(item => item.target === body.angle);
+      if (Number.isFinite(body.angle) && !row) throw fail(404, 'This character has no picture at that angle.');
+      const scored = await faceScoreImages(body.characterId, images.map(({ id, buffer }) => ({ id, buffer })), row ? { anchor: await readFile(join(angleFolder(body.characterId), row.file)) } : {});
       return { data: { ...scored, items: (scored?.items || []).map(row => ({ ...row, id: images.find(image => image.id === row.id)?.given ?? row.id })) } }; }
     if (path === '/api/canvas/lessons') { if (method === 'POST') { if (typeof body?.add === 'string') await learn(body.add); if (Number.isInteger(body?.remove) && body.remove >= 0 && body.remove < lessonList.length) { lessonList = lessonList.filter((row, index) => index !== body.remove); await saveLessons(); } }
       return { data: { known: [...CANVAS_LESSONS_SEED], learned: lessonList, symptoms: Object.keys(CANVAS_SYMPTOMS) } }; }

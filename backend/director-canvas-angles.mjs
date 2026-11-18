@@ -54,3 +54,10 @@ export function expectedTurn(words, name, side = null, others = false) {
   const sign = way ? (way[1] === 'left' ? -1 : 1) : others && side ? (side === 'left' ? 1 : -1) : 0;
   return sign ? Math.round(sign * how * 1000) / 1000 : 0;
 }
+
+// How alike is alike enough, by how far the face is turned. Measured on Leo and Jihu (the app's face comparison, SFace):
+// the same person at the same angle (an approved reference held against the angle set) scored 0.82–0.96 facing the camera,
+// 0.55–0.65 at about thirty degrees, 0.45–0.65 from forty-five degrees on; the other of the two, at the same angles,
+// 0.60–0.62 facing the camera and 0.22–0.49 turned. So a turned face is not held to the front face's bar, and the front
+// bar is above where another man already scores. "good": surely them; "fine": them, look closely below "good".
+export const faceBar = angle => { const turned = Math.abs(Number(angle) || 0); return turned >= 40 ? { good: 0.55, fine: 0.45 } : turned >= 20 ? { good: 0.65, fine: 0.55 } : { good: 0.75, fine: 0.65 }; };

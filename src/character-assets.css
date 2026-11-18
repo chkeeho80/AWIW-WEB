@@ -240,7 +240,12 @@ body.asset-library-page .ca-navigation .asset-navigation-actions { display:flex;
 .ca-own-grid figure { margin:0; display:grid; gap:6px; align-content:start; }
 .ca-own-pictures { display:flex; gap:4px; }
 .ca-own-pictures a { flex:1; min-width:0; }
-.ca-own-angles { margin-top:10px; }
+.ca-own-angles { margin-top:4px; }
+.ca-angle-videos-title { margin:12px 0 6px; font-size:12px; }
+.ca-profile-voice { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:8px 0; }
+.ca-profile-voice .ca-profile-label { font-size:12px; font-weight:600; }
+.ca-profile-voice audio { height:32px; width:min(320px, 100%); }
+.ca-profile-voice .ca-hint { margin:0; }
 .ca-angle-row { display:grid; grid-template-columns:repeat(11, minmax(0, 1fr)); gap:6px; }
 .ca-angle-row figure { margin:0; display:grid; gap:4px; }
 .ca-angle-row img { display:block; width:100%; aspect-ratio:2/3; object-fit:cover; border:1px solid var(--line, var(--library-line)); border-radius:8px; }

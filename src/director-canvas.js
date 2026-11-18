@@ -262,20 +262,23 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // How alike the face in a made picture is to its character's representative face (0–1): green from .75, amber from .6.
   // The pictures the faces were taken from: the front picture, or the person turned that way (their angle set). A line in
   // the card under the picture, like what was seen in it — the head of the card keeps only the short face score.
-  function facesFrom(value) {
-    if (value?.status !== 'done' || !Array.isArray(value.drawnFrom) || !value.drawnFrom.length) return '';
-    // Shown as the pictures themselves, like the cards wired in: what the face was drawn from can be held against the face.
-    const label = row => `${row.name} · ${Number.isFinite(row.angle) ? tr('faceAngleFrom', { a: Math.abs(row.angle), side: tr(row.angle < 0 ? 'faceLeft' : 'faceRight') }) : tr('faceFront0')}`;
+  // The pictures the faces of a made picture were drawn from — the front picture, or the person turned that way (their angle
+  // set). They were handed to the picture editor like any reference, so they are shown with the references of the card.
+  function faceRefs(value) {
+    if (value?.status !== 'done' || !Array.isArray(value.drawnFrom)) return [];
     // (Results made before the picture itself was noted carry only the name and the angle: found from the character card.)
     const person = row => s.board.nodes.find(node => node.kind === 'character' && node.title === row.name);
-    const filled = row => row.file || row.assetId ? row : Number.isFinite(row.angle) ? { ...row, characterId: person(row)?.characterId, file: row.angle === 0 ? 'front.jpg' : `${row.angle < 0 ? 'left' : 'right'}-${Math.abs(row.angle)}.jpg` } : { ...row, assetId: person(row)?.pictures?.[0]?.assetId };
-    const src = raw => { const row = filled(raw); return row.file && row.characterId ? `/api/canvas/angles/${encodeURIComponent(row.characterId)}/${encodeURIComponent(row.file)}?v=${encodeURIComponent(row.madeAt || '')}` : row.assetId ? asset(row.assetId, 'thumbnail') : ''; };
-    return `<div class="dc-facefrom" title="${esc(tr('faceFromHint'))}"><b>${esc(tr('faceFromLabel'))}</b><div class="dc-facefrom-row">${value.drawnFrom.map(row => `<figure>${src(row) ? `<img src="${esc(src(row))}" alt="" loading="lazy" draggable="false">` : ''}<figcaption>${esc(label(row))}</figcaption></figure>`).join('')}</div></div>`; }
+    return value.drawnFrom.map(raw => { const row = raw.file || raw.assetId ? raw : Number.isFinite(raw.angle) ? { ...raw, characterId: person(raw)?.characterId, file: raw.angle === 0 ? 'front.jpg' : `${raw.angle < 0 ? 'left' : 'right'}-${Math.abs(raw.angle)}.jpg` } : { ...raw, assetId: person(raw)?.pictures?.[0]?.assetId };
+      const src = row.file && row.characterId ? `/api/canvas/angles/${encodeURIComponent(row.characterId)}/${encodeURIComponent(row.file)}?v=${encodeURIComponent(row.madeAt || '')}` : row.assetId ? asset(row.assetId, 'thumbnail') : '';
+      const label = `${row.name} · ${Number.isFinite(row.angle) ? tr('faceAngleFrom', { a: Math.abs(row.angle), side: tr(row.angle < 0 ? 'faceLeft' : 'faceRight') }) : tr('faceFront0')}`;
+      return { src, label, angle: row.angle }; }); }
+  // How alike is alike enough, by how far the face is turned (the same bars as the app's: measured on Leo and Jihu).
+  const faceBar = angle => { const turned = Math.abs(Number(angle) || 0); return turned >= 40 ? { good: 0.55, fine: 0.45 } : turned >= 20 ? { good: 0.65, fine: 0.55 } : { good: 0.75, fine: 0.65 }; };
   function likenessBadge(value) { return likenessFace(value); }
   function likenessFace(value) {
     const face = value?.status === 'done' ? value.face : null; if (!face) return '';
     if (!Number.isFinite(face.score)) return `<span class="dc-face dc-face-none" title="${esc(tr('faceNoneHint'))}">${esc(tr('faceNone'))}</span>`;
-    const level = face.score >= 0.75 ? 'good' : face.score >= 0.6 ? 'mid' : 'low';
+    const bar = faceBar(Array.isArray(face.people) ? Math.max(...face.people.map(row => Math.abs(Number(row.angle) || 0))) : face.angle), level = face.score >= bar.good ? 'good' : face.score >= bar.fine ? 'mid' : 'low';
     // Judged against the person turned the same way: which angle, and what the front face alone would have said.
     const turned = '';
     return `<span class="dc-face dc-face-${level}" title="${esc(tr('face', { n: face.score.toFixed(2) }))} — ${esc(tr('faceHint'))}${Number.isFinite(face.angle) ? esc(' ' + tr('faceAngle', { a: Math.abs(face.angle), side: tr(face.angle < 0 ? 'faceLeft' : 'faceRight') }) + '.') : ''}${Number.isFinite(face.front) ? esc(' ' + tr('faceFront', { n: face.front.toFixed(2) })) : ''}">${esc(tr('face', { n: face.score.toFixed(2) }))}${turned}</span>`;
@@ -315,9 +318,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // Where in its song a video sits is part of what the card is, made or not.
       if (node.kind === 'video' && Number.isFinite(node.at)) marks.unshift(['is-soft', tr(node.sing ? 'markSongSing' : 'markSong', { at: clock(node.at) })]);
       { const cast = inheritedCast(node); if (cast.length === 1) marks.push(['is-soft', tr('castTaken', { name: titleOf(cast[0]) })]); else if (cast.length > 1) marks.push(['is-soft', tr('castTaken', { name: cast.map(titleOf).join(', ') })]); }
-      const verdict = marks.length ? `<div class="dc-marks">${marks.map(([cls, text]) => `<span class="dc-mark ${cls}">${esc(text)}</span>`).join('')}</div>` : '';
+      const verdict = marks.length ? `<div class="dc-marks">${marks.map(([cls, text]) => `<span class="dc-mark ${cls}" title="${esc(text)}">${esc(text)}</span>`).join('')}</div>` : '';
       // What the card is to show, and what was seen in it when it was looked at: the two things it is judged by, kept on the card.
-      const notes = (node.intent ? `<p class="dc-intent" title="${esc(node.intent)}"><b>${esc(tr('intentLabel'))}</b>${esc(node.intent)}</p>` : '') + (value?.check?.sees ? `<p class="dc-sees" title="${esc(value.check.sees)}"><b>${esc(tr('seesLabel'))}</b>${esc(value.check.sees)}</p>` : '') + facesFrom(value);
+      const notes = (node.intent ? `<p class="dc-intent" title="${esc(node.intent)}"><b>${esc(tr('intentLabel'))}</b>${esc(node.intent)}</p>` : '') + (value?.check?.sees ? `<p class="dc-sees" title="${esc(value.check.sees)}"><b>${esc(tr('seesLabel'))}</b>${esc(value.check.sees)}</p>` : '');
       body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${verdict}${notes}${refs}${voice}${clothes}${more}`; }
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
@@ -408,7 +411,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const name = `<label class="dc-wear"><span>${esc(tr('nameLabel'))}</span><input class="dc-line" data-dc-name maxlength="120" value="${esc(node.title || '')}" placeholder="${esc(tr(node.casting ? 'namePlaceholderCast' : 'nameLabel'))}"></label>`;
       if (!node.casting) return `${name}${wear}<p class="dc-note">${esc(tr('wearNote'))}</p>${node.about ? `<p class="dc-note dc-about"><b>${esc(tr('aboutLabel'))}</b>${esc(node.about)}</p>` : ''}`;
       return `${name}<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr('promptCast'))}"${node.characterId ? ' readonly' : ''}>${esc(node.prompt || '')}</textarea>${wear}<div class="dc-cast-models"><span>${esc(tr('castWay'))}</span><select class="dc-select" data-dc-field="castWay" aria-label="${esc(tr('castWay'))}">${option('one', tr('castWayOne'), node.spread ? 'many' : 'one')}${option('many', tr('castWayMany'), node.spread ? 'many' : 'one')}</select>${node.spread ? Object.entries(CAST_MODELS).map(([id, label]) => { const on = !node.models?.length || node.models.includes(id); return `<button type="button" class="dc-cast-model-pick${on ? ' is-on' : ''}" data-dc-action="cast-model" data-value="${esc(node.id + '|' + id)}" aria-pressed="${on}">${esc(label)}</button>`; }).join('') : `<select class="dc-select" data-dc-field="castModel" aria-label="${esc(tr('castModels'))}">${Object.entries(CAST_MODELS).map(([id, label]) => option(id, label, node.models?.[0] || 'z-image-turbo')).join('')}</select>`}</div><p class="dc-note">${esc(tr(node.characterId ? 'castNoteMore' : 'castNote'))}</p>${failed}<div class="dc-bar-row"><span class="dc-grow"></span>${busy ? run : button('run', tr(node.characterId ? 'castMore' : 'castRun'), { icon: ICON.run, cls: 'dc-run', value: node.id })}</div>`; }
-    const top = `<div class="dc-chips">${chips}${button('add-input', tr('reference'), { icon: '+', cls: 'dc-ghost', value: node.id })}</div>`;
+    // The faces' own pictures (front, or the angle they were drawn at), after the wired references: what each face was taken from.
+    const faceChips = faceRefs(value).map(row => `<span class="dc-chip is-face" title="${esc(tr('faceChip', { what: row.label }))}">${row.src ? `<img src="${esc(row.src)}" alt="">` : ICON.character}<b>${Number.isFinite(row.angle) && row.angle !== 0 ? `${Math.abs(row.angle)}°` : esc(tr('faceFrontShort'))}</b></span>`).join('');
+    const top = `<div class="dc-chips">${chips}${faceChips}${button('add-input', tr('reference'), { icon: '+', cls: 'dc-ghost', value: node.id })}</div>`;
     if (node.kind === 'audio') { const music = node.mode === 'music';
       return `${top}<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(music ? 'promptMusic' : 'promptVoice'))}">${esc(node.prompt || '')}</textarea>`
         + (music ? `<textarea class="dc-prompt dc-lyrics" data-dc-lyrics rows="3" placeholder="${esc(tr('lyrics'))}">${esc(node.lyrics || '')}</textarea>` : '') + failed
@@ -466,7 +471,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
     const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && (!holds(node) || node.kind === 'character') && !s.ai?.cardIds.includes(node.id);
     if (!show) { bar.hidden = true; barKey = ''; return; }
-    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, value?.face?.score, node.ratio, node.recipeId, node.models, node.spread, node.seconds, node.start, node.mode, node.engine, node.pace, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.ends, node.skip, node.move, node.mute, node.tight, node.close, (s.board.wires || []).filter(wire => wire.from === node.id).map(wire => wire.to).join(), node.inherit, node.view, value?.earlier, node.titled, node.subtitled, s.symptoms?.id === node.id ? [...s.symptoms.ids].join() : '', keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video')]);
+    const value = result(node), key = JSON.stringify([node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, value?.face?.score, JSON.stringify(value?.drawnFrom || null), node.ratio, node.recipeId, node.models, node.spread, node.seconds, node.start, node.mode, node.engine, node.pace, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.ends, node.skip, node.move, node.mute, node.tight, node.close, (s.board.wires || []).filter(wire => wire.from === node.id).map(wire => wire.to).join(), node.inherit, node.view, value?.earlier, node.titled, node.subtitled, s.symptoms?.id === node.id ? [...s.symptoms.ids].join() : '', keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video')]);
     if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; }
   function paintTools() { const tool = host?.querySelector('[data-dc-tool]'); if (!tool) return;
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
