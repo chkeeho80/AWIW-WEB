@@ -129,7 +129,7 @@ export function cleanCanvasLayout(body, files = {}) {
       // A picture card can be told not to take a face from the picture it is made from (see canvasInheritedCast).
       if (row.kind === 'image' && row.inherit === false) node.inherit = false;
       // A close picture of one person, cut out of the picture of several it is wired from (see makePicture).
-      if (row.kind === 'image' && row.close === true) node.close = true;
+      if (row.kind === 'image' && row.close === true) node.close = true; if (row.kind === 'image' && row.redraw === true) node.redraw = true;
       // Which of a character's reference views a card is made with, when someone has said so (else it is read from the words).
       if (typeof row.view === 'string' && CANVAS_FACE_VIEWS.includes(row.view)) node.view = row.view;
       if (row.kind === 'video') { node.seconds = Math.round(within(row.seconds, 2, 15, 5)); node.start = row.start === false ? false : true; if (row.hold === true) node.hold = true;
@@ -560,7 +560,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         if (op.op === 'add') { if (!KINDS.has(op.kind)) throw step(index, 'choose text, image, video, audio or character.'); if (next.nodes.length >= LIMITS.nodes) throw step(index, 'the canvas holds the most cards it can (2000).');
           const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
           // A character card comes with its pictures, a library card with its asset: whoever takes the step has looked them up.
-          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'keep']) if (op[key] !== undefined) node[key] = op[key];
+          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'keep']) if (op[key] !== undefined) node[key] = op[key];
           // A file already brought onto this canvas can be put on a card by a step too, as by hand.
           if (typeof op.fileId === 'string' && next.files?.[op.fileId] && ['image', 'video', 'audio'].includes(op.kind)) node.fileId = op.fileId;
           // On a canvas laid out by a preset, a picture or video made without a ratio takes the preset's (a short is 9:16 throughout).
@@ -577,7 +577,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           if (typeof op.ref === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(op.ref)) refs[op.ref] = node.id; added.push(node.id); }
         else if (op.op === 'wire') wireUp(index, find(index, op.from), find(index, op.to));
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
-          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'keep', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
+          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'keep', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id); next.nodes = next.nodes.filter(item => item.id !== node.id); next.wires = next.wires.filter(wire => wire.from !== node.id && wire.to !== node.id); }
         else if (op.op === 'unwire') { const from = find(index, op.from), to = find(index, op.to); next.wires = next.wires.filter(wire => !(wire.from === from.id && wire.to === to.id)); }
         // An earlier take is taken back: what it made and what the card it was a take of made change places. (The words stay: the
@@ -914,6 +914,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const whole = pictures[0].assetId ? await readAsset(pictures[0].assetId) : await bytesOf(board, pictures[0]), where = Buffer.isBuffer(whole) ? await placeOne(whole, people[0].characterId, faceScoreImages).catch(() => null) : null, closeFace = where ? await faceFrom(people[0], where.turn ?? 0) : null;
       if (!where) throw fail(409, `${people[0].name} was not found in the wired picture. A close picture is cut out of a picture this person is in.`);
       const target = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['9:16'], part = await closeOn(whole, where.size, where.box, target);
+      // Cut out and enlarged only — nothing in it is drawn again. Drawn again (only to make it sharp), the face changed with it:
+      // Jihu, 0.76 in the shot of both, came out 0.46 and turned further; Leo came out frowning. ("redraw": true still draws it.)
+      if (node.redraw !== true) { const sharp = (await import('sharp')).default, crisp = await sharp(part).sharpen({ sigma: 0.8 }).png().toBuffer(), saved = await keepFile(board.id, crisp, 'image/png', `${node.title || 'Close'}.png`);
+        tookFace(people[0], null); return { kind: 'image', fileId: saved.fileId, cut: true }; }
       const source = sourceId(await imageEdit.source(env, { imageDataUrl: 'data:image/png;base64,' + part.toString('base64'), name: 'Canvas close picture.png' }));
       const told = withCleanSkin(`The same picture, the same framing and everything in it: the same place behind, the same light, the pose, the clothes${prompt ? '' : ' and the expression'}. Change nothing of these. Render it sharp and in full detail, as a photograph taken from this close. ${named(people[0])} is exactly the person in the second picture: the same face, the same hair (its length, its cut, its colour). Nobody else, and no part of anyone else, is in the frame: where a hand, an arm or a shoulder of someone else reaches in at an edge, there is only the place.${prompt ? `\n\nAnd: ${prompt}` : ''}`);
       const began = (await imageEdit.generate(env, { sourceId: source, operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(target[0], target[1]).toString('base64'), referenceSourceId: closeFace.id, replacementPrompt: told + turnedSaid(people[0], closeFace.row) }))?.job?.promptId;
@@ -1360,7 +1364,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     await update(job.boardId, next => { noted(next, job); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'done', ...made, ...(again ? { again } : {}), took: Math.round((Date.now() - started) / 1000), at: stamp() }; });
     // A picture made with one character is held against that character's representative face (the Character menu's face
     // comparison), so a face that drifted away is seen on the card before anything is made from it.
-    if (request.node.kind === 'image' && request.castIds.length === 1 && typeof faceScoreImages === 'function' && made.promptId) await likeness(job.boardId, job.nodeId, request.castIds[0], made).catch(() => {});
+    if (request.node.kind === 'image' && request.castIds.length === 1 && typeof faceScoreImages === 'function' && (made.promptId || made.fileId)) await likeness(job.boardId, job.nodeId, request.castIds[0], made).catch(() => {});
     // A song that was just made is put on the clock at once: whoever cuts pictures to it needs its length, bars and lines.
     if (request.node.kind === 'audio' && request.node.mode === 'music') await measure(job.boardId, job.nodeId, job.controller.signal).catch(() => {});
   }
@@ -1378,14 +1382,14 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   }
   // How alike the face in a made picture is to the character's representative face: { score, faces } on its result, or nothing.
   async function likeness(boardId, nodeId, characterId, made) {
-    const bytes = await readOutput(owned(boardId).environmentId, made.promptId, made.index ?? 0); if (!Buffer.isBuffer(bytes)) return;
+    const board = owned(boardId), bytes = made.fileId ? await readFile(filePath(board, made.fileId)).catch(() => null) : await readOutput(board.environmentId, made.promptId, made.index ?? 0); if (!Buffer.isBuffer(bytes)) return;
     const row = (await faceScoreImages(characterId, [{ id: nodeId, buffer: bytes }]))?.items?.[0];
     let face = row?.status === 'ready' && Number.isFinite(row.score) ? { score: Math.round(row.score * 100) / 100, faces: row.faceCount || 0 } : row?.status === 'no-face' || row?.faceCount === 0 ? { score: null, faces: 0 } : null;
     // A face turned away is held against the person turned the same way (their angle set), not against their front face.
     const set = face && Number.isFinite(face.score) && Math.abs(row.turn ?? 0) >= ANGLE_FROM ? await anglesOf(characterId) : null, angle = set?.pictures?.length ? nearestAngle(set.pictures, row.turn) : null;
     if (angle) { const turned = (await faceScoreImages(characterId, [{ id: nodeId, buffer: bytes }], { anchor: await readFile(join(angleFolder(characterId), angle.file)) }).catch(() => null))?.items?.[0];
       if (turned?.status === 'ready' && Number.isFinite(turned.score)) face = { ...face, front: face.score, score: Math.round(turned.score * 100) / 100, angle: angle.target }; }
-    if (face) await update(boardId, next => { const value = next.results[nodeId]; if (value?.status === 'done' && value.promptId === made.promptId) value.face = face; });
+    if (face) await update(boardId, next => { const value = next.results[nodeId]; if (value?.status === 'done' && (made.fileId ? value.fileId === made.fileId : value.promptId === made.promptId)) value.face = face; });
   }
   async function run(id, body) {
     let nodeId = plain(body) && body.nodeId; const cast = owned(id).nodes.find(row => row.id === nodeId);
