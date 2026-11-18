@@ -260,17 +260,20 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
 
   // --- cards ------------------------------------------------------------------
   // How alike the face in a made picture is to its character's representative face (0–1): green from .75, amber from .6.
-  function likenessBadge(value) {
-    // The pictures the faces were taken from: the front picture, or the person turned that way (their angle set).
-    const from = value?.status === 'done' && Array.isArray(value.drawnFrom) && value.drawnFrom.length ? `<span class="dc-face dc-face-from" title="${esc(tr('faceFromHint'))}">${esc(tr('faceFrom', { list: value.drawnFrom.map(row => `${row.name} ${Number.isFinite(row.angle) ? tr('faceAngleFrom', { a: Math.abs(row.angle), side: tr(row.angle < 0 ? 'faceLeft' : 'faceRight') }) : tr('faceFront0')}`).join(', ') }))}</span>` : '';
-    return from + likenessFace(value); }
+  // The pictures the faces were taken from: the front picture, or the person turned that way (their angle set). A line in
+  // the card under the picture, like what was seen in it — the head of the card keeps only the short face score.
+  function facesFrom(value) {
+    if (value?.status !== 'done' || !Array.isArray(value.drawnFrom) || !value.drawnFrom.length) return '';
+    const list = value.drawnFrom.map(row => `${row.name} ${Number.isFinite(row.angle) ? tr('faceAngleFrom', { a: Math.abs(row.angle), side: tr(row.angle < 0 ? 'faceLeft' : 'faceRight') }) : tr('faceFront0')}`).join(', ');
+    return `<p class="dc-sees" title="${esc(tr('faceFromHint'))}"><b>${esc(tr('faceFromLabel'))}</b>${esc(list)}</p>`; }
+  function likenessBadge(value) { return likenessFace(value); }
   function likenessFace(value) {
     const face = value?.status === 'done' ? value.face : null; if (!face) return '';
     if (!Number.isFinite(face.score)) return `<span class="dc-face dc-face-none" title="${esc(tr('faceNoneHint'))}">${esc(tr('faceNone'))}</span>`;
     const level = face.score >= 0.75 ? 'good' : face.score >= 0.6 ? 'mid' : 'low';
     // Judged against the person turned the same way: which angle, and what the front face alone would have said.
-    const turned = Number.isFinite(face.angle) ? ` · ${esc(tr('faceAngle', { a: Math.abs(face.angle), side: tr(face.angle < 0 ? 'faceLeft' : 'faceRight') }))}` : '';
-    return `<span class="dc-face dc-face-${level}" title="${esc(tr('faceHint'))}${Number.isFinite(face.front) ? esc(' ' + tr('faceFront', { n: face.front.toFixed(2) })) : ''}">${esc(tr('face', { n: face.score.toFixed(2) }))}${turned}</span>`;
+    const turned = Number.isFinite(face.angle) ? ` · ${face.angle < 0 ? '◂' : '▸'}${Math.abs(face.angle)}°` : '';
+    return `<span class="dc-face dc-face-${level}" title="${esc(tr('faceHint'))}${Number.isFinite(face.angle) ? esc(' ' + tr('faceAngle', { a: Math.abs(face.angle), side: tr(face.angle < 0 ? 'faceLeft' : 'faceRight') }) + '.') : ''}${Number.isFinite(face.front) ? esc(' ' + tr('faceFront', { n: face.front.toFixed(2) })) : ''}">${esc(tr('face', { n: face.score.toFixed(2) }))}${turned}</span>`;
   }
   function nodeInner(node, single) {
     const shown = node.kind === 'text' ? null : media(node), value = result(node), size = node.size || shown?.size;
@@ -309,7 +312,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       { const cast = inheritedCast(node); if (cast.length === 1) marks.push(['is-soft', tr('castTaken', { name: titleOf(cast[0]) })]); else if (cast.length > 1) marks.push(['is-soft', tr('castTaken', { name: cast.map(titleOf).join(', ') })]); }
       const verdict = marks.length ? `<div class="dc-marks">${marks.map(([cls, text]) => `<span class="dc-mark ${cls}">${esc(text)}</span>`).join('')}</div>` : '';
       // What the card is to show, and what was seen in it when it was looked at: the two things it is judged by, kept on the card.
-      const notes = (node.intent ? `<p class="dc-intent" title="${esc(node.intent)}"><b>${esc(tr('intentLabel'))}</b>${esc(node.intent)}</p>` : '') + (value?.check?.sees ? `<p class="dc-sees" title="${esc(value.check.sees)}"><b>${esc(tr('seesLabel'))}</b>${esc(value.check.sees)}</p>` : '');
+      const notes = (node.intent ? `<p class="dc-intent" title="${esc(node.intent)}"><b>${esc(tr('intentLabel'))}</b>${esc(node.intent)}</p>` : '') + (value?.check?.sees ? `<p class="dc-sees" title="${esc(value.check.sees)}"><b>${esc(tr('seesLabel'))}</b>${esc(value.check.sees)}</p>` : '') + facesFrom(value);
       body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${verdict}${notes}${refs}${voice}${clothes}${more}`; }
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
@@ -327,7 +330,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const node of s.board.nodes) { keep.add(node.id); let el = els.get(node.id);
       if (!el) { el = doc().createElement('div'); el.dataset.id = node.id; holder.append(el); els.set(node.id, el); }
       const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
-      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, value?.face?.score, node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, (value?.views || []).length, (node.pictures || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, node.kind === 'character' && ownVoice(node.characterId), value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, value?.cut, node.at, node.sing, node.intent, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).map(line => [line.from, line.to]), cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
+      const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, value?.face?.score, value?.face?.angle, JSON.stringify(value?.drawnFrom || null), node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, (value?.views || []).length, (node.pictures || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, node.kind === 'character' && ownVoice(node.characterId), value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, value?.cut, node.at, node.sing, node.intent, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).map(line => [line.from, line.to]), cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
       // The card takes its place and width first: a text is measured at the width it is really shown at.
       el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
       el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px'; el.hidden = tucked(node);
