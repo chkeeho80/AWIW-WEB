@@ -20,7 +20,7 @@ import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
 import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
-import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld } from './director-canvas-measure.mjs';
+import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
@@ -1185,11 +1185,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       // A take that flickers is taken once more, like one that begins elsewhere; the steadier of the two is kept.
       const flicker = await flickers(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, job.controller.signal);
       const speakers = said.length && people.length > 1 && lines.length === said.length ? await whoSpeaks(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, own, lines, people, said, job.controller.signal) : null;
-      takes.push({ promptId, index, sound, off, flicker, ...(speakers ? { speakers } : {}) }); if (fine(takes.at(-1))) break;
+      const mouth = node.mute === true && Number(node.keep) > 0 && people.length === 1 ? await mouthOpens(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, people[0].characterId, job.controller.signal) : null;
+      takes.push({ promptId, index, sound, off, flicker, ...(speakers ? { speakers } : {}), ...(mouth ? { mouth: { moves: mouth.moves, talkFrom: mouth.talkFrom, seconds: mouth.seconds } } : {}) }); if (fine(takes.at(-1))) break;
     }
     const best = takes.reduce((a, b) => rank(b) > rank(a) ? b : a);
     // (Where in the song a sung video was made: moved afterwards, its mouth follows another stretch.)
-    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(sung ? { sungAt: node.at } : {}), ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(best.speakers ? { speakers: best.speakers } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
+    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(sung ? { sungAt: node.at } : {}), ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(best.speakers ? { speakers: best.speakers } : {}), ...(best.mouth ? { mouth: best.mouth } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
   }
   // --- songs: a music card that holds a song is put on the clock once, so that videos can be cut to it -----------------
   const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
@@ -1266,6 +1267,19 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const height = Math.max(2, Math.round(360 * clip.height / clip.width / 2) * 2), video = await grayFrames(ffmpeg, input, { fps: 10, width: 360, height, signal });
       const rows = speakersHeld(linesSpoken(mouthMotion(video, faces, row.size), 10, timed.lines.slice(0, lines.length).map(line => ({ from: line.start, to: line.end }))), said);
       return { speakers: rows.map((one, index) => ({ ...one, text: lines[index], meantName: people[one.meant]?.name, byNames: one.by.map(at => Number.isInteger(at) ? people[at].name : null) })) }; })).speakers;
+    } catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; }
+  }
+  // When a silent face first moves its mouth as if to speak: the face of the first moment, the motion round its mouth frame
+  // by frame (beyond what the head moves), smoothed over three frames. A reaction is kept up to there: a video model gives a
+  // silent face a voice after a few seconds, and a keep guessed beforehand cut a grin off before it landed.
+  async function mouthOpens(board, item, characterId, signal) {
+    if (typeof faceScoreImages !== 'function' || !characterId) return null;
+    try { return (await fromVideo(board, item, 'first.png', async (ffmpeg, input, output) => {
+      const clip = await probeClip(ffmpeg, input, { signal }); await runFfmpeg(ffmpeg, ['-y', '-i', input, '-frames:v', '1', output], { signal });
+      const row = (await faceScoreImages(characterId, [{ id: 'first', buffer: await readFile(output) }]))?.items?.[0], face = facesOf(row?.faces)[0]; if (!face || !Array.isArray(row?.size)) return { opens: null };
+      const height = Math.max(2, Math.round(360 * clip.height / clip.width / 2) * 2), video = await grayFrames(ffmpeg, input, { fps: 10, width: 360, height, signal }), motion = mouthMotion(video, [face], row.size)[0];
+      const smooth = motion.map((_, index) => (motion[index - 1] || 0) / 3 + motion[index] / 3 + (motion[index + 1] || 0) / 3);
+      return { opens: { ...mouthTimeline(smooth, 10), seconds: Math.round(clip.seconds * 10) / 10, motion: smooth.map(value => Math.round(value * 10) / 10) } }; })).opens;
     } catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; }
   }
   // Null when it cannot be heard (no transcriber ready): the video is then used unchecked.
@@ -1678,6 +1692,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       if (result?.status !== 'done' || result.kind !== 'video') throw fail(409, 'Measure a made video.');
       const request = canvasRequest(board, card), own = request.words || request.prompt, lines = spokenLines(own), people = request.people, said = people.length > 1 ? lineSpeakers(own, people.map(person => person.name)) : [];
       const item = result.fileId ? { kind: 'video', fileId: result.fileId, key: result.fileId } : { kind: 'video', promptId: result.promptId, index: result.index, key: `${result.promptId}:${result.index}` };
+      if (body?.mouth === true) return { data: { opens: await mouthOpens(board, item, people[0]?.characterId) } };
       return { data: { lines, speakers: said.length === lines.length ? await whoSpeaks(board, item, own, lines, people, said) : null } }; }
     if (id && action === 'cast' && method === 'POST') return { data: await cast(id, body) };
     if (id && action === 'files' && method === 'POST') return { status: 201, data: await upload(id, body) };

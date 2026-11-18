@@ -50,3 +50,15 @@ export function speakersHeld(rows, meant) {
     const wrong = row.halves.some((half, part) => half && Number.isInteger(want) && by[part] !== want && half[by[part]] >= 2 * (half[want] || 0) && half[by[part]] >= 0.6);
     return { ...row, meant: want, by, ok: !wrong }; });
 }
+
+// Where a silent face's mouth moves, from its smoothed motion (fps values a second): the single movements (a grin coming,
+// a breath) as [from, to, peak], and where repeated small movements like syllables begin — three peaks or more within a
+// second — which is where a face starts to talk. A grin is one rise; speech goes up and down.
+export function mouthTimeline(smooth, fps = 10, bar = 1.5) {
+  const moves = []; let start = null, peak = 0;
+  smooth.forEach((value, index) => { if (value > bar) { if (start === null) { start = index; peak = 0; } peak = Math.max(peak, value); } else if (start !== null) { moves.push([start / fps, index / fps, Math.round(peak * 10) / 10]); start = null; } });
+  if (start !== null) moves.push([start / fps, smooth.length / fps, Math.round(peak * 10) / 10]);
+  const peaks = smooth.map((value, index) => index > 0 && index + 1 < smooth.length && value > bar && value >= smooth[index - 1] && value > smooth[index + 1] ? index : -1).filter(index => index >= 0);
+  let talkFrom = null; for (const [at, index] of peaks.entries()) { if (index < fps) continue; const within = peaks.slice(at).filter(other => other - index <= fps); if (within.length >= 3) { talkFrom = Math.round(index / fps * 10) / 10; break; } }
+  return { moves: moves.map(([from, to, top]) => [Math.round(from * 10) / 10, Math.round(to * 10) / 10, top]), talkFrom };
+}
