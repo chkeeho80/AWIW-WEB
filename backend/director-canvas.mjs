@@ -70,6 +70,7 @@ const ASKS_FOR_SKIN = /\b(dirt|dirty|grime|grimy|mud|muddy|acne|pimples?|freckle
 // Every pass of the picture editor redraws the whole picture, and a person put in one pass at a time came out with oily,
 // blotchy skin and grain that grew with each pass (and once standing inside the island). Said on every pass that puts a person in.
 export const KEPT_CLEAN = '\n\nKeep the picture as clean and sharp as the picture being changed: the same colours, contrast and light; skin matte, with no oily shine, specks, grain or noise. A person behind a counter or table stands behind it: its near edge passes in front of their body, and no part of the body goes into or through it.';
+export const canvasCutBox = cut => { if (!cut || typeof cut !== 'object') return null; const [x, y, w, h] = ['x', 'y', 'w', 'h'].map(key => Number(cut[key])); return [x, y, w, h].every(Number.isFinite) && x >= 0 && y >= 0 && w > 0.05 && h > 0.05 && x + w <= 1.001 && y + h <= 1.001 ? { x, y, w, h } : null; };
 export const withCleanSkin = words => ASKS_FOR_SKIN.test(String(words || '')) ? words : `${words}\n\n${CLEAN_SKIN}`;
 
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -569,7 +570,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         if (op.op === 'add') { if (!KINDS.has(op.kind)) throw step(index, 'choose text, image, video, audio or character.'); if (next.nodes.length >= LIMITS.nodes) throw step(index, 'the canvas holds the most cards it can (2000).');
           const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
           // A character card comes with its pictures, a library card with its asset: whoever takes the step has looked them up.
-          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'keep']) if (op[key] !== undefined) node[key] = op[key];
+          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'keep', 'cut']) if (op[key] !== undefined) node[key] = op[key];
           // A file already brought onto this canvas can be put on a card by a step too, as by hand.
           if (typeof op.fileId === 'string' && next.files?.[op.fileId] && ['image', 'video', 'audio'].includes(op.kind)) node.fileId = op.fileId;
           // On a canvas laid out by a preset, a picture or video made without a ratio takes the preset's (a short is 9:16 throughout).
@@ -586,7 +587,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           if (typeof op.ref === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(op.ref)) refs[op.ref] = node.id; added.push(node.id); }
         else if (op.op === 'wire') wireUp(index, find(index, op.from), find(index, op.to));
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
-          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'keep', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
+          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'keep', 'cut', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id); next.nodes = next.nodes.filter(item => item.id !== node.id); next.wires = next.wires.filter(wire => wire.from !== node.id && wire.to !== node.id); }
         else if (op.op === 'unwire') { const from = find(index, op.from), to = find(index, op.to); next.wires = next.wires.filter(wire => !(wire.from === from.id && wire.to === to.id)); }
         // An earlier take is taken back: what it made and what the card it was a take of made change places. (The words stay: the
@@ -919,6 +920,17 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // the room, in other light, and a cut from the shot of both to the shot of one shows another kitchen behind them. So the
     // picture of both is cut to where that person is, made as large as the card, and only drawn sharp — with their face.
     const named = person => /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(person.name) ? person.name : 'this person';
+    // A nearer view of a place OUT OF its picture: "cut" {x, y, w, h} (parts of the wired picture's width and height, 0 to 1)
+    // is cut out, made as large as the card and only drawn sharp. Nothing is drawn again, so the light, the colours and the
+    // furniture stay exactly those of the picture; made anew from words, a place at another angle lost its windows and its
+    // morning light, and made again from the picture it kept the picture's far view.
+    if (canvasCutBox(node.cut) && pictures.length) {
+      const whole = pictures[0].assetId ? await readAsset(pictures[0].assetId) : await bytesOf(board, pictures[0]); if (!Buffer.isBuffer(whole)) throw fail(409, 'The wired picture could not be read.');
+      const sharp = (await import('sharp')).default, meta = await sharp(whole).metadata(), box = canvasCutBox(node.cut), target = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['9:16'];
+      const left = Math.round(box.x * meta.width), top = Math.round(box.y * meta.height), width = Math.max(16, Math.min(meta.width - left, Math.round(box.w * meta.width))), height = Math.max(16, Math.min(meta.height - top, Math.round(box.h * meta.height)));
+      const crisp = await sharp(whole).extract({ left, top, width, height }).resize(target[0], target[1], { fit: 'cover', position: 'centre', kernel: 'lanczos3' }).sharpen({ sigma: 0.8 }).png().toBuffer(), saved = await keepFile(board.id, crisp, 'image/png', `${node.title || 'Cut'}.png`);
+      return { kind: 'image', fileId: saved.fileId, cut: true };
+    }
     if (node.close === true && pictures.length && people.length === 1 && people[0].characterId && people[0].pictures.length && typeof faceScoreImages === 'function') {
       const whole = pictures[0].assetId ? await readAsset(pictures[0].assetId) : await bytesOf(board, pictures[0]), where = Buffer.isBuffer(whole) ? await placeOne(whole, people[0].characterId, faceScoreImages).catch(() => null) : null, closeFace = where ? await faceFrom(people[0], where.turn ?? 0) : null;
       if (!where) throw fail(409, `${people[0].name} was not found in the wired picture. A close picture is cut out of a picture this person is in.`);
@@ -1357,7 +1369,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (job.lip) return lipMake(job);
     await freshCast(job.boardId);
     const board = owned(job.boardId), request = canvasRequest(board, job.nodeId), started = Date.now();
-    if (!request.prompt && !['join', 'motion'].includes(request.node.mode)) throw fail(409, 'Write what this card should make.');
+    if (!request.prompt && !['join', 'motion'].includes(request.node.mode) && !(request.node.kind === 'image' && canvasCutBox(request.node.cut))) throw fail(409, 'Write what this card should make.');
     // A card wired into this one that is still waiting its turn will be made: this one goes to the back of the line and waits
     // for it, instead of failing because it was asked for first (a close shot asked for before the shot of both it is cut from).
     if (request.waiting) { const wired = board.wires.filter(wire => wire.to === job.nodeId).map(wire => wire.from);
