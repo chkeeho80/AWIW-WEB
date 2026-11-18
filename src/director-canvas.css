@@ -347,7 +347,7 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-pulse-clock { margin-left:auto; color:var(--dc-mute, rgb(255 255 255 / .55)); font-variant-numeric:tabular-nums; }
 .dc-pulse-dot { width:8px; height:8px; border-radius:50%; background:var(--dc-accent); animation:dc-pulse-beat 1.4s ease-in-out infinite; }
 .dc-pulse-step { color:var(--dc-mute, rgb(255 255 255 / .62)); }
-.dc-pulse-said { max-height:7.5em; overflow:hidden; padding:7px 9px; border-radius:10px 10px 10px 3px; background:var(--dc-accent-soft); }
+.dc-pulse-said { max-height:9.5em; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:7px 9px; border-radius:10px 10px 10px 3px; background:var(--dc-accent-soft); white-space:pre-wrap; }
 .dc-pulse-card { display:flex; align-items:center; gap:8px; width:100%; padding:6px 8px; border:1px solid var(--dc-line); border-radius:9px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
 .dc-pulse-card:hover { border-color:var(--dc-accent); }
 .dc-pulse-bar { position:relative; flex:0 0 46px; height:4px; overflow:hidden; border-radius:2px; background:var(--dc-line); }
