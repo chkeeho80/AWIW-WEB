@@ -206,6 +206,8 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     if (typeof scenePrompt !== 'string' || scenePrompt.length > 4000) throw fail(400, 'Describe the scene in up to 4000 characters.');
     if (body.referenceSourceId !== undefined && (typeof body.referenceSourceId !== 'string' || !body.referenceSourceId)) throw fail(400, 'Choose an uploaded reference image.');
     if (body.referenceSourceId && (engine === 'native-inpaint' || body.operation === 'remove')) throw Object.assign(fail(409, 'Use Reference edit to make a change with a reference image.'), { code: 'reference_unsupported' });
+    if (body.moreReferenceSourceIds !== undefined && (!Array.isArray(body.moreReferenceSourceIds) || body.moreReferenceSourceIds.length > 3 || body.moreReferenceSourceIds.some(id => typeof id !== 'string' || !id)
+      || engine !== 'flux3-reference-edit' || !body.referenceSourceId)) throw fail(400, 'More reference images are only for FLUX.3 reference edit, up to three, after the first.');
     if (Boolean(body.maskId) === Boolean(body.maskDataUrl)) throw fail(400, 'Provide one selection mask for this image.');
     const regionControls = normalizeEditRegionOptions(body), structureGuide = normalizeStructureGuide(body.structureGuide);
     const controlStrength = body.controlStrength === undefined ? 1 : body.controlStrength;
@@ -225,6 +227,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       throw Object.assign(fail(409, 'Extract the structure guide again for the current image and thresholds.'), { code: 'structure_guide_stale' });
     }
     const reference = body.referenceSourceId ? await assets.read(environmentId, body.referenceSourceId, 'source') : null;
+    const moreReferences = []; for (const id of body.moreReferenceSourceIds || []) moreReferences.push(await assets.read(environmentId, id, 'source'));
     const inspected = await inspect(environmentId); requireCapability(inspected, 'editing');
     const selectedCapability = inspected.capabilities.editing[engine === 'flux3-reference-edit' ? 'flux3ReferenceEdit' : engine === 'native-inpaint' ? 'nativeInpaint' : 'referenceEdit'];
     if (!selectedCapability?.available) throw Object.assign(fail(409, selectedCapability?.reason || 'The selected editing engine is unavailable.'),
@@ -260,7 +263,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       ...(generationOptions ? { ...generationOptions, wholeFrame: true } : {}),
       replacementPrompt: instruction.replacementPrompt, scenePrompt: instruction.scenePrompt,
       ...(instruction.promptPreparation ? { promptPreparation: instruction.promptPreparation } : {}),
-      ...(reference ? { referenceFile: 'awiw_edits/reference.png' } : {}),
+      ...(reference ? { referenceFile: 'awiw_edits/reference.png' } : {}), ...(moreReferences.length ? { moreReferenceFiles: moreReferences.map((row, index) => `awiw_edits/reference-${index + 2}.png`) } : {}),
       ...(directorOpeningComposition ? { directorOpeningCompositionRequest: body } : {}),
       structureGuide, ...(preparedGuide ? { guideFile: 'awiw_edits/guide.png' } : {}), controlStrength, ...regionControls,
       seed, steps, filenamePrefix: `${characterOutput?.folder || GENERATION_OUTPUT_FOLDERS.edit}/Edit-${randomUUID()}` };
@@ -272,8 +275,9 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const cropFile = await upload(inspected.environment, region.cropBuffer, binding);
     const maskFile = await upload(inspected.environment, region.maskBuffer, binding);
     const referenceFile = reference ? await upload(inspected.environment, reference.buffer, binding) : '';
+    const moreReferenceFiles = []; for (const row of moreReferences) moreReferenceFiles.push(await upload(inspected.environment, row.buffer, binding));
     const guideFile = preparedGuide ? await upload(inspected.environment, await sharp(preparedGuide.buffer).extract({ left: region.crop.x, top: region.crop.y, width: region.crop.width, height: region.crop.height }).png().toBuffer(), binding) : '';
-    const prepared = rememberSettings(compileEditWorkflow({ ...options, sourceFile, cropFile, maskFile, referenceFile, guideFile }), {
+    const prepared = rememberSettings(compileEditWorkflow({ ...options, sourceFile, cropFile, maskFile, referenceFile, ...(moreReferenceFiles.length ? { moreReferenceFiles } : {}), guideFile }), {
       sourceId: body.sourceId, sourceDigest: original.digest, maskId: mask.id, effectiveMaskId: effectiveMask.id, ...(characterOutput ? { characterOutput } : {}),
       ...(reference ? { referenceSourceId: reference.id, referenceDigest: reference.digest } : {}),
       ...(preparedGuide ? { structureGuide: { ...structureGuide, guideId: preparedGuide.id, sourceId: original.id } } : {}) });

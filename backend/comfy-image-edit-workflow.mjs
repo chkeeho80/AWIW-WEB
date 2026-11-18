@@ -365,7 +365,7 @@ export function compileStructureGuideWorkflow({ schemas, sourceFile, mode = 'can
 }
 
 export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, maskFile, crop, operation,
-  replacementPrompt = '', scenePrompt = '', referenceFile = '', selectionBounds, promptPreparation, engine = 'reference-edit', seed,
+  replacementPrompt = '', scenePrompt = '', referenceFile = '', moreReferenceFiles = [], selectionBounds, promptPreparation, engine = 'reference-edit', seed,
   directorOpeningCompositionRequest, generationMode, width, height, mossSettings, outputSize, loras, wholeFrame = false,
   structureGuide = null, guideFile = '', controlStrength = 1,
   maskExpansion = 3, feather = 1, contextPadding = null,
@@ -452,6 +452,8 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     ...(directorOpeningComposition ? { sceneComposition: { version: 1, mode: 'director-opening-full-scene' } } : {}),
     ...(promptPreparation ? { promptPreparation: structuredClone(promptPreparation) } : {}),
     ...(referenceFile ? { referenceFile: relativePath(referenceFile, 'Reference image') } : {}),
+    // FLUX.3 takes more than one picture to take from: the same person from the side as well as from the front.
+    ...(flux3 && referenceFile && moreReferenceFiles.length ? { moreReferenceFiles: moreReferenceFiles.slice(0, 3).map((file, index) => relativePath(file, `Reference image ${index + 2}`)) } : {}),
     ...(selectionBounds ? { selectionBounds: Object.fromEntries(['x', 'y', 'width', 'height'].map(key => [key, selectionBounds[key]])) } : {}), seed, steps,
     filenamePrefix: relativePath(filenamePrefix, 'Output prefix') };
   const workflow = workflowBuilder(schemas, { name: operation === 'remove' ? 'Remove selected area' : operation === 'add' ? 'Add content to selected area' : 'Modify selected area', recipeId: native ? QWEN_UNION_RECIPE : flux3 ? FLUX3_EDIT_RECIPE : EDIT_RECIPE, settings, kind: 'image-edit' });
@@ -481,7 +483,8 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     const positive = workflow.add('CLIPTextEncode', { clip: textClip, text: instruction }, 'Describe the edited scene');
     const negative = workflow.add('ConditioningZeroOut', { conditioning: positive() });
     encoded = workflow.add('ReferenceMultiLatent', { positive: positive(), negative: negative(), vae: vae(),
-      resolution: 'resize', 'resolution.megapixels': 1, 'images.image0': reference(), ...(targetReference ? { 'images.image1': targetReference() } : {}) });
+      resolution: 'resize', 'resolution.megapixels': 1, 'images.image0': reference(), ...(targetReference ? { 'images.image1': targetReference() } : {}),
+      ...Object.fromEntries((settings.moreReferenceFiles || []).map((file, index) => [`images.image${index + 2}`, workflow.add('LoadImage', { image: file }, `Desired content reference ${index + 2}`)()])) });
   } else {
     const instruction = imageEditInstruction(settings, { directorOpeningCompositionRequest });
     encoded = workflow.add('TextEncodeQwenImage21', { clip: clip(), prompt: instruction, negative_prompt: '', resolution: 1024,
