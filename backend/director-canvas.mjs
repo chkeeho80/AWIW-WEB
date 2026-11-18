@@ -699,12 +699,18 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const names = (await readdir(folder)).filter(name => /^f\d{4}\.jpg$/.test(name)).sort();
       return Promise.all(names.map(async (name, index) => ({ at: Math.round(index / fps * 100) / 100, bytes: await readFile(join(folder, name)) }))); }
     finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); } }
-  async function shutEyes(pictures) { if (typeof ai?.think !== 'function' || !pictures.length) return [];
-    try { const sharp = (await import('sharp')).default, small = await Promise.all(pictures.map(bytes => sharp(bytes).resize({ width: 320 }).jpeg({ quality: 82 }).toBuffer()));
-      const text = await ai.think({ provider: 'claude', model: '', reasoning: 'low', prompt: `You see ${small.length} pictures of one person's face, numbered 1 to ${small.length} in the order given. For each, are BOTH eyes clearly open? A picture where the eyes are closed, half closed or mid-blink is "shut". Reply with ONE JSON object and nothing else: {"shut": [the numbers of the shut pictures]} (an empty list when every picture has open eyes).`,
-        attachments: small.map((bytes, index) => ({ id: 'face-' + (index + 1), kind: 'image', mime: 'image/jpeg', name: `face-${index + 1}.jpg`, size: bytes.length, bytes, sha256: createHash('sha256').update(bytes).digest('hex') })) });
-      const found = JSON.parse(String(text || '').match(/\{[\s\S]*\}/)?.[0] || '{}'); return (Array.isArray(found.shut) ? found.shut : []).map(Number).filter(number => Number.isInteger(number) && number >= 1 && number <= small.length).map(number => number - 1); }
-    catch { return []; } }
+  // What the last look at the eyes came to (shown with the angle set, so a look that did not happen is seen).
+  let eyeCheck = null;
+  async function shutEyes(pictures) { if (typeof ai?.think !== 'function' || !pictures.length) { eyeCheck = { at: stamp(), error: 'No AI to look at the eyes.' }; return []; }
+    // One picture of all of them, numbered (the AI takes six pictures at most): six to a row, each 256 wide.
+    try { const sharp = (await import('sharp')).default, side = 256, tall = 384, across = Math.min(6, pictures.length), rows = Math.ceil(pictures.length / across);
+      const tiles = await Promise.all(pictures.map(async (bytes, index) => ({ input: await sharp(bytes).resize({ width: side, height: tall, fit: 'cover', position: 'top' }).composite([{ input: Buffer.from(`<svg width="${side}" height="44"><rect width="54" height="44" fill="black" opacity="0.7"/><text x="10" y="32" font-size="30" font-family="sans-serif" fill="yellow">${index + 1}</text></svg>`), top: 0, left: 0 }]).jpeg({ quality: 85 }).toBuffer(), left: (index % across) * side, top: Math.floor(index / across) * tall })));
+      const sheet = await sharp({ create: { width: across * side, height: rows * tall, channels: 3, background: '#111111' } }).composite(tiles).jpeg({ quality: 85 }).toBuffer(), small = pictures;
+      const text = await ai.think({ provider: 'claude', model: '', reasoning: 'low', prompt: `The picture shows ${pictures.length} pictures of one person's face side by side, each numbered in its top-left corner (1 to ${pictures.length}, left to right, then the next row). For each, are BOTH eyes clearly open? A face whose eyes are closed, half closed or caught mid-blink is "shut". Reply with ONE JSON object and nothing else: {"shut": [the numbers of the shut faces]} (an empty list when every face has open eyes).`,
+        attachments: [{ id: 'faces', kind: 'image', mime: 'image/jpeg', name: 'faces.jpg', size: sheet.length, bytes: sheet, sha256: createHash('sha256').update(sheet).digest('hex') }] });
+      const found = JSON.parse(String(text || '').match(/\{[\s\S]*\}/)?.[0] || '{}'), shut = (Array.isArray(found.shut) ? found.shut : []).map(Number).filter(number => Number.isInteger(number) && number >= 1 && number <= small.length).map(number => number - 1);
+      eyeCheck = { at: stamp(), looked: small.length, shut: shut.map(at => at + 1), said: words(String(text || ''), 300) }; return shut; }
+    catch (error) { eyeCheck = { at: stamp(), error: words(error?.message || 'The eyes could not be looked at.', 300) }; return []; } }
   async function makeAngles(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
     if (!ID.test(characterId)) throw fail(400, 'Choose the character.'); if (typeof faceScoreImages !== 'function') throw fail(503, 'Face comparison is not available.');
     const cards = (Array.isArray(body?.nodeIds) ? body.nodeIds : []).slice(0, 4).map(key => board.nodes.find(row => row.id === key));
@@ -714,17 +720,19 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       for (const shot of await framesOf(board, item)) { const key = `v${index}f${frames.length}`; bytes.set(key, shot.bytes); frames.push({ id: key, from: node.id, at: shot.at }); } }
     for (let at = 0; at < frames.length; at += 8) { const part = frames.slice(at, at + 8), scored = await faceScoreImages(characterId, part.map(row => ({ id: row.id, buffer: bytes.get(row.id) })));
       for (const row of scored?.items || []) { const frame = frames.find(item => item.id === row.id); if (frame) Object.assign(frame, { status: row.status, score: row.score, turn: row.turn, ...(Number.isFinite(row.eyes) ? { eyes: row.eyes } : {}) }); } }
-    let picked = pickAngles(frames);
+    let picked = pickAngles(frames); eyeCheck = null;
     // Told not to blink, the person still blinks: the AI that is signed in looks at the chosen frames (it tells a closed eye
     // far better than any measure of the picture), and a frame with shut eyes gives its angle to the next best (twice at most).
-    for (let round = 0; round < 2 && picked.length; round += 1) { const shut = await shutEyes(picked.map(row => bytes.get(row.id))); if (!shut.length) break;
-      for (const at of shut) { const frame = frames.find(row => row.id === picked[at]?.id); if (frame) frame.status = 'eyes-shut'; } picked = pickAngles(frames); }
+    // A blink lasts a few frames: the frames just around a shut one (within 0.4 s of it in the same video) go with it.
+    for (let round = 0; round < 3 && picked.length; round += 1) { const shut = await shutEyes(picked.map(row => bytes.get(row.id))); if (!shut.length) break;
+      for (const at of shut) { const frame = frames.find(row => row.id === picked[at]?.id); if (!frame) continue; for (const row of frames) if (row.from === frame.from && Math.abs(row.at - frame.at) <= 0.4) row.status = 'eyes-shut'; }
+      picked = pickAngles(frames); }
     if (picked.length < 3) throw fail(409, 'Too few angles of this face could be read from these videos. Make them again, turning the head further.');
     const folder = angleFolder(characterId); await rm(folder, { recursive: true, force: true }); await mkdir(folder, { recursive: true });
     const name = target => target === 0 ? 'front' : `${target < 0 ? 'left' : 'right'}-${Math.abs(target)}`, pictures = [], videos = [];
     for (const row of picked) { const file = `${name(row.target)}.jpg`; await writeFile(join(folder, file), bytes.get(row.id)); pictures.push({ file, target: row.target, yaw: row.yaw, turn: row.turn, score: row.score, from: row.from, at: row.at, ...(row.near ? { near: true } : {}) }); }
     for (const [index, clip] of clips.entries()) { const file = `turn-${index + 1}.mp4`; await writeFile(join(folder, file), clip); videos.push({ file, from: cards[index].id }); }
-    const set = { characterId, madeAt: stamp(), boardId: id, frames: frames.length, pictures, videos }; await writeFile(join(folder, 'set.json'), JSON.stringify(set, null, 1)); return set; }
+    const set = { characterId, madeAt: stamp(), boardId: id, frames: frames.length, pictures, videos, ...(eyeCheck ? { eyes: eyeCheck } : {}) }; await writeFile(join(folder, 'set.json'), JSON.stringify(set, null, 1)); return set; }
   // Making a character's angle set from the Character composer: their front picture on a canvas of its own ("Angles · name"),
   // a video of them turning their head toward each side of the picture, and — when both are made — the angle set read from
   // them. Asked again it makes both anew, or only one side ("sides": ["left"]) and keeps the other side's video.
