@@ -55,6 +55,37 @@ function Get-AwiwReleaseRepairMessage([string]$reason, [string]$logPath) {
     return $message
 }
 
+# The app runs under a copy of its Node.js named AWIW.exe and described as "AWIW", so it shows by that name in Task Manager
+# (it showed as "Node.js JavaScript Runtime" among every other node process, and could not be told apart to end it). The
+# copy lives in the app's own runtime folder and is made again when that Node.js changes; if anything about it fails, the
+# app runs under the Node.js it was found with, as before.
+function Get-AwiwBrandedNode([string]$node, [string]$runtimePath, [string]$workspace) {
+    try {
+        $source = Get-Item -LiteralPath $node
+        $branded = Join-Path $runtimePath 'AWIW.exe'
+        $stamp = Join-Path $runtimePath 'AWIW.exe.source'
+        $want = '{0}|{1}|{2}' -f $source.FullName, $source.Length, $source.LastWriteTimeUtc.Ticks
+        $have = if (Test-Path -LiteralPath $stamp -PathType Leaf) { (Get-Content -LiteralPath $stamp -Raw).Trim() } else { '' }
+        if (-not (Test-Path -LiteralPath $branded -PathType Leaf) -or $have -ne $want) {
+            $fresh = Join-Path $runtimePath ('AWIW-' + [guid]::NewGuid().ToString('N') + '.exe')
+            Copy-Item -LiteralPath $source.FullName -Destination $fresh -Force
+            $rcedit = Join-Path $workspace 'resources\rcedit\rcedit-x64.exe'
+            if (Test-Path -LiteralPath $rcedit -PathType Leaf) {
+                $edit = Start-Process -FilePath $rcedit -ArgumentList ('"' + $fresh + '" --set-version-string FileDescription AWIW --set-version-string ProductName AWIW --set-version-string InternalName AWIW --set-version-string OriginalFilename AWIW.exe') -WindowStyle Hidden -Wait -PassThru
+                if ($edit.ExitCode -ne 0) { throw 'rcedit failed' }
+            }
+            Move-Item -LiteralPath $fresh -Destination $branded -Force
+            Set-Content -LiteralPath $stamp -Value $want -Encoding UTF8
+        }
+        $check = Start-Process -FilePath $branded -ArgumentList '--version' -WindowStyle Hidden -Wait -PassThru
+        if ($check.ExitCode -ne 0) { throw 'AWIW.exe did not run' }
+        return $branded
+    } catch {
+        if ($fresh -and (Test-Path -LiteralPath $fresh)) { Remove-Item -LiteralPath $fresh -Force -ErrorAction SilentlyContinue }
+        return $node
+    }
+}
+
 function Get-AwiwLaunchNode([string]$workspace, [string]$logPath) {
     Send-AwiwLaunchProgress 'node' 'running' 'Checking the app-owned runtime'
     $manifestPath = Join-Path $workspace 'release-manifest.json'
@@ -262,6 +293,7 @@ function Start-AwiwApplication([switch]$CreateShortcutOnly, [switch]$NoBrowser, 
         Send-AwiwLaunchProgress 'dependencies' 'complete'
         Send-AwiwLaunchProgress 'app' 'running'
 
+        $node = Get-AwiwBrandedNode $node $logPath $workspace
         $arguments = Quote-Argument (Join-Path $launcherScriptRoot 'run-awiw.mjs')
         if ($NoBrowser) { $arguments += ' --no-browser' }
         $launchOut = Join-Path $logPath ('launch-' + $PID + '.out.log')
