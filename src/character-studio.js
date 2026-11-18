@@ -702,7 +702,9 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   }
   async function loadAngles(id){let data=null,job=null;try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(id),{headers:{'X-AWIW-Request':'1'}});if(response.ok){const body=await response.json();data=body?.data||body;}}catch{}
     try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(id)+'/job',{headers:{'X-AWIW-Request':'1'}});if(response.ok){const body=await response.json();job=body?.data||body;}}catch{}
-    if(angleSet.characterId!==id)return;angleSet.data=data;angleSet.job=job;if(visible())paintResults();
+    // Painted again only when something changed: asked every few seconds while the videos are made, a repaint each time made the page flash.
+    if(angleSet.characterId!==id)return;const before=JSON.stringify([angleSet.data?.madeAt||null,angleSet.job?.status||null,angleSet.job?.error||null]),after=JSON.stringify([data?.madeAt||null,job?.status||null,job?.error||null]);
+    angleSet.data=data;angleSet.job=job;if(before!==after&&visible())paintResults();
     // While the videos are made (about three minutes each), it is asked again every few seconds.
     if(['making','reading'].includes(job?.status))setTimeout(()=>{if(angleSet.characterId===id)void loadAngles(id);},5000);}
   async function makeAngles(draft,sides){const assetId=draft.references.portrait?.assetId||draft.references.front?.assetId;if(!assetId){window.alert(tr('anglesNeedFace'));return;}
