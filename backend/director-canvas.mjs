@@ -1206,7 +1206,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     await freshCast(job.boardId);
     const board = owned(job.boardId), request = canvasRequest(board, job.nodeId), started = Date.now();
     if (!request.prompt && !['join', 'motion'].includes(request.node.mode)) throw fail(409, 'Write what this card should make.');
-    if (request.waiting) throw fail(409, 'A card wired into this one has nothing in it yet. Make or fill that card first.');
+    // A card wired into this one that is still waiting its turn will be made: this one goes to the back of the line and waits
+    // for it, instead of failing because it was asked for first (a close shot asked for before the shot of both it is cut from).
+    if (request.waiting) { const wired = board.wires.filter(wire => wire.to === job.nodeId).map(wire => wire.from);
+      if ((job.requeued || 0) < 4 && queue.some(row => row.boardId === job.boardId && wired.includes(row.nodeId))) throw Object.assign(fail(409, 'Waiting for a card wired into it.'), { code: 'canvas_requeue' });
+      throw fail(409, 'A card wired into this one has nothing in it yet. Make or fill that card first.'); }
     request.words = request.prompt; if (request.clothes && !['join', 'motion'].includes(request.node.mode)) request.prompt += '\n\n' + request.clothes;
     const again = board.results[job.nodeId]?.again;
     await update(job.boardId, next => { next.results[job.nodeId] = { status: 'running', startedAt: job.startedAt, ...(again ? { again } : {}) }; });
@@ -1230,7 +1234,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       try { for (let tries = 0; ; tries += 1) { try { await make(active); break; }
           catch (error) { if (!ENGINE_STARTING.test(error?.message || '') || Date.now() - born > 6 * 60000 || tries >= 16 || active.controller.signal.aborted || closed) throw error;
             try { await delay(Math.min(15000, pollMs * 10), undefined, { signal: active.controller.signal }); } catch { throw fail(499, 'Stopped.', 'canvas_stopped'); } } } }
-      catch (error) { if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, job); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
+      catch (error) { if (error?.code === 'canvas_requeue' && !closed) queue.push({ ...job, requeued: (job.requeued || 0) + 1 }); else if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, job); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
       finally { active = null; }
     }
   }

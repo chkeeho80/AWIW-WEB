@@ -231,8 +231,12 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       if (result.status !== 'done') { told.push(`${label(node)} (${node.kind}): NOT made — ${result.error || 'it did not finish'}.`); continue; }
       if (node.kind === 'audio') { told.push(`${label(node)} (sound): made. You cannot hear it.`); continue; }
       let line = `${label(node)} (${node.kind}): `;
-      const long = node.kind === 'video' && node.mode !== 'join' && (node.seconds || 5) >= 5;
-      const picture = shownNow.length < 6 ? await shown(await quiet(() => node.kind === 'video' ? readStrip(board, node, long ? [0, 0.5] : [0, 1]) : readPicture(board, node), null), entry) : null;
+      // A video of which the joined film uses only a part (its first seconds, "keep"; or after skipped frames, "skip") is shown
+      // as that part only: a reaction take was thrown away for a grin in its last second that the film never shows.
+      const span = node.kind === 'video' && node.mode !== 'join' && (Number(node.keep) > 0 || Number.isInteger(node.skip) && node.skip > 0) ? (() => { const made = (Number(result.seconds) || Number(node.seconds) || 5) + 1.2, from = Math.min(0.8, (Number(node.skip) || 0) / 24 / made); return [from, Math.min(1, Number(node.keep) > 0 ? from + Number(node.keep) / made : 1)]; })() : null;
+      const long = node.kind === 'video' && node.mode !== 'join' && !span && (node.seconds || 5) >= 5;
+      const picture = shownNow.length < 6 ? await shown(await quiet(() => node.kind === 'video' ? readStrip(board, node, span || (long ? [0, 0.5] : [0, 1])) : readPicture(board, node), null), entry) : null;
+      if (picture && span) line += `(only the part the film uses — ${Number(node.keep) > 0 ? `its first ${node.keep} seconds` : 'after its skipped first frames'} — is shown; judge only that part, what comes after it is never seen) `;
       if (picture) { shownNow.push({ label: label(node), ...picture });
         const rest = long && shownNow.length < 6 ? await shown(await quiet(() => readStrip(board, node, [0.5, 1]), null), entry) : null; if (rest) shownNow.push({ label: label(node), ...rest });
         line += node.kind !== 'video' ? `Image ${shownNow.length}.` : rest ? `Images ${shownNow.length - 1} and ${shownNow.length} show twelve moments of it in order — six from its first half, then six from its second; each picture reads left to right, then the next row. Look at every one: a person, a hand or a thing that changes, doubles or bends between two moments is a fault of the take.`
@@ -413,7 +417,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // a change that is not made shows nothing, and "the limit is reached" is no answer to a new direction.
       // Videos are not: they are made only when the person asks for them, and a video is long to make.
       if (['shorts', 'drama'].includes(owned(id).preset?.id)) { const rewired = new Set(plan.ops.filter(op => op.op === 'wire' || op.op === 'unwire').map(op => done.refs[op.to] || op.to));
-        for (const nodeId of new Set([...plan.changed.map(row => row.id), ...rewired])) { const node = owned(id).nodes.find(row => row.id === nodeId), state = owned(id).results[nodeId]?.status; if (spent()) break;
+        for (const nodeId of new Set([...plan.changed.filter(row => Object.keys(row.was || {}).some(key => !['title', 'x', 'y', 'w', 'intent'].includes(key))).map(row => row.id), ...rewired])) { const node = owned(id).nodes.find(row => row.id === nodeId), state = owned(id).results[nodeId]?.status; if (spent()) break;
           if (!node || node.kind !== 'image' || state !== 'done' || queued.includes(nodeId)) continue;
           try { queued.push((await run(id, { nodeId, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } } }
       entry.made.push(...queued.filter(key => !entry.made.includes(key))); entry.rounds = round + 1;
