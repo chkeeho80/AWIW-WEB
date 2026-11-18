@@ -341,7 +341,13 @@ const ASIDE_GROUP = /^(?:보류|Set aside)$/i;
 export function arrangeCanvasShorts(board) {
   const earlier = node => board.results?.[node.id]?.earlier === true, gap = 40;
   // What was set aside is no part of the short: it is left out of everything below and stood at the far side at the end.
-  const asideGroup = (board.groups || []).find(group => ASIDE_GROUP.test(group.name || '')), asideIds = new Set(asideGroup?.nodeIds || []);
+  let asideGroup = (board.groups || []).find(group => ASIDE_GROUP.test(group.name || ''));
+  // A card set aside by its title alone (renamed "(보류) …" by hand or by an AI) goes to the set-aside group too: left where it was,
+  // it stood on top of the card that took its place.
+  { const loose = board.nodes.filter(node => shortsAside(node.title) && !asideGroup?.nodeIds?.includes(node.id));
+    if (loose.length) { if (!asideGroup) { asideGroup = { id: randomUUID(), name: /[\uac00-\ud7a3]/.test(loose[0].title || '') ? '보류' : 'Set aside', nodeIds: [], folded: true }; board.groups = [...(board.groups || []), asideGroup]; }
+      asideGroup.nodeIds = [...new Set([...asideGroup.nodeIds, ...loose.map(node => node.id)])]; } }
+  const asideIds = new Set(asideGroup?.nodeIds || []);
   // On the screen a card is taller than its picture: its title, what it is about ("intent"), the face likeness and what
   // was found when it was looked at. Measured on the canvas: a made picture stands about 120 px taller, a video about 60.
   // Each line of notes under a picture (what it is about, what was seen in it, which pictures its faces came from) adds about
@@ -887,7 +893,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // front picture — drawn from the front picture, a face turned to someone came out as another man.
     const sets = await Promise.all(people.map(person => person.characterId ? anglesOf(person.characterId) : null)), placed = people.length === 2 ? sidesTold(prompt, people.map(person => person.name)) : null;
     const turnedOf = (person, turn = null) => { const at = people.indexOf(person), set = sets[at]; if (!set?.pictures?.length) return null;
-      const want = Number.isFinite(turn) ? turn : expectedTurn(prompt, person.name, placed?.[at] || null, people.length > 1); return Math.abs(want) >= ANGLE_FROM ? nearestAngle(set.pictures, want) : null; };
+      const want = Number.isFinite(turn) ? turn : expectedTurn(prompt, person.name, placed?.[at] || null, people.length > 1, people.map(row => row.name)); return Math.abs(want) >= ANGLE_FROM ? nearestAngle(set.pictures, want) : null; };
     // Which picture each face was taken from is kept on the result and shown on the card: a face that does not look like
     // the picture it was taken from is seen for what it is.
     const drawn = [], tookFace = (person, row) => { if (drawn.some(item => item.name === person.name && item.angle === (row ? row.target : null))) return; const set = row ? sets[people.indexOf(person)] : null;

@@ -60,10 +60,14 @@ export const turnWords = (side, further = false) => `${further ? 'Turn the head 
 // it): "in profile" nearly side-on, "turned toward …", "looks at …", "three-quarter" about forty-five degrees. Which way is
 // taken from "toward the left/right" in the sentence about them, else from where they are: whoever stands on the left and
 // turns to someone turns toward the right of the picture.
-export function expectedTurn(words, name, side = null, others = false) {
-  const text = String(words || ''), sentences = text.split(/(?<=[.!?])\s+/), about = name && /^[A-Za-z][A-Za-z0-9 .'-]*$/.test(name) ? sentences.filter(part => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(part)) : sentences;
+export function expectedTurn(words, name, side = null, others = false, names = []) {
+  // The sentences about them: those that name them, and the ones right after (told with "he", "his") until another is named.
+  const text = String(words || ''), sentences = text.split(/(?<=[.!?:])\s+/), plain = value => /^[A-Za-z][A-Za-z0-9 .'-]*$/.test(value || ''), named = (part, who) => new RegExp(`\\b${who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(part);
+  let about = sentences; if (name && plain(name)) { about = []; let on = false; for (const part of sentences) { if (named(part, name)) on = true; else if (names.some(other => other !== name && plain(other) && named(part.slice(0, 30), other))) on = false; if (on) about.push(part); } }
   const said = (about.length ? about : sentences).join(' ').toLowerCase();
-  const how = /\b(in profile|profile view|side-on|seen from the side)\b/.test(said) ? TURN_SIDE_ON * 0.93 : /\b(three-quarters?|quarter turn|turn(?:s|ed|ing)? (?:his|her|their)? ?(?:head|face)|head (?:is )?turned|turned toward|look(?:s|ing)? at|toward each other|at each other|face each other)\b/.test(said) ? TURN_SIDE_ON * 0.7 : 0;
+  // ("His head AND shoulders are turned a quarter toward the left of the frame" said it and was missed by narrower words.)
+  const how = /\b(in profile|profile view|side-on|seen from the side)\b/.test(said) ? TURN_SIDE_ON * 0.93
+    : /\b(three-quarters?|a quarter toward|quarter turn|turn(?:s|ed|ing)?\b[^.;]{0,40}\btoward|turn(?:s|ed|ing)? (?:his|her|their)? ?(?:head|face)|head[^.;]{0,30}\bturned|look(?:s|ing)? at|eyes (?:are )?on|toward each other|at each other|face each other|side of (?:his|her|their) face)\b/.test(said) ? TURN_SIDE_ON * 0.7 : 0;
   if (!how) return 0;
   const way = said.match(/\btoward(?:s)? the (left|right)\b/) || said.match(/\b(left|right) (?:of|edge of) the (?:frame|picture)\b/);
   const sign = way ? (way[1] === 'left' ? -1 : 1) : others && side ? (side === 'left' ? 1 : -1) : 0;
