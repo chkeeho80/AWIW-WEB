@@ -200,7 +200,7 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
       const list = []; for (const [index, row] of rows.entries()) { const filename = path.join(directory, `target-${index}.image`); await fs.writeFile(filename, row.buffer, { flag:'wx', mode:0o600 }); list.push({ id: row.id, path: filename }); }
       const result = await runtime.compare({ anchorPath, images: list }), anchorState = workerStatus(result.anchor?.status), found = new Map((result.items || []).map(row => [row.id, row]));
       return { characterId, items: rows.map(({ id }) => { const row = found.get(id), status = anchorStatus(anchorState) || workerStatus(row?.status), cosine = status === 'ready' ? finiteScore(row?.cosine) : null;
-        return { id, status: status === 'ready' && cosine === null ? 'error' : status, score: cosine, faceCount: Number.isSafeInteger(row?.faceCount) ? row.faceCount : 0, ...(Number.isFinite(row?.turn) ? { turn: row.turn } : {}), ...(Number.isFinite(row?.eyes) ? { eyes: row.eyes } : {}) }; }) }; }
+        return { id, status: status === 'ready' && cosine === null ? 'error' : status, score: cosine, faceCount: Number.isSafeInteger(row?.faceCount) ? row.faceCount : 0, ...(Number.isFinite(row?.turn) ? { turn: row.turn } : {}), ...(Number.isFinite(row?.eyes) ? { eyes: row.eyes } : {}), ...(Array.isArray(row?.faces) ? { faces: row.faces.filter(face => Array.isArray(face) && face.length === 14 && face.every(Number.isFinite)).slice(0, 8) } : {}), ...(Array.isArray(row?.size) ? { size: row.size } : {}) }; }) }; }
     finally { await discard(directory); }
   }
   async function score(value) {

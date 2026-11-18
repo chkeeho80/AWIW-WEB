@@ -81,10 +81,14 @@ def main():
             faces = np.empty((0, 15), dtype=np.float32) if found is None else found.copy()
             row["faceCount"] = int(len(faces))
             row["status"] = "face-not-detected" if len(faces) == 0 else "multiple-faces"
-            if len(faces) != 1:
-                return row, None
             faces[:, [0, 2, 4, 6, 8, 10, 12]] *= width / dw
             faces[:, [1, 3, 5, 7, 9, 11, 13]] *= height / dh
+            # Where every face is (box, then eyes, nose and the two mouth corners), largest first, for measuring a picture or a
+            # frame of several people: whose mouth moves at a line, how clean each face's skin is. Positions only; nothing kept.
+            row["size"] = [int(width), int(height)]
+            row["faces"] = [[round(float(value), 1) for value in face[:14]] for face in sorted(faces[:8], key=lambda f: -float(f[2] * f[3])) if np.isfinite(face[:14]).all()]
+            if len(faces) != 1:
+                return row, None
             face = faces[0].astype(np.float32)
             fw, fh = [float(number) for number in face[2:4]]
             points = face[4:14].reshape(5, 2)
