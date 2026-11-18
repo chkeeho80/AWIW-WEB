@@ -1,0 +1,67 @@
+// Where each person is in a picture of two, and how alike each face is to its character.
+//
+// The app's face comparison holds ONE face against a character; a picture with two faces gets no score at all, and
+// nothing says who stands where. So a picture of two went unchecked — and the second person in it, drawn small, was
+// often a stranger. Here the picture is looked at in squares down its left and its right side: each square that
+// holds one face is held against the character, and the best square is where that person is. With that:
+//   - each face in a picture of two has its own likeness,
+//   - a face that drifted is put right in its own square (the editor works on that part alone, so the face is large),
+//   - a close picture of one person is cut out of the picture of both — the same place behind them, the same clothes
+//     and light — instead of being made anew somewhere else in the room.
+import sharp from 'sharp';
+
+const SIDE = 0.56;   // how much of the width one side's squares span (they overlap in the middle: people lean in)
+// The squares of one side, from the top down to where heads are still found.
+function squares(width, height, side) {
+  const size = Math.min(Math.round(width * SIDE), height), x = side === 'left' ? 0 : width - size, last = Math.max(0, Math.min(height - size, Math.round(height * 0.55))), count = last ? 4 : 1;
+  return Array.from({ length: count }, (_, index) => ({ x, y: Math.round(last * index / Math.max(1, count - 1)), width: size, height: size }));
+}
+const cut = (buffer, box) => sharp(buffer).extract({ left: box.x, top: box.y, width: box.width, height: box.height }).png().toBuffer();
+// The best square of each side for one character: { left: { box, score } | null, right: … }.
+async function sides(buffer, size, characterId, score) {
+  const rows = []; for (const side of ['left', 'right']) for (const [index, box] of squares(size.width, size.height, side).entries()) rows.push({ id: `${side}${index}`, side, box, buffer: await cut(buffer, box) });
+  const found = new Map(((await score(characterId, rows.map(({ id, buffer: bytes }) => ({ id, buffer: bytes }))))?.items || []).map(item => [item.id, item])), best = { left: null, right: null };
+  for (const row of rows) { const item = found.get(row.id); if (item?.status !== 'ready' || !Number.isFinite(item.score)) continue; if (!best[row.side] || item.score > best[row.side].score) best[row.side] = { box: row.box, score: item.score }; }
+  return best;
+}
+// Two characters in one picture: who is on which side, where, and how alike. Null when it cannot be told.
+export async function placeTwo(buffer, characterIds, score, told = null) {
+  if (characterIds.length !== 2 || typeof score !== 'function') return null;
+  const meta = await sharp(buffer).metadata(), size = { width: meta.width, height: meta.height }; if (!(size.width > 64 && size.height > 64)) return null;
+  const [one, two] = [await sides(buffer, size, characterIds[0], score), await sides(buffer, size, characterIds[1], score)], of = row => row ? row.score : -1;
+  if (!one.left && !one.right && !two.left && !two.right) return null;
+  // Who is on which side is taken from the card's own words when they say it: the faces cannot tell — a face that came out
+  // as the other person's is exactly what is to be put right, and going by likeness would move each face to the wrong body.
+  const gap = of(one.left) + of(two.right) - of(one.right) - of(two.left); if (!told && Math.abs(gap) < 0.3) return null;
+  const straight = told ? told[0] === 'left' : gap >= 0, place = (best, side) => ({ side, box: best[side]?.box || squares(size.width, size.height, side)[1] || squares(size.width, size.height, side)[0], score: best[side] ? Math.round(best[side].score * 100) / 100 : null });
+  return { size, people: [place(one, straight ? 'left' : 'right'), place(two, straight ? 'right' : 'left')] };
+}
+// One character somewhere in a picture (of one or of several): the square it is found in. Null when it is not found.
+export async function placeOne(buffer, characterId, score) {
+  if (typeof score !== 'function') return null;
+  const meta = await sharp(buffer).metadata(), size = { width: meta.width, height: meta.height }; if (!(size.width > 64 && size.height > 64)) return null;
+  const best = await sides(buffer, size, characterId, score), found = [best.left && { side: 'left', ...best.left }, best.right && { side: 'right', ...best.right }].filter(Boolean).sort((a, b) => b.score - a.score)[0];
+  return found ? { size, side: found.side, box: found.box, score: Math.round(found.score * 100) / 100 } : null;
+}
+// A selection for the picture editor: white where it may change, black elsewhere.
+export const boxMask = (size, box) => sharp({ create: { width: size.width, height: size.height, channels: 3, background: '#000000' } })
+  .composite([{ input: { create: { width: box.width, height: box.height, channels: 3, background: '#ffffff' } }, left: box.x, top: box.y }]).png().toBuffer();
+// The part of a picture a close shot of the person in `box` shows, in the shape asked for, made as large as the card.
+export async function closeOn(buffer, size, box, [width, height]) {
+  const wide = Math.min(size.width, Math.round(box.width * 0.95)), tall = Math.min(size.height, Math.round(wide * height / width)), span = Math.min(wide, Math.round(tall * width / height));
+  const left = Math.max(0, Math.min(size.width - span, Math.round(box.x + box.width / 2 - span / 2))), top = Math.max(0, Math.min(size.height - tall, Math.round(box.y - tall * 0.12)));
+  return sharp(buffer).extract({ left, top, width: span, height: tall }).resize(width, height, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer();
+}
+
+// Which side the card's words put each of two people on: ['left', 'right'], ['right', 'left'], or null when they do not say.
+// ("On the left, behind the island, Leo stands …; on the right, Jihu sits …" → Leo left, Jihu right.)
+export function sidesTold(words, names) {
+  const text = String(words || ''), plainName = name => /^[A-Za-z][A-Za-z0-9 .'-]*$/.test(name || ''), find = name => new RegExp('\\b' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g');
+  if (!names.every(plainName)) return null;
+  const side = (name, other) => { let best = null; const keep = (word, far) => { if (!best || far < best.far) best = { word: word.toLowerCase(), far }; }, clear = part => !/[.!?]/.test(part) && !find(other).test(part);
+    for (const match of text.matchAll(find(name))) { const at = match.index, before = text.slice(Math.max(0, at - 90), at), after = text.slice(at + name.length, at + name.length + 45);
+      const last = [...before.matchAll(/\b(left|right)\b/gi)].pop(); if (last && clear(before.slice(last.index))) keep(last[1], before.length - last.index);
+      const next = after.match(/\b(left|right)\b/i); if (next && clear(after.slice(0, next.index))) keep(next[1], next.index); }
+    return best?.word || null; };
+  const found = [side(names[0], names[1]), side(names[1], names[0])]; return found[0] && found[1] && found[0] !== found[1] ? found : null;
+}
