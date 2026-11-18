@@ -13,6 +13,7 @@ import { cleanCastBrief, CAST_BRIEF_FORMAT } from './director-canvas-cast.mjs';
 import { CANVAS_PRESETS } from './director-canvas-presets.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED, FIX_BUDGET, symptomBrief } from './director-canvas-symptoms.mjs';
 import { START_OFF, FLICKER } from './director-canvas-frames.mjs';
+import { faceBar } from './director-canvas-angles.mjs';
 
 const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'keep', 'cut'];
 const REF = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
@@ -406,9 +407,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         if (queued.includes(nodeId) || ['queued', 'running'].includes(state)) continue;
         // On a short, no video is made from a picture in which the face has drifted from the character, or that was looked at
         // and found off: the picture is made again first. (A video costs minutes; a wrong first picture makes it worthless.)
+        // The face is held to the bar of its angle (a face turned away scores lower and is still the person), and a picture cut
+        // out of one made before (the last moment of the video before it, the shot of both) is the same face, so it is not held again.
         { const now = owned(id), card = now.nodes.find(row => row.id === nodeId);
           if (['shorts', 'drama'].includes(now.preset?.id) && card?.kind === 'video' && card.mode !== 'join') { const bad = now.wires.filter(wire => wire.to === nodeId).map(wire => now.nodes.find(row => row.id === wire.from)).filter(row => row?.kind === 'image')
-              .find(row => { const made = now.results?.[row.id]; return made?.status === 'done' && (Number.isFinite(made.face?.score) && made.face.score < 0.6 || made.check?.ok === false); });
+              .find(row => { const made = now.results?.[row.id]; return made?.status === 'done' && (made.cut !== true && Number.isFinite(made.face?.score) && made.face.score < faceBar(made.face.angle).fine || made.check?.ok === false); });
             if (bad) { entry.error = short(`"${card.title}" was not made: its picture "${bad.title}" ${now.results[bad.id].check?.ok === false ? 'was found off' : `shows a face too unlike the character (${now.results[bad.id].face.score})`}. Make the picture again first.`, 400); continue; } } }
         if (round && state === 'done') { if (!stale(nodeId) || (entry.redone[nodeId] || 0) >= REDO) continue; entry.redone[nodeId] = (entry.redone[nodeId] || 0) + 1;
           try { queued.push((await run(id, { nodeId, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } continue; }
