@@ -734,9 +734,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'takes-fold') { takesOpen = !takesShown(); try { storage?.setItem('awiw.director.canvas.takes.' + s.board.id, takesOpen ? 'shown' : 'folded'); } catch {}
       if (takesOpen && ['shorts', 'drama'].includes(s.board.preset?.id)) { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).then(() => paint(true)).catch(report); return; }
       return paint(true); }
-    if (name === 'group-approve') { const group = s.board.groups.find(row => row.id === value), provider = aiProvider(), model = aiModel(provider), depth = aiDepth(provider, model); if (!group || !provider) return;
-      await flush(); const made = await request(base() + '/approve', { groupId: group.id }); group.approved = made.approved;
-      const data = await request(base() + '/ask', { text: tr('approveAsk', { name: group.name }), cardIds: [], provider: provider.id, model: model?.id, reasoning: depth?.id });
+    if (name === 'group-approve') { const group = s.board.groups.find(row => row.id === value); if (!group) return;
+      // The AI that goes on is the one chosen in the AI box, or else the one that did this canvas's last request (the box
+      // may never have been opened in this window, and then nothing was chosen).
+      const provider = aiProvider(), model = provider && aiModel(provider), depth = provider && aiDepth(provider, model), last = [...(s.asks?.running || []), ...(s.asks?.items || [])].filter(row => row?.provider).at(-1);
+      const who = provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) };
+      await flush(); const made = await request(base() + '/approve', { groupId: group.id }); group.approved = made.approved; paintGroups();
+      const data = await request(base() + '/ask', { text: tr('approveAsk', { name: group.name }), cardIds: [], ...who });
       s.asks.running.push(data.ask); paintGroups(); paintAsking(); schedule(true); return; }
     if (name === 'group-revise') { const group = s.board.groups.find(row => row.id === value); if (!group) return; openAi(group.nodeIds); s.ai.group = group.id; s.ai.groupName = group.name; return paint(); }
     if (name === 'group-fold') { const group = s.board.groups.find(row => row.id === value); if (!group) return; checkpoint(); if (group.folded) delete group.folded; else group.folded = true; touch(); return paint(true); }
