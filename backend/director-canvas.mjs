@@ -174,6 +174,10 @@ export function canvasPlaceLine(song, index, from, to) { const line = Number.isI
   if (before && before.to > line.from) before.to = line.from; if (after && after.from < line.to) after.from = line.to;
   song.timing = song.lines.some(row => row.about) || song.untimed?.length ? 'partly measured' : 'measured'; return null; }
 // What a card holds: what it made, a file put on the canvas, or something from the library.
+// What a face score was measured against: the representative (front) face, or — for a face turned away — the person turned
+// the same way, from their angle set; then turning the face back to the camera is no way to raise it.
+const faceAgainst = face => { const rows = Array.isArray(face?.people) ? face.people.filter(row => Number.isFinite(row.angle)) : Number.isFinite(face?.angle) ? [face] : [];
+  return rows.length ? `face turned the same way (${rows.map(row => `${row.name ? row.name + ': ' : ''}${Math.abs(row.angle)}° toward the ${row.angle < 0 ? 'left' : 'right'} of the picture, against the front face ${row.front}`).join('; ')}) — a turned face is judged at its own angle, so do not turn it to the camera to raise the score` : 'representative face'; };
 export function canvasMedia(board, row) {
   const result = board.results?.[row.id];
   if (result?.status === 'done') return result.fileId ? { kind: result.kind, fileId: result.fileId, key: result.fileId } : { kind: result.kind, promptId: result.promptId, index: result.index, key: `${result.promptId}:${result.index}` };
@@ -474,7 +478,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
         ...(node.kind === 'text' || node.kind === 'character' ? {} : { state: result ? STATE[result.status] : held ? 'holds' : node.kind === 'audio' && node.mode !== 'music' && node.voiceId ? 'ready (a recorded voice: a video can use it without a line being made here)' : 'empty', ...(node.assetId ? { libraryAssetId: node.assetId } : {}), ...(result?.error ? { error: result.error } : {}), ...(result?.took ? { tookSeconds: result.took } : {}),
           ...(node.kind === 'video' && node.hold ? { hold: true } : {}), ...(node.kind === 'video' && node.ends ? { ends: true } : {}), ...(node.intent ? { intent: node.intent } : {}), ...(result?.check?.sees ? { seen: result.check.sees } : {}), ...(node.kind === 'video' && node.sing && Number.isFinite(result?.sungAt) && Math.abs(result.sungAt - node.at) > .08 ? { movedSinceMade: `made at ${result.sungAt}s of the song, now stands at ${node.at}s: its mouth follows the wrong stretch — make it again` } : {}), ...(result?.again ? { madeAgain: result.again } : {}), ...(result?.earlier ? { earlierTake: true } : {}), ...(result?.check ? { looked: result.check.ok ? 'fine' : 'off', ...(result.check.note ? { lookedNote: result.check.note } : {}) } : {}),
           ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}), ...(result?.flicker > FLICKER ? { flickers: 'measured: the brightness of a large part of the picture goes up and down from frame to frame' } : {}),
-          ...(result?.face ? { faceLikeness: Number.isFinite(result.face.score) ? `${result.face.score} (0–1 against the character's representative face; 0.75+ surely the same person, 0.60–0.75 look closely, under 0.60 drifted: make it again)` : 'no face found' } : {}),
+          ...(result?.face ? { faceLikeness: Number.isFinite(result.face.score) ? `${result.face.score} (0–1 against the character's ${faceAgainst(result.face)}; 0.75+ surely the same person, 0.60–0.75 look closely, under 0.60 drifted: make it again)` : 'no face found' } : {}),
           ...(result?.sound ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}) }) }; }),
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
 }
@@ -1293,7 +1297,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   async function likeness(boardId, nodeId, characterId, made) {
     const bytes = await readOutput(owned(boardId).environmentId, made.promptId, made.index ?? 0); if (!Buffer.isBuffer(bytes)) return;
     const row = (await faceScoreImages(characterId, [{ id: nodeId, buffer: bytes }]))?.items?.[0];
-    const face = row?.status === 'ready' && Number.isFinite(row.score) ? { score: Math.round(row.score * 100) / 100, faces: row.faceCount || 0 } : row?.status === 'no-face' || row?.faceCount === 0 ? { score: null, faces: 0 } : null;
+    let face = row?.status === 'ready' && Number.isFinite(row.score) ? { score: Math.round(row.score * 100) / 100, faces: row.faceCount || 0 } : row?.status === 'no-face' || row?.faceCount === 0 ? { score: null, faces: 0 } : null;
+    // A face turned away is held against the person turned the same way (their angle set), not against their front face.
+    const set = face && Number.isFinite(face.score) && Math.abs(row.turn ?? 0) >= ANGLE_FROM ? await anglesOf(characterId) : null, angle = set?.pictures?.length ? nearestAngle(set.pictures, row.turn) : null;
+    if (angle) { const turned = (await faceScoreImages(characterId, [{ id: nodeId, buffer: bytes }], { anchor: await readFile(join(angleFolder(characterId), angle.file)) }).catch(() => null))?.items?.[0];
+      if (turned?.status === 'ready' && Number.isFinite(turned.score)) face = { ...face, front: face.score, score: Math.round(turned.score * 100) / 100, angle: angle.target }; }
     if (face) await update(boardId, next => { const value = next.results[nodeId]; if (value?.status === 'done' && value.promptId === made.promptId) value.face = face; });
   }
   async function run(id, body) {

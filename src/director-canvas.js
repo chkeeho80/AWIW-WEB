@@ -264,7 +264,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const face = value?.status === 'done' ? value.face : null; if (!face) return '';
     if (!Number.isFinite(face.score)) return `<span class="dc-face dc-face-none" title="${esc(tr('faceNoneHint'))}">${esc(tr('faceNone'))}</span>`;
     const level = face.score >= 0.75 ? 'good' : face.score >= 0.6 ? 'mid' : 'low';
-    return `<span class="dc-face dc-face-${level}" title="${esc(tr('faceHint'))}">${esc(tr('face', { n: face.score.toFixed(2) }))}</span>`;
+    // Judged against the person turned the same way: which angle, and what the front face alone would have said.
+    const turned = Number.isFinite(face.angle) ? ` · ${esc(tr('faceAngle', { a: Math.abs(face.angle), side: tr(face.angle < 0 ? 'faceLeft' : 'faceRight') }))}` : '';
+    return `<span class="dc-face dc-face-${level}" title="${esc(tr('faceHint'))}${Number.isFinite(face.front) ? esc(' ' + tr('faceFront', { n: face.front.toFixed(2) })) : ''}">${esc(tr('face', { n: face.score.toFixed(2) }))}${turned}</span>`;
   }
   function nodeInner(node, single) {
     const shown = node.kind === 'text' ? null : media(node), value = result(node), size = node.size || shown?.size;
