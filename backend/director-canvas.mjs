@@ -77,6 +77,10 @@ export const canvasMeasuredFault = result => { if (result?.faceSmall) return `Me
 // Where the people of a planned shot will have their heads in an empty place picture, marked before anyone is put in:
 // [{ name, box: [x, y, w, h] }] as parts of the picture (0 to 1). (Null when it is not that.)
 export const canvasHeads = heads => { if (!Array.isArray(heads) || !heads.length || heads.length > 4) return null; const rows = heads.map(row => ({ name: String(row?.name || '').slice(0, 60), box: Array.isArray(row?.box) ? row.box.map(Number) : [] })).filter(row => row.box.length === 4 && row.box.every(value => Number.isFinite(value) && value >= 0 && value <= 1) && row.box[2] > 0 && row.box[3] > 0); return rows.length === heads.length ? rows : null; };
+// What a group holds, as one short fingerprint: its cards' words and what each made. A group the person approved stays
+// approved while this is the same; any change to its cards (a line rewritten, a picture made again) asks for approval again.
+export const canvasGroupKey = (board, group) => createHash('sha256').update(JSON.stringify((group?.nodeIds || []).map(id => { const node = board.nodes.find(row => row.id === id), made = board.results?.[id];
+  return node ? [id, node.title || '', node.text || '', node.prompt || '', made?.status === 'done' ? made.fileId || `${made.promptId}:${made.index}` : ''] : [id]; }))).digest('hex').slice(0, 24);
 export const canvasCutBox = cut => { if (!cut || typeof cut !== 'object') return null; const [x, y, w, h] = ['x', 'y', 'w', 'h'].map(key => Number(cut[key])); return [x, y, w, h].every(Number.isFinite) && x >= 0 && y >= 0 && w > 0.05 && h > 0.05 && x + w <= 1.001 && y + h <= 1.001 ? { x, y, w, h } : null; };
 export const withCleanSkin = words => ASKS_FOR_SKIN.test(String(words || '')) ? words : `${words}\n\n${CLEAN_SKIN}`;
 
@@ -172,7 +176,7 @@ export function cleanCanvasLayout(body, files = {}) {
   const groups = [];
   for (const row of Array.isArray(body?.groups) ? body.groups.slice(0, LIMITS.groups) : []) {
     if (!plain(row) || !ID.test(row.id || '') || !Array.isArray(row.nodeIds)) continue;
-    const nodeIds = [...new Set(row.nodeIds.filter(id => seen.has(id)))]; if (nodeIds.length) groups.push({ id: row.id, name: words(row.name, 120), nodeIds, ...(row.folded === true ? { folded: true } : {}) });
+    const nodeIds = [...new Set(row.nodeIds.filter(id => seen.has(id)))]; if (nodeIds.length) groups.push({ id: row.id, name: words(row.name, 120), nodeIds, ...(row.folded === true ? { folded: true } : {}), ...(plain(row.approved) && typeof row.approved.key === 'string' && typeof row.approved.at === 'string' ? { approved: { key: row.approved.key.slice(0, 64), at: row.approved.at.slice(0, 40), ...(row.approved.changed === true ? { changed: true } : {}) } } : {}) });
   }
   return { nodes, wires, groups };
 }
@@ -378,7 +382,7 @@ export function arrangeCanvasShorts(board) {
   // A card and what it held before, top to bottom from y; returns where the next card begins.
   const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + tall(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += tall(row) + gap; } return next; };
   // The shared cards in four groups, one under the other: the plan (title, cut list, Look), the people, the places, the sound.
-  const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), SHARED = korean ? ['기획', '인물', '기본 장소', '생성된 장소', '소리'] : ['Plan', 'People', 'Saved places', 'Made here', 'Sound'];
+  const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), SHARED = korean ? ['연출', '인물', '기본 장소', '생성된 장소', '소리'] : ['Direction', 'People', 'Saved places', 'Made here', 'Sound'];
   // The places a character keeps (pictures brought in from the library) stand apart from what this canvas made of them (the
   // shot of both, the close shots, a place made here): one group is what the scene is built on, the other what was made from it.
   const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' ? 4 : node.kind === 'image' && node.assetId && !(node.prompt || '').trim() ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
@@ -434,7 +438,7 @@ export function arrangeCanvasShorts(board) {
   // Every cut is also a group of its own (its pictures, its videos and their earlier takes), so it shows as one box that
   // can be folded; a group the person folded stays folded. Groups of cuts that are gone are taken away.
   board.groups = board.groups || [];
-  const SHARED_NAMES = [['기획', 'Plan'], ['인물', 'People'], ['기본 장소', 'Saved places', '장소', 'Places'], ['생성된 장소', 'Made here'], ['소리', 'Sound']], ALL_SHARED = SHARED_NAMES.flat();
+  const SHARED_NAMES = [['연출', 'Direction', '기획', 'Plan'], ['인물', 'People'], ['기본 장소', 'Saved places', '장소', 'Places'], ['생성된 장소', 'Made here'], ['소리', 'Sound']], ALL_SHARED = SHARED_NAMES.flat();
   // (What the shared cards held before is a group of its own, below the others: inside one of them its box would lie across the next.)
   const sharedGroups = parts.map((cards, index) => { if (!cards.length) return null; const name = SHARED[index], ids = cards.map(node => node.id);
     let group = board.groups.find(item => SHARED_NAMES[index].includes(item.name)); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
@@ -509,7 +513,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
           ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}), ...(result?.flicker > FLICKER ? { flickers: 'measured: the brightness of a large part of the picture goes up and down from frame to frame' } : {}),
           ...(result?.face ? { faceLikeness: Number.isFinite(result.face.score) ? `${result.face.score} (0–1 against the character's ${faceAgainst(result.face)}; ${faceBarSaid(result.face)})` : 'no face found' } : {}),
           ...(result?.sound ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}) }) }; }),
-    groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds })) };
+    groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds, ...(group.approved ? { approvedByThePerson: group.approved.key === canvasGroupKey(board, group) ? 'yes — go on from it; change it only when the person asks' : 'it was, but it has changed since: ask the person to approve it again' } : {}) })) };
 }
 
 export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
@@ -526,7 +530,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   const persist = async board => { const file = join(boardRoot, board.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(board), { mode: 0o600 }); await rename(temp, file); };
   // One change at a time per canvas.
   const born = Date.now();
-  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const next = clone(owned(id)); await change(next); next.revision += 1; next.updatedAt = stamp(); await persist(next); boards.set(id, next); return next; });
+  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const next = clone(owned(id)); await change(next); for (const group of next.groups || []) if (group.approved) { if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = stamp(); await persist(next); boards.set(id, next); return next; });
     locks.set(id, run); return run; };
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
@@ -556,7 +560,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     for (const node of renamed) await casting.rename(node.characterId, node.title).catch(() => {});
     return view(await update(id, board => {
       if (body.layoutRevision !== board.layoutRevision) throw fail(409, 'This canvas was changed in another window. Reload to see it.', 'canvas_changed_elsewhere');
-      Object.assign(board, layout); board.layoutRevision += 1; if (typeof body.name === 'string' && body.name.trim()) board.name = words(body.name, LIMITS.name).trim();
+      const approvals = new Map((board.groups || []).filter(group => group.approved).map(group => [group.id, group.approved])); // approving is the approve call's alone
+      Object.assign(board, layout); for (const group of board.groups) { if (approvals.has(group.id)) group.approved = approvals.get(group.id); else delete group.approved; } board.layoutRevision += 1; if (typeof body.name === 'string' && body.name.trim()) board.name = words(body.name, LIMITS.name).trim();
       // A copied card shows what its original made.
       for (const [to, from] of Object.entries(plain(body.copies) ? body.copies : {}).slice(0, LIMITS.nodes)) if (kept.has(to) && !board.results[to] && board.results[from]?.status === 'done') board.results[to] = clone(board.results[from]);
       for (const key of Object.keys(board.results)) if (!kept.has(key)) delete board.results[key]; }));
@@ -1702,7 +1707,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       return { file: { handle: await open(kept.path, 'r'), mime: AUDIO_MIME[kept.kind], cacheKey: `${voiceOf[1]}:${kept.stamp}` } }; }
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|angles|asset|clear|line|remove|apply|measure|speakers|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|angles|asset|clear|line|remove|apply|measure|speakers|approve|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -1721,6 +1726,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (id && action === 'ask-go' && method === 'POST') return { data: asks.go(id, body) };
     if (id && action === 'run' && method === 'POST') return { status: 202, data: await run(id, body) };
     if (id && action === 'stop' && method === 'POST') return { data: await stop(id, body) };
+    // The person approves a group as it is now (or takes the approval back): it is noted with what the group held, and holds
+    // while that stays the same.
+    if (id && action === 'approve' && method === 'POST') { let approved = null;
+      await update(id, next => { const group = (next.groups || []).find(row => row.id === body?.groupId); if (!group) throw fail(404, 'That group is not on this canvas.');
+        if (body?.approve === false) delete group.approved; else group.approved = { key: canvasGroupKey(next, group), at: stamp() }; approved = group.approved || null; });
+      return { data: { approved } }; }
     // What the app measures in a made video, asked for by hand: whose mouth moves at each line. "from" names the card whose
     // words and people say who should speak (for an earlier take, the card it was a take of).
     if (id && action === 'speakers' && method === 'POST' && body?.close === true) { const board = owned(id), node = board.nodes.find(row => row.id === body?.nodeId); if (!node) throw fail(404, 'Card not found.'); const sheet = await closeSheet(board, node); return { data: { close: sheet ? 'data:image/jpeg;base64,' + sheet.toString('base64') : null } }; }
