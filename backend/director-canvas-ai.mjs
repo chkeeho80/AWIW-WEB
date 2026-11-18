@@ -110,6 +110,10 @@ function near(outline, cardIds) {
   return { ...outline, cards: cards.map(card => close.has(card.id) ? text(card) : { id: card.id, kind: card.kind, ...(card.title ? { title: card.title } : {}) }), note: 'Far cards are listed by id, kind and title only.' };
 }
 
+// The model and thinking depth as the chosen AI takes them. Gemini (through Antigravity) offers its depths as models of their
+// own ("gemini-4-argon-high"), not as a setting beside the model.
+const CANVAS_AI_EACH = 2;
+export const canvasAiChoice = ({ provider, model = '', reasoning = '' }) => provider === 'gemini' && model && reasoning && !model.endsWith('-' + reasoning) ? { model: model + '-' + reasoning, reasoning: '' } : { model, reasoning };
 export function canvasAiPrompt({ outline, cardIds = [], text, thread = [], characters = [], voices = [], seen = [], preset = '', options = {}, watching = false, going = null, symptoms = [], lessons = [] }) {
   const picked = (outline.cards || []).filter(card => cardIds.includes(card.id));
   return [
@@ -303,7 +307,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     // (A request stopped before the AI was even asked is not sent at all.)
     const think = async () => { entry.controller.signal.throwIfAborted(); // (Once it is watching, the AI is told about the pictures of what was just made, numbered from 1 — and is handed exactly those.
       // The pictures of the cards the request was asked at belong to the first round only: sent again in front, every number would name another picture.)
-      const pictures = (watched ? extra : [...seen, ...extra]).slice(0, 6), text = await ai.think({ provider: entry.provider, model: entry.model, reasoning: entry.reasoning, prompt: prompt + more, signal: entry.controller.signal,
+      const pictures = (watched ? extra : [...seen, ...extra]).slice(0, 6), text = await ai.think({ provider: entry.provider, ...canvasAiChoice(entry), prompt: prompt + more, signal: entry.controller.signal,
         attachments: pictures.map((item, index) => ({ id: 'picture-' + (index + 1), kind: 'image', mime: item.mime, name: `image-${index + 1}.${item.mime === 'image/png' ? 'png' : 'jpg'}`, size: item.bytes.length, bytes: item.bytes, sha256: createHash('sha256').update(item.bytes).digest('hex') })) });
       entry.controller.signal.throwIfAborted(); return readCanvasAiAnswer(text); };
     let answer = await think();
@@ -433,9 +437,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     // A canvas that was started with a preset but holds none of its videos yet (its song could not be made; the request was stopped
     // before the layout) is still at the preset's beginning: whoever goes on is handed the whole method again, not only its rules.
     if (!preset && board.preset && Object.hasOwn(CANVAS_PRESETS, board.preset.id) && !board.nodes.some(node => node.kind === 'video')) { preset = board.preset.id; kept = board.preset.options; }
-    if (!['claude', 'codex'].includes(body.provider)) throw fail(400, 'Choose which AI to ask.');
+    if (!['claude', 'codex', 'grok', 'gemini'].includes(body.provider)) throw fail(400, 'Choose which AI to ask.');
     if (body.model != null && (typeof body.model !== 'string' || !MODEL.test(body.model)) || body.reasoning != null && body.reasoning !== '' && (typeof body.reasoning !== 'string' || !EFFORT.test(body.reasoning))) throw fail(400, 'Choose a model and a thinking depth from the list.');
-    if ([...live.values()].filter(entry => THINKING.includes(entry.status)).length >= 3) throw fail(429, 'The AI is still working on earlier requests. Wait for one to finish, or stop it.', 'canvas_ai_busy');
+    // Each AI runs its own program per request: at most two at a time for each of them, so that Codex, Claude, Grok and Gemini
+    // can all work at once (each on something else) without one of them being started again and again by a double click.
+    if ([...live.values()].filter(entry => THINKING.includes(entry.status) && entry.provider === body.provider).length >= CANVAS_AI_EACH) throw fail(429, `${({ codex: 'Codex', claude: 'Claude', grok: 'Grok', gemini: 'Gemini' })[body.provider] || 'This AI'} is still working on ${CANVAS_AI_EACH} requests. Wait for one to finish, stop one, or ask another AI.`, 'canvas_ai_busy');
     // An old question nobody answered does not stay in the way.
     for (const entry of [...live.values()].filter(entry => entry.status === 'waiting').slice(0, -5)) entry.controller.abort();
     const spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null, began = Date.now();

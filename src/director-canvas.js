@@ -50,13 +50,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // was asked at these cards and what came of it; which AI, which model and how deeply it thinks are chosen in the box.
   const ai = { providers: null, defaults: {}, choice: {}, sig: '', key: '', formKey: '', laying: '' };
   try { const kept = JSON.parse(storage?.getItem('awiw.director.canvas.ai') || '{}'); if (kept && typeof kept === 'object') ai.choice = kept; } catch {}
-  const aiName = id => ({ claude: 'Claude', codex: 'Codex' })[id] || id;
+  const aiName = id => ({ claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' })[id] || id;
   const aiProvider = () => ai.providers?.find(row => row.id === ai.choice.provider) || ai.providers?.find(row => row.id === 'claude') || ai.providers?.[0] || null;
   const aiModel = provider => { const pick = id => provider?.models.find(row => row.id === id); return pick(ai.choice.models?.[provider?.id]) || pick(ai.defaults.models?.[provider?.id]) || provider?.models.find(row => row.isDefault) || provider?.models[0] || null; };
   const aiDepth = (provider, model) => { const list = model?.reasoningEfforts || [], pick = id => list.find(row => row.id === id); return pick(ai.choice.reasoning?.[provider?.id]) || pick(ai.defaults.reasoning?.[provider?.id]) || pick(model?.defaultReasoningEffort) || pick('medium') || list[0] || null; };
   async function loadAis() { if (ai.providers) return;
     try { const data = await request('/api/synavique/config');
-      ai.providers = (data.providers || []).filter(row => row && ['claude', 'codex'].includes(row.id) && row.status === 'ready' && Array.isArray(row.models)).map(row => ({ id: row.id, models: row.models.filter(model => model && typeof model.id === 'string')
+      ai.providers = (data.providers || []).filter(row => row && ['claude', 'codex', 'grok', 'gemini'].includes(row.id) && row.status === 'ready' && Array.isArray(row.models)).map(row => ({ id: row.id, models: row.models.filter(model => model && typeof model.id === 'string')
         .map(model => ({ id: model.id, name: model.name || model.id, isDefault: model.isDefault === true, defaultReasoningEffort: model.defaultReasoningEffort || '', reasoningEfforts: (model.reasoningEfforts || []).filter(item => item && typeof item.id === 'string').map(item => ({ id: item.id, name: item.name || item.id })) })) })).filter(row => row.models.length);
       ai.defaults = data.defaults || {}; } catch (error) { if (error?.name === 'AbortError') return; ai.providers = []; }
     ai.formKey = ''; paintAi(); placeAi(); }
