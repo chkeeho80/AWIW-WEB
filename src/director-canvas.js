@@ -49,15 +49,18 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // put on the canvas and the canvas does it, so what it does arrives like any change made elsewhere. The box shows what
   // was asked at these cards and what came of it; which AI, which model and how deeply it thinks are chosen in the box.
   const ai = { providers: null, defaults: {}, choice: {}, sig: '', key: '', formKey: '', laying: '' };
-  try { const kept = JSON.parse(storage?.getItem('awiw.director.canvas.ai') || '{}'); if (kept && typeof kept === 'object') ai.choice = kept; } catch {}
+  // Which AI is offered first: Claude (Opus) wrote the best drama scripts when the four were tried on one scene, Gemini a close
+  // second and fastest, then Codex; Grok took over ten minutes for a long request. What the person chose themselves wins.
+  const AI_ORDER = ['claude', 'gemini', 'codex', 'grok'], AI_RECOMMENDED = { provider: 'claude', models: { claude: 'opus' } };
+  try { const kept = JSON.parse(storage?.getItem('awiw.director.canvas.ai.v2') || '{}'); if (kept && typeof kept === 'object') ai.choice = kept; } catch {}
   const aiName = id => ({ claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' })[id] || id;
-  const aiProvider = () => ai.providers?.find(row => row.id === ai.choice.provider) || ai.providers?.find(row => row.id === 'claude') || ai.providers?.[0] || null;
-  const aiModel = provider => { const pick = id => provider?.models.find(row => row.id === id); return pick(ai.choice.models?.[provider?.id]) || pick(ai.defaults.models?.[provider?.id]) || provider?.models.find(row => row.isDefault) || provider?.models[0] || null; };
+  const aiProvider = () => ai.providers?.find(row => row.id === ai.choice.provider) || ai.providers?.find(row => row.id === AI_RECOMMENDED.provider) || ai.providers?.[0] || null;
+  const aiModel = provider => { const pick = id => provider?.models.find(row => row.id === id); return pick(ai.choice.models?.[provider?.id]) || pick(AI_RECOMMENDED.models[provider?.id]) || pick(ai.defaults.models?.[provider?.id]) || provider?.models.find(row => row.isDefault) || provider?.models[0] || null; };
   const aiDepth = (provider, model) => { const list = model?.reasoningEfforts || [], pick = id => list.find(row => row.id === id); return pick(ai.choice.reasoning?.[provider?.id]) || pick(ai.defaults.reasoning?.[provider?.id]) || pick(model?.defaultReasoningEffort) || pick('medium') || list[0] || null; };
   async function loadAis() { if (ai.providers) return;
     try { const data = await request('/api/synavique/config');
       ai.providers = (data.providers || []).filter(row => row && ['claude', 'codex', 'grok', 'gemini'].includes(row.id) && row.status === 'ready' && Array.isArray(row.models)).map(row => ({ id: row.id, models: row.models.filter(model => model && typeof model.id === 'string')
-        .map(model => ({ id: model.id, name: model.name || model.id, isDefault: model.isDefault === true, defaultReasoningEffort: model.defaultReasoningEffort || '', reasoningEfforts: (model.reasoningEfforts || []).filter(item => item && typeof item.id === 'string').map(item => ({ id: item.id, name: item.name || item.id })) })) })).filter(row => row.models.length);
+        .map(model => ({ id: model.id, name: model.name || model.id, isDefault: model.isDefault === true, defaultReasoningEffort: model.defaultReasoningEffort || '', reasoningEfforts: (model.reasoningEfforts || []).filter(item => item && typeof item.id === 'string').map(item => ({ id: item.id, name: item.name || item.id })) })) })).filter(row => row.models.length).sort((one, other) => AI_ORDER.indexOf(one.id) - AI_ORDER.indexOf(other.id));
       ai.defaults = data.defaults || {}; } catch (error) { if (error?.name === 'AbortError') return; ai.providers = []; }
     ai.formKey = ''; paintAi(); placeAi(); }
   const related = (box, item) => { const mine = new Set(box.cardIds); return box.cardIds.length ? [...item.cardIds, ...(item.added || []), ...(item.made || [])].some(id => mine.has(id)) : !item.cardIds.length; };
@@ -72,7 +75,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function openAi(cardIds, at = null, preset = '') { s.ai = { cardIds: cardIds.filter(byId), at, text: '', preset, options: { seconds: PRESETS[preset]?.seconds || 60, ratio: PRESETS[preset]?.ratio || '16:9' } }; s.menu = null; s.boardsOpen = false; ai.key = ai.formKey = ''; topKey = ''; paint(); void loadAis(); host.querySelector('[data-dc-ai-text]')?.focus(); }
   function closeAi() { s.ai = null; topKey = ''; paintAi(); paintTop(); }
   function chooseAi(target) { const provider = aiProvider(), what = target.dataset.dcAiChoice; if (what === 'provider') ai.choice.provider = target.value; else if (provider) (ai.choice[what === 'model' ? 'models' : 'reasoning'] ||= {})[provider.id] = target.value;
-    try { storage?.setItem('awiw.director.canvas.ai', JSON.stringify(ai.choice)); } catch {} paintAi(); placeAi(); }
+    try { storage?.setItem('awiw.director.canvas.ai.v2', JSON.stringify(ai.choice)); } catch {} paintAi(); placeAi(); }
   function aiTurn(item) {
     const by = [aiName(item.provider), item.model, item.took ? tr('aiTook', { seconds: item.took }) : ''].filter(Boolean).join(' · '), fresh = [...new Set([...(item.added || []), ...(item.made || [])])].filter(byId), busy = ['thinking', 'checking', 'making', 'looking'].includes(item.status), live = busy || item.status === 'waiting';
     const say = (text, cls = '') => text ? `<p class="dc-ai-say ${cls}">${esc(text)}</p>` : '';
@@ -480,7 +483,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         : cards.length === 1 && song(cards[0]) && media(cards[0]) ? `<p class="dc-ai-row">${button('preset-here', tr('presetMvHere'), { icon: ICON.video, value: 'mv' })}</p>` : '';
       form.innerHTML = `${film}<textarea class="dc-ai-text" data-dc-ai-text rows="${open.preset ? 4 : 2}" maxlength="4000" placeholder="${esc(tr(way ? way.ask : cards.length ? 'aiAskCard' : 'aiAskNew'))}"></textarea>`
         + (!ai.providers ? `<p class="dc-note">${esc(tr('aiLooking'))}</p>` : !provider ? `<p class="dc-note is-bad">${esc(tr('aiNone'))}</p>`
-          : `<div class="dc-ai-foot"><select class="dc-select" data-dc-ai-choice="provider" aria-label="${esc(tr('aiWhich'))}" title="${esc(tr('aiWhich'))}">${ai.providers.map(row => option(row.id, aiName(row.id), provider.id)).join('')}</select>`
+          : `<div class="dc-ai-foot"><select class="dc-select" data-dc-ai-choice="provider" aria-label="${esc(tr('aiWhich'))}" title="${esc(tr('aiWhich'))}">${ai.providers.map(row => option(row.id, aiName(row.id) + (row.id === AI_RECOMMENDED.provider ? ' · ' + tr('aiRecommended') : ''), provider.id)).join('')}</select>`
             + `<select class="dc-select" data-dc-ai-choice="model" aria-label="${esc(tr('aiModel'))}" title="${esc(tr('aiModel'))}">${provider.models.map(row => option(row.id, row.name, model.id)).join('')}</select>`
             + (depth ? `<select class="dc-select" data-dc-ai-choice="reasoning" aria-label="${esc(tr('aiDepth'))}" title="${esc(tr('aiDepth'))}">${model.reasoningEfforts.map(row => option(row.id, tr('aiDepthOption', { depth: DEPTHS.includes(row.id) ? tr('depth_' + row.id) : row.name }), depth.id)).join('')}</select>` : '')
             + `<span class="dc-grow"></span>${button('ai-send', tr('aiSend'), { cls: 'dc-run' })}</div>`);
