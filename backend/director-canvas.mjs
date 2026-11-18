@@ -342,7 +342,10 @@ export function arrangeCanvasShorts(board) {
   const asideGroup = (board.groups || []).find(group => ASIDE_GROUP.test(group.name || '')), asideIds = new Set(asideGroup?.nodeIds || []);
   // On the screen a card is taller than its picture: its title, what it is about ("intent"), the face likeness and what
   // was found when it was looked at. Measured on the canvas: a made picture stands about 120 px taller, a video about 60.
-  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 130, text: 40, audio: 20 }[node.kind] || 40);
+  // Each line of notes under a picture (what it is about, what was seen in it, which pictures its faces came from) adds about
+  // fifty more: cards with three of them overlapped the row below by forty.
+  const notes = node => { const value = board.results?.[node.id]; return [node.intent, value?.check?.sees, Array.isArray(value?.drawnFrom) && value.drawnFrom.length].filter(Boolean).length; };
+  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 130, text: 40, audio: 20 }[node.kind] || 40) + (['image', 'video'].includes(node.kind) ? Math.max(0, notes(node) - 1) * 50 + (board.results?.[node.id]?.check?.ok === false && board.results[node.id].check.note ? 90 : 0) : 0);
   const takes = node => board.nodes.filter(row => row.id !== node.id && !asideIds.has(row.id) && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   // A cut told as a montage is a joining card titled as the cut ("C3 …"): it stands in the cut's column, and the shots it
   // joins ("C3-1", "C3-2" …) stand in a montage group of their own, apart from the main flow.
@@ -377,6 +380,9 @@ export function arrangeCanvasShorts(board) {
   y += 40;
   // What the shared cards held before stands below all of them, three to a row: a row of the grid is as tall as its cards, not
   // as what one of them was made again from (hidden takes left a wide gap in the middle of a group).
+  // Each take once: a take is found under a card by where it stands, and every card of a column claimed the same takes below
+  // it — placed once for each, they ran the takes down the canvas to 15,000 and further at every arranging.
+  { const once = new Set(), unique = put.filter(take => !once.has(take.id) && once.add(take.id)); put.length = 0; put.push(...unique); }
   { let cx = left, bottom = y; for (const [index, take] of put.entries()) { if (index && index % 3 === 0) { cx = left; y = bottom; } take.w = SMALL[take.kind] || take.w; take.x = Math.round(cx); take.y = Math.round(y); bottom = Math.max(bottom, y + tall(take) + gap); cx += take.w + 30; } }
   let x = left + Math.max(wide, ...parts.map((cards, index) => Math.min(cards.length, across(index)) * 330 - 30)) + 160;
   // In a cut column the cards that count come first (so every cut's video stands at the same height), and what they held
