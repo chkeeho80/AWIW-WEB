@@ -543,6 +543,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
           // A character card comes with its pictures, a library card with its asset: whoever takes the step has looked them up.
           for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'keep']) if (op[key] !== undefined) node[key] = op[key];
+          // A file already brought onto this canvas can be put on a card by a step too, as by hand.
+          if (typeof op.fileId === 'string' && next.files?.[op.fileId] && ['image', 'video', 'audio'].includes(op.kind)) node.fileId = op.fileId;
           // On a canvas laid out by a preset, a picture or video made without a ratio takes the preset's (a short is 9:16 throughout).
           if ((op.kind === 'image' || op.kind === 'video') && op.ratio === undefined && next.preset?.options?.ratio in CANVAS_RATIOS) node.ratio = next.preset.options.ratio;
           if (op.kind === 'character' && op.casting !== true && (!ID.test(op.characterId || '') || !Array.isArray(op.pictures) || !op.pictures.length)) throw step(index, 'a character card needs its character and approved pictures, or is a new character to cast.');
@@ -1439,6 +1441,13 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
 
   async function handle({ method, path, body = {}, query = null }) {
     // What was learned about the models: read, added to and taken from by hand as well.
+    // Pictures not saved anywhere yet (frames taken from a video, say) held against a character's face: up to eight at a time.
+    if (path === '/api/canvas/face') { if (method !== 'POST') throw fail(405, 'Use POST.'); if (typeof faceScoreImages !== 'function') throw fail(404, 'Face comparison is not available.');
+      if (!plain(body) || typeof body.characterId !== 'string' || !Array.isArray(body.images) || !body.images.length || body.images.length > 8) throw fail(400, 'Give a character and up to eight pictures.');
+      const images = body.images.map((row, index) => { const match = plain(row) && typeof row.dataUrl === 'string' && row.dataUrl.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/); if (!match) throw fail(400, 'Give each picture as a PNG, JPEG or WebP data URL.');
+        return { id: `p${index}`, given: typeof row.id === 'string' ? row.id.slice(0, 80) : String(index), buffer: Buffer.from(match[2], 'base64') }; });
+      const scored = await faceScoreImages(body.characterId, images.map(({ id, buffer }) => ({ id, buffer })));
+      return { data: { ...scored, items: (scored?.items || []).map(row => ({ ...row, id: images.find(image => image.id === row.id)?.given ?? row.id })) } }; }
     if (path === '/api/canvas/lessons') { if (method === 'POST') { if (typeof body?.add === 'string') await learn(body.add); if (Number.isInteger(body?.remove) && body.remove >= 0 && body.remove < lessonList.length) { lessonList = lessonList.filter((row, index) => index !== body.remove); await saveLessons(); } }
       return { data: { known: [...CANVAS_LESSONS_SEED], learned: lessonList, symptoms: Object.keys(CANVAS_SYMPTOMS) } }; }
     if (path === '/api/canvas/trash') { if (method === 'POST') { if (!plain(body)) throw fail(400, 'Say what to do.'); if (typeof body.restore === 'string') return { data: { ...(await restore(body.restore)), items: await trashed() } }; if (typeof body.purge === 'string') return { data: { ...(await purge(body.purge, body.confirm)), items: await trashed() } }; throw fail(400, 'Say restore or purge.'); }
