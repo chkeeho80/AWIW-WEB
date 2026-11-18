@@ -164,7 +164,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
       if (step.kind === 'character' && plain(step.new)) { const brief = cleanCastBrief(step.new);
         named({ op: 'add', kind: 'character', casting: true, title: short(step.title, 120), prompt: short(step.new.description, 2000) || short(step.title, 120), ...(brief ? { brief } : {}), ...(brief?.wear ? { wear: brief.wear } : {}), ...(known(step.near) ? { near: step.near } : {}) }, step); continue; }
       if (step.kind === 'character') { const person = characters.find(row => row.characterId === step.characterId); if (!person) { skipped += 1; continue; }
-        op.characterId = person.characterId; op.pictures = person.pictures.slice(0, 3); op.title ||= short(person.name, 120); }
+        op.characterId = person.characterId; op.pictures = person.pictures.slice(0, 24); /* every view the character has: which of them a picture takes from is chosen by what it shows (a back view, a bare upper body, the whole figure) */ op.title ||= short(person.name, 120); }
       named(op, step);
     } else if (step.op === 'wire' && known(step.from) && known(step.to)) ops.push({ op: 'wire', from: step.from, to: step.to });
     // (Cutting a wire loses nothing — both cards stay as they are — so while directing it is part of the work: a shot is re-wired to start from what was really made before it.)
