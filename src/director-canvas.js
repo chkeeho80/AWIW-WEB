@@ -349,7 +349,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const single = s.picked.size === 1 && s.picked.has(node.id), shown = node.kind === 'text' ? null : media(node), value = result(node);
       const key = JSON.stringify([node.kind, s.editing === node.id ? 0 : node.title, node.size, shown?.key, value?.status, value?.error, value?.face?.score, value?.face?.angle, JSON.stringify(value?.drawnFrom || null), node.ratio, node.mode, shown?.kind === 'video' && single, node.casting, (value?.candidates || []).length, (value?.views || []).length, (node.pictures || []).length, value?.view?.assetId, node.kind === 'character' && node.wear, node.kind === 'character' && ownVoice(node.characterId), value?.check, value?.sound?.ok, value?.sound?.heard, value?.earlier, value?.takes, value?.cut, node.at, node.sing, node.intent, value?.toSong, songOf(node) ? [node.w, songOf(node).seconds, songOf(node).timing, (songOf(node).lines || []).map(line => [line.from, line.to]), cutsOf(node).map(cut => [cut.id, cut.at, cut.sing, cut.title, made(cut)])] : 0]);
       // The card takes its place and width first: a text is measured at the width it is really shown at.
-      el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}`;
+      el.className = `dc-node dc-${node.kind}${s.picked.has(node.id) ? ' is-picked' : ''}${working(node) ? ' is-working' : ''}${stageTarget(node.id) ? ' is-stage-target' : ''}`; el.dataset.stageMark = tr('stageMark');
       el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; el.style.width = node.w + 'px'; el.classList.toggle('is-narrow', node.w < 300); el.hidden = tucked(node);
       if (el.dataset.key !== key || force && !el.contains(doc().activeElement)) { el.dataset.key = key; el.innerHTML = nodeInner(node, single); const area = el.querySelector('[data-dc-text]'); if (area) growText(area); if (songOf(node)) drawSong(el, node); } }
     for (const [id, el] of els) if (!keep.has(id)) { el.remove(); els.delete(id); geom.delete(id); }
@@ -367,9 +367,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // A stage of a preset's work (its direction; the pictures made for it) is approved by the person as a whole, or changed
   // within itself: approving goes on to the next stage; a change asked for there touches that group alone.
   const STAGE_GROUP = /^(?:연출|Direction|생성된 장소|Made here)$/;
+  // What the person approves in a stage group: in the direction, all of it; among the made pictures, those a cut's video
+  // begins on (the others there are what they were cut or made from). Those are marked on the canvas.
+  const stageTargets = group => { const ids = group.nodeIds.filter(byId); if (!/^(?:생성된 장소|Made here)$/.test(group.name || '')) return ids;
+    return ids.filter(id => s.board.wires.some(wire => wire.from === id && !ids.includes(wire.to) && ['video', 'image'].includes(byId(wire.to)?.kind) && !result(byId(wire.to))?.earlier)); };
+  const stageTarget = id => Boolean(s.board?.preset) && (s.board.groups || []).some(group => /^(?:생성된 장소|Made here)$/.test(group.name || '') && group.nodeIds.includes(id) && stageTargets(group).includes(id));
   function stageBar(group) { if (!s.board?.preset || !STAGE_GROUP.test(group.name || '')) return '';
     const state = group.approved ? (group.approved.changed ? 'groupChanged' : 'groupApproved') : 'groupWaiting';
-    const pictures = /^(?:생성된 장소|Made here)$/.test(group.name || ''), count = group.nodeIds.filter(byId).length;
+    const pictures = /^(?:생성된 장소|Made here)$/.test(group.name || ''), count = stageTargets(group).length;
     return `<span class="dc-stage-bar"><span class="dc-stage-count">${esc(tr(pictures ? 'stagePictures' : 'stageCards', { n: count }))}</span><span class="dc-stage is-${state === 'groupApproved' ? 'ok' : 'wait'}">${esc(tr(state))}</span>${state === 'groupApproved' ? '' : button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-stage-go' })}${pictures ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-ghost dc-stage-fix' }) : ''}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-ghost dc-stage-fix' })}</span>`; }
   function paintWires() { const svg = host?.querySelector('[data-dc-wires]'); if (!svg) return;
     const drop = wire => { const from = byId(wire.from), to = byId(wire.to), item = from && songOf(from); if (!item || to?.kind !== 'video' || !Number.isFinite(to.at) || result(to)?.earlier) return null;

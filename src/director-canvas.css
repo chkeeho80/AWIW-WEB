@@ -66,6 +66,10 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-node[hidden] { display:none; }
 .dc-group-fold { position:absolute; right:12px; top:8px; font-size:12px; opacity:.75; }
 .dc-stage-bar { position:absolute; right:84px; top:6px; display:flex; align-items:center; gap:6px; font-size:12px; cursor:default; }
+.dc-node.is-stage-target { outline:2px solid #d6a23a; outline-offset:3px; }
+.dc-node.is-stage-target::after { content:attr(data-stage-mark); position:absolute; right:8px; top:-26px; padding:2px 8px; border-radius:999px; background:#d6a23a; color:#1a1a1a; font-size:12px; font-weight:600; pointer-events:none; white-space:nowrap; }
+.dc-group-name { z-index:1; }
+.dc-stage-bar { top:-34px; right:0; }
 .dc-stage-count { opacity:.8; white-space:nowrap; }
 .dc-stage { padding:3px 9px; border-radius:999px; border:1px solid var(--dc-line); white-space:nowrap; }
 .dc-stage.is-ok { border-color:#3fa66b; color:#3fa66b; }
