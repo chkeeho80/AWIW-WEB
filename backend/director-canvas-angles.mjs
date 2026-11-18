@@ -27,8 +27,17 @@ export function pickAngles(frames = []) {
     const best = near.reduce((a, b) => (b.score > a.score ? b : a));
     out.push({ target, yaw: best.yaw, turn: best.turn, score: Math.round(best.score * 1000) / 1000, from: best.from, at: best.at, id: best.id });
   }
-  return out;
+  // The set always has its eleven pictures: an angle the videos never quite reached (a head that stopped at sixty-five
+  // degrees) takes the frame nearest to it that no other angle took — marked "near", with how far it really is turned.
+  const used = new Set(out.map(row => row.id));
+  for (const target of ANGLE_TARGETS) { if (out.some(row => row.target === target)) continue;
+    const near = ready.filter(row => !used.has(row.id) && Math.sign(row.yaw || target) === Math.sign(target || row.yaw)).sort((a, b) => Math.abs(a.yaw - target) - Math.abs(b.yaw - target))[0];
+    if (!near || Math.abs(near.yaw - target) > (Math.abs(target) >= 60 ? 25 : 10)) continue; used.add(near.id);
+    out.push({ target, yaw: near.yaw, turn: near.turn, score: Math.round(near.score * 1000) / 1000, from: near.from, at: near.at, id: near.id, near: true }); }
+  return out.sort((a, b) => a.target - b.target);
 }
+// The angles the videos did not reach (each side's, by sign): to make that side again.
+export const missingSides = pictures => ['left', 'right'].filter(side => ANGLE_TARGETS.filter(target => side === 'left' ? target < 0 : target > 0).some(target => { const row = pictures.find(item => item.target === target); return !row || row.near; }));
 
 // The picture of the set nearest a measured turn (null when the set is empty).
 export function nearestAngle(pictures = [], turn = 0) {
@@ -39,7 +48,7 @@ export function nearestAngle(pictures = [], turn = 0) {
 
 // What the two videos are asked to show. Said by the side of the picture, never "his left": told "first to his left" the
 // model turned him the other way. Holding the last second gives the most side-on frames.
-export const turnWords = side => `The same person from the picture, head and shoulders, in front of the same plain background, in the same soft even light. Their face stays relaxed and neutral, mouth closed, eyes open, no blinking. They start facing the camera and then very slowly and evenly turn only their head toward the ${side} side of the picture, all the way until we see their face in full profile (the nose pointing straight at the ${side} edge of the picture), and hold that profile still for the last second. They do not turn back. Only the head and neck turn: the chest and both shoulders keep facing the camera squarely the whole time and do not move (Jihu, told only that the body stays still, turned his whole body); the camera does not move or zoom. They do not speak. Sound: silence, no music.`;
+export const turnWords = (side, further = false) => `${further ? 'Turn the head fully, ninety degrees: at the end the face is a clean side profile with only one eye seen. ' : ''}The same person from the picture, head and shoulders, in front of the same plain background, in the same soft even light. Their face stays relaxed and neutral, mouth closed, eyes open, no blinking. They start facing the camera and then very slowly and evenly turn only their head toward the ${side} side of the picture, all the way until we see their face in full profile (the nose pointing straight at the ${side} edge of the picture), and hold that profile still for the last second. They do not turn back. Only the head and neck turn: the chest and both shoulders keep facing the camera squarely the whole time and do not move (Jihu, told only that the body stays still, turned his whole body); the camera does not move or zoom. They do not speak. Sound: silence, no music.`;
 
 // How far, and which way, a card's words turn a person's head (as a measured turn would read; 0 when they say nothing of
 // it): "in profile" nearly side-on, "turned toward …", "looks at …", "three-quarter" about forty-five degrees. Which way is

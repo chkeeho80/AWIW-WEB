@@ -18,7 +18,7 @@ import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canva
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
-import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords } from './director-canvas-angles.mjs';
+import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
@@ -718,7 +718,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   // a video of them turning their head toward each side of the picture, and — when both are made — the angle set read from
   // them. Asked again it makes both anew, or only one side ("sides": ["left"]) and keeps the other side's video.
   const angleJobs = new Map();
-  const angleJobView = (characterId, job) => job ? { characterId, status: job.status, boardId: job.boardId, sides: job.sides, startedAt: job.startedAt, ...(job.error ? { error: job.error } : {}), ...(job.made ? { made: job.made } : {}) } : { characterId, status: 'idle' };
+  const angleJobView = (characterId, job) => job ? { characterId, status: job.status, boardId: job.boardId, sides: job.sides, startedAt: job.startedAt, ...(job.error ? { error: job.error } : {}), ...(job.made ? { made: job.made } : {}), ...(job.short?.length ? { short: job.short } : {}), ...(job.redo ? { redo: job.redo } : {}) } : { characterId, status: 'idle' };
   async function startAngles(characterId, body) {
     if (!ID.test(characterId)) throw fail(400, 'Choose the character.');
     const now = angleJobs.get(characterId); if (['making', 'reading'].includes(now?.status)) return angleJobView(characterId, now);
@@ -740,7 +740,15 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         for (;;) { await delay(4000); if (closed) return; const next = boards.get(job.boardId); if (!next) throw fail(404, 'The canvas of the angle videos is gone.');
           const states = job.nodeIds.map(key => next.results?.[key]?.status); const failed = job.nodeIds.find(key => next.results?.[key]?.status === 'failed');
           if (failed) throw fail(409, next.results[failed].error || 'A head-turn video could not be made.'); if (states.every(state => state === 'done')) break; }
-        job.status = 'reading'; const made = await makeAngles(job.boardId, { characterId, nodeIds: job.nodeIds }); job.made = made.pictures.length; job.status = 'done'; }
+        // A side whose head did not turn far enough for every angle is made again (twice at most); the other side is kept.
+        for (let again = 0; ; again += 1) { job.status = 'reading'; const made = await makeAngles(job.boardId, { characterId, nodeIds: job.nodeIds }); job.made = made.pictures.length;
+          const short = missingSides(made.pictures); if (!short.length || again >= 2) { job.short = short; break; }
+          job.status = 'making'; job.sides = short; job.redo = (job.redo || 0) + 1; const board = owned(job.boardId), front = board.nodes.find(node => node.kind === 'image' && node.assetId === assetId)?.id;
+          const redo = await apply(job.boardId, { ops: short.flatMap(side => [{ op: 'add', kind: 'video', ref: side, title: `${name} · ${side}`, prompt: turnWords(side, true), seconds: 7, ratio: '2:3', mute: true }, ...(front ? [{ op: 'wire', from: front, to: side }] : [])]) });
+          const fresh = short.map(side => redo.refs[side]), sideOf = key => owned(job.boardId).nodes.find(node => node.id === key)?.title?.split(' · ').pop();
+          job.nodeIds = [...job.nodeIds.filter(key => !short.includes(sideOf(key))), ...fresh]; for (const nodeId of fresh) await run(job.boardId, { nodeId });
+          for (;;) { await delay(4000); if (closed) return; const next = boards.get(job.boardId); const failed = fresh.find(key => next?.results?.[key]?.status === 'failed'); if (failed) throw fail(409, next.results[failed].error || 'A head-turn video could not be made.'); if (fresh.every(key => next?.results?.[key]?.status === 'done')) break; } }
+        job.status = 'done'; }
       catch (error) { job.status = 'failed'; job.error = words(error?.message || 'The angle set could not be made.', 300); } })();
     return angleJobView(characterId, job); }
   async function own(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
