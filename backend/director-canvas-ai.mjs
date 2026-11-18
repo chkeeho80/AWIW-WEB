@@ -234,9 +234,12 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       let line = `${label(node)} (${node.kind}): `;
       // A video of which the joined film uses only a part (its first seconds, "keep"; or after skipped frames, "skip") is shown
       // as that part only: a reaction take was thrown away for a grin in its last second that the film never shows.
-      const span = node.kind === 'video' && node.mode !== 'join' && (Number(node.keep) > 0 || Number.isInteger(node.skip) && node.skip > 0) ? (() => { const made = (Number(result.seconds) || Number(node.seconds) || 5) + 1.2, from = Math.min(0.8, (Number(node.skip) || 0) / 24 / made); return [from, Math.min(1, Number(node.keep) > 0 ? from + Number(node.keep) / made : 1)]; })() : null;
+      const reaction = node.kind === 'video' && node.mode !== 'join' && node.mute === true && Number(node.keep) > 0;
+      // A silent reaction is shown whole: how much of it to keep is chosen from what happens in it, not guessed beforehand.
+      const span = node.kind === 'video' && node.mode !== 'join' && !reaction && (Number(node.keep) > 0 || Number.isInteger(node.skip) && node.skip > 0) ? (() => { const made = (Number(result.seconds) || Number(node.seconds) || 5) + 1.2, from = Math.min(0.8, (Number(node.skip) || 0) / 24 / made); return [from, Math.min(1, Number(node.keep) > 0 ? from + Number(node.keep) / made : 1)]; })() : null;
       const long = node.kind === 'video' && node.mode !== 'join' && !span && (node.seconds || 5) >= 5;
       const picture = shownNow.length < 6 ? await shown(await quiet(() => node.kind === 'video' ? readStrip(board, node, span || (long ? [0, 0.5] : [0, 1])) : readPicture(board, node), null), entry) : null;
+      if (picture && reaction) line += `(a silent reaction, shown whole: choose "keep" — now ${node.keep} seconds — from what happens in it: up to where the reaction has landed and before the mouth opens; set it with a change if it differs, and say why in the check) `;
       if (picture && span) line += `(only the part the film uses — ${Number(node.keep) > 0 ? `its first ${node.keep} seconds` : 'after its skipped first frames'} — is shown; judge only that part, what comes after it is never seen) `;
       if (picture) { shownNow.push({ label: label(node), ...picture });
         const rest = long && shownNow.length < 6 ? await shown(await quiet(() => readStrip(board, node, [0.5, 1]), null), entry) : null; if (rest) shownNow.push({ label: label(node), ...rest });
