@@ -371,7 +371,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // What the person approves in a stage group: in the direction, all of it; among the made pictures, those a cut's video
   // begins on (the others there are what they were cut or made from). Those are marked on the canvas.
   const stageTargets = group => { const ids = group.nodeIds.filter(byId); if (!/^(?:생성된 장소|Made here)$/.test(group.name || '')) return ids;
-    return ids.filter(id => s.board.wires.some(wire => wire.from === id && !ids.includes(wire.to) && ['video', 'image'].includes(byId(wire.to)?.kind) && !result(byId(wire.to))?.earlier)); };
+    const used = ids.filter(id => s.board.wires.some(wire => wire.from === id && !ids.includes(wire.to) && ['video', 'image'].includes(byId(wire.to)?.kind) && !result(byId(wire.to))?.earlier));
+    // A picture only cut out of another (a nearer view, one person out of both) follows from it: what is approved is the
+    // picture it was cut from — the picture of both comes first, and the near ones come out of it.
+    const cutOnly = node => node.close === true || node.carry === true || Boolean(node.cut) || result(node)?.cut === true;
+    const root = id => { let at = byId(id); for (let hop = 0; at && cutOnly(at) && hop < 8; hop += 1) { const from = s.board.wires.filter(wire => wire.to === at.id).map(wire => byId(wire.from)).find(row => row?.kind === 'image' && ids.includes(row.id)); if (!from) break; at = from; } return at?.id; };
+    return [...new Set(used.map(root).filter(Boolean))]; };
   // A preset's work in its stages, shown once above the canvas: the direction, the base pictures, the videos, the joining.
   // Each stage is done, current or to come; only the current one has its buttons. A stage is pointed to by its group:
   // choosing it brings that group into view, and the cards it asks to approve are marked there.
