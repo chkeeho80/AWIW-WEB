@@ -198,8 +198,14 @@ const JPEG = bytes => bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 
 export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null, halt, measure, outline, readPicture, readStrip = async () => null, readLast = async () => null, lessons = null, learn = null, pollMs = 1500, now = () => new Date().toISOString() }) {
   const live = new Map();
   const wait = (ms, signal) => new Promise((resolve, reject) => { if (signal.aborted) { reject(signal.reason || new Error('Stopped.')); return; } const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms), stop = () => { clearTimeout(timer); reject(signal.reason || new Error('Stopped.')); }; signal.addEventListener('abort', stop, { once: true }); });
+  // What the AI does inside while it thinks — the tools its program reaches for, and whether they were let through — so that a
+  // request that takes long can be told apart from one that goes round in circles (the last 30, with when they began).
+  const noteActivity = (entry, event) => { if (event?.type === 'text' && typeof event.text === 'string') { entry.written = (entry.written || 0) + event.text.length; entry.wroteAt = now(); return; }
+    const row = event?.type === 'activity' && event.activity; if (!row) return; entry.activity ||= [];
+    const found = entry.activity.find(item => item.id === row.id), next = { id: String(row.id || '').slice(0, 80), label: String(row.label || '').slice(0, 160), ...(row.detail ? { detail: String(row.detail).slice(0, 160) } : {}), status: String(row.status || ''), at: found?.at || now() };
+    if (found) Object.assign(found, next); else { entry.activity.push(next); if (entry.activity.length > 30) entry.activity.shift(); } };
   const open = entry => ({ id: entry.id, at: entry.at, text: entry.text, cardIds: entry.cardIds, provider: entry.provider, model: entry.model, reasoning: entry.reasoning, status: entry.status,
-    ...(entry.preset ? { preset: entry.preset } : {}), say: entry.say, added: entry.added, made: entry.made, ...(entry.kept ? { kept: entry.kept } : {}), changed: entry.changed, offer: entry.offer, wants: entry.wants, skipped: entry.skipped, saw: entry.saw, looked: entry.looked, found: entry.found, searched: entry.searched, ...(entry.trouble ? { trouble: entry.trouble } : {}), error: entry.error, took: entry.took,
+    ...(entry.preset ? { preset: entry.preset } : {}), say: entry.say, added: entry.added, made: entry.made, ...(entry.kept ? { kept: entry.kept } : {}), changed: entry.changed, offer: entry.offer, wants: entry.wants, skipped: entry.skipped, saw: entry.saw, looked: entry.looked, found: entry.found, searched: entry.searched, ...(entry.trouble ? { trouble: entry.trouble } : {}), ...(entry.activity?.length ? { activity: entry.activity } : {}), ...(entry.written ? { written: entry.written, wroteAt: entry.wroteAt } : {}), error: entry.error, took: entry.took,
     ...(entry.rounds > 1 || entry.checks.length || entry.fixed.length ? { rounds: entry.rounds, checks: entry.checks, fixed: entry.fixed } : {}), ...(entry.watching.length ? { watching: entry.watching } : {}) });
   const past = board => Array.isArray(board.asks) ? board.asks : [];
   const running = id => [...live.values()].filter(entry => entry.boardId === id).map(open);
@@ -307,7 +313,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     // (A request stopped before the AI was even asked is not sent at all.)
     const think = async () => { entry.controller.signal.throwIfAborted(); // (Once it is watching, the AI is told about the pictures of what was just made, numbered from 1 — and is handed exactly those.
       // The pictures of the cards the request was asked at belong to the first round only: sent again in front, every number would name another picture.)
-      const pictures = (watched ? extra : [...seen, ...extra]).slice(0, 6), text = await ai.think({ provider: entry.provider, ...canvasAiChoice(entry), prompt: prompt + more, signal: entry.controller.signal,
+      const pictures = (watched ? extra : [...seen, ...extra]).slice(0, 6), text = await ai.think({ provider: entry.provider, ...canvasAiChoice(entry), prompt: prompt + more, signal: entry.controller.signal, onEvent: event => noteActivity(entry, event),
         attachments: pictures.map((item, index) => ({ id: 'picture-' + (index + 1), kind: 'image', mime: item.mime, name: `image-${index + 1}.${item.mime === 'image/png' ? 'png' : 'jpg'}`, size: item.bytes.length, bytes: item.bytes, sha256: createHash('sha256').update(item.bytes).digest('hex') })) });
       entry.controller.signal.throwIfAborted(); return readCanvasAiAnswer(text); };
     let answer = await think();
