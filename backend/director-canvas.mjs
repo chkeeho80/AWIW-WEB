@@ -86,6 +86,19 @@ export const canvasCutBox = cut => { if (!cut || typeof cut !== 'object') return
 // the card's shape in which those faces are that size, centred on them, with room above the heads. A box set by hand fits the
 // picture it was set on; the picture made again puts the people a little elsewhere and a little smaller (the second picture
 // of both came out with faces of 0.15 for a plan of 0.2, and the old box cut it at 0.17). Null when no face was found.
+// A video model reads Korean as it is written, not as it is said: "살게" comes out with a soft 게, as if it were another
+// word. The lines it is given are written as they sound where the sound is hardened — 살게 → 살께, 할걸 → 할껄,
+// 할 수 → 할 쑤 — only in what goes to the model; the script, the captions and what is measured keep the right spelling.
+const KOREAN_HARD = { '게': '께', '걸': '껄' };
+const endsInL = ch => { const code = ch.charCodeAt(0) - 0xAC00; return code >= 0 && code < 11172 && code % 28 === 8; };
+export const canvasHeardKorean = text => String(text ?? '')
+  .replace(/([\uAC00-\uD7A3])(게|걸)(?=요?(?:[.,!?~…\s'"”’)]|$))/g, (whole, before, end, at, all) => {
+    const tail = all.slice(at + whole.length).match(/^요?(\s*)([\uAC00-\uD7A3]?)/);
+    // "길게 말해" — an adverb before another word keeps its soft 게; at the end of what is said, it is the promise.
+    if (end === '게' && tail && tail[1] && tail[2]) return whole;
+    return endsInL(before) ? before + KOREAN_HARD[end] : whole; })
+  .replace(/([\uAC00-\uD7A3]) 수(?=\s?(?:있|없|밖|도|가|는))/g, (whole, before) => endsInL(before) ? `${before} 쑤` : whole);
+
 export function canvasAimCut(faces, size, faceSize, ratio) {
   const [width, height] = size || [], rows = (faces || []).filter(face => face && face.w > 0 && face.h > 0); if (!(width > 0 && height > 0 && faceSize > 0.02 && faceSize < 1 && rows.length && ratio > 0)) return null;
   const tall = rows.reduce((sum, face) => sum + face.h, 0) / rows.length, left = Math.min(...rows.map(face => face.x)), right = Math.max(...rows.map(face => face.x + face.w)), top = Math.min(...rows.map(face => face.y));
@@ -1322,7 +1335,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   async function makeVideo(board, request, job) {
     if (request.node.mode === 'join') return joinVideo(board, request, job);
     if (request.node.mode === 'motion') return motionVideo(board, request, job);
-    const env = board.environmentId, { node, prompt, words: own = prompt, pictures, videos, people } = request, [width, height] = CANVAS_VIDEO_RATIOS[node.ratio] || CANVAS_VIDEO_RATIOS['16:9']; let { sounds } = request;
+    const env = board.environmentId, { node, prompt: written, words: own = written, pictures, videos, people } = request, prompt = canvasHeardKorean(written), [width, height] = CANVAS_VIDEO_RATIOS[node.ratio] || CANVAS_VIDEO_RATIOS['16:9']; let { sounds } = request;
     // A character with a voice of their own speaks with it: when the video has a line and no voice was wired in, theirs is taken.
     // With several people on the card, each one who has a line speaks with their own: the lines are read for who says them.
     const said = people.length > 1 ? lineSpeakers(own, people.map(person => person.name)) : [], order = [...new Set(said)].slice(0, 3), tags = said.map(who => Math.max(1, order.indexOf(who) + 1)), voices = [];
