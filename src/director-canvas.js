@@ -837,7 +837,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const who = provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) };
       await flush(); const made = await request(base() + '/approve', { groupId: group.id, ...(group.virtual ? { nodeIds: group.nodeIds } : {}) }); if (group.virtual) s.board.stages = { ...(s.board.stages || {}), pictures: made.approved }; else group.approved = made.approved; paint();
       const data = await request(base() + '/ask', { text: tr('approveAsk', { name: group.name }), cardIds: [], ...who });
-      s.asks.running.push(data.ask); paintGroups(); paintAsking(); schedule(true); return; }
+      s.asks.running.push(data.ask); paintGroups(); paintAsking(); paintSteps(); schedule(true); return; }
     // An approval taken back: the stage waits again; nothing made is touched, and what the AI went on to has its own cards.
     // (No confirm: approving again puts it back, and a confirm box does not show in every window.)
     if (name === 'group-unapprove') { const group = findGroup(value); if (!group) return;
@@ -978,7 +978,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // While something is being made the canvas asks often; otherwise rarely.
   function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length || s.asks.running.length;
     timer = setTimeout(async () => { try { const id = s.board.id, before = JSON.stringify([s.board.results, s.board.state]), data = await request(base() + '/state');
-        if (s.board?.id === id) { absorb(data); const sig = JSON.stringify(data.asks || null); if (sig !== ai.sig || s.asks.running.length && ++ai.beat % 4 === 0) { ai.sig = sig; void loadAsks().then(paintPulse).catch(() => {}); } paintPulse(); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick();
+        if (s.board?.id === id) { absorb(data); const sig = JSON.stringify(data.asks || null); if (sig !== ai.sig || s.asks.running.length && ++ai.beat % 4 === 0) { ai.sig = sig; void loadAsks().then(() => { paintPulse(); paintSteps(); }).catch(() => {}); } paintPulse(); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick();
           // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
           if (Number.isInteger(data.layoutRevision) && data.layoutRevision !== s.board.layoutRevision && !s.dirty && !saving && !s.drag) await reloadBoard(); } } catch (error) { if (error?.name === 'AbortError') return; }
       schedule(); }, soon ? 400 : busy ? pollMs : pollMs * 4); }
