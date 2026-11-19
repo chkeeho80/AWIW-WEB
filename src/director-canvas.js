@@ -89,7 +89,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       : say(item.say) + found + (item.status === 'failed' ? say(item.error || tr('aiFailed'), 'is-bad') : item.status === 'stopped' ? say(tr('aiStopped'), 'is-soft') : say(item.error, 'is-bad')) + (item.skipped ? say(tr('aiSkipped', { count: item.skipped }), 'is-soft') : '') + (item.looked ? say(tr(item.found ? 'aiLooked' : 'aiLookedNone', { count: item.found, words: (item.searched || []).map(word => `“${word}”`).join(', ') }), 'is-soft') : '')
         + ((item.offer || []).length ? `<div class="dc-ai-offer">${item.offer.map(row => `<button type="button" class="dc-ai-pick" data-dc-action="ai-use" data-value="${esc(item.id + '|' + row.assetId)}" title="${esc(row.name || '')}">${row.kind === 'audio' ? `<span class="dc-ai-sound">${ICON.audio}<span>${esc(row.name || tr('audio'))}</span></span>` : `<img src="${esc(asset(row.assetId, 'thumbnail'))}" alt="${esc(row.name || '')}" loading="lazy">`}<span class="dc-ai-use">${esc(tr('aiUse'))}</span></button>`).join('')}</div>` : '')
         + `<p class="dc-ai-row">${fresh.length ? button('ai-show', tr('aiShow', { count: fresh.length }), { value: item.id }) : ''}${(item.changed || []).some(row => byId(row.id)) ? button('ai-restore', tr('aiRestore'), { value: item.id }) : ''}${item.status !== 'done' ? button('ai-again', tr('aiAgain'), { value: item.id }) : ''}<span class="dc-ai-by">${esc(by)}</span></p>`;
-    return `<div class="dc-ai-turn${live ? ' is-live' : ''}"><p class="dc-ai-me">${esc(item.text)}</p>${body}</div>`;
+    const rest = !live ? paused() : null, more = rest && rest.item.id === item.id ? continueRow(item, rest.kind) : '';
+    return `<div class="dc-ai-turn${live ? ' is-live' : ''}"><p class="dc-ai-me">${esc(item.text)}</p>${body}${more}</div>`;
   }
 
   const request = async (path, body) => {
@@ -612,10 +613,26 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // card being made with how many wait. Work the AI does without making a card (writing, reading its plan, looking at what was
   // made) otherwise shows nowhere, and its cards only appear at the end. When it is over it says so for a moment, then goes.
   let pulseKey = '', pulseDone = null;
+  // Where a preset's work stands once the AI has stopped: still work left, and whether the AI asked something first.
+  // ('approve' — the stage waits for the person's approval; 'ask' — the AI asked a question; 'go' — it can simply go on.)
+  const ASKED = /[?？]\s*$|말씀해 주세요|골라 주세요|알려 주세요|정해 주세요|들어 보시고|확인해 주세요|tell me|let me know|choose|which one/i;
+  function paused() { if (s.asks.running.length || s.board?.state?.active || s.board?.state?.queued?.length) return null;
+    const rows = steps(), now = rows.find(row => row.current); if (!rows.length || !now) return null;
+    const last = [...s.asks.items].sort((a, b) => String(b.at).localeCompare(String(a.at)))[0]; if (!last || !['done', 'stopped', 'failed'].includes(last.status)) return null;
+    const waits = ['direction', 'pictures'].includes(now.key) && now.group && !(now.group.approved && !now.group.approved.changed);
+    return { item: last, kind: waits ? 'approve' : now.key === 'voices' ? 'voice' : (last.stuck || []).length || ASKED.test(String(last.say || '').trim()) ? 'ask' : 'go' }; }
+  async function continueAsk(item) { if (!item) return; await flush();
+    const data = await request(base() + '/ask', { text: tr(paused()?.kind === 'ask' ? 'continueAskChoose' : 'continueAsk'), cardIds: [], provider: item.provider, model: item.model, ...(item.reasoning ? { reasoning: item.reasoning } : {}) });
+    s.asks.running.push(data.ask); ai.key = ''; if (host?.querySelector('[data-dc-pulse]')) host.querySelector('[data-dc-pulse]').dataset.key = ''; paintAi(); paintAsking(); paintPulse(); schedule(true); }
+  const continueRow = (item, kind) => `<div class="dc-go-on"><span class="dc-go-state">${esc(tr('pause_' + kind))}</span>${['ask', 'go'].includes(kind) ? `${kind === 'ask' ? `<span class="dc-go-hint">${esc(tr('continueAskedHint'))}</span>` : ''}${button('ai-continue', tr('continueGo'), { value: item.id, cls: 'is-primary', title: tr(kind === 'ask' ? 'continueAskedHint' : 'continueHint') })}` : ''}</div>`;
   function paintPulse() { const box = host?.querySelector('[data-dc-pulse]'); if (!box || !s.board) return;
     const ask = [...s.asks.running].sort((a, b) => String(b.at).localeCompare(String(a.at)))[0], full = ask && (s.asks.items.find(row => row.id === ask.id) || ask), state = s.board.state, active = state?.active, waiting = state?.queued?.length || 0;
     if (!ask && pulseKey.startsWith('ask:')) { const last = s.asks.items.find(row => row.id === pulseKey.split(':')[1]); pulseDone = { at: Date.now(), failed: last?.status === 'failed', error: last?.error || '' }; }
     const recent = pulseDone && Date.now() - pulseDone.at < (pulseDone.failed ? 30000 : 6000);
+    const rest = !ask && !active ? paused() : null;
+    if (rest) { const said = String(rest.item.say || '').trim(), who = [aiName(rest.item.provider), ai.providers?.find(row => row.id === rest.item.provider)?.models.find(row => row.id === rest.item.model)?.name || rest.item.model].filter(Boolean).join(' · '), key = JSON.stringify(['rest', rest.item.id, rest.kind, said, who]);
+      box.hidden = false; pulseKey = ''; pulseDone = null; if (key === box.dataset.key) return; box.dataset.key = key; box.className = 'dc-pulse is-rest';
+      box.innerHTML = `<p class="dc-pulse-head"><span class="dc-pulse-dot is-still"></span><b>${esc(who)}</b></p>${said ? `<p class="dc-pulse-said" data-dc-pulse-said>${esc(said)}</p>` : ''}${continueRow(rest.item, rest.kind)}`; return; }
     if (!ask && !active && !recent) { box.hidden = true; pulseKey = ''; return; }
     const step = !ask ? '' : full.status === 'checking' ? tr('aiChecking') : full.status === 'making' ? tr('aiMaking', { count: (full.watching || []).length || 1 }) : full.status === 'looking' ? tr('aiWatching') : full.status === 'waiting' ? tr('pulseWaiting') : tr('aiThinking');
     const making = active ? byId(active.nodeId) : null, card = making ? tr('pulseCard', { title: making.title || tr(making.kind), waiting }) : '';
@@ -833,6 +850,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'preset-here' && s.ai) { s.ai.preset = value; ai.key = ai.formKey = ''; paintAi(); placeAi(); host.querySelector('[data-dc-ai-text]')?.focus(); return; }
     if (name === 'ai-close') return closeAi();
     if (name === 'ai-send') return sendAsk();
+    if (name === 'ai-continue') return continueAsk(s.asks.items.find(row => row.id === value));
     if (name === 'ai-stop' || name === 'ai-go') { await request(base() + (name === 'ai-go' ? '/ask-go' : '/ask-stop'), { askId: value }); return schedule(true); }
     if (name === 'ai-use') { const [askId, assetId] = value.split('|'), item = s.asks.items.find(row => row.id === askId)?.offer?.find(row => row.assetId === assetId); return item ? sendAsk(tr('aiUseText'), [assetId]) : undefined; }
     if (['ai-show', 'ai-restore', 'ai-again'].includes(name)) { const item = s.asks.items.find(row => row.id === value); if (!item) return;
