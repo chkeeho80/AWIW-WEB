@@ -945,6 +945,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const moving = () => ({ kind: 'move', start, moved: false, origin: new Map([...s.picked].map(id => [id, [byId(id).x, byId(id).y]])) });
     if (port && card) { event.preventDefault(); s.drag = { kind: 'wire', from: card.dataset.id, side: port.dataset.dcPort, at: toCanvas(...start), start, moved: false }; }
     else if (card) { const id = card.dataset.id, busy = target.closest('textarea,input,select,[contenteditable="true"],video[controls],[data-dc-song-lane]');
+      // A button on the card is pressed, not the card: picking the card on the press drew the card anew and the button the press
+      // began on was gone before the click (the voice candidates' "Use this voice" did nothing).
+      if (target.closest('[data-dc-action]')) return;
       if (event.shiftKey) { s.picked.has(id) ? s.picked.delete(id) : s.picked.add(id); s.wire = ''; return paint(); }
       // A card that is one of several picked: dragging moves them all, a plain press picks just that card (decided when the press ends).
       const narrow = s.picked.has(id) && s.picked.size > 1;
