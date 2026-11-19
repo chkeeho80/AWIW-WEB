@@ -16,7 +16,7 @@ export function canvasPromptIds(board) {
 export const canvasKeptIds = board => [...new Set(Object.values(board?.kept || {}))].filter(id => typeof id === 'string' && ASSET.test(id));
 
 export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, assetsAtFiles, signaturesOf, now = Date.now }) {
-  const boardRoot = join(directory, 'boards'), bookPath = join(directory, 'made-files.json'), held = new Map();
+  const boardRoot = join(directory, 'boards'), trashRoot = join(directory, 'trash'), bookPath = join(directory, 'made-files.json'), held = new Map();
   let book = null, saving = Promise.resolve(), memo = null;
   // Where the output files of a job are is written down once known: the app forgets old jobs, the canvas must not.
   async function openBook() { if (book) return book; try { const value = JSON.parse(await readFile(bookPath, 'utf8')); book = value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { book = {}; } return book; }
@@ -30,17 +30,21 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
       if (changed) await saveBook(); }
     return promptIds.map(id => known[environmentId + '/' + id] || []);
   }
+  // (A canvas in the trash still owns what it made: until it is deleted for good, its pictures stay out of the general list
+  // too — moving a canvas to the trash had let everything it made into the library.)
   async function boards() {
-    let names = []; try { names = (await readdir(boardRoot)).filter(name => name.endsWith('.json')); } catch { return { list: [], stamp: '' }; }
+    const names = [];
+    for (const [root, tag] of [[boardRoot, ''], [trashRoot, 'trash/']]) { try { for (const name of await readdir(root)) if (name.endsWith('.json')) names.push([join(root, name), tag + name]); } catch { /* none yet */ } }
+    if (!names.length) return { list: [], stamp: '' };
     const list = [], stamps = [];
-    for (const name of names.sort()) { const path = join(boardRoot, name);
+    for (const [path, name] of names.sort((a, b) => a[1].localeCompare(b[1]))) {
       try { const info = await stat(path), before = held.get(name);
         if (!before || before.mtimeMs !== info.mtimeMs || before.size !== info.size) { const board = JSON.parse(await readFile(path, 'utf8'));
           if (typeof board?.id !== 'string' || typeof board.environmentId !== 'string') continue;
           held.set(name, { mtimeMs: info.mtimeMs, size: info.size, board: { id: board.id, environmentId: board.environmentId, prompts: canvasPromptIds(board), kept: canvasKeptIds(board) } }); }
       } catch { /* A canvas being written right now is read as it was a moment ago. */ }
       const row = held.get(name); if (row) { list.push(row.board); stamps.push(name + ':' + row.mtimeMs + ':' + row.size); } }
-    for (const name of held.keys()) if (!names.includes(name)) held.delete(name);
+    const present = new Set(names.map(row => row[1])); for (const name of held.keys()) if (!present.has(name)) held.delete(name);
     return { list, stamp: stamps.join('|') };
   }
   // The rows the library reads: one for each thing a canvas made, and one more for each that was kept.

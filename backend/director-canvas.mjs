@@ -977,9 +977,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   const PLACE_WIDE = [2048, 1152], PLACE_TALL = [1080, 1920];
   const PLACE_SHARP = 'The same picture, exactly: the same place, the same framing, the same light and everything in it, in the same places. Change nothing. Render it sharp and in full photographic detail, as a photograph taken with a good camera. Nobody is in the picture. No text.';
   const PLACE_WIDEN = 'This photograph is made wider: draw the same place on beyond its left and right edges so that it continues naturally — the same room or street, the same walls, floor, furniture and things in the same style, the same light and hour, seen from the same camera at the same height. Keep the middle exactly as it is. Nobody is in the picture. No text.';
-  async function placeEdit(env, bytes, mask, prompt, engine = CANVAS_EDIT_ENGINE) { const sharp = (await import('sharp')).default, meta = await sharp(bytes).metadata();
+  // (Every picture a place is made through is written on the canvas it was made from, like a card's takes: the library keeps
+  // them out of its general list; the ones a character keeps stay in use by the character, the rest are cleared with the canvas.)
+  const madeOn = (boardId, promptId) => boardId && boards.has(boardId) && ID.test(promptId || '') ? update(boardId, next => { next.made = [...new Set([...(next.made || []), promptId])].slice(-20000); }).catch(() => {}) : null;
+  async function placeEdit(env, bytes, mask, prompt, engine = CANVAS_EDIT_ENGINE, boardId = '') { const sharp = (await import('sharp')).default, meta = await sharp(bytes).metadata();
     const began = (await imageEdit.generate(env, { sourceId: sourceId(await imageEdit.source(env, { imageDataUrl: 'data:image/png;base64,' + bytes.toString('base64'), name: 'Canvas place.png' })), operation: 'modify', engine, maskDataUrl: 'data:image/png;base64,' + (mask || canvasWhitePng(meta.width, meta.height)).toString('base64'), replacementPrompt: prompt }))?.job?.promptId;
-    if (!ID.test(began || '')) throw fail(502, 'The place picture could not be started.');
+    if (!ID.test(began || '')) throw fail(502, 'The place picture could not be started.'); await madeOn(boardId, began);
     const done = await wait(() => imageEdit.getJob(env, began), null, AbortSignal.timeout(15 * 60000), 15 * 60000), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
     // (The library lists what the engine made a moment after it is done.)
     let found = null; for (let tries = 0; tries < 20 && !ID.test(found?.assetId || ''); tries += 1) { found = typeof assetOf === 'function' ? await assetOf(env, began, index).catch(() => null) : null; if (!ID.test(found?.assetId || '')) await delay(1500); }
@@ -1001,15 +1004,15 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       // (A side drawn again starts from the picture mirrored out to the sides rather than a blur: the model then has walls and
       // floor to go on from.)
       const mirrored = await sharp(middle).extend({ left, right: W - left - inner, top: 0, bottom: 0, extendWith: 'mirror' }).blur(6).png().toBuffer().catch(() => canvas);
-      for (let tries = 0; tries < 3; tries += 1) { wide = await placeEdit(env, tries ? await sharp(mirrored).composite([{ input: middle, left, top: 0 }]).png().toBuffer() : canvas, mask, `${PLACE_WIDEN}${note ? ` The place: ${note}` : ''}`, 'native-inpaint'); if (!await blank(wide.bytes)) break; }
+      for (let tries = 0; tries < 3; tries += 1) { wide = await placeEdit(env, tries ? await sharp(mirrored).composite([{ input: middle, left, top: 0 }]).png().toBuffer() : canvas, mask, `${PLACE_WIDEN}${note ? ` The place: ${note}` : ''}`, 'native-inpaint', board.id); if (!await blank(wide.bytes)) break; }
       source = assetId; }
-    else if (meta.width < W * 0.9) wide = await placeEdit(env, await sharp(bytes).resize({ width: W, height: Math.round(W / ratio), kernel: 'lanczos3' }).removeAlpha().png().toBuffer(), null, PLACE_SHARP);
+    else if (meta.width < W * 0.9) wide = await placeEdit(env, await sharp(bytes).resize({ width: W, height: Math.round(W / ratio), kernel: 'lanczos3' }).removeAlpha().png().toBuffer(), null, PLACE_SHARP, CANVAS_EDIT_ENGINE, board.id);
     const size = await sharp(wide.bytes).metadata(), pw = Math.round(size.height * 9 / 16), names = source ? [korean ? '가운데' : 'middle'] : korean ? ['왼쪽', '가운데', '오른쪽'] : ['left', 'middle', 'right'], tall = [];
     // (Widened from an upright picture, its sides are drawn, not seen: only the middle is cut upright — more are cut where the
     // person points, on the character page.)
     for (const [index, centre] of (source ? [0.5] : [0.2, 0.5, 0.8]).entries()) { const x = Math.max(0, Math.min(size.width - pw, Math.round(centre * size.width - pw / 2)));
       const part = await sharp(wide.bytes).extract({ left: x, top: 0, width: pw, height: size.height }).resize({ width: PLACE_TALL[0], height: PLACE_TALL[1], kernel: 'lanczos3' }).removeAlpha().png().toBuffer();
-      try { const made = await placeEdit(env, part, null, PLACE_SHARP); tall.push({ assetId: made.assetId, label: names[index], box: [x / size.width, 0, pw / size.width, 1].map(value => Math.round(value * 10000) / 10000) }); } catch {} }
+      try { const made = await placeEdit(env, part, null, PLACE_SHARP, CANVAS_EDIT_ENGINE, board.id); tall.push({ assetId: made.assetId, label: names[index], box: [x / size.width, 0, pw / size.width, 1].map(value => Math.round(value * 10000) / 10000) }); } catch {} }
     return { assetId: wide.assetId, ...(source ? { source } : {}), ...(tall.length ? { tall } : {}) }; }
   // A place a character already has, made over in the wide-and-upright form (its earlier form stays as a version): the
   // places kept before this form, and "make the wide picture again".
@@ -1028,12 +1031,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     const person = (await ai.characters()).find(item => item.characterId === String(body.characterId || '')), place = person?.places?.find(item => item.id === String(body.placeId || '')); if (!place) throw fail(404, 'That place is not there.');
     const latest = [...boards.values()].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0], environmentId = typeof body.environmentId === 'string' && body.environmentId ? body.environmentId : latest?.environmentId;
     if (!environmentId) throw fail(409, 'Make a canvas first: a place is drawn in the engine a canvas uses.');
-    const where = { environmentId }, korean = /[\uac00-\ud7a3]/.test(place.name);
+    const where = { environmentId, id: typeof body.boardId === 'string' && boards.has(body.boardId) ? body.boardId : latest?.id }, korean = /[\uac00-\ud7a3]/.test(place.name);
     if (body.do === 'shape') { const trim = Number(body.trim) > 0 ? Math.min(.3, Number(body.trim)) : 0, pictures = []; for (const picture of place.pictures) pictures.push({ ...(picture.view ? { view: picture.view } : {}), ...await shapePlace(where, picture.source || picture.assetId, korean, place.note || '', { trim }) }); return { pictures }; }
     if (body.do === 'crop') { const picture = place.pictures[Number(body.picture) || 0], centre = Number(body.x); if (!picture || !(centre >= 0 && centre <= 1)) throw fail(400, 'Point at the wide picture.');
       const sharp = (await import('sharp')).default, bytes = await readAsset(picture.assetId), size = await sharp(bytes).metadata(), pw = Math.round(size.height * 9 / 16), x = Math.max(0, Math.min(size.width - pw, Math.round(centre * size.width - pw / 2)));
       const part = await sharp(bytes).extract({ left: x, top: 0, width: pw, height: size.height }).resize({ width: PLACE_TALL[0], height: PLACE_TALL[1], kernel: 'lanczos3' }).removeAlpha().png().toBuffer();
-      const made = await placeEdit(environmentId, part, null, PLACE_SHARP);
+      const made = await placeEdit(environmentId, part, null, PLACE_SHARP, CANVAS_EDIT_ENGINE, where.id);
       return { tall: { assetId: made.assetId, label: `${korean ? '추가' : 'More'} ${Math.max(1, Math.min(9, Number(body.n) || 1))}`, box: [x / size.width, 0, pw / size.width, 1].map(value => Math.round(value * 10000) / 10000) } }; }
     throw fail(400, 'Say shape, crop or use.'); }
   async function own(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
@@ -2044,6 +2047,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (!env) throw fail(409, 'Choose where pictures are made for this character (its image model settings) first.');
     // What a canvas knows about this person — who they are and what they usually wear — helps imagine them.
     const card = [...boards.values()].flatMap(board => board.nodes).find(node => node.kind === 'character' && node.characterId === characterId && (node.about || node.wear));
+    // (The pictures a display picture is made through are written on the latest canvas of this character, so the library keeps them out.)
+    const coverBoard = [...boards.values()].filter(board => board.nodes.some(node => node.kind === 'character' && node.characterId === characterId)).sort((p, q) => String(q.updatedAt).localeCompare(String(p.updatedAt)))[0]?.id || '';
     let concepts = [];
     if (typeof ai?.think === 'function') concepts = readCoverConcepts(await ai.think({ provider: choice?.provider || 'claude', model: choice?.model || '', reasoning: choice?.reasoning || '', prompt: coverConceptPrompt({ theme, words: asked, about: card?.about, wear: card?.wear, gender: character.appearance?.gender }), attachments: [], signal }).catch(error => { if (signal.aborted) throw error; return ''; }));
     if (concepts.length < 3) concepts = [...concepts, ...CANVAS_COVER_FALLBACK[theme].map(([place, person]) => [place, asked ? `${person}; ${asked}` : person])].slice(0, 3);
@@ -2052,12 +2057,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     for (const [place, person] of concepts) {
       try {
         const began = await imageGenerate(env, { settings: { recipeId: CANVAS_IMAGE_RECIPE, prompt: `${place}\n\nThis picture shows the place alone, with nobody in it. Vertical photograph, the space in the middle left open for one person seen from the waist up.`, width: 1024, height: 1536, generation: { seed: seed() } }, name: 'Character display · scene' }), first = began?.prompt_id || began?.job?.promptId;
-        if (!ID.test(first || '')) throw fail(502, 'The picture could not be started.');
+        if (!ID.test(first || '')) throw fail(502, 'The picture could not be started.'); await madeOn(coverBoard, first);
         const scene = await wait(() => imageJob(env, first), null, signal, 15 * 60000), at = fileIndex(scene, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
         const source = sourceId(await imageEdit.source(env, { assetId: await coverAsset(env, first, at) }));
         const told = `The person from the second picture is in this place: ${person}. Seen from about the waist or chest up, the face clear and turned toward the camera. The person is that person: the same face, the same hair (its length, its cut, its colour), the same build and skin.${coverWorn(character.appearance?.gender) ? ' ' + coverWorn(character.appearance.gender) : ''} Photorealistic, natural light that matches the place.`;
         const started = (await imageEdit.generate(env, { sourceId: source, operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(1024, 1536).toString('base64'), referenceSourceId: reference, replacementPrompt: withCleanSkin(told) }))?.job, promptId = started?.promptId;
-        if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.');
+        if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.'); await madeOn(coverBoard, promptId);
         const done = await wait(() => imageEdit.getJob(env, promptId), null, signal, 15 * 60000), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
         const assetId = await coverAsset(env, promptId, index); await characters('POST', `/characters/${characterId}/cover`, { add: { assetId, theme } }); state.made.push(assetId);
       } catch (error) { if (signal.aborted || error?.code === 'canvas_stopped') throw error; state.error = words(error?.message || 'This picture could not be made.', 300); }
