@@ -134,6 +134,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       for (const row of inputs(card)) { if (row.kind === 'character' && !row.casting && row.pictures?.length) cast.set(row.id, row); else if (row.kind === 'image') next.push(row); } } open = next; }
     return [...cast.values()]; };
   const titleOf = node => node.title || tr(node.kind);
+  // A voice candidate: a video of one character alone (no picture to begin on) — made to hear their voice and choose it.
+  const voiceCandidate = node => { if (node?.kind !== 'video' || node.mode === 'join') return null; const ins = inputs(node), cast = ins.filter(row => row.kind === 'character' && row.characterId);
+    return cast.length === 1 && !ins.some(row => row.kind === 'image') ? cast[0] : null; };
 
   // --- saving: the layout is the person's; results come from the server ------
   const layout = () => ({ name: s.board.name, nodes: s.board.nodes, wires: s.board.wires, groups: s.board.groups });
@@ -330,7 +333,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const verdict = marks.length ? `<div class="dc-marks">${marks.map(([cls, text]) => `<span class="dc-mark ${cls}" title="${esc(text)}">${esc(text)}</span>`).join('')}</div>` : '';
       // What the card is to show, and what was seen in it when it was looked at: the two things it is judged by, kept on the card.
       const notes = (node.intent ? `<p class="dc-intent" title="${esc(node.intent)}"><b>${esc(tr('intentLabel'))}</b>${esc(node.intent)}</p>` : '') + (value?.check?.sees ? `<p class="dc-sees" title="${esc(value.check.sees)}"><b>${esc(tr('seesLabel'))}</b>${esc(value.check.sees)}</p>` : '');
-      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${verdict}${notes}${angles}${refs}${voice}${clothes}${more}`; }
+      // A voice candidate (a video of one character alone saying a line) shows how to choose it on the card itself.
+      const speaker = voiceCandidate(node), pick = speaker && value?.status === 'done' ? `<div class="dc-voice-pick">${button('voice-keep', tr('voicePick', { name: titleOf(speaker) }), { cls: 'is-primary', value: node.id, title: tr('voiceKeepHint') })}</div>` : '';
+      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${pick}${verdict}${notes}${angles}${refs}${voice}${clothes}${more}`; }
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
   // A text card grows with its words up to a height, and scrolls inside beyond it: a script of twenty lines would otherwise
@@ -362,10 +367,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // new to the canvas could tell from a green frame alone what was asked of them.
   function stageTag(group) { const rows = steps(), at = rows.findIndex(row => row.group?.id === group.id); if (at < 0) return '';
     const row = rows[at], now = rows.findIndex(item => item.current), kind = row.done ? 'done' : row.current ? (group.approved?.changed ? 'changed' : 'wait') : at > now && now >= 0 ? 'later' : 'wait';
-    const label = tr('stageTag_' + kind), hint = row.current ? `<span class="dc-gtag-hint">${esc(tr('stageTagHint'))}</span>` : '';
+    const label = row.key === 'voices' && kind === 'wait' ? tr('stageTag_voices') : row.key === 'voices' && kind === 'done' ? tr('stageTag_voicesDone') : tr('stageTag_' + kind), hint = row.current ? `<span class="dc-gtag-hint">${esc(tr(row.key === 'voices' ? 'stageTagVoicesHint' : 'stageTagHint'))}</span>` : '';
     // Every way on from a stage, side by side: approving is one of them, not the only one.
     const undo = row.done && group.approved ? button('group-unapprove', tr('groupUnapprove'), { value: group.id, cls: 'dc-gtag-go dc-gtag-undo' }) : '';
-    const act = row.current ? `<span class="dc-gtag-acts">${button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gtag-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-gtag-go' })}${row.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-gtag-go' }) : ''}</span>` : '';
+    const act = row.current && row.key === 'voices' ? '' : row.current ? `<span class="dc-gtag-acts">${button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gtag-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-gtag-go' })}${row.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-gtag-go' }) : ''}</span>` : '';
     return `<div class="dc-gtag is-${kind}"><span class="dc-gtag-dot" aria-hidden="true"></span><span class="dc-gtag-label">${esc(label)}</span>${act}${undo}${hint}</div>`; }
   function paintGroups() { const holder = host?.querySelector('[data-dc-groups]'); if (!holder) return;
     holder.innerHTML = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean);
@@ -380,7 +385,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const STAGE_GROUP = /^(?:연출|Direction|생성된 장소|Made here)$/;
   // What the person approves in a stage group: in the direction, all of it; among the made pictures, those a cut's video
   // begins on (the others there are what they were cut or made from). Those are marked on the canvas.
-  const stageTargets = group => { const ids = group.nodeIds.filter(byId); if (!/^(?:생성된 장소|Made here)$/.test(group.name || '')) return ids;
+  const stageTargets = group => { const ids = group.nodeIds.filter(byId); if (/^(?:소리|Sound)$/.test(group.name || '')) return ids.filter(id => voiceCandidate(byId(id))); if (!/^(?:생성된 장소|Made here)$/.test(group.name || '')) return ids;
     const used = ids.filter(id => s.board.wires.some(wire => wire.from === id && !ids.includes(wire.to) && ['video', 'image'].includes(byId(wire.to)?.kind) && !result(byId(wire.to))?.earlier));
     // A picture only cut out of another (a nearer view, one person out of both) follows from it: what is approved is the
     // picture it was cut from — the picture of both comes first, and the near ones come out of it.
@@ -390,18 +395,21 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // A preset's work in its stages, shown once above the canvas: the direction, the base pictures, the videos, the joining.
   // Each stage is done, current or to come; only the current one has its buttons. A stage is pointed to by its group:
   // choosing it brings that group into view, and the cards it asks to approve are marked there.
-  const STEP_GROUPS = { direction: /^(?:연출|Direction)$/, pictures: /^(?:생성된 장소|Made here)$/ };
+  const STEP_GROUPS = { direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: /^(?:생성된 장소|Made here)$/ };
   const stepGroup = key => STEP_GROUPS[key] ? (s.board?.groups || []).find(group => STEP_GROUPS[key].test(group.name || '')) : null;
   function steps() { if (!s.board?.preset || !['drama', 'shorts'].includes(s.board.preset.id)) return [];
     const approved = key => { const group = stepGroup(key); return Boolean(group?.approved && !group.approved.changed); };
     const cuts = s.board.nodes.filter(node => node.kind === 'video' && node.mode !== 'join' && /^C\d/.test(node.title || '') && !result(node)?.earlier), join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !/^C\d/.test(node.title || ''));
-    const rows = [{ key: 'direction', done: approved('direction') }, { key: 'pictures', done: approved('pictures') }, { key: 'videos', done: cuts.length > 0 && cuts.every(node => result(node)?.status === 'done') }, { key: 'join', done: result(join)?.status === 'done' }];
+    // The voices come right after the direction: a character who speaks and has no voice of their own gets one, chosen by ear,
+    // before anything is drawn. The step is there only while someone still has none (or their candidates are on the canvas).
+    const cast = s.board.nodes.filter(node => node.kind === 'character' && node.characterId && !node.casting), voiceless = cast.filter(node => !ownVoice(node.characterId)), candidates = s.board.nodes.some(voiceCandidate);
+    const rows = [{ key: 'direction', done: approved('direction') }, ...(voiceless.length || candidates ? [{ key: 'voices', done: !voiceless.length }] : []), { key: 'pictures', done: approved('pictures') }, { key: 'videos', done: cuts.length > 0 && cuts.every(node => result(node)?.status === 'done') }, { key: 'join', done: result(join)?.status === 'done' }];
     const current = rows.findIndex(row => !row.done); return rows.map((row, index) => ({ ...row, current: index === current, group: stepGroup(row.key) })); }
   function paintSteps() { const bar = host?.querySelector('[data-dc-steps]'); if (!bar) return; const rows = steps(); bar.hidden = !rows.length; if (!rows.length) { bar.innerHTML = ''; return; }
     const now = rows.find(row => row.current), count = now?.group ? stageTargets(now.group).length : 0;
     const chips = rows.map((row, index) => `${index ? '<span class="dc-step-sep" aria-hidden="true">›</span>' : ''}<button type="button" class="dc-step${row.done ? ' is-done' : ''}${row.current ? ' is-now' : ''}" data-dc-action="step-go" data-value="${row.key}"${row.group ? '' : ' disabled'}>${row.done ? '<span class="dc-step-mark">✓</span>' : `<span class="dc-step-num">${index + 1}</span>`}${esc(tr('step_' + row.key))}</button>`).join('');
-    const what = now?.group ? `<span class="dc-step-what">${esc(tr(now.key === 'pictures' ? 'stepPictures' : 'stepCards', { n: count }))}${now.group.approved?.changed ? ' · ' + esc(tr('groupChanged')) : ''}</span>` : now ? `<span class="dc-step-what">${esc(tr('stepAuto'))}</span>` : `<span class="dc-step-what">${esc(tr('stepDone'))}</span>`;
-    const actions = now?.group ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${now.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: now.group.id }) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
+    const what = now?.key === 'voices' ? `<span class="dc-step-what">${esc(tr('stepVoices'))}</span>` : now?.group ? `<span class="dc-step-what">${esc(tr(now.key === 'pictures' ? 'stepPictures' : 'stepCards', { n: count }))}${now.group.approved?.changed ? ' · ' + esc(tr('groupChanged')) : ''}</span>` : now ? `<span class="dc-step-what">${esc(tr('stepAuto'))}</span>` : `<span class="dc-step-what">${esc(tr('stepDone'))}</span>`;
+    const actions = now?.group && now.key !== 'voices' ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${now.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: now.group.id }) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
     bar.innerHTML = `<div class="dc-steps-row">${chips}</div>${what}${actions}`; }
   // The cards the current stage asks to approve are marked on the canvas.
   const stageTarget = id => { const now = steps().find(row => row.current); return Boolean(now?.group && stageTargets(now.group).includes(id)); };
@@ -810,7 +818,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'voice-keep') { const node = byId(value), who = node ? inputs(node).find(row => row.kind === 'character' && row.characterId) : null; if (!who) return;
       if (!doc().defaultView.confirm(tr('voiceKeepAsk', { name: titleOf(who) }))) return;
       const line = (String(node.prompt || '').match(/["“”'‘’]([^"“”'‘’]{2,200})["“”'‘’]/) || [])[1] || '';
-      void request(base() + '/own', { characterId: who.characterId, voice: { nodeId: node.id, text: line } }).then(() => { voices.delete(who.characterId); paint(); }).catch(report); return; }
+      void request(base() + '/own', { characterId: who.characterId, voice: { nodeId: node.id, text: line } }).then(async () => { voices.delete(who.characterId); paint();
+        // The voice chosen, the work goes on (as when a stage is approved), with the AI that did this canvas's last request.
+        const provider = aiProvider(), model = provider && aiModel(provider), depth = provider && aiDepth(provider, model), last = [...(s.asks?.running || []), ...(s.asks?.items || [])].filter(row => row?.provider).at(-1);
+        const by = provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) };
+        if (s.board?.preset && ['drama', 'shorts'].includes(s.board.preset.id)) { const data = await request(base() + '/ask', { text: tr('voiceChosenAsk', { name: titleOf(who), card: titleOf(node) }), cardIds: [], ...by }); s.asks.running.push(data.ask); paintAsking(); schedule(true); } }).catch(report); return; }
     if (name === 'keep') { void flush().then(() => request(base() + '/keep', { nodeId: value })).then(data => { toast(tr(data?.already ? 'keptAlready' : 'keptToast')); return reloadBoard(); }).catch(report); return; }
     if (name === 'unkeep') { void flush().then(() => request(base() + '/keep', { nodeId: value, keep: false })).then(() => { toast(tr('unkeptToast')); return reloadBoard(); }).catch(report); return; }
     if (name === 'asset-open') { void flush().then(() => request(base() + '/asset', { nodeId: value })).then(data => { if (!data?.assetId) return toast(tr('assetNotListed'));
