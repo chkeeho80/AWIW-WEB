@@ -907,21 +907,23 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   const PLACE_WIDE = [2048, 1152], PLACE_TALL = [1080, 1920];
   const PLACE_SHARP = 'The same picture, exactly: the same place, the same framing, the same light and everything in it, in the same places. Change nothing. Render it sharp and in full photographic detail, as a photograph taken with a good camera. Nobody is in the picture. No text.';
   const PLACE_WIDEN = 'This photograph is made wider: draw the same place on beyond its left and right edges so that it continues naturally — the same room or street, the same walls, floor, furniture and things in the same style, the same light and hour, seen from the same camera at the same height. Keep the middle exactly as it is. Nobody is in the picture. No text.';
-  async function placeEdit(env, bytes, mask, prompt) { const sharp = (await import('sharp')).default, meta = await sharp(bytes).metadata();
-    const began = (await imageEdit.generate(env, { sourceId: sourceId(await imageEdit.source(env, { imageDataUrl: 'data:image/png;base64,' + bytes.toString('base64'), name: 'Canvas place.png' })), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (mask || canvasWhitePng(meta.width, meta.height)).toString('base64'), replacementPrompt: prompt }))?.job?.promptId;
+  async function placeEdit(env, bytes, mask, prompt, engine = CANVAS_EDIT_ENGINE) { const sharp = (await import('sharp')).default, meta = await sharp(bytes).metadata();
+    const began = (await imageEdit.generate(env, { sourceId: sourceId(await imageEdit.source(env, { imageDataUrl: 'data:image/png;base64,' + bytes.toString('base64'), name: 'Canvas place.png' })), operation: 'modify', engine, maskDataUrl: 'data:image/png;base64,' + (mask || canvasWhitePng(meta.width, meta.height)).toString('base64'), replacementPrompt: prompt }))?.job?.promptId;
     if (!ID.test(began || '')) throw fail(502, 'The place picture could not be started.');
     const done = await wait(() => imageEdit.getJob(env, began), null, AbortSignal.timeout(15 * 60000), 15 * 60000), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
     // (The library lists what the engine made a moment after it is done.)
     let found = null; for (let tries = 0; tries < 20 && !ID.test(found?.assetId || ''); tries += 1) { found = typeof assetOf === 'function' ? await assetOf(env, began, index).catch(() => null) : null; if (!ID.test(found?.assetId || '')) await delay(1500); }
     if (!ID.test(found?.assetId || '')) throw fail(409, 'The library has not listed the place picture yet.');
     return { assetId: found.assetId, bytes: await readOutput(env, began, index) }; }
-  async function shapePlace(board, assetId, korean) { const env = board.environmentId, sharp = (await import('sharp')).default;
+  async function shapePlace(board, assetId, korean, note = '') { const env = board.environmentId, sharp = (await import('sharp')).default;
     const bytes = await readAsset(assetId), meta = await sharp(bytes).metadata(), ratio = meta.width / meta.height, [W, H] = PLACE_WIDE; let wide = { assetId, bytes }, source = null;
     if (ratio < 16 / 9 * 0.97) { const inner = Math.min(W, Math.round(H * ratio)), left = Math.round((W - inner) / 2), seam = 24;
       const middle = await sharp(bytes).resize({ width: inner, height: H, fit: 'fill', kernel: 'lanczos3' }).removeAlpha().png().toBuffer(), back = await sharp(bytes).resize({ width: W, height: H, fit: 'fill' }).removeAlpha().blur(40).png().toBuffer();
       const canvas = await sharp(back).composite([{ input: middle, left, top: 0 }]).png().toBuffer();
       const mask = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="black"/><rect x="0" y="0" width="${left + seam}" height="${H}" fill="white"/><rect x="${left + inner - seam}" y="0" width="${W - left - inner + seam}" height="${H}" fill="white"/></svg>`)).png().toBuffer();
-      wide = await placeEdit(env, canvas, mask, PLACE_WIDEN); source = assetId; }
+      // (The reference edit keeps what stands in the sides — the blurred stretch came back blurred — so the sides are drawn by
+      // the inpainting model, which draws them anew from what is around them.)
+      wide = await placeEdit(env, canvas, mask, `${PLACE_WIDEN}${note ? ` The place: ${note}` : ''}`, 'native-inpaint'); source = assetId; }
     else if (meta.width < W * 0.9) wide = await placeEdit(env, await sharp(bytes).resize({ width: W, height: Math.round(W / ratio), kernel: 'lanczos3' }).removeAlpha().png().toBuffer(), null, PLACE_SHARP);
     const size = await sharp(wide.bytes).metadata(), pw = Math.round(size.height * 9 / 16), names = korean ? ['왼쪽', '가운데', '오른쪽'] : ['left', 'middle', 'right'], tall = [];
     for (const [index, centre] of [0.2, 0.5, 0.8].entries()) { const x = Math.max(0, Math.min(size.width - pw, Math.round(centre * size.width - pw / 2)));
@@ -934,7 +936,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (typeof characterAssets !== 'function' || typeof ai?.characters !== 'function' || !imageEdit?.generate) throw fail(503, 'Places cannot be made over here.');
     const person = (await ai.characters()).find(item => item.characterId === characterId), place = person?.places?.find(item => item.id === placeId); if (!place) throw fail(404, 'That place is not there.');
     const korean = /[\uac00-\ud7a3]/.test(place.name), pictures = [];
-    for (const picture of place.pictures) pictures.push({ ...(picture.view ? { view: picture.view } : {}), ...await shapePlace(board, picture.source || picture.assetId, korean) });
+    for (const picture of place.pictures) pictures.push({ ...(picture.view ? { view: picture.view } : {}), ...await shapePlace(board, picture.source || picture.assetId, korean, place.note || '') });
     return { character: await characterAssets(characterId, { place: { name: place.name, note: place.note || '', pictures, replace: place.id } }) }; }
   async function own(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
     if (typeof characterAssets !== 'function') throw fail(503, 'Characters cannot be changed from the canvas here.');
@@ -960,7 +962,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const pictures = []; for (const node of cards) { const item = canvasMedia(board, node); const assetId = item?.assetId || (await keep(id, { nodeId: node.id })).assetId; pictures.push({ assetId, ...(node.title ? { view: words(node.title, 60) } : {}) }); }
       // Each picture is kept wide and large, with its three upright parts (see shapePlace). (Not when the canvas cannot edit:
       // then the pictures are kept as they are.)
-      const korean = /[\uac00-\ud7a3]/.test(name); if (body.place.shape !== false && imageEdit?.generate) for (const [index, picture] of pictures.entries()) { try { pictures[index] = { ...picture, ...await shapePlace(board, picture.assetId, korean) }; } catch (error) { if (error?.statusCode === 499) throw error; } }
+      const korean = /[\uac00-\ud7a3]/.test(name); if (body.place.shape !== false && imageEdit?.generate) for (const [index, picture] of pictures.entries()) { try { pictures[index] = { ...picture, ...await shapePlace(board, picture.assetId, korean, note) }; } catch (error) { if (error?.statusCode === 499) throw error; } }
       change.place = { name, note, pictures, ...(typeof body.place.replace === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(body.place.replace) ? { replace: body.place.replace } : {}) }; }
     if (!Object.keys(change).length) throw fail(400, 'Say what to keep: a place or a voice.');
     return { character: await characterAssets(characterId, change) }; }
