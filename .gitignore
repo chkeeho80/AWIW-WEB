@@ -220,3 +220,6 @@ AWIW.lnk
 !/docs/user-data-backup.md
 !/docs/voice-transcription-timing.md
 !/docs/mcp-media-results.md
+
+# A build tool the launcher uses when it is there; executables are not part of updates.
+resources/rcedit/*.exe
