@@ -182,13 +182,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (let tries = 0; tries < 200; tries++) { const found = hit(); if (!found) break; y = found[1].y + found[1].h + GAP; } return [Math.round(x), Math.round(y)]; }
   function applyView() { const host = layer(); if (!host) return; host.style.transform = `translate(${s.view.x}px,${s.view.y}px) scale(${s.view.k})`; host.style.setProperty('--dc-unzoom', String(Math.min(3, 1 / (s.view.k || 1)))); host.dataset.dcFar = s.view.k < 0.6 ? '1' : '0'; viewport().style.backgroundPosition = `${s.view.x}px ${s.view.y}px`; viewport().style.backgroundSize = `${24 * s.view.k}px ${24 * s.view.k}px`; place(); paintTop(); }
   // The rows of a music video's song, as a list fixed at the left of the canvas: a press shows that row whole; while the
-  // song plays, its row is marked (and, when following, shown). The shared cards above the rows are the first entry.
+  // song plays, its row is marked. The shared cards above the rows are the first entry.
   function songRows() { const node = s.board?.preset?.id === 'mv' ? s.board.nodes.find(row => songOf(row)?.rows?.length) : null; return node ? { node, item: songOf(node), rows: songOf(node).rows } : null; }
   function rowBox(index) { const lay = songRows(); if (!lay) return null; const boxes = [...geom.values()];
     if (index < 0) { const above = boxes.filter(box => box.y < lay.node.y); return above.length ? [Math.min(...above.map(box => box.x)), Math.min(...above.map(box => box.y)), Math.max(...above.map(box => box.x + box.w)), Math.max(...above.map(box => box.y + box.h))] : null; }
     const row = lay.rows[index], next = lay.rows[index + 1], inside = boxes.filter(box => box.y >= row.y && (!next || box.y < next.y) && box.x < row.x + row.w + 600);
     return [row.x, row.y, Math.max(row.x + row.w, ...inside.map(box => box.x + box.w)), Math.max(row.y + 200, ...inside.map(box => box.y + box.h))]; }
-  function showBox([left, top, right, bottom]) { const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), nav = s.rowNavFolded ? 50 : 190;
+  function showBox([left, top, right, bottom]) { const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), nav = 190;
     const k = Math.min(1, Math.max(.1, Math.min((width - nav - 80) / Math.max(1, right - left), (height - 250) / Math.max(1, bottom - top))));
     s.view = { k, x: nav + 30 - left * k, y: 175 - top * k }; applyView(); }
   function paintRowNav(now = null) { const bar = host?.querySelector('[data-dc-rownav]'); if (!bar) return; const lay = songRows(); if (!lay) { bar.hidden = true; bar.dcHtml = ''; return; }
@@ -196,12 +196,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const state = cut => { const picture = s.board.wires.filter(wire => wire.to === cut.id).map(wire => byId(wire.from)).find(node => node?.kind === 'image' && /^C\d/.test(node.title || '') && !result(node)?.earlier), made = node => result(node)?.status === 'done', off = node => result(node)?.status === 'failed' || result(node)?.check?.ok === false;
       return off(cut) || off(picture) ? 'is-off' : made(cut) ? 'is-video' : made(picture) ? 'is-picture' : ''; };
     const names = row => [...new Set((lay.item.parts || []).filter(part => part.from < row.to - 1 && part.to > row.from + 1).map(part => part.name.replace(/\s*\d+$/, '').replace(/PRE-CHORUS/i, 'PRE').toLowerCase()))].join(' · ');
-    const html = `<button type="button" class="dc-rownav-fold" data-dc-action="rownav-fold" title="${esc(tr(s.rowNavFolded ? 'rowNavOpen' : 'rowNavFold'))}">${s.rowNavFolded ? '›' : '‹'}</button>`
-      + `<button type="button" class="dc-rownav-row is-top" data-dc-action="row-go" data-value="-1"><b>≡</b>${s.rowNavFolded ? '' : `<span>${esc(tr('rowNavTop'))}</span>`}</button>`
-      + lay.rows.map((row, index) => `<button type="button" class="dc-rownav-row" data-dc-action="row-go" data-value="${index}" data-dc-rownav-row="${index}"><b>${index + 1}</b>${s.rowNavFolded ? '' : `<span><em>${esc(names(row))}</em><small>${clock(row.from)}–${clock(row.to)}</small><i>${cutsIn(row).map(cut => `<u class="${state(cut)}"></u>`).join('')}</i></span>`}</button>`).join('')
-      + (s.rowNavFolded ? '' : `<label class="dc-rownav-follow"><input type="checkbox" data-dc-rownav-follow${s.rowFollow ? ' checked' : ''}> ${esc(tr('rowNavFollow'))}</label>`);
-    bar.hidden = false; bar.classList.toggle('is-folded', Boolean(s.rowNavFolded)); if (html !== bar.dcHtml) { bar.innerHTML = html; bar.dcHtml = html; }
-    const follow = bar.querySelector('[data-dc-rownav-follow]'); if (follow) follow.onchange = () => { s.rowFollow = follow.checked; };
+    const html = `<button type="button" class="dc-rownav-row is-top" data-dc-action="row-go" data-value="-1"><b>≡</b><span>${esc(tr('rowNavTop'))}</span></button>`
+      + lay.rows.map((row, index) => `<button type="button" class="dc-rownav-row" data-dc-action="row-go" data-value="${index}" data-dc-rownav-row="${index}"><b>${index + 1}</b><span><em>${esc(names(row))}</em><small>${clock(row.from)}–${clock(row.to)}</small><i>${cutsIn(row).map(cut => `<u class="${state(cut)}"></u>`).join('')}</i></span></button>`).join('');
+    bar.hidden = false; if (html !== bar.dcHtml) { bar.innerHTML = html; bar.dcHtml = html; }
     for (const item of bar.querySelectorAll('[data-dc-rownav-row]')) item.classList.toggle('is-now', now !== null && Number(item.dataset.dcRownavRow) === now); }
   function zoomAt(factor, point) { if (s.dotOpen) closeDots(); const rect = viewport().getBoundingClientRect(), at = point || [rect.width / ui() / 2, rect.height / ui() / 2], k = Math.min(3, Math.max(.1, s.view.k * factor));
     s.view = { k, x: at[0] - (at[0] - s.view.x) * (k / s.view.k), y: at[1] - (at[1] - s.view.y) * (k / s.view.k) }; applyView(); }
@@ -319,9 +316,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const el of host.querySelectorAll('[data-dc-songrow]')) { const audio = players.get(el.dataset.dcSongrow)?.audio, time = audio ? audio.currentTime : 0, from = Number(el.dataset.from), to = Number(el.dataset.to), now = el.querySelector('[data-dc-row-now]'); if (!now) continue;
       const here = time > 0 && time >= from && time < to; now.hidden = !here; if (here && audio && !audio.paused) playingRow = [...el.parentNode.children].indexOf(el); if (here) now.style.left = ((time - from) / (to - from) * 100).toFixed(3) + '%';
       const saying = here ? (songOf(byId(el.dataset.dcSongrow))?.lines || []).findIndex(line => time >= line.from - .05 && time < line.to) : -1; for (const span of el.querySelectorAll('[data-row-line]')) span.classList.toggle('is-now', Number(span.dataset.rowLine) === saying); }
-    // (Following, the canvas goes down with the song: a row coming up is shown whole.)
     for (const item of host.querySelectorAll('[data-dc-rownav-row]')) item.classList.toggle('is-now', playingRow !== null && Number(item.dataset.dcRownavRow) === playingRow);
-    if (playingRow !== null && s.rowFollow && s.rowShown !== playingRow) { s.rowShown = playingRow; const box = rowBox(playingRow); if (box) showBox(box); } if (playingRow === null) s.rowShown = null;
     paintTransport(playing); if (playing) doc().defaultView.requestAnimationFrame(paintPlaying); }
   function seekSong(event) { const lane = event.target.closest('[data-dc-song-lane]'), el = lane?.closest('[data-dc-song]'), node = el && byId(el.dataset.dcSong), item = node && songOf(node), audio = node && playerOf(node); if (!item || !audio) return;
     const box = lane.getBoundingClientRect(); void playSong(node, Math.max(0, Math.min(item.seconds - .05, (event.clientX - box.left) / box.width * item.seconds))); }
@@ -919,7 +914,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         s.purging = null; const data = await request('/api/canvas/trash', { purge: value, confirm: true }); s.trash = data.items || []; topKey = ''; paintTop(); } catch (error) { s.purging = null; topKey = ''; paintTop(); report(error); } return; }
     if (name === 'fit') return fit();
     if (name === 'row-go') { const box = rowBox(Number(value)); if (box) showBox(box); return; }
-    if (name === 'rownav-fold') { s.rowNavFolded = !s.rowNavFolded; return paintRowNav(); }
     if (name === 'symptom') { const id = [...s.picked][0]; if (!id) return; if (s.symptoms?.id !== id) s.symptoms = { id, ids: new Set() }; if (s.symptoms.ids.has(value)) s.symptoms.ids.delete(value); else s.symptoms.ids.add(value); barKey = ''; return paintBar(); }
     if (name === 'symptom-go') { const node = byId(value), ids = s.symptoms?.id === value ? [...s.symptoms.ids] : []; if (!node || !ids.length) return; let target = node, where = '';
       // On a joined video the fault is where it was stopped: the cut that plays at that moment is the one to fix.
