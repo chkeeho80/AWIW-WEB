@@ -25,13 +25,31 @@ const change = (a, b, box, width) => { let sum = 0, n = 0; for (let y = box.y0; 
 
 // How much each face's mouth moves from frame to frame, beyond what the whole head moves (a nod moves the mouth too):
 // the change in a box round the mouth corners less the change in a band across the eyes. One row of values per face.
+// A face may be one box for the whole video, or a track — [{ t, face }] found every so often (people who walk move in the
+// frame, and a box kept from the first moment ends up on the background or on the other one): each frame then uses the
+// box found nearest in time, and a moment where the face was not found counts no motion.
 export function mouthMotion(video, faces, size) {
-  const sx = video.width / size[0], sy = video.height / size[1];
-  const regions = faces.map(face => { const [l, r] = face.mouth, cx = (l[0] + r[0]) / 2, cy = (l[1] + r[1]) / 2, span = Math.max(Math.abs(r[0] - l[0]), face.w * 0.3), eyeY = (face.eyes[0][1] + face.eyes[1][1]) / 2;
+  const sx = video.width / size[0], sy = video.height / size[1], fps = video.fps || 10;
+  const regionOf = face => { if (!face) return null; const [l, r] = face.mouth, cx = (l[0] + r[0]) / 2, cy = (l[1] + r[1]) / 2, span = Math.max(Math.abs(r[0] - l[0]), face.w * 0.3), eyeY = (face.eyes[0][1] + face.eyes[1][1]) / 2;
     return { mouth: clampBox({ x0: (cx - span * 0.8) * sx, x1: (cx + span * 0.8) * sx, y0: (cy - face.h * 0.12) * sy, y1: (cy + face.h * 0.22) * sy }, video.width, video.height),
-      eyes: clampBox({ x0: face.x * sx, x1: (face.x + face.w) * sx, y0: (eyeY - face.h * 0.1) * sy, y1: (eyeY + face.h * 0.1) * sy }, video.width, video.height) }; });
-  return regions.map(region => video.frames.map((frame, index) => { if (!index || !region.mouth || !region.eyes) return 0; const before = video.frames[index - 1];
-    return Math.max(0, change(frame, before, region.mouth, video.width) - 0.7 * change(frame, before, region.eyes, video.width)); }));
+      eyes: clampBox({ x0: face.x * sx, x1: (face.x + face.w) * sx, y0: (eyeY - face.h * 0.1) * sy, y1: (eyeY + face.h * 0.1) * sy }, video.width, video.height) }; };
+  return faces.map(face => { const track = Array.isArray(face) ? face.map(row => ({ t: row.t, region: regionOf(row.face) })) : null, still = track ? null : regionOf(face);
+    const at = time => { if (!track) return still; let best = null; for (const row of track) if (!best || Math.abs(row.t - time) < Math.abs(best.t - time)) best = row; return best?.region || null; };
+    return video.frames.map((frame, index) => { const region = at(index / fps); if (!index || !region?.mouth || !region?.eyes) return 0; const before = video.frames[index - 1];
+      return Math.max(0, change(frame, before, region.mouth, video.width) - 0.7 * change(frame, before, region.eyes, video.width)); }); });
+}
+
+// The people's faces followed through a video: from where each was at the first moment, at every later moment the face
+// found nearest to where that person last was (two people never take the same face; a face that jumped further than
+// its own width is not theirs). moments: [{ t, faces }] in time order; start: one face per person. Returns one track per person.
+export function trackFaces(start, moments) {
+  const centre = face => [face.x + face.w / 2, face.y + face.h / 2], last = start.map(centre), tracks = start.map(face => [{ t: 0, face }]);
+  for (const moment of moments) { const pairs = [];
+    for (const [who, [px, py]] of last.entries()) for (const [which, face] of (moment.faces || []).entries()) { const [cx, cy] = centre(face), far = Math.hypot(cx - px, cy - py); if (far <= Math.max(face.w, start[who].w)) pairs.push({ who, which, far }); }
+    pairs.sort((a, b) => a.far - b.far); const took = new Set(), got = new Map();
+    for (const pair of pairs) if (!got.has(pair.who) && !took.has(pair.which)) { got.set(pair.who, moment.faces[pair.which]); took.add(pair.which); }
+    for (const who of start.keys()) { const face = got.get(who) || null; tracks[who].push({ t: moment.t, face }); if (face) last[who] = centre(face); } }
+  return tracks;
 }
 
 // Whose mouth moves while each line is said, in its first and its second half: [{ line, from, to, halves: [[share of each

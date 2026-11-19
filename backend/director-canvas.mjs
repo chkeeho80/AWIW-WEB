@@ -20,7 +20,7 @@ import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
 import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
-import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline } from './director-canvas-measure.mjs';
+import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
@@ -670,12 +670,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           // Two cuts may be fed by the same cards (two pictures of one room): the card this was a take of is the one it stands with —
           // in its group, else the nearest.
           const together = row => next.groups.some(group => group.nodeIds.includes(row.id) && group.nodeIds.includes(earlier.id)) ? 0 : 1, far = row => Math.hypot(row.x - earlier.x, row.y - earlier.y);
-          const main = next.nodes.filter(row => row.id !== earlier.id && row.kind === earlier.kind && (row.mode || '') === (earlier.mode || '') && (row.at ?? null) === (earlier.at ?? null) && next.results[row.id]?.status === 'done' && !next.results[row.id].earlier && fed(row.id) === fed(earlier.id)).sort((one, two) => together(one) - together(two) || far(one) - far(two))[0];
+          const main = next.nodes.filter(row => row.id !== earlier.id && row.kind === earlier.kind && (row.mode || '') === (earlier.mode || '') && (row.at ?? null) === (earlier.at ?? null) && ['done', 'failed'].includes(next.results[row.id]?.status) && !next.results[row.id].earlier && fed(row.id) === fed(earlier.id)).sort((one, two) => together(one) - together(two) || far(one) - far(two))[0];
           if (!main) throw step(index, 'the card this was a take of is no longer there, or is being made.');
           const now = next.results[main.id]; next.results[main.id] = { ...old }; delete next.results[main.id].earlier; next.results[earlier.id] = { ...now, earlier: true }; }
         else if (op.op === 'group') { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => find(index, key).id); if (nodeIds.length < 2) throw step(index, 'a group holds at least two cards.'); next.groups.push({ id: randomUUID(), name: words(op.name, 120), nodeIds }); }
         // What whoever looked at a made card found: fine, or what is off. It stays with what the card made.
-        else if (op.op === 'check') { const node = find(index, op.id), result = next.results[node.id]; if (result?.status === 'done') { const sees = words(op.sees, 700).trim() || result.check?.sees || ''; const measured = canvasMeasuredFault(result); result.check = { ok: op.ok !== false && !measured, note: measured && op.ok !== false ? words(`${measured} ${op.note || ''}`, 300) : words(op.note, 300), ...(sees ? { sees } : {}), at: stamp() }; } }
+        else if (op.op === 'check') { const node = find(index, op.id), result = next.results[node.id]; if (result?.status === 'done') { const sees = words(op.sees, 700).trim() || result.check?.sees || ''; const measured = canvasMeasuredFault(result); const overrule = measured && op.ok !== false ? words(op.overrule, 200).trim() : ''; result.check = { ok: op.ok !== false && (!measured || Boolean(overrule)), note: measured && op.ok !== false ? words(overrule ? `${op.note || ''} (${measured} Overruled: ${overrule})` : `${measured} ${op.note || ''}`, 300) : words(op.note, 300), ...(sees ? { sees } : {}), at: stamp() }; } }
         else if (op.op === 'arrange') { /* the timeline of every song is laid out anew after the steps */ }
         // A cut of a short that is given up: its cards (and its montage shots, and what they held before) are retitled as set
         // aside, taken out of what they went into, and gathered in one folded group; arranging then stands them at the side.
@@ -1494,6 +1494,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       else { const crop = face => sharp(first).extract({ left: Math.max(0, Math.round(face.x - face.w * 0.3)), top: Math.max(0, Math.round(face.y - face.h * 0.3)), width: Math.min(row.size[0] - Math.max(0, Math.round(face.x - face.w * 0.3)), Math.round(face.w * 1.6)), height: Math.min(row.size[1] - Math.max(0, Math.round(face.y - face.h * 0.3)), Math.round(face.h * 1.6)) }).png().toBuffer();
         const crops = await Promise.all(found.map(crop)), like = await Promise.all(people.map(async person => ((await faceScoreImages(person.characterId, crops.map((buffer, index) => ({ id: 'f' + index, buffer }))))?.items || []).map(item => Number(item.score) || 0)));
         faces = like[0][0] + like[1][1] >= like[0][1] + like[1][0] ? [found[0], found[1]] : [found[1], found[0]]; }
+      // The faces are followed through the video, found again every half second: people who walk move in the frame.
+      try { const dir = join(dirname(output), 'moments'); await mkdir(dir, { recursive: true }); await runFfmpeg(ffmpeg, ['-y', '-i', input, '-vf', 'fps=2', join(dir, 'm%03d.png')], { signal });
+        const names = (await readdir(dir)).filter(name => /^m\d+\.png$/.test(name)).sort(), shots = await Promise.all(names.map(async name => ({ id: name, buffer: await readFile(join(dir, name)) })));
+        const items = shots.length ? (await faceScoreImages(people[0].characterId, shots))?.items || [] : [];
+        const moments = names.map((name, index) => ({ t: (Number(name.slice(1, -4)) - 1) / 2, faces: facesOf((items.find(row => row.id === name) || items[index])?.faces) })).filter(row => row.t > 0);
+        if (moments.length) faces = trackFaces(faces, moments); } catch (error) { if (signal?.aborted) throw error; }
       const sound = join(dirname(output), 'talk.wav'); await soundtrack(ffmpeg, input, sound, { signal });
       const timed = await songLines({ inputPath: sound, text: lines.join('\n'), duration: clip.seconds, signal });
       if (!Array.isArray(timed?.lines) || timed.lines.length < lines.length) return { speakers: null };
