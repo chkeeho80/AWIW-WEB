@@ -18,7 +18,7 @@ const WIDTH = { text: 300, image: 360, video: 360, audio: 300, character: 240 },
 const TAKES = { text: [], character: [], audio: ['text'], image: ['text', 'image', 'video', 'character'], video: ['text', 'image', 'video', 'audio', 'character'] };
 // The picture models a new character's faces can come from (backend CANVAS_CAST_MODELS), by the names people know them by.
 // The seven reference views a character card shows under its picture, in this order.
-const REF_VIEWS = ['portrait', 'front', 'back', 'profileLeft', 'profileRight', 'fullbody', 'fullbodyBack'];
+const REF_VIEWS = ['portrait', 'front', 'back', 'fullbody', 'fullbodyBack', 'smile', 'talking', 'seated', 'hands', 'profileLeft', 'profileRight'];
 const CAST_MODELS = { 'z-image-turbo': 'Z-Image', 'moss-image-sft': 'MOSS', 'flux3-image-klein': 'FLUX.3 Klein' };
 const ICON = {
   text: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7" /></svg>',
@@ -748,8 +748,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         const node = addNode(saved.mime.startsWith('video/') ? 'video' : saved.mime.startsWith('audio/') ? 'audio' : 'image', [x, y], { from, file: saved }); if (!node) break; x += node.w + 40; }
       catch (error) { report(error); } } }
   // --- bringing in: the library and the characters ------------------------------
-  const FACE_VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack'];
-  const VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack', 'left', 'right'];
+  const FACE_VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack'];
+  const VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack', 'left', 'right'];
   let searchTimer = null;
   function openPicker(kind) { const from = s.menu?.from || null; s.picker = { kind, tab: 'image', q: '', offset: 0, items: [], total: 0, loading: true, from, at: s.menu?.at || null }; s.menu = null; paint(); void loadPicker(); }
   async function loadPicker() { const picker = s.picker; if (!picker) return; picker.loading = true; paintPicker();

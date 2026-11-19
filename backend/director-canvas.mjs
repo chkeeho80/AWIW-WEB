@@ -256,11 +256,15 @@ export function canvasKeptLength(wear) { const long = [...new Set([...String(wea
 // A view that shows the face is held against the chosen face (Character face comparison, cosine); a back view's body outline against
 // the front view it was turned from (difference, 0 the same). Up to three tries; kept as soon as it is alike enough.
 export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.35, profileRight: 0.35, fullbody: 0.6 }, CANVAS_BODY_ENOUGH = 0.7;
-export const CANVAS_CAST_ROLES = ['front', 'portrait', 'back', 'profileLeft', 'profileRight', 'fullbody', 'fullbodyBack'];
+// The views a character cast on the canvas is made with (the side profiles are no longer made: a turned face comes from the
+// angle set), and the views a picture may take after: those, the profiles a character made earlier still has, and the
+// optional ones made in the Character menu (a smile, a talking face, seated, the hands).
+export const CANVAS_CAST_ROLES = ['front', 'portrait', 'back', 'fullbody', 'fullbodyBack'];
+export const CANVAS_USED_VIEWS = [...CANVAS_CAST_ROLES, 'profileLeft', 'profileRight', 'smile', 'talking', 'seated', 'hands'];
 // Only the views the Character menu shows are used. A Character made when there were other views still holds them marked as
 // approved (Leo: a tank top turned left and right, shirtless, swimwear and body views): unseen in the menu, they were handed to
 // the picture editor all the same.
-export const canvasShownViews = pictures => (pictures || []).filter(item => CANVAS_CAST_ROLES.includes(item?.view || 'front'));
+export const canvasShownViews = pictures => (pictures || []).filter(item => CANVAS_USED_VIEWS.includes(item?.view || 'front'));
 export const CANVAS_BACK_OF = { back: 'front', fullbodyBack: 'fullbody' };
 // The picture models a new face is made with: one face from each chosen model, so that the faces on offer are not all alike.
 export const CANVAS_CAST_MODELS = ['z-image-turbo', 'moss-image-sft', 'flux3-image-klein'];
@@ -295,7 +299,7 @@ export function readCoverConcepts(text) {
   return (Array.isArray(value?.pictures) ? value.pictures : []).map(row => [line(row?.place, 300), line(row?.person, 400)]).filter(([place, person]) => place && person).slice(0, 3);
 }
 
-export const CANVAS_FACE_VIEWS = ['portrait', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'left', 'right'];
+export const CANVAS_FACE_VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'left', 'right'];
 export function canvasViewFor(text) {
   const said = String(text || '').toLowerCase(), behind = /\b(from behind|seen from behind|back to the camera|(?<!\bon )(his|her) back(?! (against|on|rests|resting|leaning|into)\b)|their backs?|rear view|over (his|her) shoulder)\b/.test(said);   // "his back against the headboard" and "lies on his back" are no back views
   // The references show the body in swimwear: a whole bare body (shower, changing room) takes the nude views where there are some;
@@ -311,13 +315,20 @@ export function canvasViewFor(text) {
   // A face seen from the side is taken from the angle set at that turn (see faceFrom), never from the profile reference: that is
   // the whole body seen from the side, its face too small to take from (Leo put in from it came out another man, 0.31).
   if (/\b(in profile|profile view|side view|from the side|side-on)\b/.test(said)) return 'portrait';
+  // The person's own references for a smile, a seat and the hands are taken where the picture asks for them (a smile from a
+  // neutral face comes out stiff; a seated whole figure from a standing one bends wrong; hands from a portrait come out
+  // invented). Where the character has none, the order below falls back to the face.
+  if (/\b(sits|sitting|seated)\b/.test(said) && whole) return 'seated';
+  if (/\b(close[- ]up of (his|her|their|the) hands|hands in close[- ]up|(his|her|their) hands fill)\b/.test(said)) return 'hands';
+  if (/\b(smil(e|es|ing)|grin(s|ning)?|laugh(s|ing)?|beam(s|ing))\b/.test(said)) return 'smile';
   if (/\b(full[- ]body|head to toe|whole figure|full figure|full length)\b/.test(said)) return 'fullbody';
   return 'portrait';
 }
 // (A Character made before the views showed the body still has its shirtless and swimwear views: they stand in where they fit.)
 const VIEW_FALLBACK = { portrait: ['portrait', 'front'], bareFront: ['portrait', 'front', 'shirtlessFront', 'bodyFront'], front: ['front', 'shirtlessFront', 'portrait'], back: ['back', 'shirtlessBack', 'fullbodyBack', 'portrait'],
   bodyFront: ['bodyFront', 'fullbody', 'swimFront', 'front', 'portrait'], bodyBack: ['bodyBack', 'fullbodyBack', 'swimBack', 'back'],
-  fullbodyBack: ['fullbodyBack', 'swimBack', 'back', 'portrait'], fullbody: ['fullbody', 'swimFront', 'portrait', 'front'], profileLeft: ['profileLeft', 'left', 'portrait'], profileRight: ['profileRight', 'right', 'portrait'] };
+  fullbodyBack: ['fullbodyBack', 'swimBack', 'back', 'portrait'], fullbody: ['fullbody', 'swimFront', 'portrait', 'front'], profileLeft: ['profileLeft', 'left', 'portrait'], profileRight: ['profileRight', 'right', 'portrait'],
+  smile: ['smile', 'portrait', 'front'], talking: ['talking', 'portrait', 'front'], seated: ['seated', 'fullbody', 'swimFront', 'portrait', 'front'], hands: ['hands', 'front', 'portrait'] };
 export function canvasViewOrder(pictures = [], view = 'portrait') {
   const order = [...(VIEW_FALLBACK[view] || [view]), 'portrait', 'front', 'bodyFront', 'profileLeft', 'profileRight', 'left', 'right', 'back', 'fullbody', 'fullbodyBack', 'bodyBack'], rank = item => { const at = order.indexOf(item.view || 'front'); return at < 0 ? order.length : at; };
   return [...pictures].sort((one, two) => rank(one) - rank(two));
@@ -1798,7 +1809,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   async function castCharacter(job) {
     const id = job.boardId, began = Date.now(), signal = job.controller.signal, card = () => owned(id).nodes.find(row => row.id === job.nodeId), took = () => Math.round((Date.now() - began) / 1000);
     const set = change => update(id, next => { if (next.nodes.some(row => row.id === job.nodeId)) change(next); });
-    // Once the face is chosen the Character gets its whole reference set, as the Character menu makes it: the seven views of who
+    // Once the face is chosen the Character gets its whole reference set, as the Character menu makes it: the five views of who
     // they are and the two unclothed body views (front and back) that keep the build — abs, arms, collarbones, legs — the same in
     // every scene that shows the body. Each is kept as it is made; one the person does not like is made again in the Character menu.
     if (job.view) { const roles = [...CANVAS_CAST_ROLES], kept = {};
