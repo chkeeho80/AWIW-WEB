@@ -100,6 +100,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     return data;
   };
   const base = () => '/api/canvas/boards/' + encodeURIComponent(s.board.id);
+  // Which pictures here are a character's saved place (looked up once per board): picture → whose place, which.
+  const savedPlace = assetId => { if (s.savedPlacesFor !== s.board?.id) { s.savedPlacesFor = s.board?.id; s.savedPlaces = new Map();
+      void request('/api/character-studio/collection').then(data => { const map = new Map(); for (const item of ((data?.state || data?.data?.state)?.items || [])) for (const place of item.places || []) if (!place.archived) for (const row of place.pictures || []) for (const id of [row.assetId, ...(row.tall || []).map(part => part.assetId)]) map.set(id, { characterId: item.id, placeId: place.id, name: place.name }); s.savedPlaces = map; if (map.size) paint(true); }).catch(() => {}); }
+    return s.savedPlaces?.get(assetId) || null; };
   const report = error => { if (error?.name === 'AbortError') return; toast(error?.message || tr('error'), 'error'); };
   const byId = id => s.board?.nodes.find(node => node.id === id);
   const result = node => s.board?.results?.[node.id] || null;
@@ -344,8 +348,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // held comes down here. (The person chose it: it counts as passed, whatever was measured or judged.)
       // A picture of a place (nobody in it) made here can be kept as a character's own place, from the card itself.
       const placeIt = node.kind === 'image' && value?.status === 'done' && !value.earlier && !inputs(node).some(row => row.kind === 'character') && !inheritedCast(node, true).length ? `<div class="dc-voice-pick dc-place-pick">${button('place-save', tr(s.placeSaving === node.id ? 'placeSaving' : 'placeSave'), { value: node.id, title: tr('placeSaveHint') })}</div>` : '';
+      // A character's saved place laid here: it can be refined (made over wide and upright; the cards already here keep theirs).
+      const saved = node.kind === 'image' && opaque(node.assetId) ? savedPlace(node.assetId) : null, refine = saved ? `<div class="dc-voice-pick dc-place-pick">${button('place-refine', tr(s.placeRefining === node.id ? 'placeRefining' : 'placeRefine', { name: saved.name }), { value: node.id, title: tr('placeRefineHint') })}</div>` : '';
       const useIt = !speaker && value?.earlier && value.status === 'done' ? `<div class="dc-voice-pick">${button('take', tr('useTake'), { cls: 'is-primary', value: node.id, title: tr('useTakeHint') })}</div>` : '';
-      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${pick}${useIt}${placeIt}${verdict}${notes}${angles}${refs}${voice}${clothes}${more}`; }
+      body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${pick}${useIt}${placeIt}${refine}${verdict}${notes}${angles}${refs}${voice}${clothes}${more}`; }
     return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
   // A text card grows with its words up to a height, and scrolls inside beyond it: a script of twenty lines would otherwise
@@ -788,8 +794,17 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       + `<label>${esc(tr('placeWho'))}<select class="dc-select" data-dc-ps="who">${form.people.map(item => option(item.id, item.name || item.id, form.characterId)).join('')}</select></label>`
       + `<label>${esc(tr('placeAs'))}<select class="dc-select" data-dc-ps="replace"><option value="">${esc(tr('placeNew'))}</option>${places.map(place => option(place.id, tr('placeReplace', { name: place.name }), form.replace)).join('')}</select></label>`
       + `<label data-dc-ps-name${form.replace ? ' hidden' : ''}>${esc(tr('placeName'))}<input class="dc-line" data-dc-ps="name" maxlength="80" value="${esc(form.name)}"></label>`
+      + (form.replace && form.used ? `<p class="dc-note">${esc(tr('placeUsedBoards', { count: form.used }))}</p>` : '')
       + `<p class="dc-ai-row">${button('place-save-close', tr('cancel'))}<span class="dc-grow"></span>${button('place-save-go', tr('placeSaveGo'), { cls: 'is-primary' })}</p></div>`;
     box.hidden = false;
+    // Choosing whose place, or which of theirs it replaces: the list and the name follow, and a replaced place says how many
+    // canvases show it now (those keep the pictures they have).
+    box.onchange = event => { const field = event.target.dataset?.dcPs; if (field !== 'who' && field !== 'replace') return; const now = s.placeSave; if (!now) return;
+      now.name = (box.querySelector('[data-dc-ps="name"]')?.value || '').trim() || now.name;
+      if (field === 'who') { now.characterId = event.target.value; now.replace = ''; now.used = 0; return paintPlaceSave(); }
+      now.replace = event.target.value; now.used = 0; paintPlaceSave(); const old = (now.people.find(item => item.id === now.characterId)?.places || []).find(place => place.id === now.replace); if (!old) return;
+      const ids = old.pictures.flatMap(row => [row.assetId, ...(row.tall || []).map(part => part.assetId)]);
+      void request('/api/canvas/places', { do: 'use', assetIds: ids }).then(data => { if (s.placeSave === now && now.replace === old.id) { now.used = (data?.data || data)?.boards || 0; paintPlaceSave(); } }).catch(() => {}); };
     box.querySelector('[data-dc-ps="who"]').onchange = event => { form.characterId = event.target.value; form.replace = ''; paintPlaceSave(); };
     box.querySelector('[data-dc-ps="replace"]').onchange = event => { form.replace = event.target.value; box.querySelector('[data-dc-ps-name]').hidden = Boolean(form.replace); }; }
   function paintLook() { const box = host?.querySelector('[data-dc-look]'); if (!box) return; const look = s.look, faces = lookList(look), at = faces.findIndex(item => item.assetId === look?.assetId);
@@ -909,6 +924,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'place-save') { const node = byId(value); if (!node) return; const data = await request('/api/character-studio/collection').catch(() => null);
       const people = (data?.state?.items || []).filter(item => item?.id && !item.deletedAt && !item.purged && item.canonicalId), cast = new Set(s.board.nodes.filter(row => row.kind === 'character' && row.characterId).map(row => row.characterId));
       people.sort((a, b) => Number(cast.has(b.id)) - Number(cast.has(a.id))); s.placeSave = { nodeId: node.id, people, characterId: people[0]?.id || '', name: (node.title || '').replace(/^.*·\s*/, '').trim(), replace: '' }; return paintPlaceSave(); }
+    if (name === 'place-refine') { const node = byId(value), saved = node && savedPlace(node.assetId); if (!saved || s.placeRefining || !window.confirm(tr('placeRefineAsk', { name: saved.name }))) return;
+      s.placeRefining = node.id; paint(true);
+      try { await request(base() + '/place-shape', { characterId: saved.characterId, placeId: saved.placeId }); s.savedPlacesFor = ''; toast(tr('placeRefined', { name: saved.name }), 'success'); } catch (error) { report(error); }
+      s.placeRefining = ''; return paint(true); }
     if (name === 'place-save-close') { s.placeSave = null; return paintPlaceSave(); }
     if (name === 'place-save-go') { const form = s.placeSave, box = host.querySelector('[data-dc-place-save]'); if (!form) return;
       form.characterId = box.querySelector('[data-dc-ps="who"]')?.value || form.characterId; form.name = (box.querySelector('[data-dc-ps="name"]')?.value || '').trim(); form.replace = box.querySelector('[data-dc-ps="replace"]')?.value || '';

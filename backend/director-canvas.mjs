@@ -938,6 +938,23 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     const korean = /[\uac00-\ud7a3]/.test(place.name), pictures = [];
     for (const picture of place.pictures) pictures.push({ ...(picture.view ? { view: picture.view } : {}), ...await shapePlace(board, picture.source || picture.assetId, korean, place.note || '') });
     return { character: await characterAssets(characterId, { place: { name: place.name, note: place.note || '', pictures, replace: place.id } }) }; }
+  // The character page's own place work, without a canvas: make a place over (its pictures handed back, kept by the page, which
+  // keeps the earlier form as a version), cut one more upright part where the person points, and how many canvases show a place.
+  async function placeWork(body) { if (!plain(body)) throw fail(400, 'Say what to do.');
+    if (body.do === 'use') { const ids = (Array.isArray(body.assetIds) ? body.assetIds : []).filter(value => ID.test(String(value || ''))).slice(0, 64); if (!ids.length) return { boards: 0 };
+      return { boards: [...boards.values()].filter(board => { const text = JSON.stringify([board.nodes, board.results]); return ids.some(value => text.includes(value)); }).length }; }
+    if (typeof ai?.characters !== 'function' || !imageEdit?.generate) throw fail(503, 'Places cannot be made over here.');
+    const person = (await ai.characters()).find(item => item.characterId === String(body.characterId || '')), place = person?.places?.find(item => item.id === String(body.placeId || '')); if (!place) throw fail(404, 'That place is not there.');
+    const latest = [...boards.values()].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0], environmentId = typeof body.environmentId === 'string' && body.environmentId ? body.environmentId : latest?.environmentId;
+    if (!environmentId) throw fail(409, 'Make a canvas first: a place is drawn in the engine a canvas uses.');
+    const where = { environmentId }, korean = /[\uac00-\ud7a3]/.test(place.name);
+    if (body.do === 'shape') { const pictures = []; for (const picture of place.pictures) pictures.push({ ...(picture.view ? { view: picture.view } : {}), ...await shapePlace(where, picture.source || picture.assetId, korean, place.note || '') }); return { pictures }; }
+    if (body.do === 'crop') { const picture = place.pictures[Number(body.picture) || 0], centre = Number(body.x); if (!picture || !(centre >= 0 && centre <= 1)) throw fail(400, 'Point at the wide picture.');
+      const sharp = (await import('sharp')).default, bytes = await readAsset(picture.assetId), size = await sharp(bytes).metadata(), pw = Math.round(size.height * 9 / 16), x = Math.max(0, Math.min(size.width - pw, Math.round(centre * size.width - pw / 2)));
+      const part = await sharp(bytes).extract({ left: x, top: 0, width: pw, height: size.height }).resize({ width: PLACE_TALL[0], height: PLACE_TALL[1], kernel: 'lanczos3' }).removeAlpha().png().toBuffer();
+      const made = await placeEdit(environmentId, part, null, PLACE_SHARP);
+      return { tall: { assetId: made.assetId, label: String(body.label || (korean ? '추가' : 'more')).slice(0, 60), box: [x / size.width, 0, pw / size.width, 1].map(value => Math.round(value * 10000) / 10000) } }; }
+    throw fail(400, 'Say shape, crop or use.'); }
   async function own(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
     if (typeof characterAssets !== 'function') throw fail(503, 'Characters cannot be changed from the canvas here.');
     if (!ID.test(characterId)) throw fail(400, 'Choose the character.');
@@ -2027,6 +2044,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (path === '/api/canvas/trash') { if (method === 'POST') { if (!plain(body)) throw fail(400, 'Say what to do.'); if (typeof body.restore === 'string') return { data: { ...(await restore(body.restore)), items: await trashed() } }; if (typeof body.purge === 'string') return { data: { ...(await purge(body.purge, body.confirm)), items: await trashed() } }; throw fail(400, 'Say restore or purge.'); }
       return { data: { items: await trashed() } }; }
     if (path === '/api/canvas/covers') return { data: await covers(method, body, query) };
+    if (path === '/api/canvas/places') { if (method !== 'POST') throw fail(405, 'Use POST.'); return { data: await placeWork(body) }; }
     // The optional lip-sync component: how it stands, and preparing it (only when someone asks for it).
     if (path === '/api/canvas/lipsync') { if (!lipsync) throw fail(404, 'Lip sync is not available in this app.'); if (method === 'POST') { if (!plain(body) || body.prepare !== true) throw fail(400, 'Say prepare: true.'); return { data: await lipsync.prepare() }; } return { data: await lipsync.status() }; }
     // Making a character's angle set (from the Character composer), and how it goes.
