@@ -5,7 +5,7 @@ import { createProductionMediaPreview, productionPreviewMediaUrl } from './produ
 import { createWorkspaceLoading } from './workspace-loading.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterFaceSimilarity, characterFaceComparisonContext, characterFaceComparisonPresentation } from './character-face-similarity.js';
-import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, APPEARANCE_GROUPS } from './character-studio-state.js';
+import { CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_EXPRESSION_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, APPEARANCE_GROUPS } from './character-studio-state.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
 
 const coreRoles = CHARACTER_BASE_REFERENCE_ROLES;
@@ -27,7 +27,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   let listEpoch=0,detailEpoch=0,listKey='',contentKey='',listError=false,detailError=false,view='active',restoring=false,restoreRequest=null,restoreError=false;
   let statusFilter='all',listSort='recent',overviewRead=null,overviewKey='',overviewEpoch=0,listRevision='';
   const overviewDetails=new Map();
-  const miniRoles=['portrait','front','back','profileLeft','profileRight','fullbody','fullbodyBack'];
+  const miniRoles=[...CHARACTER_BASE_REFERENCE_ROLES,...CHARACTER_EXPRESSION_REFERENCE_ROLES];
   const mediaById=new Map(),inspectorDetails=new Map();
   const preview=createProductionMediaPreview({getRoot:()=>root,labels:key=>text({preview:'preview',close:'close',error:'mediaError'}[key])});
   const permanentDeletion=createCharacterDeletionDialog({getRoot:()=>root,fetcher,escapeHtml:h,
@@ -103,7 +103,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
   const listSummary=row=>overviewDetails.get(overviewCacheKey(row));
   function listStatus(row){
     if(['draft','source'].includes(row.identityStatus))return 'draft';
-    const summary=listSummary(row);return summary?summary.coreCount===7?'ready':'working':'checking';
+    const summary=listSummary(row);return summary?summary.coreCount===coreRoles.length?'ready':'working':'checking';
   }
   function listCard(row,compact=false) {
     if(!safeId(row?.id))return '';
@@ -111,9 +111,9 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     if(compact)return `<button type="button" class="ca-character-row" data-ca-character="${h(row.id)}" aria-pressed="${row.id===characterId}">
       <span class="ca-character-image">${image(row.preview||row.canonical,{alt:row.name||text('unnamed')})}</span>
       <span class="ca-character-copy"><strong>${h(row.name||text('unnamed'))}</strong><span>${h(text(row.archived?'archived':view==='trash'?'inTrash':draft?'draft':'approvedCount',{count:row.approvedCount||0}))}</span><small>${h(text(draft?'candidateCount':'generatedCount',{count:draft?row.candidateCount||0:row.generatedCount||0}))}</small></span></button>`;
-    const summary=listSummary(row),status=listStatus(row),count=summary?.coreCount,optional=summary?.approved.filter(value=>CHARACTER_BODY_REFERENCE_ROLES.includes(value.role)).length||0;
+    const summary=listSummary(row),status=listStatus(row),count=summary?new Set(summary.approved.map(value=>value.role)).size:undefined,optional=0;
     const parent=items.find(item=>item.id===row.parentId),label=row.archived?text('archived'):view==='trash'?text('inTrash'):status==='draft'?text('draft'):count===undefined?text('checkingReferences'):text('coreCount',{count})+(optional?' · '+text('optionalCount',{count:optional}):'');
-    return `<button type="button" class="ca-character-card${status==='draft'?' is-draft':''}" data-ca-character="${h(row.id)}" aria-pressed="${row.id===characterId}" data-ca-status="${status}"><span class="ca-character-image">${image(row.preview||row.canonical,{alt:row.name||text('unnamed')})}${row.parentId?`<span class="ca-version-badge">${h(text('parent'))}</span>`:''}</span><span class="ca-card-title"><strong>${h(row.name||text('unnamed'))}</strong><span class="ca-card-status" data-status="${status}">${h(label)}</span></span><span class="ca-card-meta" title="${h([parent?text('derivedFrom',{name:parent.name||text('unnamed')}):'',dateText(row.updatedAt)].filter(Boolean).join(' · '))}">${h([parent?text('derivedFrom',{name:parent.name||text('unnamed')}):'',text(draft?'candidateCount':'generatedCount',{count:draft?row.candidateCount||0:row.generatedCount||0}),dateText(row.updatedAt)].filter(Boolean).join(' · '))}</span><span class="ca-mini-references" aria-label="${h(text('miniReferences'))}">${miniRoles.map(role=>{const reference=summary?.approved.find(value=>value.role===role);return `<span class="ca-mini-reference${reference?' is-approved':''}" data-ca-mini-role="${role}" title="${h(roleText(role)+' · '+text(reference?'current':summary?'noView':'checkingReferences'))}">${reference?image(reference,{alt:roleText(role)}):''}</span>`;}).join('')}</span></button>`;
+    return `<button type="button" class="ca-character-card${status==='draft'?' is-draft':''}" data-ca-character="${h(row.id)}" aria-pressed="${row.id===characterId}" data-ca-status="${status}"><span class="ca-character-image">${image(row.preview||row.canonical,{alt:row.name||text('unnamed')})}${row.parentId?`<span class="ca-version-badge">${h(text('parent'))}</span>`:''}</span><span class="ca-card-title"><strong>${h(row.name||text('unnamed'))}</strong><span class="ca-card-status" data-status="${status}">${h(label)}</span></span><span class="ca-card-meta" title="${h([parent?text('derivedFrom',{name:parent.name||text('unnamed')}):'',dateText(row.updatedAt)].filter(Boolean).join(' · '))}">${h([parent?text('derivedFrom',{name:parent.name||text('unnamed')}):'',text(draft?'candidateCount':'generatedCount',{count:draft?row.candidateCount||0:row.generatedCount||0}),dateText(row.updatedAt)].filter(Boolean).join(' · '))}</span><span class="ca-mini-references" aria-label="${h(text('miniReferences'))}">${miniRoles.filter(role=>coreRoles.includes(role)||summary?.approved.some(value=>value.role===role)).map(role=>{const reference=summary?.approved.find(value=>value.role===role);return `<span class="ca-mini-reference${reference?' is-approved':''}" data-ca-mini-role="${role}" title="${h(roleText(role)+' · '+text(reference?'current':summary?'noView':'checkingReferences'))}">${reference?image(reference,{alt:roleText(role)}):''}</span>`;}).join('')}</span></button>`;
   }
   function renderList() {
     if(!root)return;
@@ -158,7 +158,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     if(key===contentKey)return;
     contentKey=key;mediaById.clear();
     const character=payload.character,draft=character.identityStatus==='draft'&&!character.archived,headerImage=payload.preview||payload.canonical,headerLabel=text(character.archived?'archived':draft?'candidatePreview':character.representativePending?'sourceRepresentative':'baseline'),approved=(Array.isArray(payload.approved)?payload.approved:[]).filter(row=>[...coreRoles,...CHARACTER_BODY_REFERENCE_ROLES].includes(row.role));
-    const core=approved.filter(row=>coreRoles.includes(row.role)),extra=approved.filter(row=>CHARACTER_BODY_REFERENCE_ROLES.includes(row.role));
+    const core=approved.filter(row=>coreRoles.includes(row.role)),extra=approved.filter(row=>CHARACTER_EXPRESSION_REFERENCE_ROLES.includes(row.role)||CHARACTER_BODY_REFERENCE_ROLES.includes(row.role));
     if(headerImage?.assetId)mediaById.set(headerImage.assetId,headerImage);for(const row of history)mediaById.set(row.assetId,row);
     el('.character-assets')?.setAttribute('data-ca-active','true');
     const filters=[['all',getLocale()==='ko'?'전체':'All'],['candidate',getLocale()==='ko'?'얼굴 후보':'Face candidates'],['replaced',getLocale()==='ko'?'교체된 참조':'Replaced references'],['generated',getLocale()==='ko'?'생성된 이미지':'Generated images'],['existing',text('existingAsset')]];
@@ -248,7 +248,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       const row=pending[cursor++],cacheKey=overviewCacheKey(row);
       try{const data=await get('/api/character-assets/'+encodeURIComponent(row.id)+'?'+new URLSearchParams({offset:'0',limit:'1',view:ownView}),controller);
         if(!root||controller.signal.aborted||epoch!==overviewEpoch||view!==ownView||data.character?.id!==row.id||!Array.isArray(data.approved))continue;
-        const approved=data.approved.filter(value=>safeId(value.assetId)&&[...coreRoles,...CHARACTER_BODY_REFERENCE_ROLES].includes(value.role));
+        const approved=data.approved.filter(value=>safeId(value.assetId)&&[...coreRoles,...CHARACTER_EXPRESSION_REFERENCE_ROLES,...CHARACTER_BODY_REFERENCE_ROLES].includes(value.role));
         overviewDetails.set(cacheKey,{approved,coreCount:new Set(approved.filter(value=>coreRoles.includes(value.role)).map(value=>value.role)).size});
         while(overviewDetails.size>160)overviewDetails.delete(overviewDetails.keys().next().value);
         renderList();

@@ -173,7 +173,7 @@
     },
     {
       "path": "src/character-assets.js",
-      "sha256": "c26a9703c44c3925657d1581e13bc658947646d3c4a75969ab0ebb502392a669"
+      "sha256": "4ecfdeca2c42d9c3491ff1e2c3c05b7d8e4a4ebf9c2a6e26b6363a1f55d7476b"
     },
     {
       "path": "src/character-delete-dialog.js",
@@ -1021,7 +1021,7 @@
     },
     {
       "path": "src/locales/character-assets.js",
-      "sha256": "cd24b5b07d1683a37223c67736195a6480c9b6b978e69ba1ebefb6d529ab8f42"
+      "sha256": "4f96816058272364c185918ba01a5bd90cb2af83a5ecd61b776afaa6aff47382"
     },
     {
       "path": "src/locales/character-delete.js",
@@ -1760,7 +1760,7 @@
     {
       "path": "public/app/app.js",
       "size": 820577,
-      "sha256": "f63b32b7d79a6cc93c4336e0b0f795076ae262ef4ae9b871c8159cf20897afde"
+      "sha256": "0ed16433bf432607227a758d95b657b34ff002bca01ad928f99c22c6032b64a1"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -1783,9 +1783,9 @@
       "sha256": "e7332f913ae9ee1ab0b7edc67d146c0c3583aab913a8e1aaa1178d45d9c0dc9b"
     },
     {
-      "path": "public/app/chunks/character-assets-V2NH3NI2.js",
-      "size": 53745,
-      "sha256": "f9ad3c9908cf545142a9a47bcc9cb4291c8000472da8670b0fa8a6f58c14fb2a"
+      "path": "public/app/chunks/character-assets-SVX4DNGQ.js",
+      "size": 53853,
+      "sha256": "259e885a868db5977777c7c08b83870fa433fb5a07515dbc94c4fa4799db4b17"
     },
     {
       "path": "public/app/chunks/character-edit-session-H7POUKK4.js",
@@ -2497,7 +2497,7 @@
     "/src/ai-influencer-create.js": "/public/app/chunks/ai-influencer-create-4NYGLDJC.js",
     "/src/ai-influencer.js": "/public/app/chunks/ai-influencer-CRDI7PEV.js",
     "/src/app.js": "/public/app/app.js",
-    "/src/character-assets.js": "/public/app/chunks/character-assets-V2NH3NI2.js",
+    "/src/character-assets.js": "/public/app/chunks/character-assets-SVX4DNGQ.js",
     "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-H7POUKK4.js",
     "/src/character-studio.js": "/public/app/chunks/character-studio-W5TDEDKC.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-QKQSQSFY.js",
