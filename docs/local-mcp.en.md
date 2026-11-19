@@ -109,6 +109,10 @@ AWIW manages the local tunnel; the OpenAI side is set up by you.
 3. In AWIW, install the official client, enter the tunnel ID and key, run the check, and start it.
 4. In **ChatGPT Plugins**, add a custom MCP, choose the **Tunnel** connection, enter the same ID, and name it **AWIW**. Then call a read tool in a chat.
 
+In Settings, **OpenAI tunnel** is the remote ChatGPT / Codex tunnel path; **Codex local connection** configures this PC's app or CLI through stdio. The top-right **Connection guide** covers first setup and key replacement. Paste the secret key value created in [Runtime API keys](https://platform.openai.com/settings/organization/api-keys) into **Tunnel secret key (API key)**. Select the existing tunnel's organization and use Restricted, Tunnels Read + Use.
+
+No official expiry lookup with only the runtime key's minimum permissions has been verified. **Key expiry record** lets you record the date or no-expiry setting shown by OpenAI. The inspector counts local calendar days; an unknown date is not no expiry. This is a user record, not provider-verified validity or authorization, and it never disconnects or extends a key. Update it while connected without entering the key again. A replacement key starts with an unknown expiry unless a new record is supplied. Session-key records disappear with the session; saved-key records stay alongside the corresponding encrypted credential.
+
 Keep these distinct: *the app responds*, *the tunnel is running and ready*, and *a real tool call worked in ChatGPT*. A ready tunnel does not prove the last one.
 
 By default the key stays **in memory for the current session only**. If you choose to remember it, AWIW stores it encrypted for your Windows account only. **Auto-connect when AWIW starts** needs that saved key and never stores the session key on its own. After changing the tool set, **Refresh** the connection in ChatGPT and open a new chat.
