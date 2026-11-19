@@ -540,6 +540,7 @@ export function arrangeCanvasShorts(board) {
 // picture and video stand right under the stretch of the song they belong to, and the card that joins them stands at
 // the end. Everything that is not part of the timeline stays where it is, to the left of it.
 export function arrangeCanvasSongs(board) {
+  let laid = false;
   const find = id => board.nodes.find(node => node.id === id), into = id => board.wires.filter(wire => wire.to === id).map(wire => find(wire.from)).filter(Boolean), earlier = node => board.results?.[node.id]?.earlier === true;
   for (const song of board.nodes.filter(node => node.kind === 'audio' && node.mode === 'music')) {
     const seconds = board.songs?.[song.id]?.seconds; if (!(seconds > 0)) continue;
@@ -553,9 +554,13 @@ export function arrangeCanvasSongs(board) {
     // What a card held before it was made again stands just below it and moves with it.
     const takes = node => board.nodes.filter(row => row.id !== node.id && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y);
     for (const id of [...mine]) for (const row of takes(find(id))) mine.add(row.id);
+    // A picture titled for a cut but not wired into it (another version of its picture) stands under that cut, not among the places.
+    const cutNo = node => (/^C(\d{1,3}[a-z]?)\b/i.exec(node?.title || '') || [])[1]?.toLowerCase(), spare = new Map();
+    for (const node of board.nodes) { const no = node.kind === 'image' && !earlier(node) && !mine.has(node.id) ? cutNo(node) : null; if (!no || !cuts.some(cut => cutNo(cut) === no)) continue; spare.set(no, [...(spare.get(no) || []), node]); mine.add(node.id); }
     // On a music video laid out by its preset, what stands left of the song is set in columns, each kind together: the
     // direction (idea, cut list, Look), the songs not chosen, the singer, then the places two abreast — not all in one
     // column running far down the canvas, inside the frame of a group that holds only some of it.
+    laid = true;
     if (board.preset?.id === 'mv') arrangeMvShared(board, board.nodes.filter(node => !mine.has(node.id) && !earlier(node)));
     const others = board.nodes.filter(node => !mine.has(node.id)), left = others.length ? Math.max(...others.map(node => node.x + node.w)) + 200 : song.x, top = others.length ? Math.min(...others.map(node => node.y)) : song.y;
     const place = (node, x, y) => { const moved = takes(node), dx = Math.round(x) - node.x, dy = Math.round(y) - node.y; node.x += dx; node.y += dy; for (const row of moved) { row.x += dx; row.y += dy; } };
@@ -564,24 +569,41 @@ export function arrangeCanvasSongs(board) {
     const high = node => cardHeight(node) + 36 + (board.results?.[node.id]?.check?.note ? 30 : 0);
     const row1 = song.y + cardHeight(song) + 70, tall = pictures.filter(Boolean).reduce((most, node) => Math.max(most, high(node)), 0), head = tall ? tall + 50 : 0, put = (node, x, y) => { node.x = Math.round(x); node.y = Math.round(y); };
     // A column, top to bottom: the cut's picture, its video, and under them what either held before it was made again.
-    const stacks = cuts.map((cut, index) => { const below = [...(pictures[index] ? takes(pictures[index]) : []), ...takes(cut)]; return { cut, picture: pictures[index], below, lane: plan.columns[index].lane, x: song.x + plan.columns[index].x, height: head + high(cut) + below.reduce((sum, row) => sum + high(row) + 40, 0) }; });
+    const stacks = cuts.map((cut, index) => { const below = [...(pictures[index] ? takes(pictures[index]) : []), ...takes(cut), ...(spare.get(cutNo(cut)) || [])]; return { cut, picture: pictures[index], below, lane: plan.columns[index].lane, x: song.x + plan.columns[index].x, height: head + high(cut) + below.reduce((sum, row) => sum + high(row) + 40, 0) }; });
     const lanes = []; for (const stack of stacks) lanes[stack.lane] = Math.max(lanes[stack.lane] || 0, stack.height);
     const tops = Array.from(lanes, (height, index) => row1 + Array.from(lanes).slice(0, index).reduce((sum, value) => sum + (value || 0) + 110, 0));
     for (const stack of stacks) { const top = tops[stack.lane]; if (stack.picture) put(stack.picture, stack.x, top); put(stack.cut, stack.x, top + head); let y = top + head + high(stack.cut) + 40; for (const row of stack.below) { put(row, stack.x, y); y += high(row) + 40; } }
     // The cards of a timeline stand where the song puts them, not inside a group drawn around something else.
-    for (const group of board.groups || []) group.nodeIds = group.nodeIds.filter(id => !mine.has(id)); board.groups = (board.groups || []).filter(group => group.nodeIds.length > 1);
+    for (const group of board.groups || []) group.nodeIds = group.nodeIds.filter(id => !mine.has(id)); board.groups = (board.groups || []).filter(group => group.nodeIds.length > 1 || group.nodeIds.length && MV_PLACE_GROUP.test(group.name || ''));
     joins.forEach((node, index) => place(node, song.x + song.w + 160, song.y + index * (cardHeight(node) + 60)));
   }
+  return laid;
 }
+// The two groups of places on a music video: what a character keeps (brought in from their places) and what this canvas made.
+const MV_PLACE_GROUP = /^(?:기본 장소|Saved places|생성된 장소|Made here|장소|Places)$/;
 function arrangeMvShared(board, shared) {
   const DIRECTION = /^(?:연출|Direction)$/, inGroup = (node, test) => (board.groups || []).some(group => test.test(group.name || '') && group.nodeIds.includes(node.id));
   const direction = shared.filter(node => inGroup(node, DIRECTION) || node.kind === 'text'), songs = shared.filter(node => node.kind === 'audio' && !direction.includes(node));
   const people = shared.filter(node => node.kind === 'character'), places = shared.filter(node => node.kind === 'image' && !direction.includes(node)), rest = shared.filter(node => ![...direction, ...songs, ...people, ...places].includes(node));
+  // (A saved place is a picture from the library: it has a picture and no words it was made from.)
+  const saved = places.filter(node => node.assetId && !(node.prompt || '').trim()), made = places.filter(node => !saved.includes(node));
   const top = 0, gap = 50; let x = 0;
   const column = nodes => { if (!nodes.length) return; let y = top, wide = 0; for (const node of nodes) { node.x = x; node.y = y; y += cardHeight(node) + gap; wide = Math.max(wide, node.w || 300); } x += wide + 120; };
-  column(direction); column(songs); column([...people, ...rest]);
-  // The places two abreast, in the order they were put down.
-  places.forEach((node, index) => { const col = index % 2, row = Math.floor(index / 2), w = Math.max(...places.map(item => item.w || 360)); node.x = x + col * (w + 40); node.y = top + places.slice(0, row * 2).filter((item, at) => at % 2 === col).reduce((sum, item) => sum + cardHeight(item) + gap, 0); });
+  column(direction); column(songs); column([...people, ...rest]); column(saved);
+  // The places made here two abreast, in the order they were put down.
+  made.forEach((node, index) => { const col = index % 2, row = Math.floor(index / 2), w = Math.max(...made.map(item => item.w || 360)); node.x = x + col * (w + 40); node.y = top + made.slice(0, row * 2).filter((item, at) => at % 2 === col).reduce((sum, item) => sum + cardHeight(item) + gap, 0); });
+  // Each kind of place in its own group, and in no other: a group's frame holds only its column.
+  board.groups = board.groups || []; const korean = places.some(node => /[\uac00-\ud7a3]/.test(node.title || '')) || board.groups.some(group => /[\uac00-\ud7a3]/.test(group.name || ''));
+  const placed = new Set(places.map(node => node.id));
+  for (const group of board.groups) if (!DIRECTION.test(group.name || '') && !MV_PLACE_GROUP.test(group.name || '')) group.nodeIds = group.nodeIds.filter(id => !placed.has(id));
+  const own = (names, name, nodes) => { let group = board.groups.find(item => names.test(item.name || '')); if (!nodes.length) { if (group) board.groups = board.groups.filter(item => item !== group); return; }
+    if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); } group.name = name; group.nodeIds = nodes.map(node => node.id); };
+  // (The group the AI had named "장소" holds what was made here: it becomes that group.)
+  own(/^(?:생성된 장소|Made here|장소|Places)$/, korean ? '생성된 장소' : 'Made here', made);
+  own(/^(?:기본 장소|Saved places)$/, korean ? '기본 장소' : 'Saved places', saved);
+  // (A second group of a place name — two "장소" on one board — is folded into these two and goes.)
+  const kept = new Set(['생성된 장소', 'Made here', '기본 장소', 'Saved places'].map(name => board.groups.find(group => group.name === name)).filter(Boolean));
+  board.groups = board.groups.filter(group => group.nodeIds.length && (!MV_PLACE_GROUP.test(group.name || '') || kept.has(group)));
 }
 function clearSpot(nodes, x, y, w, h, gap = 36) {
   for (let tries = 0; tries < 400; tries++) { const hit = nodes.find(node => x < node.x + node.w + gap && x + w + gap > node.x && y < node.y + cardHeight(node) + gap && y + h + gap > node.y); if (!hit) break; y = hit.y + cardHeight(hit) + gap; }
@@ -717,7 +739,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           // stopped holds nothing, and its card goes.
           if (now?.status === 'done') next.results[earlier.id] = { ...now, earlier: true };
           else { delete next.results[earlier.id]; next.nodes = next.nodes.filter(item => item.id !== earlier.id); next.wires = next.wires.filter(wire => wire.from !== earlier.id && wire.to !== earlier.id); for (const group of next.groups) group.nodeIds = group.nodeIds.filter(id => id !== earlier.id); }
-          if (['shorts', 'drama'].includes(next.preset?.id)) arrangeCanvasShorts(next); }
+          if (['shorts', 'drama'].includes(next.preset?.id)) arrangeCanvasShorts(next);
+      // A music video keeps its columns too: what is added (a place, a saved place, a singer) goes into its column and group at once,
+      // not left where it was put down. (Before the song has its cuts, only the columns left of where the song will stand.)
+      else if (next.preset?.id === 'mv' && !body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange') && !arrangeCanvasSongs(next)) arrangeMvShared(next, next.nodes.filter(node => next.results?.[node.id]?.earlier !== true && !(node.kind === 'audio' && node.mode === 'music' && next.songs?.[node.id]?.seconds > 0 && next.wires.some(wire => wire.from === node.id)))); }
         else if (op.op === 'group') { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => find(index, key).id); if (nodeIds.length < 2) throw step(index, 'a group holds at least two cards.'); const name = words(op.name, 120), same = next.groups.find(row => row.name === name);
           // (A group of the name there is already takes the cards in: two boxes of one name were two "장소" on one board.)
           if (same) same.nodeIds = [...new Set([...same.nodeIds, ...nodeIds])]; else next.groups.push({ id: randomUUID(), name, nodeIds }); }

@@ -427,10 +427,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const STEP_GROUPS = { direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: /^(?:생성된 장소|Made here)$/ };
   // A short's cut pictures stand each in its own cut's column, in no group of their own: their stage is approved as the
   // pictures it holds now ("stage:pictures"), noted on the board.
-  const stagePictures = () => { if (s.board?.preset?.id !== 'shorts') return null;
+  const stagePictures = () => { if (!['shorts', 'mv'].includes(s.board?.preset?.id)) return null;
     const ids = [...new Set(s.board.nodes.filter(node => node.kind === 'video' && node.mode !== 'join' && /^C\d/.test(node.title || '') && !result(node)?.earlier).flatMap(cut => s.board.wires.filter(wire => wire.to === cut.id).map(wire => byId(wire.from)).filter(node => node?.kind === 'image' && !result(node)?.earlier && /^C\d/.test(node.title || '')).map(node => node.id)))];
     return ids.length ? { id: 'stage:pictures', name: tr('stagePicturesName'), nodeIds: ids, approved: s.board.stages?.pictures || null, virtual: true } : null; };
-  const stepGroup = key => !STEP_GROUPS[key] ? null : (s.board?.groups || []).find(group => STEP_GROUPS[key].test(group.name || '')) || (key === 'pictures' ? stagePictures() : null);
+  // (On a music video the pictures stage is the cuts' pictures: its "생성된 장소" is the places, looked at before them.)
+  const stepGroup = key => !STEP_GROUPS[key] ? null : key === 'pictures' && s.board?.preset?.id === 'mv' ? stagePictures() : (s.board?.groups || []).find(group => STEP_GROUPS[key].test(group.name || '')) || (key === 'pictures' ? stagePictures() : null);
   const findGroup = id => (s.board?.groups || []).find(row => row.id === id) || (id === 'stage:pictures' ? stagePictures() : null);
   // Each preset's stages: the common ones (direction, voices, base pictures, videos, joining) and its own — a music video
   // begins with its song, a film with its faces. A stage with a group waits for the person's approval there; the others
