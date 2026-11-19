@@ -423,7 +423,9 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 @keyframes dc-unfold { from { opacity:0; transform:scaleX(.15); } to { opacity:1; transform:none; } }
 @keyframes dc-glow { 0%, 100% { box-shadow:0 0 0 0 rgb(245 165 36 / .0); } 50% { box-shadow:0 0 0 5px rgb(245 165 36 / .45), 0 0 18px 4px rgb(245 165 36 / .35); } }
 @keyframes dc-blink { 0%, 100% { opacity:1; } 50% { opacity:.35; } }
-@media (prefers-reduced-motion: reduce) { .dc-gtag-dot, .dc-gtag-dot::after, .dc-gtag-panel { animation:none !important; } .dc-gtag.is-wait:not(.is-open) .dc-gtag-dot, .dc-gtag.is-changed:not(.is-open) .dc-gtag-dot { animation:dc-blink 1.6s ease-in-out infinite !important; } }
+/* (Windows reports "reduce motion" whenever its animation effects are off, often without the person choosing it: the dot
+   that waits still hops, the panel only opens without its unfolding.) */
+@media (prefers-reduced-motion: reduce) { .dc-gtag.is-opening .dc-gtag-panel { animation:none; } }
 /* A voice candidate's choice, always on the card. */
 .dc-voice-pick { display:flex; justify-content:center; padding:8px 8px 2px; }
 .dc-voice-pick .dc-btn { width:100%; justify-content:center; height:32px; border-radius:10px; font-weight:650; }
