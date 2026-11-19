@@ -443,3 +443,13 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-voice-pick { flex-direction:column; gap:6px; }
 .dc-voice-what { margin:0; font-size:12.5px; line-height:1.4; color:var(--dc-ink); text-align:center; }
 .dc-voice-chosen { display:block; width:100%; text-align:center; padding:7px 0; border-radius:10px; background:#2f8f5b; color:#fff; font-size:12.5px; font-weight:650; }
+
+/* Keeping a picture as a character's place: a small form in the middle of the canvas. */
+.dc-place-save { position:absolute; inset:0; z-index:12; display:grid; place-items:center; background:rgb(0 0 0 / .35); }
+.dc-place-save[hidden] { display:none; }
+.dc-ps-card { width:min(420px, calc(100% - 32px)); box-sizing:border-box; display:flex; flex-direction:column; gap:10px; padding:16px 18px; border:1px solid var(--dc-line); border-radius:14px; background:var(--dc-panel); color:var(--dc-ink); box-shadow:0 18px 50px rgb(0 0 0 / .45); }
+.dc-ps-card h3 { margin:0; font-size:15px; }
+.dc-ps-card label { display:flex; flex-direction:column; gap:5px; font-size:12.5px; color:var(--dc-soft); }
+.dc-ps-card label[hidden] { display:none; }
+.dc-ps-card .dc-select, .dc-ps-card .dc-line { width:100%; box-sizing:border-box; }
+.dc-place-pick { margin-top:6px; }
