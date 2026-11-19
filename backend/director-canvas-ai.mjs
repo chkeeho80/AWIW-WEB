@@ -159,7 +159,7 @@ export function readCanvasAiAnswer(raw) {
 
 // The steps as the canvas takes them. What a changed card said or where it stood is kept, so it can be put back.
 // `risky` names the steps that take something away from the person: those wait for a yes.
-export function guardCanvasAiSteps(answer, { board, picked = [], characters = [], found = new Map(), directing = false, only = null }) {
+export function guardCanvasAiSteps(answer, { board, picked = [], characters = [], found = new Map(), directing = false, only = null, fresh = null }) {
   const ops = [], refs = new Set(), changed = [], risky = [], pointed = new Set(picked); let skipped = 0;
   // A change asked for on one group ("only": its cards) touches that group alone: a step on any other card is left out,
   // and nothing outside it is made. Cards it adds are new, so they are its own.
@@ -188,7 +188,8 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
     else if (step.op === 'unapprove' && typeof step.group === 'string' && board.groups?.some(row => row.id === step.group || row.name === step.group.trim())) ops.push({ op: 'unapprove', group: step.group.trim() });
     else if (step.op === 'aside' && typeof step.cut === 'string' && /^C?\d{1,3}[a-z]?$/i.test(step.cut.trim())) ops.push({ op: 'aside', cut: step.cut.trim() });
     else if (step.op === 'line' && card(step.id) && Number.isInteger(step.index) && Number.isFinite(step.from) && Number.isFinite(step.to)) ops.push({ op: 'line', id: step.id, index: step.index, from: step.from, to: step.to });
-    else if (step.op === 'remove' && card(step.id)) { ops.push({ op: 'remove', id: step.id }); risky.push({ op: 'remove', title: title(step.id) }); }
+    // (A card this same request put down is the AI's own draft: taking it away again takes nothing from the person.)
+    else if (step.op === 'remove' && card(step.id)) { ops.push({ op: 'remove', id: step.id }); if (!fresh?.has(step.id)) risky.push({ op: 'remove', title: title(step.id) }); }
     else if (step.op === 'set' && plain(step.fields) && known(step.id)) {
       const node = card(step.id), wanted = fields(step.fields, ['x', 'y']); if (!Object.keys(wanted).length) continue;
       if (node) { changed.push({ id: node.id, was: Object.fromEntries(Object.keys(wanted).map(key => [key, node[key] ?? null])) }); if (!pointed.has(node.id) && !directing) risky.push({ op: 'set', title: title(node.id) }); }
@@ -399,7 +400,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         const held = more; entry.status = 'checking';
         more += `\n\nYour previous answer was: ${JSON.stringify(answer)}\nIts steps are on the canvas now. Counted by the app, ${problems.length === 1 ? 'one thing does' : problems.length + ' things do'} not fit:\n- ${problems.join('\n- ')}\nPut ${problems.length === 1 ? 'it' : 'them'} right: answer with the JSON of the further steps only — the cards exist now, so change them by their ids and do not add them again — with "say", "make" and "watch" as they should stand in the end.`;
         const next = await quiet(think, null); more = held; entry.controller.signal.throwIfAborted(); entry.status = 'thinking'; if (!next?.steps.length) break;
-        const fix = guardCanvasAiSteps(next, { board: owned(id), picked: [...own, ...done.added], characters, found, directing: true, only: entry.only ? new Set([...entry.only, ...done.added]) : null }); if (fix.risky.length) break;
+        const fix = guardCanvasAiSteps(next, { board: owned(id), picked: [...own, ...done.added], characters, found, directing: true, only: entry.only ? new Set([...entry.only, ...done.added]) : null, fresh: new Set(entry.added) });
+        // Something the person had would be taken away: it waits for their yes here too, as in the first answer — never dropped in silence.
+        if (fix.risky.length) { entry.wants = fix.risky; entry.status = 'waiting'; entry.say = next.say;
+          const yes = await new Promise(resolve => { entry.decide = resolve; entry.controller.signal.addEventListener('abort', () => resolve(false), { once: true }); });
+          entry.decide = null; entry.wants = []; entry.status = 'thinking'; if (!yes) break; }
         let put = { refs: {}, added: [] }; try { if (fix.ops.length) put = await apply(id, { ops: fix.ops }); } catch (error) { if (error?.code !== 'canvas_step_refused') throw error; break; }
         done = { refs: { ...done.refs, ...put.refs }, added: [...done.added, ...put.added] }; entry.added.push(...put.added); entry.changed.push(...fix.changed); entry.skipped += fix.skipped;
         if (next.fixed?.length) entry.fixed = [...new Set([...entry.fixed, ...next.fixed])].slice(0, 12);
