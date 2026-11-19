@@ -928,6 +928,14 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const part = await sharp(wide.bytes).extract({ left: x, top: 0, width: pw, height: size.height }).resize({ width: PLACE_TALL[0], height: PLACE_TALL[1], kernel: 'lanczos3' }).removeAlpha().png().toBuffer();
       try { const made = await placeEdit(env, part, null, PLACE_SHARP); tall.push({ assetId: made.assetId, label: names[index], box: [x / size.width, 0, pw / size.width, 1].map(value => Math.round(value * 10000) / 10000) }); } catch {} }
     return { assetId: wide.assetId, ...(source ? { source } : {}), ...(tall.length ? { tall } : {}) }; }
+  // A place a character already has, made over in the wide-and-upright form (its earlier form stays as a version): the
+  // places kept before this form, and "make the wide picture again".
+  async function placeShape(id, body) { const board = owned(id), characterId = String(body?.characterId || ''), placeId = String(body?.placeId || '');
+    if (typeof characterAssets !== 'function' || typeof ai?.characters !== 'function' || !imageEdit?.generate) throw fail(503, 'Places cannot be made over here.');
+    const person = (await ai.characters()).find(item => item.characterId === characterId), place = person?.places?.find(item => item.id === placeId); if (!place) throw fail(404, 'That place is not there.');
+    const korean = /[\uac00-\ud7a3]/.test(place.name), pictures = [];
+    for (const picture of place.pictures) pictures.push({ ...(picture.view ? { view: picture.view } : {}), ...await shapePlace(board, picture.source || picture.assetId, korean) });
+    return { character: await characterAssets(characterId, { place: { name: place.name, note: place.note || '', pictures, replace: place.id } }) }; }
   async function own(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
     if (typeof characterAssets !== 'function') throw fail(503, 'Characters cannot be changed from the canvas here.');
     if (!ID.test(characterId)) throw fail(400, 'Choose the character.');
@@ -2036,7 +2044,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       return { file: { handle: await open(kept.path, 'r'), mime: AUDIO_MIME[kept.kind], cacheKey: `${voiceOf[1]}:${kept.stamp}` } }; }
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|angles|asset|clear|line|remove|apply|measure|speakers|approve|outline|asks|ask-stop|ask-go|ask|cast))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|angles|asset|clear|line|remove|apply|measure|speakers|approve|outline|asks|ask-stop|ask-go|ask|cast|place-shape))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -2080,6 +2088,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (id && action === 'files' && method === 'POST') return { status: 201, data: await upload(id, body) };
     if (id && action === 'keep' && method === 'POST') return { data: await keep(id, body) };
     if (id && action === 'own' && method === 'POST') return { data: await own(id, body) };
+    if (id && action === 'place-shape' && method === 'POST') return { data: await placeShape(id, body) };
     if (id && action === 'angles' && method === 'POST') return { data: await makeAngles(id, body) };
     if (id && action === 'clear' && method === 'POST') return { data: await clear(id, body) };
     if (id && action === 'line' && method === 'POST') return { data: await line(id, body) };
