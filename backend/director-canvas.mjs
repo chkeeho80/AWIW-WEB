@@ -424,10 +424,12 @@ export function arrangeCanvasShorts(board) {
   // Among what this canvas made, the pictures the videos start from come first (the shot of both, the close shots); the steps
   // they were made through (an empty room, one person put in) come after them — they were first at the top only because made first.
   { const feeds = node => board.wires.some(wire => wire.from === node.id && board.nodes.find(row => row.id === wire.to)?.kind === 'video'), rank = node => feeds(node) ? 0 : 1;
-    parts[3] = parts[3].map((node, index) => ({ node, index })).sort((a, b) => rank(a.node) - rank(b.node) || a.index - b.index).map(row => row.node); }
+    parts[3] = parts[3].map((node, index) => ({ node, index })).sort((a, b) => rank(a.node) - rank(b.node) || a.index - b.index).map(row => row.node);
+    // Voice candidates side by side, in their order (1, 2, 3), before any other sound: they are heard and compared as a row.
+    parts[4] = parts[4].map((node, index) => ({ node, index })).sort((a, b) => (a.node.kind === 'video' ? 0 : 1) - (b.node.kind === 'video' ? 0 : 1) || (a.node.kind === 'video' && b.node.kind === 'video' ? String(a.node.title || '').localeCompare(String(b.node.title || ''), undefined, { numeric: true }) : a.index - b.index)).map(row => row.node); }
   // Each group is a grid, a few small cards to a row, so that the column does not run down the canvas as the references
   // grow: pictures and people three to a row, the plan and the sound two to a row. Each card keeps what it held below it.
-  const SMALL = { image: 200, character: 200, video: 200, text: 300, audio: 300 }, across = index => index === 4 ? 2 : 3, wide = 3 * 200 + 2 * 30;
+  const SMALL = { image: 200, character: 200, video: 200, text: 300, audio: 300 }, across = index => index === 4 && !parts[4].some(node => node.kind === 'video') ? 2 : 3, wide = 3 * 200 + 2 * 30;
   // Takes that stand under no card any more (they were moved below the shared cards the last time) are shared takes too.
   const claimed = new Set(live.flatMap(node => takes(node).map(take => take.id))), put = board.nodes.filter(node => earlier(node) && !asideIds.has(node.id) && !claimed.has(node.id));
   // A group's cards in rows: the cards of a row stand with their tops in line, the next row below the tallest of them (filled
