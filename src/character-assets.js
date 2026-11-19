@@ -151,7 +151,7 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
     const count=document.querySelector('[data-ca-angle-count]');if(count)count.textContent=`${data.pictures.length}`;
     const url=file=>`/api/canvas/angles/${encodeURIComponent(characterId)}/${encodeURIComponent(file)}?v=${encodeURIComponent(data.madeAt||'')}`;
     const label=row=>row.target===0?text('angleFront'):text(row.target<0?'angleLeft':'angleRight',{a:Math.abs(row.target)});
-    box.innerHTML=`<p class="ca-hint">${h(text('ownAnglesHelp'))}</p><div class="ca-angle-row">${[...data.pictures].sort((a,b)=>a.target-b.target).map(row=>`<figure class="cs-angle${row.off?' is-off':''}"><a href="${url(row.file)}" target="_blank" rel="noopener"><img src="${url(row.file)}" alt="${h(label(row))}" loading="lazy"></a><figcaption>${h(label(row))}</figcaption><button type="button" class="cs-angle-use" data-ca-action="angle-use" data-value="${row.target}" aria-pressed="${!row.off}" title="${h(text('angleUseHint'))}">${h(text(row.off?'angleOff':'angleOn'))}</button></figure>`).join('')}</div>${data.videos?.length?`<h4 class="ca-angle-videos-title">${h(text('ownTurnVideos'))}</h4><div class="ca-angle-videos">${data.videos.map(row=>`<video src="${url(row.file)}" controls muted preload="metadata"></video>`).join('')}</div>`:''}`;}
+    box.innerHTML=`<p class="ca-hint">${h(text('ownAnglesHelp'))}</p><div class="ca-angle-row">${[...data.pictures].sort((a,b)=>a.target-b.target).map(row=>`<figure><a href="${url(row.file)}" target="_blank" rel="noopener"><img src="${url(row.file)}" alt="${h(label(row))}" loading="lazy"></a><figcaption>${h(label(row))}</figcaption></figure>`).join('')}</div>${data.videos?.length?`<h4 class="ca-angle-videos-title">${h(text('ownTurnVideos'))}</h4><div class="ca-angle-videos">${data.videos.map(row=>`<video src="${url(row.file)}" controls muted preload="metadata"></video>`).join('')}</div>`:''}`;}
   function renderDetail() {
     if(!payload||!root)return;
     const key=JSON.stringify([renaming,renameError,payload.character,payload.canonical,payload.preview,payload.approved,history,historyTotal,payload.generatedCount,payload.history?.generatedCount,view,restoring,historyFilter]);
@@ -365,9 +365,6 @@ export function createCharacterAssets({icon=()=>'',escapeHtml=escapeText,fetcher
       else if(action==='rename'){renaming=true;renameError='';renderDetail();const input=el('[data-ca-rename-input]');input?.focus();input?.select();}
       else if(action==='rename-cancel'){renaming=false;renameError='';renderDetail();}
       else if(action==='cover-theme'){cover.theme=target.dataset.value;paintCover();}
-      // An angle set aside is not used for pictures; the nearest one still in use is taken instead.
-      else if(action==='angle-use'&&characterId){const id=characterId,on=target.getAttribute('aria-pressed')==='true';target.disabled=true;
-        fetch('/api/canvas/angles/'+encodeURIComponent(id)+'/use',{method:'POST',headers:{'Content-Type':'application/json','x-awiw-request':'1'},body:JSON.stringify({target:Number(target.dataset.value),use:!on})}).catch(()=>{}).finally(()=>{if(characterId===id)void paintAngles(id);});}
       else if(action==='cover-make'){cover.words=el('[data-ca-cover-words]')?.value||'';void coverAction({theme:cover.theme,words:cover.words});}
       else if(action==='cover-stop')void coverAction({stop:true});
       else if(action==='cover-use')void coverAction({use:target.dataset.value});

@@ -815,9 +815,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   // A character's angle set (see director-canvas-angles.mjs): made from the finished videos of them turning their head, kept
   // with the canvases beside their own voice — the best frame for every fifteen degrees each way, and the videos themselves.
   const angleRoot = join(directory, 'angles'), angleFolder = characterId => join(angleRoot, characterId);
-  // A character's angle set. The person can set an angle aside in the Character menu ("off"): it stays in the set, shown
-  // there, and is not used — a picture is then taken after the nearest angle still in use.
-  async function anglesOf(characterId, all = false) { const set = await anglesAll(characterId); return set && !all ? { ...set, pictures: (set.pictures || []).filter(row => !row.off) } : set; }
+  // A character's angle set: every angle in it is used.
+  async function anglesOf(characterId) { return anglesAll(characterId); }
   async function anglesAll(characterId) { if (!ID.test(characterId || '')) return null; try { return JSON.parse(await readFile(join(angleFolder(characterId), 'set.json'), 'utf8')); } catch { return null; } }
   async function framesOf(board, item, fps = 10) {
     const folder = join(fileRoot, 'frames-' + randomUUID()); await mkdir(folder, { recursive: true });
@@ -1991,17 +1990,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // The optional lip-sync component: how it stands, and preparing it (only when someone asks for it).
     if (path === '/api/canvas/lipsync') { if (!lipsync) throw fail(404, 'Lip sync is not available in this app.'); if (method === 'POST') { if (!plain(body) || body.prepare !== true) throw fail(400, 'Say prepare: true.'); return { data: await lipsync.prepare() }; } return { data: await lipsync.status() }; }
     // Making a character's angle set (from the Character composer), and how it goes.
-    const angleUse = path.match(/^\/api\/canvas\/angles\/([A-Za-z0-9_-]+)\/use$/);
-    if (angleUse) { if (method !== 'POST') throw fail(405, 'Use POST.'); const set = await anglesAll(angleUse[1]); if (!set) throw fail(404, 'This character has no angle set yet.');
-      const row = (set.pictures || []).find(item => item.target === Number(body?.target)); if (!row) throw fail(404, 'That angle is not in the set.');
-      if (body?.use === false) row.off = true; else delete row.off; await writeFile(join(angleFolder(angleUse[1]), 'set.json'), JSON.stringify(set, null, 2));
-      return { data: { target: row.target, use: !row.off } }; }
     const angleMake = path.match(/^\/api\/canvas\/angles\/([A-Za-z0-9_-]+)\/(make|job)$/);
     if (angleMake) { if (angleMake[2] === 'make') { if (method !== 'POST') throw fail(405, 'Use POST.'); return { status: 202, data: await startAngles(angleMake[1], body) }; }
       return { data: angleJobView(angleMake[1], angleJobs.get(angleMake[1])) }; }
     // A character's angle set: what it holds, and each of its pictures and videos.
     const angleOf = path.match(/^\/api\/canvas\/angles\/([A-Za-z0-9_-]+)(?:\/([a-z0-9-]+\.(?:jpg|mp4)))?$/);
-    if (angleOf) { const set = await anglesOf(angleOf[1], true); if (!['GET', 'HEAD'].includes(method)) throw fail(405, 'Use GET.'); if (!set) throw fail(404, 'This character has no angle set yet.');
+    if (angleOf) { const set = await anglesOf(angleOf[1]); if (!['GET', 'HEAD'].includes(method)) throw fail(405, 'Use GET.'); if (!set) throw fail(404, 'This character has no angle set yet.');
       if (!angleOf[2]) return { data: set }; if (![...set.pictures, ...set.videos].some(row => row.file === angleOf[2])) throw fail(404, 'Not in this angle set.');
       return { file: { handle: await open(join(angleFolder(angleOf[1]), angleOf[2]), 'r'), mime: angleOf[2].endsWith('.mp4') ? 'video/mp4' : 'image/jpeg', cacheKey: `${angleOf[1]}:${set.madeAt}:${angleOf[2]}` } }; }
     // A character's own voice sample: heard on their page, and taken away there.

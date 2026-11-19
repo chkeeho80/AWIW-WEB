@@ -255,8 +255,3 @@ body.asset-library-page .ca-navigation .asset-navigation-actions { display:flex;
 .ca-own-pictures img { display:block; width:100%; aspect-ratio:3/4; object-fit:cover; border:1px solid var(--line, var(--library-line)); border-radius:8px; }
 .ca-own-grid figcaption { display:grid; gap:3px; font-size:11px; line-height:1.5; }
 .ca-own-grid figcaption span { color:var(--muted); display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
-
-/* An angle of the set can be set aside: it stays shown, dimmed, and is not used for pictures. */
-.ca-angle-row .cs-angle.is-off img { opacity: .35; filter: grayscale(1); }
-.ca-angle-row .cs-angle-use { display: block; width: 100%; margin-top: 4px; padding: 3px 6px; border: 1px solid rgb(255 255 255 / .18); border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 11.5px; cursor: pointer; }
-.ca-angle-row .cs-angle-use[aria-pressed="true"] { border-color: transparent; background: rgb(80 200 120 / .18); }
