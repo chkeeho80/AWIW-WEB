@@ -1809,14 +1809,14 @@
     },
     {
       "path": "backend/director-canvas-presets.mjs",
-      "sha256": "c5df9cb5a62a69a139fb564949c7499fa8d45a0f3db74b445e51cea2cebad434",
-      "size": 123820,
+      "sha256": "1117bc52982e25c69c6df59229dd0341b0061d4b3f1ba77f3d5699ddf6d4b378",
+      "size": 127670,
       "text": true
     },
     {
       "path": "backend/director-canvas-rulebook.mjs",
-      "sha256": "c06f8c5b7a462164735a44a87cc507b19dd46897e17fad697f6fe02a5b189999",
-      "size": 9129,
+      "sha256": "afcee615f6fd4df3d2ce38a1708b7aa662211c4d6ba81f943d37cc4371a4412f",
+      "size": 9691,
       "text": true
     },
     {
