@@ -363,7 +363,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function stageTag(group) { const rows = steps(), at = rows.findIndex(row => row.group?.id === group.id); if (at < 0) return '';
     const row = rows[at], now = rows.findIndex(item => item.current), kind = row.done ? 'done' : row.current ? (group.approved?.changed ? 'changed' : 'wait') : at > now && now >= 0 ? 'later' : 'wait';
     const label = tr('stageTag_' + kind), hint = row.current ? `<span class="dc-gtag-hint">${esc(tr('stageTagHint'))}</span>` : '';
-    const act = row.current ? button('group-approve', tr('groupApprove'), { value: group.id, cls: 'is-primary dc-gtag-go' }) : '';
+    // Every way on from a stage, side by side: approving is one of them, not the only one.
+    const act = row.current ? `<span class="dc-gtag-acts">${button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gtag-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-gtag-go' })}${row.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-gtag-go' }) : ''}</span>` : '';
     return `<div class="dc-gtag is-${kind}"><span class="dc-gtag-dot" aria-hidden="true"></span><span class="dc-gtag-label">${esc(label)}</span>${act}${hint}</div>`; }
   function paintGroups() { const holder = host?.querySelector('[data-dc-groups]'); if (!holder) return;
     holder.innerHTML = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean);
