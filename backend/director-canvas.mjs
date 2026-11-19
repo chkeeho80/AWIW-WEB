@@ -232,6 +232,10 @@ export function canvasKeptLength(wear) { const long = [...new Set([...String(wea
 // the front view it was turned from (difference, 0 the same). Up to three tries; kept as soon as it is alike enough.
 export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.35, profileRight: 0.35, fullbody: 0.6 }, CANVAS_BODY_ENOUGH = 0.7;
 export const CANVAS_CAST_ROLES = ['front', 'portrait', 'back', 'profileLeft', 'profileRight', 'fullbody', 'fullbodyBack'];
+// Only the views the Character menu shows are used. A Character made when there were other views still holds them marked as
+// approved (Leo: a tank top turned left and right, shirtless, swimwear and body views): unseen in the menu, they were handed to
+// the picture editor all the same.
+export const canvasShownViews = pictures => (pictures || []).filter(item => CANVAS_CAST_ROLES.includes(item?.view || 'front'));
 export const CANVAS_BACK_OF = { back: 'front', fullbodyBack: 'fullbody' };
 // The picture models a new face is made with: one face from each chosen model, so that the faces on offer are not all alike.
 export const CANVAS_CAST_MODELS = ['z-image-turbo', 'moss-image-sft', 'flux3-image-klein'];
@@ -279,7 +283,9 @@ export function canvasViewFor(text) {
   if (/\b(swim(suit|ming|wear| briefs| trunks)?|speedo|beach|pool|sauna|(gym|sport|running|athletic) shorts|in (his|her|their) shorts)\b/.test(said)) return behind ? 'fullbodyBack' : 'fullbody';
   if (/\b(shirtless|bare[- ](chest|chested|torso|back|upper bod(y|ies))|topless|no shirt|abs\b|six[- ]pack)/.test(said)) return behind ? 'back' : 'bareFront';
   if (behind) return /\b(full[- ]body|head to toe|whole figure|full figure|walks? away)\b/.test(said) ? 'fullbodyBack' : 'back';
-  if (/\b(in profile|profile view|side view|from the side|side-on)\b/.test(said)) return /\bleft\b/.test(said) ? 'profileLeft' : 'profileRight';
+  // A face seen from the side is taken from the angle set at that turn (see faceFrom), never from the profile reference: that is
+  // the whole body seen from the side, its face too small to take from (Leo put in from it came out another man, 0.31).
+  if (/\b(in profile|profile view|side view|from the side|side-on)\b/.test(said)) return 'portrait';
   if (/\b(full[- ]body|head to toe|whole figure|full figure|full length)\b/.test(said)) return 'fullbody';
   return 'portrait';
 }
@@ -321,7 +327,7 @@ export function canvasRequest(board, nodeId) {
     return item && row.kind === 'audio' ? { ...item, cardId: row.id, music: row.mode === 'music', ...(row.mode !== 'music' && row.voiceId ? { voiceId: row.voiceId } : {}) } : item; }), having = kind => held.filter(item => item?.kind === kind);
   // A character card brings its pictures and its name: the model is told who is in which picture.
   const inherited = canvasInheritedCast(board, nodeId), cast = [...inputs.filter(row => row.kind === 'character'), ...inherited.cast];
-  const people = cast.map(row => ({ name: (row.title || '').trim() || 'the person', ...(typeof row.characterId === 'string' && row.characterId ? { characterId: row.characterId } : {}), ...(row.wear ? { wear: row.wear } : {}), pictures: canvasViewOrder(row.pictures, node.view || canvasViewFor([node.prompt, ...inputs.filter(item => item.kind === 'text').map(item => item.text)].join(' '))).map(item => ({ kind: 'image', assetId: item.assetId, key: item.assetId, view: item.view, ...(row.size && ['front', 'portrait', ''].includes(item.view || '') ? { size: row.size } : {}) })) }));
+  const people = cast.map(row => ({ name: (row.title || '').trim() || 'the person', ...(typeof row.characterId === 'string' && row.characterId ? { characterId: row.characterId } : {}), ...(row.wear ? { wear: row.wear } : {}), pictures: canvasViewOrder(canvasShownViews(row.pictures), node.view || canvasViewFor([node.prompt, ...inputs.filter(item => item.kind === 'text').map(item => item.text)].join(' '))).map(item => ({ kind: 'image', assetId: item.assetId, key: item.assetId, view: item.view, ...(row.size && ['front', 'portrait', ''].includes(item.view || '') ? { size: row.size } : {}) })) }));
   // The pictures of a character show them in plain reference clothes. What they usually wear goes with the words, so a
   // scene that does not say what they wear does not dress them in the reference clothes.
   // (A name is used only when it is plain Latin text: the picture editor refuses words it cannot read as English.)
@@ -903,17 +909,6 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   // from the front picture it came out as another man, and against the front face a right face turned away scores low.
   // (Handing the front and both side views at once made it worse: 0.21 and 0.24 where one front picture had given 0.4.)
   const angleSource = (board, characterId, set, row) => once(`angle:${board.environmentId}:${characterId}:${set.madeAt}:${row.file}`, async () => sourceId(await imageEdit.source(board.environmentId, { imageDataUrl: 'data:image/jpeg;base64,' + (await readFile(join(angleFolder(characterId), row.file))).toString('base64'), name: `Angle ${row.file}` })));
-  // The face to take, turned, AND the same person facing the camera, side by side in one picture: the editor takes one picture
-  // to take from. Taken from the turned view alone, its small differences went into the picture (Leo's fringe brushed up and
-  // his sides cut short, as his 60-degree view has them); the front picture is the one the character is. Always the portrait:
-  // the card's first picture can be a body view in profile, with a face too small to take from.
-  const pairSource = (board, person, set, row) => once(`pair:${board.environmentId}:${person.characterId}:${set.madeAt}:${row.file}:${canvasViewOrder(person.pictures, 'portrait')[0]?.key || ''}`, async () => {
-    const item = canvasViewOrder(person.pictures, 'portrait')[0], front = item ? await (item.assetId ? readAsset(item.assetId) : bytesOf(board, item)).catch(() => null) : null;
-    if (!Buffer.isBuffer(front)) return angleSource(board, person.characterId, set, row);
-    const sharp = (await import('sharp')).default, tall = 768, one = await sharp(front).resize({ height: tall }).png().toBuffer(), two = await sharp(await readFile(join(angleFolder(person.characterId), row.file))).resize({ height: tall }).png().toBuffer();
-    const wide = [(await sharp(one).metadata()).width, (await sharp(two).metadata()).width], gap = 24;
-    const sheet = await sharp({ create: { width: wide[0] + gap + wide[1], height: tall, channels: 3, background: '#ffffff' } }).composite([{ input: one, left: 0, top: 0 }, { input: two, left: wide[0] + gap, top: 0 }]).jpeg({ quality: 92 }).toBuffer();
-    return sourceId(await imageEdit.source(board.environmentId, { imageDataUrl: 'data:image/jpeg;base64,' + sheet.toString('base64'), name: `Front and ${row.file}` })); });
   const ANGLE_FROM = 0.06; // a face turned less than about fifteen degrees is held against the front face
   const forEdit = (board, item) => once(`edit:${board.environmentId}:${item.key}`, async () => sourceId(await imageEdit.source(board.environmentId, item.assetId ? { assetId: item.assetId } : { imageDataUrl: await dataUrl(board, item), name: 'Canvas picture.png' })));
   const sizeOf = async (board, item) => item.size || (item.assetId ? null : canvasImageSize(await bytesOf(board, item)));
@@ -947,8 +942,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // the picture it was taken from is seen for what it is.
     const drawn = [], tookFace = (person, row) => { if (drawn.some(item => item.name === person.name && item.angle === (row ? row.target : null))) return; const set = row ? sets[people.indexOf(person)] : null;
       drawn.push({ name: person.name, angle: row ? row.target : null, ...(person.characterId ? { characterId: person.characterId } : {}), ...(row ? { file: row.file, madeAt: set?.madeAt || '' } : person.pictures[0]?.assetId ? { assetId: person.pictures[0].assetId } : {}) }); };
-    const faceFrom = async (person, turn = null) => { const row = turnedOf(person, turn); tookFace(person, row); return row ? { id: await pairSource(board, person, sets[people.indexOf(person)], row), row } : { id: await forEdit(board, person.pictures[0]), row: null }; };
-    const turnedSaid = (person, row) => row ? ` The second picture shows ${named(person)} twice, side by side, one and the same person: on the left facing the camera, on the right with the head turned ${Math.abs(row.target)} degrees toward the ${row.target < 0 ? 'left' : 'right'} of the picture. Take the face and the hair (its length, its cut, its colour, how the fringe falls) from the one facing the camera, and draw the head at the turn the one on the right shows. Only one ${named(person)} is drawn.` : '';
+    const faceFrom = async (person, turn = null) => { const row = turnedOf(person, turn); tookFace(person, row); return row ? { id: await angleSource(board, person.characterId, sets[people.indexOf(person)], row), row } : { id: await forEdit(board, person.pictures[0]), row: null }; };
+    const turnedSaid = (person, row) => row ? ` The picture of ${named(person)} to take the face from shows them with the head turned ${Math.abs(row.target)} degrees toward the ${row.target < 0 ? 'left' : 'right'} of the picture: draw the face at that turn.` : '';
     // A card with a character and no picture to change is a NEW picture of that person. The picture editor changes a picture and
     // gives one back in the same shape — handed only the character's portrait it would give back a portrait, whatever shape the
     // card asks for. So the place is made first, in the card's own shape, from the card's words and without anyone in it; then the
@@ -1077,8 +1072,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const turns = [0, 0];
       for (let turn = 0; seen?.found && turn < 4; turn += 1) { const at = [0, 1].filter(one => !(seen.found.people[one].score >= faceBar(seen.found.people[one].angle).fine) && turns[one] < 2).sort((one, other) => (seen.found.people[one].score ?? -1) - (seen.found.people[other].score ?? -1))[0]; if (at === undefined) break; turns[at] += 1;
         const person = two[at], spot = seen.found.people[at], now = { kind: 'image', promptId, index, key: `${promptId}:${index}`, size: [seen.found.size.width, seen.found.size.height] };
-        const turned = angleFor(at, spot); tookFace(person, turned); const told = withCleanSkin(`In the marked part of the picture is ${named(person)}, on the ${spot.side}. Replace the face and the hair there with those of the person in the second picture${turned ? ', who is shown there twice, side by side: facing the camera, and with the head turned the same way as here (take the face and the hair from the one facing the camera; only one of them is drawn)' : ''}: ${named(person)} is exactly that person - the same face (its shape, eyes, brows, nose, mouth, jaw), the same hair (its length, its cut, its colour), the same age. Keep the turn of the head, where the eyes look, the expression, the body, the clothes and the light as they are, and everything outside the marked part exactly as it is.`);
-        const next = (await imageEdit.generate(env, { sourceId: await forEdit(board, now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (await boxMask(seen.found.size, spot.box)).toString('base64'), referenceSourceId: turned ? await pairSource(board, person, sets[at], turned) : await forEdit(board, person.pictures[0]), replacementPrompt: told }))?.job?.promptId;
+        const turned = angleFor(at, spot); tookFace(person, turned); const told = withCleanSkin(`In the marked part of the picture is ${named(person)}, on the ${spot.side}. Replace the face and the hair there with those of the person in the second picture${turned ? ', who is seen there with the head turned the same way' : ''}: ${named(person)} is exactly that person - the same face (its shape, eyes, brows, nose, mouth, jaw), the same hair (its length, its cut, its colour), the same age. Keep the turn of the head, where the eyes look, the expression, the body, the clothes and the light as they are, and everything outside the marked part exactly as it is.`);
+        const next = (await imageEdit.generate(env, { sourceId: await forEdit(board, now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (await boxMask(seen.found.size, spot.box)).toString('base64'), referenceSourceId: turned ? await angleSource(board, person.characterId, sets[at], turned) : await forEdit(board, person.pictures[0]), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(next || '')) break; mark(job, next);
         const part = await wait(() => imageEdit.getJob(env, next), null, job.controller.signal, 15 * 60000), at2 = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at2 < 0) break;
         const before = seen.found.people.map(row => row.score), held = { promptId, index }; promptId = next; index = at2; const after = await look();
@@ -1437,8 +1432,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   // brought in earlier held only the first three; views added or remade since then are taken in before anything is made.)
   async function freshCast(boardId) { if (typeof ai?.characters !== 'function') return; let list; try { list = await ai.characters(); } catch { return; }
     const byId = new Map((list || []).map(item => [item.characterId, item])), board = owned(boardId);
-    const stale = board.nodes.filter(node => node.kind === 'character' && !node.casting && byId.get(node.characterId)?.pictures?.length && JSON.stringify(byId.get(node.characterId).pictures) !== JSON.stringify(node.pictures));
-    if (stale.length) await update(boardId, next => { for (const node of next.nodes) { const found = node.kind === 'character' && !node.casting ? byId.get(node.characterId) : null; if (found?.pictures?.length) node.pictures = found.pictures.slice(0, 16).map(item => ({ assetId: item.assetId, view: item.view })); } }); }
+    const stale = board.nodes.filter(node => node.kind === 'character' && !node.casting && byId.get(node.characterId)?.pictures?.length && JSON.stringify(canvasShownViews(byId.get(node.characterId).pictures).map(item => ({ assetId: item.assetId, view: item.view }))) !== JSON.stringify(node.pictures));
+    if (stale.length) await update(boardId, next => { for (const node of next.nodes) { const found = node.kind === 'character' && !node.casting ? byId.get(node.characterId) : null; if (found?.pictures?.length) node.pictures = canvasShownViews(found.pictures).slice(0, 16).map(item => ({ assetId: item.assetId, view: item.view })); } }); }
   // --- lip sync (the optional lip-sync runtime: LatentSync redraws the mouth, Demucs gives the song's voice alone) -------
   // A video can be lip-synced when it was made and sits in a song wired into it: the voice it follows is that stretch
   // of the song. What it holds is captured now, before the card is made again in place.
