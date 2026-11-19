@@ -487,10 +487,10 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-box b {position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:600;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-guide {position:absolute;top:0;bottom:0;width:31.64%;border:2px dashed var(--accent,#d6a536);background:rgba(214,165,54,.12);pointer-events:none;display:none;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-wide.is-picking:hover .cs-place-guide {display:block;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-tall {display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-tall {display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,120px));gap:8px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-tall figure {margin:0;display:grid;gap:3px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-tall img {width:100%;aspect-ratio:9/16;object-fit:cover;border:1px solid var(--line);border-radius:6px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-tall figcaption {display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:11px;}
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-tall figcaption {display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:11px;white-space:nowrap;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-actions {display:flex;flex-wrap:wrap;gap:6px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place .button.is-small, .cs-place-store .button.is-small {padding:2px 8px;min-height:0;font-size:11px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-picking {display:flex;align-items:center;gap:8px;font-size:12px;margin:0;}

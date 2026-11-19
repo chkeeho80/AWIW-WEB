@@ -761,7 +761,9 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(!visible())return;
     const workspaceScroll=host.querySelector('.cs-character-workspace')?.scrollTop||0,identityScroll=host.querySelector('.cs-identity-pane')?.scrollTop||0,referenceScroll=host.querySelector('.cs-reference-scroll')?.scrollTop||0,candidateScroll=host.querySelector('.cs-candidates-scroll')?.scrollTop||0,focused=host.ownerDocument.activeElement;
     const keys=['data-cs-action','data-role','data-id'].filter(key=>focused?.hasAttribute(key)).map(key=>[key,focused.getAttribute(key)]);
-    const target=host.querySelector('[data-cs-results]');target.innerHTML=resultView();placeCharacterLayout();
+    const target=host.querySelector('[data-cs-results]'),scrolled=target.querySelector('.cs-step-view'),keep=scrolled?[scrolled.querySelector('h3')?.textContent,scrolled.scrollTop]:null;target.innerHTML=resultView();placeCharacterLayout();
+    // (Painted again in the same step, it stays scrolled where it was.)
+    {const view=target.querySelector('.cs-step-view');if(keep&&view&&view.querySelector('h3')?.textContent===keep[0])view.scrollTop=keep[1];}
     syncFaceSimilarity();
     target.querySelector('.cs-character-workspace').scrollTop=workspaceScroll;const identity=target.querySelector('.cs-identity-pane'),references=target.querySelector('.cs-reference-scroll');if(identity)identity.scrollTop=identityScroll;if(references)references.scrollTop=referenceScroll;const candidates=host.querySelector('.cs-candidates-scroll');if(candidates)candidates.scrollTop=candidateScroll;
     if(keys.length){const control=[...target.querySelectorAll('button')].find(node=>!node.disabled&&keys.every(([key,value])=>node.getAttribute(key)===value));control?.focus({preventScroll:true});}
@@ -1086,7 +1088,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(name==='place-crop-pick'){placePick=node.dataset.id?{id:node.dataset.id}:null;paintResults();return;}
     if(name==='place-shape'||name==='place-crop-at'){const draft=current(),place=placeOf(node.dataset.id);if(!place)return;
       if(name==='place-shape'&&!window.confirm(tr('placeShapeAsk')))return;
-      let body={do:'shape'};if(name==='place-crop-at'){const box=node.getBoundingClientRect(),x=Math.max(0,Math.min(1,(lastClickX-box.left)/box.width)),tall=place.pictures[Number(node.dataset.index)]?.tall||[];body={do:'crop',picture:Number(node.dataset.index)||0,x,label:tr('placeMoreLabel',{n:tall.length+1})};placePick=null;}
+      let body={do:'shape'};if(name==='place-crop-at'){const box=node.getBoundingClientRect(),x=Math.max(0,Math.min(1,(lastClickX-box.left)/box.width)),tall=place.pictures[Number(node.dataset.index)]?.tall||[];body={do:'crop',picture:Number(node.dataset.index)||0,x,n:tall.filter(row=>!/^(왼쪽|가운데|오른쪽|left|middle|right)$/i.test(row.label||'')).length+1};placePick=null;}
       const key=draft.id+'|'+place.id;placeBusy[key]=true;delete placeError[place.id];paintResults();
       try{const response=await fetcher('/api/canvas/places',{method:'POST',headers:{'X-AWIW-Request':'1','Content-Type':'application/json'},body:JSON.stringify({...body,characterId:draft.id,placeId:place.id,environmentId:effectiveEnvironment(draft)||undefined})}),data=await response.json().catch(()=>null);
         if(!response.ok)throw new Error(data?.error?.message||data?.error||tr('generationFailed'));const result=data?.data||data;

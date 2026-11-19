@@ -953,7 +953,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const sharp = (await import('sharp')).default, bytes = await readAsset(picture.assetId), size = await sharp(bytes).metadata(), pw = Math.round(size.height * 9 / 16), x = Math.max(0, Math.min(size.width - pw, Math.round(centre * size.width - pw / 2)));
       const part = await sharp(bytes).extract({ left: x, top: 0, width: pw, height: size.height }).resize({ width: PLACE_TALL[0], height: PLACE_TALL[1], kernel: 'lanczos3' }).removeAlpha().png().toBuffer();
       const made = await placeEdit(environmentId, part, null, PLACE_SHARP);
-      return { tall: { assetId: made.assetId, label: String(body.label || (korean ? '추가' : 'more')).slice(0, 60), box: [x / size.width, 0, pw / size.width, 1].map(value => Math.round(value * 10000) / 10000) } }; }
+      return { tall: { assetId: made.assetId, label: `${korean ? '추가' : 'More'} ${Math.max(1, Math.min(9, Number(body.n) || 1))}`, box: [x / size.width, 0, pw / size.width, 1].map(value => Math.round(value * 10000) / 10000) } }; }
     throw fail(400, 'Say shape, crop or use.'); }
   async function own(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
     if (typeof characterAssets !== 'function') throw fail(503, 'Characters cannot be changed from the canvas here.');
