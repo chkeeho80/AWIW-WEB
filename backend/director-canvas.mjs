@@ -968,7 +968,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // was stood out with a straight edge across both chests. So the part taken is (1) only the head — the face found in it, with
     // its hair and neck — (2) brought to the colours around it first, from a ring just outside it in both pictures, and (3) blended
     // in over a soft edge; (4) where the edge still shows (the colour just inside and just outside it differ), nothing is pasted.
-    const joins = [], settle = async (before, after, boxes, mode) => { const sharp = (await import('sharp')).default, a = await bytesOf(live(), item(before)), b = await bytesOf(live(), item(after)), meta = await sharp(a).metadata(), W = meta.width, H = meta.height;
+    const joins = [], settle = async (before, after, boxes, mode) => { const sharp = (await import('sharp')).default, a = before.buffer || await bytesOf(live(), item(before)), b = after.buffer || await bytesOf(live(), item(after)), meta = await sharp(a).metadata(), W = meta.width, H = meta.height;
       const A = await sharp(a).removeAlpha().raw().toBuffer(), B = await sharp(b).resize(W, H, { fit: 'fill' }).removeAlpha().raw().toBuffer();
       const keep = mode === 'keep', base = keep ? B : A, from = keep ? A : B, out = Buffer.from(base);
       // In "change" the square the face was put right in is narrowed to the head found in it (the square spans half the picture).
@@ -987,11 +987,38 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         let diff = 0, count = 0; for (let y = ring.y0; y < ring.y1; y += 2) for (let x = ring.x0; x < ring.x1; x += 2) { if (x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1) continue; const k = (y * W + x) * 3; for (let c = 0; c < 3; c += 1) diff += Math.abs(gain[c] * from[k + c] + shift[c] - base[k + c]); count += 3; }
         const gap = count ? diff / count : 0;
         joins.push({ mode, gap: Math.round(gap * 10) / 10, pasted: gap <= 16 }); if (gap > 16) continue; trial.copy(out); pasted += 1; }
-      if (!pasted) return keep ? after : after;
+      if (!pasted) return after.buffer ? before : after;
       const merged = await sharp(out, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer(), saved = await keepFile(board.id, merged, 'image/png', `${node.title || 'Picture'}.png`); return { fileId: saved.fileId }; };
     // The heads already in a picture, each with its hair and neck: what a later pass must not draw again.
     const headsIn = async at => { const anyone = people.find(person => person.characterId)?.characterId; if (!anyone || typeof faceScoreImages !== 'function') return null;
-      try { const row = (await faceScoreImages(anyone, [{ id: 'heads', buffer: await bytesOf(live(), item(at)) }]))?.items?.[0]; return facesOf(row?.faces).map(face => ({ x: face.x - face.w * 0.55, y: face.y - face.h * 0.95, w: face.w * 2.1, h: face.h * 2.5 })); } catch { return null; } };
+      try { const row = (await faceScoreImages(anyone, [{ id: 'heads', buffer: at.buffer || await bytesOf(live(), item(at)) }]))?.items?.[0]; return facesOf(row?.faces).map(face => ({ x: face.x - face.w * 0.55, y: face.y - face.h * 0.95, w: face.w * 2.1, h: face.h * 2.5 })); } catch { return null; } };
+    // Small faces are drawn again large. In a picture of two the faces are about 200 pixels tall, too few for the editor to draw
+    // skin: drawn once and never again, Leo's cheeks and the corners of his mouth still came out mottled and smeared. So each head
+    // is cut out, made about four times larger, drawn again there from the person's portrait with clean skin (everything else as
+    // it is), made small again and set back with its colours matched (settle). A head that comes back less like the person stays.
+    const detailed = [], detail = async (at, sides = null) => { if (typeof faceScoreImages !== 'function') return at;
+      const cast = people.filter(person => person.characterId && person.pictures.length); if (!cast.length) return at; const sharp = (await import('sharp')).default;
+      let now = at; const whole = async () => now.buffer || await bytesOf(live(), item(now));
+      const first = await whole(), meta = await sharp(first).metadata(), W = meta.width, H = meta.height;
+      const row = (await faceScoreImages(cast[0].characterId, [{ id: 'detail', buffer: first }]))?.items?.[0], found = facesOf(row?.faces).filter(face => face.h > 0).sort((p, q) => p.x - q.x);
+      const big = Math.max(0, ...found.map(face => face.h)), shown = found.filter(face => face.h >= big * 0.5);
+      for (const person of cast) { const side = sides?.find(item => item.name === person.name)?.side, face = cast.length === 1 ? shown.sort((p, q) => q.h - p.h)[0] : side === 'left' ? shown[0] : side === 'right' ? shown[shown.length - 1] : null;
+        if (!face || face.h / H > 0.3) continue;   // a face already large is drawn well as it is
+        const x0 = Math.max(0, Math.round(face.x - face.w * 0.75)), y0 = Math.max(0, Math.round(face.y - face.h * 0.95)), x1 = Math.min(W, Math.round(face.x + face.w * 1.75)), y1 = Math.min(H, Math.round(face.y + face.h * 1.75)), cw = x1 - x0, ch = y1 - y0; if (cw < 32 || ch < 32) continue;
+        const crop = await sharp(await whole()).extract({ left: x0, top: y0, width: cw, height: ch }).png().toBuffer(), scale = Math.min(4, 1152 / Math.max(cw, ch)), tw = Math.round(cw * scale / 16) * 16, th = Math.round(ch * scale / 16) * 16;
+        const large = await sharp(crop).resize(tw, th, { kernel: 'lanczos3' }).png().toBuffer(), portrait = canvasViewOrder(person.pictures, 'portrait')[0], named = /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(person.name) ? person.name : 'this person';
+        const told = `A close picture of the head of ${named}, cut out of a larger photograph. Keep it exactly as it is: the turn of the head, where the eyes look, the expression, the mouth, the hair, the light, the colours and what is behind. Only render it sharp and in full detail, as a photograph taken this close: ${named} is the person in the second picture — the same face. ${CLEAN_SKIN} Even skin with a natural fine texture: no mottling, smears, patches, oily shine, grain or noise around the mouth, the nose or the cheeks.`;
+        let began; try { began = (await imageEdit.generate(env, { sourceId: sourceId(await imageEdit.source(env, { imageDataUrl: 'data:image/png;base64,' + large.toString('base64'), name: 'Canvas face detail.png' })), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(tw, th).toString('base64'), referenceSourceId: await forEdit(live(), portrait), replacementPrompt: told }))?.job?.promptId; } catch { continue; }
+        if (!ID.test(began || '')) continue; mark(job, began);
+        const done = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000).catch(() => null), index = done ? fileIndex(done, /\.(png|jpe?g|webp)$/i) : -1; if (index < 0) continue;
+        const back = await sharp(await readOutput(env, began, index)).resize(cw, ch, { fit: 'fill', kernel: 'lanczos3' }).removeAlpha().png().toBuffer();
+        const after = { buffer: await sharp(await whole()).removeAlpha().composite([{ input: back, left: x0, top: y0 }]).png().toBuffer() };
+        const merged = await settle(now, after, [{ x: x0, y: y0, w: cw, h: ch }], 'change').catch(() => now);
+        // Held against the person: the head as it was and as it is now, each cut out the same way.
+        const scoreOf = async ref => { const bytes = ref.buffer || await bytesOf(live(), item(ref)), part = await sharp(bytes).extract({ left: x0, top: y0, width: cw, height: ch }).png().toBuffer(), got = (await faceScoreImages(person.characterId, [{ id: 'head', buffer: part }]))?.items?.[0]; return Number.isFinite(got?.score) ? Math.round(got.score * 100) / 100 : null; };
+        const was = await scoreOf(now).catch(() => null), is = merged === now ? null : await scoreOf(merged).catch(() => null), kept = merged !== now && is !== null && (was === null || is >= was - 0.03);
+        detailed.push({ name: person.name, before: was, after: is, kept }); if (kept) now = merged; }
+      return now; };
     const faceFrom = async (person, turn = null) => { const row = turnedOf(person, turn); tookFace(person, row); return row ? { id: await angleSource(board, person.characterId, sets[people.indexOf(person)], row), row } : { id: await forEdit(board, person.pictures[0]), row: null }; };
     const turnedSaid = (person, row) => row ? ` The picture of ${named(person)} to take the face from shows them with the head turned ${Math.abs(row.target)} degrees toward the ${row.target < 0 ? 'left' : 'right'} of the picture: draw the face at that turn.` : '';
     // A card with a character and no picture to change is a NEW picture of that person. The picture editor changes a picture and
@@ -1140,9 +1167,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         tried.push({ name: person.name, before: before[at], after: after?.found?.people[at].score ?? null, other: [before[1 - at], after?.found?.people[1 - at].score ?? null], kept: better, promptId: next });
         if (!better) { promptId = held.promptId; index = held.index; fileId = held.fileId; continue; }
         seen = after; }
+      if (seen?.found) { const sides = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side })), was = at_(), then = await detail(was, sides).catch(() => was);
+        if (then !== was) { if (then.fileId) fileId = then.fileId; else { fileId = null; promptId = then.promptId; index = then.index; } const again = await look(); if (again?.found) seen = again; } }
       if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score, ...(Number.isFinite(row.angle) ? { angle: row.angle, front: row.front } : {}) })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(tried.length ? { tried } : {}) }; }
     } catch (error) { if (job.controller.signal.aborted) throw error; }
-    return { kind: 'image', ...(fileId ? { fileId } : { promptId, index }), ...(face ? { face } : {}), ...(drawn.length ? { drawnFrom: drawn } : {}), ...(joins.length ? { joins } : {}) };
+    if (!(people.length === 2 && two.length === 2) && people.filter(person => person.characterId).length === 1) { const was = at_(), then = await detail(was).catch(() => was); if (then !== was && then.fileId) fileId = then.fileId; }
+    return { kind: 'image', ...(fileId ? { fileId } : { promptId, index }), ...(face ? { face } : {}), ...(drawn.length ? { drawnFrom: drawn } : {}), ...(joins.length ? { joins } : {}), ...(detailed.length ? { detailed } : {}) };
   }
   // A joining card: the videos wired into it, in the order they were wired, become one video; the sounds wired into it
   // lie under the whole — music quietly, a voice at its own level. The result is a file of the canvas.
