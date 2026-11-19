@@ -210,7 +210,7 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
       deletedAt: date(character.deletedAt), purgedAt: date(character.purgedAt), canRestore: characterIsDeleted(character) && !characterIsPurged(character), canPermanentlyDelete: characterIsDeleted(character), archived: characterIsPurged(character), representativePending,
       // Their own voice and places (kept from a canvas): shown here, changed in the Character composer.
       ...(character.voice?.savedAt ? { voice: { text: character.voice.text || '', savedAt: character.voice.savedAt } } : {}),
-      ...(Array.isArray(character.places) && character.places.length ? { places: character.places.map(place => ({ id: place.id, name: place.name, note: place.note || '', pictures: (place.pictures || []).map(row => ({ assetId: row.assetId })) })) } : {}),
+      ...(Array.isArray(character.places) && character.places.length ? { places: character.places.map(place => ({ id: place.id, name: place.name, note: place.note || '', pictures: (place.pictures || []).map(row => ({ assetId: row.assetId, ...(row.view ? { view: row.view } : {}), ...(row.tall?.length ? { tall: row.tall } : {}) })), ...(place.history?.length ? { history: place.history } : {}), ...(place.archived ? { archived: true } : {}) })) } : {}),
       composerUrl: '#composer/character-studio?characterId=' + encodeURIComponent(id) }, canonical: mediaDto(canonicalId), preview: mediaDto(previewFor(character)),
       approved, generatedCount: rows.filter(row => generated.has(row.assetId)).length,
       history: { total: history.length, generatedCount: history.filter(row => row.generated).length, offset, limit, items: history.slice(offset, offset + limit) } };

@@ -74,8 +74,20 @@ export function characterPlaces(value) {
   const seen = new Set();
   return (Array.isArray(value) ? value : []).filter(row => row && typeof row === 'object' && identifier(row.id) && placeText(row.name, 80) && !seen.has(row.id) && seen.add(row.id)).slice(0, CHARACTER_PLACE_LIMIT)
     .map(row => ({ id: row.id, name: placeText(row.name, 80), note: placeText(row.note, 600),
-      pictures: (Array.isArray(row.pictures) ? row.pictures : []).filter(item => item && typeof item === 'object' && identifier(item.assetId)).slice(0, CHARACTER_PLACE_PICTURES).map(item => ({ assetId: item.assetId, ...(placeText(item.view, 60) ? { view: placeText(item.view, 60) } : {}) })) }))
+      pictures: placePictures(row.pictures),
+      // Earlier versions of the place (what it held before it was replaced or refined), newest first, to go back to.
+      ...(Array.isArray(row.history) && row.history.length ? { history: row.history.filter(item => item && typeof item === 'object').slice(0, CHARACTER_PLACE_HISTORY).map(item => ({ at: placeText(item.at, 40), pictures: placePictures(item.pictures) })).filter(item => item.pictures.length) } : {}),
+      ...(row.archived === true ? { archived: true } : {}) }))
     .filter(row => row.pictures.length); }
+// A place picture is kept wide (16:9, large): the picture of the place. Its upright parts ("tall", 9:16) are cut from it — a short
+// takes those — each with where in it it lies (box: x, y, w, h as parts of the wide one) and what it shows. "source" is the
+// picture it was made from when that was not wide (an upright photo widened by drawing on to its sides).
+export const CHARACTER_PLACE_TALL = 6, CHARACTER_PLACE_HISTORY = 6;
+function placePictures(value) {
+  const box = item => Array.isArray(item) && item.length === 4 && item.every(number => Number.isFinite(number) && number >= 0 && number <= 1) ? item.map(number => Math.round(number * 10000) / 10000) : null;
+  return (Array.isArray(value) ? value : []).filter(item => item && typeof item === 'object' && identifier(item.assetId)).slice(0, CHARACTER_PLACE_PICTURES).map(item => ({ assetId: item.assetId,
+    ...(placeText(item.view, 60) ? { view: placeText(item.view, 60) } : {}), ...(identifier(item.source) ? { source: item.source } : {}),
+    ...(Array.isArray(item.tall) && item.tall.length ? { tall: item.tall.filter(row => row && typeof row === 'object' && identifier(row.assetId)).slice(0, CHARACTER_PLACE_TALL).map(row => ({ assetId: row.assetId, ...(placeText(row.label, 60) ? { label: placeText(row.label, 60) } : {}), ...(box(row.box) ? { box: box(row.box) } : {}) })) } : {}) })); }
 const clone = value => JSON.parse(JSON.stringify(value));
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_ITEMS = 64;
