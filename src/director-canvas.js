@@ -390,7 +390,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const label = row.key === 'voices' ? tr(kind === 'done' ? 'stageTag_voicesDone' : 'stageTag_voices') : tr('stageTag_' + kind);
     const acts = kind === 'done' ? (group.approved ? button('group-unapprove', tr('groupUnapprove'), { value: group.id, cls: 'dc-gtag-go dc-gtag-undo' }) : '')
       : row.key === 'voices' ? `<span class="dc-gtag-hint">${esc(tr('stageTagVoicesHint'))}</span>`
-      : `${button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gtag-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-gtag-go' })}${row.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-gtag-go' }) : ''}`;
+      : `${button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gtag-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-gtag-go' })}${['pictures', 'places'].includes(row.key) ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-gtag-go' }) : ''}`;
     // (Drawn closed always; setDots opens the one that is open, so a repaint that changes nothing else leaves the pill as it is.)
     return `<div class="dc-gtag is-${kind}" data-dc-gtag="${esc(group.id)}"><div class="dc-gtag-pill"><button type="button" class="dc-gtag-dot" data-dc-action="stage-dot" data-value="${esc(group.id)}" aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}"></button><div class="dc-gtag-panel" inert><span class="dc-gtag-label">${esc(label)}</span>${acts}</div></div></div>`; }
   // The dot opens by growing into a pill as wide as its buttons (the buttons fade in once it has room), and closes the other way
@@ -424,20 +424,20 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // A preset's work in its stages, shown once above the canvas: the direction, the base pictures, the videos, the joining.
   // Each stage is done, current or to come; only the current one has its buttons. A stage is pointed to by its group:
   // choosing it brings that group into view, and the cards it asks to approve are marked there.
-  const STEP_GROUPS = { direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: /^(?:생성된 장소|Made here)$/ };
+  const STEP_GROUPS = { direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: /^(?:생성된 장소|Made here)$/, places: /^(?:생성된 장소|Made here)$/ };
   // A short's cut pictures stand each in its own cut's column, in no group of their own: their stage is approved as the
   // pictures it holds now ("stage:pictures"), noted on the board.
   const stagePictures = () => { if (!['shorts', 'mv'].includes(s.board?.preset?.id)) return null;
     const ids = [...new Set(s.board.nodes.filter(node => node.kind === 'video' && node.mode !== 'join' && /^C\d/.test(node.title || '') && !result(node)?.earlier).flatMap(cut => s.board.wires.filter(wire => wire.to === cut.id).map(wire => byId(wire.from)).filter(node => node?.kind === 'image' && !result(node)?.earlier && /^C\d/.test(node.title || '')).map(node => node.id)))];
     return ids.length ? { id: 'stage:pictures', name: tr('stagePicturesName'), nodeIds: ids, approved: s.board.stages?.pictures || null, virtual: true } : null; };
-  // (On a music video the places made here are the pictures stage, approved before any cut picture is made; with no such
-  // group, the cuts' pictures.)
-  const stepGroup = key => !STEP_GROUPS[key] ? null : (s.board?.groups || []).find(group => STEP_GROUPS[key].test(group.name || '')) || (key === 'pictures' ? stagePictures() : null);
+  // (A music video has the places made here as a stage of their own, approved before any cut picture; its pictures stage is
+  // the cuts' pictures.)
+  const stepGroup = key => !STEP_GROUPS[key] ? null : key === 'pictures' && s.board?.preset?.id === 'mv' ? stagePictures() : (s.board?.groups || []).find(group => STEP_GROUPS[key].test(group.name || '')) || (key === 'pictures' ? stagePictures() : null);
   const findGroup = id => (s.board?.groups || []).find(row => row.id === id) || (id === 'stage:pictures' ? stagePictures() : null);
   // Each preset's stages: the common ones (direction, voices, base pictures, videos, joining) and its own — a music video
   // begins with its song, a film with its faces. A stage with a group waits for the person's approval there; the others
   // are done when what they make is made, and choosing them brings their cards into view.
-  const PRESET_STEPS = { drama: ['direction', 'voices', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'pictures', 'videos', 'join'], film: ['faces', 'voices', 'pictures', 'videos', 'join'] };
+  const PRESET_STEPS = { drama: ['direction', 'voices', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'places', 'pictures', 'videos', 'join'], film: ['faces', 'voices', 'pictures', 'videos', 'join'] };
   function steps() { const keys = PRESET_STEPS[s.board?.preset?.id]; if (!keys) return [];
     const approved = key => { const group = stepGroup(key); return Boolean(group?.approved && !group.approved.changed); }, live = node => !result(node)?.earlier, made = node => result(node)?.status === 'done';
     const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && live(node) && !/^C\d/.test(node.title || ''));
@@ -453,6 +453,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // (A board laid out before stages were approved has no direction group: its direction is done once anything is drawn.)
       direction: () => ({ done: stepGroup('direction') ? approved('direction') : pictures.some(made) || cuts.some(made) }),
       voices: () => voiceless.length || candidates.length ? { done: !voiceless.length, ids: candidates.map(node => node.id) } : null,
+      places: () => stepGroup('places') ? { done: approved('places') } : null,
       pictures: () => stepGroup('pictures') ? { done: approved('pictures') } : { done: pictures.length > 0 && pictures.every(node => made(node) && result(node)?.check?.ok !== false), ids: pictures.map(node => node.id) },
       videos: () => ({ done: cuts.length > 0 && cuts.every(made), ids: cuts.map(node => node.id) }),
       join: () => ({ done: Boolean(join && made(join)), ids: join ? [join.id] : [] }),
@@ -463,8 +464,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function paintSteps() { const bar = host?.querySelector('[data-dc-steps]'); if (!bar) return; const rows = steps(); bar.hidden = !rows.length; if (!rows.length) { bar.innerHTML = ''; return; }
     const now = rows.find(row => row.current), count = now?.group ? stageTargets(now.group).length : 0;
     const chips = rows.map((row, index) => `${index ? '<span class="dc-step-sep" aria-hidden="true">›</span>' : ''}<button type="button" class="dc-step${row.done ? ' is-done' : ''}${row.current ? ' is-now' : ''}" data-dc-action="step-go" data-value="${row.key}"${row.group || row.ids?.length ? '' : ' disabled'}>${row.done ? '<span class="dc-step-mark">✓</span>' : `<span class="dc-step-num">${index + 1}</span>`}${esc(tr('step_' + row.key))}</button>`).join('');
-    const what = now?.key === 'voices' ? `<span class="dc-step-what">${esc(tr('stepVoices'))}</span>` : !now?.group && ['song', 'faces'].includes(now?.key) ? `<span class="dc-step-what">${esc(tr(now.key === 'song' ? 'stepSong' : 'stepFaces'))}</span>` : now?.group ? `<span class="dc-step-what">${esc(tr(now.key === 'pictures' ? 'stepPictures' : 'stepCards', { n: count }))}${now.group.approved?.changed ? ' · ' + esc(tr('groupChanged')) : ''}</span>` : now ? `<span class="dc-step-what">${esc(tr(s.asks.running.length ? 'stepAuto' : 'stepIdle'))}</span>` : `<span class="dc-step-what">${esc(tr('stepDone'))}</span>`;
-    const actions = now?.group && now.key !== 'voices' ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${now.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: now.group.id }) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
+    const what = now?.key === 'voices' ? `<span class="dc-step-what">${esc(tr('stepVoices'))}</span>` : !now?.group && ['song', 'faces'].includes(now?.key) ? `<span class="dc-step-what">${esc(tr(now.key === 'song' ? 'stepSong' : 'stepFaces'))}</span>` : now?.group ? `<span class="dc-step-what">${esc(tr(['pictures', 'places'].includes(now.key) ? 'stepPictures' : 'stepCards', { n: count }))}${now.group.approved?.changed ? ' · ' + esc(tr('groupChanged')) : ''}</span>` : now ? `<span class="dc-step-what">${esc(tr(s.asks.running.length ? 'stepAuto' : 'stepIdle'))}</span>` : `<span class="dc-step-what">${esc(tr('stepDone'))}</span>`;
+    const actions = now?.group && now.key !== 'voices' ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${['pictures', 'places'].includes(now.key) ? button('group-redo', tr('groupRedo'), { value: now.group.id }) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
     bar.innerHTML = `<div class="dc-steps-row">${chips}</div>${what}${actions}`; }
   // The cards the current stage asks to approve are marked on the canvas.
   const stageTarget = id => { const now = steps().find(row => row.current); return Boolean(now?.group && stageTargets(now.group).includes(id)); };
