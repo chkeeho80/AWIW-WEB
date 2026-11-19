@@ -584,7 +584,7 @@ export function arrangeCanvasSongs(board) {
 // as wide as one row, not as long as the song. Over each row the app draws that stretch of the song (board.songs[id].rows);
 // under it stand the row's cuts, each picture over its video. The cards every cut shares (the direction, the songs, the
 // singer, the places) stand in a band above, and the song card itself — the whole song, small — between them and the rows.
-export const SONG_ROWS = Object.freeze({ perSecond: 57, longest: 44, part: 24, near: 3, strip: 150, gap: 150 });
+export const SONG_ROWS = Object.freeze({ perSecond: 62, longest: 44, part: 24, near: 3, strip: 150, gap: 150 });
 function arrangeSongRows(board, song, seconds, cuts, { pictures, joins, mine, takes, spare, cutNo, earlier }) {
   const item = board.songs[song.id], parts = item.parts || [], scale = SONG_ROWS.perSecond, ends = cuts.map((cut, index) => cuts[index + 1]?.at ?? Math.max(seconds, cut.at + (cut.seconds || 5)));
   const rows = []; let row = null;
@@ -601,7 +601,7 @@ function arrangeSongRows(board, song, seconds, cuts, { pictures, joins, mine, ta
   for (const line of rows) {
     const top = y + SONG_ROWS.strip + 30, lanes = [], ends = [];
     const stacks = line.items.map(index => { const cut = cuts[index], picture = pictures[index], x = song.x + Math.round((cut.at - line.from) * scale), wide = Math.max(cut.w || 360, picture?.w || 0);
-      let lane = ends.findIndex(end => x >= end); if (lane < 0) lane = ends.length; ends[lane] = x + wide + 40;
+      let lane = ends.findIndex(end => x >= end); if (lane < 0) lane = ends.length; ends[lane] = x + wide + 16;
       const below = [...(picture ? takes(picture) : []), ...takes(cut), ...(spare.get(cutNo(cut)) || [])]; return { cut, picture, below, lane, x, head: picture ? high(picture) + 50 : 0 }; });
     const head = Math.max(0, ...stacks.map(stack => stack.head));
     for (const stack of stacks) lanes[stack.lane] = Math.max(lanes[stack.lane] || 0, head + high(stack.cut) + stack.below.reduce((sum, held) => sum + high(held) + 40, 0));
