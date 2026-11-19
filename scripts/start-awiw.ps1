@@ -59,6 +59,36 @@ function Get-AwiwReleaseRepairMessage([string]$reason, [string]$logPath) {
 # (it showed as "Node.js JavaScript Runtime" among every other node process, and could not be told apart to end it). The
 # copy lives in the app's own runtime folder and is made again when that Node.js changes; if anything about it fails, the
 # app runs under the Node.js it was found with, as before.
+# rcedit (MIT, github.com/electron/rcedit) names the copied Node.js AWIW. Updates carry no programs, so it is fetched once
+# from its official release into the app's own runtime folder and used only when its SHA-256 is exactly the one below;
+# anything else is deleted. Without it the copy keeps Node.js's description and the app runs all the same. A failed
+# fetch is not tried again for a day.
+$AwiwRceditUrl = 'https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe'
+$AwiwRceditSha256 = '3E7801DB1A5EDBEC91B49A24A094AAD776CB4515488EA5A4CA2289C400EADE2A'
+function Get-AwiwRcedit([string]$runtimePath) {
+    $folder = Join-Path $runtimePath 'tools'
+    $tool = Join-Path $folder 'rcedit-x64.exe'
+    $failed = Join-Path $folder 'rcedit.failed'
+    try {
+        if (Test-Path -LiteralPath $tool -PathType Leaf) {
+            if ((Get-FileHash -LiteralPath $tool -Algorithm SHA256).Hash -eq $AwiwRceditSha256) { return $tool }
+            Remove-Item -LiteralPath $tool -Force
+        }
+        if ((Test-Path -LiteralPath $failed -PathType Leaf) -and (Get-Item -LiteralPath $failed).LastWriteTimeUtc -gt (Get-Date).ToUniversalTime().AddDays(-1)) { return $null }
+        New-Item -ItemType Directory -Force -Path $folder | Out-Null
+        $part = $tool + '.part'
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $AwiwRceditUrl -OutFile $part -UseBasicParsing -TimeoutSec 20
+        if ((Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash -ne $AwiwRceditSha256) { Remove-Item -LiteralPath $part -Force; throw 'rcedit did not match' }
+        Move-Item -LiteralPath $part -Destination $tool -Force
+        if (Test-Path -LiteralPath $failed) { Remove-Item -LiteralPath $failed -Force -ErrorAction SilentlyContinue }
+        return $tool
+    } catch {
+        try { New-Item -ItemType Directory -Force -Path $folder | Out-Null; Set-Content -LiteralPath $failed -Value $_.Exception.Message -Encoding UTF8 } catch { }
+        return $null
+    }
+}
+
 function Get-AwiwBrandedNode([string]$node, [string]$runtimePath, [string]$workspace) {
     try {
         $source = Get-Item -LiteralPath $node
@@ -66,16 +96,20 @@ function Get-AwiwBrandedNode([string]$node, [string]$runtimePath, [string]$works
         $stamp = Join-Path $runtimePath 'AWIW.exe.source'
         $want = '{0}|{1}|{2}' -f $source.FullName, $source.Length, $source.LastWriteTimeUtc.Ticks
         $have = if (Test-Path -LiteralPath $stamp -PathType Leaf) { (Get-Content -LiteralPath $stamp -Raw).Trim() } else { '' }
-        if (-not (Test-Path -LiteralPath $branded -PathType Leaf) -or $have -ne $want) {
+        # A copy made without its name (rcedit was not there then) is made again once rcedit can be had.
+        $named = $have -eq $want -or $have -eq ($want + '|named')
+        if (-not (Test-Path -LiteralPath $branded -PathType Leaf) -or -not ($named -or $have -eq ($want + '|plain')) -or ($have -eq ($want + '|plain') -and (Get-AwiwRcedit $runtimePath))) {
             $fresh = Join-Path $runtimePath ('AWIW-' + [guid]::NewGuid().ToString('N') + '.exe')
             Copy-Item -LiteralPath $source.FullName -Destination $fresh -Force
-            $rcedit = Join-Path $workspace 'resources\rcedit\rcedit-x64.exe'
-            if (Test-Path -LiteralPath $rcedit -PathType Leaf) {
+            $rcedit = Get-AwiwRcedit $runtimePath
+            $how = '|plain'
+            if ($rcedit) {
                 $edit = Start-Process -FilePath $rcedit -ArgumentList ('"' + $fresh + '" --set-version-string FileDescription AWIW --set-version-string ProductName AWIW --set-version-string InternalName AWIW --set-version-string OriginalFilename AWIW.exe') -WindowStyle Hidden -Wait -PassThru
                 if ($edit.ExitCode -ne 0) { throw 'rcedit failed' }
+                $how = '|named'
             }
             Move-Item -LiteralPath $fresh -Destination $branded -Force
-            Set-Content -LiteralPath $stamp -Value $want -Encoding UTF8
+            Set-Content -LiteralPath $stamp -Value ($want + $how) -Encoding UTF8
         }
         $check = Start-Process -FilePath $branded -ArgumentList '--version' -WindowStyle Hidden -Wait -PassThru
         if ($check.ExitCode -ne 0) { throw 'AWIW.exe did not run' }
