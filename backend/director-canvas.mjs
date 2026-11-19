@@ -94,6 +94,10 @@ export function canvasAimCut(faces, size, faceSize, ratio) {
   const x = Math.max(0, Math.min(width - boxW, (left + right) / 2 - boxW / 2)), y = Math.max(0, Math.min(height - boxH, top - tall * 0.9));
   return canvasCutBox({ x: x / width, y: y / height, w: boxW / width, h: boxH / height });
 }
+// A measured face held against the card's planned size as it is NOW: a plan corrected after the picture was made (0.2 for two
+// walking side by side in a tall picture, where their shoulders already touch both edges at 0.14) does not leave the old fault.
+export function canvasFaceSmall(board) { for (const node of board.nodes || []) { const value = board.results?.[node.id]; if (value?.status !== 'done' || !Array.isArray(value.faceSizes) || !value.faceSizes.length) continue;
+  const target = Number(node.faceSize) || 0, got = Math.min(...value.faceSizes); if (target && got < target * 0.75) value.faceSmall = { target, got }; else delete value.faceSmall; } }
 export const CANVAS_OPEN_FACES = '\n\nBoth faces are open to the camera: each head is turned at most a little to the side, both eyes, the nose and the mouth of each face clearly seen. They look ahead or toward the camera, not at each other; whoever speaks turns to the other in the video.';
 export const withCleanSkin = words => ASKS_FOR_SKIN.test(String(words || '')) ? words : `${words}\n\n${CLEAN_SKIN}`;
 
@@ -559,7 +563,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   const persist = async board => { const file = join(boardRoot, board.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(board), { mode: 0o600 }); await rename(temp, file); };
   // One change at a time per canvas.
   const born = Date.now();
-  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const next = clone(owned(id)); await change(next); for (const group of next.groups || []) if (group.approved) { if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = stamp(); await persist(next); boards.set(id, next); return next; });
+  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const next = clone(owned(id)); await change(next); canvasFaceSmall(next); for (const group of next.groups || []) if (group.approved) { if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = stamp(); await persist(next); boards.set(id, next); return next; });
     locks.set(id, run); return run; };
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
@@ -1552,6 +1556,9 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     let nodeId = plain(body) && body.nodeId; const cast = owned(id).nodes.find(row => row.id === nodeId);
     if (cast?.kind === 'character') return castRun(id, cast, body);
     canvasRequest(owned(id), nodeId);
+    // A card only cut out of another picture is made again in place, never beside itself: the cut is fixed by its source, and an
+    // AI that remade such cards after the app had already cut them again left five untitled copies among the pictures.
+    { const card = owned(id).nodes.find(row => row.id === nodeId); if (card?.kind === 'image' && card.carry !== true && (canvasCutBox(card.cut) || card.close === true && card.redraw !== true) && owned(id).results[nodeId]?.status === 'done' && plain(body)) body = { ...body, again: true, recut: true }; }
     if (active?.boardId === id && active.nodeId === nodeId || queue.some(job => job.boardId === id && job.nodeId === nodeId)) throw fail(409, 'This card is already being made.');
     // Lip sync: the video this card made is kept and its mouth redrawn to follow the voice of its song. Like a take made
     // again in place, the card gets the new video and what it held before goes to a card of its own just below.
