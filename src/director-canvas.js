@@ -254,7 +254,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         + `<div class="dc-song-lane" data-dc-row-lane><div class="dc-song-ruler">${ticks.join('')}</div>`
         + `<div class="dc-song-parts">${(item.parts || []).filter(part => within(part.from, part.to)).map(part => { const a = Math.max(part.from, row.from), b = Math.min(part.to, row.to); return `<span class="dc-song-part" style="left:${at(a)};width:${((b - a) / span * 100).toFixed(3)}%">${esc(part.name)}</span>`; }).join('')}</div>`
         + `<canvas class="dc-song-wave" data-dc-row-wave height="64"></canvas>`
-        + `<div class="dc-song-lines">${(item.lines || []).filter(line => within(line.from, line.to)).map(line => { const a = Math.max(line.from, row.from), b = Math.min(line.to, row.to); return `<span class="dc-song-line is-still${line.about ? ' is-about' : ''}" data-row-line="${item.lines.indexOf(line)}" style="left:${at(a)};width:${((b - a) / span * 100).toFixed(3)}%" title="${esc(`${clock(line.from)} ${line.text}`)}">${esc(line.text)}</span>`; }).join('')}</div>`
+        + `<div class="dc-song-lines">${(item.lines || []).filter(line => within(line.from, line.to)).map(line => { const a = Math.max(line.from, row.from), b = Math.min(line.to, row.to); return `<span class="dc-song-line${line.about ? ' is-about' : ''}" data-row-line="${item.lines.indexOf(line)}" style="left:${at(a)};width:${((b - a) / span * 100).toFixed(3)}%" title="${esc(`${clock(line.from)} ${line.text}`)}">${esc(line.text)}</span>`; }).join('')}</div>`
+        + `<div class="dc-song-cuts">${cutsOf(node).map((cut, at, all) => { const until = all[at + 1] ? all[at + 1].at : item.seconds; if (!within(cut.at, until)) return ''; const a = Math.max(cut.at, row.from), b = Math.min(until, row.to);
+          return `<button type="button" class="dc-song-cut${cut.sing ? ' is-sung' : ''}${made(cut) ? ' is-made' : ''}${cut.at < row.from ? ' is-cont' : ''}" data-dc-action="song-cut" data-value="${esc(cut.id)}" data-row-cut="${esc(cut.id)}" style="left:${at(a)};width:${((b - a) / span * 100).toFixed(3)}%" title="${esc(`${clock(cut.at)}–${clock(until)} ${titleOf(cut)}`)}"><strong>${esc((cut.title || '').split(' ')[0])}</strong><span>${esc(clock(cut.at))}${cut.sing ? ' ♪' : ''}</span></button>`; }).join('')}</div>`
         + `<div class="dc-song-now" data-dc-row-now hidden></div></div></div>`; }).join(''); }).join('');
     if (html !== holder.dcHtml) { holder.innerHTML = html; holder.dcHtml = html;
       for (const el of holder.querySelectorAll('[data-dc-songrow]')) { const node = byId(el.dataset.dcSongrow), item = node && songOf(node), canvas = el.querySelector('[data-dc-row-wave]'); if (!item || !canvas) continue;
@@ -269,31 +271,42 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // beginning of a cut is dragged along the song. An AI does the same through the same steps.
   let songDrag = null, songDragged = false, songPress = null; const within = (value, low, high) => Math.max(low, Math.min(high, value)), cents = value => Math.round(value * 100) / 100;
   function songDown(event) { const rowLane = event.target.closest?.('[data-dc-row-lane]');
-    if (rowLane && event.button === 0) { const el = rowLane.closest('[data-dc-songrow]'), node = byId(el.dataset.dcSongrow), from = Number(el.dataset.from), to = Number(el.dataset.to), box = rowLane.getBoundingClientRect(); if (!node) return;
+    if (rowLane && event.button === 0) { const el = rowLane.closest('[data-dc-songrow]'), node = byId(el.dataset.dcSongrow), item = node && songOf(node), from = Number(el.dataset.from), to = Number(el.dataset.to), box = rowLane.getBoundingClientRect(); if (!item) return;
+      // In a row, a line and the beginning of a cut are moved as on the whole song: the same steps, at the row's own scale.
+      const span = to - from, per = span / box.width, pos = time => ((time - from) / span * 100).toFixed(3) + '%', len = time => (time / span * 100).toFixed(3) + '%', line = event.target.closest('[data-row-line]'), cut = event.target.closest('[data-row-cut]');
+      if (line) { const index = Number(line.dataset.rowLine), row = item.lines[index], edge = line.getBoundingClientRect(), grip = Math.min(8, edge.width / 3);
+        songDrag = { kind: 'line', node, item, index, edge: event.clientX - edge.left < grip ? 'from' : edge.right - event.clientX < grip ? 'to' : 'move', x: event.clientX, per, pos, len, from: row.from, to: row.to, el: line };
+        songPress = { node, x: event.clientX, time: row.from }; songDragged = false; event.preventDefault(); event.stopPropagation(); return; }
+      if (cut && !cut.classList.contains('is-cont') && event.clientX - cut.getBoundingClientRect().left < 8) { const cuts = cutsOf(node), index = cuts.findIndex(row => row.id === cut.dataset.rowCut); if (index >= 1) {
+        songDrag = { kind: 'cut', node, item, cuts, index, x: event.clientX, per, pos, len, at: cuts[index].at, el: cut, before: el.querySelector(`[data-row-cut="${cuts[index - 1].id}"]`), rowFrom: from, rowTo: to };
+        songPress = null; songDragged = false; event.preventDefault(); event.stopPropagation(); return; } }
+      if (cut) return;
       songPress = { node, x: event.clientX, time: within(from + (event.clientX - box.left) / box.width * (to - from), 0, (songOf(node)?.seconds || to) - .05) }; songDragged = false; event.preventDefault(); event.stopPropagation(); return; }
     const lane = event.target.closest?.('[data-dc-song-lane]'); if (!lane || event.button !== 0) return;
     const el = lane.closest('[data-dc-song]'), node = byId(el.dataset.dcSong), item = node && songOf(node); if (!item) return;
     const line = event.target.closest('[data-line]'), cut = event.target.closest('[data-cut]'), per = item.seconds / lane.getBoundingClientRect().width, share = time => (time / item.seconds * 100).toFixed(3) + '%';
     if (line) { const index = Number(line.dataset.line), row = item.lines[index], box = line.getBoundingClientRect(), grip = Math.min(8, box.width / 3);
-      songDrag = { kind: 'line', node, item, index, edge: event.clientX - box.left < grip ? 'from' : box.right - event.clientX < grip ? 'to' : 'move', x: event.clientX, per, share, from: row.from, to: row.to, el: line }; }
+      songDrag = { kind: 'line', node, item, index, edge: event.clientX - box.left < grip ? 'from' : box.right - event.clientX < grip ? 'to' : 'move', x: event.clientX, per, pos: share, len: share, from: row.from, to: row.to, el: line }; }
     else if (cut && event.clientX - cut.getBoundingClientRect().left < 8) { const cuts = cutsOf(node), index = cuts.findIndex(row => row.id === cut.dataset.cut); if (index < 1) return;
-      songDrag = { kind: 'cut', node, item, cuts, index, x: event.clientX, per, share, at: cuts[index].at, el: cut, before: el.querySelector(`[data-cut="${cuts[index - 1].id}"]`) }; }
+      songDrag = { kind: 'cut', node, item, cuts, index, x: event.clientX, per, pos: share, len: share, at: cuts[index].at, el: cut, before: el.querySelector(`[data-cut="${cuts[index - 1].id}"]`) }; }
     // A plain press on the song goes there and plays from there (decided when the press ends: the card may be picked and drawn again in between).
     else { songDragged = false; if (!cut) event.stopPropagation(); if (!cut) songPress = { node, x: event.clientX, time: within((event.clientX - lane.getBoundingClientRect().left) * per, 0, item.seconds - .05) }; return; }
     songPress = { node, x: event.clientX, time: within((event.clientX - lane.getBoundingClientRect().left) * per, 0, item.seconds - .05) }; songDragged = false; event.preventDefault(); event.stopPropagation(); }
   function songMove(event) { const drag = songDrag; if (!drag) return; if (Math.abs(event.clientX - drag.x) > 2) songDragged = true; if (!songDragged) return; const shift = (event.clientX - drag.x) * drag.per;
     if (drag.kind === 'line') { const lines = drag.item.lines, before = lines[drag.index - 1], after = lines[drag.index + 1], low = before ? before.from + .1 : 0, high = after ? after.to - .1 : drag.item.seconds, length = drag.to - drag.from; let from = drag.from, to = drag.to;
       if (drag.edge === 'move') { from = within(drag.from + shift, low, Math.max(low, high - length)); to = Math.min(high, from + length); } else if (drag.edge === 'from') from = within(drag.from + shift, low, drag.to - .2); else to = within(drag.to + shift, drag.from + .2, high);
-      drag.now = { from: cents(from), to: cents(to) }; drag.el.style.left = drag.share(from); drag.el.style.width = drag.share(to - from); drag.el.classList.add('is-moving'); }
+      drag.now = { from: cents(from), to: cents(to) }; drag.el.style.left = drag.pos(from); drag.el.style.width = drag.len(to - from); drag.el.classList.add('is-moving'); }
     else { const before = drag.cuts[drag.index - 1], after = drag.cuts[drag.index + 1], until = after ? after.at : drag.item.seconds; drag.now = cents(within(drag.at + shift, before.at + 2, until - 2));
-      drag.el.style.left = drag.share(drag.now); drag.el.style.width = drag.share(until - drag.now); if (drag.before) drag.before.style.width = drag.share(drag.now - before.at); } }
+      drag.el.style.left = drag.pos(drag.now); drag.el.style.width = drag.len(Math.min(until, drag.rowTo ?? until) - drag.now); if (drag.before) drag.before.style.width = drag.len(drag.now - Math.max(before.at, drag.rowFrom ?? 0)); } }
   function songUp(event) { const press = songPress, drag = songDrag; songPress = null; songDrag = null;
     if (press && !songDragged && event?.type === 'pointerup' && Math.abs(event.clientX - press.x) < 4) void playSong(press.node, press.time);
     if (!drag || !songDragged || drag.now == null) return;
     if (drag.kind === 'line') { const id = drag.node.id; void request(base() + '/line', { nodeId: id, index: drag.index, from: drag.now.from, to: drag.now.to }).then(data => { if (data?.song && s.board?.songs) { s.board.songs[id] = data.song; paint(true); } }).catch(error => { paint(true); report(error); }); return; }
     // A cut that begins elsewhere is as long as the stretch to the next one; so is the cut before it.
     checkpoint(); const cut = drag.cuts[drag.index], before = drag.cuts[drag.index - 1], after = drag.cuts[drag.index + 1], until = after ? after.at : drag.item.seconds, whole = value => within(Math.ceil(value - .001), 2, 15);
-    cut.at = drag.now; cut.seconds = whole(until - cut.at); before.seconds = whole(cut.at - before.at); touch(); paint(true); }
+    cut.at = drag.now; cut.seconds = whole(until - cut.at); before.seconds = whole(cut.at - before.at); touch(); paint(true);
+    // (On a song in rows a cut that begins elsewhere may belong to another row: the canvas is laid out again.)
+    if (songOf(drag.node)?.rows?.length) void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).catch(report); }
   // Where the song is right now, on every timeline; and which cut is picked.
   let songActive = '';
   const activeSong = () => { const nodes = s.board ? s.board.nodes.filter(node => songOf(node)) : []; return nodes.find(node => node.id === songActive) || nodes.find(node => players.get(node.id) && !players.get(node.id).audio.paused) || nodes[0] || null; };
@@ -1005,7 +1018,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       try { await flush(); await request(base() + '/own', { characterId: form.characterId, place: { name: form.name || old?.name, note: old?.note || '', nodeIds: [form.nodeId], ...(old ? { replace: old.id } : {}) } }); s.placeSaving = ''; toast(tr('placeSaved', { name: form.name || old?.name, who: person?.name || '' }), 'success'); }
       catch (error) { s.placeSaving = ''; report(error); } return paint(true); }
     if (name === 'take') { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'take', id: value, by: 'person' }] })).then(() => reloadBoard()).catch(report); return; }
-    if (name === 'song-cut') { const cut = byId(value), from = target.closest('[data-dc-song]'), node = from && byId(from.dataset.dcSong), audio = node && playerOf(node); if (!cut) return; if (audio) audio.currentTime = Math.max(0, cut.at); s.picked = new Set([value]); s.wire = ''; paint(); return; }
+    if (name === 'song-cut') { const cut = byId(value), from = target.closest('[data-dc-song]') || target.closest('[data-dc-songrow]'), node = from && byId(from.dataset.dcSong || from.dataset.dcSongrow), audio = node && playerOf(node); if (!cut) return; if (audio) audio.currentTime = Math.max(0, cut.at); s.picked = new Set([value]); s.wire = ''; paint(); return; }
     if (name === 'preset-here' && s.ai) { s.ai.preset = value; ai.key = ai.formKey = ''; paintAi(); placeAi(); host.querySelector('[data-dc-ai-text]')?.focus(); return; }
     if (name === 'ai-close') return closeAi();
     if (name === 'ai-send') return sendAsk();
