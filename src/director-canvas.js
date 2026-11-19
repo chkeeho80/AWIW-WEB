@@ -454,13 +454,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       direction: () => ({ done: stepGroup('direction') ? approved('direction') : pictures.some(made) || cuts.some(made) }),
       voices: () => voiceless.length || candidates.length ? { done: !voiceless.length, ids: candidates.map(node => node.id) } : null,
       places: () => stepGroup('places') ? { done: approved('places') } : null,
-      pictures: () => stepGroup('pictures') ? { done: approved('pictures') } : { done: pictures.length > 0 && pictures.every(node => made(node) && result(node)?.check?.ok !== false), ids: pictures.map(node => node.id) },
+      // (Cut pictures are approved together once every one is made: while some are still to be made there is nothing to approve yet.)
+      pictures: () => stepGroup('pictures')?.virtual && !(pictures.length && pictures.every(made)) ? { done: false, ids: pictures.map(node => node.id), unready: true } : stepGroup('pictures') ? { done: approved('pictures') } : { done: pictures.length > 0 && pictures.every(node => made(node) && result(node)?.check?.ok !== false), ids: pictures.map(node => node.id) },
       videos: () => ({ done: cuts.length > 0 && cuts.every(made), ids: cuts.map(node => node.id) }),
       join: () => ({ done: Boolean(join && made(join)), ids: join ? [join.id] : [] }),
       song: () => ({ done: s.board.nodes.some(node => node.kind === 'video' && Number.isFinite(node.at)), ids: songs.map(node => node.id) }),
       faces: () => ({ done: !casting.length && cast.length > 0, ids: [...casting, ...cast].map(node => node.id) }) };
     const rows = keys.map(key => { const row = STEP[key](); return row ? { key, ...row } : null; }).filter(Boolean);
-    const current = rows.findIndex(row => !row.done); return rows.map((row, index) => ({ ...row, current: index === current, group: stepGroup(row.key) })); }
+    const current = rows.findIndex(row => !row.done); return rows.map((row, index) => ({ ...row, current: index === current, group: row.unready ? null : stepGroup(row.key) })); }
   function paintSteps() { const bar = host?.querySelector('[data-dc-steps]'); if (!bar) return; const rows = steps(); bar.hidden = !rows.length; if (!rows.length) { bar.innerHTML = ''; return; }
     const now = rows.find(row => row.current), count = now?.group ? stageTargets(now.group).length : 0;
     const chips = rows.map((row, index) => `${index ? '<span class="dc-step-sep" aria-hidden="true">›</span>' : ''}<button type="button" class="dc-step${row.done ? ' is-done' : ''}${row.current ? ' is-now' : ''}" data-dc-action="step-go" data-value="${row.key}"${row.group || row.ids?.length ? '' : ' disabled'}>${row.done ? '<span class="dc-step-mark">✓</span>' : `<span class="dc-step-num">${index + 1}</span>`}${esc(tr('step_' + row.key))}</button>`).join('');
