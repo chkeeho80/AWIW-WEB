@@ -408,6 +408,10 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         // A short stands in its columns as soon as it is laid out.
         if (['shorts', 'drama'].includes(entry.preset)) await quiet(() => apply(id, { ops: [{ op: 'arrange' }] })); }
       for (const row of plan.checks) { const node = owned(id).nodes.find(item => item.id === row.id); entry.checks = [...entry.checks.filter(item => item.id !== row.id), { id: row.id, title: node?.title || '', ok: row.ok, note: row.note }].slice(-80); }
+      // A card still off after its retries (counted before this answer's own remakes) stops the request: nothing more is made, and the person decides — use it, make it again,
+      // or tell the moment another way. (A wrong judgement must not carry the work on, nor a wrong take be built upon.)
+      { const halt = plan.checks.filter(row => row.ok === false && (entry.redone[row.id] || 0) >= REDO);
+        if (halt.length) { entry.stuck = halt.map(row => owned(id).nodes.find(node => node.id === row.id)?.title || row.id); entry.rounds = round + 1; break; } }
       const queued = [], spent = () => entry.symptoms?.length && entry.made.length + queued.length >= FIX_BUDGET;
       for (const key of plan.redo) { const state = owned(id).results[key]; if (spent()) break;
         // (How often a card is made again is counted within one request: the person asking again starts the count anew.)
@@ -418,10 +422,6 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         try { const kept = await keepOwn(id, { characterId: want.characterId, ...(want.voiceId ? { voiceId: want.voiceId } : {}), ...(want.voice ? { voice: { nodeId: done.refs[want.voice.card] || want.voice.card, text: want.voice.text } } : {}), ...(want.place ? { place: { name: want.place.name, note: want.place.note, nodeIds: want.place.cards.map(key => done.refs[key] || key) } } : {}) });
           entry.kept = [...(entry.kept || []), want.place ? `${kept.character.name} · ${want.place.name}` : `${kept.character.name} · voice`].slice(-8); }
         catch (error) { entry.error = short(error?.message || 'It could not be kept for the character.', 400); } }
-      // A card still off after its retries stops the request: nothing more is made, and the person decides — use it, make it again,
-      // or tell the moment another way. (A wrong judgement must not carry the work on, nor a wrong take be built upon.)
-      { const halt = plan.checks.filter(row => row.ok === false && (entry.redone[row.id] || 0) >= REDO);
-        if (halt.length) { entry.stuck = halt.map(row => owned(id).nodes.find(node => node.id === row.id)?.title || row.id); entry.rounds = round + 1; break; } }
       for (const key of plan.lipsync || []) { if (spent()) break;
         try { queued.push((await run(id, { nodeId: key, lipsync: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'Lip sync could not be started.', 400); } }
       // (A made card is out of date when something wired into it was made after it, or when this answer rewrote it.)
