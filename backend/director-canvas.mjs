@@ -427,12 +427,21 @@ export function arrangeCanvasShorts(board) {
   // grow: pictures and people three to a row, the plan and the sound two to a row. Each card keeps what it held below it.
   const SMALL = { image: 200, character: 200, video: 200, text: 300, audio: 300 }, across = index => index === 4 ? 2 : 3, wide = 3 * 200 + 2 * 30;
   // Takes that stand under no card any more (they were moved below the shared cards the last time) are shared takes too.
-  const claimed = new Set(live.flatMap(node => takes(node).map(take => take.id))), put = board.nodes.filter(node => earlier(node) && !asideIds.has(node.id) && !claimed.has(node.id)); let y = top; for (const [index, cards] of parts.entries()) { if (!cards.length) continue;
-    // Cards of one group go into its columns one by one, each into the column that ends highest, so that a tall card (a script,
-    // a 9:16 picture) leaves no hole beside it — a grid of rows as tall as their tallest card left the canvas half empty.
-    const count = Math.min(cards.length, across(index)), step = Math.max(...cards.map(node => SMALL[node.kind] || node.w)) + 30, ends = Array.from({ length: count }, () => y);
-    for (const node of cards) { node.w = SMALL[node.kind] || node.w; put.push(...takes(node)); const at = ends.indexOf(Math.min(...ends)); node.x = Math.round(left + at * step); node.y = Math.round(ends[at]); ends[at] += tall(node) + gap; }
-    y = Math.max(...ends) + 70; }
+  const claimed = new Set(live.flatMap(node => takes(node).map(take => take.id))), put = board.nodes.filter(node => earlier(node) && !asideIds.has(node.id) && !claimed.has(node.id));
+  // A group's cards in rows: the cards of a row stand with their tops in line, the next row below the tallest of them (filled
+  // into whichever column ended highest, the pictures of one group stood at four heights and read as a mess). Only the
+  // direction's notes, of very different lengths, still fill the column that ends highest.
+  const place = (cards, index, x0, y0) => { const count = Math.min(cards.length, across(index)), step = Math.max(...cards.map(node => SMALL[node.kind] || node.w)) + 30, ends = Array.from({ length: count }, () => y0); let rowTop = y0, rowBottom = y0;
+    for (const [at, node] of cards.entries()) { node.w = SMALL[node.kind] || node.w; put.push(...takes(node));
+      if (index === 0) { const col = ends.indexOf(Math.min(...ends)); node.x = Math.round(x0 + col * step); node.y = Math.round(ends[col]); ends[col] += tall(node) + gap; continue; }
+      const col = at % count; if (!col && at) rowTop = rowBottom; node.x = Math.round(x0 + col * step); node.y = Math.round(rowTop); rowBottom = Math.max(rowBottom, rowTop + tall(node) + gap); }
+    return index === 0 ? Math.max(...ends) : rowBottom; };
+  // The pictures made here (the shot of both, the close ones) are what the cuts begin on: they stand in a column of their own
+  // right before the cuts, level with the cuts' pictures — at the bottom of the left column every wire from them to a cut ran
+  // across the whole canvas. The plan, the people, the places kept and the sound stay on the left.
+  let y = top; for (const [index, cards] of parts.entries()) { if (!cards.length || index === 3) continue; y = place(cards, index, left, y) + 70; }
+  const leftWide = Math.max(wide, ...parts.map((cards, index) => index === 3 ? 0 : Math.min(cards.length, across(index)) * 330 - 30)), madeX = left + leftWide + 120;
+  if (parts[3].length) place(parts[3], 3, madeX, top);
   y += 40;
   // What the shared cards held before stands below all of them, three to a row: a row of the grid is as tall as its cards, not
   // as what one of them was made again from (hidden takes left a wide gap in the middle of a group).
@@ -440,7 +449,7 @@ export function arrangeCanvasShorts(board) {
   // it — placed once for each, they ran the takes down the canvas to 15,000 and further at every arranging.
   { const once = new Set(), unique = put.filter(take => !once.has(take.id) && once.add(take.id)); put.length = 0; put.push(...unique); }
   { let cx = left, bottom = y; for (const [index, take] of put.entries()) { if (index && index % 3 === 0) { cx = left; y = bottom; } take.w = SMALL[take.kind] || take.w; take.x = Math.round(cx); take.y = Math.round(y); bottom = Math.max(bottom, y + tall(take) + gap); cx += take.w + 30; } }
-  let x = left + Math.max(wide, ...parts.map((cards, index) => Math.min(cards.length, across(index)) * 330 - 30)) + 160;
+  let x = parts[3].length ? madeX + Math.min(parts[3].length, across(3)) * 230 - 30 + 120 : left + leftWide + 120;
   // In a cut column the cards that count come first (so every cut's video stands at the same height), and what they held
   // before (folded away unless the person shows earlier takes) below them.
   const pictureRow = Math.max(0, ...order.map(row => row.cards.filter(node => node.kind === 'image').reduce((sum, node) => sum + tall(node) + gap, 0)));

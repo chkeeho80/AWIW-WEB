@@ -172,7 +172,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The nearest empty place at or below a wanted spot.
   function freeSpot(x, y, w, h, skip) { const hit = () => [...geom.entries()].find(([id, box]) => id !== skip && x < box.x + box.w + GAP && x + w + GAP > box.x && y < box.y + box.h + GAP && y + h + GAP > box.y);
     for (let tries = 0; tries < 200; tries++) { const found = hit(); if (!found) break; y = found[1].y + found[1].h + GAP; } return [Math.round(x), Math.round(y)]; }
-  function applyView() { const host = layer(); if (!host) return; host.style.transform = `translate(${s.view.x}px,${s.view.y}px) scale(${s.view.k})`; viewport().style.backgroundPosition = `${s.view.x}px ${s.view.y}px`; viewport().style.backgroundSize = `${24 * s.view.k}px ${24 * s.view.k}px`; place(); paintTop(); }
+  function applyView() { const host = layer(); if (!host) return; host.style.transform = `translate(${s.view.x}px,${s.view.y}px) scale(${s.view.k})`; host.style.setProperty('--dc-unzoom', String(Math.min(3, 1 / (s.view.k || 1)))); viewport().style.backgroundPosition = `${s.view.x}px ${s.view.y}px`; viewport().style.backgroundSize = `${24 * s.view.k}px ${24 * s.view.k}px`; place(); paintTop(); }
   function zoomAt(factor, point) { const rect = viewport().getBoundingClientRect(), at = point || [rect.width / ui() / 2, rect.height / ui() / 2], k = Math.min(3, Math.max(.1, s.view.k * factor));
     s.view = { k, x: at[0] - (at[0] - s.view.x) * (k / s.view.k), y: at[1] - (at[1] - s.view.y) * (k / s.view.k) }; applyView(); }
   function fit() { const boxes = [...geom.values()], rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui();
@@ -357,14 +357,22 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     measure(); paintWires(); paintPlaying();
   }
   function measure() { for (const node of s.board.nodes) { const el = els.get(node.id); if (el && !el.hidden) geom.set(node.id, { x: node.x, y: node.y, w: node.w, h: el.offsetHeight || 200 }); else geom.delete(node.id); } paintGroups(); }
+  // Where a stage group stands, on a tag just above its frame (it moves with the group and keeps its size whatever the zoom):
+  // waiting for approval, changed since approved, approved, or to come. The bar above the canvas says the same, but nobody
+  // new to the canvas could tell from a green frame alone what was asked of them.
+  function stageTag(group) { const rows = steps(), at = rows.findIndex(row => row.group?.id === group.id); if (at < 0) return '';
+    const row = rows[at], now = rows.findIndex(item => item.current), kind = row.done ? 'done' : row.current ? (group.approved?.changed ? 'changed' : 'wait') : at > now && now >= 0 ? 'later' : 'wait';
+    const label = tr('stageTag_' + kind), hint = row.current ? `<span class="dc-gtag-hint">${esc(tr('stageTagHint'))}</span>` : '';
+    const act = row.current ? button('group-approve', tr('groupApprove'), { value: group.id, cls: 'is-primary dc-gtag-go' }) : '';
+    return `<div class="dc-gtag is-${kind}"><span class="dc-gtag-dot" aria-hidden="true"></span><span class="dc-gtag-label">${esc(label)}</span>${hint}${act}</div>`; }
   function paintGroups() { const holder = host?.querySelector('[data-dc-groups]'); if (!holder) return;
     holder.innerHTML = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean);
       if (group.folded) { const rows = group.nodeIds.map(byId).filter(Boolean); if (!rows.length) return '';
-        return `<div class="dc-group is-folded" data-dc-group="${esc(group.id)}" style="left:${Math.min(...rows.map(row => row.x))}px;top:${Math.min(...rows.map(row => row.y))}px"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span><span class="dc-group-count">${esc(tr('groupCount', { count: rows.length }))}</span>${button('group-fold', tr('groupOpen'), { value: group.id, cls: 'dc-ghost' })}</div>`; }
+        return `<div class="dc-group is-folded" data-dc-group="${esc(group.id)}" style="left:${Math.min(...rows.map(row => row.x))}px;top:${Math.min(...rows.map(row => row.y))}px">${stageTag(group)}<span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span><span class="dc-group-count">${esc(tr('groupCount', { count: rows.length }))}</span>${button('group-fold', tr('groupOpen'), { value: group.id, cls: 'dc-ghost' })}</div>`; }
       if (!boxes.length) return '';
       // A stage group's header holds its buttons on one row: the box is at least as wide as that row.
       const left = Math.min(...boxes.map(box => box.x)) - 22, right = Math.max(...boxes.map(box => box.x + box.w)) + 22, top = Math.min(...boxes.map(box => box.y)) - 46, bottom = Math.max(...boxes.map(box => box.y + box.h)) + 22;
-      return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px"><div class="dc-group-head"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span>${button('group-fold', tr('groupFold'), { value: group.id, cls: 'dc-group-fold' })}</div></div>`; }).join(''); }
+      return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px">${stageTag(group)}<div class="dc-group-head"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span>${button('group-fold', tr('groupFold'), { value: group.id, cls: 'dc-group-fold' })}</div></div>`; }).join(''); }
   // A stage of a preset's work (its direction; the pictures made for it) is approved by the person as a whole, or changed
   // within itself: approving goes on to the next stage; a change asked for there touches that group alone.
   const STAGE_GROUP = /^(?:연출|Direction|생성된 장소|Made here)$/;
