@@ -386,6 +386,9 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       if (plan.risky.length) { entry.wants = plan.risky; entry.status = 'waiting';
         const yes = await new Promise(resolve => { entry.decide = resolve; entry.controller.signal.addEventListener('abort', () => resolve(false), { once: true }); });
         entry.decide = null; entry.wants = []; entry.status = 'thinking'; if (!yes) { entry.controller.abort(); entry.controller.signal.throwIfAborted(); } }
+      // The canvas knows its preset before the first cards are put down: a card added without a ratio takes the preset's
+      // (a short's videos came out wide, 16:9, under its upright pictures, when the preset was noted only afterwards).
+      if (!round && entry.preset && plan.ops.length && owned(id).preset?.id !== entry.preset) await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options }; }));
       for (let again = 0; ; again += 1) {
         try { if (plan.ops.length) done = await apply(id, { ops: plan.ops, ...(entry.spot ? { at: entry.spot } : {}) }); break; }
         // The canvas said no (a wire that cannot be, a card that is gone): the AI hears why and answers once more.
