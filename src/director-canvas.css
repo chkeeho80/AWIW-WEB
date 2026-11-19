@@ -316,7 +316,8 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 
 /* A character's seven reference views under its picture. */
 .dc-refs { display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; margin-top:6px; }
-.dc-angle-refs { grid-template-columns:repeat(11, 1fr); gap:2px; margin-top:6px; }
+/* The angle set without its front (the card's own picture): the turns to the left on one row, to the right on the next. */
+.dc-angle-refs { grid-template-columns:repeat(5, 1fr); gap:3px; margin-top:6px; }
 .dc-angle-refs + .dc-refs { margin-top:4px; }
 .dc-angle-refs img { aspect-ratio:2/3; }
 .dc-ref { margin:0; display:flex; flex-direction:column; gap:2px; min-width:0; }
