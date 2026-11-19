@@ -257,10 +257,10 @@ export function canvasKeptLength(wear) { const long = [...new Set([...String(wea
 // the front view it was turned from (difference, 0 the same). Up to three tries; kept as soon as it is alike enough.
 export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.35, profileRight: 0.35, fullbody: 0.6 }, CANVAS_BODY_ENOUGH = 0.7;
 // The views a character cast on the canvas is made with (the side profiles are no longer made: a turned face comes from the
-// angle set), and the views a picture may take after: those, the profiles a character made earlier still has, and the
-// optional ones made in the Character menu (a smile, a talking face, seated, the hands).
+// angle set), and the views a picture may take after: those and the optional ones made in the Character menu (a smile, a
+// talking face, seated, the hands). Profiles a character made earlier still holds are not shown there, so they are not used.
 export const CANVAS_CAST_ROLES = ['front', 'portrait', 'back', 'fullbody', 'fullbodyBack'];
-export const CANVAS_USED_VIEWS = [...CANVAS_CAST_ROLES, 'profileLeft', 'profileRight', 'smile', 'talking', 'seated', 'hands'];
+export const CANVAS_USED_VIEWS = [...CANVAS_CAST_ROLES, 'smile', 'talking', 'seated', 'hands'];
 // Only the views the Character menu shows are used. A Character made when there were other views still holds them marked as
 // approved (Leo: a tank top turned left and right, shirtless, swimwear and body views): unseen in the menu, they were handed to
 // the picture editor all the same.
