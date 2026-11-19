@@ -414,7 +414,7 @@ export function arrangeCanvasShorts(board) {
   // Each line of notes under a picture (what it is about, what was seen in it, which pictures its faces came from) adds about
   // fifty more: cards with three of them overlapped the row below by forty.
   const notes = node => { const value = board.results?.[node.id]; return [node.intent, value?.check?.sees].filter(Boolean).length; };
-  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 165, text: 40, audio: 20 }[node.kind] || 40) + (['image', 'video'].includes(node.kind) ? Math.max(0, notes(node) - 1) * 40 + (board.results?.[node.id]?.check?.ok === false && board.results[node.id].check.note ? 40 : 0) : 0);
+  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 165, text: 40, audio: 20 }[node.kind] || 40) + (['image', 'video'].includes(node.kind) ? Math.max(0, notes(node) - 1) * 40 + (board.results?.[node.id]?.check?.note ? 22 + 19 * Math.ceil(String(board.results[node.id].check.note).length / 34) : 0) + (board.results?.[node.id]?.status === 'failed' ? 60 : 0) : 0);
   const takes = node => board.nodes.filter(row => row.id !== node.id && !asideIds.has(row.id) && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   // A cut told as a montage is a joining card titled as the cut ("C3 …"): it stands in the cut's column, and the shots it
   // joins ("C3-1", "C3-2" …) stand in a montage group of their own, apart from the main flow.
@@ -672,7 +672,14 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           const together = row => next.groups.some(group => group.nodeIds.includes(row.id) && group.nodeIds.includes(earlier.id)) ? 0 : 1, far = row => Math.hypot(row.x - earlier.x, row.y - earlier.y);
           const main = next.nodes.filter(row => row.id !== earlier.id && row.kind === earlier.kind && (row.mode || '') === (earlier.mode || '') && (row.at ?? null) === (earlier.at ?? null) && ['done', 'failed'].includes(next.results[row.id]?.status) && !next.results[row.id].earlier && fed(row.id) === fed(earlier.id)).sort((one, two) => together(one) - together(two) || far(one) - far(two))[0];
           if (!main) throw step(index, 'the card this was a take of is no longer there, or is being made.');
-          const now = next.results[main.id]; next.results[main.id] = { ...old }; delete next.results[main.id].earlier; next.results[earlier.id] = { ...now, earlier: true }; }
+          const now = next.results[main.id]; next.results[main.id] = { ...old }; delete next.results[main.id].earlier;
+          // The person chose it: it is in use as passed, whatever was measured or judged of it before.
+          if (op.by === 'person') next.results[main.id].check = { ...(old.check?.sees ? { sees: old.check.sees } : {}), ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 골라서 씀.' : 'Chosen by the person.'), 300), by: 'person', at: stamp() };
+          // What the card held is kept as an earlier take only when there is something in it: a remake that failed or was
+          // stopped holds nothing, and its card goes.
+          if (now?.status === 'done') next.results[earlier.id] = { ...now, earlier: true };
+          else { delete next.results[earlier.id]; next.nodes = next.nodes.filter(item => item.id !== earlier.id); next.wires = next.wires.filter(wire => wire.from !== earlier.id && wire.to !== earlier.id); for (const group of next.groups) group.nodeIds = group.nodeIds.filter(id => id !== earlier.id); }
+          if (['shorts', 'drama'].includes(next.preset?.id)) arrangeCanvasShorts(next); }
         else if (op.op === 'group') { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => find(index, key).id); if (nodeIds.length < 2) throw step(index, 'a group holds at least two cards.'); next.groups.push({ id: randomUUID(), name: words(op.name, 120), nodeIds }); }
         // What whoever looked at a made card found: fine, or what is off. It stays with what the card made.
         else if (op.op === 'check') { const node = find(index, op.id), result = next.results[node.id]; if (result?.status === 'done') { const sees = words(op.sees, 700).trim() || result.check?.sees || ''; const measured = canvasMeasuredFault(result); const overrule = measured && op.ok !== false ? words(op.overrule, 200).trim() : ''; result.check = { ok: op.ok !== false && (!measured || Boolean(overrule)), note: measured && op.ok !== false ? words(overrule ? `${op.note || ''} (${measured} Overruled: ${overrule})` : `${measured} ${op.note || ''}`, 300) : words(op.note, 300), ...(sees ? { sees } : {}), at: stamp() }; } }
