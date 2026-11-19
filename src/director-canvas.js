@@ -177,7 +177,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function freeSpot(x, y, w, h, skip) { const hit = () => [...geom.entries()].find(([id, box]) => id !== skip && x < box.x + box.w + GAP && x + w + GAP > box.x && y < box.y + box.h + GAP && y + h + GAP > box.y);
     for (let tries = 0; tries < 200; tries++) { const found = hit(); if (!found) break; y = found[1].y + found[1].h + GAP; } return [Math.round(x), Math.round(y)]; }
   function applyView() { const host = layer(); if (!host) return; host.style.transform = `translate(${s.view.x}px,${s.view.y}px) scale(${s.view.k})`; host.style.setProperty('--dc-unzoom', String(Math.min(3, 1 / (s.view.k || 1)))); host.dataset.dcFar = s.view.k < 0.6 ? '1' : '0'; viewport().style.backgroundPosition = `${s.view.x}px ${s.view.y}px`; viewport().style.backgroundSize = `${24 * s.view.k}px ${24 * s.view.k}px`; place(); paintTop(); }
-  function zoomAt(factor, point) { if (s.dotOpen) { s.dotOpen = ''; paintGroups(); } const rect = viewport().getBoundingClientRect(), at = point || [rect.width / ui() / 2, rect.height / ui() / 2], k = Math.min(3, Math.max(.1, s.view.k * factor));
+  function zoomAt(factor, point) { if (s.dotOpen) closeDots(); const rect = viewport().getBoundingClientRect(), at = point || [rect.width / ui() / 2, rect.height / ui() / 2], k = Math.min(3, Math.max(.1, s.view.k * factor));
     s.view = { k, x: at[0] - (at[0] - s.view.x) * (k / s.view.k), y: at[1] - (at[1] - s.view.y) * (k / s.view.k) }; applyView(); }
   function fit() { const boxes = [...geom.values()], rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui();
     if (!boxes.length) { s.view = { x: 80, y: 80, k: 1 }; return applyView(); }
@@ -379,19 +379,28 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // opens into "take the approval back". Only one stage waits at a time (an approved stage that changed becomes the one).
   function stageTag(group) { const rows = steps(), at = rows.findIndex(row => row.group?.id === group.id); if (at < 0) return '';
     const row = rows[at], kind = row.done ? 'done' : row.current ? (group.approved?.changed ? 'changed' : 'wait') : 'later'; if (kind === 'later') return '';
-    const open = s.dotOpen === group.id, label = row.key === 'voices' ? tr(kind === 'done' ? 'stageTag_voicesDone' : 'stageTag_voices') : tr('stageTag_' + kind);
+    const label = row.key === 'voices' ? tr(kind === 'done' ? 'stageTag_voicesDone' : 'stageTag_voices') : tr('stageTag_' + kind);
     const acts = kind === 'done' ? (group.approved ? button('group-unapprove', tr('groupUnapprove'), { value: group.id, cls: 'dc-gtag-go dc-gtag-undo' }) : '')
       : row.key === 'voices' ? `<span class="dc-gtag-hint">${esc(tr('stageTagVoicesHint'))}</span>`
       : `${button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gtag-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-gtag-go' })}${row.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-gtag-go' }) : ''}`;
-    return `<div class="dc-gtag is-${kind}${open ? ' is-open' : ''}${open && Date.now() - (s.dotAt || 0) < 400 ? ' is-opening' : ''}"><button type="button" class="dc-gtag-dot" data-dc-action="stage-dot" data-value="${esc(group.id)}" aria-expanded="${open}" aria-label="${esc(label)}" title="${esc(label)}"></button>${open ? `<div class="dc-gtag-panel"><span class="dc-gtag-label">${esc(label)}</span>${acts}</div>` : ''}</div>`; }
+    // (Drawn closed always; setDots opens the one that is open, so a repaint that changes nothing else leaves the pill as it is.)
+    return `<div class="dc-gtag is-${kind}" data-dc-gtag="${esc(group.id)}"><div class="dc-gtag-pill"><button type="button" class="dc-gtag-dot" data-dc-action="stage-dot" data-value="${esc(group.id)}" aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}"></button><div class="dc-gtag-panel" inert><span class="dc-gtag-label">${esc(label)}</span>${acts}</div></div></div>`; }
+  // The dot opens by growing into a pill as wide as its buttons (the buttons fade in once it has room), and closes the other way
+  // round; the pill is measured, as a width cannot be eased to "as wide as it needs". A repaint keeps an open pill open, at once.
+  function setDots(instant = false) { for (const tag of host?.querySelectorAll('[data-dc-gtag]') || []) { const open = tag.dataset.dcGtag === s.dotOpen, pill = tag.querySelector('.dc-gtag-pill'), panel = tag.querySelector('.dc-gtag-panel'), dot = tag.querySelector('.dc-gtag-dot');
+      if (instant) tag.classList.add('is-still'); tag.classList.toggle('is-open', open); dot?.setAttribute('aria-expanded', String(open)); if (panel) panel.inert = !open;
+      if (pill) pill.style.width = open && panel ? `${Math.ceil(panel.scrollWidth + 30)}px` : '';
+      if (instant) requestAnimationFrame(() => requestAnimationFrame(() => tag.classList.remove('is-still'))); } }
+  function closeDots() { s.dotOpen = ''; setDots(); }
   function paintGroups() { const holder = host?.querySelector('[data-dc-groups]'); if (!holder) return;
-    holder.innerHTML = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean);
+    // Drawn again only when something in it changed: a pill opening or closing is left to finish its movement.
+    const html = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean);
       if (group.folded) { const rows = group.nodeIds.map(byId).filter(Boolean); if (!rows.length) return '';
         return `<div class="dc-group is-folded" data-dc-group="${esc(group.id)}" style="left:${Math.min(...rows.map(row => row.x))}px;top:${Math.min(...rows.map(row => row.y))}px">${stageTag(group)}<span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span><span class="dc-group-count">${esc(tr('groupCount', { count: rows.length }))}</span>${button('group-fold', tr('groupOpen'), { value: group.id, cls: 'dc-ghost' })}</div>`; }
       if (!boxes.length) return '';
       // A stage group's header holds its buttons on one row: the box is at least as wide as that row.
       const left = Math.min(...boxes.map(box => box.x)) - 22, right = Math.max(...boxes.map(box => box.x + box.w)) + 22, top = Math.min(...boxes.map(box => box.y)) - 46, bottom = Math.max(...boxes.map(box => box.y + box.h)) + 22;
-      return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px">${stageTag(group)}<div class="dc-group-head"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span>${button('group-fold', tr('groupFold'), { value: group.id, cls: 'dc-group-fold' })}</div></div>`; }).join(''); }
+      return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px">${stageTag(group)}<div class="dc-group-head"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span>${button('group-fold', tr('groupFold'), { value: group.id, cls: 'dc-group-fold' })}</div></div>`; }).join(''); if (html === holder.dcHtml) return; holder.innerHTML = html; holder.dcHtml = html; if (s.dotOpen) setDots(true); }
   // A stage of a preset's work (its direction; the pictures made for it) is approved by the person as a whole, or changed
   // within itself: approving goes on to the next stage; a change asked for there touches that group alone.
   const STAGE_GROUP = /^(?:연출|Direction|생성된 장소|Made here)$/;
@@ -804,8 +813,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const centre = () => { const rect = viewport().getBoundingClientRect(); return toCanvas(rect.left + rect.width / 2 - 180 * ui(), rect.top + rect.height / 2 - 160 * ui()); };
 
   async function action(name, value, target) {
-    if (name === 'stage-dot') { s.dotOpen = s.dotOpen === value ? '' : value; s.dotAt = Date.now(); return paintGroups(); }
-    if (s.dotOpen && /^group-/.test(name)) { s.dotOpen = ''; paintGroups(); }
+    if (name === 'stage-dot') { s.dotOpen = s.dotOpen === value ? '' : value; return setDots(); }
+    if (s.dotOpen && /^group-/.test(name)) closeDots();
     // The list is read again each time it is opened: a canvas may have been made somewhere else.
     const loadTrash = () => request('/api/canvas/trash').then(data => { s.trash = data.items || []; topKey = ''; paintTop(); }, () => {});
     if (name === 'boards') { s.boardsOpen = !s.boardsOpen; s.trashOpen = false; s.purging = null; s.menu = null; topKey = ''; paint(); if (s.boardsOpen) { void request('/api/canvas/boards').then(data => { s.boards = data.items || []; topKey = ''; paintTop(); }, () => {}); void loadTrash(); } return; }
@@ -998,7 +1007,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function down(event) {
     if (event.button !== 0 || !s.board || event.target.closest('[data-dc-overlay]')) return;
     const target = event.target, port = target.closest('[data-dc-port]'), card = target.closest('.dc-node'), wire = target.closest('[data-dc-wire]'), frame = target.closest('[data-dc-group]'), start = [event.clientX, event.clientY];
-    if (s.dotOpen && !target.closest('.dc-gtag')) { s.dotOpen = ''; paintGroups(); }
+    if (s.dotOpen && !target.closest('.dc-gtag')) closeDots();
     const closing = s.menu || s.boardsOpen; s.menu = null; s.boardsOpen = false; topKey = '';
     const moving = () => ({ kind: 'move', start, moved: false, origin: new Map([...s.picked].map(id => [id, [byId(id).x, byId(id).y]])) });
     if (port && card) { event.preventDefault(); s.drag = { kind: 'wire', from: card.dataset.id, side: port.dataset.dcPort, at: toCanvas(...start), start, moved: false }; }
@@ -1046,7 +1055,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     openMenu(local(event.clientX, event.clientY), toCanvas(event.clientX, event.clientY)); }
   function keys(event) { if (!host || !s.board) return; const typing = event.target.closest?.('textarea,input,select,[contenteditable="true"]'), mod = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
     // While a face is seen large: arrows go through the faces, Escape puts it away; nothing else on the canvas moves.
-    if (s.dotOpen && event.key === 'Escape') { event.preventDefault(); s.dotOpen = ''; return void paintGroups(); }
+    if (s.dotOpen && event.key === 'Escape') { event.preventDefault(); return void closeDots(); }
     if (s.look) { if (event.key === 'Escape') { event.preventDefault(); return void action('cast-look-close', ''); } if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); return void action('cast-look-move', event.key === 'ArrowLeft' ? '-1' : '1'); } return; }
     // The space bar plays and pauses the song, wherever the canvas is looking.
     if (key === ' ' && !typing && !mod && !event.target.closest?.('button')) { const node = activeSong(); if (node) { event.preventDefault(); return void action('song-play', node.id); } }
