@@ -189,7 +189,8 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
     else if (step.op === 'aside' && typeof step.cut === 'string' && /^C?\d{1,3}[a-z]?$/i.test(step.cut.trim())) ops.push({ op: 'aside', cut: step.cut.trim() });
     else if (step.op === 'line' && card(step.id) && Number.isInteger(step.index) && Number.isFinite(step.from) && Number.isFinite(step.to)) ops.push({ op: 'line', id: step.id, index: step.index, from: step.from, to: step.to });
     // (A card this same request put down is the AI's own draft: taking it away again takes nothing from the person.)
-    else if (step.op === 'remove' && card(step.id)) { ops.push({ op: 'remove', id: step.id }); if (!fresh?.has(step.id)) risky.push({ op: 'remove', title: title(step.id) }); }
+    // An empty picture or video card (nothing made in it yet: a plan the AI put down) is a draft too, while it directs.
+    else if (step.op === 'remove' && card(step.id)) { ops.push({ op: 'remove', id: step.id }); const empty = directing && ['image', 'video'].includes(card(step.id).kind) && !board.results?.[step.id]; if (!fresh?.has(step.id) && !empty) risky.push({ op: 'remove', title: title(step.id) }); }
     else if (step.op === 'set' && plain(step.fields) && known(step.id)) {
       const node = card(step.id), wanted = fields(step.fields, ['x', 'y']); if (!Object.keys(wanted).length) continue;
       if (node) { changed.push({ id: node.id, was: Object.fromEntries(Object.keys(wanted).map(key => [key, node[key] ?? null])) }); if (!pointed.has(node.id) && !directing) risky.push({ op: 'set', title: title(node.id) }); }

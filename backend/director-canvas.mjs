@@ -553,6 +553,10 @@ export function arrangeCanvasSongs(board) {
     // What a card held before it was made again stands just below it and moves with it.
     const takes = node => board.nodes.filter(row => row.id !== node.id && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y);
     for (const id of [...mine]) for (const row of takes(find(id))) mine.add(row.id);
+    // On a music video laid out by its preset, what stands left of the song is set in columns, each kind together: the
+    // direction (idea, cut list, Look), the songs not chosen, the singer, then the places two abreast — not all in one
+    // column running far down the canvas, inside the frame of a group that holds only some of it.
+    if (board.preset?.id === 'mv') arrangeMvShared(board, board.nodes.filter(node => !mine.has(node.id) && !earlier(node)));
     const others = board.nodes.filter(node => !mine.has(node.id)), left = others.length ? Math.max(...others.map(node => node.x + node.w)) + 200 : song.x, top = others.length ? Math.min(...others.map(node => node.y)) : song.y;
     const place = (node, x, y) => { const moved = takes(node), dx = Math.round(x) - node.x, dy = Math.round(y) - node.y; node.x += dx; node.y += dy; for (const row of moved) { row.x += dx; row.y += dy; } };
     song.w = plan.width; place(song, left, top);
@@ -568,6 +572,16 @@ export function arrangeCanvasSongs(board) {
     for (const group of board.groups || []) group.nodeIds = group.nodeIds.filter(id => !mine.has(id)); board.groups = (board.groups || []).filter(group => group.nodeIds.length > 1);
     joins.forEach((node, index) => place(node, song.x + song.w + 160, song.y + index * (cardHeight(node) + 60)));
   }
+}
+function arrangeMvShared(board, shared) {
+  const DIRECTION = /^(?:연출|Direction)$/, inGroup = (node, test) => (board.groups || []).some(group => test.test(group.name || '') && group.nodeIds.includes(node.id));
+  const direction = shared.filter(node => inGroup(node, DIRECTION) || node.kind === 'text'), songs = shared.filter(node => node.kind === 'audio' && !direction.includes(node));
+  const people = shared.filter(node => node.kind === 'character'), places = shared.filter(node => node.kind === 'image' && !direction.includes(node)), rest = shared.filter(node => ![...direction, ...songs, ...people, ...places].includes(node));
+  const top = 0, gap = 50; let x = 0;
+  const column = nodes => { if (!nodes.length) return; let y = top, wide = 0; for (const node of nodes) { node.x = x; node.y = y; y += cardHeight(node) + gap; wide = Math.max(wide, node.w || 300); } x += wide + 120; };
+  column(direction); column(songs); column([...people, ...rest]);
+  // The places two abreast, in the order they were put down.
+  places.forEach((node, index) => { const col = index % 2, row = Math.floor(index / 2), w = Math.max(...places.map(item => item.w || 360)); node.x = x + col * (w + 40); node.y = top + places.slice(0, row * 2).filter((item, at) => at % 2 === col).reduce((sum, item) => sum + cardHeight(item) + gap, 0); });
 }
 function clearSpot(nodes, x, y, w, h, gap = 36) {
   for (let tries = 0; tries < 400; tries++) { const hit = nodes.find(node => x < node.x + node.w + gap && x + w + gap > node.x && y < node.y + cardHeight(node) + gap && y + h + gap > node.y); if (!hit) break; y = hit.y + cardHeight(hit) + gap; }
