@@ -14,6 +14,7 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-wires { position:absolute; left:0; top:0; width:1px; height:1px; overflow:visible; pointer-events:none; }
 .dc-wire { stroke:var(--dc-soft); stroke-width:1.5; opacity:.55; }
 .dc-wire.is-faint { opacity:.16; }
+.dc-wire.is-far { opacity:.05; }
 .dc-wire.is-hot { stroke:var(--dc-accent); opacity:1; stroke-width:2; }
 .dc-wire.is-picked { stroke-width:3; }
 .dc-wire.is-drawing { stroke:var(--dc-accent); stroke-dasharray:6 6; opacity:1; }

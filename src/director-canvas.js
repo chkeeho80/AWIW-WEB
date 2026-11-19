@@ -513,7 +513,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const far = wire => { const a = geom.get(wire.from), b = geom.get(wire.to); return s.board.preset?.id === 'mv' && Math.abs(b.y - (a.y + a.h)) > 900; };
     const lines = s.board.wires.filter(wire => geom.has(wire.from) && geom.has(wire.to)).map(wire => { const hot = wire.id === s.wire || s.picked.has(wire.from) || s.picked.has(wire.to); if (!hot && inRows(wire)) return '';
       const down = drop(wire), d = down || stack(wire) || curve(outOf(wire.from), into(wire.to));
-      return `<path class="dc-wire-hit" data-dc-wire="${esc(wire.id)}" d="${d}"/><path class="dc-wire${hot ? ' is-hot' : ''}${wire.id === s.wire ? ' is-picked' : ''}${!hot && !down && (fan.get(wire.from) >= 4 || far(wire)) ? ' is-faint' : ''}" d="${d}"/>`; });
+      return `<path class="dc-wire-hit" data-dc-wire="${esc(wire.id)}" d="${d}"/><path class="dc-wire${hot ? ' is-hot' : ''}${wire.id === s.wire ? ' is-picked' : ''}${!hot && !down && far(wire) ? ' is-far' : !hot && !down && fan.get(wire.from) >= 4 ? ' is-faint' : ''}" d="${d}"/>`; });
     if (s.drag?.kind === 'wire' && geom.has(s.drag.from)) lines.push(`<path class="dc-wire is-drawing" d="${s.drag.side === 'out' ? curve(outOf(s.drag.from), s.drag.at) : curve(s.drag.at, into(s.drag.from))}"/>`);
     svg.innerHTML = lines.join(''); }
 
