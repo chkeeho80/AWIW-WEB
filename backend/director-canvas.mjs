@@ -923,8 +923,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const mask = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="black"/><rect x="0" y="0" width="${left + seam}" height="${H}" fill="white"/><rect x="${left + inner - seam}" y="0" width="${W - left - inner + seam}" height="${H}" fill="white"/></svg>`)).png().toBuffer();
       // (The reference edit keeps what stands in the sides — the blurred stretch came back blurred — so the sides are drawn by
       // the inpainting model, which draws them anew from what is around them.)
-      // (The inpainting sometimes leaves a side plain white: such a side is drawn again, up to twice more.)
-      const blank = async made => { for (const [x, w] of [[0, left], [left + inner, W - left - inner]]) { if (w < 8) continue; const side = await sharp(made).resize(W, H, { fit: 'fill' }).extract({ left: x, top: 0, width: w, height: H }).stats(); if (side.channels.slice(0, 3).every(row => row.mean > 228 && row.stdev < 14)) return true; } return false; };
+      // (The inpainting sometimes leaves a side plain white, or its outer edge: such a side is drawn again, up to twice more.)
+      const blank = async made => { for (const [x, w] of [[0, Math.min(left, 160)], [W - Math.min(W - left - inner, 160), Math.min(W - left - inner, 160)]]) { if (w < 8) continue; const side = await sharp(made).resize(W, H, { fit: 'fill' }).extract({ left: x, top: 0, width: w, height: H }).stats(); if (side.channels.slice(0, 3).every(row => row.mean > 228 && row.stdev < 14)) return true; } return false; };
       // (A side drawn again starts from the picture mirrored out to the sides rather than a blur: the model then has walls and
       // floor to go on from.)
       const mirrored = await sharp(middle).extend({ left, right: W - left - inner, top: 0, bottom: 0, extendWith: 'mirror' }).blur(6).png().toBuffer().catch(() => canvas);
