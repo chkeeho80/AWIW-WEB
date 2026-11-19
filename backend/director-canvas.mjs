@@ -925,7 +925,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       // the inpainting model, which draws them anew from what is around them.)
       // (The inpainting sometimes leaves a side plain white: such a side is drawn again, up to twice more.)
       const blank = async made => { for (const [x, w] of [[0, left], [left + inner, W - left - inner]]) { if (w < 8) continue; const side = await sharp(made).resize(W, H, { fit: 'fill' }).extract({ left: x, top: 0, width: w, height: H }).stats(); if (side.channels.slice(0, 3).every(row => row.mean > 228 && row.stdev < 14)) return true; } return false; };
-      for (let tries = 0; tries < 3; tries += 1) { wide = await placeEdit(env, canvas, mask, `${PLACE_WIDEN}${note ? ` The place: ${note}` : ''}`, 'native-inpaint'); if (!await blank(wide.bytes)) break; }
+      // (A side drawn again starts from the picture mirrored out to the sides rather than a blur: the model then has walls and
+      // floor to go on from.)
+      const mirrored = await sharp(middle).extend({ left, right: W - left - inner, top: 0, bottom: 0, extendWith: 'mirror' }).blur(6).png().toBuffer().catch(() => canvas);
+      for (let tries = 0; tries < 3; tries += 1) { wide = await placeEdit(env, tries ? await sharp(mirrored).composite([{ input: middle, left, top: 0 }]).png().toBuffer() : canvas, mask, `${PLACE_WIDEN}${note ? ` The place: ${note}` : ''}`, 'native-inpaint'); if (!await blank(wide.bytes)) break; }
       source = assetId; }
     else if (meta.width < W * 0.9) wide = await placeEdit(env, await sharp(bytes).resize({ width: W, height: Math.round(W / ratio), kernel: 'lanczos3' }).removeAlpha().png().toBuffer(), null, PLACE_SHARP);
     const size = await sharp(wide.bytes).metadata(), pw = Math.round(size.height * 9 / 16), names = korean ? ['왼쪽', '가운데', '오른쪽'] : ['left', 'middle', 'right'], tall = [];
