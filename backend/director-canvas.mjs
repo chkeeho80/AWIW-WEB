@@ -579,7 +579,8 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
           ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}), ...(result?.flicker > FLICKER ? { flickers: 'measured: the brightness of a large part of the picture goes up and down from frame to frame' } : {}),
           ...(result?.face ? { faceLikeness: Number.isFinite(result.face.score) ? `${result.face.score} (0–1 against the character's ${faceAgainst(result.face)}; ${faceBarSaid(result.face)})` : 'no face found' } : {}),
           ...(result?.sound ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}) }) }; }),
-    groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds, ...(group.approved ? { approvedByThePerson: group.approved.key === canvasGroupKey(board, group) ? 'yes — go on from it; change it only when the person asks' : 'it was, but it has changed since: ask the person to approve it again' } : {}) })) };
+    groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds, ...(group.approved ? { approvedByThePerson: group.approved.key === canvasGroupKey(board, group) ? 'yes — go on from it; change it only when the person asks' : 'it was, but it has changed since: ask the person to approve it again' } : {}) })),
+    ...(plain(board.stages) && Object.keys(board.stages).length ? { stagesApprovedByThePerson: Object.fromEntries(Object.entries(board.stages).map(([name, approved]) => [name, approved.key === canvasGroupKey(board, { nodeIds: approved.nodeIds || [] }) ? 'yes — go on from it' : 'it was, but it has changed since: ask the person to approve it again'])) } : {}) };
 }
 
 export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
@@ -596,7 +597,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   const persist = async board => { const file = join(boardRoot, board.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(board), { mode: 0o600 }); await rename(temp, file); };
   // One change at a time per canvas.
   const born = Date.now();
-  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const next = clone(owned(id)); await change(next); canvasFaceSmall(next); for (const group of next.groups || []) if (group.approved) { if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = stamp(); await persist(next); boards.set(id, next); return next; });
+  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const next = clone(owned(id)); await change(next); canvasFaceSmall(next); for (const group of [...(next.groups || []), ...Object.values(plain(next.stages) ? next.stages : {}).map(approved => ({ nodeIds: approved.nodeIds || [], approved }))]) if (group.approved) { if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = stamp(); await persist(next); boards.set(id, next); return next; });
     locks.set(id, run); return run; };
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
@@ -1998,7 +1999,13 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // The person approves a group as it is now (or takes the approval back): it is noted with what the group held, and holds
     // while that stays the same.
     if (id && action === 'approve' && method === 'POST') { let approved = null;
-      await update(id, next => { const group = (next.groups || []).find(row => row.id === body?.groupId); if (!group) throw fail(404, 'That group is not on this canvas.');
+      await update(id, next => {
+        // A stage whose cards stand in no group of their own (a short's cut pictures, each in its cut's column) is approved as
+        // the cards it holds now: "stage:<name>" with their ids.
+        const stage = /^stage:(pictures)$/.exec(String(body?.groupId || ''))?.[1];
+        if (stage) { const nodeIds = (Array.isArray(body?.nodeIds) ? body.nodeIds : []).filter(key => next.nodes.some(node => node.id === key)).slice(0, 200); if (!nodeIds.length && body?.approve !== false) throw fail(400, 'Nothing to approve in that stage.');
+          next.stages = { ...(plain(next.stages) ? next.stages : {}) }; if (body?.approve === false) delete next.stages[stage]; else next.stages[stage] = { key: canvasGroupKey(next, { nodeIds }), at: stamp(), nodeIds }; approved = next.stages[stage] || null; return; }
+        const group = (next.groups || []).find(row => row.id === body?.groupId); if (!group) throw fail(404, 'That group is not on this canvas.');
         if (body?.approve === false) delete group.approved; else group.approved = { key: canvasGroupKey(next, group), at: stamp() }; approved = group.approved || null; });
       return { data: { approved } }; }
     // What the app measures in a made video, asked for by hand: whose mouth moves at each line. "from" names the card whose

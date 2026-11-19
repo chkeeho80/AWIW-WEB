@@ -402,7 +402,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // Each stage is done, current or to come; only the current one has its buttons. A stage is pointed to by its group:
   // choosing it brings that group into view, and the cards it asks to approve are marked there.
   const STEP_GROUPS = { direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: /^(?:생성된 장소|Made here)$/ };
-  const stepGroup = key => STEP_GROUPS[key] ? (s.board?.groups || []).find(group => STEP_GROUPS[key].test(group.name || '')) : null;
+  // A short's cut pictures stand each in its own cut's column, in no group of their own: their stage is approved as the
+  // pictures it holds now ("stage:pictures"), noted on the board.
+  const stagePictures = () => { if (s.board?.preset?.id !== 'shorts') return null;
+    const ids = [...new Set(s.board.nodes.filter(node => node.kind === 'video' && node.mode !== 'join' && /^C\d/.test(node.title || '') && !result(node)?.earlier).flatMap(cut => s.board.wires.filter(wire => wire.to === cut.id).map(wire => byId(wire.from)).filter(node => node?.kind === 'image' && !result(node)?.earlier && /^C\d/.test(node.title || '')).map(node => node.id)))];
+    return ids.length ? { id: 'stage:pictures', name: tr('stagePicturesName'), nodeIds: ids, approved: s.board.stages?.pictures || null, virtual: true } : null; };
+  const stepGroup = key => !STEP_GROUPS[key] ? null : (s.board?.groups || []).find(group => STEP_GROUPS[key].test(group.name || '')) || (key === 'pictures' ? stagePictures() : null);
+  const findGroup = id => (s.board?.groups || []).find(row => row.id === id) || (id === 'stage:pictures' ? stagePictures() : null);
   // Each preset's stages: the common ones (direction, voices, base pictures, videos, joining) and its own — a music video
   // begins with its song, a film with its faces. A stage with a group waits for the person's approval there; the others
   // are done when what they make is made, and choosing them brings their cards into view.
@@ -601,7 +607,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function paintAsking() { const busy = new Set(s.asks.running.flatMap(item => item.cardIds)); for (const [id, el] of els) el.classList.toggle('is-asking', busy.has(id)); }
   async function sendAsk(words, use, symptoms) { const open = s.ai, area = host.querySelector('[data-dc-ai-text]'), text = (words ?? area?.value ?? '').trim(), provider = aiProvider(), model = aiModel(provider), depth = aiDepth(provider, model); if (!open || !text || !provider) return;
     await flush(); // the AI reads the canvas as it is saved
-    const data = await request(base() + '/ask', { text, cardIds: open.cardIds.filter(byId), ...(open.at && !open.cardIds.length ? { at: { x: Math.round(open.at[0]), y: Math.round(open.at[1]) } } : {}), ...(use ? { use } : {}), ...(symptoms?.length ? { symptoms } : {}), ...(open.preset && !words ? { preset: open.preset, options: open.options } : {}), ...(open.group ? { group: open.group } : {}), provider: provider.id, model: model?.id, reasoning: depth?.id });
+    const data = await request(base() + '/ask', { text, cardIds: open.cardIds.filter(byId), ...(open.at && !open.cardIds.length ? { at: { x: Math.round(open.at[0]), y: Math.round(open.at[1]) } } : {}), ...(use ? { use } : {}), ...(symptoms?.length ? { symptoms } : {}), ...(open.preset && !words ? { preset: open.preset, options: open.options } : {}), ...(open.group ? { group: open.group, ...(open.groupIds ? { nodeIds: open.groupIds, groupName: open.groupName } : {}) } : {}), provider: provider.id, model: model?.id, reasoning: depth?.id });
     if (open.preset && !words) { open.preset = ''; ai.formKey = ''; ai.laying = data.ask.id; } // the preset goes with the first request; the box then goes on as an ordinary one
     if (!words && area?.isConnected) { area.value = ''; open.text = ''; } s.asks.running.push(data.ask); ai.key = ''; paintAi(); paintAsking(); placeAi(); schedule(true); }
   // The box stands where it does not hide what it brings: under the cards it is about (in place of the making box; new
@@ -824,22 +830,23 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'step-go') { const group = stepGroup(value), ids = group ? group.nodeIds : steps().find(row => row.key === value)?.ids || []; const boxes = ids.map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return;
       const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w)), bottom = Math.max(...boxes.map(box => box.y + box.h));
       s.view.k = Math.max(0.2, Math.min(1, Math.min((width - 120) / (right - left), (height - 200) / (bottom - top)))); s.view.x = width / 2 - (left + right) / 2 * s.view.k; s.view.y = 70 + (height - 70) / 2 - (top + bottom) / 2 * s.view.k; applyView(); return paint(); }
-    if (name === 'group-approve') { const group = s.board.groups.find(row => row.id === value); if (!group) return;
+    if (name === 'group-approve') { const group = findGroup(value); if (!group) return;
       // The AI that goes on is the one chosen in the AI box, or else the one that did this canvas's last request (the box
       // may never have been opened in this window, and then nothing was chosen).
       const provider = aiProvider(), model = provider && aiModel(provider), depth = provider && aiDepth(provider, model), last = [...(s.asks?.running || []), ...(s.asks?.items || [])].filter(row => row?.provider).at(-1);
       const who = provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) };
-      await flush(); const made = await request(base() + '/approve', { groupId: group.id }); group.approved = made.approved; paint();
+      await flush(); const made = await request(base() + '/approve', { groupId: group.id, ...(group.virtual ? { nodeIds: group.nodeIds } : {}) }); if (group.virtual) s.board.stages = { ...(s.board.stages || {}), pictures: made.approved }; else group.approved = made.approved; paint();
       const data = await request(base() + '/ask', { text: tr('approveAsk', { name: group.name }), cardIds: [], ...who });
       s.asks.running.push(data.ask); paintGroups(); paintAsking(); schedule(true); return; }
     // An approval taken back: the stage waits again; nothing made is touched, and what the AI went on to has its own cards.
-    if (name === 'group-unapprove') { const group = s.board.groups.find(row => row.id === value); if (!group || !doc().defaultView.confirm(tr('unapproveAsk', { name: group.name || '' }))) return;
-      await flush(); const made = await request(base() + '/approve', { groupId: group.id, approve: false }); if (made.approved) group.approved = made.approved; else delete group.approved; paint(); return; }
-    if (name === 'group-redo') { const group = s.board.groups.find(row => row.id === value); if (!group) return;
+    // (No confirm: approving again puts it back, and a confirm box does not show in every window.)
+    if (name === 'group-unapprove') { const group = findGroup(value); if (!group) return;
+      await flush(); const made = await request(base() + '/approve', { groupId: group.id, approve: false }); if (group.virtual) { const stages = { ...(s.board.stages || {}) }; delete stages.pictures; s.board.stages = stages; } else if (made.approved) group.approved = made.approved; else delete group.approved; paint(); return; }
+    if (name === 'group-redo') { const group = findGroup(value); if (!group) return;
       const provider = aiProvider(), model = provider && aiModel(provider), depth = provider && aiDepth(provider, model), last = [...(s.asks?.running || []), ...(s.asks?.items || [])].filter(row => row?.provider).at(-1);
       const who = provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) };
-      await flush(); const data = await request(base() + '/ask', { text: tr('redoAsk', { name: group.name }), cardIds: [], group: group.id, ...who }); s.asks.running.push(data.ask); paintAsking(); schedule(true); return; }
-    if (name === 'group-revise') { const group = s.board.groups.find(row => row.id === value); if (!group) return; openAi(group.nodeIds); s.ai.group = group.id; s.ai.groupName = group.name; return paint(); }
+      await flush(); const data = await request(base() + '/ask', { text: tr('redoAsk', { name: group.name }), cardIds: [], group: group.id, ...(group.virtual ? { nodeIds: group.nodeIds, groupName: group.name } : {}), ...who }); s.asks.running.push(data.ask); paintAsking(); schedule(true); return; }
+    if (name === 'group-revise') { const group = findGroup(value); if (!group) return; openAi(group.nodeIds); s.ai.group = group.id; s.ai.groupName = group.name; s.ai.groupIds = group.virtual ? group.nodeIds : null; return paint(); }
     if (name === 'group-fold') { const group = s.board.groups.find(row => row.id === value); if (!group) return; checkpoint(); if (group.folded) delete group.folded; else group.folded = true; touch(); return paint(true); }
     if (name === 'zoom-in' || name === 'zoom-out') return zoomAt(name === 'zoom-in' ? 1.25 : .8);
     if (name === 'undo') return undo();
