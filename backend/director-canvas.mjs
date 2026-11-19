@@ -923,7 +923,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const mask = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="black"/><rect x="0" y="0" width="${left + seam}" height="${H}" fill="white"/><rect x="${left + inner - seam}" y="0" width="${W - left - inner + seam}" height="${H}" fill="white"/></svg>`)).png().toBuffer();
       // (The reference edit keeps what stands in the sides — the blurred stretch came back blurred — so the sides are drawn by
       // the inpainting model, which draws them anew from what is around them.)
-      wide = await placeEdit(env, canvas, mask, `${PLACE_WIDEN}${note ? ` The place: ${note}` : ''}`, 'native-inpaint'); source = assetId; }
+      // (The inpainting sometimes leaves a side plain white: such a side is drawn again, up to twice more.)
+      const blank = async made => { for (const [x, w] of [[0, left], [left + inner, W - left - inner]]) { if (w < 8) continue; const side = await sharp(made).resize(W, H, { fit: 'fill' }).extract({ left: x, top: 0, width: w, height: H }).stats(); if (side.channels.slice(0, 3).every(row => row.mean > 228 && row.stdev < 14)) return true; } return false; };
+      for (let tries = 0; tries < 3; tries += 1) { wide = await placeEdit(env, canvas, mask, `${PLACE_WIDEN}${note ? ` The place: ${note}` : ''}`, 'native-inpaint'); if (!await blank(wide.bytes)) break; }
+      source = assetId; }
     else if (meta.width < W * 0.9) wide = await placeEdit(env, await sharp(bytes).resize({ width: W, height: Math.round(W / ratio), kernel: 'lanczos3' }).removeAlpha().png().toBuffer(), null, PLACE_SHARP);
     const size = await sharp(wide.bytes).metadata(), pw = Math.round(size.height * 9 / 16), names = korean ? ['왼쪽', '가운데', '오른쪽'] : ['left', 'middle', 'right'], tall = [];
     for (const [index, centre] of [0.2, 0.5, 0.8].entries()) { const x = Math.max(0, Math.min(size.width - pw, Math.round(centre * size.width - pw / 2)));
