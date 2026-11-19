@@ -463,3 +463,21 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-songrow-head span:last-child { margin-left:auto; }
 .dc-songrow .dc-song-line.is-still { cursor:pointer; }
 .dc-songrow .dc-song-line.is-still::before, .dc-songrow .dc-song-line.is-still::after { display:none; }
+
+/* The rows of a music video's song, fixed at the left of the canvas: small, so the canvas stays the thing looked at. */
+.dc-rownav { position:absolute; z-index:6; left:12px; top:118px; max-height:calc(100% - 200px); width:168px; overflow-y:auto; display:flex; flex-direction:column; gap:2px; padding:6px; border:1px solid var(--dc-line); border-radius:14px; background:color-mix(in srgb, var(--dc-panel) 88%, transparent); backdrop-filter:blur(6px); }
+.dc-rownav[hidden] { display:none; }
+.dc-rownav.is-folded { width:auto; }
+.dc-rownav-fold { align-self:flex-end; border:0; background:none; color:var(--dc-soft); cursor:pointer; font-size:14px; padding:0 4px; line-height:16px; }
+.dc-rownav-row { display:flex; align-items:flex-start; gap:8px; padding:5px 6px; border:0; border-radius:9px; background:none; color:var(--dc-ink); font:inherit; font-size:11.5px; text-align:left; cursor:pointer; }
+.dc-rownav-row:hover { background:color-mix(in srgb, var(--dc-ink) 8%, transparent); }
+.dc-rownav-row.is-now { background:color-mix(in srgb, #ff5a4d 18%, transparent); }
+.dc-rownav-row b { flex:none; width:18px; height:18px; border-radius:50%; display:grid; place-items:center; font-size:10.5px; background:color-mix(in srgb, var(--dc-ink) 12%, transparent); }
+.dc-rownav-row.is-top b { background:none; }
+.dc-rownav-row span { display:flex; flex-direction:column; gap:1px; min-width:0; }
+.dc-rownav-row em { font-style:normal; text-transform:capitalize; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dc-rownav-row small { color:var(--dc-soft); font-size:10px; font-variant-numeric:tabular-nums; }
+.dc-rownav-row i { display:flex; flex-wrap:wrap; gap:2px; margin-top:2px; }
+.dc-rownav-row u { width:6px; height:6px; border-radius:50%; background:color-mix(in srgb, var(--dc-ink) 18%, transparent); }
+.dc-rownav-row u.is-picture { background:#d6a536; } .dc-rownav-row u.is-video { background:#4cc38a; } .dc-rownav-row u.is-off { background:#ff5a4d; }
+.dc-rownav-follow { display:flex; align-items:center; gap:5px; padding:6px 6px 2px; font-size:10.5px; color:var(--dc-soft); border-top:1px solid var(--dc-line); margin-top:4px; }
