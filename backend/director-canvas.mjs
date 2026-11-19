@@ -163,6 +163,8 @@ export function cleanCanvasLayout(body, files = {}) {
     if (!plain(row) || !ID.test(row.id || '') || seen.has(row.id) || !KINDS.has(row.kind)) continue; seen.add(row.id);
     // (A music card that is shown as its song's timeline is as wide as the song is long.)
     const node = { id: row.id, kind: row.kind, title: words(row.title, 120), x: Math.round(within(row.x, -1e6, 1e6, 0)), y: Math.round(within(row.y, -1e6, 1e6, 0)), w: Math.round(within(row.w, 180, row.kind === 'audio' && row.mode === 'music' ? 30000 : 1600, WIDTHS[row.kind] || 360)) };
+    // (How tall the card stood on the screen, as the screen measured it: the layout leaves that much room for it.)
+    if (Number.isFinite(row.mh) && row.mh >= 40 && row.mh <= 6000) node.mh = Math.round(row.mh);
     const sized = () => { if (Array.isArray(row.size) && row.size.length === 2 && row.size.every(part => Number.isInteger(part) && part > 0 && part < 20000)) node.size = [row.size[0], row.size[1]]; };
     // A card may hold a file put on the canvas, or something from the library.
     const held = () => { if (ID.test(row.fileId || '') && files[row.fileId]) node.fileId = row.fileId; else if (ID.test(row.assetId || '')) node.assetId = row.assetId; };
@@ -401,7 +403,7 @@ const SONG_STRIP = 250;
 const TEXT_TALL = 320;
 const textHeight = node => { const room = Math.max(120, (node.w || 300) - 28), lines = String(node.text || '').split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil([...line].reduce((px, ch) => px + (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u4e00-\u9fff]/.test(ch) ? 13 : 7.2), 0) / room)), 0);
   return Math.max(120, Math.min(TEXT_TALL, Math.ceil(24 + lines * 20.8))); };
-const cardHeight = node => node.kind === 'audio' && node.mode === 'music' && node.w > 600 ? 26 + SONG_STRIP : 26 + (node.kind === 'text' ? textHeight(node) : node.kind === 'audio' ? 112
+const cardHeight = node => node.mh && !(node.kind === 'audio' && node.mode === 'music' && node.w > 600) ? node.mh : node.kind === 'audio' && node.mode === 'music' && node.w > 600 ? 26 + SONG_STRIP : 26 + (node.kind === 'text' ? textHeight(node) : node.kind === 'audio' ? 112
   : Math.round(node.w * (node.size ? node.size[1] / node.size[0] : node.kind === 'character' ? 16 / 9 : (CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'])[1] / (CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'])[0])));
 // A canvas laid out by the Shorts preset keeps itself in columns, whatever is added, made again or put in between:
 // the shared cards (notes, Look, the person, places, voice, music) in one column on the left; then one column for every
@@ -434,7 +436,7 @@ export function arrangeCanvasShorts(board) {
   // Each line of notes under a picture (what it is about, what was seen in it, which pictures its faces came from) adds about
   // fifty more: cards with three of them overlapped the row below by forty.
   const notes = node => { const value = board.results?.[node.id]; return [node.intent, value?.check?.sees].filter(Boolean).length; };
-  const tall = node => cardHeight(node) + ({ image: 130, video: 70, character: 165, text: 40, audio: 20 }[node.kind] || 40) + (['image', 'video'].includes(node.kind) ? Math.max(0, notes(node) - 1) * 40 + (board.results?.[node.id]?.check?.note ? 22 + 19 * Math.ceil(String(board.results[node.id].check.note).length / 34) : 0) + (board.results?.[node.id]?.status === 'failed' ? 60 : 0) : 0);
+  const tall = node => node.mh ? node.mh + 20 : cardHeight(node) + ({ image: 130, video: 70, character: 165, text: 40, audio: 20 }[node.kind] || 40) + (['image', 'video'].includes(node.kind) ? Math.max(0, notes(node) - 1) * 40 + (board.results?.[node.id]?.check?.note ? 22 + 19 * Math.ceil(String(board.results[node.id].check.note).length / 34) : 0) + (board.results?.[node.id]?.status === 'failed' ? 60 : 0) : 0);
   const takes = node => board.nodes.filter(row => row.id !== node.id && !asideIds.has(row.id) && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   // A cut told as a montage is a joining card titled as the cut ("C3 …"): it stands in the cut's column, and the shots it
   // joins ("C3-1", "C3-2" …) stand in a montage group of their own, apart from the main flow.
@@ -566,7 +568,7 @@ export function arrangeCanvasSongs(board) {
     const place = (node, x, y) => { const moved = takes(node), dx = Math.round(x) - node.x, dy = Math.round(y) - node.y; node.x += dx; node.y += dy; for (const row of moved) { row.x += dx; row.y += dy; } };
     song.w = plan.width; place(song, left, top);
     // (A card on the timeline keeps room under its picture for its marks, and for what was found when it was looked at.)
-    const high = node => cardHeight(node) + 36 + (board.results?.[node.id]?.check?.note ? 30 : 0);
+    const high = node => node.mh ? node.mh + 20 : cardHeight(node) + 36 + (board.results?.[node.id]?.check?.note ? 30 : 0);
     const row1 = song.y + cardHeight(song) + 70, tall = pictures.filter(Boolean).reduce((most, node) => Math.max(most, high(node)), 0), head = tall ? tall + 50 : 0, put = (node, x, y) => { node.x = Math.round(x); node.y = Math.round(y); };
     // A column, top to bottom: the cut's picture, its video, and under them what either held before it was made again.
     const stacks = cuts.map((cut, index) => { const below = [...(pictures[index] ? takes(pictures[index]) : []), ...takes(cut), ...(spare.get(cutNo(cut)) || [])]; return { cut, picture: pictures[index], below, lane: plan.columns[index].lane, x: song.x + plan.columns[index].x, height: head + high(cut) + below.reduce((sum, row) => sum + high(row) + 40, 0) }; });
@@ -596,7 +598,7 @@ function arrangeSongRows(board, song, seconds, cuts, { pictures, joins, mine, ta
   const bandBottom = arrangeMvShared(board, board.nodes.filter(node => !mine.has(node.id) && !earlier(node)), width);
   const place = (node, x, y) => { const moved = takes(node), dx = Math.round(x) - node.x, dy = Math.round(y) - node.y; node.x += dx; node.y += dy; for (const held of moved) { held.x += dx; held.y += dy; } };
   song.w = width; place(song, 0, bandBottom + 160);
-  const high = node => cardHeight(node) + 36 + (board.results?.[node.id]?.check?.note ? 30 : 0), put = (node, x, y) => { node.x = Math.round(x); node.y = Math.round(y); };
+  const high = node => node.mh ? node.mh + 20 : cardHeight(node) + 36 + (board.results?.[node.id]?.check?.note ? 30 : 0), put = (node, x, y) => { node.x = Math.round(x); node.y = Math.round(y); };
   let y = song.y + cardHeight(song) + 160; const laid = [];
   for (const line of rows) {
     const top = y + SONG_ROWS.strip + 30, lanes = [], ends = [];

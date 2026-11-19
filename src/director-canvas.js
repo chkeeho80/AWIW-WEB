@@ -425,7 +425,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const [id, row] of players) if (!keep.has(id)) { row.audio.pause(); players.delete(id); }
     measure(); paintWires(); paintPlaying();
   }
-  function measure() { for (const node of s.board.nodes) { const el = els.get(node.id); if (el && !el.hidden) geom.set(node.id, { x: node.x, y: node.y, w: node.w, h: el.offsetHeight || 200 }); else geom.delete(node.id); } paintGroups(); paintSongRows(); }
+  function measure() { for (const node of s.board.nodes) { const el = els.get(node.id); if (el && !el.hidden) geom.set(node.id, { x: node.x, y: node.y, w: node.w, h: el.offsetHeight || 200 }); else geom.delete(node.id); } paintGroups(); paintSongRows(); keepHeights(); }
+  // A preset lays its cards out by how tall each stands: the screen tells it (a card's notes and marks make it taller than its
+  // picture), and when a card has grown or shrunk the layout is done again — so no card stands over the one under it.
+  let heightsAt = 0;
+  function keepHeights() { if (!s.board?.preset?.id || s.drag) return; let changed = false;
+    for (const node of s.board.nodes) { const box = geom.get(node.id); if (!box || !(box.h >= 40)) continue; if (Math.abs((node.mh || 0) - box.h) > 12) { node.mh = Math.round(box.h); changed = true; } }
+    if (!changed) return; touch(); if (Date.now() - heightsAt < 4000) return; heightsAt = Date.now();
+    setTimeout(() => { if (!s.board || s.drag) return; void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).catch(() => {}); }, 600); }
   // Where a stage group stands, on a tag just above its frame (it moves with the group and keeps its size whatever the zoom):
   // waiting for approval, changed since approved, approved, or to come. The bar above the canvas says the same, but nobody
   // new to the canvas could tell from a green frame alone what was asked of them.
