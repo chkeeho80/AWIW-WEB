@@ -399,26 +399,31 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-step-actions { display:flex; align-items:center; gap:6px; }
 .dc-step-actions .dc-btn { height:28px; padding:0 12px; font-size:12.5px; }
 .dc-node.is-stage-target { box-shadow:0 0 0 2px #3fa66b; }
-/* Where a stage group stands: a tag above its frame, kept at screen size whatever the zoom. */
-.dc-gtag { position:absolute; left:-2px; bottom:calc(100% + 8px); transform:scale(var(--dc-unzoom, 1)); transform-origin:left bottom; display:inline-flex; align-items:center; gap:8px; min-height:30px; padding:3px 6px 3px 10px; border-radius:16px; flex-wrap:wrap; row-gap:4px; font-size:12.5px; font-weight:650; white-space:nowrap; cursor:default; box-shadow:0 4px 14px rgb(0 0 0 / .25); width:max-content; max-width:calc(100% / var(--dc-unzoom, 1)); box-sizing:border-box; }
-.dc-gtag > * { flex:none; }
-.dc-gtag-dot { width:8px; height:8px; border-radius:50%; background:currentColor; flex:none; }
-.dc-gtag-hint { font-weight:500; opacity:.85; padding-right:6px; white-space:normal; }
-[data-dc-far="1"] .dc-gtag-hint { display:none; }
-.dc-gtag.is-wait, .dc-gtag.is-changed { background:#f5a524; color:#1d1400; }
-.dc-gtag.is-wait .dc-gtag-dot, .dc-gtag.is-changed .dc-gtag-dot { animation:dc-blink 1.4s ease-in-out infinite; }
-.dc-gtag.is-done { background:#2f8f5b; color:#fff; padding-right:12px; }
-.dc-gtag.is-later { background:var(--dc-panel); color:var(--dc-soft); border:1px solid var(--dc-line); padding-right:12px; }
-.dc-gtag .dc-btn.dc-gtag-go { height:24px; padding:0 12px; border-radius:999px; border:0; background:#1d1400; color:#ffd27a; font-size:12px; font-weight:700; }
+/* Where a stage group stands: a dot above its frame, kept at screen size whatever the zoom. The stage that waits hops now
+   and then; pressed, the dot opens into its buttons. */
+.dc-gtag { position:absolute; left:-2px; bottom:calc(100% + 10px); transform:scale(var(--dc-unzoom, 1)); transform-origin:left bottom; display:flex; align-items:center; gap:8px; width:max-content; font-size:12.5px; font-weight:650; white-space:nowrap; cursor:default; }
+.dc-gtag-dot { position:relative; width:20px; height:20px; padding:0; border:2px solid rgb(0 0 0 / .35); border-radius:50%; background:#f5a524; box-shadow:0 3px 10px rgb(0 0 0 / .35); cursor:pointer; flex:none; }
+.dc-gtag-dot::after { content:''; position:absolute; inset:-6px; border-radius:50%; border:2px solid #f5a524; opacity:0; }
+.dc-gtag.is-wait:not(.is-open) .dc-gtag-dot, .dc-gtag.is-changed:not(.is-open) .dc-gtag-dot { animation:dc-hop 2.6s ease-in-out infinite; }
+.dc-gtag.is-wait:not(.is-open) .dc-gtag-dot::after, .dc-gtag.is-changed:not(.is-open) .dc-gtag-dot::after { animation:dc-ring 2.6s ease-out infinite; }
+.dc-gtag.is-done .dc-gtag-dot { width:14px; height:14px; background:#2f8f5b; border-color:rgb(0 0 0 / .3); }
+.dc-gtag.is-done .dc-gtag-dot::after { border-color:#2f8f5b; }
+.dc-gtag-panel { display:inline-flex; align-items:center; gap:6px; padding:4px 6px 4px 12px; border-radius:18px; background:#f5a524; color:#1d1400; box-shadow:0 4px 14px rgb(0 0 0 / .3); transform-origin:left center; }
+.dc-gtag.is-opening .dc-gtag-panel { animation:dc-unfold .22s cubic-bezier(.2,.8,.3,1.2); }
+.dc-gtag.is-done .dc-gtag-panel { background:#2f8f5b; color:#fff; }
+.dc-gtag-label { padding-right:4px; }
+.dc-gtag-hint { font-weight:500; opacity:.85; padding-right:6px; }
+.dc-gtag .dc-btn.dc-gtag-go { height:26px; padding:0 12px; border-radius:999px; border:0; background:#1d1400; color:#ffd27a; font-size:12px; font-weight:700; }
 .dc-gtag .dc-btn.dc-gtag-go:hover { background:#000; color:#fff; }
-.dc-gtag-acts { display:inline-flex; flex-wrap:wrap; gap:4px; flex:0 1 auto !important; min-width:0; }
-.dc-group.is-folded .dc-gtag { bottom:calc(100% + 6px); }
-/* The approve button of the step that waits glows, so it is seen at once. */
-@keyframes dc-glow { 0%, 100% { box-shadow:0 0 0 0 rgb(245 165 36 / .0); } 50% { box-shadow:0 0 0 5px rgb(245 165 36 / .45), 0 0 18px 4px rgb(245 165 36 / .35); } }
-@keyframes dc-blink { 0%, 100% { opacity:1; } 50% { opacity:.25; } }
-@media (prefers-reduced-motion: reduce) { .dc-gtag-dot { animation:none !important; } }
 .dc-gtag.is-done .dc-btn.dc-gtag-undo { background:rgb(0 0 0 / .28); color:#fff; font-weight:600; }
 .dc-gtag.is-done .dc-btn.dc-gtag-undo:hover { background:rgb(0 0 0 / .5); }
+.dc-group.is-folded .dc-gtag { bottom:calc(100% + 6px); }
+@keyframes dc-hop { 0%, 58%, 100% { transform:translateY(0); } 66% { transform:translateY(-8px); } 74% { transform:translateY(0); } 80% { transform:translateY(-3px); } 86% { transform:translateY(0); } }
+@keyframes dc-ring { 0%, 60% { opacity:0; transform:scale(.6); } 70% { opacity:.8; transform:scale(.9); } 100% { opacity:0; transform:scale(1.6); } }
+@keyframes dc-unfold { from { opacity:0; transform:scaleX(.15); } to { opacity:1; transform:none; } }
+@keyframes dc-glow { 0%, 100% { box-shadow:0 0 0 0 rgb(245 165 36 / .0); } 50% { box-shadow:0 0 0 5px rgb(245 165 36 / .45), 0 0 18px 4px rgb(245 165 36 / .35); } }
+@keyframes dc-blink { 0%, 100% { opacity:1; } 50% { opacity:.35; } }
+@media (prefers-reduced-motion: reduce) { .dc-gtag-dot, .dc-gtag-dot::after, .dc-gtag-panel { animation:none !important; } .dc-gtag.is-wait:not(.is-open) .dc-gtag-dot, .dc-gtag.is-changed:not(.is-open) .dc-gtag-dot { animation:dc-blink 1.6s ease-in-out infinite !important; } }
 /* A voice candidate's choice, always on the card. */
 .dc-voice-pick { display:flex; justify-content:center; padding:8px 8px 2px; }
 .dc-voice-pick .dc-btn { width:100%; justify-content:center; height:32px; border-radius:10px; font-weight:650; }

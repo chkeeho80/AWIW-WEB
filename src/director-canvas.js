@@ -177,7 +177,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function freeSpot(x, y, w, h, skip) { const hit = () => [...geom.entries()].find(([id, box]) => id !== skip && x < box.x + box.w + GAP && x + w + GAP > box.x && y < box.y + box.h + GAP && y + h + GAP > box.y);
     for (let tries = 0; tries < 200; tries++) { const found = hit(); if (!found) break; y = found[1].y + found[1].h + GAP; } return [Math.round(x), Math.round(y)]; }
   function applyView() { const host = layer(); if (!host) return; host.style.transform = `translate(${s.view.x}px,${s.view.y}px) scale(${s.view.k})`; host.style.setProperty('--dc-unzoom', String(Math.min(3, 1 / (s.view.k || 1)))); host.dataset.dcFar = s.view.k < 0.6 ? '1' : '0'; viewport().style.backgroundPosition = `${s.view.x}px ${s.view.y}px`; viewport().style.backgroundSize = `${24 * s.view.k}px ${24 * s.view.k}px`; place(); paintTop(); }
-  function zoomAt(factor, point) { const rect = viewport().getBoundingClientRect(), at = point || [rect.width / ui() / 2, rect.height / ui() / 2], k = Math.min(3, Math.max(.1, s.view.k * factor));
+  function zoomAt(factor, point) { if (s.dotOpen) { s.dotOpen = ''; paintGroups(); } const rect = viewport().getBoundingClientRect(), at = point || [rect.width / ui() / 2, rect.height / ui() / 2], k = Math.min(3, Math.max(.1, s.view.k * factor));
     s.view = { k, x: at[0] - (at[0] - s.view.x) * (k / s.view.k), y: at[1] - (at[1] - s.view.y) * (k / s.view.k) }; applyView(); }
   function fit() { const boxes = [...geom.values()], rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui();
     if (!boxes.length) { s.view = { x: 80, y: 80, k: 1 }; return applyView(); }
@@ -373,13 +373,17 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // Where a stage group stands, on a tag just above its frame (it moves with the group and keeps its size whatever the zoom):
   // waiting for approval, changed since approved, approved, or to come. The bar above the canvas says the same, but nobody
   // new to the canvas could tell from a green frame alone what was asked of them.
+  // Where a stage stands, as a dot above its group, kept at screen size whatever the zoom: the stage that waits for the person
+  // hops now and then; pressed, it opens into its buttons (approve, say what to change, make again), and anything else —
+  // a press elsewhere, moving or zooming the canvas, Esc — closes it again. A stage that is done is a small green dot that
+  // opens into "take the approval back". Only one stage waits at a time (an approved stage that changed becomes the one).
   function stageTag(group) { const rows = steps(), at = rows.findIndex(row => row.group?.id === group.id); if (at < 0) return '';
-    const row = rows[at], now = rows.findIndex(item => item.current), kind = row.done ? 'done' : row.current ? (group.approved?.changed ? 'changed' : 'wait') : at > now && now >= 0 ? 'later' : 'wait';
-    const label = row.key === 'voices' && kind === 'wait' ? tr('stageTag_voices') : row.key === 'voices' && kind === 'done' ? tr('stageTag_voicesDone') : tr('stageTag_' + kind), hint = row.current ? `<span class="dc-gtag-hint">${esc(tr(row.key === 'voices' ? 'stageTagVoicesHint' : 'stageTagHint'))}</span>` : '';
-    // Every way on from a stage, side by side: approving is one of them, not the only one.
-    const undo = row.done && group.approved ? button('group-unapprove', tr('groupUnapprove'), { value: group.id, cls: 'dc-gtag-go dc-gtag-undo' }) : '';
-    const act = row.current && row.key === 'voices' ? '' : row.current ? `<span class="dc-gtag-acts">${button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gtag-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-gtag-go' })}${row.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-gtag-go' }) : ''}</span>` : '';
-    return `<div class="dc-gtag is-${kind}"><span class="dc-gtag-dot" aria-hidden="true"></span><span class="dc-gtag-label">${esc(label)}</span>${act}${undo}${hint}</div>`; }
+    const row = rows[at], kind = row.done ? 'done' : row.current ? (group.approved?.changed ? 'changed' : 'wait') : 'later'; if (kind === 'later') return '';
+    const open = s.dotOpen === group.id, label = row.key === 'voices' ? tr(kind === 'done' ? 'stageTag_voicesDone' : 'stageTag_voices') : tr('stageTag_' + kind);
+    const acts = kind === 'done' ? (group.approved ? button('group-unapprove', tr('groupUnapprove'), { value: group.id, cls: 'dc-gtag-go dc-gtag-undo' }) : '')
+      : row.key === 'voices' ? `<span class="dc-gtag-hint">${esc(tr('stageTagVoicesHint'))}</span>`
+      : `${button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gtag-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-gtag-go' })}${row.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-gtag-go' }) : ''}`;
+    return `<div class="dc-gtag is-${kind}${open ? ' is-open' : ''}${open && Date.now() - (s.dotAt || 0) < 400 ? ' is-opening' : ''}"><button type="button" class="dc-gtag-dot" data-dc-action="stage-dot" data-value="${esc(group.id)}" aria-expanded="${open}" aria-label="${esc(label)}" title="${esc(label)}"></button>${open ? `<div class="dc-gtag-panel"><span class="dc-gtag-label">${esc(label)}</span>${acts}</div>` : ''}</div>`; }
   function paintGroups() { const holder = host?.querySelector('[data-dc-groups]'); if (!holder) return;
     holder.innerHTML = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean);
       if (group.folded) { const rows = group.nodeIds.map(byId).filter(Boolean); if (!rows.length) return '';
@@ -800,6 +804,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const centre = () => { const rect = viewport().getBoundingClientRect(); return toCanvas(rect.left + rect.width / 2 - 180 * ui(), rect.top + rect.height / 2 - 160 * ui()); };
 
   async function action(name, value, target) {
+    if (name === 'stage-dot') { s.dotOpen = s.dotOpen === value ? '' : value; s.dotAt = Date.now(); return paintGroups(); }
+    if (s.dotOpen && /^group-/.test(name)) { s.dotOpen = ''; paintGroups(); }
     // The list is read again each time it is opened: a canvas may have been made somewhere else.
     const loadTrash = () => request('/api/canvas/trash').then(data => { s.trash = data.items || []; topKey = ''; paintTop(); }, () => {});
     if (name === 'boards') { s.boardsOpen = !s.boardsOpen; s.trashOpen = false; s.purging = null; s.menu = null; topKey = ''; paint(); if (s.boardsOpen) { void request('/api/canvas/boards').then(data => { s.boards = data.items || []; topKey = ''; paintTop(); }, () => {}); void loadTrash(); } return; }
@@ -992,6 +998,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function down(event) {
     if (event.button !== 0 || !s.board || event.target.closest('[data-dc-overlay]')) return;
     const target = event.target, port = target.closest('[data-dc-port]'), card = target.closest('.dc-node'), wire = target.closest('[data-dc-wire]'), frame = target.closest('[data-dc-group]'), start = [event.clientX, event.clientY];
+    if (s.dotOpen && !target.closest('.dc-gtag')) { s.dotOpen = ''; paintGroups(); }
     const closing = s.menu || s.boardsOpen; s.menu = null; s.boardsOpen = false; topKey = '';
     const moving = () => ({ kind: 'move', start, moved: false, origin: new Map([...s.picked].map(id => [id, [byId(id).x, byId(id).y]])) });
     if (port && card) { event.preventDefault(); s.drag = { kind: 'wire', from: card.dataset.id, side: port.dataset.dcPort, at: toCanvas(...start), start, moved: false }; }
@@ -1039,6 +1046,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     openMenu(local(event.clientX, event.clientY), toCanvas(event.clientX, event.clientY)); }
   function keys(event) { if (!host || !s.board) return; const typing = event.target.closest?.('textarea,input,select,[contenteditable="true"]'), mod = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
     // While a face is seen large: arrows go through the faces, Escape puts it away; nothing else on the canvas moves.
+    if (s.dotOpen && event.key === 'Escape') { event.preventDefault(); s.dotOpen = ''; return void paintGroups(); }
     if (s.look) { if (event.key === 'Escape') { event.preventDefault(); return void action('cast-look-close', ''); } if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); return void action('cast-look-move', event.key === 'ArrowLeft' ? '-1' : '1'); } return; }
     // The space bar plays and pauses the song, wherever the canvas is looking.
     if (key === ' ' && !typing && !mod && !event.target.closest?.('button')) { const node = activeSong(); if (node) { event.preventDefault(); return void action('song-play', node.id); } }
