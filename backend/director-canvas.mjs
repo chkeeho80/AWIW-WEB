@@ -94,6 +94,7 @@ export function canvasAimCut(faces, size, faceSize, ratio) {
   const x = Math.max(0, Math.min(width - boxW, (left + right) / 2 - boxW / 2)), y = Math.max(0, Math.min(height - boxH, top - tall * 0.9));
   return canvasCutBox({ x: x / width, y: y / height, w: boxW / width, h: boxH / height });
 }
+export const CANVAS_OPEN_FACES = '\n\nBoth faces are open to the camera: each head is turned at most a little to the side, both eyes, the nose and the mouth of each face clearly seen. They look ahead or toward the camera, not at each other; whoever speaks turns to the other in the video.';
 export const withCleanSkin = words => ASKS_FOR_SKIN.test(String(words || '')) ? words : `${words}\n\n${CLEAN_SKIN}`;
 
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -1502,7 +1503,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // A picture of two in which one of them is still someone else is taken again, twice at most, and the best is kept: from
     // one take to the next a face goes from a stranger's to the character's, and a picture costs seconds where a video made
     // from the wrong face costs minutes.
-    for (let take = 1; take < 3 && made.kind === 'image' && made.face?.faces === 2 && !(made.face.score >= CANVAS_FACE_TAKE); take += 1) { const next = await makePicture(board, request, job); if ((next.face?.score ?? -1) > (made.face.score ?? -1)) made = { ...next, takes: take + 1 }; else made = { ...made, takes: take + 1 }; }
+    // The last take of a picture whose faces were turned far from the camera opens them to it (the videos turn the heads): a face
+    // turned 45 to 60 degrees did not reach the likeness in four pictures of two walking; that rule of the presets is kept here,
+    // not left to the AI's count of its tries.
+    for (let take = 1; take < 3 && made.kind === 'image' && made.face?.faces === 2 && !(made.face.score >= CANVAS_FACE_TAKE); take += 1) { const turned = take === 2 && (made.face.people || []).some(row => Math.abs(row.angle || 0) >= 40);
+      const next = await makePicture(board, turned ? { ...request, prompt: request.prompt + CANVAS_OPEN_FACES } : request, job); if (turned && next) next.opened = true; if ((next.face?.score ?? -1) > (made.face.score ?? -1)) made = { ...next, takes: take + 1 }; else made = { ...made, takes: take + 1 }; }
     await update(job.boardId, next => { noted(next, job); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'done', ...made, ...(again ? { again } : {}), took: Math.round((Date.now() - started) / 1000), at: stamp() }; });
     // A picture that carries on from this video ("carry") is cut again from what it is now: the promise of that mark.
     if (made?.kind === 'video') { const now = owned(job.boardId); for (const card of now.nodes.filter(row => row.kind === 'image' && row.carry === true && now.wires.some(wire => wire.from === job.nodeId && wire.to === row.id)))
