@@ -411,3 +411,5 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 @keyframes dc-glow { 0%, 100% { box-shadow:0 0 0 0 rgb(245 165 36 / .0); } 50% { box-shadow:0 0 0 5px rgb(245 165 36 / .45), 0 0 18px 4px rgb(245 165 36 / .35); } }
 @keyframes dc-blink { 0%, 100% { opacity:1; } 50% { opacity:.25; } }
 @media (prefers-reduced-motion: reduce) { .dc-gtag-dot { animation:none !important; } }
+.dc-gtag.is-done .dc-btn.dc-gtag-undo { background:rgb(0 0 0 / .28); color:#fff; font-weight:600; }
+.dc-gtag.is-done .dc-btn.dc-gtag-undo:hover { background:rgb(0 0 0 / .5); }

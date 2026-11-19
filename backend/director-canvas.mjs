@@ -662,6 +662,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         else if (op.op === 'arrange') { /* the timeline of every song is laid out anew after the steps */ }
         // A cut of a short that is given up: its cards (and its montage shots, and what they held before) are retitled as set
         // aside, taken out of what they went into, and gathered in one folded group; arranging then stands them at the side.
+        // An approval taken back (pressed by mistake): the stage waits for approval again; what was made stays as it is.
+        else if (op.op === 'unapprove') { const group = (next.groups || []).find(row => row.id === op.group || row.name === op.group); if (!group) throw step(index, `there is no group "${op.group}".`); delete group.approved; }
         else if (op.op === 'aside') { const cut = String(op.cut || '').replace(/^C/i, '').toLowerCase(), gone = node => next.results[node.id]?.earlier === true;
           const cards = next.nodes.filter(node => !gone(node) && ['image', 'video'].includes(node.kind) && (shortsCut(node.title)?.id === cut || shortsShot(node.title)?.cut === cut));
           if (!cards.length) throw step(index, 'there is no cut ' + op.cut + ' to set aside.');

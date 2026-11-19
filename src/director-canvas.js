@@ -364,8 +364,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const row = rows[at], now = rows.findIndex(item => item.current), kind = row.done ? 'done' : row.current ? (group.approved?.changed ? 'changed' : 'wait') : at > now && now >= 0 ? 'later' : 'wait';
     const label = tr('stageTag_' + kind), hint = row.current ? `<span class="dc-gtag-hint">${esc(tr('stageTagHint'))}</span>` : '';
     // Every way on from a stage, side by side: approving is one of them, not the only one.
+    const undo = row.done && group.approved ? button('group-unapprove', tr('groupUnapprove'), { value: group.id, cls: 'dc-gtag-go dc-gtag-undo' }) : '';
     const act = row.current ? `<span class="dc-gtag-acts">${button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gtag-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-gtag-go' })}${row.key === 'pictures' ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-gtag-go' }) : ''}</span>` : '';
-    return `<div class="dc-gtag is-${kind}"><span class="dc-gtag-dot" aria-hidden="true"></span><span class="dc-gtag-label">${esc(label)}</span>${act}${hint}</div>`; }
+    return `<div class="dc-gtag is-${kind}"><span class="dc-gtag-dot" aria-hidden="true"></span><span class="dc-gtag-label">${esc(label)}</span>${act}${undo}${hint}</div>`; }
   function paintGroups() { const holder = host?.querySelector('[data-dc-groups]'); if (!holder) return;
     holder.innerHTML = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean);
       if (group.folded) { const rows = group.nodeIds.map(byId).filter(Boolean); if (!rows.length) return '';
@@ -779,6 +780,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       await flush(); const made = await request(base() + '/approve', { groupId: group.id }); group.approved = made.approved; paint();
       const data = await request(base() + '/ask', { text: tr('approveAsk', { name: group.name }), cardIds: [], ...who });
       s.asks.running.push(data.ask); paintGroups(); paintAsking(); schedule(true); return; }
+    // An approval taken back: the stage waits again; nothing made is touched, and what the AI went on to has its own cards.
+    if (name === 'group-unapprove') { const group = s.board.groups.find(row => row.id === value); if (!group || !doc().defaultView.confirm(tr('unapproveAsk', { name: group.name || '' }))) return;
+      await flush(); const made = await request(base() + '/approve', { groupId: group.id, approve: false }); if (made.approved) group.approved = made.approved; else delete group.approved; paint(); return; }
     if (name === 'group-redo') { const group = s.board.groups.find(row => row.id === value); if (!group) return;
       const provider = aiProvider(), model = provider && aiModel(provider), depth = provider && aiDepth(provider, model), last = [...(s.asks?.running || []), ...(s.asks?.items || [])].filter(row => row?.provider).at(-1);
       const who = provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) };
