@@ -416,9 +416,11 @@ export function arrangeCanvasShorts(board) {
   const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + tall(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += tall(row) + gap; } return next; };
   // The shared cards in four groups, one under the other: the plan (title, cut list, Look), the people, the places, the sound.
   const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), SHARED = korean ? ['연출', '인물', '기본 장소', '생성된 장소', '소리'] : ['Direction', 'People', 'Saved places', 'Made here', 'Sound'];
+  // A video among the shared cards is not a picture a cut begins on: it is a voice candidate (a character saying a line, to choose
+  // their voice by ear), so it stands with the sound — among the made pictures it changed the group the person had approved.
   // The places a character keeps (pictures brought in from the library) stand apart from what this canvas made of them (the
   // shot of both, the close shots, a place made here): one group is what the scene is built on, the other what was made from it.
-  const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' ? 4 : node.kind === 'image' && node.assetId && !(node.prompt || '').trim() ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
+  const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' || node.kind === 'video' ? 4 : node.kind === 'image' && node.assetId && !(node.prompt || '').trim() ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
   // Among what this canvas made, the pictures the videos start from come first (the shot of both, the close shots); the steps
   // they were made through (an empty room, one person put in) come after them — they were first at the top only because made first.
   { const feeds = node => board.wires.some(wire => wire.from === node.id && board.nodes.find(row => row.id === wire.to)?.kind === 'video'), rank = node => feeds(node) ? 0 : 1;
