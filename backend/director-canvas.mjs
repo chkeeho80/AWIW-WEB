@@ -985,8 +985,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     let found = null; for (let tries = 0; tries < 20 && !ID.test(found?.assetId || ''); tries += 1) { found = typeof assetOf === 'function' ? await assetOf(env, began, index).catch(() => null) : null; if (!ID.test(found?.assetId || '')) await delay(1500); }
     if (!ID.test(found?.assetId || '')) throw fail(409, 'The library has not listed the place picture yet.');
     return { assetId: found.assetId, bytes: await readOutput(env, began, index) }; }
-  async function shapePlace(board, assetId, korean, note = '') { const env = board.environmentId, sharp = (await import('sharp')).default;
-    const bytes = await readAsset(assetId), meta = await sharp(bytes).metadata(), ratio = meta.width / meta.height, [W, H] = PLACE_WIDE; let wide = { assetId, bytes }, source = null;
+  async function shapePlace(board, assetId, korean, note = '', { trim = 0 } = {}) { const env = board.environmentId, sharp = (await import('sharp')).default;
+    // (A picture seen through a doorway has the door frame down its sides: trimmed off first, the place is drawn on from the room
+    // itself, not from the frame — from the frame the sides came back as a plain white wall.)
+    let bytes = await readAsset(assetId); if (trim > 0) { const size = await sharp(bytes).metadata(), cut = Math.round(size.width * Math.min(.3, trim)); bytes = await sharp(bytes).extract({ left: cut, top: 0, width: size.width - cut * 2, height: size.height }).png().toBuffer(); }
+    const meta = await sharp(bytes).metadata(), ratio = meta.width / meta.height, [W, H] = PLACE_WIDE; let wide = { assetId, bytes }, source = null;
     if (ratio < 16 / 9 * 0.97) { const inner = Math.min(W, Math.round(H * ratio)), left = Math.round((W - inner) / 2), seam = 24;
       const middle = await sharp(bytes).resize({ width: inner, height: H, fit: 'fill', kernel: 'lanczos3' }).removeAlpha().png().toBuffer(), back = await sharp(bytes).resize({ width: W, height: H, fit: 'fill' }).removeAlpha().blur(40).png().toBuffer();
       const canvas = await sharp(back).composite([{ input: middle, left, top: 0 }]).png().toBuffer();
@@ -1001,8 +1004,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       for (let tries = 0; tries < 3; tries += 1) { wide = await placeEdit(env, tries ? await sharp(mirrored).composite([{ input: middle, left, top: 0 }]).png().toBuffer() : canvas, mask, `${PLACE_WIDEN}${note ? ` The place: ${note}` : ''}`, 'native-inpaint'); if (!await blank(wide.bytes)) break; }
       source = assetId; }
     else if (meta.width < W * 0.9) wide = await placeEdit(env, await sharp(bytes).resize({ width: W, height: Math.round(W / ratio), kernel: 'lanczos3' }).removeAlpha().png().toBuffer(), null, PLACE_SHARP);
-    const size = await sharp(wide.bytes).metadata(), pw = Math.round(size.height * 9 / 16), names = korean ? ['왼쪽', '가운데', '오른쪽'] : ['left', 'middle', 'right'], tall = [];
-    for (const [index, centre] of [0.2, 0.5, 0.8].entries()) { const x = Math.max(0, Math.min(size.width - pw, Math.round(centre * size.width - pw / 2)));
+    const size = await sharp(wide.bytes).metadata(), pw = Math.round(size.height * 9 / 16), names = source ? [korean ? '가운데' : 'middle'] : korean ? ['왼쪽', '가운데', '오른쪽'] : ['left', 'middle', 'right'], tall = [];
+    // (Widened from an upright picture, its sides are drawn, not seen: only the middle is cut upright — more are cut where the
+    // person points, on the character page.)
+    for (const [index, centre] of (source ? [0.5] : [0.2, 0.5, 0.8]).entries()) { const x = Math.max(0, Math.min(size.width - pw, Math.round(centre * size.width - pw / 2)));
       const part = await sharp(wide.bytes).extract({ left: x, top: 0, width: pw, height: size.height }).resize({ width: PLACE_TALL[0], height: PLACE_TALL[1], kernel: 'lanczos3' }).removeAlpha().png().toBuffer();
       try { const made = await placeEdit(env, part, null, PLACE_SHARP); tall.push({ assetId: made.assetId, label: names[index], box: [x / size.width, 0, pw / size.width, 1].map(value => Math.round(value * 10000) / 10000) }); } catch {} }
     return { assetId: wide.assetId, ...(source ? { source } : {}), ...(tall.length ? { tall } : {}) }; }
@@ -1024,7 +1029,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     const latest = [...boards.values()].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0], environmentId = typeof body.environmentId === 'string' && body.environmentId ? body.environmentId : latest?.environmentId;
     if (!environmentId) throw fail(409, 'Make a canvas first: a place is drawn in the engine a canvas uses.');
     const where = { environmentId }, korean = /[\uac00-\ud7a3]/.test(place.name);
-    if (body.do === 'shape') { const pictures = []; for (const picture of place.pictures) pictures.push({ ...(picture.view ? { view: picture.view } : {}), ...await shapePlace(where, picture.source || picture.assetId, korean, place.note || '') }); return { pictures }; }
+    if (body.do === 'shape') { const trim = Number(body.trim) > 0 ? Math.min(.3, Number(body.trim)) : 0, pictures = []; for (const picture of place.pictures) pictures.push({ ...(picture.view ? { view: picture.view } : {}), ...await shapePlace(where, picture.source || picture.assetId, korean, place.note || '', { trim }) }); return { pictures }; }
     if (body.do === 'crop') { const picture = place.pictures[Number(body.picture) || 0], centre = Number(body.x); if (!picture || !(centre >= 0 && centre <= 1)) throw fail(400, 'Point at the wide picture.');
       const sharp = (await import('sharp')).default, bytes = await readAsset(picture.assetId), size = await sharp(bytes).metadata(), pw = Math.round(size.height * 9 / 16), x = Math.max(0, Math.min(size.width - pw, Math.round(centre * size.width - pw / 2)));
       const part = await sharp(bytes).extract({ left: x, top: 0, width: pw, height: size.height }).resize({ width: PLACE_TALL[0], height: PLACE_TALL[1], kernel: 'lanczos3' }).removeAlpha().png().toBuffer();
