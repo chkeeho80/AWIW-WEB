@@ -1495,17 +1495,17 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         const crops = await Promise.all(found.map(crop)), like = await Promise.all(people.map(async person => ((await faceScoreImages(person.characterId, crops.map((buffer, index) => ({ id: 'f' + index, buffer }))))?.items || []).map(item => Number(item.score) || 0)));
         faces = like[0][0] + like[1][1] >= like[0][1] + like[1][0] ? [found[0], found[1]] : [found[1], found[0]]; }
       // The faces are followed through the video, found again every half second: people who walk move in the frame.
-      try { const dir = join(dirname(output), 'moments'); await mkdir(dir, { recursive: true }); await runFfmpeg(ffmpeg, ['-y', '-i', input, '-vf', 'fps=2', join(dir, 'm%03d.png')], { signal });
-        const names = (await readdir(dir)).filter(name => /^m\d+\.png$/.test(name)).sort(), shots = await Promise.all(names.map(async name => ({ id: name, buffer: await readFile(join(dir, name)) })));
-        const items = shots.length ? (await faceScoreImages(people[0].characterId, shots))?.items || [] : [];
-        const moments = names.map((name, index) => ({ t: (Number(name.slice(1, -4)) - 1) / 2, faces: facesOf((items.find(row => row.id === name) || items[index])?.faces) })).filter(row => row.t > 0);
-        if (moments.length) faces = trackFaces(faces, moments); } catch (error) { if (signal?.aborted) throw error; }
+      let tracked = null; try { const dir = join(dirname(output), 'moments'); await mkdir(dir, { recursive: true }); await runFfmpeg(ffmpeg, ['-y', '-i', input, '-vf', 'fps=2', join(dir, 'm%03d.png')], { signal });
+        const names = (await readdir(dir)).filter(name => /^m\d+\.png$/.test(name)).sort(), shots = await Promise.all(names.map(async name => ({ id: name.slice(0, -4), buffer: await readFile(join(dir, name)) })));
+        const items = []; for (let at = 0; at < shots.length; at += 6) items.push(...((await faceScoreImages(people[0].characterId, shots.slice(at, at + 6)))?.items || [])); // (the face runtime answers a few pictures at a time)
+        const moments = names.map((name, index) => ({ t: (Number(name.slice(1, -4)) - 1) / 2, faces: facesOf(items.find(row => row.id === name.slice(0, -4))?.faces) })).filter(row => row.t > 0);
+        if (moments.length) { faces = trackFaces(faces, moments); tracked = { moments: moments.length, found: faces.map(track => track.filter(row => row.face).length - 1) }; } else tracked = { moments: 0, shots: shots.length, items: items.length }; } catch (error) { if (signal?.aborted) throw error; tracked = { error: String(error?.message || error).slice(0, 160) }; }
       const sound = join(dirname(output), 'talk.wav'); await soundtrack(ffmpeg, input, sound, { signal });
       const timed = await songLines({ inputPath: sound, text: lines.join('\n'), duration: clip.seconds, signal });
       if (!Array.isArray(timed?.lines) || timed.lines.length < lines.length) return { speakers: null };
       const height = Math.max(2, Math.round(360 * clip.height / clip.width / 2) * 2), video = await grayFrames(ffmpeg, input, { fps: 10, width: 360, height, signal });
       const rows = speakersHeld(linesSpoken(mouthMotion(video, faces, row.size), 10, timed.lines.slice(0, lines.length).map(line => ({ from: line.start, to: line.end }))), said);
-      return { speakers: rows.map((one, index) => ({ ...one, text: lines[index], meantName: people[one.meant]?.name, byNames: one.by.map(at => Number.isInteger(at) ? people[at].name : null) })) }; })).speakers;
+      return { speakers: rows.map((one, index) => ({ ...one, text: lines[index], meantName: people[one.meant]?.name, byNames: one.by.map(at => Number.isInteger(at) ? people[at].name : null), ...(index === 0 && tracked ? { tracked } : {}) })) }; })).speakers;
     } catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; }
   }
   // When a silent face first moves its mouth as if to speak: the face of the first moment, the motion round its mouth frame
