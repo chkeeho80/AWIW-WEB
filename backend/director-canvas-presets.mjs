@@ -262,6 +262,14 @@ const shorts = {
     'How it goes on. When the person says go on: the pictures of the cuts that do NOT carry on from the video before, one at a time in order, each looked at; then stop and let the person look and choose. Videos only when the person asks: in order, each looked at against its picture and its planned end; a cut that carries on gets its picture from the video before as soon as that video is good — looked at, then its own video. A video that does not do its action as planned is made again; if it is still off after its tries, stop there — make nothing further — and ask the person: use it as it is, make it again, or change the plan from that cut on (a simpler moment that needs no making). Then the joining card. In "say", always tell what you saw that was off and what you did about it.',
   ].join('\n'); },
   // The cuts as they stand: every cut has a picture and a video titled alike, every video goes into the joining card in order.
+  // A short is as long as was asked: its videos together (a montage counted by what it keeps) are counted before it is laid out.
+  // (Asked for 30 seconds, a plan of 37 came back: a third more to make and to watch.)
+  lint(answer, board) { const seconds = Number(answer?.options?.seconds) || Number(board?.preset?.options?.seconds) || 45, problems = [];
+    const videos = (answer?.steps || []).filter(step => step?.op === 'add' && step.kind === 'video' && step.mode !== 'join' && !shortsShot(step.title)), shots = (answer?.steps || []).filter(step => step?.op === 'add' && step.kind === 'video' && shortsShot(step.title));
+    if (!videos.length) return problems;
+    const played = videos.reduce((sum, step) => sum + (Number(step.keep) > 0 ? Number(step.keep) : Number(step.seconds) || 5), 0) + shots.reduce((sum, step) => sum + (Number(step.keep) || 1.5), 0);
+    if (played > seconds * 1.15) problems.push(`The videos play ${Math.round(played)} seconds together for a short of ${seconds}. Make it ${seconds}: fewer or shorter cuts (a cut without a line 3 to 5 seconds), and correct the cut list and the music card's length.`);
+    return problems; },
   count(board) {
     const find = id => board.nodes.find(node => node.id === id), earlier = node => board.results?.[node.id]?.earlier === true, problems = [];
     const cuts = new Map(); for (const node of board.nodes) { const key = shortsCut(node.title); if (!key || earlier(node) || !['image', 'video'].includes(node.kind) || node.mode === 'join' && !board.wires.some(wire => wire.to === node.id && shortsShot(find(wire.from)?.title))) continue; const row = cuts.get(key.id) || { key, image: [], video: [] }; row[node.kind].push(node); cuts.set(key.id, row); }
