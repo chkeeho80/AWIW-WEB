@@ -216,7 +216,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     if (found) Object.assign(found, next); else { entry.activity.push(next); if (entry.activity.length > 30) entry.activity.shift(); } };
   const open = entry => ({ id: entry.id, at: entry.at, text: entry.text, cardIds: entry.cardIds, provider: entry.provider, model: entry.model, reasoning: entry.reasoning, status: entry.status,
     ...(entry.preset ? { preset: entry.preset } : {}), say: entry.say, added: entry.added, made: entry.made, ...(entry.kept ? { kept: entry.kept } : {}), changed: entry.changed, offer: entry.offer, wants: entry.wants, skipped: entry.skipped, saw: entry.saw, looked: entry.looked, found: entry.found, searched: entry.searched, ...(entry.trouble ? { trouble: entry.trouble } : {}), ...(entry.activity?.length ? { activity: entry.activity } : {}), ...(entry.written ? { written: entry.written, wroteAt: entry.wroteAt } : {}), error: entry.error, took: entry.took,
-    ...(entry.rounds > 1 || entry.checks.length || entry.fixed.length ? { rounds: entry.rounds, checks: entry.checks, fixed: entry.fixed } : {}), ...(entry.watching.length ? { watching: entry.watching } : {}) });
+    ...(entry.rounds > 1 || entry.checks.length || entry.fixed.length ? { rounds: entry.rounds, checks: entry.checks, fixed: entry.fixed } : {}), ...(entry.watching.length ? { watching: entry.watching } : {}), ...(entry.stuck?.length ? { stuck: entry.stuck } : {}) });
   const past = board => Array.isArray(board.asks) ? board.asks : [];
   const running = id => [...live.values()].filter(entry => entry.boardId === id).map(open);
   const quiet = (work, fallback) => Promise.resolve().then(work).catch(() => fallback);
@@ -293,7 +293,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         else if (order.length && !after) line += ' It is the last shot.';
         // (A video begins on its own picture; the place is shown again only when that picture was itself made from an earlier one.)
         await anchor(into(node.id).find(row => row?.kind === 'image' && made(row)) || null);
-        if (entry.redone?.[key]) line += ` (Made again ${entry.redone[key]} time${entry.redone[key] > 1 ? 's' : ''} in this request already${entry.redone[key] >= REDO ? ': it cannot be made again now — if it is still off, say so in its check and go on' : ''}.)`;
+        if (entry.redone?.[key]) line += ` (Made again ${entry.redone[key]} time${entry.redone[key] > 1 ? 's' : ''} in this request already${entry.redone[key] >= REDO ? ': it cannot be made again now — if it is still off, mark it off in its check and STOP: make nothing further (not the next cut), and in "say" tell the person plainly what is still off and ask what to do — use it as it is, make it again, or tell the moment another way' : ''}.)`;
         told.push(line); continue; }
       // Close-ups of the picture itself: the faces at full size and its lower part twice as large, to judge hands, faces and skin on.
       if (shownNow.length < 6) { const close = await shown(await quiet(() => readClose(board, node), null), entry); if (close) { shownNow.push({ label: label(node) + ' close-ups', ...close }); line += ` Image ${shownNow.length} = close-ups of it: each face at full size, then the lower part of the picture (hands, things on the table) twice as large — judge HANDS, FACES and SKIN on these.`; } }
@@ -306,7 +306,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       const person = into(node.id).find(row => row?.kind === 'character' && row.pictures?.length);
       if (person && shownNow.length < 6) { const face = await shown(await quiet(() => readPicture(board, person), null), entry);
         if (face) { shownNow.push({ label: label(person), ...face }); line += ` Who is in it: Image ${shownNow.length} = ${label(person)} as their own picture shows them (the clothes there are only reference clothes).${person.wear ? ` What they wear in this work: ${person.wear.replace(/[.\s]+$/, '')} — hold every garment in the picture against these words for its length and outline, however small the person is in the frame and from whichever side they are seen; a garment of another length is a fault: make it again.` : ''} The person in the picture has to BE this person: the same face, and the same hair — its length, its cut, its colour, a fringe or none. Hair of another length or cut is another person: make it again.`; } }
-      if (entry.redone?.[key]) line += ` (Made again ${entry.redone[key]} time${entry.redone[key] > 1 ? 's' : ''} in this request already${entry.redone[key] >= REDO ? ': it cannot be made again now — if it is still off, say so in its check and go on' : ''}.)`;
+      if (entry.redone?.[key]) line += ` (Made again ${entry.redone[key]} time${entry.redone[key] > 1 ? 's' : ''} in this request already${entry.redone[key] >= REDO ? ': it cannot be made again now — if it is still off, mark it off in its check and STOP: make nothing further (not the next cut), and in "say" tell the person plainly what is still off and ask what to do — use it as it is, make it again, or tell the moment another way' : ''}.)`;
       told.push(line);
     }
     return { pictures: shownNow, told };
@@ -417,6 +417,10 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         try { const kept = await keepOwn(id, { characterId: want.characterId, ...(want.voiceId ? { voiceId: want.voiceId } : {}), ...(want.voice ? { voice: { nodeId: done.refs[want.voice.card] || want.voice.card, text: want.voice.text } } : {}), ...(want.place ? { place: { name: want.place.name, note: want.place.note, nodeIds: want.place.cards.map(key => done.refs[key] || key) } } : {}) });
           entry.kept = [...(entry.kept || []), want.place ? `${kept.character.name} · ${want.place.name}` : `${kept.character.name} · voice`].slice(-8); }
         catch (error) { entry.error = short(error?.message || 'It could not be kept for the character.', 400); } }
+      // A card still off after its retries stops the request: nothing more is made, and the person decides — use it, make it again,
+      // or tell the moment another way. (A wrong judgement must not carry the work on, nor a wrong take be built upon.)
+      { const halt = plan.checks.filter(row => row.ok === false && (entry.redone[row.id] || 0) >= REDO);
+        if (halt.length) { entry.stuck = halt.map(row => owned(id).nodes.find(node => node.id === row.id)?.title || row.id); entry.rounds = round + 1; break; } }
       for (const key of plan.lipsync || []) { if (spent()) break;
         try { queued.push((await run(id, { nodeId: key, lipsync: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'Lip sync could not be started.', 400); } }
       // (A made card is out of date when something wired into it was made after it, or when this answer rewrote it.)
