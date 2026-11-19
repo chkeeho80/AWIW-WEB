@@ -561,7 +561,7 @@ export function arrangeCanvasSongs(board) {
     // direction (idea, cut list, Look), the songs not chosen, the singer, then the places two abreast — not all in one
     // column running far down the canvas, inside the frame of a group that holds only some of it.
     laid = true;
-    if (board.preset?.id === 'mv') arrangeMvShared(board, board.nodes.filter(node => !mine.has(node.id) && !earlier(node)));
+    if (board.preset?.id === 'mv') { arrangeSongRows(board, song, seconds, cuts, { pictures, joins, mine, takes, spare, cutNo, earlier }); continue; }
     const others = board.nodes.filter(node => !mine.has(node.id)), left = others.length ? Math.max(...others.map(node => node.x + node.w)) + 200 : song.x, top = others.length ? Math.min(...others.map(node => node.y)) : song.y;
     const place = (node, x, y) => { const moved = takes(node), dx = Math.round(x) - node.x, dy = Math.round(y) - node.y; node.x += dx; node.y += dy; for (const row of moved) { row.x += dx; row.y += dy; } };
     song.w = plan.width; place(song, left, top);
@@ -579,19 +579,56 @@ export function arrangeCanvasSongs(board) {
   }
   return laid;
 }
+// A music video's song laid out in rows, as a page of a score: the song is cut into rows of about 25–45 seconds, each ending
+// where a cut ends (at a part of the song when one begins near), the rows one under the other at one scale — so the canvas is
+// as wide as one row, not as long as the song. Over each row the app draws that stretch of the song (board.songs[id].rows);
+// under it stand the row's cuts, each picture over its video. The cards every cut shares (the direction, the songs, the
+// singer, the places) stand in a band above, and the song card itself — the whole song, small — between them and the rows.
+export const SONG_ROWS = Object.freeze({ perSecond: 57, longest: 44, part: 24, near: 3, strip: 150, gap: 150 });
+function arrangeSongRows(board, song, seconds, cuts, { pictures, joins, mine, takes, spare, cutNo, earlier }) {
+  const item = board.songs[song.id], parts = item.parts || [], scale = SONG_ROWS.perSecond, ends = cuts.map((cut, index) => cuts[index + 1]?.at ?? Math.max(seconds, cut.at + (cut.seconds || 5)));
+  const rows = []; let row = null;
+  cuts.forEach((cut, index) => { if (row) { const length = ends[index] - row.from, atPart = parts.some(part => Math.abs(part.from - cut.at) <= SONG_ROWS.near);
+      if (length > SONG_ROWS.longest || atPart && cut.at - row.from >= SONG_ROWS.part) { rows.push(row); row = null; } }
+    if (!row) row = { from: index ? cut.at : 0, items: [] }; row.items.push(index); row.to = Math.min(seconds, ends[index]); });
+  if (row) { row.to = seconds; rows.push(row); }
+  const width = Math.max(900, Math.round(Math.max(...rows.map(item => (item.to - item.from) * scale)))) + 420;
+  const bandBottom = arrangeMvShared(board, board.nodes.filter(node => !mine.has(node.id) && !earlier(node)), width);
+  const place = (node, x, y) => { const moved = takes(node), dx = Math.round(x) - node.x, dy = Math.round(y) - node.y; node.x += dx; node.y += dy; for (const held of moved) { held.x += dx; held.y += dy; } };
+  song.w = width; place(song, 0, bandBottom + 160);
+  const high = node => cardHeight(node) + 36 + (board.results?.[node.id]?.check?.note ? 30 : 0), put = (node, x, y) => { node.x = Math.round(x); node.y = Math.round(y); };
+  let y = song.y + cardHeight(song) + 160; const laid = [];
+  for (const line of rows) {
+    const top = y + SONG_ROWS.strip + 30, lanes = [], ends = [];
+    const stacks = line.items.map(index => { const cut = cuts[index], picture = pictures[index], x = song.x + Math.round((cut.at - line.from) * scale), wide = Math.max(cut.w || 360, picture?.w || 0);
+      let lane = ends.findIndex(end => x >= end); if (lane < 0) lane = ends.length; ends[lane] = x + wide + 40;
+      const below = [...(picture ? takes(picture) : []), ...takes(cut), ...(spare.get(cutNo(cut)) || [])]; return { cut, picture, below, lane, x, head: picture ? high(picture) + 50 : 0 }; });
+    const head = Math.max(0, ...stacks.map(stack => stack.head));
+    for (const stack of stacks) lanes[stack.lane] = Math.max(lanes[stack.lane] || 0, head + high(stack.cut) + stack.below.reduce((sum, held) => sum + high(held) + 40, 0));
+    const tops = Array.from(lanes, (height, index) => top + Array.from(lanes).slice(0, index).reduce((sum, value) => sum + (value || 0) + 90, 0));
+    for (const stack of stacks) { const at = tops[stack.lane]; if (stack.picture) put(stack.picture, stack.x, at); put(stack.cut, stack.x, at + head); let below = at + head + high(stack.cut) + 40; for (const held of stack.below) { put(held, stack.x, below); below += high(held) + 40; } }
+    laid.push({ from: Math.round(line.from * 100) / 100, to: Math.round(line.to * 100) / 100, x: song.x, y, w: Math.round((line.to - line.from) * scale) });
+    y = tops.length ? tops.at(-1) + (lanes.at(-1) || 0) + SONG_ROWS.gap : top + SONG_ROWS.gap; }
+  board.songs[song.id] = { ...item, rows: laid };
+  for (const group of board.groups || []) group.nodeIds = group.nodeIds.filter(id => !mine.has(id)); board.groups = (board.groups || []).filter(group => group.nodeIds.length > 1 || group.nodeIds.length && MV_PLACE_GROUP.test(group.name || ''));
+  joins.forEach((node, index) => place(node, song.x + song.w + 160, song.y + index * (cardHeight(node) + 60)));
+}
 // The two groups of places on a music video: what a character keeps (brought in from their places) and what this canvas made.
 const MV_PLACE_GROUP = /^(?:기본 장소|Saved places|생성된 장소|Made here|장소|Places)$/;
-function arrangeMvShared(board, shared) {
+function arrangeMvShared(board, shared, width = 6000) {
   const DIRECTION = /^(?:연출|Direction)$/, inGroup = (node, test) => (board.groups || []).some(group => test.test(group.name || '') && group.nodeIds.includes(node.id));
   const direction = shared.filter(node => inGroup(node, DIRECTION) || node.kind === 'text'), songs = shared.filter(node => node.kind === 'audio' && !direction.includes(node));
   const people = shared.filter(node => node.kind === 'character'), places = shared.filter(node => node.kind === 'image' && !direction.includes(node)), rest = shared.filter(node => ![...direction, ...songs, ...people, ...places].includes(node));
   // (A saved place is a picture from the library: it has a picture and no words it was made from.)
   const saved = places.filter(node => node.assetId && !(node.prompt || '').trim()), made = places.filter(node => !saved.includes(node));
-  const top = 0, gap = 50; let x = 0;
-  const column = nodes => { if (!nodes.length) return; let y = top, wide = 0; for (const node of nodes) { node.x = x; node.y = y; y += cardHeight(node) + gap; wide = Math.max(wide, node.w || 300); } x += wide + 120; };
-  column(direction); column(songs); column([...people, ...rest]); column(saved);
-  // The places made here two abreast, in the order they were put down.
-  made.forEach((node, index) => { const col = index % 2, row = Math.floor(index / 2), w = Math.max(...made.map(item => item.w || 360)); node.x = x + col * (w + 40); node.y = top + made.slice(0, row * 2).filter((item, at) => at % 2 === col).reduce((sum, item) => sum + cardHeight(item) + gap, 0); });
+  // A band above the song, kind by kind left to right — the direction, the other songs, the singer, the saved places, the places
+  // made here — each a small grid, going on to a new line of the band where the next would not fit in the width of the rows.
+  const gap = 50, apart = 140; let x = 0, y = 0, lineBottom = 0;
+  const block = (nodes, across) => { if (!nodes.length) return; const wide = Math.max(...nodes.map(node => node.w || 300)), cols = Math.min(across, nodes.length), blockWidth = cols * wide + (cols - 1) * 40;
+    if (x > 0 && x + blockWidth > width) { x = 0; y = lineBottom + apart; }
+    let rowTop = y, rowHigh = 0; nodes.forEach((node, index) => { const col = index % cols; if (index && !col) { rowTop += rowHigh + gap; rowHigh = 0; } node.x = Math.round(x + col * (wide + 40)); node.y = Math.round(rowTop); rowHigh = Math.max(rowHigh, cardHeight(node)); });
+    lineBottom = Math.max(lineBottom, rowTop + rowHigh); x += blockWidth + apart; };
+  block(direction, 3); block(songs, 2); block([...people, ...rest], 3); block(saved, 3); block(made, 5);
   // Each kind of place in its own group, and in no other: a group's frame holds only its column.
   board.groups = board.groups || []; const korean = places.some(node => /[\uac00-\ud7a3]/.test(node.title || '')) || board.groups.some(group => /[\uac00-\ud7a3]/.test(group.name || ''));
   const placed = new Set(places.map(node => node.id));
@@ -604,6 +641,7 @@ function arrangeMvShared(board, shared) {
   // (A second group of a place name — two "장소" on one board — is folded into these two and goes.)
   const kept = new Set(['생성된 장소', 'Made here', '기본 장소', 'Saved places'].map(name => board.groups.find(group => group.name === name)).filter(Boolean));
   board.groups = board.groups.filter(group => group.nodeIds.length && (!MV_PLACE_GROUP.test(group.name || '') || kept.has(group)));
+  return lineBottom;
 }
 function clearSpot(nodes, x, y, w, h, gap = 36) {
   for (let tries = 0; tries < 400; tries++) { const hit = nodes.find(node => x < node.x + node.w + gap && x + w + gap > node.x && y < node.y + cardHeight(node) + gap && y + h + gap > node.y); if (!hit) break; y = hit.y + cardHeight(hit) + gap; }
