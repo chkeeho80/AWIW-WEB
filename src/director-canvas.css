@@ -478,3 +478,8 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-rownav-row i { display:flex; flex-wrap:wrap; gap:2px; margin-top:2px; }
 .dc-rownav-row u { width:6px; height:6px; border-radius:50%; background:color-mix(in srgb, var(--dc-ink) 18%, transparent); }
 .dc-rownav-row u.is-picture { background:#d6a536; } .dc-rownav-row u.is-video { background:#4cc38a; } .dc-rownav-row u.is-off { background:#ff5a4d; }
+
+/* The answer to what the AI asked, written under its question. */
+.dc-answer { display:flex; gap:6px; align-items:flex-end; width:100%; }
+.dc-answer-text { flex:1; min-width:0; resize:vertical; box-sizing:border-box; padding:6px 9px; border:1px solid var(--dc-line); border-radius:10px; background:transparent; color:var(--dc-ink); font:inherit; font-size:12.5px; }
+.dc-answer .dc-btn { margin-left:0; }

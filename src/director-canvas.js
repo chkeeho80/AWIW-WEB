@@ -733,7 +733,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   async function continueAsk(item) { if (!item) return; await flush();
     const data = await request(base() + '/ask', { text: tr(paused()?.kind === 'ask' ? 'continueAskChoose' : 'continueAsk'), cardIds: [], provider: item.provider, model: item.model, ...(item.reasoning ? { reasoning: item.reasoning } : {}) });
     s.asks.running.push(data.ask); ai.key = ''; if (host?.querySelector('[data-dc-pulse]')) host.querySelector('[data-dc-pulse]').dataset.key = ''; paintAi(); paintAsking(); paintPulse(); schedule(true); }
-  const continueRow = (item, kind) => `<div class="dc-go-on"><span class="dc-go-state">${esc(tr('pause_' + kind))}</span>${['ask', 'go'].includes(kind) ? `${kind === 'ask' ? `<span class="dc-go-hint">${esc(tr('continueAskedHint'))}</span>` : ''}${button('ai-continue', tr('continueGo'), { value: item.id, cls: 'is-primary', title: tr(kind === 'ask' ? 'continueAskedHint' : 'continueHint') })}` : ''}</div>`;
+  // (The AI asked something: the answer is written right here, under the question — or Go on lets it choose.)
+  const continueRow = (item, kind) => `<div class="dc-go-on"><span class="dc-go-state">${esc(tr('pause_' + kind))}</span>${['ask', 'go'].includes(kind) ? `${kind === 'ask' ? `<span class="dc-go-hint">${esc(tr('continueAskedHint'))}</span><div class="dc-answer"><textarea class="dc-answer-text" data-dc-answer rows="2" placeholder="${esc(tr('answerPlaceholder'))}"></textarea>${button('ai-answer', tr('answerSend'), { value: item.id, cls: 'is-primary' })}</div>` : ''}${button('ai-continue', tr('continueGo'), { value: item.id, cls: kind === 'ask' ? '' : 'is-primary', title: tr(kind === 'ask' ? 'continueAskedHint' : 'continueHint') })}` : ''}</div>`;
+  async function answerAsk(item, box) { const area = box?.querySelector('[data-dc-answer]'), text = (area?.value || '').trim(); if (!item || !text) { area?.focus(); return; } await flush();
+    const data = await request(base() + '/ask', { text, cardIds: [], provider: item.provider, model: item.model, ...(item.reasoning ? { reasoning: item.reasoning } : {}) });
+    s.asks.running.push(data.ask); ai.key = ''; if (box) box.dataset.key = ''; paintAi(); paintAsking(); paintPulse(); schedule(true); }
   function paintPulse() { const box = host?.querySelector('[data-dc-pulse]'); if (!box || !s.board) return;
     const ask = [...s.asks.running].sort((a, b) => String(b.at).localeCompare(String(a.at)))[0], full = ask && (s.asks.items.find(row => row.id === ask.id) || ask), state = s.board.state, active = state?.active, waiting = state?.queued?.length || 0;
     if (!ask && pulseKey.startsWith('ask:')) { const last = s.asks.items.find(row => row.id === pulseKey.split(':')[1]); pulseDone = { at: Date.now(), failed: last?.status === 'failed', error: last?.error || '' }; }
@@ -998,6 +1002,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'preset-here' && s.ai) { s.ai.preset = value; ai.key = ai.formKey = ''; paintAi(); placeAi(); host.querySelector('[data-dc-ai-text]')?.focus(); return; }
     if (name === 'ai-close') return closeAi();
     if (name === 'ai-send') return sendAsk();
+    if (name === 'ai-answer') return answerAsk(s.asks.items.find(row => row.id === value), target.closest('[data-dc-pulse]'));
     if (name === 'ai-continue') return continueAsk(s.asks.items.find(row => row.id === value));
     if (name === 'ai-stop' || name === 'ai-go') { await request(base() + (name === 'ai-go' ? '/ask-go' : '/ask-stop'), { askId: value }); return schedule(true); }
     if (name === 'ai-use') { const [askId, assetId] = value.split('|'), item = s.asks.items.find(row => row.id === askId)?.offer?.find(row => row.assetId === assetId); return item ? sendAsk(tr('aiUseText'), [assetId]) : undefined; }
