@@ -779,7 +779,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           // stopped holds nothing, and its card goes.
           if (now?.status === 'done') next.results[earlier.id] = { ...now, earlier: true };
           else { delete next.results[earlier.id]; next.nodes = next.nodes.filter(item => item.id !== earlier.id); next.wires = next.wires.filter(wire => wire.from !== earlier.id && wire.to !== earlier.id); for (const group of next.groups) group.nodeIds = group.nodeIds.filter(id => id !== earlier.id); }
-          if (['shorts', 'drama'].includes(next.preset?.id)) arrangeCanvasShorts(next);
+          if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next);
       // A music video keeps its columns too: what is added (a place, a saved place, a singer) goes into its column and group at once,
       // not left where it was put down. (Before the song has its cuts, only the columns left of where the song will stand.)
       else if (next.preset?.id === 'mv' && !body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange') && !arrangeCanvasSongs(next)) arrangeMvShared(next, next.nodes.filter(node => next.results?.[node.id]?.earlier !== true && !(node.kind === 'audio' && node.mode === 'music' && next.songs?.[node.id]?.seconds > 0 && next.wires.some(wire => wire.from === node.id)))); }

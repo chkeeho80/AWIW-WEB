@@ -495,17 +495,17 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const STEP_GROUPS = { direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: /^(?:생성된 장소|Made here)$/, places: /^(?:생성된 장소|Made here)$/ };
   // A short's cut pictures stand each in its own cut's column, in no group of their own: their stage is approved as the
   // pictures it holds now ("stage:pictures"), noted on the board.
-  const stagePictures = () => { if (!['shorts', 'mv'].includes(s.board?.preset?.id)) return null;
+  const stagePictures = () => { if (!['shorts', 'mv', 'film'].includes(s.board?.preset?.id)) return null;
     const ids = [...new Set(s.board.nodes.filter(node => node.kind === 'video' && node.mode !== 'join' && /^C\d/.test(node.title || '') && !result(node)?.earlier).flatMap(cut => s.board.wires.filter(wire => wire.to === cut.id).map(wire => byId(wire.from)).filter(node => node?.kind === 'image' && !result(node)?.earlier && /^C\d/.test(node.title || '')).map(node => node.id)))];
     return ids.length ? { id: 'stage:pictures', name: tr('stagePicturesName'), nodeIds: ids, approved: s.board.stages?.pictures || null, virtual: true } : null; };
   // (A music video has the places made here as a stage of their own, approved before any cut picture; its pictures stage is
   // the cuts' pictures.)
-  const stepGroup = key => !STEP_GROUPS[key] ? null : key === 'pictures' && s.board?.preset?.id === 'mv' ? stagePictures() : (s.board?.groups || []).find(group => STEP_GROUPS[key].test(group.name || '')) || (key === 'pictures' ? stagePictures() : null);
+  const stepGroup = key => !STEP_GROUPS[key] ? null : key === 'pictures' && ['mv', 'film'].includes(s.board?.preset?.id) ? stagePictures() : (s.board?.groups || []).find(group => STEP_GROUPS[key].test(group.name || '')) || (key === 'pictures' ? stagePictures() : null);
   const findGroup = id => (s.board?.groups || []).find(row => row.id === id) || (id === 'stage:pictures' ? stagePictures() : null);
   // Each preset's stages: the common ones (direction, voices, base pictures, videos, joining) and its own — a music video
   // begins with its song, a film with its faces. A stage with a group waits for the person's approval there; the others
   // are done when what they make is made, and choosing them brings their cards into view.
-  const PRESET_STEPS = { drama: ['direction', 'voices', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'places', 'pictures', 'videos', 'join'], film: ['faces', 'voices', 'pictures', 'videos', 'join'] };
+  const PRESET_STEPS = { drama: ['direction', 'voices', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'places', 'pictures', 'videos', 'join'], film: ['direction', 'faces', 'voices', 'places', 'pictures', 'videos', 'join'] };
   function steps() { const keys = PRESET_STEPS[s.board?.preset?.id]; if (!keys) return [];
     const approved = key => { const group = stepGroup(key); return Boolean(group?.approved && !group.approved.changed); }, live = node => !result(node)?.earlier, made = node => result(node)?.status === 'done';
     const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && live(node) && !/^C\d/.test(node.title || ''));
@@ -754,7 +754,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const data = await request(base() + '/ask', { text: tr(paused()?.kind === 'ask' ? 'continueAskChoose' : 'continueAsk'), cardIds: [], provider: item.provider, model: item.model, ...(item.reasoning ? { reasoning: item.reasoning } : {}) });
     s.asks.running.push(data.ask); ai.key = ''; if (host?.querySelector('[data-dc-pulse]')) host.querySelector('[data-dc-pulse]').dataset.key = ''; paintAi(); paintAsking(); paintPulse(); schedule(true); }
   // (The AI asked something: the answer is written right here, under the question — or Go on lets it choose.)
-  const continueRow = (item, kind) => `<div class="dc-go-on"><span class="dc-go-state">${esc(tr('pause_' + kind))}</span>${['ask', 'go'].includes(kind) ? `${kind === 'ask' ? `<span class="dc-go-hint">${esc(tr('continueAskedHint'))}</span><div class="dc-answer"><textarea class="dc-answer-text" data-dc-answer rows="2" placeholder="${esc(tr('answerPlaceholder'))}"></textarea>${button('ai-answer', tr('answerSend'), { value: item.id, cls: 'is-primary' })}</div>` : ''}${button('ai-continue', tr('continueGo'), { value: item.id, cls: kind === 'ask' ? '' : 'is-primary', title: tr(kind === 'ask' ? 'continueAskedHint' : 'continueHint') })}` : ''}</div>`;
+  const continueRow = (item, kind) => { const asked = kind === 'ask', go = ['ask', 'go'].includes(kind);
+    return `<div class="dc-go-on${asked ? ' is-ask' : ''}"><p class="dc-go-state">${esc(tr('pause_' + kind))}</p>${asked ? `<p class="dc-go-hint">${esc(tr('continueAskedHint'))}</p><textarea class="dc-answer-text" data-dc-answer rows="2" placeholder="${esc(tr('answerPlaceholder'))}"></textarea>` : ''}`
+      + (go ? `<div class="dc-go-actions">${asked ? button('ai-continue', tr('continueGo'), { value: item.id, cls: 'dc-go-ghost', title: tr('continueAskedHint') }) + button('ai-answer', tr('answerSend'), { value: item.id, cls: 'is-primary' }) : button('ai-continue', tr('continueGo'), { value: item.id, cls: 'is-primary', title: tr('continueHint') })}</div>` : '') + '</div>'; };
   async function answerAsk(item, box) { const area = box?.querySelector('[data-dc-answer]'), text = (area?.value || '').trim(); if (!item || !text) { area?.focus(); return; } await flush();
     const data = await request(base() + '/ask', { text, cardIds: [], provider: item.provider, model: item.model, ...(item.reasoning ? { reasoning: item.reasoning } : {}) });
     s.asks.running.push(data.ask); ai.key = ''; if (box) box.dataset.key = ''; paintAi(); paintAsking(); paintPulse(); schedule(true); }

@@ -358,7 +358,7 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-trash-what { flex-basis:100%; color:var(--dc-warn, #c9a227); font-size:11px; padding:0 2px 2px; }
 
 /* What is going on: the AI at work and the card being made, bottom right. */
-.dc-pulse { position:absolute; right:16px; bottom:16px; z-index:7; box-sizing:border-box; display:flex; flex-direction:column; gap:6px; width:320px; max-width:calc(100% - 32px); padding:10px 12px; border:1px solid var(--dc-line); border-radius:14px; background:var(--dc-panel); color:var(--dc-ink); box-shadow:0 10px 30px rgb(0 0 0 / .35); font-size:12.5px; line-height:1.5; animation:dc-pulse-in .18s ease-out; }
+.dc-pulse { position:absolute; right:16px; bottom:16px; z-index:7; box-sizing:border-box; display:flex; flex-direction:column; gap:6px; width:340px; max-width:calc(100% - 32px); padding:10px 12px; border:1px solid var(--dc-line); border-radius:14px; background:var(--dc-panel); color:var(--dc-ink); box-shadow:0 10px 30px rgb(0 0 0 / .35); font-size:12.5px; line-height:1.5; animation:dc-pulse-in .18s ease-out; }
 .dc-pulse[hidden] { display:none; }
 .dc-pulse p { margin:0; }
 .dc-pulse-head { display:flex; align-items:center; gap:7px; }
@@ -374,10 +374,6 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-pulse.is-done .dc-pulse-step { color:var(--dc-ink); }
 .dc-pulse.is-bad { border-color:rgb(255 120 120 / .6); }
 .dc-pulse-dot.is-still { animation:none; opacity:.55; background:var(--dc-mute, rgb(255 255 255 / .55)); }
-.dc-go-on { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin-top:6px; }
-.dc-go-state { font-weight:600; }
-.dc-go-hint { flex:1 1 100%; order:3; color:var(--dc-mute, rgb(255 255 255 / .62)); font-size:12px; }
-.dc-go-on .dc-btn { margin-left:auto; }
 @keyframes dc-pulse-beat { 0%, 100% { opacity:.35; transform:scale(.85); } 50% { opacity:1; transform:scale(1); } }
 @keyframes dc-pulse-slide { 0% { transform:translateX(-100%); } 100% { transform:translateX(250%); } }
 @keyframes dc-pulse-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
@@ -478,7 +474,13 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-rownav-row u.is-picture { background:#d6a536; } .dc-rownav-row u.is-video { background:#4cc38a; } .dc-rownav-row u.is-off { background:#ff5a4d; }
 
 /* The answer to what the AI asked, written under its question. */
-.dc-answer { display:flex; gap:6px; align-items:flex-end; width:100%; }
-.dc-answer-text { flex:1; min-width:0; resize:vertical; box-sizing:border-box; padding:6px 9px; border:1px solid var(--dc-line); border-radius:10px; background:transparent; color:var(--dc-ink); font:inherit; font-size:12.5px; }
-.dc-answer .dc-btn { margin-left:0; }
 .dc-songrow .dc-song-cut.is-cont { border-left-style:none; opacity:.7; }
+
+/* Where the AI stopped: what it waits for, the answer box when it asked something, and the buttons in one row at the bottom. */
+.dc-go-on { display:flex; flex-direction:column; gap:7px; margin-top:4px; padding-top:9px; border-top:1px solid var(--dc-line); }
+.dc-go-state { margin:0; font-weight:600; font-size:12.5px; }
+.dc-go-hint { margin:-3px 0 0; color:var(--dc-mute, rgb(255 255 255 / .62)); font-size:11.5px; line-height:1.4; }
+.dc-answer-text { width:100%; min-height:52px; resize:vertical; box-sizing:border-box; padding:8px 10px; border:1px solid var(--dc-line); border-radius:10px; background:color-mix(in srgb, var(--dc-ink) 4%, transparent); color:var(--dc-ink); font:inherit; font-size:12.5px; line-height:1.45; }
+.dc-answer-text:focus { outline:none; border-color:var(--dc-accent); }
+.dc-go-actions { display:flex; justify-content:flex-end; align-items:center; gap:6px; }
+.dc-go-actions .dc-go-ghost { background:transparent; border-color:var(--dc-line); color:var(--dc-soft); }
