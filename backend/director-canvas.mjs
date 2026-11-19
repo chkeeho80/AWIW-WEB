@@ -964,13 +964,31 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // only its own part is taken from what it gave back; everything else is the picture before it, pixel for pixel.
     // "keep": the boxes are kept from before (the heads already there); "change": only the boxes are taken from after.
     const live = () => owned(board.id), item = at => ({ kind: 'image', ...(at.fileId ? { fileId: at.fileId, key: at.fileId } : { promptId: at.promptId, index: at.index, key: `${at.promptId}:${at.index}` }) });
-    const settle = async (before, after, boxes, mode) => { const sharp = (await import('sharp')).default, a = await bytesOf(live(), item(before)), b = await bytesOf(live(), item(after)), meta = await sharp(a).metadata(), W = meta.width, H = meta.height;
-      const rects = boxes.map(box => { const x0 = Math.max(0, Math.round(box.x)), y0 = Math.max(0, Math.round(box.y)), x1 = Math.min(W, Math.round(box.x + box.w)), y1 = Math.min(H, Math.round(box.y + box.h)); return x1 - x0 > 4 && y1 - y0 > 4 ? `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="${Math.round(Math.min(x1 - x0, y1 - y0) * 0.25)}"/>` : ''; }).join('');
-      if (!rects) return after;
-      const feather = Math.max(4, Math.round(Math.min(...boxes.map(box => Math.min(box.w, box.h))) * 0.08)), on = mode === 'keep' ? 'black' : 'white', off = mode === 'keep' ? 'white' : 'black';
-      const mask = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="${off}"/><g fill="${on}">${rects}</g></svg>`)).blur(feather).greyscale().raw().toBuffer();
-      const top = await sharp(b).resize(W, H, { fit: 'fill' }).removeAlpha().joinChannel(mask, { raw: { width: W, height: H, channels: 1 } }).png().toBuffer();
-      const merged = await sharp(a).removeAlpha().composite([{ input: top }]).png().toBuffer(), saved = await keepFile(board.id, merged, 'image/png', `${node.title || 'Picture'}.png`); return { fileId: saved.fileId }; };
+    // Each pass of the editor also shifts the colours of the whole picture a little (warmer, lighter): a part pasted back as it
+    // was stood out with a straight edge across both chests. So the part taken is (1) only the head — the face found in it, with
+    // its hair and neck — (2) brought to the colours around it first, from a ring just outside it in both pictures, and (3) blended
+    // in over a soft edge; (4) where the edge still shows (the colour just inside and just outside it differ), nothing is pasted.
+    const joins = [], settle = async (before, after, boxes, mode) => { const sharp = (await import('sharp')).default, a = await bytesOf(live(), item(before)), b = await bytesOf(live(), item(after)), meta = await sharp(a).metadata(), W = meta.width, H = meta.height;
+      const A = await sharp(a).removeAlpha().raw().toBuffer(), B = await sharp(b).resize(W, H, { fit: 'fill' }).removeAlpha().raw().toBuffer();
+      const keep = mode === 'keep', base = keep ? B : A, from = keep ? A : B, out = Buffer.from(base);
+      // In "change" the square the face was put right in is narrowed to the head found in it (the square spans half the picture).
+      let heads = boxes; if (!keep) { const found = await headsIn(after) || []; heads = boxes.map(box => found.filter(head => { const cx = head.x + head.w / 2, cy = head.y + head.h * 0.45; return cx >= box.x && cx <= box.x + box.w && cy >= box.y && cy <= box.y + box.h; }).sort((p, q) => q.w * q.h - p.w * p.h)[0] || box); }
+      const clip = box => { const x0 = Math.max(0, Math.round(box.x)), y0 = Math.max(0, Math.round(box.y)), x1 = Math.min(W, Math.round(box.x + box.w)), y1 = Math.min(H, Math.round(box.y + box.h)); return x1 - x0 > 8 && y1 - y0 > 8 ? { x0, y0, x1, y1 } : null; };
+      const stats = (buf, inside, outside) => { const sum = [0, 0, 0], sq = [0, 0, 0]; let n = 0; for (let y = outside.y0; y < outside.y1; y += 1) for (let x = outside.x0; x < outside.x1; x += 1) { if (x >= inside.x0 && x < inside.x1 && y >= inside.y0 && y < inside.y1) continue; const k = (y * W + x) * 3; for (let c = 0; c < 3; c += 1) { sum[c] += buf[k + c]; sq[c] += buf[k + c] ** 2; } n += 1; }
+        return n ? sum.map((value, c) => { const mean = value / n; return [mean, Math.sqrt(Math.max(1, sq[c] / n - mean * mean))]; }) : null; };
+      let pasted = 0;
+      for (const head of heads) { const box = clip(head); if (!box) continue; const bw = box.x1 - box.x0, bh = box.y1 - box.y0, pad = Math.round(Math.max(bw, bh) * 0.12), ring = clip({ x: box.x0 - pad, y: box.y0 - pad, w: bw + 2 * pad, h: bh + 2 * pad });
+        const sb = stats(base, box, ring), sf = stats(from, box, ring); if (!sb || !sf) continue;
+        const gain = sb.map((row, c) => Math.min(1.35, Math.max(0.75, row[1] / sf[c][1]))), shift = sb.map((row, c) => row[0] - gain[c] * sf[c][0]), feather = Math.max(6, Math.round(Math.min(bw, bh) * 0.18)), trial = Buffer.from(out);
+        for (let y = box.y0; y < box.y1; y += 1) for (let x = box.x0; x < box.x1; x += 1) { const w = Math.min(1, Math.min(x - box.x0, box.x1 - 1 - x, y - box.y0, box.y1 - 1 - y) / feather); if (w <= 0) continue; const k = (y * W + x) * 3;
+          for (let c = 0; c < 3; c += 1) trial[k + c] = Math.max(0, Math.min(255, Math.round(trial[k + c] * (1 - w) + (gain[c] * from[k + c] + shift[c]) * w))); }
+        // The edge: just outside the box, the corrected picture taken from against the picture it goes into. Where they still differ
+        // (another tone left, or the editor moved things), the seam would show: that head is not pasted.
+        let diff = 0, count = 0; for (let y = ring.y0; y < ring.y1; y += 2) for (let x = ring.x0; x < ring.x1; x += 2) { if (x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1) continue; const k = (y * W + x) * 3; for (let c = 0; c < 3; c += 1) diff += Math.abs(gain[c] * from[k + c] + shift[c] - base[k + c]); count += 3; }
+        const gap = count ? diff / count : 0;
+        joins.push({ mode, gap: Math.round(gap * 10) / 10, pasted: gap <= 16 }); if (gap > 16) continue; trial.copy(out); pasted += 1; }
+      if (!pasted) return keep ? after : after;
+      const merged = await sharp(out, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer(), saved = await keepFile(board.id, merged, 'image/png', `${node.title || 'Picture'}.png`); return { fileId: saved.fileId }; };
     // The heads already in a picture, each with its hair and neck: what a later pass must not draw again.
     const headsIn = async at => { const anyone = people.find(person => person.characterId)?.characterId; if (!anyone || typeof faceScoreImages !== 'function') return null;
       try { const row = (await faceScoreImages(anyone, [{ id: 'heads', buffer: await bytesOf(live(), item(at)) }]))?.items?.[0]; return facesOf(row?.faces).map(face => ({ x: face.x - face.w * 0.55, y: face.y - face.h * 0.95, w: face.w * 2.1, h: face.h * 2.5 })); } catch { return null; } };
@@ -1124,7 +1142,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         seen = after; }
       if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score, ...(Number.isFinite(row.angle) ? { angle: row.angle, front: row.front } : {}) })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(tried.length ? { tried } : {}) }; }
     } catch (error) { if (job.controller.signal.aborted) throw error; }
-    return { kind: 'image', ...(fileId ? { fileId } : { promptId, index }), ...(face ? { face } : {}), ...(drawn.length ? { drawnFrom: drawn } : {}) };
+    return { kind: 'image', ...(fileId ? { fileId } : { promptId, index }), ...(face ? { face } : {}), ...(drawn.length ? { drawnFrom: drawn } : {}), ...(joins.length ? { joins } : {}) };
   }
   // A joining card: the videos wired into it, in the order they were wired, become one video; the sounds wired into it
   // lie under the whole — music quietly, a voice at its own level. The result is a file of the canvas.
