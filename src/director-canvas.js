@@ -406,7 +406,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // Each preset's stages: the common ones (direction, voices, base pictures, videos, joining) and its own — a music video
   // begins with its song, a film with its faces. A stage with a group waits for the person's approval there; the others
   // are done when what they make is made, and choosing them brings their cards into view.
-  const PRESET_STEPS = { drama: ['direction', 'voices', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'pictures', 'videos', 'join'], film: ['faces', 'voices', 'pictures', 'videos', 'join'] };
+  const PRESET_STEPS = { drama: ['direction', 'voices', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'pictures', 'videos', 'join'], film: ['faces', 'voices', 'pictures', 'videos', 'join'] };
   function steps() { const keys = PRESET_STEPS[s.board?.preset?.id]; if (!keys) return [];
     const approved = key => { const group = stepGroup(key); return Boolean(group?.approved && !group.approved.changed); }, live = node => !result(node)?.earlier, made = node => result(node)?.status === 'done';
     const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && live(node) && !/^C\d/.test(node.title || ''));
