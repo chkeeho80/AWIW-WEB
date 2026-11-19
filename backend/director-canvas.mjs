@@ -98,7 +98,9 @@ export const canvasCutBox = cut => { if (!cut || typeof cut !== 'object') return
 // 할 수 → 할 쑤 — only in what goes to the model; the script, the captions and what is measured keep the right spelling.
 const KOREAN_HARD = { '게': '께', '걸': '껄' };
 const endsInL = ch => { const code = ch.charCodeAt(0) - 0xAC00; return code >= 0 && code < 11172 && code % 28 === 8; };
-export const canvasHeardKorean = text => String(text ?? '')
+// Words the model says wrong as written, written as they sound (one at a time, as they are heard wrong): 굿모닝 came out "두머닝".
+const KOREAN_HEARD_WORDS = [['굿모닝', '군모닝']];
+export const canvasHeardKorean = text => KOREAN_HEARD_WORDS.reduce((said, [written, heard]) => said.split(written).join(heard), String(text ?? ''))
   .replace(/([\uAC00-\uD7A3])(게|걸)(?=요?(?:[.,!?~…\s'"”’)]|$))/g, (whole, before, end, at, all) => {
     const tail = all.slice(at + whole.length).match(/^요?(\s*)([\uAC00-\uD7A3]?)/);
     // "길게 말해" — an adverb before another word keeps its soft 게; at the end of what is said, it is the promise.
