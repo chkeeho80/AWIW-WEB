@@ -44,6 +44,13 @@ const mediaKind = mime => mime.startsWith('video/') ? 'video' : mime.startsWith(
 const ENGINE_STARTING = /ComfyUI is not running or cannot be reached|ComfyUI could not be reached/i;
 // A take whose sound is off is taken once more by itself; beyond that, whoever directs decides (other words, a shorter video).
 const CANVAS_VIDEO_TAKES = 2;
+// How fast each video model samples, so that a run gone slow is seen: milliseconds per step per frame, the recent normal
+// runs of each model (and its sampling profile). A run is slow when its sampler has taken over three times what is
+// usual (and two minutes more): the model did not fit beside what was left in the GPU and runs from system memory.
+// It is stopped, the GPU's memory is let go, and it is started once more.
+const VIDEO_PACE = new Map(), VIDEO_LAST_MODEL = new Map(), VIDEO_SLOW = 3;
+const paceKey = (recipeId, profile) => `${recipeId}:${profile || ''}`;
+const usualPace = key => { const rows = VIDEO_PACE.get(key) || []; if (rows.length < 1) return null; const sorted = [...rows].sort((a, b) => a - b); return sorted[Math.floor(sorted.length / 2)]; };
 // A video made on a stretch of a song: the sound is given, and the one who sings follows it.
 const SUNG = 'The soundtrack of this video is fixed: it is the real song. Whoever sings in this video sings exactly this vocal — lips, jaw and breath follow it from the first frame to the last; nobody speaks. No other sound is added.';
 // A video that sings begins this many frames before its place in the song and is cut into there (the first take, then each time
@@ -1413,12 +1420,34 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // same thing, and what was checked in the picture then does not hold. So the first moment is held against the
     // picture, and a take that begins elsewhere is taken once more, like a take that says the wrong words.
     const spokeRight = take => !(take.speakers || []).some(row => row.ok === false), fine = take => (!take.sound || take.sound.ok) && !(take.off > START_OFF) && !(take.flicker > FLICKER) && spokeRight(take), rank = take => (take.off > START_OFF ? 0 : 10) + (take.flicker > FLICKER ? 0 : 5) + (spokeRight(take) ? 4 : 0) + soundScore(take.sound);
+    // (What earlier videos of this kind took is read from what the board keeps, so the usual pace survives a restart.)
+    for (const value of Object.values(board.results || {})) { const run = value?.engine; if (run?.perFrameStepMs > 0 && !run.slow) { const key = paceKey(run.model, run.profile), rows = VIDEO_PACE.get(key) || []; if (rows.length < 8 && !rows.includes(run.perFrameStepMs)) VIDEO_PACE.set(key, [...rows, run.perFrameStepMs]); } }
+    let slowTried = false;
     for (let take = 0; take < CANVAS_VIDEO_TAKES; take += 1) {
-      if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(env)).catch(() => {});
+      const model = settings.recipeId || recipeId, profile = settings.samplingProfileId || '', key = paceKey(model, profile), switched = Boolean(VIDEO_LAST_MODEL.get(env) && VIDEO_LAST_MODEL.get(env) !== model);
+      // Another model ran last: what it left in the GPU is let go twice, a moment apart, before this one is loaded.
+      if (typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env)).catch(() => {}); if (switched) { await delay(Math.min(3000, pollMs * 2)); await Promise.resolve(releaseMemory(env)).catch(() => {}); } }
+      VIDEO_LAST_MODEL.set(env, model);
       const started = await videoGenerate(env, { settings: { ...settings, seed: take ? seed() : settings.seed }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
       if (!ID.test(promptId || '')) throw fail(502, 'The video could not be started.');
       mark(job, promptId);
-      const done = await wait(() => videoJob(env, promptId), null, job.controller.signal, 45 * 60000, () => Promise.resolve(videoCancel?.(env, promptId)).catch(() => {})), index = fileIndex(done, /\.(mp4|webm|mov)$/i);
+      const usual = usualPace(key); let slow = false;
+      const read = async () => { const now = await videoJob(env, promptId), active = now?.timings?.active, sampler = active && /Sampler/i.test(now.prompt?.[active.id]?.class_type || ''), steps = Number(now?.settings?.steps) || 0, frames = Number(now?.settings?.frames) || 0;
+        if (usual && sampler && steps && frames && !slowTried) { const expected = usual * steps * frames; if (Date.now() - active.startedAt > Math.max(VIDEO_SLOW * expected, expected + 120000)) { slow = true; throw fail(503, 'The video ran far slower than usual.', 'canvas_video_slow'); } }
+        return now; };
+      let done;
+      try { done = await wait(read, null, job.controller.signal, 45 * 60000, () => Promise.resolve(videoCancel?.(env, promptId)).catch(() => {})); }
+      catch (error) { if (!slow) throw error;
+        // Gone slow: stopped, the GPU let go, and the same take started once more (only once in a video).
+        slowTried = true; await Promise.resolve(videoCancel?.(env, promptId)).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); VIDEO_LAST_MODEL.delete(env);
+        if (typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env)).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); await Promise.resolve(releaseMemory(env)).catch(() => {}); }
+        take -= 1; continue; }
+      const index = fileIndex(done, /\.(mp4|webm|mov)$/i);
+      // What ran and how fast, kept with the take: which model, how many steps, how long the sampler took a step.
+      const sampled = Number(done?.timings?.phaseDurationsMs?.sampling) || 0, steps = Number(done?.settings?.steps) || 0, frames = Number(done?.settings?.frames) || 0;
+      const perStep = sampled && steps ? sampled / steps : 0, perFrameStepMs = perStep && frames ? Math.round(perStep / frames * 1000) / 1000 : 0, wasSlow = Boolean(usual && perFrameStepMs > VIDEO_SLOW * usual);
+      const engine = { model: done?.recipeId || model, profile: done?.settings?.samplingProfileId || profile, steps, frames, samplingSec: Math.round(sampled / 1000), perStepSec: Math.round(perStep / 100) / 10, perFrameStepMs, switched, ...(slowTried ? { slowRetried: true } : {}), ...(wasSlow ? { slow: true } : {}) };
+      if (perFrameStepMs > 0 && !wasSlow) VIDEO_PACE.set(key, [...(VIDEO_PACE.get(key) || []), perFrameStepMs].slice(-8));
       if (index < 0) throw fail(409, 'The engine finished without a video.');
       const sound = listens ? await hear(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, lines, job.controller.signal) : null;
       const off = began ? await beginsOff(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, began, job.controller.signal) : null;
@@ -1426,11 +1455,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const flicker = await flickers(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, job.controller.signal);
       const speakers = said.length && people.length > 1 && lines.length === said.length ? await whoSpeaks(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, own, lines, people, said, job.controller.signal) : null;
       const mouth = node.mute === true && Number(node.keep) > 0 && people.length === 1 ? await mouthOpens(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, people[0].characterId, job.controller.signal) : null;
-      takes.push({ promptId, index, sound, off, flicker, ...(speakers ? { speakers } : {}), ...(mouth ? { mouth: { moves: mouth.moves, talkFrom: mouth.talkFrom, seconds: mouth.seconds } } : {}) }); if (fine(takes.at(-1))) break;
+      takes.push({ promptId, index, sound, off, flicker, engine, ...(speakers ? { speakers } : {}), ...(mouth ? { mouth: { moves: mouth.moves, talkFrom: mouth.talkFrom, seconds: mouth.seconds } } : {}) }); if (fine(takes.at(-1))) break;
     }
     const best = takes.reduce((a, b) => rank(b) > rank(a) ? b : a);
     // (Where in the song a sung video was made: moved afterwards, its mouth follows another stretch.)
-    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(sung ? { sungAt: node.at } : {}), ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(best.speakers ? { speakers: best.speakers } : {}), ...(best.mouth ? { mouth: best.mouth } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
+    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(best.engine ? { engine: best.engine } : {}), ...(sung ? { sungAt: node.at } : {}), ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(best.speakers ? { speakers: best.speakers } : {}), ...(best.mouth ? { mouth: best.mouth } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
   }
   // --- songs: a music card that holds a song is put on the clock once, so that videos can be cut to it -----------------
   const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
