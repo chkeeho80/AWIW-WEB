@@ -364,7 +364,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const row = rows[at], now = rows.findIndex(item => item.current), kind = row.done ? 'done' : row.current ? (group.approved?.changed ? 'changed' : 'wait') : at > now && now >= 0 ? 'later' : 'wait';
     const label = tr('stageTag_' + kind), hint = row.current ? `<span class="dc-gtag-hint">${esc(tr('stageTagHint'))}</span>` : '';
     const act = row.current ? button('group-approve', tr('groupApprove'), { value: group.id, cls: 'is-primary dc-gtag-go' }) : '';
-    return `<div class="dc-gtag is-${kind}"><span class="dc-gtag-dot" aria-hidden="true"></span><span class="dc-gtag-label">${esc(label)}</span>${hint}${act}</div>`; }
+    return `<div class="dc-gtag is-${kind}"><span class="dc-gtag-dot" aria-hidden="true"></span><span class="dc-gtag-label">${esc(label)}</span>${act}${hint}</div>`; }
   function paintGroups() { const holder = host?.querySelector('[data-dc-groups]'); if (!holder) return;
     holder.innerHTML = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean);
       if (group.folded) { const rows = group.nodeIds.map(byId).filter(Boolean); if (!rows.length) return '';
