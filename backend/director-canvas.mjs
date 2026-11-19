@@ -847,9 +847,15 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (body?.voiceId !== undefined) { if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(String(body.voiceId))) throw fail(400, 'Choose a recorded voice.'); change.voiceId = String(body.voiceId); }
     // Their own voice: a few seconds of them speaking, from a sound card (an added file or a made line) — kept with the canvases,
     // and from then on the voice every video of theirs speaks with.
-    if (body?.voice !== undefined) { const node = board.nodes.find(row => row.id === body.voice?.nodeId), item = node?.kind === 'audio' && node.mode !== 'music' ? canvasMedia(board, node) : null;
-      if (!item) throw fail(400, 'Choose a sound card that holds the voice.');
-      const bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item); if (!Buffer.isBuffer(bytes) || bytes.length < 1000 || bytes.length > 16 * 1024 ** 2) throw fail(400, 'The voice sample cannot be used.');
+    // From a video card as well: a short video of them saying a line, made by the video model in its own voice (how Leo's voice was
+    // found — three such videos, one picked by ear); its sound is taken out and kept.
+    if (body?.voice !== undefined) { const node = board.nodes.find(row => row.id === body.voice?.nodeId), item = node && (node.kind === 'audio' && node.mode !== 'music' || node.kind === 'video' && node.mode !== 'join') ? canvasMedia(board, node) : null;
+      if (!item) throw fail(400, 'Choose a sound or video card that holds the voice.');
+      let bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item);
+      if (node.kind === 'video' && Buffer.isBuffer(bytes)) { const folder = join(fileRoot, 'voice-' + randomUUID()); await mkdir(folder, { recursive: true });
+        try { ffmpegPath ??= (await import('ffmpeg-static')).default; await writeFile(join(folder, 'clip.mp4'), bytes);
+          await runFfmpeg(ffmpegPath, ['-y', '-i', join(folder, 'clip.mp4'), '-vn', '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', join(folder, 'voice.wav')]); bytes = await readFile(join(folder, 'voice.wav')); }
+        catch { throw fail(409, 'This video has no sound to keep as a voice.'); } finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); } } if (!Buffer.isBuffer(bytes) || bytes.length < 1000 || bytes.length > 16 * 1024 ** 2) throw fail(400, 'The voice sample cannot be used.');
       await mkdir(voiceRoot, { recursive: true }); for (const kind of Object.keys(AUDIO_MIME)) await rm(join(voiceRoot, `${characterId}.${kind}`), { force: true });
       await writeFile(join(voiceRoot, `${characterId}.${AUDIO_EXT(bytes)}`), bytes, { mode: 0o600 }); change.voice = { text: words(body.voice.text, 300).replace(/[\r\n]+/g, ' ').trim() }; }
     if (body?.place !== undefined) { const place = plain(body.place) ? body.place : {}, name = words(place.name, 80).replace(/[\r\n]+/g, ' ').trim(), note = words(place.note, 600).replace(/[\r\n]+/g, ' ').trim();
