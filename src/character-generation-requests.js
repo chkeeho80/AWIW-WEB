@@ -25,7 +25,7 @@ export function characterReferencePlan(draft,role,{canonical,capability,added}={
   // legs; the nude views from the full-body ones. (A view whose source is not approved yet is made from the chosen face.)
   const ok=key=>draft.references[key]?.approved?draft.references[key]:null;
   const pair=role==='fullbodyBack'&&ok('back')&&ok('fullbody')?{anchor:ok('back'),reference:ok('fullbody')}:null;
-  const anchor=pair?.anchor||({back:ok('front'),profileLeft:ok('front'),profileRight:ok('front'),fullbody:ok('front'),fullbodyBack:ok('fullbody')||ok('back'),bodyFront:ok('fullbody'),bodyBack:ok('fullbodyBack')||ok('bodyFront')})[role]||canonical;
+  const anchor=pair?.anchor||({back:ok('front'),profileLeft:ok('front'),profileRight:ok('front'),smile:ok('portrait'),talking:ok('portrait'),seated:ok('fullbody')||ok('front'),hands:ok('front'),fullbody:ok('front'),fullbodyBack:ok('fullbody')||ok('back'),bodyFront:ok('fullbody'),bodyBack:ok('fullbodyBack')||ok('bodyFront')})[role]||canonical;
   return {generationSettings,replacementPrompt:characterReferencePrompt(draft,role,{sourceOnly:characterReferenceUsesSourceAppearance(draft),added,withReference:Boolean(pair)}),sourceAssetId:anchor.assetId,...(pair?{referenceAssetId:pair.reference.assetId}:{})};
 }
 

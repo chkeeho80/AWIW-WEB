@@ -42,15 +42,20 @@ export const CHARACTER_COVER_LIMIT = 30;
 // alone, no body); characters that were set to it still load.
 export const CHARACTER_RECIPE_IDS = ['z-image-turbo', 'moss-image-sft', 'flux3-image-klein'];
 const CHARACTER_STORED_RECIPE_IDS = [...CHARACTER_RECIPE_IDS, 'krea2-turbo'];
-export const CHARACTER_BASE_REFERENCE_ROLES = Object.freeze(['portrait', 'front', 'back', 'fullbody', 'fullbodyBack', 'profileLeft', 'profileRight']);
+// The views every character has. (The two side profiles of an earlier version are no longer made: a turned face comes from the
+// angle set, which shows every turn; old profiles stay readable as history.)
+export const CHARACTER_BASE_REFERENCE_ROLES = Object.freeze(['portrait', 'front', 'back', 'fullbody', 'fullbodyBack']);
+// Further references a scene can take after: a smile, a face caught mid-word, the person seated, the hands. Optional, made from
+// the views above and used where a shot asks for them (a smiling cut, a talking close-up, a seat, hands in frame).
+export const CHARACTER_EXPRESSION_REFERENCE_ROLES = Object.freeze(['smile', 'talking', 'seated', 'hands']);
 // The seven views show the person in swimwear only, so that the body is one body in every view (it is set once, in the upper-body
 // front view, and every other view is turned or widened from it) and no clothes of the reference follow the person into a scene;
 // what they wear belongs to the scene. The two optional views are the full nude body, which the person makes from the full-body ones.
 // (The shirtless and swimwear views of an earlier version are kept readable as old receipts.)
 export const CHARACTER_FIGURE_REFERENCE_ROLES = Object.freeze(['shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack']);
 export const CHARACTER_BODY_REFERENCE_ROLES = Object.freeze(['bodyFront', 'bodyBack']);
-export const CHARACTER_PRIMARY_REFERENCE_ROLES = Object.freeze([...CHARACTER_BASE_REFERENCE_ROLES, ...CHARACTER_BODY_REFERENCE_ROLES]);
-export const CHARACTER_LEGACY_REFERENCE_ROLES = Object.freeze(['left', 'right', ...CHARACTER_FIGURE_REFERENCE_ROLES]);
+export const CHARACTER_PRIMARY_REFERENCE_ROLES = Object.freeze([...CHARACTER_BASE_REFERENCE_ROLES, ...CHARACTER_EXPRESSION_REFERENCE_ROLES, ...CHARACTER_BODY_REFERENCE_ROLES]);
+export const CHARACTER_LEGACY_REFERENCE_ROLES = Object.freeze(['profileLeft', 'profileRight', 'left', 'right', ...CHARACTER_FIGURE_REFERENCE_ROLES]);
 // Active authoring is seven identity views plus two optional body views. Old
 // three-quarter receipts remain parseable for history and file ownership only.
 export const CHARACTER_REFERENCE_ROLES = CHARACTER_PRIMARY_REFERENCE_ROLES;
@@ -347,7 +352,7 @@ export function characterCandidatePrompt(draft) {
 }
 
 export function buildReferencePrompt(role, value, { sourceOnly = false, withReference = false } = {}) {
-  if (!CHARACTER_REFERENCE_ROLES.includes(role)) throw fail('Unknown reference role.');
+  if (!CHARACTER_STORED_REFERENCE_ROLES.includes(role)) throw fail('Unknown reference role.');
   const p = selectedPrompts(value);
   const fullLength = 'the complete head and both bare feet visible with space around them, standing upright in a neutral pose with arms held slightly away from the torso';
   const views = {
@@ -356,6 +361,10 @@ export function buildReferencePrompt(role, value, { sourceOnly = false, withRefe
     back: 'upper-body rear view of the same person turned 180 degrees, in exactly the same framing, camera distance and scale as the source image: the head at the same height and size in the frame, the shoulders exactly as wide, the waistband of the swimwear at the bottom edge of the frame; back of the head and torso facing the camera, the back, shoulder blades, shoulders and arms fully visible with the same arm thickness and the same muscle definition as the front, head facing directly away, no over-the-shoulder turn and no visible face',
     fullbody: `full-body front view, shoulders and torso square to the camera, ${fullLength}`,
     fullbodyBack: `full-body rear view of the same person turned 180 degrees, in exactly the same framing, camera distance and scale as the source image: the head at the same height and size, the shoulders, hips and legs exactly as wide and as long, the same arm and leg thickness and the same muscle definition as the front; back of the head and body facing the camera, head facing directly away with no visible face, ${fullLength}`,
+    smile: 'front-facing close-up portrait framed from the top of the head to the upper shoulders, face centered and looking at the camera with a warm, natural smile, the lips gently parted and a little of the upper teeth showing, the eyes softly creased',
+    talking: 'front-facing close-up portrait framed from the top of the head to the upper shoulders, face centered, caught mid-sentence while speaking to the camera, the mouth naturally open on a vowel, the eyebrows relaxed and the eyes on the camera',
+    seated: 'full-body view of the person seated on a plain light gray stool, the body turned about 20 degrees toward the camera, feet flat on the floor, forearms resting loosely on the thighs, the whole figure from the top of the head to the bare feet with space around it',
+    hands: 'close view of both hands held loosely in front of the chest at a natural relaxed angle, palms half toward the camera, all ten fingers complete, clearly separated and naturally shaped, the face visible above them, framed from the top of the head to just below the hands',
     profileLeft: 'upper-body exact 90-degree left profile view framed from the top of the head down to the waistband of the swimwear, nose pointing toward the left edge of the image, only the near eye visible, head and torso turned fully sideways, not a front or three-quarter view',
     profileRight: 'upper-body exact 90-degree right profile view framed from the top of the head down to the waistband of the swimwear, nose pointing toward the right edge of the image, only the near eye visible, head and torso turned fully sideways, not a front or three-quarter view',
     shirtlessFront: 'shirtless front-facing upper-body close view framed from the top of the head to just below the navel, the face large, sharp and clear in the upper part of the frame, bare chest, shoulders, arms and abs visible, shoulders and torso square to the camera, looking straight at the camera with a relaxed neutral expression',
@@ -370,18 +379,18 @@ export function buildReferencePrompt(role, value, { sourceOnly = false, withRefe
   const bodyReference = ['bodyFront', 'bodyBack'].includes(role), woman = value?.gender === 'female';
   const swim = ['swimFront', 'swimBack'].includes(role), shirtless = ['shirtlessFront', 'shirtlessBack'].includes(role);
   const proportions = sourceOnly ? 'Preserve the apparent stature, body proportions and build shown in the source image.' : `Preserve the same body proportions and build; ${p.height}, ${p.bodyType}.`;
-  const base = CHARACTER_BASE_REFERENCE_ROLES.includes(role);
-  const clothing = base ? `The subject is an adult. ${woman ? 'Only a plain black sports bra and plain black swim briefs' : 'Only plain black speedo swim briefs'}, nothing else: no shirt, top, other clothing, footwear or accessories${role === 'portrait' ? ' (bare shoulders)' : ''}. The body — shoulders, chest, arms, stomach, back and legs — is exactly that of the source image wherever the source shows it. A neutral reference for the face, the build and the skin, in a relaxed natural pose.`
+  const base = CHARACTER_BASE_REFERENCE_ROLES.includes(role) || CHARACTER_EXPRESSION_REFERENCE_ROLES.includes(role) || ['profileLeft', 'profileRight'].includes(role);
+  const clothing = base ? `The subject is an adult. ${woman ? 'Only a plain black sports bra and plain black swim briefs' : 'Only plain black speedo swim briefs'}, nothing else: no shirt, top, other clothing, footwear or accessories${['portrait', 'smile', 'talking'].includes(role) ? ' (bare shoulders)' : ''}. The body — shoulders, chest, arms, stomach, back and legs — is exactly that of the source image wherever the source shows it. A neutral reference for the face, the build and the skin, in a relaxed natural pose.`
     : swim ? `The subject is an adult. ${woman ? 'Only a plain black one-piece swimsuit' : 'Only plain black speedo swim briefs'}, nothing else: no other clothing, footwear or accessories. A neutral whole-body reference for proportions, muscle shape and skin, in a relaxed natural standing pose.`
     : shirtless ? `The subject is an adult. ${woman ? 'Only a plain black sports bra above the waist' : 'No shirt or top: the upper body is bare'}; the chest, abs, shoulders, arms and collarbones are exactly those of the source image. Keep what is worn below the waist as in the source.`
     : bodyReference
     ? 'The subject is an adult. No clothing, underwear, swimsuit, footwear or accessories. A whole-body reference for anatomical proportions, muscle distribution and natural skin details, in a relaxed natural standing pose with even whole-body framing.'
     : sourceOnly ? 'Preserve the source clothing, accessories, colors and materials.' : `Keep the same clothing as the source: ${p.outfit}.`;
-  const bareFeet = ['fullbody', 'fullbodyBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack'].includes(role)
+  const bareFeet = ['fullbody', 'fullbodyBack', 'seated', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack'].includes(role)
     ? 'For this full-body view, show both natural feet entirely bare: no socks, stockings, shoes or other footwear, even if present in the source image.'
     : '';
   const style = sourceOnly ? 'Preserve the visual medium and rendering style of the source image.' : `${p.style}.`;
-  const expression = ['back', 'fullbodyBack', 'bodyBack'].includes(role) ? 'Keep the head facing directly away from the camera.' : 'Relaxed neutral expression and closed mouth.';
+  const expression = ['back', 'fullbodyBack', 'bodyBack'].includes(role) ? 'Keep the head facing directly away from the camera.' : role === 'smile' ? 'A warm, natural, unforced smile.' : role === 'talking' ? 'Speaking: the mouth open mid-word, the face relaxed and natural.' : 'Relaxed neutral expression and closed mouth.';
   if (role === 'fullbodyBack' && withReference) views.fullbodyBack = `full-body rear view widened from the source image: the back of the head, the back, shoulder blades, spine and the muscles along it, the shoulders and the arms exactly as in the source image, now seen whole from the top of the head to the bare feet; the hips, legs, calves and feet are those of the person in the reference image, seen from behind, with the same leg length, thickness and muscle, ${fullLength}`;
   return `Create one ${views[role]} of the exact same person in the source image. Preserve the source person's facial identity, apparent age, face shape, eye shape and color, eyebrows, nose, lips, jaw, skin tone and distinctive skin details, hairline, hairstyle, hair color and facial hair. ${proportions} ${clothing}${bareFeet?' '+bareFeet:''} ${style} ${expression} Soft even studio lighting, plain light gray background. One person in one image. Keep the identity from the source image rather than inventing another person. No text, logo, collage or character sheet.`;
 }

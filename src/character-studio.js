@@ -10,7 +10,7 @@ import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
 import { renderCharacterLoraRows } from './character-lora-view.js';
 import { resolveComposerLoraAsset, safeComposerLoraPreviewUrl } from './composer-lora-assets.js';
-import { APPEARANCE_GROUPS, CHARACTER_AGE_MIN, CHARACTER_AGE_MAX, CHARACTER_HEIGHT_MIN, CHARACTER_HEIGHT_MAX, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, createCharacterDraft, createCharacterStudioStore, buildCandidatePrompt } from './character-studio-state.js';
+import { APPEARANCE_GROUPS, CHARACTER_AGE_MIN, CHARACTER_AGE_MAX, CHARACTER_HEIGHT_MIN, CHARACTER_HEIGHT_MAX, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_EXPRESSION_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, CHARACTER_BODY_REFERENCE_ROLES, createCharacterDraft, createCharacterStudioStore, buildCandidatePrompt } from './character-studio-state.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterFaceSimilarity, characterFaceComparisonContext, characterFaceComparisonPresentation } from './character-face-similarity.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
@@ -538,7 +538,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     const auto=autoRun?'<span class="cs-auto-run" role="status">'+esc(tr(autoRun.judging?'autoJudging':'autoRunning',{view:tr('role_'+(autoRun.role||'front')),done:autoRun.done,total:autoRun.total,attempt:autoRun.attempt}))+'</span>'+button('auto-stop',tr('faceStop'),{iconName:'square',disabled:autoRun.stopped}):button('auto-references',tr('autoReferences'),{primary:true,disabled:busy()||readOnly||!ready,iconName:'sparkles',attributes:'title="'+esc(tr('autoReferencesHelp'))+'"'});
     return '<div class="cs-batch-toolbar">'+auto+button('batch-select',ex('batchSelect'),{disabled:busy()||readOnly||!ready,iconName:'list-todo'})+'<div data-cs-batch-status>'+batchStatusView()+'</div></div>'+
       // The seven identity views, then the optional body views on rows of their own: swimwear and shirtless (made automatically), then the nude ones.
-      '<div class="cs-reference-grid cs-reference-grid--base">'+CHARACTER_BASE_REFERENCE_ROLES.map(role=>referenceCard(role)).join('')+bodyCell()+'</div>'+
+      '<div class="cs-reference-grid cs-reference-grid--base">'+[...CHARACTER_BASE_REFERENCE_ROLES,...CHARACTER_EXPRESSION_REFERENCE_ROLES].map(role=>referenceCard(role)).join('')+bodyCell()+'</div>'+
       (!ready?'<p class="cs-muted">'+esc(tr(loading?'loading':readOnly?'previewReadOnly':'referenceUnavailable'))+'</p>':'');
   }
   function batchStatusView(){
@@ -666,7 +666,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     const frontal=['portrait','front','fullbody'],profiles=['profileLeft','profileRight'],ok=(list,limit)=>list.every(role=>score(role)!==null&&score(role)>=limit),range=list=>list.map(score).filter(value=>value!==null).map(value=>value.toFixed(2)).join(' · ');
     const waiting=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>!refs[role]?.approved),body=CHARACTER_BODY_REFERENCE_ROLES.filter(role=>refs[role]?.approved).length;
     const check=(good,text,detail='',extra='')=>'<div class="cs-check"><b class="'+(good?'is-good':'is-warn')+'">'+(good?'✓':'!')+'</b><span>'+esc(text)+'</span><small>'+esc(detail)+'</small>'+extra+'</div>';
-    const checks=check(ok(frontal,.6),tr('checkFrontal'),range(frontal))+check(ok(profiles,.35),tr('checkProfiles'),range(profiles))
+    const checks=check(ok(frontal,.6),tr('checkFrontal'),range(frontal))
       +check(Boolean(refs.back?.approved&&refs.fullbodyBack?.approved),tr('checkBacks'))+check(body>0,tr('checkBody',{count:body}),'',body?'':'<small>'+esc(tr('optional'))+'</small>')
       +waiting.map(role=>check(false,tr('checkWaiting',{view:tr('role_'+role)}),'',button('review-open',tr('lookLarger'),{attributes:'data-role="'+role+'"'}))).join('');
     return '<section class="cs-step-view cs-review-step"><header class="cs-step-heading"><h3>'+esc(tr('stepReview'))+'</h3><span class="cs-muted">'+esc(tr('reviewLineupHelp'))+'</span><span class="cs-grow"></span><div class="cs-face-way-options cs-review-toggle"><button type="button" data-cs-action="review-body" data-value="0" aria-pressed="'+!reviewWithBody+'">'+esc(tr('reviewBase'))+'</button><button type="button" data-cs-action="review-body" data-value="1" aria-pressed="'+reviewWithBody+'">'+esc(tr('reviewWithBody'))+'</button></div></header>'
@@ -738,7 +738,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(step===3)return '<div class="cs-character-workspace" data-cs-result-stage="review">'+identity()+reviewStepView()+'</div>';
     if(step===4)return '<div class="cs-character-workspace" data-cs-result-stage="use">'+identity()+useStepView()+'</div>';
     const draft=current(),otherCandidate=Boolean(draft.canonicalId&&selectedRow()?.assetId!==draft.canonicalId),identityTitle=tr(draft.canonicalId&&!otherCandidate?'referencePortrait':'candidate');
-    const approved=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>currentView().references[role]?.approved).length;
+    const approved=CHARACTER_REFERENCE_ROLES.filter(role=>currentView().references[role]?.approved).length;
     return `<header class="cs-pane-heading"><div class="studio-workarea-heading"><span class="studio-workarea-kicker">IDENTITY & REFERENCES</span><h2>${esc(tr('referenceTitle'))}</h2></div></header><div class="cs-character-workspace" data-cs-result-stage="references"><section class="cs-identity-pane" aria-label="${esc(identityTitle)}"><h3 class="cs-identity-heading">${esc(identityTitle)}</h3>${otherCandidate?`<p class="cs-candidate-note">${esc(tr('candidateReviewHelp'))}</p>`:''}${candidateView()}</section><section class="cs-reference-pane" aria-label="${esc(tr('references'))}"><header class="cs-reference-heading"><h3>${esc(tr('references'))}</h3><span class="cs-reference-progress">${esc(tr('baseReferenceCount',{count:approved}))}</span></header><div class="cs-reference-scroll">${referenceView()}</div></section>${reviewView()}</div>`;
   }
   function paintResults() {
@@ -850,7 +850,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   // Every base view not approved yet, made the way the Director canvas makes them: each up to three times and held against the
   // chosen face (Character face comparison); a try alike enough is approved at once. A view none of whose tries is alike enough
   // keeps its most alike try, unapproved, for the person to choose. Back views show no face: their first try is approved.
-  const AUTO_ROLES=['front','portrait','back','profileLeft','profileRight','fullbody','fullbodyBack'],AUTO_ENOUGH={default:.7,profileLeft:.35,profileRight:.35,fullbody:.6},NO_FACE=['back','fullbodyBack'];
+  const AUTO_ROLES=['front','portrait','back','fullbody','fullbodyBack'],AUTO_ENOUGH={default:.7,profileLeft:.35,profileRight:.35,fullbody:.6},NO_FACE=['back','fullbodyBack'];
   async function faceScoreOf(assetId){
     try{const response=await fetcher('/api/character-studio/face-similarity/score',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,assetIds:[assetId]})});
       const value=(await response.json())?.items?.[0]?.score;if(Number.isFinite(value)){tryScores.set(assetId,value);return value;}}catch{}
