@@ -779,10 +779,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           // stopped holds nothing, and its card goes.
           if (now?.status === 'done') next.results[earlier.id] = { ...now, earlier: true };
           else { delete next.results[earlier.id]; next.nodes = next.nodes.filter(item => item.id !== earlier.id); next.wires = next.wires.filter(wire => wire.from !== earlier.id && wire.to !== earlier.id); for (const group of next.groups) group.nodeIds = group.nodeIds.filter(id => id !== earlier.id); }
-          if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next);
-      // A music video keeps its columns too: what is added (a place, a saved place, a singer) goes into its column and group at once,
-      // not left where it was put down. (Before the song has its cuts, only the columns left of where the song will stand.)
-      else if (next.preset?.id === 'mv' && !body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange') && !arrangeCanvasSongs(next)) arrangeMvShared(next, next.nodes.filter(node => next.results?.[node.id]?.earlier !== true && !(node.kind === 'audio' && node.mode === 'music' && next.songs?.[node.id]?.seconds > 0 && next.wires.some(wire => wire.from === node.id)))); }
+          if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); }
         else if (op.op === 'group') { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => find(index, key).id); if (nodeIds.length < 2) throw step(index, 'a group holds at least two cards.'); const name = words(op.name, 120), same = next.groups.find(row => row.name === name);
           // (A group of the name there is already takes the cards in: two boxes of one name were two "장소" on one board.)
           if (same) same.nodeIds = [...new Set([...same.nodeIds, ...nodeIds])]; else next.groups.push({ id: randomUUID(), name, nodeIds }); }
@@ -807,7 +804,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       // Videos were given their place in a song, or it was changed: the song's timeline is laid out anew.
       if (body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange')) arrangeCanvasSongs(next);
       // A short keeps its columns in order after every change.
-      if (['shorts', 'drama'].includes(next.preset?.id)) arrangeCanvasShorts(next);
+      if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next);
+      // A music video keeps its columns too: what is added (a place, a saved place, a singer) goes into its column and group at once,
+      // not left where it was put down. (Before the song has its cuts, only the columns left of where the song will stand.)
+      else if (next.preset?.id === 'mv' && !body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange') && !arrangeCanvasSongs(next)) arrangeMvShared(next, next.nodes.filter(node => next.results?.[node.id]?.earlier !== true && !(node.kind === 'audio' && node.mode === 'music' && next.songs?.[node.id]?.seconds > 0 && next.wires.some(wire => wire.from === node.id))));
       // The same rules as a save from the screen: only what a card of its kind may carry is kept.
       const layout = cleanCanvasLayout(next, next.files), kept = new Set(layout.nodes.map(node => node.id)); Object.assign(next, layout); next.layoutRevision += 1;
       for (const key of Object.keys(next.results)) if (!kept.has(key)) delete next.results[key]; });
@@ -1936,14 +1936,14 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           delete copy.fileId; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
           for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
           const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-          next.results[copy.id] = { ...old, earlier: true }; if (['shorts', 'drama'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; }
+          next.results[copy.id] = { ...old, earlier: true }; if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; }
         delete next.results[nodeId]; }); }
     // Making again never replaces what was made: the new one is its own card just below, fed by the same cards.
     else if (owned(id).results[nodeId]?.status === 'done') await update(id, next => { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const node = next.nodes.find(row => row.id === nodeId), copy = { ...clone(node), id: randomUUID(), title: '' };
       delete copy.fileId; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
       for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
       const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-      if (['shorts', 'drama'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; nodeId = copy.id; });
+      if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; nodeId = copy.id; });
     queue.push({ boardId: id, nodeId, ...(lip ? { lip } : {}) }); await update(id, next => { next.results[nodeId] = { status: 'queued', ...(again ? { again } : {}), ...(lip ? { lipsync: true } : {}) }; });
     if (!pump) pump = drain().finally(() => { pump = null; });
     return { ...view(owned(id)), madeCardId: nodeId };
