@@ -1,6 +1,7 @@
 import { getLocale } from './i18n.js';
 import {arrangeAiConnectionHelp} from './settings-layout-v2.js';
 import { createRemoteAiConnectionSettings } from './remote-ai-connection-settings.js';
+import { keyExpiryPresentation, renderKeyExpiryFields, renderOpenAiConnectionGuide } from './openai-connection-guide.js';
 import { readToolPermissions, sameCapabilities, renderToolPermissionOptions, patchToolPermissionOptions,
   changeCapability, hasAuthoringPermission, hasAppOption, savedPermissionSummary } from './ai-capability-options.js';
 
@@ -18,6 +19,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   let selectedTarget = 'openai', remoteStatus = null;
   const remote = createRemoteAiConnectionSettings({ pollIntervalMs, onStatus: value => { remoteStatus = value; patchTargets(); } });
   let remoteMounted = false, localAppDraft = false;
+  let expiryDraft = { mode: 'unknown' }, expiryEdited = false;
   const pending = new Set();
   const current = token => Boolean(root && token === epoch);
   const find = selector => root?.querySelector(selector);
@@ -26,6 +28,11 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   const configured = () => snapshot?.openai?.configuration || {};
   const client = () => snapshot?.openai?.client || {};
   const storageUpdatesSupported = () => snapshot?.openai?.capabilities?.credentialStorageUpdate === true;
+  const expiryUpdatesSupported = () => snapshot?.openai?.capabilities?.credentialExpiryUpdate === true;
+  const currentExpiry = () => configured().credential?.expiry || { mode: 'unknown' };
+  const expiryValue = () => keyDraft.trim() && !expiryEdited ? { mode: 'unknown' } : expiryDraft;
+  const expiryChanged = () => expiryUpdatesSupported() && expiryEdited && JSON.stringify(expiryDraft) !== JSON.stringify(currentExpiry());
+  const expiryInvalid = () => expiryUpdatesSupported() && expiryValue().mode === 'date' && !expiryValue().date;
   const startupUpdatesSupported = () => snapshot?.openai?.capabilities?.startupUpdate === true;
   const imageUpdatesSupported = () => snapshot?.openai?.capabilities?.imageGenerationUpdate === true;
   const toolUpdatesSupported = () => snapshot?.openai?.capabilities?.toolPermissionsUpdate === true && toolPermissions.supported;
@@ -35,7 +42,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   const startupChanged = () => startupUpdatesSupported() && startupDraft !== (configured().autoStart === true);
   const imageChanged = () => toolUpdatesSupported() ? !sameCapabilities(toolDraft, toolPermissions.selected)
     : imageUpdatesSupported() && imageDraft !== (configured().allowImageGeneration === true);
-  const changed = () => configurationChanged() || storageChanged() || startupChanged() || imageChanged();
+  const changed = () => configurationChanged() || storageChanged() || startupChanged() || imageChanged() || expiryChanged();
 
   async function request(path = '', body) {
     const controller = new AbortController(); pending.add(controller);
@@ -51,9 +58,11 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     if (!result?.local || !result.openai?.client || !result.openai.configuration || !STATES.has(result.openai.runtime?.state))
       throw new Error(tr('Connection status was not returned correctly. Refresh to check again.', '연결 상태를 올바르게 받지 못했습니다. 새로고침해서 다시 확인하세요.'));
     const permissions = readToolPermissions(result.openai.toolPermissions, result.openai.configuration.allowImageGeneration === true);
+    if (loaded && !keyDraft.trim() && result.openai.configuration.keyExpiryRevision !== configured().keyExpiryRevision) expiryEdited = false;
     snapshot = result; toolPermissions = permissions; loaded = true;
     if (!tunnelEdited) tunnelDraft = result.openai.configuration.tunnelId || '';
     if (!rememberEdited) rememberDraft = result.openai.configuration.credential?.storage === 'windows-dpapi';
+    if (!expiryEdited) expiryDraft = { ...currentExpiry() };
     if (!startupEdited) startupDraft = startupUpdatesSupported() && result.openai.configuration.autoStart === true;
     if (!imageEdited) { toolDraft = [...permissions.selected]; imageDraft = permissions.selected.includes('image-create') || hasAuthoringPermission(permissions.selected); }
   }
@@ -62,7 +71,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     const runtime = snapshot.openai.runtime;
     if (runtime.controlPlane && !['stopped', 'stopping'].includes(runtime.state)) {
       if (runtime.controlPlane.state === 'rejected') return runtime.controlPlane.code === 'mcp_access_denied'
-        ? tr('Tunnel access denied', '터널 접근 거부됨') : tr('Runtime key rejected', '런타임 키 거부됨');
+        ? tr('Tunnel access denied', '터널 접근 거부됨') : tr('Secret key rejected', '터널 시크릿키 거부됨');
       if (runtime.controlPlane.state === 'limited') return tr('Relay temporarily limited', '중계 연결 일시 제한');
       if (runtime.controlPlane.state === 'unavailable') return tr('Relay verification unavailable', '중계 접속 확인 불가');
       if (verifiedReady(runtime)) return tr('Local server + relay polling verified', '로컬 서버·중계 접속 확인됨');
@@ -85,22 +94,22 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   }
   function verifiedMessage() {
     const evidence = hostEvidence();
-    return evidence.call.confirmed ? tr('A successful ChatGPT tool call was observed on this tunnel.', '이 터널에서 ChatGPT 도구 호출 성공을 확인했습니다.') : evidence.discovery.confirmed ? tr('ChatGPT received the MCP tool list. Make a tool call to complete the connection check.', 'ChatGPT에 MCP 도구 목록을 전달했습니다. 도구를 호출하면 연결 확인이 완료됩니다.') : tr('Local server and relay polling verified. Test an actual MCP call in ChatGPT to confirm the connection.', '로컬 서버와 중계 접속을 확인했습니다. ChatGPT에서 실제 MCP 호출로 연결을 확인하세요.');
+    return evidence.call.confirmed ? tr('A successful external tool call was observed on this tunnel.', '이 터널에서 외부 도구 호출 성공을 확인했습니다.') : evidence.discovery.confirmed ? tr('The external client received the MCP tool list. Make a tool call to complete the check.', '외부 클라이언트에 MCP 도구 목록을 전달했습니다. 도구를 호출하면 연결 확인이 완료됩니다.') : tr('Local server and relay polling verified. Test an AWIW read tool through this tunnel in ChatGPT or Codex.', '로컬 서버와 중계 접속을 확인했습니다. ChatGPT·Codex에서 이 터널을 통해 AWIW 조회 도구를 호출해보세요.');
   }
   function diagnosticMessage(runtime) {
     const diagnostic = snapshot?.diagnostic;
     if (!diagnostic) return '';
     if (!runtime.controlPlane) return diagnostic.message || '';
     if (diagnostic.ok === true && runtime.state === 'stopped' && !runtime.pid) {
-      return tr('Configuration check passed. Start the tunnel to verify relay polling, then test an MCP call in ChatGPT.',
-        '설정 검사를 통과했습니다. 터널을 시작해 중계 접속을 확인한 뒤 ChatGPT에서 MCP 호출을 테스트하세요.');
+      return tr('Configuration check passed. Start the tunnel, then test an AWIW read tool through it in ChatGPT or Codex.',
+        '설정 검사를 통과했습니다. 터널을 시작한 뒤 ChatGPT·Codex에서 이 터널을 통해 AWIW 조회 도구를 호출해보세요.');
     }
     if (diagnostic.ok === true && verifiedReady(runtime)) return verifiedMessage();
     return authenticationMessage(runtime.controlPlane.code || runtime.lastError?.code)
       || tr('The local tunnel is not ready. Check its status and retry.', '로컬 터널이 아직 준비되지 않았습니다. 상태를 확인하고 다시 시도하세요.');
   }
   function authenticationMessage(code) {
-    if (code === 'mcp_key_rejected') return tr('OpenAI rejected the runtime key (401). It may have expired or been revoked. Stop the tunnel, replace the key and save. Keep the tunnel ID and plugin registration.', 'OpenAI가 런타임 키를 거부했습니다(401). 만료되거나 폐기된 키일 수 있습니다. 터널을 중지하고 키를 교체·저장하세요. 터널 ID와 플러그인 등록은 유지하세요.');
+    if (code === 'mcp_key_rejected') return tr('OpenAI rejected the tunnel secret key (401). It may have expired or been revoked. Stop the tunnel, replace the key and save. Keep the tunnel ID and plugin registration.', 'OpenAI가 터널 시크릿키를 거부했습니다(401). 만료되거나 폐기된 키일 수 있습니다. 터널을 중지하고 키를 교체·저장하세요. 터널 ID와 플러그인 등록은 유지하세요.');
     if (code === 'mcp_access_denied') return tr('OpenAI denied tunnel access (403). Check the key’s Tunnels Read/Use permissions and organization access. Keep the tunnel ID and plugin registration.', 'OpenAI가 터널 접근을 거부했습니다(403). 키의 Tunnels Read·Use 권한과 조직 접근 권한을 확인하세요. 터널 ID와 플러그인 등록은 유지하세요.');
     if (['mcp_control_plane_rate_limited', 'mcp_control_plane_limited'].includes(code)) return (
       code === 'mcp_control_plane_rate_limited'
@@ -124,7 +133,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     if (runtime.state === 'stopping') return tr('Stopping…', '중지 중…');
     const local = runtime.localReady === true ? tr('Local server ready · ', '로컬 서버 준비됨 · ') : '';
     if (runtime.controlPlane.state === 'rejected') return local + (runtime.controlPlane.code === 'mcp_access_denied'
-      ? tr('Access denied (403)', '접근 거부(403)') : tr('Runtime key rejected (401)', '런타임 키 거부(401)'));
+      ? tr('Access denied (403)', '접근 거부(403)') : tr('Secret key rejected (401)', '터널 시크릿키 거부(401)'));
     if (runtime.controlPlane.state === 'limited') return local + tr('Relay temporarily limited', '중계 연결 일시 제한');
     if (runtime.controlPlane.state === 'unavailable') return local + tr('Relay polling check unavailable', '중계 접속 확인 불가');
     if (verifiedReady(runtime)) return tr('Local server + relay polling verified', '로컬 서버·중계 접속 확인됨');
@@ -133,7 +142,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
   }
   function credentialLabel() {
     const credential = configured().credential;
-    if (!credential?.configured) return tr('No runtime key', '런타임 키 없음');
+    if (!credential?.configured) return tr('No secret key', '터널 시크릿키 없음');
     return credential.storage === 'windows-dpapi' ? tr('Saved on this PC', '이 PC에 저장됨') : tr('Available until AWIW exits', 'AWIW를 종료할 때까지 사용 가능');
   }
   function patchTargets() {
@@ -157,7 +166,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
       service: relay && (evidence.discovery.confirmed || evidence.call.confirmed), call: relay && evidence.call.confirmed };
     for (const step of root.querySelectorAll('[data-ai-flow-step]')) {
       const key = step.dataset.aiFlowStep; step.dataset.state = flow[key] ? 'done' : key === 'relay' && active() ? 'active' : 'pending';
-      step.title = key === 'service' ? flow.service ? tr('Authenticated MCP response observed from ChatGPT.', 'ChatGPT에서 인증된 MCP 응답을 확인했습니다.') : tr('Waiting for a successful MCP response from ChatGPT.', 'ChatGPT의 MCP 응답 성공을 기다립니다.') : key === 'call' ? flow.call ? tr(`Succeeded · ${formatTime(evidence.call.lastSuccessAt)}`, `호출 성공 · ${formatTime(evidence.call.lastSuccessAt)}`) : tr('Waiting for a successful ChatGPT tool call.', 'ChatGPT 도구 호출 성공을 기다립니다.') : '';
+      step.title = key === 'service' ? flow.service ? tr('Successful external MCP response observed on this tunnel.', '이 터널에서 외부 MCP 응답 성공을 확인했습니다.') : tr('Waiting for a successful external MCP response on this tunnel.', '이 터널의 외부 MCP 응답 성공을 기다립니다.') : key === 'call' ? flow.call ? tr(`Succeeded · ${formatTime(evidence.call.lastSuccessAt)}`, `호출 성공 · ${formatTime(evidence.call.lastSuccessAt)}`) : tr('Call an AWIW read tool from ChatGPT or Codex through this tunnel.', 'ChatGPT·Codex에서 이 터널을 통해 AWIW 조회 도구를 호출해보세요.') : '';
     }
   }
   function selectTarget(value) {
@@ -169,7 +178,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     if (useRemote) remote.setService(value === 'gemini-web' ? 'gemini' : value === 'grok' ? 'grok' : 'claude');
     const openai = find('[data-ai-web-provider="openai"]'), panel = find('[data-ai-web-provider="remote"]'); if (openai) openai.hidden = !webTarget || useRemote; if (panel) panel.hidden = !useRemote;
     if (useRemote && !remoteMounted) { remoteMounted = true; void remote.mount(panel); } else if (remoteMounted) remote.setVisible(useRemote);
-    if (!webTarget) { const format = find('#ai-config-format'); if (format) format.value = value; updateCode(); setText('[data-ai-local-selected-title]', ({ json:'Claude Desktop', toml:'Codex', gemini:'Gemini CLI', generic:tr('Other MCP app','기타 MCP 앱') })[value]); }
+    if (!webTarget) { const format = find('#ai-config-format'); if (format) format.value = value; updateCode(); setText('[data-ai-local-selected-title]', ({ json:'Claude Desktop', toml:tr('Codex local connection','Codex 로컬 연결'), gemini:'Gemini CLI', generic:tr('Other MCP app','기타 MCP 앱') })[value]); }
     patchTargets();
   }
   function render() {
@@ -195,17 +204,17 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
           </div>
         </section>
         <section class="settings-region ai-tunnel-region" aria-labelledby="ai-web-provider-label">
-          <header class="settings-region-header ai-web-provider-selector"><div class="settings-region-heading"><h2 id="ai-web-provider-label">${tr('Web service', '웹 서비스')}</h2><p>ChatGPT · Claude · Grok · Gemini</p></div><select id="ai-web-provider" aria-labelledby="ai-web-provider-label"><option value="openai">ChatGPT web</option><option value="remote">Claude web</option><option value="grok">Grok web</option><option value="gemini-web">Gemini web</option></select></header>
+          <header class="settings-region-header ai-web-provider-selector"><div class="settings-region-heading"><h2 id="ai-web-provider-label">${tr('Web service', '웹 서비스')}</h2><p>ChatGPT · Claude · Grok · Gemini</p></div><select id="ai-web-provider" aria-labelledby="ai-web-provider-label"><option value="openai">${tr('OpenAI tunnel', 'OpenAI 터널')}</option><option value="remote">Claude web</option><option value="grok">Grok web</option><option value="gemini-web">Gemini web</option></select></header>
           <div class="ai-web-provider-panel" data-ai-web-provider="openai">
-          <div class="settings-provider-status"><div><strong id="ai-tunnel-title">ChatGPT web</strong><p>${tr('Official Secure MCP Tunnel', '공식 Secure MCP Tunnel')}</p></div><span class="settings-state" data-ai-tunnel-status role="status">${tr('Loading…', '불러오는 중…')}</span></div>
+          <div class="settings-provider-status"><div class="ai-openai-heading"><strong id="ai-tunnel-title">${tr('OpenAI tunnel', 'OpenAI 터널 연결')}</strong><span class="ai-provider-clients">ChatGPT · Codex</span></div><div class="ai-provider-heading-actions"><span class="settings-state" data-ai-tunnel-status role="status">${tr('Loading…', '불러오는 중…')}</span><button type="button" class="button" data-ai-action="guide">${tr('Connection guide', '연결 가이드')}</button></div></div>${renderOpenAiConnectionGuide(tr)}
           <div class="settings-region-feedback"><p class="notice warning" data-ai-error role="alert" hidden></p><p class="notice" data-ai-feedback role="status" hidden></p></div>
           <div class="settings-region-body">
             <div class="settings-section"><p class="settings-field-note muted">${tr('AWIW manages the tunnel process in the background. No separate PowerShell window is needed. Starting it never starts a generation. Automatic connection is optional and requires a key saved on this PC.', 'AWIW가 터널을 백그라운드에서 관리하므로 별도 PowerShell 창은 필요하지 않습니다. 터널을 시작해도 생성 작업은 실행되지 않습니다. 자동 연결은 이 PC에 키를 저장한 경우 선택할 수 있습니다.')}</p><p class="settings-field-note muted" data-ai-unsupported hidden>${tr('This tunnel client is not supported on this system. You can still use the local MCP configuration.', '이 시스템에서는 이 터널 클라이언트를 지원하지 않습니다. 로컬 MCP 설정은 사용할 수 있습니다.')}</p></div>
             <section class="settings-section" aria-labelledby="ai-install-title"><h3 id="ai-install-title">1. ${tr('Install the official client', '공식 클라이언트 설치')}</h3><div class="ai-connection-toolbar"><span class="settings-field-note" data-ai-client-status></span><button type="button" class="button" data-ai-action="install" disabled>${tr('Install client', '클라이언트 설치')}</button></div><div class="ai-client-progress" data-ai-progress-wrap hidden><progress data-ai-progress max="100"></progress><span data-ai-progress-label role="status"></span></div></section>
-            <section class="settings-section" aria-labelledby="ai-config-title"><h3 id="ai-config-title">2. ${tr('Create a tunnel and runtime key', '터널과 런타임 키 준비')}</h3><p class="settings-field-note muted">${tr('In Platform, create a tunnel and associate your ChatGPT workspace. Create a dedicated runtime key restricted to Tunnels Read and Use, with an expiry date. Account or workspace restrictions may apply.', 'Platform에서 터널을 만들고 사용할 ChatGPT 워크스페이스에 연결하세요. 전용 런타임 키에는 Tunnels Read·Use만 허용하고 만료일을 지정하세요. 계정이나 워크스페이스에 따라 사용이 제한될 수 있습니다.')}</p><div class="ai-connection-links"><a href="https://platform.openai.com/settings/organization/tunnels" target="_blank" rel="noopener noreferrer">${tr('Open tunnel settings', '터널 설정 열기')}</a><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">${tr('Open API keys', 'API 키 설정 열기')}</a><a href="https://developers.openai.com/api/docs/guides/secure-mcp-tunnels" target="_blank" rel="noopener noreferrer">${tr('Official setup guide', '공식 설정 안내')}</a></div><div class="ai-tunnel-fields"><label class="field" for="ai-tunnel-id">${tr('Tunnel ID', '터널 ID')}<input id="ai-tunnel-id" type="text" autocomplete="off" spellcheck="false" placeholder="tunnel_…" disabled></label><label class="field" for="ai-runtime-key">${tr('Runtime API key', '런타임 API 키')}<input id="ai-runtime-key" type="password" autocomplete="new-password" spellcheck="false" disabled><small data-ai-key-state></small></label><label class="settings-row"><span>${tr('Save connection key on this PC', '이 PC에 연결 키 저장')}<small data-ai-storage-help>${tr('Choose this option, then Save connection. Windows encrypts the saved key for your account and reuses it after restarting AWIW or your PC. Turn it off and save to keep the key only until AWIW exits. No key re-entry or tunnel stop is needed.', '이 옵션을 선택한 뒤 연결 설정 저장을 누르세요. Windows 계정에 암호화해 저장하여 AWIW·PC 재시작 후에도 사용합니다. 끄고 저장하면 AWIW 종료 전까지만 보관합니다. 키를 다시 입력하거나 터널을 중지할 필요는 없습니다.')}</small></span><input id="ai-remember-key" type="checkbox" disabled></label></div><p class="settings-field-note muted">${tr('The key is sent only to AWIW’s local backend and the official tunnel client. Saved keys are never shown again in this page.', '키는 AWIW 로컬 백엔드와 공식 터널 클라이언트에서 사용합니다. 저장한 키는 이 화면에 다시 표시하지 않습니다.')}</p><label class="settings-row"><span>${tr('Connect when AWIW starts', 'AWIW 시작 시 자동 연결')}<small data-ai-startup-help>${tr('Save the connection key on this PC first, then enable this option and Save connection. AWIW will reconnect with the saved settings when it starts. Turning off key saving or removing the key also disables automatic connection.', '먼저 이 PC에 연결 키 저장을 선택한 뒤 이 옵션을 켜고 연결 설정 저장을 누르세요. AWIW를 시작하면 저장된 설정으로 다시 연결합니다. 키 저장을 끄거나 키를 제거하면 자동 연결도 꺼집니다.')}</small></span><input id="ai-auto-start" type="checkbox" disabled></label><div class="ai-connection-toolbar ai-configuration-actions"><button type="button" class="button primary" data-ai-action="save" disabled>${tr('Save connection', '연결 설정 저장')}</button><button type="button" class="button" data-ai-action="remove-key" disabled>${tr('Remove key', '키 제거')}</button><span class="settings-field-note" data-ai-dirty role="status"></span></div></section>
-            <section class="settings-section" aria-labelledby="ai-image-permission-title"><h3 id="ai-image-permission-title">${tr('ChatGPT tool permissions', 'ChatGPT 도구 권한')}</h3><p class="settings-field-note muted">${tr('Use one connection for AWIW features, settings, logs and app management. Existing saved permissions remain unchanged until you switch.', '하나의 연결에서 AWIW 기능과 설정·로그·앱 관리를 사용하세요. 전환하기 전에는 기존 저장 권한이 유지됩니다.')}</p>${renderToolPermissionOptions('ai', tr)}<p class="settings-field-note muted" data-ai-image-help></p><p class="settings-field-note" data-ai-image-status></p><p class="settings-field-note muted" data-ai-discovery-help></p></section>
+            <section class="settings-section" aria-labelledby="ai-config-title"><h3 id="ai-config-title">2. ${tr('Tunnel and secret key', '터널과 시크릿키')}</h3><p class="settings-field-note muted">${tr('In Platform, create a tunnel and associate your ChatGPT workspace. Create a dedicated tunnel secret key restricted to Tunnels Read and Use, with an expiry date. Account or workspace restrictions may apply.', 'Platform에서 터널을 만들고 사용할 ChatGPT 워크스페이스에 연결하세요. 전용 터널 시크릿키에는 Tunnels Read·Use만 허용하고 만료일을 지정하세요. 계정이나 워크스페이스에 따라 사용이 제한될 수 있습니다.')}</p><div class="ai-connection-links"><a href="https://platform.openai.com/settings/organization/tunnels" target="_blank" rel="noopener noreferrer">${tr('Open tunnel settings', '터널 설정 열기')}</a><a href="https://platform.openai.com/settings/organization/api-keys" target="_blank" rel="noopener noreferrer">${tr('Open API keys', 'API 키 설정 열기')}</a><a href="https://developers.openai.com/api/docs/guides/secure-mcp-tunnels" target="_blank" rel="noopener noreferrer">${tr('Official setup guide', '공식 설정 안내')}</a></div><div class="ai-tunnel-fields"><label class="field" for="ai-tunnel-id">${tr('Tunnel ID', '터널 ID')}<input id="ai-tunnel-id" type="text" autocomplete="off" spellcheck="false" placeholder="tunnel_…" disabled></label><label class="field" for="ai-runtime-key">${tr('Tunnel secret key (API key)', '터널 시크릿키 (API key)')}<input id="ai-runtime-key" type="password" autocomplete="new-password" spellcheck="false" disabled><small data-ai-key-state></small></label>${renderKeyExpiryFields(tr)}<label class="settings-row"><span>${tr('Save connection key on this PC', '이 PC에 연결 키 저장')}<small data-ai-storage-help>${tr('Choose this option, then Save connection. Windows encrypts the saved key for your account and reuses it after restarting AWIW or your PC. Turn it off and save to keep the key only until AWIW exits. No key re-entry or tunnel stop is needed.', '이 옵션을 선택한 뒤 연결 설정 저장을 누르세요. Windows 계정에 암호화해 저장하여 AWIW·PC 재시작 후에도 사용합니다. 끄고 저장하면 AWIW 종료 전까지만 보관합니다. 키를 다시 입력하거나 터널을 중지할 필요는 없습니다.')}</small></span><input id="ai-remember-key" type="checkbox" disabled></label></div><p class="settings-field-note muted">${tr('The key is sent only to AWIW’s local backend and the official tunnel client. Saved keys are never shown again in this page.', '키는 AWIW 로컬 백엔드와 공식 터널 클라이언트에서 사용합니다. 저장한 키는 이 화면에 다시 표시하지 않습니다.')}</p><label class="settings-row"><span>${tr('Connect when AWIW starts', 'AWIW 시작 시 자동 연결')}<small data-ai-startup-help>${tr('Save the connection key on this PC first, then enable this option and Save connection. AWIW will reconnect with the saved settings when it starts. Turning off key saving or removing the key also disables automatic connection.', '먼저 이 PC에 연결 키 저장을 선택한 뒤 이 옵션을 켜고 연결 설정 저장을 누르세요. AWIW를 시작하면 저장된 설정으로 다시 연결합니다. 키 저장을 끄거나 키를 제거하면 자동 연결도 꺼집니다.')}</small></span><input id="ai-auto-start" type="checkbox" disabled></label><div class="ai-connection-toolbar ai-configuration-actions"><button type="button" class="button primary" data-ai-action="save" disabled>${tr('Save connection', '연결 설정 저장')}</button><button type="button" class="button" data-ai-action="remove-key" disabled>${tr('Remove key', '키 제거')}</button><span class="settings-field-note" data-ai-dirty role="status"></span></div></section>
+            <section class="settings-section" aria-labelledby="ai-image-permission-title"><h3 id="ai-image-permission-title">${tr('Connection tool permissions', '연결 도구 권한')}</h3><p class="settings-field-note muted">${tr('Use one connection for AWIW features, settings, logs and app management. Existing saved permissions remain unchanged until you switch.', '하나의 연결에서 AWIW 기능과 설정·로그·앱 관리를 사용하세요. 전환하기 전에는 기존 저장 권한이 유지됩니다.')}</p>${renderToolPermissionOptions('ai', tr)}<p class="settings-field-note muted" data-ai-image-help></p><p class="settings-field-note" data-ai-image-status></p><p class="settings-field-note muted" data-ai-discovery-help></p></section>
             <section class="settings-section" aria-labelledby="ai-chatgpt-plugin-title"><h3 id="ai-chatgpt-plugin-title">3. ${tr('Connect your private ChatGPT plugin', 'ChatGPT 개인 플러그인 연결')}</h3><p class="settings-field-note muted">${tr('Start the tunnel below. In ChatGPT, add a custom MCP server with the Tunnel connection, select the same tunnel and install it for yourself. A connected tunnel and a plugin installed in ChatGPT are separate steps; AWIW cannot confirm the plugin installation.', '아래에서 터널을 시작하세요. ChatGPT에서 사용자 지정 MCP 서버를 추가하고 Tunnel 연결과 같은 터널을 선택한 다음 개인용으로 설치하세요. 터널 연결과 ChatGPT 플러그인 설치는 별도 단계이며, AWIW에서는 플러그인 설치 여부를 확인할 수 없습니다.')}</p><div class="ai-connection-links"><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">${tr('Open ChatGPT', 'ChatGPT 열기')}</a><a href="https://developers.openai.com/plugins/deploy/connect-chatgpt" target="_blank" rel="noopener noreferrer">${tr('Plugin connection guide', '플러그인 연결 안내')}</a></div></section>
-            <section class="settings-section" aria-labelledby="ai-status-title"><h3 id="ai-status-title">${tr('Connection status', '연결 상태')}</h3><dl class="settings-facts"><div><dt>${tr('Process', '프로세스')}</dt><dd data-ai-process></dd></div><div><dt>${tr('Tunnel', '터널')}</dt><dd data-ai-remote></dd></div><div><dt>${tr('ChatGPT connection', 'ChatGPT 연결')}</dt><dd data-ai-host-discovery></dd></div><div><dt>${tr('Actual call', '실제 호출')}</dt><dd data-ai-host-call></dd></div><div><dt>${tr('Last checked', '마지막 확인')}</dt><dd data-ai-checked></dd></div></dl><p class="settings-field-note settings-check-error" data-ai-runtime-error hidden></p><p class="settings-field-note muted" data-ai-diagnostic hidden></p></section>
+            <section class="settings-section" aria-labelledby="ai-status-title"><h3 id="ai-status-title">${tr('Connection status', '연결 상태')}</h3><dl class="settings-facts"><div><dt>${tr('Process', '프로세스')}</dt><dd data-ai-process></dd></div><div><dt>${tr('Tunnel', '터널')}</dt><dd data-ai-remote></dd></div><div><dt>${tr('Host response', '외부 응답')}</dt><dd data-ai-host-discovery></dd></div><div><dt>${tr('Actual call', '실제 호출')}</dt><dd data-ai-host-call></dd></div><div><dt>${tr('Key expiry · recorded', '키 만료 · 수동')}</dt><dd data-ai-key-expiry-status></dd></div><div><dt>${tr('Last checked', '마지막 확인')}</dt><dd data-ai-checked></dd></div></dl><p class="settings-field-note" data-ai-host-help hidden></p><p class="settings-field-note settings-check-error" data-ai-runtime-error hidden></p><p class="settings-field-note muted" data-ai-diagnostic hidden></p></section>
           </div>
           <footer class="settings-form-actions"><div class="settings-action-status" data-ai-operation role="status"></div><div class="settings-action-buttons"><button type="button" class="button" data-ai-action="refresh">${tr('Refresh', '새로고침')}</button><button type="button" class="button" data-ai-action="check" disabled>${tr('Check connection', '연결 확인')}</button><button type="button" class="button primary" data-ai-action="start" disabled>${tr('Start tunnel', '터널 시작')}</button><button type="button" class="button" data-ai-action="stop" disabled>${tr('Stop', '중지')}</button></div></footer>
           </div>
@@ -301,7 +310,18 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     }
     const tunnelInput = find('#ai-tunnel-id'), keyInput = find('#ai-runtime-key'), remember = find('#ai-remember-key'), startup = find('#ai-auto-start');
     if (tunnelInput) { tunnelInput.disabled = !supported || isBusy || active(); if (tunnelInput.value !== tunnelDraft) tunnelInput.value = tunnelDraft; }
-    if (keyInput) { keyInput.disabled = !supported || isBusy || active(); keyInput.placeholder = configured().credential?.configured ? tr('Enter only to replace the key', '키를 교체할 때만 입력') : tr('Paste your runtime key', '런타임 키 붙여넣기'); }
+    if (keyInput) { keyInput.disabled = !supported || isBusy || active(); keyInput.placeholder = configured().credential?.configured ? tr('Enter only to replace the key', '키를 교체할 때만 입력') : tr('Paste the secret key from Runtime API keys', 'Runtime API keys에서 발급한 시크릿키'); }
+    const expiryMode = find('#ai-key-expiry-mode'), expiryDate = find('#ai-key-expiry-date'), expiry = expiryValue();
+    const expiryDisabled = !supported || loading || isBusy || state() === 'stopping' || !expiryUpdatesSupported() || !configured().credential?.configured && !keyDraft.trim();
+    if (expiryMode) { expiryMode.disabled = expiryDisabled; expiryMode.value = expiry.mode; }
+    if (expiryDate) { expiryDate.disabled = expiryDisabled || expiry.mode !== 'date'; if (expiryDate.value !== (expiry.date || '')) expiryDate.value = expiry.date || ''; }
+    const expiryDateWrap = find('[data-ai-expiry-date-wrap]'); if (expiryDateWrap) expiryDateWrap.hidden = expiry.mode !== 'date';
+    const expiryStatus = keyExpiryPresentation(currentExpiry(), tr);
+    setText('[data-ai-key-expiry-status]', !loaded ? '—' : expiryStatus.label);
+    const expiryStatusElement = find('[data-ai-key-expiry-status]'); if (expiryStatusElement) expiryStatusElement.dataset.state = expiryStatus.state;
+    setText('#ai-key-expiry-help', loaded && !expiryUpdatesSupported()
+      ? tr('Restart the updated AWIW server to record key expiry. Existing connection settings are kept.', '업데이트한 AWIW 서버를 재시작하면 만료일을 기록할 수 있어요. 기존 연결 설정은 유지돼요.')
+      : tr('Record the date shown by OpenAI. It cannot be read from the secret key; this record does not change the key’s validity.', '시크릿키에서 만료일을 읽을 수 없어 발급 화면의 날짜를 직접 기록해요. 이 기록은 키의 실제 유효기간을 바꾸지 않아요.'));
     if (remember) { remember.disabled = !supported || loading || isBusy || state() === 'stopping' || active() && !storageUpdatesSupported(); remember.checked = rememberDraft; }
     if (startup) { startup.disabled = !supported || loading || isBusy || state() === 'stopping' || !startupUpdatesSupported() || !rememberDraft || !configured().credential?.configured && !keyDraft.trim(); startup.checked = startupDraft; }
     patchToolPermissionOptions(root, 'ai', { selected: toolUpdatesSupported() ? toolDraft : imageDraft ? ['image-create'] : [], available: toolPermissions.available,
@@ -329,13 +349,15 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     const host = hostEvidence(), hostReady = verifiedReady(runtime);
     setText('[data-ai-host-discovery]', hostReady && (host.discovery.confirmed || host.call.confirmed) ? tr('MCP response confirmed', 'MCP 응답 확인됨') : tr('Not observed on this tunnel', '이 터널에서 확인 전'));
     setText('[data-ai-host-call]', hostReady && host.call.confirmed ? tr(`Succeeded · ${formatTime(host.call.lastSuccessAt)}`, `호출 성공 · ${formatTime(host.call.lastSuccessAt)}`) : tr('Not observed on this tunnel', '이 터널에서 확인 전'));
+    setNote('[data-ai-host-help]', hostReady && !host.call.confirmed
+      ? tr('Ready means the relay is connected. Call an AWIW read tool from ChatGPT or Codex through this tunnel to verify an actual call.', 'Ready는 중계 연결 준비 완료예요. ChatGPT·Codex에서 이 터널을 통해 AWIW 조회 도구를 호출하면 실제 호출을 확인할 수 있어요.') : '');
     setText('[data-ai-checked]', loaded ? formatTime(runtime.checkedAt) : '—');
     setNote('[data-ai-runtime-error]', runtimeMessage(runtime));
     setNote('[data-ai-diagnostic]', diagnosticMessage(runtime));
     setText('[data-ai-operation]', busy ? ({ install: tr('Installing…', '설치 중…'), save: tr('Saving…', '저장 중…'), check: tr('Checking…', '확인 중…'), start: tr('Starting…', '시작 중…'), stop: tr('Stopping…', '중지 중…'), 'remove-key': tr('Removing key…', '키 제거 중…') })[busy] : '');
     setDisabled('copy', !loaded); setDisabled('refresh', loading || isBusy);
     setDisabled('install', !supported || isBusy || client().installed || client().installing || active());
-    setDisabled('save', !supported || loading || isBusy || state() === 'stopping' || active() && (configurationChanged() || imageChanged()) || !tunnelDraft.trim() || !changed());
+    setDisabled('save', !supported || loading || isBusy || state() === 'stopping' || active() && (configurationChanged() || imageChanged()) || !tunnelDraft.trim() || !changed() || expiryInvalid());
     setDisabled('remove-key', !supported || isBusy || active() || !configured().credential?.configured);
     const savedReady = Boolean(configured().tunnelId && configured().credential?.configured && client().installed && !changed());
     setDisabled('check', !supported || isBusy || !savedReady || client().installing || state() === 'stopping');
@@ -373,10 +395,14 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
         // unfinished draft, so retries do not resend a successfully saved key.
         if (configurationChanged()) {
           const hasKey = Boolean(keyDraft.trim());
-          result = await request('/openai/config', { tunnelId: tunnelDraft.trim(), ...(hasKey ? { apiKey: keyDraft.trim(), rememberKey: rememberDraft } : {}) }); if (!current(token)) return;
+          result = await request('/openai/config', { tunnelId: tunnelDraft.trim(), ...(hasKey ? { apiKey: keyDraft.trim(), rememberKey: rememberDraft, ...(expiryUpdatesSupported() ? { keyExpiry: expiryValue() } : {}) } : {}) }); if (!current(token)) return;
           keyDraft = ''; const field = find('#ai-runtime-key'); if (field) field.value = '';
-          tunnelEdited = false; if (hasKey) rememberEdited = false;
+          tunnelEdited = false; if (hasKey) { rememberEdited = false; expiryEdited = false; }
           accept(result);
+        }
+        if (expiryChanged()) {
+          result = await request('/openai/credential/expiry', { keyExpiry: expiryDraft, keyRevision: configured().keyExpiryRevision }); if (!current(token)) return;
+          expiryEdited = false; accept(result);
         }
         if (storageChanged()) {
           result = await request('/openai/credential/storage', { rememberKey: rememberDraft }); if (!current(token)) return;
@@ -391,7 +417,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
             toolUpdatesSupported() ? { capabilities: toolDraft } : { allowImageGeneration: imageDraft }); if (!current(token)) return;
           imageEdited = false; accept(result);
         }
-        tunnelEdited = false; rememberEdited = false; startupEdited = false; imageEdited = false;
+        tunnelEdited = false; rememberEdited = false; startupEdited = false; imageEdited = false; expiryEdited = false;
       } else {
         result = await request('/openai' + paths[action], {}); if (!current(token)) return;
         if (action === 'remove-key') startupEdited = false;
@@ -401,7 +427,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
       if (action === 'check') {
         feedback = result.diagnostic?.ok === true && (!result.openai.runtime.controlPlane || result.openai.runtime.controlPlane.state === 'accepted')
           ? result.openai.runtime.controlPlane ? verifiedMessage() : tr('Connection check passed.', '연결 검사를 통과했습니다.') : '';
-      } else feedback = ({ save: tr('Connection settings saved.', '연결 설정을 저장했습니다.'), install: tr('Client installation requested. You can follow its progress here.', '클라이언트 설치를 요청했습니다. 이 화면에서 진행 상태를 확인할 수 있습니다.'), start: tr('Tunnel start requested. Waiting for connection confirmation.', '터널 시작을 요청했습니다. 연결 상태를 확인하고 있습니다.'), stop: tr('Waiting for tunnel stop confirmation.', '터널 중지 완료를 확인하고 있습니다.'), 'remove-key': tr('Runtime key removed from AWIW.', 'AWIW에서 런타임 키를 제거했습니다.') })[action];
+      } else feedback = ({ save: tr('Connection settings saved.', '연결 설정을 저장했습니다.'), install: tr('Client installation requested. You can follow its progress here.', '클라이언트 설치를 요청했습니다. 이 화면에서 진행 상태를 확인할 수 있습니다.'), start: tr('Tunnel start requested. Waiting for connection confirmation.', '터널 시작을 요청했습니다. 연결 상태를 확인하고 있습니다.'), stop: tr('Waiting for tunnel stop confirmation.', '터널 중지 완료를 확인하고 있습니다.'), 'remove-key': tr('Secret key removed from AWIW.', 'AWIW에서 터널 시크릿키를 제거했습니다.') })[action];
     } catch (reason) {
       if (!current(token)) return;
       error = reason.name === 'AbortError' ? tr('The request could not be confirmed. Refresh the status before trying again.', '요청 결과를 확인하지 못했습니다. 다시 시도하기 전에 상태를 새로고침하세요.') : reason.message;
@@ -423,8 +449,25 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
       setText('[data-ai-copy-status]', tr('Selected. Press Ctrl+C to copy.', '선택했습니다. Ctrl+C로 복사하세요.'));
     }
   }
+  function selectGuideTab(value) {
+    if (!['first', 'replace'].includes(value)) return;
+    for (const button of root.querySelectorAll('[data-ai-guide-tab]')) button.setAttribute('aria-pressed', String(button.dataset.aiGuideTab === value));
+    for (const panel of root.querySelectorAll('[data-ai-guide-panel]')) panel.hidden = panel.dataset.aiGuidePanel !== value;
+  }
+  function openGuide() {
+    const guide = find('[data-ai-guide]'); if (!guide || guide.hasAttribute('open')) return;
+    selectGuideTab(configured().credential?.configured ? 'replace' : 'first');
+    if (typeof guide.showModal === 'function') guide.showModal(); else guide.setAttribute('open', '');
+    find('[data-ai-action="guide-close"]')?.focus();
+  }
+  function closeGuide() {
+    const guide = find('[data-ai-guide]'); if (!guide?.hasAttribute('open')) return;
+    if (typeof guide.close === 'function') guide.close(); else guide.removeAttribute('open');
+    find('[data-ai-action="guide"]')?.focus();
+  }
   function mount(element) {
     unmount(); root = element; snapshot = null; loaded = false; loading = false; busy = ''; error = ''; feedback = ''; feedbackAction = ''; keyDraft = ''; tunnelDraft = ''; rememberDraft = false; startupDraft = false; tunnelEdited = false; rememberEdited = false; startupEdited = false; imageDraft = false; imageEdited = false; toolDraft = []; toolPermissions = readToolPermissions(undefined); localAppDraft = false;
+    expiryDraft = { mode: 'unknown' }; expiryEdited = false;
     if (!root) return;
     root.innerHTML = render();
     arrangeAiConnectionHelp(root,tr); selectedTarget = 'openai'; remoteStatus = null;
@@ -432,15 +475,16 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     remoteMounted = Boolean(remotePanel);
     const remoteRead = remotePanel ? remote.mount(remotePanel, {visible:false,observeSummary:true}) : undefined;
     selectTarget(selectedTarget);
-    root.onclick = event => { const target = event.target.closest?.('[data-ai-target]'); if (target) return selectTarget(target.dataset.aiTarget); const control = event.target.closest?.('[data-ai-action]'); if (!control || control.disabled) return; const action = control.dataset.aiAction; if (action === 'refresh') return read(); if (action === 'copy') return copy(); return mutate(action); };
-    root.oninput = event => { if (event.target.id === 'ai-tunnel-id') { tunnelDraft = event.target.value; tunnelEdited = true; } else if (event.target.id === 'ai-runtime-key') keyDraft = event.target.value; else return; patch(); };
-    root.onchange = event => { const capability = event.target.dataset.aiCapability; if (capability && !event.target.disabled) { toolDraft = changeCapability(toolDraft, capability, event.target.checked, toolPermissions.selected); imageDraft = toolDraft.includes('image-create') || hasAuthoringPermission(toolDraft); imageEdited = true; patch(); } if (event.target.id === 'ai-local-full-app' && !event.target.disabled) { localAppDraft = event.target.checked; patch(); setText('[data-ai-copy-status]', ''); } if (event.target.id === 'ai-config-format') { selectTarget(event.target.value); setText('[data-ai-copy-status]', ''); } if (event.target.id === 'ai-remember-key') { rememberDraft = event.target.checked; rememberEdited = true; if (!rememberDraft && startupDraft) { startupDraft = false; startupEdited = true; } patch(); } if (event.target.id === 'ai-auto-start') { if (!event.target.disabled) { startupDraft = event.target.checked; startupEdited = true; } patch(); } if (event.target.id === 'ai-web-provider') selectTarget(event.target.value); };
+    root.onclick = event => { const guideTab = event.target.closest?.('[data-ai-guide-tab]'); if (guideTab) return selectGuideTab(guideTab.dataset.aiGuideTab); if (event.target === find('[data-ai-guide]')) return closeGuide(); const target = event.target.closest?.('[data-ai-target]'); if (target) return selectTarget(target.dataset.aiTarget); const control = event.target.closest?.('[data-ai-action]'); if (!control || control.disabled) return; const action = control.dataset.aiAction; if (action === 'guide') return openGuide(); if (action === 'guide-close') return closeGuide(); if (action === 'refresh') return read(); if (action === 'copy') return copy(); return mutate(action); };
+    root.oninput = event => { if (event.target.id === 'ai-key-expiry-date') { if (!event.target.disabled) { expiryDraft = { mode: 'date', date: event.target.value }; expiryEdited = true; patch(); } return; } if (event.target.id === 'ai-tunnel-id') { tunnelDraft = event.target.value; tunnelEdited = true; } else if (event.target.id === 'ai-runtime-key') keyDraft = event.target.value; else return; patch(); };
+    root.onkeydown = event => { if (event.key === 'Escape' && find('[data-ai-guide]')?.hasAttribute('open')) { event.preventDefault(); closeGuide(); } };
+    root.onchange = event => { if (event.target.id === 'ai-key-expiry-mode') { if (!event.target.disabled) { expiryDraft = event.target.value === 'date' ? { mode: 'date', date: expiryDraft.date || '' } : { mode: event.target.value }; expiryEdited = true; patch(); } return; } const capability = event.target.dataset.aiCapability; if (capability && !event.target.disabled) { toolDraft = changeCapability(toolDraft, capability, event.target.checked, toolPermissions.selected); imageDraft = toolDraft.includes('image-create') || hasAuthoringPermission(toolDraft); imageEdited = true; patch(); } if (event.target.id === 'ai-local-full-app' && !event.target.disabled) { localAppDraft = event.target.checked; patch(); setText('[data-ai-copy-status]', ''); } if (event.target.id === 'ai-config-format') { selectTarget(event.target.value); setText('[data-ai-copy-status]', ''); } if (event.target.id === 'ai-remember-key') { rememberDraft = event.target.checked; rememberEdited = true; if (!rememberDraft && startupDraft) { startupDraft = false; startupEdited = true; } patch(); } if (event.target.id === 'ai-auto-start') { if (!event.target.disabled) { startupDraft = event.target.checked; startupEdited = true; } patch(); } if (event.target.id === 'ai-web-provider') selectTarget(event.target.value); };
     return Promise.allSettled([read(), remoteRead]);
   }
   function unmount() {
     remote.unmount(); remoteMounted = false;
     epoch++; sequence++; clearPoll(); for (const controller of pending) controller.abort(); pending.clear();
-    if (root) { root.onclick = null; root.oninput = null; root.onchange = null; const key = find('#ai-runtime-key'); if (key) key.value = ''; }
+    if (root) { const guide = find('[data-ai-guide]'); if (guide?.hasAttribute('open') && typeof guide.close === 'function') guide.close(); root.onkeydown = null; root.onclick = null; root.oninput = null; root.onchange = null; const key = find('#ai-runtime-key'); if (key) key.value = ''; }
     root = null; snapshot = null; keyDraft = ''; tunnelDraft = ''; startupDraft = false; startupEdited = false; imageDraft = false; imageEdited = false; loaded = false; loading = false; busy = '';
   }
   return { render, mount, unmount, refresh: read };

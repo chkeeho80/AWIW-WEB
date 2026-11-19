@@ -75,8 +75,8 @@
     },
     {
       "path": "backend/ai-connections.mjs",
-      "sha256": "58f23c24f3155408d86781330a859cfb03fdc6dd17c13546fcf219f1ae462eea",
-      "size": 42147,
+      "sha256": "1b261c9bfcb2d4fa92f217cb469077f8d53c3ad1675ce11ee4aad01c874e528e",
+      "size": 44273,
       "text": true
     },
     {
@@ -3105,8 +3105,8 @@
     },
     {
       "path": "backend/mcp-tunnel-credentials.mjs",
-      "sha256": "c2be31d200f888d938a5794f77642cddeb7280a9a0c8f6884c91d3ef42a9ac09",
-      "size": 8246,
+      "sha256": "676123eb8f176e6aaf5abf9b3438c6d703330a68fcc11509fbb44a20608f747a",
+      "size": 10824,
       "text": true
     },
     {
@@ -3951,14 +3951,14 @@
     },
     {
       "path": "docs/local-mcp.en.md",
-      "sha256": "0bac0b877b5839c8ffa14a44fee28eb927c9c2f2b8226308aade79690e635c3a",
-      "size": 38204,
+      "sha256": "b780e27d85a1711aec039a5f1a738e1eb8c715a343471f8803af434ff282104f",
+      "size": 39295,
       "text": true
     },
     {
       "path": "docs/local-mcp.md",
-      "sha256": "e1e3bb17d5e0ae99235c6f5cea380bc78c7cec41259d541b2e8393abdd982e21",
-      "size": 80176,
+      "sha256": "998493580f6445d923c46a198ac3bf4407ab441305e9403c7e8d5ec867388281",
+      "size": 81571,
       "text": true
     },
     {
@@ -4761,7 +4761,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "2f1180ea398eb2e4d6fb893f979f6add8c3e5834ceb1937862d1cdc1f9cb6233",
+      "sha256": "4c2c6d9e6a3ac8ddfc4a0d351e8bfcc4eac32de7ed428d24975d0d861fe8a8b9",
       "size": 820577,
       "text": false
     },
@@ -4772,9 +4772,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/ai-connection-settings-5G2DQZ6W.js",
-      "sha256": "2eb48e3894edf6194aa497a41ce7e74d13249e0a56388a1ae24de6a06030daea",
-      "size": 151319,
+      "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
+      "sha256": "3d01b07d130504881bd41b6dda9c81d50f1a7ce0ead0770d3727cfa5c442532e",
+      "size": 162182,
       "text": false
     },
     {
@@ -5319,8 +5319,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "36b607a7e2d7f11bd57daa9cbf945cf3a9258a55449d6a35f1c32119374a0f2a",
-      "size": 87867,
+      "sha256": "678b2279b2a370c6d1e7c8f3c58359f069cdc571b400def082ff9cce76d95789",
+      "size": 88011,
       "text": false
     },
     {
@@ -5331,7 +5331,7 @@
     },
     {
       "path": "public/app/route-preload.js",
-      "sha256": "23947fa609afb380909393e8c59cd7e8c8560ca145829646c274a17c8ff13873",
+      "sha256": "c6e8e748b51a1ab0c899141b5966690066c72756f287f6985ef9cd363588eaf9",
       "size": 997,
       "text": false
     },
@@ -9393,8 +9393,8 @@
     },
     {
       "path": "src/ai-connection-settings.js",
-      "sha256": "6b386236d149c33c5fe4d982882abe30fffaf306593941aa3337d31af3ce5efe",
-      "size": 60120,
+      "sha256": "d81430b49c9691303bcf0e96517350115eda05c3ce0fa1b2219b71a302b74172",
+      "size": 66261,
       "text": true
     },
     {
@@ -11828,6 +11828,12 @@
       "text": true
     },
     {
+      "path": "src/openai-connection-guide.js",
+      "sha256": "829eb11d866aae03223fca40d11eb948b742107f1fb901c840924a04210092b6",
+      "size": 7359,
+      "text": true
+    },
+    {
       "path": "src/panel-controls.css",
       "sha256": "b120f429ec5200b2c1e81ed5dfe0103f0a850b68369a5adab7ec778848f3f152",
       "size": 8290,
@@ -12015,14 +12021,14 @@
     },
     {
       "path": "src/settings-ai-v3.css",
-      "sha256": "ab623b7fd3008637bdf59bb273e0e2dc18ee14877d75739a614edfdeb59d2d7c",
-      "size": 17015,
+      "sha256": "c6c880361cfbe235a2e2307f3e03fda052fbf0ecaa0d2e53eae72078db0a698e",
+      "size": 19710,
       "text": true
     },
     {
       "path": "src/settings-layout-v2.js",
-      "sha256": "234e76d021541a5cce29c2f3a24d0e76517fdf357647791a6d1635ebf6333bc8",
-      "size": 16730,
+      "sha256": "123763bd6227fbfa31cf75230ffecdf566c0c352236740da5a9418e7d83a22f8",
+      "size": 16832,
       "text": true
     },
     {

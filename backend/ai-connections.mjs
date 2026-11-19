@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { createServer as createIpcServer } from 'node:net';
 import { createMcpTunnelClient } from './mcp-tunnel-client.mjs';
-import { createTunnelCredentials } from './mcp-tunnel-credentials.mjs';
+import { createTunnelCredentials, normalizeTunnelKeyExpiry } from './mcp-tunnel-credentials.mjs';
 import { ensureTunnelDirectory, inspectTunnelPath } from './mcp-tunnel-storage.mjs';
 import { readTunnelHealth } from './mcp-tunnel-health.mjs';
 import { createTunnelAuthChecker } from './mcp-tunnel-auth.mjs';
@@ -109,6 +109,7 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
   const selectedCapabilities = () => toolCapabilities ?? (allowImageGeneration ? ['image-create'] : []);
   let tunnelId = '', autoStart = false, allowImageGeneration = false, closed = false, installing = null, installProgress = null, diagnostic = null;
   let owned = null, preparing = null, stopping = null, checking = null, saving = false, storageChange = null, startupChange = null, imagePermissionChange = null, timer = null, probe = null;
+  let keyExpiryRevision = randomUUID();
   const runtime = { state: 'stopped', pid: null, health: false, localReady: false, ready: false,
     controlPlane: { state: 'unknown', checkedAt: null }, lastError: initializationError, lastExit: null, checkedAt: null };
   function eventPrincipal() {
@@ -195,8 +196,8 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
           : { presentation: 'direct' },
         toolPermissions: { configured: toolCapabilities !== null, profile: PARTNER_PROFILE, toolCount: partnerToolCount(selectedCapabilities()),
           selected: selectedCapabilities(), available: capabilityCatalog() },
-        capabilities: { credentialStorageUpdate: true, startupUpdate: true, imageGenerationUpdate: true, toolPermissionsUpdate: true }, client: { ...clientStatus, installing: Boolean(installing), progress: installProgress },
-        configuration: { tunnelId, autoStart, allowImageGeneration, credential: credentials.status() },
+        capabilities: { credentialStorageUpdate: true, credentialExpiryUpdate: typeof credentials.setExpiry === 'function', startupUpdate: true, imageGenerationUpdate: true, toolPermissionsUpdate: true }, client: { ...clientStatus, installing: Boolean(installing), progress: installProgress },
+        configuration: { tunnelId, autoStart, allowImageGeneration, credential: credentials.status(), keyExpiryRevision },
         hostEvidence,
         runtime: { ...structuredClone(runtime), discovery } },
       ...(diagnostic ? { diagnostic } : {}) };
@@ -223,15 +224,17 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
   }
 
   async function save(body) {
-    validBody(body, ['tunnelId', 'apiKey', 'rememberKey']); assertOpen(); assertIdle();
+    validBody(body, ['tunnelId', 'apiKey', 'rememberKey', 'keyExpiry']); assertOpen(); assertIdle();
     if (typeof body.tunnelId !== 'string' || !tunnelIdPattern.test(body.tunnelId.trim())) throw fail(400, 'mcp_invalid_tunnel_id', 'Enter tunnel_ followed by 32 lowercase hexadecimal characters.');
     if (body.apiKey !== undefined && (typeof body.apiKey !== 'string' || body.apiKey.length < 10 || body.apiKey.length > 4096 || /[\s\x00-\x1f\x7f]/.test(body.apiKey))) throw fail(400, 'mcp_invalid_key', 'Enter the restricted runtime key without spaces.');
     if (body.rememberKey !== undefined && typeof body.rememberKey !== 'boolean') throw fail(400, 'mcp_invalid_storage', 'Choose whether to remember the key on this Windows account.');
     if (body.rememberKey && !body.apiKey) throw fail(400, 'mcp_key_required', 'Enter the key to change its storage setting.');
+    if (body.keyExpiry !== undefined && !body.apiKey) throw fail(400, 'mcp_invalid_expiry', 'Use the expiry control to update an existing key.');
+    const keyExpiry = normalizeTunnelKeyExpiry(body.keyExpiry);
     saving = true;
     try {
       if (body.apiKey !== undefined && body.rememberKey !== true) await disableStartup();
-      if (body.apiKey !== undefined) await credentials.set(body.apiKey, { remember: body.rememberKey === true });
+      if (body.apiKey !== undefined) { await credentials.set(body.apiKey, { remember: body.rememberKey === true, expiry: keyExpiry }); keyExpiryRevision = randomUUID(); }
       const next = body.tunnelId.trim();
       const resetConnectionEvidence = body.apiKey !== undefined || next !== tunnelId;
       await persistSettings(next, autoStart);
@@ -272,6 +275,24 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
       if (storageChange === operation) storageChange = null;
       saving = false;
     });
+    await operation.promise;
+  }
+
+  async function changeKeyExpiry(body) {
+    validBody(body, ['keyExpiry', 'keyRevision']); assertOpen(); assertSupported();
+    if (!Object.hasOwn(body, 'keyExpiry')) throw fail(400, 'mcp_invalid_expiry', 'Choose an expiry record.');
+    const expiry = normalizeTunnelKeyExpiry(body.keyExpiry);
+    if (typeof body.keyRevision !== 'string') throw fail(400, 'mcp_invalid_expiry', 'Refresh the current key before recording its expiry.');
+    if (body.keyRevision !== keyExpiryRevision) throw fail(409, 'mcp_key_changed', 'The tunnel key changed. Refresh before recording its expiry.');
+    if (preparing || checking || installing || stopping || saving || runtime.state === 'stopping') throw fail(409, 'mcp_busy', 'Finish the current connection operation before recording key expiry.');
+    if (!credentials.status().configured) throw fail(409, 'mcp_key_required', 'Save a tunnel key before recording its expiry.');
+    if (typeof credentials.setExpiry !== 'function') throw fail(409, 'mcp_expiry_unavailable', 'Restart the updated AWIW server to record key expiry.');
+    saving = true;
+    const operation = { promise: null }; storageChange = operation;
+    operation.promise = Promise.resolve().then(() => credentials.setExpiry(expiry)).catch(error => {
+      if (error.statusCode) throw error;
+      throw fail(503, 'mcp_expiry_save_failed', 'The expiry record could not be saved. Refresh before trying again.');
+    }).finally(() => { if (storageChange === operation) storageChange = null; saving = false; });
     await operation.promise;
   }
 
@@ -560,8 +581,8 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
     }
     if (method !== 'POST') throw fail(405, 'mcp_method_not_allowed', 'Use POST for connection controls.');
     const action = path.slice('/api/ai-connections/openai/'.length);
-    if (path !== '/api/ai-connections/openai/' + action || !['config', 'install', 'start', 'stop', 'check', 'startup', 'image-permission', 'tool-permissions', 'credential/remove', 'credential/storage'].includes(action)) throw fail(404, 'mcp_not_found', 'Connection control not found.');
-    if (!['config', 'credential/storage', 'startup', 'image-permission', 'tool-permissions'].includes(action)) validBody(body);
+    if (path !== '/api/ai-connections/openai/' + action || !['config', 'install', 'start', 'stop', 'check', 'startup', 'image-permission', 'tool-permissions', 'credential/remove', 'credential/storage', 'credential/expiry'].includes(action)) throw fail(404, 'mcp_not_found', 'Connection control not found.');
+    if (!['config', 'credential/storage', 'credential/expiry', 'startup', 'image-permission', 'tool-permissions'].includes(action)) validBody(body);
     assertOpen();
     if (action === 'config') await save(body);
     if (action === 'install') await install();
@@ -572,7 +593,8 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
     if (action === 'image-permission') await changeImagePermission(body);
     if (action === 'tool-permissions') await changeToolPermissions(body);
     if (action === 'credential/storage') await changeStorage(body);
-    if (action === 'credential/remove') { assertIdle(); saving = true; try { await disableStartup(); await credentials.remove(); } finally { saving = false; } }
+    if (action === 'credential/expiry') await changeKeyExpiry(body);
+    if (action === 'credential/remove') { assertIdle(); saving = true; try { await disableStartup(); await credentials.remove(); keyExpiryRevision = randomUUID(); } finally { saving = false; } }
     return { status: ['start', 'install'].includes(action) ? 202 : 200, data: await snapshot() };
   }
 

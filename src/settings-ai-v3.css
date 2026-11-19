@@ -24,6 +24,32 @@
   & .ai-v3-center { display:flex; flex-direction:column; min-height:0; min-width:0; overflow:hidden; }
   & .settings-provider-status { justify-content:flex-start; gap:10px; min-height:52px; padding:12px var(--settings-inline-inset) 8px; border:0; background:transparent; }
   & .settings-provider-status strong { font-size:20px; line-height:1.4; font-weight:600; }
+  & .ai-openai-heading { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; min-width:0; }
+  & .ai-provider-clients { color:var(--muted); font-size:12px; white-space:nowrap; }
+  & .ai-provider-heading-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-left:auto; flex-wrap:wrap; }
+  & .ai-provider-heading-actions .button { min-height:30px; padding:4px 10px; font-size:12px; white-space:nowrap; }
+  & .ai-key-expiry-fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(130px,.8fr); align-items:end; gap:10px; grid-column:1/-1; min-width:0; }
+  & .ai-key-expiry-fields:not(:has([data-ai-expiry-date-wrap]:not([hidden]))) { grid-template-columns:minmax(0,1fr); }
+  & .ai-key-expiry-fields .field { margin:0; min-width:0; }
+  & .ai-key-expiry-fields :is(input,select) { min-width:0; width:100%; min-height:32px; padding:5px 8px; font-size:12px; }
+  & [data-ai-key-expiry-status][data-state=warning] { color:var(--warning); }
+  & .ai-key-expiry-help { grid-column:1/-1; margin:0; }
+  & .ai-openai-guide { position:fixed; inset:0; margin:auto; width:660px; max-width:calc(100vw - 32px); max-height:calc(100vh - 48px); overflow:auto; box-sizing:border-box; padding:20px; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); font-size:13px; line-height:1.6; box-shadow:0 18px 60px #0005; }
+  & .ai-openai-guide::backdrop { background:#0008; }
+  & .ai-openai-guide > header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+  & .ai-openai-guide h2 { margin:0; font-size:18px; line-height:1.5; }
+  & .ai-openai-guide p { margin:10px 0; color:var(--muted); font-size:12px; line-height:1.65; }
+  & .ai-openai-guide header p { margin:2px 0 12px; }
+  & .ai-openai-guide ol { padding-left:22px; margin:12px 0; }
+  & .ai-openai-guide li + li { margin-top:8px; }
+  & .ai-guide-modes { display:flex; gap:4px; border-bottom:1px solid var(--line); }
+  & .ai-guide-modes button { border:0; border-bottom:2px solid transparent; padding:7px 12px; color:var(--muted); background:transparent; font:inherit; cursor:pointer; }
+  & .ai-guide-modes button[aria-pressed=true] { border-bottom-color:var(--brand); color:var(--ink); }
+  & .ai-guide-key-settings { margin:14px 0; padding:10px 0; border-block:1px solid var(--line); }
+  & .ai-guide-key-settings > div { display:grid; grid-template-columns:110px minmax(0,1fr); gap:14px; padding:3px 0; }
+  & .ai-guide-key-settings :is(dt,dd) { margin:0; font-size:12px; overflow-wrap:anywhere; }
+  & .ai-guide-key-settings dt { color:var(--muted); }
+  & .ai-openai-guide footer { display:grid; gap:8px; color:var(--muted); font-size:12px; }
   & .settings-provider-status p { display:none; }
   & .settings-provider-status p[data-remote-service-mode][data-mode=spark] { display:block; margin:3px 0 0; font-size:12px; line-height:1.5; color:var(--muted); }
   & .ai-v3-local-heading { flex:none; min-height:52px; height:auto; padding:12px var(--settings-inline-inset) 8px; border:0; background:transparent; }
