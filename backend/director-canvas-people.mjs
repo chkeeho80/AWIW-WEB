@@ -35,7 +35,8 @@ export async function placeTwo(buffer, characterIds, score, told = null) {
   // as the other person's is exactly what is to be put right, and going by likeness would move each face to the wrong body.
   const gap = of(one.left) + of(two.right) - of(one.right) - of(two.left); if (!told && Math.abs(gap) < 0.3) return null;
   const straight = told ? told[0] === 'left' : gap >= 0, place = (best, side) => ({ side, box: best[side]?.box || squares(size.width, size.height, side)[1] || squares(size.width, size.height, side)[0], score: best[side] ? Math.round(best[side].score * 100) / 100 : null, ...(Number.isFinite(best[side]?.turn) ? { turn: best[side].turn } : {}) });
-  return { size, people: [place(one, straight ? 'left' : 'right'), place(two, straight ? 'right' : 'left')] };
+  // Told the sides, and the faces fit far better the other way round: the two came out on each other's places.
+  return { size, people: [place(one, straight ? 'left' : 'right'), place(two, straight ? 'right' : 'left')], ...(told && (straight ? -gap : gap) >= 0.3 ? { swapped: true } : {}) };
 }
 // One character somewhere in a picture (of one or of several): the square it is found in. Null when it is not found.
 // With "side" known (from the picture it was cut from), that side is taken: by likeness alone, two faces that are both only
@@ -69,9 +70,11 @@ export async function closeOn(buffer, size, box, [width, height]) {
 export function sidesTold(words, names) {
   const text = String(words || ''), plainName = name => /^[A-Za-z][A-Za-z0-9 .'-]*$/.test(name || ''), find = name => new RegExp('\\b' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g');
   if (!names.every(plainName)) return null;
-  const side = (name, other) => { let best = null; const keep = (word, far) => { if (!best || far < best.far) best = { word: word.toLowerCase(), far }; }, clear = part => !/[.!?]/.test(part) && !find(other).test(part);
+  const side = (name, other) => { let best = null; const keep = (word, far) => { if (!best || far < best.far) best = { word: word.toLowerCase(), far }; }, clear = part => !/[.!?]/.test(part) && !find(other).test(part),
+      // "Leo at screen left and Jihu …": a side joined to the name by "and", "while" or ";" belongs to the one before.
+      joined = part => /\b(and|while|whereas|but)\b|;/i.test(part);
     for (const match of text.matchAll(find(name))) { const at = match.index, before = text.slice(Math.max(0, at - 90), at), after = text.slice(at + name.length, at + name.length + 45);
-      const last = [...before.matchAll(/\b(left|right)\b/gi)].pop(); if (last && clear(before.slice(last.index))) keep(last[1], before.length - last.index);
+      const last = [...before.matchAll(/\b(left|right)\b/gi)].pop(); if (last && clear(before.slice(last.index)) && !joined(before.slice(last.index + last[0].length))) keep(last[1], before.length - last.index);
       const next = after.match(/\b(left|right)\b/i); if (next && clear(after.slice(0, next.index))) keep(next[1], next.index); }
     return best?.word || null; };
   const found = [side(names[0], names[1]), side(names[1], names[0])]; return found[0] && found[1] && found[0] !== found[1] ? found : null;
