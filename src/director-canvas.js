@@ -561,7 +561,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const stuckButtons = (cls = '') => { const card = stuckNow()[0]; if (!card) return ''; const title = card.title || '?';
     return `<span class="dc-step-actions dc-stuck${cls}">${button('stuck-use', tr('stuckUse', { t: title }), { value: card.id, cls: 'is-primary' })}${button('stuck-redo', tr('stuckRedo', { t: title }), { value: card.id })}</span>`; };
   let redoArmed = '', redoTimer = null;
-  function paintSteps() { const bar = host?.querySelector('[data-dc-steps]'); if (!bar) return; const rows = steps(); bar.hidden = !rows.length; if (!rows.length) { bar.innerHTML = ''; return; }
+  function paintSteps() { const bar = host?.querySelector('[data-dc-steps]'); if (!bar) return; const rows = steps(); bar.hidden = !rows.length; if (!rows.length) { bar.innerHTML = ''; bar.dataset.html = ''; return; }
     const now = rows.find(row => row.current), count = now?.group ? stageTargets(now.group).length : 0;
     const chips = rows.map((row, index) => `${index ? '<span class="dc-step-sep" aria-hidden="true">›</span>' : ''}<button type="button" class="dc-step${row.done ? ' is-done' : ''}${row.current ? ' is-now' : ''}" data-dc-action="step-go" data-value="${row.key}"${row.group || row.ids?.length ? '' : ' disabled'}>${row.done ? '<span class="dc-step-mark">✓</span>' : `<span class="dc-step-num">${index + 1}</span>`}${esc(tr('step_' + row.key))}</button>`).join('');
     const what = now?.key === 'voices' ? `<span class="dc-step-what">${esc(tr('stepVoices'))}</span>` : !now?.group && ['song', 'faces'].includes(now?.key) ? `<span class="dc-step-what">${esc(tr(now.key === 'song' ? 'stepSong' : 'stepFaces'))}</span>` : now?.group ? `<span class="dc-step-what">${esc(tr(['pictures', 'places'].includes(now.key) ? 'stepPictures' : 'stepCards', { n: count }))}${now.group.approved?.changed ? ' · ' + esc(tr('groupChanged')) : ''}</span>` : now ? `<span class="dc-step-what">${esc(tr(s.asks.running.length ? 'stepAuto' : 'stepIdle'))}</span>` : `<span class="dc-step-what">${esc(tr('stepDone'))}</span>`;
@@ -570,7 +570,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const stuck = stuckNow()[0];
     const actions = stuck ? `${stuckButtons()}${now?.group ? `<span class="dc-step-actions">${button('group-revise', tr('groupRevise'), { value: now.group.id })}${['pictures', 'places'].includes(now.key) ? redoAll(now.group) : ''}</span>` : ''}`
       : now?.group && now.key !== 'voices' ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${['pictures', 'places'].includes(now.key) ? redoAll(now.group) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
-    bar.innerHTML = `<div class="dc-steps-row">${chips}</div>${what}${actions}`; }
+    // (Written only when it changes: the bar is painted often, and a button replaced between press and release loses the click.)
+    const html = `<div class="dc-steps-row">${chips}</div>${what}${actions}`; if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; } }
   // The cards the current stage asks to approve are marked on the canvas.
   const stageTarget = id => { const now = steps().find(row => row.current); return Boolean(now?.group && stageTargets(now.group).includes(id)); };
   function paintWires() { const svg = host?.querySelector('[data-dc-wires]'); if (!svg) return;
