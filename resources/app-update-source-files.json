@@ -4173,8 +4173,8 @@
     },
     {
       "path": "mcp/app-tool-gateway.mjs",
-      "sha256": "e30304d3a05d5f226d4c260ebb8c2f89cb03890295b96becbc56b29fd1a801de",
-      "size": 20089,
+      "sha256": "79f57b8170f44f9b2eb8d46211ec94e7e4cb4aa6f97c3b29de8a64f1c196fdfd",
+      "size": 21376,
       "text": true
     },
     {
@@ -4197,8 +4197,8 @@
     },
     {
       "path": "mcp/app-youtube-tools.mjs",
-      "sha256": "a79d2bd9e84eedfc63c0e82607c79a45f328d97606fc7109da66b407e5531603",
-      "size": 12361,
+      "sha256": "8f283f88c81304df3aa348a758f6239a7b9c7cd4367b7288f96b6aa68c05acd2",
+      "size": 12836,
       "text": true
     },
     {
@@ -4563,8 +4563,8 @@
     },
     {
       "path": "mcp/server.mjs",
-      "sha256": "eddbf8bb0e2072d86e309a48e8d0764f54953cf2627fe6aaa613cbad59d30c89",
-      "size": 56704,
+      "sha256": "e0f2964c9d8a1766eb54949223ba51210b2bcdd4e6bd829aa6f703520337bcd5",
+      "size": 57470,
       "text": true
     },
     {
@@ -4707,8 +4707,8 @@
     },
     {
       "path": "mcp/youtube-action-card-tools.mjs",
-      "sha256": "81032d54a31af854d918490b41f31a826bcc68347b3572c6170eddfa85adc455",
-      "size": 15425,
+      "sha256": "a6ea9de6df1ac1aa29010dc5ead6e69c97878d3fd1a05ee24a9fb3dfd229e0fc",
+      "size": 15503,
       "text": true
     },
     {
@@ -4755,8 +4755,8 @@
     },
     {
       "path": "mcp/youtube-upload-card-tools.mjs",
-      "sha256": "aae0559c7e31ae8e319030f39dbd6763d7591fc7fca6bec44ff98fb459408297",
-      "size": 11260,
+      "sha256": "3bc30fccd7e985f9cab02632c11524f2111720e3c85daa79fbcd1bb27298ad2d",
+      "size": 11363,
       "text": true
     },
     {
