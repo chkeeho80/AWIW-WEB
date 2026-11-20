@@ -755,19 +755,26 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (left - 14 - w >= 12) return [left - 14 - w, hold(top, 58, Math.max(58, height - h - 12))];
     return [hold(x, 12, Math.max(12, width - w - 12)), hold(y + 14, 58, Math.max(58, height - h - 12))]; }
   // The floating parts follow the cards they belong to.
-  function place() { placeAi(); const tool = host?.querySelector('[data-dc-tool]'), bar = host?.querySelector('[data-dc-bar]'), boxes = [...s.picked].map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return;
+  function place() { placeAi(); const tool = host?.querySelector('[data-dc-tool]'), bar = host?.querySelector('[data-dc-bar]'), boxes = [...s.picked].map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return clearPulse();
     const left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w));
     // Kept inside the screen: a card at the edge still has its tools and its making box in reach.
     // (With the sound panel open at the bottom, the card's tools keep to the canvas above it.)
     const rect = viewport().getBoundingClientRect(), panel = host.querySelector('[data-dc-sound]'), under = panel && !panel.hidden ? panel.getBoundingClientRect().height : 0, width = rect.width / ui(), height = (rect.height - under) / ui(), hold = (value, low, high) => Math.max(low, Math.min(high, value));
     if (tool) { const [x, y] = toScreen((left + right) / 2, top), half = tool.offsetWidth / 2; tool.style.left = hold(x, half + 12, Math.max(half + 12, width - half - 12)) + 'px'; tool.style.top = Math.max(y - 10, 58 + tool.offsetHeight) + 'px'; }
-    if (bar && boxes.length === 1) { const [x, y] = dock(bar, boxes[0], width, height); bar.style.left = x + 'px'; bar.style.top = y + 'px'; } }
+    if (bar && boxes.length === 1) { const [x, y] = dock(bar, boxes[0], width, height); bar.style.left = x + 'px'; bar.style.top = y + 'px'; }
+    liftPulse(); }
+  function liftPulse() { clearPulse(); const bar = host?.querySelector('[data-dc-bar]'); if (!bar || bar.hidden || s.picked.size !== 1) return; const rect = viewport().getBoundingClientRect();
+    { const pulse = host.querySelector('[data-dc-pulse]'), b = bar.getBoundingClientRect(), p = pulse && !pulse.hidden ? pulse.getBoundingClientRect() : null;
+      // The AI's box at the bottom right never lies over the picked card's box: it moves up above it (or, with no room, beside it).
+      if (p && p.width && b.width && p.left < b.right && p.right > b.left && p.top < b.bottom && p.bottom > b.top) { const stage = pulse.offsetParent?.getBoundingClientRect() || rect, lift = stage.bottom - b.top + 8;
+        if (b.top - stage.top - 12 >= p.height) pulse.style.bottom = lift + 'px'; else pulse.style.right = Math.max(16, stage.right - b.left + 8) + 'px'; } } }
+  function clearPulse() { const pulse = host?.querySelector('[data-dc-pulse]'); if (pulse) { pulse.style.bottom = ''; pulse.style.right = ''; } }
   function paintBlank() { const blank = host?.querySelector('[data-dc-blank]'); if (!blank) return; const show = Boolean(s.board) && !s.board.nodes.length && !s.menu; blank.hidden = !show;
     if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video', 'audio'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}${button('ai-open', tr('aiHere'), { icon: ICON.ai })}</div><p class="dc-blank-or">${esc(tr('presetStart'))}</p><div class="dc-blank-row">${Object.entries(PRESETS).map(([id, row]) => button('preset', tr(row.name), { icon: ICON[row.icon], value: id, cls: 'is-primary' })).join('')}</div>`; }
   // What is going on, in one place at the bottom right: the AI at work (which, how long, what step, what it last said) and the
   // card being made with how many wait. Work the AI does without making a card (writing, reading its plan, looking at what was
   // made) otherwise shows nowhere, and its cards only appear at the end. When it is over it says so for a moment, then goes.
-  let pulseKey = '', pulseDone = null;
+  let pulseKey = '', pulseDone = null, pulseFolded = false;
   // Where a preset's work stands once the AI has stopped: still work left, and whether the AI asked something first.
   // ('approve' — the stage waits for the person's approval; 'ask' — the AI asked a question; 'go' — it can simply go on.)
   const ASKED = /[?？]\s*$|말씀해 주세요|골라 주세요|알려 주세요|정해 주세요|들어 보시고|확인해 주세요|tell me|let me know|choose|which one/i;
@@ -791,14 +798,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   async function answerAsk(item, box) { const area = box?.querySelector('[data-dc-answer]'), text = (area?.value || '').trim(); if (!item || !text) { area?.focus(); return; } await flush();
     const data = await request(base() + '/ask', { text, cardIds: [], provider: item.provider, model: item.model, ...(item.reasoning ? { reasoning: item.reasoning } : {}) });
     s.asks.running.push(data.ask); ai.key = ''; if (box) box.dataset.key = ''; paintAi(); paintAsking(); paintPulse(); schedule(true); }
-  function paintPulse() { const box = host?.querySelector('[data-dc-pulse]'); if (!box || !s.board) return;
+  function paintPulse() { const box = host?.querySelector('[data-dc-pulse]'); if (!box || !s.board) return; queueMicrotask(liftPulse);
     const ask = [...s.asks.running].sort((a, b) => String(b.at).localeCompare(String(a.at)))[0], full = ask && (s.asks.items.find(row => row.id === ask.id) || ask), state = s.board.state, active = state?.active, waiting = state?.queued?.length || 0;
     if (!ask && pulseKey.startsWith('ask:')) { const last = s.asks.items.find(row => row.id === pulseKey.split(':')[1]); pulseDone = { at: Date.now(), failed: last?.status === 'failed', error: last?.error || '' }; }
     const recent = pulseDone && Date.now() - pulseDone.at < (pulseDone.failed ? 30000 : 6000);
     const rest = !ask && !active ? paused() : null;
     if (rest) { const said = String(rest.item.say || '').trim(), who = [aiName(rest.item.provider), ai.providers?.find(row => row.id === rest.item.provider)?.models.find(row => row.id === rest.item.model)?.name || rest.item.model].filter(Boolean).join(' · '), key = JSON.stringify(['rest', rest.item.id, rest.kind, said, who]);
-      box.hidden = false; pulseKey = ''; pulseDone = null; if (key === box.dataset.key) return; box.dataset.key = key; box.className = 'dc-pulse is-rest';
-      box.innerHTML = `<p class="dc-pulse-head"><span class="dc-pulse-dot is-still"></span><b>${esc(who)}</b></p>${said ? `<p class="dc-pulse-said" data-dc-pulse-said>${esc(said)}</p>` : ''}${continueRow(rest.item, rest.kind)}`; return; }
+      box.hidden = false; pulseKey = ''; pulseDone = null; if (key === box.dataset.key) return; box.dataset.key = key; box.className = 'dc-pulse is-rest' + (pulseFolded ? ' is-folded' : '');
+      box.innerHTML = `<p class="dc-pulse-head"><span class="dc-pulse-dot is-still"></span><b>${esc(who)}</b><button type="button" class="dc-pulse-fold" data-dc-action="pulse-fold" title="${esc(tr(pulseFolded ? 'pulseOpen' : 'pulseFold'))}" aria-label="${esc(tr(pulseFolded ? 'pulseOpen' : 'pulseFold'))}">${pulseFolded ? '+' : '–'}</button></p>${said ? `<p class="dc-pulse-said" data-dc-pulse-said>${esc(said)}</p>` : ''}${continueRow(rest.item, rest.kind)}`; return; }
     if (!ask && !active && !recent) { box.hidden = true; pulseKey = ''; return; }
     const step = !ask ? '' : full.status === 'checking' ? tr('aiChecking') : full.status === 'making' ? tr('aiMaking', { count: (full.watching || []).length || 1 }) : full.status === 'looking' ? tr('aiWatching') : full.status === 'waiting' ? tr('pulseWaiting') : tr('aiThinking');
     const making = active ? byId(active.nodeId) : null, card = making ? tr('pulseCard', { title: making.title || tr(making.kind), waiting }) : '';
@@ -806,8 +813,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (ask && !ai.providers && !ai.loadingNames) { ai.loadingNames = true; void loadAis().then(() => { box.dataset.key = ''; paintPulse(); }).catch(() => {}); }
     const key = JSON.stringify([ask?.id, full?.status, said, who, active?.nodeId, waiting, recent && pulseDone]); pulseKey = ask ? 'ask:' + ask.id : active ? 'card' : pulseKey; box.hidden = false;
     if (key === box.dataset.key) return; const was = box.querySelector('[data-dc-pulse-said]'), wasText = was?.textContent || '', wasTop = was?.scrollTop || 0; box.dataset.key = key;
-    box.className = 'dc-pulse' + (ask ? ' is-ai' : '') + (recent && !ask && !active ? pulseDone.failed ? ' is-bad' : ' is-done' : '');
-    box.innerHTML = ask ? `<p class="dc-pulse-head"><span class="dc-pulse-dot"></span><b>${esc(who)}</b><span class="dc-pulse-clock" data-dc-ai-clock="${esc(full.at)}"></span></p><p class="dc-pulse-step">${esc(step)}</p>${layEta(full)}${said ? `<p class="dc-pulse-said" data-dc-pulse-said>${esc(said)}</p>` : ''}${card ? `<button type="button" class="dc-pulse-card" data-dc-action="pulse-card" data-value="${esc(active.nodeId)}"><span class="dc-pulse-bar"></span><span>${esc(card)}</span></button>` : ''}`
+    box.className = 'dc-pulse' + (ask ? ' is-ai' : '') + (ask && pulseFolded ? ' is-folded' : '') + (recent && !ask && !active ? pulseDone.failed ? ' is-bad' : ' is-done' : '');
+    box.innerHTML = ask ? `<p class="dc-pulse-head"><span class="dc-pulse-dot"></span><b>${esc(who)}</b><span class="dc-pulse-clock" data-dc-ai-clock="${esc(full.at)}"></span><button type="button" class="dc-pulse-fold" data-dc-action="pulse-fold" title="${esc(tr(pulseFolded ? 'pulseOpen' : 'pulseFold'))}" aria-label="${esc(tr(pulseFolded ? 'pulseOpen' : 'pulseFold'))}">${pulseFolded ? '+' : '–'}</button></p><p class="dc-pulse-step">${esc(step)}</p>${layEta(full)}${said ? `<p class="dc-pulse-said" data-dc-pulse-said>${esc(said)}</p>` : ''}${card ? `<button type="button" class="dc-pulse-card" data-dc-action="pulse-card" data-value="${esc(active.nodeId)}"><span class="dc-pulse-bar"></span><span>${esc(card)}</span></button>` : ''}`
       : active ? `<button type="button" class="dc-pulse-card" data-dc-action="pulse-card" data-value="${esc(active.nodeId)}"><span class="dc-pulse-bar"></span><span>${esc(card)}</span><span class="dc-pulse-clock" data-dc-ai-clock="${esc(active.startedAt)}"></span></button>`
       : `<p class="dc-pulse-step">${esc(pulseDone.failed ? tr('pulseFailed', { reason: pulseDone.error || tr('error') }) : tr('pulseDone'))}</p>`;
     { const now = box.querySelector('[data-dc-pulse-said]'); if (now) now.scrollTop = now.textContent === wasText ? wasTop : 0; }
@@ -1055,6 +1062,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'take') { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'take', id: value, by: 'person' }] })).then(() => reloadBoard()).catch(report); return; }
     if (name === 'song-cut') { const cut = byId(value), from = target.closest('[data-dc-song]') || target.closest('[data-dc-songrow]'), node = from && byId(from.dataset.dcSong || from.dataset.dcSongrow), audio = node && playerOf(node); if (!cut) return; if (audio) audio.currentTime = Math.max(0, cut.at); s.picked = new Set([value]); s.wire = ''; paint(); return; }
     if (name === 'preset-here' && s.ai) { s.ai.preset = value; ai.key = ai.formKey = ''; paintAi(); placeAi(); host.querySelector('[data-dc-ai-text]')?.focus(); return; }
+    if (name === 'pulse-fold') { pulseFolded = !pulseFolded; const box = host.querySelector('[data-dc-pulse]'); if (box) box.dataset.key = ''; paintPulse(); return place(); }
     if (name === 'ai-close') return closeAi();
     if (name === 'ai-send') return sendAsk();
     if (name === 'ai-answer') return answerAsk(s.asks.items.find(row => row.id === value), target.closest('[data-dc-pulse]'));
