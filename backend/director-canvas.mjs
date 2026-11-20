@@ -696,6 +696,8 @@ function clearSpot(nodes, x, y, w, h, gap = 36) {
 // A made card whose picture or video it is made from was made again (or another take put in) after it: it still shows what is gone.
 // (C1 was made from a picture of a café that was then put right three times; it stood passed, and the work went on from C3.)
 export function canvasOutdated(board, node) { const result = board.results?.[node.id]; if (result?.status !== 'done' || result.earlier || !['image', 'video'].includes(node.kind) || node.mode === 'join') return []; // (the joining card is joined again at the end)
+  // What the person kept as it is — passed by them, or in a stage they approved as it now stands — is theirs to keep: not told to be made again.
+  if (result.check?.by === 'person' || (board.groups || []).some(group => group.nodeIds?.includes(node.id) && group.approved && !group.approved.changed)) return [];
   const when = row => Math.max(Date.parse(row?.at || '') || 0, Date.parse(row?.placedAt || '') || 0), mine = when(result);
   return (board.wires || []).filter(wire => wire.to === node.id).map(wire => board.nodes.find(row => row.id === wire.from)).filter(from => from && ['image', 'video'].includes(from.kind) && board.results?.[from.id]?.status === 'done' && !board.results[from.id].earlier && when(board.results[from.id]) > mine); }
 export function describeCanvas(board, making = { active: null, queued: [] }) {

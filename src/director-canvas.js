@@ -145,6 +145,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // An earlier take is named "<card> · 이전 N": its number is shown first, apart, so a long name cut short still says which take it is.
   // Made from a picture or video that was made again after it: it still shows the one that is gone (marked ↻ on the card).
   const outdated = node => { const own = result(node); if (own?.status !== 'done' || own.earlier || !['image', 'video'].includes(node.kind) || node.mode === 'join') return [];
+    if (own.check?.by === 'person' || s.board.groups.some(group => group.nodeIds?.includes(node.id) && group.approved && !group.approved.changed)) return [];
     const when = row => Math.max(Date.parse(row?.at || '') || 0, Date.parse(row?.placedAt || '') || 0), mine = when(own);
     return s.board.wires.filter(wire => wire.to === node.id).map(wire => byId(wire.from)).filter(from => from && ['image', 'video'].includes(from.kind) && result(from)?.status === 'done' && !result(from).earlier && when(result(from)) > mine); };
   const takeName = node => { const found = /^(.*) · (이전|earlier) (\d+)$/.exec(node.title || ''); return found && result(node)?.earlier ? { base: found[1], no: `${found[2]} ${found[3]}` } : null; };
