@@ -462,7 +462,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         // ("heads"), and a head marked smaller than the card's planned face size stops it — cut the place nearer first.
         { const now = owned(id), card = now.nodes.find(row => row.id === nodeId), place = card?.kind === 'image' && Number(card.faceSize) > 0 ? now.wires.filter(wire => wire.to === nodeId).map(wire => now.nodes.find(row => row.id === wire.from)).find(row => row?.kind === 'image' && Array.isArray(row.heads)) : null;
           const tiny = place ? place.heads.find(head => head.box[3] < Number(card.faceSize)) : null;
-          if (tiny) { entry.error = short(`"${card.title}" was not made: in "${place.title}" ${tiny.name || 'a head'} would be ${tiny.box[3]} of the picture's height, smaller than the planned face (${card.faceSize}). Cut the place nearer ("cut") or choose another view, mark the heads again, then make it.`, 400); continue; } }
+          if (tiny) { entry.error = short(`"${card.title}" was not made: in "${place.title}" ${tiny.name || 'a head'} would be ${tiny.box[3]} of the picture's height, smaller than the planned face (${card.faceSize}). Cut the place nearer ("cut") or choose another view, mark the heads again, then make it.`, 400); entry.blocked = entry.error; continue; } }
         { const now = owned(id), card = now.nodes.find(row => row.id === nodeId);
           if (['shorts', 'drama'].includes(now.preset?.id) && card?.kind === 'video' && card.mode !== 'join') { const bad = now.wires.filter(wire => wire.to === nodeId).map(wire => now.nodes.find(row => row.id === wire.from)).filter(row => row?.kind === 'image')
               .find(row => { const made = now.results?.[row.id]; return made?.status === 'done' && (made.check?.ok === false || made.check?.ok !== true && made.cut !== true && faceShort(made.face)); });
@@ -482,6 +482,10 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       entry.made.push(...queued.filter(key => !entry.made.includes(key))); entry.rounds = round + 1;
       // Cards that are there and are only to be looked at are shown with what was just made.
       for (const key of plan.see || []) if (!queued.includes(key)) queued.push(key);
+      // An answer that means to go on (it watches what it makes) but started nothing ends the request: say so, and why — what it
+      // named could not be made — instead of leaving its words ("making the next picture now") as if something were running.
+      if (answer.watch && !queued.length && !entry.blocked) { const names = (plan.make || []).map(key => owned(id).nodes.find(row => row.id === (done.refs[key] || key))?.title).filter(Boolean);
+        entry.blocked = entry.error || (names.length ? `nothing was started: ${names.map(name => `"${name}"`).join(', ')} could not be made now.` : 'nothing was started: the answer said what comes next but named no card to make.'); }
       if (!answer.watch || !queued.length || round + 1 >= ROUNDS) break;
       entry.status = 'making'; entry.watching = queued; await settle(entry, queued); entry.watching = [];
       entry.status = 'looking'; entry.error = '';
