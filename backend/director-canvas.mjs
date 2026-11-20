@@ -998,7 +998,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           for (;;) { await delay(4000); if (closed) return; const next = boards.get(job.boardId); const failed = fresh.find(key => next?.results?.[key]?.status === 'failed');
             if (failed && !retried) { retried = true; await run(job.boardId, { nodeId: failed, again: true }); continue; } if (failed) { lost = true; break; } if (fresh.every(key => next?.results?.[key]?.status === 'done')) break; }
           if (lost) { job.nodeIds = before; job.short = short; break; } }
-        job.status = 'done'; }
+        job.status = 'done';
+        // The set is kept with the character (its pictures in its own folder), so the canvas it was made on goes to the trash: it
+        // was only where the videos were made. (Its videos stay out of the library while it is there; one side made again later
+        // makes both again on a new canvas.) A set that failed leaves its canvas, to be looked at.
+        await remove(job.boardId).catch(() => {}); }
       catch (error) { job.status = 'failed'; job.error = words(error?.message || 'The angle set could not be made.', 300); } })();
     return angleJobView(characterId, job); }
   // A place picture is kept wide (16:9, large) — the picture of the place — with three upright parts (9:16) cut from it, left,
