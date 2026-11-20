@@ -4,6 +4,12 @@ export const YOUTUBE_MCP_ERROR_MAX_BYTES = 8192;
 // These are local application messages. Never copy Google/provider prose,
 // response fields, credentials or upload-session capabilities into MCP errors.
 const definitions = new Map([
+  ['youtube_schedule_invalid',400,'Enter a valid KST date and time, or a timestamp with an explicit offset.'],
+  ['youtube_schedule_expired',409,'Choose a later publication time and review the new schedule.'],
+  ['youtube_schedule_ineligible',409,'Choose a private video that has never been public.'],
+  ['youtube_schedule_separate',400,'Send only the video ID and publication time when editing a schedule.'],
+  ['youtube_schedule_missing',409,'This video has no schedule to cancel.'],
+  ['youtube_schedule_rejected',400,'YouTube rejected this publication schedule. Check the time and publication history.'],
   ['youtube_invalid_request',400,'Check the arguments for this YouTube feature.'],
   ['youtube_not_configured',409,'Register a Google web application client in AWIW Settings before connecting YouTube.'],
   ['youtube_environment_invalid',409,'Check both Google client environment variables or use the client registration in AWIW Settings.'],

@@ -1,8 +1,10 @@
+import { scheduleErrors } from './youtube-scheduling.mjs';
 import { types } from 'node:util';
 
 // Only local domain codes cross a card review boundary. Never preserve an
 // arbitrary error message, provider payload, file path or credential.
 const failures = new Map([
+  ...Object.entries(scheduleErrors).map(([code,[status,message]]) => [code,status,message]),
   ['youtube_invalid_request', 400, 'Check the metadata for this YouTube review.'],
   ['youtube_not_configured', 409, 'Configure the YouTube connection in AWIW Settings.'],
   ['youtube_auth_required', 401, 'Reconnect YouTube in AWIW Settings.'],

@@ -8,7 +8,7 @@ const own = (value, key) => {
   const field = Object.getOwnPropertyDescriptor(value, key);
   return field && Object.hasOwn(field, 'value') ? field.value : undefined;
 };
-const fields = new Set(['requestId', 'cardId', 'assetId', 'channelId', 'title', 'description', 'tags', 'madeForKids', 'syntheticMedia', 'action', 'input', 'videoId', 'privacyStatus', 'playlistId', 'playlistItemId', 'parentId', 'text']);
+const fields = new Set(['requestId', 'cardId', 'assetId', 'channelId', 'title', 'description', 'tags', 'madeForKids', 'syntheticMedia', 'publishAt', 'action', 'input', 'videoId', 'privacyStatus', 'playlistId', 'playlistItemId', 'parentId', 'text']);
 
 // Error-only metadata; neither a user decision nor permission to retry a write.
 export function youtubeCardToolError(value, { kind, operation, stage, input } = {}) {

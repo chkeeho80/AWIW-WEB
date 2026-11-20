@@ -1,9 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
+import { canonicalPublishAt, scheduleErrors, requireFuturePublication, uploadMetadata } from './youtube-scheduling.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createYouTubeCredentials } from './youtube-credentials.mjs';
 import { createYouTubeChannelManagement } from './youtube-channel-management.mjs';
-import { isMcpOperationExecution } from './mcp-operations.mjs';
+import { getMcpOperationReview, isMcpOperationExecution } from './mcp-operations.mjs';
 import { getYouTubeUploadCardApproval } from './youtube-upload-card.mjs';
 import { getYouTubeActionCardApproval } from './youtube-action-card.mjs';
 import { createYouTubeVideoProcessing } from './youtube-video-processing.mjs';
@@ -28,6 +29,7 @@ const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.t
 const secretText = (value, maximum = 16000) => typeof value === 'string' && value.length > 0 && value.length <= maximum && !/[\s\x00-\x1f\x7f]/.test(value);
 const equal = (left, right) => typeof left === 'string' && typeof right === 'string' && left.length === right.length && timingSafeEqual(Buffer.from(left), Buffer.from(right));
 const errorDefinitions = {
+  ...scheduleErrors,
   youtube_invalid_request:[400,'Use supported YouTube connection fields.'],
   youtube_not_configured:[409,'Register a Google web application client before connecting YouTube.'],
   youtube_environment_invalid:[409,'Set both Google client environment variables correctly, or remove both and import a web client JSON.'],
@@ -231,6 +233,7 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
   function apiError(reply) {
     const reasons = (Array.isArray(reply.data?.error?.errors)?reply.data.error.errors:[]).map(row=>row.reason);
     if (reply.status === 429 || reasons.some(reason=>['quotaExceeded','dailyLimitExceeded','rateLimitExceeded','userRateLimitExceeded'].includes(reason))) return fail('youtube_quota_exceeded');
+    if (reasons.includes('invalidPublishAt')) return fail('youtube_schedule_rejected');
     if (reasons.includes('commentsDisabled')) return fail('youtube_comments_disabled');
     if (reasons.some(reason=>['videoNotFound','playlistNotFound','commentNotFound','playlistItemNotFound'].includes(reason))) return fail('youtube_not_found');
     if (reasons.some(reason=>['accessNotConfigured','serviceDisabled'].includes(reason))) return fail('youtube_api_disabled');
@@ -262,10 +265,11 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
     if (controlBusy) throw fail('youtube_connection_busy');
     if(cardApproval&&cardApproval.review.accountBinding!==authorizationBinding(authorizationContext))throw fail('youtube_review_stale');
     if(actionCardApproval&&actionCardApproval.review.accountBinding!==authorizationBinding(authorizationContext))throw fail('youtube_review_stale');
+    const approvedInput = cardApproval?.input || actionCardApproval?.input || getMcpOperationReview(operationExecution)?.input;
     const expected = assertAuthorization(authorizationContext), permit = Object.freeze({});
     // Reserve account identity before the journal's asynchronous durable write.
     // A callback cannot replace this grant until an active job owns the gate.
-    admissions++; mutationPermits.set(permit,{expected,action,operationId:operationExecution.operationId,admitting:true,...(cardApproval?{privateUploadInput:cardApproval.input}:{}),...(actionCardApproval?{actionCardApproval}:{})}); return permit;
+    admissions++; mutationPermits.set(permit,{expected,action,publishAt:approvedInput?.publishAt,operationId:operationExecution.operationId,admitting:true,...(cardApproval?{privateUploadInput:cardApproval.input}:{}),...(actionCardApproval?{actionCardApproval}:{})}); return permit;
   }
   function releaseMutationAdmission(permit) {const record=mutationPermits.get(permit);if(record?.admitting){record.admitting=false;admissions--;}}
   function requireScopes(required = [YOUTUBE_SCOPE]) {
@@ -297,12 +301,12 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
       } else if (!permission || permission.expected !== expected || !mutationTargets[permission.action].includes(resource+':'+method+(resource==='upload-session'?'':':'+path))) throw fail('youtube_approval_required');
       if(permission?.privateUploadInput&&resource==='upload'){
         const input=permission.privateUploadInput;
-        const approvedBody={snippet:{title:input.title,description:input.description,tags:input.tags,categoryId:input.categoryId},status:{privacyStatus:'private',...(input.madeForKids===undefined?{}:{selfDeclaredMadeForKids:input.madeForKids}),...(input.syntheticMedia===undefined?{}:{containsSyntheticMedia:input.syntheticMedia})}};
+        const approvedBody=uploadMetadata(input);
         if(JSON.stringify(body)!==JSON.stringify(approvedBody))throw fail('youtube_approval_required');
       }
       if(permission?.actionCardApproval&&resource!=='upload-session'){
         const {action,input,review}=permission.actionCardApproval;let approvedBody;
-        if(action==='upload')approvedBody={snippet:{title:input.title,description:input.description,tags:input.tags,categoryId:input.categoryId},status:{privacyStatus:input.privacyStatus,...(input.madeForKids===undefined?{}:{selfDeclaredMadeForKids:input.madeForKids}),...(input.syntheticMedia===undefined?{}:{containsSyntheticMedia:input.syntheticMedia})}};
+        if(action==='upload')approvedBody=uploadMetadata(input);
         else if(action==='video_update')approvedBody=review.target.after;
         else if(action==='playlist_create')approvedBody={snippet:{title:input.title,description:input.description},status:{privacyStatus:input.privacyStatus}};
         else if(action==='playlist_add')approvedBody={snippet:{playlistId:input.playlistId,resourceId:{kind:'youtube#video',videoId:input.videoId}}};
@@ -317,7 +321,16 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
       // Google resumable uploads use 308 Resume Incomplete, which may carry a
       // Location header. Return it to the upload owner; never follow it with
       // bearer credentials or treat it as a generic redirect failure.
-      reply = await remote(url.href,{method,headers:{...headers,Authorization:'Bearer '+bearer},...(body!==undefined?{body:plain(body)||Array.isArray(body)?JSON.stringify(body):body}:{})},signal,resource==='analytics'?2*1048576:1048576,resource==='upload-session'&&!statusProbe?120000:requestTimeoutMs,resource==='upload-session'?'manual':'error'); assertEpoch(expected);
+      const scheduled = !read && !statusProbe && (resource === 'upload-session' ? permission?.publishAt : body?.status?.publishAt);
+      let sendTimeout = resource==='upload-session'&&!statusProbe ? 120000 : requestTimeoutMs;
+      if (scheduled) {
+        // Token refresh and large transfers can outlive a previously valid review.
+        // Recheck at dispatch and bound this network attempt by the time remaining.
+        const at = now();
+        requireFuturePublication(scheduled, at + 1000, fail);
+        sendTimeout = Math.min(sendTimeout, Date.parse(scheduled) - at - 1000);
+      }
+      reply = await remote(url.href,{method,headers:{...headers,Authorization:'Bearer '+bearer},...(body!==undefined?{body:plain(body)||Array.isArray(body)?JSON.stringify(body):body}:{})},signal,resource==='analytics'?2*1048576:1048576,sendTimeout,resource==='upload-session'?'manual':'error'); assertEpoch(expected);
       if (read && reply.status===401 && !authRetried) {
         authRetried=true; try { bearer=await accessToken(expected,signal,tokens?.accessToken===bearer); } catch(error){if(error.code==='youtube_auth_required')await invalidateTokens(expected);throw error;} continue;
       }
@@ -348,7 +361,10 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
     const owned=await getOwnedChannels({signal,authorizationContext});
     const data=await authenticatedRequest({path:'/videos',query:{part:'snippet,status,statistics,contentDetails',id:videoId},signal,authorizationContext});
     const video=data.items?.find(row=>row.id===videoId);if(!video||!owned.items.some(row=>row.id===video.snippet?.channelId))throw fail('youtube_channel_not_owned');
-    return {id:video.id,etag:clean(video.etag,512),snippet:structuredClone(video.snippet||{}),status:structuredClone(video.status||{}),statistics:structuredClone(video.statistics||{}),contentDetails:structuredClone(video.contentDetails||{}),url:'https://www.youtube.com/watch?v='+encodeURIComponent(video.id)};
+    const publishAt = canonicalPublishAt(video.status?.publishAt);
+    const schedule = publishAt && video.status?.privacyStatus === 'private' ? {state:'scheduled',publishAt,publishAtKst:new Date(Date.parse(publishAt)+9*3600000).toISOString().replace('Z','+09:00')}
+      : {state:!video.status?.privacyStatus || video.status.publishAt ? 'unknown' : 'none'};
+    return {id:video.id,schedule,etag:clean(video.etag,512),snippet:structuredClone(video.snippet||{}),status:structuredClone(video.status||{}),statistics:structuredClone(video.statistics||{}),contentDetails:structuredClone(video.contentDetails||{}),url:'https://www.youtube.com/watch?v='+encodeURIComponent(video.id)};
   }
   const getOwnedVideoProcessing=(videoId,options)=>videoProcessing.get(videoId,options);
   function pagination(query, owned = false) {

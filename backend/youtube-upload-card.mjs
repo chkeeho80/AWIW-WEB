@@ -1,3 +1,4 @@
+import { normalizeSchedule, scheduleErrors } from './youtube-scheduling.mjs';
 import { youtubeCardReviewError } from './youtube-card-review-errors.mjs';
 import {createHash,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {lstat,open,readFile,unlink} from 'node:fs/promises';
@@ -19,6 +20,7 @@ const cardStates=['pending','denied','expired','stale','dispatching',...nativeSt
 const reasons=['timeout','restarted','run-changed','review-changed','dispatch-unconfirmed','job-not-confirmed','job-read-unavailable','result-unverified'];
 const approvals=new WeakMap();
 const definitions={
+ ...scheduleErrors,
  youtube_upload_card_invalid_request:[400,'Use the exact registered-video private-upload card fields.'],
  youtube_upload_card_forbidden:[403,'Use the current authenticated private-upload card connection.'],
  youtube_upload_card_not_found:[404,'This private-upload card is not available for this account and connection.'],
@@ -44,18 +46,21 @@ function canonical(value,depth=0,budget={nodes:0}){
 }
 function digest(value){const encoded=JSON.stringify(canonical(value));if(Buffer.byteLength(encoded)>MAX_REVIEW)throw fail('youtube_upload_card_review_unavailable');return hash(encoded);}
 function normalize(input){
- strict(input,['requestId','assetId','channelId','title','description','tags','madeForKids','syntheticMedia']);
+ strict(input,['requestId','assetId','channelId','title','description','tags','madeForKids','syntheticMedia','publishAt']);
  if(!uuid(input.requestId)||typeof input.assetId!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(input.assetId)||typeof input.channelId!=='string'||!/^UC[A-Za-z0-9_-]{22}$/.test(input.channelId)
   ||!text(input.title,100)||!input.title.trim()||/[<>\x00-\x1f\x7f]/.test(input.title))throw fail('youtube_upload_card_invalid_request');
  const description=input.description??'',tags=input.tags??[];
  if(!text(description,5000)||Buffer.byteLength(description)>5000||/[<>]/.test(description)||!Array.isArray(tags)||tags.length>50||tags.some(value=>!text(value,100)||!value.trim())||tags.join(',').length>500
   ||input.madeForKids!==undefined&&typeof input.madeForKids!=='boolean'||input.syntheticMedia!==undefined&&typeof input.syntheticMedia!=='boolean')throw fail('youtube_upload_card_invalid_request');
- return {requestId:input.requestId.toLowerCase(),assetId:input.assetId,channelId:input.channelId,title:input.title.trim(),description,tags:[...tags],privacyStatus:'private',...(input.madeForKids===undefined?{}:{madeForKids:input.madeForKids}),...(input.syntheticMedia===undefined?{}:{syntheticMedia:input.syntheticMedia})};
+ const schedule=Object.hasOwn(input,'publishAt')?{publishAt:input.publishAt}:{};
+ normalizeSchedule('upload',schedule,fail);
+ return {...schedule,requestId:input.requestId.toLowerCase(),assetId:input.assetId,channelId:input.channelId,title:input.title.trim(),description,tags:[...tags],privacyStatus:'private',...(input.madeForKids===undefined?{}:{madeForKids:input.madeForKids}),...(input.syntheticMedia===undefined?{}:{syntheticMedia:input.syntheticMedia})};
 }
 function summarize(review,input){
  const channel=review?.target?.channel,asset=review?.asset;
  if(!plain(review)||review.action!=='upload'||!plain(review.input)||review.input.privacyStatus!=='private'||!hex(review.accountBinding)
   ||['assetId','channelId','title','description','tags','privacyStatus'].some(key=>digest(review.input[key])!==digest(input[key]))
+  ||review.input.publishAt!==input.publishAt
   ||Object.hasOwn(review.input,'madeForKids')!==Object.hasOwn(input,'madeForKids')||review.input.madeForKids!==input.madeForKids
   ||Object.hasOwn(review.input,'syntheticMedia')!==Object.hasOwn(input,'syntheticMedia')||review.input.syntheticMedia!==input.syntheticMedia
   ||!plain(channel)||channel.id!==input.channelId||!text(channel.title,200)||!plain(asset)||asset.assetId!==input.assetId
@@ -93,11 +98,13 @@ export async function createYouTubeUploadCard({dataDir,prepareReview,executePriv
   const total=row.review.asset.bytes,bytes=Number.isSafeInteger(native.bytesSent)&&native.bytesSent>=0&&native.bytesSent<=total?native.bytesSent:0;
   const output={jobId:native.jobId,status:native.status,bytesSent:bytes,totalBytes:total};
   if(['queued','checking','initiating','uploading','executing','complete','needs-review','recovered','failed','interrupted'].includes(native.phase))output.phase=native.phase;
-  const errors=['youtube_invalid_request','youtube_auth_required','youtube_scope_required','youtube_network','youtube_quota_exceeded','youtube_api_disabled','youtube_permission_denied','youtube_api_error','youtube_storage_unavailable','youtube_canceled','youtube_closed','youtube_review_stale','youtube_asset_changed','youtube_asset_invalid','youtube_upload_uncertain','youtube_mutation_uncertain'];
+  const errors=[...Object.keys(scheduleErrors),'youtube_invalid_request','youtube_auth_required','youtube_scope_required','youtube_network','youtube_quota_exceeded','youtube_api_disabled','youtube_permission_denied','youtube_api_error','youtube_storage_unavailable','youtube_canceled','youtube_closed','youtube_review_stale','youtube_asset_changed','youtube_asset_invalid','youtube_upload_uncertain','youtube_mutation_uncertain'];
   if(errors.includes(native.errorCode))output.errorCode=native.errorCode;
   if(native.status==='complete'){
    const result=plain(native.result)?native.result:native;
    if(typeof result.videoId!=='string'||!/^[A-Za-z0-9_-]{11}$/.test(result.videoId)||result.privacyStatus!=='private'||result.channelId!==undefined&&result.channelId!==row.input.channelId||result.assetId!==undefined&&result.assetId!==row.input.assetId)throw fail('youtube_upload_card_review_unavailable');
+   if(result.publishAt!==row.input.publishAt)throw fail('youtube_upload_card_review_unavailable');
+   if(result.publishAt)output.publishAt=result.publishAt;
    output.videoId=result.videoId;output.url='https://www.youtube.com/watch?v='+encodeURIComponent(result.videoId);output.bytesSent=total;
   }
   return output;
@@ -111,8 +118,8 @@ export async function createYouTubeUploadCard({dataDir,prepareReview,executePriv
    if(digest(normalized)!==row.inputDigest||digest(row.review)!==digest(summary)||row.reason!==undefined&&!reasons.includes(row.reason)||row.jobId!==undefined&&!uuid(row.jobId)
     ||['dispatching',...nativeStates].includes(row.status)&&row.decision!=='approve'||row.status==='denied'&&row.decision!=='deny'||['pending','expired','stale'].includes(row.status)&&row.decision!==undefined
     ||row.decision!==undefined&&(!text(row.decidedAt,32)||!Number.isFinite(Date.parse(row.decidedAt))))throw fail('youtube_upload_card_storage');
-   if(row.job){strict(row.job,['jobId','status','bytesSent','totalBytes','phase','errorCode','videoId','url']);if(!uuid(row.job.jobId)||row.jobId!==row.job.jobId||!nativeStates.includes(row.job.status)||row.job.totalBytes!==summary.asset.bytes||!Number.isSafeInteger(row.job.bytesSent)||row.job.bytesSent<0||row.job.bytesSent>row.job.totalBytes||row.decision!=='approve'||row.status!=='uncertain'&&row.status!==row.job.status)throw fail('youtube_upload_card_storage');
-    const reconstructed=sanitizedJob({...row.job,operationId:row.cardId,action:'upload',...(row.job.status==='complete'?{result:{videoId:row.job.videoId,privacyStatus:'private',channelId:row.input.channelId,assetId:row.input.assetId}}:{})},row);
+   if(row.job){strict(row.job,['jobId','status','bytesSent','totalBytes','phase','errorCode','videoId','url','publishAt']);if(!uuid(row.job.jobId)||row.jobId!==row.job.jobId||!nativeStates.includes(row.job.status)||row.job.totalBytes!==summary.asset.bytes||!Number.isSafeInteger(row.job.bytesSent)||row.job.bytesSent<0||row.job.bytesSent>row.job.totalBytes||row.decision!=='approve'||row.status!=='uncertain'&&row.status!==row.job.status)throw fail('youtube_upload_card_storage');
+    const reconstructed=sanitizedJob({...row.job,operationId:row.cardId,action:'upload',...(row.job.status==='complete'?{result:{videoId:row.job.videoId,...(row.job.publishAt?{publishAt:row.job.publishAt}:{}),privacyStatus:'private',channelId:row.input.channelId,assetId:row.input.assetId}}:{})},row);
     if(digest(reconstructed)!==digest(row.job))throw fail('youtube_upload_card_storage');
    }
    if(row.status==='complete'&&!row.job)throw fail('youtube_upload_card_storage');ids.add(row.cardId);requests.add(row.requestId);
@@ -146,15 +153,19 @@ export async function createYouTubeUploadCard({dataDir,prepareReview,executePriv
   if(existing){context(options,existing);if(existing.inputDigest!==inputDigest)throw fail('youtube_upload_card_conflict');let row=await expire(existing,options);if(row.status!=='pending')return projected(await reconcile(row,options));const reviewed=await verify(normalized,options);row=await expire(row,options);if(row.status!=='pending')return projected(row);if(reviewed.reviewDigest!==row.reviewDigest)return projected(await invalidate(row));const raw=capabilities.get(row.cardId);if(!raw)throw fail('youtube_upload_card_storage');return {...projected(row),capability:raw};}
   if(state.cards.length>=MAX_RECORDS)throw fail('youtube_upload_card_capacity');const reviewed=await verify(normalized,options),raw=randomBytes(32).toString('base64url');
   const created=now(),createdAt=new Date(created).toISOString();
-  const row={cardId:randomUUID(),requestId:normalized.requestId,principalHash:who.run,connectionHash:who.connection,accountBinding:reviewed.accountBinding,inputDigest,capabilityHash:hash(raw),input:normalized,reviewDigest:reviewed.reviewDigest,review:reviewed.review,status:'pending',createdAt,expiresAt:new Date(created+ttlMs).toISOString()};
+  const publishAt = reviewed.review.input.publishAt;
+  const expires = publishAt ? Math.min(created + ttlMs, Date.parse(publishAt)) : created + ttlMs;
+  const row={cardId:randomUUID(),requestId:normalized.requestId,principalHash:who.run,connectionHash:who.connection,accountBinding:reviewed.accountBinding,inputDigest,capabilityHash:hash(raw),input:normalized,reviewDigest:reviewed.reviewDigest,review:reviewed.review,status:'pending',createdAt,expiresAt:new Date(expires).toISOString()};
   await change(next=>{next.cards.push(row);});capabilities.set(row.cardId,raw);return {...projected(row),capability:raw};
  },options.signal);}
  function status(cardId,options={}){return queued(async()=>{let row=find(cardId);context(options,row);row=await expire(row,options);return projected(await reconcile(row,options));},options.signal);}
  function decide(input,options={}){return queued(async()=>{
-  strict(input,['cardId','capability','decision']);if(!cap(input.capability)||!['approve','deny'].includes(input.decision))throw fail('youtube_upload_card_invalid_request');let row=find(input.cardId);context(options,row);row=await expire(row,options);if(row.status==='expired')return projected(row);context(options,row,{requireRun:true});
+  strict(input,['cardId','capability','decision','reviewedPublishAt']);if(!cap(input.capability)||!['approve','deny'].includes(input.decision))throw fail('youtube_upload_card_invalid_request');let row=find(input.cardId);context(options,row);row=await expire(row,options);if(row.status==='expired')return projected(row);context(options,row,{requireRun:true});
   if(!timingSafeEqual(Buffer.from(row.capabilityHash,'hex'),Buffer.from(hash(input.capability),'hex')))throw fail('youtube_upload_card_capability_invalid');
   if(row.status!=='pending'){if(row.decision&&row.decision!==input.decision)throw fail('youtube_upload_card_conflict');return {...projected(await reconcile(row,options)),deduplicated:true};}
   if(input.decision==='deny'){capabilities.delete(row.cardId);return projected(await mark(row.cardId,{status:'denied',decision:'deny',decidedAt:iso()}));}
+  // A cached card that did not display the schedule cannot approve it.
+  if (input.reviewedPublishAt !== row.review.input.publishAt) throw fail('youtube_upload_card_conflict');
   const reviewed=await verify(row.input,options);context(options,row,{requireRun:true});row=await expire(row,options);if(row.status!=='pending')return projected(row);if(reviewed.reviewDigest!==row.reviewDigest)return projected(await invalidate(row));
   // This durable claim precedes the only executor call. Interrupted claims are
   // reconciled by this same operationId and are never automatically dispatched.

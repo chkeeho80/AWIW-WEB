@@ -1,3 +1,4 @@
+import { canonicalPublishAt, uploadMetadata } from './youtube-scheduling.mjs';
 import { createHash } from 'node:crypto';
 import { lstat, open } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -33,7 +34,8 @@ export function createYouTubeUpload({youtube,dataDir,resolveVideoAsset,platform,
     if(typeof data?.id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(data.id)||data.snippet?.channelId!==job.input.channelId)throw error('youtube_upload_uncertain');
     if(job.approvalSource==='app-card-private-upload'&&data.status?.privacyStatus!=='private')throw error('youtube_upload_uncertain');
     if(job.approvalSource==='app-card-youtube-action'&&data.status?.privacyStatus!==job.input.privacyStatus)throw error('youtube_upload_uncertain');
-    return {videoId:data.id,assetId:job.input.assetId,channelId:job.input.channelId,url:'https://www.youtube.com/watch?v='+encodeURIComponent(data.id),privacyStatus:['private','unlisted','public'].includes(data.status?.privacyStatus)?data.status.privacyStatus:job.input.privacyStatus};
+    if (job.input.publishAt !== undefined && (data.status?.privacyStatus !== 'private' || canonicalPublishAt(data.status.publishAt) !== job.input.publishAt)) throw error('youtube_upload_uncertain');
+    return {...(job.input.publishAt ? {publishAt:job.input.publishAt} : {}),videoId:data.id,assetId:job.input.assetId,channelId:job.input.channelId,url:'https://www.youtube.com/watch?v='+encodeURIComponent(data.id),privacyStatus:['private','unlisted','public'].includes(data.status?.privacyStatus)?data.status.privacyStatus:job.input.privacyStatus};
   }
   async function run(job,{permit,authorizationContext,signal,update}) {
     const source=await inspect(job.input.assetId,signal);if(source.public.fingerprint!==job.review.asset.fingerprint)throw error('youtube_asset_changed');
@@ -42,7 +44,7 @@ export function createYouTubeUpload({youtube,dataDir,resolveVideoAsset,platform,
       handle=await open(source.resolved.path,'r');
       const unchanged=async()=>{youtube.assertAuthorization(authorizationContext);if(signal?.aborted)throw error('youtube_canceled');await source.resolved.assertCurrent();const current=await handle.stat();if(current.size!==source.identity.bytes||current.mtimeMs!==source.identity.mtimeMs||String(current.ino)!==source.identity.inode||String(current.dev)!==source.identity.device)throw error('youtube_asset_changed');};
       await unchanged();
-      const metadata={snippet:{title:job.input.title,description:job.input.description,tags:job.input.tags,categoryId:job.input.categoryId},status:{privacyStatus:job.input.privacyStatus,...(job.input.madeForKids===undefined?{}:{selfDeclaredMadeForKids:job.input.madeForKids}),...(job.input.syntheticMedia===undefined?{}:{containsSyntheticMedia:job.input.syntheticMedia})}};
+      const metadata=uploadMetadata(job.input);
       await update({phase:'initiating',dispatched:true,bytesSent:0,totalBytes:source.identity.bytes});
       const initial=await youtube.authenticatedRequest({resource:'upload',path:'/videos',method:'POST',query:{uploadType:'resumable',part:'snippet,status',notifySubscribers:'false'},headers:{'Content-Type':'application/json; charset=utf-8','X-Upload-Content-Type':source.public.mimeType,'X-Upload-Content-Length':String(source.identity.bytes)},body:metadata,requiredScopes:[youtube.scopes.upload],permit,authorizationContext,signal,rawResponse:true});
       session=sessionUrl(initial.headers.location);
@@ -86,7 +88,7 @@ export function createYouTubeUpload({youtube,dataDir,resolveVideoAsset,platform,
   async function probe(job,{authorizationContext,signal,update}) {
     youtube.assertAuthorization(authorizationContext);if(youtube.authorizationBinding(authorizationContext)!==job.review.accountBinding)throw error('youtube_review_stale');
     const owned=await youtube.getOwnedChannels({signal,authorizationContext});if(!owned.items.some(row=>row.id===job.input.channelId))throw error('youtube_channel_not_owned');
-    const saved=await loadSession(job.jobId);if(!saved)return null;if(saved.complete){youtube.assertAuthorization(authorizationContext);if(saved.version!==1||typeof saved.result?.videoId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(saved.result.videoId)||saved.result.assetId!==job.input.assetId||saved.result.channelId!==job.input.channelId||job.approvalSource==='app-card-private-upload'&&saved.result.privacyStatus!=='private'||job.approvalSource==='app-card-youtube-action'&&saved.result.privacyStatus!==job.input.privacyStatus)throw error('youtube_upload_uncertain');return saved.result;}
+    const saved=await loadSession(job.jobId);if(!saved)return null;if(saved.complete){youtube.assertAuthorization(authorizationContext);if(saved.version!==1||typeof saved.result?.videoId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(saved.result.videoId)||saved.result.publishAt!==job.input.publishAt||saved.result.assetId!==job.input.assetId||saved.result.channelId!==job.input.channelId||job.approvalSource==='app-card-private-upload'&&saved.result.privacyStatus!=='private'||job.approvalSource==='app-card-youtube-action'&&saved.result.privacyStatus!==job.input.privacyStatus)throw error('youtube_upload_uncertain');return saved.result;}
     if(saved.version!==1||!sessionUrl(saved.url)||saved.channelId!==job.input.channelId||!Number.isSafeInteger(saved.total)||saved.total<1||saved.total>MAX_BYTES||saved.total!==job.review.asset.bytes||saved.assetFingerprint!==job.review.asset.fingerprint)throw error('youtube_storage_unavailable');
     const reply=await youtube.authenticatedRequest({resource:'upload-session',path:saved.url,method:'PUT',headers:{'Content-Length':'0','Content-Range':'bytes */'+saved.total},body:'',statusProbe:true,requiredScopes:[youtube.scopes.upload],authorizationContext,signal,rawResponse:true});
     if(reply.status>=200&&reply.status<300){const result=completed(reply.data,job);await saveSession(job.jobId,{version:1,complete:true,result});return result;}
