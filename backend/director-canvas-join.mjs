@@ -84,6 +84,24 @@ export function toneMatch(before, first) {
   const gain = before.spread.map((value, channel) => Math.max(0.8, Math.min(1.25, value / first.spread[channel]))), offset = before.mean.map((value, channel) => value - gain[channel] * first.mean[channel]);
   return offset.some(value => Math.abs(value) > 40) ? null : { gain: gain.map(value => Math.round(value * 1000) / 1000), offset: offset.map(value => Math.round(value * 10) / 10) };
 }
+// Cuts made one by one come out a little brighter or darker, warmer or cooler than the cuts beside them (a cut to the next
+// showed its colour jump). Each cut that is not carried on is brought part of the way to the median of itself and the cuts on
+// either side — its neighbours, not the whole video, so a scene that changes on purpose (day to night, inside to out: a jump
+// in brightness of more than 30) keeps its change. Null when it is close enough already.
+export function neighbourMatch(tones, index, strength = 0.7) {
+  const here = tones[index]; if (!here) return null; const near = [tones[index - 1], here, tones[index + 1]].filter(Boolean); if (near.length < 2) return null;
+  if (near.some(tone => Math.abs(tone.mean[0] - here.mean[0]) > 30)) return null;
+  const median = values => { const sorted = [...values].sort((a, b) => a - b); return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2; };
+  const target = { mean: [0, 1, 2].map(channel => median(near.map(tone => tone.mean[channel]))), spread: [0, 1, 2].map(channel => median(near.map(tone => tone.spread[channel]))) };
+  if (Math.abs(target.mean[0] - here.mean[0]) < 3 && Math.abs(target.mean[1] - here.mean[1]) < 1.5 && Math.abs(target.mean[2] - here.mean[2]) < 1.5) return null;
+  const gain = [0, 1, 2].map(channel => Math.max(0.9, Math.min(1.12, 1 + strength * (target.spread[channel] / here.spread[channel] - 1)))), offset = [0, 1, 2].map(channel => here.mean[channel] + strength * (target.mean[channel] - here.mean[channel]) - gain[channel] * here.mean[channel]);
+  return offset.some(value => Math.abs(value) > 40) ? null : { gain: gain.map(value => Math.round(value * 1000) / 1000), offset: offset.map(value => Math.round(value * 10) / 10) };
+}
+// A clip's colours over its length: the mean of three moments (a quarter, a half and three quarters in).
+export async function clipTone(ffmpegPath, path, from, to, { signal } = {}) {
+  const moments = (await Promise.all([0.25, 0.5, 0.75].map(part => frameTone(ffmpegPath, path, from + (to - from) * part, { signal })))).filter(Boolean); if (!moments.length) return null;
+  return { mean: [0, 1, 2].map(channel => moments.reduce((sum, tone) => sum + tone.mean[channel], 0) / moments.length), spread: [0, 1, 2].map(channel => moments.reduce((sum, tone) => sum + tone.spread[channel], 0) / moments.length) };
+}
 export const toned = (tone, fix) => !tone || !fix ? tone : { mean: tone.mean.map((value, channel) => fix.gain[channel] * value + fix.offset[channel]), spread: tone.spread.map((value, channel) => fix.gain[channel] * value) };
 // How loud a clip is: its mean and its peak, in dB (null when it has no sound or cannot be measured).
 export function clipLevel(ffmpegPath, path, { signal } = {}) {
