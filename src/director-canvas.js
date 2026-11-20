@@ -142,11 +142,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const titleOf = node => node.title || tr(node.kind);
   // The film's sound, laid out in a panel at the bottom of the screen (see director-canvas-sound.js).
   // (The joining card the closed panel's tab brings back: the one it showed last, else the film's joining card.)
-  const soundJoin = () => { const last = soundPanel?.lastId && byId(soundPanel.lastId); if (last) return last; if (s.board?.preset?.id === 'mv') return null;
-    return s.board?.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at) && !result(node)?.earlier && s.board.wires.some(wire => wire.to === node.id)) || null; };
-  const soundPanel = createSoundPanel({ board: () => s.board, byId, result, media, tr, esc, defaultJoin: () => soundJoin(), touch: () => touch(), paint: () => paint(), make: id => run(id),
+  const soundJoin = () => s.board?.preset?.id === 'mv' ? null : s.board?.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at) && !result(node)?.earlier && !/^C\d/.test(node.title || '')) || null;
+  // Something asked of the AI from the timeline (an ambience card, the music, one cut looked at again).
+  async function askFromTimeline(text, cardIds = []) { await flush(); const provider = aiProvider(), model = provider && aiModel(provider), depth = provider && aiDepth(provider, model), last = [...(s.asks?.running || []), ...(s.asks?.items || [])].filter(row => row?.provider).at(-1);
+    const who = provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) };
+    const data = await request(base() + '/ask', { text, cardIds: cardIds.filter(byId), ...who }); s.asks.running.push(data.ask); paintAsking(); schedule(true); }
+  const soundPanel = createSoundPanel({ board: () => s.board, byId, result, media, tr, esc, defaultJoin: () => soundJoin(), askAi: (text, ids) => askFromTimeline(text, ids), report, touch: () => touch(), paint: () => paint(), make: id => run(id),
     go: id => { const box = geom.get(id); if (box) { showBox([box.x - 60, box.y - 60, box.x + box.w + 60, box.y + box.h + 60]); paint(); } } });
-  const paintSound = () => { const el = host?.querySelector('[data-dc-sound]'); if (!el) return; if (soundPanel.openId && !byId(soundPanel.openId)) soundPanel.close(); if (el.contains(doc().activeElement) && doc().activeElement.matches('input,select')) return; try { soundPanel.render(el); } catch (error) { el.hidden = true; console.error(error); } };   // (a fault in the panel never stops the canvas from painting)
+  const paintSound = () => { const el = host?.querySelector('[data-dc-sound]'); if (!el) return; if (el.contains(doc().activeElement) && doc().activeElement.matches('input,select')) return; try { soundPanel.render(el); } catch (error) { el.hidden = true; console.error(error); } };   // (a fault in the panel never stops the canvas from painting)
   // A voice candidate: a video of one character alone (no picture to begin on) — made to hear their voice and choose it.
   const voiceCandidate = node => { if (node?.kind !== 'video' || node.mode === 'join') return null; const ins = inputs(node), cast = ins.filter(row => row.kind === 'character' && row.characterId);
     return cast.length === 1 && !ins.some(row => row.kind === 'image') ? cast[0] : null; };
@@ -972,7 +975,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'takes-fold') { takesOpen = !takesShown(); try { storage?.setItem('awiw.director.canvas.takes.' + s.board.id, takesOpen ? 'shown' : 'folded'); } catch {}
       if (takesOpen && ['shorts', 'drama'].includes(s.board.preset?.id)) { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).then(() => paint(true)).catch(report); return; }
       return paint(true); }
-    if (name === 'step-go' && value === 'sound') { const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !result(node)?.earlier && !/^C\d/.test(node.title || '')); if (join) soundPanel.open(join.id); }
+    if (name === 'step-go' && value === 'sound') { const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !result(node)?.earlier && !/^C\d/.test(node.title || '')); if (join) soundPanel.open(); }
     if (name === 'step-go') { const group = stepGroup(value), ids = group ? group.nodeIds : steps().find(row => row.key === value)?.ids || []; const boxes = ids.map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return;
       const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w)), bottom = Math.max(...boxes.map(box => box.y + box.h));
       s.view.k = Math.max(0.2, Math.min(1, Math.min((width - 120) / (right - left), (height - 200) / (bottom - top)))); s.view.x = width / 2 - (left + right) / 2 * s.view.k; s.view.y = 70 + (height - 70) / 2 - (top + bottom) / 2 * s.view.k; applyView(); return paint(); }
@@ -1067,7 +1070,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'add-input') { const rect = target.getBoundingClientRect(), [x, y] = local(rect.left, rect.bottom); return openMenu([x, y + 6], null, { id: value, side: 'in' }); }
     if (name === 'next-image' || name === 'next-video') { const source = byId(value), kind = name === 'next-image' ? 'image' : 'video'; return addNode(kind, beside(source, 'out', kind), { from: { id: value, side: 'out' } }); }
     if (name === 'run') return run(value);
-    if (name === 'sound-open') { soundPanel.open(value); return paint(); }
+    if (name === 'sound-open') { soundPanel.open(); return paint(); }
     if (name === 'stop') return stop(value);
     // Several picked videos become one: a joining card to their right, fed in reading order (rows from the top, each from the left), joined at once.
     if (name === 'join') { const clips = [...s.picked].map(byId).filter(node => node?.kind === 'video' && media(node)).sort((a, b) => a.y - b.y), lines = []; if (clips.length < 2) return;
