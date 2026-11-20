@@ -141,7 +141,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     return [...cast.values()]; };
   const titleOf = node => node.title || tr(node.kind);
   // The film's sound, laid out in a panel at the bottom of the screen (see director-canvas-sound.js).
-  const soundPanel = createSoundPanel({ board: () => s.board, byId, result, media, tr, esc, touch: () => touch(), paint: () => paint(), make: id => run(id),
+  // (The joining card the closed panel's tab brings back: the one it showed last, else the film's joining card.)
+  const soundJoin = () => { const last = soundPanel?.lastId && byId(soundPanel.lastId); if (last) return last; if (s.board?.preset?.id === 'mv') return null;
+    return s.board?.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at) && !result(node)?.earlier && s.board.wires.some(wire => wire.to === node.id)) || null; };
+  const soundPanel = createSoundPanel({ board: () => s.board, byId, result, media, tr, esc, defaultJoin: () => soundJoin(), touch: () => touch(), paint: () => paint(), make: id => run(id),
     go: id => { const box = geom.get(id); if (box) { showBox([box.x - 60, box.y - 60, box.x + box.w + 60, box.y + box.h + 60]); paint(); } } });
   const paintSound = () => { const el = host?.querySelector('[data-dc-sound]'); if (!el) return; if (soundPanel.openId && !byId(soundPanel.openId)) soundPanel.close(); if (el.contains(doc().activeElement) && doc().activeElement.matches('input,select')) return; try { soundPanel.render(el); } catch (error) { el.hidden = true; console.error(error); } };   // (a fault in the panel never stops the canvas from painting)
   // A voice candidate: a video of one character alone (no picture to begin on) — made to hear their voice and choose it.

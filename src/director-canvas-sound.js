@@ -44,12 +44,15 @@ export function createSoundPanel(ctx) {
   const talks = rows => rows.filter(row => spokenIn(row.node.prompt) && row.node.mute !== true).map(row => ({ from: row.at, to: row.at + row.seconds }));
   const duckAt = (spansOf, t) => spansOf.reduce((most, row) => Math.max(most, Math.min(Math.max(0, Math.min(1, (t - (row.from - DOWN)) / DOWN)), Math.max(0, Math.min(1, (row.to + UP - t) / UP)))), 0);
 
-  function open(id) { s.id = id; s.pick = null; s.fit = true; stop(); render(); }
-  function close() { s.id = null; stop(); render(); }
+  function open(id) { s.id = id; s.pick = null; s.fit = true; stop(); render(); ctx.paint(); }
+  function close() { s.last = s.id; s.id = null; stop(); render(); ctx.paint(); }
   function stop() { if (s.audio) { s.audio.pause(); s.audio = null; } s.now = null; }
 
   function render(target = holder) { holder = target || holder; const el = holder; if (!el) return; const card = join();
-    if (!card) { el.hidden = true; el.innerHTML = ''; return; }
+    // Closed, the panel leaves a small tab at the bottom of the screen (on a canvas with a joining card) to bring it back.
+    if (!card) { const back = ctx.defaultJoin?.(); el.classList.toggle('is-tab', Boolean(back)); el.style.height = ''; el.hidden = !back;
+      el.innerHTML = back ? `<button type="button" class="dcs-tab" data-snd="reopen" data-value="${esc(back.id)}">♪ ${esc(tr('soundTabOpen', { name: back.title || tr('video') }))}</button>` : ''; return; }
+    el.classList.remove('is-tab');
     const rows = spans(card, cuts(card)), sum = total(rows), sound = plan(card), board = ctx.board();
     // (The width left for the clock leaves out the labels, the gutters and the scroll bar: the last cut's end stays in reach.)
     el.hidden = false; el.style.height = s.height + 'px';
@@ -93,7 +96,7 @@ export function createSoundPanel(ctx) {
     const body = el.querySelector('[data-snd-body]'); if (body && s.scroll) body.scrollLeft = s.scroll; }
 
   // What a press does.
-  function act(name, value) { const card = join(); if (!card) return; const rows = spans(card, cuts(card)), sound = plan(card);
+  function act(name, value) { if (name === 'reopen') return open(value); const card = join(); if (!card) return; const rows = spans(card, cuts(card)), sound = plan(card);
     if (name === 'close') return close();
     if (name === 'go') return ctx.go(value);
     if (name === 'join') return ctx.make(card.id);
@@ -147,5 +150,5 @@ export function createSoundPanel(ctx) {
   // A short line of what the sound holds, for the joining card.
   function summary(card) { const sound = card?.sound; if (!sound) return ''; const rows = spans(card, cuts(card)), music = sound.music && musicSpan(rows, sound.music);
     return tr('soundSummary', { music: music ? `${(ctx.byId(sound.music.from)?.title || '').split(' ')[0]}–${(ctx.byId(sound.music.to)?.title || '').split(' ')[0]}` : tr('soundNone'), beds: (sound.beds || []).length, seams: Object.keys(sound.seams || {}).length }); }
-  return { bind, render, open, close, summary, get openId() { return s.id; } };
+  return { bind, render, open, close, summary, get openId() { return s.id; }, get lastId() { return s.last || null; } };
 }
