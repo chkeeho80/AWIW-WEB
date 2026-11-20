@@ -1282,6 +1282,8 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     } finally { observing = false; }
   }, 5000);
   observer.unref?.();
+  // ComfyUI set to start with AWIW starts once everything here is ready (a moment after, so the app answers first).
+  { const later = setTimeout(() => { if (!stopping && !lifecycle.closing) void runtime.startWithApp?.().catch(() => {}); }, 1500); later.unref?.(); }
   const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history,isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
   return {
     peekCharacterImageAsset: assetId => imageMcp.peekAsset(assetId),

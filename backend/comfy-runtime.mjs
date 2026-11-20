@@ -397,11 +397,13 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
       inspectComfyCapabilities(env),
       inspectComfyModelPaths(env, config, { managedDirectory: join(dir, 'launch-configs') }),
     ]);
-    return { config, presets, selectedPresetId: prefs.selectedPresetId, defaultPresetId: prefs.defaultPresetId, capabilities, modelPaths };
+    return { config, presets, selectedPresetId: prefs.selectedPresetId, defaultPresetId: prefs.defaultPresetId, startWithApp: prefs.startWithApp === true, capabilities, modelPaths };
   }
   async function updatePreset(env, body, { createId, bounded = false, guard } = {}) {
     const prefs = copy(settings(env.id)), current = [{ id: 'default', builtin: true, config: defaultComfyLaunchOptions() }, ...prefs.presets].find(item => item.id === body.id);
-    if (body.action === 'save') {
+    // Whether this environment's ComfyUI is started, with its default preset, when AWIW starts (see startWithApp below).
+    if (body.action === 'startWithApp') { if (typeof body.value !== 'boolean') throw fail(400, 'Say whether ComfyUI starts with AWIW.'); if (body.value) prefs.startWithApp = true; else delete prefs.startWithApp; }
+    else if (body.action === 'save') {
       const name = String(body.name || '').trim(); if (!name || name.length > 100) throw fail(400, 'Name the preset using up to 100 characters.');
       if (body.id === 'default') throw fail(400, 'Save the built-in defaults as a new preset.');
       if (body.id && !current) throw fail(404, 'The preset was not found.');
@@ -553,7 +555,15 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
     return closing;
   }
   await persist();
-  return { activityRuns:()=>runs.map(publicRun), handle, operations, isActive: id => processes.has(id) || locks.has(id),
+  // When AWIW starts: each environment set to start with it, not already running, is started with the preset it was last started
+  // with (its default when it never was) — as if Start had been pressed there. One that cannot start (its port taken by a ComfyUI
+  // started elsewhere, say) is left as it is.
+  async function startWithApp() { const started = [];
+    for (const [id, prefs] of Object.entries(environments)) { if (prefs?.startWithApp !== true || processes.has(id) || locks.has(id) || closed) continue;
+      try { const env = await getEnv(id); if (!env) continue; await operations.startRuntime({ environmentId: id, presetId: prefs.selectedPresetId || prefs.defaultPresetId || 'default' }); started.push(id); log(`ComfyUI started with AWIW: ${env.name || id}`); }
+      catch (error) { log(`ComfyUI did not start with AWIW (${id}): ${error?.message || error}`); } }
+    return started; }
+  return { activityRuns:()=>runs.map(publicRun), handle, operations, startWithApp, isActive: id => processes.has(id) || locks.has(id),
     modelHubConfig(id) {
       const active = processes.get(id)?.run;
       const prefs = settings(id);

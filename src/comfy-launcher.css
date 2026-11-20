@@ -277,3 +277,6 @@
   .cl-log-line { grid-template-columns: 60px minmax(0, 1fr); gap: 6px; }
   .cl-log-stream { display: none; }
 }
+/* Whether this ComfyUI starts with AWIW. */
+.cl-start-with-app { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.cl-start-with-app input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent, currentColor); }

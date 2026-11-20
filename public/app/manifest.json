@@ -333,7 +333,7 @@
     },
     {
       "path": "src/comfy-launcher.js",
-      "sha256": "52e8d493000ac071eb499d02bfa8817d069aa3b9e32bb42bdb83f85899b9ba98"
+      "sha256": "053cfe709e01133e92d839dbfc9fec7fab651223c27bfdec4cd8c030348ea6ab"
     },
     {
       "path": "src/comfy-lora-send.js",
@@ -1049,7 +1049,7 @@
     },
     {
       "path": "src/locales/comfy-launcher.js",
-      "sha256": "c34557965d1f3c349e7c4afcd132064d99c54fa53086f256e4b7ad1a1aaa696b"
+      "sha256": "78feb0367c6f7d3e1b786567e1e73625b6cbb7d825589a2e1ae13f8a0454e951"
     },
     {
       "path": "src/locales/comfy-lora-send.js",
@@ -1768,7 +1768,7 @@
     {
       "path": "public/app/app.js",
       "size": 820577,
-      "sha256": "455fb769728c8ae422c1139218acab4ea27f1ecdb76f34114352d0b03eef34e1"
+      "sha256": "18797fca3e27f5d4eb0121f5b20cac2379a1629607cf4e10414b2fb3761fa98e"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2116,9 +2116,9 @@
       "sha256": "53388d7127aa7e4e71c4fcb2ce9440ec6bf836d26e390084755e7a2fe04eea98"
     },
     {
-      "path": "public/app/chunks/comfy-YKOBRFEH.js",
-      "size": 505853,
-      "sha256": "0abce2ff6dfe990024d6579e9d5d8efd37bf5cd1f09fb872c946ad4c477ac660"
+      "path": "public/app/chunks/comfy-QRIJTTKT.js",
+      "size": 506874,
+      "sha256": "49bfcf8f3964d9d222b78f34d473b702de621824f7844e84f9c1d00be05e9139"
     },
     {
       "path": "public/app/chunks/composer-film-6USYMLQ7.js",
@@ -2510,7 +2510,7 @@
     "/src/character-studio.js": "/public/app/chunks/character-studio-5DJPBGB7.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-QKQSQSFY.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
-    "/src/comfy.js": "/public/app/chunks/comfy-YKOBRFEH.js",
+    "/src/comfy.js": "/public/app/chunks/comfy-QRIJTTKT.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6USYMLQ7.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-3HY4ZUUE.js",
     "/src/composer-motion.js": "/public/app/chunks/composer-motion-YGB7DYA4.js",
