@@ -797,6 +797,9 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         // card under a remade card is a copy of it as it was when it was made again, so its words are already the later ones.)
         // (A take made again is not always the better one: a remake that fixed a strap flickered where the first take was clean.)
         else if (op.op === 'line') placeLine(next, find(index, op.id).id, op.index, Number(op.from), Number(op.to), message => step(index, message));
+        // The person passes a made card as it is (after a request stopped on it): in use, whatever was measured or judged of it.
+        else if (op.op === 'pass') { const node = find(index, op.id), result = next.results[node.id]; if (result?.status !== 'done' || result.earlier) throw step(index, 'that card has nothing made to pass.');
+          result.check = { ...(result.check?.sees ? { sees: result.check.sees } : {}), ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 확인하고 그대로 씀.' : 'Passed by the person as it is.'), 300), by: 'person', at: stamp() }; }
         else if (op.op === 'take') { const earlier = find(index, op.id), old = next.results[earlier.id]; if (!old?.earlier || old.status !== 'done') throw step(index, 'that card is not an earlier take.');
           const fed = id => next.wires.filter(wire => wire.to === id).map(wire => wire.from).sort().join(' ');
           // Two cuts may be fed by the same cards (two pictures of one room): the card this was a take of is the one it stands with —

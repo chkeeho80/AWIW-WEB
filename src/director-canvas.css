@@ -591,3 +591,6 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-board-row .dc-item { grid-column:1; grid-row:1; padding-bottom:0; }
 .dc-board-when { grid-column:1; grid-row:2; padding:0 10px 5px; font-size:10.5px; color:var(--dc-soft); font-variant-numeric:tabular-nums; }
 .dc-board-row .dc-row-x { grid-column:2; grid-row:1 / span 2; }
+
+.dc-pulse-stuck { display:flex; flex-wrap:wrap; gap:6px; margin:2px 0; }
+.dc-btn.is-warn { border-color:#e0a040; color:#f0b860; }
