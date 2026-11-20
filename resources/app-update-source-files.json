@@ -1803,8 +1803,8 @@
     },
     {
       "path": "backend/director-canvas-people.mjs",
-      "sha256": "40d1118b772f946e0f30235a979f55937b601241c2181546d3614a15b35557b4",
-      "size": 9070,
+      "sha256": "385a0d23203f67a2eb2232b34577f5c24960b478beb9256ffd75696df0b5cd0b",
+      "size": 9355,
       "text": true
     },
     {
@@ -1839,8 +1839,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "7f02c3451c560057da62db6fb5d177d4c40bebc2f6597a9febeddc75b23b8b03",
-      "size": 339489,
+      "sha256": "ecabea361bd355e7b11f978018e909c82b4c2116623699f2c359697914131a31",
+      "size": 339569,
       "text": true
     },
     {
