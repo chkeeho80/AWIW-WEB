@@ -219,7 +219,7 @@ export function cleanCanvasLayout(body, files = {}) {
       // A picture card can be told not to take a face from the picture it is made from (see canvasInheritedCast).
       if (row.kind === 'image' && row.inherit === false) node.inherit = false;
       // A close picture of one person, cut out of the picture of several it is wired from (see makePicture).
-      if (row.kind === 'image' && row.close === true) node.close = true; if (row.kind === 'image' && row.redraw === true) node.redraw = true; if (row.kind === 'image' && canvasCutBox(row.cut)) node.cut = canvasCutBox(row.cut); if (row.kind === 'image' && row.carry === true) node.carry = true; if (row.kind === 'image' && Number(row.faceSize) > 0.02 && Number(row.faceSize) < 1) node.faceSize = Number(row.faceSize); if (row.kind === 'image' && canvasHeads(row.heads)) node.heads = canvasHeads(row.heads);
+      if (row.kind === 'image' && row.close === true) node.close = true; if (row.kind === 'image' && row.redraw === true) node.redraw = true; if (row.kind === 'image' && typeof row.touch === 'string' && row.touch.trim()) node.touch = row.touch.trim().slice(0, 800); if (row.kind === 'image' && canvasCutBox(row.cut)) node.cut = canvasCutBox(row.cut); if (row.kind === 'image' && row.carry === true) node.carry = true; if (row.kind === 'image' && Number(row.faceSize) > 0.02 && Number(row.faceSize) < 1) node.faceSize = Number(row.faceSize); if (row.kind === 'image' && canvasHeads(row.heads)) node.heads = canvasHeads(row.heads);
       // Which of a character's reference views a card is made with, when someone has said so (else it is read from the words).
       if (typeof row.view === 'string' && CANVAS_FACE_VIEWS.includes(row.view)) node.view = row.view;
       // Which way each person faces the camera, by name: "back" (seen from behind — an over-the-shoulder cut's near person) or "front".
@@ -783,7 +783,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         if (op.op === 'add') { if (!KINDS.has(op.kind)) throw step(index, 'choose text, image, video, audio or character.'); if (next.nodes.length >= LIMITS.nodes) throw step(index, 'the canvas holds the most cards it can (2000).');
           const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
           // A character card comes with its pictures, a library card with its asset: whoever takes the step has looked them up.
-          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'keep', 'cut', 'carry', 'faceSize', 'heads', 'facing']) if (op[key] !== undefined) node[key] = op[key];
+          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'keep', 'cut', 'carry', 'faceSize', 'heads', 'facing']) if (op[key] !== undefined) node[key] = op[key];
           // A file already brought onto this canvas can be put on a card by a step too, as by hand.
           if (typeof op.fileId === 'string' && next.files?.[op.fileId] && ['image', 'video', 'audio'].includes(op.kind)) node.fileId = op.fileId;
           // On a canvas laid out by a preset, a picture or video made without a ratio takes the preset's (a short is 9:16 throughout).
@@ -806,7 +806,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           if (was.indexOf(what, at + 1) >= 0) throw step(index, `the words to change stand more than once in "${node.title || node.kind}" — take a few more words around them.`);
           node[field] = was.slice(0, at) + op.put + was.slice(at + what.length); }
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
-          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'keep', 'cut', 'carry', 'faceSize', 'heads', 'facing', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
+          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'keep', 'cut', 'carry', 'faceSize', 'heads', 'facing', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id); next.nodes = next.nodes.filter(item => item.id !== node.id); next.wires = next.wires.filter(wire => wire.from !== node.id && wire.to !== node.id); }
         else if (op.op === 'unwire') { const from = find(index, op.from), to = find(index, op.to); next.wires = next.wires.filter(wire => !(wire.from === from.id && wire.to === to.id)); }
         // An earlier take is taken back: what it made and what the card it was a take of made change places. (The words stay: the
@@ -1423,6 +1423,20 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const made = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(made, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
       return { kind: 'image', promptId: began, index: at, ...(drawn.length ? { drawnFrom: drawn } : {}) };
     }
+    // A part put right on a picture already made ("touch": its take made again in place, or a card made from it): nobody is drawn
+    // again. The one pass changes what the words say, and every head is set back from the picture it began on, pixel for pixel.
+    // (An umbrella put right this way once came back with everyone drawn anew from their portraits: Leo older, 0.71 → 0.64.)
+    if (typeof job?.touch === 'string' && job.touch) { const taken = job?.touchFrom && board.results[job.touchFrom]?.status === 'done' ? board.results[job.touchFrom] : null;
+      const base = taken ? { ...item(taken) } : request.pictures[0] || null;
+      if (base) { const sharp = (await import('sharp')).default, bytes = base.buffer || (base.assetId ? await readAsset(base.assetId) : await bytesOf(live(), base)); if (!Buffer.isBuffer(bytes)) throw fail(409, 'The picture to put right could not be read.');
+        const meta = await sharp(bytes).metadata(), size = [meta.width, meta.height], heads = await headsIn({ buffer: bytes }), from = request.pictures.filter(row => row.key !== base.key)[0] || null;
+        const told = withCleanSkin(`Keep this picture exactly as it is: the place, the light, the colours, the framing, every person — their faces, hair, expressions, poses, hands and clothes. Change only this: ${job.touch}${from ? '\n\nWhat is changed is made exactly like the thing in the second picture — the same shape, colour and material, at the size the words say.' : ''} Nothing else changes.`);
+        const helped = KOREAN.test(told) && typeof editAssist === 'function' ? await editAssist(env, { engine: CANVAS_EDIT_ENGINE, operation: 'modify', replacementPrompt: told }) : null;
+        const began = (await imageEdit.generate(env, { sourceId: sourceId(await imageEdit.source(env, { imageDataUrl: 'data:image/png;base64,' + (await sharp(bytes).png().toBuffer()).toString('base64'), name: 'Canvas picture.png' })), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'), ...(from ? { referenceSourceId: await forEdit(board, from) } : {}), replacementPrompt: told, ...(helped?.preparedId ? { preparedId: helped.preparedId } : {}) }))?.job?.promptId;
+        if (!ID.test(began || '')) throw fail(502, 'The picture could not be started.'); mark(job, began);
+        const done = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
+        const after = { promptId: began, index: at }, merged = heads?.length ? await settle({ buffer: bytes }, after, heads, 'keep').catch(() => after) : after;
+        return { kind: 'image', ...(merged.fileId ? { fileId: merged.fileId } : { promptId: merged.promptId, index: merged.index }), touched: true, ...(joins.length ? { joins } : {}) }; } }
     words = withCleanSkin(words);
     if (shown.length) {
       // Wired pictures: the first is the one to change, the second (if any) is what to take from. A character counts as its first picture.
@@ -2038,16 +2052,16 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // On a short, making a made card again is always in place: its column keeps one card, the earlier take folded under it.
     // (The screen asks for that on every canvas; other callers get the new one as a card of its own unless they ask.)
     if (plain(body) && body.again !== false && ['shorts', 'drama'].includes(owned(id).preset?.id) && owned(id).results[nodeId]?.status === 'done') body = { ...body, again: true };
-    let again = 0;
+    let again = 0, touchFrom = null;
     if (body.again === true && ['done', 'failed'].includes(owned(id).results[nodeId]?.status)) { await update(id, next => { const node = next.nodes.find(row => row.id === nodeId), old = next.results[nodeId]; again = (old.again || 0) + 1;
         // Cut again because what it is cut from changed: the old cut shows a picture that is gone, so it is not kept.
         // (Unless something was made from it: then the cut it was is kept as an earlier take, as any other card's — a video made
         // from it shows it, and a remake stopped half-way must not leave that video with nothing behind it.)
-        if (old.status === 'done' && (body.recut !== true || next.wires.some(wire => wire.from === node.id))) { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const copy = { ...clone(node), id: randomUUID(), title: '' };
-          delete copy.fileId; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
+        if (old.status === 'done' && (body.recut !== true || next.wires.some(wire => wire.from === node.id) || node.touch === true)) { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const copy = { ...clone(node), id: randomUUID(), title: '' };
+          delete copy.fileId; delete copy.touch; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
           for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
           const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-          next.results[copy.id] = { ...old, earlier: true }; if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; }
+          next.results[copy.id] = { ...old, earlier: true }; if (typeof node.touch === 'string' && node.kind === 'image') touchFrom = copy.id; if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; }
         delete next.results[nodeId]; }); }
     // Making again never replaces what was made: the new one is its own card just below, fed by the same cards.
     else if (owned(id).results[nodeId]?.status === 'done') await update(id, next => { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const node = next.nodes.find(row => row.id === nodeId), copy = { ...clone(node), id: randomUUID(), title: '' };
@@ -2055,7 +2069,9 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
       const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
       if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; nodeId = copy.id; });
-    queue.push({ boardId: id, nodeId, ...(lip ? { lip } : {}) }); await update(id, next => { next.results[nodeId] = { status: 'queued', ...(again ? { again } : {}), ...(lip ? { lipsync: true } : {}) }; });
+    // "touch" is for this making only: the card's next remake draws its people again unless it is asked for again.
+    const touch = owned(id).nodes.find(row => row.id === nodeId)?.touch;
+    queue.push({ boardId: id, nodeId, ...(lip ? { lip } : {}), ...(typeof touch === 'string' ? { touch } : {}), ...(touchFrom ? { touchFrom } : {}) }); await update(id, next => { if (typeof touch === 'string') delete next.nodes.find(row => row.id === nodeId).touch; next.results[nodeId] = { status: 'queued', ...(again ? { again } : {}), ...(lip ? { lipsync: true } : {}) }; });
     if (!pump) pump = drain().finally(() => { pump = null; });
     return { ...view(owned(id)), madeCardId: nodeId };
   }
