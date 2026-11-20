@@ -1767,8 +1767,8 @@
     },
     {
       "path": "backend/director-canvas-angles.mjs",
-      "sha256": "2b830610b8b431fe21bc84f6f6df0c7b79180bfae31448cb342eccc8fccadaa6",
-      "size": 9457,
+      "sha256": "6626c03f74bcf26e5ac48340a8953479c970fbb25f722ea7264a45dc1c624337",
+      "size": 9864,
       "text": true
     },
     {
@@ -1839,8 +1839,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "88b1c7704ed704eb7dfc9352739c8148f30b9e42862c11ed12ceeebacba7b770",
-      "size": 329859,
+      "sha256": "eeafd430310404bfc3bf2669191d62b7588baf92a078b1891daf649b26548c4e",
+      "size": 330186,
       "text": true
     },
     {
