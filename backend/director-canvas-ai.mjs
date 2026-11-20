@@ -461,7 +461,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         // People are put into a place only where the shot plan's faces fit: the place picture marks where each head will be
         // ("heads"), and a head marked smaller than the card's planned face size stops it — cut the place nearer first.
         { const now = owned(id), card = now.nodes.find(row => row.id === nodeId), place = card?.kind === 'image' && Number(card.faceSize) > 0 ? now.wires.filter(wire => wire.to === nodeId).map(wire => now.nodes.find(row => row.id === wire.from)).find(row => row?.kind === 'image' && Array.isArray(row.heads)) : null;
-          const tiny = place ? place.heads.find(head => head.box[3] < Number(card.faceSize)) : null;
+          const tiny = place ? place.heads.find(head => head.box[3] < Number(card.faceSize) && card.facing?.[head.name] !== 'back') : null; // (one seen from behind has no face to size)
           if (tiny) { entry.error = short(`"${card.title}" was not made: in "${place.title}" ${tiny.name || 'a head'} would be ${tiny.box[3]} of the picture's height, smaller than the planned face (${card.faceSize}). Cut the place nearer ("cut") or choose another view, mark the heads again, then make it.`, 400); entry.blocked = entry.error; continue; } }
         { const now = owned(id), card = now.nodes.find(row => row.id === nodeId);
           if (['shorts', 'drama'].includes(now.preset?.id) && card?.kind === 'video' && card.mode !== 'join') { const bad = now.wires.filter(wire => wire.to === nodeId).map(wire => now.nodes.find(row => row.id === wire.from)).filter(row => row?.kind === 'image')
