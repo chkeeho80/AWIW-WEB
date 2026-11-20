@@ -30,6 +30,12 @@ function grayFrames(ffmpegPath, path, { from = 0, seconds, signal } = {}) {
     child.stdout.on('data', chunk => chunks.push(chunk)); child.on('error', reject);
     child.on('close', () => { const all = Buffer.concat(chunks), frames = []; for (let at = 0; at + size <= all.length; at += size) frames.push(all.subarray(at, at + size)); resolve(frames); }); });
 }
+// Whether a made video's very first frame is a blend of two pictures (the engine's first frame now and then shows the picture it
+// was given half over its own first moment): that one frame is unlike the next while the frames after it hardly change.
+export async function blendedStart(ffmpegPath, path, { signal } = {}) {
+  const frames = await grayFrames(ffmpegPath, path, { from: 0, seconds: 0.2, signal }).catch(() => []); if (frames.length < 3) return false;
+  const first = apart(frames[0], frames[1]), next = apart(frames[1], frames[2]); return first > 1.5 && first > next * 5 + 0.5;
+}
 const apart = (one, two) => { let sum = 0; for (let index = 0; index < one.length; index += 1) sum += Math.abs(one[index] - two[index]); return sum / one.length; };
 // How far back from a piece's end its seam is looked for, and how alike (mean gray difference, 0-255) two moments must be to be the same one.
 export const SEAM_LOOK = 1.2, SEAM_ALIKE = 14;

@@ -12,7 +12,7 @@ import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks } from './director-canvas-ai.mjs';
 import { shortsCut, shortsShot, shortsAside } from './director-canvas-presets.mjs';
-import { joinClips, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, toneMatch, toned } from './director-canvas-join.mjs';
+import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, toneMatch, toned } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
@@ -1524,6 +1524,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           const info = await probeClip(ffmpegPath, path, { signal: job.controller.signal }), fps = info.fps >= 1 && info.fps <= 120 ? info.fps : 24, span = await speechSpan(ffmpegPath, path, { from: 0, seconds: info.seconds, signal: job.controller.signal });
           if (!(request.leads[index] > 0)) request.leads[index] = Math.round(Math.max(0, span.start - 0.35) * fps);
           if (!(request.keeps[index] > 0)) request.keeps[index] = Math.round(Math.max(1, Math.min(info.seconds, span.end + 0.45) - request.leads[index] / fps) * 100) / 100; } }
+      // A made clip whose first frame is a blend of two pictures (see blendedStart) begins one frame later — unless how many
+      // frames it skips was said on its card. (It showed as the first picture of a joined film, and as its thumbnail.)
+      if (!pieces) { request.leads = [...(request.leads || [])];
+        for (const [index, path] of clips.entries()) { const card = board.nodes.find(row => row.id === request.clipIds?.[index]); if (!card || Number.isInteger(card.skip) || (request.leads[index] || 0) > 0 || !board.results?.[card.id]?.promptId) continue;
+          if (await blendedStart(ffmpegPath, path, { signal: job.controller.signal })) request.leads[index] = 1; } }
       // Clips that speak are brought to one loudness (see levelGains).
       const gains = pieces ? [] : levelGains(await Promise.all(clips.map((path, index) => request.spoken?.[index]?.length && request.mutes?.[index] !== true ? clipLevel(ffmpegPath, path, { signal: job.controller.signal }) : null)), clips.map((_, index) => Boolean(request.spoken?.[index]?.length)));
       // A clip made to carry on from the clip before it is brought to that clip's colours (see toneMatch).
