@@ -16,6 +16,19 @@ import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED, FIX_BUDGET, symptomBrief } from '
 import { START_OFF, FLICKER } from './director-canvas-frames.mjs';
 import { faceBar, faceShort } from './director-canvas-angles.mjs';
 export { faceShort };
+// The stage a card must wait for, on a preset's canvas: the direction for any picture or video outside it; the base pictures as
+// well for a video, a cut's picture or the joining card. Null when every stage before it is approved as it now is.
+const STAGE_NAMES = { direction: /^(?:연출|Direction)$/, base: /^(?:생성된 장소|Made here)$/ };
+export function stageWaiting(board, card) {
+  const groupOf = test => (board.groups || []).find(group => test.test(group.name || '')), direction = groupOf(STAGE_NAMES.direction), base = groupOf(STAGE_NAMES.base);
+  // (A canvas whose stages were never approved — laid out before approving — is not held: only one where approving is in use.)
+  const using = (board.groups || []).some(group => group.approved), inside = group => group?.nodeIds?.includes(card.id), open = group => using && group && !(group.approved && !group.approved.changed);
+  if (!['image', 'video'].includes(card.kind) || inside(direction)) return null;
+  if (open(direction)) return direction;
+  if (!inside(base) && open(base)) return base;
+  return null;
+}
+
 
 const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'facing', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'keep', 'cut', 'carry', 'faceSize', 'heads', 'ambience', 'cuts', 'sound'];
 const REF = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
@@ -435,10 +448,15 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
           const korean = /[가-힣]/.test(`${owned(id).name || ''} ${entry.text || ''}`), told = halt.map((row, at) => `'${entry.stuck[at]}': ${String(row.note || '').slice(0, 220)}`).join(korean ? ' / ' : ' / ');
           entry.say = korean ? `여기서 멈췄어요. 다시 만들 수 있는 횟수를 다 썼는데도 맞지 않아요 — ${told}. 그대로 쓸지, 다시 만들지, 다르게 보여 줄지 정해 주세요.` : `Stopped here: still not right after its remakes — ${told}. Say whether to use it as it is, make it again, or show it another way.`;
           break; } }
+      // A stage waits for the one before it: nothing of a later stage is made while an earlier stage is not approved as it now is
+      // (its cards changed after it was approved, or it was never approved). The person approves it, and the work goes on from there.
+      // (Pictures were made again and videos went on while the stage bar still asked to approve the direction.)
+      const held = nodeId => { const now = owned(id), card = now.nodes.find(row => row.id === nodeId), waiting = card && ['shorts', 'drama', 'film'].includes(now.preset?.id) ? stageWaiting(now, card) : null; if (!waiting) return false;
+        const korean = /[가-힣]/.test(`${now.name || ''} ${waiting.name || ''}`); entry.error = short(korean ? `'${waiting.name}' 묶음(카드 ${waiting.nodeIds.length}장)이 ${waiting.approved ? '바뀌어서 다시 ' : ''}승인을 기다려요. 승인하시면 '${card.title || '다음 카드'}'부터 이어서 만들어요.` : `The group "${waiting.name}" (${waiting.nodeIds.length} cards) is waiting to be ${waiting.approved ? 'approved again (it changed)' : 'approved'}. Once it is, "${card.title || 'the next card'}" is made.`, 400); entry.blocked = entry.error; return true; };
       const queued = [], spent = () => entry.symptoms?.length && entry.made.length + queued.length >= FIX_BUDGET;
       for (const key of plan.redo) { const state = owned(id).results[key]; if (spent()) break;
         // (How often a card is made again is counted within one request: the person asking again starts the count anew.)
-        if ((entry.redone[key] || 0) >= REDO) continue; entry.redone[key] = (entry.redone[key] || 0) + 1;
+        if ((entry.redone[key] || 0) >= REDO || held(key)) continue; entry.redone[key] = (entry.redone[key] || 0) + 1;
         try { queued.push((await run(id, { nodeId: key, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } }
       // What the person chose to keep as the character's own: a place's pictures (with what is true there) or their voice.
       for (const want of answer.own || []) { if (typeof keepOwn !== 'function') break;
@@ -460,6 +478,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         // out of one made before (the last moment of the video before it, the shot of both) is the same face, so it is not held again.
         // People are put into a place only where the shot plan's faces fit: the place picture marks where each head will be
         // ("heads"), and a head marked smaller than the card's planned face size stops it — cut the place nearer first.
+        if (held(nodeId)) continue;
         { const now = owned(id), card = now.nodes.find(row => row.id === nodeId), place = card?.kind === 'image' && Number(card.faceSize) > 0 ? now.wires.filter(wire => wire.to === nodeId).map(wire => now.nodes.find(row => row.id === wire.from)).find(row => row?.kind === 'image' && Array.isArray(row.heads)) : null;
           const tiny = place ? place.heads.find(head => head.box[3] < Number(card.faceSize) && card.facing?.[head.name] !== 'back') : null; // (one seen from behind has no face to size)
           if (tiny) { entry.error = short(`"${card.title}" was not made: in "${place.title}" ${tiny.name || 'a head'} would be ${tiny.box[3]} of the picture's height, smaller than the planned face (${card.faceSize}). Cut the place nearer ("cut") or choose another view, mark the heads again, then make it.`, 400); entry.blocked = entry.error; continue; } }
@@ -477,7 +496,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // Videos are not: they are made only when the person asks for them, and a video is long to make.
       if (['shorts', 'drama'].includes(owned(id).preset?.id)) { const rewired = new Set(plan.ops.filter(op => op.op === 'wire' || op.op === 'unwire').map(op => done.refs[op.to] || op.to));
         for (const nodeId of new Set([...plan.changed.filter(row => Object.keys(row.was || {}).some(key => !['title', 'x', 'y', 'w', 'intent'].includes(key))).map(row => row.id), ...rewired])) { const node = owned(id).nodes.find(row => row.id === nodeId), state = owned(id).results[nodeId]?.status; if (spent()) break;
-          if (!node || node.kind !== 'image' || state !== 'done' || queued.includes(nodeId)) continue;
+          if (!node || node.kind !== 'image' || state !== 'done' || queued.includes(nodeId) || held(nodeId)) continue;
           try { queued.push((await run(id, { nodeId, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } } }
       entry.made.push(...queued.filter(key => !entry.made.includes(key))); entry.rounds = round + 1;
       // Cards that are there and are only to be looked at are shown with what was just made.

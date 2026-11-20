@@ -594,3 +594,6 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 
 .dc-pulse-stuck { display:flex; flex-wrap:wrap; gap:6px; margin:2px 0; }
 .dc-btn.is-warn { border-color:#e0a040; color:#f0b860; }
+
+.dc-step.is-stale { opacity:.75; }
+.dc-step.is-stale .dc-step-mark { color:#e0a040; }
