@@ -556,7 +556,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The cards the last request stopped on (still not right after its remakes), while nothing is running: what the person decides
   // about next — pass it as it is, make that card again, or say what to change — rather than the whole group.
   function stuckNow() { if (!s.board || s.asks.running.length || s.board.state?.active || s.board.state?.queued?.length) return [];
-    const last = [...(s.asks.items || [])].filter(row => row.status !== 'stopped').sort((a, b) => String(a.at).localeCompare(String(b.at))).at(-1); // (a request stopped by the person settled nothing) if (!last?.stuck?.length) return [];
+    const last = [...(s.asks.items || [])].filter(row => row.status !== 'stopped').sort((a, b) => String(a.at).localeCompare(String(b.at))).at(-1); /* (a request stopped by the person settled nothing) */ if (!last?.stuck?.length) return [];
     return last.stuck.map(title => s.board.nodes.find(node => node.title === title && !result(node)?.earlier)).filter(node => node && result(node)?.status === 'done' && result(node)?.check?.ok === false && result(node)?.check?.by !== 'person'); }
   const stuckButtons = (cls = '') => { const card = stuckNow()[0]; if (!card) return ''; const title = card.title || '?';
     return `<span class="dc-step-actions dc-stuck${cls}">${button('stuck-use', tr('stuckUse', { t: title }), { value: card.id, cls: 'is-primary' })}${button('stuck-redo', tr('stuckRedo', { t: title }), { value: card.id })}</span>`; };
