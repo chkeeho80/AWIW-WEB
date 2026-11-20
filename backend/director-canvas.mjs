@@ -1240,7 +1240,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   // The saved output is what a card holds, not the preview written beside it while it was being made.
   const fileIndex = (job, pattern) => { const files = job.files || [], saved = files.findIndex(file => file.type === 'output' && pattern.test(file.filename || '')); return saved >= 0 ? saved : files.findIndex(file => pattern.test(file.filename || '')); };
   async function makePicture(board, request, job) {
-    const env = board.environmentId, { node, prompt, pictures, people } = request, faces = people.flatMap(person => person.pictures.slice(0, 1)); let shown = [...pictures, ...faces], words = prompt, promptId, read, current = null;
+    const env = board.environmentId, { node, prompt, people } = request, faces = people.flatMap(person => person.pictures.slice(0, 1));
+    // A thing wired in beside the place (an umbrella drawn once, to be the same in every cut) does not take the place of a face: the
+    // editor takes ONE picture to take from, and an umbrella there left the people drawn from words alone (faces 0.16 and 0.32).
+    // So the people are put in first, each from their face, and the thing is put right after, in a pass of its own (below).
+    const things = faces.length && request.pictures.length > 1 ? request.pictures.slice(1) : [], pictures = things.length ? request.pictures.slice(0, 1) : request.pictures; let shown = [...pictures, ...faces], words = prompt, promptId, read, current = null;
     // Whose head the words turn, and how far: their face is taken from them at that angle (their angle set), not from the
     // front picture — drawn from the front picture, a face turned to someone came out as another man.
     const sets = await Promise.all(people.map(person => person.characterId ? anglesOf(person.characterId) : null)), placed = people.length === 2 ? sidesTold(prompt, people.map(person => person.name)) : null;
@@ -1488,7 +1492,19 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score, ...(Number.isFinite(row.angle) ? { angle: row.angle, front: row.front, byAngle: row.byAngle } : {}) })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(seen.found.swapped ? { swapped: true } : {}), ...(tried.length ? { tried } : {}) }; }
     } catch (error) { if (job.controller.signal.aborted) throw error; face = { score: null, faces: 2, error: String(error?.message || error).slice(0, 200) }; }
     if (!(people.length === 2 && two.length === 2) && people.filter(person => person.characterId).length === 1) { const was = at_(), then = await detail(was).catch(() => was); if (then !== was && then.fileId) fileId = then.fileId; }
-    return { kind: 'image', ...(fileId ? { fileId } : { promptId, index }), ...(face ? { face } : {}), ...(drawn.length ? { drawnFrom: drawn } : {}), ...(joins.length ? { joins } : {}), ...(detailed.length ? { detailed } : {}) };
+    // The things wired in, each put right once everyone is in: only the thing changes; every head (with its hair and neck) is taken
+    // back from before, pixel for pixel, so the faces just held to their characters stay as they are.
+    const thingsDone = [];
+    for (const thing of things) { try { const size = await sizeOf(board, shown[0]); if (!size) break; const was = at_(), heads = await headsIn(was), wired = board.wires.filter(wire => wire.to === node.id).map(wire => board.nodes.find(row => row.id === wire.from)).find(row => row?.kind === 'image' && canvasMedia(board, row)?.key === thing.key);
+        const called = /^[\x20-\x7e]+$/.test(wired?.title || '') ? wired.title : 'thing';
+        const told = withCleanSkin(`This picture was made with these words: ${prompt}\n\nKeep the picture exactly as it is: the place, the light, the framing, every person — their faces, hair, poses, hands and clothes. Change only the ${called === 'thing' ? 'object from the second picture' : called}: make it exactly the one in the second picture — the same size against the people, the same colour, shape and material — held where and as the words say. Nothing else changes.`);
+        const began = (await imageEdit.generate(env, { sourceId: await forEdit(live(), { ...item(was), size }), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'), referenceSourceId: await forEdit(board, thing), replacementPrompt: told }))?.job?.promptId;
+        if (!ID.test(began || '')) break; mark(job, began);
+        const part = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at < 0) break;
+        const after = { promptId: began, index: at }, merged = heads?.length ? await settle(was, after, heads, 'keep').catch(() => after) : after;
+        if (merged.fileId) fileId = merged.fileId; else { fileId = null; promptId = merged.promptId; index = merged.index; } thingsDone.push(called); }
+      catch (error) { if (job.controller.signal.aborted) throw error; break; } }
+    return { kind: 'image', ...(fileId ? { fileId } : { promptId, index }), ...(face ? { face } : {}), ...(drawn.length ? { drawnFrom: drawn } : {}), ...(joins.length ? { joins } : {}), ...(detailed.length ? { detailed } : {}), ...(thingsDone.length ? { things: thingsDone } : {}) };
   }
   // A joining card: the videos wired into it, in the order they were wired, become one video; the sounds wired into it
   // lie under the whole — music quietly, a voice at its own level. The result is a file of the canvas.
