@@ -430,7 +430,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // A card still off after its retries (counted before this answer's own remakes) stops the request: nothing more is made, and the person decides — use it, make it again,
       // or tell the moment another way. (A wrong judgement must not carry the work on, nor a wrong take be built upon.)
       { const halt = plan.checks.filter(row => row.ok === false && (entry.redone[row.id] || 0) >= REDO);
-        if (halt.length) { entry.stuck = halt.map(row => owned(id).nodes.find(node => node.id === row.id)?.title || row.id); entry.rounds = round + 1; break; } }
+        if (halt.length) { entry.stuck = halt.map(row => owned(id).nodes.find(node => node.id === row.id)?.title || row.id); entry.rounds = round + 1;
+          // What the person reads is why it stopped, not what the answer meant to do next (it said it was making the next card).
+          const korean = /[가-힣]/.test(`${owned(id).name || ''} ${entry.text || ''}`), told = halt.map((row, at) => `'${entry.stuck[at]}': ${String(row.note || '').slice(0, 220)}`).join(korean ? ' / ' : ' / ');
+          entry.say = korean ? `여기서 멈췄어요. 다시 만들 수 있는 횟수를 다 썼는데도 맞지 않아요 — ${told}. 그대로 쓸지, 다시 만들지, 다르게 보여 줄지 정해 주세요.` : `Stopped here: still not right after its remakes — ${told}. Say whether to use it as it is, make it again, or show it another way.`;
+          break; } }
       const queued = [], spent = () => entry.symptoms?.length && entry.made.length + queued.length >= FIX_BUDGET;
       for (const key of plan.redo) { const state = owned(id).results[key]; if (spent()) break;
         // (How often a card is made again is counted within one request: the person asking again starts the count anew.)
