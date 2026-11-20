@@ -772,6 +772,9 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // (Laying the cards out again after the screen measured them — asked by itself, "quiet" — is not a change to the canvas.)
     const quiet = body.quiet === true && body.ops.every(op => op.op === 'arrange');
     const board = await update(id, Object.assign(next => { let row = spot ? { ...spot } : null;
+      // A change the person chose themselves (another way to tell a moment, picked from the stop) is approved by that choice:
+      // the direction they had approved stays approved as it now is, instead of asking again for what they just chose.
+      const keep = body.keepApproved === true ? (next.groups || []).filter(group => group.approved && group.approved.key === canvasGroupKey(next, group) && /^(?:연출|Direction)$/.test(group.name || '')).map(group => group.id) : [];
       const idOf = key => typeof key === 'string' ? refs[key] || key : '', find = (index, key) => { const node = next.nodes.find(item => item.id === idOf(key)); if (!node) throw step(index, `there is no card "${key}".`); return node; };
       const wireUp = (index, from, to) => { if (from.id === to.id || !CANVAS_TAKES[to.kind].includes(from.kind)) throw step(index, `a ${from.kind} card cannot go into a ${to.kind} card.`);
         if ((to.fileId || to.assetId) && !next.results[to.id]) throw step(index, 'a card that only holds a file or library item takes nothing in.');
@@ -859,7 +862,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       else if (next.preset?.id === 'mv' && !body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange') && !arrangeCanvasSongs(next)) arrangeMvShared(next, next.nodes.filter(node => next.results?.[node.id]?.earlier !== true && !(node.kind === 'audio' && node.mode === 'music' && next.songs?.[node.id]?.seconds > 0 && next.wires.some(wire => wire.from === node.id))));
       // The same rules as a save from the screen: only what a card of its kind may carry is kept.
       const layout = cleanCanvasLayout(next, next.files), kept = new Set(layout.nodes.map(node => node.id)); Object.assign(next, layout); next.layoutRevision += 1;
-      for (const key of Object.keys(next.results)) if (!kept.has(key)) delete next.results[key]; }, { quiet }));
+      for (const key of Object.keys(next.results)) if (!kept.has(key)) delete next.results[key];
+      for (const group of (next.groups || []).filter(group => keep.includes(group.id) && group.approved)) group.approved = { key: canvasGroupKey(next, group), at: group.approved.at, by: 'chosen' }; }, { quiet }));
     return { refs, added, ...describeCanvas(board, state(board)) };
   }
   // A canvas is put away, not destroyed: its file moves to the trash folder.
@@ -2268,7 +2272,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (id && action === 'measure' && method === 'POST') { const nodeId = body?.nodeId, node = owned(id).nodes.find(row => row.id === nodeId); if (!(node?.kind === 'audio' && node.mode === 'music')) throw fail(400, 'Choose a song card.'); if (body.again === true) await update(id, next => { if (next.songs) delete next.songs[nodeId]; });
       await update(id, next => { if (next.songs?.[nodeId]) { next.songs = { ...next.songs }; delete next.songs[nodeId]; } }); const song = await measure(id, nodeId); await apply(id, { ops: [{ op: 'arrange' }] }); return { data: { song } }; }
     // (Laying a song out as a timeline needs the song on the clock first.)
-    if (id && action === 'apply' && method === 'POST') { if (Array.isArray(body?.ops) && body.ops.some(op => op?.op === 'arrange')) await measureAll(id).catch(() => {}); return { data: await apply(id, body) }; }
+    if (id && action === 'apply' && method === 'POST') { if (Array.isArray(body?.ops) && body.ops.some(op => op?.op === 'arrange')) await measureAll(id).catch(() => {}); return { data: await apply(id, { ...body, keepApproved: false }) }; }
     if (id && action === 'ask' && method === 'POST') return { status: 202, data: await asks.start(id, body) };
     if (id && action === 'asks' && method === 'GET') return { data: asks.list(id) };
     if (id && action === 'ask-stop' && method === 'POST') return { data: asks.stop(id, body) };
