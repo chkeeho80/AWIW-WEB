@@ -730,10 +730,12 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     ...(plain(board.stages) && Object.keys(board.stages).length ? { stagesApprovedByThePerson: Object.fromEntries(Object.entries(board.stages).map(([name, approved]) => [name, approved.key === canvasGroupKey(board, { nodeIds: approved.nodeIds || [] }) ? 'yes — go on from it' : 'it was, but it has changed since: ask the person to approve it again'])) } : {}) };
 }
 
+// How long the canvas waits with nothing to make before it gives the graphics card back.
+export const IDLE_RELEASE_MS = 3 * 60 * 1000;
 export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
-  const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
+  const boards = new Map(), locks = new Map(), queue = [], sources = new Map(), idleSince = new Map(); let active = null, pump = null, closed = false;
   for (const name of await readdir(boardRoot)) { if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
     try { const board = JSON.parse(await readFile(join(boardRoot, name), 'utf8')); if (plain(board) && ID.test(board.id || '') && board.id + '.json' === name) {
       // Nothing is being made when the app starts: what was waiting or running then is told so.
@@ -2045,7 +2047,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   }
   async function drain() {
     while (queue.length && !closed) {
-      const job = queue.shift(); active = { ...job, controller: new AbortController(), startedAt: stamp() };
+      const job = queue.shift(); active = { ...job, controller: new AbortController(), startedAt: stamp() }; { const env = owned(job.boardId)?.environmentId; if (env) idleSince.set(env, Date.now()); }
       // Right after the app starts, its picture engine is still coming up for a minute or two. A card asked for in that
       // time waits for the engine instead of failing with "start it and try again".
       try { for (let tries = 0; ; tries += 1) { try { await make(active); break; }
@@ -2284,6 +2286,14 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const height = rows.length * tile + bandHeight;
       return await sharp({ create: { width, height, channels: 3, background: '#000000' } }).composite([...rows.flatMap((row, at) => row.map((input, index) => ({ input, left: index * tile, top: at * tile }))), { input: band, left: 0, top: rows.length * tile }]).jpeg({ quality: 88 }).toBuffer();
     } catch { return null; } }
+  // The graphics card is given back once the canvas has nothing left to make: when no card is being made or waits and no AI
+  // request is running for a few minutes, what the last pictures and videos loaded is let go. (After a film was joined, the video
+  // model stayed in the card until the app was restarted.) A take asked for within those minutes starts at once.
+  // (Started with a card already full — the app restarted after a film — every canvas's engine counts as just used.)
+  let primed = false;
+  const idleTimer = setInterval(() => { if (!primed) { primed = true; for (const board of boards.values()) if (board?.environmentId && !idleSince.has(board.environmentId)) idleSince.set(board.environmentId, Date.now()); } if (closed || active || queue.length || asks.busy() || typeof releaseMemory !== 'function') { for (const env of idleSince.keys()) idleSince.set(env, Date.now()); return; }
+    for (const [env, since] of [...idleSince]) if (Date.now() - since >= IDLE_RELEASE_MS) { idleSince.delete(env); Promise.resolve(releaseMemory(env)).catch(() => {}); } }, Math.min(30000, Math.max(5, pollMs * 20)));
+  idleTimer.unref?.();
   async function closeSheet(board, node) { try {
       const item = canvasMedia(board, node); if (!item) return null; const sharp = (await import('sharp')).default;
       const bytes = node.kind === 'video' ? await lastOf(board, item) : item.assetId ? (readAsset ? await readAsset(item.assetId) : null) : await bytesOf(board, item); if (!Buffer.isBuffer(bytes)) return null;
@@ -2388,5 +2398,5 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     throw fail(405, 'This canvas action does not support that method.');
   }
   return { handle, busy: () => Boolean(active) || queue.length > 0 || asks.busy() || Boolean(coverBusy), activeCount: () => (active ? 1 : 0) + queue.length + asks.count() + (coverBusy ? 1 : 0), activityJobs: () => [],
-    async close() { closed = true; queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
+    async close() { closed = true; clearInterval(idleTimer); queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
 }

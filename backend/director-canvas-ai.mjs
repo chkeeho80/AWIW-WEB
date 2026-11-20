@@ -483,7 +483,9 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         // Under watch, a card that is made is not made a second time by being named again (the same list is often named round after round) —
         // unless it is out of date: then naming it means making it again, in place. (Otherwise the AI says "making it again now",
         // nothing is made, and the request ends there.)
-        if (queued.includes(nodeId) || ['queued', 'running'].includes(state)) continue;
+        // (One already being made — a cut picture still being cut when its video is named — is waited for and looked at, not passed over:
+        // passed over, nothing was started and the request ended with "could not be made now".)
+        if (queued.includes(nodeId)) continue; if (['queued', 'running'].includes(state)) { queued.push(nodeId); continue; }
         // On a short, no video is made from a picture in which the face has drifted from the character, or that was looked at
         // and found off: the picture is made again first. (A video costs minutes; a wrong first picture makes it worthless.)
         // The face is held to the bar of its angle (a face turned away scores lower and is still the person), and a picture cut
