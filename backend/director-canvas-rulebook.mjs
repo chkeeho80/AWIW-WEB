@@ -30,8 +30,11 @@ export const RULE_STATES = 'What happens stays. A change the story makes to a pe
 // (Lines read as spelled: "젖잖아" came out "저자나", "과 애들이" came out "과외들이".)
 export const RULE_SAID = 'Lines as they are said. The video model reads a line as it is spelled, and Korean is not said as it is spelled: where the sound differs from the spelling — a tensed consonant (젖잖아 is said 젖짜나, 과 애들 is said 꽈 애들), a sound carried over or dropped, a word that runs into the next — write the line in the video\'s prompt as it is SAID (“젖짜나”, “꽈 애들이”), keeping the spelled line in the direction card. Listening to a video, hold what was heard against how the line is said: a word heard as another word (과외 for 과 애) is off, and the fix is the line written as said, not another try of the same words.';
 
+// (An umbrella "pressed into his hand" came out as one hand melting into the other and growing back.)
+export const RULE_HANDOFF = 'A thing passed from hand to hand is passed in steps the video can show: the giver lifts it toward the other; the other\'s hand comes up (out of a pocket, if it was there) and takes hold of it below or beside the giver\'s hand; the giver lets go and draws the hand back. Write those steps in the video\'s words, with both people\'s hands in view the whole time. Looking at it, count the hands from the first moment to the last: a hand that melts away, passes through the other or grows back is off. If two tries fail, cut on the action instead — one cut ends with the thing held out, the next begins with it already in the other\'s hand.';
+
 // Which of the preset rules each preset takes. (A music video has no spoken lines: its voice is the song.)
-const LOOKS = [RULE_WEATHER, RULE_PROPS, RULE_STATES];
+const LOOKS = [RULE_WEATHER, RULE_PROPS, RULE_STATES, RULE_HANDOFF];
 const BY_PRESET = { film: [RULE_TRIES, RULE_AGAIN, RULE_VOICES, RULE_WALK_ON, ...LOOKS, RULE_SAID], shorts: [RULE_TRIES, RULE_AGAIN, RULE_VOICES, RULE_WALK_ON, ...LOOKS, RULE_SAID], drama: [RULE_TRIES, RULE_AGAIN, RULE_VOICES, RULE_WALK_ON, ...LOOKS, RULE_SAID], mv: [RULE_TRIES, RULE_AGAIN, RULE_WALK_ON, ...LOOKS] };
 export const commonRules = presetId => ['The common rules (for every kind of video made here):', ...(BY_PRESET[presetId] || [RULE_TRIES, RULE_AGAIN])].join('\n');
 
