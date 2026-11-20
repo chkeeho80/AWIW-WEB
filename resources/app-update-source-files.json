@@ -1389,8 +1389,8 @@
     },
     {
       "path": "backend/comfy-runtime.mjs",
-      "sha256": "d7c15a86dfae500f11a15d078172b29b4481bd07151b397c32c4c26d4a78639e",
-      "size": 47489,
+      "sha256": "12041748a388d0eea7b72814e082a3cb8499ec4406cddc37423d51ca44e9bd78",
+      "size": 48790,
       "text": true
     },
     {
@@ -1695,8 +1695,8 @@
     },
     {
       "path": "backend/comfy.mjs",
-      "sha256": "84ef8609f932d11dc076ccc940dbb366105d49b8683d1fac8ca6b349e03aeece",
-      "size": 112847,
+      "sha256": "83dba5777c2b9cfdca0540ff4a04fdf776bafbb58592e5f587b8ed7555460f5a",
+      "size": 113114,
       "text": true
     },
     {
@@ -4767,7 +4767,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "455fb769728c8ae422c1139218acab4ea27f1ecdb76f34114352d0b03eef34e1",
+      "sha256": "18797fca3e27f5d4eb0121f5b20cac2379a1629607cf4e10414b2fb3761fa98e",
       "size": 820577,
       "text": false
     },
@@ -5186,9 +5186,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/comfy-YKOBRFEH.js",
-      "sha256": "0abce2ff6dfe990024d6579e9d5d8efd37bf5cd1f09fb872c946ad4c477ac660",
-      "size": 505853,
+      "path": "public/app/chunks/comfy-QRIJTTKT.js",
+      "sha256": "49bfcf8f3964d9d222b78f34d473b702de621824f7844e84f9c1d00be05e9139",
+      "size": 506874,
       "text": false
     },
     {
@@ -5325,7 +5325,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "2350ea5b2b56665e36cd682150a84ef4227dc84a0c574969f3ced09d40ac55f3",
+      "sha256": "368904697cf5c5cd0d8cb023d9d89dbf03860be39b7a67098d6f02f7a9093b1e",
       "size": 88153,
       "text": false
     },
@@ -9903,14 +9903,14 @@
     },
     {
       "path": "src/comfy-launcher.css",
-      "sha256": "188ae1fb7596eefd6d375040c5ebc9bf1bb97353ad879df126c83a02026093e1",
-      "size": 11818,
+      "sha256": "54899ff8b8bb634e2150fcd11d402ca56425eb5b4b3caacdc215e9ff5b89a892",
+      "size": 12083,
       "text": true
     },
     {
       "path": "src/comfy-launcher.js",
-      "sha256": "52e8d493000ac071eb499d02bfa8817d069aa3b9e32bb42bdb83f85899b9ba98",
-      "size": 44226,
+      "sha256": "053cfe709e01133e92d839dbfc9fec7fab651223c27bfdec4cd8c030348ea6ab",
+      "size": 44737,
       "text": true
     },
     {
@@ -11301,8 +11301,8 @@
     },
     {
       "path": "src/locales/comfy-launcher.js",
-      "sha256": "c34557965d1f3c349e7c4afcd132064d99c54fa53086f256e4b7ad1a1aaa696b",
-      "size": 21030,
+      "sha256": "78feb0367c6f7d3e1b786567e1e73625b6cbb7d825589a2e1ae13f8a0454e951",
+      "size": 21605,
       "text": true
     },
     {
