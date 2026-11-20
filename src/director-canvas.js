@@ -143,6 +143,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     return [...cast.values()]; };
   const titleOf = node => node.title || tr(node.kind);
   // An earlier take is named "<card> · 이전 N": its number is shown first, apart, so a long name cut short still says which take it is.
+  // Made from a picture or video that was made again after it: it still shows the one that is gone (marked ↻ on the card).
+  const outdated = node => { const own = result(node); if (own?.status !== 'done' || own.earlier || !['image', 'video'].includes(node.kind) || node.mode === 'join') return [];
+    const when = row => Math.max(Date.parse(row?.at || '') || 0, Date.parse(row?.placedAt || '') || 0), mine = when(own);
+    return s.board.wires.filter(wire => wire.to === node.id).map(wire => byId(wire.from)).filter(from => from && ['image', 'video'].includes(from.kind) && result(from)?.status === 'done' && !result(from).earlier && when(result(from)) > mine); };
   const takeName = node => { const found = /^(.*) · (이전|earlier) (\d+)$/.exec(node.title || ''); return found && result(node)?.earlier ? { base: found[1], no: `${found[2]} ${found[3]}` } : null; };
   // The list of canvases: by when each was last changed, or by when it was made (newest first), narrowed by its name; each says
   // when it was made and last changed, in the person's own time.
@@ -386,7 +390,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   }
   function nodeInner(node, single) {
     const shown = node.kind === 'text' ? null : media(node), value = result(node), size = node.size || shown?.size;
-    const head = `<div class="dc-head"><span class="dc-ico">${ICON[node.kind]}</span>${takeName(node) ? `<span class="dc-take-no">${esc(takeName(node).no)}</span>` : ''}<span class="dc-title" data-dc-title title="${esc(titleOf(node))}">${esc(takeName(node)?.base ?? titleOf(node))}</span>${likenessBadge(value)}${size ? `<span class="dc-size">${size[0]} × ${size[1]}</span>` : ''}</div>`;
+    const head = `<div class="dc-head"><span class="dc-ico">${ICON[node.kind]}</span>${outdated(node).length ? `<span class="dc-outdated" title="${esc(tr('outdated', { from: outdated(node).map(titleOf).join(', ') }))}">↻</span>` : ''}${takeName(node) ? `<span class="dc-take-no">${esc(takeName(node).no)}</span>` : ''}<span class="dc-title" data-dc-title title="${esc(titleOf(node))}">${esc(takeName(node)?.base ?? titleOf(node))}</span>${likenessBadge(value)}${size ? `<span class="dc-size">${size[0]} × ${size[1]}</span>` : ''}</div>`;
     let body;
     // A character that already has its face stays in view while one more picture of them is made.
     const person = node.kind === 'character' && !node.casting, wait = working(node) && !person ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></div>` : '';
