@@ -792,6 +792,21 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (!plain(body) || !Array.isArray(body.ops) || !body.ops.length || body.ops.length > 100) throw fail(400, 'Provide 1 to 100 canvas steps.');
     owned(id); const step = (index, message) => fail(409, `Step ${index + 1}: ${message}`, 'canvas_step_refused');
     for (const [index, op] of body.ops.entries()) if (!plain(op)) throw step(index, 'is not a step.');
+    // A picture brought to the colours of another, by measure, not drawn again: each colour plane of it is given the brightness and
+    // spread of the one it is to look like (a gain and an offset, as a cut is matched when a film is joined). Faces, clothes and
+    // framing stay as they are, pixel for pixel. (Told in words to make C4 "warm like C3", the picture editor painted it orange.)
+    const toned = new Map();
+    for (const [index, op] of body.ops.entries()) { if (op.op !== 'tone') continue; const board = owned(id), node = board.nodes.find(row => row.id === op.id), like = board.nodes.find(row => row.id === op.like);
+      if (!node || node.kind !== 'image' || board.results[node.id]?.status !== 'done' || board.results[node.id].earlier) throw step(index, 'give a made picture card to bring to other colours.');
+      if (!like || !['image', 'video'].includes(like.kind) || board.results[like.id]?.status !== 'done') throw step(index, 'give a made picture or video to take the colours from ("like").');
+      const sharp = (await import('sharp')).default, item = canvasMedia(board, node), from = canvasMedia(board, like);
+      const bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item);
+      const ref = like.kind === 'video' ? (op.at === 'first' ? (await fromVideo(board, from, 'first.png', async (ffmpeg, input, output) => { const got = await framesAt(ffmpeg, input, dirname(output), [0]); await writeFile(output, got[0].bytes); })).bytes : await lastOf(board, from)) : from.assetId ? await readAsset(from.assetId) : await bytesOf(board, from);
+      const stats = async buffer => (await sharp(buffer).removeAlpha().stats()).channels.slice(0, 3), mine = await stats(bytes), theirs = await stats(ref), strength = Number.isFinite(op.strength) ? Math.max(0.2, Math.min(1, op.strength)) : 1;
+      const gain = mine.map((row, channel) => 1 + strength * (Math.max(0.75, Math.min(1.33, theirs[channel].stdev / Math.max(1, row.stdev))) - 1));
+      const offset = mine.map((row, channel) => strength * (theirs[channel].mean - row.mean * (1 + (gain[channel] - 1) / strength)));
+      const out = await sharp(bytes).removeAlpha().linear(gain, offset).png().toBuffer(), saved = await keepFile(id, out, 'image/png', `${node.title || 'Picture'}.png`);
+      toned.set(index, { fileId: saved.fileId, fix: { like: like.title || like.id, gain: gain.map(value => Math.round(value * 1000) / 1000), offset: offset.map(value => Math.round(value * 10) / 10) } }); }
     const refs = {}, added = [], spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null;
     // (Laying the cards out again after the screen measured them — asked by itself, "quiet" — is not a change to the canvas.)
     const quiet = body.quiet === true && body.ops.every(op => op.op === 'arrange');
@@ -843,6 +858,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           if (now?.status === 'done' || ['queued', 'running'].includes(now?.status)) throw step(index, 'that card holds something made; take it back as an earlier take instead.');
           next.results[node.id] = { status: 'done', kind: 'image', fileId: op.fileId, check: { ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 예전 파일로 되돌림.' : 'Put back by the person from an earlier file.'), 300), by: 'person', at: stamp() }, at: stamp() }; }
         // The person passes a made card as it is (after a request stopped on it): in use, whatever was measured or judged of it.
+        else if (op.op === 'tone') { const node = find(index, op.id), old = next.results[node.id], made = toned.get(index); if (!made) throw step(index, 'its colours could not be measured.');
+          if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const copy = { ...clone(node), id: randomUUID(), title: '' }; delete copy.fileId; delete copy.assetId; delete copy.size; delete copy.touch; delete copy.touchAt;
+          [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
+          for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
+          const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
+          next.results[copy.id] = { ...old, earlier: true }; next.results[node.id] = { status: 'done', kind: 'image', fileId: made.fileId, toned: made.fix, ...(old.face ? { face: old.face } : {}), ...(old.drawnFrom ? { drawnFrom: old.drawnFrom } : {}), at: stamp() }; }
         else if (op.op === 'pass') { const node = find(index, op.id), result = next.results[node.id]; if (result?.status !== 'done' || result.earlier) throw step(index, 'that card has nothing made to pass.');
           result.check = { ...(result.check?.sees ? { sees: result.check.sees } : {}), ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 확인하고 그대로 씀.' : 'Passed by the person as it is.'), 300), by: 'person', at: stamp() }; }
         else if (op.op === 'take') { const earlier = find(index, op.id), old = next.results[earlier.id]; if (!old?.earlier || old.status !== 'done') throw step(index, 'that card is not an earlier take.');
