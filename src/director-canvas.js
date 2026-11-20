@@ -560,8 +560,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function stuckNow() { if (!s.board || s.asks.running.length || s.board.state?.active || s.board.state?.queued?.length) return [];
     const last = [...(s.asks.items || [])].filter(row => row.status !== 'stopped').sort((a, b) => String(a.at).localeCompare(String(b.at))).at(-1); /* (a request stopped by the person settled nothing) */ if (!last?.stuck?.length) return [];
     return last.stuck.map(title => s.board.nodes.find(node => node.title === title && !result(node)?.earlier)).filter(node => node && result(node)?.status === 'done' && result(node)?.check?.ok === false && result(node)?.check?.by !== 'person'); }
+  // The other ways the AI offered for a card it could not get right (told the same moment with another staging).
+  const stuckWays = card => { const last = [...(s.asks.items || [])].filter(row => row.status !== 'stopped').sort((a, b) => String(a.at).localeCompare(String(b.at))).at(-1); return (last?.another?.[card.title] || []).filter(way => way?.how); };
   const stuckButtons = (cls = '') => { const card = stuckNow()[0]; if (!card) return ''; const title = card.title || '?';
-    return `<span class="dc-step-actions dc-stuck${cls}">${button('stuck-use', tr('stuckUse', { t: title }), { value: card.id, cls: 'is-primary' })}${button('stuck-redo', tr('stuckRedo', { t: title }), { value: card.id })}</span>`; };
+    const ways = stuckWays(card).map((way, at) => button('stuck-another', tr('stuckAnother', { n: at + 1 }), { value: `${card.id}|${at}`, title: way.how })).join('');
+    return `<span class="dc-step-actions dc-stuck${cls}">${button('stuck-use', tr('stuckUse', { t: title }), { value: card.id, cls: 'is-primary' })}${ways}${button('stuck-redo', tr('stuckRedo', { t: title }), { value: card.id })}</span>`; };
   // Tidying asks for a second press too (the earlier takes, the files no card uses): what goes is gone for good.
   function paintSteps() { const bar = host?.querySelector('[data-dc-steps]'); if (!bar) return; const rows = steps(); bar.hidden = !rows.length; if (!rows.length) { bar.innerHTML = ''; bar.dataset.html = ''; return; }
     const now = rows.find(row => row.current), count = now?.group ? stageTargets(now.group).length : 0;
@@ -1041,6 +1044,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'group-unapprove') { const group = findGroup(value); if (!group) return;
       await flush(); const made = await request(base() + '/approve', { groupId: group.id, approve: false }); if (group.virtual) { const stages = { ...(s.board.stages || {}) }; delete stages.pictures; s.board.stages = stages; } else if (made.approved) group.approved = made.approved; else delete group.approved; paint(); return; }
     if (name === 'stuck-use') { await flush(); await request(base() + '/apply', { ops: [{ op: 'pass', id: value }] }); await reloadBoard(); return; }
+    if (name === 'stuck-another') { const [cardId, at] = String(value).split('|'); const card = byId(cardId); const way = card && stuckWays(card)[Number(at)]; if (!way) return; openAi([card.id], centre()); await loadAis(); return sendAsk(tr('stuckAnotherAsk', { t: card.title || '?', how: way.how })); }
     if (name === 'stuck-redo') { const card = byId(value); if (!card) return; openAi([card.id], centre()); await loadAis(); return sendAsk(tr('stuckRedoAsk', { t: card.title || '?' })); }
     if (name === 'group-redo' && redoArmed !== value) { redoArmed = value; clearTimeout(redoTimer); redoTimer = setTimeout(() => { redoArmed = ''; paintSteps(); }, 8000); return paintSteps(); }
     if (name === 'group-redo') { redoArmed = ''; clearTimeout(redoTimer); const group = findGroup(value); if (!group) return;
