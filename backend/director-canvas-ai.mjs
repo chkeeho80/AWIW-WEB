@@ -82,6 +82,7 @@ const ANSWER = [
   '  {"op":"unapprove","group":"the group\'s name"}   (only when the PERSON asks to take an approval back — "I pressed approve by mistake": that stage waits for approval again; nothing made is touched or made again)',
   '  {"op":"aside","cut":"C3"}   (a short only: a cut that is given up — its cards, montage shots and takes — is folded away at the side, out of the short; see "Giving a cut up")',
   '  {"op":"set","id":"card id or ref","fields":{"title":"…","text":"…","prompt":"…","x":0,"y":0}}   {"op":"remove","id":"card id"}',
+  '  {"op":"edit","id":"card id","find":"words copied exactly from the card, standing there once","put":"what stands there instead"} (optional "field":"prompt"; the text otherwise). A long card (the cut list, the shot plan, the script) is changed with "edit", only where it changes — never by "set" of its whole text, which loses what you were not shown. When a cut is told another way, its line ends with why, in brackets in the person\'s language (e.g. "(바뀜: 두 사람 얼굴이 두 번 맞지 않아 어깨 너머로)").',
   '  {"op":"group","name":"…","ids":["card id or ref", "card id or ref"]}',
   '"ref" is a short name you give a new card (letters, digits, _) so that later steps and "make" can point at it. "from" wires existing cards or earlier refs into the new card; the new card lands to the right of what goes into it.',
   'Making cards that are already there. When the person asks to make what is on the canvas ("make the shot pictures", "now the videos", "go on"), use steps [] and put the ids of the fitting cards that are still empty in "make", in the order they depend on each other. When those cards are made one from another (a chain of shot pictures, videos that follow each other), do not list them all: ask for the first ones that can be judged now, with "watch": true, and go on from there as told under "Directing". Leave out a card whose inputs are not ready (a character whose face is not chosen, an empty picture), and say which ones you left out and why.',
@@ -120,7 +121,8 @@ const ANSWER = [
 
 // A big canvas is told in full only around what the person points at.
 function near(outline, cardIds) {
-  const cards = outline.cards || [], text = card => card.text && card.text.length > 1500 ? { ...card, text: card.text.slice(0, 1500) + '…' } : card;
+  // (A text card — the script, the cut list, the shot plan — is told whole: a cut list cut short could not be changed where it changes.)
+  const cards = outline.cards || [], most = card => card.kind === 'text' ? 12000 : 1500, text = card => card.text && card.text.length > most(card) ? { ...card, text: card.text.slice(0, most(card)) + '…' } : card;
   if (cards.length <= 80) return { ...outline, cards: cards.map(card => cardIds.includes(card.id) ? card : text(card)) };
   // On a big canvas, what is put away is what is told briefly: earlier takes and cards set aside. The cards that are the work as
   // it stands — the notes, the people, the places, every cut with its words, its face likeness and what was found — stay whole,
@@ -212,9 +214,13 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
       const node = card(step.id), wanted = fields(step.fields, ['x', 'y']); if (!Object.keys(wanted).length) continue;
       if (node) { changed.push({ id: node.id, was: Object.fromEntries(Object.keys(wanted).map(key => [key, node[key] ?? null])) }); if (!pointed.has(node.id) && !directing) risky.push({ op: 'set', title: title(node.id) }); }
       ops.push({ op: 'set', id: step.id, fields: wanted });
+    } else if (step.op === 'edit' && known(step.id) && typeof step.find === 'string' && step.find.trim() && typeof step.put === 'string') {
+      const node = card(step.id), field = step.field === 'prompt' ? 'prompt' : 'text';
+      if (node) { changed.push({ id: node.id, was: { [field]: node[field] ?? null } }); if (!pointed.has(node.id) && !directing) risky.push({ op: 'set', title: title(node.id) }); }
+      ops.push({ op: 'edit', id: step.id, field, find: step.find, put: step.put });
     } // (A group of one card is a group too: the layout makes them — a single saved place — and the AI asking for one was left out.)
     else if (step.op === 'group' && Array.isArray(step.ids) && step.ids.filter(known).length >= 1) ops.push({ op: 'group', name: short(step.name, 120), ids: step.ids.filter(known) });
-    else leave(step, step.op === 'group' ? 'emptyGroup' : ['set', 'take', 'remove', 'line', 'wire', 'unwire'].includes(step.op) ? 'unknownCard' : 'unknown');
+    else leave(step, step.op === 'group' ? 'emptyGroup' : ['set', 'edit', 'take', 'remove', 'line', 'wire', 'unwire'].includes(step.op) ? 'unknownCard' : 'unknown');
   }
   // What was found on looking at made cards is written onto them before anything is made again.
   // A look that passes a picture whose face score is under its drifted bar does not stand: the score is what was measured,

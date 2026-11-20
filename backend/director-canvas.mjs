@@ -799,6 +799,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           next.nodes.push(node); for (const source of sources) wireUp(index, source, node);
           if (typeof op.ref === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(op.ref)) refs[op.ref] = node.id; added.push(node.id); }
         else if (op.op === 'wire') wireUp(index, find(index, op.from), find(index, op.to));
+        // Part of a card's words changed in place ("find" → "put"), so a long card is changed where it changes and the rest stays as it was.
+        else if (op.op === 'edit') { const node = find(index, op.id), field = op.field === 'prompt' ? 'prompt' : 'text', was = String(node[field] ?? ''), what = String(op.find ?? ''), at = what ? was.indexOf(what) : -1;
+          if (typeof op.put !== 'string') throw step(index, 'say what stands there instead ("put").');
+          if (at < 0) throw step(index, `the words to change are not in "${node.title || node.kind}" — copy them exactly as they stand.`);
+          if (was.indexOf(what, at + 1) >= 0) throw step(index, `the words to change stand more than once in "${node.title || node.kind}" — take a few more words around them.`);
+          node[field] = was.slice(0, at) + op.put + was.slice(at + what.length); }
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
           for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'keep', 'cut', 'carry', 'faceSize', 'heads', 'facing', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id); next.nodes = next.nodes.filter(item => item.id !== node.id); next.wires = next.wires.filter(wire => wire.from !== node.id && wire.to !== node.id); }
