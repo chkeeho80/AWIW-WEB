@@ -1791,8 +1791,8 @@
     },
     {
       "path": "backend/director-canvas-join.mjs",
-      "sha256": "841e393c74dd860bc31edbe2e6611101b7b140d83a53667b053d0c7eddb7545f",
-      "size": 28607,
+      "sha256": "29fb000bf7889a3ebcdf5ca819c990b5a2bfe07f5eea1eb75c66e006f1dbcfc2",
+      "size": 31013,
       "text": true
     },
     {
@@ -1815,8 +1815,8 @@
     },
     {
       "path": "backend/director-canvas-rulebook.mjs",
-      "sha256": "afcee615f6fd4df3d2ce38a1708b7aa662211c4d6ba81f943d37cc4371a4412f",
-      "size": 9691,
+      "sha256": "a33f8ffc5441f1fde14dc66517ee0d8b41ffe1a46f5d3f2de009094e0b950f49",
+      "size": 12919,
       "text": true
     },
     {
@@ -1839,8 +1839,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "f7814c31ccf65d65a248d917adbf38212ddf9cc0d930314dc40445bf2b84937d",
-      "size": 335200,
+      "sha256": "fd20ad36146851f8fb609137efd6387c1a0d8d0675269c79e8ab80a0dce727ee",
+      "size": 335727,
       "text": true
     },
     {
