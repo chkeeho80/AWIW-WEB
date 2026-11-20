@@ -1815,8 +1815,8 @@
     },
     {
       "path": "backend/director-canvas-rulebook.mjs",
-      "sha256": "b2f778e68b866c17fe789d98cc0369fbf016cbb429a672ac74053ddf5ade8dfe",
-      "size": 13707,
+      "sha256": "016c2b01d53e173fb8865c3996daee9d8f9e137332d4f3b86e1caabbb04952dc",
+      "size": 13969,
       "text": true
     },
     {
