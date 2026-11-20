@@ -3,6 +3,7 @@
 // without sound gets silence, and sound laid under the whole (music, a
 // narration) is mixed in without changing how loud the clips themselves are.
 import { spawn } from 'node:child_process';
+import { rm } from 'node:fs/promises';
 import { runFfmpeg } from './film-audio.mjs';
 
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -91,7 +92,58 @@ export function levelGains(levels, speaks) {
   const sorted = [...heard].sort((a, b) => a - b), target = sorted[Math.floor(sorted.length / 2)];
   return levels.map((level, index) => speaks[index] && level ? Math.round(Math.max(-12, Math.min(12, target - level.mean, -1 - level.max)) * 10) / 10 : 0);
 }
-export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, song = null, seams = false, skips = [], moves = [], mutes = [], keeps = [], gains = [], tones = [] }) {
+// The sound of a film in four layers (see cleanCanvasSound): where each clip plays on the film's clock (`at`, `plays`), from how
+// far into its own file (`leads`), and how much of the file is left before and after for a seam that carries sound across ("j",
+// "l"); the beds of the places' air under their scenes, looped and crossed over a second at a scene change; the music over its
+// stretch, faded in and out; both lowered while someone speaks (talks), and the whole brought to one loudness at the end.
+// Returns the inputs to add after the clips and the filters that end in [a].
+// The integrated loudness of a file's sound (LUFS), or null.
+export function loudness(ffmpegPath, path, { signal } = {}) {
+  return new Promise(resolve => { let child; try { child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-i', path, '-vn', '-af', 'ebur128', '-f', 'null', '-'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal }); } catch { resolve(null); return; }
+    let text = ''; child.stderr.on('data', chunk => { text = (text + chunk).slice(-4000); }); child.on('error', () => resolve(null));
+    child.on('close', () => { const value = Number(/Integrated loudness:\s*I:\s*(-?[\d.]+) LUFS/.exec(text)?.[1]); resolve(Number.isFinite(value) ? value : null); }); });
+}
+export const SOUND_LOUDNESS = -14, SOUND_SEAM = 0.5, SOUND_TAIL = 0.1, SOUND_BED_CROSS = 1, DUCK_DOWN = 0.3, DUCK_UP = 0.6;
+const dbGain = db => Math.pow(10, db / 20).toFixed(4);
+export function duckExpression(talks, level, duck) {
+  const spans = talks.filter(row => row.to > row.from).slice(0, 40);
+  if (!spans.length || !(duck > 0)) return dbGain(level);
+  const one = row => `min(clip((t-${(row.from - DUCK_DOWN).toFixed(3)})/${DUCK_DOWN}\\,0\\,1)\\,clip((${(row.to + DUCK_UP).toFixed(3)}-t)/${DUCK_UP}\\,0\\,1))`;
+  const most = spans.map(one).reduce((all, part) => all ? `max(${all}\\,${part})` : part, '');
+  return `pow(10\\,(${level}-${duck}*${most})/20)`;
+}
+export function soundMix({ info, leads, plays, mutes = [], gains = [], talks = [], mix, firstInput }) {
+  const at = []; let clock = 0; for (const seconds of plays) { at.push(clock); clock += seconds; } const total = clock;
+  const levels = mix.levels || {}, talk = Number(levels.talk) || 0, ducked = mix.duck === false ? 0 : Number(levels.duck) || 0, filters = [], labels = [], inputs = [];
+  const speaking = talks.map((yes, index) => yes ? { from: at[index], to: at[index] + plays[index] } : null).filter(Boolean);
+  for (const [index, item] of info.entries()) { if (!item.audio || mutes[index] === true) continue;
+    const lead = leads[index], left = Math.max(0, item.seconds - lead - plays[index]), next = mix.seams?.[index + 1], own = mix.seams?.[index];
+    // How far before its place this clip's sound begins (a "j" seam before it), and how far past its end it runs (an "l" seam after it, or a short tail always).
+    const early = own === 'j' ? Math.min(SOUND_SEAM, lead) : 0, late = next === 'l' ? Math.min(SOUND_SEAM, left) : Math.min(SOUND_TAIL, left);
+    const begin = Math.max(0, at[index] - early), from = lead - (at[index] - begin), seconds = plays[index] + (at[index] - begin) + (index === info.length - 1 ? 0 : late);
+    // Faded in over what comes early (else a moment), and out over what runs past its end — or, when the next clip comes in early, over that.
+    const fadeIn = early > 0 ? early : 0.03, overlapNext = next === 'j' ? Math.min(SOUND_SEAM, leads[index + 1] || 0) : 0, fadeOut = Math.max(0.03, late, overlapNext);
+    filters.push(`[${index}:a]atrim=start=${from.toFixed(3)}:duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,volume=${(talk + (Number.isFinite(gains[index]) ? gains[index] : 0)).toFixed(2)}dB,aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=${fadeIn.toFixed(3)},afade=t=out:st=${Math.max(0, seconds - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)},adelay=${Math.round(begin * 1000)}:all=1[c${index}]`);
+    labels.push(`[c${index}]`); }
+  let input = firstInput;
+  for (const [index, bed] of (mix.beds || []).entries()) { const first = bed.from, last = bed.to; if (!(first >= 0) || !(last >= first) || last >= info.length) continue;
+    const begin = Math.max(0, at[first] - (first > 0 ? SOUND_BED_CROSS / 2 : 0)), end = Math.min(total, at[last] + plays[last] + (last < info.length - 1 ? SOUND_BED_CROSS / 2 : 0)), seconds = end - begin; if (seconds < 0.5) continue;
+    inputs.push('-stream_loop', '-1', '-i', bed.path);
+    const fade = Math.min(SOUND_BED_CROSS, seconds / 3);
+    filters.push(`[${input}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${(first > 0 ? fade : 0.3).toFixed(3)},afade=t=out:st=${Math.max(0, seconds - (last < info.length - 1 ? fade : 1.5)).toFixed(3)}:d=${(last < info.length - 1 ? fade : 1.5).toFixed(3)},adelay=${Math.round(begin * 1000)}:all=1,volume=${duckExpression(speaking, Number(levels.amb) || -18, ducked * 0.6)}:eval=frame[b${index}]`);
+    labels.push(`[b${index}]`); input += 1; }
+  const music = mix.music;
+  if (music?.path && music.from >= 0 && music.to >= music.from && music.to < info.length) {
+    const begin = Math.min(total, at[music.from] + (music.fromAt || 0)), end = Math.min(total, Number.isFinite(music.toAt) ? at[music.to] + music.toAt : at[music.to] + plays[music.to]), seconds = end - begin;
+    if (seconds >= 1) { inputs.push('-i', music.path); const fadeIn = Math.min(music.fadeIn ?? 2, seconds / 2), fadeOut = Math.min(music.fadeOut ?? 3, seconds / 2);
+      filters.push(`[${input}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=start=${(music.start || 0).toFixed(3)}:duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS${fadeIn > 0 ? `,afade=t=in:d=${fadeIn.toFixed(3)}` : ''}${fadeOut > 0 ? `,afade=t=out:st=${(seconds - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)}` : ''},adelay=${Math.round(begin * 1000)}:all=1,volume=${duckExpression(speaking, Number(levels.music) || -14, ducked)}:eval=frame[m]`);
+      labels.push('[m]'); input += 1; } }
+  // Silence the length of the film, so the mix is always exactly as long as the pictures; then one loudness for the whole.
+  filters.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${total.toFixed(3)}[quiet]`); labels.push('[quiet]');
+  filters.push(`${labels.join('')}amix=inputs=${labels.length}:duration=longest:dropout_transition=0:normalize=0,atrim=duration=${total.toFixed(3)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a]`);
+  return { inputs, filters, spans: at.map((from, index) => ({ at: Math.round(from * 1000) / 1000, seconds: Math.round(plays[index] * 1000) / 1000, before: Math.round(leads[index] * 100) / 100, after: Math.round(Math.max(0, info[index].seconds - leads[index] - plays[index]) * 100) / 100 })), talks: speaking };
+}
+export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, song = null, seams = false, skips = [], moves = [], mutes = [], keeps = [], gains = [], tones = [], mix = null, talks = [] }) {
   if (song) return joinToSong({ ffmpegPath, clips, song, output, signal });
   const info = [];
   for (const path of clips) { const item = await probeClip(ffmpegPath, path, { signal }); if (!item.width || !item.height || !(item.seconds > 0)) throw fail(422, 'One of the wired videos could not be read.'); info.push(item); }
@@ -105,18 +157,27 @@ export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, 
   for (const [index, item] of info.entries()) { inputs.push('-i', clips[index]); const seconds = plays[index], lead = leads[index], cut = lead > 0 || seconds < item.seconds - 0.001, from = lead > 0 ? `start=${lead.toFixed(3)}:` : '';
     const tone = tones[index], channel = at => `clip(val*${tone.gain[at]}+${tone.offset[at]}\\,0\\,255)`, colour = tone ? `format=yuv444p,lutyuv=y=${channel(0)}:u=${channel(1)}:v=${channel(2)},` : '';
     filters.push(`[${index}:v]${cut ? `trim=${from}duration=${seconds.toFixed(3)},setpts=PTS-STARTPTS,` : ''}${colour}${cameraMove(moves[index], seconds, width, height, fps)}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`,
-      item.audio && mutes[index] !== true ? `[${index}:a]${cut ? `atrim=${from}duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}${Number.isFinite(gains[index]) && Math.abs(gains[index]) >= 0.5 ? `volume=${gains[index]}dB,` : ''}aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, seconds - 0.03).toFixed(3)}:d=0.03[a${index}]`
+      mix ? '' : item.audio && mutes[index] !== true ? `[${index}:a]${cut ? `atrim=${from}duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}${Number.isFinite(gains[index]) && Math.abs(gains[index]) >= 0.5 ? `volume=${gains[index]}dB,` : ''}aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, seconds - 0.03).toFixed(3)}:d=0.03[a${index}]`
         : `anullsrc=r=48000:cl=stereo,atrim=duration=${seconds.toFixed(3)}[a${index}]`);
-    parts.push(`[v${index}][a${index}]`); }
-  filters.push(`${parts.join('')}concat=n=${info.length}:v=1:a=1[v][${beds.length ? 'clips' : 'a'}]`);
+    parts.push(mix ? `[v${index}]` : `[v${index}][a${index}]`); }
+  let sound = null;
+  if (mix) { filters.splice(0, filters.length, ...filters.filter(Boolean)); filters.push(`${parts.join('')}concat=n=${info.length}:v=1:a=0[v]`); sound = soundMix({ info, leads, plays, mutes, gains, talks, mix, firstInput: info.length }); }
+  else filters.push(`${parts.join('')}concat=n=${info.length}:v=1:a=1[v][${beds.length ? 'clips' : 'a'}]`);
   // A bed lasts exactly as long as the whole (silence after it ends, a fade at the end), so the mix never changes level;
   // amix halves what it mixes, which the volume after it puts back.
-  for (const [index, bed] of beds.entries()) { inputs.push('-i', bed.path);
+  if (sound) { inputs.push(...sound.inputs); filters.push(...sound.filters); }
+  else for (const [index, bed] of beds.entries()) { inputs.push('-i', bed.path);
     filters.push(`[${info.length + index}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${Number(bed.gain) || 1},apad,atrim=duration=${total.toFixed(3)},afade=t=out:st=${Math.max(0, total - 1.5).toFixed(3)}:d=1.5[b${index}]`); }
-  if (beds.length) filters.push(`[clips]${beds.map((_, index) => `[b${index}]`).join('')}amix=inputs=${beds.length + 1}:duration=first,volume=${beds.length + 1}[a]`);
-  try { await runFfmpeg(ffmpegPath, ['-y', ...inputs, '-filter_complex', filters.join(';'), '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '19', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output], { signal }); }
+  if (beds.length && !sound) filters.push(`[clips]${beds.map((_, index) => `[b${index}]`).join('')}amix=inputs=${beds.length + 1}:duration=first,volume=${beds.length + 1}[a]`);
+  const mixed = sound ? output + '.mix.mp4' : output;
+  try { await runFfmpeg(ffmpegPath, ['-y', ...inputs, '-filter_complex', filters.join(';'), '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '19', '-preset', 'veryfast', '-c:a', sound ? 'pcm_s16le' : 'aac', ...(sound ? [] : ['-b:a', '192k', '-movflags', '+faststart']), sound ? mixed.replace(/\.mp4$/, '.mov') : mixed], { signal });
+    // One loudness for the whole film, measured once it is mixed and set by one steady gain (a loudness that follows the sound
+    // as it goes undid the lowering of the music under the lines), with peaks held under the top.
+    if (sound) { const raw = mixed.replace(/\.mp4$/, '.mov'), loud = await loudness(ffmpegPath, raw, { signal }), gain = Number.isFinite(loud) ? Math.max(-20, Math.min(20, SOUND_LOUDNESS - loud)) : 0;
+      await runFfmpeg(ffmpegPath, ['-y', '-i', raw, '-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.89:level=false`, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output], { signal });
+      await rm(raw, { force: true }).catch(() => {}); } }
   catch (error) { if (error?.name === 'AbortError') throw error; throw fail(422, 'These videos could not be joined. ' + String(error?.message || '').replace(/^Film sound could not be prepared\.\s*/, '').slice(-400)); }
-  return { width, height, seconds: Number(total.toFixed(2)), clips: info.length };
+  return { width, height, seconds: Number(total.toFixed(2)), clips: info.length, ...(sound ? { spans: sound.spans } : {}) };
 }
 async function joinToSong({ ffmpegPath, clips, song, output, signal }) {
   const info = [];
