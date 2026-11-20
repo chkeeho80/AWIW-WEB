@@ -140,6 +140,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       for (const row of inputs(card)) { if (row.kind === 'character' && !row.casting && row.pictures?.length) cast.set(row.id, row); else if (row.kind === 'image') next.push(row); } } open = next; }
     return [...cast.values()]; };
   const titleOf = node => node.title || tr(node.kind);
+  // The list of canvases: by when each was last changed, or by when it was made (newest first), narrowed by its name; each says
+  // when it was made and last changed, in the person's own time.
+  try { s.boardSort = globalThis.localStorage?.getItem('awiw.canvas.boardSort') === 'made' ? 'made' : 'edited'; } catch { s.boardSort = 'edited'; }
+  const boardRows = () => { const find = (s.boardFind || '').trim().toLowerCase(), key = row => String((s.boardSort === 'made' ? row.createdAt : row.updatedAt) || row.updatedAt || '');
+    return s.boards.filter(row => !find || String(row.name || '').toLowerCase().includes(find)).sort((a, b) => key(b).localeCompare(key(a))); };
+  const shortWhen = (iso, time) => { const at = new Date(iso); if (!iso || Number.isNaN(at.getTime())) return ''; return `${at.getMonth() + 1}/${at.getDate()}${time ? ' ' + String(at.getHours()).padStart(2, '0') + ':' + String(at.getMinutes()).padStart(2, '0') : ''}`; };
+  const boardWhen = row => tr('boardWhen', { made: shortWhen(row.createdAt) || '–', edited: shortWhen(row.updatedAt, true) || '–' });
   // The film's sound, laid out in a panel at the bottom of the screen (see director-canvas-sound.js).
   // (The joining card the closed panel's tab brings back: the one it showed last, else the film's joining card.)
   const soundJoin = () => s.board?.preset?.id === 'mv' ? null : s.board?.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at) && !result(node)?.earlier && !/^C\d/.test(node.title || '')) || null;
@@ -459,7 +466,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function keepHeights() { if (!s.board?.preset?.id || s.drag) return; let changed = false;
     for (const node of s.board.nodes) { const box = geom.get(node.id); if (!box || !(box.h >= 40)) continue; if (Math.abs((node.mh || 0) - box.h) > 12) { node.mh = Math.round(box.h); changed = true; } }
     if (!changed) return; touch(); if (Date.now() - heightsAt < 4000) return; heightsAt = Date.now();
-    setTimeout(() => { if (!s.board || s.drag) return; void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).catch(() => {}); }, 600); }
+    setTimeout(() => { if (!s.board || s.drag) return; void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }], quiet: true })).then(() => reloadBoard()).catch(() => {}); }, 600); }
   // Where a stage group stands, on a tag just above its frame (it moves with the group and keeps its size whatever the zoom):
   // waiting for approval, changed since approved, approved, or to come. The bar above the canvas says the same, but nobody
   // new to the canvas could tell from a green frame alone what was asked of them.
@@ -577,14 +584,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
 
   // --- what floats over the canvas: the top line, the making box, the tools, the menu ---
   const button = (action, label, { value = '', icon = '', cls = '', title = '', off = false } = {}) => `<button type="button" class="dc-btn ${cls}" data-dc-action="${action}"${value ? ` data-value="${esc(value)}"` : ''}${title ? ` title="${esc(title)}" aria-label="${esc(title)}"` : ''}${off ? ' disabled' : ''}>${icon}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
-  function paintTop() { const top = host?.querySelector('[data-dc-top]'); if (!top || top.querySelector('[data-dc-rename]') === doc().activeElement) return;
+  function paintTop() { const top = host?.querySelector('[data-dc-top]'); if (!top || [...top.querySelectorAll('[data-dc-rename],[data-dc-board-find]')].includes(doc().activeElement)) return;
     const state = s.board?.state, waiting = state?.queued?.length || 0, zoom = Math.round(s.view.k * 100);
     // How full the canvas is: always in its menu, and beside its name once it is getting full.
     const cards = s.board?.nodes.length || 0, limit = s.board?.limits?.cards || 0, near = limit > 0 && cards >= limit * .7;
-    const key = JSON.stringify([s.board?.id, s.board?.name, s.boardsOpen && s.boards.map(row => [row.id, row.name]), Boolean(state?.active), waiting, zoom, s.loading, s.error, Boolean(s.ai), s.saveError, near ? cards : 0, s.boardsOpen && cards, s.boardsOpen && s.trashOpen, s.boardsOpen && (s.trash || []).map(row => row.key), s.purging?.key]); if (key === topKey) return; topKey = key;
+    const key = JSON.stringify([s.board?.id, s.board?.name, s.boardsOpen && s.boards.map(row => [row.id, row.name, row.createdAt, row.updatedAt]), s.boardSort, s.boardsOpen && s.boardFind, Boolean(state?.active), waiting, zoom, s.loading, s.error, Boolean(s.ai), s.saveError, near ? cards : 0, s.boardsOpen && cards, s.boardsOpen && s.trashOpen, s.boardsOpen && (s.trash || []).map(row => row.key), s.purging?.key]); if (key === topKey) return; topKey = key;
     const status = s.saveError ? tr('notSaved', { reason: s.saveError }) : s.error || (s.loading ? tr('loading') : state?.active ? tr('statusMaking', { waiting }) : '');
     const meter = limit ? tr('meter', { cards: cards.toLocaleString(), limit: limit.toLocaleString() }) : '';
-    const list = s.boardsOpen ? `<div class="dc-pop dc-boards"><label class="dc-rename"><span>${esc(tr('name'))}</span><input data-dc-rename value="${esc(s.board?.name || '')}" maxlength="120"></label>${meter ? `<p class="dc-note dc-count">${esc(meter)}</p>` : ''}<div class="dc-sep"></div>${s.boards.map(row => `<div class="dc-board-row">${button('open', row.name, { value: row.id, cls: 'dc-item' + (row.id === s.board?.id ? ' is-current' : '') })}${button('trash-board', '', { value: row.id, icon: ICON.trash, cls: 'dc-row-x', title: tr('trashBoard') })}</div>`).join('')}<div class="dc-sep"></div>${button('new-board', tr('newBoard'), { cls: 'dc-item' })}${button('trash-open', tr('trash', { count: s.trash?.length ?? '…' }), { icon: ICON.trash, cls: 'dc-item' + (s.trashOpen ? ' is-current' : '') })}</div>` : '';
+    const list = s.boardsOpen ? `<div class="dc-pop dc-boards"><label class="dc-rename"><span>${esc(tr('name'))}</span><input data-dc-rename value="${esc(s.board?.name || '')}" maxlength="120"></label>${meter ? `<p class="dc-note dc-count">${esc(meter)}</p>` : ''}<div class="dc-sep"></div><div class="dc-board-tools"><input class="dc-board-find" data-dc-board-find value="${esc(s.boardFind || '')}" placeholder="${esc(tr('boardFind'))}" aria-label="${esc(tr('boardFind'))}"><span class="dc-board-sort">${button('board-sort', tr('boardSortEdited'), { value: 'edited', cls: s.boardSort !== 'made' ? 'is-on' : '' })}${button('board-sort', tr('boardSortMade'), { value: 'made', cls: s.boardSort === 'made' ? 'is-on' : '' })}</span></div><div class="dc-board-list">${boardRows().map(row => `<div class="dc-board-row">${button('open', row.name, { value: row.id, cls: 'dc-item' + (row.id === s.board?.id ? ' is-current' : '') })}<span class="dc-board-when">${esc(boardWhen(row))}</span>${button('trash-board', '', { value: row.id, icon: ICON.trash, cls: 'dc-row-x', title: tr('trashBoard') })}</div>`).join('') || `<p class="dc-note">${esc(tr('boardFindNone'))}</p>`}</div><div class="dc-sep"></div>${button('new-board', tr('newBoard'), { cls: 'dc-item' })}${button('trash-open', tr('trash', { count: s.trash?.length ?? '…' }), { icon: ICON.trash, cls: 'dc-item' + (s.trashOpen ? ' is-current' : '') })}</div>` : '';
     // The trash stands beside the list as a list of its own: every canvas put away, to bring back or to delete for good.
     const when = iso => { try { return new Date(iso).toLocaleString(); } catch { return ''; } };
     const trash = s.boardsOpen && s.trashOpen ? `<div class="dc-pop dc-trash"><p class="dc-trash-head">${esc(tr('trashTitle'))}</p><p class="dc-note">${esc(tr('trashNote'))}</p>${(s.trash || []).length ? s.trash.map(row => `<div class="dc-trash-row"><span class="dc-trash-name"><b>${esc(row.name || tr('canvas'))}</b><small>${esc(tr('trashRow', { when: when(row.removedAt), cards: row.cards }))}</small></span>${button('trash-restore', tr('trashRestore'), { value: row.key })}${button('trash-purge', tr(s.purging?.key === row.key ? 'trashPurgeSure' : 'trashPurge'), { value: row.key, cls: 'is-danger' })}${s.purging?.key === row.key ? `<small class="dc-trash-what">${esc(tr('trashPurgeWhat', s.purging.found))}</small>` : ''}</div>`).join('') : `<p class="dc-note">${esc(tr(s.trash ? 'trashEmpty' : 'loading'))}</p>`}</div>` : '';
@@ -953,6 +960,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const loadTrash = () => request('/api/canvas/trash').then(data => { s.trash = data.items || []; topKey = ''; paintTop(); }, () => {});
     if (name === 'boards') { s.boardsOpen = !s.boardsOpen; s.trashOpen = false; s.purging = null; s.menu = null; topKey = ''; paint(); if (s.boardsOpen) { void request('/api/canvas/boards').then(data => { s.boards = data.items || []; topKey = ''; paintTop(); }, () => {}); void loadTrash(); } return; }
     if (name === 'open') { s.boardsOpen = false; return openBoard(value); }
+    if (name === 'board-sort') { s.boardSort = value === 'made' ? 'made' : 'edited'; try { globalThis.localStorage?.setItem('awiw.canvas.boardSort', s.boardSort); } catch { /* for now */ } topKey = ''; return paintTop(); }
     if (name === 'new-board') { s.boardsOpen = false; return createBoard(); }
     // A canvas is put away from its row: it goes to the trash, from where it can be brought back. The open canvas gives way to another.
     if (name === 'trash-board') { try { const mine = value === s.board?.id; if (mine) await flush(); await request('/api/canvas/boards/' + encodeURIComponent(value) + '/remove', {}); s.boards = s.boards.filter(row => row.id !== value); await loadTrash();
@@ -1130,8 +1138,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     try { storage?.setItem('awiw.director.canvas.v1', board.id); } catch {}
     paint(true); fit(); schedule(); void loadRecipes();
     // A song with cuts that was laid out before songs lay along the canvas is laid out now, once.
-    const late = board.nodes.some(node => song(node) && media(node) && cutsOf(node).length && !(board.songs?.[node.id]?.wave && node.w > 600));
-    if (late && !arranged.has(board.id)) { arranged.add(board.id); void request(base() + '/apply', { ops: [{ op: 'arrange' }] }).then(() => reloadBoard()).then(() => fit()).catch(() => {}); } }
+    // (Only a song never measured counts as late: a measured song's card may stand small — its time is in the timeline.)
+    const late = board.nodes.some(node => song(node) && media(node) && cutsOf(node).length && !board.songs?.[node.id]?.wave);
+    if (late && !arranged.has(board.id)) { arranged.add(board.id); void request(base() + '/apply', { ops: [{ op: 'arrange' }], quiet: true }).then(() => reloadBoard()).then(() => fit()).catch(() => {}); } }
   async function openBoard(id) { try { await flush(); show(await request('/api/canvas/boards/' + encodeURIComponent(id))); } catch (error) { report(error); } }
   async function createBoard() { try { await flush(); if (!s.environments.length) throw new Error(tr('noEnvironment'));
       const binding = newComposerEnvironment(s.environments), board = await request('/api/canvas/boards', { name: tr('boardName', { number: s.boards.length + 1 }), environmentId: binding.environmentId, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}) });
@@ -1241,6 +1250,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       else if (target.matches('[data-dc-wear]') && node) { if (target.value.trim()) node.wear = target.value.slice(0, 300); else delete node.wear; touch(); paintNodes(); place(); }
       else if (target.matches('[data-dc-ai-text]') && s.ai) s.ai.text = target.value;
       else if (target.matches('[data-dc-search]') && s.picker) { s.picker.q = target.value.slice(0, 120); s.picker.offset = 0; clearTimeout(searchTimer); searchTimer = setTimeout(() => void loadPicker(), 350); }
+      // (Narrowing the list by name hides rows where they stand: the box keeps its focus while typing.)
+      else if (target.matches('[data-dc-board-find]')) { s.boardFind = target.value; const find = target.value.trim().toLowerCase(); for (const row of host.querySelectorAll('.dc-board-row')) row.hidden = Boolean(find) && !row.textContent.toLowerCase().includes(find); }
       else if (target.matches('[data-dc-rename]') && s.board) { s.board.name = target.value.slice(0, 120) || s.board.name; const row = s.boards.find(item => item.id === s.board.id); if (row) row.name = s.board.name; touch(); } }, options);
     host.addEventListener('change', event => { const target = event.target;
       if (target.matches('[data-dc-field]')) field(target); else if (target.matches('[data-dc-ai-choice]')) chooseAi(target);
