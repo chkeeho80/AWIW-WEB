@@ -763,18 +763,20 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (tool) { const [x, y] = toScreen((left + right) / 2, top), half = tool.offsetWidth / 2; tool.style.left = hold(x, half + 12, Math.max(half + 12, width - half - 12)) + 'px'; tool.style.top = Math.max(y - 10, 58 + tool.offsetHeight) + 'px'; }
     if (bar && boxes.length === 1) { const [x, y] = dock(bar, boxes[0], width, height); bar.style.left = x + 'px'; bar.style.top = y + 'px'; }
     liftPulse(); }
-  function liftPulse() { clearPulse(); const bar = host?.querySelector('[data-dc-bar]'); if (!bar || bar.hidden || s.picked.size !== 1) return; const rect = viewport().getBoundingClientRect();
-    { const pulse = host.querySelector('[data-dc-pulse]'), b = bar.getBoundingClientRect(), p = pulse && !pulse.hidden ? pulse.getBoundingClientRect() : null;
-      // The AI's box at the bottom right never lies over the picked card's box: it moves up above it (or, with no room, beside it).
-      if (p && p.width && b.width && p.left < b.right && p.right > b.left && p.top < b.bottom && p.bottom > b.top) { const stage = pulse.offsetParent?.getBoundingClientRect() || rect, lift = stage.bottom - b.top + 8;
-        if (b.top - stage.top - 12 >= p.height) pulse.style.bottom = lift + 'px'; else pulse.style.right = Math.max(16, stage.right - b.left + 8) + 'px'; } } }
-  function clearPulse() { const pulse = host?.querySelector('[data-dc-pulse]'); if (pulse) { pulse.style.bottom = ''; pulse.style.right = ''; } }
+  function liftPulse() { clearPulse(); const bar = host?.querySelector('[data-dc-bar]'), pulse = host?.querySelector('[data-dc-pulse]'); if (!bar || bar.hidden || !pulse || pulse.hidden || s.picked.size !== 1) return;
+    // The AI's box at the bottom right never lies over the picked card's box: it moves up above it, between it and the steps at
+    // the top; with no room there it is tucked to its first line (opened again with its button), and moved up if that still meets.
+    const over = () => { const b = bar.getBoundingClientRect(), p = pulse.getBoundingClientRect(); return p.width && b.width && p.left < b.right && p.right > b.left && p.top < b.bottom && p.bottom > b.top; };
+    const fit = () => { const b = bar.getBoundingClientRect(), p = pulse.getBoundingClientRect(), stage = pulse.offsetParent?.getBoundingClientRect() || viewport().getBoundingClientRect(), steps = host.querySelector('[data-dc-steps]'), roof = steps && !steps.hidden ? steps.getBoundingClientRect().bottom + 8 : stage.top + 12;
+      if (b.top - 8 - roof < p.height) return false; pulse.style.bottom = (stage.bottom - b.top + 8) + 'px'; return true; };
+    if (!over() || fit() || pulseShownFor === [...s.picked][0]) return; pulse.classList.add('is-tucked'); const fold = pulse.querySelector('.dc-pulse-fold'); if (fold) { fold.textContent = '+'; fold.title = fold.ariaLabel = tr('pulseOpen'); } if (over()) fit(); }
+  function clearPulse() { const pulse = host?.querySelector('[data-dc-pulse]'); if (pulse) { pulse.style.bottom = ''; pulse.style.right = ''; pulse.classList.remove('is-tucked'); } }
   function paintBlank() { const blank = host?.querySelector('[data-dc-blank]'); if (!blank) return; const show = Boolean(s.board) && !s.board.nodes.length && !s.menu; blank.hidden = !show;
     if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video', 'audio'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}${button('ai-open', tr('aiHere'), { icon: ICON.ai })}</div><p class="dc-blank-or">${esc(tr('presetStart'))}</p><div class="dc-blank-row">${Object.entries(PRESETS).map(([id, row]) => button('preset', tr(row.name), { icon: ICON[row.icon], value: id, cls: 'is-primary' })).join('')}</div>`; }
   // What is going on, in one place at the bottom right: the AI at work (which, how long, what step, what it last said) and the
   // card being made with how many wait. Work the AI does without making a card (writing, reading its plan, looking at what was
   // made) otherwise shows nowhere, and its cards only appear at the end. When it is over it says so for a moment, then goes.
-  let pulseKey = '', pulseDone = null, pulseFolded = false;
+  let pulseKey = '', pulseDone = null, pulseFolded = false, pulseShownFor = '';
   // Where a preset's work stands once the AI has stopped: still work left, and whether the AI asked something first.
   // ('approve' — the stage waits for the person's approval; 'ask' — the AI asked a question; 'go' — it can simply go on.)
   const ASKED = /[?？]\s*$|말씀해 주세요|골라 주세요|알려 주세요|정해 주세요|들어 보시고|확인해 주세요|tell me|let me know|choose|which one/i;
@@ -1062,7 +1064,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'take') { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'take', id: value, by: 'person' }] })).then(() => reloadBoard()).catch(report); return; }
     if (name === 'song-cut') { const cut = byId(value), from = target.closest('[data-dc-song]') || target.closest('[data-dc-songrow]'), node = from && byId(from.dataset.dcSong || from.dataset.dcSongrow), audio = node && playerOf(node); if (!cut) return; if (audio) audio.currentTime = Math.max(0, cut.at); s.picked = new Set([value]); s.wire = ''; paint(); return; }
     if (name === 'preset-here' && s.ai) { s.ai.preset = value; ai.key = ai.formKey = ''; paintAi(); placeAi(); host.querySelector('[data-dc-ai-text]')?.focus(); return; }
-    if (name === 'pulse-fold') { pulseFolded = !pulseFolded; const box = host.querySelector('[data-dc-pulse]'); if (box) box.dataset.key = ''; paintPulse(); return place(); }
+    if (name === 'pulse-fold') { const box0 = host.querySelector('[data-dc-pulse]'); if (box0?.classList.contains('is-tucked')) { pulseShownFor = [...s.picked][0] || ''; pulseFolded = false; } else pulseFolded = !pulseFolded; const box = host.querySelector('[data-dc-pulse]'); if (box) box.dataset.key = ''; paintPulse(); return place(); }
     if (name === 'ai-close') return closeAi();
     if (name === 'ai-send') return sendAsk();
     if (name === 'ai-answer') return answerAsk(s.asks.items.find(row => row.id === value), target.closest('[data-dc-pulse]'));
