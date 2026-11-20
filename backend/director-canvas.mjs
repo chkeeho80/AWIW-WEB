@@ -22,7 +22,7 @@ import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, miss
 import { runFfmpeg } from './film-audio.mjs';
 import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
-import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
+import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
@@ -2265,7 +2265,25 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // Close-ups of a made picture (or of a video's last moment) for judging what a small view hides: each face at full size,
     // then the lower part of the picture — where hands and things on a table are — twice as large. (Shown the whole picture,
     // an AI passed hands pressed flat and a body standing inside a counter.)
-    readClose: (board, node) => closeSheet(board, node) });
+    readClose: (board, node) => closeSheet(board, node),
+    // A video looked at closely: the faces at four moments at full size, and the hands and things of its middle moment. (Shown six small
+    // moments, an AI took a smile with closed lips for a laugh with teeth, and a thin umbrella shaft in a hand for no hand at all.)
+    readCloseVideo: (board, node) => videoCloseSheet(board, node) });
+  async function videoCloseSheet(board, node) { try {
+      const item = canvasMedia(board, node); if (item?.kind !== 'video') return null; const sharp = (await import('sharp')).default;
+      const person = board.wires.filter(wire => wire.to === node.id).map(wire => board.nodes.find(row => row.id === wire.from)).find(row => row?.kind === 'character' && row.characterId); if (!person || typeof faceScoreImages !== 'function') return null;
+      const parts = [0.15, 0.4, 0.65, 0.9], { frames } = await fromVideo(board, item, 'unused.png', async (ffmpeg, input, output) => { const folder = dirname(output), got = await framesAt(ffmpeg, input, folder, parts); await writeFile(output, got[0].bytes); return { frames: got }; });
+      const tile = 300, rows = [];
+      for (const frame of frames) { const meta = await sharp(frame.bytes).metadata(), found = facesOf((await faceScoreImages(person.characterId, [{ id: 'v', buffer: frame.bytes }]))?.items?.[0]?.faces).filter(face => face.h > 0);
+        const big = Math.max(0, ...found.map(face => face.h)), shown = found.filter(face => face.h >= big * 0.45).sort((a, b) => a.x - b.x).slice(0, 3);
+        const tiles = (await Promise.all(shown.map(face => { const side = Math.round(Math.max(face.w, face.h) * 1.7), left = Math.max(0, Math.min(meta.width - side, Math.round(face.x + face.w / 2 - side / 2))), top = Math.max(0, Math.min(meta.height - side, Math.round(face.y + face.h * 0.55 - side / 2)));
+          return side >= 24 && side <= Math.min(meta.width, meta.height) ? sharp(frame.bytes).extract({ left, top, width: side, height: side }).resize(tile, tile).png().toBuffer() : null; }))).filter(Boolean);
+        if (tiles.length) rows.push(tiles); }
+      const middle = frames[1] || frames[0], meta = await sharp(middle.bytes).metadata(), across = Math.max(1, ...rows.map(row => row.length)), width = Math.max(tile * across, 900);
+      const band = await sharp(middle.bytes).extract({ left: 0, top: Math.round(meta.height * 0.3), width: meta.width, height: meta.height - Math.round(meta.height * 0.3) }).resize({ width }).png().toBuffer(), bandHeight = (await sharp(band).metadata()).height;
+      const height = rows.length * tile + bandHeight;
+      return await sharp({ create: { width, height, channels: 3, background: '#000000' } }).composite([...rows.flatMap((row, at) => row.map((input, index) => ({ input, left: index * tile, top: at * tile }))), { input: band, left: 0, top: rows.length * tile }]).jpeg({ quality: 88 }).toBuffer();
+    } catch { return null; } }
   async function closeSheet(board, node) { try {
       const item = canvasMedia(board, node); if (!item) return null; const sharp = (await import('sharp')).default;
       const bytes = node.kind === 'video' ? await lastOf(board, item) : item.assetId ? (readAsset ? await readAsset(item.assetId) : null) : await bytesOf(board, item); if (!Buffer.isBuffer(bytes)) return null;
