@@ -2111,6 +2111,14 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     } else throw fail(400, 'Choose a face, or answer about the new picture.');
     return view(owned(id));
   }
+  // Files of a canvas no card uses any more (earlier passes, takes put away, joins made again) are deleted, from the canvas and
+  // from the disk. A file is kept when its id is anywhere in the canvas (a card, a result, an earlier take, a request's note).
+  async function sweep(id) { const board = owned(id); if (board.state?.active || board.state?.queued?.length) throw fail(409, 'Wait until nothing is being made on this canvas.');
+    const { files, ...rest } = board, text = JSON.stringify(rest), gone = Object.keys(files || {}).filter(key => !text.includes(key)); if (!gone.length) return { removed: 0, bytes: 0 };
+    const paths = gone.map(key => ({ key, path: filePath(board, key), bytes: Number(files[key]?.bytes) || 0 }));
+    await update(id, Object.assign(next => { for (const key of gone) delete next.files[key]; }, { quiet: true }));
+    let removed = 0, bytes = 0; for (const row of paths) { try { await rm(row.path, { force: true }); removed += 1; bytes += row.bytes; } catch {} }
+    return { removed, bytes }; }
   async function stop(id, body) {
     owned(id); const nodeId = plain(body) && body.nodeId, waiting = queue.findIndex(job => job.boardId === id && (!nodeId || job.nodeId === nodeId));
     for (let index = queue.length - 1; index >= 0; index--) if (queue[index].boardId === id && (!nodeId || queue[index].nodeId === nodeId)) { const [job] = queue.splice(index, 1); await update(id, next => { const kept = next.results[job.nodeId]?.candidates || []; if (kept.length) next.results[job.nodeId] = { status: 'done', kind: 'character', candidates: kept }; else delete next.results[job.nodeId]; }); }
@@ -2251,6 +2259,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     if (id && action === 'ask-go' && method === 'POST') return { data: asks.go(id, body) };
     if (id && action === 'run' && method === 'POST') return { status: 202, data: await run(id, body) };
     if (id && action === 'stop' && method === 'POST') return { data: await stop(id, body) };
+    if (id && action === 'sweep' && method === 'POST') return { data: await sweep(id) };
     // The person approves a group as it is now (or takes the approval back): it is noted with what the group held, and holds
     // while that stays the same.
     if (id && action === 'approve' && method === 'POST') { let approved = null;
