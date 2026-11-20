@@ -562,3 +562,14 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dcs-preview video { width:100%; height:100%; object-fit:contain; display:block; }
 .dcs-preview span { position:absolute; left:8px; bottom:6px; font-size:11px; color:#fff; text-shadow:0 1px 3px #000; }
 .dc-sound-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0; font-size:11.5px; color:var(--dc-soft); }
+/* The music video's timeline: the song's shape, its parts and sung lines over the cuts. */
+.dcs-lane.is-song { height:40px; } .dcs-lane.is-parts { height:16px; background:none; } .dcs-lane.is-lines { height:20px; }
+.dcs-wave { fill:color-mix(in srgb, var(--dc-ink) 35%, transparent); } .dcs-bar { stroke:color-mix(in srgb, var(--dc-ink) 10%, transparent); stroke-width:1; vector-effect:non-scaling-stroke; }
+.dcs-part { position:absolute; top:0; height:16px; padding:0 6px; border-radius:4px; box-sizing:border-box; background:color-mix(in srgb, var(--dc-ink) 8%, transparent); color:var(--dc-soft); font-size:10px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dcs-part.is-chorus { background:color-mix(in srgb, var(--dc-accent) 22%, transparent); color:var(--dc-accent); }
+.dcs-line { position:absolute; top:2px; height:16px; padding:0 6px; border-radius:4px; box-sizing:border-box; background:color-mix(in srgb, #7aa0f5 30%, transparent); color:var(--dc-ink); font-size:10px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:grab; }
+.dcs-line.is-picked { outline:2px solid var(--dc-ink); outline-offset:1px; }
+.dcs-cut.is-lip { box-shadow:inset 0 2px 0 #7aa0f5; }
+.dcs-start { position:absolute; top:0; bottom:0; left:0; width:8px; cursor:ew-resize; }
+.dcs-start:hover { background:color-mix(in srgb, var(--dc-accent) 45%, transparent); }
+.dc-pulse { bottom:calc(16px + var(--dc-under, 0px)); }

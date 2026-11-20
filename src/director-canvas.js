@@ -147,9 +147,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   async function askFromTimeline(text, cardIds = []) { await flush(); const provider = aiProvider(), model = provider && aiModel(provider), depth = provider && aiDepth(provider, model), last = [...(s.asks?.running || []), ...(s.asks?.items || [])].filter(row => row?.provider).at(-1);
     const who = provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) };
     const data = await request(base() + '/ask', { text, cardIds: cardIds.filter(byId), ...who }); s.asks.running.push(data.ask); paintAsking(); schedule(true); }
-  const soundPanel = createSoundPanel({ board: () => s.board, byId, result, media, tr, esc, defaultJoin: () => soundJoin(), askAi: (text, ids) => askFromTimeline(text, ids), report, touch: () => touch(), paint: () => paint(), make: id => run(id),
+  const soundPanel = createSoundPanel({ board: () => s.board, byId, result, media, tr, esc, defaultJoin: () => soundJoin(), askAi: (text, ids) => askFromTimeline(text, ids), report, checkpoint: () => checkpoint(),
+    setLine: (id, index, from, to) => request(base() + '/line', { nodeId: id, index, from, to }).then(data => { if (data?.song && s.board?.songs) { s.board.songs[id] = data.song; paint(true); } }).catch(error => { paint(true); report(error); }), touch: () => touch(), paint: () => paint(), make: id => run(id),
     go: id => { const box = geom.get(id); if (box) { showBox([box.x - 60, box.y - 60, box.x + box.w + 60, box.y + box.h + 60]); paint(); } } });
-  const paintSound = () => { const el = host?.querySelector('[data-dc-sound]'); if (!el) return; if (el.contains(doc().activeElement) && doc().activeElement.matches('input,select')) return; try { soundPanel.render(el); } catch (error) { el.hidden = true; console.error(error); } };   // (a fault in the panel never stops the canvas from painting)
+  const paintSound = () => { const el = host?.querySelector('[data-dc-sound]'); if (!el) return; if (el.contains(doc().activeElement) && doc().activeElement.matches('input,select')) return; try { soundPanel.render(el); } catch (error) { el.hidden = true; console.error(error); }
+    // (What floats at the bottom of the canvas — the AI's progress — stands above the timeline.)
+    host.querySelector('.dc-stage')?.style.setProperty('--dc-under', (el.hidden ? 0 : Math.round(el.getBoundingClientRect().height)) + 'px'); };   // (a fault in the panel never stops the canvas from painting)
   // A voice candidate: a video of one character alone (no picture to begin on) — made to hear their voice and choose it.
   const voiceCandidate = node => { if (node?.kind !== 'video' || node.mode === 'join') return null; const ins = inputs(node), cast = ins.filter(row => row.kind === 'character' && row.characterId);
     return cast.length === 1 && !ins.some(row => row.kind === 'image') ? cast[0] : null; };
@@ -553,7 +556,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const stageTarget = id => { const now = steps().find(row => row.current); return Boolean(now?.group && stageTargets(now.group).includes(id)); };
   function paintWires() { const svg = host?.querySelector('[data-dc-wires]'); if (!svg) return;
     // (A song laid out in rows stands over its cuts row by row: its lines to the cuts are not drawn unless one end is picked.)
-    const inRows = wire => { const from = byId(wire.from), to = byId(wire.to); return Boolean(songOf(from)?.rows?.length && to?.kind === 'video' && Number.isFinite(to.at)); };
+    // (On a music video the song's time is in the timeline under the canvas: its lines to the cuts are drawn only when one end is picked.)
+    const inRows = wire => { const from = byId(wire.from), to = byId(wire.to); return Boolean((songOf(from)?.rows?.length || s.board.preset?.id === 'mv' && from?.kind === 'audio' && from.mode === 'music') && to?.kind === 'video' && Number.isFinite(to.at)); };
     const drop = wire => { const from = byId(wire.from), to = byId(wire.to), item = from && songOf(from); if (!item || item.rows?.length || to?.kind !== 'video' || !Number.isFinite(to.at) || result(to)?.earlier) return null;
       const cuts = cutsOf(from), index = cuts.findIndex(cut => cut.id === to.id); if (index < 0) return null; const until = cuts[index + 1] ? cuts[index + 1].at : item.seconds, box = geom.get(from.id), target = geom.get(to.id);
       // (It ends on top of whatever stands highest in the cut's column: its picture, when it has one.)
@@ -727,7 +731,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The box stands where it does not hide what it brings: under the cards it is about (in place of the making box; new
   // cards land to their right), or left of the spot it was asked at (new cards land on the spot).
   function placeAi() { const box = host?.querySelector('[data-dc-ai]'), open = s.ai; if (!box || !open || box.hidden) return;
-    const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), boxes = open.cardIds.map(id => geom.get(id)).filter(Boolean), hold = (value, low, high) => Math.max(low, Math.min(high, value)); let x, y;
+    const panel = host.querySelector('[data-dc-sound]'), under = panel && !panel.hidden ? panel.getBoundingClientRect().height : 0, rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = (rect.height - under) / ui(), boxes = open.cardIds.map(id => geom.get(id)).filter(Boolean), hold = (value, low, high) => Math.max(low, Math.min(high, value)); let x, y;
     if (boxes.length) { const left = Math.min(...boxes.map(item => item.x)), top = Math.min(...boxes.map(item => item.y)); [x, y] = dock(box, { x: left, y: top, w: Math.max(...boxes.map(item => item.x + item.w)) - left, h: Math.max(...boxes.map(item => item.y + item.h)) - top }, width, height); }
     else if (open.at) { [x, y] = toScreen(...open.at); x -= box.offsetWidth + 24; }
     else { x = width / 2 - box.offsetWidth / 2; y = height / 3; }

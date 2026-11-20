@@ -36,12 +36,12 @@ export function createSoundPanel(ctx) {
   // Where each cut plays: exactly as the last joining laid it out while the cuts and what is used of them are the same; else as
   // near as can be told now — a made cut by the length its file was found to have (or was made at), a cut not made yet at its plan.
   function spans(card, list) { const made = card ? ctx.result(card)?.spans : null, cut = node => (Array.isArray(made) ? made : []).find(row => row.id === node.id), kept = (row, node) => row && (Number(row.keep) || 0) === (Number(node.keep) || 0) && (row.skip ?? null) === (Number.isInteger(node.skip) ? node.skip : null);
-    const same = Array.isArray(made) && made.length === list.length && made.every((row, index) => row.id === list[index].id && kept(row, list[index]) && ctx.media(list[index]));
+    const same = !(s.drag?.kind === 'end' && s.drag.now != null) && Array.isArray(made) && made.length === list.length && made.every((row, index) => row.id === list[index].id && kept(row, list[index]) && ctx.media(list[index]));
     if (same) return made.map((row, index) => ({ ...row, node: list[index], made: true }));
     let at = 0; return list.map(node => { const value = ctx.result(node), has = Boolean(ctx.media(node)), old = cut(node), plan = Number(node.seconds) || 5;
       if (!has) { const row = { id: node.id, node, at, seconds: plan, before: 0, after: 0, made: false, guess: true }; at += plan; return row; }
       const length = old ? old.before + old.seconds + old.after : Math.max(Number(value?.seconds) || plan, 5.2), before = (Number.isInteger(node.skip) ? node.skip : Number(value?.lead) || 0) / 24,
-        seconds = Number(node.keep) > 0 ? Math.min(node.keep, Math.max(MIN, length - before)) : Math.max(MIN, length - before), row = { id: node.id, node, at, seconds, before, after: Math.max(0, length - before - seconds), made: true, guess: !old }; at += seconds; return row; }); }
+        keep = s.drag?.kind === 'end' && s.drag.row?.id === node.id && s.drag.now != null ? s.drag.now : Number(node.keep), seconds = keep > 0 ? Math.min(keep, Math.max(MIN, length - before)) : Math.max(MIN, length - before), row = { id: node.id, node, at, seconds, before, after: Math.max(0, length - before - seconds), made: true, guess: !old }; at += seconds; return row; }); }
   const plan = card => { const sound = card?.sound || {}; return { ...sound, levels: { ...LEVELS, ...(sound.levels || {}) } }; };
   function save(card, next) { card.sound = next; ctx.touch(); render(); ctx.paint(); }
   const total = rows => rows.length ? rows.at(-1).at + rows.at(-1).seconds : 0;
@@ -57,17 +57,29 @@ export function createSoundPanel(ctx) {
   function cutsSpan(rows, text) { const [a, b] = String(text || '').split('-').map(part => Number(part.slice(1))), inside = rows.filter(row => cutNumber(row.node.title) >= a && cutNumber(row.node.title) <= b); return inside.length ? { from: inside[0].at, to: inside.at(-1).at + inside.at(-1).seconds } : null; }
   const talks = rows => rows.filter(row => spokenIn(row.node.prompt) && row.node.mute !== true).map(row => ({ from: row.at, to: row.at + row.seconds }));
   const duckAt = (spansOf, t) => spansOf.reduce((most, row) => Math.max(most, Math.min(Math.max(0, Math.min(1, (t - (row.from - DOWN)) / DOWN)), Math.max(0, Math.min(1, (row.to + UP - t) / UP)))), 0);
-  const available = () => { const board = ctx.board(); return Boolean(board && board.preset?.id !== 'mv' && cuts().length); };
+  // A music video: the song is the clock. Its cuts are the videos given a place in it ("at"), each lasting to the next.
+  const mvMode = () => ctx.board()?.preset?.id === 'mv';
+  function songClock() { const board = ctx.board(); if (!board) return null;
+    const placed = node => node?.kind === 'video' && node.mode !== 'join' && Number.isFinite(node.at) && live(node);
+    const song = board.nodes.find(node => node.kind === 'audio' && node.mode === 'music' && live(node) && board.songs?.[node.id]?.seconds > 0 && board.wires.some(wire => wire.from === node.id && placed(ctx.byId(wire.to)))); if (!song) return null;
+    // (While a cut's beginning is dragged it stands where it is dragged to; the card itself changes when it is let go, so it can be undone.)
+    const atOf = node => s.drag?.kind === 'at' && s.drag.row?.id === node.id && s.drag.now != null ? s.drag.now : node.at;
+    const item = board.songs[song.id], list = board.wires.filter(wire => wire.from === song.id).map(wire => ctx.byId(wire.to)).filter(placed).sort((a, b) => atOf(a) - atOf(b));
+    const rows = list.map((node, index) => ({ id: node.id, node, at: atOf(node), seconds: Math.max(0.1, (list[index + 1] ? atOf(list[index + 1]) : item.seconds) - atOf(node)), made: Boolean(ctx.media(node)) }));
+    const joined = board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at) && live(node) && board.wires.some(wire => wire.to === node.id && list.some(row => row.id === wire.from)));
+    return { song, item, rows, sum: item.seconds, join: joined || null }; }
+  const available = () => { const board = ctx.board(); return Boolean(board && (mvMode() ? songClock() : cuts().length)); };
 
   function open(id) { s.open = true; s.pick = null; s.fit = true; if (id && ctx.byId(id)?.mode !== 'join') s.sel = id; stop(); render(); ctx.paint(); }
   function close() { s.open = false; stop(); render(); ctx.paint(); }
-  function stop() { const play = s.play; s.play = null; s.now = null; if (play) { clearTimeout(play.timer); play.video?.pause(); play.view?.remove(); } }
+  function stop() { const play = s.play; s.play = null; s.now = null; if (play) { clearTimeout(play.timer); play.video?.pause(); play.audio?.pause(); play.view?.remove(); } }
 
   function render(target = holder) { holder = target || holder; const el = holder; if (!el) return;
     // Closed, the panel leaves a small tab at the bottom of the screen to bring it back.
     if (!s.open || !available()) { const can = available(); el.classList.toggle('is-tab', can); el.style.height = ''; el.hidden = !can; if (!can) { s.open = false; stop(); }
       el.innerHTML = can ? `<button type="button" class="dcs-tab" data-snd="reopen">${ICON.note}<span>${esc(tr('timelineTab'))}</span></button>` : ''; return; }
-    el.classList.remove('is-tab'); const card = join(), list = cuts(card), rows = spans(card, list), sum = total(rows), sound = plan(card), board = ctx.board();
+    el.classList.remove('is-tab'); if (mvMode()) return renderSong(el);
+    const card = join(), list = cuts(card), rows = spans(card, list), sum = total(rows), sound = plan(card), board = ctx.board();
     el.hidden = false; el.style.height = s.height + 'px';
     // (The width left for the clock leaves out the labels, the gutters and the scroll bar: the last cut's end stays in reach.)
     const width = Math.max(320, (el.clientWidth || 1200) - 130); if (s.fit || !s.pps) s.pps = sum ? Math.max(6, width / sum) : 20; const px = seconds => (seconds * s.pps).toFixed(1) + 'px', track = sum * s.pps;
@@ -128,10 +140,52 @@ export function createSoundPanel(ctx) {
       + `<div class="dcs-body" data-snd-body><div class="dcs-grid">${lanes.map(([key, label, body]) => `<div class="dcs-lab">${key === 'sound' ? label : esc(label)}</div><div class="dcs-lane is-${key}" style="width:${track.toFixed(0)}px">${body}${key === 'ruler' ? '' : now}</div>`).join('')}</div></div>`;
     const body = el.querySelector('[data-snd-body]'); if (body && s.scroll) body.scrollLeft = s.scroll; }
 
+  // The music video's timeline: the song (its shape, bar lines, parts and lines sung) as the clock, the cuts under it. A cut's
+  // beginning is dragged (to a bar line when near one) and the cut before it grows or shrinks with it; a sung line is moved or
+  // its ends dragged when it was timed wrong. ▶ plays the song from the picked cut, with each made cut's video in the window.
+  function renderSong(el) { const clockOf = songClock(), { song, item, rows, sum } = clockOf; el.hidden = false; el.style.height = Math.max(s.height, 330) + 'px';   // (the song's lanes need a little more room)
+    const width = Math.max(320, (el.clientWidth || 1200) - 130); if (s.fit || !s.pps) s.pps = Math.max(4, width / sum); const px = seconds => (seconds * s.pps).toFixed(1) + 'px', W = Math.max(1, Math.round(sum * s.pps));
+    const now = s.now !== null ? `<span class="dcs-now" style="left:${px(s.now)}"></span>` : '', done = rows.filter(row => row.made).length;
+    const step = s.pps * 5 >= 60 ? 5 : s.pps * 10 >= 60 ? 10 : 30; let ruler = ''; for (let t = 0; t <= sum + 0.01; t += step) ruler += `<span class="dcs-tick" style="left:${px(t)}">${clock(t)}</span>`;
+    const wave = item.wave || [], H = 40; let shape = ''; if (wave.length) { const slot = W / wave.length, mid = H / 2, half = value => Math.max(.6, value * (H - 6) / 2); shape = `M0 ${mid}` + wave.map((value, index) => `L${((index + .5) * slot).toFixed(1)} ${(mid - half(value)).toFixed(1)}`).join('') + `L${W} ${mid}` + wave.map((value, index) => [index, value]).reverse().map(([index, value]) => `L${((index + .5) * slot).toFixed(1)} ${(mid + half(value)).toFixed(1)}`).join('') + 'Z'; }
+    const bars = (item.bars || []).filter((_, index) => s.pps * 2 > 8 || index % 4 === 0).map(bar => `<line x1="${(bar * s.pps).toFixed(1)}" x2="${(bar * s.pps).toFixed(1)}" y1="0" y2="${H}" class="dcs-bar"/>`).join('');
+    const songLane = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${bars}<path d="${shape}" class="dcs-wave"/></svg>`;
+    const parts = (item.parts || []).map(part => `<span class="dcs-part${/chorus|후렴/i.test(part.name || '') ? ' is-chorus' : ''}" style="left:${px(part.from)};width:calc(${px(part.to - part.from)} - 2px)">${esc(part.name || '')}</span>`).join('');
+    const lines = (item.lines || []).map((line, index) => `<span class="dcs-line${s.pick === 'line' + index ? ' is-picked' : ''}" data-snd-line="${index}" style="left:${px(line.from)};width:${px(Math.max(.2, line.to - line.from))}" title="${esc(line.text || '')}"><span class="dcs-h is-l" data-edge="l"></span>${esc(line.text || '')}<span class="dcs-h is-r" data-edge="r"></span></span>`).join('');
+    const cutsLane = rows.map((row, index) => { const image = picture(row.node), shown = image && ctx.media(image), thumb = shown ? (shown.thumb || shown.url) : '', working = ['queued', 'running'].includes(ctx.result(row.node)?.status);
+      return `<div class="dcs-cut${row.made ? '' : ' is-plan'}${row.node.sing ? ' is-lip' : ''}${s.sel === row.id ? ' is-sel' : ''}${working ? ' is-working' : ''}" data-snd-cut="${esc(row.id)}" style="left:${px(row.at)};width:calc(${px(row.seconds)} - 2px)" title="${esc(row.node.title || '')}">${thumb ? `<span class="dcs-thumb" style="background-image:url('${esc(thumb)}')"></span>` : ''}`
+        + `<span class="dcs-cut-nm"><b>${esc((row.node.title || String(index + 1)).split(' ')[0])}</b> ${esc((row.node.title || '').split(' ').slice(1).join(' '))}</span><span class="dcs-cut-len">${row.seconds.toFixed(1)}${esc(tr('soundSec'))}${row.node.sing ? ' · ' + esc(tr('timelineLip')) : ''}</span>`
+        + `<span class="dcs-dots"><i class="${shown ? 'is-pic' : ''}"></i><i class="${row.made ? 'is-vid' : ''}"></i></span>${index ? '<span class="dcs-start" data-snd-at="1"></span>' : ''}</div>`; }).join('');
+    const row = rows.find(item => item.id === s.sel), line = /^line\d+$/.test(s.pick || '') ? item.lines?.[Number(s.pick.slice(4))] : null;
+    const info = line ? `<b>${esc(line.text || '')}</b><span class="dcs-soft">${clock(line.from)}.${String(Math.round(line.from % 1 * 10))} – ${clock(line.to)}.${String(Math.round(line.to % 1 * 10))} · ${esc(tr('timelineLineHint'))}</span>`
+      : row ? `<b>${esc(row.node.title || '')}</b><span class="dcs-soft">${clock(row.at)} – ${clock(row.at + row.seconds)} · ${row.seconds.toFixed(1)}${esc(tr('soundSec'))}${row.node.sing ? ' · ' + esc(tr('timelineLip')) : ''}${row.made ? '' : ' · ' + esc(tr('timelineNotMade'))}</span><span class="dcs-grow"></span><button type="button" class="dcs-btn" data-snd="go" data-value="${esc(row.id)}">${ICON.go}${esc(tr('soundShowCard'))}</button><button type="button" class="dcs-btn is-ai" data-snd="ask-cut" data-value="${esc(row.id)}">${ICON.ai}${esc(tr('timelineAskCut'))}</button>`
+      : `<span class="dcs-soft">${esc(tr('timelineSongHint'))}</span>`;
+    const lanes = [['ruler', '', ruler], ['song', song.title || tr('soundMusic'), songLane], ['parts', '', parts], ['lines', tr('timelineLyrics'), lines], ['cuts', tr('soundCuts'), cutsLane]];
+    el.innerHTML = `<div class="dcs-grip" data-snd-grip title="${esc(tr('soundResize'))}"></div>`
+      + `<header class="dcs-head"><div class="dcs-ttl"><b>${esc(tr('timelineTitle'))}</b><span>${esc(tr('timelineMeta', { cuts: rows.length, time: clock(sum), made: done }))}</span></div><span class="dcs-grow"></span>`
+      + `<span class="dcs-seg"><button type="button" data-snd="play" title="${esc(tr('timelineSongPlay'))}"${ctx.media(song) ? '' : ' disabled'}>${s.play ? ICON.stop : ICON.play}</button></span><span class="dcs-time">${clock(s.now || 0)} / ${clock(sum)}</span>`
+      + `<span class="dcs-seg"><button type="button" data-snd="zoom" data-value="out" title="${esc(tr('zoomOut'))}">${ICON.minus}</button><button type="button" data-snd="zoom" data-value="fit" title="${esc(tr('soundFit'))}">${ICON.fit}</button><button type="button" data-snd="zoom" data-value="in" title="${esc(tr('zoomIn'))}">${ICON.plus}</button></span>`
+      + `${clockOf.join ? `<span class="dcs-seg"><button type="button" data-snd="join"${done === rows.length ? ' class="is-primary"' : ` disabled title="${esc(tr('timelineJoinWait', { n: rows.length - done }))}"`}>${ICON.join}${esc(tr(ctx.media(clockOf.join) ? 'soundRejoin' : 'soundJoin'))}</button></span>` : ''}<span class="dcs-seg"><button type="button" data-snd="close" title="${esc(tr('timelineFold'))}">${ICON.down}</button></span></header>`
+      + `<div class="dcs-info">${info}</div>`
+      + `<div class="dcs-body" data-snd-body><div class="dcs-grid">${lanes.map(([key, label, body]) => `<div class="dcs-lab">${esc(label)}</div><div class="dcs-lane is-${key}" style="width:${W}px">${body}${key === 'ruler' ? '' : now}</div>`).join('')}</div></div>`;
+    const body = el.querySelector('[data-snd-body]'); if (body && s.scroll) body.scrollLeft = s.scroll; }
+  // ▶ on a music video: the song from the picked cut (or the start), the made cut's video at its moment in the window.
+  function playSong() { const clockOf = songClock(); if (!clockOf || !ctx.media(clockOf.song)) return; stop(); const { rows } = clockOf, from = rows.find(row => row.id === s.sel)?.at || 0;
+    const view = holder.ownerDocument.createElement('div'); view.className = 'dcs-preview'; view.style.bottom = (holder.getBoundingClientRect().height + 10) + 'px'; holder.parentElement.appendChild(view);
+    const video = holder.ownerDocument.createElement('video'); video.muted = true; video.playsInline = true; view.appendChild(video); const label = holder.ownerDocument.createElement('span'); view.appendChild(label);
+    const audio = new Audio(ctx.media(clockOf.song).url), state = { video, view, audio, timer: 0, shown: null }; s.play = state; audio.currentTime = from; void audio.play().catch(() => { stop(); render(); });
+    const tick = () => { if (s.play !== state) return; s.now = audio.currentTime; const row = rows.find(item => s.now >= item.at && s.now < item.at + item.seconds);
+      if (row && state.shown !== row.id) { state.shown = row.id; s.sel = row.id; label.textContent = row.node.title || ''; const file = ctx.media(row.node);
+        if (file) { view.style.backgroundImage = ''; video.hidden = false; video.src = file.url; video.currentTime = Math.max(0, s.now - row.at + (Number.isInteger(row.node.skip) ? row.node.skip : Number(ctx.result(row.node)?.lead) || 0) / 24); void video.play().catch(() => {}); }
+        else { video.pause(); video.hidden = true; const image = picture(row.node), shown = image && ctx.media(image); view.style.backgroundImage = shown ? `url('${shown.thumb || shown.url}')` : ''; }
+        render(); }
+      for (const mark of holder.querySelectorAll('.dcs-now')) mark.style.left = (s.now * s.pps).toFixed(1) + 'px'; const time = holder.querySelector('.dcs-time'); if (time) time.textContent = `${clock(s.now)} / ${clock(clockOf.sum)}`;
+      if (audio.ended) { stop(); render(); return; } state.timer = setTimeout(tick, 60); };
+    tick(); }
   // ▶: the made cuts one after another, as the film uses them (from its skipped start for its kept length); a cut not made yet
   // shows its picture, or nothing, for its planned length. Shown in a small window above the panel.
   function play() { const card = join(), rows = spans(card, cuts(card)); if (!rows.length) return; stop();
-    const view = holder.ownerDocument.createElement('div'); view.className = 'dcs-preview'; view.style.bottom = (s.height + 10) + 'px'; holder.parentElement.appendChild(view);
+    const view = holder.ownerDocument.createElement('div'); view.className = 'dcs-preview'; view.style.bottom = (holder.getBoundingClientRect().height + 10) + 'px'; holder.parentElement.appendChild(view);
     const video = holder.ownerDocument.createElement('video'); video.playsInline = true; view.appendChild(video); const label = holder.ownerDocument.createElement('span'); view.appendChild(label);
     const state = { video, view, index: 0, timer: 0 }; s.play = state; let started = 0;
     const tick = () => { if (s.play !== state) return; const row = rows[state.index]; if (!row) { stop(); render(); return; }
@@ -146,15 +200,15 @@ export function createSoundPanel(ctx) {
   async function act(name, value) { if (name === 'reopen') return open(); const card = join(), rows = spans(card, cuts(card)), sound = plan(card);
     if (name === 'close') return close();
     if (name === 'go') return ctx.go(value);
-    if (name === 'join') return card && ctx.make(card.id);
+    if (name === 'join') { const target = mvMode() ? songClock()?.join : card; return target && ctx.make(target.id); }
     if (name === 'make') return ctx.make(value);
     if (name === 'ask-air') return ctx.askAi(tr('timelineAskAirText'));
     if (name === 'ask-music') return ctx.askAi(tr('timelineAskMusicText'));
     if (name === 'ask-cut') { const node = ctx.byId(value); return node && ctx.askAi(tr('timelineAskCutText', { name: node.title || '' }), [value]); }
-    if (name === 'unkeep') { const node = ctx.byId(value); if (node) { delete node.keep; ctx.touch(); ctx.paint(); } return render(); }
+    if (name === 'unkeep') { const node = ctx.byId(value); if (node) { ctx.checkpoint?.(); delete node.keep; ctx.touch(); ctx.paint(); } return render(); }
     if (name === 'lay-music' && card && rows.length) { const song = ctx.byId(value), span = song?.cuts ? song.cuts.split('-').map(part => rows.find(row => cutNumber(row.node.title) === Number(part.slice(1)))) : null; s.pick = 'music';
       return save(card, { ...sound, music: { cardId: value, from: (span?.[0] || rows[0]).id, fromAt: 0, to: (span?.[1] || rows.at(-1)).id, fadeIn: 2, fadeOut: 3, start: 0 } }); }
-    if (name === 'play') { if (s.play) { stop(); return render(); } return play(); }
+    if (name === 'play') { if (s.play) { stop(); return render(); } return mvMode() ? playSong() : play(); }
     if (name === 'lanes') { s.lanes = !s.lanes; if (s.lanes && s.height < 380) s.height = 380; else if (!s.lanes && s.height > 300) s.height = 262; try { globalThis.localStorage?.setItem(LANES_KEY, s.lanes ? '1' : '0'); globalThis.localStorage?.setItem(HEIGHT_KEY, String(s.height)); } catch { /* for now */ } render(); return ctx.paint(); }
     if (name === 'levels') { s.levels = !s.levels; return render(); }
     if (name === 'duck' && card) { const { duck, ...rest } = sound; return save(card, duck === false ? rest : { ...rest, duck: false }); }   // (kept the way the canvas keeps it: said only when off)
@@ -172,6 +226,10 @@ export function createSoundPanel(ctx) {
   // one), a bed's ends moved from cut to cut, the panel's height. A press without a drag picks.
   function down(event) { if (event.button !== 0) return; const grip = event.target.closest('[data-snd-grip]');
     if (grip) { s.drag = { kind: 'grip', y: event.clientY, height: s.height }; event.preventDefault(); return; }
+    if (mvMode()) { const clockOf = songClock(); if (!clockOf) return; const lineEl = event.target.closest('[data-snd-line]');
+      if (lineEl) { const index = Number(lineEl.dataset.sndLine), line = clockOf.item.lines[index]; s.pick = 'line' + index; s.sel = null; s.drag = { kind: 'line', index, edge: event.target.dataset.edge || 'm', x: event.clientX, from: line.from, to: line.to, clockOf, moved: false }; event.preventDefault(); render(); return; }
+      const cutEl = event.target.closest('[data-snd-cut]'); if (!cutEl) return; const index = clockOf.rows.findIndex(row => row.id === cutEl.dataset.sndCut), row = clockOf.rows[index]; if (!row) return;
+      s.drag = { kind: event.target.dataset.sndAt && index > 0 ? 'at' : 'pick', row, index, clockOf, x: event.clientX, at: row.at, moved: false }; event.preventDefault(); return; }
     const card = join(), rows = spans(card, cuts(card));
     const cutEl = event.target.closest('[data-snd-cut]'); if (cutEl) { const row = rows[indexOf(rows, cutEl.dataset.sndCut)]; if (!row) return;
       s.drag = { kind: event.target.dataset.sndEnd ? 'end' : 'pick', row, x: event.clientX, use: row.seconds, moved: false }; event.preventDefault(); return; }
@@ -182,7 +240,14 @@ export function createSoundPanel(ctx) {
     if (drag.kind === 'grip') { s.height = Math.max(150, Math.min(Math.round(globalThis.innerHeight * 0.8), drag.height + drag.y - event.clientY)); if (holder) holder.style.height = s.height + 'px'; return; }
     if (Math.abs(event.clientX - drag.x) > 3) drag.moved = true; if (!drag.moved) return; const shift = (event.clientX - drag.x) / s.pps;
     if (drag.kind === 'pick') return;
-    if (drag.kind === 'end') { const node = drag.row.node, most = drag.row.before + drag.row.seconds + drag.row.after - drag.row.before; node.keep = Math.max(MIN, Math.min(most, round(drag.use + shift))); render(); return; }
+    // (A cut's beginning stays two seconds from its neighbours' and goes to a bar line when it is near one; a sung line stays between the lines around it.)
+    if (drag.kind === 'at') { const { rows, item } = drag.clockOf, before = rows[drag.index - 1], after = rows[drag.index + 1], until = after ? after.at : item.seconds;
+      let at = Math.max(before.at + 2, Math.min(until - 2, drag.at + shift)); const bar = (item.bars || []).reduce((best, value) => Math.abs(value - at) < Math.abs(best - at) ? value : best, Infinity); if (Math.abs(bar - at) <= 0.25 && bar > before.at + 2 && bar < until - 2) at = bar;
+      drag.now = Math.round(at * 100) / 100; render(); return; }
+    if (drag.kind === 'line') { const lines = drag.clockOf.item.lines, prev = lines[drag.index - 1], next = lines[drag.index + 1], low = prev ? prev.from + .1 : 0, high = next ? next.to - .1 : drag.clockOf.item.seconds, length = drag.to - drag.from; let from = drag.from, to = drag.to;
+      if (drag.edge === 'm') { from = Math.max(low, Math.min(high - length, drag.from + shift)); to = from + length; } else if (drag.edge === 'l') from = Math.max(low, Math.min(drag.to - .2, drag.from + shift)); else to = Math.max(drag.from + .2, Math.min(high, drag.to + shift));
+      drag.now = { from: Math.round(from * 100) / 100, to: Math.round(to * 100) / 100 }; lines[drag.index] = { ...lines[drag.index], ...drag.now }; render(); return; }
+    if (drag.kind === 'end') { const most = drag.row.seconds + drag.row.after; drag.now = Math.max(MIN, Math.min(most, round(drag.use + shift))); render(); return; }
     const card = join(); if (!card) return; const sound = plan(card), rows = drag.rows, sum = total(rows);
     if (drag.kind === 'music') { let from = drag.span.from, to = drag.span.to; const length = to - from;
       if (drag.edge === 'l') from = Math.min(to - 2, Math.max(0, from + shift)); else if (drag.edge === 'r') to = Math.max(from + 2, Math.min(sum, to + shift)); else { from = Math.max(0, Math.min(sum - length, from + shift)); to = from + length; }
@@ -194,6 +259,12 @@ export function createSoundPanel(ctx) {
     render(); }
   function up() { const drag = s.drag; s.drag = null; if (!drag) return;
     if (drag.kind === 'grip') { try { globalThis.localStorage?.setItem(HEIGHT_KEY, String(s.height)); } catch { /* for now */ } render(); return ctx.paint(); }
+    // A cut that begins elsewhere is as long as the stretch to the next one; so is the cut before it.
+    if (drag.kind === 'at' && drag.moved && drag.now != null) { const { rows, item } = drag.clockOf, before = rows[drag.index - 1], after = rows[drag.index + 1], until = after ? after.at : item.seconds, whole = value => Math.max(2, Math.min(15, Math.ceil(value - .001)));
+      ctx.checkpoint?.(); drag.row.node.at = drag.now; drag.row.node.seconds = whole(until - drag.now); before.node.seconds = whole(drag.now - before.at); ctx.touch(); ctx.paint(); render(); return; }
+    if (drag.kind === 'line') { if (drag.moved && drag.now) void ctx.setLine?.(drag.clockOf.song.id, drag.index, drag.now.from, drag.now.to); render(); return; }
+    if (drag.kind === 'at') drag.kind = 'pick';
+    if (drag.kind === 'end' && drag.moved && drag.now != null) { ctx.checkpoint?.(); drag.row.node.keep = drag.now; ctx.touch(); ctx.paint(); render(); return; }
     if (drag.kind === 'pick' || drag.kind === 'end' && !drag.moved) { s.sel = s.sel === drag.row.id && !drag.moved ? null : drag.row.id; s.pick = null; render(); return; }
     if (drag.moved) { ctx.touch(); ctx.paint(); } render(); }
 
