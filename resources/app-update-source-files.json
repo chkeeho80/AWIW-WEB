@@ -1815,8 +1815,8 @@
     },
     {
       "path": "backend/director-canvas-rulebook.mjs",
-      "sha256": "a33f8ffc5441f1fde14dc66517ee0d8b41ffe1a46f5d3f2de009094e0b950f49",
-      "size": 12919,
+      "sha256": "b2f778e68b866c17fe789d98cc0369fbf016cbb429a672ac74053ddf5ade8dfe",
+      "size": 13707,
       "text": true
     },
     {
@@ -4767,7 +4767,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "4842ef25101636bd228d362b619fd8a5ace2d339809e3cdafba7c4d917bb55fb",
+      "sha256": "3b516ebda2e787aaa0d1edb27a159f06d2b2f9efd70c922ae119b692a6b130e9",
       "size": 820577,
       "text": false
     },
@@ -5240,9 +5240,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/director-canvas-RZWHFKAK.js",
-      "sha256": "1d7949854ef6ab3647d30501adfa65bc3ae7b16b9636dab305c3a980a0846324",
-      "size": 243693,
+      "path": "public/app/chunks/director-canvas-CFOWYCMX.js",
+      "sha256": "edfdd084bf5eb1f9966f0745d8570847900178f5c76efdca4e3742848a111c11",
+      "size": 243711,
       "text": false
     },
     {
@@ -5325,7 +5325,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "12a48e6d22030931a54dfdb79f4d338895558178da29e781c552bca84cf528a7",
+      "sha256": "6abe52605934ac80f3ecaf039ca57948f316e492b01abe8a6d841fffe54aec10",
       "size": 88153,
       "text": false
     },
