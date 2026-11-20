@@ -780,7 +780,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           if (now?.status === 'done') next.results[earlier.id] = { ...now, earlier: true };
           else { delete next.results[earlier.id]; next.nodes = next.nodes.filter(item => item.id !== earlier.id); next.wires = next.wires.filter(wire => wire.from !== earlier.id && wire.to !== earlier.id); for (const group of next.groups) group.nodeIds = group.nodeIds.filter(id => id !== earlier.id); }
           if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); }
-        else if (op.op === 'group') { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => find(index, key).id); if (nodeIds.length < 2) throw step(index, 'a group holds at least two cards.'); const name = words(op.name, 120), same = next.groups.find(row => row.name === name);
+        else if (op.op === 'group') { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => find(index, key).id); if (nodeIds.length < 1) throw step(index, 'a group holds at least one card.'); const name = words(op.name, 120), same = next.groups.find(row => row.name === name);
           // (A group of the name there is already takes the cards in: two boxes of one name were two "장소" on one board.)
           if (same) same.nodeIds = [...new Set([...same.nodeIds, ...nodeIds])]; else next.groups.push({ id: randomUUID(), name, nodeIds }); }
         // What whoever looked at a made card found: fine, or what is off. It stays with what the card made.

@@ -160,7 +160,9 @@ export function readCanvasAiAnswer(raw) {
 // The steps as the canvas takes them. What a changed card said or where it stood is kept, so it can be put back.
 // `risky` names the steps that take something away from the person: those wait for a yes.
 export function guardCanvasAiSteps(answer, { board, picked = [], characters = [], found = new Map(), directing = false, only = null, fresh = null }) {
-  const ops = [], refs = new Set(), changed = [], risky = [], pointed = new Set(picked); let skipped = 0;
+  const ops = [], refs = new Set(), changed = [], risky = [], pointed = new Set(picked), why = []; let skipped = 0;
+  // What was left out is written down, step by step, with why: "skipped 1" alone left no way to tell what it had been.
+  const leave = (step, code, count = 1) => { skipped += count; if (why.length < 20) why.push({ op: short(String(step?.op || ''), 20), ...(step?.kind ? { kind: short(String(step.kind), 20) } : {}), what: short(String(step?.name || step?.title || step?.id || step?.group || step?.cut || ''), 80), code }); };
   // A change asked for on one group ("only": its cards) touches that group alone: a step on any other card is left out,
   // and nothing outside it is made. Cards it adds are new, so they are its own.
   const outside = key => only && typeof key === 'string' && board.nodes.some(row => row.id === key) && !only.has(key);
@@ -168,17 +170,17 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
   const fields = (from, more = []) => Object.fromEntries([...FIELDS, ...more].filter(key => from[key] !== undefined && from[key] !== null).map(key => [key, from[key]]));
   const named = (op, step) => { if (typeof step.ref === 'string' && REF.test(step.ref) && !refs.has(step.ref)) { op.ref = step.ref; refs.add(step.ref); } ops.push(op); };
   for (const step of answer.steps) {
-    if (only && (step.op === 'aside' || step.op === 'group' || [step.id, step.from, step.to].some(outside))) { skipped += 1; continue; }
-    if (step.op === 'add' && step.assetId !== undefined) { const item = found.get(step.assetId); if (!item) { skipped += 1; continue; }
+    if (only && (step.op === 'aside' || step.op === 'group' || [step.id, step.from, step.to].some(outside))) { leave(step, 'outside'); continue; }
+    if (step.op === 'add' && step.assetId !== undefined) { const item = found.get(step.assetId); if (!item) { leave(step, 'noAsset'); continue; }
       named({ op: 'add', kind: item.kind, assetId: item.assetId, title: short(step.title || item.name, 120), ...(item.size ? { size: item.size } : {}), ...(item.kind === 'audio' ? { mode: item.audioKind === 'music' ? 'music' : 'voice' } : {}), ...(known(step.near) ? { near: step.near } : {}) }, step);
     } else if (step.op === 'add' && KINDS.includes(step.kind)) {
       const op = { op: 'add', kind: step.kind, ...fields(step) }, wanted = (Array.isArray(step.from) ? step.from : step.from === undefined ? [] : [step.from]), from = wanted.filter(known).slice(0, 12);
-      skipped += wanted.length - wanted.filter(known).length; // something it was to be made from is not there: said, not passed over
+      if (wanted.length > wanted.filter(known).length) leave(step, 'noSource', wanted.length - wanted.filter(known).length); // something it was to be made from is not there: said, not passed over
       if (from.length) op.from = from; else if (known(step.near)) op.near = step.near;
       // A new person: the card is cast — faces are made on it and the person picks one.
       if (step.kind === 'character' && plain(step.new)) { const brief = cleanCastBrief(step.new);
         named({ op: 'add', kind: 'character', casting: true, title: short(step.title, 120), prompt: short(step.new.description, 2000) || short(step.title, 120), ...(brief ? { brief } : {}), ...(brief?.wear ? { wear: brief.wear } : {}), ...(known(step.near) ? { near: step.near } : {}) }, step); continue; }
-      if (step.kind === 'character') { const person = characters.find(row => row.characterId === step.characterId); if (!person) { skipped += 1; continue; }
+      if (step.kind === 'character') { const person = characters.find(row => row.characterId === step.characterId); if (!person) { leave(step, 'noCharacter'); continue; }
         op.characterId = person.characterId; op.pictures = person.pictures.slice(0, 24); /* every view the character has: which of them a picture takes from is chosen by what it shows (a back view, a bare upper body, the whole figure) */ op.title ||= short(person.name, 120); }
       named(op, step);
     } else if (step.op === 'wire' && known(step.from) && known(step.to)) ops.push({ op: 'wire', from: step.from, to: step.to });
@@ -195,12 +197,13 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
       const node = card(step.id), wanted = fields(step.fields, ['x', 'y']); if (!Object.keys(wanted).length) continue;
       if (node) { changed.push({ id: node.id, was: Object.fromEntries(Object.keys(wanted).map(key => [key, node[key] ?? null])) }); if (!pointed.has(node.id) && !directing) risky.push({ op: 'set', title: title(node.id) }); }
       ops.push({ op: 'set', id: step.id, fields: wanted });
-    } else if (step.op === 'group' && Array.isArray(step.ids) && step.ids.filter(known).length >= 2) ops.push({ op: 'group', name: short(step.name, 120), ids: step.ids.filter(known) });
-    else skipped += 1;
+    } // (A group of one card is a group too: the layout makes them — a single saved place — and the AI asking for one was left out.)
+    else if (step.op === 'group' && Array.isArray(step.ids) && step.ids.filter(known).length >= 1) ops.push({ op: 'group', name: short(step.name, 120), ids: step.ids.filter(known) });
+    else leave(step, step.op === 'group' ? 'emptyGroup' : ['set', 'take', 'remove', 'line', 'wire', 'unwire'].includes(step.op) ? 'unknownCard' : 'unknown');
   }
   // What was found on looking at made cards is written onto them before anything is made again.
   const checks = (answer.check || []).filter(row => card(row.id) && board.results?.[row.id]?.status === 'done'); ops.unshift(...checks.map(row => ({ op: 'check', id: row.id, ok: row.ok, note: row.note, ...(row.sees ? { sees: row.sees } : {}), ...(row.overrule ? { overrule: row.overrule } : {}) })));
-  return { ops, changed, risky, skipped, checks, redo: [...new Set(answer.redo || [])].filter(key => card(key) && board.results?.[key] && !outside(key)), lipsync: [...new Set(answer.lipsync || [])].filter(key => card(key)?.kind === 'video' && board.results?.[key]?.status === 'done'), see: [...new Set(answer.see || [])].filter(key => card(key) && board.results?.[key]?.status === 'done'), make: answer.make.filter(known).filter(key => !outside(key)), offer: [...new Set(answer.offer)].filter(key => found.has(key)).map(key => { const item = found.get(key); return { assetId: item.assetId, name: item.name || '', kind: item.kind }; }) };
+  return { ops, changed, risky, skipped, why, checks, redo: [...new Set(answer.redo || [])].filter(key => card(key) && board.results?.[key] && !outside(key)), lipsync: [...new Set(answer.lipsync || [])].filter(key => card(key)?.kind === 'video' && board.results?.[key]?.status === 'done'), see: [...new Set(answer.see || [])].filter(key => card(key) && board.results?.[key]?.status === 'done'), make: answer.make.filter(known).filter(key => !outside(key)), offer: [...new Set(answer.offer)].filter(key => found.has(key)).map(key => { const item = found.get(key); return { assetId: item.assetId, name: item.name || '', kind: item.kind }; }) };
 }
 
 const PNG = bytes => bytes.length >= 24 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
@@ -219,7 +222,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     const found = entry.activity.find(item => item.id === row.id), next = { id: String(row.id || '').slice(0, 80), label: String(row.label || '').slice(0, 160), ...(row.detail ? { detail: String(row.detail).slice(0, 160) } : {}), status: String(row.status || ''), at: found?.at || now() };
     if (found) Object.assign(found, next); else { entry.activity.push(next); if (entry.activity.length > 30) entry.activity.shift(); } };
   const open = entry => ({ id: entry.id, at: entry.at, text: entry.text, cardIds: entry.cardIds, provider: entry.provider, model: entry.model, reasoning: entry.reasoning, status: entry.status,
-    ...(entry.preset ? { preset: entry.preset } : {}), say: entry.say, added: entry.added, made: entry.made, ...(entry.kept ? { kept: entry.kept } : {}), changed: entry.changed, offer: entry.offer, wants: entry.wants, skipped: entry.skipped, saw: entry.saw, looked: entry.looked, found: entry.found, searched: entry.searched, ...(entry.trouble ? { trouble: entry.trouble } : {}), ...(entry.activity?.length ? { activity: entry.activity } : {}), ...(entry.written ? { written: entry.written, wroteAt: entry.wroteAt } : {}), error: entry.error, took: entry.took,
+    ...(entry.preset ? { preset: entry.preset } : {}), say: entry.say, added: entry.added, made: entry.made, ...(entry.kept ? { kept: entry.kept } : {}), changed: entry.changed, offer: entry.offer, wants: entry.wants, skipped: entry.skipped, ...(entry.why?.length ? { why: entry.why } : {}), saw: entry.saw, looked: entry.looked, found: entry.found, searched: entry.searched, ...(entry.trouble ? { trouble: entry.trouble } : {}), ...(entry.activity?.length ? { activity: entry.activity } : {}), ...(entry.written ? { written: entry.written, wroteAt: entry.wroteAt } : {}), error: entry.error, took: entry.took,
     ...(entry.rounds > 1 || entry.checks.length || entry.fixed.length ? { rounds: entry.rounds, checks: entry.checks, fixed: entry.fixed } : {}), ...(entry.watching.length ? { watching: entry.watching } : {}), ...(entry.stuck?.length ? { stuck: entry.stuck } : {}) });
   const past = board => Array.isArray(board.asks) ? board.asks : [];
   const running = id => [...live.values()].filter(entry => entry.boardId === id).map(open);
@@ -399,7 +402,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
           more += `\n\nYour previous answer was: ${JSON.stringify(answer)}\nThe canvas refused it and changed nothing: ${error.message} Answer again with the whole corrected JSON, without "look".`;
           answer = await think(); plan = guardCanvasAiSteps(answer, { board: owned(id), picked: own, characters, found, directing: round > 0 || Boolean(owned(id).preset), only: entry.only ? new Set([...entry.only, ...done.added]) : null }); if (plan.risky.length) throw error; entry.say = answer.say; if (!round) entry.offer = plan.offer; }
       }
-      entry.added.push(...done.added); entry.changed.push(...plan.changed); entry.skipped += plan.skipped;
+      entry.added.push(...done.added); entry.changed.push(...plan.changed); entry.skipped += plan.skipped; entry.why = [...(entry.why || []), ...plan.why].slice(0, 20);
       // What a preset can count is counted again whenever a request has touched the cuts: what does not fit is said, and put right before anything is made.
       const count = CANVAS_PRESETS[owned(id).preset?.id]?.count, touches = op => ['remove', 'wire', 'unwire'].includes(op.op) || op.op === 'add' && op.kind === 'video' || op.op === 'set' && plain(op.fields) && ['at', 'sing', 'seconds'].some(key => op.fields[key] !== undefined);
       for (let tries = 0; count && tries < 2 && plan.ops.some(touches); tries += 1) { const problems = count(owned(id)); if (!problems.length) break;
@@ -412,7 +415,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
           const yes = await new Promise(resolve => { entry.decide = resolve; entry.controller.signal.addEventListener('abort', () => resolve(false), { once: true }); });
           entry.decide = null; entry.wants = []; entry.status = 'thinking'; if (!yes) break; }
         let put = { refs: {}, added: [] }; try { if (fix.ops.length) put = await apply(id, { ops: fix.ops }); } catch (error) { if (error?.code !== 'canvas_step_refused') throw error; break; }
-        done = { refs: { ...done.refs, ...put.refs }, added: [...done.added, ...put.added] }; entry.added.push(...put.added); entry.changed.push(...fix.changed); entry.skipped += fix.skipped;
+        done = { refs: { ...done.refs, ...put.refs }, added: [...done.added, ...put.added] }; entry.added.push(...put.added); entry.changed.push(...fix.changed); entry.skipped += fix.skipped; entry.why = [...(entry.why || []), ...fix.why].slice(0, 20);
         if (next.fixed?.length) entry.fixed = [...new Set([...entry.fixed, ...next.fixed])].slice(0, 12);
         answer = next; plan = { ...fix, ops: [...plan.ops, ...fix.ops] }; entry.say = next.say; }
       // A canvas laid out by a preset remembers which, so that whoever goes on with it is told its rules again.
