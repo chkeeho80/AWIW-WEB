@@ -842,8 +842,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // (A canvas that is also in the list, or in the trash a second time, keeps what it made: only this copy of it goes.)
     const prompts = twin || !plain(board) ? [] : [...new Set([...Object.values(board.results || {}).map(result => result?.promptId), ...(Array.isArray(board.made) ? board.made : [])])].filter(promptId => typeof promptId === 'string' && promptId && !standing.has(promptId));
     const lists = prompts.length && typeof assetsOf === 'function' ? await assetsOf(board.environmentId, prompts) : prompts.map(() => []);
-    for (const assetId of prompts.length && typeof usedAssets === 'function' ? await usedAssets() : []) held.add(assetId);
-    const all = [...new Set(lists.flatMap(list => (list || []).map(item => item.assetId)))], files = all.filter(assetId => !held.has(assetId)), own = twin || !plain(board.files) ? 0 : Object.keys(board.files).length;
+    // (With the library items it took in as its own: those a character still uses stay.)
+    const taken = twin || !Array.isArray(board?.madeAssets) ? [] : board.madeAssets.filter(assetId => typeof assetId === 'string' && ID.test(assetId));
+    for (const assetId of (prompts.length || taken.length) && typeof usedAssets === 'function' ? await usedAssets() : []) held.add(assetId);
+    const all = [...new Set([...lists.flatMap(list => (list || []).map(item => item.assetId)), ...taken])], files = all.filter(assetId => !held.has(assetId)), own = twin || !plain(board.files) ? 0 : Object.keys(board.files).length;
     const found = { files: files.length, left: all.length - files.length, own };
     if (confirm !== true) return { found };
     if (files.length && typeof recycleAssets !== 'function') throw fail(503, 'Files cannot be sent to the Recycle Bin from the canvas here.');
@@ -1027,6 +1029,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   async function placeWork(body) { if (!plain(body)) throw fail(400, 'Say what to do.');
     if (body.do === 'use') { const ids = (Array.isArray(body.assetIds) ? body.assetIds : []).filter(value => ID.test(String(value || ''))).slice(0, 64); if (!ids.length) return { boards: 0 };
       return { boards: [...boards.values()].filter(board => { const text = JSON.stringify([board.nodes, board.results]); return ids.some(value => text.includes(value)); }).length }; }
+    // Library items made on the side before a canvas wrote such work down, taken in by a canvas so the library stops listing them.
+    if (body.do === 'own') { const ids = [...new Set((Array.isArray(body.assetIds) ? body.assetIds : []).map(String).filter(value => ID.test(value)))].slice(0, 500), id = String(body.boardId || '');
+      if (!ids.length || !boards.has(id)) throw fail(400, 'Say which canvas takes which library items.');
+      await update(id, next => { next.madeAssets = [...new Set([...(next.madeAssets || []), ...ids])].slice(-20000); }); forgetAssets?.(); return { owned: ids.length }; }
     if (typeof ai?.characters !== 'function' || !imageEdit?.generate) throw fail(503, 'Places cannot be made over here.');
     const person = (await ai.characters()).find(item => item.characterId === String(body.characterId || '')), place = person?.places?.find(item => item.id === String(body.placeId || '')); if (!place) throw fail(404, 'That place is not there.');
     const latest = [...boards.values()].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0], environmentId = typeof body.environmentId === 'string' && body.environmentId ? body.environmentId : latest?.environmentId;
@@ -1078,15 +1084,17 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     const prompts = [...new Set([...earlier.map(row => row.promptId), ...(board.made || [])])].filter(promptId => !standing.has(promptId));
     const lists = prompts.length && typeof assetsOf === 'function' ? await assetsOf(board.environmentId, prompts) : prompts.map(() => []);
     for (const assetId of typeof usedAssets === 'function' ? await usedAssets() : []) held.add(assetId);
-    const rows = prompts.map((promptId, at) => ({ promptId, assets: (lists[at] || []).map(item => item.assetId) })), free = rows.filter(row => !row.assets.some(assetId => held.has(assetId)));
-    const freed = new Set(free.map(row => row.promptId)), files = [...new Set(free.flatMap(row => row.assets))], found = { cards: earlier.filter(row => freed.has(row.promptId)).length, files: files.length, left: rows.length - free.length };
+    // (The library items it took in as its own go the same way, one by one: those used anywhere stay, out of the library.)
+    const taken = (board.madeAssets || []).filter(assetId => typeof assetId === 'string' && ID.test(assetId)).map(assetId => ({ promptId: '', taken: assetId, assets: [assetId] }));
+    const rows = [...prompts.map((promptId, at) => ({ promptId, assets: (lists[at] || []).map(item => item.assetId) })), ...taken], free = rows.filter(row => !row.assets.some(assetId => held.has(assetId)));
+    const freed = new Set(free.filter(row => !row.taken).map(row => row.promptId)), files = [...new Set(free.flatMap(row => row.assets))], found = { cards: earlier.filter(row => freed.has(row.promptId)).length, files: files.length, left: rows.length - free.length };
     if (body?.confirm !== true) return { found };
     if (typeof recycleAssets !== 'function') throw fail(503, 'Files cannot be sent to the Recycle Bin from the canvas here.');
-    const gone = new Set(files.length ? await recycleAssets(files) : []), cleared = new Set(free.filter(row => row.assets.every(assetId => gone.has(assetId))).map(row => row.promptId)); let cards = 0;
+    const gone = new Set(files.length ? await recycleAssets(files) : []), cleared = new Set(free.filter(row => !row.taken && row.assets.every(assetId => gone.has(assetId))).map(row => row.promptId)); let cards = 0;
     await update(id, next => { const drop = new Set(next.nodes.filter(node => { const result = next.results[node.id]; return result?.earlier && result.status === 'done' && cleared.has(result.promptId); }).map(node => node.id)); cards = drop.size;
       next.nodes = next.nodes.filter(node => !drop.has(node.id)); next.wires = next.wires.filter(wire => !drop.has(wire.from) && !drop.has(wire.to));
       next.groups = next.groups.map(group => ({ ...group, nodeIds: group.nodeIds.filter(key => !drop.has(key)) })).filter(group => group.nodeIds.length);
-      for (const key of drop) delete next.results[key]; if (next.made) next.made = next.made.filter(promptId => !cleared.has(promptId)); if (drop.size) next.layoutRevision += 1; });
+      for (const key of drop) delete next.results[key]; if (next.made) next.made = next.made.filter(promptId => !cleared.has(promptId)); if (next.madeAssets) next.madeAssets = next.madeAssets.filter(assetId => !gone.has(assetId)); if (drop.size) next.layoutRevision += 1; });
     forgetAssets?.(); return { found, cleared: { cards, files: gone.size } }; }
   // A line of a song is put where it is sung — by hand (dragged along the song) or by an AI: the same step either way.
   // The lines beside it give way: none begins before the one before it, and none runs into the next.
@@ -1613,7 +1621,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         slowTried = true; await Promise.resolve(videoCancel?.(env, promptId)).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); VIDEO_LAST_MODEL.delete(env);
         if (typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env)).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); await Promise.resolve(releaseMemory(env)).catch(() => {}); }
         take -= 1; continue; }
-      const index = fileIndex(done, /\.(mp4|webm|mov)$/i);
+      // The engine can say it finished a moment before its video is listed (민준's angle video was written a second before the
+      // canvas gave up on it): it is read again a few times before the take counts as failed.
+      let index = fileIndex(done, /\.(mp4|webm|mov)$/i);
+      for (let look = 0; index < 0 && look < 5 && !job.controller.signal.aborted; look += 1) { await delay(Math.max(1000, pollMs)); const again = await videoJob(env, promptId).catch(() => null); if (again) { done = again; index = fileIndex(done, /\.(mp4|webm|mov)$/i); } }
       // What ran and how fast, kept with the take: which model, how many steps, how long the sampler took a step.
       const sampled = Number(done?.timings?.phaseDurationsMs?.sampling) || 0, steps = Number(done?.settings?.steps) || 0, frames = Number(done?.settings?.frames) || 0;
       const perStep = sampled && steps ? sampled / steps : 0, perFrameStepMs = perStep && frames ? Math.round(perStep / frames * 1000) / 1000 : 0, wasSlow = Boolean(usual && perFrameStepMs > VIDEO_SLOW * usual);
@@ -1897,7 +1908,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       try { for (let tries = 0; ; tries += 1) { try { await make(active); break; }
           catch (error) { if (!ENGINE_STARTING.test(error?.message || '') || Date.now() - born > 6 * 60000 || tries >= 16 || active.controller.signal.aborted || closed) throw error;
             try { await delay(Math.min(15000, pollMs * 10), undefined, { signal: active.controller.signal }); } catch { throw fail(499, 'Stopped.', 'canvas_stopped'); } } } }
-      catch (error) { if (error?.code === 'canvas_requeue' && !closed) queue.push({ ...job, requeued: (job.requeued || 0) + 1 }); else if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, job); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
+      catch (error) { if (error?.code === 'canvas_requeue' && !closed) queue.push({ ...job, made: active.made, requeued: (job.requeued || 0) + 1 }); else if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, active); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
       finally { active = null; }
     }
   }
