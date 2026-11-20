@@ -86,6 +86,20 @@ export const canvasMeasuredFault = result => { const drifted = result?.cut !== t
 export const canvasHeads = heads => { if (!Array.isArray(heads) || !heads.length || heads.length > 4) return null; const rows = heads.map(row => ({ name: String(row?.name || '').slice(0, 60), box: Array.isArray(row?.box) ? row.box.map(Number) : [] })).filter(row => row.box.length === 4 && row.box.every(value => Number.isFinite(value) && value >= 0 && value <= 1) && row.box[2] > 0 && row.box[3] > 0); return rows.length === heads.length ? rows : null; };
 // What a group holds, as one short fingerprint: its cards' words and what each made. A group the person approved stays
 // approved while this is the same; any change to its cards (a line rewritten, a picture made again) asks for approval again.
+// An earlier take is named after the card it was a take of — "어깨 너머 · 카페 앞 · 이전 2" — not left untitled ("Picture"): three
+// takes of one card side by side could not be told apart. Numbered from the oldest; a new take gets the next number.
+export function nameEarlierTakes(board) {
+  const results = board.results || {}, nodes = board.nodes || [], korean = /[가-힣]/.test(board.name || '') || nodes.some(row => /[가-힣]/.test(row.title || ''));
+  const untitled = nodes.filter(row => results[row.id]?.earlier && !String(row.title || '').trim()).sort((a, b) => String(results[a.id].at || '').localeCompare(String(results[b.id].at || '')));
+  if (!untitled.length) return;
+  const fed = id => (board.wires || []).filter(wire => wire.to === id).map(wire => wire.from).sort().join(' '), groupOf = id => (board.groups || []).find(group => group.nodeIds.includes(id));
+  for (const take of untitled) {
+    const mains = nodes.filter(row => row.id !== take.id && row.kind === take.kind && !results[row.id]?.earlier && String(row.title || '').trim() && (row.mode || '') === (take.mode || '') && (row.at ?? null) === (take.at ?? null));
+    const far = row => Math.hypot(row.x - take.x, row.y - take.y), near = list => list.sort((a, b) => (groupOf(a.id) === groupOf(take.id) ? 0 : 1) - (groupOf(b.id) === groupOf(take.id) ? 0 : 1) || far(a) - far(b))[0];
+    const main = near(mains.filter(row => fed(row.id) === fed(take.id))) || near(mains.filter(row => groupOf(take.id) && groupOf(row.id) === groupOf(take.id))); if (!main) continue;
+    const stem = `${String(main.title).trim()} · ${korean ? '이전' : 'earlier'} `, used = nodes.filter(row => String(row.title || '').startsWith(stem)).map(row => Number(String(row.title).slice(stem.length))).filter(Number.isFinite);
+    take.title = (stem + ((used.length ? Math.max(...used) : 0) + 1)).slice(0, 120); }
+}
 export const canvasGroupKey = (board, group) => createHash('sha256').update(JSON.stringify((group?.nodeIds || []).map(id => { const node = board.nodes.find(row => row.id === id), made = board.results?.[id];
   return node ? [id, node.title || '', node.text || '', node.prompt || '', made?.status === 'done' ? made.fileId || `${made.promptId}:${made.index}` : ''] : [id]; }))).digest('hex').slice(0, 24);
 export const canvasCutBox = cut => { if (!cut || typeof cut !== 'object') return null; const [x, y, w, h] = ['x', 'y', 'w', 'h'].map(key => Number(cut[key])); return [x, y, w, h].every(Number.isFinite) && x >= 0 && y >= 0 && w > 0.05 && h > 0.05 && x + w <= 1.001 && y + h <= 1.001 ? { x, y, w, h } : null; };
@@ -726,7 +740,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   // change to the canvas: it keeps its "last changed", so opening one does not move it to the top of the list.)
   const canonical = value => JSON.stringify(value, (key, item) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).filter(([, part]) => part !== undefined).sort(([x], [y]) => x.localeCompare(y))) : item);
   const sameBut = (one, two) => canonical({ ...one, revision: 0, updatedAt: '', layoutRevision: 0, nodes: one.nodes.map(({ mh, ...node }) => node) }) === canonical({ ...two, revision: 0, updatedAt: '', layoutRevision: 0, nodes: two.nodes.map(({ mh, ...node }) => node) });
-  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const before = owned(id), next = clone(before); await change(next); canvasFaceSmall(next); for (const group of [...(next.groups || []), ...Object.values(plain(next.stages) ? next.stages : {}).map(approved => ({ nodeIds: approved.nodeIds || [], approved }))]) if (group.approved) { if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = change.quiet === true || sameBut(before, next) ? before.updatedAt : stamp(); await persist(next); boards.set(id, next); return next; });
+  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const before = owned(id), next = clone(before); await change(next); canvasFaceSmall(next); nameEarlierTakes(next); for (const group of [...(next.groups || []), ...Object.values(plain(next.stages) ? next.stages : {}).map(approved => ({ nodeIds: approved.nodeIds || [], approved }))]) if (group.approved) { if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = change.quiet === true || sameBut(before, next) ? before.updatedAt : stamp(); await persist(next); boards.set(id, next); return next; });
     locks.set(id, run); return run; };
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
