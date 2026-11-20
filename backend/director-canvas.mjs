@@ -18,7 +18,7 @@ import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canva
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
-import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides } from './director-canvas-angles.mjs';
+import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides, turnedScore, FRONT_FLOOR } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
 import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
@@ -271,7 +271,7 @@ export function canvasPlaceLine(song, index, from, to) { const line = Number.isI
 // The bars a score is read by: a turned face (judged against its angle) by the lower bars measured for turned faces.
 const faceBarSaid = face => { const angles = Array.isArray(face?.people) ? face.people.map(row => row.angle) : [face?.angle], bar = faceBar(Math.max(...angles.map(angle => Math.abs(Number(angle) || 0)))); return `${bar.good}+ surely the same person, ${bar.fine}–${bar.good} look closely, under ${bar.fine} drifted: make it again`; };
 const faceAgainst = face => { const rows = Array.isArray(face?.people) ? face.people.filter(row => Number.isFinite(row.angle)) : Number.isFinite(face?.angle) ? [face] : [];
-  return rows.length ? `face turned the same way (${rows.map(row => `${row.name ? row.name + ': ' : ''}${Math.abs(row.angle)}° toward the ${row.angle < 0 ? 'left' : 'right'} of the picture, against the front face ${row.front}`).join('; ')}) — a turned face is judged at its own angle, so do not turn it to the camera to raise the score` : 'representative face'; };
+  return rows.length ? `face turned the same way (${rows.map(row => `${row.name ? row.name + ': ' : ''}${Math.abs(row.angle)}° toward the ${row.angle < 0 ? 'left' : 'right'} of the picture, against its angle ${row.byAngle ?? row.score}, against the front face ${row.front}`).join('; ')}) — a turned face is judged at its own angle, so do not turn it to the camera to raise the score; but under ${FRONT_FLOOR} against the front face it is a different person whatever the angle score, and the score shown is that lower one` : 'representative face'; };
 export function canvasMedia(board, row) {
   const result = board.results?.[row.id];
   if (result?.status === 'done') return result.fileId ? { kind: result.kind, fileId: result.fileId, key: result.fileId } : { kind: result.kind, promptId: result.promptId, index: result.index, key: `${result.promptId}:${result.index}` };
@@ -1446,7 +1446,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         const found = await placeTwo(bytes, two.map(person => person.characterId), faceScoreImages, sidesTold(prompt, two.map(person => person.name)));
         if (found) for (const [at, spot] of found.people.entries()) { const row = angleFor(at, spot); if (!row) continue;
           const scored = await faceScoreImages(two[at].characterId, [{ id: 'turned', buffer: await cutBox(bytes, spot.box) }], { anchor: await readFile(join(angleFolder(two[at].characterId), row.file)) }).catch(() => null), item = scored?.items?.[0];
-          if (item?.status === 'ready' && Number.isFinite(item.score)) Object.assign(spot, { front: spot.score, score: Math.round(item.score * 100) / 100, angle: row.target }); }
+          if (item?.status === 'ready' && Number.isFinite(item.score)) Object.assign(spot, { front: spot.score, byAngle: Math.round(item.score * 100) / 100, score: turnedScore(item.score, spot.score), angle: row.target }); }
         return { bytes, found }; };
       let seen = await look(); const tried = [];
       const turns = [0, 0];
@@ -1467,7 +1467,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         seen = after; }
       if (seen?.found) { const sides = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side })), was = at_(), then = await detail(was, sides).catch(() => was);
         if (then !== was) { if (then.fileId) fileId = then.fileId; else { fileId = null; promptId = then.promptId; index = then.index; } const again = await look(); if (again?.found) seen = again; } }
-      if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score, ...(Number.isFinite(row.angle) ? { angle: row.angle, front: row.front } : {}) })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(tried.length ? { tried } : {}) }; }
+      if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score, ...(Number.isFinite(row.angle) ? { angle: row.angle, front: row.front, byAngle: row.byAngle } : {}) })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(tried.length ? { tried } : {}) }; }
     } catch (error) { if (job.controller.signal.aborted) throw error; }
     if (!(people.length === 2 && two.length === 2) && people.filter(person => person.characterId).length === 1) { const was = at_(), then = await detail(was).catch(() => was); if (then !== was && then.fileId) fileId = then.fileId; }
     return { kind: 'image', ...(fileId ? { fileId } : { promptId, index }), ...(face ? { face } : {}), ...(drawn.length ? { drawnFrom: drawn } : {}), ...(joins.length ? { joins } : {}), ...(detailed.length ? { detailed } : {}) };
@@ -1969,7 +1969,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // A face turned away is held against the person turned the same way (their angle set), not against their front face.
     const set = face && Number.isFinite(face.score) && Math.abs(row.turn ?? 0) >= ANGLE_FROM ? await anglesOf(characterId) : null, angle = set?.pictures?.length ? nearestAngle(set.pictures, row.turn) : null;
     if (angle) { const turned = (await faceScoreImages(characterId, [{ id: nodeId, buffer: bytes }], { anchor: await readFile(join(angleFolder(characterId), angle.file)) }).catch(() => null))?.items?.[0];
-      if (turned?.status === 'ready' && Number.isFinite(turned.score)) face = { ...face, front: face.score, score: Math.round(turned.score * 100) / 100, angle: angle.target }; }
+      if (turned?.status === 'ready' && Number.isFinite(turned.score)) face = { ...face, front: face.score, byAngle: Math.round(turned.score * 100) / 100, score: turnedScore(turned.score, face.score), angle: angle.target }; }
     // How large each face is, as a part of the picture's height, held against the shot plan's size for this card ("faceSize").
     const sizes = Array.isArray(row?.size) && Array.isArray(row?.faces) ? facesOf(row.faces).slice(0, 3).map(one => Math.round(one.h / row.size[1] * 1000) / 1000) : null, target = Number(board.nodes.find(one => one.id === nodeId)?.faceSize) || 0;
     const small = sizes?.length && target && Math.min(...sizes) < target * 0.75 ? { target, got: Math.min(...sizes) } : null;

@@ -84,4 +84,8 @@ export function expectedTurn(words, name, side = null, others = false, names = [
 // 0.55–0.65 at about thirty degrees, 0.45–0.65 from forty-five degrees on; the other of the two, at the same angles,
 // 0.60–0.62 facing the camera and 0.22–0.49 turned. So a turned face is not held to the front face's bar, and the front
 // bar is above where another man already scores. "good": surely them; "fine": them, look closely below "good".
+// A turned face must still be the same person when held against the front face: under this, its angle score does not count
+// and the lower of the two is the score, so the face-fix pass and the AI see it as drifted.
+export const FRONT_FLOOR = 0.45;
+export const turnedScore = (byAngle, front) => Math.round((Number.isFinite(front) && front < FRONT_FLOOR ? Math.min(byAngle, front) : byAngle) * 100) / 100;
 export const faceBar = angle => { const turned = Math.abs(Number(angle) || 0); return turned >= 40 ? { good: 0.55, fine: 0.45 } : turned >= 20 ? { good: 0.65, fine: 0.55 } : { good: 0.75, fine: 0.65 }; };
