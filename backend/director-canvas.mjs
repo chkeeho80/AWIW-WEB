@@ -804,6 +804,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         // card under a remade card is a copy of it as it was when it was made again, so its words are already the later ones.)
         // (A take made again is not always the better one: a remake that fixed a strap flickered where the first take was clean.)
         else if (op.op === 'line') placeLine(next, find(index, op.id).id, op.index, Number(op.from), Number(op.to), message => step(index, message));
+        // A file of the canvas put back as what a card made (one it made before, whose card lost it): only into a card that holds
+        // nothing made now, so nothing is overwritten; the person chose it.
+        else if (op.op === 'file') { const node = find(index, op.id), now = next.results[node.id]; if (node.kind !== 'image' || !next.files?.[op.fileId] || !/^image\//.test(next.files[op.fileId].mime || '')) throw step(index, 'that is not a picture file of this canvas.');
+          if (now?.status === 'done' || ['queued', 'running'].includes(now?.status)) throw step(index, 'that card holds something made; take it back as an earlier take instead.');
+          next.results[node.id] = { status: 'done', kind: 'image', fileId: op.fileId, check: { ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 예전 파일로 되돌림.' : 'Put back by the person from an earlier file.'), 300), by: 'person', at: stamp() }, at: stamp() }; }
         // The person passes a made card as it is (after a request stopped on it): in use, whatever was measured or judged of it.
         else if (op.op === 'pass') { const node = find(index, op.id), result = next.results[node.id]; if (result?.status !== 'done' || result.earlier) throw step(index, 'that card has nothing made to pass.');
           result.check = { ...(result.check?.sees ? { sees: result.check.sees } : {}), ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 확인하고 그대로 씀.' : 'Passed by the person as it is.'), 300), by: 'person', at: stamp() }; }
@@ -2008,7 +2013,9 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     let again = 0;
     if (body.again === true && ['done', 'failed'].includes(owned(id).results[nodeId]?.status)) { await update(id, next => { const node = next.nodes.find(row => row.id === nodeId), old = next.results[nodeId]; again = (old.again || 0) + 1;
         // Cut again because what it is cut from changed: the old cut shows a picture that is gone, so it is not kept.
-        if (old.status === 'done' && body.recut !== true) { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const copy = { ...clone(node), id: randomUUID(), title: '' };
+        // (Unless something was made from it: then the cut it was is kept as an earlier take, as any other card's — a video made
+        // from it shows it, and a remake stopped half-way must not leave that video with nothing behind it.)
+        if (old.status === 'done' && (body.recut !== true || next.wires.some(wire => wire.from === node.id))) { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const copy = { ...clone(node), id: randomUUID(), title: '' };
           delete copy.fileId; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
           for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
           const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
