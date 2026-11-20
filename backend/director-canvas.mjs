@@ -803,10 +803,17 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item);
       const ref = like.kind === 'video' ? (op.at === 'first' ? (await fromVideo(board, from, 'first.png', async (ffmpeg, input, output) => { const got = await framesAt(ffmpeg, input, dirname(output), [0]); await writeFile(output, got[0].bytes); })).bytes : await lastOf(board, from)) : from.assetId ? await readAsset(from.assetId) : await bytesOf(board, from);
       const stats = async buffer => (await sharp(buffer).removeAlpha().stats()).channels.slice(0, 3), mine = await stats(bytes), theirs = await stats(ref), strength = Number.isFinite(op.strength) ? Math.max(0.2, Math.min(1, op.strength)) : 1;
-      const gain = mine.map((row, channel) => 1 + strength * (Math.max(0.75, Math.min(1.33, theirs[channel].stdev / Math.max(1, row.stdev))) - 1));
-      const offset = mine.map((row, channel) => strength * (theirs[channel].mean - row.mean * (1 + (gain[channel] - 1) / strength)));
+      // By default only the balance of the colours is taken (how much red, green and blue there is against the whole), and the
+      // picture keeps its own brightness and contrast: matched whole to the last moment of C3 — a bright sky and a face close —
+      // the dark gate of C4 came out darker and dull. "full" takes brightness and contrast as well, for two views of one place.
+      const lum = rows => (rows[0].mean + rows[1].mean + rows[2].mean) / 3, full = op.mode === 'full';
+      const gain = full ? mine.map((row, channel) => 1 + strength * (Math.max(0.75, Math.min(1.33, theirs[channel].stdev / Math.max(1, row.stdev))) - 1))
+        : mine.map((row, channel) => 1 + strength * (Math.max(0.85, Math.min(1.18, (theirs[channel].mean / Math.max(1, lum(theirs))) / (Math.max(1, row.mean) / Math.max(1, lum(mine))))) - 1));
+      const offset = full ? mine.map((row, channel) => strength * (theirs[channel].mean - row.mean * (1 + (gain[channel] - 1) / strength))) : [0, 0, 0];
+      // (A balance that would brighten or darken the whole is brought back to the picture's own brightness.)
+      if (!full) { const before = lum(mine), after = (mine[0].mean * gain[0] + mine[1].mean * gain[1] + mine[2].mean * gain[2]) / 3, keep = before / Math.max(1, after); for (const channel of [0, 1, 2]) gain[channel] *= keep; }
       const out = await sharp(bytes).removeAlpha().linear(gain, offset).png().toBuffer(), saved = await keepFile(id, out, 'image/png', `${node.title || 'Picture'}.png`);
-      toned.set(index, { fileId: saved.fileId, fix: { like: like.title || like.id, gain: gain.map(value => Math.round(value * 1000) / 1000), offset: offset.map(value => Math.round(value * 10) / 10) } }); }
+      toned.set(index, { fileId: saved.fileId, fix: { like: like.title || like.id, mode: full ? 'full' : 'balance', gain: gain.map(value => Math.round(value * 1000) / 1000), offset: offset.map(value => Math.round(value * 10) / 10) } }); }
     const refs = {}, added = [], spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null;
     // (Laying the cards out again after the screen measured them — asked by itself, "quiet" — is not a change to the canvas.)
     const quiet = body.quiet === true && body.ops.every(op => op.op === 'arrange');
