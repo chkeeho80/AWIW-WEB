@@ -495,9 +495,16 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 /* The film's timeline: a panel fixed to the bottom of the canvas, worked in while the film is made. */
 .dc-sound { position:absolute; z-index:7; left:0; right:0; bottom:0; display:flex; flex-direction:column; min-height:150px; border-top:1px solid var(--dc-line); background:color-mix(in srgb, var(--dc-panel) 97%, transparent); backdrop-filter:blur(8px); box-shadow:0 -12px 30px rgb(0 0 0 / .35); }
 .dc-sound[hidden] { display:none; }
-.dc-sound.is-tab { left:50%; right:auto; transform:translateX(-50%); min-height:0; border:1px solid var(--dc-line); border-bottom:0; border-radius:12px 12px 0 0; }
-.dcs-tab { display:flex; align-items:center; gap:6px; height:32px; padding:0 16px; border:0; background:none; color:var(--dc-ink); font:inherit; font-size:12px; cursor:pointer; white-space:nowrap; }
-.dcs-tab:hover { color:var(--dc-accent); }
+.dc-sound.is-tab { left:50%; right:auto; bottom:10px; transform:translateX(-50%); min-height:0; border:1px solid color-mix(in srgb, var(--dc-ink) 12%, transparent); border-radius:999px; background:color-mix(in srgb, var(--dc-panel) 72%, transparent); backdrop-filter:blur(12px) saturate(1.2); box-shadow:0 6px 20px rgb(0 0 0 / .28); transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.dc-sound.is-tab:hover { transform:translateX(-50%) translateY(-2px); border-color:color-mix(in srgb, var(--dc-accent) 45%, transparent); box-shadow:0 10px 26px rgb(0 0 0 / .34); }
+.dc-sound.is-tab::before { content:""; position:absolute; left:50%; top:3px; width:18px; height:2px; margin-left:-9px; border-radius:2px; background:color-mix(in srgb, var(--dc-ink) 22%, transparent); pointer-events:none; }
+.dcs-tab { display:flex; align-items:center; gap:6px; height:26px; padding:2px 12px 0; border:0; background:none; color:color-mix(in srgb, var(--dc-ink) 82%, transparent); font:inherit; font-size:11px; letter-spacing:.01em; cursor:pointer; white-space:nowrap; }
+.dcs-tab .dcs-i { width:12px; height:12px; }
+.dcs-tab:hover { color:var(--dc-ink); }
+.dc-sound.is-tab:hover .dcs-i { color:var(--dc-accent); }
+.dcs-tab-name { font-weight:600; }
+.dcs-tab-dot { width:3px; height:3px; border-radius:50%; background:currentColor; opacity:.45; }
+.dcs-tab-info { opacity:.7; font-variant-numeric:tabular-nums; }
 .dcs-i { width:14px; height:14px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .dcs-grip { flex:none; height:10px; cursor:ns-resize; position:relative; }
 .dcs-grip::after { content:""; position:absolute; left:50%; top:4px; width:38px; height:3px; margin-left:-19px; border-radius:2px; background:color-mix(in srgb, var(--dc-ink) 20%, transparent); }

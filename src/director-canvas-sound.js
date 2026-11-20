@@ -19,7 +19,7 @@ const ICON = { play: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M7 5l12 7-
   fit: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>', minus: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>', plus: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   lanes: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>', level: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M6 20V10M12 20V4M18 20v-7"/></svg>', down: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
   go: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>', ai: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z"/></svg>', redo: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>',
-  join: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M4 7h7v10H4zM13 7h7v10h-7z"/></svg>', close: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>', note: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>' };
+  join: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M4 7h7v10H4zM13 7h7v10h-7z"/></svg>', close: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>', note: '<svg class="dcs-i" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>', film: '<svg class="dcs-i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>' };
 
 export function createSoundPanel(ctx) {
   const { tr, esc } = ctx;
@@ -77,7 +77,9 @@ export function createSoundPanel(ctx) {
   function render(target = holder) { holder = target || holder; const el = holder; if (!el) return;
     // Closed, the panel leaves a small tab at the bottom of the screen to bring it back.
     if (!s.open || !available()) { const can = available(); el.classList.toggle('is-tab', can); el.style.height = ''; el.hidden = !can; if (!can) { s.open = false; stop(); }
-      el.innerHTML = can ? `<button type="button" class="dcs-tab" data-snd="reopen">${ICON.note}<span>${esc(tr('timelineTab'))}</span></button>` : ''; return; }
+      // The tab says what is in it — how many cuts and how long — and wears the film's sign: a note for a music video, a strip of film otherwise.
+      const info = can ? (() => { try { if (mvMode()) { const song = songClock(); return song ? { count: song.rows.length, sum: song.sum } : null; } const list = cuts(), rows = list.length ? spans(join(), list) : []; return { count: list.length, sum: rows.length ? Math.max(...rows.map(row => (Number(row.at) || 0) + (Number(row.seconds) || 0))) : 0 }; } catch { return null; } })() : null;
+      el.innerHTML = can ? `<button type="button" class="dcs-tab" data-snd="reopen">${mvMode() ? ICON.note : ICON.film}<span class="dcs-tab-name">${esc(tr('timelineTab'))}</span>${info?.count ? `<span class="dcs-tab-dot"></span><span class="dcs-tab-info">${esc(tr('timelineTabCuts', { n: info.count }))}${info.sum > 0 ? ` · ${clock(info.sum)}` : ''}</span>` : ''}</button>` : ''; return; }
     el.classList.remove('is-tab'); if (mvMode()) return renderSong(el);
     const card = join(), list = cuts(card), rows = spans(card, list), sum = total(rows), sound = plan(card), board = ctx.board();
     el.hidden = false; el.style.height = s.height + 'px';
