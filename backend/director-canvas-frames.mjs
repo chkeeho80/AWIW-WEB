@@ -23,6 +23,13 @@ export async function frameStrip(ffmpegPath, input, output, { side = 512, span =
   await runFfmpeg(ffmpegPath, ['-y', ...moments.flatMap(time => ['-ss', time, '-i', input]), '-filter_complex', `${[0, 1, 2, 3, 4, 5].map(scale).join(';')};${grid}`, '-map', '[out]', '-frames:v', '1', '-q:v', '4', output], { signal });
   return { seconds, wide };
 }
+// Moments of a video at full size, one picture each: at these parts of its length (0 to 1). For close-ups of what a strip shows small.
+export async function framesAt(ffmpegPath, input, folder, parts, { signal } = {}) {
+  const { seconds } = await probeClip(ffmpegPath, input, { signal }), out = [];
+  for (const [index, part] of parts.entries()) { const time = Math.max(0.05, Math.min(seconds - 0.1, seconds * part)), output = join(folder, `at-${index}.png`);
+    await runFfmpeg(ffmpegPath, ['-y', '-ss', time.toFixed(2), '-i', input, '-frames:v', '1', output], { signal }); out.push({ time: Math.round(time * 10) / 10, bytes: await readFile(output) }); }
+  return out;
+}
 // The sound of a video as the transcriber takes it: one channel, 16 kHz.
 export const soundtrack = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '16000', output], { signal });
 

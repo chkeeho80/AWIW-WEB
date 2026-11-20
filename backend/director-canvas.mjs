@@ -22,7 +22,7 @@ import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, miss
 import { runFfmpeg } from './film-audio.mjs';
 import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
-import { flickerOf, FLICKER, lastFrame, frameStrip, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
+import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
@@ -730,10 +730,12 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
     ...(plain(board.stages) && Object.keys(board.stages).length ? { stagesApprovedByThePerson: Object.fromEntries(Object.entries(board.stages).map(([name, approved]) => [name, approved.key === canvasGroupKey(board, { nodeIds: approved.nodeIds || [] }) ? 'yes — go on from it' : 'it was, but it has changed since: ask the person to approve it again'])) } : {}) };
 }
 
+// How long the canvas waits with nothing to make before it gives the graphics card back.
+export const IDLE_RELEASE_MS = 3 * 60 * 1000;
 export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
-  const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
+  const boards = new Map(), locks = new Map(), queue = [], sources = new Map(), idleSince = new Map(); let active = null, pump = null, closed = false;
   for (const name of await readdir(boardRoot)) { if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
     try { const board = JSON.parse(await readFile(join(boardRoot, name), 'utf8')); if (plain(board) && ID.test(board.id || '') && board.id + '.json' === name) {
       // Nothing is being made when the app starts: what was waiting or running then is told so.
@@ -2045,7 +2047,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   }
   async function drain() {
     while (queue.length && !closed) {
-      const job = queue.shift(); active = { ...job, controller: new AbortController(), startedAt: stamp() };
+      const job = queue.shift(); active = { ...job, controller: new AbortController(), startedAt: stamp() }; { const env = owned(job.boardId)?.environmentId; if (env) idleSince.set(env, Date.now()); }
       // Right after the app starts, its picture engine is still coming up for a minute or two. A card asked for in that
       // time waits for the engine instead of failing with "start it and try again".
       try { for (let tries = 0; ; tries += 1) { try { await make(active); break; }
@@ -2265,7 +2267,33 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // Close-ups of a made picture (or of a video's last moment) for judging what a small view hides: each face at full size,
     // then the lower part of the picture — where hands and things on a table are — twice as large. (Shown the whole picture,
     // an AI passed hands pressed flat and a body standing inside a counter.)
-    readClose: (board, node) => closeSheet(board, node) });
+    readClose: (board, node) => closeSheet(board, node),
+    // A video looked at closely: the faces at four moments at full size, and the hands and things of its middle moment. (Shown six small
+    // moments, an AI took a smile with closed lips for a laugh with teeth, and a thin umbrella shaft in a hand for no hand at all.)
+    readCloseVideo: (board, node) => videoCloseSheet(board, node) });
+  async function videoCloseSheet(board, node) { try {
+      const item = canvasMedia(board, node); if (item?.kind !== 'video') return null; const sharp = (await import('sharp')).default;
+      const person = board.wires.filter(wire => wire.to === node.id).map(wire => board.nodes.find(row => row.id === wire.from)).find(row => row?.kind === 'character' && row.characterId); if (!person || typeof faceScoreImages !== 'function') return null;
+      const parts = [0.15, 0.4, 0.65, 0.9], { frames } = await fromVideo(board, item, 'unused.png', async (ffmpeg, input, output) => { const folder = dirname(output), got = await framesAt(ffmpeg, input, folder, parts); await writeFile(output, got[0].bytes); return { frames: got }; });
+      const tile = 300, rows = [];
+      for (const frame of frames) { const meta = await sharp(frame.bytes).metadata(), found = facesOf((await faceScoreImages(person.characterId, [{ id: 'v', buffer: frame.bytes }]))?.items?.[0]?.faces).filter(face => face.h > 0);
+        const big = Math.max(0, ...found.map(face => face.h)), shown = found.filter(face => face.h >= big * 0.45).sort((a, b) => a.x - b.x).slice(0, 3);
+        const tiles = (await Promise.all(shown.map(face => { const side = Math.round(Math.max(face.w, face.h) * 1.7), left = Math.max(0, Math.min(meta.width - side, Math.round(face.x + face.w / 2 - side / 2))), top = Math.max(0, Math.min(meta.height - side, Math.round(face.y + face.h * 0.55 - side / 2)));
+          return side >= 24 && side <= Math.min(meta.width, meta.height) ? sharp(frame.bytes).extract({ left, top, width: side, height: side }).resize(tile, tile).png().toBuffer() : null; }))).filter(Boolean);
+        if (tiles.length) rows.push(tiles); }
+      const middle = frames[1] || frames[0], meta = await sharp(middle.bytes).metadata(), across = Math.max(1, ...rows.map(row => row.length)), width = Math.max(tile * across, 900);
+      const band = await sharp(middle.bytes).extract({ left: 0, top: Math.round(meta.height * 0.3), width: meta.width, height: meta.height - Math.round(meta.height * 0.3) }).resize({ width }).png().toBuffer(), bandHeight = (await sharp(band).metadata()).height;
+      const height = rows.length * tile + bandHeight;
+      return await sharp({ create: { width, height, channels: 3, background: '#000000' } }).composite([...rows.flatMap((row, at) => row.map((input, index) => ({ input, left: index * tile, top: at * tile }))), { input: band, left: 0, top: rows.length * tile }]).jpeg({ quality: 88 }).toBuffer();
+    } catch { return null; } }
+  // The graphics card is given back once the canvas has nothing left to make: when no card is being made or waits and no AI
+  // request is running for a few minutes, what the last pictures and videos loaded is let go. (After a film was joined, the video
+  // model stayed in the card until the app was restarted.) A take asked for within those minutes starts at once.
+  // (Started with a card already full — the app restarted after a film — every canvas's engine counts as just used.)
+  let primed = false;
+  const idleTimer = setInterval(() => { if (!primed) { primed = true; for (const board of boards.values()) if (board?.environmentId && !idleSince.has(board.environmentId)) idleSince.set(board.environmentId, Date.now()); } if (closed || active || queue.length || asks.busy() || typeof releaseMemory !== 'function') { for (const env of idleSince.keys()) idleSince.set(env, Date.now()); return; }
+    for (const [env, since] of [...idleSince]) if (Date.now() - since >= IDLE_RELEASE_MS) { idleSince.delete(env); Promise.resolve(releaseMemory(env)).catch(() => {}); } }, Math.min(30000, Math.max(5, pollMs * 20)));
+  idleTimer.unref?.();
   async function closeSheet(board, node) { try {
       const item = canvasMedia(board, node); if (!item) return null; const sharp = (await import('sharp')).default;
       const bytes = node.kind === 'video' ? await lastOf(board, item) : item.assetId ? (readAsset ? await readAsset(item.assetId) : null) : await bytesOf(board, item); if (!Buffer.isBuffer(bytes)) return null;
@@ -2370,5 +2398,5 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     throw fail(405, 'This canvas action does not support that method.');
   }
   return { handle, busy: () => Boolean(active) || queue.length > 0 || asks.busy() || Boolean(coverBusy), activeCount: () => (active ? 1 : 0) + queue.length + asks.count() + (coverBusy ? 1 : 0), activityJobs: () => [],
-    async close() { closed = true; queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
+    async close() { closed = true; clearInterval(idleTimer); queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
 }
