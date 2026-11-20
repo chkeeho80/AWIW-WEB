@@ -3723,8 +3723,8 @@
     },
     {
       "path": "backend/youtube-action-card.mjs",
-      "sha256": "058e2d43b751dcf2a9ddf26a7e219010714e71fae22334fc5ce655759ff64c5b",
-      "size": 30962,
+      "sha256": "a10f0b01298a9a3afba5c42fa8354aacba5d5d0c1861d9c7c1380eabfd6e9515",
+      "size": 31457,
       "text": true
     },
     {
@@ -3759,8 +3759,8 @@
     },
     {
       "path": "backend/youtube-channel-management.mjs",
-      "sha256": "f3b235748bb7e8c9ea927ad75dfa22981e8d3869e69f83bffad096e85e966574",
-      "size": 33873,
+      "sha256": "33d85c6febcc5163261a25388571f3852efce92851ce82da930c9e662952acd3",
+      "size": 33988,
       "text": true
     },
     {
@@ -3783,8 +3783,8 @@
     },
     {
       "path": "backend/youtube-upload-card.mjs",
-      "sha256": "73755a99387ed67d0b97b28d1711edb2a4118c1c997b2c57f35453b830198815",
-      "size": 25305,
+      "sha256": "b8f1ed5fe1d75bcd1aced176de9a19ec9bd92bf8568aeb867399889a19fec0ee",
+      "size": 25398,
       "text": true
     },
     {
@@ -4749,8 +4749,8 @@
     },
     {
       "path": "mcp/youtube-scheduling.mjs",
-      "sha256": "36aba5a0f6bf5e5efae1961ccc9959562743fe3ab602582fca531a623cb7e1c7",
-      "size": 1032,
+      "sha256": "3b9e37f403749b1df80516b28f27cb777d926386165c884f3136feaaa4c0e9d1",
+      "size": 1063,
       "text": true
     },
     {

@@ -71,7 +71,7 @@ function normalize(value){
  normalizeSchedule(action,result,fail);
  return {requestId:input.requestId.toLowerCase(),action,input:result};
 }
-function summarize(review,normalized){
+function summarize(review,normalized,{stored=false}={}){
  const {action,input}=normalized,target=review?.target;
  if(!plain(review)||review.action!==action||!plain(review.input)||digest(review.input)!==digest(input)||!hex(review.accountBinding)||!plain(target))throw fail('youtube_action_card_review_unavailable');
  const out={action,input:structuredClone(input),target:{}};
@@ -87,8 +87,16 @@ function summarize(review,normalized){
   if(Object.hasOwn(input,'publishAt'))valid(target.before.status.privacyStatus==='private'&&target.after.status?.privacyStatus==='private'&&(target.after.status?.publishAt??null)===input.publishAt&&!target.after.snippet);
   if(input.privacyStatus!==undefined)valid(target.after.status?.privacyStatus===input.privacyStatus);
   if(input.madeForKids!==undefined)valid(target.after.status?.selfDeclaredMadeForKids===input.madeForKids);
-  if(input.syntheticMedia!==undefined)valid(target.after.status?.containsSyntheticMedia===input.syntheticMedia);
-  out.target={videoId:input.videoId,channelId:target.channelId,before:{snippet:pick(target.before.snippet,['title','description','tags']),status:pick(target.before.status,['privacyStatus','selfDeclaredMadeForKids',...(Object.hasOwn(input,'publishAt')?['publishAt']:[])])},after:{id:input.videoId,...(target.after.snippet?{snippet:pick(target.after.snippet,['title','description','tags'])}:{}),...(target.after.status?{status:pick(target.after.status,['privacyStatus','selfDeclaredMadeForKids',...(Object.hasOwn(input,'publishAt')?['publishAt']:[])])}:{})}};
+  const statusKeys = ['privacyStatus','selfDeclaredMadeForKids'];
+  if (Object.hasOwn(input,'publishAt')) statusKeys.push('publishAt');
+  if (input.syntheticMedia !== undefined) {
+    // Older saved summaries omitted the disclosure. They are read as historical
+    // records only; pending cards from a previous run always expire.
+    const legacy = stored && plain(target.after.status) && !Object.hasOwn(target.before.status,'containsSyntheticMedia') && !Object.hasOwn(target.after.status,'containsSyntheticMedia');
+    valid(legacy || target.after.status?.containsSyntheticMedia === input.syntheticMedia);
+    statusKeys.push('containsSyntheticMedia');
+  }
+  out.target={videoId:input.videoId,channelId:target.channelId,before:{snippet:pick(target.before.snippet,['title','description','tags']),status:pick(target.before.status,statusKeys)},after:{id:input.videoId,...(target.after.snippet?{snippet:pick(target.after.snippet,['title','description','tags'])}:{}),...(target.after.status?{status:pick(target.after.status,statusKeys)}:{})}};
  }
  if(action==='playlist_add'||action==='playlist_remove'){
   valid(target.playlistId===input.playlistId&&id(target.channelId)&&text(target.title,200));out.target=pick(target,['playlistId','channelId','title']);
@@ -147,7 +155,7 @@ export async function createYouTubeActionCard({dataDir,prepareReview,executeMuta
    if(!uuid(row.cardId)||!uuid(row.requestId)||ids.has(row.cardId)||requests.has(row.requestId)||!hex(row.principalHash)||!hex(row.connectionHash)||!hex(row.accountBinding)||!hex(row.inputDigest)||!hex(row.capabilityHash)||!hex(row.reviewDigest)||!cardStates.includes(row.status)
     ||!text(row.createdAt,32)||!Number.isFinite(Date.parse(row.createdAt))||!text(row.expiresAt,32)||!Number.isFinite(Date.parse(row.expiresAt))||Date.parse(row.expiresAt)<Date.parse(row.createdAt)||Date.parse(row.expiresAt)-Date.parse(row.createdAt)>600000||!plain(row.input)||row.input.requestId!==row.requestId)throw fail('youtube_action_card_storage');
    const normalized=normalize(row.input);strict(row.review,['action','input','target','asset']);
-   const summary=summarize({action:normalized.action,input:normalized.input,accountBinding:row.accountBinding,target:row.review.target,...(row.review.asset?{asset:row.review.asset}:{})},normalized);
+   const summary=summarize({action:normalized.action,input:normalized.input,accountBinding:row.accountBinding,target:row.review.target,...(row.review.asset?{asset:row.review.asset}:{})},normalized,{stored:true});
    if(digest(normalized)!==row.inputDigest||digest(row.review)!==digest(summary)||row.reason!==undefined&&!reasons.includes(row.reason)||row.jobId!==undefined&&!uuid(row.jobId)
     ||['dispatching',...nativeStates].includes(row.status)&&row.decision!=='approve'||row.status==='denied'&&row.decision!=='deny'||['pending','expired','stale'].includes(row.status)&&row.decision!==undefined
     ||row.decision!==undefined&&(!text(row.decidedAt,32)||!Number.isFinite(Date.parse(row.decidedAt))))throw fail('youtube_action_card_storage');
@@ -186,6 +194,7 @@ export async function createYouTubeActionCard({dataDir,prepareReview,executeMuta
   if(state.cards.length>=MAX_RECORDS)throw fail('youtube_action_card_capacity');const reviewed=await verify(normalized,options),raw=randomBytes(32).toString('base64url');
   const created=now(),createdAt=new Date(created).toISOString();
   const publishAt = reviewed.review.input.publishAt;
+  if (publishAt && Date.parse(publishAt) <= created) throw fail('youtube_schedule_expired');
   const expires = publishAt ? Math.min(created + ttlMs, Date.parse(publishAt)) : created + ttlMs;
   const row={cardId:randomUUID(),requestId:normalized.requestId,principalHash:who.run,connectionHash:who.connection,accountBinding:reviewed.accountBinding,inputDigest,capabilityHash:hash(raw),input:normalized,reviewDigest:reviewed.reviewDigest,review:reviewed.review,status:'pending',createdAt,expiresAt:new Date(expires).toISOString()};
   await change(next=>{next.cards.push(row);});capabilities.set(row.cardId,raw);return {...projected(row),capability:raw};

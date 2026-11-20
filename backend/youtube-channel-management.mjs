@@ -149,7 +149,7 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
     if (action === 'video_update' && typeof normalized.publishAt === 'string') {
       const knownPublic = state.jobs.some(row =>
         row.action === 'video_update' && row.input.videoId === normalized.videoId
-          && (row.review.target.before.status.privacyStatus === 'public' || row.status === 'complete' && row.input.privacyStatus === 'public')
+          && (row.review.target?.before?.status?.privacyStatus === 'public' || row.status === 'complete' && row.input.privacyStatus === 'public')
         || row.action === 'upload' && row.status === 'complete' && row.result?.videoId === normalized.videoId && row.result.privacyStatus === 'public');
       if (knownPublic) throw error('youtube_schedule_ineligible');
     }
@@ -159,6 +159,7 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
     if(action==='playlist_add'||action==='playlist_remove'){const list=await playlist(normalized.playlistId,context,signal);target={playlistId:list.id,channelId:list.snippet.channelId,title:clean(list.snippet.title,200),etag:etag(list)};if(action==='playlist_add'){const video=await youtube.getOwnedVideo(normalized.videoId,{signal,authorizationContext:context});target.video={id:video.id,etag:etag(video),title:clean(video.snippet.title,200)};}else{const item=await playlistItem(normalized.playlistId,normalized.playlistItemId,context,signal);target.item={id:item.id,etag:etag(item),videoId:item.contentDetails?.videoId||item.snippet?.resourceId?.videoId,title:clean(item.snippet?.title,200)};}}
     if(action==='comment_reply'){const parent=await comment(normalized.parentId,context,signal);target={parentId:parent.id,videoId:parent.snippet.videoId,etag:etag(parent),text:clean(parent.snippet.textOriginal||parent.snippet.textDisplay,1000),authorDisplayName:clean(parent.snippet.authorDisplayName,200)};}
     youtube.assertAuthorization(context);
+    if (typeof normalized.publishAt === 'string') requireFuturePublication(normalized.publishAt, now(), error);
     return {version:1,action,input:normalized,accountBinding:youtube.authorizationBinding(context),target,...(asset?{asset}:{}),localApprovalRequired:true};
   }
   const publicJob=job=>pick(job,['jobId','operationId','action','status','phase','createdAt','updatedAt','bytesSent','totalBytes','result','errorCode','dispatchedAt','approvalSource']);

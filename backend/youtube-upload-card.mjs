@@ -154,6 +154,7 @@ export async function createYouTubeUploadCard({dataDir,prepareReview,executePriv
   if(state.cards.length>=MAX_RECORDS)throw fail('youtube_upload_card_capacity');const reviewed=await verify(normalized,options),raw=randomBytes(32).toString('base64url');
   const created=now(),createdAt=new Date(created).toISOString();
   const publishAt = reviewed.review.input.publishAt;
+  if (publishAt && Date.parse(publishAt) <= created) throw fail('youtube_schedule_expired');
   const expires = publishAt ? Math.min(created + ttlMs, Date.parse(publishAt)) : created + ttlMs;
   const row={cardId:randomUUID(),requestId:normalized.requestId,principalHash:who.run,connectionHash:who.connection,accountBinding:reviewed.accountBinding,inputDigest,capabilityHash:hash(raw),input:normalized,reviewDigest:reviewed.reviewDigest,review:reviewed.review,status:'pending',createdAt,expiresAt:new Date(expires).toISOString()};
   await change(next=>{next.cards.push(row);});capabilities.set(row.cardId,raw);return {...projected(row),capability:raw};
