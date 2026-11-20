@@ -14,11 +14,8 @@ import { CANVAS_PRESETS } from './director-canvas-presets.mjs';
 import { COMMON_ALWAYS } from './director-canvas-rulebook.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED, FIX_BUDGET, symptomBrief } from './director-canvas-symptoms.mjs';
 import { START_OFF, FLICKER } from './director-canvas-frames.mjs';
-import { faceBar } from './director-canvas-angles.mjs';
-// The faces of a made picture under their drifted bar, said with the score and the bar ("Jihu's face 0.43, drifted under 0.55").
-export const faceShort = face => { if (!face || !Number.isFinite(face.score)) return null; const rows = Array.isArray(face.people) && face.people.length ? face.people : [face];
-  const low = rows.filter(row => Number.isFinite(row.score) && row.score < faceBar(row.angle).fine); if (!low.length) return null;
-  return low.map(row => `${row.name ? row.name + "'s face" : 'The face'} ${row.score}, drifted under ${faceBar(row.angle).fine}`).join('; ') + ': the face score was measured, so the picture is not right however it looks.'; };
+import { faceBar, faceShort } from './director-canvas-angles.mjs';
+export { faceShort };
 
 const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'keep', 'cut', 'carry', 'faceSize', 'heads', 'ambience', 'cuts', 'sound'];
 const REF = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
@@ -209,7 +206,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
   // What was found on looking at made cards is written onto them before anything is made again.
   // A look that passes a picture whose face score is under its drifted bar does not stand: the score is what was measured,
   // and the check says so, so the picture is made again — or, when the ask stops, the person is told which face and how far.
-  const checks = (answer.check || []).filter(row => card(row.id) && board.results?.[row.id]?.status === 'done').map(row => { const short = faceShort(board.results[row.id].face); return row.ok === true && short ? { ...row, ok: false, note: `${short}${row.note ? ' — ' + row.note : ''}` } : row; }); ops.unshift(...checks.map(row => ({ op: 'check', id: row.id, ok: row.ok, note: row.note, ...(row.sees ? { sees: row.sees } : {}), ...(row.overrule ? { overrule: row.overrule } : {}) })));
+  const checks = (answer.check || []).filter(row => card(row.id) && board.results?.[row.id]?.status === 'done').map(row => { const short = faceShort(board.results[row.id].face); return row.ok === true && short && !row.overrule ? { ...row, ok: false, note: `Measured: ${short}.${row.note ? ' ' + row.note : ''}` } : row; }); ops.unshift(...checks.map(row => ({ op: 'check', id: row.id, ok: row.ok, note: row.note, ...(row.sees ? { sees: row.sees } : {}), ...(row.overrule ? { overrule: row.overrule } : {}) })));
   return { ops, changed, risky, skipped, why, checks, redo: [...new Set(answer.redo || [])].filter(key => card(key) && board.results?.[key] && !outside(key)), lipsync: [...new Set(answer.lipsync || [])].filter(key => card(key)?.kind === 'video' && board.results?.[key]?.status === 'done'), see: [...new Set(answer.see || [])].filter(key => card(key) && board.results?.[key]?.status === 'done'), make: answer.make.filter(known).filter(key => !outside(key)), offer: [...new Set(answer.offer)].filter(key => found.has(key)).map(key => { const item = found.get(key); return { assetId: item.assetId, name: item.name || '', kind: item.kind }; }) };
 }
 

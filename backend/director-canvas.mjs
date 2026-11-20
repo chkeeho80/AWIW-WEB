@@ -18,7 +18,7 @@ import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canva
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
-import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides, turnedScore, FRONT_FLOOR } from './director-canvas-angles.mjs';
+import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides, turnedScore, FRONT_FLOOR, faceShort } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
 import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
@@ -80,7 +80,7 @@ const ASKS_FOR_SKIN = /\b(dirt|dirty|grime|grimy|mud|muddy|acne|pimples?|freckle
 export const KEPT_CLEAN = '\n\nKeep the picture as clean and sharp as the picture being changed: the same colours, contrast and light; skin matte, with no oily shine, specks, grain or noise. A person behind a counter or table stands behind it: its near edge passes in front of their body, and no part of the body goes into or through it.';
 // What the app measured that no look can pass: a line said by someone else, or the speaker changing inside it. (Null when
 // nothing measured is off. Skin was tried too: a fine-grain measure scored the waxy, blotchy faces CLEANER than good ones.)
-export const canvasMeasuredFault = result => { if (result?.faceSmall) return `Measured: the smallest face is ${result.faceSmall.got} of the picture's height; the shot plan asks for ${result.faceSmall.target}.`; const wrong = (result?.speakers || []).find(row => row.ok === false); return wrong ? `Measured: line ${wrong.line + 1} is meant for ${wrong.meantName || 'another person'}, but ${wrong.byNames?.filter(Boolean).filter(name => name !== wrong.meantName)[0] || 'someone else'}'s mouth moves in it.` : null; };
+export const canvasMeasuredFault = result => { const drifted = result?.cut !== true ? faceShort(result?.face) : null; if (drifted) return `Measured: ${drifted}; the score is what was measured, however the picture looks.`; if (result?.faceSmall) return `Measured: the smallest face is ${result.faceSmall.got} of the picture's height; the shot plan asks for ${result.faceSmall.target}.`; const wrong = (result?.speakers || []).find(row => row.ok === false); return wrong ? `Measured: line ${wrong.line + 1} is meant for ${wrong.meantName || 'another person'}, but ${wrong.byNames?.filter(Boolean).filter(name => name !== wrong.meantName)[0] || 'someone else'}'s mouth moves in it.` : null; };
 // Where the people of a planned shot will have their heads in an empty place picture, marked before anyone is put in:
 // [{ name, box: [x, y, w, h] }] as parts of the picture (0 to 1). (Null when it is not that.)
 export const canvasHeads = heads => { if (!Array.isArray(heads) || !heads.length || heads.length > 4) return null; const rows = heads.map(row => ({ name: String(row?.name || '').slice(0, 60), box: Array.isArray(row?.box) ? row.box.map(Number) : [] })).filter(row => row.box.length === 4 && row.box.every(value => Number.isFinite(value) && value >= 0 && value <= 1) && row.box[2] > 0 && row.box[3] > 0); return rows.length === heads.length ? rows : null; };
