@@ -445,9 +445,9 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       { const halt = plan.checks.filter(row => row.ok === false && (entry.redone[row.id] || 0) >= REDO);
         if (halt.length) { entry.stuck = halt.map(row => owned(id).nodes.find(node => node.id === row.id)?.title || row.id); entry.rounds = round + 1;
           // What the person reads is why it stopped, not what the answer meant to do next (it said it was making the next card).
-          const korean = /[가-힣]/.test(`${owned(id).name || ''} ${entry.text || ''}`), told = halt.map((row, at) => `'${entry.stuck[at]}': ${String(row.note || '').slice(0, 220)}`).join(korean ? ' / ' : ' / ');
+          const korean = /[가-힣]/.test(`${owned(id).name || ''} ${entry.text || ''}`), told = halt.map((row, at) => `'${entry.stuck[at]}': ${String(row.note || '').slice(0, 220).replace(/[.。\s]+$/, '')}`).join(korean ? ' / ' : ' / ');
           entry.another = Object.fromEntries(halt.filter(row => row.another?.length).map(row => [owned(id).nodes.find(node => node.id === row.id)?.title || row.id, row.another]));
-          const ways = Object.entries(entry.another).flatMap(([title, list]) => list.map((way, at) => `${korean ? '다르게 보여 줄 안' : 'Another way'} ${at + 1} ('${title}'): ${way.how}${way.why ? ` — ${way.why}` : ''}`)).join(' / ');
+          const ways = Object.entries(entry.another).flatMap(([title, list]) => list.map((way, at) => `${korean ? '다르게 보여 줄 안' : 'Another way'} ${at + 1} ('${title}'): ${way.how.replace(/[.。\s]+$/, '')}${way.why ? ` — ${way.why.replace(/[.。\s]+$/, '')}` : ''}`)).join(' / ');
           entry.say = korean ? `여기서 멈췄어요. 다시 만들 수 있는 횟수를 다 썼는데도 맞지 않아요 — ${told}.${ways ? ` ${ways}.` : ''} 그대로 쓸지, 다시 만들지, 다르게 보여 줄지 정해 주세요.` : `Stopped here: still not right after its remakes — ${told}.${ways ? ` ${ways}.` : ''} Say whether to use it as it is, make it again, or show it another way.`;
           break; } }
       // A stage waits for the one before it: nothing of a later stage is made while an earlier stage is not approved as it now is
