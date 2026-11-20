@@ -291,8 +291,8 @@
     },
     {
       "path": "backend/character-studio.mjs",
-      "sha256": "f00e58572579e796c04aa637661d06ea6719ce96e80e78af86f01409e273cf02",
-      "size": 16838,
+      "sha256": "d9619c1a9a9834dd199a7b9aa6efdb1d262fc0f07e4faea79a8379106c8a0f15",
+      "size": 17374,
       "text": true
     },
     {
@@ -1773,8 +1773,8 @@
     },
     {
       "path": "backend/director-canvas-assets.mjs",
-      "sha256": "20c4af9a95ebd256646c06275a52aba96722dfe16ae77ae2e3e657753ef09699",
-      "size": 6735,
+      "sha256": "fb2b45e2aea3ef949bc1735714c95d5522c58294836ed84867b24364fd276304",
+      "size": 8035,
       "text": true
     },
     {
@@ -1839,8 +1839,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "cba1873ae2297802e2ae319f13b12ced3a43a27cdc1917dfbb3d1d67659fadd9",
-      "size": 318130,
+      "sha256": "efaf469afd382ff7b746bc8cdd769245b840649f4db1c9c895d0f3d1b0efa2e9",
+      "size": 321149,
       "text": true
     },
     {
