@@ -70,14 +70,16 @@ export async function closeOn(buffer, size, box, [width, height]) {
 // Which side the card's words put each of two people on: ['left', 'right'], ['right', 'left'], or null when they do not say.
 // ("On the left, behind the island, Leo stands …; on the right, Jihu sits …" → Leo left, Jihu right.)
 export function sidesTold(words, names) {
-  const text = String(words || ''), plainName = name => /^[A-Za-z][A-Za-z0-9 .'-]*$/.test(name || ''), find = name => new RegExp('\\b' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g');
+  const text = String(words || ''), plainName = name => /^[A-Za-z][A-Za-z0-9 .'-]*$/.test(name || ''), find = name => new RegExp('\\b' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi');
   if (!names.every(plainName)) return null;
-  const side = (name, other) => { let best = null; const keep = (word, far) => { if (!best || far < best.far) best = { word: word.toLowerCase(), far }; }, clear = part => !/[.!?]/.test(part) && !find(other).test(part),
+  const side = (name, other) => { let best = null, direct = null; const keep = (word, far) => { if (!best || far < best.far) best = { word: word.toLowerCase(), far }; }, clear = part => !/[.!?]/.test(part) && !find(other).test(part),
       // "Leo at screen left and Jihu …": a side joined to the name by "and", "while" or ";" belongs to the one before.
       joined = part => /\b(and|while|whereas|but)\b|;/i.test(part);
     for (const match of text.matchAll(find(name))) { const at = match.index, before = text.slice(Math.max(0, at - 90), at), after = text.slice(at + name.length, at + name.length + 45);
       const last = [...before.matchAll(/\b(left|right)\b/gi)].pop(); if (last && clear(before.slice(last.index)) && !joined(before.slice(last.index + last[0].length))) keep(last[1], before.length - last.index);
-      const next = after.match(/\b(left|right)\b/i); if (next && clear(after.slice(0, next.index))) keep(next[1], next.index); }
+      const next = after.match(/\b(left|right)\b/i); if (next && clear(after.slice(0, next.index))) { if (next.index <= 20 && !joined(after.slice(0, next.index))) direct = direct || next[1].toLowerCase(); keep(next[1], next.index); } }
+    // ("LEO IS AT SCREEN LEFT, JIHU IS AT SCREEN RIGHT": a side said right after the name is that name's, before any nearer one.)
+    if (direct) return direct;
     return best?.word || null; };
   const found = [side(names[0], names[1]), side(names[1], names[0])]; return found[0] && found[1] && found[0] !== found[1] ? found : null;
 }
