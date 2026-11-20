@@ -1791,8 +1791,8 @@
     },
     {
       "path": "backend/director-canvas-join.mjs",
-      "sha256": "29fb000bf7889a3ebcdf5ca819c990b5a2bfe07f5eea1eb75c66e006f1dbcfc2",
-      "size": 31013,
+      "sha256": "4156c4255b8c508be8419576ca9ed696435910b6ee2aad47a59032c9b1c9484c",
+      "size": 29675,
       "text": true
     },
     {
@@ -1839,8 +1839,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "fd20ad36146851f8fb609137efd6387c1a0d8d0675269c79e8ab80a0dce727ee",
-      "size": 335727,
+      "sha256": "3c47575254d15ab59dc6dd9a12ead23a27b013a08c0a375d48b27b1d3e3070c5",
+      "size": 335353,
       "text": true
     },
     {
