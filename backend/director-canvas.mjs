@@ -493,8 +493,8 @@ function arrangeShorts(board) {
   // What was set aside is no part of the short: it is left out of everything below and stood at the far side at the end.
   let asideGroup = (board.groups || []).find(group => ASIDE_GROUP.test(group.name || ''));
   // What stood there only because the film did not use it (no longer a reason) goes back among the cards: set aside is what was
-  // given up by name, what was looked at and found off, and their earlier takes.
-  if (asideGroup) asideGroup.nodeIds = asideGroup.nodeIds.filter(id => { const node = board.nodes.find(row => row.id === id); return node && (shortsAside(node.title) || earlier(node) || node.kind === 'image' && board.results?.[node.id]?.check?.ok === false); });
+  // given up by name and what was looked at and found off (an earlier take is shown in its card, not here).
+  if (asideGroup) asideGroup.nodeIds = asideGroup.nodeIds.filter(id => { const node = board.nodes.find(row => row.id === id); return node && !earlier(node) && (shortsAside(node.title) || node.kind === 'image' && board.results?.[node.id]?.check?.ok === false); });
   // A card set aside by its title alone (renamed "(보류) …" by hand or by an AI) goes to the set-aside group too: left where it was,
   // it stood on top of the card that took its place.
   { const loose = board.nodes.filter(node => shortsAside(node.title) && !asideGroup?.nodeIds?.includes(node.id));
