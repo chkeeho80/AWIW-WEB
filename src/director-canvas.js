@@ -810,7 +810,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const take = result(node)?.earlier && result(node).status === 'done' ? `<button type="button" class="dc-btn" data-dc-action="take" data-value="${esc(node.id)}" title="${esc(tr('useTakeHint'))}">${esc(tr('useTake'))}</button>` : '';
     const note = failed || (node.kind === 'video' && !pictures ? `<p class="dc-note">${esc(tr('videoFromWords'))}</p>` : node.kind === 'image' && pictures ? `<p class="dc-note">${esc(tr(pictures > 1 ? 'editNoteTwo' : 'editNote'))}</p>` : '');
     const picturesIn = ins.filter(row => row.kind === 'image' && media(row)).length, ends = node.kind === 'video' && node.start !== false && picturesIn >= 2 ? `<label class="dc-check" title="${esc(tr('endsShotHint'))}"><input type="checkbox" data-dc-field="ends"${node.ends ? ' checked' : ''}><span>${esc(tr('endsShot'))}</span></label>` : '';
-    const intent = `<label class="dc-wear"><span>${esc(tr('intentLabel'))}</span><input class="dc-line" data-dc-field="intent" maxlength="400" value="${esc(node.intent || '')}" placeholder="${esc(tr('intentPlaceholder'))}"></label>`;
+    // (It grows with its words: a long one was cut off at the box's edge.)
+    const intent = `<label class="dc-wear"><span>${esc(tr('intentLabel'))}</span><textarea class="dc-line dc-intent-field" data-dc-field="intent" rows="1" maxlength="400" placeholder="${esc(tr('intentPlaceholder'))}">${esc(node.intent || '')}</textarea></label>`;
     // Read from the top down: which card and how it stands, what it is made from, what was found, what it is to show, the words,
     // what to fix when it is made again (folded until wanted), its settings each with its name, joining settings folded away, and
     // the button that makes it — with how long it took last time.
@@ -827,7 +828,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && (!holds(node) || node.kind === 'character') && !s.ai?.cardIds.includes(node.id);
     if (!show) { bar.hidden = true; barKey = ''; return; }
     const value = result(node), key = JSON.stringify([node.sound || null, value?.sound || null, node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, value?.face?.score, JSON.stringify(value?.drawnFrom || null), node.ratio, node.recipeId, node.models, node.spread, node.seconds, node.start, node.mode, node.engine, node.pace, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.ends, node.skip, node.move, node.mute, node.tight, node.close, (s.board.wires || []).filter(wire => wire.from === node.id).map(wire => wire.to).join(), node.inherit, node.view, value?.earlier, node.titled, node.subtitled, s.symptoms?.id === node.id ? [...s.symptoms.ids].join() : '', keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video'), cardDetails.get(node.id) || '']);
-    if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; }
+    if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; for (const area of bar.querySelectorAll('.dc-intent-field')) fitLine(area); }
+  const fitLine = area => { area.style.height = 'auto'; area.style.height = area.scrollHeight + 2 + 'px'; };
   function paintTools() { const tool = host?.querySelector('[data-dc-tool]'); if (!tool) return;
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
     const one = nodes.length === 1 ? nodes[0] : null, shown = one && one.kind !== 'text' ? media(one) : null, group = s.board.groups.find(row => row.nodeIds.length === nodes.length && row.nodeIds.every(id => s.picked.has(id)));
@@ -1314,7 +1316,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'tight') { if (target.checked) node.tight = true; else delete node.tight; touch(); return paint(); }
     if (name === 'mute') { if (target.checked) node.mute = true; else delete node.mute; touch(); return paint(); }
     if (name === 'ends') { if (target.checked) { node.ends = true; delete node.hold; } else delete node.ends; touch(); return paint(); }
-    if (name === 'intent') { const text = target.value.trim().slice(0, 400); if (text) node.intent = text; else delete node.intent; touch(); return paint(); }
+    if (name === 'intent') { const text = target.value.replace(/\s+/g, ' ').trim().slice(0, 400); if (text) node.intent = text; else delete node.intent; touch(); return paint(); }
     if (name === 'begin') { const begin = Number(target.value); if (target.value !== '' && Number.isFinite(begin) && begin >= 0 && begin <= 3600) node.begin = Math.round(begin * 10) / 10; else delete node.begin; touch(); return paint(); }
     if (name === 'skip') { const skip = Number(target.value); if (target.value !== '' && Number.isInteger(skip) && skip >= 0 && skip <= 96) node.skip = skip; else delete node.skip; touch(); return paint(); }
     if (name === 'at') { const at = Number(target.value); if (target.value !== '' && Number.isFinite(at) && at >= 0) node.at = Math.round(at * 100) / 100; else delete node.at; touch();
@@ -1420,6 +1422,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // The space bar plays and pauses the song, wherever the canvas is looking.
     if (key === ' ' && !typing && !mod && !event.target.closest?.('button')) { const node = activeSong(); if (node) { event.preventDefault(); return void action('song-play', node.id); } }
     if (typing?.matches('[data-dc-ai-text]')) { if (event.key === 'Escape') { event.preventDefault(); closeAi(); } else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void sendAsk().catch(report); } return; }
+    // What a card must show is one line of words: Enter keeps it, as in a one-line box.
+    if (typing?.matches('.dc-intent-field') && event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); typing.blur(); return; }
     if (typing) { if (event.key === 'Escape') { typing.blur(); if (s.picker) { s.picker = null; paintPicker(); } } if (event.key === 'Enter' && mod && typing.matches('[data-dc-prompt]')) { event.preventDefault(); void run([...s.picked][0]).catch(report); } return; }
     if (!host.contains(event.target) && event.target !== doc().body) return;
     if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removePicked(); }
@@ -1442,7 +1446,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     port.addEventListener('wheel', event => { if (event.target.closest('[data-dc-overlay],textarea')) return; event.preventDefault(); zoomAt(Math.exp(-event.deltaY * .0015), local(event.clientX, event.clientY)); }, { ...options, passive: false });
     host.addEventListener('mouseover', peekOn); host.addEventListener('mouseout', event => { if (event.target.closest?.('[data-dc-take-peek]') && !event.relatedTarget?.closest?.('[data-dc-take-peek]')) peekOff(); });
     host.addEventListener('click', event => { if (event.target.matches('[data-dc-look]')) { s.look = null; return paintLook(); } if (event.target.matches('[data-dc-picker]')) { s.picker = null; return paintPicker(); } const target = event.target.closest('[data-dc-action]'); if (songDragged) { songDragged = false; return; } if (!target && event.target.closest('[data-dc-song-lane]')) return; if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
-    host.addEventListener('input', event => { const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]);
+    host.addEventListener('input', event => { const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]); if (target.matches('.dc-intent-field')) fitLine(target);
       if (target.matches('[data-dc-text]') && node) { node.text = target.value; growText(target); measure(); paintWires(); place(); touch(); }
       else if (target.matches('[data-dc-prompt]') && node) { node.prompt = target.value; touch(); }
       else if (target.matches('[data-dc-lyrics]') && node) { node.lyrics = target.value; touch(); }
