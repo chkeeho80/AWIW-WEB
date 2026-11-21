@@ -905,7 +905,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
           for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
           const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-          next.results[copy.id] = { ...old, earlier: true }; next.results[node.id] = { status: 'done', kind: 'image', fileId: made.fileId, toned: made.fix, ...(old.face ? { face: old.face } : {}), ...(old.check ? { check: old.check } : {}), ...(old.drawnFrom ? { drawnFrom: old.drawnFrom } : {}), at: stamp() }; }
+          next.results[copy.id] = { ...old, earlier: true }; next.results[node.id] = { status: 'done', kind: 'image', fileId: made.fileId, toned: made.fix, ...(old.face ? { face: old.face } : {}), ...(old.check ? { check: old.check } : {}), ...(old.drawnFrom ? { drawnFrom: old.drawnFrom } : {}), at: stamp() , steps: [...(Array.isArray(old.steps) && old.steps.length ? old.steps : [old.fileId ? { label: 'made', fileId: old.fileId } : old.promptId ? { label: 'made', promptId: old.promptId, index: old.index } : null].filter(Boolean)), { label: 'tone', fileId: made.fileId }] }; }
         else if (op.op === 'pass') { const node = find(index, op.id), result = next.results[node.id]; if (result?.status !== 'done' || result.earlier) throw step(index, 'that card has nothing made to pass.');
           result.check = { ...(result.check?.sees ? { sees: result.check.sees } : {}), ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 확인하고 그대로 씀.' : 'Passed by the person as it is.'), 300), by: 'person', at: stamp() }; }
         else if (op.op === 'take') { const earlier = find(index, op.id), old = next.results[earlier.id]; if (!old?.earlier || old.status !== 'done') throw step(index, 'that card is not an earlier take.');
@@ -1349,6 +1349,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const want = Number.isFinite(turn) ? turn : expectedTurn(prompt, person.name, placed?.[at] || null, people.length > 1, people.map(row => row.name)); return Math.abs(want) >= ANGLE_FROM ? nearestAngle(set.pictures, want) : null; };
     // Which picture each face was taken from is kept on the result and shown on the card: a face that does not look like
     // the picture it was taken from is seen for what it is.
+    // How the picture was made, step by step, kept on the result and shown on the card: the place it began from, each person put
+    // in, each face put right, a thing put in. (Only the last picture was kept: what the editor did on the way could not be seen,
+    // while a step made as a card of its own could — and the person could not tell why one picture had its steps and another not.)
+    const steps = [], step = (label, ref) => { if (!ref || !(ref.fileId || ref.promptId || ref.assetId)) return; const last = steps.at(-1), key = ref.fileId || ref.assetId || `${ref.promptId}:${ref.index}`; if (last?.key === key) { last.label = label; return; }
+      steps.push({ label, key, ...(ref.fileId ? { fileId: ref.fileId } : ref.assetId ? { assetId: ref.assetId } : { promptId: ref.promptId, index: ref.index }) }); };
     const drawn = [], tookFace = (person, row) => { if (drawn.some(item => item.name === person.name && item.angle === (row ? row.target : null))) return; const set = row ? sets[people.indexOf(person)] : null;
       drawn.push({ name: person.name, angle: row ? row.target : null, ...(person.characterId ? { characterId: person.characterId } : {}), ...(row ? { file: row.file, madeAt: set?.madeAt || '' } : person.pictures[0]?.assetId ? { assetId: person.pictures[0].assetId } : {}) }); };
     // A face is drawn ONCE. The picture editor gives back the whole picture drawn again even when it is asked to change one part,
@@ -1457,7 +1462,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const began = await imageGenerate(env, { settings: { recipeId: node.recipeId || CANVAS_IMAGE_RECIPE, prompt: `${prompt}\n\nThis first picture shows the place alone, as it is before anyone is there: no person in it.`, width, height, generation: { seed: seed() } }, name: 'Canvas · ' + (node.title || 'Picture') + ' · scene', ...binding(board) }), first = began?.prompt_id || began?.job?.promptId;
       if (!ID.test(first || '')) throw fail(502, 'The picture could not be started.'); mark(job, first);
       const scene = await wait(() => imageJob(env, first), null, job.controller.signal, 15 * 60000), at = fileIndex(scene, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
-      shown = [{ kind: 'image', promptId: first, index: at, key: `${first}:${at}`, size: [width, height] }, ...faces]; words = `${prompt}\n\nThe person is put into this picture from the second picture and is that person: the same face, the same hair (its length, its cut, its colour), the same build.`; }
+      shown = [{ kind: 'image', promptId: first, index: at, key: `${first}:${at}`, size: [width, height] }, ...faces]; step('place', shown[0]); words = `${prompt}\n\nThe person is put into this picture from the second picture and is that person: the same face, the same hair (its length, its cut, its colour), the same build.`; }
     // With several people, the one reference picture is said to be one of them: left unsaid, its face may land on anyone.
     { const first = people.filter(person => person.pictures.length), lead = first[0]; if (first.length > 1 && shown[1] === lead.pictures[0]) { const named = /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(lead.name) ? lead.name : 'the first person';
       words += `\n\nThe second picture shows ${named}${lead.wear ? ` (the one who wears ${lead.wear.replace(/[.\s]+$/, '')})` : ''}: only ${named} takes the face and hair from it, nobody else does.`; } }
@@ -1549,7 +1554,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         const merged = heads?.length ? await settle({ buffer: bytes }, after, heads, 'keep').catch(() => after) : after;
         return { kind: 'image', ...(merged.fileId ? { fileId: merged.fileId } : { promptId: merged.promptId, index: merged.index }), touched: true, ...(joins.length ? { joins } : {}) }; } }
     words = withCleanSkin(words);
-    if (shown.length) {
+    if (shown.length) { if (!steps.length) step('from', shown[0]);
       // Wired pictures: the first is the one to change, the second (if any) is what to take from. A character counts as its first picture.
       const size = await sizeOf(board, shown[0]); if (!size) throw fail(409, 'The size of the wired picture is not known. Open the canvas again and retry.');
       // The picture editor reads English. Words written in Korean are first put into English by the app's own writing help.
@@ -1570,7 +1575,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       // stranger. So each further person gets a pass of their own: the picture as it now is, changed only in who that person is.
       const rest = people.filter(person => person.pictures.length && !shown.slice(0, 2).includes(person.pictures[0]));
       if (rest.length) { if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.'); mark(job, promptId);
-        const first = await wait(read, null, job.controller.signal, 15 * 60000), at = fileIndex(first, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.'); current = { promptId, index: at }; }
+        const first = await wait(read, null, job.controller.signal, 15 * 60000), at = fileIndex(first, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.'); current = { promptId, index: at }; step(lead ? 'person:' + lead.name : 'made', current); }
       for (const person of rest) {
         const now = { ...item(current), size }, named = /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(person.name) ? person.name : 'the other person', heads = onePlace ? await headsIn(current) : null;
         let pass = withCleanSkin(`This picture was just made with these words: ${prompt}\n\nNow keep the picture exactly as it is: the place, the light, the framing, every pose, all clothes and everyone else in it. Change only the face and hair of ${named}${person.wear ? ` (the one who wears ${person.wear.replace(/[.\s]+$/, '')})` : ''}: ${named} is the person in the second picture - the same face, the same hair (its length, its cut, its colour), the same build.`);
@@ -1582,7 +1587,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           ...await (async () => { const face = await faceFrom(person); return { referenceSourceId: face.id, replacementPrompt: pass + turnedSaid(person, face.row) + backSaid(person) + KEPT_CLEAN }; })(), ...(helped?.preparedId ? { preparedId: helped.preparedId } : {}) }))?.job?.promptId;
         if (!ID.test(began || '')) throw fail(502, 'The picture could not be started.'); mark(job, began);
         const part = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
-        const after = { promptId: began, index: at }; current = heads?.length ? await settle(current, after, heads, 'keep').catch(() => after) : after; }
+        const after = { promptId: began, index: at }; current = heads?.length ? await settle(current, after, heads, 'keep').catch(() => after) : after; step('person:' + person.name, current); }
     } else {
       const [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'];
       const started = await imageGenerate(env, { settings: { recipeId: node.recipeId || CANVAS_IMAGE_RECIPE, prompt: words, width, height, generation: { seed: seed() } }, name: 'Canvas · ' + (node.title || 'Picture'), ...binding(board) });
@@ -1591,7 +1596,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     let index, fileId = null;
     if (current) { if (current.fileId) fileId = current.fileId; else { promptId = current.promptId; index = current.index; } }
     else { if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.'); mark(job, promptId);
-      const done = await wait(read, null, job.controller.signal, 15 * 60000); index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.'); }
+      const done = await wait(read, null, job.controller.signal, 15 * 60000); index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
+      { const lead = shown[1] ? people.find(person => person.pictures[0] === shown[1]) : null; step(lead && people.length === 1 ? 'person:' + lead.name : lead ? 'person:' + lead.name : 'made', { promptId, index }); } }
     const at_ = () => fileId ? { fileId } : { promptId, index };
     // A picture of two: each face is found and held against its character. One that is not that person is put right where it
     // is — the editor is given only that part of the picture, so the face it works on is large — and held against it again.
@@ -1619,14 +1625,14 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         // A pass that made the other face worse, or this one no better, is not kept.
         const better = Boolean(after?.found) && after.found.people[at].score > (before[at] ?? -1) && !((after.found.people[1 - at].score ?? 0) < (before[1 - at] ?? 0) - 0.08);
         tried.push({ name: person.name, before: before[at], after: after?.found?.people[at].score ?? null, other: [before[1 - at], after?.found?.people[1 - at].score ?? null], kept: better, promptId: next });
-        if (!better) { promptId = held.promptId; index = held.index; fileId = held.fileId; continue; }
+        if (!better) { promptId = held.promptId; index = held.index; fileId = held.fileId; continue; } step('face:' + person.name, at_());
         seen = after; }
       if (seen?.found && !seen.found.unsure) { const sides = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side })), was = at_(), then = await detail(was, sides).catch(() => was);
-        if (then !== was) { if (then.fileId) fileId = then.fileId; else { fileId = null; promptId = then.promptId; index = then.index; } const again = await look(); if (again?.found) seen = again; } }
+        if (then !== was) { if (then.fileId) fileId = then.fileId; else { fileId = null; promptId = then.promptId; index = then.index; } step('detail', at_()); const again = await look(); if (again?.found) seen = again; } }
       if (!seen?.found) face = { score: null, faces: 2, error: seen ? 'The two faces could not be told apart in the picture.' : 'The picture could not be read.' };
       if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score, ...(Number.isFinite(row.angle) ? { angle: row.angle, front: row.front, byAngle: row.byAngle } : {}) })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(seen.found.swapped ? { swapped: true } : {}), ...(seen.found.unsure ? { unsure: true } : {}), ...(tried.length ? { tried } : {}) }; }
     } catch (error) { if (job.controller.signal.aborted) throw error; face = { score: null, faces: 2, error: String(error?.message || error).slice(0, 200) }; }
-    if (!(people.length === 2 && two.length === 2) && people.filter(person => person.characterId).length === 1) { const was = at_(), then = await detail(was).catch(() => was); if (then !== was && then.fileId) fileId = then.fileId; }
+    if (!(people.length === 2 && two.length === 2) && people.filter(person => person.characterId).length === 1) { const was = at_(), then = await detail(was).catch(() => was); if (then !== was && then.fileId) { fileId = then.fileId; step('detail', at_()); } }
     // The things wired in, each put right once everyone is in: only the thing changes; every head (with its hair and neck) is taken
     // back from before, pixel for pixel, so the faces just held to their characters stay as they are.
     const thingsDone = [];
@@ -1637,9 +1643,9 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         if (!ID.test(began || '')) break; mark(job, began);
         const part = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at < 0) break;
         const after = { promptId: began, index: at }, merged = heads?.length ? await settle(was, after, heads, 'keep').catch(() => after) : after;
-        if (merged.fileId) fileId = merged.fileId; else { fileId = null; promptId = merged.promptId; index = merged.index; } thingsDone.push(called); }
+        if (merged.fileId) fileId = merged.fileId; else { fileId = null; promptId = merged.promptId; index = merged.index; } thingsDone.push(called); step('thing:' + called, at_()); }
       catch (error) { if (job.controller.signal.aborted) throw error; break; } }
-    return { kind: 'image', ...(fileId ? { fileId } : { promptId, index }), ...(face ? { face } : {}), ...(drawn.length ? { drawnFrom: drawn } : {}), ...(joins.length ? { joins } : {}), ...(detailed.length ? { detailed } : {}), ...(thingsDone.length ? { things: thingsDone } : {}) };
+    return { kind: 'image', ...(fileId ? { fileId } : { promptId, index }), ...(face ? { face } : {}), ...(drawn.length ? { drawnFrom: drawn } : {}), ...(joins.length ? { joins } : {}), ...(detailed.length ? { detailed } : {}), ...(thingsDone.length ? { things: thingsDone } : {}), ...(steps.length > 1 ? { steps: steps.map(({ key, ...row }) => row) } : {}) };
   }
   // A joining card: the videos wired into it, in the order they were wired, become one video; the sounds wired into it
   // lie under the whole — music quietly, a voice at its own level. The result is a file of the canvas.
