@@ -412,8 +412,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   }
   // A picture or video card: the picture first, with what it is told on its corners (how long, whether it was found right, what it
   // starts on, how many takes), its name and what it is to show under it, one line for what is wrong, and the rest — what was
-  // checked, heard and seen, how it was made — in a panel that opens over the canvas while the card is the one picked (it does
-  // not make the card taller: cards are laid out by their height). The card used to stack all of it under the picture.
+  // checked, heard and seen, how it was made — at the top of the box the picked card is made in (it does not
+  // make the card taller: cards are laid out by their height) — the making box under the picked card, which is drawn at screen
+  // size and so can be read at any zoom. The card used to stack all of it under the picture.
+  const cardDetails = new Map();
   const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"/></svg>', PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3h2.4v10H4.5zM9.1 3h2.4v10H9.1z"/></svg>';
   const plain = text => String(text || '').replace(/^[\s✓⚠!·]+/, '').trim();
   function mediaCard({ node, value, single, shown, size, inner, wait, marks, engineMark, from, fromShown, startLabel, baseOf, baseShown, takes, takesRow, open, madeSteps, after }) {
@@ -432,19 +434,20 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const take = takeName(node), why = plain(node.intent || '') || String(node.prompt || '').replace(/\s+/g, ' ').trim();
     const foot = `<div class="dc-foot"><div class="dc-foot-tx"><div class="dc-foot-title">${outdated(node).length ? `<span class="dc-outdated" title="${esc(tr('outdated', { from: outdated(node).map(titleOf).join(', ') }))}">↻</span>` : ''}${take ? `<span class="dc-take-no">${esc(take.no)}</span>` : ''}<span class="dc-title" data-dc-title title="${esc(titleOf(node))}">${esc(take?.base ?? titleOf(node))}</span></div>${why ? `<div class="dc-why" title="${esc(why)}">${esc(why)}</div>` : ''}</div>${likenessBadge(value)}</div>`;
     const issue = done && offs.length ? `<div class="dc-issue" title="${esc(offs.map(([, text]) => plain(text)).join('\n'))}"><span class="dc-issue-ico">!</span><span class="dc-issue-text">${esc(plain(offs[0][1]))}</span>${offs.length > 1 ? `<b>+${offs.length - 1}</b>` : ''}</div>` : '';
-    // The panel: only for the one card picked, and only once there is something in it.
+    // What was found, for the making box: only once there is something in it.
     const sec = (label, html) => html ? `<section class="dc-sec"><h4>${esc(label)}</h4>${html}</section>` : '';
     const list = checks.length ? `<ul class="dc-checks">${checks.map(([cls, text]) => `<li class="${cls}"><i>${cls === 'is-ok' ? '✓' : cls === 'is-off' ? '!' : '·'}</i><span>${esc(plain(text))}</span></li>`).join('')}</ul>` : '';
     const meta = [engineMark ? plain(engineMark[1]) : '', size ? `${size[0]} × ${size[1]}` : ''].filter(Boolean);
-    const detail = !single || busy ? '' : [sec(tr('detChecks'), list), sec(tr('intentLabel'), node.intent ? `<p class="dc-prose">${esc(node.intent)}</p>` : ''), sec(tr('seesLabel'), value?.check?.sees ? `<p class="dc-prose dc-clamp" title="${esc(value.check.sees)}">${esc(value.check.sees)}</p>` : ''),
+    const detail = busy ? '' : [sec(tr('detChecks'), list), value?.check?.sees ? `<details class="dc-sec dc-seen"><summary>${esc(tr('seesLabel'))}</summary><p class="dc-prose">${esc(value.check.sees)}</p></details>` : '',
       sec(tr('detSteps'), madeSteps), sec(tr('detMade'), meta.length ? `<div class="dc-meta">${meta.map(text => `<span class="${engineMark && text === plain(engineMark[1]) && engineMark[0] === 'is-off' ? 'is-off' : ''}">${esc(text)}</span>`).join('')}</div>` : '')].join('');
-    return { body: `${frame}${foot}${issue}${takesRow ? `<div class="dc-takes is-open">${takesRow}</div>` : ''}${after}`, detail: detail ? `<div class="dc-detail" data-dc-detail>${detail}</div>` : '' };
+    if (detail) cardDetails.set(node.id, `<div class="dc-result">${detail}</div>`); else cardDetails.delete(node.id);
+    return `${frame}${foot}${issue}${takesRow ? `<div class="dc-takes is-open">${takesRow}</div>` : ''}${after}`;
   }
   function nodeInner(node, single) {
     const shown = node.kind === 'text' ? null : media(node), value = result(node), size = node.size || shown?.size;
     const fresh = node.kind === 'video' || node.kind === 'image';
     const head = fresh ? '' : `<div class="dc-head"><span class="dc-ico">${ICON[node.kind]}</span>${outdated(node).length ? `<span class="dc-outdated" title="${esc(tr('outdated', { from: outdated(node).map(titleOf).join(', ') }))}">↻</span>` : ''}${takeName(node) ? `<span class="dc-take-no">${esc(takeName(node).no)}</span>` : ''}<span class="dc-title" data-dc-title title="${esc(titleOf(node))}">${esc(takeName(node)?.base ?? titleOf(node))}</span>${likenessBadge(value)}${size ? `<span class="dc-size">${size[0]} × ${size[1]}</span>` : ''}</div>`;
-    let body, detailHtml = '';
+    let body;
     // A character that already has its face stays in view while one more picture of them is made.
     const person = node.kind === 'character' && !node.casting, wait = working(node) && !person ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></div>` : '';
     const empty = hint => `<div class="dc-empty">${ICON[node.kind]}<span>${esc(value?.status === 'failed' ? value.error || tr('failed') : hint)}</span></div>`;
@@ -512,9 +515,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const takes = takesOf(node), open = s.takeStrips.has(node.id), takesRow = !takes.length || !open ? '' : `<div class="dc-takes-row">${takes.map(row => { const m = media(row), v = result(row), off = v?.check && !v.check.ok, tip = `${tr('takesNo', { n: takeNo(row) })}${v?.check?.note ? ' · ' + v.check.note : ''}`;
         return `<button type="button" class="dc-take${off ? ' is-off' : ''}" data-dc-action="take-look" data-value="${esc(row.id)}" data-dc-take-peek="${esc(row.id)}" title="${esc(tip)}">${m ? (m.kind === 'video' ? `<video src="${esc(m.url)}#t=0.1" preload="metadata" muted playsinline></video>` : m.kind === 'image' ? `<img src="${esc(m.url)}" alt="" loading="lazy" draggable="false">` : `<span class="dc-take-sound">${ICON.audio}</span>`) : ''}<b class="dc-take-n">${takeNo(row)}</b></button>`; }).join('')}</div>`;
       const strip = !takes.length ? '' : `<div class="dc-takes${open ? ' is-open' : ''}">${button('take-strip', `${tr('takesStrip', { n: takes.length })} ${open ? '▾' : '▸'}`, { value: node.id, cls: 'dc-takes-toggle', title: tr('takesStripHint') })}${takesRow}</div>`;
-      if (fresh) ({ body, detail: detailHtml } = mediaCard({ node, value, single, shown, size, inner, wait, marks, engineMark, from, fromShown, startLabel, baseOf, baseShown, takes, takesRow, open, madeSteps, after: `${pick}${useIt}${placeIt}${refine}${angles}${refs}${voice}${clothes}${more}` }));
+      if (fresh) body = mediaCard({ node, value, single, shown, size, inner, wait, marks, engineMark, from, fromShown, startLabel, baseOf, baseShown, takes, takesRow, open, madeSteps, after: `${pick}${useIt}${placeIt}${refine}${angles}${refs}${voice}${clothes}${more}` });
       else body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${start}${baseLine}${madeSteps}${strip}${pick}${useIt}${placeIt}${refine}${verdict}${notes}${angles}${refs}${voice}${clothes}${more}`; }
-    return `${head}<div class="dc-body">${body}</div>${detailHtml}${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
+    return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
   // A text card grows with its words up to a height, and scrolls inside beyond it: a script of twenty lines would otherwise
   // run a card a metre down the canvas and push everything after it out of place.
@@ -786,7 +789,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const note = failed || (node.kind === 'video' && !pictures ? `<p class="dc-note">${esc(tr('videoFromWords'))}</p>` : node.kind === 'image' && pictures ? `<p class="dc-note">${esc(tr(pictures > 1 ? 'editNoteTwo' : 'editNote'))}</p>` : '');
     const picturesIn = ins.filter(row => row.kind === 'image' && media(row)).length, ends = node.kind === 'video' && node.start !== false && picturesIn >= 2 ? `<label class="dc-check" title="${esc(tr('endsShotHint'))}"><input type="checkbox" data-dc-field="ends"${node.ends ? ' checked' : ''}><span>${esc(tr('endsShot'))}</span></label>` : '';
     const intent = `<label class="dc-wear"><span>${esc(tr('intentLabel'))}</span><input class="dc-line" data-dc-field="intent" maxlength="400" value="${esc(node.intent || '')}" placeholder="${esc(tr('intentPlaceholder'))}"></label>`;
-    return `${top}${intent}<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea>${note}`
+    return `${top}${cardDetails.get(node.id) || ''}${intent}<textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea>${note}`
       + fixRow + `<div class="dc-bar-row">${way}${model}${ratio}${carryBox}${closeBox}${length}${start}${cut}${ends}${faceView}<span class="dc-grow"></span>${take}${syncs}${voiceKeep}${lib}${run}</div>` + joinOpts;
   }
   const SYMPTOMS = ['face-other', 'face-mush', 'lips', 'frozen', 'stutter', 'appears', 'drift', 'moment', 'restage', 'again'];
@@ -794,7 +797,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
     const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && (!holds(node) || node.kind === 'character') && !s.ai?.cardIds.includes(node.id);
     if (!show) { bar.hidden = true; barKey = ''; return; }
-    const value = result(node), key = JSON.stringify([node.sound || null, value?.sound || null, node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, value?.face?.score, JSON.stringify(value?.drawnFrom || null), node.ratio, node.recipeId, node.models, node.spread, node.seconds, node.start, node.mode, node.engine, node.pace, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.ends, node.skip, node.move, node.mute, node.tight, node.close, (s.board.wires || []).filter(wire => wire.from === node.id).map(wire => wire.to).join(), node.inherit, node.view, value?.earlier, node.titled, node.subtitled, s.symptoms?.id === node.id ? [...s.symptoms.ids].join() : '', keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video')]);
+    const value = result(node), key = JSON.stringify([node.sound || null, value?.sound || null, node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, value?.face?.score, JSON.stringify(value?.drawnFrom || null), node.ratio, node.recipeId, node.models, node.spread, node.seconds, node.start, node.mode, node.engine, node.pace, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.ends, node.skip, node.move, node.mute, node.tight, node.close, (s.board.wires || []).filter(wire => wire.from === node.id).map(wire => wire.to).join(), node.inherit, node.view, value?.earlier, node.titled, node.subtitled, s.symptoms?.id === node.id ? [...s.symptoms.ids].join() : '', keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video'), cardDetails.get(node.id) || '']);
     if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; }
   function paintTools() { const tool = host?.querySelector('[data-dc-tool]'); if (!tool) return;
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
@@ -1327,7 +1330,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const closing = s.menu || s.boardsOpen; s.menu = null; s.boardsOpen = false; topKey = '';
     const moving = () => ({ kind: 'move', start, moved: false, origin: new Map([...s.picked].map(id => [id, [byId(id).x, byId(id).y]])) });
     if (port && card) { event.preventDefault(); s.drag = { kind: 'wire', from: card.dataset.id, side: port.dataset.dcPort, at: toCanvas(...start), start, moved: false }; }
-    else if (card) { const id = card.dataset.id, busy = target.closest('textarea,input,select,[contenteditable="true"],video[controls],[data-dc-song-lane],[data-dc-detail]');
+    else if (card) { const id = card.dataset.id, busy = target.closest('textarea,input,select,[contenteditable="true"],video[controls],[data-dc-song-lane]');
       // A button on the card is pressed, not the card: picking the card on the press drew the card anew and the button the press
       // began on was gone before the click (the voice candidates' "Use this voice" did nothing).
       if (target.closest('[data-dc-action]')) return;
