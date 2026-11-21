@@ -768,7 +768,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
 
 // How long the canvas waits with nothing to make before it gives the graphics card back.
 export const IDLE_RELEASE_MS = 3 * 60 * 1000;
-export async function createDirectorCanvas({ lipsync = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(), idleSince = new Map(); let active = null, pump = null, closed = false;
@@ -1888,7 +1888,9 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       // What ran and how fast, kept with the take: which model, how many steps, how long the sampler took a step.
       const sampled = Number(done?.timings?.phaseDurationsMs?.sampling) || 0, steps = Number(done?.settings?.steps) || 0, frames = Number(done?.settings?.frames) || 0;
       const perStep = sampled && steps ? sampled / steps : 0, perFrameStepMs = perStep && frames ? Math.round(perStep / frames * 1000) / 1000 : 0, wasSlow = Boolean(usual && perFrameStepMs > VIDEO_SLOW * usual);
-      const engine = { model: done?.recipeId || model, profile: done?.settings?.samplingProfileId || profile, steps, frames, samplingSec: Math.round(sampled / 1000), perStepSec: Math.round(perStep / 100) / 10, perFrameStepMs, switched, ...(slowTried ? { slowRetried: true } : {}), ...(wasSlow ? { slow: true } : {}) };
+      const engine = { model: done?.recipeId || model, profile: done?.settings?.samplingProfileId || profile, steps, frames, samplingSec: Math.round(sampled / 1000), perStepSec: Math.round(perStep / 100) / 10, perFrameStepMs, switched, ...(slowTried ? { slowRetried: true } : {}), ...(wasSlow ? { slow: true } : {}), ...((slowTried || wasSlow) && typeof dynamicVram === 'function' && dynamicVram(env) === true ? { dynamicVram: true } : {}) };
+      // (A video gone slow with dynamic VRAM on: the 15 GB text encoder and the 21 GB video model were paged over PCIe at every step;
+      // the launcher's "classic loading" mode, dynamic VRAM off, made the same 12-second video in under five minutes every time.)
       if (perFrameStepMs > 0 && !wasSlow) VIDEO_PACE.set(key, [...(VIDEO_PACE.get(key) || []), perFrameStepMs].slice(-8));
       if (index < 0) throw fail(409, 'The engine finished without a video.');
       const sound = listens ? await hear(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, lines, job.controller.signal) : null;

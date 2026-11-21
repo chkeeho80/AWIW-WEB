@@ -1305,6 +1305,8 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     managedSetupStatus: () => managedSetup.preparationStatus?.() || null,
     executionAdmissionBusy: (id, kind='environment-mutation') => kind==='generation' ? maintenanceBusy(id) : environmentBusy(id),
     // ComfyUI keeps finished models staged; a long run of clips needs them released between clips.
+    // Whether the running ComfyUI pages models with dynamic VRAM (null when its command line is not known).
+    dynamicVram: id => { const argv = live.get(id)?.system?.system?.argv; return Array.isArray(argv) ? !argv.includes('--disable-dynamic-vram') : null; },
     releaseMemory: async id => { await request(env(id), 'free', { method: 'POST', body: { unload_models: true, free_memory: true } }); return { released: true }; },
     environments, workflows, execution, inspection, jobs, runtime: runtime.operations, resources,
     management: management.operations, terminal: terminal.operations,

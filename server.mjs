@@ -444,7 +444,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     imageGenerate:(id,body)=>comfy.images.generate(id,body),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
     imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>comfy.imageEdits.generate(id,body),getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},
     videoCatalog:id=>comfy.videos.catalog(id),videoGenerate:(id,body)=>comfy.videos.generate(id,body),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),
-    videoSource:(id,body)=>comfy.videoSources.source(id,body),releaseMemory:id=>comfy.releaseMemory(id),
+    videoSource:(id,body)=>comfy.videoSources.source(id,body),releaseMemory:id=>comfy.releaseMemory(id),dynamicVram:id=>comfy.dynamicVram?.(id)??null,
     motion:{start:(id,body)=>comfy.motion.start(id,body),job:(id,jobId)=>comfy.motion.get(id,jobId),stop:(id,jobId)=>comfy.motion.stop(id,jobId),file:(id,jobId)=>comfy.motion.file(id,jobId)},
     // The optional lip-sync component (LatentSync + Demucs in runtimes/lipsync): prepared only when someone asks for it.
     lipsync:(()=>{let runtime;const load=async()=>runtime||=(await import('./backend/lipsync-runtime.mjs')).createLipsyncRuntime({appRoot:resolve(appRoot),ffmpegPath:(await import('ffmpeg-static')).default,getBasePython:async()=>resolve(managedComfyPaths(resolve(appRoot)).root,'venv',process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python')});return{status:async()=>(await load()).status(),prepare:async()=>(await load()).prepare(),separate:async value=>(await load()).separate(value),lipsync:async value=>(await load()).lipsync(value)};})(),

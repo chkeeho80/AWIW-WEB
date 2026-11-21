@@ -60,7 +60,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   function optionHelp() {
     const flags=state.options?.capabilities?.flags||[],advanced=String(state.draft.advancedArguments||'');
     const dynamicDisabled=state.draft.memory==='conserve_vram'||state.draft.memory==='dynamic_off'||/(?:^|\s)--disable-dynamic-vram(?:\s|=|$)/.test(advanced);
-    const memoryKey=state.draft.memory==='cpu'?'memoryCpuHelp':dynamicDisabled?'memoryConserveHelp':state.draft.memory==='automatic'&&flags.includes('--vram-headroom')?'memoryAutomaticHelp':state.draft.memory==='high_vram'||state.draft.memory==='gpu_only'?'memoryResidentHelp':'';
+    const memoryKey=state.draft.memory==='cpu'?'memoryCpuHelp':dynamicDisabled?'memoryConserveHelp':state.draft.memory==='automatic'||state.draft.memory==='normal_vram'?'memoryVideoHelp':state.draft.memory==='high_vram'||state.draft.memory==='gpu_only'?'memoryResidentHelp':'';
     const previewKey=/(?:^|\s)--preview-method(?:\s|=|$)/.test(advanced)?'previewAdvancedHelp':state.draft.previewMethod==='taesd'?'previewTinyHelp':state.draft.previewMethod==='default'?'previewDefaultHelp':'previewHelp';
     const capabilities=state.options?.capabilities,sageMode=capabilities?.attention?.find(item=>item.id==='sage'),sage=capabilities?.accelerators?.sage;
     let sageHelp='';
