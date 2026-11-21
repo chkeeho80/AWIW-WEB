@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export const launchPresetModes = Object.freeze({
-  memory: Object.freeze(['automatic', 'normal_vram', 'high_vram', 'conserve_vram', 'no_vram', 'cpu', 'gpu_only']),
+  memory: Object.freeze(['automatic', 'normal_vram', 'high_vram', 'conserve_vram', 'no_vram', 'cpu', 'gpu_only', 'dynamic_off']),
   manager: Object.freeze(['disabled', 'enabled', 'background', 'legacy']),
   attention: Object.freeze(['automatic', 'sage', 'flash', 'pytorch', 'split', 'quad', 'ck']),
   previewMethod: Object.freeze(['default', 'auto', 'taesd', 'latent2rgb', 'none']),

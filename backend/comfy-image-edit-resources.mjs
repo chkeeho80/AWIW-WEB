@@ -64,7 +64,7 @@ function actualMemoryMode({ connection, launchConfig, launchContext, systemFresh
     const id = modeOfArgs(argv);
     return { id, source: 'comfy-system-argv', offloadEnabled: !['high_vram', 'gpu_only'].includes(id) };
   }
-  const id = launchConfig?.memory;
+  const id = launchConfig?.memory === 'dynamic_off' ? 'automatic' : launchConfig?.memory; // (classic loading still offloads like automatic)
   if (launchContext?.configSource === 'running'
       && ['automatic', 'normal_vram', 'conserve_vram', 'no_vram', 'cpu', 'gpu_only', 'high_vram'].includes(id)) {
     return { id, source: 'awiw-running-config', offloadEnabled: !['high_vram', 'gpu_only'].includes(id) };

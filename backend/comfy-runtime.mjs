@@ -21,7 +21,9 @@ const exec = promisify(execFile);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const copy = value => structuredClone(value);
 const liveStates = new Set(['starting', 'starting-slow', 'running', 'stopping']);
-const memoryArgs = { automatic: [], normal_vram: ['--normalvram'], high_vram: ['--highvram'], conserve_vram: ['--disable-dynamic-vram', '--lowvram'], no_vram: ['--novram'], cpu: ['--cpu'], gpu_only: ['--gpu-only'] };
+const memoryArgs = { automatic: [], normal_vram: ['--normalvram'], high_vram: ['--highvram'], conserve_vram: ['--disable-dynamic-vram', '--lowvram'], no_vram: ['--novram'], cpu: ['--cpu'], gpu_only: ['--gpu-only'], dynamic_off: ['--disable-dynamic-vram'] };
+// dynamic_off: models are loaded and unloaded the classic way. With dynamic VRAM a 15 GB text encoder stayed resident when a 21 GB
+// video model was loaded ("0 models unloaded"), and the two were paged in and out of VRAM over PCIe at every step.
 const managerArgs = { disabled: [], enabled: ['--enable-manager'], background: ['--enable-manager', '--disable-manager-ui'], legacy: ['--enable-manager-legacy-ui'] };
 const attentionArgs = { automatic: [], sage: ['--use-sage-attention'], flash: ['--use-flash-attention'], pytorch: ['--use-pytorch-cross-attention'], split: ['--use-split-cross-attention'], quad: ['--use-quad-cross-attention'], ck: ['--use-ck-attention'] };
 const previewArgs = { default: [], none: ['--preview-method', 'none'], auto: ['--preview-method', 'auto'], latent2rgb: ['--preview-method', 'latent2rgb'], taesd: ['--preview-method', 'taesd'] };
@@ -434,6 +436,8 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
     if (main < 1 || tokens.slice(0, main).some(token => token.startsWith('-') && token !== '-s' && token !== '-u')) throw fail(400, 'This script command cannot be imported safely.');
     const args = tokens.slice(main + 1), config = defaultComfyLaunchOptions(), advanced = [], warnings = ['Only literal launch arguments were imported. The script, environment variables, and Python executable were not executed or changed.'];
     const memoryModes = new Set(args.flatMap(arg => Object.entries(memoryArgs).filter(([, values]) => values.includes(arg)).map(([id]) => id)));
+    // --disable-dynamic-vram is part of conserve_vram (with --lowvram) and is dynamic_off on its own.
+    if (memoryModes.has('conserve_vram') || memoryModes.has('dynamic_off')) { memoryModes.delete(args.includes('--lowvram') ? 'dynamic_off' : 'conserve_vram'); if (args.includes('--lowvram')) memoryModes.add('conserve_vram'); }
     const attentionModes = new Set(args.flatMap(arg => Object.entries(attentionArgs).filter(([, values]) => values.includes(arg)).map(([id]) => id)));
     if (memoryModes.size > 1 || attentionModes.size > 1) throw fail(400, 'The script contains conflicting memory or attention options. Resolve them before importing.');
     for (let index = 0; index < args.length; index++) {
@@ -449,7 +453,7 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
       }
       let mapped = false;
       for (const [field, mapping] of [['memory', memoryArgs], ['manager', managerArgs], ['attention', attentionArgs]]) {
-        const entry = Object.entries(mapping).find(([, values]) => values.includes(flag));
+        const entry = field === 'memory' && memoryModes.size === 1 && mapping[[...memoryModes][0]].includes(flag) ? [[...memoryModes][0]] : Object.entries(mapping).find(([, values]) => values.includes(flag));
         if (entry) { config[field] = entry[0]; mapped = true; break; }
       }
       if (!mapped) advanced.push(arg);

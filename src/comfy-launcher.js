@@ -49,7 +49,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     return `<label class="field"><span>${tr(field)}</span><select data-cl-field="${field}">${optionRows(field)}</select></label>`;
   }
   function optionRows(field) {
-    const fallback={memory:['automatic','normal_vram','high_vram','conserve_vram','no_vram','cpu','gpu_only'],manager:['disabled','enabled','background','legacy'],attention:['automatic','sage','flash','pytorch','split','quad','ck'],previewMethod:['default','none','auto','latent2rgb','taesd']};
+    const fallback={memory:['automatic','normal_vram','high_vram','conserve_vram','no_vram','cpu','gpu_only','dynamic_off'],manager:['disabled','enabled','background','legacy'],attention:['automatic','sage','flash','pytorch','split','quad','ck'],previewMethod:['default','none','auto','latent2rgb','taesd']};
     const entries=state.options?.capabilities?.[field] || fallback[field].map(id=>({id,available:id==='automatic'||id==='disabled'||id==='default'}));
     return entries.map(item=>{
       const managedSage=field==='attention'&&item.id==='sage'&&state.options?.capabilities?.dependencyCheck==='sage-managed-receipt';
@@ -59,7 +59,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   }
   function optionHelp() {
     const flags=state.options?.capabilities?.flags||[],advanced=String(state.draft.advancedArguments||'');
-    const dynamicDisabled=state.draft.memory==='conserve_vram'||/(?:^|\s)--disable-dynamic-vram(?:\s|=|$)/.test(advanced);
+    const dynamicDisabled=state.draft.memory==='conserve_vram'||state.draft.memory==='dynamic_off'||/(?:^|\s)--disable-dynamic-vram(?:\s|=|$)/.test(advanced);
     const memoryKey=state.draft.memory==='cpu'?'memoryCpuHelp':dynamicDisabled?'memoryConserveHelp':state.draft.memory==='automatic'&&flags.includes('--vram-headroom')?'memoryAutomaticHelp':state.draft.memory==='high_vram'||state.draft.memory==='gpu_only'?'memoryResidentHelp':'';
     const previewKey=/(?:^|\s)--preview-method(?:\s|=|$)/.test(advanced)?'previewAdvancedHelp':state.draft.previewMethod==='taesd'?'previewTinyHelp':state.draft.previewMethod==='default'?'previewDefaultHelp':'previewHelp';
     const capabilities=state.options?.capabilities,sageMode=capabilities?.attention?.find(item=>item.id==='sage'),sage=capabilities?.accelerators?.sage;
