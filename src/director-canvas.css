@@ -104,7 +104,7 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-rename { display:flex; align-items:center; gap:8px; padding:4px 6px; color:var(--dc-soft); font-size:12px; }
 .dc-rename input { flex:1; min-width:0; height:28px; padding:0 8px; border:1px solid var(--dc-line); border-radius:8px; background:transparent; color:var(--dc-ink); font:inherit; font-size:13px; }
 .dc-menu-title { margin:6px 10px 4px; color:var(--dc-soft); font-size:12px; }
-.dc-tool { position:absolute; z-index:6; display:flex; align-items:center; gap:4px; padding:5px; border:1px solid var(--dc-line); border-radius:13px; background:var(--dc-panel); box-shadow:0 8px 24px rgb(0 0 0 / .4); transform:translate(-50%, -100%); white-space:nowrap; }
+.dc-tool { position:absolute; z-index:6; display:flex; align-items:center; gap:4px; padding:5px; border:1px solid var(--dc-line); border-radius:13px; background:var(--dc-panel); box-shadow:0 8px 24px rgb(0 0 0 / .4); transform:translate(0, -100%); white-space:nowrap; }
 .dc-tool .dc-btn { border-color:transparent; background:transparent; }
 .dc-tool .dc-btn:hover:not(:disabled) { background:rgb(127 127 127 / .16); }
 .dc-divider { width:1px; height:18px; margin:0 3px; background:var(--dc-line); }
@@ -814,8 +814,9 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 /* --- the picked card's tools: icons, each opening into its name under the pointer (the same spring as the stage tag) ------ */
 .dc-tool { gap:2px; padding:4px; border-radius:14px; }
 .dc-tool .dc-btn { gap:0; height:32px; min-width:32px; padding:0 8px; border-radius:10px; }
-.dc-tool .dc-btn > span { display:inline-block; max-width:0; margin-left:0; overflow:hidden; white-space:nowrap; opacity:0; transform:translateX(-6px); transition:max-width .22s ease, margin-left .22s ease, opacity .12s ease, transform .18s ease; }
-.dc-tool .dc-btn:hover > span, .dc-tool .dc-btn:focus-visible > span { max-width:180px; margin-left:7px; opacity:1; transform:none; transition:max-width .34s cubic-bezier(.3,1.25,.4,1), margin-left .34s cubic-bezier(.3,1.25,.4,1), opacity .2s ease .06s, transform .3s cubic-bezier(.3,1.3,.4,1) .04s; }
+.dc-tool .dc-btn { transition:background-color .25s ease; }
+.dc-tool .dc-btn > span { display:inline-block; max-width:0; margin-left:0; overflow:hidden; white-space:nowrap; opacity:0; -webkit-mask-image:linear-gradient(90deg, #000 70%, transparent); mask-image:linear-gradient(90deg, #000 70%, transparent); transition:max-width .28s cubic-bezier(.4,0,.2,1), margin-left .28s cubic-bezier(.4,0,.2,1), opacity .18s ease; }
+.dc-tool .dc-btn:hover > span, .dc-tool .dc-btn:focus-visible > span { max-width:180px; margin-left:7px; opacity:1; -webkit-mask-image:none; mask-image:none; transition:max-width .42s cubic-bezier(.22,1,.36,1), margin-left .42s cubic-bezier(.22,1,.36,1), opacity .3s ease .05s; }
 .dc-tool .dc-divider { margin:0 2px; }
 .dc-intent-field { display:block; height:auto; min-height:36px; padding:8px 10px; resize:none; overflow:hidden; line-height:1.5; font-family:inherit; }
 @media (prefers-reduced-motion: reduce) { .dc-tool .dc-btn > span { transition:none !important; } }

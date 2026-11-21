@@ -837,7 +837,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       tool.innerHTML = (shown?.kind === 'image' ? button('next-image', tr(one.kind === 'character' ? 'personPicture' : 'changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + '<span class="dc-divider"></span>' : '')
         + (nodes.length > 1 && nodes.every(node => node.kind === 'video' && media(node)) ? button('join', tr('joinTool'), { icon: ICON.video }) + '<span class="dc-divider"></span>' : '') + (one?.kind === 'video' && one.mode === 'join' && !Number.isFinite(one.at) && s.board?.preset?.id !== 'mv' ? button('sound-open', tr('soundOpen'), { icon: ICON.audio, value: one.id }) + '<span class="dc-divider"></span>' : '') + button('ask', tr('askAi'), { icon: ICON.ai }) + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
         + (shown ? `<a class="dc-btn" href="${esc(shown.url)}" download="${esc(titleOf(one))}">${ICON.down}<span>${esc(tr('download'))}</span></a>` : '') + button('delete', tr('remove'), { icon: ICON.trash, cls: 'is-danger' }); }
-    tool.hidden = false; }
+    tool.hidden = false; if (!tool.matches(':hover')) tool.dataset.folded = tool.offsetWidth; }
   function paintMenu() { const menu = host?.querySelector('[data-dc-menu]'); if (!menu) return; if (!s.menu) { menu.hidden = true; return; }
     const source = s.menu.from && byId(s.menu.from.id), feeding = s.menu.from?.side === 'out';
     // From a card: only what can take it. Into a card: only what it takes. On empty ground: anything.
@@ -899,7 +899,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // Kept inside the screen: a card at the edge still has its tools and its making box in reach.
     // (With the sound panel open at the bottom, the card's tools keep to the canvas above it.)
     const rect = viewport().getBoundingClientRect(), panel = host.querySelector('[data-dc-sound]'), under = panel && !panel.hidden ? panel.getBoundingClientRect().height : 0, width = rect.width / ui(), height = (rect.height - under) / ui(), hold = (value, low, high) => Math.max(low, Math.min(high, value));
-    if (tool) { const [x, y] = toScreen((left + right) / 2, top), half = tool.offsetWidth / 2; tool.style.left = hold(x, half + 12, Math.max(half + 12, width - half - 12)) + 'px'; tool.style.top = Math.max(y - 10, 58 + tool.offsetHeight) + 'px'; }
+    // Placed by its width with every name folded, and held by its left edge: a name opening under the pointer pushes only what is
+    // to its right, so the icon under the pointer stays where it is (centred on its full width, the whole row slid about).
+    if (tool) { const [x, y] = toScreen((left + right) / 2, top), half = (Number(tool.dataset.folded) || tool.offsetWidth) / 2; tool.style.left = hold(x, half + 12, Math.max(half + 12, width - half - 12)) - half + 'px'; tool.style.top = Math.max(y - 10, 58 + tool.offsetHeight) + 'px'; }
     if (bar && boxes.length === 1) { const [x, y] = dock(bar, boxes[0], width, height); bar.style.left = x + 'px'; bar.style.top = y + 'px'; }
     liftPulse(); }
   function liftPulse() { clearPulse(); const bar = host?.querySelector('[data-dc-bar]'), pulse = host?.querySelector('[data-dc-pulse]'); if (!bar || bar.hidden || !pulse || pulse.hidden || s.picked.size !== 1) return;
