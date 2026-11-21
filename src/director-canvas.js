@@ -460,7 +460,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // nobody could tell what C1 or C5 started on.)
       const cutOf = row => /^\s*C(\d{1,3}[a-z]?)\b/i.exec(row?.title || '')?.[1]?.toLowerCase() || '';
       const from = node.kind === 'video' && node.mode !== 'join' ? inputs(node).find(row => !result(row)?.earlier && (row.kind === 'image' || row.kind === 'video' && row.mode !== 'join')) : null, fromShown = from && media(from);
-      const start = !from ? '' : `<div class="dc-start" title="${esc(titleOf(from))}">${from.kind === 'image' && fromShown ? `<img src="${esc(fromShown.url)}" alt="" loading="lazy" draggable="false">` : `<span class="dc-start-ico">${ICON.video}</span>`}<span>${esc(tr(from.kind === 'video' ? 'startFromEnd' : cutOf(from) && cutOf(from) === cutOf(node) ? 'startFromAbove' : 'startFrom', { t: titleOf(from) }))}</span></div>`;
+      const start = !from ? '' : `<div class="dc-start" title="${esc(titleOf(from))}">${from.kind === 'image' && fromShown ? `<img src="${esc(fromShown.url)}" alt="" loading="lazy" draggable="false">` : `<span class="dc-start-ico">${ICON.video}</span>`}<span>${esc(tr(from.kind === 'video' ? 'startFromEnd' : cutOf(from) && cutOf(from) === cutOf(node) || s.board.groups.some(group => /^\s*C\d/i.test(group.name || '') && group.nodeIds.includes(node.id) && group.nodeIds.includes(from.id)) ? 'startFromAbove' : 'startFrom', { t: titleOf(from) }))}</span></div>`;
       // How the picture was made, step by step (the place, each person put in, a face put right, the colours matched): small, in order.
       const stepUrl = row => row.fileId ? `${base()}/files/${encodeURIComponent(row.fileId)}` : row.assetId ? asset(row.assetId) : row.promptId ? `/api/comfy/environments/${encodeURIComponent(s.board.environmentId)}/output?promptId=${encodeURIComponent(row.promptId)}&index=${Number(row.index) || 0}` : '';
       const stepName = label => { const [kind, who] = String(label || '').split(':'); return tr('made_' + kind, { who: who || '' }); };
@@ -530,7 +530,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function closeDots() { s.dotOpen = ''; setDots(); }
   function paintGroups() { const holder = host?.querySelector('[data-dc-groups]'); if (!holder) return;
     // Drawn again only when something in it changed: a pill opening or closing is left to finish its movement.
-    const html = s.board.groups.map(group => { const boxes = group.nodeIds.map(id => geom.get(id)).filter(Boolean);
+    // A picture a cut starts on stands in that cut's column and stays in the group it was approved in: that group's box is drawn
+    // round what is still its own (else the box of the places ran across every column).
+    const cutGroup = group => /^\s*C\d{1,3}[a-z]?\b/i.test(group.name || ''), inCut = new Set(s.board.groups.filter(cutGroup).flatMap(group => group.nodeIds));
+    const html = s.board.groups.map(group => { const boxes = group.nodeIds.filter(id => cutGroup(group) || !inCut.has(id)).map(id => geom.get(id)).filter(Boolean);
       if (group.folded) { const rows = group.nodeIds.map(byId).filter(Boolean); if (!rows.length) return '';
         return `<div class="dc-group is-folded" data-dc-group="${esc(group.id)}" style="left:${Math.min(...rows.map(row => row.x))}px;top:${Math.min(...rows.map(row => row.y))}px">${stageTag(group)}<span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span><span class="dc-group-count">${esc(tr('groupCount', { count: rows.length }))}</span>${button('group-fold', tr('groupOpen'), { value: group.id, cls: 'dc-ghost' })}</div>`; }
       if (!boxes.length) return '';

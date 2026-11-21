@@ -541,6 +541,14 @@ function arrangeShorts(board) {
   const cuts = new Map(); for (const node of live) { const key = shortsCut(node.title); if (!key || !['image', 'video'].includes(node.kind)) continue; const row = cuts.get(key.id) || { key, cards: [] }; row.cards.push(node); cuts.set(key.id, row); }
   const montages = new Map(); for (const node of live) { const key = shortsShot(node.title); if (!key || !['image', 'video'].includes(node.kind) || node.mode === 'join') continue; const row = montages.get(key.cut) || { key, shots: new Map() }; const shot = row.shots.get(key.shot) || []; shot.push(node); row.shots.set(key.shot, shot); montages.set(key.cut, row); }
   if (!cuts.size) return;
+  // A picture with people in it that a cut's video starts on stands in that cut's column, above the video — wherever it was
+  // made (with the places, before the videos, or later for the cut): what the place is decides where a card goes, not when it
+  // was made. (The over-the-shoulder shots stood among the places while C2's picture stood over C2; nobody could tell why.)
+  // It stays in the group it was approved in: that group's box is drawn round what is still its own.
+  const startsCut = new Set(); { const sorted = [...cuts.values()].sort((a, b) => a.key.n - b.key.n || a.key.part.localeCompare(b.key.part));
+    const peopleIn = node => (board.wires || []).some(wire => wire.to === node.id && board.nodes.find(row => row.id === wire.from)?.kind === 'character');
+    for (const row of sorted) for (const video of row.cards.filter(node => node.kind === 'video' && node.mode !== 'join')) for (const wire of board.wires || []) { if (wire.to !== video.id) continue; const from = live.find(node => node.id === wire.from);
+      if (!from || from.kind !== 'image' || shortsCut(from.title) || startsCut.has(from.id) || !peopleIn(from)) continue; startsCut.add(from.id); row.cards.unshift(from); } }
   const order = [...cuts.values()].sort((a, b) => a.key.n - b.key.n || a.key.part.localeCompare(b.key.part)), inCut = new Set([...order.flatMap(row => row.cards.map(node => node.id)), ...[...montages.values()].flatMap(row => [...row.shots.values()].flat().map(node => node.id))]);
   const rank = { text: 0, character: 1, image: 2, audio: 3, video: 4 }, shared = live.filter(node => !inCut.has(node.id) && !joins.includes(node)).sort((a, b) => (rank[a.kind] ?? 5) - (rank[b.kind] ?? 5) || a.y - b.y);
   const left = Math.min(...live.map(node => node.x)), top = Math.min(...live.map(node => node.y));
@@ -622,7 +630,7 @@ function arrangeShorts(board) {
   // (What the shared cards held before is a group of its own, below the others: inside one of them its box would lie across the next.)
   const sharedGroups = parts.map((cards, index) => { if (!cards.length) return null; const name = SHARED[index], ids = cards.map(node => node.id);
     let group = board.groups.find(item => SHARED_NAMES[index].includes(item.name)); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
-    group.name = name; group.nodeIds = ids; return group; }).filter(Boolean);
+    group.name = name; { const before = group.nodeIds || [], kept = before.filter(id => ids.includes(id) || startsCut.has(id)); group.nodeIds = [...kept, ...ids.filter(id => !kept.includes(id))]; } return group; }).filter(Boolean);
   const mine = order.map(row => { const ids = row.cards.flatMap(node => [node.id, ...takes(node).map(take => take.id)]), name = (row.cards.find(node => node.kind === 'video') || row.cards[0]).title || 'C' + row.key.id;
     let group = board.groups.find(item => shortsCut(item.name)?.id === row.key.id); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
     group.name = name; group.nodeIds = ids; return group; });
