@@ -804,7 +804,7 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-bar .dc-check input[type="checkbox"]:checked { background:var(--dc-accent); }
 .dc-bar .dc-check input[type="checkbox"]:checked::after { transform:translateX(12px); }
 :root[data-theme="light"] .dc-bar .dc-check input[type="checkbox"] { background:#c5c9d0; }
-.dc-bar-foot { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 -16px -14px; padding:12px 16px; border-top:1px solid var(--dc-line); background:color-mix(in srgb, #000 14%, transparent); position:sticky; bottom:-14px; }
+.dc-bar-foot { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 -16px -14px; padding:12px 16px; border-top:1px solid var(--dc-line); background:color-mix(in srgb, #000 14%, var(--dc-panel)); position:sticky; bottom:-14px; z-index:1; }
 .dc-bar-foot .dc-ghost { height:32px; border:0; background:transparent; color:var(--dc-soft); }
 .dc-bar-foot .dc-ghost:hover { color:var(--dc-ink); background:color-mix(in srgb, var(--dc-ink) 6%, transparent); }
 .dc-bar-foot .dc-run { height:38px; padding:0 18px; border-radius:11px; background:var(--dc-accent); color:#0b1220; }
