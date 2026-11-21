@@ -819,3 +819,4 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-tool .dc-divider { margin:0 2px; }
 .dc-intent-field { display:block; height:auto; min-height:36px; padding:8px 10px; resize:none; overflow:hidden; line-height:1.5; font-family:inherit; }
 @media (prefers-reduced-motion: reduce) { .dc-tool .dc-btn > span { transition:none !important; } }
+.dc-bar > * { flex-shrink:0; } .dc-bar .dc-wear > .dc-intent-field { flex:0 0 auto; }
