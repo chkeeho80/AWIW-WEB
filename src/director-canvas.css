@@ -836,7 +836,7 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-qm-group { margin-top:14px; }
 .dc-qm-cap { display:flex; justify-content:space-between; gap:8px; margin:0 4px 9px; font-size:11.5px; font-weight:700; color:var(--dc-soft); letter-spacing:.02em; }
 .dc-qm-cap span { font-weight:500; opacity:.75; }
-.dc-qm-tiles { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; }
+.dc-qm-tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(60px, 1fr)); gap:8px; }
 .dc-qm-tile { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; height:72px; padding:0 4px; border:0; border-radius:12px; background:var(--dc-card); box-shadow:inset 0 0 0 1px var(--dc-line); color:var(--dc-ink); font:inherit; font-size:12px; cursor:pointer; transition:background .2s, box-shadow .2s, transform .2s; }
 .dc-qm-tile svg { width:20px; height:20px; color:var(--dc-soft); transition:color .2s; }
 .dc-qm-tile span { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
