@@ -1643,7 +1643,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         if (!ID.test(began || '')) break; mark(job, began);
         const part = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at < 0) break;
         const after = { promptId: began, index: at }, merged = heads?.length ? await settle(was, after, heads, 'keep').catch(() => after) : after;
-        if (merged.fileId) fileId = merged.fileId; else { fileId = null; promptId = merged.promptId; index = merged.index; } thingsDone.push(called); step('thing:' + called, at_()); }
+        if (merged.fileId) fileId = merged.fileId; else { fileId = null; promptId = merged.promptId; index = merged.index; } thingsDone.push(called); step('thing:' + (String(wired?.title || '').trim().slice(0, 40) || called), at_()); }
       catch (error) { if (job.controller.signal.aborted) throw error; break; } }
     return { kind: 'image', ...(fileId ? { fileId } : { promptId, index }), ...(face ? { face } : {}), ...(drawn.length ? { drawnFrom: drawn } : {}), ...(joins.length ? { joins } : {}), ...(detailed.length ? { detailed } : {}), ...(thingsDone.length ? { things: thingsDone } : {}), ...(steps.length > 1 ? { steps: steps.map(({ key, ...row }) => row) } : {}) };
   }
