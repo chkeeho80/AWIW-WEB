@@ -100,5 +100,10 @@ export function sidesTold(words, names) {
     // ("LEO IS AT SCREEN LEFT, JIHU IS AT SCREEN RIGHT": a side said right after the name is that name's, before any nearer one.)
     if (direct) return direct;
     return best?.word || null; };
-  const found = [side(names[0], names[1]), side(names[1], names[0])]; return found[0] && found[1] && found[0] !== found[1] ? found : null;
+  const found = [side(names[0], names[1]), side(names[1], names[0])];
+  // Both on one side ("LEO AT SCREEN LEFT, near the left edge; JIHU beside him, just left of centre"): who stands nearer the middle
+  // ("left of centre") is the one on the other side of the two.
+  if (found[0] && found[0] === found[1]) { const inner = names.map(name => { const at = text.search(find(name)); return at >= 0 && /\b(left|right) of (the )?(centre|center|middle)\b/i.test(text.slice(at, at + 80).split(/[.;]/)[0]); });
+    if (inner[0] !== inner[1]) { const outer = found[0], other = outer === 'left' ? 'right' : 'left'; return inner[0] ? [other, outer] : [outer, other]; } }
+  return found[0] && found[1] && found[0] !== found[1] ? found : null;
 }
