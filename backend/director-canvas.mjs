@@ -517,6 +517,13 @@ function arrangeShorts(board) {
       const roots = board.nodes.filter(node => !earlier(node) && !shortsAside(node.title) && (node.id === join.id || node.kind === 'video' && shortsCut(node.title) && !asideGroup?.nodeIds?.includes(node.id))).map(node => node.id);
       const used = new Set(), queue = [...roots]; while (queue.length) { const id = queue.pop(); if (used.has(id)) continue; used.add(id); for (const from of into.get(id) || []) queue.push(from); }
       const busy = node => ['queued', 'running'].includes(board.results?.[node.id]?.status);
+      // A picture of people that no video starts on and that only one other picture was made from is a step of that picture
+      // (the picture of both before their faces were put right): it is shown there, as what that picture began from, and is set
+      // aside here. ("함께 · 골목" stood among the places as if the film used it; C2's picture is it, made again.) A place with
+      // nobody in it, and a thing to take from (an umbrella), stay: several pictures are made from them.
+      const outs = id => (board.wires || []).filter(wire => wire.from === id).map(wire => board.nodes.find(node => node.id === wire.to)).filter(node => node && !earlier(node));
+      const withPeople = node => (into.get(node.id) || []).some(id => board.nodes.find(row => row.id === id)?.kind === 'character');
+      for (const node of board.nodes) { if (node.kind !== 'image' || earlier(node) || !used.has(node.id) || node.id === join.id || !withPeople(node)) continue; const next = outs(node.id); if (next.length === 1 && next[0].kind === 'image') used.delete(node.id); }
       const loose = board.nodes.filter(node => ['image', 'video', 'audio'].includes(node.kind) && !used.has(node.id) && !earlier(node) && !busy(node) && !(node.kind === 'image' && node.assetId && !(node.prompt || '').trim()) && !asideGroup?.nodeIds?.includes(node.id));
       if (loose.length) { if (!asideGroup) { asideGroup = { id: randomUUID(), name: board.nodes.some(node => /[\uac00-\ud7a3]/.test(node.title || '')) ? '보류' : 'Set aside', nodeIds: [], folded: true }; board.groups = [...(board.groups || []), asideGroup]; }
         asideGroup.nodeIds = [...new Set([...asideGroup.nodeIds, ...loose.map(node => node.id)])]; } } }
