@@ -480,13 +480,13 @@ const cardHeight = node => node.mh && !(node.kind === 'audio' && node.mode === '
 // the right. What a card held before it was made again stays just below it. A card moved by hand stays where it was
 // put until the canvas is arranged again (the Tidy up button, or any change an AI makes).
 const ASIDE_GROUP = /^(?:보류|Set aside)$/i;
-// Arranging moves cards and sets aside what the film is not made from; it does not change what a stage the person approved
-// holds that counts. A stage approved as it stood stays approved when all that left it is set aside.
+// Arranging moves cards; it does not change what a stage the person approved holds that counts. A stage approved as it stood
+// stays approved when all that left it is set aside or became an earlier take of what replaced it.
 export function arrangeCanvasShorts(board) {
   const fresh = (board.groups || []).filter(group => group.approved && group.approved.key === canvasGroupKey(board, group)).map(group => ({ group, ids: [...group.nodeIds] }));
   arrangeShorts(board);
   const aside = new Set((board.groups || []).find(group => ASIDE_GROUP.test(group.name || ''))?.nodeIds || []);
-  for (const { group, ids } of fresh) if (board.groups.includes(group) && group.approved && group.nodeIds.every(id => ids.includes(id)) && ids.every(id => group.nodeIds.includes(id) || aside.has(id))) group.approved = { ...group.approved, key: canvasGroupKey(board, group) };
+  for (const { group, ids } of fresh) if (board.groups.includes(group) && group.approved && group.nodeIds.every(id => ids.includes(id)) && ids.every(id => group.nodeIds.includes(id) || aside.has(id) || board.results?.[id]?.earlier === true)) group.approved = { ...group.approved, key: canvasGroupKey(board, group) };
 }
 function arrangeShorts(board) {
   const earlier = node => board.results?.[node.id]?.earlier === true, gap = 40;
@@ -507,26 +507,6 @@ function arrangeShorts(board) {
     const failed = board.nodes.filter(node => node.kind === 'image' && !used.has(node.id) && !earlier(node) && board.results?.[node.id]?.status === 'done' && board.results[node.id].check?.ok === false && !asideGroup?.nodeIds?.includes(node.id));
     if (failed.length) { if (!asideGroup) { asideGroup = { id: randomUUID(), name: board.nodes.some(node => /[\uac00-\ud7a3]/.test(node.title || '')) ? '보류' : 'Set aside', nodeIds: [], folded: true }; board.groups = [...(board.groups || []), asideGroup]; }
       asideGroup.nodeIds = [...new Set([...asideGroup.nodeIds, ...failed.map(node => node.id)])]; } }
-  // Once the film is joined, what it is not made from goes to the set-aside group too: tests, copies left by putting colours
-  // right, a picture a cut no longer starts on, a step made as a card of its own. (Left among the cuts, three such pictures in
-  // the C4 column pushed every video of the film down, and the person could not tell which picture C4 was made from.)
-  // What counts as in the film: everything a done joining card, or a cut's video, is made from — a new cut not joined yet is
-  // in it already. A picture kept from the library (a character's place), a character and the notes are never set aside.
-  { const join = board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !earlier(node) && !shortsCut(node.title) && board.results?.[node.id]?.status === 'done');
-    if (join) { const into = new Map(); for (const wire of board.wires || []) { if (!into.has(wire.to)) into.set(wire.to, []); into.get(wire.to).push(wire.from); }
-      const roots = board.nodes.filter(node => !earlier(node) && !shortsAside(node.title) && (node.id === join.id || node.kind === 'video' && shortsCut(node.title) && !asideGroup?.nodeIds?.includes(node.id))).map(node => node.id);
-      const used = new Set(), queue = [...roots]; while (queue.length) { const id = queue.pop(); if (used.has(id)) continue; used.add(id); for (const from of into.get(id) || []) queue.push(from); }
-      const busy = node => ['queued', 'running'].includes(board.results?.[node.id]?.status);
-      // A picture of people that no video starts on and that only one other picture was made from is a step of that picture
-      // (the picture of both before their faces were put right): it is shown there, as what that picture began from, and is set
-      // aside here. ("함께 · 골목" stood among the places as if the film used it; C2's picture is it, made again.) A place with
-      // nobody in it, and a thing to take from (an umbrella), stay: several pictures are made from them.
-      const outs = id => (board.wires || []).filter(wire => wire.from === id).map(wire => board.nodes.find(node => node.id === wire.to)).filter(node => node && !earlier(node));
-      const withPeople = node => (into.get(node.id) || []).some(id => board.nodes.find(row => row.id === id)?.kind === 'character');
-      for (const node of board.nodes) { if (node.kind !== 'image' || earlier(node) || !used.has(node.id) || node.id === join.id || !withPeople(node)) continue; const next = outs(node.id); if (next.length === 1 && next[0].kind === 'image') used.delete(node.id); }
-      const loose = board.nodes.filter(node => ['image', 'video', 'audio'].includes(node.kind) && !used.has(node.id) && !earlier(node) && !busy(node) && !(node.kind === 'image' && node.assetId && !(node.prompt || '').trim()) && !asideGroup?.nodeIds?.includes(node.id));
-      if (loose.length) { if (!asideGroup) { asideGroup = { id: randomUUID(), name: board.nodes.some(node => /[\uac00-\ud7a3]/.test(node.title || '')) ? '보류' : 'Set aside', nodeIds: [], folded: true }; board.groups = [...(board.groups || []), asideGroup]; }
-        asideGroup.nodeIds = [...new Set([...asideGroup.nodeIds, ...loose.map(node => node.id)])]; } } }
   const asideIds = new Set(asideGroup?.nodeIds || []);
   // On the screen a card is taller than its picture: its title, what it is about ("intent"), the face likeness and what
   // was found when it was looked at. Measured on the canvas: a made picture stands about 120 px taller, a video about 60.
@@ -841,6 +821,20 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   async function apply(id, body) {
     if (!plain(body) || !Array.isArray(body.ops) || !body.ops.length || body.ops.length > 100) throw fail(400, 'Provide 1 to 100 canvas steps.');
     owned(id); const step = (index, message) => fail(409, `Step ${index + 1}: ${message}`, 'canvas_step_refused');
+    const retire = (next, old, into, asStep, index) => { const gone = node => next.results[node.id]?.earlier === true;
+      if (old.id === into.id || old.kind !== into.kind || gone(old) || gone(into) || !['image', 'video', 'audio'].includes(old.kind)) throw step(index, 'retire takes a card into another of its kind, both in use.');
+      const outs = id => next.wires.filter(wire => wire.from === id).map(wire => wire.to), ins = id => next.wires.filter(wire => wire.to === id).map(wire => next.nodes.find(node => node.id === wire.from)).filter(Boolean);
+      const people = node => ins(node.id).some(row => row.kind === 'character'), chain = new Set([old.id]); let grew = true;
+      while (grew) { grew = false; for (const node of next.nodes) { if (chain.has(node.id) || node.id === into.id || gone(node) || node.kind !== 'image') continue; const o = outs(node.id);
+        const upstream = people(node) && o.length && o.every(id => chain.has(id)), downstream = ins(node.id).some(row => chain.has(row.id)) && o.every(id => chain.has(id));
+        if (upstream || downstream) { chain.add(node.id); grew = true; } } }
+      const korean = /[가-힣]/.test(next.name || '') || next.nodes.some(row => /[가-힣]/.test(row.title || '')), stem = `${String(into.title || '').trim()} · ${korean ? '이전' : 'earlier'} `;
+      let no = Math.max(0, ...next.nodes.filter(row => String(row.title || '').startsWith(stem)).map(row => Number(String(row.title).slice(stem.length))).filter(Number.isFinite));
+      if (asStep) { const was = next.results[old.id], now = next.results[into.id]; if (was?.status === 'done' && now?.status === 'done') { const ref = row => row.fileId ? { fileId: row.fileId } : row.promptId ? { promptId: row.promptId, index: row.index } : null;
+        const mine = Array.isArray(now.steps) && now.steps.length ? now.steps : [{ label: 'made', ...ref(now) }]; if (ref(was)) now.steps = [{ label: 'from', ...ref(was) }, ...mine]; } }
+      for (const id of chain) { const node = next.nodes.find(row => row.id === id); if (next.results[id]) next.results[id] = { ...next.results[id], earlier: true }; else next.results[id] = { status: 'done', earlier: true };
+        if (node.kind === into.kind) { no += 1; node.title = words(stem + no, 120); } }
+      next.wires = next.wires.filter(wire => !(chain.has(wire.from) && !chain.has(wire.to))); };
     for (const [index, op] of body.ops.entries()) if (!plain(op)) throw step(index, 'is not a step.');
     // A picture brought to the colours of another, by measure, not drawn again: each colour plane of it is given the brightness and
     // spread of the one it is to look like (a gain and an offset, as a cut is matched when a film is joined). Faces, clothes and
@@ -875,6 +869,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const wireUp = (index, from, to) => { if (from.id === to.id || !CANVAS_TAKES[to.kind].includes(from.kind)) throw step(index, `a ${from.kind} card cannot go into a ${to.kind} card.`);
         if ((to.fileId || to.assetId) && !next.results[to.id]) throw step(index, 'a card that only holds a file or library item takes nothing in.');
         if (!next.wires.some(wire => wire.from === from.id && wire.to === to.id)) next.wires.push({ id: randomUUID(), from: from.id, to: to.id }); };
+      const unwired = [], wired = [];
       for (const [index, op] of body.ops.entries()) {
         if (op.op === 'add') { if (!KINDS.has(op.kind)) throw step(index, 'choose text, image, video, audio or character.'); if (next.nodes.length >= LIMITS.nodes) throw step(index, 'the canvas holds the most cards it can (2000).');
           const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
@@ -894,7 +889,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
             [node.x, node.y] = clearSpot(next.nodes, row.x, row.y, node.w, height); row.y = node.y + height + 44; }
           next.nodes.push(node); for (const source of sources) wireUp(index, source, node);
           if (typeof op.ref === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(op.ref)) refs[op.ref] = node.id; added.push(node.id); }
-        else if (op.op === 'wire') wireUp(index, find(index, op.from), find(index, op.to));
+        else if (op.op === 'wire') { const from = find(index, op.from), to = find(index, op.to); wireUp(index, from, to); wired.push({ from: from.id, to: to.id }); }
         // Part of a card's words changed in place ("find" → "put"), so a long card is changed where it changes and the rest stays as it was.
         else if (op.op === 'edit') { const node = find(index, op.id), field = op.field === 'prompt' ? 'prompt' : 'text', was = String(node[field] ?? ''), what = String(op.find ?? ''), at = what ? was.indexOf(what) : -1;
           if (typeof op.put !== 'string') throw step(index, 'say what stands there instead ("put").');
@@ -904,7 +899,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
           for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id); next.nodes = next.nodes.filter(item => item.id !== node.id); next.wires = next.wires.filter(wire => wire.from !== node.id && wire.to !== node.id); }
-        else if (op.op === 'unwire') { const from = find(index, op.from), to = find(index, op.to); next.wires = next.wires.filter(wire => !(wire.from === from.id && wire.to === to.id)); }
+        else if (op.op === 'unwire') { const from = find(index, op.from), to = find(index, op.to); next.wires = next.wires.filter(wire => !(wire.from === from.id && wire.to === to.id)); unwired.push({ from: from.id, to: to.id, index }); }
         // An earlier take is taken back: what it made and what the card it was a take of made change places. (The words stay: the
         // card under a remade card is a copy of it as it was when it was made again, so its words are already the later ones.)
         // (A take made again is not always the better one: a remake that fixed a strap flickered where the first take was clean.)
@@ -944,6 +939,11 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         // What whoever looked at a made card found: fine, or what is off. It stays with what the card made.
         else if (op.op === 'check') { const node = find(index, op.id), result = next.results[node.id]; if (result?.status === 'done') { const sees = words(op.sees, 700).trim() || result.check?.sees || ''; const measured = canvasMeasuredFault(result); const overrule = measured && op.ok !== false ? words(op.overrule, 200).trim() : ''; result.check = { ok: op.ok !== false && (!measured || Boolean(overrule)), note: measured && op.ok !== false ? words(overrule ? `${op.note || ''} (${measured} Overruled: ${overrule})` : `${measured} ${op.note || ''}`, 300) : words(measured && !/Measured:/.test(op.note || '') ? `${measured} ${op.note || ''}` : op.note, 300), ...(sees ? { sees } : {}), at: stamp() }; } }
         else if (op.op === 'arrange') { /* the timeline of every song is laid out anew after the steps */ }
+        // A card replaced by another (a cut now starts on another picture): the old one becomes an earlier take of the new one, and
+        // with it what was made only for it — the pictures of people it was made from, the copies made of it. Left where it was, it
+        // stood among the cards in use with nothing to say what it had been (the old C4 picture, its colour copy, Leo alone at the
+        // gate). "as": "step" — it was what the new one was made from: it is kept as the first of the new one's steps instead.
+        else if (op.op === 'retire') { retire(next, find(index, op.id), find(index, op.into), op.as === 'step', index); }
         // A cut of a short that is given up: its cards (and its montage shots, and what they held before) are retitled as set
         // aside, taken out of what they went into, and gathered in one folded group; arranging then stands them at the side.
         // An approval taken back (pressed by mistake): the stage waits for approval again; what was made stays as it is.
@@ -957,8 +957,12 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           for (const node of cards) node.title = words(`${korean ? '(보류)' : '(set aside)'} ${node.title}`, 120);
           next.groups = next.groups || []; let group = next.groups.find(item => ASIDE_GROUP.test(item.name || '')); if (!group) { group = { id: randomUUID(), name: korean ? '보류' : 'Set aside', nodeIds: [] }; next.groups.push(group); }
           group.nodeIds = [...new Set([...group.nodeIds, ...ids])]; group.folded = true; for (const other of next.groups) if (other !== group) other.nodeIds = other.nodeIds.filter(key => !ids.has(key)); }
-        else throw step(index, 'use add, wire, unwire, set, remove, group or check.');
+        else throw step(index, 'use add, wire, unwire, set, remove, group, check or retire.');
       }
+      // A card taken out of what it went into and another of its kind wired in its place, in the same steps, was replaced: when
+      // the old one now goes into nothing, it becomes an earlier take of the new one (see "retire").
+      for (const cut of unwired) { const old = next.nodes.find(node => node.id === cut.from), by = wired.map(row => row.to === cut.to ? next.nodes.find(node => node.id === row.from) : null).find(node => node && node.kind === old?.kind && node.id !== old.id);
+        if (!old || !by || next.results[old.id]?.earlier || next.results[old.id]?.status !== 'done' || !next.wires.filter(wire => wire.from === old.id).every(wire => { const to = next.nodes.find(node => node.id === wire.to); return to?.kind === 'image' && !next.wires.some(row => row.from === to.id); })) continue; /* (copies of it that go into nothing go with it) */ try { retire(next, old, by, false, cut.index); } catch {} }
       // Videos were given their place in a song, or it was changed: the song's timeline is laid out anew.
       if (body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange')) arrangeCanvasSongs(next);
       // A short keeps its columns in order after every change.
