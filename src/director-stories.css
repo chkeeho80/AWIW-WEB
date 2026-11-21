@@ -75,6 +75,7 @@ body.composer-page #director-stories-content { display:flex; flex-direction:colu
 .ds-toc .ds-toc-add { justify-content:flex-start; color:var(--ds-accent); }
 .ds-toc .ds-toc-add svg { width:14px; height:14px; }
 .ds-body { min-width:0; overflow:auto; padding:22px 28px 60px; scroll-padding-top:16px; }
+.ds-body > * { max-width:1200px; }
 .ds-hero { display:flex; align-items:flex-start; gap:16px; margin-bottom:4px; }
 .ds-hero > div { flex:1; min-width:0; }
 .ds-hero h2 { margin:0; font-size:22px; letter-spacing:-.01em; }
@@ -112,7 +113,7 @@ body.composer-page #director-stories-content { display:flex; flex-direction:colu
 .ds-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
 .ds-tags span { padding:2px 7px; border-radius:6px; background:color-mix(in srgb, var(--ds-ink) 5%, transparent); color:var(--ds-soft); font-size:11px; }
 .ds-pc dl { grid-column:1 / -1; display:grid; grid-template-columns:72px minmax(0, 1fr); gap:5px 10px; margin:0; font-size:12.5px; }
-.ds-pc dt { color:var(--ds-faint); }
+.ds-pc dt { color:var(--ds-faint); white-space:nowrap; }
 .ds-pc dd { margin:0; }
 .ds-voice { grid-column:1 / -1; display:flex; align-items:center; gap:8px; height:36px; padding:0 8px; border-radius:10px; background:color-mix(in srgb, var(--ds-ink) 4%, transparent); }
 .ds-voice.is-none { color:var(--ds-faint); }
@@ -125,7 +126,7 @@ body.composer-page #director-stories-content { display:flex; flex-direction:colu
 .ds-pl-bar::before { content:""; position:absolute; left:0; right:0; top:50%; height:4px; margin-top:-2px; border-radius:2px; background:color-mix(in srgb, var(--ds-ink) 14%, transparent); }
 .ds-pl-bar i { position:absolute; left:0; top:50%; width:0; height:4px; margin-top:-2px; border-radius:2px; background:var(--ds-accent); pointer-events:none; }
 .ds-pl-time { flex:0 0 auto; color:var(--ds-soft); font-size:11px; font-variant-numeric:tabular-nums; }
-.ds-places { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
+.ds-places { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
 .ds-pl-tile { position:relative; aspect-ratio:16 / 9; border-radius:10px; overflow:hidden; background:#000; }
 .ds-pl-tile img { width:100%; height:100%; object-fit:cover; }
 .ds-pl-tile span { position:absolute; left:8px; bottom:6px; color:#fff; font-size:11.5px; font-weight:600; text-shadow:0 1px 4px rgb(0 0 0 / .8); }
