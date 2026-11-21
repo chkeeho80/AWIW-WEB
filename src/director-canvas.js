@@ -480,7 +480,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   let takesFor = '', takesOpen = false;
   const takesShown = () => { if (takesFor !== s.board.id) { takesFor = s.board.id; try { takesOpen = storage?.getItem('awiw.director.canvas.takes.' + takesFor) === 'shown'; } catch { takesOpen = false; } } return takesOpen; };
   const earlierTakes = () => s.board.nodes.filter(node => result(node)?.earlier && result(node).status === 'done');
-  const tucked = node => Boolean(result(node)?.earlier && result(node).status === 'done' && !takesShown() || s.unusedHidden && unusedSet().has(node.id) || s.board.groups.some(group => group.folded && group.nodeIds.includes(node.id)));
+  const tucked = node => Boolean(result(node)?.earlier && result(node).status === 'done' && !takesShown() || s.board.groups.some(group => group.folded && group.nodeIds.includes(node.id)));
   // (Worked out once per painting, not once per card.)
   let unusedMemo = null; const unusedSet = () => { if (!unusedMemo || unusedMemo.board !== s.board || unusedMemo.rev !== s.board.revision || unusedMemo.wires !== s.board.wires.length) unusedMemo = { board: s.board, rev: s.board.revision, wires: s.board.wires.length, ids: new Set(unusedCards().map(node => node.id)) }; return unusedMemo.ids; };
   function paintNodes(force = false) {
