@@ -77,7 +77,27 @@ export const speechTooLong = (text, seconds) => seconds > 1.5 + [...text.replace
 // after the line count against it as much as wrong words.
 const NUMERALS = [['영', '0'], ['일', '1'], ['이', '2'], ['삼', '3'], ['사', '4'], ['오', '5'], ['육', '6'], ['칠', '7'], ['팔', '8'], ['구', '9'], ['한', '1'], ['두', '2'], ['세', '3'], ['네', '4']];
 const heardKey = value => [...String(value || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')].map(char => /\d/.test(char) ? '#' : char);
+// Korean as it sounds: a line written for the video model the way it is said ("너 어깨 다 저저써") is heard back by the
+// transcriber in its usual spelling ("너 어깨 다 젖었어"), and letter by letter the two did not match (C2, C4, C5, C6 and C7b of
+// "우산 하나" were all marked as saying something else). Each syllable is taken apart into its sounds and brought to how it is
+// heard: a silent ㅇ dropped (so a final consonant carried to the next syllable is the same either way), plain, tense and
+// aspirated consonants as one, ㅎ dropped, ㅔ as ㅐ. Two lines that sound alike then read alike; different words still differ.
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', JONG = ['', 'ㄱ', 'ㄲ', 'ㄱㅅ', 'ㄴ', 'ㄴㅈ', 'ㄴㅎ', 'ㄷ', 'ㄹ', 'ㄹㄱ', 'ㄹㅁ', 'ㄹㅂ', 'ㄹㅅ', 'ㄹㅌ', 'ㄹㅍ', 'ㄹㅎ', 'ㅁ', 'ㅂ', 'ㅂㅅ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+const SOUND = { ㄲ: 'ㄱ', ㅋ: 'ㄱ', ㄸ: 'ㄷ', ㅌ: 'ㄷ', ㅅ: 'ㄷ', ㅆ: 'ㄷ', ㅈ: 'ㄷ', ㅉ: 'ㄷ', ㅊ: 'ㄷ', ㅃ: 'ㅂ', ㅍ: 'ㅂ', ㅎ: '', ㅔ: 'ㅐ', ㅖ: 'ㅒ', ㅚ: 'ㅙ', ㅞ: 'ㅙ' };
+const soundKey = value => [...String(value || '').normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '')].flatMap(char => { const code = char.charCodeAt(0) - 0xAC00;
+  if (code < 0 || code > 11171) return [char.toLowerCase()];
+  const first = CHO[Math.floor(code / 588)], parts = [first === 'ㅇ' ? '' : first, JUNG[Math.floor(code % 588 / 28)], ...JONG[code % 28]];
+  return parts.join('').split('').map(part => SOUND[part] ?? part).filter(Boolean); });
+const editScore = (a, b) => { if (!a.length || !b.length) return 0; let row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
+  return Math.max(0, 1 - row[b.length] / Math.max(a.length, b.length)); };
 export function speechMatch(text, heard) {
+  const spelled = speechMatchSpelled(text, heard), said = /[가-힣]/.test(String(text)) ? Number(editScore(soundKey(text), soundKey(heard)).toFixed(3)) : 0;
+  // (Only a close likeness by sound counts: taken apart into sounds, two short different lines share enough to look half alike —
+  // "편의점 앞까지만" against "편의점 안 갈 거야" came to 0.63 — so below the strict bar the spelling alone decides.)
+  return said >= 0.86 ? Math.max(spelled, said) : spelled;
+}
+function speechMatchSpelled(text, heard) {
   const a = heardKey(text), b = heardKey(heard); if (!a.length || !b.length) return 0;
   let row = Array.from({ length: b.length + 1 }, (_, index) => index);
   for (let i = 1; i <= a.length; i++) { const next = [i];

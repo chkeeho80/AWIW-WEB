@@ -416,6 +416,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // make the card taller: cards are laid out by their height) — the making box under the picked card, which is drawn at screen
   // size and so can be read at any zoom. The card used to stack all of it under the picture.
   const cardDetails = new Map(), cardStates = new Map();
+  const heardCheck = value => typeof value?.sound?.ok === 'boolean';
   const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"/></svg>', PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3h2.4v10H4.5zM9.1 3h2.4v10H9.1z"/></svg>';
   const plain = text => String(text || '').replace(/^[\s✓⚠!·]+/, '').trim();
   // A sound on a card is played with the app's own small player, not the browser's: the browser's took the press's release like a
@@ -444,7 +445,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const take = takeName(node), why = plain(node.intent || '');
     const foot = `<div class="dc-foot"><div class="dc-foot-tx"><div class="dc-foot-title">${outdated(node).length ? `<span class="dc-outdated" title="${esc(tr('outdated', { from: outdated(node).map(titleOf).join(', ') }))}">↻</span>` : ''}${take ? `<span class="dc-take-no">${esc(take.no)}</span>` : ''}<span class="dc-title" data-dc-title title="${esc(titleOf(node))}">${esc(take?.base ?? titleOf(node))}</span></div>${why ? `<div class="dc-why" title="${esc(why)}">${esc(why)}</div>` : ''}</div>${likenessBadge(value)}</div>`;
     // What is wrong, said as a person would say it (the marks keep what was heard and measured; the making box shows those).
-    const sound = value?.sound && !value.sound.ok ? tr(value.sound.issue === 'unexpected-speech' ? 'issueSpeech' : value.sound.issue === 'silent' ? 'issueSilent' : 'issueWords') : '', note = value?.check && !value.check.ok ? plain(value.check.note || '') : '';
+    // (A joined video keeps its sound beds under `sound` too: only a check of what was heard is a check.)
+    const sound = heardCheck(value) && !value.sound.ok ? tr(value.sound.issue === 'unexpected-speech' ? 'issueSpeech' : value.sound.issue === 'silent' ? 'issueSilent' : 'issueWords') : '', note = value?.check && !value.check.ok ? plain(value.check.note || '') : '';
     const told = [sound, note ? note[0].toUpperCase() + note.slice(1) : '', value?.startOff > 0.06 ? tr('issueStart') : '', value?.flicker > 1.3 ? tr('issueFlicker') : '', value?.cut ? tr('issueCut') : '', value?.againLost ? tr('issueAgainLost') : '',
       node.sing && Number.isFinite(value?.sungAt) && Math.abs(value.sungAt - node.at) > .08 ? tr('issueMoved') : '', engineMark?.[0] === 'is-off' ? tr('issueSlow') : ''].filter(Boolean);
     const issue = done && offs.length ? `<div class="dc-issue" title="${esc((told.length ? told : offs.map(([, text]) => plain(text))).join('\n'))}"><span class="dc-issue-ico">!</span><span class="dc-issue-text">${esc(told[0] || plain(offs[0][1]))}</span>${offs.length > 1 ? `<b>+${offs.length - 1}</b>` : ''}</div>` : '';
@@ -454,7 +456,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const meta = [engineMark ? plain(engineMark[1]) : '', size ? `${size[0]} × ${size[1]}` : ''].filter(Boolean);
     const detail = busy ? '' : [sec(tr('detChecks'), list), value?.check?.sees ? `<details class="dc-sec dc-seen"><summary>${esc(tr('seesLabel'))}</summary><p class="dc-prose">${esc(value.check.sees)}</p></details>` : '',
       sec(tr('detSteps'), madeSteps), sec(tr('detMade'), meta.length ? `<div class="dc-meta">${meta.map(text => `<span class="${engineMark && text === plain(engineMark[1]) && engineMark[0] === 'is-off' ? 'is-off' : ''}">${esc(text)}</span>`).join('')}</div>` : '')].join('');
-    const gist = (offs.length ? told : [value?.sound?.ok ? tr(value.sound.expected ? 'stHeard' : 'stQuiet') : '', engineMark ? plain(engineMark[1]) : '']).filter(Boolean).join(' · ');
+    const gist = (offs.length ? told : [heardCheck(value) && value.sound.ok ? tr(value.sound.expected ? 'stHeard' : 'stQuiet') : '', engineMark ? plain(engineMark[1]) : '']).filter(Boolean).join(' · ');
     if (detail) cardDetails.set(node.id, `<details class="dc-result" data-dc-result><summary><span class="dc-state ${state?.[0] || ''}">${esc(state?.[1] || '')}</span><span class="dc-result-gist">${esc(gist)}</span></summary><div class="dc-result-in">${detail}</div></details>`); else cardDetails.delete(node.id);
     if (state) cardStates.set(node.id, `<span class="dc-state ${state[0]}"><i class="dc-dot"></i>${esc(state[1])}</span>`); else cardStates.delete(node.id);
     return `${frame}${foot}${issue}${takesRow ? `<div class="dc-takes is-open">${takesRow}</div>` : ''}${after}`;
@@ -494,7 +496,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // What whoever directed this found on looking at it and listening to it.
       const marks = value?.status !== 'done' || person ? [] : [value.earlier ? ['is-soft', tr('markEarlier')] : null,
         value.check ? [value.check.ok ? 'is-ok' : 'is-off', value.check.ok ? tr('markFine') : tr('markOff', { note: value.check.note || '' }).replace(/[:\s]+$/, '')] : null,
-        value.sound ? [value.sound.ok ? 'is-ok' : 'is-off', value.sound.ok ? (value.sound.expected ? tr('markHeard', { heard: value.sound.heard }) : tr('markQuiet')) : tr(value.sound.issue === 'unexpected-speech' ? 'markSpeech' : value.sound.issue === 'silent' ? 'markSilent' : 'markWords', { heard: value.sound.heard })] : null,
+        heardCheck(value) ? [value.sound.ok ? 'is-ok' : 'is-off', value.sound.ok ? (value.sound.expected ? tr('markHeard', { heard: value.sound.heard }) : tr('markQuiet')) : tr(value.sound.issue === 'unexpected-speech' ? 'markSpeech' : value.sound.issue === 'silent' ? 'markSilent' : 'markWords', { heard: value.sound.heard })] : null,
         value.startOff > 0.06 ? ['is-off', tr('markStartOff')] : null, value.flicker > 1.3 ? ['is-off', tr('markFlicker')] : null, value.takes > 1 ? ['is-soft', tr('markTakes', { count: value.takes })] : null, value.againLost ? ['is-off', tr('markAgainLost')] : null, value.cut ? ['is-off', tr('markCut')] : null, node.sing && Number.isFinite(value.sungAt) && Math.abs(value.sungAt - node.at) > .08 ? ['is-off', tr('markMoved')] : null, value.toSong ? ['is-soft', tr('markToSong')] : null].filter(Boolean);
       // Where in its song a video sits is part of what the card is, made or not.
       let engineMark = null;
