@@ -82,6 +82,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function aiTurn(item) {
     // The app's own record of the request, under the AI's words: what was made and how it stands, and what was not taken.
     const record = row => { const rec = row?.record; if (!rec || (!rec.cards?.length && !rec.notDone?.length)) return '';
+      // How each card stands now, not when the request ended (it ended while the card was still waiting to be made).
+      rec.cards = (rec.cards || []).map(card => { const node = byId(card.id), now = node && result(node); return now ? { ...card, state: now.earlier ? 'earlier' : now.status || card.state, ...(now.check && now.check.ok === false ? { off: now.check.note || card.off } : {}) } : card; });
       const mark = card => card.state === 'done' ? (card.off ? '⚠' : '✓') : card.state === 'failed' ? '✕' : card.state === 'earlier' ? '↧' : '…';
       const lines = [...(rec.cards || []).map(card => `<li class="is-${esc(card.state)}${card.off ? ' is-off' : ''}">${mark(card)} ${esc(card.title)} · ${esc(tr('recordState_' + (['done', 'failed', 'earlier', 'queued', 'running'].includes(card.state) ? card.state : 'none')))}${card.off ? ` — ${esc(card.off)}` : ''}</li>`),
         ...(rec.notDone || []).map(miss => `<li class="is-notdone">⚠ ${esc(tr('recordNotDone', { title: miss.title, keys: miss.keys.join(', ') }))}</li>`)];

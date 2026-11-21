@@ -191,7 +191,10 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
   // and nothing outside it is made. Cards it adds are new, so they are its own.
   const outside = key => only && typeof key === 'string' && board.nodes.some(row => row.id === key) && !only.has(key);
   const card = key => board.nodes.find(row => row.id === key), known = key => typeof key === 'string' && (refs.has(key) || Boolean(card(key))), title = key => { const row = card(key); return row ? row.title || row.kind : ''; };
-  const fields = (from, more = []) => Object.fromEntries([...FIELDS, ...more].filter(key => from[key] !== undefined && from[key] !== null).map(key => [key, from[key]]));
+  // What a step carries that no card takes is told back (see "NOT DONE"), not dropped without a word.
+  const notTaken = [], STEP_KEYS = new Set(['op', 'kind', 'ref', 'from', 'id', 'fields', 'characterId', 'pictures', 'assetId', 'casting', 'brief', 'models', 'spread', 'x', 'y', 'w', 'by', 'into', 'as', 'cut', 'touch', 'touchAt']);
+  const fields = (from, more = [], title = '') => { const known = new Set([...FIELDS, ...more]), extra = Object.keys(from || {}).filter(key => !known.has(key) && !STEP_KEYS.has(key)); if (extra.length) notTaken.push({ title: String(title || from?.title || 'a card').slice(0, 80), keys: extra.slice(0, 6), why: 'not a field any card takes' });
+    return Object.fromEntries([...known].filter(key => from[key] !== undefined && from[key] !== null).map(key => [key, from[key]])); };
   const named = (op, step) => { if (typeof step.ref === 'string' && REF.test(step.ref) && !refs.has(step.ref)) { op.ref = step.ref; refs.add(step.ref); } ops.push(op); };
   for (const step of answer.steps) {
     if (only && (step.op === 'aside' || step.op === 'group' || [step.id, step.from, step.to].some(outside))) { leave(step, 'outside'); continue; }
@@ -219,7 +222,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
     // An empty picture or video card (nothing made in it yet: a plan the AI put down) is a draft too, while it directs.
     else if (step.op === 'remove' && card(step.id)) { ops.push({ op: 'remove', id: step.id }); const empty = directing && ['image', 'video'].includes(card(step.id).kind) && !board.results?.[step.id]; if (!fresh?.has(step.id) && !empty) risky.push({ op: 'remove', title: title(step.id) }); }
     else if (step.op === 'set' && plain(step.fields) && known(step.id)) {
-      const node = card(step.id), wanted = fields(step.fields, ['x', 'y']); if (!Object.keys(wanted).length) continue;
+      const node = card(step.id), wanted = fields(step.fields, ['x', 'y'], node?.title || node?.kind); if (!Object.keys(wanted).length) continue;
       if (node) { changed.push({ id: node.id, was: Object.fromEntries(Object.keys(wanted).map(key => [key, node[key] ?? null])) }); if (!pointed.has(node.id) && !directing) risky.push({ op: 'set', title: title(node.id) }); }
       ops.push({ op: 'set', id: step.id, fields: wanted });
     } else if (step.op === 'edit' && known(step.id) && typeof step.find === 'string' && step.find.trim() && typeof step.put === 'string') {
@@ -234,7 +237,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
   // A look that passes a picture whose face score is under its drifted bar does not stand: the score is what was measured,
   // and the check says so, so the picture is made again — or, when the ask stops, the person is told which face and how far.
   const checks = (answer.check || []).filter(row => card(row.id) && board.results?.[row.id]?.status === 'done').map(row => { const short = faceShort(board.results[row.id].face); return row.ok === true && short && !row.overrule ? { ...row, ok: false, note: `Measured: ${short}.${row.note ? ' ' + row.note : ''}` } : row; }); ops.unshift(...checks.map(row => ({ op: 'check', id: row.id, ok: row.ok, note: row.note, ...(row.sees ? { sees: row.sees } : {}), ...(row.overrule ? { overrule: row.overrule } : {}) })));
-  return { ops, changed, risky, skipped, why, checks, redo: [...new Set(answer.redo || [])].filter(key => card(key) && board.results?.[key] && !outside(key)), lipsync: [...new Set(answer.lipsync || [])].filter(key => card(key)?.kind === 'video' && board.results?.[key]?.status === 'done'), see: [...new Set(answer.see || [])].filter(key => card(key) && board.results?.[key]?.status === 'done'), make: answer.make.filter(known).filter(key => !outside(key)), offer: [...new Set(answer.offer)].filter(key => found.has(key)).map(key => { const item = found.get(key); return { assetId: item.assetId, name: item.name || '', kind: item.kind }; }) };
+  return { ops, changed, risky, skipped, why, notTaken, checks, redo: [...new Set(answer.redo || [])].filter(key => card(key) && board.results?.[key] && !outside(key)), lipsync: [...new Set(answer.lipsync || [])].filter(key => card(key)?.kind === 'video' && board.results?.[key]?.status === 'done'), see: [...new Set(answer.see || [])].filter(key => card(key) && board.results?.[key]?.status === 'done'), make: answer.make.filter(known).filter(key => !outside(key)), offer: [...new Set(answer.offer)].filter(key => found.has(key)).map(key => { const item = found.get(key); return { assetId: item.assetId, name: item.name || '', kind: item.kind }; }) };
 }
 
 const PNG = bytes => bytes.length >= 24 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
@@ -437,7 +440,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
           more += `\n\nYour previous answer was: ${JSON.stringify(answer)}\nThe canvas refused it and changed nothing: ${error.message} Answer again with the whole corrected JSON, without "look".`;
           answer = await think(); plan = guardCanvasAiSteps(answer, { board: owned(id), picked: own, characters, found, directing: round > 0 || Boolean(owned(id).preset), only: entry.only ? new Set([...entry.only, ...done.added]) : null }); if (plan.risky.length) throw error; entry.say = answer.say; if (!round) entry.offer = plan.offer; }
       }
-      if (done.ignored?.length) entry.notDone = [...(entry.notDone || []), ...done.ignored].slice(-20);
+      if (done.ignored?.length || plan.notTaken?.length) entry.notDone = [...(entry.notDone || []), ...(plan.notTaken || []), ...(done.ignored || [])].slice(-20);
       entry.added.push(...done.added); entry.changed.push(...plan.changed); entry.skipped += plan.skipped; entry.why = [...(entry.why || []), ...plan.why].slice(0, 20);
       // What a preset can count is counted again whenever a request has touched the cuts: what does not fit is said, and put right before anything is made.
       const count = CANVAS_PRESETS[owned(id).preset?.id]?.count, touches = op => ['remove', 'wire', 'unwire'].includes(op.op) || op.op === 'add' && op.kind === 'video' || op.op === 'set' && plain(op.fields) && ['at', 'sing', 'seconds'].some(key => op.fields[key] !== undefined);
