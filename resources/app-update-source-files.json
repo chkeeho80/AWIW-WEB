@@ -1761,8 +1761,8 @@
     },
     {
       "path": "backend/director-canvas-ai.mjs",
-      "sha256": "9e922f29836040b5f8c00f230334e5440f68fc1d5d921d1451a67639f47a046a",
-      "size": 111883,
+      "sha256": "0dfa880d3861ec7e46b898b7cd88da9ca7ae1d2e18fd02097befa5c9ef408849",
+      "size": 112198,
       "text": true
     },
     {
@@ -1839,8 +1839,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "07f6a28260ad9f30f0c16803690fd53406da9bd585fb05edc0a82a0954502504",
-      "size": 366343,
+      "sha256": "4822e1f603707e438b243d7c854816f792618cb3e32da537c8c144b88b96afd9",
+      "size": 364297,
       "text": true
     },
     {
