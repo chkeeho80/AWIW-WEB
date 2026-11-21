@@ -151,7 +151,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
   function historyMarkup(story) {
     const rows = [...story.history].reverse();
     return `<div class="ds-drawer" data-ds-overlay><div class="ds-drawer-box"><div class="ds-drawer-h"><b>${esc(tr('history'))}</b><button type="button" class="ds-x" data-ds="history">${I.x}</button></div>
-      ${rows.length ? rows.map(row => `<div class="ds-hist"><span class="ds-hist-who is-${row.by}">${esc(tr(row.by === 'ai' ? 'byAi' : 'byPerson'))}</span><span class="ds-hist-what"><b>${esc(tr(FIELD_NAMES[row.field] || row.field))}</b>${row.why ? `<small>${esc(row.why)}</small>` : ''}</span><span class="ds-hist-when">${esc(when(row.at))}</span><button type="button" class="ds-btn" data-ds="put-back" data-id="${esc(row.id)}">${esc(tr('putBack'))}</button></div>`).join('') : `<p class="ds-muted">${esc(tr('historyEmpty'))}</p>`}</div></div>`;
+      ${rows.length ? rows.map(row => `<div class="ds-hist"><span class="ds-hist-who is-${row.by}">${esc(tr(row.by === 'ai' ? 'byAi' : 'byPerson'))}</span><span class="ds-hist-what"><b>${esc(tr(FIELD_NAMES[row.field] || row.field))}</b>${row.why ? `<small>${esc(/^put back/.test(row.why) ? tr('putBackWhy') : row.why)}</small>` : ''}</span><span class="ds-hist-when">${esc(when(row.at))}</span><button type="button" class="ds-btn" data-ds="put-back" data-id="${esc(row.id)}">${esc(tr('putBack'))}</button></div>`).join('') : `<p class="ds-muted">${esc(tr('historyEmpty'))}</p>`}</div></div>`;
   }
   function bibleMarkup(story) {
     const firstCanvas = story.episodes.flatMap(ep => ep.scenes).find(scene => scene.state !== 'done' && scene.canvasId)?.canvasId || story.episodes.flatMap(ep => ep.scenes).find(scene => scene.canvasId)?.canvasId || '';
