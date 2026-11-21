@@ -23,6 +23,7 @@ import { runFfmpeg } from './film-audio.mjs';
 import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measure.mjs';
 import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
+import { createDirectorStories } from './director-stories.mjs';
 import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -779,6 +780,8 @@ export const IDLE_RELEASE_MS = 3 * 60 * 1000;
 export async function createDirectorCanvas({ lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
+  // The stories a canvas is made against (their bibles), kept beside the canvases.
+  const stories = await createDirectorStories({ directory });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(), idleSince = new Map(); let active = null, pump = null, closed = false;
   for (const name of await readdir(boardRoot)) { if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
     try { const board = JSON.parse(await readFile(join(boardRoot, name), 'utf8')); if (plain(board) && ID.test(board.id || '') && board.id + '.json' === name) {
@@ -2462,6 +2465,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     } catch { return null; } }
 
   async function handle({ method, path, body = {}, query = null }) {
+    if (path === '/api/canvas/stories' || path.startsWith('/api/canvas/stories/')) { const out = await stories.handle({ method, path, body }); if (out) return out; }
     // What was learned about the models: read, added to and taken from by hand as well.
     // Pictures not saved anywhere yet (frames taken from a video, say) held against a character's face: up to eight at a time.
     if (path === '/api/canvas/face') { if (method !== 'POST') throw fail(405, 'Use POST.'); if (typeof faceScoreImages !== 'function') throw fail(404, 'Face comparison is not available.');
