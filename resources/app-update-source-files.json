@@ -1839,8 +1839,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "a29c407fbdcb3fc2fe366b9ff117611da7cecba14dca84dcdb5a49f2e3dfdc87",
-      "size": 373319,
+      "sha256": "030c8d2769631040109e0ada09f3978f2e9b93e3685fdf2dee3267497b2be7d3",
+      "size": 373347,
       "text": true
     },
     {
