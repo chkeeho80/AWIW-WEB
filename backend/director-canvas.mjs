@@ -12,7 +12,7 @@ import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks } from './director-canvas-ai.mjs';
 import { shortsCut, shortsShot, shortsAside } from './director-canvas-presets.mjs';
-import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, toneMatch, toned, cutMatch } from './director-canvas-join.mjs';
+import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
@@ -205,7 +205,7 @@ export function fillCanvasSound(board) { let filled = false;
       if (ends) { sound.music = { cardId: song.id, from: ends[0], fromAt: 0, to: ends[1], fadeIn: 2, fadeOut: 3, start: 0 }; filled = true; } }
     if (filled) join.sound = cleanCanvasSound(sound); }
   return filled; }
-export const CANVAS_SOUND_LEVELS = { talk: 0, amb: -18, music: -14, duck: 8 };
+export const CANVAS_SOUND_LEVELS = { talk: 0, amb: -12, music: -14, duck: 8 };
 export function cleanCanvasSound(value) {
   if (!plain(value)) return null; const out = {}, cut = key => typeof key === 'string' && ID.test(key) ? key : null, num = (v, lo, hi, d) => Number.isFinite(Number(v)) ? Math.round(Math.min(hi, Math.max(lo, Number(v))) * 10) / 10 : d;
   if (plain(value.music) && ID.test(value.music.cardId || '') && cut(value.music.from) && cut(value.music.to)) { const row = value.music;
@@ -1712,7 +1712,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const plan = !pieces && plain(request.node.sound) ? request.node.sound : null, mix = plan ? { levels: plan.levels, duck: plan.duck, seams: {}, beds: [] } : null;
       if (mix) { const order = request.clipIds || [], place = key => order.indexOf(key), media = async (cardId, name) => { const card = board.nodes.find(row => row.id === cardId), item = card && canvasMedia(board, card); if (!item) return null; const path = join(work, name); await writeFile(path, await bytes(item)); return path; };
         for (const [key, way] of Object.entries(plan.seams || {})) if (place(key) > 0) mix.seams[place(key)] = way;
-        for (const [index, bed] of (plan.beds || []).entries()) { const from = place(bed.from), to = place(bed.to), path = from >= 0 && to >= from ? await media(bed.cardId, `air${index}`) : null; if (path) mix.beds.push({ path, from, to }); }
+        for (const [index, bed] of (plan.beds || []).entries()) { const from = place(bed.from), to = place(bed.to), path = from >= 0 && to >= from ? await media(bed.cardId, `air${index}`) : null;
+          // Brought to the film's loudness first, then set at the air's level: a sound card comes from its model far quieter than a video's
+          // own sound (rain at -31 LUFS against clips at -14), and at the same level it was not heard at all.
+          if (path) { ffmpegPath ??= (await import('ffmpeg-static')).default; const lufs = await loudness(ffmpegPath, path, { signal: job.controller.signal }); mix.beds.push({ path, from, to, ...(Number.isFinite(lufs) ? { gain: Math.round(Math.max(-20, Math.min(30, SOUND_LOUDNESS - lufs)) * 10) / 10 } : {}) }); } }
         if (plan.music && place(plan.music.from) >= 0 && place(plan.music.to) >= place(plan.music.from)) { const path = await media(plan.music.cardId, 'music'); if (path) mix.music = { ...plan.music, path, from: place(plan.music.from), to: place(plan.music.to) }; } }
       for (const [index, item] of (pieces || mix ? [] : request.sounds.filter(sound => !sound.recorded)).entries()) { const path = join(work, `bed${index}`); await writeFile(path, await bytes(item)); beds.push({ path, gain: item.music ? 0.3 : 1 }); }
       ffmpegPath ??= (await import('ffmpeg-static')).default;

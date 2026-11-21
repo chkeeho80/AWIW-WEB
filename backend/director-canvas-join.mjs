@@ -148,7 +148,7 @@ export function soundMix({ info, leads, plays, mutes = [], gains = [], talks = [
     const begin = Math.max(0, at[first] - (first > 0 ? SOUND_BED_CROSS / 2 : 0)), end = Math.min(total, at[last] + plays[last] + (last < info.length - 1 ? SOUND_BED_CROSS / 2 : 0)), seconds = end - begin; if (seconds < 0.5) continue;
     inputs.push('-stream_loop', '-1', '-i', bed.path);
     const fade = Math.min(SOUND_BED_CROSS, seconds / 3);
-    filters.push(`[${input}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${(first > 0 ? fade : 0.3).toFixed(3)},afade=t=out:st=${Math.max(0, seconds - (last < info.length - 1 ? fade : 1.5)).toFixed(3)}:d=${(last < info.length - 1 ? fade : 1.5).toFixed(3)},adelay=${Math.round(begin * 1000)}:all=1,volume=${duckExpression(speaking, Number(levels.amb) || -18, ducked * 0.6)}:eval=frame[b${index}]`);
+    filters.push(`[${input}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${(first > 0 ? fade : 0.3).toFixed(3)},afade=t=out:st=${Math.max(0, seconds - (last < info.length - 1 ? fade : 1.5)).toFixed(3)}:d=${(last < info.length - 1 ? fade : 1.5).toFixed(3)},adelay=${Math.round(begin * 1000)}:all=1,volume=${duckExpression(speaking, (Number(levels.amb) || -18) + (Number.isFinite(bed.gain) ? bed.gain : 0), ducked * 0.6)}:eval=frame[b${index}]`);
     labels.push(`[b${index}]`); input += 1; }
   const music = mix.music;
   if (music?.path && music.from >= 0 && music.to >= music.from && music.to < info.length) {
