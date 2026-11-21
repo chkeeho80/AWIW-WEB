@@ -52,7 +52,7 @@ body.composer-page #director-stories-content { display:flex; flex-direction:colu
 .ds-bar { flex:1; height:4px; border-radius:2px; background:color-mix(in srgb, var(--ds-ink) 8%, transparent); overflow:hidden; }
 .ds-bar i { display:block; height:100%; background:var(--ds-accent); }
 .ds-bar i.is-done { background:var(--ds-ok); }
-.ds-new { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:100%; padding:20px; border:1.5px dashed var(--ds-line2); border-radius:16px; background:transparent; color:var(--ds-soft); font:inherit; font-size:13px; cursor:pointer; }
+.ds-new { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:max(100%, 300px); padding:20px; border:1.5px dashed var(--ds-line2); border-radius:16px; background:transparent; color:var(--ds-soft); font:inherit; font-size:13px; cursor:pointer; }
 .ds-new b { display:grid; place-items:center; width:44px; height:44px; border-radius:50%; background:color-mix(in srgb, var(--ds-accent) 12%, transparent); color:var(--ds-accent); }
 .ds-new b svg { width:20px; height:20px; }
 .ds-new small { color:var(--ds-faint); font-size:12px; text-align:center; }

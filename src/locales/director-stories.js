@@ -2,7 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('directorStories', {
   en: {
-    stories: 'Stories', bible: 'Story Bible', loading: 'Opening stories…', error: 'Something went wrong. Try again.', backToList: 'Back to the stories',
+    stories: 'Stories', count: '{n} stories', bible: 'Story Bible', loading: 'Opening stories…', error: 'Something went wrong. Try again.', backToList: 'Back to the stories',
     newStory: 'New story', newStoryHint: 'Give it a name, then fill in its bible.', newTitle: 'Name of the story', newTitleHint: 'e.g. The Door Code', create: 'Create', cancel: 'Cancel', save: 'Save', edit: 'Edit', remove: 'Remove', choose: 'Choose…',
     working: 'working title', workingLabel: 'This is a working title', noLogline: 'No logline yet.', noEpisodes: 'No episodes yet', progress: 'Ep. {no} · scene {done}/{scenes}',
     justNow: 'just now', minutesAgo: '{n} min ago', hoursAgo: '{n} h ago', daysAgo: '{n} d ago',
@@ -24,7 +24,7 @@ registerMessages('directorStories', {
     continuity: 'Continuity', continuityAuto: 'kept as each scene ends', continuityEmpty: 'When a scene is made, where everyone is, what they wear, the time, the props, the mood and the last frame are kept here, and the next scene goes on from them.',
   },
   ko: {
-    stories: '스토리', bible: '스토리 바이블', loading: '스토리를 여는 중…', error: '문제가 생겼어요. 다시 해 주세요.', backToList: '스토리 목록으로',
+    stories: '스토리', count: '스토리 {n}개', bible: '스토리 바이블', loading: '스토리를 여는 중…', error: '문제가 생겼어요. 다시 해 주세요.', backToList: '스토리 목록으로',
     newStory: '새 스토리', newStoryHint: '이름을 정하고 바이블을 채워 가요.', newTitle: '스토리 이름', newTitleHint: '예: 도어락 비밀번호', create: '만들기', cancel: '취소', save: '저장', edit: '고치기', remove: '빼기', choose: '고르기…',
     working: '가제', workingLabel: '가제로 표시', noLogline: '아직 로그라인이 없어요.', noEpisodes: '아직 회차가 없어요', progress: '{no}화 · 장면 {done}/{scenes}',
     justNow: '방금 전', minutesAgo: '{n}분 전', hoursAgo: '{n}시간 전', daysAgo: '{n}일 전',
