@@ -89,6 +89,14 @@ export const canvasHeads = heads => { if (!Array.isArray(heads) || !heads.length
 // approved while this is the same; any change to its cards (a line rewritten, a picture made again) asks for approval again.
 // An earlier take is named after the card it was a take of — "어깨 너머 · 카페 앞 · 이전 2" — not left untitled ("Picture"): three
 // takes of one card side by side could not be told apart. Numbered from the oldest; a new take gets the next number.
+// The name of a new earlier take of a card, given when it is made: the card it was a take of is known then. (Left untitled, it was
+// named afterwards by guessing the nearest card with the same inputs — a test card with no wires got "Leo · 동네 골목 · 이전 1".)
+export function earlierTakeTitle(board, node) {
+  const title = String(node?.title || '').trim(); if (!title) return '';
+  const korean = /[가-힣]/.test(board.name || '') || (board.nodes || []).some(row => /[가-힣]/.test(row.title || '')), stem = `${title} · ${korean ? '이전' : 'earlier'} `;
+  const used = (board.nodes || []).filter(row => String(row.title || '').startsWith(stem)).map(row => Number(String(row.title).slice(stem.length))).filter(Number.isFinite);
+  return (stem + ((used.length ? Math.max(...used) : 0) + 1)).slice(0, 120);
+}
 export function nameEarlierTakes(board) {
   const results = board.results || {}, nodes = board.nodes || [], korean = /[가-힣]/.test(board.name || '') || nodes.some(row => /[가-힣]/.test(row.title || ''));
   const untitled = nodes.filter(row => results[row.id]?.earlier && !String(row.title || '').trim()).sort((a, b) => String(results[a.id].at || '').localeCompare(String(results[b.id].at || '')));
@@ -925,7 +933,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
           next.results[node.id] = { status: 'done', kind: 'image', fileId: op.fileId, check: { ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 예전 파일로 되돌림.' : 'Put back by the person from an earlier file.'), 300), by: 'person', at: stamp() }, at: stamp() }; }
         // The person passes a made card as it is (after a request stopped on it): in use, whatever was measured or judged of it.
         else if (op.op === 'tone') { const node = find(index, op.id), old = next.results[node.id], made = toned.get(index); if (!made) throw step(index, 'its colours could not be measured.');
-          if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const copy = { ...clone(node), id: randomUUID(), title: '' }; delete copy.fileId; delete copy.assetId; delete copy.size; delete copy.touch; delete copy.touchAt;
+          if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const copy = { ...clone(node), id: randomUUID(), title: earlierTakeTitle(next, node) }; delete copy.fileId; delete copy.assetId; delete copy.size; delete copy.touch; delete copy.touchAt;
           [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
           for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
           const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
@@ -2229,14 +2237,14 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         // Cut again because what it is cut from changed: the old cut shows a picture that is gone, so it is not kept.
         // (Unless something was made from it: then the cut it was is kept as an earlier take, as any other card's — a video made
         // from it shows it, and a remake stopped half-way must not leave that video with nothing behind it.)
-        if (old.status === 'done' && (body.recut !== true || next.wires.some(wire => wire.from === node.id) || node.touch === true)) { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const copy = { ...clone(node), id: randomUUID(), title: '' };
+        if (old.status === 'done' && (body.recut !== true || next.wires.some(wire => wire.from === node.id) || node.touch === true)) { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const copy = { ...clone(node), id: randomUUID(), title: earlierTakeTitle(next, node) };
           delete copy.fileId; delete copy.touch; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
           for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
           const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
           next.results[copy.id] = { ...old, earlier: true }; if (typeof node.touch === 'string' && node.kind === 'image') touchFrom = copy.id; if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; }
         delete next.results[nodeId]; }); }
     // Making again never replaces what was made: the new one is its own card just below, fed by the same cards.
-    else if (owned(id).results[nodeId]?.status === 'done') await update(id, next => { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const node = next.nodes.find(row => row.id === nodeId), copy = { ...clone(node), id: randomUUID(), title: '' };
+    else if (owned(id).results[nodeId]?.status === 'done') await update(id, next => { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const node = next.nodes.find(row => row.id === nodeId), copy = { ...clone(node), id: randomUUID(), title: earlierTakeTitle(next, node) };
       delete copy.fileId; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
       for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
       const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
