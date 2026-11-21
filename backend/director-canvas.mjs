@@ -985,6 +985,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       for (const key of Object.keys(next.results)) if (!kept.has(key)) delete next.results[key];
       // What was set but did not survive the rules of its card (a value out of range, a field of another kind of card) is told back too.
       for (const row of sets) { const node = next.nodes.find(item => item.id === row.id); if (!node) continue; const lost = Object.keys(row.fields).filter(key => !['x', 'y'].includes(key) && node[key] === undefined); if (lost.length) ignored.push({ id: node.id, title: node.title || node.kind, keys: lost, why: 'not kept by the rules of this card' }); }
+      // A number kept other than asked (a length below the shortest a card takes) is said with what it is now.
+      for (const row of sets) { const node = next.nodes.find(item => item.id === row.id); if (!node) continue; const moved = Object.entries(row.fields).filter(([key, value]) => !['x', 'y'].includes(key) && typeof value === 'number' && Number.isFinite(node[key]) && node[key] !== value); if (moved.length) ignored.push({ id: node.id, title: node.title || node.kind, keys: moved.map(([key, value]) => `${key} ${value} → ${node[key]}`), why: 'kept within what this card takes' }); }
       for (const group of (next.groups || []).filter(group => keep.includes(group.id) && group.approved)) group.approved = { key: canvasGroupKey(next, group), at: group.approved.at, by: 'chosen' }; }, { quiet }));
     return { refs, added, ...(ignored.length ? { ignored } : {}), ...describeCanvas(board, state(board)) };
   }
