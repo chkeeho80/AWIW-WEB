@@ -132,30 +132,17 @@ export function canvasAimCut(faces, size, faceSize, ratio) {
 }
 // A measured face held against the card's planned size as it is NOW: a plan corrected after the picture was made (0.2 for two
 // walking side by side in a tall picture, where their shoulders already touch both edges at 0.14) does not leave the old fault.
-// The look a person keeps across a film ("lookFrom"). Each picture that puts someone in was drawn from their portrait, and each
-// came out a little different: in "우산 하나" the cuts at the gate were drawn from a new picture of Leo there, not from the two
-// already in C1 and C2 — larger, rounder faces, another build, and the film no longer looked like one film. So a person is put
-// in from the first picture the person kept (passed, or in a stage they approved) where that person's face was found: cut out of
-// it, as they already are in the film. Not from the card itself, nor from anything made from it; a card says which picture
-// with "lookFrom" (its title), or false for the portrait. One seen from behind is put in from their back picture, as before.
+// A person put in from how they are in another picture ("lookFrom": that card's title) instead of their portrait: cut out of it,
+// head and shoulders. Not from the card itself, nor from anything made from it.
 export function canvasLookAnchor(board, nodeId, name) {
-  const node = (board.nodes || []).find(row => row.id === nodeId); if (!node || node.lookFrom === false || !name) return null;
+  // Only when the card names it. Left on for every card, a face cut out of a picture of two (small, soft) made Jihu another man
+  // (0.10): the same two going on to another place are made from the cut before instead, with only what is behind them changed.
+  const node = (board.nodes || []).find(row => row.id === nodeId); if (!node || typeof node.lookFrom !== 'string' || !node.lookFrom.trim() || !name) return null;
   const after = new Set([nodeId]); let grow = true; while (grow) { grow = false; for (const wire of board.wires || []) if (after.has(wire.from) && !after.has(wire.to)) { after.add(wire.to); grow = true; } }
-  const kept = row => { const made = board.results?.[row.id]; return made?.check?.by === 'person' || (board.groups || []).some(group => group.nodeIds?.includes(row.id) && group.approved && !group.approved.changed); };
   const seen = row => { const made = board.results?.[row.id]; if (row?.kind !== 'image' || after.has(row.id) || made?.status !== 'done' || made.earlier) return null; const person = made.face?.people?.find(one => one.name === name && Number.isFinite(one.score)) || (made.face?.faces === 1 && Number.isFinite(made.face.score) && (made.drawnFrom || []).some(one => one.name === name) ? { name, score: made.face.score } : null); return person && row.facing?.[name] !== 'back' ? person : null; };
   const hit = row => ({ id: row.id, title: row.title, side: seen(row).side || null });
   if (typeof node.lookFrom === 'string' && node.lookFrom.trim()) { const row = board.nodes.find(one => (one.title || '').trim() === node.lookFrom.trim() && one.kind === 'image'); return row && seen(row) ? hit(row) : null; }
-  // The film's own order first: the cuts as the joining card takes them, each followed up what it is made from (its picture,
-  // the picture that picture comes from …) to the first picture with the person's face in it. What is in the film is how the
-  // person looks — a picture made earlier and set aside is not (Leo alone at the gate, made before the two in the alley).
-  const byId = id => board.nodes.find(row => row.id === id), join = board.nodes.find(row => row.kind === 'video' && row.mode === 'join' && !row.earlier && board.results?.[row.id]?.status === 'done' && !board.results[row.id].earlier);
-  if (join) for (const wire of board.wires.filter(one => one.to === join.id)) { const cut = byId(wire.from); if (cut?.kind !== 'video' || board.results?.[cut.id]?.earlier) continue;
-    let ids = [cut.id]; const been = new Set(); for (let depth = 0; depth < 6 && ids.length; depth += 1) { const next = [];
-      for (const id of ids) { if (been.has(id)) continue; been.add(id); const row = byId(id); if (id !== cut.id && seen(row)) return hit(row);
-        next.push(...board.wires.filter(one => one.to === id).map(one => byId(one.from)).filter(one => one && (one.kind === 'image' || (one.kind === 'video' && one.mode !== 'join')) && !board.results?.[one.id]?.earlier).map(one => one.id)); }
-      ids = next; } }
-  const rows = board.nodes.filter(row => seen(row) && kept(row) && Date.parse(board.results[row.id].at || '') > 0).sort((a, b) => Date.parse(board.results[a.id].at) - Date.parse(board.results[b.id].at));
-  return rows.length ? hit(rows[0]) : null;
+  return null;
 }
 export function canvasFaceSmall(board) { for (const node of board.nodes || []) { const value = board.results?.[node.id]; if (value?.status !== 'done' || !Array.isArray(value.faceSizes) || !value.faceSizes.length) continue;
   const target = Number(node.faceSize) || 0, got = Math.min(...value.faceSizes); if (target && got < target * 0.75) value.faceSmall = { target, got }; else delete value.faceSmall; } }
