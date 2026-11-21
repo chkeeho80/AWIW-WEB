@@ -766,7 +766,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
           ...(node.kind === 'video' && node.hold ? { hold: true } : {}), ...(node.kind === 'video' && node.ends ? { ends: true } : {}), ...(node.intent ? { intent: node.intent } : {}), ...(result?.check?.sees ? { seen: result.check.sees } : {}), ...(node.kind === 'video' && node.sing && Number.isFinite(result?.sungAt) && Math.abs(result.sungAt - node.at) > .08 ? { movedSinceMade: `made at ${result.sungAt}s of the song, now stands at ${node.at}s: its mouth follows the wrong stretch — make it again` } : {}), ...(result?.again ? { madeAgain: result.again } : {}), ...(result?.earlier ? { earlierTake: true } : {}), ...(result?.check ? { looked: result.check.ok ? 'fine' : 'off', ...(result.check.note ? { lookedNote: result.check.note } : {}) } : {}),
           ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}), ...(result?.flicker > FLICKER ? { flickers: 'measured: the brightness of a large part of the picture goes up and down from frame to frame' } : {}),
           ...(result?.face ? { faceLikeness: Number.isFinite(result.face.score) ? `${result.face.score} (0–1 against the character's ${faceAgainst(result.face)}; ${faceBarSaid(result.face)}${result.face.swapped ? '; the two faces came out on each other\'s places (each face sits where the card puts the other person): make it again' : ''}${result.face.unsure ? '; which face is whose was not sure (the card does not say who stands on which side): say the sides in the words ("Leo at screen left")' : ''})` : result.face.error ? `not checked: ${result.face.error}` : 'no face found' } : {}),
-          ...(result?.sound ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}) }) }; }),
+          ...(result?.sound ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}), ...(result?.againLost ? { againLost: 'made once more to put this right, but the engine stopped before that take finished: this is the first take' } : {}) }) }; }),
     groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds, ...(group.approved ? { approvedByThePerson: group.approved.key === canvasGroupKey(board, group) ? 'yes — go on from it; change it only when the person asks' : 'it was, but it has changed since: ask the person to approve it again' } : {}) })),
     // The first stage the stage bar waits on (its order: the direction, then the pictures): the AI names this one when it stops.
     ...(() => { const plan = board.preset?.id && board.groups.find(group => /^(?:연출|Direction|기획|Plan)$/.test(group.name || '')); if (!plan) return {}; const fresh = plan.approved && plan.approved.key === canvasGroupKey(board, plan);
@@ -1370,7 +1370,8 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
   async function wait(read, job, signal, limitMs, stop) {
     const started = Date.now();
     // (A finished job lists its files a moment after it says it is complete: it is read again until they are there, for a short while.)
-    for (let settled = 0; !['complete', 'failed', 'canceled'].includes(job?.status) || job.status === 'complete' && job.outputsFinalized === false && settled++ < 30;) {
+    // (A job the engine lost when it stopped — "interrupted" — is over too: waiting on it ran the card to its 45-minute limit.)
+    for (let settled = 0; !['complete', 'failed', 'canceled', 'interrupted'].includes(job?.status) || job.status === 'complete' && job.outputsFinalized === false && settled++ < 30;) {
       if (Date.now() - started > limitMs) { await stop?.(); throw fail(504, 'This took too long and was stopped.'); }
       try { await delay(pollMs, undefined, { signal }); } catch (error) { await stop?.(); throw fail(499, 'Stopped.', 'canvas_stopped'); }
       job = await read();
@@ -1875,13 +1876,15 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     const spokeRight = take => !(take.speakers || []).some(row => row.ok === false), fine = take => (!take.sound || take.sound.ok) && !(take.off > START_OFF) && !(take.flicker > FLICKER) && spokeRight(take), rank = take => (take.off > START_OFF ? 0 : 10) + (take.flicker > FLICKER ? 0 : 5) + (spokeRight(take) ? 4 : 0) + soundScore(take.sound);
     // (What earlier videos of this kind took is read from what the board keeps, so the usual pace survives a restart.)
     for (const value of Object.values(board.results || {})) { const run = value?.engine; if (run?.perFrameStepMs > 0 && !run.slow) { const key = paceKey(run.model, run.profile), rows = VIDEO_PACE.get(key) || []; if (rows.length < 8 && !rows.includes(run.perFrameStepMs)) VIDEO_PACE.set(key, [...rows, run.perFrameStepMs]); } }
-    let slowTried = false;
+    let slowTried = false, againLost = '';
     for (let take = 0; take < CANVAS_VIDEO_TAKES; take += 1) {
       const model = settings.recipeId || recipeId, profile = settings.samplingProfileId || '', key = paceKey(model, profile), switched = Boolean(VIDEO_LAST_MODEL.get(env) && VIDEO_LAST_MODEL.get(env) !== model);
       // Another model ran last: what it left in the GPU is let go twice, a moment apart, before this one is loaded.
       if (typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env)).catch(() => {}); if (switched) { await delay(Math.min(3000, pollMs * 2)); await Promise.resolve(releaseMemory(env)).catch(() => {}); } }
       VIDEO_LAST_MODEL.set(env, model);
-      const started = await videoGenerate(env, { settings: { ...settings, seed: take ? seed() : settings.seed }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
+      let started; try { started = await videoGenerate(env, { settings: { ...settings, seed: take ? seed() : settings.seed }, ...binding(board) }); }
+      catch (error) { if (takes.length && error?.code !== 'canvas_stopped') { againLost = error.message; break; } throw error; }
+      const promptId = started?.prompt_id || started?.job?.promptId;
       if (!ID.test(promptId || '')) throw fail(502, 'The video could not be started.');
       mark(job, promptId);
       const usual = usualPace(key); let slow = false;
@@ -1890,7 +1893,11 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         return now; };
       let done;
       try { done = await wait(read, null, job.controller.signal, 45 * 60000, () => Promise.resolve(videoCancel?.(env, promptId)).catch(() => {})); }
-      catch (error) { if (!slow) throw error;
+      catch (error) {
+        // A take made again that the engine could not finish (ComfyUI stopped under it) does not cost the take already made:
+        // that one is kept, with what was wrong with it, and why it was not made better is told with it.
+        if (!slow && takes.length && error?.code !== 'canvas_stopped') { againLost = error.message; break; }
+        if (!slow) throw error;
         // Gone slow: stopped, the GPU let go, and the same take started once more (only once in a video).
         slowTried = true; await Promise.resolve(videoCancel?.(env, promptId)).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); VIDEO_LAST_MODEL.delete(env);
         if (typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env)).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); await Promise.resolve(releaseMemory(env)).catch(() => {}); }
@@ -1917,7 +1924,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     }
     const best = takes.reduce((a, b) => rank(b) > rank(a) ? b : a);
     // (Where in the song a sung video was made: moved afterwards, its mouth follows another stretch.)
-    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(best.engine ? { engine: best.engine } : {}), ...(sung ? { sungAt: node.at } : {}), ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(best.speakers ? { speakers: best.speakers } : {}), ...(best.mouth ? { mouth: best.mouth } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
+    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(againLost ? { againLost } : {}), ...(best.engine ? { engine: best.engine } : {}), ...(sung ? { sungAt: node.at } : {}), ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(best.speakers ? { speakers: best.speakers } : {}), ...(best.mouth ? { mouth: best.mouth } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
   }
   // --- songs: a music card that holds a song is put on the clock once, so that videos can be cut to it -----------------
   const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
