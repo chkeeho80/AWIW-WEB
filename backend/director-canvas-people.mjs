@@ -25,30 +25,11 @@ async function sides(buffer, size, characterId, score) {
   for (const row of rows) { const item = found.get(row.id); if (item?.status !== 'ready' || !Number.isFinite(item.score)) continue; if (!best[row.side] || item.score > best[row.side].score) best[row.side] = { box: row.box, score: item.score, ...(Number.isFinite(item.turn) ? { turn: item.turn } : {}) }; }
   return best;
 }
-// The two faces of a picture, each in a square of its own — only when both stand in the same side's squares (else null).
-async function faceSquares(buffer, size, score, anyone) {
-  let rows; try { rows = (await score(anyone, [{ id: 'all', buffer }]))?.items?.[0]?.faces; } catch { return null; }
-  if (!Array.isArray(rows) || rows.length !== 2) return null;
-  const [l, r] = rows.map(row => ({ cx: row[0] + row[2] / 2, cy: row[1] + row[3] / 2, h: row[3] })).sort((a, b) => a.cx - b.cx);
-  if (!(r.cx < size.width * SIDE || l.cx > size.width * (1 - SIDE))) return null;
-  const edge = Math.max(64, Math.round(Math.min(size.height, 3.2 * Math.max(l.h, r.h), 1.9 * (r.cx - l.cx))));
-  const box = face => ({ x: Math.max(0, Math.min(size.width - edge, Math.round(face.cx - edge / 2))), y: Math.max(0, Math.min(size.height - edge, Math.round(face.cy + face.h * 0.1 - edge / 2))), width: edge, height: edge });
-  return Promise.all([['left', l], ['right', r]].map(async ([side, face]) => { const at = box(face); return { id: side, side, box: at, buffer: await cut(buffer, at) }; }));
-}
-async function scoredSquares(rows, characterId, score) {
-  const found = new Map(((await score(characterId, rows.map(({ id, buffer }) => ({ id, buffer }))))?.items || []).map(item => [item.id, item])), best = { left: null, right: null };
-  for (const row of rows) { const item = found.get(row.id); if (item?.status === 'ready' && Number.isFinite(item.score)) best[row.side] = { box: row.box, score: item.score, ...(Number.isFinite(item.turn) ? { turn: item.turn } : {}) }; }
-  return best;
-}
 // Two characters in one picture: who is on which side, where, and how alike. Null when it cannot be told.
 export async function placeTwo(buffer, characterIds, score, told = null) {
   if (characterIds.length !== 2 || typeof score !== 'function') return null;
   const meta = await sharp(buffer).metadata(), size = { width: meta.width, height: meta.height }; if (!(size.width > 64 && size.height > 64)) return null;
-  // Two people standing in the same half (both on the left of the picture, the gate on the right) both fall in each square of that
-  // side, and a square with two faces gets no score: such a picture was never checked. There each face is found first and looked
-  // at in a square of its own, the left face as the left side.
-  const close = await faceSquares(buffer, size, score, characterIds[0]);
-  const [one, two] = close ? await Promise.all(characterIds.map(id => scoredSquares(close, id, score))) : [await sides(buffer, size, characterIds[0], score), await sides(buffer, size, characterIds[1], score)], of = row => row ? row.score : -1;
+  const [one, two] = [await sides(buffer, size, characterIds[0], score), await sides(buffer, size, characterIds[1], score)], of = row => row ? row.score : -1;
   if (!one.left && !one.right && !two.left && !two.right) return null;
   // Who is on which side is taken from the card's own words when they say it: the faces cannot tell — a face that came out
   // as the other person's is exactly what is to be put right, and going by likeness would move each face to the wrong body.
@@ -100,10 +81,5 @@ export function sidesTold(words, names) {
     // ("LEO IS AT SCREEN LEFT, JIHU IS AT SCREEN RIGHT": a side said right after the name is that name's, before any nearer one.)
     if (direct) return direct;
     return best?.word || null; };
-  const found = [side(names[0], names[1]), side(names[1], names[0])];
-  // Both on one side ("LEO AT SCREEN LEFT, near the left edge; JIHU beside him, just left of centre"): who stands nearer the middle
-  // ("left of centre") is the one on the other side of the two.
-  if (found[0] && found[0] === found[1]) { const inner = names.map(name => [...text.matchAll(find(name))].some(match => /\b(left|right) of (the )?(centre|center|middle)\b/i.test(text.slice(match.index, match.index + 80).split(/[.;]/)[0])));
-    if (inner[0] !== inner[1]) { const outer = found[0], other = outer === 'left' ? 'right' : 'left'; return inner[0] ? [other, outer] : [outer, other]; } }
-  return found[0] && found[1] && found[0] !== found[1] ? found : null;
+  const found = [side(names[0], names[1]), side(names[1], names[0])]; return found[0] && found[1] && found[0] !== found[1] ? found : null;
 }
