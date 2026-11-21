@@ -480,7 +480,15 @@ const cardHeight = node => node.mh && !(node.kind === 'audio' && node.mode === '
 // the right. What a card held before it was made again stays just below it. A card moved by hand stays where it was
 // put until the canvas is arranged again (the Tidy up button, or any change an AI makes).
 const ASIDE_GROUP = /^(?:보류|Set aside)$/i;
+// Arranging moves cards and sets aside what the film is not made from; it does not change what a stage the person approved
+// holds that counts. A stage approved as it stood stays approved when all that left it is set aside.
 export function arrangeCanvasShorts(board) {
+  const fresh = (board.groups || []).filter(group => group.approved && group.approved.key === canvasGroupKey(board, group)).map(group => ({ group, ids: [...group.nodeIds] }));
+  arrangeShorts(board);
+  const aside = new Set((board.groups || []).find(group => ASIDE_GROUP.test(group.name || ''))?.nodeIds || []);
+  for (const { group, ids } of fresh) if (board.groups.includes(group) && group.approved && group.nodeIds.every(id => ids.includes(id)) && ids.every(id => group.nodeIds.includes(id) || aside.has(id))) group.approved = { ...group.approved, key: canvasGroupKey(board, group) };
+}
+function arrangeShorts(board) {
   const earlier = node => board.results?.[node.id]?.earlier === true, gap = 40;
   // What was set aside is no part of the short: it is left out of everything below and stood at the far side at the end.
   let asideGroup = (board.groups || []).find(group => ASIDE_GROUP.test(group.name || ''));
@@ -499,6 +507,19 @@ export function arrangeCanvasShorts(board) {
     const failed = board.nodes.filter(node => node.kind === 'image' && !used.has(node.id) && !earlier(node) && board.results?.[node.id]?.status === 'done' && board.results[node.id].check?.ok === false && !asideGroup?.nodeIds?.includes(node.id));
     if (failed.length) { if (!asideGroup) { asideGroup = { id: randomUUID(), name: board.nodes.some(node => /[\uac00-\ud7a3]/.test(node.title || '')) ? '보류' : 'Set aside', nodeIds: [], folded: true }; board.groups = [...(board.groups || []), asideGroup]; }
       asideGroup.nodeIds = [...new Set([...asideGroup.nodeIds, ...failed.map(node => node.id)])]; } }
+  // Once the film is joined, what it is not made from goes to the set-aside group too: tests, copies left by putting colours
+  // right, a picture a cut no longer starts on, a step made as a card of its own. (Left among the cuts, three such pictures in
+  // the C4 column pushed every video of the film down, and the person could not tell which picture C4 was made from.)
+  // What counts as in the film: everything a done joining card, or a cut's video, is made from — a new cut not joined yet is
+  // in it already. A picture kept from the library (a character's place), a character and the notes are never set aside.
+  { const join = board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !earlier(node) && !shortsCut(node.title) && board.results?.[node.id]?.status === 'done');
+    if (join) { const into = new Map(); for (const wire of board.wires || []) { if (!into.has(wire.to)) into.set(wire.to, []); into.get(wire.to).push(wire.from); }
+      const roots = board.nodes.filter(node => !earlier(node) && !shortsAside(node.title) && (node.id === join.id || node.kind === 'video' && shortsCut(node.title) && !asideGroup?.nodeIds?.includes(node.id))).map(node => node.id);
+      const used = new Set(), queue = [...roots]; while (queue.length) { const id = queue.pop(); if (used.has(id)) continue; used.add(id); for (const from of into.get(id) || []) queue.push(from); }
+      const busy = node => ['queued', 'running'].includes(board.results?.[node.id]?.status);
+      const loose = board.nodes.filter(node => ['image', 'video', 'audio'].includes(node.kind) && !used.has(node.id) && !earlier(node) && !busy(node) && !(node.kind === 'image' && node.assetId && !(node.prompt || '').trim()) && !asideGroup?.nodeIds?.includes(node.id));
+      if (loose.length) { if (!asideGroup) { asideGroup = { id: randomUUID(), name: board.nodes.some(node => /[\uac00-\ud7a3]/.test(node.title || '')) ? '보류' : 'Set aside', nodeIds: [], folded: true }; board.groups = [...(board.groups || []), asideGroup]; }
+        asideGroup.nodeIds = [...new Set([...asideGroup.nodeIds, ...loose.map(node => node.id)])]; } } }
   const asideIds = new Set(asideGroup?.nodeIds || []);
   // On the screen a card is taller than its picture: its title, what it is about ("intent"), the face likeness and what
   // was found when it was looked at. Measured on the canvas: a made picture stands about 120 px taller, a video about 60.
@@ -560,6 +581,8 @@ export function arrangeCanvasShorts(board) {
   let x = parts[3].length ? madeX + Math.min(parts[3].length, across(3)) * 230 - 30 + 120 : left + leftWide + 120;
   // In a cut column the cards that count come first (so every cut's video stands at the same height), and what they held
   // before (folded away unless the person shows earlier takes) below them.
+  // A cut's picture is as wide as its video: a narrow one above a wide one read as something else, not the picture the cut starts on.
+  for (const row of order) { const wideVideo = Math.max(0, ...row.cards.filter(node => node.kind === 'video').map(node => node.w || 0)); if (wideVideo) for (const node of row.cards) if (node.kind === 'image' && (node.w || 0) < wideVideo) node.w = wideVideo; }
   const pictureRow = Math.max(0, ...order.map(row => row.cards.filter(node => node.kind === 'image').reduce((sum, node) => sum + tall(node) + gap, 0)));
   for (const row of order) { const cards = row.cards.sort((a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'image' ? -1 : 1)), held = cards.map(node => takes(node)); let at = top;
     // A cut told as a montage has no picture: its one joining card stands in the middle of the column (between the top of
