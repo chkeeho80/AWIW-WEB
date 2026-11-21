@@ -606,3 +606,23 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 
 .dc-step.is-stale { opacity:.75; }
 .dc-step.is-stale .dc-step-mark { color:#e0a040; }
+
+/* Earlier takes inside their card: one folded line, opened to a row of small pictures. */
+.dc-takes { margin-top:6px; }
+.dc-takes-toggle { font-size:12px; padding:2px 8px; min-height:0; opacity:.85; }
+.dc-takes-row { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.dc-take { position:relative; width:72px; aspect-ratio:16/9; padding:0; border:1px solid var(--dc-line, #444); border-radius:6px; overflow:hidden; background:#000; cursor:pointer; }
+.dc-take img, .dc-take video { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+.dc-take:hover { outline:2px solid var(--dc-accent, #7aa2ff); }
+.dc-take.is-off { border-color:#b5533c; }
+.dc-take-n { position:absolute; left:3px; top:3px; min-width:16px; padding:0 4px; border-radius:4px; background:rgba(0,0,0,.72); color:#fff; font-size:11px; line-height:16px; text-align:center; }
+.dc-take-sound { display:flex; align-items:center; justify-content:center; height:100%; color:#ccc; }
+.dc-take-peek { position:fixed; z-index:9999; pointer-events:none; background:#000; border-radius:10px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.6); }
+.dc-take-peek img, .dc-take-peek video { display:block; width:100%; }
+.dc-take-peek span { display:block; padding:6px 10px; font-size:12px; color:#ddd; background:#111; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dc-look-stage video { display:block; max-width:100%; max-height:calc(100vh - 220px); border-radius:12px; background:#000; }
+.dc-take-info { flex:1; min-width:0; }
+.dc-take-info .dc-note { margin:2px 0; }
+/* A card the joined film is not made from: faint, until it is looked at. */
+.dc-node.is-unused { opacity:.45; }
+.dc-node.is-unused:hover, .dc-node.is-unused.is-picked { opacity:1; }
