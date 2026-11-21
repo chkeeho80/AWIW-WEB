@@ -205,7 +205,7 @@ export function fillCanvasSound(board) { let filled = false;
       if (ends) { sound.music = { cardId: song.id, from: ends[0], fromAt: 0, to: ends[1], fadeIn: 2, fadeOut: 3, start: 0 }; filled = true; } }
     if (filled) join.sound = cleanCanvasSound(sound); }
   return filled; }
-export const CANVAS_SOUND_LEVELS = { talk: 0, amb: -10, music: -14, duck: 8 };
+export const CANVAS_SOUND_LEVELS = { talk: 0, amb: -5, music: -14, duck: 8 };
 export function cleanCanvasSound(value) {
   if (!plain(value)) return null; const out = {}, cut = key => typeof key === 'string' && ID.test(key) ? key : null, num = (v, lo, hi, d) => Number.isFinite(Number(v)) ? Math.round(Math.min(hi, Math.max(lo, Number(v))) * 10) / 10 : d;
   if (plain(value.music) && ID.test(value.music.cardId || '') && cut(value.music.from) && cut(value.music.to)) { const row = value.music;

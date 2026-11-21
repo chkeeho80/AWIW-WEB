@@ -6,7 +6,7 @@
 // how loud music and air are as the film goes (lowered under the lines). What is missing is made from here (an ambience or
 // music card that waits is made; with none, the AI is asked for one). ▶ plays the made cuts one after another without joining.
 // The sound is kept on the joining card ("sound"), where joining reads it; everything is placed by cut, not by second.
-const LEVELS = { talk: 0, amb: -10, music: -14, duck: 8 };
+const LEVELS = { talk: 0, amb: -5, music: -14, duck: 8 };
 const SEAM = 0.5, SNAP = 0.4, DOWN = 0.3, UP = 0.6, MIN = 0.5;
 const HEIGHT_KEY = 'awiw.canvas.timelineHeight', LANES_KEY = 'awiw.canvas.timelineLanes';
 const spokenIn = text => /["“”「『][^"“”」』]{2,}["”」』]/.test(text || '');
