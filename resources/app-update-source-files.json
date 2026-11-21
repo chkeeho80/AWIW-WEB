@@ -1851,8 +1851,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "d50ec60e44847158591b0f93204ae106324bf5e9bb6aa485d4a18db6bc598481",
-      "size": 376362,
+      "sha256": "fc1524a8b9ae417505f11b016099741750426378b241eb7863683f283f8f3bb2",
+      "size": 376371,
       "text": true
     },
     {
@@ -4791,7 +4791,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "2e582271a5c203d8b57ae2990d57c113958ade6d852ac34e0f35fe60dece7bbb",
+      "sha256": "da4c09871bf363789be83cb1856c04cbb8afe53fe0c388a189043773d2a4d027",
       "size": 820577,
       "text": false
     },
@@ -5264,8 +5264,8 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/director-canvas-6MSC5MNK.js",
-      "sha256": "ea878f576e51feec8d09ff1003a6a52bb79d406730b1effd198999e099fa5e32",
+      "path": "public/app/chunks/director-canvas-HVJGIVGA.js",
+      "sha256": "5c384972977b1bf6f48768821a7645fb01a4c9e22f30ba2b36847ceea442d1f0",
       "size": 258340,
       "text": false
     },
@@ -5349,7 +5349,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "b5cc554f6f9802a201b13d168bec0cb2a6e5a0768800d2e0d38fb33d0fa982fa",
+      "sha256": "b22fba9279be8d4ce9461793526ce37b24d25f21e868b8e3b0c842e40bb477c2",
       "size": 88153,
       "text": false
     },
@@ -10701,7 +10701,7 @@
     },
     {
       "path": "src/director-canvas-sound.js",
-      "sha256": "a7babbca1fad0eaa3f3d8c199efe07d0da5fc8e3ccc9e9e19067d2d7cf23bb6f",
+      "sha256": "b08539fed8e036ea50025f66a99d4e70afdd8ae7a20286dff339d0d4d79c868b",
       "size": 51169,
       "text": true
     },
