@@ -864,7 +864,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       if (!full) { const before = lum(mine), after = (mine[0].mean * gain[0] + mine[1].mean * gain[1] + mine[2].mean * gain[2]) / 3, keep = before / Math.max(1, after); for (const channel of [0, 1, 2]) gain[channel] *= keep; }
       const out = await sharp(bytes).removeAlpha().linear(gain, offset).png().toBuffer(), saved = await keepFile(id, out, 'image/png', `${node.title || 'Picture'}.png`);
       toned.set(index, { fileId: saved.fileId, fix: { like: like.title || like.id, mode: full ? 'full' : 'balance', gain: gain.map(value => Math.round(value * 1000) / 1000), offset: offset.map(value => Math.round(value * 10) / 10) } }); }
-    const refs = {}, added = [], spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null;
+    const refs = {}, added = [], ignored = [], sets = [], spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null;
     // (Laying the cards out again after the screen measured them — asked by itself, "quiet" — is not a change to the canvas.)
     const quiet = body.quiet === true && body.ops.every(op => op.op === 'arrange');
     const board = await update(id, Object.assign(next => { let row = spot ? { ...spot } : null;
@@ -903,6 +903,8 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           if (was.indexOf(what, at + 1) >= 0) throw step(index, `the words to change stand more than once in "${node.title || node.kind}" — take a few more words around them.`);
           node[field] = was.slice(0, at) + op.put + was.slice(at + what.length); }
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
+          // What a step asks that a card cannot carry is told back, not dropped without a word ("sound" on the joining card was dropped, and the AI said the rain was laid).
+          { const allowed = new Set(['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'sound', 'x', 'y']), unknown = Object.keys(op.fields).filter(key => !allowed.has(key)); if (unknown.length) ignored.push({ id: node.id, title: node.title || node.kind, keys: unknown, why: 'not a field this card takes' }); sets.push({ id: node.id, fields: Object.fromEntries(Object.entries(op.fields).filter(([key, value]) => allowed.has(key) && value !== null)) }); }
           for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'sound', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id); next.nodes = next.nodes.filter(item => item.id !== node.id); next.wires = next.wires.filter(wire => wire.from !== node.id && wire.to !== node.id); }
         else if (op.op === 'unwire') { const from = find(index, op.from), to = find(index, op.to); next.wires = next.wires.filter(wire => !(wire.from === from.id && wire.to === to.id)); unwired.push({ from: from.id, to: to.id, index }); }
@@ -981,8 +983,10 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       // The same rules as a save from the screen: only what a card of its kind may carry is kept.
       const layout = cleanCanvasLayout(next, next.files), kept = new Set(layout.nodes.map(node => node.id)); Object.assign(next, layout); next.layoutRevision += 1;
       for (const key of Object.keys(next.results)) if (!kept.has(key)) delete next.results[key];
+      // What was set but did not survive the rules of its card (a value out of range, a field of another kind of card) is told back too.
+      for (const row of sets) { const node = next.nodes.find(item => item.id === row.id); if (!node) continue; const lost = Object.keys(row.fields).filter(key => !['x', 'y'].includes(key) && node[key] === undefined); if (lost.length) ignored.push({ id: node.id, title: node.title || node.kind, keys: lost, why: 'not kept by the rules of this card' }); }
       for (const group of (next.groups || []).filter(group => keep.includes(group.id) && group.approved)) group.approved = { key: canvasGroupKey(next, group), at: group.approved.at, by: 'chosen' }; }, { quiet }));
-    return { refs, added, ...describeCanvas(board, state(board)) };
+    return { refs, added, ...(ignored.length ? { ignored } : {}), ...describeCanvas(board, state(board)) };
   }
   // A canvas is put away, not destroyed: its file moves to the trash folder.
   async function remove(id) { const board = owned(id); if (active?.boardId === id || queue.some(job => job.boardId === id)) throw fail(409, 'This canvas is still making something. Stop it first.');
