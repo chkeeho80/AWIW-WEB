@@ -205,7 +205,7 @@ export function fillCanvasSound(board) { let filled = false;
       if (ends) { sound.music = { cardId: song.id, from: ends[0], fromAt: 0, to: ends[1], fadeIn: 2, fadeOut: 3, start: 0 }; filled = true; } }
     if (filled) join.sound = cleanCanvasSound(sound); }
   return filled; }
-export const CANVAS_SOUND_LEVELS = { talk: 0, amb: -12, music: -14, duck: 8 };
+export const CANVAS_SOUND_LEVELS = { talk: 0, amb: -10, music: -14, duck: 8 };
 export function cleanCanvasSound(value) {
   if (!plain(value)) return null; const out = {}, cut = key => typeof key === 'string' && ID.test(key) ? key : null, num = (v, lo, hi, d) => Number.isFinite(Number(v)) ? Math.round(Math.min(hi, Math.max(lo, Number(v))) * 10) / 10 : d;
   if (plain(value.music) && ID.test(value.music.cardId || '') && cut(value.music.from) && cut(value.music.to)) { const row = value.music;
@@ -903,7 +903,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           if (was.indexOf(what, at + 1) >= 0) throw step(index, `the words to change stand more than once in "${node.title || node.kind}" — take a few more words around them.`);
           node[field] = was.slice(0, at) + op.put + was.slice(at + what.length); }
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
-          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
+          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'sound', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id); next.nodes = next.nodes.filter(item => item.id !== node.id); next.wires = next.wires.filter(wire => wire.from !== node.id && wire.to !== node.id); }
         else if (op.op === 'unwire') { const from = find(index, op.from), to = find(index, op.to); next.wires = next.wires.filter(wire => !(wire.from === from.id && wire.to === to.id)); unwired.push({ from: from.id, to: to.id, index }); }
         // An earlier take is taken back: what it made and what the card it was a take of made change places. (The words stay: the
