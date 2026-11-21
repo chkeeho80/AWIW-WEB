@@ -39,6 +39,11 @@ const H3_FILES = {
 };
 for (const file of Object.values(H3_FILES)) file.url = `https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/${file.directory}/${file.name}`;
 const FAST_H3_FILES = { ...H3_FILES, primary: { name: 'fasth3_omniref_8step_pruned_int8_convrot.safetensors', directory: 'diffusion_models', url: 'https://huggingface.co/FastVideo/FastH3-Omni-Comfy/resolve/main/diffusion_models/fasth3_omniref_8step_pruned_int8_convrot.safetensors' } };
+// The base Ref2VA checkpoint (the model FastH3 Omni was distilled from): the same references (pictures, videos, voices), base
+// sampling. FastH3 drew almost no rain where base H3 drew a downpour from the same picture and words. (Retired on 11-09 with a
+// LightX2V 4-step LoRA after noise was heard in its sound; brought back without that LoRA to be tested properly.)
+const REF_H3_FILES = { ...H3_FILES, primary: { name: 'minimax_h3_ref2va_pruned_int8_convrot.safetensors', directory: 'diffusion_models', url: 'https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors' } };
+const H3_MULTI_REFERENCE = new Set(['fasth3-omni', 'minimax-h3-ref2va']);
 const FAST_H3_SAMPLING = { id: 'fasth3-omni-8step', name: 'FastH3 Omni · 8 steps', steps: 8, fixedSteps: true, sampler: 'euler', scheduler: 'simple', videoShift: 12, audioShift: 3, loraRequired: false, loraPattern: '' };
 const H3_LIGHT_DECODER = 'lightvae-lite-h3-decoder-int8-convrot.safetensors';
 const H3_DECODING_PROFILES = [
@@ -93,6 +98,11 @@ PROFILES.push({ ...h3Base, id: 'fasth3-omni', name: 'FastH3 Omni · Reference to
   limits: { ...h3Base.limits, frames: { ...h3Base.limits.frames, max: 719 }, steps: { min: 8, max: 8 } },
   durationPolicy: 'locally-tested-extension', documentation: 'https://huggingface.co/FastVideo/FastH3-Omni-Comfy',
   requirements: ['FastH3 Omni diffusion model', ...h3Base.requirements.slice(1), 'Native VSA attention at 10% keep and comfy kitchen attention'] });
+PROFILES.push({ ...h3Base, id: 'minimax-h3-ref2va', name: 'MiniMax H3 · Reference to video', conditioning: 'reference', modes: ['reference'],
+  nodes: h3Base.nodes.filter(node => node !== 'MiniMaxH3ImageToVideo').concat('MiniMaxH3ReferenceToVideo', 'LoadImage'),
+  samplingProfiles: [H3_BASE_SAMPLING], retiredSamplingProfiles: [], defaults: { ...h3Base.defaults, mode: 'reference', steps: 20 },
+  documentation: 'https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_r2v.json',
+  requirements: ['MiniMax H3 Ref2VA base diffusion model', ...h3Base.requirements.slice(1)] });
 const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'output', 'generateAudio', 'samplingProfileId', 'decodingProfileId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'guideSourceId', 'guideAudioSourceId', 'contextWindows']);
 const MODEL_KEYS = ['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae'];
 const OUTPUT_FORMATS = ['mp4', 'webm', 'avi', 'webp'];
@@ -257,6 +267,7 @@ function modelOptions(profile, schemas) {
     // Turbo can name a native H3 fine-tune/merge. It is a manual candidate,
     // not evidence to change samplers or select the separate FastH3 profile.
     const primary = profile.id === 'fasth3-omni' ? diffusion.filter(name => /^fasth3_omniref_8step_pruned_(?:int8_convrot|bf16)\.safetensors$/i.test(basename(name)))
+      : profile.id === 'minimax-h3-ref2va' ? diffusion.filter(name => /^minimax_h3_ref2va_pruned_(?:int8_convrot|bf16)\.safetensors$/i.test(basename(name)))
       : diffusion.filter(name => h3Candidate(name) && !/fast/i.test(name) && !/ref[_-]?2v/i.test(name));
     const textEncoders = text.filter(name => h3Candidate(name) || /qwen3.*(?:minimax[_-]?h3|h3)/i.test(basename(name)));
     // Unknown files in an explicit H3 VAE folder remain manual candidates.
@@ -268,7 +279,7 @@ function modelOptions(profile, schemas) {
     const audioVaes = vaes.filter(name => !partialVae(name) && (h3Candidate(name) && /audio.*vae/i.test(basename(name)) || h3Folder(name) && !/video/i.test(basename(name))));
     const videoDecoders = vaes.filter(name => basename(name) === H3_LIGHT_DECODER);
     return { options: { primary, secondary: [], textEncoders, projections: [], vaes: videoVaes, audioVaes, videoDecoders },
-      defaults: { primary: exact(primary, [(profile.id === 'fasth3-omni' ? FAST_H3_FILES : H3_FILES).primary.name]), secondary: '', textEncoder: exact(textEncoders, profile.id === 'fasth3-omni' ? [H3_FILES.textEncoder.name, 'qwen3vl_32b_minimax_h3_int8_convrot.safetensors', 'qwen3vl_32b_minimax_h3_bf16.safetensors'] : [H3_FILES.textEncoder.name]), projection: '', vae: exact(videoVaes, [H3_FILES.vae.name]), audioVae: exact(audioVaes, [H3_FILES.audioVae.name]), videoDecoder: exact(videoDecoders, [H3_LIGHT_DECODER]) },
+      defaults: { primary: exact(primary, [(profile.id === 'fasth3-omni' ? FAST_H3_FILES : profile.id === 'minimax-h3-ref2va' ? REF_H3_FILES : H3_FILES).primary.name]), secondary: '', textEncoder: exact(textEncoders, H3_MULTI_REFERENCE.has(profile.id) ? [H3_FILES.textEncoder.name, 'qwen3vl_32b_minimax_h3_int8_convrot.safetensors', 'qwen3vl_32b_minimax_h3_bf16.safetensors'] : [H3_FILES.textEncoder.name]), projection: '', vae: exact(videoVaes, [H3_FILES.vae.name]), audioVae: exact(audioVaes, [H3_FILES.audioVae.name]), videoDecoder: exact(videoDecoders, [H3_LIGHT_DECODER]) },
       suggested: primary };
   }
   // These are search suggestions, never proof of architecture or file identity.
@@ -312,8 +323,8 @@ export function inspectVideoCatalog({ schemas = {}, connection = {} } = {}) {
       reason: missingNodes.length ? `Update ComfyUI: ${missingNodes.join(', ')}.` : noFiles.length ? `Install the required files: ${(profile.family === 'h3' ? noFiles.map(key => ({ primary: 'diffusion model', textEncoders: 'text encoder', vaes: 'video VAE' })[key]) : noFiles).join(', ')}.` : '',
       setupRequired: missingSelections.length > 0, missingSelections,
       supportsLastFrame: profile.family === 'h3' && profile.conditioning !== 'reference', supportsReferenceImages: profile.conditioning === 'reference', maxReferenceImages: profile.conditioning === 'reference' ? 9 : 0,
-      supportsReferenceVideos: profile.id === 'fasth3-omni' && Boolean(schemas.LoadVideo?.input && schemas.GetVideoComponents?.input),
-      supportsReferenceAudio: profile.id === 'fasth3-omni' && Boolean(schemas.LoadAudio?.input),
+      supportsReferenceVideos: H3_MULTI_REFERENCE.has(profile.id) && Boolean(schemas.LoadVideo?.input && schemas.GetVideoComponents?.input),
+      supportsReferenceAudio: H3_MULTI_REFERENCE.has(profile.id) && Boolean(schemas.LoadAudio?.input),
       ...(profile.conditioning === 'reference' ? { referenceLimits: { ...H3_REFERENCE_LIMITS }, referenceNote: 'Video soundtracks stay paired with their video and count as one file. Audio tags for video soundtracks precede standalone audio tags. Input videos are normalized to 24 fps; each video/audio group totals at most 15 seconds.' } : {}),
       supportsGuideImage: guideImageSupport.available, guideImageSupport, supportsGuideAudio: guideAudioSupport.available, guideAudioSupport,
       supportsContextWindows: contextWindowsSupport.available, contextWindowsSupport,
@@ -322,7 +333,7 @@ export function inspectVideoCatalog({ schemas = {}, connection = {} } = {}) {
       durationNote: profile.id === 'fasth3-omni' ? 'Locally tested extension: one image, 576 × 1024, 719 frames (29.96 seconds). Beyond-trained duration and other reference/resolution combinations remain experimental, not an official quality guarantee.' : profile.family === 'h3'
         ? 'The AWIW preset retains ComfyUI’s documented trained range: 124–362 frames (5.17–15.08 seconds), intersected with the connected native node’s input bounds. This training policy is not a hardware-tested maximum.'
         : 'Frame bounds follow the connected native length node and the model’s frame lattice. Audio output also uses its native audio frame and frame-rate bounds. These are technical input limits, not a model-quality recommendation or a hardware-tested maximum.',
-      ...(profile.family === 'h3' ? { samplingProfiles: samplingProfiles(profile, schemas, lora), retiredSamplingProfiles: structuredClone(profile.retiredSamplingProfiles ?? []), modelFiles: structuredClone(profile.id === 'fasth3-omni' ? FAST_H3_FILES : H3_FILES),
+      ...(profile.family === 'h3' ? { samplingProfiles: samplingProfiles(profile, schemas, lora), retiredSamplingProfiles: structuredClone(profile.retiredSamplingProfiles ?? []), modelFiles: structuredClone(profile.id === 'fasth3-omni' ? FAST_H3_FILES : profile.id === 'minimax-h3-ref2va' ? REF_H3_FILES : H3_FILES),
         decodingProfiles: H3_DECODING_PROFILES.map(decoding => ({ ...decoding, available: !decoding.modelFileName || models.options.videoDecoders.length > 0,
           missingNodes: [], reason: decoding.modelFileName && !models.options.videoDecoders.length ? `Install ${decoding.modelFileName} to use ${decoding.name}.` : '' })),
         docsUrl: profile.documentation,
@@ -337,7 +348,7 @@ export function inspectVideoCatalog({ schemas = {}, connection = {} } = {}) {
         reasonCode: lora.available ? '' : 'videoLora', reasonValues: {},
         reason: lora.available ? '' : 'Update ComfyUI to use its native LoRA loader.' },
       defaults: { recipeId: profile.id, ...profile.defaults, ...(profile.family === 'h3' ? { samplingProfileId: profile.samplingProfiles[0].id, decodingProfileId: 'standard' } : {}),
-        ...(profile.conditioning === 'reference' ? { referenceSourceIds: [], ...(profile.id === 'fasth3-omni' ? { referenceVideoSourceIds: [], referenceAudioSourceIds: [] } : {}), refImageSize: 'match' } : {}),
+        ...(profile.conditioning === 'reference' ? { referenceSourceIds: [], ...(H3_MULTI_REFERENCE.has(profile.id) ? { referenceVideoSourceIds: [], referenceAudioSourceIds: [] } : {}), refImageSize: 'match' } : {}),
         seed: 0, memoryMode: 'balanced', generateAudio: ['ltx23', 'h3'].includes(profile.family), models: models.defaults, loras: [], output: { folder: '', embedWorkflow: true, format: 'mp4' } },
       limits: { ...baseLimits, frames: duration.frames, framesWithAudio: audioSupport.available ? audioDuration.frames : null, fpsWithAudio: audioSupport.available ? audioDuration.fps : null },
       audio: audioSupport.available, audioSupport,
@@ -495,7 +506,7 @@ export function normalizeVideoSettings(settings, schemas) {
     ...(sampling ? { samplingProfileId: sampling.id } : {}),
     ...(profile.family === 'h3' ? { decodingProfileId } : {}),
     ...(contextWindows ? { contextWindows } : {}),
-    ...(profile.conditioning === 'reference' ? { referenceSourceIds, ...(profile.id === 'fasth3-omni' ? { referenceVideoSourceIds, referenceAudioSourceIds } : {}), refImageSize } : {}),
+    ...(profile.conditioning === 'reference' ? { referenceSourceIds, ...(H3_MULTI_REFERENCE.has(profile.id) ? { referenceVideoSourceIds, referenceAudioSourceIds } : {}), refImageSize } : {}),
     ...(settings.guideSourceId !== undefined ? { guideSourceId: settings.guideSourceId } : {}),
     ...(settings.guideAudioSourceId !== undefined ? { guideAudioSourceId: settings.guideAudioSourceId } : {}),
     ...(settings.sourceId ? { sourceId: settings.sourceId } : {}), ...(settings.lastSourceId ? { lastSourceId: settings.lastSourceId } : {}), output: { folder, embedWorkflow: output.embedWorkflow !== false, format: output.format || 'mp4' } };

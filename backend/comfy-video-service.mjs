@@ -126,7 +126,7 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const settings = structuredClone(body.settings ?? body);
     assertCurrentVideoSettings(settings);
-    if (['minimax-h3', 'fasth3-omni'].includes(settings.recipeId) && assertModelNoticeAcknowledged) await assertModelNoticeAcknowledged('minimax-h3');
+    if (['minimax-h3', 'fasth3-omni', 'minimax-h3-ref2va'].includes(settings.recipeId) && assertModelNoticeAcknowledged) await assertModelNoticeAcknowledged('minimax-h3');
     const inspected = await inspect(environmentId);
     const mode = settings.mode ?? inspectVideoCatalog(inspected).recipes.find(recipe => recipe.id === settings.recipeId)?.defaults?.mode;
     const original = structuredClone(settings);
@@ -148,7 +148,7 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
     await captureComfyExecutionBinding(validateExecutionBinding, environmentId, binding);
     assertActive(options);
     const admitted = { ...prepared.settings, prompt: original.prompt ?? '' };
-    if (mode === 'reference') for (const field of ['referenceSourceIds', ...(settings.recipeId === 'fasth3-omni' ? ['referenceVideoSourceIds', 'referenceAudioSourceIds'] : [])]) admitted[field] = [...(original[field] ?? [])];
+    if (mode === 'reference') for (const field of ['referenceSourceIds', ...(['fasth3-omni', 'minimax-h3-ref2va'].includes(settings.recipeId) ? ['referenceVideoSourceIds', 'referenceAudioSourceIds'] : [])]) admitted[field] = [...(original[field] ?? [])];
     for (const key of ['sourceId', 'guideSourceId', 'guideAudioSourceId']) {
       if (Object.hasOwn(original, key)) admitted[key] = original[key];
       else delete admitted[key];
@@ -163,7 +163,7 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const now = new Date(), settings = structuredClone(body.settings ?? body);
     assertCurrentVideoSettings(settings);
-    if (['minimax-h3', 'fasth3-omni'].includes(settings.recipeId) && assertModelNoticeAcknowledged) await assertModelNoticeAcknowledged('minimax-h3');
+    if (['minimax-h3', 'fasth3-omni', 'minimax-h3-ref2va'].includes(settings.recipeId) && assertModelNoticeAcknowledged) await assertModelNoticeAcknowledged('minimax-h3');
     const inspected = await inspect(environmentId);
     const catalogMs = performance.now() - started;
     let sourceImage, lastSourceImage, referenceImages, guideImage, guideAudio, referenceVideos = [], referenceAudios = [];

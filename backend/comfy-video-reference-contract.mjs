@@ -2,7 +2,7 @@
 export const H3_REFERENCE_LIMITS = Object.freeze({ images: 9, videos: 3, audios: 3, total: 12, minSeconds: 2, maxSeconds: 15, videoSeconds: 15, audioSeconds: 15 });
 const fail = message => Object.assign(new Error(message), { code: 'invalid_video_references', statusCode: 400 });
 export function normalizeVideoReferenceIds(settings, referenceMode) {
-  if (settings.recipeId !== 'fasth3-omni' && (settings.referenceVideoSourceIds?.length || settings.referenceAudioSourceIds?.length)) throw Object.assign(fail('Video and audio references are supported only by FastH3 Omni. Existing H3 Ref2VA remains image-only.'), { code: 'video_reference_media_unsupported' });
+  if (!['fasth3-omni', 'minimax-h3-ref2va'].includes(settings.recipeId) && (settings.referenceVideoSourceIds?.length || settings.referenceAudioSourceIds?.length)) throw Object.assign(fail('Video and audio references are supported only by FastH3 Omni. Existing H3 Ref2VA remains image-only.'), { code: 'video_reference_media_unsupported' });
   const fields = ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds'];
   const limits = [9, 3, 3], values = fields.map((key, index) => {
     const ids = settings[key] ?? [];
