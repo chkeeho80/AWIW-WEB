@@ -374,7 +374,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (value?.status !== 'done' || !Array.isArray(value.drawnFrom)) return [];
     // (Results made before the picture itself was noted carry only the name and the angle: found from the character card.)
     const person = row => s.board.nodes.find(node => node.kind === 'character' && node.title === row.name);
-    return value.drawnFrom.map(raw => { const row = raw.file || raw.assetId ? raw : Number.isFinite(raw.angle) ? { ...raw, characterId: person(raw)?.characterId, file: raw.angle === 0 ? 'front.jpg' : `${raw.angle < 0 ? 'left' : 'right'}-${Math.abs(raw.angle)}.jpg` } : { ...raw, assetId: person(raw)?.pictures?.[0]?.assetId };
+    return value.drawnFrom.map(raw => { if (raw.look) return { src: opaque(raw.lookFile) ? `${base()}/files/${encodeURIComponent(raw.lookFile)}` : '', label: `${raw.name} · ${tr('lookFrom', { t: raw.look })}`, angle: null };
+      const row = raw.file || raw.assetId ? raw : Number.isFinite(raw.angle) ? { ...raw, characterId: person(raw)?.characterId, file: raw.angle === 0 ? 'front.jpg' : `${raw.angle < 0 ? 'left' : 'right'}-${Math.abs(raw.angle)}.jpg` } : { ...raw, assetId: person(raw)?.pictures?.[0]?.assetId };
       const src = row.file && row.characterId ? `/api/canvas/angles/${encodeURIComponent(row.characterId)}/${encodeURIComponent(row.file)}?v=${encodeURIComponent(row.madeAt || '')}` : row.assetId ? asset(row.assetId, 'thumbnail') : '';
       const label = `${row.name} · ${Number.isFinite(row.angle) ? tr('faceAngleFrom', { a: Math.abs(row.angle), side: tr(row.angle < 0 ? 'faceLeft' : 'faceRight') }) : tr('faceFront0')}`;
       return { src, label, angle: row.angle }; }); }
