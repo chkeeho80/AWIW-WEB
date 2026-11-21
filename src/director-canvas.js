@@ -418,6 +418,16 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const cardDetails = new Map();
   const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"/></svg>', PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3h2.4v10H4.5zM9.1 3h2.4v10H9.1z"/></svg>';
   const plain = text => String(text || '').replace(/^[\s✓⚠!·]+/, '').trim();
+  // A sound on a card is played with the app's own small player, not the browser's: the browser's took the press's release like a
+  // video's bar did, and the card then followed the mouse. Its bar is pressed or dragged to go back and forth in it.
+  const player = (url, label = '') => `<div class="dc-player" data-dc-player>${label}<button type="button" class="dc-pl-btn" data-dc-action="pl-play" aria-label="${esc(tr('play'))}" title="${esc(tr('play'))}"><span class="dc-play-on">${PLAY}</span><span class="dc-play-off">${PAUSE}</span></button><div class="dc-pl-bar" data-dc-seek><i></i></div><span class="dc-pl-time">0:00</span><audio src="${esc(url)}" preload="metadata"></audio></div>`;
+  const mmss = sec => { const t = Math.max(0, Math.floor(Number(sec) || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  function showPlayer(box) { const audio = box?.querySelector('audio'); if (!audio) return; const length = Number.isFinite(audio.duration) ? audio.duration : 0;
+    box.querySelector('.dc-pl-bar i').style.width = (length ? Math.min(100, audio.currentTime / length * 100) : 0) + '%';
+    box.querySelector('.dc-pl-time').textContent = audio.currentTime > 0 || !audio.paused ? `${mmss(audio.currentTime)} / ${mmss(length)}` : mmss(length); box.classList.toggle('is-playing', !audio.paused); }
+  function seekAt(bar, x) { const box = bar.closest('[data-dc-player]'), audio = box?.querySelector('audio'); if (!audio || !Number.isFinite(audio.duration)) return; const r = bar.getBoundingClientRect();
+    audio.currentTime = Math.max(0, Math.min(1, (x - r.left) / Math.max(1, r.width))) * audio.duration; showPlayer(box); }
+  let seeking = null;
   function mediaCard({ node, value, single, shown, size, inner, wait, marks, engineMark, from, fromShown, startLabel, baseOf, baseShown, takes, takesRow, open, madeSteps, after }) {
     const done = value?.status === 'done', failed = value?.status === 'failed', busy = Boolean(wait), checks = marks.filter(row => row !== engineMark), offs = checks.filter(([cls]) => cls === 'is-off');
     const seconds = node.kind === 'video' ? Number(value?.seconds || node.seconds) || 0 : 0;
@@ -453,7 +463,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const empty = hint => `<div class="dc-empty">${ICON[node.kind]}<span>${esc(value?.status === 'failed' ? value.error || tr('failed') : hint)}</span></div>`;
     if (node.kind === 'text') body = `<textarea class="dc-words" data-dc-text spellcheck="false" placeholder="${esc(tr('textPlaceholder'))}">${esc(node.text || '')}</textarea>`;
     else if (songOf(node)) body = songStrip(node, songOf(node));
-    else if (node.kind === 'audio') body = `${value?.status === 'done' && value.check && !value.check.ok ? `<p class="dc-note is-bad">${esc(tr('markOff', { note: value.check.note || '' }))}</p>` : ''}<div class="dc-sound${value?.status === 'failed' ? ' is-failed' : ''}">${shown ? `<span class="dc-sound-kind">${ICON.audio}${esc(tr(node.mode === 'music' ? 'music' : node.mode === 'sound' ? 'soundFx' : 'voice'))}</span><audio class="dc-audio" src="${esc(shown.url)}" controls preload="metadata"></audio>` : wait || empty(tr(node.mode === 'music' ? 'emptyMusic' : node.mode === 'sound' ? 'emptySoundFx' : 'emptyVoice'))}${shown ? wait : ''}</div>${node.mode === 'music' && value?.status === 'done' && s.board.preset?.id === 'mv' && !s.board.nodes.some(row => row.kind === 'video') && !s.asks.running.length ? `<div class="dc-voice-pick">${button('song-go', tr('songGo'), { cls: 'is-primary', value: node.id, title: tr('songGoHint') })}</div>` : ''}`; // (A candidate song is chosen from its own card, as a voice is.)
+    else if (node.kind === 'audio') body = `${value?.status === 'done' && value.check && !value.check.ok ? `<p class="dc-note is-bad">${esc(tr('markOff', { note: value.check.note || '' }))}</p>` : ''}<div class="dc-snd${value?.status === 'failed' ? ' is-failed' : ''}">${shown ? player(shown.url, `<span class="dc-sound-kind">${esc(tr(node.mode === 'music' ? 'music' : node.mode === 'sound' ? 'soundFx' : 'voice'))}</span>`) : wait || empty(tr(node.mode === 'music' ? 'emptyMusic' : node.mode === 'sound' ? 'emptySoundFx' : 'emptyVoice'))}${shown ? wait : ''}</div>${node.mode === 'music' && value?.status === 'done' && s.board.preset?.id === 'mv' && !s.board.nodes.some(row => row.kind === 'video') && !s.asks.running.length ? `<div class="dc-voice-pick">${button('song-go', tr('songGo'), { cls: 'is-primary', value: node.id, title: tr('songGoHint') })}</div>` : ''}`; // (A candidate song is chosen from its own card, as a voice is.)
     // A character being cast: the faces made so far, to choose from.
     else if (node.kind === 'character' && node.casting) { const faces = value?.candidates || [], busy = working(node);
       body = `<div class="dc-cast">${faces.length || busy ? `<p class="dc-cast-hint">${esc(tr(faces.length ? 'castPick' : 'castMaking'))}</p><div class="dc-cast-faces">${faces.map(item => `<button type="button" class="dc-cast-face" data-dc-action="cast-look" data-value="${esc(node.id + '|' + item.assetId)}"><img src="${esc(asset(item.assetId))}" alt="" draggable="false">${item.model && CAST_MODELS[item.model] ? `<em class="dc-cast-model">${esc(CAST_MODELS[item.model])}</em>` : ''}<span>${esc(tr('castLookHint'))}</span></button>`).join('')}${busy ? `<span class="dc-cast-face is-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></span>` : ''}</div>${value?.status === 'failed' ? `<p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p>` : ''}` : empty(tr('emptyCast'))}</div>`; }
@@ -473,7 +483,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // Their angle set, a second row under the reference views: the pictures a face turned toward someone is drawn from.
       const set = person ? angleSetOf(node.characterId) : null, angles = set?.pictures?.length ? `<div class="dc-refs dc-angle-refs" title="${esc(tr('angleRowHint'))}">${[...set.pictures].filter(row => row.target !== 0).sort((a, b) => a.target - b.target).map(row => `<figure class="dc-ref" title="${esc(angleName(row))}"><button type="button" data-dc-action="angle-look" data-value="${esc(node.id + '|' + row.file)}" aria-label="${esc(angleName(row))}"><img src="${esc(angleUrl(node.characterId, set, row.file))}" alt="" loading="lazy" draggable="false"></button></figure>`).join('')}</div>` : '';
       // The character's own voice (kept on the character, taken by every video they speak in): heard right on their card.
-      const voice = person && ownVoice(node.characterId) ? `<div class="dc-cast-voice"><span title="${esc(tr('castVoice'))}">${ICON.audio}<b>${esc(tr('castVoice'))}</b></span><audio src="/api/canvas/voices/${esc(encodeURIComponent(node.characterId))}" controls preload="none"></audio></div>` : '';
+      const voice = person && ownVoice(node.characterId) ? `<div class="dc-cast-voice"><span title="${esc(tr('castVoice'))}">${ICON.audio}<b>${esc(tr('castVoice'))}</b></span>${player(`/api/canvas/voices/${encodeURIComponent(node.characterId)}`)}</div>` : '';
       const clothes = person ? `<p class="dc-cast-wear${node.wear ? '' : ' is-none'}">${esc(node.wear ? tr('wearCaption', { wear: node.wear }) : tr('wearNone'))}</p>` : '';
       // What whoever directed this found on looking at it and listening to it.
       const marks = value?.status !== 'done' || person ? [] : [value.earlier ? ['is-soft', tr('markEarlier')] : null,
@@ -516,8 +526,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         return `<button type="button" class="dc-take${off ? ' is-off' : ''}" data-dc-action="take-look" data-value="${esc(row.id)}" data-dc-take-peek="${esc(row.id)}" title="${esc(tip)}">${m ? (m.kind === 'video' ? `<video src="${esc(m.url)}#t=0.1" preload="metadata" muted playsinline></video>` : m.kind === 'image' ? `<img src="${esc(m.url)}" alt="" loading="lazy" draggable="false">` : `<span class="dc-take-sound">${ICON.audio}</span>`) : ''}<b class="dc-take-n">${takeNo(row)}</b></button>`; }).join('')}</div>`;
       const strip = !takes.length ? '' : `<div class="dc-takes${open ? ' is-open' : ''}">${button('take-strip', `${tr('takesStrip', { n: takes.length })} ${open ? '▾' : '▸'}`, { value: node.id, cls: 'dc-takes-toggle', title: tr('takesStripHint') })}${takesRow}</div>`;
       if (fresh) body = mediaCard({ node, value, single, shown, size, inner, wait, marks, engineMark, from, fromShown, startLabel, baseOf, baseShown, takes, takesRow, open, madeSteps, after: `${pick}${useIt}${placeIt}${refine}${angles}${refs}${voice}${clothes}${more}` });
-      else body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}</div>${start}${baseLine}${madeSteps}${strip}${pick}${useIt}${placeIt}${refine}${verdict}${notes}${angles}${refs}${voice}${clothes}${more}`; }
-    return `${head}<div class="dc-body">${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
+      else body = `<div class="dc-frame${value?.status === 'failed' && !person ? ' is-failed' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${inner}${wait}${person ? head.replace('class="dc-head"', 'class="dc-head dc-name"') : ''}</div>${start}${baseLine}${madeSteps}${strip}${pick}${useIt}${placeIt}${refine}${verdict}${notes}${angles}${refs}${voice}${clothes}${more}`; }
+    // The name sits inside the card (on the face, for a character), as on picture and video cards.
+    return `<div class="dc-body">${person ? '' : head}${body}</div>${!TAKES[node.kind].length || holds(node) ? '' : `<button type="button" class="dc-port dc-in" data-dc-port="in" aria-label="${esc(tr('addInput'))}">+</button>`}<button type="button" class="dc-port dc-out" data-dc-port="out" aria-label="${esc(tr('addNext'))}">+</button>`;
   }
   // A text card grows with its words up to a height, and scrolls inside beyond it: a script of twenty lines would otherwise
   // run a card a metre down the canvas and push everything after it out of place.
@@ -1205,6 +1216,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // the button, never under a press that has begun to move the card: put on under such a press it took the release, and the card
     // then followed the mouse. The card is picked with it; once it is not picked (the canvas or another card pressed) the video
     // stops and the card is as it was, its takes and start picture back on its corners.
+    if (name === 'pl-play') { const box = target?.closest('[data-dc-player]'), audio = box?.querySelector('audio'); if (!audio) return;
+      for (const other of host.querySelectorAll('[data-dc-player] audio')) if (other !== audio && !other.paused) other.pause();
+      if (audio.paused) void audio.play().catch(() => {}); else audio.pause(); return; }
     if (name === 'card-play') { if (!(s.picked.size === 1 && s.picked.has(value))) { s.picked = new Set([value]); s.wire = ''; paint(); }
       const el = els.get(value), video = el?.querySelector('video.dc-media'); if (!video) return;
       video.controls = true; el.classList.add('has-controls'); video.muted = false; void video.play().catch(() => {}); return; }
@@ -1330,6 +1344,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // --- hands: mouse, keys, wheel ------------------------------------------------
   function down(event) {
     if (event.button !== 0 || !s.board || event.target.closest('[data-dc-overlay]')) return;
+    { const bar = event.target.closest('[data-dc-seek]'); if (bar) { event.preventDefault(); seeking = bar; seekAt(bar, event.clientX); return; } }
     const target = event.target, port = target.closest('[data-dc-port]'), card = target.closest('.dc-node'), wire = target.closest('[data-dc-wire]'), frame = target.closest('[data-dc-group]'), start = [event.clientX, event.clientY];
     if (s.dotOpen && !target.closest('.dc-gtag')) closeDots();
     const closing = s.menu || s.boardsOpen; s.menu = null; s.boardsOpen = false; topKey = '';
@@ -1349,7 +1364,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     else if (frame) { const group = s.board.groups.find(row => row.id === frame.dataset.dcGroup); if (!group) return; if (target.closest('[contenteditable="true"],[data-dc-action]')) return; s.picked = new Set(group.nodeIds.filter(byId)); s.wire = ''; paint(); event.preventDefault(); s.drag = moving(); }
     else { doc().activeElement?.blur?.(); s.drag = event.shiftKey ? { kind: 'marquee', start, from: local(...start), moved: false } : { kind: 'pan', start, view: { ...s.view }, moved: false }; if (closing) paint(); }
   }
-  function move(event) { const drag = s.drag; if (!drag) return;
+  function move(event) { if (seeking) { if (event.buttons === 0) seeking = null; else seekAt(seeking, event.clientX); return; } const drag = s.drag; if (!drag) return;
     // The release was taken by something else (a video's own controls took it, and the card then followed the mouse until the next
     // click): a move with no button held ends the drag where it is.
     if (event.pointerType === 'mouse' && event.buttons === 0) return up(event);
@@ -1360,7 +1375,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     else if (drag.kind === 'wire') { drag.at = toCanvas(event.clientX, event.clientY); paintWires(); }
     else if (drag.kind === 'marquee') { const box = host.querySelector('[data-dc-marquee]'), to = local(event.clientX, event.clientY); box.hidden = false;
       box.style.left = Math.min(drag.from[0], to[0]) + 'px'; box.style.top = Math.min(drag.from[1], to[1]) + 'px'; box.style.width = Math.abs(to[0] - drag.from[0]) + 'px'; box.style.height = Math.abs(to[1] - drag.from[1]) + 'px'; drag.to = to; } }
-  function up(event) { const drag = s.drag; if (!drag) return; s.drag = null; viewport()?.classList.remove('is-panning');
+  function up(event) { seeking = null; const drag = s.drag; if (!drag) return; s.drag = null; viewport()?.classList.remove('is-panning');
     if (drag.kind === 'move') { if (drag.moved) touch(); else if (drag.narrow) s.picked = new Set([drag.card]); }
     else if (drag.kind === 'pan') { if (!drag.moved) { s.picked = new Set(); s.wire = ''; if (s.ai && !host.querySelector('[data-dc-ai-text]')?.value.trim()) { s.ai = null; topKey = ''; } } }
     else if (drag.kind === 'marquee') { host.querySelector('[data-dc-marquee]').hidden = true; if (drag.to) { const a = [(Math.min(drag.from[0], drag.to[0]) - s.view.x) / s.view.k, (Math.min(drag.from[1], drag.to[1]) - s.view.y) / s.view.k], b = [(Math.max(drag.from[0], drag.to[0]) - s.view.x) / s.view.k, (Math.max(drag.from[1], drag.to[1]) - s.view.y) / s.view.k];
@@ -1404,6 +1419,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const port = viewport(); soundPanel.bind(host.querySelector('[data-dc-sound]'), events.signal);
     port.addEventListener('pointerdown', songDown, { ...options, capture: true }); doc().addEventListener('pointermove', songMove, options); doc().addEventListener('pointerup', songUp, options); doc().addEventListener('pointercancel', songUp, options);
     port.addEventListener('pointerdown', down, options); doc().addEventListener('pointermove', move, options); doc().addEventListener('pointerup', up, options); doc().addEventListener('pointercancel', up, options);
+    for (const type of ['loadedmetadata', 'timeupdate', 'play', 'pause', 'ended']) host.addEventListener(type, event => { const box = event.target?.closest?.('[data-dc-player]'); if (box) showPlayer(box); }, { ...options, capture: true });
     port.addEventListener('dblclick', twice, options); doc().addEventListener('keydown', keys, options);
     port.addEventListener('wheel', event => { if (event.target.closest('[data-dc-overlay],textarea')) return; event.preventDefault(); zoomAt(Math.exp(-event.deltaY * .0015), local(event.clientX, event.clientY)); }, { ...options, passive: false });
     host.addEventListener('mouseover', peekOn); host.addEventListener('mouseout', event => { if (event.target.closest?.('[data-dc-take-peek]') && !event.relatedTarget?.closest?.('[data-dc-take-peek]')) peekOff(); });

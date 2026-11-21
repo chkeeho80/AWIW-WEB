@@ -61,7 +61,7 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-words { display:block; box-sizing:border-box; width:100%; min-height:120px; padding:12px 14px; border:0; outline:none; resize:none; background:transparent; color:var(--dc-ink); font:inherit; font-size:13px; line-height:1.6; cursor:text; user-select:text; -webkit-user-select:text; overflow:hidden; }
 .dc-words.is-long { overflow-y:auto; scrollbar-width:thin; -webkit-mask-image:linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image:linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
 .dc-words.is-long:focus { -webkit-mask-image:none; mask-image:none; }
-.dc-port { position:absolute; top:calc(26px + (100% - 26px) / 2); width:22px; height:22px; margin-top:-11px; padding:0; border:1px solid var(--dc-line); border-radius:50%; background:var(--dc-panel); color:var(--dc-soft); font-size:15px; line-height:1; cursor:crosshair; opacity:0; transition:opacity .12s; }
+.dc-port { position:absolute; top:50%; width:22px; height:22px; margin-top:-11px; padding:0; border:1px solid var(--dc-line); border-radius:50%; background:var(--dc-panel); color:var(--dc-soft); font-size:15px; line-height:1; cursor:crosshair; opacity:0; transition:opacity .12s; }
 .dc-in { left:-30px; } .dc-out { right:-30px; }
 .dc-node:hover .dc-port, .dc-node.is-picked .dc-port { opacity:1; }
 .dc-port:hover { border-color:var(--dc-accent); color:var(--dc-accent); }
@@ -649,7 +649,6 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 /* --- picture and video cards: the picture first, its state on its corners, the rest in a panel while picked --------------- */
 .dc-node.is-media { --dc-ok:#4ADE80; --dc-warn:#FBBF24; }
 .dc-node.is-media .dc-body { border-radius:16px; padding:6px 6px 0; }
-.dc-node.is-media .dc-port { top:50%; }
 .dc-node.is-media .dc-frame { border-radius:11px; overflow:hidden; }
 .dc-node.is-media .dc-frame:not(.is-failed):not(.is-busy)::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgb(0 0 0 / .34) 0, transparent 24%, transparent 68%, rgb(0 0 0 / .42) 100%); pointer-events:none; }
 .dc-node.is-media .dc-media { object-fit:cover; }
@@ -715,3 +714,38 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-seen[open] summary::before { transform:rotate(90deg); }
 .dc-seen .dc-prose { margin-top:6px; color:var(--dc-soft); }
 .dc-node.is-narrow .dc-inset, .dc-node.is-narrow .dc-why { display:none; }
+
+/* --- the other cards in the same hand: the name inside the card, the app's own small player for sounds -------------------- */
+.dc-node:not(.is-media) .dc-body { border-radius:16px; }
+.dc-body > .dc-head { height:auto; padding:11px 14px 3px; color:var(--dc-ink); font-size:13.5px; font-weight:650; }
+.dc-body > .dc-head .dc-ico { color:var(--dc-soft); }
+.dc-body > .dc-head .dc-size { font-weight:500; color:var(--dc-soft); font-size:11.5px; }
+.dc-node.dc-text .dc-words { padding:6px 14px 14px; }
+.dc-node.dc-character:not(.is-narrow) .dc-body, .dc-node.dc-character .dc-body { padding:6px 6px 0; }
+.dc-node.dc-character .dc-frame { border-radius:11px; overflow:hidden; }
+.dc-node.dc-character .dc-media { object-fit:cover; }
+.dc-name { position:absolute; z-index:2; left:0; right:0; bottom:0; height:auto; padding:28px 10px 9px; background:linear-gradient(180deg, transparent, rgb(0 0 0 / .62)); color:#fff; font-size:14px; font-weight:650; }
+.dc-name .dc-ico { color:rgb(255 255 255 / .8); }
+.dc-name .dc-size { color:rgb(255 255 255 / .7); }
+.dc-node.dc-character .dc-refs { gap:3px; margin:6px 0 0; }
+.dc-node.dc-character .dc-ref > button, .dc-node.dc-character .dc-ref-empty { border:0; border-radius:5px; box-shadow:inset 0 0 0 1px var(--dc-line); }
+.dc-node.dc-character .dc-cast-voice { margin:6px 0 0; padding:0; border-top:0; }
+.dc-node.dc-character .dc-cast-wear { margin:6px -6px 0; padding:8px 12px 10px; font-size:11.5px; }
+.dc-player { display:flex; align-items:center; gap:8px; min-width:0; width:100%; padding:6px 8px; box-sizing:border-box; border-radius:10px; background:color-mix(in srgb, var(--dc-ink) 6%, transparent); }
+.dc-player audio { display:none; }
+.dc-player .dc-sound-kind { flex:0 0 auto; font-size:11.5px; color:var(--dc-soft); }
+.dc-pl-btn { flex:0 0 auto; width:26px; height:26px; padding:0; border:0; border-radius:50%; display:grid; place-items:center; background:var(--dc-accent); color:#0b1220; cursor:pointer; }
+.dc-pl-btn svg { width:11px; height:11px; fill:currentColor; }
+.dc-pl-btn .dc-play-on svg { margin-left:1px; }
+.dc-player.is-playing .dc-play-on { display:none; } .dc-player.is-playing .dc-play-off { display:block; }
+.dc-pl-bar { position:relative; flex:1 1 auto; min-width:30px; height:18px; cursor:pointer; }
+.dc-pl-bar::before { content:""; position:absolute; left:0; right:0; top:50%; height:4px; margin-top:-2px; border-radius:2px; background:color-mix(in srgb, var(--dc-ink) 16%, transparent); }
+.dc-pl-bar i { position:absolute; left:0; top:50%; height:4px; margin-top:-2px; width:0; border-radius:2px; background:var(--dc-accent); pointer-events:none; }
+.dc-pl-bar i::after { content:""; position:absolute; right:-5px; top:-3px; width:10px; height:10px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgb(0 0 0 / .4); opacity:0; transition:opacity .12s; }
+.dc-player:hover .dc-pl-bar i::after, .dc-player.is-playing .dc-pl-bar i::after { opacity:1; }
+.dc-pl-time { flex:0 0 auto; font-size:11px; font-variant-numeric:tabular-nums; color:var(--dc-soft); }
+.dc-snd { display:flex; flex-direction:column; gap:8px; padding:6px 10px 12px; }
+.dc-snd .dc-empty { position:static; padding:14px 8px; background:transparent; }
+.dc-snd.is-failed .dc-empty { color:var(--dc-bad); }
+.dc-snd .dc-wait { position:static; min-height:56px; background:transparent; }
+.dc-node.dc-audio .dc-note { margin:6px 10px 0; }
