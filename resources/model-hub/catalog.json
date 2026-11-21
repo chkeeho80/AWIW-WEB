@@ -3929,6 +3929,261 @@
       ]
     },
     {
+      "id": "minimax-h3-ref2va",
+      "translations": {
+        "ko": {
+          "summary": "원본 H3 Ref2VA 참조 영상 모델: 이미지 9개·영상 3개·오디오(목소리) 3개까지 참조하고, 기본 샘플링(res_multistep 20스텝)을 씁니다. FastH3 Omni의 원본 모델로 더 느리지만, 8스텝 모델이 약하게 그리는 표현(비, 날씨)에 씁니다. H3 텍스트 인코더와 VAE를 공유합니다."
+        }
+      },
+      "name": "MiniMax H3 · Reference video",
+      "family": "h3",
+      "role": "videoGeneration",
+      "summary": "Base H3 Ref2VA reference-to-video: up to nine image, three video and three audio (voice) references, base sampling (res_multistep, 20 steps). The model FastH3 Omni was distilled from; slower, kept for what the 8-step model draws weakly (rain, weather). Shares the H3 text encoder and VAEs.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · MiniMax H3 files",
+          "url": "https://huggingface.co/Comfy-Org/MiniMax-H3",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "MiniMax · H3",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+          "kind": "upstream"
+        },
+        {
+          "id": "license",
+          "label": "MiniMax H3 Community License",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
+          "kind": "license"
+        },
+        {
+          "id": "license-application",
+          "label": "MiniMax · Separate license application",
+          "url": "https://platform.minimax.io/h3-license",
+          "kind": "license"
+        },
+        {
+          "id": "workflow",
+          "label": "LightX2V · Ref2VA workflow and specifications",
+          "url": "https://github.com/ModelTC/Minimax-H3-Turbo",
+          "kind": "upstream"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Requires native MiniMaxH3ReferenceToVideo support. Turbo additionally requires MiniMaxH3SigmaShift and the exact Ref2VA adapter below.",
+          "translations": {
+            "ko": {
+              "label": "기본 MiniMaxH3ReferenceToVideo 지원이 필요합니다. Turbo에는 MiniMaxH3SigmaShift와 아래의 전용 Ref2VA 어댑터가 추가로 필요합니다."
+            }
+          },
+          "url": "https://github.com/ModelTC/Minimax-H3-Turbo"
+        },
+        {
+          "label": "The H3 community license excludes the Republic of Korea, the United States, the European Union and the United Kingdom. Users in these territories can apply for a separate license from MiniMax.",
+          "translations": {
+            "ko": {
+              "label": "H3 커뮤니티 라이선스는 대한민국, 미국, 유럽연합과 영국을 제외합니다. 해당 지역의 사용자는 MiniMax에 별도 라이선스를 신청할 수 있습니다."
+            }
+          },
+          "url": "https://platform.minimax.io/h3-license"
+        }
+      ],
+      "components": [
+        {
+          "id": "primary",
+          "translations": {
+            "ko": {
+              "label": "H3 Ref2VA 확산 모델"
+            }
+          },
+          "label": "H3 Ref2VA diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "minimax_h3_ref2va_pruned_int8_convrot",
+          "variants": [
+            {
+              "id": "minimax_h3_ref2va_pruned_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "가지치기된 기반 모델 · INT8 ConvRot",
+                  "note": "참조 영상용 기반 모델입니다. 기존 H3 텍스트 인코더와 VAE를 함께 사용하며 FL2VA 모델을 대체하지 않습니다."
+                }
+              },
+              "label": "Base pruned INT8 ConvRot",
+              "filename": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779",
+              "sizeBytes": 20970379616,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Reference-to-video base weights. Reuses the H3 text encoder and VAEs; does not replace FL2VA weights."
+            }
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
+        },
+        {
+          "id": "textEncoder",
+          "translations": {
+            "ko": {
+              "label": "H3 Qwen3-VL 32B 텍스트 인코더"
+            }
+          },
+          "label": "H3 Qwen3-VL 32B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen3vl_32b_minimax_h3_nvfp4_awq",
+          "variants": [
+            {
+              "id": "qwen3vl_32b_minimax_h3_nvfp4_awq",
+              "translations": {
+                "ko": {
+                  "label": "NVFP4 AWQ",
+                  "note": "원본 H3 라이선스에서 Qwen3-VL 인코더는 Apache-2.0으로 명시되어 있습니다. ComfyUI/models/text_encoders에 설치하세요. H3 모델 사용에는 H3 라이선스가 계속 적용됩니다."
+                }
+              },
+              "label": "NVFP4 AWQ",
+              "filename": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+              "sizeBytes": 15687142551,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Qwen3-VL encoder is identified as Apache-2.0 in the upstream H3 license. Install into ComfyUI/models/text_encoders; H3 model use remains subject to the H3 license."
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
+        },
+        {
+          "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "H3 영상 VAE"
+            }
+          },
+          "label": "H3 video VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "minimax_h3_video_vae_int8_convrot",
+          "variants": [
+            {
+              "id": "minimax_h3_video_vae_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot",
+                  "note": "H3 모델에 맞는 영상 VAE입니다. 해당 라이선스를 받은 후 ComfyUI/models/vae에 설치하세요."
+                }
+              },
+              "label": "INT8 ConvRot",
+              "filename": "minimax_h3_video_vae_int8_convrot.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e",
+              "sizeBytes": 2811065184,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_video_vae_int8_convrot.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Matching H3 video VAE. Install into ComfyUI/models/vae after obtaining the applicable license."
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
+        },
+        {
+          "id": "videoDecoder",
+          "label": "Optional LightVAE · Fast video decoding",
+          "translations": {
+            "ko": {
+              "label": "선택 사항 · LightVAE 빠른 영상 복원"
+            }
+          },
+          "role": "vae",
+          "directory": "LightVAE",
+          "required": false,
+          "defaultVariantId": "lightvae_lite_h3_decoder_int8_convrot",
+          "variants": [
+            {
+              "id": "lightvae_lite_h3_decoder_int8_convrot",
+              "label": "LightVAE Lite H3 decoder · INT8 ConvRot",
+              "translations": {
+                "ko": {
+                  "label": "LightVAE Lite H3 디코더 · INT8 ConvRot",
+                  "note": "영상 컴포저에서 빠른 복원을 선택할 때만 사용하는 선택형 디코더입니다. ComfyUI 0.41.0 이상이 필요하며 영상 복원 부담을 줄이는 대신 세부 묘사나 움직임에 손실이 있을 수 있어요. 기본 영상 VAE와 오디오 VAE를 대체하지 않으며 이미지·참조 인코딩에는 기존 H3 영상 VAE를 계속 사용합니다."
+                }
+              },
+              "filename": "lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "repo": "lightx2v/LightVAE",
+              "path": "lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "revision": "4925ea978147b9de492d7a5fd4f9c6d1854ca1cc",
+              "sha256": "247de59ddd078d121ba9ba4bac1bcbf1285c2ce68304d9d78eaea3e5a947a7e8",
+              "sizeBytes": 833732248,
+              "sourceUrl": "https://huggingface.co/lightx2v/LightVAE/blob/4925ea978147b9de492d7a5fd4f9c6d1854ca1cc/lightvae-lite-h3-decoder-int8-convrot.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true,
+              "note": "Optional decoder used only when Fast decoding is selected in Video composer. Requires ComfyUI 0.41.0 or later. Reduces video decoding cost with possible detail or motion quality loss. Does not replace the default video VAE or audio VAE; image and reference encoding continue to use the original H3 video VAE."
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
+        },
+        {
+          "id": "audioVae",
+          "translations": {
+            "ko": {
+              "label": "H3 오디오 VAE"
+            }
+          },
+          "label": "H3 audio VAE",
+          "role": "vae",
+          "required": false,
+          "defaultVariantId": "minimax_h3_audio_vae_fp32",
+          "variants": [
+            {
+              "id": "minimax_h3_audio_vae_fp32",
+              "translations": {
+                "ko": {
+                  "label": "FP32",
+                  "note": "오디오를 생성할 때 필요합니다. 해당 라이선스를 받은 후 ComfyUI/models/vae에 설치하세요."
+                }
+              },
+              "label": "FP32",
+              "filename": "minimax_h3_audio_vae_fp32.safetensors",
+              "repo": "Comfy-Org/MiniMax-H3",
+              "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+              "revision": "e5eb578a89295337b8ff433a035929ce0279e0b6",
+              "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+              "sizeBytes": 605254808,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/e5eb578a89295337b8ff433a035929ce0279e0b6/vae/minimax_h3_audio_vae_fp32.safetensors",
+              "gated": false,
+              "license": "minimax-h3-community-license-agreement",
+              "presetCompatible": true,
+              "note": "Required when generating audio. Install into ComfyUI/models/vae after obtaining the applicable license."
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
+        }
+      ],
+      "purposes": [
+        "video"
+      ]
+    },
+    {
       "id": "wan22-i2v",
       "translations": {
         "ko": {
