@@ -4779,7 +4779,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "24c5a0069ea7ddf6c9191a5f1d469bb6ca2389ef0fe2a53cd875ad2796b17769",
+      "sha256": "699abddf6425890403ef028bf04d08d56789bccb308480070999067c0941781b",
       "size": 820577,
       "text": false
     },
@@ -5192,15 +5192,15 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/comfy-node-guide-QBQ72G6X.js",
-      "sha256": "53388d7127aa7e4e71c4fcb2ce9440ec6bf836d26e390084755e7a2fe04eea98",
-      "size": 71442,
+      "path": "public/app/chunks/comfy-J6LVVXLV.js",
+      "sha256": "8c8bdc7137160ee5bd102cda9e6471a2d35088c3fa92343681ca4f07ca55b587",
+      "size": 506967,
       "text": false
     },
     {
-      "path": "public/app/chunks/comfy-QRIJTTKT.js",
-      "sha256": "49bfcf8f3964d9d222b78f34d473b702de621824f7844e84f9c1d00be05e9139",
-      "size": 506874,
+      "path": "public/app/chunks/comfy-node-guide-QBQ72G6X.js",
+      "sha256": "53388d7127aa7e4e71c4fcb2ce9440ec6bf836d26e390084755e7a2fe04eea98",
+      "size": 71442,
       "text": false
     },
     {
@@ -5337,7 +5337,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "2e24f17018ac4a742c9684345ec19eccaa63f0eb2e24ca05e287e2e0d6747636",
+      "sha256": "747d54c0f6a4608acb18061536e1e7cba15f254a2c848919a9a5c82007fd6c0f",
       "size": 88153,
       "text": false
     },
@@ -9237,8 +9237,8 @@
     },
     {
       "path": "resources/model-hub/catalog.json",
-      "sha256": "0f0ca4818aa5110ddbeae042475a01764d804c5c5f3ea8c16454999fb426eba2",
-      "size": 331658,
+      "sha256": "612aabe9939303adf47240ea0862552d428cb261eeb8924bd7e7e634022db17d",
+      "size": 336889,
       "text": true
     },
     {
@@ -9969,8 +9969,8 @@
     },
     {
       "path": "src/comfy-model-hub.js",
-      "sha256": "c6cbe30fb5e048c45b2032999031c2f9112866b1578e802c987943c16bc92cee",
-      "size": 52435,
+      "sha256": "a44931833249bc5184b9eca2809c52a6b8e5ec85ad53480d97ec1ecbae68679f",
+      "size": 52453,
       "text": true
     },
     {
@@ -11331,8 +11331,8 @@
     },
     {
       "path": "src/locales/comfy-model-hub.js",
-      "sha256": "e38a353faaf13d42c77f413d8c16c3fe01b547545012fd7d3a15601749e44e1a",
-      "size": 27809,
+      "sha256": "34390db2dad915cc7027c43f04581f9334e4ba70575f150572670231ad81ae43",
+      "size": 27884,
       "text": true
     },
     {
