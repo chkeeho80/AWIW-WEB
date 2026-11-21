@@ -492,6 +492,9 @@ function arrangeShorts(board) {
   const earlier = node => board.results?.[node.id]?.earlier === true, gap = 40;
   // What was set aside is no part of the short: it is left out of everything below and stood at the far side at the end.
   let asideGroup = (board.groups || []).find(group => ASIDE_GROUP.test(group.name || ''));
+  // What stood there only because the film did not use it (no longer a reason) goes back among the cards: set aside is what was
+  // given up by name, what was looked at and found off, and their earlier takes.
+  if (asideGroup) asideGroup.nodeIds = asideGroup.nodeIds.filter(id => { const node = board.nodes.find(row => row.id === id); return node && (shortsAside(node.title) || earlier(node) || node.kind === 'image' && board.results?.[node.id]?.check?.ok === false); });
   // A card set aside by its title alone (renamed "(보류) …" by hand or by an AI) goes to the set-aside group too: left where it was,
   // it stood on top of the card that took its place.
   { const loose = board.nodes.filter(node => shortsAside(node.title) && !asideGroup?.nodeIds?.includes(node.id));
@@ -826,7 +829,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const outs = id => next.wires.filter(wire => wire.from === id).map(wire => wire.to), ins = id => next.wires.filter(wire => wire.to === id).map(wire => next.nodes.find(node => node.id === wire.from)).filter(Boolean);
       const people = node => ins(node.id).some(row => row.kind === 'character'), chain = new Set([old.id]); let grew = true;
       while (grew) { grew = false; for (const node of next.nodes) { if (chain.has(node.id) || node.id === into.id || gone(node) || node.kind !== 'image') continue; const o = outs(node.id);
-        const upstream = people(node) && o.length && o.every(id => chain.has(id)), downstream = ins(node.id).some(row => chain.has(row.id)) && o.every(id => chain.has(id));
+        const done = id => chain.has(id) || gone(next.nodes.find(row => row.id === id) || {}), upstream = people(node) && o.some(id => chain.has(id)) && o.every(done), downstream = ins(node.id).some(row => chain.has(row.id)) && o.every(id => chain.has(id));
         if (upstream || downstream) { chain.add(node.id); grew = true; } } }
       const korean = /[가-힣]/.test(next.name || '') || next.nodes.some(row => /[가-힣]/.test(row.title || '')), stem = `${String(into.title || '').trim()} · ${korean ? '이전' : 'earlier'} `;
       let no = Math.max(0, ...next.nodes.filter(row => String(row.title || '').startsWith(stem)).map(row => Number(String(row.title).slice(stem.length))).filter(Number.isFinite));
