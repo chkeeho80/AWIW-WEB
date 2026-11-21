@@ -849,7 +849,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // what it does. (It was a list of fifteen rows, the cards to add in the middle of it.) Typing narrows all three.
     const item = (action, label, icon, value, cls, words = '', more = '') => `<button type="button" class="${cls}" data-dc-action="${action}"${value ? ` data-value="${esc(value)}"` : ''} data-dc-k="${esc((label + ' ' + words).toLowerCase())}">${icon}<span>${esc(label)}</span>${more}</button>`;
     const tiles = kinds.map(kind => item('add', tr(kind), ICON[kind], kind, 'dc-qm-tile', kind)).join('') + (newPerson ? item('new-character', tr('characterNewShort'), ICON.character, '', 'dc-qm-tile', 'character person') : '');
-    const bringRow = brings.map(([name, label, icon]) => item(name, tr(label), ICON[icon], '', 'dc-qm-bring', name)).join('');
+    const bringRow = brings.map(([name, label, icon]) => item(name, tr('bring_' + name), ICON[icon], '', 'dc-qm-bring', name + ' ' + tr(label))).join('');
     const presets = source ? '' : Object.entries(PRESETS).map(([id, row]) => item('preset', tr('presetTitle_' + id), `<i>${ICON[row.icon]}</i>`, id, 'dc-qm-preset', id + ' ' + tr(row.menu), `<small>${esc(tr('presetShort_' + id))}</small>`)).join('');
     const ask = source ? '' : `<label class="dc-qm-ask">${ICON.ai}<input data-dc-menu-q autocomplete="off" placeholder="${esc(tr('menuAsk'))}"><kbd>Enter</kbd></label><p class="dc-qm-none" data-dc-menu-none hidden>${esc(tr('menuNone'))}</p>`;
     menu.className = 'dc-pop dc-menu dc-qm';
