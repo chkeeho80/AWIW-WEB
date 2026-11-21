@@ -870,7 +870,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
           for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
           const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-          next.results[copy.id] = { ...old, earlier: true }; next.results[node.id] = { status: 'done', kind: 'image', fileId: made.fileId, toned: made.fix, ...(old.face ? { face: old.face } : {}), ...(old.drawnFrom ? { drawnFrom: old.drawnFrom } : {}), at: stamp() }; }
+          next.results[copy.id] = { ...old, earlier: true }; next.results[node.id] = { status: 'done', kind: 'image', fileId: made.fileId, toned: made.fix, ...(old.face ? { face: old.face } : {}), ...(old.check ? { check: old.check } : {}), ...(old.drawnFrom ? { drawnFrom: old.drawnFrom } : {}), at: stamp() }; }
         else if (op.op === 'pass') { const node = find(index, op.id), result = next.results[node.id]; if (result?.status !== 'done' || result.earlier) throw step(index, 'that card has nothing made to pass.');
           result.check = { ...(result.check?.sees ? { sees: result.check.sees } : {}), ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 확인하고 그대로 씀.' : 'Passed by the person as it is.'), 300), by: 'person', at: stamp() }; }
         else if (op.op === 'take') { const earlier = find(index, op.id), old = next.results[earlier.id]; if (!old?.earlier || old.status !== 'done') throw step(index, 'that card is not an earlier take.');

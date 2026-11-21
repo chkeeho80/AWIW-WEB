@@ -88,8 +88,11 @@ export function toneMatch(before, first) {
 // across the cut). Measured, the whole cuts differed by little (a mean brightness of 56 against 59), yet the cut from one to the
 // next showed a step: the last moment of one against the first of the next differed by 7 in brightness and was warmer.
 // Part of the way (0.6), so a cut keeps its own light; not at all across a change of scene (brightness apart by more than 30).
-export function cutMatch(before, first, strength = 0.6) {
-  if (!before || !first || Math.abs(before.mean[0] - first.mean[0]) > 30) return null; const full = toneMatch(before, first); if (!full) return null;
+// How far it is brought goes with how far apart the two are: a small step a little (most of a cut's look is its own), a jump
+// most of the way. (C4 began darker and greener than C3 ended — more than 30 apart, it was left as it was and stood out.)
+export function cutMatch(before, first, strength = null) {
+  if (!before || !first) return null; const gap = Math.abs(before.mean[0] - first.mean[0]) + 0.5 * (Math.abs(before.mean[1] - first.mean[1]) + Math.abs(before.mean[2] - first.mean[2]));
+  if (gap > 60) return null; strength ??= Math.max(0.6, Math.min(0.95, 0.6 + (gap - 6) / 25)); const full = toneMatch(before, first); if (!full) return null;
   const gain = full.gain.map(value => 1 + strength * (value - 1)), offset = full.offset.map(value => strength * value);
   return gain.every(value => Math.abs(value - 1) < 0.01) && offset.every(value => Math.abs(value) < 1.5) ? null : { gain: gain.map(value => Math.round(value * 1000) / 1000), offset: offset.map(value => Math.round(value * 10) / 10) };
 }
