@@ -845,9 +845,26 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // A new character is a new card, so it is offered with the other cards; an existing one is brought in.
     const newPerson = !feeding && (!source || TAKES[source.kind].includes('character'));
     const brings = feeding ? [] : [['upload', 'upload', 'upload'], ['library', 'library', 'library'], ['pick-character', 'characterPick', 'character']].filter(([name]) => !source || name.endsWith('-character') ? !source || TAKES[source.kind].includes('character') : TAKES[source.kind].some(kind => ['image', 'video', 'audio'].includes(kind)));
-    menu.innerHTML = (source ? '' : button('ask-here', tr('aiHere'), { icon: ICON.ai, cls: 'dc-item dc-item-ai' }) + Object.entries(PRESETS).map(([id, row]) => button('preset', tr(row.menu), { icon: ICON[row.icon], cls: 'dc-item dc-item-ai', value: id })).join('') + '<div class="dc-sep"></div>') + `<p class="dc-menu-title">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p>${kinds.map(kind => button('add', tr(kind), { icon: ICON[kind], value: kind, cls: 'dc-item' })).join('')}${newPerson ? button('new-character', tr('characterNew'), { icon: ICON.character, cls: 'dc-item' }) : ''}`
-      + (brings.length ? `<p class="dc-menu-title">${esc(tr('menuResource'))}</p>${brings.map(([name, label, icon]) => button(name, tr(label), { icon: ICON[icon], cls: 'dc-item' })).join('')}` : '');
-    menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; }
+    // One line to find a card or tell the AI; the cards to add as tiles; what to bring in on one row; the presets last, each with
+    // what it does. (It was a list of fifteen rows, the cards to add in the middle of it.) Typing narrows all three.
+    const item = (action, label, icon, value, cls, words = '', more = '') => `<button type="button" class="${cls}" data-dc-action="${action}"${value ? ` data-value="${esc(value)}"` : ''} data-dc-k="${esc((label + ' ' + words).toLowerCase())}">${icon}<span>${esc(label)}</span>${more}</button>`;
+    const tiles = kinds.map(kind => item('add', tr(kind), ICON[kind], kind, 'dc-qm-tile', kind)).join('') + (newPerson ? item('new-character', tr('characterNewShort'), ICON.character, '', 'dc-qm-tile', 'character person') : '');
+    const bringRow = brings.map(([name, label, icon]) => item(name, tr(label), ICON[icon], '', 'dc-qm-bring', name)).join('');
+    const presets = source ? '' : Object.entries(PRESETS).map(([id, row]) => item('preset', tr('presetTitle_' + id), `<i>${ICON[row.icon]}</i>`, id, 'dc-qm-preset', id + ' ' + tr(row.menu), `<small>${esc(tr('presetShort_' + id))}</small>`)).join('');
+    const ask = source ? '' : `<label class="dc-qm-ask">${ICON.ai}<input data-dc-menu-q autocomplete="off" placeholder="${esc(tr('menuAsk'))}"><kbd>Enter</kbd></label><p class="dc-qm-none" data-dc-menu-none hidden>${esc(tr('menuNone'))}</p>`;
+    menu.className = 'dc-pop dc-menu dc-qm';
+    menu.innerHTML = ask + `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p><div class="dc-qm-tiles">${tiles}</div></div>`
+      + (bringRow ? `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuResource'))}</p><div class="dc-qm-brings">${bringRow}</div></div>` : '')
+      + (presets ? `<div class="dc-qm-group dc-qm-presets"><p class="dc-qm-cap">${esc(tr('menuPresets'))}<span>${esc(tr('menuPresetsHint'))}</span></p><div class="dc-qm-plist">${presets}</div></div>` : '');
+    menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false;
+    // Kept inside the canvas where it was opened near an edge.
+    { const port = viewport(), w = port?.clientWidth || 0, h = port?.clientHeight || 0; if (w && s.menu.screen[0] + menu.offsetWidth > w - 12) menu.style.left = Math.max(12, w - menu.offsetWidth - 12) + 'px'; if (h && s.menu.screen[1] + menu.offsetHeight > h - 12) menu.style.top = Math.max(58, h - menu.offsetHeight - 12) + 'px'; }
+    menu.querySelector('[data-dc-menu-q]')?.focus({ preventScroll: true }); }
+  // Typing in the menu narrows it; a group with nothing left goes, and with nothing at all Enter asks the AI.
+  function narrowMenu(input) { const menu = input.closest('[data-dc-menu]'), words = input.value.trim().toLowerCase(); let any = false;
+    for (const el of menu.querySelectorAll('[data-dc-k]')) { const hit = !words || el.dataset.dcK.includes(words); el.hidden = !hit; any ||= hit; }
+    for (const group of menu.querySelectorAll('.dc-qm-group')) group.hidden = Boolean(words) && !group.querySelector('[data-dc-k]:not([hidden])');
+    menu.querySelector('[data-dc-menu-none]').hidden = !words || any; }
   function paintAi() { const box = host?.querySelector('[data-dc-ai]'); if (!box) return; const open = s.ai; if (!open || !s.board) { box.hidden = true; ai.key = ai.formKey = ''; return; }
     if (box.hidden || !box.firstChild) { box.innerHTML = `<div class="dc-ai-head"><span class="dc-ai-mark">${ICON.ai}</span><span class="dc-ai-whom" data-dc-ai-whom></span>${button('ai-close', '', { icon: '✕', title: tr('aiClose'), cls: 'dc-ai-x' })}</div><div class="dc-ai-thread" data-dc-ai-thread hidden></div><div class="dc-ai-form" data-dc-ai-form></div>`; ai.key = ai.formKey = ''; }
     const cards = open.cardIds.map(byId).filter(Boolean), turns = [...s.asks.items.filter(item => related(open, item)).slice(-4), ...s.asks.running.filter(item => related(open, item))];
@@ -1197,7 +1214,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'ask') { const cards = [...s.picked].filter(byId); return cards.length ? openAi(cards) : undefined; }
     if (name === 'pulse-card') { if (!byId(value)) return; s.picked = new Set([value]); paint(); return reveal([value]); }
     if (name === 'ai-open') return s.ai && !s.ai.cardIds.length ? closeAi() : openAi([], s.board.nodes.length ? centre() : [0, 0]);
-    if (name === 'ask-here') return openAi([], s.menu?.at || centre());
+    if (name === 'ask-here') { const words = host.querySelector('[data-dc-menu-q]')?.value.trim() || ''; openAi([], s.menu?.at || centre()); if (words && s.ai) { s.ai.text = words; const box = host.querySelector('[data-dc-ai-text]'); if (box) { box.value = words; box.focus(); } } return; }
     // (A music video starts from its song: a picked song card goes with the request.)
     if (name === 'preset') return openAi(value === 'mv' ? [...s.picked].filter(id => song(byId(id)) && media(byId(id))).slice(0, 1) : [], s.menu?.at || (s.board.nodes.length ? centre() : [0, 0]), value);
     if (name === 'song-play') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; if (audio.paused || audio.ended) return playSong(node); songActive = value; audio.pause(); return paintPlaying(); }
@@ -1424,6 +1441,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // The space bar plays and pauses the song, wherever the canvas is looking.
     if (key === ' ' && !typing && !mod && !event.target.closest?.('button')) { const node = activeSong(); if (node) { event.preventDefault(); return void action('song-play', node.id); } }
     if (typing?.matches('[data-dc-ai-text]')) { if (event.key === 'Escape') { event.preventDefault(); closeAi(); } else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void sendAsk().catch(report); } return; }
+    if (typing?.matches('[data-dc-menu-q]')) { if (event.key === 'Escape') { event.preventDefault(); s.menu = null; return paint(); } if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); const only = [...host.querySelectorAll('[data-dc-menu] [data-dc-k]:not([hidden])')]; if (typing.value.trim() && only.length === 1) return only[0].click(); return void action('ask-here', ''); } return; }
     // What a card must show is one line of words: Enter keeps it, as in a one-line box.
     if (typing?.matches('.dc-intent-field') && event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); typing.blur(); return; }
     if (typing) { if (event.key === 'Escape') { typing.blur(); if (s.picker) { s.picker = null; paintPicker(); } } if (event.key === 'Enter' && mod && typing.matches('[data-dc-prompt]')) { event.preventDefault(); void run([...s.picked][0]).catch(report); } return; }
@@ -1448,7 +1466,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     port.addEventListener('wheel', event => { if (event.target.closest('[data-dc-overlay],textarea')) return; event.preventDefault(); zoomAt(Math.exp(-event.deltaY * .0015), local(event.clientX, event.clientY)); }, { ...options, passive: false });
     host.addEventListener('mouseover', peekOn); host.addEventListener('mouseout', event => { if (event.target.closest?.('[data-dc-take-peek]') && !event.relatedTarget?.closest?.('[data-dc-take-peek]')) peekOff(); });
     host.addEventListener('click', event => { if (event.target.matches('[data-dc-look]')) { s.look = null; return paintLook(); } if (event.target.matches('[data-dc-picker]')) { s.picker = null; return paintPicker(); } const target = event.target.closest('[data-dc-action]'); if (songDragged) { songDragged = false; return; } if (!target && event.target.closest('[data-dc-song-lane]')) return; if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
-    host.addEventListener('input', event => { const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]); if (target.matches('.dc-intent-field')) fitLine(target);
+    host.addEventListener('input', event => { const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]); if (target.matches('.dc-intent-field')) fitLine(target); if (target.matches('[data-dc-menu-q]')) return narrowMenu(target);
       if (target.matches('[data-dc-text]') && node) { node.text = target.value; growText(target); measure(); paintWires(); place(); touch(); }
       else if (target.matches('[data-dc-prompt]') && node) { node.prompt = target.value; touch(); }
       else if (target.matches('[data-dc-lyrics]') && node) { node.lyrics = target.value; touch(); }
