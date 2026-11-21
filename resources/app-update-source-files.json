@@ -1851,8 +1851,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "b3d5f9a269e56ef113d8c622e882c62678ad7c10eef9a577fbfac4794c1433ae",
-      "size": 382092,
+      "sha256": "7d6cdee6818946ad04633a64751ba32f7ee649872b3238fdc409811cccb58f45",
+      "size": 382468,
       "text": true
     },
     {
@@ -2543,6 +2543,12 @@
       "path": "backend/director-start-summary.mjs",
       "sha256": "d9e4c82a4b7efc82d99866a800b5c1cc618d40b10befbd5b8071f93fc127bd4d",
       "size": 3087,
+      "text": true
+    },
+    {
+      "path": "backend/director-stories.mjs",
+      "sha256": "4c2b83b0b242b69d2ca5abef0bcb8e902271caca991354eda79a726944aa8494",
+      "size": 11369,
       "text": true
     },
     {
@@ -4077,8 +4083,8 @@
     },
     {
       "path": "index.html",
-      "sha256": "530c21aedb6fdb85734978b17767f6bd8a219487d63841cf7fe3fe1c1350ad9b",
-      "size": 11019,
+      "sha256": "a23311742b18b5162c3eb3d20a3bf7ce42ac3406c1901dd861e609c0a27861fc",
+      "size": 11081,
       "text": true
     },
     {
@@ -4791,8 +4797,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "8e7d7a7fe2b26c550fcec587a4016e2c52f25a2fa10e59f33d1f62c11b3993cf",
-      "size": 820577,
+      "sha256": "ee5b85e4f07f5e66d0e89709c69821e3c07ecc7854bb5023a998185590feb19d",
+      "size": 821346,
       "text": false
     },
     {
@@ -5282,6 +5288,12 @@
       "text": false
     },
     {
+      "path": "public/app/chunks/director-stories-HQKO7D3L.js",
+      "sha256": "c14e45e1f93fc6eba91ebfdd4ddf3fd08d326ee655bc4a1be352666d3a0696c0",
+      "size": 37067,
+      "text": false
+    },
+    {
       "path": "public/app/chunks/download-settings-M6WCNXPS.js",
       "sha256": "6af90764b2b30f4d513c87ce61753c86411a0db2010558307d106c039a1e61da",
       "size": 29097,
@@ -5349,8 +5361,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "7620c5c34780d88088559ae912e53c5a150202dc6b6c2597b770654e16c41285",
-      "size": 88153,
+      "sha256": "f73c7dfb6b855c9c95055f832e4117a0441bcdaef7d115122c93b43afc389ba1",
+      "size": 88699,
       "text": false
     },
     {
@@ -9519,8 +9531,8 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "6818b05d82ec3d89924d04657433452dfe9e4490e374befe89f4e04e6620723c",
-      "size": 38908,
+      "sha256": "c32b8c36a6c2a0e393bd9f5d37d5b9e45605ab09482807935bedd8d4a06562d7",
+      "size": 39405,
       "text": true
     },
     {
@@ -10784,6 +10796,18 @@
       "text": true
     },
     {
+      "path": "src/director-stories.css",
+      "sha256": "8af1954022210f9427f3acfbff0566ee878552603b67c70e1a625c1a22b4e723",
+      "size": 21888,
+      "text": true
+    },
+    {
+      "path": "src/director-stories.js",
+      "sha256": "3093fa21cef8ea2d6b511982376789ee6180f1f83d386e52cb693216d4e83ebd",
+      "size": 37782,
+      "text": true
+    },
+    {
       "path": "src/director-take-label.js",
       "sha256": "9f03e82b0d9452ab5a1fa57f7a003e2a6fcb31c0caaa6f2fff7c3527ca3f846a",
       "size": 437,
@@ -11546,6 +11570,12 @@
       "text": true
     },
     {
+      "path": "src/locales/director-stories.js",
+      "sha256": "a13a2b54ba15b5a28ebc0049adc91239d14967448e7d65095ec9ab14b5c51062",
+      "size": 8745,
+      "text": true
+    },
+    {
       "path": "src/locales/director-work-delete-dialog.js",
       "sha256": "f6faf06c50830275dfc50d48668036341f3d59817ee1e0c5aeab7b2b9c055f32",
       "size": 7846,
@@ -11673,8 +11703,8 @@
     },
     {
       "path": "src/locales/shell.js",
-      "sha256": "c1520d1aeaefc7dea3a1e507de669eff64408663e1d4da4f2992d0c6efe57321",
-      "size": 18631,
+      "sha256": "56100417bc467c706688dc54aa17b48a2237a229bf8d59f6b582698f261f92a5",
+      "size": 18981,
       "text": true
     },
     {
@@ -12099,8 +12129,8 @@
     },
     {
       "path": "src/shell-navigation.js",
-      "sha256": "61eb37c9a2c07e7793351ebdf38efb5d8180d4596ab4c28170623303fc84c1e0",
-      "size": 3902,
+      "sha256": "1109bfde7c1362f2038054ebfdeb7357865503418d33817c31be2c3238254520",
+      "size": 3945,
       "text": true
     },
     {
