@@ -1421,6 +1421,14 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
     // The heads already in a picture, each with its hair and neck: what a later pass must not draw again.
     const headsIn = async at => { const anyone = people.find(person => person.characterId)?.characterId; if (!anyone || typeof faceScoreImages !== 'function') return null;
       try { const row = (await faceScoreImages(anyone, [{ id: 'heads', buffer: at.buffer || await bytesOf(live(), item(at)) }]))?.items?.[0]; return facesOf(row?.faces).map(face => ({ x: face.x - face.w * 0.55, y: face.y - face.h * 0.95, w: face.w * 2.1, h: face.h * 2.5 })); } catch { return null; } };
+    // Of the heads found, those of the people named, each the head most like that person's own face (null when it cannot be told).
+    const ownHeads = async (at, heads, whose) => { try { const sharp = (await import('sharp')).default, bytes = at.buffer || await bytesOf(live(), item(at)), meta = await sharp(bytes).metadata();
+      const crops = await Promise.all(heads.map(async (box, at) => { const x = Math.max(0, Math.round(box.x)), y = Math.max(0, Math.round(box.y)), w = Math.min(meta.width - x, Math.round(box.w)), h = Math.min(meta.height - y, Math.round(box.h));
+        return { id: 'head' + at, buffer: await sharp(bytes).extract({ left: x, top: y, width: Math.max(8, w), height: Math.max(8, h) }).png().toBuffer() }; }));
+      const kept = new Set(); for (const person of whose) { if (!person.characterId) return null;
+        const rows = (await faceScoreImages(person.characterId, crops))?.items || [], best = rows.map(row => ({ at: crops.findIndex(crop => crop.id === row?.id), score: row?.status === undefined || row.status === 'ready' ? Number(row?.score) : NaN })).filter(row => row.at >= 0).filter(row => Number.isFinite(row.score) && !kept.has(row.at)).sort((p, q) => q.score - p.score)[0];
+        if (!best) return null; kept.add(best.at); }
+      return heads.filter((box, at) => kept.has(at)); } catch { return null; } };
     // Small faces are drawn again large. In a picture of two the faces are about 200 pixels tall, too few for the editor to draw
     // skin: drawn once and never again, Leo's cheeks and the corners of his mouth still came out mottled and smeared. So each head
     // is cut out, made about four times larger, drawn again there from the person's portrait with clean skin (everything else as
@@ -1607,12 +1615,19 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       const rest = people.filter(person => person.pictures.length && !shown.slice(0, 2).includes(person.pictures[0]));
       if (rest.length) { if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.'); mark(job, promptId);
         const first = await wait(read, null, job.controller.signal, 15 * 60000), at = fileIndex(first, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.'); current = { promptId, index: at }; step(lead ? 'person:' + lead.name : 'made', current); }
+      const putIn = lead ? [lead] : [];
       for (const person of rest) {
-        const now = { ...item(current), size }, named = /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(person.name) ? person.name : 'the other person', heads = onePlace ? await headsIn(current) : null;
+        const now = { ...item(current), size }, named = /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(person.name) ? person.name : 'the other person';
+        let heads = onePlace ? await headsIn(current) : null, drawn = false;
+        // The editor often draws everyone in the first pass, whatever it is told — the others made up from the words. Their heads
+        // are not kept: kept, the made-up face was pasted back over this person's own pass, and the pass changed nothing. Only the
+        // heads of those already put in are kept (each found by its own face), and this pass changes the one already drawn.
+        if (heads && heads.length > putIn.length) { drawn = true; heads = await ownHeads(current, heads, putIn); }
+        putIn.push(person);
         let pass = withCleanSkin(`This picture was just made with these words: ${prompt}\n\nNow keep the picture exactly as it is: the place, the light, the framing, every pose, all clothes and everyone else in it. Change only the face and hair of ${named}${person.wear ? ` (the one who wears ${person.wear.replace(/[.\s]+$/, '')})` : ''}: ${named} is the person in the second picture - the same face, the same hair (its length, its cut, its colour), the same build.`);
         // Put in, not patched: on a picture that so far holds only the people before them, this person comes in whole — body,
         // pose, clothes and face from their own picture — and everyone already there stays exactly as they are.
-        if (onePlace) pass = withCleanSkin(`This picture was made with these words: ${prompt}\n\nSo far only some of the people are in it. Keep the picture exactly as it is: the place, the light, the framing, and everyone already in it — their faces, hair, poses and clothes. Now put in ${named}${person.wear ? ` (who wears ${person.wear.replace(/[.\s]+$/, '')})` : ''} where and as the words say: ${named} is the person in the second picture — the same face, the same hair. Nobody else is added.`);
+        if (onePlace && !drawn) pass = withCleanSkin(`This picture was made with these words: ${prompt}\n\nSo far only some of the people are in it. Keep the picture exactly as it is: the place, the light, the framing, and everyone already in it — their faces, hair, poses and clothes. Now put in ${named}${person.wear ? ` (who wears ${person.wear.replace(/[.\s]+$/, '')})` : ''} where and as the words say: ${named} is the person in the second picture — the same face, the same hair. Nobody else is added.`);
         const helped = KOREAN.test(pass) && typeof editAssist === 'function' ? await editAssist(env, { engine: CANVAS_EDIT_ENGINE, operation: 'modify', replacementPrompt: pass }) : null;
         const began = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'),
           ...await (async () => { const face = await faceFrom(person); return { referenceSourceId: face.id, replacementPrompt: pass + turnedSaid(person, face.row) + backSaid(person) + KEPT_CLEAN }; })(), ...(helped?.preparedId ? { preparedId: helped.preparedId } : {}) }))?.job?.promptId;
