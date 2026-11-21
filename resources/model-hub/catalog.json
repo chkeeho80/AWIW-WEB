@@ -7727,6 +7727,125 @@
           "modelUsage": "runtime-component"
         }
       ]
+    },
+    {
+      "id": "stable-audio-3-small-sfx",
+      "name": "Stable Audio 3 · Small SFX",
+      "family": "Stable Audio 3",
+      "role": "soundGeneration",
+      "summary": "Native ComfyUI Stable Audio 3 Small for sound effects and ambience (rain, wind, a street, a room) from words, up to two minutes. Separate T5Gemma text encoder. Stability AI Community License: read its commercial-use terms before publishing for money.",
+      "translations": {
+        "ko": {
+          "summary": "글로 효과음과 바닥 소리(비, 바람, 거리, 방 안 소리)를 최대 2분까지 만드는 ComfyUI 기본 Stable Audio 3 Small입니다. T5Gemma 텍스트 인코더가 따로 필요합니다. Stability AI 커뮤니티 라이선스이며, 수익을 내는 공개 전에는 상업 이용 조건을 확인해야 합니다."
+        }
+      },
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · Stable Audio 3",
+          "url": "https://huggingface.co/Comfy-Org/stable-audio-3",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "Stability AI · Stable Audio 3 Small SFX",
+          "url": "https://huggingface.co/stabilityai/stable-audio-3-small-sfx",
+          "kind": "upstream"
+        },
+        {
+          "id": "workflow",
+          "label": "ComfyUI docs · Stable Audio 3",
+          "url": "https://docs.comfy.org/tutorials/audio/stable-audio/stable-audio-3",
+          "kind": "comfy"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "ComfyUI 0.22 or later with native Stable Audio 3 support; no custom-node package required",
+          "translations": {
+            "ko": {
+              "label": "Stable Audio 3를 기본 지원하는 ComfyUI 0.22 이상 · 커스텀 노드 패키지 불필요"
+            }
+          },
+          "route": "#comfy/updates"
+        }
+      ],
+      "components": [
+        {
+          "id": "checkpoint",
+          "translations": {
+            "ko": {
+              "label": "효과음 체크포인트"
+            }
+          },
+          "label": "Sound effects checkpoint",
+          "role": "checkpoints",
+          "required": true,
+          "defaultVariantId": "stable_audio_3_small_sfx",
+          "variants": [
+            {
+              "id": "stable_audio_3_small_sfx",
+              "translations": {
+                "ko": {
+                  "label": "Small SFX",
+                  "note": "효과음·바닥 소리용 고정 ComfyUI 형식 파일입니다. 파일 크기는 다운로드량이며 전체 VRAM 사용량이 아닙니다."
+                }
+              },
+              "label": "Small SFX",
+              "filename": "stable_audio_3_small_sfx.safetensors",
+              "repo": "Comfy-Org/stable-audio-3",
+              "path": "checkpoints/stable_audio_3_small_sfx.safetensors",
+              "revision": "96fc663283cde94cb631bc84f6c9ece7bbe2bf25",
+              "sha256": "ed9cf1b6172f1a8c2921a9560c21109ff3239524563ced9dce6dcdef41e2f515",
+              "sizeBytes": 2270384940,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/stable-audio-3/blob/96fc663283cde94cb631bc84f6c9ece7bbe2bf25/checkpoints/stable_audio_3_small_sfx.safetensors",
+              "gated": false,
+              "license": "stable-audio-community",
+              "presetCompatible": true,
+              "note": "Pinned ComfyUI-format file for sound effects and ambience. File size is download size, not total VRAM."
+            }
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
+        },
+        {
+          "id": "textEncoder",
+          "translations": {
+            "ko": {
+              "label": "텍스트 인코더"
+            }
+          },
+          "label": "Text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "t5gemma_b_b_ul2",
+          "variants": [
+            {
+              "id": "t5gemma_b_b_ul2",
+              "translations": {
+                "ko": {
+                  "label": "T5Gemma B",
+                  "note": "모든 Stable Audio 3 워크플로가 쓰는 텍스트 인코더입니다. Gemma 이용약관 대상 구성 요소가 포함됩니다."
+                }
+              },
+              "label": "T5Gemma B",
+              "filename": "t5gemma_b_b_ul2.safetensors",
+              "repo": "Comfy-Org/stable-audio-3",
+              "path": "text_encoders/t5gemma_b_b_ul2.safetensors",
+              "revision": "96fc663283cde94cb631bc84f6c9ece7bbe2bf25",
+              "sha256": "1e1eba25be8872edb0d3c6335c6658fd6388e7b14b60da6e454e404cfcd8150e",
+              "sizeBytes": 1187264003,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/stable-audio-3/blob/96fc663283cde94cb631bc84f6c9ece7bbe2bf25/text_encoders/t5gemma_b_b_ul2.safetensors",
+              "gated": false,
+              "license": "stable-audio-community",
+              "presetCompatible": true,
+              "note": "Text encoder every Stable Audio 3 workflow loads. Includes components under the Gemma Terms of Use."
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "generation-core"
+        }
+      ]
     }
   ]
 }
