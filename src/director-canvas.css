@@ -669,9 +669,11 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-play { position:absolute; z-index:3; left:50%; top:50%; width:44px; height:44px; margin:-22px 0 0 -22px; padding:0; border:0; border-radius:50%; display:grid; place-items:center; background:rgb(14 16 20 / .55); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); box-shadow:inset 0 0 0 1px rgb(255 255 255 / .16); color:#fff; cursor:pointer; opacity:0; transition:opacity .15s, transform .15s; }
 .dc-play svg { width:17px; height:17px; fill:currentColor; }
 .dc-play-on svg { margin-left:2px; } .dc-play-off { display:none; }
-.dc-node:hover .dc-play, .dc-node.is-playing .dc-play { opacity:1; } .dc-play:hover { transform:scale(1.06); background:rgb(14 16 20 / .75); }
-.dc-node.is-playing .dc-play { opacity:0; } .dc-node.is-playing:hover .dc-play { opacity:1; }
-.dc-node.is-playing .dc-play-on { display:none; } .dc-node.is-playing .dc-play-off { display:block; }
+.dc-node:hover .dc-play { opacity:1; } .dc-play:hover { transform:scale(1.06); background:rgb(14 16 20 / .75); }
+/* Once played, the video's own bar is there to go back and forth: what sat on the corners steps aside for it. */
+.dc-node.is-media video.dc-media[controls] { position:relative; z-index:1; pointer-events:auto; cursor:auto; }
+.dc-node.has-controls .dc-play, .dc-node.has-controls .dc-inset, .dc-node.has-controls .dc-br { display:none; }
+.dc-node.has-controls .dc-frame::after { display:none; }
 .dc-node.is-media .dc-frame.is-busy .dc-wait { z-index:1; flex-direction:column; gap:8px; background:rgb(10 12 15 / .55); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); color:#fff; font-weight:600; font-size:13px; }
 .dc-node.is-media .dc-frame.is-busy .dc-spin { width:26px; height:26px; border-width:3px; }
 .dc-ghost { position:absolute; inset:0; filter:blur(2px) brightness(.55) saturate(.7); transform:scale(1.04); }
