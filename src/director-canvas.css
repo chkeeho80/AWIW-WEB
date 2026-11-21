@@ -866,7 +866,7 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-qm-ask input:focus, .dc-qm-ask input:focus-visible { outline:none !important; box-shadow:none !important; }
 .dc-qm-ask:focus-within { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--dc-accent) 45%, transparent); }
 .dc-qm-tile { height:76px; padding:0 8px; gap:7px; }
-.dc-qm-tile span { white-space:normal; text-align:center; line-height:1.2; overflow:visible; }
+.dc-qm-tile span { white-space:nowrap; text-align:center; line-height:1.2; overflow:hidden; text-overflow:ellipsis; }
 .dc-qm-preset { align-content:center; row-gap:2px; min-height:58px; }
 .dc-menu.dc-qm { width:420px; }
 .dc-qm-tile { padding:0 6px; }

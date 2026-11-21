@@ -847,8 +847,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const brings = feeding ? [] : [['upload', 'upload', 'upload'], ['library', 'library', 'library'], ['pick-character', 'characterPick', 'character']].filter(([name]) => !source || name.endsWith('-character') ? !source || TAKES[source.kind].includes('character') : TAKES[source.kind].some(kind => ['image', 'video', 'audio'].includes(kind)));
     // One line to find a card or tell the AI; the cards to add as tiles; what to bring in on one row; the presets last, each with
     // what it does. (It was a list of fifteen rows, the cards to add in the middle of it.) Typing narrows all three.
+    // (Every tile's name is one short line, so the icons stand in one row: "New character" on two lines lifted its icon above the
+    // others. The new one is told by its icon — a person with a plus — and the one brought in is "My characters".)
+    const PERSON_ADD = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.6" cy="5.4" r="2.6"/><path d="M1.6 13.5c.6-2.7 2.6-4.2 5-4.2 1.3 0 2.5.4 3.4 1.2"/><path d="M12.6 9.6v4M10.6 11.6h4"/></svg>';
     const item = (action, label, icon, value, cls, words = '', more = '') => `<button type="button" class="${cls}" data-dc-action="${action}"${value ? ` data-value="${esc(value)}"` : ''} data-dc-k="${esc((label + ' ' + words).toLowerCase())}">${icon}<span>${esc(label)}</span>${more}</button>`;
-    const tiles = kinds.map(kind => item('add', tr(kind), ICON[kind], kind, 'dc-qm-tile', kind)).join('') + (newPerson ? item('new-character', tr('characterNewShort'), ICON.character, '', 'dc-qm-tile', 'character person') : '');
+    const tiles = kinds.map(kind => item('add', tr(kind), ICON[kind], kind, 'dc-qm-tile', kind)).join('') + (newPerson ? item('new-character', tr('characterNewShort'), PERSON_ADD, '', 'dc-qm-tile', 'new character person ' + tr('characterNew')) : '');
     const bringRow = brings.map(([name, label, icon]) => item(name, tr('bring_' + name), ICON[icon], '', 'dc-qm-bring', name + ' ' + tr(label))).join('');
     const presets = source ? '' : Object.entries(PRESETS).map(([id, row]) => item('preset', tr('presetTitle_' + id), `<i>${ICON[row.icon]}</i>`, id, 'dc-qm-preset', id + ' ' + tr(row.menu), `<small>${esc(tr('presetShort_' + id))}</small>`)).join('');
     const ask = source ? '' : `<label class="dc-qm-ask">${ICON.ai}<input data-dc-menu-q autocomplete="off" placeholder="${esc(tr('menuAsk'))}"><kbd>Enter</kbd></label><p class="dc-qm-none" data-dc-menu-none hidden>${esc(tr('menuNone'))}</p>`;
