@@ -20,6 +20,7 @@ import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
 import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides, turnedScore, FRONT_FLOOR, faceShort } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
+import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measure.mjs';
 import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
@@ -198,7 +199,7 @@ export function fillCanvasSound(board) { let filled = false;
     const cuts = board.wires.filter(wire => wire.to === join.id).map(wire => board.nodes.find(node => node.id === wire.from)).filter(node => node?.kind === 'video' && !node.ambience && live(node)); if (!cuts.length) continue;
     const span = text => { const [a, b] = String(text).split('-').map(part => Number(part.slice(1))), inside = cuts.filter(node => number(node.title) >= a && number(node.title) <= b); return inside.length ? [inside[0].id, inside.at(-1).id] : null; };
     const sound = plain(join.sound) ? { ...join.sound } : {};
-    if (!sound.beds?.length) { const beds = board.nodes.filter(node => node.kind === 'video' && node.ambience && node.cuts && live(node)).map(node => { const ends = span(node.cuts); return ends ? { cardId: node.id, from: ends[0], to: ends[1], name: String(node.title || '').replace(/^[^·]*·\s*/, '').slice(0, 60) } : null; }).filter(Boolean);
+    if (!sound.beds?.length) { const beds = board.nodes.filter(node => (node.kind === 'video' && node.ambience || node.kind === 'audio' && node.mode === 'sound') && node.cuts && live(node)).map(node => { const ends = span(node.cuts); return ends ? { cardId: node.id, from: ends[0], to: ends[1], name: String(node.title || '').replace(/^[^·]*·\s*/, '').slice(0, 60) } : null; }).filter(Boolean);
       if (beds.length) { sound.beds = beds; filled = true; } }
     if (!sound.music) { const song = board.nodes.find(node => node.kind === 'audio' && node.mode === 'music' && node.cuts && live(node)), ends = song && span(song.cuts);
       if (ends) { sound.music = { cardId: song.id, from: ends[0], fromAt: 0, to: ends[1], fadeIn: 2, fadeOut: 3, start: 0 }; filled = true; } }
@@ -232,11 +233,11 @@ export function cleanCanvasLayout(body, files = {}) {
       // A card being cast holds no person yet: it carries who they should be, and the draft of the Character once there is one.
       if (row.casting === true && !node.pictures.length) { node.casting = true; node.prompt = words(row.prompt, 2000); { const models = Array.isArray(row.models) ? [...new Set(row.models.filter(id => CANVAS_CAST_MODELS.includes(id)))] : []; if (models.length) node.models = models; if (row.spread === true) node.spread = true; } if (ID.test(row.characterId || '')) node.characterId = row.characterId; const brief = cleanCastBrief(row.brief); if (brief) node.brief = brief; }
       else { if (!ID.test(row.characterId || '') || !node.pictures.length) continue; node.characterId = row.characterId; const about = words(row.about, 2000).trim(); if (about) node.about = about; } }
-    else if (row.kind === 'audio') { node.mode = row.mode === 'music' ? 'music' : 'voice'; node.prompt = words(row.prompt, LIMITS.prompt); node.lyrics = words(row.lyrics, LIMITS.text);
+    else if (row.kind === 'audio') { node.mode = row.mode === 'music' ? 'music' : row.mode === 'sound' ? 'sound' : 'voice'; node.prompt = words(row.prompt, LIMITS.prompt); node.lyrics = words(row.lyrics, LIMITS.text);
       if (typeof row.voiceId === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(row.voiceId)) node.voiceId = row.voiceId; node.seconds = Math.round(within(row.seconds, 10, 300, row.mode === 'music' ? CANVAS_SONG_SECONDS : 60)); held();
       // A song card may also hold its voice alone (the vocal track separated from the band): lip sync follows that voice.
       // The stretch of a film a song is laid over ("C6-C12"), as its music flow says: the joining card's sound takes it from there.
-      if (node.mode === 'music' && canvasCutSpan(row.cuts)) node.cuts = canvasCutSpan(row.cuts);
+      if ((node.mode === 'music' || node.mode === 'sound') && canvasCutSpan(row.cuts)) node.cuts = canvasCutSpan(row.cuts);
       if (node.mode === 'music' && ID.test(row.vocalsFileId || '') && String(files[row.vocalsFileId]?.mime || '').startsWith('audio/')) node.vocalsFileId = row.vocalsFileId; }
     else { node.prompt = words(row.prompt, LIMITS.prompt); node.ratio = row.ratio in CANVAS_RATIOS ? row.ratio : '16:9';
       // What a viewer must see in it — the moment, written before it is made and held against what is seen once it is.
@@ -433,6 +434,8 @@ export function canvasRequest(board, nodeId) {
     if (!item && row.kind === 'audio' && row.mode !== 'music' && row.voiceId) return { kind: 'audio', key: 'recorded:' + row.voiceId, voiceId: row.voiceId, music: false, recorded: true };
     // A video going into a picture, or into a video that is not a joining card, is carried on from: what goes in is its last moment, as a picture.
     if (item?.kind === 'video' && node.mode !== 'join' && node.mode !== 'motion') return { kind: 'image', frame: 'last', of: item, key: item.key + '@last' };
+    // A sound card (rain, a street) is laid under a joined film; it is no voice and no song for a picture or a video to take.
+    if (row.kind === 'audio' && row.mode === 'sound' && node.mode !== 'join') return null;
     return item && row.kind === 'audio' ? { ...item, cardId: row.id, music: row.mode === 'music', ...(row.mode !== 'music' && row.voiceId ? { voiceId: row.voiceId } : {}) } : item; }), having = kind => held.filter(item => item?.kind === kind);
   // A character card brings its pictures and its name: the model is told who is in which picture.
   const inherited = canvasInheritedCast(board, nodeId), cast = [...inputs.filter(row => row.kind === 'character'), ...inherited.cast];
@@ -877,7 +880,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
         if (op.op === 'add') { if (!KINDS.has(op.kind)) throw step(index, 'choose text, image, video, audio or character.'); if (next.nodes.length >= LIMITS.nodes) throw step(index, 'the canvas holds the most cards it can (2000).');
           const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
           // A character card comes with its pictures, a library card with its asset: whoever takes the step has looked them up.
-          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing']) if (op[key] !== undefined) node[key] = op[key];
+          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience']) if (op[key] !== undefined) node[key] = op[key];
           // A file already brought onto this canvas can be put on a card by a step too, as by hand.
           if (typeof op.fileId === 'string' && next.files?.[op.fileId] && ['image', 'video', 'audio'].includes(op.kind)) node.fileId = op.fileId;
           // On a canvas laid out by a preset, a picture or video made without a ratio takes the preset's (a short is 9:16 throughout).
@@ -900,7 +903,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
           if (was.indexOf(what, at + 1) >= 0) throw step(index, `the words to change stand more than once in "${node.title || node.kind}" — take a few more words around them.`);
           node[field] = was.slice(0, at) + op.put + was.slice(at + what.length); }
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
-          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
+          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id); next.nodes = next.nodes.filter(item => item.id !== node.id); next.wires = next.wires.filter(wire => wire.from !== node.id && wire.to !== node.id); }
         else if (op.op === 'unwire') { const from = find(index, op.from), to = find(index, op.to); next.wires = next.wires.filter(wire => !(wire.from === from.id && wire.to === to.id)); unwired.push({ from: from.id, to: to.id, index }); }
         // An earlier take is taken back: what it made and what the card it was a take of made change places. (The words stay: the
@@ -971,7 +974,7 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
       // A short keeps its columns in order after every change.
       if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next);
       // A film's joining card takes its sound from the ambience cards and the song that say which cuts they lie under.
-      if (next.preset?.id === 'film') fillCanvasSound(next);
+      if (['film', 'drama', 'shorts'].includes(next.preset?.id)) fillCanvasSound(next);
       // A music video keeps its columns too: what is added (a place, a saved place, a singer) goes into its column and group at once,
       // not left where it was put down. (Before the song has its cuts, only the columns left of where the song will stand.)
       else if (next.preset?.id === 'mv' && !body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange') && !arrangeCanvasSongs(next)) arrangeMvShared(next, next.nodes.filter(node => next.results?.[node.id]?.earlier !== true && !(node.kind === 'audio' && node.mode === 'music' && next.songs?.[node.id]?.seconds > 0 && next.wires.some(wire => wire.from === node.id))));
@@ -2018,6 +2021,19 @@ export async function createDirectorCanvas({ lipsync = null, directory, imageGen
   }
   async function makeSound(board, request, job) {
     const env = board.environmentId, { node, prompt } = request;
+    // The air of a place or a sound effect ("sound"): made by a sound model, never by a music model (asked for rain, a music model
+    // made a melody in bars with silence between). As long as asked, up to the two minutes the model makes; a joined film lays it
+    // under its cuts again and again where it is longer. Measured as it comes: one that is more like music than noise is marked off.
+    if (node.mode === 'sound') {
+      const started = await musicGenerate(env, { settings: { recipeId: 'stable-audio-3-sfx', style: prompt, maxDuration: Math.min(120, node.seconds || 60), seed: seed() }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
+      if (!ID.test(promptId || '')) throw fail(502, 'The sound could not be started.'); mark(job, promptId);
+      const done = await wait(() => musicJob(env, promptId), null, job.controller.signal, 20 * 60000), index = fileIndex(done, /\.(flac|mp3|wav|ogg)$/i); if (index < 0) throw fail(409, 'The engine finished without a sound.');
+      let flatness = null; try { ffmpegPath ??= (await import('ffmpeg-static')).default; const work = join(fileRoot, 'sound-' + randomUUID()); await mkdir(work, { recursive: true });
+        try { const path = join(work, 'sound.flac'); await writeFile(path, await bytesOf(board, { kind: 'audio', promptId, index, key: `${promptId}:${index}` })); flatness = await soundFlatness(ffmpegPath, path, job.controller.signal); } finally { await rm(work, { recursive: true, force: true }).catch(() => {}); } }
+      catch (error) { if (error?.statusCode === 499 || job.controller.signal.aborted) throw error; }
+      const music = Number.isFinite(flatness) && flatness < SOUND_MUSIC_BELOW;
+      return { kind: 'audio', promptId, index, ...(Number.isFinite(flatness) ? { flatness } : {}), ...(music ? { check: { ok: false, note: `Measured: it sounds like music, not like the air of a place (flatness ${flatness}, below ${SOUND_MUSIC_BELOW}).`, at: stamp() } } : {}) };
+    }
     if (node.mode === 'music') {
       // The length asked for is a ceiling: the model ends a song itself when it gets there in time. A song exactly as long as its
       // ceiling did not end — it was cut off. It is then made again as the same song (the same seed) with more room, until it ends

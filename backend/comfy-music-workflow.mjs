@@ -4,6 +4,7 @@ import { GENERATION_OUTPUT_FOLDERS } from './generation-output-folders.mjs';
 import { audioGraphFor as graphFor, audioOutputChoices as outputChoices, audioCheckValue as checkValue,
   audioDefinitions as definitions, audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits } from './comfy-audio-workflow.mjs';
 import { compileAceMusicWorkflow, inspectAceMusicCatalog } from './comfy-ace-music-workflow.mjs';
+import { compileSfxWorkflow, inspectSfxCatalog, SFX_RECIPE } from './comfy-sfx-workflow.mjs';
 
 const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -75,7 +76,7 @@ export function inspectMusicCatalog({ schemas = {}, connection = {} } = {}) {
     reasonCode: !connected ? 'startEnvironment' : missingNodes.length ? 'musicNodes' : !models.length ? 'musicCheckpoint' : '',
     reasonValues: missingNodes.length ? { nodes: [...missingNodes] } : {},
   };
-  return { ...result, recipes: [{ ...result, id: 'yue2', name: 'YuE2', supportsInstrumental: true }, inspectAceMusicCatalog({ schemas, connection })] };
+  return { ...result, recipes: [{ ...result, id: 'yue2', name: 'YuE2', supportsInstrumental: true }, inspectAceMusicCatalog({ schemas, connection }), inspectSfxCatalog({ schemas, connection })] };
 }
 
 function normalizeSettings(settings, catalog) {
@@ -109,6 +110,7 @@ export { audioGraphFor, audioOutputChoices } from './comfy-audio-workflow.mjs';
 /** Compile a native, editable Music workflow without a browser or GPU work. */
 export function compileMusicWorkflow({ settings, schemas = {}, connection = {}, sourceAudio, now = new Date() } = {}) {
   if (plain(settings) && settings.recipeId !== undefined && settings.recipeId !== 'yue2') {
+    if (settings.recipeId === SFX_RECIPE) return compileSfxWorkflow({ settings, schemas, connection, now });
     if (settings.recipeId !== 'ace-step-1.5') throw fail('invalid_music_settings', 'Choose a supported Music engine.');
     return compileAceMusicWorkflow({ settings, schemas, connection, sourceAudio, now });
   }
