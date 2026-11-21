@@ -861,3 +861,4 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-tool .dc-btn { color:var(--dc-soft); transition:color .22s ease; }
 .dc-tool .dc-btn:hover:not(:disabled), .dc-tool .dc-btn:focus-visible { color:var(--dc-accent); outline:none; }
 .dc-tool .dc-btn.is-danger:hover:not(:disabled) { color:var(--dc-bad); }
+.dc-qm-ask kbd { flex:0 0 auto; width:auto; min-width:max-content; height:auto; line-height:1.2; }
