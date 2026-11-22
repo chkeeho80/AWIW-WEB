@@ -207,7 +207,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     if (body.referenceSourceId !== undefined && (typeof body.referenceSourceId !== 'string' || !body.referenceSourceId)) throw fail(400, 'Choose an uploaded reference image.');
     if (body.referenceSourceId && (engine === 'native-inpaint' || body.operation === 'remove')) throw Object.assign(fail(409, 'Use Reference edit to make a change with a reference image.'), { code: 'reference_unsupported' });
     if (body.moreReferenceSourceIds !== undefined && (!Array.isArray(body.moreReferenceSourceIds) || body.moreReferenceSourceIds.length > 3 || body.moreReferenceSourceIds.some(id => typeof id !== 'string' || !id)
-      || engine !== 'flux3-reference-edit' || !body.referenceSourceId)) throw fail(400, 'More reference images are only for FLUX.3 reference edit, up to three, after the first.');
+      || !['flux3-reference-edit', 'reference-edit'].includes(engine) || !body.referenceSourceId)) throw fail(400, 'More reference images are only for FLUX.3 and Qwen reference edit, up to three, after the first.');
     if (Boolean(body.maskId) === Boolean(body.maskDataUrl)) throw fail(400, 'Provide one selection mask for this image.');
     const regionControls = normalizeEditRegionOptions(body), structureGuide = normalizeStructureGuide(body.structureGuide);
     const controlStrength = body.controlStrength === undefined ? 1 : body.controlStrength;

@@ -453,7 +453,7 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     ...(promptPreparation ? { promptPreparation: structuredClone(promptPreparation) } : {}),
     ...(referenceFile ? { referenceFile: relativePath(referenceFile, 'Reference image') } : {}),
     // FLUX.3 takes more than one picture to take from: the same person from the side as well as from the front.
-    ...(flux3 && referenceFile && moreReferenceFiles.length ? { moreReferenceFiles: moreReferenceFiles.slice(0, 3).map((file, index) => relativePath(file, `Reference image ${index + 2}`)) } : {}),
+    ...((flux3 || engine === 'reference-edit') && referenceFile && moreReferenceFiles.length ? { moreReferenceFiles: moreReferenceFiles.slice(0, 3).map((file, index) => relativePath(file, `Reference image ${index + 2}`)) } : {}),
     ...(selectionBounds ? { selectionBounds: Object.fromEntries(['x', 'y', 'width', 'height'].map(key => [key, selectionBounds[key]])) } : {}), seed, steps,
     filenamePrefix: relativePath(filenamePrefix, 'Output prefix') };
   const workflow = workflowBuilder(schemas, { name: operation === 'remove' ? 'Remove selected area' : operation === 'add' ? 'Add content to selected area' : 'Modify selected area', recipeId: native ? QWEN_UNION_RECIPE : flux3 ? FLUX3_EDIT_RECIPE : EDIT_RECIPE, settings, kind: 'image-edit' });
@@ -488,7 +488,9 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   } else {
     const instruction = imageEditInstruction(settings, { directorOpeningCompositionRequest });
     encoded = workflow.add('TextEncodeQwenImage21', { clip: clip(), prompt: instruction, negative_prompt: '', resolution: 1024,
-      ...(!native ? { 'images.image_1': reference(), 'images.image_2': targetReference ? targetReference() : maskReference(), vae: vae() } : {}) });
+      ...(!native ? { 'images.image_1': reference(), 'images.image_2': targetReference ? targetReference() : maskReference(), vae: vae(),
+        // The Qwen 2.1 encoder takes up to sixteen pictures: further references (a face beside a body) follow as image_3 and on.
+        ...(targetReference ? Object.fromEntries((settings.moreReferenceFiles || []).map((file, index) => [`images.image_${index + 3}`, workflow.add('LoadImage', { image: file }, `Desired content reference ${index + 2}`)()])) : {}) } : {}) });
   }
   // Core LatentUpscale assumes eight pixels per latent. Qwen Union uses
   // sixteen, so half the target pixel dimensions produce its exact grid.
