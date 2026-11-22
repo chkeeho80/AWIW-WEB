@@ -288,14 +288,18 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
   }
   async function generateMoss(environmentId, body, admission) {
     if (!plain(body) || body.generationMode !== 'whole-image') throw Object.assign(fail(400, 'Choose whole-image mode for MOSS editing.'), { code: 'invalid_generation_mode' });
-    if (['maskId', 'maskDataUrl', 'referenceSourceId', 'maskExpansion', 'feather', 'contextPadding', 'preparedId', 'promptPreparation'].some(key => body[key] !== undefined)
+    if (['maskId', 'maskDataUrl', 'maskExpansion', 'feather', 'contextPadding', 'preparedId', 'promptPreparation'].some(key => body[key] !== undefined)
       || body.structureGuide != null || body.controlStrength !== undefined && body.controlStrength !== 1)
-      throw Object.assign(fail(409, 'MOSS edit supports one whole source image without masks, extra references, region controls or prepared prompts.'), { code: 'moss_edit_scope_unsupported' });
+      throw Object.assign(fail(409, 'MOSS edit supports one whole source image and up to three references, without masks, region controls or prepared prompts.'), { code: 'moss_edit_scope_unsupported' });
+    const referenceIds = [body.referenceSourceId, ...(Array.isArray(body.moreReferenceSourceIds) ? body.moreReferenceSourceIds : [])].filter(id => id !== undefined && id !== null);
+    if (body.moreReferenceSourceIds !== undefined && !body.referenceSourceId || referenceIds.length > 3 || referenceIds.some(id => typeof id !== 'string' || !id))
+      throw Object.assign(fail(400, 'Give MOSS up to three reference images, the first as referenceSourceId.'), { code: 'invalid_reference' });
     if (!IMAGE_EDIT_OPERATIONS.includes(body.operation) || typeof body.replacementPrompt !== 'string' || !body.replacementPrompt.trim()
       || body.replacementPrompt.length > 8000 || body.scenePrompt !== undefined && body.scenePrompt !== '')
       throw Object.assign(fail(400, 'Provide the complete MOSS editing instruction without a separate scene prompt.'), { code: 'invalid_prompt' });
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const original = await assets.read(environmentId, body.sourceId, 'source');
+    const references = []; for (const id of referenceIds) references.push(await assets.read(environmentId, id, 'source'));
     const characterOutput = await ownedOutput(environmentId, body, admission, original);
     if (body.sourceDigest !== undefined && body.sourceDigest !== original.digest)
       throw Object.assign(fail(409, 'The saved editing source changed. Select the original image again.'), { code: 'source_changed' });
@@ -309,9 +313,12 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       width: original.width, height: original.height, mossSettings: body.mossSettings, seed, steps,
       filenamePrefix: `${characterOutput?.folder || GENERATION_OUTPUT_FOLDERS.edit}/MOSS-${randomUUID()}` };
     // Do not upload source bytes before the exact native contract is valid.
-    compileEditWorkflow({ ...options, sourceFile: 'awiw_edits/source.png' });
+    const placeholders = references.map((_, index) => index ? `awiw_edits/reference-${index + 1}.png` : 'awiw_edits/reference.png');
+    compileEditWorkflow({ ...options, sourceFile: 'awiw_edits/source.png', ...(placeholders.length ? { referenceFile: placeholders[0], moreReferenceFiles: placeholders.slice(1) } : {}) });
     const sourceFile = await upload(inspected.environment, original.buffer, binding);
-    const prepared = rememberSettings(compileEditWorkflow({ ...options, sourceFile }), { sourceId: original.id, sourceDigest: original.digest, ...(characterOutput ? { characterOutput } : {}) });
+    const referenceFiles = []; for (const row of references) referenceFiles.push(await upload(inspected.environment, row.buffer, binding));
+    const prepared = rememberSettings(compileEditWorkflow({ ...options, sourceFile, ...(referenceFiles.length ? { referenceFile: referenceFiles[0], moreReferenceFiles: referenceFiles.slice(1) } : {}) }), { sourceId: original.id, sourceDigest: original.digest,
+      ...(references.length ? { referenceSourceId: references[0].id, referenceDigest: references[0].digest, ...(references.length > 1 ? { moreReferenceSourceIds: references.slice(1).map(row => row.id) } : {}) } : {}), ...(characterOutput ? { characterOutput } : {}) });
     return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'edit', { generationMode: 'whole-image', engine: MOSS_EDIT_ENGINE,
       sourceId: original.id, sourceDigest: original.digest, resourceAssessment, ...(characterOutput ? { characterOutput } : {}) }, admission);
   }

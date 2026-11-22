@@ -283,9 +283,13 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
   }
   return { read, analyze, prepare, score, scoreImages, body: bodyCompare, backJudge, activityJobs, async activeCount() { return (await activityJobs()).length; }, async busy() { return (await activityJobs()).length > 0; },
     async handle({ method, path:route, query = {}, body = {} } = {}) {
-      if (!/^\/api\/character-studio\/face-similarity(?:\/(?:analyze|prepare|score|body|back-judge))?$/.test(route || '')) return null;
+      if (!/^\/api\/character-studio\/face-similarity(?:\/(?:analyze|prepare|score|score-images|body|back-judge))?$/.test(route || '')) return null;
       if (route.endsWith('/back-judge')) { if (method !== 'POST') throw fail(405, 'Use POST to judge back views.'); return { data:await backJudge(body) }; }
       if (route.endsWith('/body')) { if (method !== 'POST') throw fail(405, 'Use POST to compare body outlines.'); return { data:await bodyCompare(body) }; }
+      // Pictures not saved in the gallery (an engine trial, say), sent as data URLs: the same measure the canvas uses.
+      if (route.endsWith('/score-images')) { if (method !== 'POST') throw fail(405, 'Use POST to score pictures against a Character face.');
+        const images = (Array.isArray(body?.images) ? body.images : []).slice(0, 8).map(row => { const match = /^data:image\/(?:png|jpe?g|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(row?.dataUrl || '')); return match && typeof row.id === 'string' ? { id: row.id.slice(0, 80), buffer: Buffer.from(match[1], 'base64') } : null; }).filter(Boolean);
+        return { data:await scoreImages({ characterId: body?.characterId, images }) }; }
       if (route.endsWith('/score')) { if (method !== 'POST') throw fail(405, 'Use POST to score pictures against a Character face.'); return { data:await score(body) }; }
       if (route.endsWith('/prepare')) { if (method !== 'POST') throw fail(405, 'Use POST to prepare face comparison.'); input(query instanceof URLSearchParams ? Object.fromEntries(query) : query, []); return { data:await prepare(body) }; }
       if (route.endsWith('/analyze')) { if (method !== 'POST') throw fail(405, 'Use POST to compare Character faces.'); input(query instanceof URLSearchParams ? Object.fromEntries(query) : query, []); return { data:await analyze(body) }; }

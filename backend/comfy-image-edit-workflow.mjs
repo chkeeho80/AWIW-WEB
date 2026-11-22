@@ -238,7 +238,7 @@ function mossEditCapability(schemas, snapshot) {
     if (missing.length) throw Object.assign(fail('editing_unavailable', `Update ComfyUI to provide ${missing.join(', ')}.`), { reasonCode: 'moss_update_required' });
     const components = mossEditComponents(schemas, snapshot);
     return { available: true, reason: '', recipeId: MOSS_EDIT_RECIPE, modelBundleId: 'moss-image-sft', editBundleId: 'moss-image-edit',
-      defaultSteps: 30, generationMode: 'whole-image', maskSupported: false, multiReferenceSupported: false, components };
+      defaultSteps: 30, generationMode: 'whole-image', maskSupported: false, multiReferenceSupported: true, maxReferences: 3, components };
   } catch (error) {
     return { available: false, reasonCode: error.reasonCode || 'moss_model_incompatible', reason: error.message, recipeId: MOSS_EDIT_RECIPE,
       modelBundleId: 'moss-image-sft', editBundleId: 'moss-image-edit', defaultSteps: 30, generationMode: 'whole-image', maskSupported: false, multiReferenceSupported: false };
@@ -372,9 +372,9 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   steps = engine === MOSS_EDIT_ENGINE ? 30 : engine === 'flux3-reference-edit' ? 16 : engine === 'native-inpaint' || operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
   const generationOptions = imageEditGenerationOptions({ engine, operation, generationMode, outputSize, loras, referenceFile, structureGuide, directorOpeningCompositionRequest });
   if (engine === MOSS_EDIT_ENGINE) {
-    if (cropFile || maskFile || crop || selectionBounds || referenceFile || structureGuide || guideFile || promptPreparation)
-      throw Object.assign(fail('moss_edit_scope_unsupported', 'MOSS editing supports one whole source image, without masks, crop regions, structure guides or extra references.'), { statusCode: 409 });
-    return compileMossEditWorkflow({ schemas, snapshot, sourceFile, operation, replacementPrompt, scenePrompt, generationMode,
+    if (cropFile || maskFile || crop || selectionBounds || structureGuide || guideFile || promptPreparation)
+      throw Object.assign(fail('moss_edit_scope_unsupported', 'MOSS editing supports one whole source image and up to three reference images, without masks, crop regions or structure guides.'), { statusCode: 409 });
+    return compileMossEditWorkflow({ schemas, snapshot, sourceFile, referenceFiles: [referenceFile, ...moreReferenceFiles].filter(Boolean), operation, replacementPrompt, scenePrompt, generationMode,
       width, height, mossSettings, seed, steps, filenamePrefix });
   }
   if (!['reference-edit', 'native-inpaint', 'flux3-reference-edit'].includes(engine)) throw fail('invalid_engine', 'Choose Reference edit, Fun Union or FLUX.3 reference edit.');
@@ -520,7 +520,9 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   return workflow.finish();
 }
 
-export function compileMossEditWorkflow({ schemas, snapshot, sourceFile, operation = 'modify', replacementPrompt,
+// MOSS takes one to four pictures (its own README): the source is image 1, each reference after it is image 2, 3, 4,
+// and the instruction names them by that order ("the person in image 2").
+export function compileMossEditWorkflow({ schemas, snapshot, sourceFile, referenceFiles = [], operation = 'modify', replacementPrompt,
   scenePrompt = '', generationMode = 'whole-image', width, height, mossSettings, seed, steps = 30, filenamePrefix } = {}) {
   if (generationMode !== 'whole-image') throw fail('invalid_generation_mode', 'MOSS editing requires whole-image mode. Masked editing is not supported.');
   if (!IMAGE_EDIT_OPERATIONS.includes(operation)) throw fail('invalid_operation', 'Choose Modify, Add, Remove or Replace.');
@@ -532,6 +534,9 @@ export function compileMossEditWorkflow({ schemas, snapshot, sourceFile, operati
     throw fail('invalid_generation', 'Use a valid seed and between 1 and 100 editing steps.');
   const capability = mossEditCapability(schemas, snapshot);
   if (!capability.available) throw Object.assign(fail('editing_unavailable', capability.reason), { statusCode: 409 });
+  if (!Array.isArray(referenceFiles) || referenceFiles.length > 3) throw Object.assign(fail('moss_edit_scope_unsupported', 'MOSS editing takes up to three reference images after the source.'), { statusCode: 409 });
+  if (referenceFiles.length) { try { expandAutogrowInputs('images', definitionsOf(schemas.TextEncodeMOSSImageEdit).images, referenceFiles.map((_, index) => `images.image_${index + 1}`).concat('images.image_0')); }
+    catch { throw Object.assign(fail('editing_unavailable', 'Update ComfyUI to give MOSS-Image Edit more than one picture.'), { statusCode: 409 }); } }
   const components = capability.components;
   const pins = { modelName: components.model, clipName: components.clip, vaeName: components.vae,
     editLora: components.lora, loraStrength: 1, cfg: 4, shift: 5 };
@@ -544,10 +549,11 @@ export function compileMossEditWorkflow({ schemas, snapshot, sourceFile, operati
   const samplingSize = aligned(Math.sqrt(1024 * 1024 / (width * height)));
   const settings = { generationMode: 'whole-image', engine: MOSS_EDIT_ENGINE, modelBundleId: 'moss-image-sft', editBundleId: 'moss-image-edit',
     ...pins, mossSettings: pins, sourceFile: relativePath(sourceFile, 'Source image'), operation, replacementPrompt, scenePrompt: '',
-    width, height, referenceSize, samplingSize, conditioning: 'moss-image-edit-single-reference',
+    width, height, referenceSize, samplingSize, conditioning: referenceFiles.length ? 'moss-image-edit-multi-reference' : 'moss-image-edit-single-reference',
+    ...(referenceFiles.length ? { referenceFiles: referenceFiles.map((file, index) => relativePath(file, `Reference image ${index + 2}`)) } : {}),
     sampling: { cfg: 4, shift: 5, sampler: 'euler', scheduler: 'normal', denoise: 1, editFormat: 'Moss-Image-Edit',
       referenceMaxEdge: 512, outputMegapixels: 1, slg: { singleLayers: '22', doubleLayers: '', startPercent: 0, endPercent: 1 } },
-    maskSupported: false, multiReferenceSupported: false, seed, steps, filenamePrefix: relativePath(filenamePrefix, 'Output prefix') };
+    maskSupported: false, multiReferenceSupported: true, seed, steps, filenamePrefix: relativePath(filenamePrefix, 'Output prefix') };
   const workflow = workflowBuilder(schemas, { name: 'MOSS whole-image instruction edit', recipeId: MOSS_EDIT_RECIPE, settings, kind: 'image-edit' });
   const source = workflow.add('LoadImage', { image: settings.sourceFile }, 'Original image');
   const reference = workflow.add('ImageScale', { image: source(), upscale_method: 'lanczos', ...referenceSize, crop: 'disabled' }, 'MOSS source reference (up to 512px)');
@@ -557,8 +563,11 @@ export function compileMossEditWorkflow({ schemas, snapshot, sourceFile, operati
   const adapted = workflow.add('LoraLoaderModelOnly', { model: model(), lora_name: components.lora, strength_model: 1 }, 'MOSS Image Edit LoRA');
   const shifted = workflow.add('ModelSamplingAuraFlow', { model: adapted(), shift: 5 });
   const guided = workflow.add('SkipLayerGuidanceDiTSimple', { model: shifted(), single_layers: '22', double_layers: '', start_percent: 0, end_percent: 1 });
+  // Each reference picture at the same long edge (512) as the source, its own shape kept.
+  const others = (settings.referenceFiles || []).map((file, index) => { const loaded = workflow.add('LoadImage', { image: file }, `Reference image ${index + 2}`);
+    return workflow.add('ImageScaleToMaxDimension', { image: loaded(), upscale_method: 'lanczos', largest_size: 512 }, `MOSS reference ${index + 2} (up to 512px)`); });
   const condition = prompt => workflow.add('TextEncodeMOSSImageEdit', { clip: clip(), prompt, vae: vae(), edit_format: 'Moss-Image-Edit',
-    'images.image_0': reference(), image_strength: 1 });
+    'images.image_0': reference(), ...Object.fromEntries(others.map((node, index) => [`images.image_${index + 1}`, node()])), image_strength: 1 });
   const positive = condition(replacementPrompt), negative = condition('');
   const latent = workflow.add('EmptyFlux2LatentImage', { ...samplingSize, batch_size: 1 });
   const sampled = workflow.add('KSampler', { model: guided(), seed, steps, cfg: 4, sampler_name: 'euler', scheduler: 'normal',
