@@ -6,6 +6,7 @@
 import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { cameraPrompt } from './director-sets-prompt.mjs';
 
 const ID = /^[A-Za-z0-9_-]{8,80}$/, KEY = /^[A-Za-z0-9_-]{1,40}$/;
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -53,13 +54,13 @@ export function cleanSet(input = {}, was = {}) {
   const furniture = keyed(value.furniture, SET_LIMITS.furniture, row => { const type = FURNITURE_TYPES[row.type] ? row.type : 'boxes', kind = FURNITURE_TYPES[type];
     return { type, name: words(row.name, 40).trim() || kind.name, rect: rect(row.rect), h: metres(row.h ?? kind.h, 0, 3), ...(FACES.includes(row.face) ? { face: row.face } : {}),
       ...(kind.round || row.round === true ? { round: true } : {}), ...(kind.hangs ? { y: metres(row.y ?? 1.6, .5, 3), size: metres(row.size ?? .45, .1, 1.5) } : {}),
-      ...(type === 'counter' && row.shelves === true ? { shelves: true } : {}), ...(row.nolabel === true ? { nolabel: true } : {}), ...(words(row.label, 20).trim() ? { label: words(row.label, 20).trim() } : {}) }; });
+      ...(type === 'counter' && row.shelves === true ? { shelves: true } : {}), ...(words(row.prop, 40).trim() ? { prop: words(row.prop, 40).trim() } : {}), ...(row.nolabel === true ? { nolabel: true } : {}), ...(words(row.label, 20).trim() ? { label: words(row.label, 20).trim() } : {}) }; });
   const decor = keyed(value.decor, SET_LIMITS.decor, row => ({ type: DECOR_TYPES.includes(row.type) ? row.type : 'frames', wall: row.wall === 'z' ? 'z' : 'x', at: metres(row.at), side: Number(row.side) < 0 ? -1 : 1,
     ...(row.from !== undefined ? { from: metres(row.from), to: metres(row.to) } : {}), ...(row.z !== undefined ? { z: metres(row.z) } : {}),
     y: Array.isArray(row.y) ? [metres(row.y[0], 0, 3), metres(row.y[1], 0, 3)] : metres(row.y, 0, 3, 1.5) }));
   const usedCams = new Set(); const cameras = (Array.isArray(value.cameras) ? value.cameras : []).filter(plain).slice(0, SET_LIMITS.cameras).map(row => {
     let id = Number.isInteger(row.id) && row.id > 0 && row.id < 1000 && !usedCams.has(row.id) ? row.id : 0; if (!id) { id = 1; while (usedCams.has(id)) id++; } usedCams.add(id);
-    return { id, name: words(row.name, 60).trim(), at: point(row.at), look: point(row.look), fov: metres(row.fov, 30, 110, 70), ...(row.height !== undefined ? { height: metres(row.height, .3, 2.4) } : {}), for: words(row.for, 200).trim() }; });
+    return { id, name: words(row.name, 60).trim(), at: point(row.at), look: point(row.look), fov: metres(row.fov, 30, 110, 70), ...(row.height !== undefined ? { height: metres(row.height, .3, 2.4) } : {}), for: words(row.for, 200).trim(), ...(words(row.note, 600).trim() ? { note: words(row.note, 600).trim() } : {}) }; });
   const props = keyed(value.props, SET_LIMITS.props, row => ({ name: words(row.name, 40).trim(), text: words(row.text, 400).trim() })).filter(row => row.name || row.text);
   const neighbor = (Array.isArray(value.walls?.neighbor) ? value.walls.neighbor : []).slice(0, 12).map(segment);
   return { name: words(value.name ?? was.name, 80).trim() || '새 세트', about: words(value.about ?? was.about, 600).trim(), units: 'm', ceiling: metres(value.ceiling ?? was.ceiling ?? 2.4, 2, 4, 2.4),
@@ -127,7 +128,15 @@ export async function createDirectorSets({ directory }) {
   const openShot = async (id, cameraId) => { const set = owned(id); if (!set.shots?.[cameraId]) throw fail(404, 'No picture was taken from this spot yet.');
     return { handle: await open(join(shotRoot, id, `cam${cameraId}.png`), 'r'), mime: 'image/png', cacheKey: `${id}-${cameraId}-${set.shots[cameraId].at}` }; };
 
+  const shotBytes = (id, cameraId) => { const set = owned(id); if (!set.shots?.[cameraId]) throw fail(409, `Take the rough picture of spot ${cameraId} first.`, 'no_shot');
+    if (set.shots[cameraId].revision < set.revision) throw fail(409, `The rough picture of spot ${cameraId} is older than the plan. Take it again first.`, 'old_shot');
+    return readFile(join(shotRoot, id, `cam${cameraId}.png`)); };
+  // What the painting of a spot is: the canvas it is made on, its cards and the plan revision its rough picture was taken at.
+  const notePaint = (id, change) => serial(async () => { const set = owned(id), next = { ...set, paint: { ...(set.paint || {}) } }; change(next); await write(root, next); sets.set(id, next); return next; });
+  const prompts = set => Object.fromEntries(set.cameras.map(camera => [camera.id, cameraPrompt(set, camera, { fromReference: camera.id !== set.hero })]));
+
   async function handle({ method, path, body = {} }) {
+    const words_ = path.match(/^\/api\/canvas\/sets\/([A-Za-z0-9_-]+)\/prompts$/); if (words_) { if (method !== 'GET') throw fail(405, 'Use GET.'); return { data: { prompts: prompts(owned(words_[1])) } }; }
     const shot = path.match(/^\/api\/canvas\/sets\/([A-Za-z0-9_-]+)\/shots\/([0-9]{1,3})$/);
     if (shot) { const cameraId = Number(shot[2]); if (['GET', 'HEAD'].includes(method)) return { file: await openShot(shot[1], cameraId) }; if (method === 'POST') return { data: await keepShot(shot[1], cameraId, body) }; throw fail(405, 'Use GET or POST.'); }
     const match = path.match(/^\/api\/canvas\/sets(?:\/([A-Za-z0-9_-]+))?$/); if (!match) return null;
@@ -139,5 +148,5 @@ export async function createDirectorSets({ directory }) {
     if (id && method === 'DELETE') return { data: await remove(id) };
     throw fail(405, 'This is not something a set does.');
   }
-  return { handle, get: id => owned(id), list: () => [...sets.values()].map(summary) };
+  return { handle, get: id => owned(id), list: () => [...sets.values()].map(summary), shotBytes, notePaint, prompts };
 }

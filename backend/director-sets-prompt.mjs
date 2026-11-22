@@ -1,0 +1,69 @@
+// Sets: the words a camera spot's real picture is painted from, written from the plan. What the camera sees (every piece
+// whose middle falls inside its angle of view and is not behind a wall), where (left, middle, right; near or far), and
+// what each thing looks like — the set's own line for it when it has one, so a thing looks the same from every spot —
+// then how the set is dressed. A spot painted after the reference spot is also told to take the look of things from it.
+import { FURNITURE_TYPES } from './director-sets.mjs';
+
+// What each kind is, in the painter's words, when the set says nothing of its own about it.
+export const TYPE_WORDS = {
+  sofa: 'a sofa', armchair: 'an armchair', 'tv-unit': 'a TV on the wall above a low TV cabinet', 'coffee-table': 'a round coffee table', bookshelf: 'a tall open bookshelf filled with books of many sizes and colours',
+  'floor-lamp': 'a floor lamp with a fabric shade', plant: 'a tall plant in a pot', pouf: 'a round pouf', rug: 'a rug', 'dining-round': 'a round dining table with chairs', pendant: 'a pendant lamp',
+  hutch: 'a dresser with open shelves of plates and cups', fridge: 'a fridge', counter: 'kitchen cabinets with a worktop', cart: 'a small kitchen island cart with stools', 'shoe-cabinet': 'a low shoe cabinet',
+  bench: 'a small bench', bed: 'a bed', nightstand: 'a nightstand with a table lamp', wardrobe: 'a wardrobe', vanity: 'a washbasin on a vanity with a mirror', shower: 'a glass shower', boxes: 'a stack of moving boxes', washer: 'a washing machine and a drying rack',
+};
+const DECOR_WORDS = { frames: 'a few small framed prints', shelf: 'a small wall shelf with books and a trailing plant', sconce: 'a small wall lamp', clock: 'a round wall clock', mirror: 'a round mirror' };
+export const LEAD = 'Turn this rough 3D layout render into a real photograph of a lived-in home, keeping its layout exactly: the same camera position, height and lens, the same perspective, the same walls, doors, openings and windows, and every piece of furniture, lamp and object in the same place, size and shape. Plain wall areas stay walls: no added doors, windows or openings, and nothing is duplicated.';
+export const FROM_REFERENCE = 'The second picture is another photograph of this same home, taken from a different place: everything that appears in both must look exactly the same as in that photograph, with the same colours, materials and shapes. Take only the look of things from it; where things are, the camera and the composition come only from the first picture.';
+const TAIL = 'A natural interior photograph, believable and not staged. No people, no text, no letters, no logos.';
+
+const squash = value => String(value || '').replace(/\s+/g, '');
+// The set's own line for a thing: the one it is tied to, else the one named exactly like it, else the longest name it starts with.
+export function propFor(set, name, tied) {
+  const props = set.props || [], key = squash(name);
+  if (tied) { const hit = props.find(row => row.name === tied); if (hit) return hit; }
+  return props.find(row => squash(row.name) === key) || props.filter(row => row.name && key.startsWith(squash(row.name))).sort((a, b) => b.name.length - a.name.length)[0] || null;
+}
+
+// The walls a line of sight cannot pass: every room edge, less its open openings.
+function blockers(set) { const out = [];
+  for (const room of set.rooms) { const [x, z, w, d] = room.rect; for (const e of [[x, z, x + w, z], [x, z + d, x + w, z + d], [x, z, x, z + d], [x + w, z, x + w, z + d]]) out.push(e); }
+  const holes = set.openings.filter(row => row.kind === 'open').map(row => row.wall);
+  return out.flatMap(e => { const vertical = e[0] === e[2]; let parts = [[vertical ? e[1] : e[0], vertical ? e[3] : e[2]]];
+    for (const h of holes) { if (vertical !== (h[0] === h[2]) || (vertical ? Math.abs(h[0] - e[0]) : Math.abs(h[1] - e[1])) > .01) continue; const lo = vertical ? Math.min(h[1], h[3]) : Math.min(h[0], h[2]), hi = vertical ? Math.max(h[1], h[3]) : Math.max(h[0], h[2]);
+      parts = parts.flatMap(([a, b]) => b <= lo || a >= hi ? [[a, b]] : [[a, lo], [hi, b]].filter(([p, q]) => q - p > .02)); }
+    return parts.map(([a, b]) => vertical ? [e[0], a, e[0], b] : [a, e[1], b, e[1]]); }); }
+const crosses = (p, q, [a, b, c, d]) => { const r = [q[0] - p[0], q[1] - p[1]], s = [c - a, d - b], den = r[0] * s[1] - r[1] * s[0]; if (Math.abs(den) < 1e-9) return false;
+  const t = ((a - p[0]) * s[1] - (b - p[1]) * s[0]) / den, u = ((a - p[0]) * r[1] - (b - p[1]) * r[0]) / den; return t > .02 && t < .98 && u > .001 && u < .999; };
+
+// Where a point is for a camera: its angle from the line of sight (negative is left) and its distance; null when out of view.
+export function seen(camera, point, walls, margin = 6) {
+  const dx = camera.look[0] - camera.at[0], dz = camera.look[1] - camera.at[1], vx = point[0] - camera.at[0], vz = point[1] - camera.at[1], dist = Math.hypot(vx, vz);
+  if (dist < .3) return null; const angle = Math.atan2(dx * vz - dz * vx, dx * vx + dz * vz) * 180 / Math.PI;
+  if (Math.abs(angle) > (camera.fov || 70) / 2 + margin) return null;
+  if (walls.some(wall => crosses(camera.at, point, wall))) return null;
+  return { angle, dist };
+}
+const placeWords = ({ angle, dist }, fov) => `${angle < -fov / 6 ? 'On the left' : angle > fov / 6 ? 'On the right' : 'In the middle'}${dist < 2 ? ', close to the camera' : dist > 5.5 ? ', far away' : ''}`;
+
+export function cameraPrompt(set, camera, { fromReference = false } = {}) {
+  const walls = blockers(set), fov = camera.fov || 70, found = [];
+  for (const row of set.furniture) { const [x, z, w, d] = row.rect, corners = [[x + w / 2, z + d / 2], [x + .1, z + .1], [x + w - .1, z + .1], [x + .1, z + d - .1], [x + w - .1, z + d - .1]];
+    const view = corners.map(point => seen(camera, point, walls)).find(Boolean); if (!view) continue;
+    const prop = propFor(set, row.name, row.prop), kind = FURNITURE_TYPES[row.type] || {};
+    found.push({ view, text: prop?.text || TYPE_WORDS[row.type] || row.name, key: prop ? 'p:' + prop.name : 'f:' + row.id, low: kind.flat }); }
+  for (const w of set.windows) { const mid = [(w.wall[0] + w.wall[2]) / 2, (w.wall[1] + w.wall[3]) / 2], view = seen(camera, mid, walls.filter(wall => !onWall(wall, w.wall)));
+    if (view) { const curtains = w.curtains ? propFor(set, '커튼')?.text || 'curtains' : ''; found.push({ view, text: `a window${w.sill > .5 ? '' : ' down to the floor'} showing the outside${curtains ? ', with ' + curtains : ''}`, key: 'w:' + w.id }); } }
+  for (const o of set.openings.filter(row => row.kind !== 'open')) { const mid = [(o.wall[0] + o.wall[2]) / 2, (o.wall[1] + o.wall[3]) / 2], view = seen(camera, mid, walls.filter(wall => !onWall(wall, o.wall)));
+    if (view) { const prop = propFor(set, o.name), lock = o.between?.includes('out'); found.push({ view, text: prop?.text || (o.kind === 'slide' ? 'a frosted-glass sliding door' : lock ? 'the front door with a digital door lock' : 'a closed wooden door'), key: 'o:' + o.id }); } }
+  for (const dc of set.decor || []) { const mid = dc.from !== undefined ? (dc.from + dc.to) / 2 : dc.z ?? 0, at = dc.wall === 'x' ? [dc.at + (dc.side || 1) * .1, mid] : [mid, dc.at + (dc.side || 1) * .1], view = seen(camera, at, walls);
+    if (view) found.push({ view, text: DECOR_WORDS[dc.type] + ' on the wall', key: 'd:' + dc.id }); }
+  // One line per thing (a thing in two pieces, like a kitchen in two runs, is named once, where it is nearest the middle).
+  const once = new Map(); for (const row of found) { const had = once.get(row.key); if (!had || Math.abs(row.view.angle) < Math.abs(had.view.angle)) once.set(row.key, row); }
+  const rows = [...once.values()].sort((a, b) => a.view.angle - b.view.angle);
+  const lines = rows.map(row => `${placeWords(row.view, fov)}: ${row.text}.`);
+  const spot = camera.name ? ` (${camera.name})` : '';
+  return [LEAD, `In this picture${spot}: ${lines.join(' ') || 'an empty corner of the room.'}`, camera.note ? camera.note : '', set.style ? 'Style and mood: ' + set.style : '', TAIL, fromReference ? FROM_REFERENCE : ''].filter(Boolean).join(' ');
+}
+const onWall = (wall, seg) => { const vertical = wall[0] === wall[2]; if (vertical !== (seg[0] === seg[2])) return false;
+  if (vertical) return Math.abs(wall[0] - seg[0]) < .01 && Math.min(seg[1], seg[3]) >= Math.min(wall[1], wall[3]) - .01 && Math.max(seg[1], seg[3]) <= Math.max(wall[1], wall[3]) + .01;
+  return Math.abs(wall[1] - seg[1]) < .01 && Math.min(seg[0], seg[2]) >= Math.min(wall[0], wall[2]) - .01 && Math.max(seg[0], seg[2]) <= Math.max(wall[0], wall[2]) + .01; };

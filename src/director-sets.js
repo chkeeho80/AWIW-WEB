@@ -31,7 +31,8 @@ const I = {
 export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => {}, fetcher = (...args) => fetch(...args) } = {}) {
   const esc = escapeHtml;
   let host = null, controller = null, epoch = 0, saveTimer = null, saving = null, again = false, drag = null, model = null, modelRevision = -1;
-  const s = { items: [], types: {}, set: null, sel: null, view: 'plan', status: 'saved', error: '', loading: true, adding: false, menu: '', camera: 0, shooting: false, showAccepted: false };
+  const s = { items: [], types: {}, set: null, sel: null, view: 'plan', status: 'saved', error: '', loading: true, adding: false, menu: '', camera: 0, shooting: false, showAccepted: false, paint: {}, prompts: {}, boardId: null, painting: false };
+  let paintTimer = null;
   const request = async (path, body, method) => {
     const response = await fetcher(path, { signal: controller?.signal, method: method || (body === undefined ? 'GET' : 'POST'), headers: { 'x-awiw-request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = await response.json().catch(() => ({}));
@@ -47,7 +48,7 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
   async function load() {
     const mine = ++epoch; s.error = '';
     try { const id = setId();
-      if (id) { const set = await request('/api/canvas/sets/' + encodeURIComponent(id)); if (mine !== epoch) return; take(set); if (!set.cameras.some(row => row.id === s.camera)) s.camera = set.hero || set.cameras[0]?.id || 0; }
+      if (id) { const set = await request('/api/canvas/sets/' + encodeURIComponent(id)); if (mine !== epoch) return; take(set); if (!set.cameras.some(row => row.id === s.camera)) s.camera = set.hero || set.cameras[0]?.id || 0; void loadPaint(); }
       else { s.set = null; s.sel = null; const data = await request('/api/canvas/sets'); if (mine !== epoch) return; s.items = data.items || []; s.types = data.types || s.types; } }
     catch (error) { if (mine === epoch) s.error = error.message || tr('error'); }
     if (mine === epoch) { s.loading = false; paint(); }
@@ -64,7 +65,7 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
     saving = request('/api/canvas/sets/' + encodeURIComponent(id), { revision: s.set.revision, set: payload() });
     try { const kept = await saving; if (s.set?.id === id) { Object.assign(s.set, { revision: kept.revision, checks: kept.checks, shots: kept.shots, types: kept.types }); s.status = again ? 'unsaved' : 'saved'; } }
     catch (error) { if (error.code === 'stale') { toast(tr('stale')); again = false; saving = null; void load(); return; } s.status = 'unsaved'; report(error); }
-    saving = null; paintStatus(); paintChecks(); if (s.sel) paintPlan();
+    saving = null; paintStatus(); paintChecks(); if (s.sel) paintPlan(); void request(`/api/canvas/sets/${encodeURIComponent(id)}/prompts`).then(words => { s.prompts = words.prompts || {}; const box = host?.querySelector('.dz-prompt p'); if (box) box.textContent = s.prompts[s.camera] || ''; }).catch(() => {});
     if (again) { again = false; void save(); } }
 
   // --- what is where -------------------------------------------------------
@@ -252,12 +253,38 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
     row.face = f; changed({ inspector: true }); }
 
   // --- the 3D model -------------------------------------------------------------
+  const paintState = id => s.paint[id] || { status: 'none' };
+  const paintWord = row => tr({ none: 'notPainted', queued: 'paintQueued', running: 'paintRunning', done: 'painted', failed: 'paintFailed' }[row.status] || 'notPainted');
   function modelPane() { const set = s.set; if (!set.cameras.length) return `<p class="ds-muted ds-pad">${esc(tr('noCameras'))}</p>`;
-    const camera = set.cameras.find(c => c.id === s.camera) || set.cameras[0];
-    return `<aside class="dz-cams">${set.cameras.map(c => { const shot = set.shots?.[c.id], old = shot && shot.revision < set.revision;
-      return `<button type="button" class="dz-cam${c.id === camera.id ? ' is-on' : ''}" data-cam="${c.id}"><span class="dz-cam-pic">${shot ? `<img src="/api/canvas/sets/${esc(set.id)}/shots/${c.id}?v=${esc(shot.at)}" alt="">` : ''}<b>${c.id}</b></span><span class="dz-cam-text"><strong>${esc(c.name || tr('camera', { n: c.id }))}</strong><span class="ds-small ${shot ? (old ? 'is-old' : 'is-ok') : 'ds-muted'}">${esc(shot ? (old ? tr('shotOld') : tr('shot')) : tr('noShot'))}</span></span></button>`; }).join('')}</aside>
-      <div class="dz-view"><div class="dz-view-head"><strong>${esc(camera.id + ' · ' + (camera.name || ''))}</strong><span class="ds-grow"></span><button type="button" class="ds-btn" data-act="shoot"${s.shooting ? ' disabled' : ''}>${esc(tr('shoot'))}</button><button type="button" class="ds-btn is-pri" data-act="shoot-all"${s.shooting ? ' disabled' : ''}>${esc(s.shooting ? tr('shooting') : tr('shootAll'))}</button></div>
-        <div class="dz-canvas" data-canvas></div><p class="ds-muted ds-small">${esc(tr('modelHint'))}</p></div>`; }
+    const camera = set.cameras.find(c => c.id === s.camera) || set.cameras[0], here = paintState(camera.id), hero = paintState(set.hero), isHero = camera.id === set.hero;
+    const busy = row => ['queued', 'running'].includes(row.status), rest = set.cameras.filter(c => c.id !== set.hero);
+    return `<aside class="dz-cams">${set.cameras.map(c => { const shot = set.shots?.[c.id], old = shot && shot.revision < set.revision, painted = paintState(c.id);
+      return `<button type="button" class="dz-cam${c.id === camera.id ? ' is-on' : ''}" data-cam="${c.id}"><span class="dz-cam-pic">${painted.url ? `<img src="${esc(painted.url)}" alt="">` : shot ? `<img src="/api/canvas/sets/${esc(set.id)}/shots/${c.id}?v=${esc(shot.at)}" alt="">` : ''}<b>${c.id}</b></span>
+        <span class="dz-cam-text"><strong>${esc(c.name || tr('camera', { n: c.id }))}${c.id === set.hero ? ` <em class="dz-hero">${esc(tr('heroBadge'))}</em>` : ''}</strong>
+        <span class="ds-small ${shot ? (old ? 'is-old' : 'is-ok') : 'ds-muted'}">${esc(shot ? (old ? tr('shotOld') : tr('shot')) : tr('noShot'))} · <span class="is-paint-${painted.status}">${esc(paintWord(painted))}</span></span></span></button>`; }).join('')}</aside>
+      <div class="dz-view"><div class="dz-view-head"><strong>${esc(camera.id + ' · ' + (camera.name || ''))}</strong>${isHero ? `<em class="dz-hero">${esc(tr('heroBadge'))}</em>` : ''}<span class="ds-grow"></span>
+        <button type="button" class="ds-btn" data-act="shoot"${s.shooting ? ' disabled' : ''}>${esc(tr('shoot'))}</button><button type="button" class="ds-btn" data-act="shoot-all"${s.shooting ? ' disabled' : ''}>${esc(s.shooting ? tr('shooting') : tr('shootAll'))}</button></div>
+        <div class="dz-pair"><figure><figcaption>${esc(tr('roughLabel'))}</figcaption><div class="dz-canvas" data-canvas></div></figure>
+          <figure><figcaption>${esc(tr('paintedLabel'))}${here.status !== 'none' ? ` · <span class="is-paint-${here.status}">${esc(paintWord(here))}</span>` : ''}</figcaption><div class="dz-painted">${here.url ? `<img src="${esc(here.url)}" alt="">` : `<p class="ds-muted ds-small">${esc(here.error || (busy(here) ? tr('paintWait') : isHero ? tr('paintHeroHint') : hero.status === 'done' ? tr('paintSpotHint') : tr('heroFirst')))}</p>`}</div></figure></div>
+        <div class="dz-paint-row"><button type="button" class="ds-btn is-pri" data-act="paint"${s.painting || busy(here) || (!isHero && hero.status !== 'done') ? ' disabled' : ''}>${esc(isHero ? tr('paintHero') : tr('paintThis'))}</button>
+          <button type="button" class="ds-btn" data-act="paint-rest"${s.painting || hero.status !== 'done' || !rest.length ? ' disabled' : ''}>${esc(tr('paintRest', { n: rest.length }))}</button>
+          <span class="ds-grow"></span>${s.boardId ? `<button type="button" class="dz-link" data-act="open-canvas">${esc(tr('openCanvas'))}</button>` : ''}</div>
+        <label class="dz-field is-wide"><span>${esc(tr('note'))}</span><textarea name="cam-note" rows="2" maxlength="600" placeholder="${esc(tr('noteHint'))}">${esc(camera.note || '')}</textarea></label>
+        <details class="dz-prompt"><summary>${esc(tr('prompt'))}</summary><p>${esc(s.prompts[camera.id] || '')}</p></details>
+        <p class="ds-muted ds-small">${esc(tr('modelHint'))}</p></div>`; }
+  async function loadPaint() { if (!s.set) return; const id = s.set.id;
+    try { const [state, words] = await Promise.all([request(`/api/canvas/sets/${encodeURIComponent(id)}/paint`), request(`/api/canvas/sets/${encodeURIComponent(id)}/prompts`)]); if (s.set?.id !== id) return;
+      const before = JSON.stringify(s.paint); s.paint = state.spots || {}; s.boardId = state.boardId; s.prompts = words.prompts || {};
+      if (s.view === 'model' && before !== JSON.stringify(s.paint)) paintModelPane(); }
+    catch (error) { report(error); }
+    clearTimeout(paintTimer); if (Object.values(s.paint).some(row => ['queued', 'running'].includes(row.status))) paintTimer = setTimeout(loadPaint, 4000); }
+  function paintModelPane() { const pane = host?.querySelector('[data-model]'); if (!pane) return; pane.innerHTML = modelPane(); void paintModel(); }
+  async function paintSpots(ids) { if (s.painting) return; s.painting = true; paintModelPane();
+    try { if (s.status !== 'saved') { clearTimeout(saveTimer); await save(); }
+      const stale = ids.filter(id => !s.set.shots?.[id] || s.set.shots[id].revision < s.set.revision); if (stale.length) { s.painting = false; await shoot(stale); s.painting = true; }
+      await request(`/api/canvas/sets/${encodeURIComponent(s.set.id)}/paint`, { cameraIds: ids }); }
+    catch (error) { report(error); }
+    s.painting = false; await loadPaint(); paintModelPane(); }
   async function ensureModel() { if (model && modelRevision === s.set.revision && model.setId === s.set.id) return model;
     model?.dispose(); model = null; const { buildBlockout } = await import('./director-sets-3d.js');
     try { model = buildBlockout(s.set); model.setId = s.set.id; modelRevision = s.set.revision; } catch { model = null; throw new Error(tr('webgl')); }
@@ -301,11 +328,15 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
       if (act === 'remove-set') { if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.classList.add('is-bad'); return; } void request('/api/canvas/sets/' + encodeURIComponent(s.set.id), undefined, 'DELETE').then(() => { toast(tr('removed')); go(''); }).catch(report); }
       if (act === 'shoot') void shoot([s.camera || s.set.cameras[0]?.id]);
       if (act === 'shoot-all') void shoot(s.set.cameras.map(c => c.id));
+      if (act === 'open-canvas') { try { globalThis.localStorage?.setItem('awiw.director.canvas.v1', s.boardId); } catch { /* the canvas opens its last board */ } globalThis.location.hash = '#director/canvas'; }
+      if (act === 'paint') void paintSpots([s.camera || s.set.hero]);
+      if (act === 'paint-rest') void paintSpots(s.set.cameras.filter(c => c.id !== s.set.hero).map(c => c.id));
     }, options);
     host.addEventListener('submit', event => { const form = event.target.closest('[data-form="new"]'); if (!form) return; event.preventDefault(); const name = form.querySelector('[name="name"]').value.trim(); if (!name) return;
       void request('/api/canvas/sets', { name }).then(set => { s.adding = false; go(set.id); }).catch(report); }, options);
     host.addEventListener('input', event => { const input = event.target.closest('[data-inspector] input, [data-inspector] textarea'); if (input && input.type === 'number') edit(input); }, options);
     host.addEventListener('change', event => { const input = event.target.closest('[data-inspector] input, [data-inspector] select, [data-inspector] textarea'); if (input && input.type !== 'number') edit(input); else if (input) paintInspector(); }, options);
+    host.addEventListener('input', event => { if (event.target.name !== 'cam-note') return; const camera = s.set?.cameras.find(c => c.id === s.camera); if (!camera) return; camera.note = event.target.value; changed({ plan: false }); }, options);
     host.addEventListener('pointerdown', startDrag, options);
     globalThis.addEventListener('pointermove', moveDrag, options);
     globalThis.addEventListener('pointerup', endDrag, options);
@@ -317,6 +348,6 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
     globalThis.addEventListener('hashchange', () => { if (String(globalThis.location.hash).startsWith('#director/sets')) void load(); }, options);
     s.loading = true; paint(); void load();
   }
-  function unmount() { clearTimeout(saveTimer); if (s.set && s.status === 'unsaved') void save(); ++epoch; controller?.abort(); controller = null; model?.dispose(); model = null; host = null; }
+  function unmount() { clearTimeout(saveTimer); clearTimeout(paintTimer); if (s.set && s.status === 'unsaved') void save(); ++epoch; controller?.abort(); controller = null; model?.dispose(); model = null; host = null; }
   return { mount, unmount };
 }

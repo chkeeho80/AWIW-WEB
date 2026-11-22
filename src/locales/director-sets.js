@@ -21,6 +21,10 @@ registerMessages('directorSets', {
     shoot: 'Take the rough picture', shootAll: 'Take them all', shooting: 'Taking pictures…', shot: 'Taken', shotOld: 'Taken before the last change', noShot: 'Not taken yet',
     modelHint: 'The rough model of the plan, seen from a camera spot. Its pictures fix where everything is; the real pictures are painted over them.', noCameras: 'Put a camera spot on the plan first.', webgl: 'This browser cannot draw the 3D model.',
     noLabel: 'Hide its name on the plan', deleteHint: 'Delete',
+    roughLabel: 'Rough model', paintedLabel: 'Painted', heroBadge: 'Reference', notPainted: 'Not painted', paintQueued: 'Waiting to paint', paintRunning: 'Painting…', painted: 'Painted', paintFailed: 'Painting failed',
+    paintHero: 'Paint the reference spot', paintThis: 'Paint this spot', paintRest: 'Paint the other {n} spots', openCanvas: 'Open its canvas', paintWait: 'Being painted. It takes a minute or so.',
+    paintHeroHint: 'Paint this spot first: the other spots take the look of things from it.', paintSpotHint: 'Painted from its rough picture and the reference picture.', heroFirst: 'Paint the reference spot first.',
+    note: 'Add to this spot\'s words', noteHint: 'e.g. There is only one throw, over the sofa\'s left arm.', prompt: 'The words it is painted from (written from the plan)',
   },
   ko: {
     sets: '세트', count: '세트 {n}개', countOne: '세트 1개', loading: '세트를 여는 중…', error: '문제가 생겼어요. 다시 시도해 주세요.', backToList: '세트 목록으로',
@@ -42,5 +46,9 @@ registerMessages('directorSets', {
     shoot: '골조 사진 찍기', shootAll: '모두 찍기', shooting: '사진 찍는 중…', shot: '찍음', shotOld: '마지막 수정 전에 찍음', noShot: '아직 안 찍음',
     modelHint: '평면도를 그대로 세운 3D 골조를 카메라 자리에서 본 모습이에요. 이 사진이 모든 것의 위치를 정하고, 실제 사진은 그 위에 칠해요.', noCameras: '평면도에 카메라 자리를 먼저 놓아 주세요.', webgl: '이 브라우저는 3D 골조를 그리지 못해요.',
     noLabel: '평면도에서 이름 숨기기', deleteHint: '지우기',
+    roughLabel: '골조', paintedLabel: '실사', heroBadge: '기준', notPainted: '안 칠함', paintQueued: '칠할 차례 기다림', paintRunning: '칠하는 중…', painted: '칠함', paintFailed: '칠하지 못함',
+    paintHero: '기준 자리 칠하기', paintThis: '이 자리 칠하기', paintRest: '나머지 {n}자리 칠하기', openCanvas: '캔버스에서 열기', paintWait: '칠하는 중이에요. 1분쯤 걸려요.',
+    paintHeroHint: '이 자리를 먼저 칠해요. 나머지 자리는 이 사진을 보고 물건 모습을 맞춰요.', paintSpotHint: '골조 사진과 기준 사진을 함께 보고 칠해요.', heroFirst: '기준 자리를 먼저 칠해 주세요.',
+    note: '이 자리에 덧붙일 말', noteHint: '예: 숄은 하나뿐이고 소파 왼쪽 팔걸이에 걸려 있어요.', prompt: '칠할 때 쓰는 지시문 (평면도에서 자동으로 써요)',
   },
 });

@@ -2489,6 +2489,39 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       const started = await asks.start(board.id, { text, cardIds: [], preset: 'drama', options: { seconds: brief.seconds, ratio: brief.story.ratio, fromStory: true }, provider: ai.provider || 'claude', model: ai.model || '', reasoning: ai.reasoning || '' });
       return { status: 201, data: { boardId: board.id, ask: started.ask } }; }
     if (path === '/api/canvas/stories' || path.startsWith('/api/canvas/stories/')) { const out = await stories.handle({ method, path, body }); if (out) return out; }
+    // A set's spots painted into real pictures, on a canvas of the set's own: each spot's rough picture is a card, and the
+    // card painted from it is told what the spot sees (written from the plan). The reference spot is painted first; every
+    // other spot is painted with the reference picture wired in as well, so things look the same from everywhere.
+    const painting = path.match(/^\/api\/canvas\/sets\/([A-Za-z0-9_-]+)\/paint$/);
+    if (painting) { const setId = painting[1], set = sets.get(setId), heroEntry = set.paint?.[set.hero], boardOf = () => set.boardId && boards.has(set.boardId) ? owned(set.boardId) : null;
+      const picture = (board, cardId) => { const result = board?.results?.[cardId]; if (!result) return { status: 'none' };
+        const url = result.fileId ? `/api/canvas/boards/${board.id}/files/${result.fileId}` : result.promptId ? `/api/comfy/environments/${board.environmentId}/output?promptId=${encodeURIComponent(result.promptId)}&index=${result.index || 0}` : '';
+        return { status: result.status, ...(url && result.status === 'done' ? { url } : {}), ...(result.error ? { error: words(result.error?.message || result.error, 300) } : {}), at: result.at || result.startedAt || '' }; };
+      if (method === 'GET') { const board = boardOf(); return { data: { boardId: board?.id || null, spots: Object.fromEntries(Object.entries(set.paint || {}).map(([cameraId, entry]) => [cameraId, { ...picture(board, entry.paintCard), revision: entry.revision }])) } }; }
+      if (method !== 'POST') throw fail(405, 'Use GET or POST.');
+      const wanted = [...new Set((Array.isArray(body?.cameraIds) ? body.cameraIds : []).map(Number))].filter(id => set.cameras.some(camera => camera.id === id));
+      if (!wanted.length) throw fail(400, 'Choose the spots to paint.');
+      let board = boardOf();
+      const heroDone = board && heroEntry && board.results?.[heroEntry.paintCard]?.status === 'done';
+      if (wanted.some(id => id !== set.hero) && !heroDone && !wanted.includes(set.hero)) throw fail(409, 'Paint the reference spot first: the other spots are painted from it.', 'hero_first');
+      if (wanted.some(id => id !== set.hero) && !heroDone) throw fail(409, 'Paint the reference spot alone first and wait for it: the other spots are painted from it.', 'hero_first');
+      const bytes = Object.fromEntries(await Promise.all(wanted.map(async id => [id, await sets.shotBytes(setId, id)])));
+      if (!board) { const last = [...boards.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0], environmentId = ID.test(body?.environmentId || '') ? body.environmentId : last?.environmentId;
+        if (!environmentId) throw fail(409, 'Open the canvas once to choose where it makes pictures and videos.');
+        board = await create({ name: `[세트] ${set.name}`, environmentId, ...(last?.executionBinding ? { executionBinding: last.executionBinding } : {}) }); await sets.notePaint(setId, next => { next.boardId = board.id; }); }
+      const prompts = sets.prompts(sets.get(setId)), done = {};
+      for (const cameraId of wanted) { const camera = set.cameras.find(row => row.id === cameraId), entry = sets.get(setId).paint?.[cameraId], live = entry && owned(board.id).nodes.some(node => node.id === entry.paintCard);
+        const file = await keepFile(board.id, bytes[cameraId], 'image/png', `골조 ${cameraId}.png`), hero = cameraId === set.hero ? null : sets.get(setId).paint?.[set.hero]?.paintCard;
+        const title = `${cameraId} · ${camera.name || '자리'}`.slice(0, 100), x = ((cameraId - 1) % 4) * 420, y = Math.floor((cameraId - 1) / 4) * 640;
+        const ops = live ? [{ op: 'remove', id: entry.shotCard }, { op: 'add', ref: 'shot', kind: 'image', title: `골조 ${title}`, x, y, ratio: '16:9', fileId: file.fileId },
+            ...owned(board.id).wires.filter(wire => wire.to === entry.paintCard && wire.from !== entry.shotCard).map(wire => ({ op: 'unwire', from: wire.from, to: entry.paintCard })),
+            { op: 'wire', from: 'shot', to: entry.paintCard }, ...(hero ? [{ op: 'wire', from: hero, to: entry.paintCard }] : []), { op: 'set', id: entry.paintCard, fields: { prompt: prompts[cameraId] } }]
+          : [{ op: 'add', ref: 'shot', kind: 'image', title: `골조 ${title}`, x, y, ratio: '16:9', fileId: file.fileId }, { op: 'add', ref: 'paint', kind: 'image', title: `실사 ${title}`, x, y: y + 290, ratio: '16:9', prompt: prompts[cameraId] },
+            { op: 'wire', from: 'shot', to: 'paint' }, ...(hero ? [{ op: 'wire', from: hero, to: 'paint' }] : [])];
+        const applied = await apply(board.id, { revision: owned(board.id).revision, ops }), shotCard = applied.refs?.shot, paintCard = live ? entry.paintCard : applied.refs?.paint;
+        await run(board.id, { nodeId: paintCard, again: true });
+        await sets.notePaint(setId, next => { next.paint[cameraId] = { boardId: board.id, shotCard, paintCard, revision: next.shots[cameraId].revision, at: stamp() }; }); done[cameraId] = paintCard; }
+      return { status: 202, data: { boardId: board.id, painting: done } }; }
     if (path === '/api/canvas/sets' || path.startsWith('/api/canvas/sets/')) { const out = await sets.handle({ method, path, body }); if (out) return out; }
     // What was learned about the models: read, added to and taken from by hand as well.
     // Pictures not saved anywhere yet (frames taken from a video, say) held against a character's face: up to eight at a time.
