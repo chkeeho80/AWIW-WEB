@@ -211,6 +211,8 @@ export async function inspectProvider(provider, { command, cwd, signal } = {}) {
     const auth = await execute(spec, provider === 'codex' ? ['login', 'status'] : ['auth', 'status', '--json'], { cwd, signal, timeout: 15000 });
     base.authMode = parseAuth(provider, provider === 'codex' ? auth.stdout + '\n' + auth.stderr : auth.stdout, auth.code);
     base.authenticated = base.authMode === 'subscription';
+    if (base.authenticated && loginRefusedNow(provider)) { base.authenticated = false; base.authMode = 'none'; base.loginRefused = true;
+      base.message = 'The CLI still has a saved login, but its service refused the last request. Sign in to the original CLI again.'; return base; }
     base.message = base.authenticated ? 'Native CLI subscription login is connected.' : base.authMode === 'api'
       ? 'API or cloud authentication is disabled. Sign in to the original CLI with your subscription.'
       : 'Subscription login could not be verified. Sign in using the original CLI.';
@@ -473,7 +475,22 @@ async function codexReviewerOverrides(spec, { cwd, signal }) {
   return args;
 }
 
-export async function runProvider({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction, directorProfile, appProfile }) {
+// A login the CLI still reports as present, but which its service refused on a real request (an expired or revoked login):
+// the CLI's own status check only looks at the saved login, so it would go on saying "connected". Until the person signs in
+// again (the CLI rewrites its login file, or signs in from the app) or a request goes through, the provider is shown as not
+// signed in. Whoever caches the status is told at once.
+const refusedLogins = new Map(), refusalListeners = new Set();
+const LOGIN_FILES = { claude: ['.claude/.credentials.json'], codex: ['.codex/auth.json'] };
+const loginFileTimes = provider => Object.fromEntries((LOGIN_FILES[provider] || []).map(file => { try { return [file, fs.statSync(path.join(os.homedir(), file)).mtimeMs]; } catch { return [file, 0]; } }));
+export function onLoginRefused(listener) { refusalListeners.add(listener); return () => refusalListeners.delete(listener); }
+export function forgetRefusedLogin(provider) { refusedLogins.delete(provider); }
+function loginRefusedNow(provider) { const row = refusedLogins.get(provider); if (!row) return false;
+  const now = loginFileTimes(provider); if (Object.entries(now).some(([file, at]) => at > (row.files[file] || 0) + 1)) { refusedLogins.delete(provider); return false; } return true; }
+export async function runProvider(options) {
+  try { const result = await runProviderNow(options); if (refusedLogins.delete(options?.provider)) for (const listener of refusalListeners) listener(options.provider); return result; }
+  catch (err) { if (err?.code === 'AUTH_REQUIRED' && options?.provider) { refusedLogins.set(options.provider, { at: Date.now(), files: loginFileTimes(options.provider) }); for (const listener of refusalListeners) { try { listener(options.provider); } catch { /* a listener's own trouble */ } } } throw err; }
+}
+async function runProviderNow({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction, directorProfile, appProfile }) {
   checkProvider(provider);
   if (appProfile && (directorProfile || readOnly)) throw error('APP_MCP_CONFIGURATION', 'The ordinary AWIW connection cannot be attached to a Director or isolated reviewer run.');
   if (provider === 'grok' || provider === 'gemini') {

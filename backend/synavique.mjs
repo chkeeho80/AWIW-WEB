@@ -6,7 +6,7 @@ import { realpathSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { createSynaviqueStore, normalizeSettings, settingsFingerprint, synaviqueError, usesMainSession } from './synavique-store.mjs';
-import { inspectProvider, runProvider } from './synavique-providers.mjs';
+import { inspectProvider, runProvider, onLoginRefused, forgetRefusedLogin } from './synavique-providers.mjs';
 import { inspectModelCatalog } from './synavique-models.mjs';
 import { inspectProviderUsage } from './synavique-usage.mjs';
 import { discoverProjectCommands } from './synavique-commands.mjs';
@@ -697,6 +697,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   }
 
   const login = createSynaviqueLogin({ appRoot, isBusy: () => runs.size > 0 });
+  // A login refused on a real request (or working again) shows at once, not after the status caches run out.
+  const stopRefusals = onLoginRefused(() => { healthEpoch++; healthCache.clear(); catalogCache.clear(); });
   const service = {
     // Internal consumers share the same store; this method has no HTTP route.
     directorConversationStore() { return store; },
@@ -746,7 +748,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       if (loginRoute) {
         const settings = selectedRoom ? store.getRoom(selectedRoom).settings : store.getDefaults();
         if (method === 'GET') return {status:200,data:login.status(loginRoute[1])};
-        if (method === 'POST') { healthEpoch++;healthCache.clear(); return {status:202,data:await login.start(loginRoute[1], {command:settings.commands[loginRoute[1]]})}; }
+        if (method === 'POST') { forgetRefusedLogin(loginRoute[1]); healthEpoch++;healthCache.clear(); catalogCache.clear(); return {status:202,data:await login.start(loginRoute[1], {command:settings.commands[loginRoute[1]]})}; }
       }
       if (method === 'GET' && path === '/api/synavique/usage') {
         const roomId = query.get('roomId'), settings = roomId ? store.getRoom(roomId).settings : store.getDefaults();
@@ -913,7 +915,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     },
     async stop() {
       closed = true;
-      login.close();
+      login.close(); stopRefusals();
       catalogController.abort();
       usageController.abort();
       for (const run of runs.values()) run.controller.abort();
