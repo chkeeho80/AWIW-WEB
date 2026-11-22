@@ -1616,7 +1616,10 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     // A body put right is put right from the person's own reference (the view their picture was drawn from: their back for a back),
     // not from words alone: told in words to be "less muscular", a back came out the same twice.
     const bodyRef = touch => { if (!/\b(?:back|arms?|shoulders?|chest|torso|body|build|muscle\w*|abs|skin)\b|등|팔뚝|어깨|가슴|근육|피부|체형/i.test(String(touch || ''))) return null;
-      const person = people.find(row => row.characterId && row.pictures?.[0]?.assetId && String(touch).includes(row.name)) || people.find(row => row.characterId && row.pictures?.[0]?.assetId); return person ? { kind: 'image', assetId: person.pictures[0].assetId, key: person.pictures[0].assetId, body: person.name } : null; };
+      const person = people.find(row => row.characterId && String(touch).includes(row.name)) || people.find(row => row.characterId); if (!person) return null;
+      // (Their body picture from the side they are seen — the front body for a chest, the back for a back — not the portrait the face is taken from.)
+      const card = board.nodes.find(row => row.kind === 'character' && row.characterId === person.characterId), views = person.back ? ['back', 'fullbodyBack', 'bodyBack'] : ['front', 'fullbody', 'bodyFront'];
+      const picture = views.map(view => card?.pictures?.find(row => row.view === view)).find(row => row?.assetId) || person.pictures?.[0]; return picture?.assetId ? { kind: 'image', assetId: picture.assetId, key: picture.assetId, body: person.name } : null; };
     if (typeof job?.touch === 'string' && job.touch) { const taken = job?.touchFrom && board.results[job.touchFrom]?.status === 'done' ? board.results[job.touchFrom] : null;
       const base = taken ? { ...item(taken) } : request.pictures[0] || null;
       if (base) { const sharp = (await import('sharp')).default, bytes = base.buffer || (base.assetId ? await readAsset(base.assetId) : await bytesOf(live(), base)); if (!Buffer.isBuffer(bytes)) throw fail(409, 'The picture to put right could not be read.');
