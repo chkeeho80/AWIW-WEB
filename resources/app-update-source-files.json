@@ -2547,8 +2547,8 @@
     },
     {
       "path": "backend/director-stories.mjs",
-      "sha256": "4c2b83b0b242b69d2ca5abef0bcb8e902271caca991354eda79a726944aa8494",
-      "size": 11369,
+      "sha256": "601805340e41d54634c394493fda91b7e7016a56b1c594ef77651392a157abb9",
+      "size": 14677,
       "text": true
     },
     {
@@ -4797,7 +4797,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "ee5b85e4f07f5e66d0e89709c69821e3c07ecc7854bb5023a998185590feb19d",
+      "sha256": "6f7235cf97ab4319fd9f0db11fe6dca1e063b12917936198f61bc61d962b1376",
       "size": 821346,
       "text": false
     },
@@ -5288,9 +5288,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/director-stories-HQKO7D3L.js",
-      "sha256": "c14e45e1f93fc6eba91ebfdd4ddf3fd08d326ee655bc4a1be352666d3a0696c0",
-      "size": 37067,
+      "path": "public/app/chunks/director-stories-YMRC6FBQ.js",
+      "sha256": "e112ba9b99efc98a584695bfd38b0e7bc548deb4f722672c94ee444797c63e66",
+      "size": 40369,
       "text": false
     },
     {
@@ -5361,7 +5361,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "f73c7dfb6b855c9c95055f832e4117a0441bcdaef7d115122c93b43afc389ba1",
+      "sha256": "809cfad82290b21b96c1daad0cb187b5fb4e24e709d1a77631175b156058ce3b",
       "size": 88699,
       "text": false
     },
@@ -10797,14 +10797,14 @@
     },
     {
       "path": "src/director-stories.css",
-      "sha256": "8af1954022210f9427f3acfbff0566ee878552603b67c70e1a625c1a22b4e723",
-      "size": 21888,
+      "sha256": "71c364c420a68f2b21ba1dfcbe43a1697c9bee18d5d10beb50f56d831943e792",
+      "size": 23237,
       "text": true
     },
     {
       "path": "src/director-stories.js",
-      "sha256": "3093fa21cef8ea2d6b511982376789ee6180f1f83d386e52cb693216d4e83ebd",
-      "size": 37782,
+      "sha256": "5125822b31d8d49608d310dba8eb9af546775bca819196aa66babb275a655084",
+      "size": 41184,
       "text": true
     },
     {
@@ -11571,8 +11571,8 @@
     },
     {
       "path": "src/locales/director-stories.js",
-      "sha256": "a13a2b54ba15b5a28ebc0049adc91239d14967448e7d65095ec9ab14b5c51062",
-      "size": 8745,
+      "sha256": "b6e21f3ad1e8d6eb3a8cbf07b4e0df5503b203567be859f6636232795563a553",
+      "size": 9551,
       "text": true
     },
     {
