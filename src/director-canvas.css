@@ -726,9 +726,9 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-node.dc-character:not(.is-narrow) .dc-body, .dc-node.dc-character .dc-body { padding:6px 6px 0; }
 .dc-node.dc-character .dc-frame { border-radius:11px; overflow:hidden; }
 .dc-node.dc-character .dc-media { object-fit:cover; }
-.dc-name { position:absolute; z-index:2; left:0; right:0; bottom:0; height:auto; padding:28px 10px 9px; background:linear-gradient(180deg, transparent, rgb(0 0 0 / .62)); color:#fff; font-size:14px; font-weight:650; }
-.dc-name .dc-ico { color:rgb(255 255 255 / .8); }
-.dc-name .dc-size { color:rgb(255 255 255 / .7); }
+.dc-cname { position:absolute; z-index:2; left:0; right:0; bottom:0; height:auto; padding:28px 10px 9px; background:linear-gradient(180deg, transparent, rgb(0 0 0 / .62)); color:#fff; font-size:14px; font-weight:650; }
+.dc-cname .dc-ico { color:rgb(255 255 255 / .8); }
+.dc-cname .dc-size { color:rgb(255 255 255 / .7); }
 .dc-node.dc-character .dc-refs { gap:3px; margin:6px 0 0; }
 .dc-node.dc-character .dc-ref > button, .dc-node.dc-character .dc-ref-empty { border:0; border-radius:5px; box-shadow:inset 0 0 0 1px var(--dc-line); }
 .dc-node.dc-character .dc-cast-voice { margin:6px 0 0; padding:0; border-top:0; }
