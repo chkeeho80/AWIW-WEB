@@ -103,7 +103,7 @@ export async function createDirectorStories({ directory }) {
     if (Array.isArray(story.makeRules)) { for (const rule of story.makeRules) if (!common.rules.includes(rule)) { common.rules.push(rule); moved = true; } delete story.makeRules; }
     // Its three layers become its first devices (the kinds they were), and its scenes get room for their detail.
     if (!Array.isArray(story.kinds)) story.kinds = structuredClone(BASE_KINDS);
-    if (!Array.isArray(story.devices)) story.devices = cleanField('devices', (story.layers || []).filter(row => row?.title).map(row => ({ kind: row.key, title: row.title, points: row.items, planned: row.when, state: 'live' })), story);
+    if (!Array.isArray(story.devices)) story.devices = cleanField('devices', (story.layers || []).filter(row => row?.title).map(row => ({ kind: row.key, title: row.title, points: row.items, planned: row.when })), story);
     delete story.layers;
     story.episodes = cleanField('episodes', story.episodes || [], story); }
   if (moved) await saveCommon();
