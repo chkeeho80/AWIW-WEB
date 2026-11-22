@@ -568,7 +568,8 @@ export function compileMossEditWorkflow({ schemas, snapshot, sourceFile, referen
   const adapted = workflow.add('LoraLoaderModelOnly', { model: model(), lora_name: components.lora, strength_model: 1 }, 'MOSS Image Edit LoRA');
   const shifted = workflow.add('ModelSamplingAuraFlow', { model: adapted(), shift: 5 });
   const guided = workflow.add('SkipLayerGuidanceDiTSimple', { model: shifted(), single_layers: '22', double_layers: '', start_percent: 0, end_percent: 1 });
-  // Each reference picture comes already at most 1024 on its long edge (made so before upload), its own shape kept.
+  // Each reference picture comes already at most 512 on its long edge (made so before upload), its own shape kept: at 1024 two
+  // references stalled the run for minutes with the graphics memory full.
   const others = (settings.referenceFiles || []).map((file, index) => workflow.add('LoadImage', { image: file }, `Reference image ${index + 2} (up to 512px)`));
   const condition = prompt => workflow.add('TextEncodeMOSSImageEdit', { clip: clip(), prompt, vae: vae(), edit_format: 'Moss-Image-Edit',
     'images.image_0': reference(), ...Object.fromEntries(others.map((node, index) => [`images.image_${index + 1}`, node()])), image_strength: 1 });
