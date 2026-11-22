@@ -23,10 +23,12 @@ const STAGE_NAMES = { direction: /^(?:연출|Direction)$/, places: /^(?:장소|P
 // shows. One made before the picture it follows was made (or made again) shows a moment that is no longer there — the shot of
 // both stayed "checked" from before the first cut's picture existed. Returns that earlier picture, or null.
 export const BASE_PICTURES = /^(?:기본 그림|Base pictures)$/;
+// Where a base picture stands in the row: the first cut it starts (C1 → 1, C2a → 2.01); one that starts none comes last.
+export const baseOrder = (board, card) => { const cuts = (board.wires || []).filter(wire => wire.from === card.id).map(wire => (board.nodes || []).find(row => row.id === wire.to)).filter(row => row?.kind === 'video').map(row => /^\s*C(\d{1,3})([a-z]?)/i.exec(row.title || '')).filter(Boolean).map(match => Number(match[1]) + (match[2] ? (match[2].toLowerCase().charCodeAt(0) - 96) / 100 : 0)); return cuts.length ? Math.min(...cuts) : Infinity; };
 export function canvasBehind(board, node) {
   if (board?.preset?.id !== 'drama' || node?.kind !== 'image') return null; const base = (board.groups || []).find(group => BASE_PICTURES.test(group.name || ''));
   const live = id => { const value = board.results?.[id]; return value?.status === 'done' && !value.earlier ? value : null; }; if (!base?.nodeIds?.includes(node.id) || !live(node.id)) return null;
-  const order = card => { const cuts = (board.wires || []).filter(wire => wire.from === card.id).map(wire => (board.nodes || []).find(row => row.id === wire.to)).filter(row => row?.kind === 'video').map(row => /^\s*C(\d{1,3})([a-z]?)/i.exec(row.title || '')).filter(Boolean).map(match => Number(match[1]) + (match[2] ? (match[2].toLowerCase().charCodeAt(0) - 96) / 100 : 0)); return cuts.length ? Math.min(...cuts) : Infinity; };
+  const order = card => baseOrder(board, card);
   const mine = order(node), at = Date.parse(live(node.id).at || '') || 0;
   return base.nodeIds.map(id => (board.nodes || []).find(row => row.id === id)).filter(row => row && row.id !== node.id && row.kind === 'image' && live(row.id) && order(row) < mine && (Date.parse(live(row.id).at || '') || 0) > at).sort((a, b) => order(b) - order(a))[0] || null;
 }
@@ -373,6 +375,12 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // it, a person can become someone else — shorter hair, a fringe, another face — while the clothes stay right.
       const person = into(node.id).find(row => row?.kind === 'character' && row.pictures?.length);
       if (person && shownNow.length < 6) { const face = await shown(await quiet(() => readPicture(board, person), null), entry);
+        // A bare body is held against the person's own body reference, from the side it is seen (their back for a back): looked at only
+        // beside the portrait, a lean, defined man was judged "thin" and his back called wrong three times.
+        const bare = /\b(?:shirtless|bare[- ](?:back|chest|shoulders?|torso)|no top|topless|bath towel)\b/i.test(node.prompt || ''), from = node.facing?.[person.title] === 'back' ? ['back', 'fullbodyBack', 'bodyBack'] : ['front', 'fullbody', 'bodyFront'];
+        const bodyPic = bare ? from.map(view => person.pictures.find(row => row.view === view)).find(Boolean) : null;
+        if (bodyPic && shownNow.length < 5) { const body = await shown(await quiet(() => readPicture(board, { ...person, pictures: [bodyPic] }), null), entry);
+          if (body) { shownNow.push({ label: label(person) + ' body', ...body }); line += ` Image ${shownNow.length} = ${label(person)}'s own body reference (${bodyPic.view}): the build, shoulders, arms and skin in the picture must be THIS body — no bulkier, no leaner, no oil or sheen. Judge the body on this image, not on the portrait.`; } }
         if (face) { shownNow.push({ label: label(person), ...face }); line += ` Who is in it: Image ${shownNow.length} = ${label(person)} as their own picture shows them (the clothes there are only reference clothes).${person.wear ? ` What they wear in this work: ${person.wear.replace(/[.\s]+$/, '')} — hold every garment in the picture against these words for its length and outline, however small the person is in the frame and from whichever side they are seen; a garment of another length is a fault: make it again.` : ''} The person in the picture has to BE this person: the same face, and the same hair — its length, its cut, its colour, a fringe or none. Hair of another length or cut is another person: make it again.`; } }
       if (entry.againFor?.[key]) line += ` (Made again because ${entry.againFor[key].map(title => `"${title}"`).join(', ')} — what it goes on from — was made after it: say so in "say", and if the person asked not to make this card again, say plainly that it had to be and why.)`;
       if (entry.redone?.[key]) line += ` (Made again ${entry.redone[key]} time${entry.redone[key] > 1 ? 's' : ''} in this request already${entry.redone[key] >= REDO ? ': it cannot be made again now — if it is still off, mark it off in its check and STOP: make nothing further (not the next cut), and in "say" tell the person plainly what is still off and ask what to do — use it as it is, make it again, or tell the moment another way' : ''}.)`;
@@ -502,7 +510,16 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       const held = nodeId => { const now = owned(id), card = now.nodes.find(row => row.id === nodeId), waiting = card && ['shorts', 'drama', 'film'].includes(now.preset?.id) ? stageWaiting(now, card) : null; if (!waiting) return false;
         const korean = /[가-힣]/.test(`${now.name || ''} ${waiting.name || ''}`); entry.error = short(korean ? `'${waiting.name}' 묶음(카드 ${waiting.nodeIds.length}장)이 ${waiting.approved ? '바뀌어서 다시 ' : ''}승인을 기다려요. 승인하시면 '${card.title || '다음 카드'}'부터 이어서 만들어요.` : `The group "${waiting.name}" (${waiting.nodeIds.length} cards) is waiting to be ${waiting.approved ? 'approved again (it changed)' : 'approved'}. Once it is, "${card.title || 'the next card'}" is made.`, 400); entry.blocked = entry.error; return true; };
       const queued = [], spent = () => entry.symptoms?.length && entry.made.length + queued.length >= FIX_BUDGET;
-      for (const key of plan.redo) { const state = owned(id).results[key]; if (spent()) break;
+      // A drama's base pictures are made one at a time, in the order of the cuts: the next is made only once the one before it is
+      // made and looked at as right. (Asked to make the group again, the AI queued all three at once — the shot of both was being made
+      // while the first cut's picture it follows had not been looked at.)
+      const firstBase = (() => { const now = owned(id); if (now.preset?.id !== 'drama') return null; const base = (now.groups || []).find(group => BASE_PICTURES.test(group.name || '')); if (!base) return null;
+        const asked = [...new Set([...plan.redo, ...plan.make.map(key => done.refs[key] || key)])].filter(nodeId => base.nodeIds.includes(nodeId));
+        const open = base.nodeIds.map(nodeId => now.nodes.find(row => row.id === nodeId)).filter(row => row?.kind === 'image' && !now.results[row.id]?.earlier && (asked.includes(row.id) || ['queued', 'running'].includes(now.results[row.id]?.status) || now.results[row.id]?.status === 'done' && now.results[row.id].check && now.results[row.id].check.ok === false));
+        return open.sort((a, b) => baseOrder(now, a) - baseOrder(now, b))[0] || null; })();
+      const notYet = nodeId => { if (!firstBase || nodeId === firstBase.id) return false; const now = owned(id), base = (now.groups || []).find(group => BASE_PICTURES.test(group.name || '')); const card = now.nodes.find(row => row.id === nodeId);
+        if (!base?.nodeIds.includes(nodeId) || !card || baseOrder(now, card) <= baseOrder(now, firstBase)) return false; entry.waitsFor = firstBase.title || ''; return true; };
+      for (const key of plan.redo) { const state = owned(id).results[key]; if (spent()) break; if (notYet(key)) continue;
         // (How often a card is made again is counted within one request: the person asking again starts the count anew.)
         if ((entry.redone[key] || 0) >= REDO || held(key)) continue; entry.redone[key] = (entry.redone[key] || 0) + 1;
         try { queued.push((await run(id, { nodeId: key, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } }
@@ -515,7 +532,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         try { queued.push((await run(id, { nodeId: key, lipsync: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'Lip sync could not be started.', 400); } }
       // (A made card is out of date when something wired into it was made after it, or when this answer rewrote it.)
       const stale = nodeId => { const now = owned(id), when = key => Date.parse(now.results[key]?.at || '') || 0, mine = when(nodeId); return plan.changed.some(row => row.id === nodeId) || now.wires.some(wire => wire.to === nodeId && when(wire.from) > mine); };
-      for (const key of plan.make) { const nodeId = done.refs[key] || key, state = owned(id).results[nodeId]?.status; if (spent()) break;
+      for (const key of plan.make) { const nodeId = done.refs[key] || key, state = owned(id).results[nodeId]?.status; if (spent()) break; if (notYet(nodeId)) continue;
         // Under watch, a card that is made is not made a second time by being named again (the same list is often named round after round) —
         // unless it is out of date: then naming it means making it again, in place. (Otherwise the AI says "making it again now",
         // nothing is made, and the request ends there.)
