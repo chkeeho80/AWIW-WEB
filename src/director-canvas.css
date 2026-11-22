@@ -884,7 +884,7 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-viewer { position:absolute; z-index:20; inset:0; background:rgb(0 0 0 / .86); }
 .dc-vw { display:flex; width:100%; height:100%; }
 .dc-vw-stage { position:relative; flex:1; min-width:0; display:flex; align-items:center; justify-content:center; padding:24px; box-sizing:border-box; }
-.dc-vw-media { display:block; max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; box-shadow:0 12px 50px rgb(0 0 0 / .6); background:#000; }
+.dc-vw-media { display:block; width:100%; height:100%; object-fit:contain; }
 .dc-vw-nav { position:absolute; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:44px; height:44px; padding:0; border:1px solid rgb(255 255 255 / .2); border-radius:50%; background:rgb(0 0 0 / .5); color:#fff; cursor:pointer; }
 .dc-vw-nav:hover { background:rgb(255 255 255 / .16); }
 .dc-vw-nav svg, .dc-vw-close svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
