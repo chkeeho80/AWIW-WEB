@@ -55,7 +55,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
         if (!s.boards.length) s.boards = (await request('/api/canvas/boards').catch(() => ({ items: [] }))).items || []; }
       else { s.story = null; const data = await request('/api/canvas/stories'); s.items = data.items || []; s.trash = data.trash || []; }
     } catch (error) { if (mine === epoch) s.error = error.message || tr('error'); }
-    if (mine === epoch) { s.loading = false; paint(); if (s.story) { void loadAis().then(() => { if (mine === epoch) paintAskBoxes(); }); if (thinking(s.story)) watch(); } }
+    if (mine === epoch) { s.loading = false; paint(); if (s.story) { void loadAis().then(() => { if (mine === epoch) paintAskBoxes(); }); watch(thinking(s.story) ? 3000 : 8000); } }
   }
   async function save(set) { if (!s.story || s.busy) return; s.busy = true; paint();
     try { s.story = await request('/api/canvas/stories/' + encodeURIComponent(s.story.id), { set }); s.editing = '';
@@ -101,12 +101,12 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     if (s.editing === 'cast') { const free = [...s.people.values()].filter(row => !story.cast.some(c => c.characterId === row.id) && row.name).sort((a, b) => a.name.localeCompare(b.name));
       return `<form class="ds-blk ds-form" id="ds-cast" data-ds-form="cast"><h4>${esc(tr('cast'))}</h4>${story.cast.map((row, i) => { const p = person(row.characterId) || { name: '?' };
         return `<div class="ds-cast-edit" data-index="${i}"><span class="ds-cast-who">${p.face ? `<img src="${esc(asset(p.face, 'thumbnail'))}" alt="">` : ''}<b>${esc(p.name)}</b><button type="button" class="ds-x" data-ds="cast-drop" data-index="${i}" title="${esc(tr('remove'))}">${I.x}</button></span>
-          <div class="ds-grid2"><label>${esc(tr('role'))}<input name="role" maxlength="80" value="${esc(row.role)}" placeholder="${esc(tr('roleHint'))}"></label><label>${esc(tr('want'))}<input name="want" maxlength="400" value="${esc(row.want)}"></label><label>${esc(tr('hide'))}<input name="hide" maxlength="400" value="${esc(row.hide)}"></label><label>${esc(tr('speech'))}<input name="speech" maxlength="400" value="${esc(row.speech)}"></label></div></div>`; }).join('')}
+          <div class="ds-grid2"><label>${esc(tr('role'))}<input name="role" maxlength="80" value="${esc(row.role)}" placeholder="${esc(tr('roleHint'))}"></label><label>${esc(tr('want'))}<input name="want" maxlength="400" value="${esc(row.want)}"></label><label>${esc(tr('hide'))}<input name="hide" maxlength="400" value="${esc(row.hide)}"></label><label>${esc(tr('speech'))}<input name="speech" maxlength="400" value="${esc(row.speech)}"></label></div><label>${esc(tr('bond'))}<textarea name="bond" rows="2" maxlength="600" placeholder="${esc(tr('bondHint'))}">${esc(row.bond || '')}</textarea></label></div>`; }).join('')}
         ${free.length ? `<label class="ds-add">${esc(tr('addPerson'))}<select name="add"><option value="">${esc(tr('choose'))}</option>${free.map(row => `<option value="${esc(row.id)}">${esc(row.name)}</option>`).join('')}</select></label>` : ''}${formEnd()}</form>`; }
     const cards = story.cast.map(row => { const p = person(row.characterId); if (!p) return `<div class="ds-pc is-gone">${esc(tr('personGone'))}</div>`; const angles = s.angles.get(row.characterId);
       return `<div class="ds-pc">${p.face ? `<img src="${esc(asset(p.face, 'thumbnail'))}" alt="">` : '<span class="ds-face-empty"></span>'}<div class="ds-pc-head"><div class="ds-pc-n"><b>${esc(p.name)}</b><small>${esc([p.age && tr('age', { n: p.age }), p.height && p.height + 'cm', row.role].filter(Boolean).join(' · '))}</small></div>
         <div class="ds-tags">${Number.isFinite(angles) ? `<span>${esc(tr('angles', { n: angles }))}</span>` : ''}<span>${esc(tr('refs', { n: p.refs }))}</span><span>${esc(tr('placesN', { n: p.places.length }))}</span></div></div>
-        <dl><dt>${esc(tr('want'))}</dt><dd>${esc(row.want || '—')}</dd><dt>${esc(tr('hide'))}</dt><dd>${esc(row.hide || '—')}</dd><dt>${esc(tr('speech'))}</dt><dd>${esc(row.speech || '—')}</dd></dl>${voice(row.characterId)}</div>`; }).join('');
+        <dl><dt>${esc(tr('want'))}</dt><dd>${esc(row.want || '—')}</dd><dt>${esc(tr('hide'))}</dt><dd>${esc(row.hide || '—')}</dd><dt>${esc(tr('speech'))}</dt><dd>${esc(row.speech || '—')}</dd><dt>${esc(tr('bond'))}</dt><dd>${esc(row.bond || '—')}</dd></dl>${voice(row.characterId)}</div>`; }).join('');
     return `<section class="ds-blk" id="ds-cast">${head('cast', tr('cast'), `<span class="ds-note">${esc(tr('linked'))}</span>`)}${cards ? `<div class="ds-cast">${cards}</div>` : `<p class="ds-muted">${esc(tr('castEmpty'))}</p>`}</section>`;
   }
   function placesMarkup(story) {
@@ -271,7 +271,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
   function askBox(scope) {
     const pick = aiPick(), option = (value, label, on) => `<option value="${esc(value)}"${value === on ? ' selected' : ''}>${esc(label)}</option>`;
     const choose = !s.ai.providers ? `<p class="ds-muted ds-small">${esc(tr('aiLooking'))}</p>` : !pick.provider ? `<p class="ds-muted ds-small">${esc(tr('noAi'))}</p>`
-      : `<div class="ds-ai-pick"><select name="provider" data-ds-ai="provider">${s.ai.providers.map(row => option(row.id, AI_NAMES[row.id], pick.provider.id)).join('')}</select><select name="model" data-ds-ai="model">${pick.provider.models.map(row => option(row.id, row.name, pick.model?.id)).join('')}</select>${pick.model?.efforts.length ? `<select name="reasoning" data-ds-ai="reasoning">${pick.model.efforts.map(row => option(row, row, pick.depth)).join('')}</select>` : ''}</div>`;
+      : `<div class="ds-ai-pick"><select name="provider" data-ds-ai="provider">${s.ai.providers.map(row => option(row.id, AI_NAMES[row.id] + (row.id === 'claude' ? ' · ' + tr('aiRecommended') : ''), pick.provider.id)).join('')}</select><select name="model" data-ds-ai="model">${pick.provider.models.map(row => option(row.id, row.name, pick.model?.id)).join('')}</select>${pick.model?.efforts.length ? `<select name="reasoning" data-ds-ai="reasoning">${pick.model.efforts.map(row => option(row, row, pick.depth)).join('')}</select>` : ''}</div>`;
     return `<div class="ds-pop is-ask${scope === 'story' ? ' is-right' : ' is-up'}" data-pop-box="ask-${scope}" hidden><form class="ds-ask" data-ds-form="ask" data-scope="${scope}"><div class="ds-pop-h">${esc(tr(scope === 'scene' ? 'fillAi' : 'askAi'))}</div>
       <textarea name="text" rows="4" maxlength="2000" placeholder="${esc(tr(scope === 'scene' ? 'askHintScene' : s.story?.episodes.length || s.story?.logline ? 'askHint' : 'askHintNew'))}"></textarea>${choose}
       <div class="ds-ask-end"><small>${esc(tr('askNote'))}</small><button class="ds-btn is-pri"${pick.provider ? '' : ' disabled'}>${I.ai}<span>${esc(tr('send'))}</span></button></div></form></div>`;
@@ -282,16 +282,18 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     const body = { scope, text, people: people(), ai: { provider: pick.provider.id, model: pick.model?.id || '', reasoning: pick.depth || '' }, ...(scope === 'scene' ? { sceneId: s.scene } : {}) };
     try { const story = await request(`/api/canvas/stories/${encodeURIComponent(storyId)}/ask`, body); if (s.story?.id === storyId) { s.story = story; paint(); } watch(); } catch (error) { report(error); }
   }
-  // While the AI works, the story is read again every few seconds; only the AI's parts are redrawn while a form is open.
+  // The open story is read again every few seconds (more often while the AI works), so what changed elsewhere — the AI, another
+  // window, the canvas — shows here; while a form is open only the AI's parts are redrawn, so nothing typed is lost.
   let watching = null, ticking = null;
-  function watch() {
+  const mark = story => JSON.stringify([story.updatedAt, (story.asks || []).map(row => [row.id, row.status]), (story.proposals || []).map(row => [row.id, row.status])]);
+  function watch(delay = 3000) {
     clearInterval(ticking); ticking = setInterval(() => { for (const cell of host?.querySelectorAll('[data-ds-since]') || []) cell.textContent = mmss((Date.now() - Date.parse(cell.dataset.dsSince)) / 1000); }, 1000);
-    if (watching) return;
+    clearTimeout(watching);
     const round = async () => { watching = null; if (!s.story || !host) return; const id = s.story.id; let story; try { story = await request('/api/canvas/stories/' + encodeURIComponent(id)); } catch { story = null; }
-      if (!story || s.story?.id !== id) return; const busy = thinking(story);
-      if (s.editing || s.busy) { s.story = { ...s.story, asks: story.asks, proposals: story.proposals }; paintAi(); } else { s.story = story; paint(); }
-      if (busy) watching = setTimeout(round, 3000); else clearInterval(ticking); };
-    watching = setTimeout(round, 3000);
+      if (s.story?.id !== id || !host) return;
+      if (story && mark(story) !== mark(s.story)) { if (s.editing || s.busy || host.querySelector('.ds-pop:not([hidden])') || host.contains(globalThis.document.activeElement) && globalThis.document.activeElement.matches('input, textarea, select')) { s.story = { ...s.story, asks: story.asks, proposals: story.proposals }; paintAi(); } else { s.story = story; paint(); } }
+      watching = setTimeout(round, thinking(s.story) ? 3000 : 8000); };
+    watching = setTimeout(round, delay);
   }
   function paintAi() { if (!host || !s.story) return; const rail = host.querySelector('.ds-rail'); if (rail) rail.outerHTML = railMarkup(s.story);
     const box = host.querySelector('[data-ds-sprops]'), at = s.scene && sceneAt(s.story, s.scene); if (box && at) box.innerHTML = sceneProposals(s.story, at.scene);
@@ -382,7 +384,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     if (kind === 'hero') return void save({ title: get('title').value, genres: get('genres').value.split(',').map(row => row.trim()).filter(Boolean), ratio: get('ratio').value, minutes: Number(get('minutes').value), working: get('working').checked });
     if (kind === 'overview') return void save({ logline: get('logline').value.trim(), intent: get('intent').value.trim() });
     if (kind === 'cast') { const cast = [...form.querySelectorAll('.ds-cast-edit')].map(row => { const was = story.cast[Number(row.dataset.index)]; const v = name => row.querySelector(`[name="${name}"]`).value.trim();
-        return { characterId: was.characterId, role: v('role'), want: v('want'), hide: v('hide'), speech: v('speech') }; }); const add = get('add')?.value; if (add) cast.push({ characterId: add });
+        return { characterId: was.characterId, role: v('role'), want: v('want'), hide: v('hide'), speech: v('speech'), bond: v('bond') }; }); const add = get('add')?.value; if (add) cast.push({ characterId: add });
       return void save({ cast }); }
     if (kind === 'places') { const places = [...form.querySelectorAll('input[name="place"]:checked')].map(input => { const [characterId, placeId] = input.value.split('|'); return { characterId, placeId }; });
       const needs = lines(get('needs').value).map(row => { const [name, by = ''] = row.split('|').map(part => part.trim()); return { name, by }; }); return void save({ places, needs }); }
@@ -491,6 +493,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     globalThis.addEventListener('pointermove', event => { if (seeking) { if (event.buttons === 0) seeking = null; else seekAt(seeking, event.clientX); } }, options);
     globalThis.addEventListener('pointerup', () => { seeking = null; }, options);
     for (const type of ['loadedmetadata', 'timeupdate', 'play', 'pause', 'ended']) host.addEventListener(type, event => { const box = event.target?.closest?.('[data-ds-player]'); if (box) showPlayer(box); }, { ...options, capture: true });
+    globalThis.document?.addEventListener('visibilitychange', () => { if (globalThis.document.visibilityState === 'visible' && s.story) watch(0); }, options);
     globalThis.addEventListener('hashchange', () => { if (String(globalThis.location.hash).startsWith('#director/stories')) void load(); }, options);
     s.loading = true; paint(); void load();
   }

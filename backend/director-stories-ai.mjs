@@ -19,11 +19,15 @@ const FORMATS = `Field values (each change gives the WHOLE new value of its fiel
 - devices: what the story runs on — situations, what pushes the two closer, events an episode can be made of, secrets, conflicts:
   [{ "id": keep the id of a device you keep (omit for a new one), "kind": a kind key, "title", "line": what it is, "points": [string], "state": "ready"|"live"|"used", "planned": where it will be used (e.g. "3화"), "reveal": for a secret, when it comes out }].
   The list is complete: a device you leave out is removed.
-- cast: [{ "characterId": an id from PEOPLE, "role", "want", "hide", "speech" }]. Cast only people from PEOPLE.
+- cast: [{ "characterId": an id from PEOPLE, "role", "want", "hide", "speech", "bond": how this person is tied to each of the others — who they are to each other, how long they have known each other, what each calls the other and how politely they speak (e.g. Korean 형/반말/존댓말) }]. Cast only people from PEOPLE.
 - places: [{ "characterId", "placeId" }] — only places PEOPLE list. needs: places still to be made: [{ "name", "by": when it is needed }].
 - rules: this story's own directing rules (not the common ones): [string].
 - episodes: [{ "id": keep the id of an episode you keep, "title", "line": what happens in a line, "scenes": [{ "id": keep the id of a scene you keep, "title", "line", "beats": [tag keys] }] }].
   The list is complete. A scene that is being made or has its canvas is kept even if you leave it out.`;
+// Before it answers, the AI checks its own lines against what the story has settled: an answer that sounds right but does not
+// fit who lives where, who knows whom and how they speak to each other is the commonest fault (a guest greeting the host
+// "you're home?", a younger man calling his brother's friend "너").
+const CHECK = `BEFORE YOU ANSWER, CHECK EVERY LINE AND ACTION against what is settled: whose home or place it is and who is the guest; who was there first and who just came in or out; who each person is to the other (the cast's "bond") — what they call each other and how politely they speak (in Korean: 형/누나, 반말/존댓말, names); what each already knows at this point; and what the scenes before and after have settled. A line that fits a different situation (greeting someone who did not arrive, a stranger's question between old friends, a vague "형" when whose brother matters) is wrong: rewrite it until it fits. When the cast has no "bond" yet, decide one that fits the story and keep to it, and say what you decided in "say".`;
 const SCENE_FORMAT = `The scene's parts (give only the parts you change; each is its WHOLE new value):
 - title, line: its name and what happens in a line. beats: [tag keys] — what the scene gives the viewer.
 - situation: where we are and what is going on as it starts (a few sentences).
@@ -55,11 +59,11 @@ export function storyAiPrompt({ story, common = [], people = [], scope = 'story'
       SCENE_FORMAT.replace('SCENE_SECONDS', String(seconds)),
       'Fill in every part the scene is missing, and improve what is there only where it helps. Keep the story\'s rules and the scene\'s memo. Go on from what the scene before left, and leave what the scene after needs.',
       `THE PERSON ASKS: ${text || 'Fill in this scene.'}`,
-      'Answer with ONE JSON object and nothing else: { "say": a sentence or two to the person, "scene": { the parts you change }, "why": why, in a sentence }');
+      CHECK, 'Answer with ONE JSON object and nothing else: { "say": a sentence or two to the person, "scene": { the parts you change }, "why": why, in a sentence }');
   } else {
     parts.push(FORMATS, story.episodes.length || story.logline ? 'Change only what the person asks for, or what clearly has to change with it.' : 'The story is new: draft its whole bible from what the person says — title, genres, logline, intent, scene tags, devices, cast, rules and the first episodes with their scenes (about ten scenes for the first episode; titles and lines only for the later ones).',
       `THE PERSON ASKS: ${text || 'Look over the bible and propose what would make it stronger.'}`,
-      'Answer with ONE JSON object and nothing else: { "say": a sentence or two to the person, "changes": [{ "field": a field name, "value": its whole new value, "why": why, in a sentence }] } — one change a field, at most eight.');
+      CHECK, 'Answer with ONE JSON object and nothing else: { "say": a sentence or two to the person, "changes": [{ "field": a field name, "value": its whole new value, "why": why, in a sentence }] } — one change a field, at most eight.');
   }
   return parts.join('\n\n');
 }

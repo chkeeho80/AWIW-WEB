@@ -749,7 +749,7 @@
     },
     {
       "path": "src/director-stories.js",
-      "sha256": "c54a44309bf14eda1dd8b718434b78c81ed40f7a08091b5a95bc512e8e02f4a9"
+      "sha256": "aafe978d05cdbd152bcb4a4054ace2f0b4a7f24aa867aaff4f8ddea32f9599c7"
     },
     {
       "path": "src/director-take-label.js",
@@ -1193,7 +1193,7 @@
     },
     {
       "path": "src/locales/director-stories.js",
-      "sha256": "e22b624f3f38bc1a64261d1b5af0e0e5db1844144436c3e2f975cf4bb5710136"
+      "sha256": "67bcd4f4112dfb15887cc2a308ab880bbc751d23ddd348d258d40acff14a48e5"
     },
     {
       "path": "src/locales/director-work-delete-dialog.js",
@@ -1776,7 +1776,7 @@
     {
       "path": "public/app/app.js",
       "size": 821346,
-      "sha256": "4925bf1da1c29546e4b4f36156eba0529dee78ebf358f97898e8e067a396b54b"
+      "sha256": "06cfd9f7477d036c90185a873c806b54d724bc0e2b2c163dd5145fa6dc57db9a"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2184,9 +2184,9 @@
       "sha256": "f962b630aa6fea73eb8d0fd946ec541e042aef22a5dc7a591c967cbf45b89fc3"
     },
     {
-      "path": "public/app/chunks/director-stories-RZHBR53R.js",
-      "size": 75397,
-      "sha256": "01d947e67110e442efc6487f4272390c2a08b20c8939e07560c34c9b5151594d"
+      "path": "public/app/chunks/director-stories-CDHM7RTW.js",
+      "size": 76417,
+      "sha256": "13594b741a50d441dfec524d4376ee9e6850affbce3ef26546357d799a68e550"
     },
     {
       "path": "public/app/chunks/download-settings-M6WCNXPS.js",
@@ -2535,7 +2535,7 @@
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-33J6AGLO.js",
     "/src/director-film-workspace.js": "/public/app/chunks/director-film-workspace-KF27TWFP.js",
     "/src/director-saved-workspace.js": "/public/app/chunks/director-saved-workspace-FSJVVGL2.js",
-    "/src/director-stories.js": "/public/app/chunks/director-stories-RZHBR53R.js",
+    "/src/director-stories.js": "/public/app/chunks/director-stories-CDHM7RTW.js",
     "/src/download-settings.js": "/public/app/chunks/download-settings-M6WCNXPS.js",
     "/src/edit-video.js": "/public/app/chunks/edit-video-LSRQJFGR.js",
     "/src/image-edit-source-picker.js": "/public/app/chunks/image-edit-source-picker-Y2ALUDLI.js",

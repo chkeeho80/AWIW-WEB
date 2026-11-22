@@ -53,7 +53,7 @@ export function cleanField(name, value, story = null) {
         title: words(row.title, 120).trim(), line: words(row.line, 600), points: lines(row.points, 12, 200), state: DEVICE_STATES.includes(row.state) ? row.state : 'ready', planned: words(row.planned, 120).trim(), reveal: words(row.reveal, 120).trim() }))
         .filter(row => row.title && !seen.has(row.id) && seen.add(row.id)).slice(0, LIMIT.devices); }
     case 'cast': return (Array.isArray(value) ? value : []).filter(row => plain(row) && CHAR.test(row.characterId || '')).slice(0, LIMIT.cast)
-      .map(row => ({ characterId: row.characterId, role: words(row.role, 80), want: words(row.want, 400), hide: words(row.hide, 400), speech: words(row.speech, 400) }));
+      .map(row => ({ characterId: row.characterId, role: words(row.role, 80), want: words(row.want, 400), hide: words(row.hide, 400), speech: words(row.speech, 400), bond: words(row.bond, 600) }));
     case 'places': return (Array.isArray(value) ? value : []).filter(row => plain(row) && CHAR.test(row.characterId || '') && CHAR.test(row.placeId || '')).slice(0, LIMIT.places)
       .map(row => ({ characterId: row.characterId, placeId: row.placeId }));
     case 'needs': return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ name: words(row.name, 80).trim(), by: words(row.by, 80).trim() })).filter(row => row.name).slice(0, 20);
