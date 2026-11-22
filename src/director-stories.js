@@ -316,7 +316,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
   }
   function scenePreview(story, after) {
     const parts = { situation: v => `<p class="ds-pv-t">${esc(v)}</p>`, memo: v => `<p class="ds-pv-t">${esc(v)}</p>`, title: v => `<p class="ds-pv-t">${esc(v)}</p>`, line: v => `<p class="ds-pv-t">${esc(v)}</p>`,
-      flow: v => listOf(v.map((cut, i) => `<b>${i + 1}</b> ${esc(cut.text)}${cut.secs ? ` <small>${mmss(cut.secs)}</small>` : ''}`)) + `<small class="ds-pv-sum">${esc(tr('flowSum', { t: mmss(v.reduce((sum, cut) => sum + cut.secs, 0)) }))}</small>`,
+      flow: v => listOf(v.map((cut, i) => { const tag = story.tags.find(row => row.key === cut.tag); return `<b>${i + 1}</b> ${esc(cut.text)}${tag ? ' ' + tagChip(tag) : ''}${cut.secs ? ` <small>${mmss(cut.secs)}</small>` : ''}`; })) + `<small class="ds-pv-sum">${esc(tr('flowSum', { t: mmss(v.reduce((sum, cut) => sum + cut.secs, 0)) }))}</small>`,
       lines: v => listOf(v.map(row => `<b>${esc(person(row.who)?.name || '')}</b> ${esc(row.text)}${row.tone ? ` <small>${esc(row.tone)}</small>` : ''}`)),
       carryIn: v => listOf(v.map(row => esc(`${row.k}: ${row.v}`))), setup: v => listOf(v.map(row => esc(`${row.k}: ${row.v}`))), carryOut: v => listOf(v.map(row => esc(`${row.k}: ${row.v}`))),
       beats: v => `<div class="ds-kinds">${story.tags.filter(tag => v.includes(tag.key)).map(tagChip).join('')}</div>`,
