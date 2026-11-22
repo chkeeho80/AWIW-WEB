@@ -11,7 +11,7 @@ export const TYPE_WORDS = {
   hutch: 'a dresser with open shelves of plates and cups', fridge: 'a fridge', counter: 'kitchen cabinets with a worktop', cart: 'a small kitchen island cart with stools', 'shoe-cabinet': 'a low shoe cabinet',
   bench: 'a small bench', bed: 'a bed', nightstand: 'a nightstand with a table lamp', wardrobe: 'a wardrobe', vanity: 'a washbasin on a vanity with a mirror', shower: 'a glass shower', boxes: 'a stack of moving boxes', washer: 'a washing machine and a drying rack',
 };
-const DECOR_WORDS = { frames: 'a few small framed prints', shelf: 'a small wall shelf with books and a trailing plant', sconce: 'a small wall lamp', clock: 'a round wall clock', mirror: 'a round mirror' };
+const DECOR_WORDS = { frames: 'a few small framed vintage prints in cream mats (botanical drawings, a little landscape, a bird; real pictures, not plain coloured squares)', shelf: 'a small wall shelf with books and a trailing plant', sconce: 'a small wall lamp', clock: 'a round wall clock', mirror: 'a round mirror' };
 export const LEAD = 'Turn this rough 3D layout render into a real photograph of a lived-in home, keeping its layout exactly: the same camera position, height and lens, the same perspective, the same walls, doors, openings and windows, and every piece of furniture, lamp and object in the same place, size and shape. Plain wall areas stay walls: no added doors, windows or openings, and nothing is duplicated.';
 export const FROM_REFERENCE = 'The second picture is another photograph of this same home, taken from a different place: everything that appears in both must look exactly the same as in that photograph, with the same colours, materials and shapes. Take only the look of things from it; where things are, the camera and the composition come only from the first picture.';
 const TAIL = 'A natural interior photograph, believable and not staged. No people, no text, no letters, no logos.';
@@ -43,6 +43,10 @@ export function seen(camera, point, walls, margin = 6) {
   if (walls.some(wall => crosses(camera.at, point, wall))) return null;
   return { angle, dist };
 }
+// Which side of a piece the camera sees: its front, its back or its side (a sofa seen from behind shows only its back).
+const FRONT = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0], NE: [.71, -.71], NW: [-.71, -.71], SE: [.71, .71], SW: [-.71, .71] };
+export const facing = (camera, row) => { const [x, z, w, d] = row.rect, f = FRONT[row.face]; if (!f) return ''; const vx = x + w / 2 - camera.at[0], vz = z + d / 2 - camera.at[1], len = Math.hypot(vx, vz) || 1, dot = (f[0] * vx + f[1] * vz) / len;
+  return dot > .45 ? ', seen from behind (its back is toward the camera)' : dot < -.45 ? ', seen from the front' : ', seen from its side'; };
 const placeWords = ({ angle, dist }, fov) => `${angle < -fov / 6 ? 'On the left' : angle > fov / 6 ? 'On the right' : 'In the middle'}${dist < 2 ? ', close to the camera' : dist > 5.5 ? ', far away' : ''}`;
 
 export function cameraPrompt(set, camera, { fromReference = false } = {}) {
@@ -50,7 +54,7 @@ export function cameraPrompt(set, camera, { fromReference = false } = {}) {
   for (const row of set.furniture) { const [x, z, w, d] = row.rect, corners = [[x + w / 2, z + d / 2], [x + .1, z + .1], [x + w - .1, z + .1], [x + .1, z + d - .1], [x + w - .1, z + d - .1]];
     const view = corners.map(point => seen(camera, point, walls)).find(Boolean); if (!view) continue;
     const prop = propFor(set, row.name, row.prop), kind = FURNITURE_TYPES[row.type] || {};
-    found.push({ view, text: prop?.text || TYPE_WORDS[row.type] || row.name, key: prop ? 'p:' + prop.name : 'f:' + row.id, low: kind.flat }); }
+    found.push({ view, text: (prop?.text || TYPE_WORDS[row.type] || row.name) + (kind.face && row.face ? facing(camera, row) : ''), key: prop ? 'p:' + prop.name : 'f:' + row.id, low: kind.flat }); }
   for (const w of set.windows) { const mid = [(w.wall[0] + w.wall[2]) / 2, (w.wall[1] + w.wall[3]) / 2], view = seen(camera, mid, walls.filter(wall => !onWall(wall, w.wall)));
     if (view) { const curtains = w.curtains ? propFor(set, '커튼')?.text || 'curtains' : ''; found.push({ view, text: `a window${w.sill > .5 ? '' : ' down to the floor'} showing the outside${curtains ? ', with ' + curtains : ''}`, key: 'w:' + w.id }); } }
   for (const o of set.openings.filter(row => row.kind !== 'open')) { const mid = [(o.wall[0] + o.wall[2]) / 2, (o.wall[1] + o.wall[3]) / 2], view = seen(camera, mid, walls.filter(wall => !onWall(wall, o.wall)));
