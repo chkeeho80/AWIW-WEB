@@ -1759,6 +1759,24 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       if (!seen?.found) face = { score: null, faces: 2, error: seen ? 'The two faces could not be told apart in the picture.' : 'The picture could not be read.' };
       if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score, ...(Number.isFinite(row.angle) ? { angle: row.angle, front: row.front, byAngle: row.byAngle } : {}) })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(seen.found.swapped ? { swapped: true } : {}), ...(seen.found.unsure ? { unsure: true } : {}), ...(tried.length ? { tried } : {}) }; }
     } catch (error) { if (job.controller.signal.aborted) throw error; face = { score: null, faces: 2, error: String(error?.message || error).slice(0, 200) }; }
+    // A picture of one: their face is held against them too, and put right where it is when it has drifted — as for two. (Minjun
+    // sitting alone, looking down at a mandarin, came out 0.51–0.63 four times over: a picture of one had no face pass, and making the
+    // whole picture again only drew another stranger.)
+    if (people.length === 1 && two.length === 1 && typeof faceScoreImages === 'function' && typeof readOutput === 'function') try {
+      const person = two[0], measure = async () => { const bytes = await bytesOf(live(), item(at_())).catch(() => null); if (!Buffer.isBuffer(bytes)) return null;
+        const row = (await faceScoreImages(person.characterId, [{ id: 'one', buffer: bytes }]))?.items?.[0], found = facesOf(row?.faces).sort((a, b) => b.w * b.h - a.w * a.h)[0], meta = await (await import('sharp')).default(bytes).metadata();
+        if (row?.status !== 'ready' || !Number.isFinite(row.score) || !found) return null; const box = { x: Math.max(0, Math.round(found.x - found.w * 0.55)), y: Math.max(0, Math.round(found.y - found.h * 0.95)) };
+        box.width = Math.min(meta.width - box.x, Math.round(found.w * 2.1)); box.height = Math.min(meta.height - box.y, Math.round(found.h * 2.5)); return { score: row.score, box, size: { width: meta.width, height: meta.height } }; };
+      let seen = await measure();
+      for (let pass = 0; seen && seen.score < faceBar(0).fine && pass < 2; pass += 1) { const held = { promptId, index, fileId }, now = { ...item(at_()), size: [seen.size.width, seen.size.height] }; tookFace(person, null);
+        const told = withCleanSkin(`In the marked part of the picture is ${named(person)}. Replace the face and the hair there with those of the person in the second picture: ${named(person)} is exactly that person — the same face (its shape, eyes, brows, nose, mouth and jaw), the same hair. Keep the head's turn and tilt, where the eyes look, the expression and the light exactly as they are in the marked part.`) + KEPT_CLEAN;
+        const next = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (await boxMask(seen.size, seen.box)).toString('base64'), referenceSourceId: await faceSource(board, person), replacementPrompt: told }))?.job?.promptId;
+        if (!ID.test(next || '')) break; mark(job, next);
+        const part = await wait(() => imageEdit.getJob(env, next), null, job.controller.signal, 15 * 60000), at2 = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at2 < 0) break;
+        const merged = await settle(at_(), { promptId: next, index: at2 }, [{ x: seen.box.x, y: seen.box.y, w: seen.box.width, h: seen.box.height }], 'change').catch(() => ({ promptId: next, index: at2 }));
+        if (merged.fileId) { fileId = merged.fileId; } else { fileId = null; promptId = next; index = at2; } const after = await measure();
+        if (!(after && after.score > seen.score)) { promptId = held.promptId; index = held.index; fileId = held.fileId; continue; } step('face:' + person.name, at_()); seen = after; }
+    } catch (error) { if (job.controller.signal.aborted) throw error; }
     if (!(people.length === 2 && two.length === 2) && people.filter(person => person.characterId).length === 1) { const was = at_(), then = await detail(was).catch(() => was); if (then !== was && then.fileId) { fileId = then.fileId; step('detail', at_()); } }
     // The things wired in, each put right once everyone is in: only the thing changes; every head (with its hair and neck) is taken
     // back from before, pixel for pixel, so the faces just held to their characters stay as they are.
