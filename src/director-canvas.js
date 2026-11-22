@@ -733,8 +733,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // (Making the whole group again is said with how many it remakes, and asks for a second press: one press never remakes all.)
     const redoAll = group => button('group-redo', tr(redoArmed === group.id ? 'groupRedoSure' : 'groupRedoAll', { n: group.nodeIds.map(byId).filter(node => node?.kind === 'image' && !result(node)?.earlier).length || group.nodeIds.length }), { value: group.id, cls: redoArmed === group.id ? 'is-warn' : '' });
     const stuck = stuckNow()[0];
-    const actions = stuck ? `${stuckButtons()}${now?.group ? `<span class="dc-step-actions">${button('group-revise', tr('groupRevise'), { value: now.group.id })}${['pictures', 'places'].includes(now.key) ? redoAll(now.group) : ''}</span>` : ''}`
-      : now?.group && now.key !== 'voices' ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${['pictures', 'places'].includes(now.key) ? redoAll(now.group) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
+    const actions = stuck ? `${stuckButtons()}${now?.group ? `<span class="dc-step-actions">${button('group-revise', tr('groupRevise'), { value: now.group.id })}${(now.key === 'pictures' || now.key === 'places' && s.board.preset?.id !== 'drama') ? redoAll(now.group) : ''}</span>` : ''}`
+      : now?.group && now.key !== 'voices' ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${(now.key === 'pictures' || now.key === 'places' && s.board.preset?.id !== 'drama') ? redoAll(now.group) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
     // (Written only when it changes: the bar is painted often, and a button replaced between press and release loses the click.)
     // What the AI's own look found wrong in the stage waiting, said on the bar: the person approves knowing it (a group asked to be
     // approved while one of its pictures had failed, with nothing saying which or why, read as "it passed itself and moved on").
