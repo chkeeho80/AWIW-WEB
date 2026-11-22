@@ -881,7 +881,7 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-node:hover .dc-viewbtn, .dc-viewbtn:focus-visible { opacity:1; }
 .dc-viewbtn:hover { background:rgb(0 0 0 / .8); }
 .dc-frame:has(.dc-br) .dc-viewbtn { bottom:40px; }
-.dc-viewer { position:absolute; z-index:20; inset:0; background:rgb(0 0 0 / .86); }
+.dc-viewer { position:absolute; z-index:20; inset:0; background:rgb(8 8 10 / .97); }
 .dc-vw { display:flex; width:100%; height:100%; }
 .dc-vw-stage { position:relative; flex:1; min-width:0; display:flex; align-items:center; justify-content:center; padding:24px; box-sizing:border-box; }
 .dc-vw-media { display:block; width:100%; height:100%; object-fit:contain; }
