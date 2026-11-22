@@ -25,6 +25,8 @@ const STAGE_NAMES = { direction: /^(?:연출|Direction)$/, places: /^(?:장소|P
 export const BASE_PICTURES = /^(?:기본 그림|Base pictures)$/;
 // Where a base picture stands in the row: the first cut it starts (C1 → 1, C2a → 2.01); one that starts none comes last.
 export const baseOrder = (board, card) => { const cuts = (board.wires || []).filter(wire => wire.from === card.id).map(wire => (board.nodes || []).find(row => row.id === wire.to)).filter(row => row?.kind === 'video').map(row => /^\s*C(\d{1,3})([a-z]?)/i.exec(row.title || '')).filter(Boolean).map(match => Number(match[1]) + (match[2] ? (match[2].toLowerCase().charCodeAt(0) - 96) / 100 : 0)); return cuts.length ? Math.min(...cuts) : Infinity; };
+// (The same as the canvas's: a card wired to other pictures than it was made from.)
+export const rewiredSince = (board, node) => { const value = board.results?.[node.id]; if (value?.status !== 'done' || !Array.isArray(value.inputs)) return false; const now = [...new Set((board.wires || []).filter(wire => wire.to === node.id).map(wire => (board.nodes || []).find(row => row.id === wire.from)).filter(row => row && ['image', 'video'].includes(row.kind)).map(row => row.id))].sort(); return now.join() !== value.inputs.join(); };
 export function canvasBehind(board, node) {
   if (board?.preset?.id !== 'drama' || node?.kind !== 'image') return null; const base = (board.groups || []).find(group => BASE_PICTURES.test(group.name || ''));
   const live = id => { const value = board.results?.[id]; return value?.status === 'done' && !value.earlier ? value : null; }; if (!base?.nodeIds?.includes(node.id) || !live(node.id)) return null;
@@ -259,7 +261,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
   // and the check says so, so the picture is made again — or, when the ask stops, the person is told which face and how far.
   // (A picture put right in parts with people in it and no face measured passed as if its faces were fine: the shot of both,
   // put right after its Minjun had measured 0.58.)
-  const unmeasured = id => { const value = board.results[id], node = card(id); return node?.kind === 'image' && value?.touched === true && !value.face && (board.wires || []).some(wire => wire.to === id && board.nodes.find(row => row.id === wire.from)?.kind === 'character') ? 'the faces were not measured after it was put right' : null; };
+  const unmeasured = id => { const value = board.results[id], node = card(id), facing = Object.values(node?.facing || {}); return node?.kind === 'image' && !value.face && !(facing.length && facing.every(side => side === 'back')) && (board.wires || []).some(wire => wire.to === id && board.nodes.find(row => row.id === wire.from)?.kind === 'character') ? 'the faces in it were not measured' : null; };
   const behind = id => { const before = canvasBehind(board, card(id)); return before ? `it was made before "${before.title || 'the picture before it'}", which comes before it, was made — make it again from what that one shows` : null; };
   // A drama's base picture is passed only from a full look at it (its close-ups, the place and the people's references beside it),
   // not from the small picture of the cards the request was asked about: so the first cut's picture was passed with Minjun looking
@@ -430,7 +432,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     { const now = owned(id), group = now.preset?.id === 'drama' ? (now.groups || []).find(row => BASE_PICTURES.test(row.name || '')) : null;
       // (The earliest one not passed decides: when it is not made yet, nothing is looked at first — it is to be made. The shot of both,
       // made and off, was looked at and put right first while the first cut's picture before it had never been made.)
-      const unpassed = group ? group.nodeIds.map(key => now.nodes.find(row => row.id === key)).filter(row => row?.kind === 'image' && !now.results[row.id]?.earlier && Number.isFinite(baseOrder(now, row)) && !(now.results[row.id]?.status === 'done' && now.results[row.id].check?.ok === true && !canvasBehind(now, row))).sort((a, b) => baseOrder(now, a) - baseOrder(now, b)) : [];
+      const unpassed = group ? group.nodeIds.map(key => now.nodes.find(row => row.id === key)).filter(row => row?.kind === 'image' && !now.results[row.id]?.earlier && Number.isFinite(baseOrder(now, row)) && !(now.results[row.id]?.status === 'done' && now.results[row.id].check?.ok === true && !canvasBehind(now, row) && !rewiredSince(now, row))).sort((a, b) => baseOrder(now, a) - baseOrder(now, b)) : [];
       const open = unpassed[0] && now.results[unpassed[0].id]?.status === 'done' ? [unpassed[0]] : [];
       if (unpassed[0] && !open.length) more += `\n\nTHE NEXT BASE PICTURE is "${unpassed[0].title}" (it comes first in the order of the cuts and is not made yet): make it now (name it in "make", with "watch": true). No base picture after it is made or put right before it is made and passes.`;
       if (open.length) { const look = await fresh(entry, [open[0].id]); if (look.pictures.length) { extra = look.pictures; watched = true; entry.saw += look.pictures.length;
@@ -537,7 +539,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         const asked = [...new Set([...plan.redo, ...plan.make.map(key => done.refs[key] || key)])].filter(nodeId => base.nodeIds.includes(nodeId));
         // (Every base picture not yet made and passed counts, asked for or not: asked for the shot of both only, the first cut's two
         // pictures — never made — were passed over and the shot of both was made first.)
-        const passed = row => { const value = now.results[row.id]; return value?.status === 'done' && value.check?.ok === true && !canvasBehind(now, row); };
+        const passed = row => { const value = now.results[row.id]; return value?.status === 'done' && value.check?.ok === true && !canvasBehind(now, row) && !rewiredSince(now, row); };
         const open = base.nodeIds.map(nodeId => now.nodes.find(row => row.id === nodeId)).filter(row => row?.kind === 'image' && !now.results[row.id]?.earlier && Number.isFinite(baseOrder(now, row)) && (asked.includes(row.id) || !passed(row)));
         return open.sort((a, b) => baseOrder(now, a) - baseOrder(now, b))[0] || null; })();
       const notYet = nodeId => { if (!firstBase || nodeId === firstBase.id) return false; const now = owned(id), base = (now.groups || []).find(group => BASE_PICTURES.test(group.name || '')); const card = now.nodes.find(row => row.id === nodeId);
@@ -644,7 +646,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       if (entry.blocked && !entry.stuck) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`); entry.say = `${korean ? '만들지 못한 카드가 있어 멈췄어요 — ' : 'Stopped: a card could not be made — '}${entry.blocked}${entry.say ? `\n\n${korean ? '(AI가 그 전에 남긴 말) ' : '(What the AI said before that) '}${entry.say}` : ''}`; }
       // What the app did not take of the answer is said under it: the AI said it had rewired the first cut's pictures, and the
       // steps had been left out (outside the group the request was for) — the person read that it was done.
-      if (entry.skipped > 0) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`), names = [...new Set((entry.why || []).map(row => row.what).filter(Boolean))].slice(0, 6);
+      if (entry.skipped > 0 && !(entry.wants?.length)) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`), names = [...new Set((entry.why || []).map(row => row.what).filter(Boolean))].slice(0, 6);
         entry.say = `${entry.say || ''}\n\n${korean ? `⚠ 앱이 적용하지 않은 단계 ${entry.skipped}개${names.length ? ` (${names.join(', ')})` : ''}: 위 말 중 이 카드들에 대한 부분은 실제로 바뀌지 않았어요.` : `⚠ ${entry.skipped} step(s) were not applied${names.length ? ` (${names.join(', ')})` : ''}: what is said above about these cards did not happen.`}`.trim(); } }, error => { entry.status = entry.controller.signal.aborted ? 'stopped' : 'failed'; entry.error = entry.status === 'stopped' ? '' : short(error?.message || 'The AI could not answer.', 400); })
       .then(async () => { entry.took = Math.round((Date.now() - began) / 1000);
         // The app's own record of the request, shown under the AI's words: what was made and how it stands now, and what was not taken.
