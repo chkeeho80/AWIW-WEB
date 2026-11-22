@@ -1784,7 +1784,19 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     if (current) { if (current.fileId) fileId = current.fileId; else { promptId = current.promptId; index = current.index; } }
     else { if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.'); mark(job, promptId);
       const done = await wait(read, null, job.controller.signal, 15 * 60000); index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
-      { const lead = shown[1] ? people.find(person => person.pictures[0] === shown[1]) : null; step(lead && people.length === 1 ? 'person:' + lead.name : lead ? 'person:' + lead.name : 'made', { promptId, index }); } }
+      { const lead = shown[1] ? people.find(person => person.pictures[0] === shown[1]) : null; step(lead && people.length === 1 ? 'person:' + lead.name : lead ? 'person:' + lead.name : 'made', { promptId, index });
+        // Put into a picture that already holds someone else (Leo into the shot of Minjun on the sofa), the whole picture is drawn
+        // again and that other person's face came back changed. So the heads already there that are not the person put in are
+        // set back as they were; a head of the person put in (moving on in a later shot) is drawn anew.
+        if (lead?.characterId && people.length === 1 && shown[0] && typeof faceScoreImages === 'function') try {
+          const was = shown[0].assetId ? await readAsset(shown[0].assetId) : await bytesOf(board, shown[0]), sharp = (await import('sharp')).default;
+          if (Buffer.isBuffer(was)) { const meta = await sharp(was).metadata(), heads = (await headsIn({ buffer: was })) || [];
+            const crops = []; for (const [n, head] of heads.entries()) { const left = Math.max(0, Math.round(head.x)), top = Math.max(0, Math.round(head.y)), width = Math.min(meta.width - left, Math.round(head.w)), height = Math.min(meta.height - top, Math.round(head.h)); if (width > 16 && height > 16) crops.push({ id: 'h' + n, head, buffer: await sharp(was).extract({ left, top, width, height }).png().toBuffer() }); }
+            const scored = crops.length ? new Map(((await faceScoreImages(lead.characterId, crops.map(({ id, buffer }) => ({ id, buffer }))))?.items || []).map(row => [row.id, row])) : new Map();
+            const others = crops.filter(crop => !(scored.get(crop.id)?.score >= 0.45)).map(crop => crop.head);
+            if (others.length) { const kept = await settle({ buffer: was }, { promptId, index }, others, 'keep').catch(() => null); if (kept?.fileId) { current = kept; step('kept:others', kept); } } }
+        } catch (error) { if (job.controller.signal.aborted) throw error; } } }
+    if (current?.fileId && !fileId) fileId = current.fileId;
     const at_ = () => fileId ? { fileId } : { promptId, index };
     // A picture of two: each face is found and held against its character. One that is not that person is put right where it
     // is — the editor is given only that part of the picture, so the face it works on is large — and held against it again.
