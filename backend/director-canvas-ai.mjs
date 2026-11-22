@@ -641,7 +641,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     live.set(entry.id, entry);
     entry.promise = work(entry).then(() => { entry.status = 'done';
       // A card the request could not make is said first: the answer's own words were written before it was refused.
-      if (entry.blocked && !entry.stuck) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`); entry.say = `${korean ? '만들지 못한 카드가 있어 멈췄어요 — ' : 'Stopped: a card could not be made — '}${entry.blocked}${entry.say ? `\n\n${korean ? '(AI가 그 전에 남긴 말) ' : '(What the AI said before that) '}${entry.say}` : ''}`; } }, error => { entry.status = entry.controller.signal.aborted ? 'stopped' : 'failed'; entry.error = entry.status === 'stopped' ? '' : short(error?.message || 'The AI could not answer.', 400); })
+      if (entry.blocked && !entry.stuck) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`); entry.say = `${korean ? '만들지 못한 카드가 있어 멈췄어요 — ' : 'Stopped: a card could not be made — '}${entry.blocked}${entry.say ? `\n\n${korean ? '(AI가 그 전에 남긴 말) ' : '(What the AI said before that) '}${entry.say}` : ''}`; }
+      // What the app did not take of the answer is said under it: the AI said it had rewired the first cut's pictures, and the
+      // steps had been left out (outside the group the request was for) — the person read that it was done.
+      if (entry.skipped > 0) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`), names = [...new Set((entry.why || []).map(row => row.what).filter(Boolean))].slice(0, 6);
+        entry.say = `${entry.say || ''}\n\n${korean ? `⚠ 앱이 적용하지 않은 단계 ${entry.skipped}개${names.length ? ` (${names.join(', ')})` : ''}: 위 말 중 이 카드들에 대한 부분은 실제로 바뀌지 않았어요.` : `⚠ ${entry.skipped} step(s) were not applied${names.length ? ` (${names.join(', ')})` : ''}: what is said above about these cards did not happen.`}`.trim(); } }, error => { entry.status = entry.controller.signal.aborted ? 'stopped' : 'failed'; entry.error = entry.status === 'stopped' ? '' : short(error?.message || 'The AI could not answer.', 400); })
       .then(async () => { entry.took = Math.round((Date.now() - began) / 1000);
         // The app's own record of the request, shown under the AI's words: what was made and how it stands now, and what was not taken.
         try { const now = owned(id), ids = [...new Set([...entry.added, ...entry.made])];
