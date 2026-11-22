@@ -91,5 +91,5 @@ export const turnedScore = (byAngle, front) => Math.round((Number.isFinite(front
 export const faceBar = angle => { const turned = Math.abs(Number(angle) || 0); return turned >= 40 ? { good: 0.55, fine: 0.45 } : turned >= 20 ? { good: 0.65, fine: 0.55 } : { good: 0.75, fine: 0.65 }; };
 // The faces of a made picture under their drifted bar, said with the score and the bar ("Jihu's face 0.43, drifted under 0.55").
 export const faceShort = face => { if (!face || !Number.isFinite(face.score)) return null; const rows = Array.isArray(face.people) && face.people.length ? face.people : [face];
-  const low = rows.filter(row => Number.isFinite(row.score) && row.score < faceBar(row.angle).fine); if (!low.length) return null;
+  const low = rows.filter(row => !row.far && Number.isFinite(row.score) && row.score < faceBar(row.angle).fine);   // a face far off is not held against them (FAR_FACE) if (!low.length) return null;
   return low.map(row => `${row.name ? row.name + "'s face" : 'The face'} ${row.score}, drifted under ${faceBar(row.angle).fine}`).join('; '); };

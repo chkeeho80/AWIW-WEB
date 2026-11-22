@@ -10,6 +10,9 @@
 //     and light — instead of being made anew somewhere else in the room.
 import sharp from 'sharp';
 
+// A face less tall than this part of the picture is far off (the man in the doorway behind the sofa): too few pixels to look
+// like anyone, so it is not drawn again to look more like them (each try drew the head larger), nor held against them.
+export const FAR_FACE = 0.09;
 const SIDE = 0.56;   // how much of the width one side's squares span (they overlap in the middle: people lean in)
 // The squares of one side, from the top down to where heads are still found.
 function squares(width, height, side) {
@@ -22,9 +25,14 @@ const cut = (buffer, box) => sharp(buffer).extract({ left: box.x, top: box.y, wi
 async function sides(buffer, size, characterId, score) {
   const rows = []; for (const side of ['left', 'right']) for (const [index, box] of squares(size.width, size.height, side).entries()) rows.push({ id: `${side}${index}`, side, box, buffer: await cut(buffer, box) });
   const found = new Map(((await score(characterId, rows.map(({ id, buffer: bytes }) => ({ id, buffer: bytes }))))?.items || []).map(item => [item.id, item])), best = { left: null, right: null };
-  for (const row of rows) { const item = found.get(row.id); if (item?.status !== 'ready' || !Number.isFinite(item.score)) continue; if (!best[row.side] || item.score > best[row.side].score) best[row.side] = { box: row.box, score: item.score, ...(Number.isFinite(item.turn) ? { turn: item.turn } : {}) }; }
+  for (const row of rows) { const item = found.get(row.id); if (item?.status !== 'ready' || !Number.isFinite(item.score)) continue; if (!best[row.side] || item.score > best[row.side].score) { const f = (item.faces || []).map(one => ({ x: one[0], y: one[1], w: one[2], h: one[3] })).filter(one => one.h > 0).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+      best[row.side] = { box: row.box, score: item.score, ...(f ? { face: { x: row.box.x + f.x, y: row.box.y + f.y, w: f.w, h: f.h } } : {}), ...(Number.isFinite(item.turn) ? { turn: item.turn } : {}) }; } }
   return best;
 }
+// The head round a face found (its hair and neck): what a face fix marks, not the whole square (handed a square half the
+// picture wide, the editor drew a larger head in it).
+export const headOf = (face, size) => { if (!face) return null; const x = Math.max(0, Math.round(face.x - face.w * 0.55)), y = Math.max(0, Math.round(face.y - face.h * 0.95)); return { x, y, width: Math.min(size.width - x, Math.round(face.w * 2.1)), height: Math.min(size.height - y, Math.round(face.h * 2.5)) }; };
+const where = (best, size) => best?.face ? { head: headOf(best.face, size), faceH: Math.round(best.face.h / size.height * 1000) / 1000, ...(best.face.h / size.height < FAR_FACE ? { far: true } : {}) } : {};
 // Two characters in one picture: who is on which side, where, and how alike. Null when it cannot be told.
 export async function placeTwo(buffer, characterIds, score, told = null) {
   if (characterIds.length !== 2 || typeof score !== 'function') return null;
@@ -36,7 +44,7 @@ export async function placeTwo(buffer, characterIds, score, told = null) {
   // Not told the sides, and the faces fit both ways about as well: both are still measured, the way they fit better is taken, and
   // it is marked unsure (left out, the picture was not checked at all). Nothing is put right on an unsure reading.
   const gap = of(one.left) + of(two.right) - of(one.right) - of(two.left), unsure = !told && Math.abs(gap) < 0.3;
-  const straight = told ? told[0] === 'left' : gap >= 0, place = (best, side) => ({ side, box: best[side]?.box || squares(size.width, size.height, side)[1] || squares(size.width, size.height, side)[0], score: best[side] ? Math.round(best[side].score * 100) / 100 : null, ...(Number.isFinite(best[side]?.turn) ? { turn: best[side].turn } : {}) });
+  const straight = told ? told[0] === 'left' : gap >= 0, place = (best, side) => ({ side, box: best[side]?.box || squares(size.width, size.height, side)[1] || squares(size.width, size.height, side)[0], score: best[side] ? Math.round(best[side].score * 100) / 100 : null, ...where(best[side], size), ...(Number.isFinite(best[side]?.turn) ? { turn: best[side].turn } : {}) });
   // Told the sides, and the faces fit far better the other way round: the two came out on each other's places.
   return { size, people: [place(one, straight ? 'left' : 'right'), place(two, straight ? 'right' : 'left')], ...(told && (straight ? -gap : gap) >= 0.3 ? { swapped: true } : {}), ...(unsure ? { unsure: true } : {}) };
 }
@@ -47,7 +55,7 @@ export async function placeOne(buffer, characterId, score, side = null) {
   if (typeof score !== 'function') return null;
   const meta = await sharp(buffer).metadata(), size = { width: meta.width, height: meta.height }; if (!(size.width > 64 && size.height > 64)) return null;
   const best = await sides(buffer, size, characterId, score), found = (side === 'left' || side === 'right') && best[side] ? { side, ...best[side] } : [best.left && { side: 'left', ...best.left }, best.right && { side: 'right', ...best.right }].filter(Boolean).sort((a, b) => b.score - a.score)[0];
-  return found ? { size, side: found.side, box: found.box, score: Math.round(found.score * 100) / 100, ...(Number.isFinite(found.turn) ? { turn: found.turn } : {}) } : null;
+  return found ? { size, side: found.side, box: found.box, ...where(found, size), score: Math.round(found.score * 100) / 100, ...(Number.isFinite(found.turn) ? { turn: found.turn } : {}) } : null;
 }
 // A selection for the picture editor: white where it may change, black elsewhere.
 // A picture cut to another shape without squeezing it: null when its shape is already that one (within 2 %), else the largest

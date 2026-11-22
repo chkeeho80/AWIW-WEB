@@ -17,7 +17,7 @@ import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
-import { placeTwo, placeOne, boxMask, ovalMask, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
+import { placeTwo, placeOne, boxMask, ovalMask, headOf, FAR_FACE, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
 import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides, turnedScore, FRONT_FLOOR, faceShort } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
 import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measure.mjs';
@@ -1534,6 +1534,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       const big = Math.max(0, ...found.map(face => face.h)), shown = found.filter(face => face.h >= big * 0.5);
       for (const person of cast) { const side = sides?.find(item => item.name === person.name)?.side, face = cast.length === 1 ? shown.sort((p, q) => q.h - p.h)[0] : side === 'left' ? shown[0] : side === 'right' ? shown[shown.length - 1] : null;
         if (!face || face.h / H > 0.3) continue;   // a face already large is drawn well as it is
+        if (face.h / H < FAR_FACE) { detailed.push({ name: person.name, kept: false, why: 'far off: left as drawn' }); continue; }
         const x0 = Math.max(0, Math.round(face.x - face.w * 0.75)), y0 = Math.max(0, Math.round(face.y - face.h * 0.95)), x1 = Math.min(W, Math.round(face.x + face.w * 1.75)), y1 = Math.min(H, Math.round(face.y + face.h * 1.75)), cw = x1 - x0, ch = y1 - y0; if (cw < 32 || ch < 32) continue;
         const crop = await sharp(await whole()).extract({ left: x0, top: y0, width: cw, height: ch }).png().toBuffer(), scale = Math.min(4, 1152 / Math.max(cw, ch)), tw = Math.round(cw * scale / 16) * 16, th = Math.round(ch * scale / 16) * 16;
         const large = await sharp(crop).resize(tw, th, { kernel: 'lanczos3' }).png().toBuffer(), portrait = canvasViewOrder(person.pictures, 'portrait')[0], named = /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(person.name) ? person.name : 'this person';
@@ -1673,13 +1674,13 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     // among others when someone else is in the picture). Returns the picture it ends on and the measure.
     const faceOf = async (ref, person, side = null) => { const bytes = await bytesOf(live(), item(ref)).catch(() => null); if (!Buffer.isBuffer(bytes) || typeof faceScoreImages !== 'function') return null;
       const row = (await faceScoreImages(person.characterId, [{ id: 'one', buffer: bytes }]))?.items?.[0];
-      if (row?.status === 'multiple-faces' || (row?.faceCount || 0) > 1) { const one = await placeOne(bytes, person.characterId, faceScoreImages, side).catch(() => null); return one && Number.isFinite(one.score) ? { score: one.score, box: one.box, size: one.size } : null; }
+      if (row?.status === 'multiple-faces' || (row?.faceCount || 0) > 1) { const one = await placeOne(bytes, person.characterId, faceScoreImages, side).catch(() => null); return one && Number.isFinite(one.score) ? { score: one.score, box: one.head || one.box, size: one.size, ...(one.far ? { far: true } : {}) } : null; }
       const found = facesOf(row?.faces).sort((a, b) => b.w * b.h - a.w * a.h)[0], meta = await (await import('sharp')).default(bytes).metadata(); if (row?.status !== 'ready' || !Number.isFinite(row.score) || !found) return null;
       const box = { x: Math.max(0, Math.round(found.x - found.w * 0.55)), y: Math.max(0, Math.round(found.y - found.h * 0.95)) }; box.width = Math.min(meta.width - box.x, Math.round(found.w * 2.1)); box.height = Math.min(meta.height - box.y, Math.round(found.h * 2.5));
-      return { score: row.score, box, size: { width: meta.width, height: meta.height } }; };
+      return { score: row.score, box, size: { width: meta.width, height: meta.height }, ...(found.h / meta.height < FAR_FACE ? { far: true } : {}) }; };
     // (Which side they stand on is told where it is known: a face so unlike them that the other man scored higher was taken for theirs.)
     const fixFace = async (start, person, passes = 2, side = null) => { let ref = start, seen = await faceOf(ref, person, side);
-      for (let pass = 0; seen && seen.score < faceBar(0).fine && pass < passes; pass += 1) { const now = { ...item(ref), size: [seen.size.width, seen.size.height] }; tookFace(person, null);
+      for (let pass = 0; seen && !seen.far && seen.score < faceBar(0).fine && pass < passes; pass += 1) { const now = { ...item(ref), size: [seen.size.width, seen.size.height] }; tookFace(person, null);
         const told = withCleanSkin(`In the marked part of the picture is ${named(person)}. Replace the face and the hair there with those of the person in the second picture: ${named(person)} is exactly that person — the same face (its shape, eyes, brows, nose, mouth and jaw), the same hair. Keep the head's turn and tilt, where the eyes look, the expression and the light exactly as they are in the marked part, and the head exactly as large as it is there (not larger).`) + KEPT_CLEAN;
         const next = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (await ovalMask(seen.size, seen.box)).toString('base64'), referenceSourceId: await faceSource(board, person), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(next || '')) break; mark(job, next);
@@ -1793,15 +1794,15 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         return { bytes, found }; };
       let seen = await look(); const tried = [];
       const turns = [0, 0];
-      for (let turn = 0; seen?.found && !seen.found.unsure && turn < 4; turn += 1) { const at = [0, 1].filter(one => !(seen.found.people[one].score >= faceBar(seen.found.people[one].angle).fine) && turns[one] < 2).sort((one, other) => (seen.found.people[one].score ?? -1) - (seen.found.people[other].score ?? -1))[0]; if (at === undefined) break; turns[at] += 1;
+      for (let turn = 0; seen?.found && !seen.found.unsure && turn < 4; turn += 1) { const at = [0, 1].filter(one => !seen.found.people[one].far && !(seen.found.people[one].score >= faceBar(seen.found.people[one].angle).fine) && turns[one] < 2).sort((one, other) => (seen.found.people[one].score ?? -1) - (seen.found.people[other].score ?? -1))[0]; if (at === undefined) break; turns[at] += 1;
         const person = two[at], spot = seen.found.people[at], now = { ...item(at_()), size: [seen.found.size.width, seen.found.size.height] };
         const turned = angleFor(at, spot); tookFace(person, turned); const told = withCleanSkin(`In the marked part of the picture is ${named(person)}, on the ${spot.side}. Replace the face and the hair there with those of the person in the second picture${turned ? ', who is seen there with the head turned the same way' : ''}: ${named(person)} is exactly that person - the same face (its shape, eyes, brows, nose, mouth, jaw), the same hair (its length, its cut, its colour), the same age. Keep the size of the head (not larger), the turn of the head, where the eyes look, the expression, the body, the clothes and the light as they are, and everything outside the marked part exactly as it is.`);
-        const next = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (await ovalMask(seen.found.size, spot.box)).toString('base64'), referenceSourceId: turned ? await angleSource(board, person.characterId, sets[at], turned) : await faceSource(board, person), replacementPrompt: told }))?.job?.promptId;
+        const next = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (await ovalMask(seen.found.size, spot.head || spot.box)).toString('base64'), referenceSourceId: turned ? await angleSource(board, person.characterId, sets[at], turned) : await faceSource(board, person), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(next || '')) break; mark(job, next);
         const part = await wait(() => imageEdit.getJob(env, next), null, job.controller.signal, 15 * 60000), at2 = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at2 < 0) break;
         const before = seen.found.people.map(row => row.score), held = { promptId, index, fileId };
         // Only the marked part is taken from the pass: the other face and everything else stay as they were, pixel for pixel.
-        const drawn = await sizeBack(at_(), { promptId: next, index: at2 }, spot.box, person).catch(() => ({ promptId: next, index: at2 }));
+        const drawn = await sizeBack(at_(), { promptId: next, index: at2 }, spot.head || spot.box, person).catch(() => ({ promptId: next, index: at2 }));
         if (!drawn) { tried.push({ name: person.name, before: before[at], after: null, kept: false, why: 'head drawn larger or smaller', promptId: next }); continue; }
         const merged = await settle(at_(), drawn, [{ x: spot.box.x, y: spot.box.y, w: spot.box.width, h: spot.box.height }], 'change').catch(() => drawn);
         if (merged.fileId) { fileId = merged.fileId; } else { fileId = null; promptId = next; index = at2; } const after = await look();
@@ -1813,7 +1814,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       if (seen?.found && !seen.found.unsure) { const sides = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side })), was = at_(), then = await detail(was, sides).catch(() => was);
         if (then !== was) { if (then.fileId) fileId = then.fileId; else { fileId = null; promptId = then.promptId; index = then.index; } step('detail', at_()); const again = await look(); if (again?.found) seen = again; } }
       if (!seen?.found) face = { score: null, faces: 2, error: seen ? 'The two faces could not be told apart in the picture.' : 'The picture could not be read.' };
-      if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score, ...(Number.isFinite(row.angle) ? { angle: row.angle, front: row.front, byAngle: row.byAngle } : {}) })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(seen.found.swapped ? { swapped: true } : {}), ...(seen.found.unsure ? { unsure: true } : {}), ...(tried.length ? { tried } : {}) }; }
+      if (seen?.found) { const rows = seen.found.people.map((row, at) => ({ name: two[at].name, side: row.side, score: row.score, ...(row.far ? { far: true } : {}), ...(Number.isFinite(row.angle) ? { angle: row.angle, front: row.front, byAngle: row.byAngle } : {}) })), known = rows.map(row => row.score).filter(Number.isFinite); face = { score: known.length === 2 ? Math.min(...known) : null, faces: 2, people: rows, ...(seen.found.swapped ? { swapped: true } : {}), ...(seen.found.unsure ? { unsure: true } : {}), ...(tried.length ? { tried } : {}) }; }
     } catch (error) { if (job.controller.signal.aborted) throw error; face = { score: null, faces: 2, error: String(error?.message || error).slice(0, 200) }; }
     // A picture of one: their face is held against them too, and put right where it is when it has drifted — as for two. (Minjun
     // sitting alone, looking down at a mandarin, came out 0.51–0.63 four times over: a picture of one had no face pass, and making the
@@ -1825,11 +1826,11 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         // (With another face in the picture — Minjun on the sofa — theirs is found among them: the largest face was his, and Leo's
         // own face was never put right, 0.34.)
         const head = (node.heads || []).find(one => one?.name === person.name && Array.isArray(one.box)), side = head ? (head.box[0] + head.box[2] / 2 < 0.5 ? 'left' : 'right') : null;
-        if (row?.status === 'multiple-faces' || (row?.faceCount || 0) > 1) { const one = await placeOne(bytes, person.characterId, faceScoreImages, side).catch(() => null); return one && Number.isFinite(one.score) ? { score: one.score, box: one.box, size: one.size } : null; }
+        if (row?.status === 'multiple-faces' || (row?.faceCount || 0) > 1) { const one = await placeOne(bytes, person.characterId, faceScoreImages, side).catch(() => null); return one && Number.isFinite(one.score) ? { score: one.score, box: one.head || one.box, size: one.size, ...(one.far ? { far: true } : {}) } : null; }
         if (row?.status !== 'ready' || !Number.isFinite(row.score) || !found) return null; const box = { x: Math.max(0, Math.round(found.x - found.w * 0.55)), y: Math.max(0, Math.round(found.y - found.h * 0.95)) };
-        box.width = Math.min(meta.width - box.x, Math.round(found.w * 2.1)); box.height = Math.min(meta.height - box.y, Math.round(found.h * 2.5)); return { score: row.score, box, size: { width: meta.width, height: meta.height } }; };
+        box.width = Math.min(meta.width - box.x, Math.round(found.w * 2.1)); box.height = Math.min(meta.height - box.y, Math.round(found.h * 2.5)); return { score: row.score, box, size: { width: meta.width, height: meta.height }, ...(found.h / meta.height < FAR_FACE ? { far: true } : {}) }; };
       let seen = await measure(); oneMeasure = measure;
-      for (let pass = 0; seen && seen.score < faceBar(0).fine && pass < 2; pass += 1) { const held = { promptId, index, fileId }, now = { ...item(at_()), size: [seen.size.width, seen.size.height] }; tookFace(person, null);
+      for (let pass = 0; seen && !seen.far && seen.score < faceBar(0).fine && pass < 2; pass += 1) { const held = { promptId, index, fileId }, now = { ...item(at_()), size: [seen.size.width, seen.size.height] }; tookFace(person, null);
         const told = withCleanSkin(`In the marked part of the picture is ${named(person)}. Replace the face and the hair there with those of the person in the second picture: ${named(person)} is exactly that person — the same face (its shape, eyes, brows, nose, mouth and jaw), the same hair. Keep the head's turn and tilt, where the eyes look, the expression and the light exactly as they are in the marked part, and the head exactly as large as it is there (not larger).`) + KEPT_CLEAN;
         const next = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + (await ovalMask(seen.size, seen.box)).toString('base64'), referenceSourceId: await faceSource(board, person), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(next || '')) break; mark(job, next);
@@ -2377,11 +2378,12 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
   async function likeness(boardId, nodeId, characterId, made) {
     const board = owned(boardId), bytes = made.fileId ? await readFile(filePath(board, made.fileId)).catch(() => null) : await readOutput(board.environmentId, made.promptId, made.index ?? 0); if (!Buffer.isBuffer(bytes)) return;
     const row = (await faceScoreImages(characterId, [{ id: nodeId, buffer: bytes }]))?.items?.[0];
-    let face = row?.status === 'ready' && Number.isFinite(row.score) ? { score: Math.round(row.score * 100) / 100, faces: row.faceCount || 0 } : row?.status === 'no-face' || row?.faceCount === 0 ? { score: null, faces: 0 } : null;
+    const tallest = Array.isArray(row?.size) ? Math.max(0, ...facesOf(row?.faces).map(one => one.h)) / row.size[1] : 0;
+    let face = row?.status === 'ready' && Number.isFinite(row.score) ? { score: Math.round(row.score * 100) / 100, faces: row.faceCount || 0, ...(tallest && tallest < FAR_FACE ? { far: true } : {}) } : row?.status === 'no-face' || row?.faceCount === 0 ? { score: null, faces: 0 } : null;
     // With someone else in the picture too (one character wired, another already in the picture it began from), the faces are told
     // apart and theirs is the one held against them: left unmeasured, Leo at 0.4 was passed as if his face were fine.
     if (!face && row?.status === 'multiple-faces') { const card = board.nodes.find(one => one.id === nodeId), name = board.nodes.find(one => one.kind === 'character' && one.characterId === characterId)?.title, head = (card?.heads || []).find(one => one?.name === name && Array.isArray(one.box)), side = head ? (head.box[0] + head.box[2] / 2 < 0.5 ? 'left' : 'right') : (card?.touchSide || null);
-      const one = await placeOne(bytes, characterId, faceScoreImages, side).catch(() => null); if (one && Number.isFinite(one.score)) face = { score: one.score, faces: 2, side: one.side }; }
+      const one = await placeOne(bytes, characterId, faceScoreImages, side).catch(() => null); if (one && Number.isFinite(one.score)) face = { score: one.score, faces: 2, side: one.side, ...(one.far ? { far: true } : {}) }; }
     // A face turned away is held against the person turned the same way (their angle set), not against their front face.
     const set = face && Number.isFinite(face.score) && Math.abs(row.turn ?? 0) >= ANGLE_FROM ? await anglesOf(characterId) : null, angle = set?.pictures?.length ? nearestAngle(set.pictures, row.turn) : null;
     if (angle) { const turned = (await faceScoreImages(characterId, [{ id: nodeId, buffer: bytes }], { anchor: await readFile(join(angleFolder(characterId), angle.file)) }).catch(() => null))?.items?.[0];

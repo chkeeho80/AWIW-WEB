@@ -405,6 +405,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function likenessFace(value) {
     const face = value?.status === 'done' ? value.face : null; if (!face) return '';
     if (!Number.isFinite(face.score)) return `<span class="dc-face dc-face-none" title="${esc(tr('faceNoneHint'))}">${esc(tr('faceNone'))}</span>`;
+    // A face far off is too small to look like anyone: it is shown, not judged (see FAR_FACE).
+    const rows = Array.isArray(face.people) && face.people.length ? face.people : [face], near = rows.filter(row => !row.far && Number.isFinite(row.score));
+    if (!near.length && rows.some(row => row.far)) return `<span class="dc-face dc-face-none" title="${esc(tr('faceFarHint'))}">${esc(tr('faceFar', { n: face.score.toFixed(2) }))}</span>`;
     const bar = faceBar(Array.isArray(face.people) ? Math.max(...face.people.map(row => Math.abs(Number(row.angle) || 0))) : face.angle), level = face.score >= bar.good ? 'good' : face.score >= bar.fine ? 'mid' : 'low';
     // Judged against the person turned the same way: which angle, and what the front face alone would have said.
     const turned = '';
