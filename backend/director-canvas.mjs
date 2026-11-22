@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
-import { createCanvasAsks } from './director-canvas-ai.mjs';
+import { createCanvasAsks, canvasBehind } from './director-canvas-ai.mjs';
 import { shortsCut, shortsShot, shortsAside } from './director-canvas-presets.mjs';
 import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
@@ -159,6 +159,11 @@ export function canvasLookAnchor(board, nodeId, name) {
 export function canvasFaceSmall(board) { for (const node of board.nodes || []) { const value = board.results?.[node.id]; if (value?.status !== 'done' || !Array.isArray(value.faceSizes) || !value.faceSizes.length) continue;
   const target = Number(node.faceSize) || 0, got = Math.min(...value.faceSizes); if (target && got < target * 0.75) value.faceSmall = { target, got }; else delete value.faceSmall; } }
 export const CANVAS_OPEN_FACES = '\n\nBoth faces are open to the camera: each head is turned at most a little to the side, both eyes, the nose and the mouth of each face clearly seen. They look ahead or toward the camera, not at each other; whoever speaks turns to the other in the video.';
+// Bare skin said to glisten came out oiled, with a bodybuilder's back over a lean man's reference (the first cut of the towel
+// scene, three times). Wet from a shower is said as damp, and the build is held to the reference picture.
+const BARE = /\b(?:shirtless|bare[- ](?:back|chest|shoulders?|torso|skin|arms?)|no top|topless|bath towel)\b/i, SHEEN = /\b(?:glisten(?:s|ing|ed)?|glossy|oily|oiled|shiny|slick|gleaming)\b/gi;
+export const calmSkin = words => { const text = String(words || ''); if (!BARE.test(text)) return text; const calm = text.replace(SHEEN, 'damp');
+  return /build is exactly/.test(calm) ? calm : `${calm}\n\nEach person's build is exactly as in their reference picture — no more muscular, no broader; the skin is matte and only damp where it is wet, never oiled or shining.`; };
 export const withCleanSkin = words => ASKS_FOR_SKIN.test(String(words || '')) ? words : `${words}\n\n${CLEAN_SKIN}`;
 
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -570,7 +575,7 @@ function arrangeShorts(board) {
   // the place it stood in had not been looked at, in a group that held both.)
   const peopleIn = (node, hops = 0) => hops < 6 && (board.wires || []).some(wire => { if (wire.to !== node.id) return false; const from = board.nodes.find(row => row.id === wire.from); return from?.kind === 'character' || from?.kind === 'image' && peopleIn(from, hops + 1); });  // (A place's "heads" say where people will stand in what is made from it, not that anyone is in it.)
   const placeLike = node => node.kind === 'image' && !peopleIn(node);
-  const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' || node.kind === 'video' ? 4 : (drama ? placeLike(node) : node.kind === 'image' && node.assetId && !(node.prompt || '').trim()) ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
+  const part = node => node.kind === 'text' ? (drama && /^(?:세트|Set) ·/.test(node.title || '') ? 2 : 0) : node.kind === 'character' ? 1 : node.kind === 'audio' || node.kind === 'video' ? 4 : (drama ? placeLike(node) : node.kind === 'image' && node.assetId && !(node.prompt || '').trim()) ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
   // Among what this canvas made, the pictures the videos start from come first (the shot of both, the close shots); the steps
   // they were made through (an empty room, one person put in) come after them — they were first at the top only because made first.
   { const feeds = node => board.wires.some(wire => wire.from === node.id && board.nodes.find(row => row.id === wire.to)?.kind === 'video'), rank = node => feeds(node) ? 0 : 1;
@@ -755,6 +760,14 @@ function clearSpot(nodes, x, y, w, h, gap = 36) {
 // The canvas in words: what each card is, what it says, what goes into it and whether it has been made.
 // A made card whose picture or video it is made from was made again (or another take put in) after it: it still shows what is gone.
 // (C1 was made from a picture of a café that was then put right three times; it stood passed, and the work went on from C3.)
+// What a canvas is told of the set a scene is shot in (a text card of its own, kept with the direction).
+export function canvasSetNote(set, painted = () => false, chosen = []) {
+  const spots = (set.cameras || []).map(camera => `· 자리 ${camera.id} — ${camera.name || '이름 없음'}${camera.for ? ` (${camera.for})` : ''}${chosen.includes(camera.id) ? ' · 이 장면의 장소 사진' : painted(camera.id) ? ' · 칠함' : ' · 아직 안 칠함'}`);
+  const props = (set.props || []).filter(row => row?.name).map(row => `· ${row.name}: ${row.text || ''}`.trim());
+  return [`세트 「${set.name}」 — 이 장면을 찍는 곳이에요. 방: ${(set.rooms || []).map(room => room.name).join(', ')}.`, '', '카메라가 설 수 있는 자리:', ...spots,
+    ...(props.length ? ['', '어디서 찍어도 똑같아야 하는 물건 (컷 목록의 상태 줄에 바뀐다고 적힌 때만 옮기거나 치워요):', ...props] : []),
+    '', '컷이 보는 자리가 위에 없으면(예: 욕실 안에서 문틀 너머로 본 거실), 다른 자리로 대신하지 말고 장소 단계에서 그 자리를 세트에 더해 달라고 말해요.'].join('\n');
+}
 export function canvasOutdated(board, node) { const result = board.results?.[node.id]; if (result?.status !== 'done' || result.earlier || !['image', 'video'].includes(node.kind) || node.mode === 'join') return []; // (the joining card is joined again at the end)
   // What the person kept as it is — passed by them, or in a stage they approved as it now stands — is theirs to keep: not told to be made again.
   if (result.check?.by === 'person' || (board.groups || []).some(group => group.nodeIds?.includes(node.id) && group.approved && !group.approved.changed)) return [];
@@ -777,6 +790,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
         ...(node.kind === 'text' ? { text: node.text || '' } : node.kind === 'character' ? (node.casting ? { casting: true, description: node.prompt || '', ...(node.wear ? { wear: node.wear } : {}), faces: (board.results[node.id]?.candidates || []).length, note: 'No face is chosen yet: the person chooses it on the card.' } : { characterId: node.characterId, ready: true, pictures: node.pictures.length, ...(node.about ? { about: node.about } : {}), ...(node.wear ? { wear: node.wear } : {}) })
           : { words: node.prompt || '', ...(node.kind === 'audio' ? { mode: node.mode, ...(node.voiceId ? { voiceId: node.voiceId } : {}), ...(node.lyrics ? { lyrics: node.lyrics } : {}), seconds: node.seconds } : { ratio: node.ratio, ...(node.kind === 'image' && node.cut ? { cut: node.cut } : {}), ...(node.kind === 'image' && node.carry ? { carry: true } : {}), ...(node.kind === 'image' && node.faceSize ? { faceSize: node.faceSize } : {}), ...(node.kind === 'image' && node.heads ? { heads: node.heads } : {}), ...(node.kind === 'video' ? (node.mode === 'join' ? { mode: 'join' } : node.mode === 'motion' ? { mode: 'motion', engine: node.engine === 'swap' ? 'swap' : 'scail', ...(node.engine === 'swap' ? { pace: node.pace === 'fast' ? 'fast' : 'detail' } : {}), seconds: node.seconds, ...(node.begin ? { begin: node.begin } : {}) } : { seconds: node.seconds, startOnPicture: node.start !== false, ...(node.move ? { cameraMoveWhenJoined: node.move } : {}), ...(node.mute ? { ownSoundLeftOutWhenJoined: true } : {}), ...(node.tight ? { cutToItsLineWhenJoined: true } : {}), ...(Number.isFinite(node.keep) ? { secondsKeptWhenJoined: node.keep } : {}), ...(Number.isInteger(node.skip) && !Number.isFinite(node.at) ? { framesSkippedWhenJoined: node.skip } : {}), ...(lineSlack(node.prompt, node.seconds || 5) > 3.5 ? { tooLongForItsLine: 'this video is much longer than its line takes to say; the rest tends to be filled with speech nobody wrote — shorten it to the line plus 2 or 3 seconds' } : {}) }) : {}) }) }),
         wiredFrom: board.wires.filter(wire => wire.to === node.id).map(wire => wire.from),
+        ...(canvasBehind(board, node) ? { madeBeforeThePictureItFollows: `"${canvasBehind(board, node).title}" comes before this one and was made after it: this does not follow what that one shows (where everyone stands, wet or dry, what they wear and hold). Make it again from it ("redo") before anything after it; it is not passed as it is.` } : {}),
         ...(canvasOutdated(board, node).length ? { madeFromOlder: `${canvasOutdated(board, node).map(row => `"${row.title || row.kind}"`).join(', ')} was made again after this was made: this still shows the one that is gone. Make it again ("redo") before what comes after it, unless the person said to keep it.` } : {}),
         ...(node.kind === 'text' || node.kind === 'character' ? {} : { state: result ? STATE[result.status] : held ? 'holds' : node.kind === 'audio' && node.mode !== 'music' && node.voiceId ? 'ready (a recorded voice: a video can use it without a line being made here)' : 'empty', ...(node.assetId ? { libraryAssetId: node.assetId } : {}), ...(result?.error ? { error: result.error } : {}), ...(result?.took ? { tookSeconds: result.took } : {}),
           ...(node.kind === 'video' && node.hold ? { hold: true } : {}), ...(node.kind === 'video' && node.ends ? { ends: true } : {}), ...(node.intent ? { intent: node.intent } : {}), ...(result?.check?.sees ? { seen: result.check.sees } : {}), ...(node.kind === 'video' && node.sing && Number.isFinite(result?.sungAt) && Math.abs(result.sungAt - node.at) > .08 ? { movedSinceMade: `made at ${result.sungAt}s of the song, now stands at ${node.at}s: its mouth follows the wrong stretch — make it again` } : {}), ...(result?.again ? { madeAgain: result.again } : {}), ...(result?.earlier ? { earlierTake: true } : {}), ...(result?.check ? { looked: result.check.ok ? 'fine' : 'off', ...(result.check.note ? { lookedNote: result.check.note } : {}) } : {}),
@@ -1406,7 +1420,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
   // The saved output is what a card holds, not the preview written beside it while it was being made.
   const fileIndex = (job, pattern) => { const files = job.files || [], saved = files.findIndex(file => file.type === 'output' && pattern.test(file.filename || '')); return saved >= 0 ? saved : files.findIndex(file => pattern.test(file.filename || '')); };
   async function makePicture(board, request, job) {
-    const env = board.environmentId, { node, prompt, people } = request, faces = people.flatMap(person => person.pictures.slice(0, 1));
+    const env = board.environmentId, { node, people } = request, prompt = calmSkin(request.prompt), faces = people.flatMap(person => person.pictures.slice(0, 1));
     // A thing wired in beside the place (an umbrella drawn once, to be the same in every cut) does not take the place of a face: the
     // editor takes ONE picture to take from, and an umbrella there left the people drawn from words alone (faces 0.16 and 0.32).
     // So the people are put in first, each from their face, and the thing is put right after, in a pass of its own (below).
@@ -1599,11 +1613,15 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     // A part put right on a picture already made ("touch": its take made again in place, or a card made from it): nobody is drawn
     // again. The one pass changes what the words say, and every head is set back from the picture it began on, pixel for pixel.
     // (An umbrella put right this way once came back with everyone drawn anew from their portraits: Leo older, 0.71 → 0.64.)
+    // A body put right is put right from the person's own reference (the view their picture was drawn from: their back for a back),
+    // not from words alone: told in words to be "less muscular", a back came out the same twice.
+    const bodyRef = touch => { if (!/\b(?:back|arms?|shoulders?|chest|torso|body|build|muscle\w*|abs|skin)\b|등|팔뚝|어깨|가슴|근육|피부|체형/i.test(String(touch || ''))) return null;
+      const person = people.find(row => row.characterId && row.pictures?.[0]?.assetId && String(touch).includes(row.name)) || people.find(row => row.characterId && row.pictures?.[0]?.assetId); return person ? { kind: 'image', assetId: person.pictures[0].assetId, key: person.pictures[0].assetId, body: person.name } : null; };
     if (typeof job?.touch === 'string' && job.touch) { const taken = job?.touchFrom && board.results[job.touchFrom]?.status === 'done' ? board.results[job.touchFrom] : null;
       const base = taken ? { ...item(taken) } : request.pictures[0] || null;
       if (base) { const sharp = (await import('sharp')).default, bytes = base.buffer || (base.assetId ? await readAsset(base.assetId) : await bytesOf(live(), base)); if (!Buffer.isBuffer(bytes)) throw fail(409, 'The picture to put right could not be read.');
-        const meta = await sharp(bytes).metadata(), size = [meta.width, meta.height], heads = await headsIn({ buffer: bytes }), from = request.pictures.filter(row => row.key !== base.key)[0] || null;
-        const told = withCleanSkin(`Keep this picture exactly as it is: the place, the light, the colours, the framing, every person — their faces, hair, expressions, poses, hands and clothes. Change only this: ${job.touch}${from ? '\n\nWhat is changed is made exactly like the thing in the second picture — the same shape, colour and material, at the size the words say.' : ''} Nothing else changes.`);
+        const meta = await sharp(bytes).metadata(), size = [meta.width, meta.height], heads = await headsIn({ buffer: bytes }), from = request.pictures.filter(row => row.key !== base.key)[0] || bodyRef(job.touch);
+        const told = withCleanSkin(`Keep this picture exactly as it is: the place, the light, the colours, the framing, every person — their faces, hair, expressions, poses, hands and clothes. Change only this: ${calmSkin(job.touch)}${from?.body ? `\n\nThe body that is changed is made exactly like ${from.body}'s body in the second picture — the same build, shoulders, arms and muscle, the same skin; nothing bigger or more defined.` : from ? '\n\nWhat is changed is made exactly like the thing in the second picture — the same shape, colour and material, at the size the words say.' : ''} Nothing else changes.`);
         const helped = KOREAN.test(told) && typeof editAssist === 'function' ? await editAssist(env, { engine: CANVAS_EDIT_ENGINE, operation: 'modify', replacementPrompt: told }) : null;
         // Where it changes, when that was said ("touchAt": boxes over the picture): only those parts are given to be drawn again,
         // and only they are taken from what comes back — everything else stays the picture it began on, pixel for pixel. (Given the
@@ -2512,7 +2530,11 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
           for (const spot of from ? brief.scene.place.spots : []) { const entry = placeSet.paint?.[spot], result = entry && from.results?.[entry.paintCard]; if (result?.status !== 'done') continue;
             const camera = placeSet.cameras.find(row => row.id === spot), file = await keepFile(board.id, await bytesOf(from, result), 'image/png', `장소 ${spot}.png`);
             ops.push({ op: 'add', ref: 'p' + ops.length, kind: 'image', title: `장소 · ${placeSet.name} ${spot} ${camera?.name || ''}`.trim().slice(0, 120), x: -460, y: ops.length * 300, ratio: '16:9', fileId: file.fileId }); }
-          if (ops.length) placeIds.push(...Object.values((await apply(board.id, { revision: owned(board.id).revision, ops })).refs || {})); } catch { /* the scene is made without its place pictures */ } }
+          // The set itself, as a note beside the direction: every spot a camera can stand on (painted or not) and the things that look the
+          // same everywhere. (The AI used the spot in front of the bathroom door for "seen from the bathroom door" — the door never in
+          // the picture — and took a set's throw away because a T-shirt went over the arm; neither the spots nor the things were before it.)
+          ops.push({ op: 'add', ref: 'setnote', kind: 'text', title: `세트 · ${placeSet.name}`.slice(0, 120), x: -460, y: ops.length * 300, text: canvasSetNote(placeSet, spot => { const entry = placeSet.paint?.[spot]; return Boolean(entry && from?.results?.[entry.paintCard]?.status === 'done'); }, brief.scene.place.spots) });
+          if (ops.length) { const refs = (await apply(board.id, { revision: owned(board.id).revision, ops })).refs || {}; placeIds.push(...Object.entries(refs).filter(([key]) => key !== 'setnote').map(([, id]) => id)); } } catch { /* the scene is made without its place pictures */ } }
       const ai = plain(body?.ai) ? body.ai : {}, korean = /[가-힣]/.test(name);
       const text = korean ? `스토리 「${brief.story.title}」 ${brief.episode.no}화 ${brief.sceneNo}장면 「${brief.scene.title}」을 바이블대로 만들어 줘.${placeIds.length ? ` 장소는 세트 「${placeSet.name}」예요. 캔버스 왼쪽의 장소 사진 ${placeIds.length}장이 이 장면이 일어나는 곳이니, 그림을 만들 때 장소 레퍼런스로 연결해 줘.` : ''}${typeof body?.text === 'string' && body.text.trim() ? ' ' + body.text.trim().slice(0, 1500) : ''}`
         : `Make scene ${brief.sceneNo} of episode ${brief.episode.no} of the story "${brief.story.title}" ("${brief.scene.title}") as its bible has it.${placeIds.length ? ` It is shot in the set "${placeSet.name}": the ${placeIds.length} place pictures on the left of the canvas are where it happens; wire them in as the place when making pictures.` : ''}`;

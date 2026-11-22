@@ -456,6 +456,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The cuts a shared picture starts (C2 · C5 · C7), so it can be told where it goes while it stands among what is being approved.
   // The stage group a card waits in, not approved yet (or changed since): its "checked" is the AI's look, not the person's yes.
   const pendingIn = node => s.board?.preset?.gated !== true && !(s.board?.groups || []).some(group => group.approved) ? null : (s.board?.groups || []).find(group => STAGE_GROUP.test(group.name || '') && group.nodeIds.includes(node.id) && !(group.approved && !group.approved.changed)) || null;
+  // A drama's base picture made before the picture it follows (by the cuts they start) was made: it shows a moment that is no longer
+  // there, so it is marked and not shown as checked. (The same rule as the app's: the shot of both stayed "AI OK" from before the
+  // first cut's picture existed.)
+  function behindOf(node) { if (s.board?.preset?.id !== 'drama' || node?.kind !== 'image') return null; const base = (s.board.groups || []).find(group => /^(?:기본 그림|Base pictures)$/.test(group.name || ''));
+    const live = id => { const value = s.board.results?.[id]; return value?.status === 'done' && !value.earlier ? value : null; }; if (!base?.nodeIds.includes(node.id) || !live(node.id)) return null;
+    const order = card => { const cuts = s.board.wires.filter(wire => wire.from === card.id).map(wire => byId(wire.to)).filter(row => row?.kind === 'video').map(row => /^\s*C(\d{1,3})([a-z]?)/i.exec(row.title || '')).filter(Boolean).map(m => Number(m[1]) + (m[2] ? (m[2].toLowerCase().charCodeAt(0) - 96) / 100 : 0)); return cuts.length ? Math.min(...cuts) : Infinity; };
+    const mine = order(node), at = Date.parse(live(node.id).at || '') || 0;
+    return base.nodeIds.map(byId).filter(row => row && row.id !== node.id && row.kind === 'image' && live(row.id) && order(row) < mine && (Date.parse(live(row.id).at || '') || 0) > at).sort((a, b) => order(b) - order(a))[0] || null; }
   const usedLabel = node => tr(pendingIn(node) ? 'usedInPending' : 'usedInLabel');
   function cutsStarted(node) { const cut = title => (/^\s*C(\d{1,3}[a-z]?)(?=$|[\s·:.]|-(?!\d))/i.exec(String(title || '')) || [])[1];
     return node.kind !== 'image' || cut(node.title) ? [] : [...new Set(s.board.wires.filter(wire => wire.from === node.id).map(wire => s.board.nodes.find(row => row.id === wire.to && row.kind === 'video')).map(row => row && cut(row.title)).filter(Boolean))]; }
@@ -463,7 +471,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const done = value?.status === 'done', failed = value?.status === 'failed', busy = Boolean(wait), checks = marks.filter(row => row !== engineMark), offs = checks.filter(([cls]) => cls === 'is-off');
     const seconds = node.kind === 'video' ? Number(value?.seconds || node.seconds) || 0 : 0;
     const kind = `<span class="dc-badge dc-tl">${ICON[node.kind]}${esc(node.kind === 'video' ? (seconds ? tr('secShort', { n: Math.round(seconds * 10) / 10 }) : tr('video')) : tr('image'))}</span>`;
-    const state = busy ? null : failed ? ['is-bad', tr('stFailed')] : !done ? null : value.earlier ? ['is-soft', tr('markEarlier')] : offs.length ? ['is-warn', tr('stIssues', { n: offs.length })] : value.check?.ok || value.sound?.ok ? ['is-ok', tr(pendingIn(node) ? 'stCheckedPending' : 'stChecked')] : ['is-soft', tr('stDone')];
+    const state = busy ? null : failed ? ['is-bad', tr('stFailed')] : !done ? null : value.earlier ? ['is-soft', tr('markEarlier')] : offs.length ? ['is-warn', tr('stIssues', { n: offs.length })] : behindOf(node) ? ['is-warn', tr('stBehind')] : value.check?.ok || value.sound?.ok ? ['is-ok', tr(pendingIn(node) ? 'stCheckedPending' : 'stChecked')] : ['is-soft', tr('stDone')];
     const status = state ? `<span class="dc-badge dc-tr ${state[0]}" title="${esc(state[1])}"><i class="dc-dot"></i>${esc(state[1])}</span>` : '';
     const base = from || baseOf, baseImg = from ? fromShown : baseShown;
     const inset = !base ? '' : `<span class="dc-inset" title="${esc(from ? startLabel : tr('baseFrom', { t: titleOf(baseOf) }))}">${baseImg && baseImg.kind === 'image' ? `<img src="${esc(baseImg.url)}" alt="" loading="lazy" draggable="false">` : `<span class="dc-inset-ico">${ICON.video}</span>`}<em>${esc(tr(from ? (from.kind === 'video' ? 'insetFromEnd' : 'insetStart') : 'insetBase'))}</em></span>`;
@@ -732,15 +740,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const what = now?.key === 'voices' ? `<span class="dc-step-what">${esc(tr('stepVoices'))}</span>` : !now?.group && ['song', 'faces'].includes(now?.key) ? `<span class="dc-step-what">${esc(tr(now.key === 'song' ? 'stepSong' : 'stepFaces'))}</span>` : now?.group ? `<span class="dc-step-what">${esc(tr(['pictures', 'places'].includes(now.key) ? 'stepPictures' : 'stepCards', { n: count }))}${now.group.approved?.changed ? ' · ' + esc(tr('groupChanged')) : ''}</span>` : now ? `<span class="dc-step-what">${esc(tr(s.asks.running.length ? 'stepAuto' : 'stepIdle'))}</span>` : `<span class="dc-step-what">${esc(tr('stepDone'))}</span>`;
     // (Making the whole group again is said with how many it remakes, and asks for a second press: one press never remakes all.)
     const redoAll = group => button('group-redo', tr(redoArmed === group.id ? 'groupRedoSure' : 'groupRedoAll', { n: group.nodeIds.map(byId).filter(node => node?.kind === 'image' && !result(node)?.earlier).length || group.nodeIds.length }), { value: group.id, cls: redoArmed === group.id ? 'is-warn' : '' });
-    const stuck = stuckNow()[0];
-    const actions = stuck ? `${stuckButtons()}${now?.group ? `<span class="dc-step-actions">${button('group-revise', tr('groupRevise'), { value: now.group.id })}${(now.key === 'pictures' || now.key === 'places' && s.board.preset?.id !== 'drama') ? redoAll(now.group) : ''}</span>` : ''}`
-      : now?.group && now.key !== 'voices' ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${(now.key === 'pictures' || now.key === 'places' && s.board.preset?.id !== 'drama') ? redoAll(now.group) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
+    // (What the AI could not get right, and its other ways, is said in its own box at the lower right — not here: the bar is the
+    // stages and their approving only.)
+    const actions = now?.group && now.key !== 'voices' ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${(now.key === 'pictures' || now.key === 'places' && s.board.preset?.id !== 'drama') ? redoAll(now.group) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
     // (Written only when it changes: the bar is painted often, and a button replaced between press and release loses the click.)
-    // What the AI's own look found wrong in the stage waiting, said on the bar: the person approves knowing it (a group asked to be
-    // approved while one of its pictures had failed, with nothing saying which or why, read as "it passed itself and moved on").
-    const offs = now?.group ? now.group.nodeIds.map(byId).filter(node => node && ['image', 'video'].includes(node.kind) && !result(node)?.earlier && result(node)?.status === 'done' && result(node)?.check?.ok === false) : [];
-    const offText = offs.map(node => { const face = result(node)?.face, low = (face?.people?.length ? face.people : face ? [face] : []).filter(row => Number.isFinite(row.score)).sort((a, b) => a.score - b.score)[0]; return low ? tr('stepOffFace', { t: titleOf(node), n: low.score.toFixed(2) }) : titleOf(node); }).join(' · ');
-    const html = `<div class="dc-steps-row">${chips}</div>${what}${offs.length ? `<span class="dc-step-what dc-step-off">${esc(tr('stepOff', { list: offText }))}</span>` : ''}${actions}`; if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; } }
+    const html = `<div class="dc-steps-row">${chips}</div>${what}${actions}`; if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; } }
   // The cards the current stage asks to approve are marked on the canvas.
   const stageTarget = id => { const now = steps().find(row => row.current); return Boolean(now?.group && stageTargets(now.group).includes(id)); };
   function paintWires() { const svg = host?.querySelector('[data-dc-wires]'); if (!svg) return;
