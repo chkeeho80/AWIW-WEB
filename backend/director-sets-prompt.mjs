@@ -63,7 +63,9 @@ export function cameraPrompt(set, camera, { fromReference = false } = {}) {
     if (view) found.push({ view, text: DECOR_WORDS[dc.type] + ' on the wall', key: 'd:' + dc.id }); }
   // One line per thing (a thing in two pieces, like a kitchen in two runs, is named once, where it is nearest the middle).
   const once = new Map(); for (const row of found) { const had = once.get(row.key); if (!had || Math.abs(row.view.angle) < Math.abs(had.view.angle)) once.set(row.key, row); }
-  const rows = [...once.values()].sort((a, b) => a.view.angle - b.view.angle);
+  // (The door a spot looks out through is told once, as the doorway around the picture, not also as a thing on one side.)
+  const outThrough = set.openings.find(o => o.open && o.kind === 'door' && Math.hypot((o.wall[0] + o.wall[2]) / 2 - camera.at[0], (o.wall[1] + o.wall[3]) / 2 - camera.at[1]) < 1.8);
+  const rows = [...once.values()].filter(row => !(outThrough && row.key === 'o:' + outThrough.id)).sort((a, b) => a.view.angle - b.view.angle);
   const lines = rows.map(row => `${placeWords(row.view, fov)}: ${row.text}.`);
   // A spot just behind a door standing open, looking out through it: the doorway frames the picture (the first cut seen from inside
   // the bathroom, Leo stepping out — from in front of the door, nothing said he came out of it).
