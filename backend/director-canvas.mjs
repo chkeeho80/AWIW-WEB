@@ -800,7 +800,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
   // change to the canvas: it keeps its "last changed", so opening one does not move it to the top of the list.)
   const canonical = value => JSON.stringify(value, (key, item) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).filter(([, part]) => part !== undefined).sort(([x], [y]) => x.localeCompare(y))) : item);
   const sameBut = (one, two) => canonical({ ...one, revision: 0, updatedAt: '', layoutRevision: 0, nodes: one.nodes.map(({ mh, ...node }) => node) }) === canonical({ ...two, revision: 0, updatedAt: '', layoutRevision: 0, nodes: two.nodes.map(({ mh, ...node }) => node) });
-  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const before = owned(id), next = clone(before); await change(next); canvasFaceSmall(next); nameEarlierTakes(next); for (const group of [...(next.groups || []), ...Object.values(plain(next.stages) ? next.stages : {}).map(approved => ({ nodeIds: approved.nodeIds || [], approved }))]) if (group.approved) { if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = change.quiet === true || sameBut(before, next) ? before.updatedAt : stamp(); await persist(next); boards.set(id, next); return next; });
+  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const before = owned(id), next = clone(before); await change(next); canvasFaceSmall(next); nameEarlierTakes(next); for (const group of [...(next.groups || []), ...Object.values(plain(next.stages) ? next.stages : {}).map(approved => ({ nodeIds: approved.nodeIds || [], approved }))]) if (group.approved) { if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = change.quiet === true || sameBut(before, next) ? before.updatedAt : stamp(); await persist(next); boards.set(id, next); if (next.story) sceneJoined(next); return next; });
     locks.set(id, run); return run; };
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
@@ -813,6 +813,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     if (boards.size >= LIMITS.boards) throw fail(409, 'There are too many canvases. Remove one first.');
     if (body.executionBinding !== undefined && (!plain(body.executionBinding) || JSON.stringify(body.executionBinding).length > 8192)) throw fail(400, 'Provide the current execution binding.');
     const now = stamp(), board = { schemaVersion: 1, id: randomUUID(), name: words(body.name, LIMITS.name).trim() || 'Canvas', environmentId: body.environmentId, ...(body.executionBinding ? { executionBinding: body.executionBinding } : {}),
+      ...(plain(body.story) && ID.test(body.story.storyId || '') && ID.test(body.story.sceneId || '') ? { story: { storyId: body.story.storyId, sceneId: body.story.sceneId } } : {}),
       revision: 1, layoutRevision: 1, createdAt: now, updatedAt: now, nodes: [], wires: [], groups: [], files: {}, results: {} };
     await persist(board); boards.set(board.id, board); return view(board);
   }
@@ -2414,7 +2415,13 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
   const lessonPath = join(directory, 'lessons.json'); let lessonList = []; try { const kept = JSON.parse(await readFile(lessonPath, 'utf8')); if (Array.isArray(kept)) lessonList = kept.filter(row => typeof row === 'string' && row.trim()).map(row => row.trim().slice(0, 300)).slice(0, 60); } catch {}
   const saveLessons = async () => { const temp = lessonPath + '.tmp'; await writeFile(temp, JSON.stringify(lessonList, null, 1)); await rename(temp, lessonPath); };
   const learn = async text => { const line = words(text, 300).trim(); if (!line || lessonList.some(row => row.toLowerCase() === line.toLowerCase())) return; lessonList = [...lessonList, line].slice(-60); await saveLessons(); };
-  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: board => describeCanvas(board, state(board)),
+  // A canvas tied to a scene of a story is told the scene's bible with everything else it is told.
+  const outlineOf = board => { const outline = describeCanvas(board, state(board)); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
+  // A scene's canvas that has joined its film: the scene is made, and what was joined is kept as its continuity (once a film).
+  function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
+    const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;
+    void stories.sceneMade(board.story.storyId, board.story.sceneId, { boardId: board.id, fileId: result.fileId, seconds: result.seconds }).then(() => update(board.id, next => { if (next.story) next.story = { ...next.story, made: result.fileId }; })).catch(() => {}); }
+  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
@@ -2465,6 +2472,20 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     } catch { return null; } }
 
   async function handle({ method, path, body = {}, query = null }) {
+    // A scene of a story made on a canvas of its own: the canvas is made (where the last canvas made its pictures), tied to the
+    // scene, and the drama preset is started on it with the scene's bible.
+    const making = path.match(/^\/api\/canvas\/stories\/([A-Za-z0-9_-]+)\/make-scene$/);
+    if (making && method === 'POST') { const storyId = making[1], sceneId = typeof body?.sceneId === 'string' ? body.sceneId : '', brief = stories.sceneBrief(storyId, sceneId);
+      const last = [...boards.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0], environmentId = ID.test(body?.environmentId || '') ? body.environmentId : last?.environmentId;
+      if (!environmentId) throw fail(409, 'Open the canvas once to choose where it makes pictures and videos.');
+      const name = `${brief.story.title} ${brief.episode.no}화 ${String(brief.sceneNo).padStart(2, '0')} ${brief.scene.title}`.trim();
+      const board = await create({ name, environmentId, ...(last?.environmentId === environmentId && last.executionBinding ? { executionBinding: last.executionBinding } : {}), story: { storyId, sceneId } });
+      await stories.sceneOn(storyId, sceneId, board.id);
+      const ai = plain(body?.ai) ? body.ai : {}, korean = /[가-힣]/.test(name);
+      const text = korean ? `스토리 「${brief.story.title}」 ${brief.episode.no}화 ${brief.sceneNo}장면 「${brief.scene.title}」을 바이블대로 만들어 줘.${typeof body?.text === 'string' && body.text.trim() ? ' ' + body.text.trim().slice(0, 1500) : ''}`
+        : `Make scene ${brief.sceneNo} of episode ${brief.episode.no} of the story "${brief.story.title}" ("${brief.scene.title}") as its bible has it.`;
+      const started = await asks.start(board.id, { text, cardIds: [], preset: 'drama', options: { seconds: brief.seconds, ratio: brief.story.ratio, fromStory: true }, provider: ai.provider || 'claude', model: ai.model || '', reasoning: ai.reasoning || '' });
+      return { status: 201, data: { boardId: board.id, ask: started.ask } }; }
     if (path === '/api/canvas/stories' || path.startsWith('/api/canvas/stories/')) { const out = await stories.handle({ method, path, body }); if (out) return out; }
     // What was learned about the models: read, added to and taken from by hand as well.
     // Pictures not saved anywhere yet (frames taken from a video, say) held against a character's face: up to eight at a time.
@@ -2509,7 +2530,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     if (id && !action && method === 'GET') return { data: view(owned(id)) };
     if (id && !action && method === 'POST') return { data: await save(id, body) };
     if (id && action === 'state' && method === 'GET') { const board = owned(id); return { data: { revision: board.revision, layoutRevision: board.layoutRevision, results: clone(board.results), state: state(board), asks: asks.brief(id) } }; }
-    if (id && action === 'outline' && method === 'GET') { const board = owned(id); return { data: describeCanvas(board, state(board)) }; }
+    if (id && action === 'outline' && method === 'GET') return { data: outlineOf(owned(id)) };
     // A song is put on the clock anew when asked: what was measured before is dropped first.
     if (id && action === 'measure' && method === 'POST') { const nodeId = body?.nodeId, node = owned(id).nodes.find(row => row.id === nodeId); if (!(node?.kind === 'audio' && node.mode === 'music')) throw fail(400, 'Choose a song card.'); if (body.again === true) await update(id, next => { if (next.songs) delete next.songs[nodeId]; });
       await update(id, next => { if (next.songs?.[nodeId]) { next.songs = { ...next.songs }; delete next.songs[nodeId]; } }); const song = await measure(id, nodeId); await apply(id, { ops: [{ op: 'arrange' }] }); return { data: { song } }; }

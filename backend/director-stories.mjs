@@ -200,6 +200,29 @@ export async function createDirectorStories({ directory, think = null }) {
     for (const row of open) await applyProposal(id, row.id); return owned(id); }
   function cancelAsk(id, askId) { owned(id); running.get(askId)?.abort(); return owned(id); }
 
+  // --- the canvas -------------------------------------------------------------------------------------------------------
+  // What a scene's canvas is told of the story: the scene in full, the story's rules and people, what the scene takes on (what
+  // the scene before left, and whether it was made) and what comes after it.
+  function sceneBrief(id, sceneId) {
+    const story = owned(id), all = story.episodes.flatMap(episode => episode.scenes.map((scene, i) => ({ episode, scene, i }))), at = all.findIndex(row => row.scene.id === sceneId);
+    if (at < 0) throw fail(404, 'That scene was not found.'); const { episode, scene, i } = all[at], before = all[at - 1], after = all[at + 1];
+    const tag = key => story.tags.find(row => row.key === key)?.name || key, made = row => story.continuity.find(item => item.sceneId === row.scene.id) || null;
+    const seconds = scene.flow.reduce((sum, cut) => sum + cut.secs, 0) || Math.round(story.minutes * 60 / Math.max(1, episode.scenes.length));
+    return { story: { id: story.id, title: story.title, genres: story.genres, logline: story.logline, intent: story.intent, ratio: story.ratio, rules: story.rules, commonRules: common.rules,
+        cast: story.cast, devices: scene.devices.map(row => ({ ...story.devices.find(device => device.id === row.id), use: row.use })).filter(row => row.title).map(({ id: key, state, planned, ...rest }) => rest) },
+      episode: { no: episode.no, title: episode.title, line: episode.line }, sceneNo: i + 1, scenes: episode.scenes.length, seconds,
+      scene: { id: scene.id, title: scene.title, line: scene.line, gives: scene.beats.map(tag), situation: scene.situation, setup: scene.setup, memo: scene.memo, leaves: scene.carryOut,
+        takesOn: before ? before.scene.carryOut : scene.carryIn, flow: scene.flow.map((cut, n) => ({ step: n + 1, text: cut.text, ...(cut.tag ? { gives: tag(cut.tag) } : {}), seconds: cut.secs })), lines: scene.lines },
+      before: before ? { episode: before.episode.no, sceneNo: before.i + 1, title: before.scene.title, line: before.scene.line, left: before.scene.carryOut, made: Boolean(made(before)) } : null,
+      after: after ? { episode: after.episode.no, sceneNo: after.i + 1, title: after.scene.title, line: after.scene.line } : null };
+  }
+  // The canvas a scene is being made on, and the scene made: what its canvas joined is kept as the scene's continuity.
+  const sceneOn = (id, sceneId, canvasId) => serial(async () => { const story = owned(id), scene = story.episodes.flatMap(episode => episode.scenes).find(row => row.id === sceneId); if (!scene) throw fail(404, 'That scene was not found.');
+    scene.canvasId = canvasId; if (scene.state === 'plan') scene.state = 'making'; story.updatedAt = stamp(); await write(root, story); return story; });
+  const sceneMade = (id, sceneId, made) => serial(async () => { const story = stories.get(id), scene = story?.episodes.flatMap(episode => episode.scenes).find(row => row.id === sceneId); if (!scene) return null;
+    story.continuity = [...story.continuity.filter(row => row.sceneId !== sceneId), { sceneId, at: stamp(), boardId: words(made.boardId, 80), fileId: words(made.fileId, 200), seconds: Number(made.seconds) || 0, left: scene.carryOut }];
+    scene.state = 'done'; story.updatedAt = stamp(); await write(root, story); return story; });
+
   function changeCommon(rules) { return serial(async () => { const after = lines(rules, 60, 300); if (JSON.stringify(after) !== JSON.stringify(common.rules)) { common.history.push({ id: randomUUID(), at: stamp(), by: 'person', field: 'common', before: common.rules, after }); common.history = common.history.slice(-200); common.rules = after; await saveCommon(); } return common; }); }
   async function handle({ method, path, body = {} }) {
     if (path === '/api/canvas/stories/common-rules') { if (method === 'GET') return { data: common }; if (method === 'POST') return { data: await changeCommon(body?.rules) }; throw fail(405, 'Use GET or POST.'); }
@@ -223,5 +246,5 @@ export async function createDirectorStories({ directory, think = null }) {
     throw fail(405, 'This is not something a story does.');
   }
   for (const story of stories.values()) await write(root, story);
-  return { handle, get: id => stories.get(id) || null, change, list, common: () => common };
+  return { handle, get: id => stories.get(id) || null, change, list, common: () => common, sceneBrief, sceneOn, sceneMade };
 }

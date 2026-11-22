@@ -250,7 +250,8 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     return `<aside class="ds-sp" data-ds-panel><div class="ds-sp-h"><span class="ds-no">${esc(tr('episodeShort', { no: at.episode.no }))} · ${two(at.i + 1)}</span><b>${esc(scene.title || tr('untitledScene'))}</b>${stateChip(scene.state)}<span class="ds-grow"></span>
       <button type="button" class="ds-btn ds-nav" data-ds="scene-open" data-id="${esc(prev?.scene.id || '')}"${prev ? '' : ' disabled'} title="${esc(tr('prevScene'))}">${I.back}</button><button type="button" class="ds-btn ds-nav" data-ds="scene-open" data-id="${esc(next?.scene.id || '')}"${next ? '' : ' disabled'} title="${esc(tr('nextScene'))}">${I.next}</button><button type="button" class="ds-btn ds-nav" data-ds="scene-close" title="${esc(tr('close'))}">${I.x}</button></div>
       <div class="ds-sp-b"><div data-ds-sprops>${sceneProposals(story, scene)}</div>${carry}${situation}${flowSec(story, scene)}${pairsSec('setup', tr('setup'), scene.setup, '')}${linesSec(story, scene)}${memo}${pairsSec('out', tr('carryOut'), scene.carryOut, ' is-out', next ? tr('carryOutTo', { name: sceneName(next, at.episode) }) : '')}${sceneDevicesSec(story, scene)}</div>
-      <div class="ds-sp-f"><span class="ds-popwrap"><button type="button" class="ds-btn is-ai" data-ds="pop" data-pop="ask-scene"${thinking(story) ? ' disabled' : ''}>${I.ai}<span>${esc(tr('fillAi'))}</span></button>${askBox('scene')}</span><span class="ds-grow"></span><button type="button" class="ds-btn is-pri" data-ds="canvas" data-id="${esc(scene.canvasId || '')}"${scene.canvasId ? '' : ` disabled title="${esc(tr('noCanvas'))}"`}>${I.board}<span>${esc(tr('openCanvas'))}</span></button></div></aside>`;
+      <div class="ds-sp-f"><span class="ds-popwrap"><button type="button" class="ds-btn is-ai" data-ds="pop" data-pop="ask-scene"${thinking(story) ? ' disabled' : ''}>${I.ai}<span>${esc(tr('fillAi'))}</span></button>${askBox('scene')}</span><span class="ds-grow"></span>${scene.canvasId ? `<button type="button" class="ds-btn is-pri" data-ds="canvas" data-id="${esc(scene.canvasId)}">${I.board}<span>${esc(tr('openCanvas'))}</span></button>`
+        : `<span class="ds-popwrap"><button type="button" class="ds-btn is-pri" data-ds="pop" data-pop="make"${scene.flow.length ? '' : ` disabled title="${esc(tr('makeNeedsFlow'))}"`}>${I.board}<span>${esc(tr('makeScene'))}</span></button>${makeBox()}</span>`}</div></aside>`;
   }
   function saveScene(id, patch) { const episodes = structuredClone(s.story.episodes); for (const episode of episodes) for (const scene of episode.scenes) if (scene.id === id) Object.assign(scene, patch); return save({ episodes }); }
   const renumber = wrap => wrap?.querySelectorAll('.ds-num').forEach((cell, i) => { cell.textContent = i + 1; });
@@ -275,6 +276,14 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     return `<div class="ds-pop is-ask${scope === 'story' ? ' is-right' : ' is-up'}" data-pop-box="ask-${scope}" hidden><form class="ds-ask" data-ds-form="ask" data-scope="${scope}"><div class="ds-pop-h">${esc(tr(scope === 'scene' ? 'fillAi' : 'askAi'))}</div>
       <textarea name="text" rows="4" maxlength="2000" placeholder="${esc(tr(scope === 'scene' ? 'askHintScene' : s.story?.episodes.length || s.story?.logline ? 'askHint' : 'askHintNew'))}"></textarea>${choose}
       <div class="ds-ask-end"><small>${esc(tr('askNote'))}</small><button class="ds-btn is-pri"${pick.provider ? '' : ' disabled'}>${I.ai}<span>${esc(tr('send'))}</span></button></div></form></div>`;
+  }
+  // Making the scene on a canvas of its own: the drama preset is started there with the scene's bible, by the AI chosen here.
+  function makeBox() {
+    const pick = aiPick(), option = (value, label, on) => `<option value="${esc(value)}"${value === on ? ' selected' : ''}>${esc(label)}</option>`;
+    const choose = !s.ai.providers ? `<p class="ds-muted ds-small">${esc(tr('aiLooking'))}</p>` : !pick.provider ? `<p class="ds-muted ds-small">${esc(tr('noAi'))}</p>`
+      : `<div class="ds-ai-pick"><select name="provider" data-ds-ai="provider">${s.ai.providers.map(row => option(row.id, AI_NAMES[row.id] + (row.id === 'claude' ? ' · ' + tr('aiRecommended') : ''), pick.provider.id)).join('')}</select><select name="model" data-ds-ai="model">${pick.provider.models.map(row => option(row.id, row.name, pick.model?.id)).join('')}</select>${pick.model?.efforts.length ? `<select name="reasoning" data-ds-ai="reasoning">${pick.model.efforts.map(row => option(row, row, pick.depth)).join('')}</select>` : ''}</div>`;
+    return `<div class="ds-pop is-ask is-up is-right" data-pop-box="make" hidden><form class="ds-ask" data-ds-form="make"><div class="ds-pop-h">${esc(tr('makeScene'))}</div><p class="ds-muted ds-small">${esc(tr('makeNote'))}</p>
+      <textarea name="text" rows="2" maxlength="1500" placeholder="${esc(tr('makeHint'))}"></textarea>${choose}<div class="ds-ask-end"><small>${esc(tr('makeCost'))}</small><button class="ds-btn is-pri"${pick.provider && !s.busy ? '' : ' disabled'}>${I.board}<span>${esc(tr('makeGo'))}</span></button></div></form></div>`;
   }
   const people = () => [...s.people.values()].filter(row => row.name).map(row => ({ id: row.id, name: row.name, age: row.age, height: row.height, voice: row.voice, places: row.places.map(place => ({ id: place.id, name: place.name })) }));
   async function sendAsk(storyId, scope, text) {
@@ -380,6 +389,9 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     const story = s.story, kind = form.dataset.dsForm, get = name => form.elements.namedItem(name);
     if (kind === 'create') { const title = get('title').value.trim(), idea = get('idea')?.value.trim() || ''; if (!title) return; s.busy = true;
       void request('/api/canvas/stories', { title }).then(async made => { s.creating = false; if (idea) { await loadAis(); await sendAsk(made.id, 'story', `${tr('draftFrom', { title })}\n${idea}`); } go(made.id); }).catch(report).finally(() => { s.busy = false; }); return; }
+    if (kind === 'make') { const pick = aiPick(), sceneId = s.scene; if (!pick.provider || s.busy) return; s.busy = true; form.closest('.ds-pop').hidden = true;
+      return void request(`/api/canvas/stories/${encodeURIComponent(story.id)}/make-scene`, { sceneId, text: get('text').value.trim(), ai: { provider: pick.provider.id, model: pick.model?.id || '', reasoning: pick.depth || '' } })
+        .then(made => { s.busy = false; toast(tr('makeStarted')); openCanvas(made.boardId); }).catch(error => { s.busy = false; report(error); paint(); }); }
     if (kind === 'ask') { const text = get('text').value.trim(), scope = form.dataset.scope; if (scope === 'story' && !text) return get('text').focus(); form.closest('.ds-pop').hidden = true; return void sendAsk(story.id, scope, text); }
     if (kind === 'hero') return void save({ title: get('title').value, genres: get('genres').value.split(',').map(row => row.trim()).filter(Boolean), ratio: get('ratio').value, minutes: Number(get('minutes').value), working: get('working').checked });
     if (kind === 'overview') return void save({ logline: get('logline').value.trim(), intent: get('intent').value.trim() });
@@ -476,8 +488,8 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     host.addEventListener('change', event => { const what = event.target.dataset?.dsAi; if (!what) return; const pick = aiPick(), kept = { provider: pick.provider?.id, model: pick.model?.id, reasoning: pick.depth };
       kept[what] = event.target.value; if (what === 'provider') { delete kept.model; delete kept.reasoning; } if (what === 'model') delete kept.reasoning;
       try { globalThis.localStorage?.setItem('awiw.stories.ai', JSON.stringify(kept)); } catch {}
-      const pop = event.target.closest('.ds-pop'), scope = pop.dataset.popBox.replace('ask-', ''), text = pop.querySelector('textarea').value; pop.outerHTML = askBox(scope);
-      const next = host.querySelector(`[data-pop-box="ask-${scope}"]`); next.hidden = false; next.querySelector('textarea').value = text; }, options);
+      const pop = event.target.closest('.ds-pop'), box = pop.dataset.popBox, text = pop.querySelector('textarea').value; pop.outerHTML = box === 'make' ? makeBox() : askBox(box.replace('ask-', ''));
+      const next = host.querySelector(`[data-pop-box="${box}"]`); next.hidden = false; next.querySelector('textarea').value = text; }, options);
     host.addEventListener('submit', event => { event.preventDefault(); submit(event.target); }, options);
     host.addEventListener('keydown', event => { const pop = host.querySelector('.ds-pop:not([hidden])');
       if (event.key === 'Enter' && event.target.matches?.('.ds-row[data-ds]')) { event.preventDefault(); void act('scene-open', event.target); return; }
@@ -497,7 +509,8 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     globalThis.addEventListener('hashchange', () => { if (String(globalThis.location.hash).startsWith('#director/stories')) void load(); }, options);
     s.loading = true; paint(); void load();
   }
-  function paintAskBoxes() { for (const scope of ['story', 'scene']) { const box = host?.querySelector(`[data-pop-box="ask-${scope}"]`); if (box && box.hidden) box.outerHTML = askBox(scope); } }
+  function paintAskBoxes() { for (const scope of ['story', 'scene']) { const box = host?.querySelector(`[data-pop-box="ask-${scope}"]`); if (box && box.hidden) box.outerHTML = askBox(scope); }
+    const make = host?.querySelector('[data-pop-box="make"]'); if (make && make.hidden) make.outerHTML = makeBox(); }
   function unmount() { clearTimeout(watching); clearInterval(ticking); watching = null; ++epoch; controller?.abort(); controller = null; host = null; }
   return { mount, unmount };
 }

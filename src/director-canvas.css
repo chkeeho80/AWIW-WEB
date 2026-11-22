@@ -84,6 +84,8 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-top-side { display:flex; align-items:center; gap:8px; min-width:0; pointer-events:auto; }
 .dc-anchor { position:relative; }
 .dc-status { color:var(--dc-soft); font-size:12.5px; white-space:nowrap; }
+.dc-story-link { display:inline-flex; align-items:center; height:26px; padding:0 10px; border-radius:999px; background:color-mix(in srgb, var(--dc-accent, #7FB2FF) 13%, transparent); color:var(--dc-accent, #7FB2FF); font-size:12px; font-weight:600; text-decoration:none; white-space:nowrap; }
+.dc-story-link:hover { background:color-mix(in srgb, var(--dc-accent, #7FB2FF) 20%, transparent); }
 .dc-hint { color:var(--dc-soft); font-size:12px; white-space:nowrap; opacity:.85; }
 @media (max-width:1500px) { .dc-hint { display:none; } }
 .dc-zoom { min-width:44px; color:var(--dc-soft); font-size:12px; text-align:center; font-variant-numeric:tabular-nums; }
