@@ -500,7 +500,10 @@ export function arrangeCanvasShorts(board) {
   const fresh = (board.groups || []).filter(group => group.approved && group.approved.key === canvasGroupKey(board, group)).map(group => ({ group, ids: [...group.nodeIds] }));
   arrangeShorts(board);
   const aside = new Set((board.groups || []).find(group => ASIDE_GROUP.test(group.name || ''))?.nodeIds || []);
-  for (const { group, ids } of fresh) if (board.groups.includes(group) && group.approved && group.nodeIds.every(id => ids.includes(id)) && ids.every(id => group.nodeIds.includes(id) || aside.has(id) || board.results?.[id]?.earlier === true)) group.approved = { ...group.approved, key: canvasGroupKey(board, group) };
+  // (A place that stood among the base pictures before the places were a group of their own moved there: the base pictures
+  // approved with it stay approved.)
+  const placed = new Set((board.groups || []).find(group => /^(?:장소|Places)$/.test(group.name || ''))?.nodeIds || []);
+  for (const { group, ids } of fresh) if (board.groups.includes(group) && group.approved && group.nodeIds.every(id => ids.includes(id)) && ids.every(id => group.nodeIds.includes(id) || aside.has(id) || placed.has(id) || board.results?.[id]?.earlier === true)) group.approved = { ...group.approved, key: canvasGroupKey(board, group) };
 }
 function arrangeShorts(board) {
   const earlier = node => board.results?.[node.id]?.earlier === true, gap = 40;
@@ -557,12 +560,17 @@ function arrangeShorts(board) {
   // A card and what it held before, top to bottom from y; returns where the next card begins.
   const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + tall(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += tall(row) + gap; } return next; };
   // The shared cards in four groups, one under the other: the plan (title, cut list, Look), the people, the places, the sound.
-  const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), SHARED = korean ? ['연출', '인물', '기본 장소', '생성된 장소', '소리'] : ['Direction', 'People', 'Saved places', 'Made here', 'Sound'];
+  const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), drama = board.preset?.id === 'drama', SHARED = drama ? (korean ? ['연출', '인물', '장소', '기본 그림', '소리'] : ['Direction', 'People', 'Places', 'Base pictures', 'Sound']) : korean ? ['연출', '인물', '기본 장소', '생성된 장소', '소리'] : ['Direction', 'People', 'Saved places', 'Made here', 'Sound'];
   // A video among the shared cards is not a picture a cut begins on: it is a voice candidate (a character saying a line, to choose
   // their voice by ear), so it stands with the sound — among the made pictures it changed the group the person had approved.
   // The places a character keeps (pictures brought in from the library) stand apart from what this canvas made of them (the
   // shot of both, the close shots, a place made here): one group is what the scene is built on, the other what was made from it.
-  const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' || node.kind === 'video' ? 4 : node.kind === 'image' && node.assetId && !(node.prompt || '').trim() ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
+  // (A place is a picture with nobody wired into it: a set's spot brought in, a character's saved place, or a nearer view cut out
+  // of one. It stands with the places, approved before any picture with people is made in it — the shot of both was made while
+  // the place it stood in had not been looked at, in a group that held both.)
+  const peopleIn = (node, hops = 0) => hops < 6 && (board.wires || []).some(wire => { if (wire.to !== node.id) return false; const from = board.nodes.find(row => row.id === wire.from); return from?.kind === 'character' || from?.kind === 'image' && peopleIn(from, hops + 1); }) || Array.isArray(node.heads) && node.heads.length > 0 && (board.wires || []).some(wire => wire.to === node.id);
+  const placeLike = node => node.kind === 'image' && !peopleIn(node);
+  const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' || node.kind === 'video' ? 4 : (drama ? placeLike(node) : node.kind === 'image' && node.assetId && !(node.prompt || '').trim()) ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
   // Among what this canvas made, the pictures the videos start from come first (the shot of both, the close shots); the steps
   // they were made through (an empty room, one person put in) come after them — they were first at the top only because made first.
   { const feeds = node => board.wires.some(wire => wire.from === node.id && board.nodes.find(row => row.id === wire.to)?.kind === 'video'), rank = node => feeds(node) ? 0 : 1;
@@ -628,9 +636,9 @@ function arrangeShorts(board) {
   // Every cut is also a group of its own (its pictures, its videos and their earlier takes), so it shows as one box that
   // can be folded; a group the person folded stays folded. Groups of cuts that are gone are taken away.
   board.groups = board.groups || [];
-  const SHARED_NAMES = [['연출', 'Direction', '기획', 'Plan'], ['인물', 'People'], ['기본 장소', 'Saved places', '장소', 'Places'], ['생성된 장소', 'Made here'], ['소리', 'Sound']], ALL_SHARED = SHARED_NAMES.flat();
+  const SHARED_NAMES = [['연출', 'Direction', '기획', 'Plan'], ['인물', 'People'], ['장소', 'Places', '기본 장소', 'Saved places'], ['기본 그림', 'Base pictures', '생성된 장소', 'Made here'], ['소리', 'Sound']], ALL_SHARED = SHARED_NAMES.flat();
   // (What the shared cards held before is a group of its own, below the others: inside one of them its box would lie across the next.)
-  const sharedGroups = parts.map((cards, index) => { if (!cards.length) return null; const name = SHARED[index], ids = cards.map(node => node.id);
+  const sharedGroups = parts.map((cards, index) => { if (!cards.length && !board.groups.some(item => SHARED_NAMES[index].includes(item.name) && (item.nodeIds || []).some(id => startsCut.has(id)))) return null; const name = SHARED[index], ids = cards.map(node => node.id);
     let group = board.groups.find(item => SHARED_NAMES[index].includes(item.name)); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
     group.name = name; { const before = group.nodeIds || [], kept = before.filter(id => ids.includes(id) || startsCut.has(id)); group.nodeIds = [...kept, ...ids.filter(id => !kept.includes(id))]; } return group; }).filter(Boolean);
   const mine = order.map(row => { const ids = row.cards.flatMap(node => [node.id, ...takes(node).map(take => take.id)]), name = (row.cards.find(node => node.kind === 'video') || row.cards[0]).title || 'C' + row.key.id;
@@ -1611,9 +1619,16 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         if (boxes.length) { const back = await sharp(await readOutput(env, began, at)).resize(size[0], size[1], { fit: 'fill' }).removeAlpha().png().toBuffer();
           const alpha = await sharp(Buffer.from(rects('white'))).blur(6).extractChannel(0).toBuffer(), part = await sharp(back).joinChannel(alpha).png().toBuffer();
           const saved = await keepFile(board.id, await sharp(bytes).removeAlpha().composite([{ input: part }]).png().toBuffer(), 'image/png', `${node.title || 'Picture'}.png`);
-          return { kind: 'image', fileId: saved.fileId, touched: true, touchedAt: boxes.length }; }
+          // The faces outside what was changed are the faces it began on, pixel for pixel: their measure goes with them. A face
+          // under a changed part is told as not measured, so it is not passed as the one it was. (The shot of both, put right in
+          // one part, came back with no measure at all and was passed — its Minjun had measured 0.58.)
+          const hit = (heads || []).some(head => boxes.some(box => head.x < box.x1 && head.x + head.w > box.x0 && head.y < box.y1 && head.y + head.h > box.y0));
+          const kept = taken?.face ? (hit ? { face: { score: null, faces: taken.face.faces || 0, error: 'A face was in the part put right; it is not measured again.' } } : { face: taken.face, ...(Array.isArray(taken.faceSizes) ? { faceSizes: taken.faceSizes } : {}) }) : {};
+          return { kind: 'image', fileId: saved.fileId, touched: true, touchedAt: boxes.length, ...kept }; }
         const merged = heads?.length ? await settle({ buffer: bytes }, after, heads, 'keep').catch(() => after) : after;
-        return { kind: 'image', ...(merged.fileId ? { fileId: merged.fileId } : { promptId: merged.promptId, index: merged.index }), touched: true, ...(joins.length ? { joins } : {}) }; } }
+        // (Every head is set back from the picture it began on, so its measure stands; with no head found, nothing is carried.)
+        const kept = taken?.face && heads?.length && merged !== after ? { face: taken.face, ...(Array.isArray(taken.faceSizes) ? { faceSizes: taken.faceSizes } : {}) } : {};
+        return { kind: 'image', ...(merged.fileId ? { fileId: merged.fileId } : { promptId: merged.promptId, index: merged.index }), touched: true, ...(joins.length ? { joins } : {}), ...kept }; } }
     words = withCleanSkin(words);
     if (shown.length) { if (!steps.length) step('from', shown[0]);
       // Wired pictures: the first is the one to change, the second (if any) is what to take from. A character counts as its first picture.
@@ -2235,7 +2250,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     // How large each face is, as a part of the picture's height, held against the shot plan's size for this card ("faceSize").
     const sizes = Array.isArray(row?.size) && Array.isArray(row?.faces) ? facesOf(row.faces).slice(0, 3).map(one => Math.round(one.h / row.size[1] * 1000) / 1000) : null, target = Number(board.nodes.find(one => one.id === nodeId)?.faceSize) || 0;
     const small = sizes?.length && target && Math.min(...sizes) < target * 0.75 ? { target, got: Math.min(...sizes) } : null;
-    if (face || sizes) await update(boardId, next => { const value = next.results[nodeId]; if (value?.status === 'done' && (made.fileId ? value.fileId === made.fileId : value.promptId === made.promptId)) { if (face) value.face = face; if (sizes) value.faceSizes = sizes; if (small) value.faceSmall = small; else delete value.faceSmall; } });
+    if (face || sizes) await update(boardId, next => { const value = next.results[nodeId]; if (value?.status === 'done' && (made.fileId ? value.fileId === made.fileId : value.promptId === made.promptId)) { if (face && !(value.face?.people?.length && face.faces >= 2)) value.face = face; if (sizes) value.faceSizes = sizes; if (small) value.faceSmall = small; else delete value.faceSmall; } });
   }
   async function run(id, body) {
     let nodeId = plain(body) && body.nodeId; const cast = owned(id).nodes.find(row => row.id === nodeId);

@@ -902,3 +902,6 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-vw-hint, .dc-vw-keys { margin:0; font-size:12px; color:var(--dc-soft); }
 .dc-vw-hint.is-ok { color:var(--dc-ink); }
 @media (max-width:760px) { .dc-vw { flex-direction:column; } .dc-vw-side { width:100%; max-height:40%; border-left:0; border-top:1px solid var(--dc-line); } }
+.dc-stale { position:absolute; z-index:21; left:50%; bottom:20px; transform:translateX(-50%); display:flex; align-items:center; gap:12px; max-width:calc(100% - 32px); padding:10px 12px 10px 16px; border:1px solid #c98a2b; border-radius:12px; background:var(--dc-panel); color:var(--dc-ink); font-size:13px; box-shadow:0 10px 40px rgb(0 0 0 / .5); box-sizing:border-box; }
+.dc-stale .dc-btn { flex:none; }
+.dc-step-what.dc-step-off { color:#ff9a7a; }

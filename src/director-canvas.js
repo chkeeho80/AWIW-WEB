@@ -447,20 +447,23 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         ${rows.length > 1 ? `<button type="button" class="dc-vw-nav is-prev" data-dc-action="view-step" data-value="-1" title="${esc(tr('viewPrev'))}" aria-label="${esc(tr('viewPrev'))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button><button type="button" class="dc-vw-nav is-next" data-dc-action="view-step" data-value="1" title="${esc(tr('viewNext'))}" aria-label="${esc(tr('viewNext'))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>` : ''}</div>
       <aside class="dc-vw-side"><div class="dc-vw-head"><span class="dc-vw-count">${esc(rows.length > 1 ? tr('viewCount', { n: at + 1, of: rows.length }) : '')}${group ? `${rows.length > 1 ? ' · ' : ''}${esc(group.name)}` : ''}</span><button type="button" class="dc-vw-close" data-dc-action="view-close" title="${esc(tr('viewClose'))}" aria-label="${esc(tr('viewClose'))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
         <h3>${esc(titleOf(node))}</h3>
-        ${used.length ? sec(tr('usedInLabel'), used.map(cut => 'C' + cut).join(' · ')) : ''}${sec(tr('intentLabel'), node.intent || '')}${sec(tr('seesLabel'), check?.sees ? (check.sees.length >= 690 && !/[.!?。]$/.test(check.sees.trim()) ? check.sees.trim() + '…' : check.sees) : '')}${check && check.note ? sec(tr(check.ok === false ? 'viewIssue' : 'viewChecked'), check.note) : ''}
+        ${used.length ? sec(usedLabel(node), used.map(cut => 'C' + cut).join(' · ')) : ''}${sec(tr('intentLabel'), node.intent || '')}${sec(tr('seesLabel'), check?.sees ? (check.sees.length >= 690 && !/[.!?。]$/.test(check.sees.trim()) ? check.sees.trim() + '…' : check.sees) : '')}${check && check.note ? sec(tr(check.ok === false ? 'viewIssue' : 'viewChecked'), check.note) : ''}
         <div class="dc-vw-foot">${waits ? `${button('group-approve', tr('viewApprove', { name: group.name }), { value: group.id, cls: 'is-primary' })}<p class="dc-vw-hint">${esc(tr('viewApproveHint'))}</p>` : group?.approved && !group.approved.changed ? `<p class="dc-vw-hint is-ok">${esc(tr('viewApproved', { name: group.name }))}</p>` : ''}
           <p class="dc-vw-keys">${esc(tr('viewKeys'))}</p></div></aside></div>`;
     box.querySelector('.dc-vw-close')?.focus({ preventScroll: true }); }
   function viewStep(by) { const node = byId(s.viewing); if (!node) return; const { rows } = viewGroup(node), at = rows.findIndex(row => row.id === node.id);
     if (rows.length > 1) { s.viewing = rows[(at + by + rows.length) % rows.length].id; paintViewer(); } }
   // The cuts a shared picture starts (C2 · C5 · C7), so it can be told where it goes while it stands among what is being approved.
+  // The stage group a card waits in, not approved yet (or changed since): its "checked" is the AI's look, not the person's yes.
+  const pendingIn = node => s.board?.preset?.gated !== true && !(s.board?.groups || []).some(group => group.approved) ? null : (s.board?.groups || []).find(group => STAGE_GROUP.test(group.name || '') && group.nodeIds.includes(node.id) && !(group.approved && !group.approved.changed)) || null;
+  const usedLabel = node => tr(pendingIn(node) ? 'usedInPending' : 'usedInLabel');
   function cutsStarted(node) { const cut = title => (/^\s*C(\d{1,3}[a-z]?)(?=$|[\s·:.]|-(?!\d))/i.exec(String(title || '')) || [])[1];
     return node.kind !== 'image' || cut(node.title) ? [] : [...new Set(s.board.wires.filter(wire => wire.from === node.id).map(wire => s.board.nodes.find(row => row.id === wire.to && row.kind === 'video')).map(row => row && cut(row.title)).filter(Boolean))]; }
   function mediaCard({ node, value, single, shown, size, inner, wait, marks, engineMark, from, fromShown, startLabel, baseOf, baseShown, takes, takesRow, open, madeSteps, after }) {
     const done = value?.status === 'done', failed = value?.status === 'failed', busy = Boolean(wait), checks = marks.filter(row => row !== engineMark), offs = checks.filter(([cls]) => cls === 'is-off');
     const seconds = node.kind === 'video' ? Number(value?.seconds || node.seconds) || 0 : 0;
     const kind = `<span class="dc-badge dc-tl">${ICON[node.kind]}${esc(node.kind === 'video' ? (seconds ? tr('secShort', { n: Math.round(seconds * 10) / 10 }) : tr('video')) : tr('image'))}</span>`;
-    const state = busy ? null : failed ? ['is-bad', tr('stFailed')] : !done ? null : value.earlier ? ['is-soft', tr('markEarlier')] : offs.length ? ['is-warn', tr('stIssues', { n: offs.length })] : value.check?.ok || value.sound?.ok ? ['is-ok', tr('stChecked')] : ['is-soft', tr('stDone')];
+    const state = busy ? null : failed ? ['is-bad', tr('stFailed')] : !done ? null : value.earlier ? ['is-soft', tr('markEarlier')] : offs.length ? ['is-warn', tr('stIssues', { n: offs.length })] : value.check?.ok || value.sound?.ok ? ['is-ok', tr(pendingIn(node) ? 'stCheckedPending' : 'stChecked')] : ['is-soft', tr('stDone')];
     const status = state ? `<span class="dc-badge dc-tr ${state[0]}" title="${esc(state[1])}"><i class="dc-dot"></i>${esc(state[1])}</span>` : '';
     const base = from || baseOf, baseImg = from ? fromShown : baseShown;
     const inset = !base ? '' : `<span class="dc-inset" title="${esc(from ? startLabel : tr('baseFrom', { t: titleOf(baseOf) }))}">${baseImg && baseImg.kind === 'image' ? `<img src="${esc(baseImg.url)}" alt="" loading="lazy" draggable="false">` : `<span class="dc-inset-ico">${ICON.video}</span>`}<em>${esc(tr(from ? (from.kind === 'video' ? 'insetFromEnd' : 'insetStart') : 'insetBase'))}</em></span>`;
@@ -470,7 +473,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const ghost = busy && !shown && baseImg?.kind === 'image' ? `<img class="dc-media dc-ghostpic" src="${esc(baseImg.url)}" alt="" draggable="false">` : '';
     const frame = `<div class="dc-frame${failed ? ' is-failed' : ''}${busy ? ' is-busy' : ''}" style="aspect-ratio:${(1 / shape(node)).toFixed(4)}">${ghost}${inner}${wait}${kind}${status}${busy || failed ? '' : inset}${busy ? '' : takeChip}${play}${done && shown ? viewButton(node) : ''}</div>`;
     const take = takeName(node), why = plain(node.intent || '');
-    const foot = `<div class="dc-foot"><div class="dc-foot-tx"><div class="dc-foot-title">${outdated(node).length ? `<span class="dc-outdated" title="${esc(tr('outdated', { from: outdated(node).map(titleOf).join(', ') }))}">↻</span>` : ''}${take ? `<span class="dc-take-no">${esc(take.no)}</span>` : ''}<span class="dc-title" data-dc-title title="${esc(titleOf(node))}">${esc(take?.base ?? titleOf(node))}</span></div>${why ? `<div class="dc-why" title="${esc(why)}">${esc(why)}</div>` : ''}${cutsStarted(node).length ? `<div class="dc-why dc-used"><b>${esc(tr('usedInLabel'))}</b> ${esc(cutsStarted(node).map(cut => 'C' + cut).join(' · '))}</div>` : ''}</div>${likenessBadge(value)}</div>`;
+    const foot = `<div class="dc-foot"><div class="dc-foot-tx"><div class="dc-foot-title">${outdated(node).length ? `<span class="dc-outdated" title="${esc(tr('outdated', { from: outdated(node).map(titleOf).join(', ') }))}">↻</span>` : ''}${take ? `<span class="dc-take-no">${esc(take.no)}</span>` : ''}<span class="dc-title" data-dc-title title="${esc(titleOf(node))}">${esc(take?.base ?? titleOf(node))}</span></div>${why ? `<div class="dc-why" title="${esc(why)}">${esc(why)}</div>` : ''}${cutsStarted(node).length ? `<div class="dc-why dc-used"><b>${esc(usedLabel(node))}</b> ${esc(cutsStarted(node).map(cut => 'C' + cut).join(' · '))}</div>` : ''}</div>${likenessBadge(value)}</div>`;
     // What is wrong, said as a person would say it (the marks keep what was heard and measured; the making box shows those).
     // (A joined video keeps its sound beds under `sound` too: only a check of what was heard is a check.)
     const sound = heardCheck(value) && !value.sound.ok ? tr(value.sound.issue === 'unexpected-speech' ? 'issueSpeech' : value.sound.issue === 'silent' ? 'issueSilent' : 'issueWords') : '', note = value?.check && !value.check.ok ? plain(value.check.note || '') : '';
@@ -601,10 +604,19 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   let heightsAt = 0, heightsTimer = 0;
   // (Only the window being looked at keeps heights: two windows on one canvas, each drawing its cards a little differently,
   // wrote their heights over each other's and the cards went up and down by themselves.)
-  function keepHeights() { if (!s.board?.preset?.id || s.drag) return; const page = globalThis.document; if (page && (page.visibilityState !== 'visible' || (typeof page.hasFocus === 'function' && !page.hasFocus()))) return; let changed = false;
+  // A window still running the app as it was before an update draws its cards a little differently (a line added since is
+  // missing) and would keep writing its heights over the new ones: the cards under it went up and down at every click.
+  // It knows itself from the build's list of files, stops keeping heights and asks to be opened again.
+  let buildOld = false, buildAt = 0;
+  async function checkBuild() { if (buildOld || Date.now() - buildAt < 30000) return buildOld; buildAt = Date.now();
+    const mine = /\/public\/app\/chunks\/[^/?#]+\.js/.exec(String(import.meta.url || ''))?.[0]; if (!mine) return false;
+    try { const list = await (await fetch('/public/app/manifest.json', { cache: 'no-store' })).text(); if (list.includes('/app/chunks/')) buildOld = !list.includes(mine); } catch { return false; }
+    if (buildOld) { const bar = host?.querySelector('[data-dc-stale]'); if (bar) { bar.hidden = false; bar.innerHTML = `<span>${esc(tr('staleBuild'))}</span><button type="button" class="dc-btn is-primary" data-dc-action="stale-reload">${esc(tr('staleReload'))}</button>`; } }
+    return buildOld; }
+  function keepHeights() { if (!s.board?.preset?.id || s.drag || buildOld) return; const page = globalThis.document; if (page && (page.visibilityState !== 'visible' || (typeof page.hasFocus === 'function' && !page.hasFocus()))) return; let changed = false;
     for (const node of s.board.nodes) { const box = geom.get(node.id); if (!box || !(box.h >= 40)) continue; if (Math.abs((node.mh || 0) - box.h) > 12) { node.mh = Math.round(box.h); changed = true; } }
     if (!changed) return; touch(); clearTimeout(heightsTimer);
-    heightsTimer = setTimeout(() => { heightsAt = Date.now(); if (!s.board || s.drag) return; void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }], quiet: true })).then(() => reloadBoard()).catch(() => {}); }, Math.max(500, 1500 - (Date.now() - heightsAt))); }
+    heightsTimer = setTimeout(async () => { heightsAt = Date.now(); if (!s.board || s.drag || await checkBuild()) return; void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }], quiet: true })).then(() => reloadBoard()).catch(() => {}); }, Math.max(500, 1500 - (Date.now() - heightsAt))); }
   // Where a stage group stands, on a tag just above its frame (it moves with the group and keeps its size whatever the zoom):
   // waiting for approval, changed since approved, approved, or to come. The bar above the canvas says the same, but nobody
   // new to the canvas could tell from a green frame alone what was asked of them.
@@ -641,10 +653,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px">${stageTag(group)}<div class="dc-group-head"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span>${button('group-fold', tr('groupFold'), { value: group.id, cls: 'dc-group-fold' })}</div></div>`; }).join(''); if (html === holder.dcHtml) return; holder.innerHTML = html; holder.dcHtml = html; if (s.dotOpen) setDots(true); }
   // A stage of a preset's work (its direction; the pictures made for it) is approved by the person as a whole, or changed
   // within itself: approving goes on to the next stage; a change asked for there touches that group alone.
-  const STAGE_GROUP = /^(?:연출|Direction|생성된 장소|Made here)$/;
+  const STAGE_GROUP = /^(?:연출|Direction|장소|Places|기본 그림|Base pictures|생성된 장소|Made here)$/, BASE_GROUP = /^(?:기본 그림|Base pictures|생성된 장소|Made here)$/;
   // What the person approves in a stage group: in the direction, all of it; among the made pictures, those a cut's video
   // begins on (the others there are what they were cut or made from). Those are marked on the canvas.
-  const stageTargets = group => { const ids = group.nodeIds.filter(byId); if (/^(?:소리|Sound)$/.test(group.name || '')) return ids.filter(id => voiceCandidate(byId(id))); if (!/^(?:생성된 장소|Made here)$/.test(group.name || '')) return ids;
+  const stageTargets = group => { const ids = group.nodeIds.filter(byId); if (/^(?:소리|Sound)$/.test(group.name || '')) return ids.filter(id => voiceCandidate(byId(id))); if (!BASE_GROUP.test(group.name || '')) return ids;
     const used = ids.filter(id => s.board.wires.some(wire => wire.from === id && !ids.includes(wire.to) && ['video', 'image'].includes(byId(wire.to)?.kind) && !result(byId(wire.to))?.earlier));
     // A picture only cut out of another (a nearer view, one person out of both) follows from it: what is approved is the
     // picture it was cut from — the picture of both comes first, and the near ones come out of it.
@@ -654,7 +666,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // A preset's work in its stages, shown once above the canvas: the direction, the base pictures, the videos, the joining.
   // Each stage is done, current or to come; only the current one has its buttons. A stage is pointed to by its group:
   // choosing it brings that group into view, and the cards it asks to approve are marked there.
-  const STEP_GROUPS = { sound: /^(?:사운드|Soundtrack)$/, direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: /^(?:생성된 장소|Made here)$/, places: /^(?:생성된 장소|Made here)$/ };
+  // (A drama's places are a stage of their own, in "장소", before its base pictures; a music video's are "생성된 장소".)
+  const STEP_GROUPS = { sound: /^(?:사운드|Soundtrack)$/, direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: BASE_GROUP, places: /^(?:생성된 장소|Made here)$/ };
+  const stepRe = key => key === 'places' && s.board?.preset?.id === 'drama' ? /^(?:장소|Places)$/ : STEP_GROUPS[key];
   // A short's cut pictures stand each in its own cut's column, in no group of their own: their stage is approved as the
   // pictures it holds now ("stage:pictures"), noted on the board.
   const stagePictures = () => { if (!['shorts', 'mv', 'film'].includes(s.board?.preset?.id)) return null;
@@ -662,12 +676,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     return ids.length ? { id: 'stage:pictures', name: tr('stagePicturesName'), nodeIds: ids, approved: s.board.stages?.pictures || null, virtual: true } : null; };
   // (A music video has the places made here as a stage of their own, approved before any cut picture; its pictures stage is
   // the cuts' pictures.)
-  const stepGroup = key => !STEP_GROUPS[key] ? null : key === 'pictures' && ['mv', 'film'].includes(s.board?.preset?.id) ? stagePictures() : (s.board?.groups || []).find(group => STEP_GROUPS[key].test(group.name || '')) || (key === 'pictures' ? stagePictures() : null);
+  const stepGroup = key => !STEP_GROUPS[key] ? null : key === 'pictures' && ['mv', 'film'].includes(s.board?.preset?.id) ? stagePictures() : (s.board?.groups || []).find(group => stepRe(key).test(group.name || '')) || (key === 'pictures' ? stagePictures() : null);
   const findGroup = id => (s.board?.groups || []).find(row => row.id === id) || (id === 'stage:pictures' ? stagePictures() : null);
   // Each preset's stages: the common ones (direction, voices, base pictures, videos, joining) and its own — a music video
   // begins with its song, a film with its faces. A stage with a group waits for the person's approval there; the others
   // are done when what they make is made, and choosing them brings their cards into view.
-  const PRESET_STEPS = { drama: ['direction', 'voices', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'places', 'pictures', 'videos', 'join'], film: ['direction', 'faces', 'voices', 'places', 'pictures', 'videos', 'sound', 'join'] };
+  const PRESET_STEPS = { drama: ['direction', 'voices', 'places', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'places', 'pictures', 'videos', 'join'], film: ['direction', 'faces', 'voices', 'places', 'pictures', 'videos', 'sound', 'join'] };
   function steps() { const keys = PRESET_STEPS[s.board?.preset?.id]; if (!keys) return [];
     const approved = key => { const group = stepGroup(key); return Boolean(group?.approved && !group.approved.changed); }, live = node => !result(node)?.earlier, made = node => result(node)?.status === 'done';
     const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && live(node) && !/^C\d/.test(node.title || ''));
@@ -683,7 +697,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // (A board laid out before stages were approved has no direction group: its direction is done once anything is drawn.)
       direction: () => ({ done: stepGroup('direction') ? approved('direction') : pictures.some(made) || cuts.some(made) }),
       voices: () => voiceless.length || candidates.length ? { done: !voiceless.length, ids: candidates.map(node => node.id) } : null,
-      places: () => stepGroup('places') ? { done: approved('places') } : null,
+      // (A drama's places wait for the person only while one was made here to look at; spots brought in as they are need nothing.)
+      places: () => { const group = stepGroup('places'); if (!group) return null; if (s.board.preset?.id !== 'drama') return { done: approved('places') }; return group.nodeIds.some(id => made(byId(id) || {})) ? { done: approved('places') || approved('pictures') } : null; },
       // (Cut pictures are approved together once every one is made: while some are still to be made there is nothing to approve yet.)
       pictures: () => stepGroup('pictures')?.virtual && !(pictures.length && pictures.every(made)) ? { done: false, ids: pictures.map(node => node.id), unready: true } : stepGroup('pictures') ? { done: approved('pictures') } : { done: pictures.length > 0 && pictures.every(node => made(node) && result(node)?.check?.ok !== false), ids: pictures.map(node => node.id) },
       videos: () => ({ done: cuts.length > 0 && cuts.every(made), ids: cuts.map(node => node.id) }),
@@ -717,7 +732,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const actions = stuck ? `${stuckButtons()}${now?.group ? `<span class="dc-step-actions">${button('group-revise', tr('groupRevise'), { value: now.group.id })}${['pictures', 'places'].includes(now.key) ? redoAll(now.group) : ''}</span>` : ''}`
       : now?.group && now.key !== 'voices' ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${['pictures', 'places'].includes(now.key) ? redoAll(now.group) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
     // (Written only when it changes: the bar is painted often, and a button replaced between press and release loses the click.)
-    const html = `<div class="dc-steps-row">${chips}</div>${what}${actions}`; if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; } }
+    // What the AI's own look found wrong in the stage waiting, said on the bar: the person approves knowing it (a group asked to be
+    // approved while one of its pictures had failed, with nothing saying which or why, read as "it passed itself and moved on").
+    const offs = now?.group ? now.group.nodeIds.map(byId).filter(node => node && ['image', 'video'].includes(node.kind) && !result(node)?.earlier && result(node)?.status === 'done' && result(node)?.check?.ok === false) : [];
+    const offText = offs.map(node => { const face = result(node)?.face, low = (face?.people?.length ? face.people : face ? [face] : []).filter(row => Number.isFinite(row.score)).sort((a, b) => a.score - b.score)[0]; return low ? tr('stepOffFace', { t: titleOf(node), n: low.score.toFixed(2) }) : titleOf(node); }).join(' · ');
+    const html = `<div class="dc-steps-row">${chips}</div>${what}${offs.length ? `<span class="dc-step-what dc-step-off">${esc(tr('stepOff', { list: offText }))}</span>` : ''}${actions}`; if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; } }
   // The cards the current stage asks to approve are marked on the canvas.
   const stageTarget = id => { const now = steps().find(row => row.current); return Boolean(now?.group && stageTargets(now.group).includes(id)); };
   function paintWires() { const svg = host?.querySelector('[data-dc-wires]'); if (!svg) return;
@@ -1066,8 +1085,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // Made again from the screen, a card keeps its place and takes the new one on every canvas; what it held stands under it.
     // Made by hand while an earlier stage waits for approval: the person decides, so it is made — and told which stage still waits.
     { const using = (s.board.groups || []).some(group => group.approved), open = group => using && group && !(group.approved && !group.approved.changed), inside = group => group?.nodeIds?.includes(node.id);
-      const dir = stepGroup('direction'), base = (s.board.groups || []).find(group => STEP_GROUPS.places.test(group.name || ''));
-      const wait = ['shorts', 'drama', 'film'].includes(s.board.preset?.id) && ['image', 'video'].includes(node.kind) && !inside(dir) ? (open(dir) ? dir : !inside(base) && open(base) ? base : null) : null;
+      const dir = stepGroup('direction'), base = stepGroup('pictures'), places = s.board.preset?.id === 'drama' ? stepGroup('places') : null, placesWait = places && !inside(places) && open(places) && !(base?.approved && !base.approved.changed) && places.nodeIds.some(id => result(byId(id))?.status === 'done') ? places : null;
+      const wait = ['shorts', 'drama', 'film'].includes(s.board.preset?.id) && ['image', 'video'].includes(node.kind) && !inside(dir) ? (open(dir) ? dir : places && inside(places) ? null : placesWait || (!inside(base) && open(base) ? base : null)) : null;
       if (wait) toast(tr('stageWaitWarn', { name: wait.name })); }
     s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id, ...(result(node)?.status === 'done' && node.kind !== 'character' ? { again: true } : {}), ...(reader ? { ai: reader } : {}) }); if (!host || s.board?.id !== data.id) return;
     for (const key of ['nodes', 'wires', 'groups', 'layoutRevision']) s.board[key] = data[key]; absorb(data); s.history = [];
@@ -1221,6 +1240,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'step-go') { const group = stepGroup(value), ids = group ? group.nodeIds : steps().find(row => row.key === value)?.ids || []; const boxes = ids.map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return;
       const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w)), bottom = Math.max(...boxes.map(box => box.y + box.h));
       s.view.k = Math.max(0.2, Math.min(1, Math.min((width - 120) / (right - left), (height - 200) / (bottom - top)))); s.view.x = width / 2 - (left + right) / 2 * s.view.k; s.view.y = 70 + (height - 70) / 2 - (top + bottom) / 2 * s.view.k; applyView(); return paint(); }
+    if (name === 'stale-reload') return void globalThis.location?.reload();
     if (name === 'view-open') { s.viewing = value; return paintViewer(); }
     if (name === 'view-close') { s.viewing = ''; return paintViewer(); }
     if (name === 'view-step') return viewStep(Number(value) || 1);
@@ -1497,7 +1517,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
     host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div><div class="dc-steps" data-dc-steps data-dc-overlay hidden></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-songrows></div><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
-      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-rownav" data-dc-rownav data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-place-save" data-dc-place-save data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div></div></div>`
+      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-rownav" data-dc-rownav data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-place-save" data-dc-place-save data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div><div class="dc-stale" data-dc-stale data-dc-overlay hidden></div></div></div>`
       + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
     const port = viewport(); soundPanel.bind(host.querySelector('[data-dc-sound]'), events.signal);
     port.addEventListener('pointerdown', songDown, { ...options, capture: true }); doc().addEventListener('pointermove', songMove, options); doc().addEventListener('pointerup', songUp, options); doc().addEventListener('pointercancel', songUp, options);
@@ -1532,7 +1552,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     port.addEventListener('drop', event => { const files = event.dataTransfer?.files; if (!files?.length || !s.board) return; event.preventDefault(); void addFiles(files, toCanvas(event.clientX, event.clientY)); }, options);
     view.addEventListener('resize', () => place(), options);
     const beat = view.setInterval(tick, 1000); events.signal.addEventListener('abort', () => view.clearInterval(beat));
-    applyView(); await refresh();
+    applyView(); void checkBuild(); await refresh();
   }
   function unmount() { ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
     events?.abort(); events = null; controller = null; host = null; els.clear(); geom.clear(); barKey = toolKey = topKey = ''; s.drag = null; s.menu = null; s.picker = null; s.ai = null; s.boardsOpen = false; clearTimeout(searchTimer); }
