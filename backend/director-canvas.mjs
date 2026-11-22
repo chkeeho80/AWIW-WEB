@@ -1532,7 +1532,12 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       const first = await whole(), meta = await sharp(first).metadata(), W = meta.width, H = meta.height;
       const row = (await faceScoreImages(cast[0].characterId, [{ id: 'detail', buffer: first }]))?.items?.[0], found = facesOf(row?.faces).filter(face => face.h > 0).sort((p, q) => p.x - q.x);
       const big = Math.max(0, ...found.map(face => face.h)), shown = found.filter(face => face.h >= big * 0.5);
-      for (const person of cast) { const side = sides?.find(item => item.name === person.name)?.side, face = cast.length === 1 ? shown.sort((p, q) => q.h - p.h)[0] : side === 'left' ? shown[0] : side === 'right' ? shown[shown.length - 1] : null;
+      for (const person of cast) { const head = (node.heads || []).find(one => one?.name === person.name && Array.isArray(one.box)), side = sides?.find(item => item.name === person.name)?.side || (head ? (head.box[0] + head.box[2] / 2 < 0.5 ? 'left' : 'right') : null);
+        // One person put in, another already in the picture (Minjun on the sofa): the largest face was his, and it was drawn again
+        // from Leo's portrait. So with several faces theirs is found by its side; not knowing the side, none is drawn again.
+        let face = cast.length === 1 && shown.length === 1 ? shown[0] : side === 'left' ? shown[0] : side === 'right' ? shown[shown.length - 1] : null;
+        if (cast.length === 1 && shown.length > 1 && side) { const one = await placeOne(first, person.characterId, faceScoreImages, side).catch(() => null), at = one?.head; face = at ? shown.filter(f => f.x + f.w / 2 >= at.x && f.x + f.w / 2 <= at.x + at.width && f.y + f.h / 2 >= at.y && f.y + f.h / 2 <= at.y + at.height)[0] || null : null; }
+        if (!face && shown.length) { detailed.push({ name: person.name, kept: false, why: 'which face is theirs is not known' }); continue; }
         if (!face || face.h / H > 0.3) continue;   // a face already large is drawn well as it is
         if (face.h / H < FAR_FACE) { detailed.push({ name: person.name, kept: false, why: 'far off: left as drawn' }); continue; }
         const x0 = Math.max(0, Math.round(face.x - face.w * 0.75)), y0 = Math.max(0, Math.round(face.y - face.h * 0.95)), x1 = Math.min(W, Math.round(face.x + face.w * 1.75)), y1 = Math.min(H, Math.round(face.y + face.h * 1.75)), cw = x1 - x0, ch = y1 - y0; if (cw < 32 || ch < 32) continue;
