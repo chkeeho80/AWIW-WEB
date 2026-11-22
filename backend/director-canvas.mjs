@@ -24,6 +24,7 @@ import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measur
 import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { createDirectorStories } from './director-stories.mjs';
+import { createDirectorSets } from './director-sets.mjs';
 import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -782,6 +783,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   // The stories a canvas is made against (their bibles), kept beside the canvases.
   const stories = await createDirectorStories({ directory, think: typeof ai?.think === 'function' ? (...args) => ai.think(...args) : null });
+  const sets = await createDirectorSets({ directory });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(), idleSince = new Map(); let active = null, pump = null, closed = false;
   for (const name of await readdir(boardRoot)) { if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
     try { const board = JSON.parse(await readFile(join(boardRoot, name), 'utf8')); if (plain(board) && ID.test(board.id || '') && board.id + '.json' === name) {
@@ -2487,6 +2489,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       const started = await asks.start(board.id, { text, cardIds: [], preset: 'drama', options: { seconds: brief.seconds, ratio: brief.story.ratio, fromStory: true }, provider: ai.provider || 'claude', model: ai.model || '', reasoning: ai.reasoning || '' });
       return { status: 201, data: { boardId: board.id, ask: started.ask } }; }
     if (path === '/api/canvas/stories' || path.startsWith('/api/canvas/stories/')) { const out = await stories.handle({ method, path, body }); if (out) return out; }
+    if (path === '/api/canvas/sets' || path.startsWith('/api/canvas/sets/')) { const out = await sets.handle({ method, path, body }); if (out) return out; }
     // What was learned about the models: read, added to and taken from by hand as well.
     // Pictures not saved anywhere yet (frames taken from a video, say) held against a character's face: up to eight at a time.
     if (path === '/api/canvas/face') { if (method !== 'POST') throw fail(405, 'Use POST.'); if (typeof faceScoreImages !== 'function') throw fail(404, 'Face comparison is not available.');
