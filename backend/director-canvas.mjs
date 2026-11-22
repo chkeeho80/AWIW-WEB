@@ -1673,9 +1673,12 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
           // The faces outside what was changed are the faces it began on, pixel for pixel: their measure goes with them. A face
           // under a changed part is told as not measured, so it is not passed as the one it was. (The shot of both, put right in
           // one part, came back with no measure at all and was passed — its Minjun had measured 0.58.)
-          const hit = (heads || []).some(head => boxes.some(box => head.x < box.x1 && head.x + head.w > box.x0 && head.y < box.y1 && head.y + head.h > box.y0));
+          let hit = (heads || []).some(head => boxes.some(box => head.x < box.x1 && head.x + head.w > box.x0 && head.y < box.y1 && head.y + head.h > box.y0)), out = { fileId: saved.fileId };
+          // Heads are kept as they were when the words do not ask to change a face or hair: a body and a towel put right came back with
+          // another man's face over Leo's (the first cut's second picture).
+          if (hit && heads?.length && !/\b(?:face|faces|hair|head|eyes|expression|look(?:s|ing)?)\b|얼굴|머리|눈|표정|시선/i.test(job.touch)) { const back = await settle({ buffer: bytes }, out, heads, 'keep').catch(() => null); if (back?.fileId) { out = back; hit = false; } }
           const kept = taken?.face ? (hit ? { face: { score: null, faces: taken.face.faces || 0, error: 'A face was in the part put right; it is not measured again.' } } : { face: taken.face, ...(Array.isArray(taken.faceSizes) ? { faceSizes: taken.faceSizes } : {}) }) : {};
-          return { kind: 'image', fileId: saved.fileId, touched: true, touchedAt: boxes.length, ...kept }; }
+          return { kind: 'image', fileId: out.fileId, touched: true, touchedAt: boxes.length, ...kept }; }
         const merged = heads?.length ? await settle({ buffer: bytes }, after, heads, 'keep').catch(() => after) : after;
         // (Every head is set back from the picture it began on, so its measure stands; with no head found, nothing is carried.)
         const kept = taken?.face && heads?.length && merged !== after ? { face: taken.face, ...(Array.isArray(taken.faceSizes) ? { faceSizes: taken.faceSizes } : {}) } : {};
