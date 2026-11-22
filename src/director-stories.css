@@ -351,3 +351,43 @@ button.ds-sc { cursor:pointer; } button.ds-sc:hover { color:var(--ds-ink); backg
 .ds-memo-box { display:flex; align-items:center; gap:8px; min-height:38px; padding:8px 12px; border-radius:9px; background:color-mix(in srgb, #e5b23c 8%, transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb, #e5b23c 22%, transparent); font-size:12.5px; }
 .ds-memo-box svg { width:14px; height:14px; color:#e5b23c; }
 .ds-kinds { display:flex; flex-wrap:wrap; gap:6px; }
+
+/* --- the AI --------------------------------------------------------------------------------------------------------- */
+.ds-pop.is-ask { width:420px; max-height:none; overflow:visible; padding:10px; }
+.ds-pop.is-up { top:auto; bottom:calc(100% + 6px); }
+.ds-ask { display:flex; flex-direction:column; gap:10px; }
+.ds-ask .ds-pop-h { padding:0; }
+.ds-ask textarea { box-sizing:border-box; width:100%; min-height:88px; padding:9px 11px; border:0; border-radius:10px; outline:none; resize:vertical; background:var(--ds-ground); box-shadow:inset 0 0 0 1px var(--ds-line); color:var(--ds-ink); font:inherit; font-size:13px; line-height:1.55; }
+.ds-ask textarea:focus { box-shadow:inset 0 0 0 1.5px var(--ds-accent); }
+.ds-ai-pick { display:grid; grid-template-columns:1fr 1.4fr 1fr; gap:6px; }
+.ds-ai-pick select { min-width:0; height:32px; padding:0 8px; border:0; border-radius:8px; background:var(--ds-ground); box-shadow:inset 0 0 0 1px var(--ds-line); color:var(--ds-ink); font:inherit; font-size:12px; }
+.ds-ask-end { display:flex; align-items:center; gap:10px; }
+.ds-ask-end small { flex:1; color:var(--ds-faint); font-size:11.5px; }
+.ds-rh .ds-edit { margin-left:auto; font-size:11.5px; }
+.ds-askrow { display:flex; flex-direction:column; gap:4px; padding:10px 12px; border-radius:10px; background:color-mix(in srgb, var(--ds-ink) 3%, transparent); font-size:12px; }
+.ds-ask-q { margin:0; color:var(--ds-ink); font-size:12.5px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-line; }
+.ds-ask-say { margin:0; color:var(--ds-soft); font-size:12px; }
+.ds-ask-st { display:flex; align-items:center; gap:7px; min-height:26px; color:var(--ds-soft); }
+.ds-ask-st small, .ds-since { color:var(--ds-faint); font-variant-numeric:tabular-nums; }
+.ds-ask-st .is-bad { color:var(--ds-bad); }
+.ds-ask-stop { margin-left:auto; height:26px; padding:0 9px; font-size:11.5px; }
+.ds-ask-who { color:var(--ds-faint); font-size:11px; }
+.ds-askrow.is-thinking { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--ds-accent) 35%, transparent); }
+.ds-spin { width:12px; height:12px; border-radius:50%; border:2px solid color-mix(in srgb, var(--ds-accent) 30%, transparent); border-top-color:var(--ds-accent); animation:ds-spin .8s linear infinite; }
+@keyframes ds-spin { to { transform:rotate(360deg); } }
+.ds-prop { display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:12px; background:var(--ds-panel); box-shadow:inset 0 0 0 1px var(--ds-line), inset 3px 0 0 color-mix(in srgb, var(--ds-accent) 70%, transparent); }
+.ds-prop-h { display:flex; align-items:center; gap:8px; font-size:12.5px; }
+.ds-prop-why { margin:0; color:var(--ds-soft); font-size:12px; }
+.ds-pv { max-height:260px; overflow:auto; padding:8px 10px; border-radius:9px; background:var(--ds-ground); font-size:12px; }
+.ds-pv-t { margin:0; white-space:pre-line; overflow-wrap:anywhere; }
+.ds-pv-ul { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:3px; }
+.ds-pv-ul li { overflow-wrap:anywhere; } .ds-pv-ul b { color:var(--ds-soft); font-weight:700; margin-right:4px; } .ds-pv-ul small, .ds-pv-sum { color:var(--ds-faint); font-size:11px; }
+.ds-pv-ul .is-add { color:var(--ds-ok); } .ds-pv-ul .is-chg { color:var(--ds-accent); } .ds-pv-ul .is-del { color:var(--ds-bad); } .ds-pv-ul s { color:var(--ds-faint); }
+.ds-pv-part + .ds-pv-part { margin-top:8px; padding-top:8px; border-top:1px solid var(--ds-line); }
+.ds-pv-k { display:block; margin-bottom:3px; color:var(--ds-faint); font-size:11px; font-weight:700; }
+.ds-prop-end { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.ds-prop-end .ds-btn { height:28px; padding:0 10px; font-size:12px; }
+.ds-sprops { display:flex; flex-direction:column; gap:8px; padding:12px 0 4px; }
+.ds-sprops .ds-pv { max-height:420px; }
+.ds-new textarea { box-sizing:border-box; width:100%; padding:8px 11px; border:0; border-radius:10px; outline:none; resize:vertical; background:var(--ds-ground); box-shadow:inset 0 0 0 1px var(--ds-line); color:var(--ds-ink); font:inherit; font-size:13px; }
+.ds-new textarea:focus { box-shadow:inset 0 0 0 1.5px var(--ds-accent); }

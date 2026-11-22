@@ -6,6 +6,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { storyAiPrompt, readStoryAiAnswer, mergeEpisodes, SCENE_PARTS } from './director-stories-ai.mjs';
 
 const ID = /^[A-Za-z0-9_-]{8,80}$/, CHAR = /^[A-Za-z0-9_-]{1,120}$/;
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -75,7 +76,7 @@ export function cleanField(name, value, story = null) {
 }
 export function newStory(title = '') {
   const at = stamp();
-  return { schemaVersion: 1, id: randomUUID(), createdAt: at, updatedAt: at, ...Object.fromEntries(FIELDS.map(name => [name, cleanField(name, name === 'title' ? title : undefined)])), continuity: [], proposals: [], history: [] };
+  return { schemaVersion: 1, id: randomUUID(), createdAt: at, updatedAt: at, ...Object.fromEntries(FIELDS.map(name => [name, cleanField(name, name === 'title' ? title : undefined)])), continuity: [], proposals: [], asks: [], history: [] };
 }
 // What the list shows of a story.
 export const storySummary = story => {
@@ -86,7 +87,7 @@ export const storySummary = story => {
     now: episode ? { no: episode.no, done: episode.scenes.filter(scene => scene.state === 'done').length, scenes: episode.scenes.length } : null, updatedAt: story.updatedAt };
 };
 
-export async function createDirectorStories({ directory }) {
+export async function createDirectorStories({ directory, think = null }) {
   const root = join(directory, 'stories'), trashRoot = join(directory, 'stories-trash');
   await mkdir(root, { recursive: true }); await mkdir(trashRoot, { recursive: true });
   const stories = new Map(), trash = new Map();
@@ -105,7 +106,10 @@ export async function createDirectorStories({ directory }) {
     if (!Array.isArray(story.kinds)) story.kinds = structuredClone(BASE_KINDS);
     if (!Array.isArray(story.devices)) story.devices = cleanField('devices', (story.layers || []).filter(row => row?.title).map(row => ({ kind: row.key, title: row.title, points: row.items, planned: row.when })), story);
     delete story.layers;
-    story.episodes = cleanField('episodes', story.episodes || [], story); }
+    story.episodes = cleanField('episodes', story.episodes || [], story);
+    // What the AI was asked and proposed; an ask still thinking when the app stopped did not finish.
+    if (!Array.isArray(story.proposals)) story.proposals = []; if (!Array.isArray(story.asks)) story.asks = [];
+    for (const ask of story.asks) if (ask.status === 'thinking') Object.assign(ask, { status: 'failed', error: 'The app stopped before the AI answered.' }); }
   if (moved) await saveCommon();
   const write = async (folder, story) => { const file = join(folder, story.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(story), { mode: 0o600 }); await rename(temp, file); };
   const owned = id => { const story = ID.test(id || '') && stories.get(id); if (!story) throw fail(404, 'This story was not found.'); return story; };
@@ -140,9 +144,71 @@ export async function createDirectorStories({ directory }) {
     if (!found) throw fail(404, 'That scene was not found.'); return change(id, { episodes }); };
   const list = () => [...stories.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(storySummary);
 
+  // --- the AI ------------------------------------------------------------------------------------------------------------
+  // Asked: the ask is kept on the story as "thinking" and answered in the background; its answer becomes proposals.
+  const running = new Map();
+  const choice = value => plain(value) ? { provider: ['claude', 'codex', 'gemini', 'grok'].includes(value.provider) ? value.provider : 'claude', model: words(value.model, 160), reasoning: words(value.reasoning, 40) } : { provider: 'claude', model: '', reasoning: '' };
+  const brief = value => (Array.isArray(value) ? value : []).filter(plain).slice(0, 60).map(row => ({ id: words(row.id, 120), name: words(row.name, 60), age: words(String(row.age ?? ''), 20), height: words(String(row.height ?? ''), 20), voice: row.voice === true,
+    places: (Array.isArray(row.places) ? row.places : []).filter(plain).slice(0, 20).map(place => ({ id: words(place.id, 120), name: words(place.name, 60) })) }));
+  function ask(id, body = {}) { return serial(async () => {
+    const story = owned(id); if (typeof think !== 'function') throw fail(503, 'No AI is connected.');
+    if (story.asks.some(row => row.status === 'thinking')) throw fail(409, 'The AI is still working on the last ask.');
+    const scope = body.scope === 'scene' ? 'scene' : 'story', sceneId = scope === 'scene' ? words(body.sceneId, 80) : '';
+    if (scope === 'scene' && !story.episodes.some(episode => episode.scenes.some(scene => scene.id === sceneId))) throw fail(404, 'That scene was not found.');
+    const row = { id: randomUUID(), at: stamp(), text: words(body.text, 2000).trim(), scope, ...(sceneId ? { sceneId } : {}), status: 'thinking', ...choice(body.ai) };
+    story.asks = [...story.asks, row].slice(-30); await write(root, story);
+    void answer(id, row, brief(body.people)); return story; }); }
+  async function answer(id, row, people) {
+    const controller = new AbortController(); running.set(row.id, controller); const began = Date.now(); let result;
+    try { const story = owned(id), prompt = storyAiPrompt({ story, common: common.rules, people, scope: row.scope, sceneId: row.sceneId, text: row.text });
+      result = { ok: readStoryAiAnswer(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt, attachments: [], signal: controller.signal })) };
+    } catch (error) { result = { error: controller.signal.aborted ? 'cancelled' : error?.message || 'The AI could not answer.' }; }
+    running.delete(row.id);
+    await serial(async () => { const story = stories.get(id), kept = story?.asks.find(item => item.id === row.id); if (!kept) return;
+      kept.took = Math.round((Date.now() - began) / 1000);
+      if (result.error) { Object.assign(kept, result.error === 'cancelled' ? { status: 'cancelled' } : { status: 'failed', error: words(result.error, 300) }); return write(root, story); }
+      const made = proposalsOf(story, row, result.ok);
+      for (const old of story.proposals) if (old.status === 'open' && made.some(item => item.kind === old.kind && item.field === old.field && item.sceneId === old.sceneId)) old.status = 'replaced';
+      story.proposals = [...story.proposals, ...made].slice(-100); Object.assign(kept, { status: 'done', say: result.ok.say, made: made.length }); await write(root, story); }).catch(() => {});
+  }
+  // What an answer proposes, cleaned as the story would clean it, and only what would change.
+  function proposalsOf(story, row, said) {
+    const at = stamp(), base = { askId: row.id, at, status: 'open' }, made = [];
+    if (row.scope === 'scene') { const draft = structuredClone(story.episodes), scene = draft.flatMap(episode => episode.scenes).find(item => item.id === row.sceneId); if (!scene || !said.scene) return made;
+      Object.assign(scene, said.scene); const clean = cleanField('episodes', draft, story).flatMap(episode => episode.scenes).find(item => item.id === row.sceneId), now = story.episodes.flatMap(episode => episode.scenes).find(item => item.id === row.sceneId);
+      const keys = Object.keys(said.scene).filter(key => SCENE_PARTS.includes(key) && JSON.stringify(clean[key]) !== JSON.stringify(now[key]));
+      if (keys.length) made.push({ id: randomUUID(), ...base, kind: 'scene', sceneId: row.sceneId, before: Object.fromEntries(keys.map(key => [key, now[key]])), after: Object.fromEntries(keys.map(key => [key, clean[key]])), why: said.why || said.say });
+      return made; }
+    const draft = structuredClone(story);
+    for (const change of [...said.changes].sort((a, b) => firstOrder(a.field, b.field))) {
+      const value = change.field === 'episodes' ? mergeEpisodes(draft.episodes, change.value) : change.value, after = cleanField(change.field, value, draft);
+      if (JSON.stringify(after) === JSON.stringify(story[change.field])) continue; draft[change.field] = after;
+      made.push({ id: randomUUID(), ...base, kind: 'field', field: change.field, before: story[change.field], after, why: change.why }); }
+    return made;
+  }
+  // A proposal applied: the change is the AI's, written down with why, so it can be put back like any other.
+  async function applyProposal(id, proposalId) {
+    const story = owned(id), proposal = story.proposals.find(row => row.id === proposalId); if (!proposal) throw fail(404, 'That proposal was not found.'); if (proposal.status !== 'open') throw fail(409, 'That proposal was already settled.');
+    if (proposal.kind === 'scene') { const episodes = structuredClone(story.episodes), scene = episodes.flatMap(episode => episode.scenes).find(row => row.id === proposal.sceneId); if (!scene) throw fail(409, 'That scene is no longer in the story.');
+      Object.assign(scene, proposal.after); await change(id, { episodes }, 'ai', proposal.why); }
+    else await change(id, { [proposal.field]: proposal.field === 'episodes' ? mergeEpisodes(story.episodes, proposal.after) : proposal.after }, 'ai', proposal.why);
+    return settle(id, proposalId, 'applied');
+  }
+  const settle = (id, proposalId, status) => serial(async () => { const story = owned(id), proposal = story.proposals.find(row => row.id === proposalId); if (!proposal) throw fail(404, 'That proposal was not found.');
+    if (proposal.status === 'open') { proposal.status = status; proposal.settledAt = stamp(); await write(root, story); } return story; });
+  async function applyAll(id, askId) { const story = owned(id), open = story.proposals.filter(row => row.status === 'open' && (!askId || row.askId === askId)).sort((a, b) => firstOrder(a.field, b.field));
+    for (const row of open) await applyProposal(id, row.id); return owned(id); }
+  function cancelAsk(id, askId) { owned(id); running.get(askId)?.abort(); return owned(id); }
+
   function changeCommon(rules) { return serial(async () => { const after = lines(rules, 60, 300); if (JSON.stringify(after) !== JSON.stringify(common.rules)) { common.history.push({ id: randomUUID(), at: stamp(), by: 'person', field: 'common', before: common.rules, after }); common.history = common.history.slice(-200); common.rules = after; await saveCommon(); } return common; }); }
   async function handle({ method, path, body = {} }) {
     if (path === '/api/canvas/stories/common-rules') { if (method === 'GET') return { data: common }; if (method === 'POST') return { data: await changeCommon(body?.rules) }; throw fail(405, 'Use GET or POST.'); }
+    const ai = path.match(/^\/api\/canvas\/stories\/([A-Za-z0-9_-]+)\/(?:(ask|apply-all)|proposals\/([A-Za-z0-9_-]+)\/(apply|reject|edited)|asks\/([A-Za-z0-9_-]+)\/cancel)$/);
+    if (ai) { if (method !== 'POST') throw fail(405, 'Use POST.'); const [, id, what, proposalId, act, askId] = ai;
+      if (what === 'ask') return { status: 202, data: await ask(id, body) };
+      if (what === 'apply-all') return { data: await applyAll(id, words(body?.askId, 80)) };
+      if (proposalId) return { data: act === 'apply' ? await applyProposal(id, proposalId) : await settle(id, proposalId, act === 'reject' ? 'rejected' : 'edited') };
+      return { data: cancelAsk(id, askId) }; }
     const match = path.match(/^\/api\/canvas\/stories(?:\/([A-Za-z0-9_-]+))?(?:\/(put-back|restore|purge|scene-canvas))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && method === 'GET') return { data: { items: list(), trash: [...trash.values()].map(story => ({ ...storySummary(story), trashedAt: story.trashedAt })) } };

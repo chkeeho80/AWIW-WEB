@@ -1,0 +1,86 @@
+// The AI of a story: asked to draft a bible from a line, change part of one, or fill in a scene. It never changes the story
+// itself: what it answers becomes proposals, one a part of the story (or one a scene), each with why, and nothing changes
+// until the person applies one. What it is told: the story as it is now (without its history), the common rules and the
+// story's own, the app's people it may cast, and — for a scene — the scene before it, what that left and the scene after.
+const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const short = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
+export const AI_FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'tags', 'kinds', 'devices', 'cast', 'places', 'needs', 'rules', 'episodes'];
+export const SCENE_PARTS = ['title', 'line', 'beats', 'situation', 'carryIn', 'setup', 'flow', 'lines', 'memo', 'carryOut', 'devices'];
+
+// What the AI is shown of the story: everything it is made of, not how it got there.
+export function storyBrief(story) {
+  const { history, proposals, asks, continuity, createdAt, updatedAt, schemaVersion, trashedAt, ...rest } = story; return rest;
+}
+const FORMATS = `Field values (each change gives the WHOLE new value of its field):
+- title: string. working: true when the title is a working title. genres: [string]. ratio: "16:9" | "9:16" | "1:1" | "2.39:1". minutes: minutes an episode.
+- logline: one sentence — who wants what, and what stands in the way. intent: what it should leave people with, and its tone.
+- tags: the scene tags — what a scene gives the viewer: [{ "key": keep the key of a tag you keep, "name": short, "colour": "yellow"|"pink"|"red"|"blue"|"green"|"purple"|"gray" }].
+- kinds: the kinds of devices: [{ "key", "name", "colour" }] — keep the keys of kinds you keep.
+- devices: what the story runs on — situations, what pushes the two closer, events an episode can be made of, secrets, conflicts:
+  [{ "id": keep the id of a device you keep (omit for a new one), "kind": a kind key, "title", "line": what it is, "points": [string], "state": "ready"|"live"|"used", "planned": where it will be used (e.g. "3화"), "reveal": for a secret, when it comes out }].
+  The list is complete: a device you leave out is removed.
+- cast: [{ "characterId": an id from PEOPLE, "role", "want", "hide", "speech" }]. Cast only people from PEOPLE.
+- places: [{ "characterId", "placeId" }] — only places PEOPLE list. needs: places still to be made: [{ "name", "by": when it is needed }].
+- rules: this story's own directing rules (not the common ones): [string].
+- episodes: [{ "id": keep the id of an episode you keep, "title", "line": what happens in a line, "scenes": [{ "id": keep the id of a scene you keep, "title", "line", "beats": [tag keys] }] }].
+  The list is complete. A scene that is being made or has its canvas is kept even if you leave it out.`;
+const SCENE_FORMAT = `The scene's parts (give only the parts you change; each is its WHOLE new value):
+- title, line: its name and what happens in a line. beats: [tag keys] — what the scene gives the viewer.
+- situation: where we are and what is going on as it starts (a few sentences).
+- carryIn: only for the very first scene of the story — the state it starts from: [{ "k": label, "v": what }].
+- setup: who · where · when · clothes: [{ "k": "장소" | a person's name | "시간" | …, "v": what }].
+- flow: the cuts in order: [{ "text": what happens in this cut (what we see and hear, in a sentence), "tag": a tag key or "", "secs": seconds }].
+  A cut is one shot the video engine makes: 4 to 12 seconds, one clear action, two or three people at most, close shots.
+  The cuts together should come to about SCENE_SECONDS seconds.
+- lines: the key lines: [{ "who": a characterId from the cast, "text": the line as spoken, "tone": how it is said }].
+- memo: a directing note for this scene only. carryOut: the state it leaves for the next scene (where each person is, what they wear,
+  the time, props, the mood, the last frame): [{ "k", "v" }].
+- devices: the story devices it uses: [{ "id": a device id, "use": "use" | "hint" (a secret only hinted at) | "reveal" (a secret coming out) }].`;
+
+export function storyAiPrompt({ story, common = [], people = [], scope = 'story', sceneId = '', text = '' }) {
+  const brief = storyBrief(story), all = story.episodes.flatMap(episode => episode.scenes.map((scene, i) => ({ episode, scene, i })));
+  const at = all.findIndex(row => row.scene.id === sceneId), here = all[at], before = all[at - 1], after = all[at + 1];
+  const parts = [
+    'You help a person write the bible of a long drama made with AI video — a story made one short scene at a time. You are its writer and director.',
+    'You never change the story yourself: you answer with changes, and the person applies the ones they want. Write everything the viewer sees or hears in the story\'s own language (Korean when it is Korean).',
+    `COMMON RULES (what the video engine can and cannot make — hold to them in everything you propose):\n${common.map(row => '- ' + row).join('\n') || '- (none)'}`,
+    `PEOPLE (the app's characters you may cast, with their places):\n${JSON.stringify(people)}`,
+    `THE STORY NOW:\n${JSON.stringify(brief)}`,
+  ];
+  if (scope === 'scene' && here) {
+    const seconds = Math.round(story.minutes * 60 / Math.max(1, here.episode.scenes.length));
+    parts.push(`THE SCENE TO FILL IN: episode ${here.episode.no} ("${here.episode.title}"), scene ${here.i + 1} of ${here.episode.scenes.length}, id ${here.scene.id}.`,
+      before ? `THE SCENE BEFORE IT: "${before.scene.title}" — ${before.scene.line}. What it leaves: ${JSON.stringify(before.scene.carryOut)}` : 'It is the first scene of the story: write the state it starts from (carryIn).',
+      after ? `THE SCENE AFTER IT: "${after.scene.title}" — ${after.scene.line}.` : 'It is the last scene so far.',
+      SCENE_FORMAT.replace('SCENE_SECONDS', String(seconds)),
+      'Fill in every part the scene is missing, and improve what is there only where it helps. Keep the story\'s rules and the scene\'s memo. Go on from what the scene before left, and leave what the scene after needs.',
+      `THE PERSON ASKS: ${text || 'Fill in this scene.'}`,
+      'Answer with ONE JSON object and nothing else: { "say": a sentence or two to the person, "scene": { the parts you change }, "why": why, in a sentence }');
+  } else {
+    parts.push(FORMATS, story.episodes.length || story.logline ? 'Change only what the person asks for, or what clearly has to change with it.' : 'The story is new: draft its whole bible from what the person says — title, genres, logline, intent, scene tags, devices, cast, rules and the first episodes with their scenes (about ten scenes for the first episode; titles and lines only for the later ones).',
+      `THE PERSON ASKS: ${text || 'Look over the bible and propose what would make it stronger.'}`,
+      'Answer with ONE JSON object and nothing else: { "say": a sentence or two to the person, "changes": [{ "field": a field name, "value": its whole new value, "why": why, in a sentence }] } — one change a field, at most eight.');
+  }
+  return parts.join('\n\n');
+}
+// The answer: the one JSON object in it (an answer wrapped in prose or a code fence is read too).
+export function readStoryAiAnswer(raw) {
+  const text = String(raw || ''), start = text.indexOf('{'), end = text.lastIndexOf('}'); if (start < 0 || end <= start) throw Object.assign(new Error('The AI did not answer with a proposal.'), { statusCode: 502 });
+  let value; try { value = JSON.parse(text.slice(start, end + 1)); } catch { throw Object.assign(new Error('The AI\'s answer could not be read.'), { statusCode: 502 }); }
+  if (!plain(value)) throw Object.assign(new Error('The AI did not answer with a proposal.'), { statusCode: 502 });
+  return { say: short(value.say, 600), why: short(value.why, 400), scene: plain(value.scene) ? Object.fromEntries(Object.entries(value.scene).filter(([key]) => SCENE_PARTS.includes(key))) : null,
+    changes: (Array.isArray(value.changes) ? value.changes : []).filter(row => plain(row) && AI_FIELDS.includes(row.field) && row.value !== undefined).slice(0, 8).map(row => ({ field: row.field, value: row.value, why: short(row.why, 400) })) };
+}
+// Episodes proposed, laid over the ones there are: a scene kept keeps its detail and canvas unless given new ones; a scene being
+// made or with a canvas is never dropped (it goes back where it was).
+export function mergeEpisodes(was, proposed) {
+  const old = new Map(was.flatMap(episode => episode.scenes.map(scene => [scene.id, scene])));
+  const next = (Array.isArray(proposed) ? proposed : []).filter(plain).map(episode => ({ ...(was.find(row => row.id === episode.id) || {}), ...episode,
+    scenes: (Array.isArray(episode.scenes) ? episode.scenes : []).filter(plain).map(scene => ({ ...(old.get(scene.id) || {}), ...scene })) }));
+  const kept = new Set(next.flatMap(episode => episode.scenes.map(scene => scene.id)));
+  for (const [index, episode] of was.entries()) for (const [at, scene] of episode.scenes.entries()) {
+    if (kept.has(scene.id) || (!scene.canvasId && scene.state === 'plan')) continue;
+    const target = next.find(row => row.id === episode.id) || next[index] || next.at(-1); if (!target) { next.push({ ...episode, scenes: [scene] }); kept.add(scene.id); continue; }
+    target.scenes.splice(Math.min(at, target.scenes.length), 0, scene); kept.add(scene.id); }
+  return next;
+}

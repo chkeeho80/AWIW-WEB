@@ -26,7 +26,7 @@ const I = {
 export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () => {}, fetcher = (...args) => fetch(...args), navigate = null } = {}) {
   const esc = escapeHtml;
   let host = null, controller = null, epoch = 0;
-  const s = { items: [], trash: [], story: null, common: [], scene: '', kindFilter: '', draft: null, keepPop: '', people: new Map(), angles: new Map(), boards: [], editing: '', history: false, trashOpen: false, creating: false, loading: true, error: '', busy: false, confirmPurge: '' };
+  const s = { items: [], trash: [], story: null, common: [], ai: { providers: null, defaults: {} }, override: null, scene: '', kindFilter: '', draft: null, keepPop: '', people: new Map(), angles: new Map(), boards: [], editing: '', history: false, trashOpen: false, creating: false, loading: true, error: '', busy: false, confirmPurge: '' };
   const request = async (path, body, method) => {
     const response = await fetcher(path, { signal: controller?.signal, method: method || (body === undefined ? 'GET' : 'POST'), headers: { 'x-awiw-request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = await response.json().catch(() => ({}));
@@ -55,10 +55,11 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
         if (!s.boards.length) s.boards = (await request('/api/canvas/boards').catch(() => ({ items: [] }))).items || []; }
       else { s.story = null; const data = await request('/api/canvas/stories'); s.items = data.items || []; s.trash = data.trash || []; }
     } catch (error) { if (mine === epoch) s.error = error.message || tr('error'); }
-    if (mine === epoch) { s.loading = false; paint(); }
+    if (mine === epoch) { s.loading = false; paint(); if (s.story) { void loadAis().then(() => { if (mine === epoch) paintAskBoxes(); }); if (thinking(s.story)) watch(); } }
   }
   async function save(set) { if (!s.story || s.busy) return; s.busy = true; paint();
-    try { s.story = await request('/api/canvas/stories/' + encodeURIComponent(s.story.id), { set }); s.editing = ''; for (const row of s.story.cast) void anglesOf(row.characterId); }
+    try { s.story = await request('/api/canvas/stories/' + encodeURIComponent(s.story.id), { set }); s.editing = '';
+      if (s.override) { const proposal = s.override.id; s.override = null; s.story = await request(`/api/canvas/stories/${encodeURIComponent(s.story.id)}/proposals/${encodeURIComponent(proposal)}/edited`, {}); } for (const row of s.story.cast) void anglesOf(row.characterId); }
     catch (error) { report(error); } finally { s.busy = false; paint(); } }
 
   // --- the list -------------------------------------------------------------------------------------------------------
@@ -71,7 +72,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
       return `<button type="button" class="ds-card" data-ds="open" data-id="${esc(item.id)}"><span class="ds-cover">${cover || face ? `<img src="${esc(asset(cover || face))}" alt="" loading="lazy">` : `<span class="ds-cover-empty">${I.board}</span>`}${item.genres[0] ? `<span class="ds-genre">${esc(item.genres.slice(0, 2).join(' · '))}</span>` : ''}<span class="ds-faces">${faces(item.cast)}</span></span>
         <span class="ds-card-body"><span class="ds-card-title">${esc(item.title)}${item.working ? `<small>${esc(tr('working'))}</small>` : ''}</span><span class="ds-card-line">${esc(item.logline || tr('noLogline'))}</span>
         <span class="ds-card-meta"><span>${esc(now ? tr('progress', { no: now.no, done: now.done, scenes: now.scenes }) : tr('noEpisodes'))}</span><span class="ds-bar"><i style="width:${share}%"${finished ? ' class="is-done"' : ''}></i></span><span>${esc(when(item.updatedAt))}</span></span></span></button>`; }).join('');
-    const make = s.creating ? `<form class="ds-new is-open" data-ds-form="create"><label>${esc(tr('newTitle'))}<input name="title" maxlength="120" placeholder="${esc(tr('newTitleHint'))}" autocomplete="off"></label><span class="ds-row"><button type="button" class="ds-btn" data-ds="create-cancel">${esc(tr('cancel'))}</button><button class="ds-btn is-pri">${esc(tr('create'))}</button></span></form>`
+    const make = s.creating ? `<form class="ds-new is-open" data-ds-form="create"><label>${esc(tr('newTitle'))}<input name="title" maxlength="120" placeholder="${esc(tr('newTitleHint'))}" autocomplete="off"></label><label>${esc(tr('newIdea'))}<textarea name="idea" rows="3" maxlength="2000" placeholder="${esc(tr('newIdeaHint'))}"></textarea></label><span class="ds-row"><button type="button" class="ds-btn" data-ds="create-cancel">${esc(tr('cancel'))}</button><button class="ds-btn is-pri">${esc(tr('create'))}</button></span></form>`
       : `<button type="button" class="ds-new" data-ds="create-open"><b>${I.plus}</b><span>${esc(tr('newStory'))}</span><small>${esc(tr('newStoryHint'))}</small></button>`;
     const trash = !s.trashOpen ? '' : `<div class="ds-trash"><h3>${esc(tr('trash'))}</h3>${s.trash.length ? s.trash.map(item => `<div class="ds-trash-row"><span>${esc(item.title)}</span><span class="ds-grow"></span><button type="button" class="ds-btn" data-ds="restore" data-id="${esc(item.id)}">${esc(tr('restore'))}</button>${s.confirmPurge === item.id ? `<button type="button" class="ds-btn is-bad" data-ds="purge" data-id="${esc(item.id)}">${esc(tr('purgeSure'))}</button>` : `<button type="button" class="ds-btn" data-ds="purge-ask" data-id="${esc(item.id)}">${esc(tr('purge'))}</button>`}</div>`).join('') : `<p class="ds-muted">${esc(tr('trashEmpty'))}</p>`}</div>`;
     // (The page's own title bar already says "Stories": this bar holds only what is done here.)
@@ -248,14 +249,104 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
       : `<section class="ds-sec">${secHead('memo', tr('memo'))}${scene.memo ? `<div class="ds-memo-box">${I.edit}<span>${esc(scene.memo)}</span></div>` : emptyLine()}</section>`;
     return `<aside class="ds-sp" data-ds-panel><div class="ds-sp-h"><span class="ds-no">${esc(tr('episodeShort', { no: at.episode.no }))} · ${two(at.i + 1)}</span><b>${esc(scene.title || tr('untitledScene'))}</b>${stateChip(scene.state)}<span class="ds-grow"></span>
       <button type="button" class="ds-btn ds-nav" data-ds="scene-open" data-id="${esc(prev?.scene.id || '')}"${prev ? '' : ' disabled'} title="${esc(tr('prevScene'))}">${I.back}</button><button type="button" class="ds-btn ds-nav" data-ds="scene-open" data-id="${esc(next?.scene.id || '')}"${next ? '' : ' disabled'} title="${esc(tr('nextScene'))}">${I.next}</button><button type="button" class="ds-btn ds-nav" data-ds="scene-close" title="${esc(tr('close'))}">${I.x}</button></div>
-      <div class="ds-sp-b">${carry}${situation}${flowSec(story, scene)}${pairsSec('setup', tr('setup'), scene.setup, '')}${linesSec(story, scene)}${memo}${pairsSec('out', tr('carryOut'), scene.carryOut, ' is-out', next ? tr('carryOutTo', { name: sceneName(next, at.episode) }) : '')}${sceneDevicesSec(story, scene)}</div>
-      <div class="ds-sp-f"><button type="button" class="ds-btn is-ai" disabled title="${esc(tr('aiSoon'))}">${I.ai}<span>${esc(tr('fillAi'))}</span></button><span class="ds-grow"></span><button type="button" class="ds-btn is-pri" data-ds="canvas" data-id="${esc(scene.canvasId || '')}"${scene.canvasId ? '' : ` disabled title="${esc(tr('noCanvas'))}"`}>${I.board}<span>${esc(tr('openCanvas'))}</span></button></div></aside>`;
+      <div class="ds-sp-b"><div data-ds-sprops>${sceneProposals(story, scene)}</div>${carry}${situation}${flowSec(story, scene)}${pairsSec('setup', tr('setup'), scene.setup, '')}${linesSec(story, scene)}${memo}${pairsSec('out', tr('carryOut'), scene.carryOut, ' is-out', next ? tr('carryOutTo', { name: sceneName(next, at.episode) }) : '')}${sceneDevicesSec(story, scene)}</div>
+      <div class="ds-sp-f"><span class="ds-popwrap"><button type="button" class="ds-btn is-ai" data-ds="pop" data-pop="ask-scene"${thinking(story) ? ' disabled' : ''}>${I.ai}<span>${esc(tr('fillAi'))}</span></button>${askBox('scene')}</span><span class="ds-grow"></span><button type="button" class="ds-btn is-pri" data-ds="canvas" data-id="${esc(scene.canvasId || '')}"${scene.canvasId ? '' : ` disabled title="${esc(tr('noCanvas'))}"`}>${I.board}<span>${esc(tr('openCanvas'))}</span></button></div></aside>`;
   }
   function saveScene(id, patch) { const episodes = structuredClone(s.story.episodes); for (const episode of episodes) for (const scene of episode.scenes) if (scene.id === id) Object.assign(scene, patch); return save({ episodes }); }
   const renumber = wrap => wrap?.querySelectorAll('.ds-num').forEach((cell, i) => { cell.textContent = i + 1; });
+  // --- the AI ---------------------------------------------------------------------------------------------------------
+  // Asked from the top (the story) or a scene's panel (that scene); it answers with proposals, one a part, applied here.
+  const AI_NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok' };
+  const thinking = story => (story.asks || []).some(row => row.status === 'thinking');
+  const aiPick = () => { let kept = {}; try { kept = JSON.parse(globalThis.localStorage?.getItem('awiw.stories.ai') || '{}') || {}; } catch {}
+    const providers = s.ai.providers || [], provider = providers.find(row => row.id === kept.provider) || providers.find(row => row.id === 'claude') || providers[0];
+    const model = provider && (provider.models.find(row => row.id === kept.model) || provider.models.find(row => row.id === 'opus') || provider.models.find(row => row.id === s.ai.defaults.models?.[provider.id]) || provider.models.find(row => row.isDefault) || provider.models[0]);
+    const depth = model && (model.efforts.find(row => row === kept.reasoning) || model.efforts.find(row => row === s.ai.defaults.reasoning?.[provider.id]) || model.defaultEffort || model.efforts.find(row => row === 'medium') || model.efforts[0] || '');
+    return { provider, model, depth }; };
+  async function loadAis() { if (s.ai.providers) return;
+    try { const data = await request('/api/synavique/config'); s.ai.defaults = data.defaults || {};
+      s.ai.providers = (data.providers || []).filter(row => row && AI_NAMES[row.id] && row.status === 'ready' && Array.isArray(row.models)).map(row => ({ id: row.id, models: row.models.filter(model => model && typeof model.id === 'string')
+        .map(model => ({ id: model.id, name: model.name || model.id, isDefault: model.isDefault === true, defaultEffort: model.defaultReasoningEffort || '', efforts: (model.reasoningEfforts || []).map(item => item?.id).filter(Boolean) })) })).filter(row => row.models.length);
+    } catch { s.ai.providers = []; } }
+  function askBox(scope) {
+    const pick = aiPick(), option = (value, label, on) => `<option value="${esc(value)}"${value === on ? ' selected' : ''}>${esc(label)}</option>`;
+    const choose = !s.ai.providers ? `<p class="ds-muted ds-small">${esc(tr('aiLooking'))}</p>` : !pick.provider ? `<p class="ds-muted ds-small">${esc(tr('noAi'))}</p>`
+      : `<div class="ds-ai-pick"><select name="provider" data-ds-ai="provider">${s.ai.providers.map(row => option(row.id, AI_NAMES[row.id], pick.provider.id)).join('')}</select><select name="model" data-ds-ai="model">${pick.provider.models.map(row => option(row.id, row.name, pick.model?.id)).join('')}</select>${pick.model?.efforts.length ? `<select name="reasoning" data-ds-ai="reasoning">${pick.model.efforts.map(row => option(row, row, pick.depth)).join('')}</select>` : ''}</div>`;
+    return `<div class="ds-pop is-ask${scope === 'story' ? ' is-right' : ' is-up'}" data-pop-box="ask-${scope}" hidden><form class="ds-ask" data-ds-form="ask" data-scope="${scope}"><div class="ds-pop-h">${esc(tr(scope === 'scene' ? 'fillAi' : 'askAi'))}</div>
+      <textarea name="text" rows="4" maxlength="2000" placeholder="${esc(tr(scope === 'scene' ? 'askHintScene' : s.story?.episodes.length || s.story?.logline ? 'askHint' : 'askHintNew'))}"></textarea>${choose}
+      <div class="ds-ask-end"><small>${esc(tr('askNote'))}</small><button class="ds-btn is-pri"${pick.provider ? '' : ' disabled'}>${I.ai}<span>${esc(tr('send'))}</span></button></div></form></div>`;
+  }
+  const people = () => [...s.people.values()].filter(row => row.name).map(row => ({ id: row.id, name: row.name, age: row.age, height: row.height, voice: row.voice, places: row.places.map(place => ({ id: place.id, name: place.name })) }));
+  async function sendAsk(storyId, scope, text) {
+    const pick = aiPick(); if (!pick.provider) return report(new Error(tr('noAi')));
+    const body = { scope, text, people: people(), ai: { provider: pick.provider.id, model: pick.model?.id || '', reasoning: pick.depth || '' }, ...(scope === 'scene' ? { sceneId: s.scene } : {}) };
+    try { const story = await request(`/api/canvas/stories/${encodeURIComponent(storyId)}/ask`, body); if (s.story?.id === storyId) { s.story = story; paint(); } watch(); } catch (error) { report(error); }
+  }
+  // While the AI works, the story is read again every few seconds; only the AI's parts are redrawn while a form is open.
+  let watching = null, ticking = null;
+  function watch() {
+    clearInterval(ticking); ticking = setInterval(() => { for (const cell of host?.querySelectorAll('[data-ds-since]') || []) cell.textContent = mmss((Date.now() - Date.parse(cell.dataset.dsSince)) / 1000); }, 1000);
+    if (watching) return;
+    const round = async () => { watching = null; if (!s.story || !host) return; const id = s.story.id; let story; try { story = await request('/api/canvas/stories/' + encodeURIComponent(id)); } catch { story = null; }
+      if (!story || s.story?.id !== id) return; const busy = thinking(story);
+      if (s.editing || s.busy) { s.story = { ...s.story, asks: story.asks, proposals: story.proposals }; paintAi(); } else { s.story = story; paint(); }
+      if (busy) watching = setTimeout(round, 3000); else clearInterval(ticking); };
+    watching = setTimeout(round, 3000);
+  }
+  function paintAi() { if (!host || !s.story) return; const rail = host.querySelector('.ds-rail'); if (rail) rail.outerHTML = railMarkup(s.story);
+    const box = host.querySelector('[data-ds-sprops]'), at = s.scene && sceneAt(s.story, s.scene); if (box && at) box.innerHTML = sceneProposals(s.story, at.scene);
+    for (const button of host.querySelectorAll('[data-pop="ask-story"], [data-pop="ask-scene"]')) button.disabled = thinking(s.story); }
+  // What a proposal would make a part, shortly.
+  const EDIT_KEYS = { title: 'hero', genres: 'hero', ratio: 'hero', minutes: 'hero', working: 'hero', logline: 'overview', intent: 'overview', tags: 'tags', rules: 'rules' };
+  const listOf = items => `<ul class="ds-pv-ul">${items.map(item => `<li>${item}</li>`).join('')}</ul>`;
+  const byId = (before, after, name) => { const was = new Map((before || []).map(row => [row.id, row])), now = new Set((after || []).map(row => row.id));
+    return listOf([...(after || []).map(row => !was.has(row.id) ? `<b class="is-add">+</b>${esc(name(row))}` : JSON.stringify(was.get(row.id)) !== JSON.stringify(row) ? `<b class="is-chg">~</b>${esc(name(row))}` : ''),
+      ...(before || []).filter(row => !now.has(row.id)).map(row => `<b class="is-del">−</b><s>${esc(name(row))}</s>`)].filter(Boolean)); };
+  function preview(story, field, after, before) {
+    if (typeof after === 'string' || typeof after === 'number') return `<p class="ds-pv-t">${esc(String(after))}</p>`;
+    if (typeof after === 'boolean') return `<p class="ds-pv-t">${esc(after ? tr('workingLabel') : '—')}</p>`;
+    if (['genres', 'rules'].includes(field)) return listOf(after.map(esc));
+    if (['tags', 'kinds'].includes(field)) return `<div class="ds-kinds">${after.map(row => kindChip(row)).join('')}</div>`;
+    if (field === 'devices') return byId(before, after, row => `${kindOf(story, row.kind).name} · ${row.title}`);
+    if (field === 'cast') return listOf(after.map(row => `<b>${esc(person(row.characterId)?.name || '?')}</b> ${esc(row.role)}`));
+    if (field === 'needs') return listOf(after.map(row => esc(row.name + (row.by ? ' · ' + row.by : ''))));
+    if (field === 'places') return listOf(after.map(row => esc(placeOf(row.characterId, row.placeId)?.name || '?')));
+    if (field === 'episodes') return listOf(after.map(ep => `<b>${esc(tr('episodeShort', { no: ep.no }))}</b> ${esc(ep.title || tr('untitledEpisode'))} <small>${esc(tr('episodeMeta', { n: ep.scenes.length, done: ep.scenes.filter(sc => sc.state === 'done').length }))}</small>`));
+    return '';
+  }
+  function scenePreview(story, after) {
+    const parts = { situation: v => `<p class="ds-pv-t">${esc(v)}</p>`, memo: v => `<p class="ds-pv-t">${esc(v)}</p>`, title: v => `<p class="ds-pv-t">${esc(v)}</p>`, line: v => `<p class="ds-pv-t">${esc(v)}</p>`,
+      flow: v => listOf(v.map((cut, i) => `<b>${i + 1}</b> ${esc(cut.text)}${cut.secs ? ` <small>${mmss(cut.secs)}</small>` : ''}`)) + `<small class="ds-pv-sum">${esc(tr('flowSum', { t: mmss(v.reduce((sum, cut) => sum + cut.secs, 0)) }))}</small>`,
+      lines: v => listOf(v.map(row => `<b>${esc(person(row.who)?.name || '')}</b> ${esc(row.text)}${row.tone ? ` <small>${esc(row.tone)}</small>` : ''}`)),
+      carryIn: v => listOf(v.map(row => esc(`${row.k}: ${row.v}`))), setup: v => listOf(v.map(row => esc(`${row.k}: ${row.v}`))), carryOut: v => listOf(v.map(row => esc(`${row.k}: ${row.v}`))),
+      beats: v => `<div class="ds-kinds">${story.tags.filter(tag => v.includes(tag.key)).map(tagChip).join('')}</div>`,
+      devices: v => listOf(v.map(row => esc((story.devices.find(item => item.id === row.id)?.title || '?') + (row.use !== 'use' ? ' · ' + tr('use_' + row.use) : '')))) };
+    const NAMES = { title: 'sceneTitle', line: 'sceneLine', beats: 'tags', situation: 'situation', carryIn: 'carryIn', setup: 'setup', flow: 'flow', lines: 'lines', memo: 'memo', carryOut: 'carryOut', devices: 'sceneDevices' };
+    return Object.entries(after).map(([key, value]) => `<div class="ds-pv-part"><span class="ds-pv-k">${esc(tr(NAMES[key] || key))}</span>${parts[key] ? parts[key](value) : ''}</div>`).join('');
+  }
+  function proposalCard(story, row) {
+    const at = row.kind === 'scene' ? sceneAt(story, row.sceneId) : null, head = row.kind === 'scene' ? `${esc(tr('sceneProposal'))} · ${at ? esc(sceneName(at, null)) : '?'}` : esc(tr(FIELD_NAMES[row.field] || row.field));
+    const body = row.kind === 'scene' ? scenePreview(story, row.after) : preview(story, row.field, row.after, row.before);
+    return `<div class="ds-prop"><div class="ds-prop-h"><b>${head}</b></div>${row.why ? `<p class="ds-prop-why">${esc(row.why)}</p>` : ''}<div class="ds-pv">${body}</div>
+      <div class="ds-prop-end"><button type="button" class="ds-btn" data-ds="prop-reject" data-id="${esc(row.id)}">${esc(tr('reject'))}</button>${EDIT_KEYS[row.field] ? `<button type="button" class="ds-btn" data-ds="prop-edit" data-id="${esc(row.id)}">${esc(tr('applyEdit'))}</button>` : ''}
+      ${row.kind === 'scene' && s.scene !== row.sceneId ? `<button type="button" class="ds-btn" data-ds="scene-open" data-id="${esc(row.sceneId)}">${esc(tr('viewScene'))}</button>` : ''}<span class="ds-grow"></span><button type="button" class="ds-btn is-pri" data-ds="prop-apply" data-id="${esc(row.id)}">${esc(tr('apply'))}</button></div></div>`;
+  }
+  function askRow(row) {
+    const who = [AI_NAMES[row.provider] || row.provider, row.model].filter(Boolean).join(' · ');
+    const state = row.status === 'thinking' ? `<span class="ds-spin"></span><span>${esc(tr('thinking'))}</span><span class="ds-since" data-ds-since="${esc(row.at)}">${mmss((Date.now() - Date.parse(row.at)) / 1000)}</span><button type="button" class="ds-btn ds-ask-stop" data-ds="ask-cancel" data-id="${esc(row.id)}">${esc(tr('cancelAsk'))}</button>`
+      : row.status === 'failed' ? `<span class="is-bad">${esc(tr('askFailed', { error: row.error || '' }))}</span>` : row.status === 'cancelled' ? `<span>${esc(tr('askCancelled'))}</span>`
+      : `<span>${esc(row.made ? tr('askDone', { n: row.made }) : tr('askNone'))}</span>${row.took ? `<small>${mmss(row.took)}</small>` : ''}`;
+    return `<div class="ds-askrow is-${row.status}">${row.text ? `<p class="ds-ask-q">${esc(row.text)}</p>` : ''}${row.status === 'done' && row.say ? `<p class="ds-ask-say">${esc(row.say)}</p>` : ''}<div class="ds-ask-st">${state}</div><small class="ds-ask-who">${esc(who)}</small></div>`;
+  }
+  function sceneProposals(story, scene) {
+    const open = story.proposals.filter(row => row.status === 'open' && row.kind === 'scene' && row.sceneId === scene.id), ask = [...(story.asks || [])].reverse().find(row => row.scope === 'scene' && row.sceneId === scene.id);
+    if (!open.length && !(ask && (ask.status === 'thinking' || Date.now() - Date.parse(ask.at) < 600000))) return '';
+    return `<div class="ds-sprops">${ask && (ask.status !== 'done' || !open.length) ? askRow(ask) : ''}${open.map(row => proposalCard(story, row)).join('')}</div>`;
+  }
   function railMarkup(story) {
-    const proposals = (story.proposals || []).filter(row => row.status === 'open'), steps = story.continuity || [];
-    return `<aside class="ds-rail"><div class="ds-rh">${esc(tr('proposals'))}</div>${proposals.length ? '' : `<p class="ds-muted ds-small">${esc(tr('proposalsEmpty'))}</p>`}
+    const open = story.proposals.filter(row => row.status === 'open'), steps = story.continuity || [], last = [...(story.asks || [])].reverse().find(row => row.scope !== 'scene');
+    return `<aside class="ds-rail"><div class="ds-rh">${esc(tr('proposals'))}${open.length > 1 ? `<button type="button" class="ds-edit is-acc" data-ds="prop-all">${esc(tr('applyAll', { n: open.length }))}</button>` : ''}</div>
+      ${last ? askRow(last) : ''}${open.map(row => proposalCard(story, row)).join('')}${!open.length && !last ? `<p class="ds-muted ds-small">${esc(tr('proposalsEmpty'))}</p>` : ''}
       <div class="ds-rh">${esc(tr('continuity'))}<small>${esc(tr('continuityAuto'))}</small></div>${steps.length ? '' : `<p class="ds-muted ds-small">${esc(tr('continuityEmpty'))}</p>`}</aside>`;
   }
   const FIELD_NAMES = { title: 'title', working: 'title', genres: 'genres', ratio: 'ratio', minutes: 'minutes', logline: 'logline', intent: 'intent', kinds: 'kinds', devices: 'devices', cast: 'cast', places: 'places', needs: 'places', rules: 'rules', tags: 'tags', episodes: 'episodes' };
@@ -268,7 +359,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     const firstCanvas = story.episodes.flatMap(ep => ep.scenes).find(scene => scene.state !== 'done' && scene.canvasId)?.canvasId || story.episodes.flatMap(ep => ep.scenes).find(scene => scene.canvasId)?.canvasId || '';
     const toc = [['overview', tr('overview')], ['devices', tr('devices'), story.devices.length], ['cast', tr('cast'), story.cast.length], ['places', tr('places'), story.places.length + (story.needs.length ? '+' + story.needs.length : '')], ['tags', tr('tags'), story.tags.length], ['rules', tr('rules')], ['common', tr('common')]];
     return `<header class="ds-top"><button type="button" class="ds-crumb" data-ds="list">${I.back}<span>${esc(tr('stories'))}</span></button><span class="ds-sep">›</span><b class="ds-crumb-now">${esc(story.title)}</b><span class="ds-sep">›</span><span class="ds-crumb-sub">${esc(tr('bible'))}</span><span class="ds-grow"></span>
-      <button type="button" class="ds-btn" data-ds="history">${I.clock}<span>${esc(tr('history'))}</span></button><button type="button" class="ds-btn is-ai" disabled title="${esc(tr('aiSoon'))}">${I.ai}<span>${esc(tr('askAi'))}</span></button>
+      <button type="button" class="ds-btn" data-ds="history">${I.clock}<span>${esc(tr('history'))}</span></button><span class="ds-popwrap"><button type="button" class="ds-btn is-ai" data-ds="pop" data-pop="ask-story"${thinking(story) ? ' disabled' : ''}>${I.ai}<span>${esc(tr('askAi'))}</span></button>${askBox('story')}</span>
       <button type="button" class="ds-btn is-pri" data-ds="canvas" data-id="${esc(firstCanvas)}">${I.board}<span>${esc(tr('openCanvasTop'))}</span></button><button type="button" class="ds-btn ds-icon" data-ds="remove" title="${esc(tr('removeStory'))}">${I.trash}</button></header>
       <div class="ds-bible${s.scene && sceneAt(story, s.scene) ? ' is-detail' : ''}"><nav class="ds-toc"><div class="ds-toc-h">${esc(tr('bible'))}</div>${toc.map(([key, label, n]) => `<a href="#" data-ds="toc" data-target="ds-${key}"><span>${esc(label)}</span>${n !== undefined && n !== 0 && n !== '0' ? `<small>${esc(String(n))}</small>` : ''}</a>`).join('')}
         <div class="ds-toc-h">${esc(tr('episodes'))}</div>${story.episodes.map(ep => `<a href="#" data-ds="toc" data-target="ds-ep-${ep.no}"><span>${esc(tr('episodeShort', { no: ep.no }))}</span><small>${ep.scenes.length ? `${ep.scenes.filter(sc => sc.state === 'done').length}/${ep.scenes.length}` : esc(tr('planned'))}</small></a>`).join('')}<a href="#" data-ds="episode-add" class="ds-toc-add">${I.plus}<span>${esc(tr('episodeAdd'))}</span></a></nav>
@@ -276,7 +367,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
   }
   function paint() {
     if (!host) return; const body = host.querySelector('[data-ds-body]'), keep = body ? body.scrollTop : 0, panel = host.querySelector('.ds-sp-b'), keepPanel = panel ? panel.scrollTop : 0;
-    host.innerHTML = `<div class="ds">${s.loading ? `<p class="ds-muted ds-pad">${esc(tr('loading'))}</p>` : s.error ? `<div class="ds-error"><p>${esc(s.error)}</p><button type="button" class="ds-btn" data-ds="list">${esc(tr('backToList'))}</button></div>` : s.story ? bibleMarkup(s.story) : listMarkup()}</div>`;
+    host.innerHTML = `<div class="ds">${s.loading ? `<p class="ds-muted ds-pad">${esc(tr('loading'))}</p>` : s.error ? `<div class="ds-error"><p>${esc(s.error)}</p><button type="button" class="ds-btn" data-ds="list">${esc(tr('backToList'))}</button></div>` : s.story ? bibleMarkup(s.override ? { ...s.story, [s.override.field]: s.override.value } : s.story) : listMarkup()}</div>`;
     const next = host.querySelector('[data-ds-body]'); if (next) next.scrollTop = keep; const nextPanel = host.querySelector('.ds-sp-b'); if (nextPanel) nextPanel.scrollTop = keepPanel;
     if (s.keepPop) { const box = host.querySelector(`[data-pop-box="${s.keepPop}"]`); if (box) box.hidden = false; s.keepPop = ''; }
     host.querySelector('.ds-form :is(input:not([type=checkbox],[type=hidden],[type=radio]), textarea):not(.ds-pop *)')?.focus({ preventScroll: true });
@@ -285,7 +376,9 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
   // --- what a form says, as a change -----------------------------------------------------------------------------------
   function submit(form) {
     const story = s.story, kind = form.dataset.dsForm, get = name => form.elements.namedItem(name);
-    if (kind === 'create') { const title = get('title').value.trim(); if (!title) return; s.busy = true; void request('/api/canvas/stories', { title }).then(made => { s.creating = false; go(made.id); }).catch(report).finally(() => { s.busy = false; }); return; }
+    if (kind === 'create') { const title = get('title').value.trim(), idea = get('idea')?.value.trim() || ''; if (!title) return; s.busy = true;
+      void request('/api/canvas/stories', { title }).then(async made => { s.creating = false; if (idea) { await loadAis(); await sendAsk(made.id, 'story', `${tr('draftFrom', { title })}\n${idea}`); } go(made.id); }).catch(report).finally(() => { s.busy = false; }); return; }
+    if (kind === 'ask') { const text = get('text').value.trim(), scope = form.dataset.scope; if (scope === 'story' && !text) return get('text').focus(); form.closest('.ds-pop').hidden = true; return void sendAsk(story.id, scope, text); }
     if (kind === 'hero') return void save({ title: get('title').value, genres: get('genres').value.split(',').map(row => row.trim()).filter(Boolean), ratio: get('ratio').value, minutes: Number(get('minutes').value), working: get('working').checked });
     if (kind === 'overview') return void save({ logline: get('logline').value.trim(), intent: get('intent').value.trim() });
     if (kind === 'cast') { const cast = [...form.querySelectorAll('.ds-cast-edit')].map(row => { const was = story.cast[Number(row.dataset.index)]; const v = name => row.querySelector(`[name="${name}"]`).value.trim();
@@ -353,7 +446,12 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     if (name === 'row-add') { const form = target.closest('form'), wrap = form.querySelector('[data-ds-rows]');
       wrap.insertAdjacentHTML('beforeend', target.dataset.kind === 'flow' ? flowRow(s.story, undefined, wrap.children.length + 1) : lineRow(s.story)); renumber(wrap); wrap.lastElementChild.querySelector('input').focus(); return; }
     if (name === 'row-drop') { const wrap = target.closest('[data-ds-rows]'); target.closest('.ds-fe, .ds-le')?.remove(); renumber(wrap); return; }
-    if (name === 'edit-cancel') { s.editing = ''; return paint(); }
+    if (name === 'edit-cancel') { s.editing = ''; s.override = null; return paint(); }
+    if (name === 'prop-apply' || name === 'prop-reject') { try { s.story = await request(`/api/canvas/stories/${encodeURIComponent(s.story.id)}/proposals/${encodeURIComponent(id)}/${name === 'prop-apply' ? 'apply' : 'reject'}`, {}); } catch (error) { report(error); } return paint(); }
+    if (name === 'prop-all') { try { s.story = await request(`/api/canvas/stories/${encodeURIComponent(s.story.id)}/apply-all`, {}); } catch (error) { report(error); } return paint(); }
+    if (name === 'prop-edit') { const row = s.story.proposals.find(item => item.id === id); if (!row) return; s.override = { id, field: row.field, value: row.after }; s.editing = EDIT_KEYS[row.field]; paint();
+      host.querySelector('.ds-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (name === 'ask-cancel') { try { s.story = await request(`/api/canvas/stories/${encodeURIComponent(s.story.id)}/asks/${encodeURIComponent(id)}/cancel`, {}); } catch (error) { report(error); } return; }
     if (name === 'history') { s.history = !s.history; return paint(); }
     if (name === 'put-back') { try { s.story = await request('/api/canvas/stories/' + s.story.id + '/put-back', { historyId: id }); toast(tr('putBackDone')); } catch (error) { report(error); } return paint(); }
     if (name === 'remove') { if (!s.story) return; await request('/api/canvas/stories/' + s.story.id, undefined, 'DELETE').then(() => toast(tr('removed'))).catch(report); return go(''); }
@@ -373,6 +471,11 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     host = element; controller = new AbortController(); const options = { signal: controller.signal };
     host.addEventListener('click', event => { if (!event.target.closest('.ds-popwrap')) for (const box of host.querySelectorAll('.ds-pop:not([hidden])')) box.hidden = true;
       const target = event.target.closest('[data-ds]'); if (!target || target.disabled) { if (event.target.matches('[data-ds-overlay]')) { s.history = false; paint(); } return; } event.preventDefault(); void Promise.resolve(act(target.dataset.ds, target)).catch(report); }, options);
+    host.addEventListener('change', event => { const what = event.target.dataset?.dsAi; if (!what) return; const pick = aiPick(), kept = { provider: pick.provider?.id, model: pick.model?.id, reasoning: pick.depth };
+      kept[what] = event.target.value; if (what === 'provider') { delete kept.model; delete kept.reasoning; } if (what === 'model') delete kept.reasoning;
+      try { globalThis.localStorage?.setItem('awiw.stories.ai', JSON.stringify(kept)); } catch {}
+      const pop = event.target.closest('.ds-pop'), scope = pop.dataset.popBox.replace('ask-', ''), text = pop.querySelector('textarea').value; pop.outerHTML = askBox(scope);
+      const next = host.querySelector(`[data-pop-box="ask-${scope}"]`); next.hidden = false; next.querySelector('textarea').value = text; }, options);
     host.addEventListener('submit', event => { event.preventDefault(); submit(event.target); }, options);
     host.addEventListener('keydown', event => { const pop = host.querySelector('.ds-pop:not([hidden])');
       if (event.key === 'Enter' && event.target.matches?.('.ds-row[data-ds]')) { event.preventDefault(); void act('scene-open', event.target); return; }
@@ -391,6 +494,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     globalThis.addEventListener('hashchange', () => { if (String(globalThis.location.hash).startsWith('#director/stories')) void load(); }, options);
     s.loading = true; paint(); void load();
   }
-  function unmount() { ++epoch; controller?.abort(); controller = null; host = null; }
+  function paintAskBoxes() { for (const scope of ['story', 'scene']) { const box = host?.querySelector(`[data-pop-box="ask-${scope}"]`); if (box && box.hidden) box.outerHTML = askBox(scope); } }
+  function unmount() { clearTimeout(watching); clearInterval(ticking); watching = null; ++epoch; controller?.abort(); controller = null; host = null; }
   return { mount, unmount };
 }
