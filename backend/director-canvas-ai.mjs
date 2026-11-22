@@ -21,8 +21,9 @@ export { faceShort };
 const STAGE_NAMES = { direction: /^(?:연출|Direction)$/, base: /^(?:생성된 장소|Made here)$/ };
 export function stageWaiting(board, card) {
   const groupOf = test => (board.groups || []).find(group => test.test(group.name || '')), direction = groupOf(STAGE_NAMES.direction), base = groupOf(STAGE_NAMES.base);
-  // (A canvas whose stages were never approved — laid out before approving — is not held: only one where approving is in use.)
-  const using = (board.groups || []).some(group => group.approved), inside = group => group?.nodeIds?.includes(card.id), open = group => using && group && !(group.approved && !group.approved.changed);
+  // (A canvas whose stages were never approved — laid out before approving existed — is not held: only one where approving is in
+  // use, or one a preset has laid out since, which waits for its direction from the start.)
+  const using = board.preset?.gated === true || (board.groups || []).some(group => group.approved), inside = group => group?.nodeIds?.includes(card.id), open = group => using && group && !(group.approved && !group.approved.changed);
   if (!['image', 'video'].includes(card.kind) || inside(direction)) return null;
   if (open(direction)) return direction;
   if (!inside(base) && open(base)) return base;
@@ -435,7 +436,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         entry.decide = null; entry.wants = []; entry.status = 'thinking'; if (!yes) { entry.controller.abort(); entry.controller.signal.throwIfAborted(); } }
       // The canvas knows its preset before the first cards are put down: a card added without a ratio takes the preset's
       // (a short's videos came out wide, 16:9, under its upright pictures, when the preset was noted only afterwards).
-      if (!round && entry.preset && plan.ops.length && owned(id).preset?.id !== entry.preset) await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options }; }));
+      if (!round && entry.preset && plan.ops.length && owned(id).preset?.id !== entry.preset) await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options, gated: true }; }));
       for (let again = 0; ; again += 1) {
         try { if (plan.ops.length) done = await apply(id, { ops: plan.ops, ...(entry.spot ? { at: entry.spot } : {}), ...(entry.chosen ? { keepApproved: true } : {}) }); break; }
         // The canvas said no (a wire that cannot be, a card that is gone): the AI hears why and answers once more.
@@ -461,7 +462,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         if (next.fixed?.length) entry.fixed = [...new Set([...entry.fixed, ...next.fixed])].slice(0, 12);
         answer = next; plan = { ...fix, ops: [...plan.ops, ...fix.ops] }; entry.say = next.say; }
       // A canvas laid out by a preset remembers which, so that whoever goes on with it is told its rules again.
-      if (!round && entry.preset && done.added.length) { await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options }; }));
+      if (!round && entry.preset && done.added.length) { await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options, gated: true }; }));
         // A short stands in its columns as soon as it is laid out.
         if (['shorts', 'drama'].includes(entry.preset)) await quiet(() => apply(id, { ops: [{ op: 'arrange' }] })); }
       for (const row of plan.checks) { const node = owned(id).nodes.find(item => item.id === row.id); entry.checks = [...entry.checks.filter(item => item.id !== row.id), { id: row.id, title: node?.title || '', ok: row.ok, note: row.note }].slice(-80); }
