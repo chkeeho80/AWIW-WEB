@@ -15,13 +15,18 @@ const words = (value, max = 2000) => typeof value === 'string' ? value.replace(/
 const lines = (value, max = 40, each = 400) => (Array.isArray(value) ? value : []).map(row => words(row, each).trim()).filter(Boolean).slice(0, max);
 const stamp = () => new Date().toISOString();
 export const STORY_LAYERS = ['base', 'engine', 'event'];
-export const SCENE_BEATS = ['laugh', 'flutter', 'tease'];
+// A story's own scene tags (what a scene gives the viewer: in a romantic comedy a laugh, a flutter, a tease; in a thriller
+// tension, a turn, a clue). Each has a key the scenes keep, a name and a colour from a small palette.
+export const TAG_COLOURS = ['yellow', 'pink', 'red', 'blue', 'green', 'purple', 'gray'];
+const TAG_KEY = /^[A-Za-z0-9_-]{1,40}$/;
+export const ROMCOM_TAGS = [{ key: 'laugh', name: '웃음', colour: 'yellow' }, { key: 'flutter', name: '설렘', colour: 'pink' }, { key: 'tease', name: '아슬', colour: 'red' }];
 export const SCENE_STATES = ['plan', 'making', 'done'];
-const FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'layers', 'cast', 'places', 'needs', 'rules', 'makeRules', 'episodes'];
+// (Making rules — what the engine can make — hold for every story: they are the stories' common rules, kept once, not here.)
+const FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'tags', 'layers', 'cast', 'places', 'needs', 'rules', 'episodes'];
 const LIMIT = { stories: 200, history: 400, episodes: 60, scenes: 40, cast: 12, places: 40 };
 
 // What a field may hold, cleaned: anything else is dropped rather than refused, so a half-filled form still saves.
-export function cleanField(name, value) {
+export function cleanField(name, value, story = null) {
   switch (name) {
     case 'title': return words(value, 120).trim() || 'Untitled story';
     case 'working': return value === true;
@@ -37,12 +42,15 @@ export function cleanField(name, value) {
     case 'places': return (Array.isArray(value) ? value : []).filter(row => plain(row) && CHAR.test(row.characterId || '') && CHAR.test(row.placeId || '')).slice(0, LIMIT.places)
       .map(row => ({ characterId: row.characterId, placeId: row.placeId }));
     case 'needs': return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ name: words(row.name, 80).trim(), by: words(row.by, 80).trim() })).filter(row => row.name).slice(0, 20);
-    case 'rules': case 'makeRules': return lines(value, 40, 300);
+    case 'rules': return lines(value, 40, 300);
+    case 'tags': { const seen = new Set(); return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ key: TAG_KEY.test(row.key || '') && !seen.has(row.key) ? row.key : 't' + randomUUID().slice(0, 8), name: words(row.name, 20).trim(), colour: TAG_COLOURS.includes(row.colour) ? row.colour : 'gray' }))
+      .filter(row => row.name && !seen.has(row.key) && seen.add(row.key)).slice(0, 8); }
     case 'episodes': return (Array.isArray(value) ? value : []).filter(plain).slice(0, LIMIT.episodes).map((row, index) => ({
       id: ID.test(row.id || '') ? row.id : randomUUID(), no: index + 1, title: words(row.title, 120), line: words(row.line, 400),
       scenes: (Array.isArray(row.scenes) ? row.scenes : []).filter(plain).slice(0, LIMIT.scenes).map(scene => ({
         id: ID.test(scene.id || '') ? scene.id : randomUUID(), title: words(scene.title, 120), line: words(scene.line, 600),
-        beats: SCENE_BEATS.filter(beat => (Array.isArray(scene.beats) ? scene.beats : []).includes(beat)),
+        beats: [...new Set((Array.isArray(scene.beats) ? scene.beats : []).filter(beat => TAG_KEY.test(beat || '') && (!story?.tags || story.tags.some(tag => tag.key === beat))))].slice(0, 8),
+        memo: words(scene.memo, 600),
         state: SCENE_STATES.includes(scene.state) ? scene.state : 'plan', ...(ID.test(scene.canvasId || '') ? { canvasId: scene.canvasId } : {}) })) }));
     default: throw fail(400, `A story has no field "${name}".`);
   }
@@ -66,6 +74,17 @@ export async function createDirectorStories({ directory }) {
   const stories = new Map(), trash = new Map();
   for (const [folder, map] of [[root, stories], [trashRoot, trash]]) for (const name of await readdir(folder)) { if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
     try { const story = JSON.parse(await readFile(join(folder, name), 'utf8')); if (plain(story) && ID.test(story.id || '') && story.id + '.json' === name) map.set(story.id, story); } catch { /* a broken file is left as it is */ } }
+  // The rules every story is made under (what the engine can and cannot make): one list, its changes kept like a story's.
+  const commonPath = join(root, '_common-rules.json'); let common = { rules: [], history: [] };
+  try { const kept = JSON.parse(await readFile(commonPath, 'utf8')); if (plain(kept)) common = { rules: lines(kept.rules, 60, 300), history: Array.isArray(kept.history) ? kept.history.slice(-200) : [] }; } catch { /* none yet */ }
+  const saveCommon = async () => { const temp = commonPath + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(common), { mode: 0o600 }); await rename(temp, commonPath); };
+  // A story kept before tags and common rules: its scene tags are the romantic-comedy three it was made with, and its making
+  // rules join the common rules.
+  let moved = false;
+  for (const story of [...stories.values(), ...trash.values()]) { if (!Array.isArray(story.tags)) story.tags = structuredClone(ROMCOM_TAGS);
+    if (Array.isArray(story.makeRules)) { for (const rule of story.makeRules) if (!common.rules.includes(rule)) { common.rules.push(rule); moved = true; } delete story.makeRules; }
+    for (const episode of story.episodes || []) for (const scene of episode.scenes || []) if (typeof scene.memo !== 'string') scene.memo = ''; }
+  if (moved) await saveCommon();
   const write = async (folder, story) => { const file = join(folder, story.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(story), { mode: 0o600 }); await rename(temp, file); };
   const owned = id => { const story = ID.test(id || '') && stories.get(id); if (!story) throw fail(404, 'This story was not found.'); return story; };
   let chain = Promise.resolve();
@@ -76,14 +95,15 @@ export async function createDirectorStories({ directory }) {
     const story = owned(id); if (!plain(set)) throw fail(400, 'Say what to change.');
     const names = Object.keys(set).filter(name => FIELDS.includes(name)); if (!names.length) throw fail(400, 'Nothing a story holds was given.');
     const at = stamp();
-    for (const name of names) { const before = story[name], after = cleanField(name, set[name]); if (JSON.stringify(before) === JSON.stringify(after)) continue;
+    // (Tags first: the scenes' tags are held against them.)
+    for (const name of names.sort((a, b) => (b === 'tags') - (a === 'tags'))) { const before = story[name], after = cleanField(name, set[name], story); if (JSON.stringify(before) === JSON.stringify(after)) continue;
       story.history.push({ id: randomUUID(), at, by: by === 'ai' ? 'ai' : 'person', field: name, before, after, ...(why ? { why: words(why, 300) } : {}) }); story[name] = after; }
     story.history = story.history.slice(-LIMIT.history); story.updatedAt = at; await write(root, story); return story; }); }
   // A change put back: the field takes what it was before that change (itself a change, so it too can be put back).
   function putBack(id, historyId) { const story = owned(id), row = story.history.find(item => item.id === historyId); if (!row) throw fail(404, 'That change was not found.');
     return change(id, { [row.field]: row.before }, 'person', `put back: ${row.field}`); }
   async function create(body = {}) { if (stories.size >= LIMIT.stories) throw fail(409, 'There are too many stories. Remove some first.');
-    const story = newStory(words(body.title, 120)); if (plain(body.set)) for (const name of Object.keys(body.set).filter(key => FIELDS.includes(key))) story[name] = cleanField(name, body.set[name]);
+    const story = newStory(words(body.title, 120)); if (plain(body.set)) for (const name of Object.keys(body.set).filter(key => FIELDS.includes(key)).sort((a, b) => (b === 'tags') - (a === 'tags'))) story[name] = cleanField(name, body.set[name], story);
     stories.set(story.id, story); await write(root, story); return story; }
   // Removed: to the trash, and back; or gone for good from the trash only.
   const remove = id => serial(async () => { const story = owned(id); story.trashedAt = stamp(); await write(trashRoot, story); await rm(join(root, id + '.json'), { force: true }); stories.delete(id); trash.set(id, story); return { trashed: true }; });
@@ -95,7 +115,9 @@ export async function createDirectorStories({ directory }) {
     if (!found) throw fail(404, 'That scene was not found.'); return change(id, { episodes }); };
   const list = () => [...stories.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(storySummary);
 
+  function changeCommon(rules) { return serial(async () => { const after = lines(rules, 60, 300); if (JSON.stringify(after) !== JSON.stringify(common.rules)) { common.history.push({ id: randomUUID(), at: stamp(), by: 'person', field: 'common', before: common.rules, after }); common.history = common.history.slice(-200); common.rules = after; await saveCommon(); } return common; }); }
   async function handle({ method, path, body = {} }) {
+    if (path === '/api/canvas/stories/common-rules') { if (method === 'GET') return { data: common }; if (method === 'POST') return { data: await changeCommon(body?.rules) }; throw fail(405, 'Use GET or POST.'); }
     const match = path.match(/^\/api\/canvas\/stories(?:\/([A-Za-z0-9_-]+))?(?:\/(put-back|restore|purge|scene-canvas))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && method === 'GET') return { data: { items: list(), trash: [...trash.values()].map(story => ({ ...storySummary(story), trashedAt: story.trashedAt })) } };
@@ -109,5 +131,6 @@ export async function createDirectorStories({ directory }) {
     if (id && action === 'scene-canvas' && method === 'POST') return { data: await sceneCanvas(id, body?.sceneId, body?.canvasId) };
     throw fail(405, 'This is not something a story does.');
   }
-  return { handle, get: id => stories.get(id) || null, change, list };
+  for (const story of stories.values()) await write(root, story);
+  return { handle, get: id => stories.get(id) || null, change, list, common: () => common };
 }
