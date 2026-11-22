@@ -871,3 +871,6 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-qm-preset { align-content:center; row-gap:2px; min-height:58px; }
 .dc-menu.dc-qm { width:420px; }
 .dc-qm-tile { padding:0 6px; }
+/* which cuts a shared picture starts: kept on narrow cards too, where what it is for is hidden */
+.dc-why.dc-used b { color:var(--dc-ink); font-weight:600; }
+.dc-node.is-narrow .dc-why.dc-used { display:block; }
