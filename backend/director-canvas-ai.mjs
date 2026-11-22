@@ -375,6 +375,12 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       if (source && shownNow.length < 6) { const before = await shown(await quiet(() => source.kind === 'video' ? readStrip(board, source) : readPicture(board, source), null), entry);
         if (before) { shownNow.push({ label: label(source), ...before }); line += ` What it was made from: Image ${shownNow.length} = ${label(source)}${source.kind === 'video' ? ' (six moments, from its start to its end)' : ''}.`; } }
       await anchor(source);
+      // What the story says happens in the cut this picture or video is: the bible's words written under that cut in the cut list.
+      // (A first picture was passed that showed Leo already out, hands on his head, where the bible has the steaming door opening.)
+      { const list = board.nodes.find(row => row.kind === 'text' && /^(?:컷 목록|Cut list)$/i.test((row.title || '').trim())), cuts = node.kind === 'video' ? [node] : board.wires.filter(wire => wire.from === node.id).map(wire => board.nodes.find(row => row.id === wire.to)).filter(row => row?.kind === 'video');
+        const ids = cuts.map(row => /^\s*C(\d{1,3}[a-z]?)/i.exec(row.title || '')?.[1]).filter(Boolean), quoted = [];
+        if (list && ids.length) { let mine = false; for (const text of String(list.text || '').split('\n')) { const head = /^C(\d{1,3}[a-z]?)\b/i.exec(text.trim()); if (head) mine = ids.some(cut => cut.toLowerCase() === head[1].toLowerCase()); else if (mine && text.startsWith('   └ 바이블 ')) quoted.push(text.replace('   └ 바이블 ', 'flow ')); } }
+        if (quoted.length) line += ` THE STORY for ${ids.map(cut => 'C' + cut).join(', ')} (the bible's own words; ${node.kind === 'image' ? 'this picture is the first moment of it — it must be the moment this begins with, set up so that what follows can happen' : 'this video must show it'}): ${quoted.join(' / ')}.`; }
       // Who is in it: the character wired into it, as their own picture shows them. Looked at only against the pictures around
       // it, a person can become someone else — shorter hair, a fringe, another face — while the clothes stay right.
       const person = into(node.id).find(row => row?.kind === 'character' && row.pictures?.length);

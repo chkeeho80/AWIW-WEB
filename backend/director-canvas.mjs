@@ -760,6 +760,21 @@ function clearSpot(nodes, x, y, w, h, gap = 36) {
 // The canvas in words: what each card is, what it says, what goes into it and whether it has been made.
 // A made card whose picture or video it is made from was made again (or another take put in) after it: it still shows what is gone.
 // (C1 was made from a picture of a café that was then put right three times; it stood passed, and the work went on from C3.)
+// The bible's words under each cut of a drama's cut list ("흐름 1–2" → the lines 1 and 2, word for word), and a line on top naming
+// the flow lines no cut takes. The quotes are the app's: they are written again from the bible on every change, whatever was there.
+// (The first cut said "seen from the bathroom door, both from behind" where the bible says the steaming door opens and Leo comes out
+// drying his hair, humming; nobody could see on the canvas that the story's words had been left behind.)
+export const FLOW_QUOTE = '   └ 바이블 ', FLOW_MISSING = '⚠ 바이블 흐름 중 어느 컷에도 없는 것: ';
+export function canvasFlowsOf(line) { const at = /흐름\s*([0-9][0-9\s,–~\-와및]*)/.exec(String(line || '')); if (!at) return [];
+  const out = new Set(); for (const part of at[1].replace(/\s*([–~\-])\s*/g, '$1').split(/[,와및]\s*|\s+/).filter(Boolean)) { const range = /^(\d+)\s*[–~\-]\s*(\d+)$/.exec(part); if (range) { for (let n = Number(range[1]); n <= Number(range[2]) && n - Number(range[1]) < 20; n += 1) out.add(n); } else if (/^\d+$/.test(part)) out.add(Number(part)); }
+  return [...out]; }
+export function canvasQuoteFlows(board, flow = []) {
+  const card = (board.nodes || []).find(node => node.kind === 'text' && /^(?:컷 목록|Cut list)$/i.test((node.title || '').trim())); if (!card || !flow.length) return false;
+  const lines = String(card.text || '').split('\n').filter(line => !line.startsWith(FLOW_QUOTE) && !line.startsWith(FLOW_MISSING)), out = [], taken = new Set();
+  for (const line of lines) { out.push(line); if (!/^C\d/i.test(line.trim())) continue;
+    for (const n of canvasFlowsOf(line)) { const row = flow[n - 1]; if (!row?.text) continue; taken.add(n); out.push(`${FLOW_QUOTE}${n}: ${row.text}`); } }
+  const missing = flow.map((row, index) => index + 1).filter(n => !taken.has(n)), text = [...(missing.length ? [`${FLOW_MISSING}${missing.join(', ')}`] : []), ...out].join('\n');
+  if (text === card.text) return false; card.text = text.slice(0, LIMITS.text); return true; }
 // What a canvas is told of the set a scene is shot in (a text card of its own, kept with the direction).
 export function canvasSetNote(set, painted = () => false, chosen = []) {
   const spots = (set.cameras || []).map(camera => `· 자리 ${camera.id} — ${camera.name || '이름 없음'}${camera.for ? ` (${camera.for})` : ''}${chosen.includes(camera.id) ? ' · 이 장면의 장소 사진' : painted(camera.id) ? ' · 칠함' : ' · 아직 안 칠함'}`);
@@ -1024,6 +1039,9 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         if (!old || !by || next.results[old.id]?.earlier || next.results[old.id]?.status !== 'done' || !next.wires.filter(wire => wire.from === old.id).every(wire => { const to = next.nodes.find(node => node.id === wire.to); return to?.kind === 'image' && !next.wires.some(row => row.from === to.id); })) continue; /* (copies of it that go into nothing go with it) */ try { retire(next, old, by, false, cut.index); } catch {} }
       // Videos were given their place in a song, or it was changed: the song's timeline is laid out anew.
       if (body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange')) arrangeCanvasSongs(next);
+      // A drama made from a story scene carries the bible's own words under each cut of its cut list, and says which of the scene's
+      // flow lines no cut takes: what the person approves is held against what the story says, not only against what the AI wrote.
+      if (next.preset?.id === 'drama' && next.story) { try { const brief = stories.sceneBrief(next.story.storyId, next.story.sceneId); canvasQuoteFlows(next, brief.scene.flow || []); } catch { /* no story to quote */ } }
       // A short keeps its columns in order after every change.
       if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next);
       // A film's joining card takes its sound from the ambience cards and the song that say which cuts they lie under.
