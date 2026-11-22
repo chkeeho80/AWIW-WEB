@@ -102,7 +102,7 @@ body.composer-page #director-stories-content { display:flex; flex-direction:colu
 .ds-pc-n small { color:var(--ds-soft); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ds-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
 .ds-tags span { padding:2px 7px; border-radius:6px; background:color-mix(in srgb, var(--ds-ink) 5%, transparent); color:var(--ds-soft); font-size:11px; }
-.ds-pc dl { grid-column:1 / -1; display:grid; grid-template-columns:72px minmax(0, 1fr); gap:5px 10px; margin:0; font-size:12.5px; }
+.ds-pc dl { grid-column:1 / -1; display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:5px 10px; margin:0; font-size:12.5px; }
 .ds-pc dt { color:var(--ds-faint); white-space:nowrap; }
 .ds-pc dd { margin:0; }
 .ds-voice { grid-column:1 / -1; display:flex; align-items:center; gap:8px; height:36px; padding:0 8px; border-radius:10px; background:color-mix(in srgb, var(--ds-ink) 4%, transparent); }
@@ -319,8 +319,8 @@ button.ds-sc { cursor:pointer; } button.ds-sc:hover { color:var(--ds-ink); backg
 .ds-sec-h small { font-size:11.5px; font-weight:500; color:var(--ds-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ds-sec-h .ds-edit { font-size:11.5px; }
 .ds-kvs { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; }
-.ds-kv { display:grid; grid-template-columns:52px minmax(0, 1fr); align-items:baseline; gap:8px; min-height:32px; padding:6px 10px; border-radius:9px; background:color-mix(in srgb, var(--ds-ink) 3%, transparent); font-size:12.5px; }
-.ds-kv span { color:var(--ds-faint); font-size:11.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ds-kv { display:flex; flex-direction:column; gap:2px; min-height:32px; padding:6px 10px; border-radius:9px; background:color-mix(in srgb, var(--ds-ink) 3%, transparent); font-size:12.5px; }
+.ds-kv span { color:var(--ds-faint); font-size:11px; font-weight:600; overflow-wrap:anywhere; }
 .ds-kv em { font-style:normal; min-width:0; overflow-wrap:anywhere; }
 .ds-kv.is-in { background:color-mix(in srgb, var(--ds-accent) 6%, transparent); }
 .ds-kv.is-out { background:color-mix(in srgb, var(--ds-ok) 6%, transparent); }
@@ -343,9 +343,9 @@ button.ds-sc { cursor:pointer; } button.ds-sc:hover { color:var(--ds-ink); backg
 .ds-le { display:grid; grid-template-columns:96px minmax(0, 1fr) 150px 28px; align-items:center; gap:8px; }
 .ds-addrow { display:inline-flex; align-items:center; gap:6px; align-self:flex-start; height:30px; padding:0 10px; border:0; border-radius:8px; background:transparent; color:var(--ds-accent); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; }
 .ds-addrow svg { width:13px; height:13px; } .ds-addrow:hover { background:color-mix(in srgb, var(--ds-accent) 9%, transparent); }
-.ds-lns { display:flex; flex-direction:column; gap:6px; }
-.ds-ln { display:grid; grid-template-columns:56px minmax(0, 1fr) auto; align-items:center; gap:10px; min-height:38px; padding:6px 10px; border-radius:9px; background:color-mix(in srgb, var(--ds-ink) 3%, transparent); font-size:12.5px; }
-.ds-who { font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ds-soft); }
+.ds-lns { display:grid; grid-template-columns:max-content minmax(0, 1fr) auto; gap:6px 0; }
+.ds-ln { grid-column:1 / -1; display:grid; grid-template-columns:subgrid; align-items:center; column-gap:12px; min-height:38px; padding:6px 10px; border-radius:9px; background:color-mix(in srgb, var(--ds-ink) 3%, transparent); font-size:12.5px; }
+.ds-who { font-size:12px; font-weight:700; white-space:nowrap; color:var(--ds-soft); }
 .ds-who.is-p0 { color:#9fc4ff; } .ds-who.is-p1 { color:var(--ds-pink); } .ds-who.is-p2 { color:#6fcf97; } .ds-who.is-p3 { color:#e5b23c; }
 .ds-tone { color:var(--ds-faint); font-size:11.5px; text-align:right; max-width:170px; }
 .ds-memo-box { display:flex; align-items:center; gap:8px; min-height:38px; padding:8px 12px; border-radius:9px; background:color-mix(in srgb, #e5b23c 8%, transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb, #e5b23c 22%, transparent); font-size:12.5px; }
