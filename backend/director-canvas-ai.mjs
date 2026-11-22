@@ -203,7 +203,7 @@ export function readCanvasAiAnswer(raw) {
 
 // The steps as the canvas takes them. What a changed card said or where it stood is kept, so it can be put back.
 // `risky` names the steps that take something away from the person: those wait for a yes.
-export function guardCanvasAiSteps(answer, { board, picked = [], characters = [], found = new Map(), directing = false, only = null, fresh = null }) {
+export function guardCanvasAiSteps(answer, { board, picked = [], characters = [], found = new Map(), directing = false, only = null, fresh = null, looked = null }) {
   const ops = [], refs = new Set(), changed = [], risky = [], pointed = new Set(picked), why = []; let skipped = 0;
   // What was left out is written down, step by step, with why: "skipped 1" alone left no way to tell what it had been.
   const leave = (step, code, count = 1) => { skipped += count; if (why.length < 20) why.push({ op: short(String(step?.op || ''), 20), ...(step?.kind ? { kind: short(String(step.kind), 20) } : {}), what: short(String(step?.name || step?.title || step?.id || step?.group || step?.cut || ''), 80), code }); };
@@ -260,7 +260,11 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
   // put right after its Minjun had measured 0.58.)
   const unmeasured = id => { const value = board.results[id], node = card(id); return node?.kind === 'image' && value?.touched === true && !value.face && (board.wires || []).some(wire => wire.to === id && board.nodes.find(row => row.id === wire.from)?.kind === 'character') ? 'the faces were not measured after it was put right' : null; };
   const behind = id => { const before = canvasBehind(board, card(id)); return before ? `it was made before "${before.title || 'the picture before it'}", which comes before it, was made — make it again from what that one shows` : null; };
-  const checks = (answer.check || []).filter(row => card(row.id) && board.results?.[row.id]?.status === 'done').map(row => { const short = faceShort(board.results[row.id].face) || unmeasured(row.id) || behind(row.id); return row.ok === true && short && !row.overrule ? { ...row, ok: false, note: `Measured: ${short}.${row.note ? ' ' + row.note : ''}` } : row; }); ops.unshift(...checks.map(row => ({ op: 'check', id: row.id, ok: row.ok, note: row.note, ...(row.sees ? { sees: row.sees } : {}), ...(row.overrule ? { overrule: row.overrule } : {}) })));
+  // A drama's base picture is passed only from a full look at it (its close-ups, the place and the people's references beside it),
+  // not from the small picture of the cards the request was asked about: so the first cut's picture was passed with Minjun looking
+  // round at the camera and the set's throw gone.
+  const baseOf = (board.groups || []).find(group => BASE_PICTURES.test(group.name || '')), unlooked = id => looked && board.preset?.id === 'drama' && baseOf?.nodeIds?.includes(id) && !looked.has(id);
+  const checks = (answer.check || []).filter(row => card(row.id) && board.results?.[row.id]?.status === 'done' && !(row.ok === true && unlooked(row.id))).map(row => { const short = faceShort(board.results[row.id].face) || unmeasured(row.id) || behind(row.id); return row.ok === true && short && !row.overrule ? { ...row, ok: false, note: `Measured: ${short}.${row.note ? ' ' + row.note : ''}` } : row; }); ops.unshift(...checks.map(row => ({ op: 'check', id: row.id, ok: row.ok, note: row.note, ...(row.sees ? { sees: row.sees } : {}), ...(row.overrule ? { overrule: row.overrule } : {}) })));
   return { ops, changed, risky, skipped, why, notTaken, checks, redo: [...new Set(answer.redo || [])].filter(key => card(key) && board.results?.[key] && !outside(key)), lipsync: [...new Set(answer.lipsync || [])].filter(key => card(key)?.kind === 'video' && board.results?.[key]?.status === 'done'), see: [...new Set(answer.see || [])].filter(key => card(key) && board.results?.[key]?.status === 'done'), make: answer.make.filter(known).filter(key => !outside(key)), offer: [...new Set(answer.offer)].filter(key => found.has(key)).map(key => { const item = found.get(key); return { assetId: item.assetId, name: item.name || '', kind: item.kind }; }) };
 }
 
@@ -299,7 +303,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
   // What was just made, as an AI is shown it: a picture as it is, a video as three moments side by side with what
   // was heard in it, and next to each the picture it was made from, so the two can be compared.
   async function fresh(entry, ids) {
-    const board = owned(entry.boardId), shownNow = [], told = [];
+    const board = owned(entry.boardId), shownNow = [], told = []; entry.looked = new Set([...(entry.looked || []), ...ids]);
     const label = node => `card ${node.id}${node.title ? ` "${node.title}"` : ''}`;
     for (const key of ids) { const node = board.nodes.find(row => row.id === key); if (!node) continue; const result = board.results[key] || {};
       if (node.kind === 'character') { told.push(`${label(node)}: a new person. ${(result.candidates || []).length} faces are on the card; the person chooses one, you cannot. Cards made with this person wait until then.`); continue; }
@@ -415,6 +419,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     const timed = () => measure ? quiet(() => measure(id, entry.controller.signal), null) : null; await timed();
     const base = (round, shownNow) => canvasAiPrompt({ outline: outline(owned(id)), cardIds: entry.cardIds, text: entry.text, thread, characters, voices, seen: round ? [] : seen, preset: round && entry.reviewed ? '' : entry.preset, options: entry.options, watching: round > 0, going: owned(id).preset || (round && entry.preset ? { id: entry.preset, options: entry.options } : null), symptoms: entry.symptoms, lessons: typeof lessons === 'function' ? lessons() : [] });
     let more = chosen.length ? `\n\nThe person chose these library items for this request (source data): ${JSON.stringify(chosen)}. Put them on the canvas by assetId and carry on with what was asked.` : '', extra = [], watched = false, prompt = base(0);
+    // A drama's first base picture that is made and not yet passed is looked at fully before anything else is made after it.
+    { const now = owned(id), group = now.preset?.id === 'drama' ? (now.groups || []).find(row => BASE_PICTURES.test(row.name || '')) : null;
+      const open = group ? group.nodeIds.map(key => now.nodes.find(row => row.id === key)).filter(row => row?.kind === 'image' && now.results[row.id]?.status === 'done' && !now.results[row.id].earlier && !(now.results[row.id].check?.ok === true && !canvasBehind(now, row))).sort((a, b) => baseOrder(now, a) - baseOrder(now, b)) : [];
+      if (open.length) { const look = await fresh(entry, [open[0].id]); if (look.pictures.length) { extra = look.pictures; watched = true; entry.saw += look.pictures.length;
+        more += `\n\nBEFORE ANYTHING ELSE: "${open[0].title}" is made and not yet passed, and every base picture after it follows from it. Look at it now (${look.pictures.length} pictures attached, in this order):\n- ${look.told.join('\n- ')}\nGive it a "check" from these. Only once it passes is the next base picture made; if it is off, put it right first.`; } } }
     // (A request stopped before the AI was even asked is not sent at all.)
     const think = async () => { entry.controller.signal.throwIfAborted(); // (Once it is watching, the AI is told about the pictures of what was just made, numbered from 1 — and is handed exactly those.
       // The pictures of the cards the request was asked at belong to the first round only: sent again in front, every number would name another picture.)
@@ -454,7 +463,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       const own = [...entry.cardIds, ...entry.added, ...entry.made];
       // While it watches work it was asked to carry through, rewriting the words of a card is the work itself (it can still be put back); taking a card or a wire away still waits for a yes.
       // So it is on a canvas a preset laid out: the cards are its own work from the first round, and every "go on" would otherwise wait for a yes to its own corrections.
-      let plan = guardCanvasAiSteps(answer, { board: owned(id), picked: own, characters, found, directing: round > 0 || Boolean(owned(id).preset), only: entry.only ? new Set(entry.only) : null }), done = { refs: {}, added: [] };
+      let plan = guardCanvasAiSteps(answer, { board: owned(id), picked: own, characters, found, directing: round > 0 || Boolean(owned(id).preset), only: entry.only ? new Set(entry.only) : null, looked: entry.looked }), done = { refs: {}, added: [] };
       entry.say = answer.say; if (!round) entry.offer = plan.offer;
       // What it found out about the models is kept for every later work.
       if (answer.learned && typeof learn === 'function') await quiet(() => learn(answer.learned));
@@ -470,7 +479,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         // The canvas said no (a wire that cannot be, a card that is gone): the AI hears why and answers once more.
         catch (error) { if (error?.code !== 'canvas_step_refused' || again || plan.risky.length) throw error;
           more += `\n\nYour previous answer was: ${JSON.stringify(answer)}\nThe canvas refused it and changed nothing: ${error.message} Answer again with the whole corrected JSON, without "look".`;
-          answer = await think(); plan = guardCanvasAiSteps(answer, { board: owned(id), picked: own, characters, found, directing: round > 0 || Boolean(owned(id).preset), only: entry.only ? new Set([...entry.only, ...done.added]) : null }); if (plan.risky.length) throw error; entry.say = answer.say; if (!round) entry.offer = plan.offer; }
+          answer = await think(); plan = guardCanvasAiSteps(answer, { board: owned(id), picked: own, characters, found, directing: round > 0 || Boolean(owned(id).preset), only: entry.only ? new Set([...entry.only, ...done.added]) : null, looked: entry.looked }); if (plan.risky.length) throw error; entry.say = answer.say; if (!round) entry.offer = plan.offer; }
       }
       if (done.ignored?.length || plan.notTaken?.length) entry.notDone = [...(entry.notDone || []), ...(plan.notTaken || []), ...(done.ignored || [])].slice(-20);
       entry.added.push(...done.added); entry.changed.push(...plan.changed); entry.skipped += plan.skipped; entry.why = [...(entry.why || []), ...plan.why].slice(0, 20);
