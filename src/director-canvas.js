@@ -614,9 +614,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (buildOld) { const bar = host?.querySelector('[data-dc-stale]'); if (bar) { bar.hidden = false; bar.innerHTML = `<span>${esc(tr('staleBuild'))}</span><button type="button" class="dc-btn is-primary" data-dc-action="stale-reload">${esc(tr('staleReload'))}</button>`; } }
     return buildOld; }
   function keepHeights() { if (!s.board?.preset?.id || s.drag || buildOld) return; const page = globalThis.document; if (page && (page.visibilityState !== 'visible' || (typeof page.hasFocus === 'function' && !page.hasFocus()))) return; let changed = false;
-    for (const node of s.board.nodes) { const box = geom.get(node.id); if (!box || !(box.h >= 40)) continue; if (Math.abs((node.mh || 0) - box.h) > 12) { node.mh = Math.round(box.h); changed = true; } }
-    if (!changed) return; touch(); clearTimeout(heightsTimer);
-    heightsTimer = setTimeout(async () => { heightsAt = Date.now(); if (!s.board || s.drag || await checkBuild()) return; void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }], quiet: true })).then(() => reloadBoard()).catch(() => {}); }, Math.max(500, 1500 - (Date.now() - heightsAt))); }
+    for (const node of s.board.nodes) { const box = geom.get(node.id); if (!box || !(box.h >= 40)) continue; if (Math.abs((node.mh || 0) - box.h) > 12) changed = true; }
+    if (!changed) return; clearTimeout(heightsTimer);
+    // (The heights are written only once the window knows it is not an old one: written first, they went out with the next save.)
+    heightsTimer = setTimeout(async () => { heightsAt = Date.now(); if (!s.board || s.drag || await checkBuild()) return; let wrote = false;
+      for (const node of s.board.nodes) { const box = geom.get(node.id); if (box && box.h >= 40 && Math.abs((node.mh || 0) - box.h) > 12) { node.mh = Math.round(box.h); wrote = true; } } if (!wrote) return; touch(); void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }], quiet: true })).then(() => reloadBoard()).catch(() => {}); }, Math.max(500, 1500 - (Date.now() - heightsAt))); }
   // Where a stage group stands, on a tag just above its frame (it moves with the group and keeps its size whatever the zoom):
   // waiting for approval, changed since approved, approved, or to come. The bar above the canvas says the same, but nobody
   // new to the canvas could tell from a green frame alone what was asked of them.
