@@ -25,7 +25,7 @@ export function buildBlockout(plan, { width = SHOT.width, height = SHOT.height, 
     else for (let i = 0; i < Math.max(1, Math.floor(w / 1.4)); i++) { const dl = new THREE.Mesh(new THREE.CircleGeometry(.06, 16), mats.cove); dl.rotation.x = Math.PI / 2; dl.position.set(x + .7 + i * 1.4, H - .005, z + d / 2); scene.add(dl); } }
   // a wall along an edge, with what is cut out of it
   const on = (seg, edge) => { const [a, b, c, d] = seg, [e, f, g, h] = edge; const vert = e === g; return vert ? (a === c && Math.abs(a - e) < 1e-6 ? [Math.min(b, d), Math.max(b, d)] : null) : (b === d && Math.abs(b - f) < 1e-6 ? [Math.min(a, c), Math.max(a, c)] : null); };
-  const cuts = []; for (const o of plan.openings) cuts.push({ seg: o.wall, kind: o.kind }); for (const w of plan.windows) cuts.push({ seg: w.wall, kind: 'window', sill: w.sill });
+  const cuts = []; for (const o of plan.openings) cuts.push({ seg: o.wall, kind: o.kind, open: o.open === true }); for (const w of plan.windows) cuts.push({ seg: w.wall, kind: 'window', sill: w.sill });
   const neighbor = plan.walls?.neighbor || [];
   function wall(edge) {
     const [e, f, g, h] = edge, vert = e === g, lo = vert ? Math.min(f, h) : Math.min(e, g), hi = vert ? Math.max(f, h) : Math.max(e, g), fixed = vert ? e : f;
@@ -39,7 +39,10 @@ export function buildBlockout(plan, { width = SHOT.width, height = SHOT.height, 
         const bar = (p, y0, y1, wdt) => { if (vert) box(fixed - .06, p - wdt / 2, fixed + .06, p + wdt / 2, y0, y1, mats.frame); else box(p - wdt / 2, fixed - .06, p + wdt / 2, fixed + .06, y0, y1, mats.frame); };
         const n = Math.max(1, Math.round((b - a) / 1.4)); for (let k = 0; k <= n; k++) bar(a + (b - a) * k / n, sl, tp, .07);
         if (vert) { box(fixed - .06, a, fixed + .06, b, sl - .03, sl + .03, mats.frame); box(fixed - .06, a, fixed + .06, b, tp - .03, tp + .03, mats.frame); } else { box(a, fixed - .06, b, fixed + .06, sl - .03, sl + .03, mats.frame); box(a, fixed - .06, b, fixed + .06, tp - .03, tp + .03, mats.frame); } }
-      else if (c.kind === 'door') { seg(a, b, 2.1, H, wm); const m = mats.door; if (vert) box(fixed - .03, a, fixed + .03, b, 0, 2.1, m); else box(a, fixed - .03, b, fixed + .03, 0, 2.1, m);
+      else if (c.kind === 'door') { seg(a, b, 2.1, H, wm); const m = mats.door, w = b - a;
+        // (A door standing open is swung back against the wall beside it, into the side it opens to: one can look through it.)
+        if (c.open) { if (vert) box(fixed - w, a, fixed, a + .04, 0, 2.1, m); else box(a, fixed - w, a + .04, fixed, 0, 2.1, m); }
+        else if (vert) box(fixed - .03, a, fixed + .03, b, 0, 2.1, m); else box(a, fixed - .03, b, fixed + .03, 0, 2.1, m);
         const cs = (p0, p1, y0, y1) => { if (vert) box(fixed - .09, p0, fixed + .09, p1, y0, y1, mats.frame); else box(p0, fixed - .09, p1, fixed + .09, y0, y1, mats.frame); };
         cs(a - .05, a, 0, 2.15); cs(b, b + .05, 0, 2.15); cs(a - .05, b + .05, 2.1, 2.15); }
       else if (c.kind === 'slide') { seg(a, b, 2.1, H, wm); if (vert) box(fixed - .03, a, fixed + .03, b, 0, 2.1, mats.slide); else box(a, fixed - .03, b, fixed + .03, 0, 2.1, mats.slide); }

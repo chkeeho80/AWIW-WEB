@@ -5,6 +5,10 @@
 import { t } from './i18n.js';
 import './locales/director-sets.js';
 
+// (The same as the app's: a spot's rough picture goes old when the place changes or that spot moves.)
+const camKey = camera => JSON.stringify([camera?.at || null, camera?.look || null, camera?.fov ?? null, camera?.height ?? null]);
+const shotOld = (set, cameraId) => { const shot = set.shots?.[cameraId], camera = set.cameras.find(row => row.id === Number(cameraId)); return !shot || (shot.layout || 0) < (set.layout || 1) || Boolean(shot.cam && camera && shot.cam !== camKey(camera)); };
+
 const tr = (key, values) => t('directorSets.' + key, values);
 const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const SNAP = .05, snap = value => Math.round(value / SNAP) * SNAP, round = value => Math.round(value * 100) / 100;
@@ -163,7 +167,7 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
         ${kind.face ? `<div class="dz-field is-wide"><span>${esc(tr('facing'))}</span><div class="dz-faces">${FACES.map(f => `<button type="button" class="dz-face${row.face === f ? ' is-on' : ''}" data-face="${f}">${esc(tr('face' + f))}</button>`).join('')}<button type="button" class="dz-face" data-act="turn" title="R">${I.turn}</button></div></div>` : ''}
         ${row.type === 'counter' ? check(tr('shelves'), 'shelves', row.shelves) : ''}${check(tr('noLabel'), 'nolabel', row.nolabel)}</div>`; }
     if (sel.kind === 'opening') return head(tr('opening')) + `<div class="dz-form"><label class="dz-field is-wide"><span>${esc(tr('kind'))}</span><select name="kind">${['door', 'slide', 'open'].map(k => `<option value="${k}"${row.kind === k ? ' selected' : ''}>${esc(tr(k))}</option>`).join('')}</select></label>
-      ${field(tr('name'), 'name', row.name, { kind: 'text', wide: true })}${field(tr('length'), 'length', Math.hypot(row.wall[2] - row.wall[0], row.wall[3] - row.wall[1]))}</div>`;
+      ${field(tr('name'), 'name', row.name, { kind: 'text', wide: true })}${field(tr('length'), 'length', Math.hypot(row.wall[2] - row.wall[0], row.wall[3] - row.wall[1]))}${row.kind === 'door' ? check(tr('doorOpen'), 'open', row.open) : ''}</div>`;
     if (sel.kind === 'window') return head(tr('window')) + `<div class="dz-form">${field(tr('name'), 'name', row.name, { kind: 'text', wide: true })}<div class="dz-grid2">${field(tr('length'), 'length', Math.hypot(row.wall[2] - row.wall[0], row.wall[3] - row.wall[1]))}${field(tr('sill'), 'sill', row.sill ?? .1)}</div>${check(tr('curtains'), 'curtains', row.curtains)}</div>`;
     if (sel.kind === 'decor') return head(tr(row.type)) + `<div class="dz-form"><label class="dz-field is-wide"><span>${esc(tr('kind'))}</span><select name="type">${DECOR.map(k => `<option value="${k}"${row.type === k ? ' selected' : ''}>${esc(tr(k))}</option>`).join('')}</select></label>
       ${row.from !== undefined ? `<div class="dz-grid2">${field(tr('from'), 'from', row.from)}${field(tr('to'), 'to', row.to)}</div>` : field(tr('at'), 'zat', row.z)}${Array.isArray(row.y) ? `<div class="dz-grid2">${field(tr('y') + ' ↓', 'y0', row.y[0])}${field(tr('y') + ' ↑', 'y1', row.y[1])}</div>` : field(tr('y'), 'y', row.y)}</div>`;
@@ -243,7 +247,7 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
       if (lengthy && !had) { row.from = round((row.z ?? 0) - .6); row.to = round((row.z ?? 0) + .6); delete row.z; row.y = value === 'frames' ? [1.2, 1.8] : 1.55; }
       if (!lengthy && had) { row.z = round((row.from + row.to) / 2); delete row.from; delete row.to; row.y = value === 'sconce' ? 1.25 : 1.6; }
       if (lengthy && had) row.y = value === 'frames' ? (Array.isArray(row.y) ? row.y : [1.2, 1.8]) : (Array.isArray(row.y) ? 1.55 : row.y); return changed({ inspector: true }); }
-    else if (['nolabel', 'shelves', 'curtains'].includes(name)) { if (value) row[name] = true; else delete row[name]; }
+    else if (['nolabel', 'shelves', 'curtains', 'open'].includes(name)) { if (value) row[name] = true; else delete row[name]; }
     else row[name] = input.type === 'number' ? round(value) : value;
     changed();
   }
@@ -258,7 +262,7 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
   function modelPane() { const set = s.set; if (!set.cameras.length) return `<p class="ds-muted ds-pad">${esc(tr('noCameras'))}</p>`;
     const camera = set.cameras.find(c => c.id === s.camera) || set.cameras[0], here = paintState(camera.id), hero = paintState(set.hero), isHero = camera.id === set.hero;
     const busy = row => ['queued', 'running'].includes(row.status), rest = set.cameras.filter(c => c.id !== set.hero);
-    return `<aside class="dz-cams">${set.cameras.map(c => { const shot = set.shots?.[c.id], old = shot && (shot.layout || 0) < (set.layout || 1), painted = paintState(c.id);
+    return `<aside class="dz-cams">${set.cameras.map(c => { const shot = set.shots?.[c.id], old = shot && shotOld(set, c.id), painted = paintState(c.id);
       return `<button type="button" class="dz-cam${c.id === camera.id ? ' is-on' : ''}" data-cam="${c.id}"><span class="dz-cam-pic">${painted.url ? `<img src="${esc(painted.url)}" alt="">` : shot ? `<img src="/api/canvas/sets/${esc(set.id)}/shots/${c.id}?v=${esc(shot.at)}" alt="">` : ''}<b>${c.id}</b></span>
         <span class="dz-cam-text"><strong>${esc(c.name || tr('camera', { n: c.id }))}${c.id === set.hero ? ` <em class="dz-hero">${esc(tr('heroBadge'))}</em>` : ''}</strong>
         <span class="ds-small ${shot ? (old ? 'is-old' : 'is-ok') : 'ds-muted'}">${esc(shot ? (old ? tr('shotOld') : tr('shot')) : tr('noShot'))} · <span class="is-paint-${painted.status}">${esc(paintWord(painted))}</span></span></span></button>`; }).join('')}</aside>
@@ -294,7 +298,7 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
   function paintModelPane() { const pane = host?.querySelector('[data-model]'); if (!pane) return; pane.innerHTML = modelPane(); void paintModel(); }
   async function paintSpots(ids) { if (s.painting) return; s.painting = true; paintModelPane();
     try { if (s.status !== 'saved') { clearTimeout(saveTimer); await save(); }
-      const stale = ids.filter(id => !s.set.shots?.[id] || (s.set.shots[id].layout || 0) < (s.set.layout || 1)); if (stale.length) { s.painting = false; await shoot(stale); s.painting = true; }
+      const stale = ids.filter(id => shotOld(s.set, id)); if (stale.length) { s.painting = false; await shoot(stale); s.painting = true; }
       await request(`/api/canvas/sets/${encodeURIComponent(s.set.id)}/paint`, { cameraIds: ids }); }
     catch (error) { report(error); }
     s.painting = false; await loadPaint(); paintModelPane(); }

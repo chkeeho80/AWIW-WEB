@@ -27,7 +27,7 @@ export function propFor(set, name, tied) {
 // The walls a line of sight cannot pass: every room edge, less its open openings.
 function blockers(set) { const out = [];
   for (const room of set.rooms) { const [x, z, w, d] = room.rect; for (const e of [[x, z, x + w, z], [x, z + d, x + w, z + d], [x, z, x, z + d], [x + w, z, x + w, z + d]]) out.push(e); }
-  const holes = set.openings.filter(row => row.kind === 'open').map(row => row.wall);
+  const holes = set.openings.filter(row => row.kind === 'open' || row.open === true).map(row => row.wall); // (a door standing open is seen through)
   return out.flatMap(e => { const vertical = e[0] === e[2]; let parts = [[vertical ? e[1] : e[0], vertical ? e[3] : e[2]]];
     for (const h of holes) { if (vertical !== (h[0] === h[2]) || (vertical ? Math.abs(h[0] - e[0]) : Math.abs(h[1] - e[1])) > .01) continue; const lo = vertical ? Math.min(h[1], h[3]) : Math.min(h[0], h[2]), hi = vertical ? Math.max(h[1], h[3]) : Math.max(h[0], h[2]);
       parts = parts.flatMap(([a, b]) => b <= lo || a >= hi ? [[a, b]] : [[a, lo], [hi, b]].filter(([p, q]) => q - p > .02)); }
@@ -58,14 +58,19 @@ export function cameraPrompt(set, camera, { fromReference = false } = {}) {
   for (const w of set.windows) { const mid = [(w.wall[0] + w.wall[2]) / 2, (w.wall[1] + w.wall[3]) / 2], view = seen(camera, mid, walls.filter(wall => !onWall(wall, w.wall)));
     if (view) { const curtains = w.curtains ? propFor(set, '커튼')?.text || 'curtains' : ''; found.push({ view, text: `a window${w.sill > .5 ? '' : ' down to the floor'} showing the outside${curtains ? ', with ' + curtains : ''}`, key: 'w:' + w.id }); } }
   for (const o of set.openings.filter(row => row.kind !== 'open')) { const mid = [(o.wall[0] + o.wall[2]) / 2, (o.wall[1] + o.wall[3]) / 2], view = seen(camera, mid, walls.filter(wall => !onWall(wall, o.wall)));
-    if (view) { const prop = propFor(set, o.name), lock = o.between?.includes('out'); found.push({ view, text: prop?.text || (o.kind === 'slide' ? 'a frosted-glass sliding door' : lock ? 'the front door with a digital door lock' : 'a closed wooden door'), key: 'o:' + o.id }); } }
+    if (view) { const prop = propFor(set, o.name), lock = o.between?.includes('out'); found.push({ view, text: prop?.text || (o.kind === 'slide' ? 'a frosted-glass sliding door' : lock ? 'the front door with a digital door lock' : o.open ? 'a wooden door standing wide open' : 'a closed wooden door'), key: 'o:' + o.id }); } }
   for (const dc of set.decor || []) { const mid = dc.from !== undefined ? (dc.from + dc.to) / 2 : dc.z ?? 0, at = dc.wall === 'x' ? [dc.at + (dc.side || 1) * .1, mid] : [mid, dc.at + (dc.side || 1) * .1], view = seen(camera, at, walls);
     if (view) found.push({ view, text: DECOR_WORDS[dc.type] + ' on the wall', key: 'd:' + dc.id }); }
   // One line per thing (a thing in two pieces, like a kitchen in two runs, is named once, where it is nearest the middle).
   const once = new Map(); for (const row of found) { const had = once.get(row.key); if (!had || Math.abs(row.view.angle) < Math.abs(had.view.angle)) once.set(row.key, row); }
   const rows = [...once.values()].sort((a, b) => a.view.angle - b.view.angle);
   const lines = rows.map(row => `${placeWords(row.view, fov)}: ${row.text}.`);
-  return [LEAD, `In this picture: ${lines.join(' ') || 'an empty corner of the room.'}`, camera.note ? camera.note : '', set.style ? 'Style and mood: ' + set.style : '', TAIL, fromReference ? FROM_REFERENCE : ''].filter(Boolean).join(' ');
+  // A spot just behind a door standing open, looking out through it: the doorway frames the picture (the first cut seen from inside
+  // the bathroom, Leo stepping out — from in front of the door, nothing said he came out of it).
+  const through = set.openings.find(o => o.open && o.kind === 'door' && (() => { const mid = [(o.wall[0] + o.wall[2]) / 2, (o.wall[1] + o.wall[3]) / 2], dx = mid[0] - camera.at[0], dz = mid[1] - camera.at[1], far = Math.hypot(dx, dz);
+    const lx = camera.look[0] - camera.at[0], lz = camera.look[1] - camera.at[1], n = Math.hypot(lx, lz) || 1; return far < 1.8 && (dx * lx + dz * lz) / (far * n || 1) > 0.8; })());
+  const doorway = through ? `The camera stands just inside the room, behind a wooden door standing wide open, and looks out through its doorway: the dark door frame stands up both sides of the picture close to the camera, the open door at one side, and the rest is seen beyond it.` : '';
+  return [LEAD, doorway, `In this picture: ${lines.join(' ') || 'an empty corner of the room.'}`, camera.note ? camera.note : '', set.style ? 'Style and mood: ' + set.style : '', TAIL, fromReference ? FROM_REFERENCE : ''].filter(Boolean).join(' ');
 }
 const onWall = (wall, seg) => { const vertical = wall[0] === wall[2]; if (vertical !== (seg[0] === seg[2])) return false;
   if (vertical) return Math.abs(wall[0] - seg[0]) < .01 && Math.min(seg[1], seg[3]) >= Math.min(wall[1], wall[3]) - .01 && Math.max(seg[1], seg[3]) <= Math.max(wall[1], wall[3]) + .01;
