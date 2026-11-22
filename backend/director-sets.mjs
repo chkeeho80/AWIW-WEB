@@ -100,6 +100,10 @@ export function checkSet(set) {
   return issues;
 }
 
+// What a rough picture shows: the shape of the place and where things stand, not their names or the words around them.
+// A change of anything else leaves the pictures taken before it as good as new.
+export const layoutKey = set => JSON.stringify([set.ceiling, set.cove, set.rooms.map(({ name, labelAt, zones, ...row }) => row), set.openings.map(({ name, ...row }) => row), set.windows.map(({ name, ...row }) => row),
+  set.walls?.neighbor, set.furniture.map(({ name, label, nolabel, prop, ...row }) => row), set.decor, set.cameras.map(({ name, for: _for, note, ...row }) => row)]);
 const summary = set => ({ id: set.id, name: set.name, about: set.about, rooms: set.rooms.length, furniture: set.furniture.length, cameras: set.cameras.length, shots: Object.keys(set.shots || {}).length, hero: set.hero, updatedAt: set.updatedAt });
 
 export async function createDirectorSets({ directory }) {
@@ -112,24 +116,24 @@ export async function createDirectorSets({ directory }) {
   const owned = id => { const set = ID.test(id || '') && sets.get(id); if (!set) throw fail(404, 'This set does not exist.'); return set; };
   const view = set => ({ ...set, checks: checkSet(set), types: FURNITURE_TYPES });
   const create = body => serial(async () => { if (sets.size >= SET_LIMITS.sets) throw fail(409, 'There are as many sets as can be kept.');
-    const at = stamp(), set = { schemaVersion: 1, id: randomUUID(), createdAt: at, updatedAt: at, revision: 1, shots: {}, ...cleanSet(plain(body?.set) ? body.set : { name: body?.name }) };
+    const at = stamp(), set = { schemaVersion: 1, id: randomUUID(), createdAt: at, updatedAt: at, revision: 1, layout: 1, shots: {}, ...cleanSet(plain(body?.set) ? body.set : { name: body?.name }) };
     await write(root, set); sets.set(set.id, set); return view(set); });
   // A change is the whole plan, held against the revision it was made from: a page that is behind is told, not overwritten.
   const change = (id, body) => serial(async () => { const was = owned(id); if (!plain(body?.set)) throw fail(400, 'Give the set.');
     if (Number.isInteger(body.revision) && body.revision !== was.revision) throw fail(409, 'The set was changed elsewhere. Open it again.', 'stale');
-    const next = { ...was, ...cleanSet(body.set, was), updatedAt: stamp(), revision: was.revision + 1 }; await write(root, next); sets.set(id, next); return view(next); });
+    const next = { ...was, ...cleanSet(body.set, was), updatedAt: stamp(), revision: was.revision + 1 }; next.layout = layoutKey(next) === layoutKey(was) ? (was.layout || 1) : (was.layout || 1) + 1; await write(root, next); sets.set(id, next); return view(next); });
   const remove = id => serial(async () => { const set = owned(id); set.trashedAt = stamp(); await write(trashRoot, set); await rm(join(root, id + '.json'), { force: true }); sets.delete(id); return { trashed: true }; });
   // A rough picture taken from a camera spot: a PNG, kept with the plan revision it was taken from (a later change shows it is old).
   const keepShot = (id, cameraId, body) => serial(async () => { const set = owned(id), camera = set.cameras.find(row => row.id === cameraId); if (!camera) throw fail(404, 'This camera spot does not exist.');
     const match = typeof body?.dataUrl === 'string' && body.dataUrl.match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/); if (!match) throw fail(400, 'Give the picture as a PNG data URL.');
     const bytes = Buffer.from(match[1], 'base64'); if (bytes.length > 12e6) throw fail(413, 'The picture is too large.');
     await mkdir(join(shotRoot, id), { recursive: true }); await writeFile(join(shotRoot, id, `cam${cameraId}.png`), bytes);
-    const next = { ...set, shots: { ...(set.shots || {}), [cameraId]: { at: stamp(), revision: set.revision, bytes: bytes.length } } }; await write(root, next); sets.set(id, next); return { shot: next.shots[cameraId] }; });
+    const next = { ...set, shots: { ...(set.shots || {}), [cameraId]: { at: stamp(), revision: set.revision, layout: set.layout || 1, bytes: bytes.length } } }; await write(root, next); sets.set(id, next); return { shot: next.shots[cameraId] }; });
   const openShot = async (id, cameraId) => { const set = owned(id); if (!set.shots?.[cameraId]) throw fail(404, 'No picture was taken from this spot yet.');
     return { handle: await open(join(shotRoot, id, `cam${cameraId}.png`), 'r'), mime: 'image/png', cacheKey: `${id}-${cameraId}-${set.shots[cameraId].at}` }; };
 
   const shotBytes = (id, cameraId) => { const set = owned(id); if (!set.shots?.[cameraId]) throw fail(409, `Take the rough picture of spot ${cameraId} first.`, 'no_shot');
-    if (set.shots[cameraId].revision < set.revision) throw fail(409, `The rough picture of spot ${cameraId} is older than the plan. Take it again first.`, 'old_shot');
+    if ((set.shots[cameraId].layout || 0) < (set.layout || 1)) throw fail(409, `The rough picture of spot ${cameraId} is older than the plan. Take it again first.`, 'old_shot');
     return readFile(join(shotRoot, id, `cam${cameraId}.png`)); };
   // What the painting of a spot is: the canvas it is made on, its cards and the plan revision its rough picture was taken at.
   const notePaint = (id, change) => serial(async () => { const set = owned(id), next = { ...set, paint: { ...(set.paint || {}) } }; change(next); await write(root, next); sets.set(id, next); return next; });

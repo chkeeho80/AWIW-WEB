@@ -61,8 +61,7 @@ export function cameraPrompt(set, camera, { fromReference = false } = {}) {
   const once = new Map(); for (const row of found) { const had = once.get(row.key); if (!had || Math.abs(row.view.angle) < Math.abs(had.view.angle)) once.set(row.key, row); }
   const rows = [...once.values()].sort((a, b) => a.view.angle - b.view.angle);
   const lines = rows.map(row => `${placeWords(row.view, fov)}: ${row.text}.`);
-  const spot = camera.name ? ` (${camera.name})` : '';
-  return [LEAD, `In this picture${spot}: ${lines.join(' ') || 'an empty corner of the room.'}`, camera.note ? camera.note : '', set.style ? 'Style and mood: ' + set.style : '', TAIL, fromReference ? FROM_REFERENCE : ''].filter(Boolean).join(' ');
+  return [LEAD, `In this picture: ${lines.join(' ') || 'an empty corner of the room.'}`, camera.note ? camera.note : '', set.style ? 'Style and mood: ' + set.style : '', TAIL, fromReference ? FROM_REFERENCE : ''].filter(Boolean).join(' ');
 }
 const onWall = (wall, seg) => { const vertical = wall[0] === wall[2]; if (vertical !== (seg[0] === seg[2])) return false;
   if (vertical) return Math.abs(wall[0] - seg[0]) < .01 && Math.min(seg[1], seg[3]) >= Math.min(wall[1], wall[3]) - .01 && Math.max(seg[1], seg[3]) <= Math.max(wall[1], wall[3]) + .01;

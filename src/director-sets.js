@@ -56,14 +56,14 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
   // The plan as the server last kept it, with its checks; what is selected stays selected while it still exists.
   function take(set) { s.set = set; s.types = set.types || s.types; s.status = 'saved';
     if (s.sel && !find(s.sel.kind, s.sel.id)) s.sel = null; }
-  const payload = () => { const { checks, types, shots, id, createdAt, updatedAt, revision, schemaVersion, ...plan } = s.set; return plan; };
+  const payload = () => { const { checks, types, shots, id, createdAt, updatedAt, revision, layout, schemaVersion, paint, boardId, ...plan } = s.set; return plan; };
   // A change is kept a moment after it is made; one made while another is on its way is kept right after it.
   function changed({ plan = true, inspector = false, checks = false } = {}) { s.status = 'unsaved'; paintStatus(); if (plan) paintPlan(); if (inspector) paintInspector(); if (checks) paintChecks();
     clearTimeout(saveTimer); saveTimer = setTimeout(save, 500); }
   async function save() { if (!s.set) return; if (saving) { again = true; return; }
     s.status = 'saving'; paintStatus(); const id = s.set.id;
     saving = request('/api/canvas/sets/' + encodeURIComponent(id), { revision: s.set.revision, set: payload() });
-    try { const kept = await saving; if (s.set?.id === id) { Object.assign(s.set, { revision: kept.revision, checks: kept.checks, shots: kept.shots, types: kept.types }); s.status = again ? 'unsaved' : 'saved'; } }
+    try { const kept = await saving; if (s.set?.id === id) { Object.assign(s.set, { revision: kept.revision, layout: kept.layout, checks: kept.checks, shots: kept.shots, types: kept.types }); s.status = again ? 'unsaved' : 'saved'; } }
     catch (error) { if (error.code === 'stale') { toast(tr('stale')); again = false; saving = null; void load(); return; } s.status = 'unsaved'; report(error); }
     saving = null; paintStatus(); paintChecks(); if (s.sel) paintPlan(); void request(`/api/canvas/sets/${encodeURIComponent(id)}/prompts`).then(words => { s.prompts = words.prompts || {}; const box = host?.querySelector('.dz-prompt p'); if (box) box.textContent = s.prompts[s.camera] || ''; }).catch(() => {});
     if (again) { again = false; void save(); } }
@@ -258,7 +258,7 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
   function modelPane() { const set = s.set; if (!set.cameras.length) return `<p class="ds-muted ds-pad">${esc(tr('noCameras'))}</p>`;
     const camera = set.cameras.find(c => c.id === s.camera) || set.cameras[0], here = paintState(camera.id), hero = paintState(set.hero), isHero = camera.id === set.hero;
     const busy = row => ['queued', 'running'].includes(row.status), rest = set.cameras.filter(c => c.id !== set.hero);
-    return `<aside class="dz-cams">${set.cameras.map(c => { const shot = set.shots?.[c.id], old = shot && shot.revision < set.revision, painted = paintState(c.id);
+    return `<aside class="dz-cams">${set.cameras.map(c => { const shot = set.shots?.[c.id], old = shot && (shot.layout || 0) < (set.layout || 1), painted = paintState(c.id);
       return `<button type="button" class="dz-cam${c.id === camera.id ? ' is-on' : ''}" data-cam="${c.id}"><span class="dz-cam-pic">${painted.url ? `<img src="${esc(painted.url)}" alt="">` : shot ? `<img src="/api/canvas/sets/${esc(set.id)}/shots/${c.id}?v=${esc(shot.at)}" alt="">` : ''}<b>${c.id}</b></span>
         <span class="dz-cam-text"><strong>${esc(c.name || tr('camera', { n: c.id }))}${c.id === set.hero ? ` <em class="dz-hero">${esc(tr('heroBadge'))}</em>` : ''}</strong>
         <span class="ds-small ${shot ? (old ? 'is-old' : 'is-ok') : 'ds-muted'}">${esc(shot ? (old ? tr('shotOld') : tr('shot')) : tr('noShot'))} · <span class="is-paint-${painted.status}">${esc(paintWord(painted))}</span></span></span></button>`; }).join('')}</aside>
@@ -281,7 +281,7 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
   function paintModelPane() { const pane = host?.querySelector('[data-model]'); if (!pane) return; pane.innerHTML = modelPane(); void paintModel(); }
   async function paintSpots(ids) { if (s.painting) return; s.painting = true; paintModelPane();
     try { if (s.status !== 'saved') { clearTimeout(saveTimer); await save(); }
-      const stale = ids.filter(id => !s.set.shots?.[id] || s.set.shots[id].revision < s.set.revision); if (stale.length) { s.painting = false; await shoot(stale); s.painting = true; }
+      const stale = ids.filter(id => !s.set.shots?.[id] || (s.set.shots[id].layout || 0) < (s.set.layout || 1)); if (stale.length) { s.painting = false; await shoot(stale); s.painting = true; }
       await request(`/api/canvas/sets/${encodeURIComponent(s.set.id)}/paint`, { cameraIds: ids }); }
     catch (error) { report(error); }
     s.painting = false; await loadPaint(); paintModelPane(); }
