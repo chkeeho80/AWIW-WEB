@@ -1,7 +1,7 @@
 {
   "version": 1,
   "esbuildVersion": "0.28.2",
-  "sourceIndexSha256": "18d6c21ed06f87b600696dffa6ba3f1f8eef5450db99ea0c618e44039ba2bd61",
+  "sourceIndexSha256": "87c0a2ab5bfe914eed760089b5ff5b916263f1dd24cfb69e23cfe257fef85113",
   "sources": [
     {
       "path": "package-lock.json",
