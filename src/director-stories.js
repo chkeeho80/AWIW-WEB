@@ -26,7 +26,7 @@ const I = {
 export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () => {}, fetcher = (...args) => fetch(...args), navigate = null } = {}) {
   const esc = escapeHtml;
   let host = null, controller = null, epoch = 0;
-  const s = { items: [], trash: [], story: null, common: [], ai: { providers: null, defaults: {} }, override: null, scene: '', kindFilter: '', draft: null, keepPop: '', people: new Map(), angles: new Map(), boards: [], editing: '', history: false, trashOpen: false, creating: false, loading: true, error: '', busy: false, confirmPurge: '' };
+  const s = { sets: new Map(), items: [], trash: [], story: null, common: [], ai: { providers: null, defaults: {} }, override: null, scene: '', kindFilter: '', draft: null, keepPop: '', people: new Map(), angles: new Map(), boards: [], editing: '', history: false, trashOpen: false, creating: false, loading: true, error: '', busy: false, confirmPurge: '' };
   const request = async (path, body, method) => {
     const response = await fetcher(path, { signal: controller?.signal, method: method || (body === undefined ? 'GET' : 'POST'), headers: { 'x-awiw-request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = await response.json().catch(() => ({}));
@@ -46,12 +46,17 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
   }
   async function anglesOf(id) { if (s.angles.has(id)) return; s.angles.set(id, null);
     const body = await request('/api/canvas/angles/' + encodeURIComponent(id)).catch(() => null); s.angles.set(id, (body?.pictures || body?.set?.pictures || []).length); paint(); }
+  // The sets a scene can be shot in, with their spots and the pictures painted of them.
+  async function loadSets() { const list = (await request('/api/canvas/sets').catch(() => null))?.items || [], out = new Map();
+    await Promise.all(list.map(async row => { const [set, painted] = await Promise.all([request('/api/canvas/sets/' + encodeURIComponent(row.id)).catch(() => null), request(`/api/canvas/sets/${encodeURIComponent(row.id)}/paint`).catch(() => null)]);
+      if (set) out.set(row.id, { id: row.id, name: set.name, cameras: set.cameras.map(c => ({ id: c.id, name: c.name, for: c.for, url: painted?.spots?.[c.id]?.url || '' })) }); }));
+    s.sets = out; const at = s.story && s.scene ? sceneAt(s.story, s.scene) : null, box = host?.querySelector('[data-ds-where]'); if (at && box && s.editing !== 'sc:where') box.outerHTML = whereSec(at.scene); }
   async function load() {
     const mine = ++epoch; s.error = ''; s.editing = ''; s.history = false; s.confirmPurge = '';
     try {
       const id = storyId();
       if (!s.people.size) await loadPeople();
-      if (id) { s.story = await request('/api/canvas/stories/' + encodeURIComponent(id)); s.common = (await request('/api/canvas/stories/common-rules').catch(() => null))?.rules || []; for (const row of s.story.cast) void anglesOf(row.characterId);
+      if (id) { void loadSets(); s.story = await request('/api/canvas/stories/' + encodeURIComponent(id)); s.common = (await request('/api/canvas/stories/common-rules').catch(() => null))?.rules || []; for (const row of s.story.cast) void anglesOf(row.characterId);
         if (!s.boards.length) s.boards = (await request('/api/canvas/boards').catch(() => ({ items: [] }))).items || []; }
       else { s.story = null; const data = await request('/api/canvas/stories'); s.items = data.items || []; s.trash = data.trash || []; }
     } catch (error) { if (mine === epoch) s.error = error.message || tr('error'); }
@@ -239,6 +244,11 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     return `<section class="ds-sec"><div class="ds-sec-h">${esc(tr('sceneDevices'))}<span class="ds-popwrap ds-push"><button type="button" class="ds-edit is-acc" data-ds="pop" data-pop="scene-dev">${I.plus}<span>${esc(tr('pick'))}</span></button><div class="ds-pop is-wide is-right" data-pop-box="scene-dev" hidden>${groups || `<p class="ds-muted ds-small ds-pad">${esc(tr('devicesEmpty'))}</p>`}
       <div class="ds-pop-sep"></div><form class="ds-newdev" data-ds-form="newdev"><input name="title" maxlength="120" placeholder="${esc(tr('newDeviceHint'))}" required autocomplete="off"><button class="ds-btn">${I.plus}<span>${esc(tr('newDevice'))}</span></button></form></div></span></div><div class="ds-kinds">${chips || emptyLine()}</div></section>`;
   }
+  function whereSec(scene) { const sets = s.sets || new Map(), place = scene.place, set = place && sets.get(place.setId);
+    if (s.editing === 'sc:where') return secForm('where', tr('where'), `<select name="place-set" class="ds-where-set"><option value="">${esc(tr('whereNone'))}</option>${[...sets.values()].map(row => `<option value="${esc(row.id)}"${place?.setId === row.id ? ' selected' : ''}>${esc(row.name)}</option>`).join('')}</select>
+      ${[...sets.values()].map(row => `<div class="ds-where-spots" data-set-spots="${esc(row.id)}"${place?.setId === row.id ? '' : ' hidden'}>${row.cameras.map(c => `<label class="ds-where-spot"><input type="checkbox" name="place-spot" value="${c.id}"${place?.setId === row.id && place.spots.includes(c.id) ? ' checked' : ''}><span class="ds-where-pic">${c.url ? `<img src="${esc(c.url)}" alt="" loading="lazy">` : ''}<b>${c.id}</b></span><span>${esc(c.name || '')}</span></label>`).join('')}</div>`).join('')}`, tr('whereHint'));
+    const spots = set ? set.cameras.filter(c => place.spots.includes(c.id)) : [];
+    return `<section class="ds-sec" data-ds-where>${secHead('where', tr('where'), set ? set.name : '')}${set ? (spots.length ? `<div class="ds-where-list">${spots.map(c => `<figure class="ds-where-spot is-view"><span class="ds-where-pic">${c.url ? `<img src="${esc(c.url)}" alt="" loading="lazy">` : ''}<b>${c.id}</b></span><figcaption>${esc(c.name || '')}</figcaption></figure>`).join('')}</div>` : `<p class="ds-muted ds-small">${esc(tr('whereNoSpots'))}</p>`) : emptyLine()}</section>`; }
   function panelMarkup(story) {
     const at = sceneAt(story, s.scene), { scene, prev, next } = at;
     const carry = prev ? `<section class="ds-sec">${secHead('carry', tr('carryIn'), tr('carryFrom', { name: sceneName(prev, at.episode) }), false)}${prev.scene.carryOut.length ? kvs(prev.scene.carryOut, ' is-in') : `<p class="ds-muted ds-small">${esc(tr('carryNone'))}</p>`}</section>`
@@ -249,7 +259,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
       : `<section class="ds-sec">${secHead('memo', tr('memo'))}${scene.memo ? `<div class="ds-memo-box">${I.edit}<span>${esc(scene.memo)}</span></div>` : emptyLine()}</section>`;
     return `<aside class="ds-sp" data-ds-panel><div class="ds-sp-h"><span class="ds-no">${esc(tr('episodeShort', { no: at.episode.no }))} · ${two(at.i + 1)}</span><b>${esc(scene.title || tr('untitledScene'))}</b>${stateChip(scene.state)}<span class="ds-grow"></span>
       <button type="button" class="ds-btn ds-nav" data-ds="scene-open" data-id="${esc(prev?.scene.id || '')}"${prev ? '' : ' disabled'} title="${esc(tr('prevScene'))}">${I.back}</button><button type="button" class="ds-btn ds-nav" data-ds="scene-open" data-id="${esc(next?.scene.id || '')}"${next ? '' : ' disabled'} title="${esc(tr('nextScene'))}">${I.next}</button><button type="button" class="ds-btn ds-nav" data-ds="scene-close" title="${esc(tr('close'))}">${I.x}</button></div>
-      <div class="ds-sp-b"><div data-ds-sprops>${sceneProposals(story, scene)}</div>${carry}${situation}${flowSec(story, scene)}${pairsSec('setup', tr('setup'), scene.setup, '')}${linesSec(story, scene)}${memo}${pairsSec('out', tr('carryOut'), scene.carryOut, ' is-out', next ? tr('carryOutTo', { name: sceneName(next, at.episode) }) : '')}${sceneDevicesSec(story, scene)}</div>
+      <div class="ds-sp-b"><div data-ds-sprops>${sceneProposals(story, scene)}</div>${carry}${situation}${whereSec(scene)}${flowSec(story, scene)}${pairsSec('setup', tr('setup'), scene.setup, '')}${linesSec(story, scene)}${memo}${pairsSec('out', tr('carryOut'), scene.carryOut, ' is-out', next ? tr('carryOutTo', { name: sceneName(next, at.episode) }) : '')}${sceneDevicesSec(story, scene)}</div>
       <div class="ds-sp-f"><span class="ds-popwrap"><button type="button" class="ds-btn is-ai" data-ds="pop" data-pop="ask-scene"${thinking(story) ? ' disabled' : ''}>${I.ai}<span>${esc(tr('fillAi'))}</span></button>${askBox('scene')}</span><span class="ds-grow"></span>${scene.canvasId ? `<button type="button" class="ds-btn is-pri" data-ds="canvas" data-id="${esc(scene.canvasId)}">${I.board}<span>${esc(tr('openCanvas'))}</span></button>`
         : `<span class="ds-popwrap"><button type="button" class="ds-btn is-pri" data-ds="pop" data-pop="make"${scene.flow.length ? '' : ` disabled title="${esc(tr('makeNeedsFlow'))}"`}>${I.board}<span>${esc(tr('makeScene'))}</span></button>${makeBox()}</span>`}</div></aside>`;
   }
@@ -408,6 +418,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
         if (made && scene) { s.keepPop = 'scene-dev'; return saveScene(id, { devices: [...scene.devices, { id: made.id, use: 'use' }] }); } }).then(() => { s.keepPop = 'scene-dev'; paint(); }); }
     if (kind === 'scene') { const part = form.dataset.part, patch = {}, rows = selector => [...form.querySelectorAll(selector)], v = (row, name) => row.querySelector(`[name="${name}"]`).value.trim();
       if (part === 'carry') patch.carryIn = parsePairs(get('pairs').value); if (part === 'setup') patch.setup = parsePairs(get('pairs').value); if (part === 'out') patch.carryOut = parsePairs(get('pairs').value);
+      if (part === 'where') { const setId = get('place-set').value; patch.place = setId ? { setId, spots: [...form.querySelectorAll(`[data-set-spots="${CSS.escape(setId)}"] input:checked`)].map(input => Number(input.value)) } : null; }
       if (part === 'situation') patch.situation = get('situation').value.trim(); if (part === 'memo') patch.memo = get('memo').value.trim();
       if (part === 'flow') patch.flow = rows('.ds-fe').map(row => ({ text: v(row, 'text'), tag: v(row, 'tag'), secs: Number(v(row, 'secs')) || 0 }));
       if (part === 'lines') patch.lines = rows('.ds-le').map(row => ({ who: v(row, 'who'), text: v(row, 'text'), tone: v(row, 'tone') }));
@@ -485,6 +496,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     host = element; controller = new AbortController(); const options = { signal: controller.signal };
     host.addEventListener('click', event => { if (!event.target.closest('.ds-popwrap')) for (const box of host.querySelectorAll('.ds-pop:not([hidden])')) box.hidden = true;
       const target = event.target.closest('[data-ds]'); if (!target || target.disabled) { if (event.target.matches('[data-ds-overlay]')) { s.history = false; paint(); } return; } event.preventDefault(); void Promise.resolve(act(target.dataset.ds, target)).catch(report); }, options);
+    host.addEventListener('change', event => { if (event.target.name !== 'place-set') return; for (const group of event.target.form.querySelectorAll('[data-set-spots]')) group.hidden = group.dataset.setSpots !== event.target.value; }, options);
     host.addEventListener('change', event => { const what = event.target.dataset?.dsAi; if (!what) return; const pick = aiPick(), kept = { provider: pick.provider?.id, model: pick.model?.id, reasoning: pick.depth };
       kept[what] = event.target.value; if (what === 'provider') { delete kept.model; delete kept.reasoning; } if (what === 'model') delete kept.reasoning;
       try { globalThis.localStorage?.setItem('awiw.stories.ai', JSON.stringify(kept)); } catch {}

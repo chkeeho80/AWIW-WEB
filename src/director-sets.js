@@ -31,7 +31,7 @@ const I = {
 export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => {}, fetcher = (...args) => fetch(...args) } = {}) {
   const esc = escapeHtml;
   let host = null, controller = null, epoch = 0, saveTimer = null, saving = null, again = false, drag = null, model = null, modelRevision = -1;
-  const s = { items: [], types: {}, set: null, sel: null, view: 'plan', status: 'saved', error: '', loading: true, adding: false, menu: '', camera: 0, shooting: false, showAccepted: false, paint: {}, prompts: {}, boardId: null, painting: false };
+  const s = { items: [], types: {}, set: null, sel: null, view: 'plan', status: 'saved', error: '', loading: true, adding: false, menu: '', camera: 0, shooting: false, showAccepted: false, paint: {}, prompts: {}, boardId: null, painting: false, walks: {}, walkPlans: {}, walkFrom: 0, walkTo: 0, walking: false };
   let paintTimer = null;
   const request = async (path, body, method) => {
     const response = await fetcher(path, { signal: controller?.signal, method: method || (body === undefined ? 'GET' : 'POST'), headers: { 'x-awiw-request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -271,13 +271,26 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
           <span class="ds-grow"></span>${s.boardId ? `<button type="button" class="dz-link" data-act="open-canvas">${esc(tr('openCanvas'))}</button>` : ''}</div>
         <label class="dz-field is-wide"><span>${esc(tr('note'))}</span><textarea name="cam-note" rows="2" maxlength="600" placeholder="${esc(tr('noteHint'))}">${esc(camera.note || '')}</textarea></label>
         <details class="dz-prompt"><summary>${esc(tr('prompt'))}</summary><p>${esc(s.prompts[camera.id] || '')}</p></details>
+        ${walkBox()}
         <p class="ds-muted ds-small">${esc(tr('modelHint'))}</p></div>`; }
+  // A walk between two painted spots: from this spot to another, with how long it takes and how far it turns.
+  function walkBox() { const set = s.set, from = s.walkFrom || s.camera || set.cameras[0]?.id, others = set.cameras.filter(c => c.id !== from), to = others.some(c => c.id === s.walkTo) ? s.walkTo : others[0]?.id;
+    if (!to) return ''; const plan = s.walkPlans[`${from}-${to}`], ready = paintState(from).status === 'done' && paintState(to).status === 'done', mine = Object.entries(s.walks);
+    const name = c => `${c.id} · ${c.name || tr('camera', { n: c.id })}`;
+    return `<section class="dz-walk"><h3>${esc(tr('walk'))}</h3><div class="dz-walk-row"><label class="dz-field"><span>${esc(tr('walkFrom'))}</span><select name="walk-from">${set.cameras.map(c => `<option value="${c.id}"${c.id === from ? ' selected' : ''}>${esc(name(c))}</option>`).join('')}</select></label>
+      <label class="dz-field"><span>${esc(tr('walkTo'))}</span><select name="walk-to">${others.map(c => `<option value="${c.id}"${c.id === to ? ' selected' : ''}>${esc(name(c))}</option>`).join('')}</select></label>
+      <button type="button" class="ds-btn is-pri" data-act="walk" data-from="${from}" data-to="${to}"${!ready || s.walking ? ' disabled' : ''}>${esc(tr('walkMake'))}</button></div>
+      <p class="ds-small ${plan?.tooFar ? 'dz-warn' : 'ds-muted'}">${esc(!ready ? tr('walkPaintFirst') : plan ? tr(plan.tooFar ? 'walkTooFar' : 'walkPlan', { seconds: plan.seconds, turn: Math.abs(plan.turn), dist: plan.dist }) : '')}</p>
+      ${mine.length ? `<div class="dz-walks">${mine.map(([key, row]) => `<figure><figcaption>${esc(tr('walkName', { key: key.replace('-', '→') }))} · <span class="is-paint-${row.status}">${esc(paintWord(row))}</span></figcaption>${row.url ? `<video src="${esc(row.url)}" controls preload="metadata" playsinline></video>` : `<div class="dz-painted"><p class="ds-muted ds-small">${esc(row.error || tr('walkWait'))}</p></div>`}</figure>`).join('')}</div>` : ''}</section>`; }
+  async function makeWalk(from, to) { if (s.walking) return; s.walking = true; paintModelPane();
+    try { await request(`/api/canvas/sets/${encodeURIComponent(s.set.id)}/walk`, { from, to }); } catch (error) { report(error); }
+    s.walking = false; await loadPaint(); paintModelPane(); }
   async function loadPaint() { if (!s.set) return; const id = s.set.id;
     try { const [state, words] = await Promise.all([request(`/api/canvas/sets/${encodeURIComponent(id)}/paint`), request(`/api/canvas/sets/${encodeURIComponent(id)}/prompts`)]); if (s.set?.id !== id) return;
-      const before = JSON.stringify(s.paint); s.paint = state.spots || {}; s.boardId = state.boardId; s.prompts = words.prompts || {};
-      if (s.view === 'model' && before !== JSON.stringify(s.paint)) paintModelPane(); }
+      const before = JSON.stringify([s.paint, s.walks]); s.paint = state.spots || {}; s.walks = state.walks || {}; s.boardId = state.boardId; s.prompts = words.prompts || {}; s.walkPlans = words.walks || {};
+      if (s.view === 'model' && before !== JSON.stringify([s.paint, s.walks])) paintModelPane(); }
     catch (error) { report(error); }
-    clearTimeout(paintTimer); if (Object.values(s.paint).some(row => ['queued', 'running'].includes(row.status))) paintTimer = setTimeout(loadPaint, 4000); }
+    clearTimeout(paintTimer); if ([...Object.values(s.paint), ...Object.values(s.walks)].some(row => ['queued', 'running'].includes(row.status))) paintTimer = setTimeout(loadPaint, 4000); }
   function paintModelPane() { const pane = host?.querySelector('[data-model]'); if (!pane) return; pane.innerHTML = modelPane(); void paintModel(); }
   async function paintSpots(ids) { if (s.painting) return; s.painting = true; paintModelPane();
     try { if (s.status !== 'saved') { clearTimeout(saveTimer); await save(); }
@@ -329,6 +342,7 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
       if (act === 'shoot') void shoot([s.camera || s.set.cameras[0]?.id]);
       if (act === 'shoot-all') void shoot(s.set.cameras.map(c => c.id));
       if (act === 'open-canvas') { try { globalThis.localStorage?.setItem('awiw.director.canvas.v1', s.boardId); } catch { /* the canvas opens its last board */ } globalThis.location.hash = '#director/canvas'; }
+      if (act === 'walk') void makeWalk(Number(el.dataset.from), Number(el.dataset.to));
       if (act === 'paint') void paintSpots([s.camera || s.set.hero]);
       if (act === 'paint-rest') void paintSpots(s.set.cameras.filter(c => c.id !== s.set.hero).map(c => c.id));
     }, options);
@@ -336,6 +350,7 @@ export function createDirectorSets({ escapeHtml = fallbackEscape, toast = () => 
       void request('/api/canvas/sets', { name }).then(set => { s.adding = false; go(set.id); }).catch(report); }, options);
     host.addEventListener('input', event => { const input = event.target.closest('[data-inspector] input, [data-inspector] textarea'); if (input && input.type === 'number') edit(input); }, options);
     host.addEventListener('change', event => { const input = event.target.closest('[data-inspector] input, [data-inspector] select, [data-inspector] textarea'); if (input && input.type !== 'number') edit(input); else if (input) paintInspector(); }, options);
+    host.addEventListener('change', event => { const name = event.target.name; if (name !== 'walk-from' && name !== 'walk-to') return; if (name === 'walk-from') s.walkFrom = Number(event.target.value); else s.walkTo = Number(event.target.value); paintModelPane(); }, options);
     host.addEventListener('input', event => { if (event.target.name !== 'cam-note') return; const camera = s.set?.cameras.find(c => c.id === s.camera); if (!camera) return; camera.note = event.target.value; changed({ plan: false }); }, options);
     host.addEventListener('pointerdown', startDrag, options);
     globalThis.addEventListener('pointermove', moveDrag, options);

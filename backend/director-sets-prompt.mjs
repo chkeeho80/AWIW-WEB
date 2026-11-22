@@ -70,3 +70,19 @@ export function cameraPrompt(set, camera, { fromReference = false } = {}) {
 const onWall = (wall, seg) => { const vertical = wall[0] === wall[2]; if (vertical !== (seg[0] === seg[2])) return false;
   if (vertical) return Math.abs(wall[0] - seg[0]) < .01 && Math.min(seg[1], seg[3]) >= Math.min(wall[1], wall[3]) - .01 && Math.max(seg[1], seg[3]) <= Math.max(wall[1], wall[3]) + .01;
   return Math.abs(wall[1] - seg[1]) < .01 && Math.min(seg[0], seg[2]) >= Math.min(wall[0], wall[2]) - .01 && Math.max(seg[0], seg[2]) <= Math.max(wall[0], wall[2]) + .01; };
+
+// A walk from one spot to another, as one continuous shot: how far the camera goes and which way, how much it turns, and
+// how long that takes at an easy walking pace. A turn of more than about a right angle is where a shot made between two
+// pictures starts to invent the room in between; such a walk is better broken at a spot in the middle.
+export const WALK_TURN_LIMIT = 75;
+export function walkPlan(set, from, to) {
+  const unit = c => { const dx = c.look[0] - c.at[0], dz = c.look[1] - c.at[1], n = Math.hypot(dx, dz) || 1; return [dx / n, dz / n]; };
+  const a = unit(from), b = unit(to), move = [to.at[0] - from.at[0], to.at[1] - from.at[1]], dist = Math.hypot(...move);
+  const turn = Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]) * 180 / Math.PI, ahead = move[0] * a[0] + move[1] * a[1], aside = a[0] * move[1] - a[1] * move[0];
+  const seconds = Math.max(5, Math.min(10, Math.round(4 + dist * .6 + Math.abs(turn) / 45)));
+  const steps = dist < .4 ? 'stays where it stands' : `${dist < 1.5 ? 'takes a couple of slow steps' : dist < 3.5 ? 'walks slowly a few steps' : 'walks slowly across the room'} ${Math.abs(aside) > Math.abs(ahead) * 1.3 ? `sideways to the ${aside > 0 ? 'right' : 'left'}` : ahead >= 0 ? 'forward' : 'backward'}`;
+  const turning = Math.abs(turn) < 12 ? 'keeps looking the same way' : `${Math.abs(turn) < 40 ? 'turns a little' : Math.abs(turn) < 80 ? 'turns' : 'turns a long way'} to the ${turn > 0 ? 'right' : 'left'}`;
+  const text = [`One continuous handheld-steady shot at eye level, no cuts, from the first picture to the second: the camera ${steps} and ${turning}, at one slow, even walking pace from start to end, without speeding up, and ends exactly on the view of the second picture.`,
+    'Every piece of furniture, every cushion, throw, book and lamp, the walls, doors and windows stay exactly the same and in the same places throughout; nothing appears, disappears or changes. No people.', set.style ? 'The place: ' + set.style : ''].filter(Boolean).join(' ');
+  return { text, seconds, turn: Math.round(turn), dist: Math.round(dist * 10) / 10, tooFar: Math.abs(turn) > WALK_TURN_LIMIT };
+}

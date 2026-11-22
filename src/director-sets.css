@@ -128,3 +128,14 @@ body.composer-page #director-sets-content { display:flex; flex-direction:column;
 .dz-prompt p { margin:8px 0 0; padding:10px 12px; border-radius:8px; background:var(--ds-panel); color:var(--ds-soft); font-size:12px; line-height:1.6; }
 .dz-hero { display:inline-block; padding:0 6px; border-radius:6px; background:rgb(127 178 255 / .16); color:var(--ds-accent); font-size:11px; font-style:normal; font-weight:650; line-height:18px; vertical-align:1px; }
 .is-paint-done { color:var(--ds-ok); } .is-paint-running, .is-paint-queued { color:var(--ds-accent); } .is-paint-failed { color:var(--ds-bad); } .is-paint-none { color:var(--ds-faint); }
+
+/* walks between spots */
+.dz-walk { display:flex; flex-direction:column; gap:8px; padding-top:12px; border-top:1px solid var(--ds-line); }
+.dz-walk h3 { margin:0; font-size:13px; font-weight:650; }
+.dz-walk-row { display:grid; grid-template-columns:1fr 1fr max-content; align-items:end; gap:10px; }
+.dz-walk p { margin:0; }
+.dz-warn { color:var(--ds-warn); }
+.dz-walks { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.dz-walks figure { display:flex; flex-direction:column; gap:6px; margin:0; min-width:0; }
+.dz-walks figcaption { color:var(--ds-soft); font-size:12px; }
+.dz-walks video { width:100%; aspect-ratio:1344 / 768; border-radius:12px; background:#000; }

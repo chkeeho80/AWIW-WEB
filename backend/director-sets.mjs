@@ -6,7 +6,7 @@
 import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { cameraPrompt } from './director-sets-prompt.mjs';
+import { cameraPrompt, walkPlan } from './director-sets-prompt.mjs';
 
 const ID = /^[A-Za-z0-9_-]{8,80}$/, KEY = /^[A-Za-z0-9_-]{1,40}$/;
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -140,7 +140,7 @@ export async function createDirectorSets({ directory }) {
   const prompts = set => Object.fromEntries(set.cameras.map(camera => [camera.id, cameraPrompt(set, camera, { fromReference: camera.id !== set.hero })]));
 
   async function handle({ method, path, body = {} }) {
-    const words_ = path.match(/^\/api\/canvas\/sets\/([A-Za-z0-9_-]+)\/prompts$/); if (words_) { if (method !== 'GET') throw fail(405, 'Use GET.'); return { data: { prompts: prompts(owned(words_[1])) } }; }
+    const words_ = path.match(/^\/api\/canvas\/sets\/([A-Za-z0-9_-]+)\/prompts$/); if (words_) { if (method !== 'GET') throw fail(405, 'Use GET.'); const set = owned(words_[1]), walks = {}; for (const one of set.cameras) for (const two of set.cameras) if (one.id !== two.id) { const { text, ...plan } = walkPlan(set, one, two); walks[`${one.id}-${two.id}`] = plan; } return { data: { prompts: prompts(set), walks } }; }
     const shot = path.match(/^\/api\/canvas\/sets\/([A-Za-z0-9_-]+)\/shots\/([0-9]{1,3})$/);
     if (shot) { const cameraId = Number(shot[2]); if (['GET', 'HEAD'].includes(method)) return { file: await openShot(shot[1], cameraId) }; if (method === 'POST') return { data: await keepShot(shot[1], cameraId, body) }; throw fail(405, 'Use GET or POST.'); }
     const match = path.match(/^\/api\/canvas\/sets(?:\/([A-Za-z0-9_-]+))?$/); if (!match) return null;
