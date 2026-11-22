@@ -531,10 +531,14 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // while the first cut's picture it follows had not been looked at.)
       const firstBase = (() => { const now = owned(id); if (now.preset?.id !== 'drama') return null; const base = (now.groups || []).find(group => BASE_PICTURES.test(group.name || '')); if (!base) return null;
         const asked = [...new Set([...plan.redo, ...plan.make.map(key => done.refs[key] || key)])].filter(nodeId => base.nodeIds.includes(nodeId));
-        const open = base.nodeIds.map(nodeId => now.nodes.find(row => row.id === nodeId)).filter(row => row?.kind === 'image' && !now.results[row.id]?.earlier && (asked.includes(row.id) || ['queued', 'running'].includes(now.results[row.id]?.status) || now.results[row.id]?.status === 'done' && now.results[row.id].check && now.results[row.id].check.ok === false));
+        // (Every base picture not yet made and passed counts, asked for or not: asked for the shot of both only, the first cut's two
+        // pictures — never made — were passed over and the shot of both was made first.)
+        const passed = row => { const value = now.results[row.id]; return value?.status === 'done' && value.check?.ok === true && !canvasBehind(now, row); };
+        const open = base.nodeIds.map(nodeId => now.nodes.find(row => row.id === nodeId)).filter(row => row?.kind === 'image' && !now.results[row.id]?.earlier && Number.isFinite(baseOrder(now, row)) && (asked.includes(row.id) || !passed(row)));
         return open.sort((a, b) => baseOrder(now, a) - baseOrder(now, b))[0] || null; })();
       const notYet = nodeId => { if (!firstBase || nodeId === firstBase.id) return false; const now = owned(id), base = (now.groups || []).find(group => BASE_PICTURES.test(group.name || '')); const card = now.nodes.find(row => row.id === nodeId);
-        if (!base?.nodeIds.includes(nodeId) || !card || baseOrder(now, card) <= baseOrder(now, firstBase)) return false; entry.waitsFor = firstBase.title || ''; return true; };
+        if (!base?.nodeIds.includes(nodeId) || !card || baseOrder(now, card) <= baseOrder(now, firstBase)) return false; entry.waitsFor = firstBase.title || '';
+        entry.notDone = [...(entry.notDone || []).filter(row => row.title !== card.title), { title: card.title || '', keys: ['make'], why: `not made: the base pictures are made one at a time in the order of the cuts, and "${firstBase.title}" comes before it and is not made and passed yet — make that one first (name it in "make", with "watch": true)` }].slice(-20); return true; };
       for (const key of plan.redo) { const state = owned(id).results[key]; if (spent()) break; if (notYet(key)) continue;
         // (How often a card is made again is counted within one request: the person asking again starts the count anew.)
         if ((entry.redone[key] || 0) >= REDO || held(key)) continue; entry.redone[key] = (entry.redone[key] || 0) + 1;

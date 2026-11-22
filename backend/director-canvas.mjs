@@ -161,8 +161,8 @@ export function canvasFaceSmall(board) { for (const node of board.nodes || []) {
 export const CANVAS_OPEN_FACES = '\n\nBoth faces are open to the camera: each head is turned at most a little to the side, both eyes, the nose and the mouth of each face clearly seen. They look ahead or toward the camera, not at each other; whoever speaks turns to the other in the video.';
 // Bare skin said to glisten came out oiled, with a bodybuilder's back over a lean man's reference (the first cut of the towel
 // scene, three times). Wet from a shower is said as damp, and the build is held to the reference picture.
-const BARE = /\b(?:shirtless|bare[- ](?:back|chest|shoulders?|torso|skin|arms?)|no top|topless|bath towel)\b/i, BARE_SKIN = BARE, SHEEN = /\b(?:glisten(?:s|ing|ed)?|glossy|oily|oiled|shiny|slick|gleaming)\b/gi;
-export const calmSkin = words => { const text = String(words || ''); if (!BARE.test(text)) return text; const calm = text.replace(SHEEN, 'damp');
+const BARE = /\b(?:shirtless|bare[- ](?:back|chest|shoulders?|torso|skin|arms?)|no top|topless|bath towel)\b/i, BARE_SKIN = BARE, SHEEN = /\b(?:glisten(?:s|ing|ed)?|glossy|oily|oiled|shiny|slick|gleaming)\b/gi, NOT_SHEEN = /\bnot (?:glossy|oily|oiled|shiny|slick|gleaming)\b/gi, A_SHEEN = /\s*,?\s*\b(?:with )?an? (?:soft |natural |slight |light |faint )*(?:sheen|shine)\b/gi;
+export const calmSkin = words => { const text = String(words || ''); if (!BARE.test(text)) return text; const calm = text.replace(A_SHEEN, '').replace(NOT_SHEEN, 'matte').replace(SHEEN, 'damp').replace(/\b(damp)(?:[ ,]+damp)+\b/g, '$1').replace(/\b(matte)(?:, matte)+\b/g, '$1');
   return /build is exactly/.test(calm) ? calm : `${calm}\n\nEach person's build is exactly as in their reference picture — no more muscular, no broader; the skin is matte and only damp where it is wet, never oiled or shining.`; };
 export const withCleanSkin = words => ASKS_FOR_SKIN.test(String(words || '')) ? words : `${words}\n\n${CLEAN_SKIN}`;
 
