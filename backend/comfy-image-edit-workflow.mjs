@@ -563,9 +563,8 @@ export function compileMossEditWorkflow({ schemas, snapshot, sourceFile, referen
   const adapted = workflow.add('LoraLoaderModelOnly', { model: model(), lora_name: components.lora, strength_model: 1 }, 'MOSS Image Edit LoRA');
   const shifted = workflow.add('ModelSamplingAuraFlow', { model: adapted(), shift: 5 });
   const guided = workflow.add('SkipLayerGuidanceDiTSimple', { model: shifted(), single_layers: '22', double_layers: '', start_percent: 0, end_percent: 1 });
-  // Each reference picture at the same long edge (512) as the source, its own shape kept.
-  const others = (settings.referenceFiles || []).map((file, index) => { const loaded = workflow.add('LoadImage', { image: file }, `Reference image ${index + 2}`);
-    return workflow.add('ImageScaleToMaxDimension', { image: loaded(), upscale_method: 'lanczos', largest_size: 512 }, `MOSS reference ${index + 2} (up to 512px)`); });
+  // Each reference picture comes already at the source's long edge (512, made so before upload), its own shape kept.
+  const others = (settings.referenceFiles || []).map((file, index) => workflow.add('LoadImage', { image: file }, `Reference image ${index + 2} (up to 512px)`));
   const condition = prompt => workflow.add('TextEncodeMOSSImageEdit', { clip: clip(), prompt, vae: vae(), edit_format: 'Moss-Image-Edit',
     'images.image_0': reference(), ...Object.fromEntries(others.map((node, index) => [`images.image_${index + 1}`, node()])), image_strength: 1 });
   const positive = condition(replacementPrompt), negative = condition('');

@@ -316,7 +316,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const placeholders = references.map((_, index) => index ? `awiw_edits/reference-${index + 1}.png` : 'awiw_edits/reference.png');
     compileEditWorkflow({ ...options, sourceFile: 'awiw_edits/source.png', ...(placeholders.length ? { referenceFile: placeholders[0], moreReferenceFiles: placeholders.slice(1) } : {}) });
     const sourceFile = await upload(inspected.environment, original.buffer, binding);
-    const referenceFiles = []; for (const row of references) referenceFiles.push(await upload(inspected.environment, row.buffer, binding));
+    const referenceFiles = []; for (const row of references) referenceFiles.push(await upload(inspected.environment, await sharp(row.buffer).resize({ width: 512, height: 512, fit: 'inside', withoutEnlargement: true, kernel: 'lanczos3' }).png().toBuffer(), binding));
     const prepared = rememberSettings(compileEditWorkflow({ ...options, sourceFile, ...(referenceFiles.length ? { referenceFile: referenceFiles[0], moreReferenceFiles: referenceFiles.slice(1) } : {}) }), { sourceId: original.id, sourceDigest: original.digest,
       ...(references.length ? { referenceSourceId: references[0].id, referenceDigest: references[0].digest, ...(references.length > 1 ? { moreReferenceSourceIds: references.slice(1).map(row => row.id) } : {}) } : {}), ...(characterOutput ? { characterOutput } : {}) });
     return enqueue(inspected, withComfyExecutionBinding(prepared, binding), 'edit', { generationMode: 'whole-image', engine: MOSS_EDIT_ENGINE,
