@@ -2366,7 +2366,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     // How large each face is, as a part of the picture's height, held against the shot plan's size for this card ("faceSize").
     const sizes = Array.isArray(row?.size) && Array.isArray(row?.faces) ? facesOf(row.faces).slice(0, 3).map(one => Math.round(one.h / row.size[1] * 1000) / 1000) : null, target = Number(board.nodes.find(one => one.id === nodeId)?.faceSize) || 0;
     const small = sizes?.length && target && Math.min(...sizes) < target * 0.75 ? { target, got: Math.min(...sizes) } : null;
-    if (face || sizes) await update(boardId, next => { const value = next.results[nodeId]; if (value?.status === 'done' && (made.fileId ? value.fileId === made.fileId : value.promptId === made.promptId)) { if (face && !(value.face?.people?.length && face.faces >= 2)) value.face = face; if (sizes) value.faceSizes = sizes; if (small) value.faceSmall = small; else delete value.faceSmall; } });
+    if (face || sizes) await update(boardId, next => { const value = next.results[nodeId]; if (value?.status === 'done' && (made.fileId ? value.fileId === made.fileId : value.promptId === made.promptId)) { if (face && !(value.face?.people?.length && face.faces >= 2) && !(value.touched && value.face && Number.isFinite(value.face.score))) value.face = face; if (sizes) value.faceSizes = sizes; if (small) value.faceSmall = small; else delete value.faceSmall; } });
   }
   async function run(id, body) {
     let nodeId = plain(body) && body.nodeId; const cast = owned(id).nodes.find(row => row.id === nodeId);
