@@ -1,9 +1,8 @@
-// Stories: the bible a long piece is made against. One story holds what the piece is (logline, intent, tone), the three
-// layers it is built on (the situation that keeps the two together, what pushes them closer, the events an episode can be
-// made of), its people and places (the app's own characters and their places, linked, not copied), the rules its scenes
-// follow, and its episodes and scenes — each scene with the canvas it is made on. What happens at the end of each scene is
-// kept as it is made (continuity), so the next scene goes on from it. Every change is written down and can be put back.
-// A story that is removed goes to the trash first.
+// Stories: the bible a long piece is made against. One story holds what the piece is (logline, intent, tone), the devices it
+// is built on (as many as it needs, of kinds it can add to), its people and places (the app's own characters and their
+// places, linked, not copied), the rules its scenes follow, and its episodes and scenes — each scene with its detail (what it
+// takes on, its situation, its flow of cuts, its lines, what it leaves for the next one, the devices it uses) and the canvas
+// it is made on. Every change is written down and can be put back. A story that is removed goes to the trash first.
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -14,7 +13,12 @@ const plain = value => Boolean(value) && typeof value === 'object' && !Array.isA
 const words = (value, max = 2000) => typeof value === 'string' ? value.replace(/\r\n/g, '\n').slice(0, max) : '';
 const lines = (value, max = 40, each = 400) => (Array.isArray(value) ? value : []).map(row => words(row, each).trim()).filter(Boolean).slice(0, max);
 const stamp = () => new Date().toISOString();
-export const STORY_LAYERS = ['base', 'engine', 'event'];
+// What a story is made of: its devices — the situation that keeps the two together, what pushes them closer, events an
+// episode can be made of, secrets, conflicts, and any kind the person adds. As many as the story needs, each with the scenes
+// that use it (kept on the scenes, so the two cannot disagree).
+export const DEVICE_STATES = ['ready', 'live', 'used'];
+export const BASE_KINDS = [{ key: 'base', name: '바닥 상황', colour: 'blue' }, { key: 'engine', name: '관계 장치', colour: 'pink' }, { key: 'event', name: '사건 거리', colour: 'yellow' }, { key: 'secret', name: '비밀', colour: 'purple' }, { key: 'conflict', name: '갈등', colour: 'red' }];
+const SCENE_USES = ['use', 'hint', 'reveal'];
 // A story's own scene tags (what a scene gives the viewer: in a romantic comedy a laugh, a flutter, a tease; in a thriller
 // tension, a turn, a clue). Each has a key the scenes keep, a name and a colour from a small palette.
 export const TAG_COLOURS = ['yellow', 'pink', 'red', 'blue', 'green', 'purple', 'gray'];
@@ -22,8 +26,15 @@ const TAG_KEY = /^[A-Za-z0-9_-]{1,40}$/;
 export const ROMCOM_TAGS = [{ key: 'laugh', name: '웃음', colour: 'yellow' }, { key: 'flutter', name: '설렘', colour: 'pink' }, { key: 'tease', name: '아슬', colour: 'red' }];
 export const SCENE_STATES = ['plan', 'making', 'done'];
 // (Making rules — what the engine can make — hold for every story: they are the stories' common rules, kept once, not here.)
-const FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'tags', 'layers', 'cast', 'places', 'needs', 'rules', 'episodes'];
-const LIMIT = { stories: 200, history: 400, episodes: 60, scenes: 40, cast: 12, places: 40 };
+const FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'tags', 'kinds', 'devices', 'cast', 'places', 'needs', 'rules', 'episodes'];
+// (A change sets these first: what comes after is held against them.)
+const FIRST = ['tags', 'kinds', 'devices'];
+const firstOrder = (a, b) => (FIRST.includes(a) ? FIRST.indexOf(a) : 9) - (FIRST.includes(b) ? FIRST.indexOf(b) : 9);
+const LIMIT = { stories: 200, history: 400, episodes: 60, scenes: 40, cast: 12, places: 40, kinds: 12, devices: 80, flow: 30, pairs: 12, lines: 20 };
+// A short list of "label: value" pairs (what a scene takes on, is set in, and leaves).
+const pairs = value => (Array.isArray(value) ? value : []).filter(plain).map(row => ({ k: words(row.k, 30).trim(), v: words(row.v, 200).trim() })).filter(row => row.k || row.v).slice(0, LIMIT.pairs);
+const keyed = (value, max) => { const seen = new Set(); return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ ...row, key: TAG_KEY.test(row.key || '') && !seen.has(row.key) ? row.key : 't' + randomUUID().slice(0, 8) }))
+  .filter(row => !seen.has(row.key) && seen.add(row.key)).slice(0, max); };
 
 // What a field may hold, cleaned: anything else is dropped rather than refused, so a half-filled form still saves.
 export function cleanField(name, value, story = null) {
@@ -35,8 +46,11 @@ export function cleanField(name, value, story = null) {
     case 'minutes': return Number.isFinite(Number(value)) ? Math.max(1, Math.min(120, Math.round(Number(value)))) : 10;
     case 'logline': return words(value, 600);
     case 'intent': return words(value, 2000);
-    case 'layers': return STORY_LAYERS.map(key => { const row = (Array.isArray(value) ? value : []).find(item => item?.key === key) || {};
-      return { key, title: words(row.title, 120), items: lines(row.items, 12, 200), when: words(row.when, 120) }; });
+    case 'kinds': { const list = value === undefined ? structuredClone(BASE_KINDS) : keyed(value, LIMIT.kinds); return list.map(row => ({ key: row.key, name: words(row.name, 20).trim(), colour: TAG_COLOURS.includes(row.colour) ? row.colour : 'gray' })).filter(row => row.name); }
+    case 'devices': { const kinds = story?.kinds || BASE_KINDS, seen = new Set();
+      return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ id: ID.test(row.id || '') && !seen.has(row.id) ? row.id : randomUUID(), kind: kinds.some(kind => kind.key === row.kind) ? row.kind : kinds[0]?.key || 'base',
+        title: words(row.title, 120).trim(), line: words(row.line, 600), points: lines(row.points, 12, 200), state: DEVICE_STATES.includes(row.state) ? row.state : 'ready', planned: words(row.planned, 120).trim(), reveal: words(row.reveal, 120).trim() }))
+        .filter(row => row.title && !seen.has(row.id) && seen.add(row.id)).slice(0, LIMIT.devices); }
     case 'cast': return (Array.isArray(value) ? value : []).filter(row => plain(row) && CHAR.test(row.characterId || '')).slice(0, LIMIT.cast)
       .map(row => ({ characterId: row.characterId, role: words(row.role, 80), want: words(row.want, 400), hide: words(row.hide, 400), speech: words(row.speech, 400) }));
     case 'places': return (Array.isArray(value) ? value : []).filter(row => plain(row) && CHAR.test(row.characterId || '') && CHAR.test(row.placeId || '')).slice(0, LIMIT.places)
@@ -50,7 +64,11 @@ export function cleanField(name, value, story = null) {
       scenes: (Array.isArray(row.scenes) ? row.scenes : []).filter(plain).slice(0, LIMIT.scenes).map(scene => ({
         id: ID.test(scene.id || '') ? scene.id : randomUUID(), title: words(scene.title, 120), line: words(scene.line, 600),
         beats: [...new Set((Array.isArray(scene.beats) ? scene.beats : []).filter(beat => TAG_KEY.test(beat || '') && (!story?.tags || story.tags.some(tag => tag.key === beat))))].slice(0, 8),
-        memo: words(scene.memo, 600),
+        memo: words(scene.memo, 600), situation: words(scene.situation, 1200), carryIn: pairs(scene.carryIn), setup: pairs(scene.setup), carryOut: pairs(scene.carryOut),
+        flow: (Array.isArray(scene.flow) ? scene.flow : []).filter(plain).map(cut => ({ text: words(cut.text, 300).trim(), tag: story?.tags?.some(tag => tag.key === cut.tag) ? cut.tag : '', secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
+        lines: (Array.isArray(scene.lines) ? scene.lines : []).filter(plain).map(row => ({ who: CHAR.test(row.who || '') ? row.who : '', text: words(row.text, 300).trim(), tone: words(row.tone, 80).trim() })).filter(row => row.text).slice(0, LIMIT.lines),
+        devices: (Array.isArray(scene.devices) ? scene.devices : []).filter(plain).filter((row, i, all) => (!story?.devices || story.devices.some(device => device.id === row.id)) && ID.test(row.id || '') && all.findIndex(other => other.id === row.id) === i)
+          .map(row => ({ id: row.id, use: SCENE_USES.includes(row.use) ? row.use : 'use' })).slice(0, 20),
         state: SCENE_STATES.includes(scene.state) ? scene.state : 'plan', ...(ID.test(scene.canvasId || '') ? { canvasId: scene.canvasId } : {}) })) }));
     default: throw fail(400, `A story has no field "${name}".`);
   }
@@ -83,7 +101,11 @@ export async function createDirectorStories({ directory }) {
   let moved = false;
   for (const story of [...stories.values(), ...trash.values()]) { if (!Array.isArray(story.tags)) story.tags = structuredClone(ROMCOM_TAGS);
     if (Array.isArray(story.makeRules)) { for (const rule of story.makeRules) if (!common.rules.includes(rule)) { common.rules.push(rule); moved = true; } delete story.makeRules; }
-    for (const episode of story.episodes || []) for (const scene of episode.scenes || []) if (typeof scene.memo !== 'string') scene.memo = ''; }
+    // Its three layers become its first devices (the kinds they were), and its scenes get room for their detail.
+    if (!Array.isArray(story.kinds)) story.kinds = structuredClone(BASE_KINDS);
+    if (!Array.isArray(story.devices)) story.devices = cleanField('devices', (story.layers || []).filter(row => row?.title).map(row => ({ kind: row.key, title: row.title, points: row.items, planned: row.when, state: 'live' })), story);
+    delete story.layers;
+    story.episodes = cleanField('episodes', story.episodes || [], story); }
   if (moved) await saveCommon();
   const write = async (folder, story) => { const file = join(folder, story.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(story), { mode: 0o600 }); await rename(temp, file); };
   const owned = id => { const story = ID.test(id || '') && stories.get(id); if (!story) throw fail(404, 'This story was not found.'); return story; };
@@ -96,14 +118,17 @@ export async function createDirectorStories({ directory }) {
     const names = Object.keys(set).filter(name => FIELDS.includes(name)); if (!names.length) throw fail(400, 'Nothing a story holds was given.');
     const at = stamp();
     // (Tags first: the scenes' tags are held against them.)
-    for (const name of names.sort((a, b) => (b === 'tags') - (a === 'tags'))) { const before = story[name], after = cleanField(name, set[name], story); if (JSON.stringify(before) === JSON.stringify(after)) continue;
+    for (const name of names.sort(firstOrder)) { const before = story[name], after = cleanField(name, set[name], story); if (JSON.stringify(before) === JSON.stringify(after)) continue;
       story.history.push({ id: randomUUID(), at, by: by === 'ai' ? 'ai' : 'person', field: name, before, after, ...(why ? { why: words(why, 300) } : {}) }); story[name] = after; }
+    // Kinds or devices taken away: what used them is held against what is left (part of the same change, not one of its own).
+    if (names.includes('kinds') && !names.includes('devices')) story.devices = cleanField('devices', story.devices, story);
+    if ((names.includes('kinds') || names.includes('devices') || names.includes('tags')) && !names.includes('episodes')) story.episodes = cleanField('episodes', story.episodes, story);
     story.history = story.history.slice(-LIMIT.history); story.updatedAt = at; await write(root, story); return story; }); }
   // A change put back: the field takes what it was before that change (itself a change, so it too can be put back).
   function putBack(id, historyId) { const story = owned(id), row = story.history.find(item => item.id === historyId); if (!row) throw fail(404, 'That change was not found.');
     return change(id, { [row.field]: row.before }, 'person', `put back: ${row.field}`); }
   async function create(body = {}) { if (stories.size >= LIMIT.stories) throw fail(409, 'There are too many stories. Remove some first.');
-    const story = newStory(words(body.title, 120)); if (plain(body.set)) for (const name of Object.keys(body.set).filter(key => FIELDS.includes(key)).sort((a, b) => (b === 'tags') - (a === 'tags'))) story[name] = cleanField(name, body.set[name], story);
+    const story = newStory(words(body.title, 120)); if (plain(body.set)) for (const name of Object.keys(body.set).filter(key => FIELDS.includes(key)).sort(firstOrder)) story[name] = cleanField(name, body.set[name], story);
     stories.set(story.id, story); await write(root, story); return story; }
   // Removed: to the trash, and back; or gone for good from the trash only.
   const remove = id => serial(async () => { const story = owned(id); story.trashedAt = stamp(); await write(trashRoot, story); await rm(join(root, id + '.json'), { force: true }); stories.delete(id); trash.set(id, story); return { trashed: true }; });
