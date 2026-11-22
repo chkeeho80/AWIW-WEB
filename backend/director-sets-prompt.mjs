@@ -46,7 +46,11 @@ export function seen(camera, point, walls, margin = 6) {
 // Which side of a piece the camera sees: its front, its back or its side (a sofa seen from behind shows only its back).
 const FRONT = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0], NE: [.71, -.71], NW: [-.71, -.71], SE: [.71, .71], SW: [-.71, .71] };
 export const facing = (camera, row) => { const [x, z, w, d] = row.rect, f = FRONT[row.face]; if (!f) return ''; const vx = x + w / 2 - camera.at[0], vz = z + d / 2 - camera.at[1], len = Math.hypot(vx, vz) || 1, dot = (f[0] * vx + f[1] * vz) / len;
-  return dot > .45 ? ', seen from behind (its back is toward the camera)' : dot < -.45 ? ', seen from the front' : ', seen from its side'; };
+  if (dot > .45) return ', seen from behind (its back is toward the camera)'; if (dot < -.45) return ', seen from the front';
+  // From the side, which way its front points in the picture, and whether a little of its back or of its front shows: told only
+  // "from its side", a sofa seen from behind its arm was painted facing the camera (the spot inside the bathroom door).
+  const dx = camera.look[0] - camera.at[0], dz = camera.look[1] - camera.at[1], toward = dx * f[1] - dz * f[0] < 0 ? 'left' : 'right';
+  return `, seen from its side: its front faces the ${toward} of the picture${dot > .12 ? ', turned a little away from the camera, so its back shows more than its front' : dot < -.12 ? ', turned a little toward the camera' : ''}`; };
 const placeWords = ({ angle, dist }, fov) => `${angle < -fov / 6 ? 'On the left' : angle > fov / 6 ? 'On the right' : 'In the middle'}${dist < 2 ? ', close to the camera' : dist > 5.5 ? ', far away' : ''}`;
 
 export function cameraPrompt(set, camera, { fromReference = false } = {}) {
