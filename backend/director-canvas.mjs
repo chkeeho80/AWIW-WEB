@@ -2320,7 +2320,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     // On a short, making a made card again is always in place: its column keeps one card, the earlier take folded under it.
     // (The screen asks for that on every canvas; other callers get the new one as a card of its own unless they ask.)
     if (plain(body) && body.again !== false && ['shorts', 'drama'].includes(owned(id).preset?.id) && owned(id).results[nodeId]?.status === 'done') body = { ...body, again: true };
-    let again = 0, touchFrom = null;
+    let again = 0, touchFrom = null, againCopy = null;
     if (body.again === true && ['done', 'failed'].includes(owned(id).results[nodeId]?.status)) { await update(id, next => { const node = next.nodes.find(row => row.id === nodeId), old = next.results[nodeId]; again = (old.again || 0) + 1;
         // Cut again because what it is cut from changed: the old cut shows a picture that is gone, so it is not kept.
         // (Unless something was made from it: then the cut it was is kept as an earlier take, as any other card's — a video made
@@ -2329,7 +2329,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
           delete copy.fileId; delete copy.touch; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
           for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
           const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-          next.results[copy.id] = { ...old, earlier: true }; if (typeof node.touch === 'string' && node.kind === 'image') touchFrom = copy.id; if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; }
+          next.results[copy.id] = { ...old, earlier: true }; againCopy = copy.id; if (typeof node.touch === 'string' && node.kind === 'image') touchFrom = copy.id; if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; }
         delete next.results[nodeId]; }); }
     // Making again never replaces what was made: the new one is its own card just below, fed by the same cards.
     else if (owned(id).results[nodeId]?.status === 'done') await update(id, next => { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const node = next.nodes.find(row => row.id === nodeId), copy = { ...clone(node), id: randomUUID(), title: earlierTakeTitle(next, node) };
@@ -2339,7 +2339,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; nodeId = copy.id; });
     // "touch" is for this making only: the card's next remake draws its people again unless it is asked for again.
     const touch = owned(id).nodes.find(row => row.id === nodeId)?.touch, touchAt = owned(id).nodes.find(row => row.id === nodeId)?.touchAt;
-    queue.push({ boardId: id, nodeId, ...(lip ? { lip } : {}), ...(typeof touch === 'string' ? { touch, ...(Array.isArray(touchAt) && touchAt.length ? { touchAt } : {}) } : {}), ...(touchFrom ? { touchFrom } : {}) }); await update(id, next => { if (typeof touch === 'string') { const card = next.nodes.find(row => row.id === nodeId); delete card.touch; delete card.touchAt; } next.results[nodeId] = { status: 'queued', ...(again ? { again } : {}), ...(lip ? { lipsync: true } : {}) }; });
+    queue.push({ boardId: id, nodeId, ...(lip ? { lip } : {}), ...(typeof touch === 'string' ? { touch, ...(Array.isArray(touchAt) && touchAt.length ? { touchAt } : {}) } : {}), ...(touchFrom ? { touchFrom } : {}), ...(againCopy ? { againCopy } : {}) }); await update(id, next => { if (typeof touch === 'string') { const card = next.nodes.find(row => row.id === nodeId); delete card.touch; delete card.touchAt; } next.results[nodeId] = { status: 'queued', ...(again ? { again } : {}), ...(lip ? { lipsync: true } : {}) }; });
     if (!pump) pump = drain().finally(() => { pump = null; });
     return { ...view(owned(id)), madeCardId: nodeId };
   }
@@ -2431,7 +2431,11 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     return { removed, bytes }; }
   async function stop(id, body) {
     owned(id); const nodeId = plain(body) && body.nodeId, waiting = queue.findIndex(job => job.boardId === id && (!nodeId || job.nodeId === nodeId));
-    for (let index = queue.length - 1; index >= 0; index--) if (queue[index].boardId === id && (!nodeId || queue[index].nodeId === nodeId)) { const [job] = queue.splice(index, 1); await update(id, next => { const kept = next.results[job.nodeId]?.candidates || []; if (kept.length) next.results[job.nodeId] = { status: 'done', kind: 'character', candidates: kept }; else delete next.results[job.nodeId]; }); }
+    for (let index = queue.length - 1; index >= 0; index--) if (queue[index].boardId === id && (!nodeId || queue[index].nodeId === nodeId)) { const [job] = queue.splice(index, 1); await update(id, next => { const kept = next.results[job.nodeId]?.candidates || []; if (kept.length) next.results[job.nodeId] = { status: 'done', kind: 'character', candidates: kept }; else delete next.results[job.nodeId];
+      // A remake stopped before it began gives the card back what it had: the earlier take made for it goes back in (stopped, it was
+      // left empty — its picture only in a "· 이전" copy, and copies of copies piled up as the AI asked again).
+      const back = job.againCopy && next.results[job.againCopy]?.earlier ? next.results[job.againCopy] : null;
+      if (back && !kept.length) { const { earlier, ...was } = back; next.results[job.nodeId] = was; delete next.results[job.againCopy]; next.nodes = next.nodes.filter(node => node.id !== job.againCopy); next.wires = next.wires.filter(wire => wire.from !== job.againCopy && wire.to !== job.againCopy); for (const group of next.groups || []) group.nodeIds = group.nodeIds.filter(key => key !== job.againCopy); } }); }
     if (active?.boardId === id && (!nodeId || active.nodeId === nodeId)) active.controller.abort();
     return { stopped: waiting >= 0 || Boolean(active), ...view(owned(id)) };
   }
