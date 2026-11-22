@@ -529,7 +529,9 @@ function arrangeShorts(board) {
   // was found when it was looked at. Measured on the canvas: a made picture stands about 120 px taller, a video about 60.
   // Each line of notes under a picture (what it is about, what was seen in it, which pictures its faces came from) adds about
   // fifty more: cards with three of them overlapped the row below by forty.
-  const notes = node => { const value = board.results?.[node.id]; return [node.intent, value?.check?.sees].filter(Boolean).length; };
+  // The cuts a shared picture starts (its "used in" line under the picture: C2 · C5 · C7).
+  const usedIn = node => node.kind === 'image' && !shortsCut(node.title) && (board.wires || []).some(wire => wire.from === node.id && shortsCut(board.nodes.find(row => row.id === wire.to && row.kind === 'video')?.title));
+  const notes = node => { const value = board.results?.[node.id]; return [node.intent, value?.check?.sees, usedIn(node)].filter(Boolean).length; };
   const tall = node => node.mh ? node.mh + 20 : cardHeight(node) + ({ image: 130, video: 70, character: 165, text: 40, audio: 20 }[node.kind] || 40) + (['image', 'video'].includes(node.kind) ? Math.max(0, notes(node) - 1) * 40 + (board.results?.[node.id]?.check?.note ? 22 + 19 * Math.ceil(String(board.results[node.id].check.note).length / 34) : 0) + (board.results?.[node.id]?.status === 'failed' ? 60 : 0) : 0);
   const takes = node => board.nodes.filter(row => row.id !== node.id && !asideIds.has(row.id) && earlier(row) && row.kind === node.kind && Math.abs(row.x - node.x) < 3 && row.y > node.y).sort((a, b) => a.y - b.y);
   // A cut told as a montage is a joining card titled as the cut ("C3 …"): it stands in the cut's column, and the shots it
@@ -544,8 +546,11 @@ function arrangeShorts(board) {
   // It stays in the group it was approved in: that group's box is drawn round what is still its own.
   const startsCut = new Set(); { const sorted = [...cuts.values()].sort((a, b) => a.key.n - b.key.n || a.key.part.localeCompare(b.key.part));
     const peopleIn = node => (board.wires || []).some(wire => wire.to === node.id && board.nodes.find(row => row.id === wire.from)?.kind === 'character');
+    // (Only once the stage it was made in is approved: until then it stands in that stage's group, with what is being approved
+    // there — standing over C2 before the places were approved, the shot of both read as C2 being made before its turn.)
+    const pending = node => (board.groups || []).some(group => !group.approved && !shortsCut(group.name) && group.nodeIds.includes(node.id));
     for (const row of sorted) for (const video of row.cards.filter(node => node.kind === 'video' && node.mode !== 'join')) for (const wire of board.wires || []) { if (wire.to !== video.id) continue; const from = live.find(node => node.id === wire.from);
-      if (!from || from.kind !== 'image' || shortsCut(from.title) || startsCut.has(from.id) || !peopleIn(from)) continue; startsCut.add(from.id); row.cards.unshift(from); } }
+      if (!from || from.kind !== 'image' || shortsCut(from.title) || startsCut.has(from.id) || !peopleIn(from) || pending(from)) continue; startsCut.add(from.id); row.cards.unshift(from); } }
   const order = [...cuts.values()].sort((a, b) => a.key.n - b.key.n || a.key.part.localeCompare(b.key.part)), inCut = new Set([...order.flatMap(row => row.cards.map(node => node.id)), ...[...montages.values()].flatMap(row => [...row.shots.values()].flat().map(node => node.id))]);
   const rank = { text: 0, character: 1, image: 2, audio: 3, video: 4 }, shared = live.filter(node => !inCut.has(node.id) && !joins.includes(node)).sort((a, b) => (rank[a.kind] ?? 5) - (rank[b.kind] ?? 5) || a.y - b.y);
   const left = Math.min(...live.map(node => node.x)), top = Math.min(...live.map(node => node.y));
