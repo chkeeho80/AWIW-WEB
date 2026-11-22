@@ -568,7 +568,7 @@ function arrangeShorts(board) {
   // (A place is a picture with nobody wired into it: a set's spot brought in, a character's saved place, or a nearer view cut out
   // of one. It stands with the places, approved before any picture with people is made in it — the shot of both was made while
   // the place it stood in had not been looked at, in a group that held both.)
-  const peopleIn = (node, hops = 0) => hops < 6 && (board.wires || []).some(wire => { if (wire.to !== node.id) return false; const from = board.nodes.find(row => row.id === wire.from); return from?.kind === 'character' || from?.kind === 'image' && peopleIn(from, hops + 1); }) || Array.isArray(node.heads) && node.heads.length > 0 && (board.wires || []).some(wire => wire.to === node.id);
+  const peopleIn = (node, hops = 0) => hops < 6 && (board.wires || []).some(wire => { if (wire.to !== node.id) return false; const from = board.nodes.find(row => row.id === wire.from); return from?.kind === 'character' || from?.kind === 'image' && peopleIn(from, hops + 1); });  // (A place's "heads" say where people will stand in what is made from it, not that anyone is in it.)
   const placeLike = node => node.kind === 'image' && !peopleIn(node);
   const part = node => node.kind === 'text' ? 0 : node.kind === 'character' ? 1 : node.kind === 'audio' || node.kind === 'video' ? 4 : (drama ? placeLike(node) : node.kind === 'image' && node.assetId && !(node.prompt || '').trim()) ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
   // Among what this canvas made, the pictures the videos start from come first (the shot of both, the close shots); the steps
