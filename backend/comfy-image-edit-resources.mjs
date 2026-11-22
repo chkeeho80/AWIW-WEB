@@ -22,7 +22,7 @@ const MOSS_GUIDANCE = Object.freeze({
   sourceUrl: 'https://github.com/Chenkin-x/ComfyUI-Moss-Image-Edit/blob/main/README.en.md',
   officialMinimumVramGiB: null, officialMinimumRamGiB: null, controlBranchApproxBytes: 0,
   offloadRecommended: null, samplingResolution: 1024, samplingMegapixels: 1,
-  note: 'MOSS instruction editing loads the MOSS-Image-SFT diffusion model, separate Qwen3.5-9B encoder, Flux.2 VAE and Edit LoRA. The 5B diffusion backbone is not the whole runtime memory requirement. The source reference is limited to a 512px long edge while sampling is about one megapixel; the final image is restored to the source dimensions. This live pressure check cannot guarantee that inference fits or that image contents stay unchanged.',
+  note: 'MOSS instruction editing loads the MOSS-Image-SFT diffusion model, separate Qwen3.5-9B encoder, Flux.2 VAE and Edit LoRA. The 5B diffusion backbone is not the whole runtime memory requirement. The source is given at the size it is drawn at (about one megapixel): given smaller, the edit LoRA ignored it. The final image is restored to the source dimensions. This live pressure check cannot guarantee that inference fits or that image contents stay unchanged.',
 });
 const bytes = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const percent = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;

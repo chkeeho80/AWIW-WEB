@@ -547,25 +547,28 @@ export function compileMossEditWorkflow({ schemas, snapshot, sourceFile, referen
     || Object.entries(pins).some(([key, value]) => mossSettings[key] !== value)))
     throw Object.assign(fail('moss_settings_stale', 'The saved MOSS model or edit settings do not match the current supported bundle. Refresh the catalog and choose the intended bundle again.'), { statusCode: 409 });
   const aligned = (scale, round = Math.round) => ({ width: Math.max(16, round(width * scale / 16) * 16), height: Math.max(16, round(height * scale / 16) * 16) });
-  const referenceSize = aligned(Math.min(1, 512 / Math.max(width, height)), Math.floor);
+  // The edit LoRA keeps the source only when the source it is given is exactly the size it draws at. Given at 512 while drawing
+  // at about a megapixel, it ignored the source altogether ("make the sofa red" gave a red sofa on white, the room gone; a person
+  // put in from a reference came out a stranger). Same size, it kept the room at 512, 768, 1024 and 1360 alike.
   const samplingSize = aligned(Math.sqrt(1024 * 1024 / (width * height)));
+  const referenceSize = samplingSize;
   const settings = { generationMode: 'whole-image', engine: MOSS_EDIT_ENGINE, modelBundleId: 'moss-image-sft', editBundleId: 'moss-image-edit',
     ...pins, mossSettings: pins, sourceFile: relativePath(sourceFile, 'Source image'), operation, replacementPrompt, scenePrompt: '',
     width, height, referenceSize, samplingSize, conditioning: referenceFiles.length ? 'moss-image-edit-multi-reference' : 'moss-image-edit-single-reference',
     ...(referenceFiles.length ? { referenceFiles: referenceFiles.map((file, index) => relativePath(file, `Reference image ${index + 2}`)) } : {}),
     sampling: { cfg: 4, shift: 5, sampler: 'euler', scheduler: 'normal', denoise: 1, editFormat: 'Moss-Image-Edit',
-      referenceMaxEdge: 512, outputMegapixels: 1, slg: { singleLayers: '22', doubleLayers: '', startPercent: 0, endPercent: 1 } },
+      referenceMaxEdge: Math.max(samplingSize.width, samplingSize.height), outputMegapixels: 1, slg: { singleLayers: '22', doubleLayers: '', startPercent: 0, endPercent: 1 } },
     maskSupported: false, multiReferenceSupported: true, seed, steps, filenamePrefix: relativePath(filenamePrefix, 'Output prefix') };
   const workflow = workflowBuilder(schemas, { name: 'MOSS whole-image instruction edit', recipeId: MOSS_EDIT_RECIPE, settings, kind: 'image-edit' });
   const source = workflow.add('LoadImage', { image: settings.sourceFile }, 'Original image');
-  const reference = workflow.add('ImageScale', { image: source(), upscale_method: 'lanczos', ...referenceSize, crop: 'disabled' }, 'MOSS source reference (up to 512px)');
+  const reference = workflow.add('ImageScale', { image: source(), upscale_method: 'lanczos', ...referenceSize, crop: 'disabled' }, 'MOSS source at the size it is drawn');
   const model = workflow.add('UNETLoader', { unet_name: components.model, weight_dtype: 'default' });
   const clip = workflow.add('CLIPLoader', { clip_name: components.clip, type: 'moss_image', device: 'default' });
   const vae = workflow.add('VAELoader', { vae_name: components.vae });
   const adapted = workflow.add('LoraLoaderModelOnly', { model: model(), lora_name: components.lora, strength_model: 1 }, 'MOSS Image Edit LoRA');
   const shifted = workflow.add('ModelSamplingAuraFlow', { model: adapted(), shift: 5 });
   const guided = workflow.add('SkipLayerGuidanceDiTSimple', { model: shifted(), single_layers: '22', double_layers: '', start_percent: 0, end_percent: 1 });
-  // Each reference picture comes already at the source's long edge (512, made so before upload), its own shape kept.
+  // Each reference picture comes already at most 1024 on its long edge (made so before upload), its own shape kept.
   const others = (settings.referenceFiles || []).map((file, index) => workflow.add('LoadImage', { image: file }, `Reference image ${index + 2} (up to 512px)`));
   const condition = prompt => workflow.add('TextEncodeMOSSImageEdit', { clip: clip(), prompt, vae: vae(), edit_format: 'Moss-Image-Edit',
     'images.image_0': reference(), ...Object.fromEntries(others.map((node, index) => [`images.image_${index + 1}`, node()])), image_strength: 1 });
