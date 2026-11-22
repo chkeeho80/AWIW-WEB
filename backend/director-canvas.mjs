@@ -2357,7 +2357,8 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     let face = row?.status === 'ready' && Number.isFinite(row.score) ? { score: Math.round(row.score * 100) / 100, faces: row.faceCount || 0 } : row?.status === 'no-face' || row?.faceCount === 0 ? { score: null, faces: 0 } : null;
     // With someone else in the picture too (one character wired, another already in the picture it began from), the faces are told
     // apart and theirs is the one held against them: left unmeasured, Leo at 0.4 was passed as if his face were fine.
-    if (!face && row?.status === 'multiple-faces') { const one = await placeOne(bytes, characterId, faceScoreImages).catch(() => null); if (one && Number.isFinite(one.score)) face = { score: one.score, faces: 2, side: one.side }; }
+    if (!face && row?.status === 'multiple-faces') { const card = board.nodes.find(one => one.id === nodeId), name = board.nodes.find(one => one.kind === 'character' && one.characterId === characterId)?.title, head = (card?.heads || []).find(one => one?.name === name && Array.isArray(one.box)), side = head ? (head.box[0] + head.box[2] / 2 < 0.5 ? 'left' : 'right') : (card?.touchSide || null);
+      const one = await placeOne(bytes, characterId, faceScoreImages, side).catch(() => null); if (one && Number.isFinite(one.score)) face = { score: one.score, faces: 2, side: one.side }; }
     // A face turned away is held against the person turned the same way (their angle set), not against their front face.
     const set = face && Number.isFinite(face.score) && Math.abs(row.turn ?? 0) >= ANGLE_FROM ? await anglesOf(characterId) : null, angle = set?.pictures?.length ? nearestAngle(set.pictures, row.turn) : null;
     if (angle) { const turned = (await faceScoreImages(characterId, [{ id: nodeId, buffer: bytes }], { anchor: await readFile(join(angleFolder(characterId), angle.file)) }).catch(() => null))?.items?.[0];
