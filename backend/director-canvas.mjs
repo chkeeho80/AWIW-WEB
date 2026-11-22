@@ -2481,6 +2481,8 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     if (making && method === 'POST') { const storyId = making[1], sceneId = typeof body?.sceneId === 'string' ? body.sceneId : '', brief = stories.sceneBrief(storyId, sceneId);
       const last = [...boards.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0], environmentId = ID.test(body?.environmentId || '') ? body.environmentId : last?.environmentId;
       if (!environmentId) throw fail(409, 'Open the canvas once to choose where it makes pictures and videos.');
+      // (Checked before the canvas is made: a refused ask used to leave a new, empty canvas tied to the scene.)
+      if (!plain(body?.ai) || !words(body.ai.model, 160).trim() || !words(body.ai.reasoning, 40).trim()) throw fail(400, 'Choose a model and a thinking depth from the list.');
       const name = `${brief.story.title} ${brief.episode.no}화 ${String(brief.sceneNo).padStart(2, '0')} ${brief.scene.title}`.trim();
       const board = await create({ name, environmentId, ...(last?.environmentId === environmentId && last.executionBinding ? { executionBinding: last.executionBinding } : {}), story: { storyId, sceneId } });
       await stories.sceneOn(storyId, sceneId, board.id);
