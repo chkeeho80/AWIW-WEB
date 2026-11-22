@@ -145,7 +145,6 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-blank-row .dc-btn { height:36px; padding:0 14px; }
 
 /* Sound cards, and the picker for the library and the characters. */
-.dc-sound { position:relative; display:flex; flex-direction:column; gap:10px; min-height:96px; padding:12px; box-sizing:border-box; }
 .dc-sound .dc-empty { position:static; padding:8px; }
 .dc-sound.is-failed .dc-empty { color:var(--dc-bad); }
 .dc-sound .dc-wait { position:static; min-height:72px; }
@@ -496,7 +495,7 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-ai-eta { margin:4px 0 0; padding:6px 9px; border-radius:9px; background:color-mix(in srgb, var(--dc-ink) 6%, transparent); color:var(--dc-soft); font-size:11.5px; line-height:1.45; }
 
 /* The film's timeline: a panel fixed to the bottom of the canvas, worked in while the film is made. */
-.dc-sound { position:absolute; z-index:7; left:0; right:0; bottom:0; display:flex; flex-direction:column; min-height:150px; border-top:1px solid var(--dc-line); background:color-mix(in srgb, var(--dc-panel) 97%, transparent); backdrop-filter:blur(8px); box-shadow:0 -12px 30px rgb(0 0 0 / .35); }
+.dc-sound { position:absolute; z-index:7; left:0; right:0; bottom:0; display:flex; flex-direction:column; gap:10px; padding:12px; box-sizing:border-box; min-height:150px; border-top:1px solid var(--dc-line); background:color-mix(in srgb, var(--dc-panel) 97%, transparent); backdrop-filter:blur(8px); box-shadow:0 -12px 30px rgb(0 0 0 / .35); }
 .dc-sound[hidden] { display:none; }
 .dc-sound.is-tab { left:50%; right:auto; bottom:10px; transform:translateX(-50%); min-height:0; border:1px solid color-mix(in srgb, var(--dc-ink) 12%, transparent); border-radius:999px; background:color-mix(in srgb, var(--dc-panel) 72%, transparent); backdrop-filter:blur(12px) saturate(1.2); box-shadow:0 6px 20px rgb(0 0 0 / .28); transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .dc-sound.is-tab:hover { transform:translateX(-50%) translateY(-2px); border-color:color-mix(in srgb, var(--dc-accent) 45%, transparent); box-shadow:0 10px 26px rgb(0 0 0 / .34); }
