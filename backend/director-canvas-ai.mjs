@@ -428,7 +428,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     let more = chosen.length ? `\n\nThe person chose these library items for this request (source data): ${JSON.stringify(chosen)}. Put them on the canvas by assetId and carry on with what was asked.` : '', extra = [], watched = false, prompt = base(0);
     // A drama's first base picture that is made and not yet passed is looked at fully before anything else is made after it.
     { const now = owned(id), group = now.preset?.id === 'drama' ? (now.groups || []).find(row => BASE_PICTURES.test(row.name || '')) : null;
-      const open = group ? group.nodeIds.map(key => now.nodes.find(row => row.id === key)).filter(row => row?.kind === 'image' && now.results[row.id]?.status === 'done' && !now.results[row.id].earlier && !(now.results[row.id].check?.ok === true && !canvasBehind(now, row))).sort((a, b) => baseOrder(now, a) - baseOrder(now, b)) : [];
+      // (The earliest one not passed decides: when it is not made yet, nothing is looked at first — it is to be made. The shot of both,
+      // made and off, was looked at and put right first while the first cut's picture before it had never been made.)
+      const unpassed = group ? group.nodeIds.map(key => now.nodes.find(row => row.id === key)).filter(row => row?.kind === 'image' && !now.results[row.id]?.earlier && Number.isFinite(baseOrder(now, row)) && !(now.results[row.id]?.status === 'done' && now.results[row.id].check?.ok === true && !canvasBehind(now, row))).sort((a, b) => baseOrder(now, a) - baseOrder(now, b)) : [];
+      const open = unpassed[0] && now.results[unpassed[0].id]?.status === 'done' ? [unpassed[0]] : [];
+      if (unpassed[0] && !open.length) more += `\n\nTHE NEXT BASE PICTURE is "${unpassed[0].title}" (it comes first in the order of the cuts and is not made yet): make it now (name it in "make", with "watch": true). No base picture after it is made or put right before it is made and passes.`;
       if (open.length) { const look = await fresh(entry, [open[0].id]); if (look.pictures.length) { extra = look.pictures; watched = true; entry.saw += look.pictures.length;
         more += `\n\nBEFORE ANYTHING ELSE: "${open[0].title}" is made and not yet passed, and every base picture after it follows from it. Look at it now (${look.pictures.length} pictures attached, in this order):\n- ${look.told.join('\n- ')}\nGive it a "check" from these. Only once it passes is the next base picture made; if it is off, put it right first.`; } } }
     // (A request stopped before the AI was even asked is not sent at all.)
@@ -587,7 +591,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // Videos are not: they are made only when the person asks for them, and a video is long to make.
       if (['shorts', 'drama'].includes(owned(id).preset?.id)) { const rewired = new Set(plan.ops.filter(op => op.op === 'wire' || op.op === 'unwire').map(op => done.refs[op.to] || op.to));
         for (const nodeId of new Set([...plan.changed.filter(row => Object.keys(row.was || {}).some(key => !['title', 'x', 'y', 'w', 'intent', 'tone'].includes(key))).map(row => row.id), ...rewired])) { const node = owned(id).nodes.find(row => row.id === nodeId), state = owned(id).results[nodeId]?.status; if (spent()) break;
-          if (!node || node.kind !== 'image' || state !== 'done' || queued.includes(nodeId) || held(nodeId)) continue;
+          if (!node || node.kind !== 'image' || state !== 'done' || queued.includes(nodeId) || held(nodeId) || notYet(nodeId)) continue;
           try { queued.push((await run(id, { nodeId, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } } }
       entry.made.push(...queued.filter(key => !entry.made.includes(key))); entry.rounds = round + 1;
       // Cards that are there and are only to be looked at are shown with what was just made.
