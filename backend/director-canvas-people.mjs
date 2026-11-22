@@ -60,6 +60,8 @@ export async function fitShape(buffer, width, height, known = null) {
 }
 export const boxMask = (size, box) => sharp({ create: { width: size.width, height: size.height, channels: 3, background: '#000000' } })
   .composite([{ input: { create: { width: box.width, height: box.height, channels: 3, background: '#ffffff' } }, left: box.x, top: box.y }]).png().toBuffer();
+// The same square with only the oval inside it marked: handed the whole square, the editor filled it with a larger head.
+export const ovalMask = (size, box) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}"><rect width="100%" height="100%" fill="black"/><ellipse cx="${Math.round(box.x + box.width / 2)}" cy="${Math.round(box.y + box.height / 2)}" rx="${Math.max(4, Math.round(box.width / 2))}" ry="${Math.max(4, Math.round(box.height / 2))}" fill="white"/></svg>`)).png().toBuffer();
 // The part of a picture a close shot of the person in `box` shows, in the shape asked for, made as large as the card.
 export async function closeOn(buffer, size, box, [width, height]) {
   const wide = Math.min(size.width, Math.round(box.width * 0.95)), tall = Math.min(size.height, Math.round(wide * height / width)), span = Math.min(wide, Math.round(tall * width / height));
