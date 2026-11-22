@@ -41,7 +41,7 @@ export function buildBlockout(plan, { width = SHOT.width, height = SHOT.height, 
         if (vert) { box(fixed - .06, a, fixed + .06, b, sl - .03, sl + .03, mats.frame); box(fixed - .06, a, fixed + .06, b, tp - .03, tp + .03, mats.frame); } else { box(a, fixed - .06, b, fixed + .06, sl - .03, sl + .03, mats.frame); box(a, fixed - .06, b, fixed + .06, tp - .03, tp + .03, mats.frame); } }
       else if (c.kind === 'door') { seg(a, b, 2.1, H, wm); const m = mats.door, w = b - a;
         // (A door standing open is swung back against the wall beside it, into the side it opens to: one can look through it.)
-        if (c.open) { if (vert) box(fixed - w, a, fixed, a + .04, 0, 2.1, m); else box(a, fixed - w, a + .04, fixed, 0, 2.1, m); }
+        if (c.open) { if (vert) box(fixed - w, b - .04, fixed, b, 0, 2.1, m); else box(b - .04, fixed - w, b, fixed, 0, 2.1, m); }
         else if (vert) box(fixed - .03, a, fixed + .03, b, 0, 2.1, m); else box(a, fixed - .03, b, fixed + .03, 0, 2.1, m);
         const cs = (p0, p1, y0, y1) => { if (vert) box(fixed - .09, p0, fixed + .09, p1, y0, y1, mats.frame); else box(p0, fixed - .09, p1, fixed + .09, y0, y1, mats.frame); };
         cs(a - .05, a, 0, 2.15); cs(b, b + .05, 0, 2.15); cs(a - .05, b + .05, 2.1, 2.15); }
