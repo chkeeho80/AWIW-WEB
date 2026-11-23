@@ -434,6 +434,9 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   // Keep the API default stable for existing callers. The UI opens with the
   // catalog's preferred engine and always submits its explicit selection.
   const native = engine === 'native-inpaint', flux3 = engine === 'flux3-reference-edit', samplingSize = native ? unionSamplingSize(crop) : null;
+  // Drawn at the size of the part being changed, between one megapixel and 2.4: drawn at one megapixel a face 120 pixels tall
+  // came out with smeared, uneven eyes; at 2.4 the same shot had clear eyes, lids and irises.
+  const drawMegapixels = Math.round(Math.min(2.4, Math.max(1, crop.width * crop.height / 1e6)) * 100) / 100;
   const directorOpeningComposition = isDirectorOpeningCompositionRequest(directorOpeningCompositionRequest);
   if (directorOpeningComposition && (native || operation !== 'modify')) throw fail('director_opening_composition_engine_invalid', 'Keep the owned Director opening reference composition.');
   const schedule = native ? unionSamplingSchedule({ ...samplingSize, steps }) : null;
@@ -442,7 +445,8 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   const settings = { engine, modelPatch: native ? capability.nativeInpaint.model : '',
     ...(generationOptions ? { ...generationOptions, wholeFrame: true } : {}),
     ...(flux3 ? { modelName: components.model, clipName: components.clip, vaeName: components.vae,
-      modelBundleId: 'flux3-image-klein', conditioning: 'reference-multi-latent', sampling: { cfg: 1, sampler: 'euler', scheduler: 'simple', denoise: 1, resolution: 'resize', megapixels: 1 } } : {}),
+      modelBundleId: 'flux3-image-klein', conditioning: 'reference-multi-latent', sampling: { cfg: 1, sampler: 'euler', scheduler: 'simple', denoise: 1, resolution: 'resize', megapixels: drawMegapixels } } : {}),
+    ...(!native && !flux3 ? { qwenResolution: Math.round(Math.sqrt(drawMegapixels * 1e6) / 32) * 32 } : {}),
     maskExpansion, feather, contextPadding,
     ...(native ? { controlStrength, structureGuide: guide, ...(guide ? { guideFile: relativePath(guideFile, 'Structure guide') } : {}) } : {}),
     ...(native ? { samplingSize, conditioning: 'text-only', sampling: { method: 'qwen-union-flow', mu: schedule.mu, terminal: schedule.terminal } } : {}),
@@ -483,11 +487,11 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     const positive = workflow.add('CLIPTextEncode', { clip: textClip, text: instruction }, 'Describe the edited scene');
     const negative = workflow.add('ConditioningZeroOut', { conditioning: positive() });
     encoded = workflow.add('ReferenceMultiLatent', { positive: positive(), negative: negative(), vae: vae(),
-      resolution: 'resize', 'resolution.megapixels': 1, 'images.image0': reference(), ...(targetReference ? { 'images.image1': targetReference() } : {}),
+      resolution: 'resize', 'resolution.megapixels': settings.sampling.megapixels, 'images.image0': reference(), ...(targetReference ? { 'images.image1': targetReference() } : {}),
       ...Object.fromEntries((settings.moreReferenceFiles || []).map((file, index) => [`images.image${index + 2}`, workflow.add('LoadImage', { image: file }, `Desired content reference ${index + 2}`)()])) });
   } else {
     const instruction = imageEditInstruction(settings, { directorOpeningCompositionRequest });
-    encoded = workflow.add('TextEncodeQwenImage21', { clip: clip(), prompt: instruction, negative_prompt: '', resolution: 1024,
+    encoded = workflow.add('TextEncodeQwenImage21', { clip: clip(), prompt: instruction, negative_prompt: '', resolution: settings.qwenResolution || 1024,
       ...(!native ? { 'images.image_1': reference(), 'images.image_2': targetReference ? targetReference() : maskReference(), vae: vae(),
         // The Qwen 2.1 encoder takes up to sixteen pictures: further references (a face beside a body) follow as image_3 and on.
         ...(targetReference ? Object.fromEntries((settings.moreReferenceFiles || []).map((file, index) => [`images.image_${index + 3}`, workflow.add('LoadImage', { image: file }, `Desired content reference ${index + 2}`)()])) : {}) } : {}) });

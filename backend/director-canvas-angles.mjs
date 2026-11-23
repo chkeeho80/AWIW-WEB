@@ -90,6 +90,10 @@ export const FRONT_FLOOR = 0.45;
 export const turnedScore = (byAngle, front) => Math.round((Number.isFinite(front) && front < FRONT_FLOOR ? Math.min(byAngle, front) : byAngle) * 100) / 100;
 export const faceBar = angle => { const turned = Math.abs(Number(angle) || 0); return turned >= 40 ? { good: 0.55, fine: 0.45 } : turned >= 20 ? { good: 0.65, fine: 0.55 } : { good: 0.75, fine: 0.65 }; };
 // The faces of a made picture under their drifted bar, said with the score and the bar ("Jihu's face 0.43, drifted under 0.55").
+export const OTHER_PERSON = 0.45;
 export const faceShort = face => { if (!face || !Number.isFinite(face.score)) return null; const rows = Array.isArray(face.people) && face.people.length ? face.people : [face];
-  const low = rows.filter(row => !row.far && Number.isFinite(row.score) && row.score < faceBar(row.angle).fine); if (!low.length) return null;   // (a face far off is not held against them: FAR_FACE)
-  return low.map(row => `${row.name ? row.name + "'s face" : 'The face'} ${row.score}, drifted under ${faceBar(row.angle).fine}`).join('; '); };
+  // Only a face that is another person is held against a picture (under OTHER_PERSON). The measure counts points of the face;
+  // a person looking at the two pictures judges the whole: Qwen faces scored 0.75 that did not look like Leo, FLUX faces 0.6 that
+  // did. Whether it looks like them is judged by looking, not by this number.
+  const low = rows.filter(row => !row.far && Number.isFinite(row.score) && row.score < OTHER_PERSON); if (!low.length) return null;   // (a face far off is not held against them: FAR_FACE)
+  return low.map(row => `${row.name ? row.name + "'s face" : 'The face'} ${row.score}, another person (under ${OTHER_PERSON})`).join('; '); };
