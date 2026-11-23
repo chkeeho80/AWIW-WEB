@@ -2394,7 +2394,8 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     // The last take of a picture whose faces were turned far from the camera opens them to it (the videos turn the heads): a face
     // turned 45 to 60 degrees did not reach the likeness in four pictures of two walking; that rule of the presets is kept here,
     // not left to the AI's count of its tries.
-    for (let take = 1; take < 3 && made.kind === 'image' && made.face?.faces === 2 && !(made.face.score >= CANVAS_FACE_TAKE); take += 1) { const turned = take === 2 && (made.face.people || []).some(row => Math.abs(row.angle || 0) >= 40);
+    // (Not for quick takes: the person makes several and chooses.)
+    for (let take = 1; take < 3 && !job.quick && made.kind === 'image' && made.face?.faces === 2 && !(made.face.score >= CANVAS_FACE_TAKE); take += 1) { const turned = take === 2 && (made.face.people || []).some(row => Math.abs(row.angle || 0) >= 40);
       const next = await makePicture(board, turned ? { ...request, prompt: request.prompt + CANVAS_OPEN_FACES } : request, job); if (turned && next) next.opened = true; if ((next.face?.score ?? -1) > (made.face.score ?? -1)) made = { ...next, takes: take + 1 }; else made = { ...made, takes: take + 1 }; }
     await update(job.boardId, next => { noted(next, job); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'done', ...made, inputs: canvasInputs(next, job.nodeId), ...(again ? { again } : {}), took: Math.round((Date.now() - started) / 1000), at: stamp() }; });
     // A picture that carries on from this video ("carry") is cut again from what it is now: the promise of that mark.
