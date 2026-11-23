@@ -2025,8 +2025,12 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     return { kind: 'video', fileId, seconds: state.result?.seconds || null, motionJobId: started.id, ...(state.result?.assetId ? { motionAssetId: state.result.assetId } : {}) };
   }
   // Free RAM before a video model is loaded (GB), and a restart of ComfyUI when it is short of CANVAS_VIDEO_RAM_GB.
-  // A freshly started ComfyUI had about 41.7GB free on a 61.6GB PC, so the line sits well under that.
-  const CANVAS_VIDEO_RAM_GB = 30;
+  // A freshly started ComfyUI had 41.7–44.4GB free on a 61.6GB PC; the video model needs about 36GB (its text encoder and model)
+  // while it loads, and at 30GB a ComfyUI that had drawn pictures for an hour crashed loading it. After pictures or sounds were made
+  // there, it is restarted whatever the RAM says.
+  const CANVAS_VIDEO_RAM_GB = 40;
+  // Environments whose ComfyUI has run a picture or sound model since its last video: the video model is loaded only after a restart.
+  const OTHER_MODELS = new Set();
   // What the GPU did while the video sampled: middle values of busy %, power (W) and core clock, and the most VRAM used. A slow take
   // at full busy but a fraction of its power was waiting on memory, not computing.
   function gpuOf(rows) { if (!rows.length) return null; const mid = key => { const values = rows.map(row => row[key]).filter(Number.isFinite).sort((a, b) => a - b); return values.length ? values[values.length >> 1] : null; };
@@ -2034,9 +2038,11 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     return { samples: rows.length, busy: mid('usagePercent'), powerW: mid('powerW'), smClockMHz: mid('smClockMHz'), tempC: mid('temperatureC'), vramMaxGB: used.length ? Math.round(Math.max(...used) / 2 ** 30 * 10) / 10 : null }; }
   async function roomForVideo(env) { if (typeof memoryOf !== 'function') return null;
     const gb = value => Number.isFinite(value) ? Math.round(value / 2 ** 30 * 10) / 10 : null, before = gb((await memoryOf(env).catch(() => null))?.ramFree);
-    if (before === null || before >= CANVAS_VIDEO_RAM_GB || typeof restartComfy !== 'function') return before === null ? null : { ramFreeGB: before };
+    const other = OTHER_MODELS.has(env), seen = before === null ? {} : { ramFreeGB: before }, also = other ? { afterOtherModels: true } : {};
+    if ((before === null || before >= CANVAS_VIDEO_RAM_GB) && !other || typeof restartComfy !== 'function') return before === null && !other ? null : { ...seen, ...also };
     const restarted = await restartComfy(env).catch(() => false), after = restarted ? gb((await memoryOf(env).catch(() => null))?.ramFree) : null;
-    return { ramFreeGB: before, restarted, ...(after !== null ? { ramFreeAfterGB: after } : {}) }; }
+    if (restarted) OTHER_MODELS.delete(env);
+    return { ...seen, ...also, restarted, ...(after !== null ? { ramFreeAfterGB: after } : {}) }; }
   async function makeVideo(board, request, job) {
     if (request.node.mode === 'join') return joinVideo(board, request, job);
     if (request.node.mode === 'motion') return motionVideo(board, request, job);
@@ -2137,7 +2143,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         // A take made again that the engine could not finish (ComfyUI stopped under it) does not cost the take already made:
         // that one is kept, with what was wrong with it, and why it was not made better is told with it.
         if (!slow && takes.length && error?.code !== 'canvas_stopped') { againLost = error.message; break; }
-        if (!slow) throw error;
+        if (!slow) { if (memory && error && typeof error === 'object') error.memory = memory; throw error; }
         // Gone slow: stopped, the GPU let go, and the same take started once more (only once in a video).
         slowTried = true; await Promise.resolve(videoCancel?.(env, promptId)).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); VIDEO_LAST_MODEL.delete(env);
         if (typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env)).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); await Promise.resolve(releaseMemory(env)).catch(() => {}); }
@@ -2414,6 +2420,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     request.words = request.prompt; if (request.clothes && !['join', 'motion'].includes(request.node.mode)) request.prompt += '\n\n' + request.clothes;
     const again = board.results[job.nodeId]?.again;
     await update(job.boardId, next => { next.results[job.nodeId] = { status: 'running', startedAt: job.startedAt, ...(again ? { again } : {}) }; });
+    if (request.node.kind !== 'video') OTHER_MODELS.add(board.environmentId);
     let made = await ({ image: makePicture, video: makeVideo, audio: makeSound })[request.node.kind](board, request, job);
     // A picture of two in which one of them is still someone else is taken again, twice at most, and the best is kept: from
     // one take to the next a face goes from a stranger's to the character's, and a picture costs seconds where a video made
@@ -2446,7 +2453,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       try { for (let tries = 0; ; tries += 1) { try { await make(active); break; }
           catch (error) { if (!ENGINE_STARTING.test(error?.message || '') || Date.now() - born > 6 * 60000 || tries >= 16 || active.controller.signal.aborted || closed) throw error;
             try { await delay(Math.min(15000, pollMs * 10), undefined, { signal: active.controller.signal }); } catch { throw fail(499, 'Stopped.', 'canvas_stopped'); } } } }
-      catch (error) { if (error?.code === 'canvas_requeue' && !closed) queue.push({ ...job, made: active.made, requeued: (job.requeued || 0) + 1 }); else if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, active); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
+      catch (error) { if (error?.code === 'canvas_requeue' && !closed) queue.push({ ...job, made: active.made, requeued: (job.requeued || 0) + 1 }); else if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, active); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), ...(error?.memory ? { memory: error.memory } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
       finally { const after = active?.more > 0 && !active.controller.signal.aborted && boards.has(job.boardId) && owned(job.boardId).results[job.nodeId]?.status === 'done' ? { boardId: job.boardId, nodeId: job.nodeId, more: active.more - 1 } : null; active = null;
         // The next of several quick takes: this one becomes an earlier take under the card, and the card is drawn again.
         if (after) await run(after.boardId, { nodeId: after.nodeId, again: true, quick: true, more: after.more }).catch(() => {}); }
