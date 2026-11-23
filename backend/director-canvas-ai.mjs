@@ -18,6 +18,7 @@ import { faceBar, faceShort } from './director-canvas-angles.mjs';
 export { faceShort };
 // The stage a card must wait for, on a preset's canvas: the direction for any picture or video outside it; the base pictures as
 // well for a video, a cut's picture or the joining card. Null when every stage before it is approved as it now is.
+const EYES_SHUT = /\b(?:eyelids?\s+(?:are\s+|half[- ])?(?:lowered|drooping|heavy|closed|shut)|(?:heavy|lowered|drooping)\s+(?:eye)?lids|eyes?\s+(?:are\s+)?(?:half[- ])?(?:closed|closing|shut)|(?:half[- ])?closed\s+eyes|eyes\s+narrowed\s+to\s+slits)\b/i, ASLEEP = /\b(?:asleep|sleeping|dozing|napping|unconscious)\b/i;
 const STAGE_NAMES = { direction: /^(?:연출|Direction)$/, places: /^(?:장소|Places)$/, base: /^(?:기본 그림|Base pictures|생성된 장소|Made here)$/ };
 // A drama's base pictures follow one another in the order of the cuts they start: each is made from what the one before it
 // shows. One made before the picture it follows was made (or made again) shows a moment that is no longer there — the shot of
@@ -51,7 +52,7 @@ export function stageWaiting(board, card) {
 }
 
 
-const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'facing', 'lyrics', 'ratio', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'ambience', 'cuts', 'sound'];
+const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'facing', 'lyrics', 'ratio', 'editEngine', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'ambience', 'cuts', 'sound'];
 const REF = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
 // A request the AI watches: how many rounds of "make, look, go on" it may take, how often one card may be made again as a fix,
 // and how long one round of making may take.
@@ -90,6 +91,7 @@ const ANSWER = [
   '"steps": what the canvas should do, in order; [] when nothing should change. A step is one of:',
   '  {"op":"add","kind":"text","ref":"name","title":"…","text":"…"}',
   '  {"op":"add","kind":"image","ref":"name","title":"…","prompt":"…","ratio":"16:9","from":["card id or ref"]}',
+  '    (a picture made from wired pictures is drawn by FLUX.3 — the most real skin, people most like themselves. "editEngine":"reference-edit" draws it with Qwen 2.1 instead: younger, smoother, brighter faces, but it follows the words less closely — use it only when that look is wanted.)',
   '  {"op":"add","kind":"video","ref":"name","title":"…","prompt":"…","ratio":"16:9","seconds":5,"start":true,"from":["card id or ref"]}',
   '  {"op":"add","kind":"video","ref":"name","title":"…","prompt":"…","seconds":7,"start":true,"at":12.4,"sing":true,"from":["its picture","the singer","the music card"]}   (a video cut to a song — see "Songs")',
   '  {"op":"add","kind":"video","ref":"name","title":"…","mode":"join","from":["first video card","second video card"]}   (joins those videos, in that order, into one; add a sound card to from to lay music or a narration under it)',
@@ -497,8 +499,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       if (done.ignored?.length || plan.notTaken?.length) entry.notDone = [...(entry.notDone || []), ...(plan.notTaken || []), ...(done.ignored || [])].slice(-20);
       entry.added.push(...done.added); entry.changed.push(...plan.changed); entry.skipped += plan.skipped; entry.why = [...(entry.why || []), ...plan.why].slice(0, 20);
       // What a preset can count is counted again whenever a request has touched the cuts: what does not fit is said, and put right before anything is made.
-      const count = CANVAS_PRESETS[owned(id).preset?.id]?.count, touches = op => ['remove', 'wire', 'unwire'].includes(op.op) || op.op === 'add' && op.kind === 'video' || op.op === 'set' && plain(op.fields) && ['at', 'sing', 'seconds'].some(key => op.fields[key] !== undefined);
-      for (let tries = 0; count && tries < 2 && plan.ops.some(touches); tries += 1) { const problems = count(owned(id)); if (!problems.length) break;
+      // Words that shut a person's eyes (lids lowered, half closed) drew blank, smeared eyes: unless the scene is sleep, the AI puts them right before anything is drawn.
+      const ruled = CANVAS_PRESETS[owned(id).preset?.id]?.count, eyes = board => { const mine = new Set([...entry.added, ...entry.changed.map(row => row.id)]);
+          return board.nodes.filter(node => node.kind === 'image' && mine.has(node.id) && EYES_SHUT.test(node.prompt || '') && !ASLEEP.test(node.prompt || '')).map(node => `"${node.title}" (${node.id}) says "${(node.prompt.match(EYES_SHUT) || [''])[0]}": eyes told as lowered, heavy or closed come out blank and smeared. Say the gaze with the head and open eyes instead ("head bowed, eyes open, looking down at …").`); },
+        count = board => [...(ruled ? ruled(board) : []), ...eyes(board)], touches = op => ['remove', 'wire', 'unwire'].includes(op.op) || op.op === 'add' && op.kind === 'video' || op.op === 'set' && plain(op.fields) && ['at', 'sing', 'seconds'].some(key => op.fields[key] !== undefined);
+      for (let tries = 0; tries < 2 && (ruled && plan.ops.some(touches) || eyes(owned(id)).length); tries += 1) { const problems = count(owned(id)); if (!problems.length) break;
         const held = more; entry.status = 'checking';
         more += `\n\nYour previous answer was: ${JSON.stringify(answer)}\nIts steps are on the canvas now. Counted by the app, ${problems.length === 1 ? 'one thing does' : problems.length + ' things do'} not fit:\n- ${problems.join('\n- ')}\nPut ${problems.length === 1 ? 'it' : 'them'} right: answer with the JSON of the further steps only — the cards exist now, so change them by their ids and do not add them again — with "say", "make" and "watch" as they should stand in the end.`;
         const next = await quiet(think, null); more = held; entry.controller.signal.throwIfAborted(); entry.status = 'thinking'; if (!next?.steps.length) break;

@@ -360,6 +360,13 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
           job.queuePosition = status === 'queued' ? position + 1 : 0;
           if (status === 'running') executionTracker(job).event('recover', { prompt_id: job.promptId, ...(job.startedAt ? { timestamp: Date.parse(job.startedAt) } : {}) });
         }
+        // A job ComfyUI no longer holds — in neither its queue nor its history (removed from the queue by hand, or lost when
+        // ComfyUI crashed and came back) — would stay "queued" here for ever and keep AWIW from restarting ComfyUI. Its history
+        // is asked once more (it may have finished between the two reads); still nowhere, it is marked interrupted.
+        const seen = new Set([...(queue.queue_running || []), ...(queue.queue_pending || [])].map(row => row[1])), now = Date.now();
+        const gone = remaining.filter(job => ['queued', 'running'].includes(job.status) && !seen.has(job.promptId) && now - (Date.parse(job.submittedAt || '') || now) > 20000);
+        for (const job of gone) { await history(item, job.promptId);
+          if (['queued', 'running'].includes(job.status)) { Object.assign(job, { status: 'interrupted', observedAt: new Date().toISOString(), error: 'ComfyUI no longer has this job: it left the queue without finishing.' }); delete job.activityUnverified; changed = true; } }
         if (changed) await save();
         if (live.get(item.id)?.connection !== 'connected') await check(item);
         else attachEvents(item);
