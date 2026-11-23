@@ -1194,7 +1194,8 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     if (picked.length < 3) throw fail(409, 'Too few angles of this face could be read from these videos. Make them again, turning the head further.');
     const folder = angleFolder(characterId); await rm(folder, { recursive: true, force: true }); await mkdir(folder, { recursive: true });
     const name = target => target === 0 ? 'front' : `${target < 0 ? 'left' : 'right'}-${Math.abs(target)}`, pictures = [], videos = [];
-    for (const row of picked) { const file = `${name(row.target)}.jpg`; await writeFile(join(folder, file), bytes.get(row.id)); pictures.push({ file, target: row.target, yaw: row.yaw, turn: row.turn, score: row.score, from: row.from, at: row.at, ...(row.near ? { near: true } : {}) }); }
+    // (Each chosen frame is kept twice as large: an upscale model keeps the face and gains detail; a frame it cannot make larger stays as cut.)
+    for (const row of picked) { const file = `${name(row.target)}.jpg`; await writeFile(join(folder, file), await largerFrame(id, bytes.get(row.id), AbortSignal.timeout(5 * 60000)).catch(() => null) || bytes.get(row.id)); pictures.push({ file, target: row.target, yaw: row.yaw, turn: row.turn, score: row.score, from: row.from, at: row.at, ...(row.near ? { near: true } : {}) }); }
     for (const [index, clip] of clips.entries()) { const file = `turn-${index + 1}.mp4`; await writeFile(join(folder, file), clip); videos.push({ file, from: cards[index].id }); }
     const set = { characterId, madeAt: stamp(), boardId: id, frames: frames.length, pictures, videos, ...(eyeCheck ? { eyes: eyeCheck } : {}) }; await writeFile(join(folder, 'set.json'), JSON.stringify(set, null, 1)); return set; }
   // Making a character's angle set from the Character composer: their front picture on a canvas of its own ("Angles · name"),
@@ -2488,15 +2489,32 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     queue.push({ boardId: id, nodeId: node.id, choice }); await update(id, next => { next.results[node.id] = { status: 'queued', kind: 'character', candidates: next.results[node.id]?.candidates || [] }; }); start();
     return { ...view(owned(id)), madeCardId: node.id };
   }
+  // A picture made twice as large by an upscale model (the app's image editing does it): which job made it, and its file.
+  async function upscaled(boardId, source, signal) { const env = owned(boardId).environmentId;
+    const began = await imageEdit.upscale(env, { sourceId: sourceId(await imageEdit.source(env, source)) }), started = began?.promptId || began?.job?.promptId;
+    if (!ID.test(started || '')) throw fail(502, 'The larger picture could not be started.'); await madeOn(boardId, started);
+    const done = await wait(() => imageEdit.getJob(env, started), null, signal, 5 * 60000), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
+    return { started, index }; }
+  // A frame of an angle set made twice as large (they are cut from turning videos, 768 pixels wide): its JPEG, or null when
+  // it is already large or cannot be made larger here.
+  async function largerFrame(boardId, bytes, signal) {
+    if (typeof imageEdit?.upscale !== 'function' || typeof readOutput !== 'function') return null;
+    const sharpLib = (await import('sharp')).default, meta = await sharpLib(bytes).metadata(); if (Math.max(meta.width || 0, meta.height || 0) >= 2000) return null;
+    const { started, index } = await upscaled(boardId, { imageDataUrl: `data:image/${meta.format === 'png' ? 'png' : 'jpeg'};base64,` + bytes.toString('base64'), name: 'Angle.' + (meta.format === 'png' ? 'png' : 'jpg') }, signal);
+    return sharpLib(await readOutput(owned(boardId).environmentId, started, index)).jpeg({ quality: 94 }).toBuffer(); }
+  // An angle set made before its frames were made larger, brought up to date once; its madeAt changes, so nothing keeps the old frames.
+  async function enlargeAngles(boardId, characterId, signal) { const folder = angleFolder(characterId); let set;
+    try { set = JSON.parse(await readFile(join(folder, 'set.json'), 'utf8')); } catch { return; }
+    let changed = false; for (const row of set.pictures || []) { signal.throwIfAborted(); const larger = await largerFrame(boardId, await readFile(join(folder, row.file)), signal).catch(error => { if (signal.aborted) throw error; return null; });
+      if (larger) { await writeFile(join(folder, row.file), larger); changed = true; } }
+    if (changed) await writeFile(join(folder, 'set.json'), JSON.stringify({ ...set, madeAt: stamp(), larger: true }, null, 1)); }
   // A character's reference picture made twice as large by an upscale model and kept as that reference instead (the face is
   // not drawn again, so it stays the same face; only the eyes, lashes and skin gain detail). A picture already that large, or an
   // upscale that cannot be done here, leaves the reference as it was: null.
   async function largerReference(boardId, characterId, assetId, role, signal) {
     if (typeof imageEdit?.upscale !== 'function' || typeof readAsset !== 'function') return null;
     const sharpLib = (await import('sharp')).default, meta = await sharpLib(await readAsset(assetId)).metadata(); if (Math.max(meta.width || 0, meta.height || 0) >= 2400) return null;
-    const env = owned(boardId).environmentId, began = await imageEdit.upscale(env, { sourceId: sourceId(await imageEdit.source(env, { assetId })) }), started = began?.promptId || began?.job?.promptId;
-    if (!ID.test(started || '')) throw fail(502, 'The larger picture could not be started.'); await madeOn(boardId, started);
-    const done = await wait(() => imageEdit.getJob(env, started), null, signal, 5 * 60000), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
+    const env = owned(boardId).environmentId, { started, index } = await upscaled(boardId, { assetId }, signal);
     let found = null; for (let tries = 0; tries < 20 && !ID.test(found?.assetId || ''); tries += 1) { found = typeof assetOf === 'function' ? await assetOf(env, started, index).catch(() => null) : null; if (!ID.test(found?.assetId || '')) await delay(1500); }
     if (!ID.test(found?.assetId || '')) throw fail(409, 'The library has not listed the larger picture yet.');
     await casting.keepReference(characterId, found.assetId, role); return found.assetId;
@@ -2509,6 +2527,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     for (const picture of (card()?.pictures || []).filter(item => CANVAS_CAST_ROLES.includes(item.view))) { signal.throwIfAborted();
       const larger = await largerReference(id, card().characterId, picture.assetId, picture.view, signal);
       if (larger) await set(next => { const row = next.nodes.find(item => item.id === job.nodeId); row.pictures = row.pictures.map(item => item.view === picture.view && item.assetId === picture.assetId ? { assetId: larger, view: picture.view } : item); next.layoutRevision += 1; }); }
+    await enlargeAngles(id, card().characterId, signal);
     await set(next => { delete next.results[job.nodeId]; });
   }
   // Who the person is is decided once and saved as a draft of the app's Character owner; then three faces are added to
