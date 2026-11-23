@@ -1389,7 +1389,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
   const lastOf = (board, item) => kept(`last:${board.environmentId}:${item.key}`, async () => (await fromVideo(board, item, 'last.png', (ffmpeg, input, output) => lastFrame(ffmpeg, input, output))).bytes);
   const stripOf = (board, item, span = [0, 1]) => kept(`strip:${board.environmentId}:${item.key}:${span.join('-')}`, async () => (await fromVideo(board, item, 'strip.jpg', (ffmpeg, input, output) => frameStrip(ffmpeg, input, output, { span }))).bytes);
   const bytesOf = (board, item) => item.frame ? lastOf(board, item.of) : item.fileId ? readFile(filePath(board, item.fileId)) : readOutput(board.environmentId, item.promptId, item.index);
-  const mimeOf = (board, item) => item.frame ? 'image/png' : item.fileId ? board.files[item.fileId].mime : item.kind === 'audio' ? 'audio/flac' : item.kind === 'video' ? 'video/mp4' : 'image/png';
+  const mimeOf = (board, item) => item.frame ? 'image/png' : item.fileId ? (board.files[item.fileId] || owned(board.id).files[item.fileId])?.mime || 'image/png' : item.kind === 'audio' ? 'audio/flac' : item.kind === 'video' ? 'video/mp4' : 'image/png';
   const dataUrl = async (board, item) => `data:${mimeOf(board, item)};base64,${(await bytesOf(board, item)).toString('base64')}`;
   // A picture, video or sound is handed to an engine once per run of the app, then reused.
   const once = (key, make) => { if (!sources.has(key)) sources.set(key, make().catch(error => { sources.delete(key); throw error; })); return sources.get(key); };
@@ -1765,9 +1765,10 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       // size. Drawn at one megapixel, a face across the room was 115 pixels tall and its eyes came out smeared and uneven; at 2.4
       // the same shot had clear eyes and lids and looked like the person.
       if (people.length && size[0] * size[1] < CANVAS_PEOPLE_PIXELS * 0.9) { const k = Math.sqrt(CANVAS_PEOPLE_PIXELS / (size[0] * size[1])), big = [Math.round(size[0] * k / 16) * 16, Math.round(size[1] * k / 16) * 16];
-        const sharp = (await import('sharp')).default, bytes = shown[0].assetId ? await readAsset(shown[0].assetId) : await bytesOf(board, shown[0]);
-        if (Buffer.isBuffer(bytes)) { const saved = await keepFile(board.id, await sharp(bytes).resize(big[0], big[1], { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer(), 'image/png', `${node.title || 'Picture'} (large).png`);
-          shown[0] = { kind: 'image', fileId: saved.fileId, key: saved.fileId, size: big }; size = big; } }
+        try { const sharp = (await import('sharp')).default, bytes = shown[0].assetId ? await readAsset(shown[0].assetId) : await bytesOf(board, shown[0]);
+          if (Buffer.isBuffer(bytes)) { const saved = await keepFile(board.id, await sharp(bytes).resize(big[0], big[1], { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer(), 'image/png', `${node.title || 'Picture'} (large).png`);
+            if (board.files && !board.files[saved.fileId]) board.files[saved.fileId] = owned(board.id).files?.[saved.fileId];
+            shown[0] = { kind: 'image', fileId: saved.fileId, key: saved.fileId, size: big }; size = big; } } catch (error) { if (job.controller.signal.aborted) throw error; } }
       // The picture editor reads English. Words written in Korean are first put into English by the app's own writing help.
       // Two people or more put into a picture of the place alone are put in ONE AT A TIME, each from their own face: the editor
       // takes one picture to take a face from, and drawn together the second person was made up (Minjun came out looking like

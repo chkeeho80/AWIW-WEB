@@ -446,7 +446,7 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     ...(generationOptions ? { ...generationOptions, wholeFrame: true } : {}),
     ...(flux3 ? { modelName: components.model, clipName: components.clip, vaeName: components.vae,
       modelBundleId: 'flux3-image-klein', conditioning: 'reference-multi-latent', sampling: { cfg: 1, sampler: 'euler', scheduler: 'simple', denoise: 1, resolution: 'resize', megapixels: drawMegapixels } } : {}),
-    ...(!native && !flux3 ? { qwenResolution: Math.round(Math.sqrt(drawMegapixels * 1e6) / 32) * 32 } : {}),
+    ...(!native && !flux3 ? { qwenResolution: Math.max(1024, Math.round(Math.sqrt(drawMegapixels * 1e6) / 32) * 32) } : {}),
     maskExpansion, feather, contextPadding,
     ...(native ? { controlStrength, structureGuide: guide, ...(guide ? { guideFile: relativePath(guideFile, 'Structure guide') } : {}) } : {}),
     ...(native ? { samplingSize, conditioning: 'text-only', sampling: { method: 'qwen-union-flow', mu: schedule.mu, terminal: schedule.terminal } } : {}),
