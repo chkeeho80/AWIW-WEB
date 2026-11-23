@@ -56,9 +56,13 @@ const placeWords = ({ angle, dist }, fov) => `${angle < -fov / 6 ? 'On the left'
 export function cameraPrompt(set, camera, { fromReference = false } = {}) {
   const walls = blockers(set), fov = camera.fov || 70, found = [];
   for (const row of set.furniture) { const [x, z, w, d] = row.rect, corners = [[x + w / 2, z + d / 2], [x + .1, z + .1], [x + w - .1, z + .1], [x + .1, z + d - .1], [x + w - .1, z + d - .1]];
-    const view = corners.map(point => seen(camera, point, walls)).find(Boolean); if (!view) continue;
+    // Only a piece that is really in the picture is named. One whose every corner lies outside the lens was named before when a corner
+    // fell within the 6° spare margin, and was painted large (a sofa beside the camera, at the spot between the bathroom door and the
+    // sofa); one whose middle is outside but a corner inside is named as cut off by the edge of the picture.
+    const inside = corners.map(point => seen(camera, point, walls, 0)).filter(Boolean); if (!inside.length) continue;
+    const middle = seen(camera, corners[0], walls, 0), view = middle || inside.sort((a, b) => Math.abs(a.angle) - Math.abs(b.angle))[0];
     const prop = propFor(set, row.name, row.prop), kind = FURNITURE_TYPES[row.type] || {};
-    found.push({ view, text: (prop?.text || TYPE_WORDS[row.type] || row.name) + (kind.face && row.face ? facing(camera, row) : ''), key: prop ? 'p:' + prop.name : 'f:' + row.id, low: kind.flat }); }
+    found.push({ view, ...(middle ? {} : { edge: view.angle < 0 ? 'left' : 'right' }), text: (middle ? '' : 'only partly in the picture, cut off by the frame: ') + (prop?.text || TYPE_WORDS[row.type] || row.name) + (kind.face && row.face ? facing(camera, row) : ''), key: prop ? 'p:' + prop.name : 'f:' + row.id, low: kind.flat }); }
   for (const w of set.windows) { const mid = [(w.wall[0] + w.wall[2]) / 2, (w.wall[1] + w.wall[3]) / 2], view = seen(camera, mid, walls.filter(wall => !onWall(wall, w.wall)));
     if (view) { const curtains = w.curtains ? propFor(set, '커튼')?.text || 'curtains' : ''; found.push({ view, text: `a window${w.sill > .5 ? '' : ' down to the floor'} showing the outside${curtains ? ', with ' + curtains : ''}`, key: 'w:' + w.id }); } }
   for (const o of set.openings.filter(row => row.kind !== 'open')) { const mid = [(o.wall[0] + o.wall[2]) / 2, (o.wall[1] + o.wall[3]) / 2], view = seen(camera, mid, walls.filter(wall => !onWall(wall, o.wall)));
@@ -70,7 +74,7 @@ export function cameraPrompt(set, camera, { fromReference = false } = {}) {
   // (The door a spot looks out through is told once, as the doorway around the picture, not also as a thing on one side.)
   const outThrough = set.openings.find(o => o.open && o.kind === 'door' && Math.hypot((o.wall[0] + o.wall[2]) / 2 - camera.at[0], (o.wall[1] + o.wall[3]) / 2 - camera.at[1]) < 1.8);
   const rows = [...once.values()].filter(row => !(outThrough && row.key === 'o:' + outThrough.id)).sort((a, b) => a.view.angle - b.view.angle);
-  const lines = rows.map(row => `${placeWords(row.view, fov)}: ${row.text}.`);
+  const lines = rows.map(row => `${row.edge ? `At the ${row.edge} edge` : placeWords(row.view, fov)}: ${row.text}.`);
   // A spot just behind a door standing open, looking out through it: the doorway frames the picture (the first cut seen from inside
   // the bathroom, Leo stepping out — from in front of the door, nothing said he came out of it).
   const through = set.openings.find(o => o.open && o.kind === 'door' && (() => { const mid = [(o.wall[0] + o.wall[2]) / 2, (o.wall[1] + o.wall[3]) / 2], dx = mid[0] - camera.at[0], dz = mid[1] - camera.at[1], far = Math.hypot(dx, dz);
